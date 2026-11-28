@@ -325,7 +325,10 @@ def run_jobs(
                 running.clear()
                 threads_used = memory_used = 0
     except KeyboardInterrupt:
-        executor.restart()  # Ctrl-C: stop the running jobs now, do not wait for them (R71 a)
+        try:
+            executor.restart()  # Ctrl-C: stop the running jobs now, do not wait for them (R71 a)
+        except Exception:  # noqa: BLE001  (logged; the Ctrl-C must still leave the run)
+            _log.exception("could not stop the workers after Ctrl-C")
         raise
     except BaseException:
         wait(running)  # let running jobs end before the error leaves the run

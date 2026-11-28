@@ -52,6 +52,7 @@ changing ``seed`` changes the draw (issue #93). A stage with a failure ends the 
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import logging
 import os
@@ -196,7 +197,8 @@ def execute_fold(
         try:
             local[task_id] = execute_task(seed, spec, *(local[d] for d in deps), memo=memo)
         except Exception as exc:
-            setattr(exc, _FAILED_TASK, task_id)
+            with contextlib.suppress(Exception):  # an odd exception class keeps its own error
+                setattr(exc, _FAILED_TASK, task_id)
             raise
     return local
 

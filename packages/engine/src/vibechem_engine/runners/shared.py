@@ -74,7 +74,8 @@ class Sharer:
     def _field(self, value: object) -> object:
         if isinstance(value, tuple) and len(cast(tuple[object, ...], value)) >= _MIN_STRINGS:
             items = cast(tuple[object, ...], value)
-            if all(isinstance(v, str) for v in items):
+            # NumPy string arrays drop trailing NUL characters: such tuples stay inline
+            if all(isinstance(v, str) and not v.endswith("\x00") for v in items):
                 return self._once(items, lambda: _Strings(self.pack(np.array(items, dtype=str))))
         if isinstance(value, Mapping):  # dataset metadata columns
             columns = cast(Mapping[str, object], value)

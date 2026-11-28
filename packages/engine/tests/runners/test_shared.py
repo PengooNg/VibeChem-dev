@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pickle
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -90,3 +91,11 @@ def test_other_values_pass_unchanged(executor: ProcessExecutor) -> None:
     assert unpack(value) is value
     small = np.arange(3)
     assert sharer.pack(small) is small
+
+
+def test_strings_ending_in_nul_stay_unchanged(executor: ProcessExecutor) -> None:
+    data = dataset(n=100)
+    ids = (*data.sample_ids[:-1], "last\x00")  # NumPy string arrays would drop the NUL
+    back = unpack(Sharer(executor).pack(replace(data, sample_ids=ids)))
+    assert isinstance(back, SpectralDataset)
+    assert back.sample_ids == ids

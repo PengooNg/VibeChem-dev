@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Pipeline runs send datasets to worker processes once per run as memory-mapped files and run each cross-validation fold as one job; the files are deleted when the run ends. Nested CV on 800 x 1000 data runs 3.1x faster with 8 workers than with 1 (was 2.4x). The default number of workers is now the number of physical cores.
+
 ### Fixed
+- Ctrl-C during `vibechem run` stops the worker processes at once and exits with code 130, instead of waiting for running tasks and printing a traceback.
 - macOS: results are now bit-identical for any number of workers. The macOS builds and installs use NumPy and SciPy with OpenBLAS instead of Apple Accelerate, whose results depended on thread count and memory alignment (`scripts/uv_sync.sh`).
 - The `seed` parameter of the fold and split blocks now changes the folds in pipeline runs (it was ignored); each validation node gets its own random seed. Golden pipeline values updated.
 
