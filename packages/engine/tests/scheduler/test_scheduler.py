@@ -18,9 +18,10 @@ from pathlib import Path
 import cloudpickle
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from vibechem_core.errors import BlockInputError
-from vibechem_engine.executor import ProcessExecutor, task_seeds
+from vibechem_engine.executor import MappedArray, ProcessExecutor, task_seeds
 from vibechem_engine.scheduler import Fallback, Job, estimate_memory, run_jobs
 
 # Workers cannot import this test module (pytest --import-mode=importlib).
@@ -47,6 +48,12 @@ class ThreadExecutor:
     def restart(self) -> None:
         self._pool.shutdown(wait=False)  # threads cannot be killed; a test double only
         self._pool = ThreadPoolExecutor(self._max_workers)
+
+    def share(self, array: NDArray[np.generic], *, min_bytes: int = 0) -> NDArray[np.generic]:  # noqa: ARG002
+        return array  # same process: nothing to save
+
+    def release(self, shared: MappedArray) -> None:
+        pass
 
     def shutdown(self) -> None:
         self._pool.shutdown()

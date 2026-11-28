@@ -37,7 +37,7 @@ from vibechem_core.registry import Registry
 from vibechem_core.testing import assert_reference
 from vibechem_engine import runners
 from vibechem_engine.compiler import compile_pipeline
-from vibechem_engine.executor import ProcessExecutor
+from vibechem_engine.executor import MappedArray, ProcessExecutor
 from vibechem_engine.runners import PipelineRun, run_pipeline
 from vibechem_engine.scheduler import run_jobs
 
@@ -76,6 +76,12 @@ class ThreadExecutor:
         return self._pool.submit(fn, *args)
 
     def restart(self) -> None:
+        pass
+
+    def share(self, array: NDArray[np.generic], *, min_bytes: int = 0) -> NDArray[np.generic]:  # noqa: ARG002
+        return array  # same process: nothing to save
+
+    def release(self, shared: MappedArray) -> None:
         pass
 
     def shutdown(self) -> None:
