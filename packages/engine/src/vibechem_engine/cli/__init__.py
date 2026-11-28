@@ -5,7 +5,8 @@
 ``vibechem run FILE --data DATASET_ID=path.csv`` runs a pipeline file and prints the metrics of
 every node that produces ``Results``; ``vibechem validate FILE`` prints the issues found without
 running; ``vibechem blocks list`` prints the registered blocks. Exit code 0 = success,
-1 = invalid pipeline file or graph, or a failed run; 2 = usage error (bad arguments, unreadable file, missing data).
+1 = invalid pipeline file or graph, or a failed run; 2 = usage error (bad arguments, unreadable file, missing data);
+130 = interrupted (Ctrl-C).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from vibechem_engine.pipeline import DataMismatch, Pipeline, PipelineInvalid, re
 __all__ = ["main"]
 
 OK, FAILED, USAGE = 0, 1, 2
+INTERRUPTED = 130  # Ctrl-C, as shells report SIGINT
 
 
 class _Invalid(Exception):
@@ -52,6 +54,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except _Usage as error:
         print(f"vibechem: {error}", file=sys.stderr)
         return USAGE
+    except KeyboardInterrupt:  # Ctrl-C: the scheduler has stopped the workers (R71 a)
+        print("vibechem: interrupted", file=sys.stderr)
+        return INTERRUPTED
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -65,7 +70,9 @@ def _parser() -> argparse.ArgumentParser:
         help="table file for a data.dataset node (repeatable)",
     )  # fmt: skip
     run.add_argument("--seed", type=int, default=0, help="root random seed (default 0)")
-    run.add_argument("--workers", type=int, default=None, help="worker processes (default: CPUs)")
+    run.add_argument(
+        "--workers", type=int, default=None, help="worker processes (default: physical cores)"
+    )
     run.add_argument("--json", action="store_true", help="print the metrics as JSON")
     run.set_defaults(handler=_run)
 

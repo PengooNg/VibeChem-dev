@@ -164,3 +164,15 @@ def test_bad_arguments_exit_2(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 2
     capsys.readouterr()
     assert main(["--help"]) == 0
+
+
+def test_ctrl_c_exits_130_without_a_traceback(
+    tmp_path: Path, table: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def interrupted(*_: object, **__: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Pipeline, "run", interrupted)
+    code = main(["run", str(_write(tmp_path, _document())), "--data", f"gas={table}"])
+    assert code == 130
+    assert capsys.readouterr().err == "vibechem: interrupted\n"

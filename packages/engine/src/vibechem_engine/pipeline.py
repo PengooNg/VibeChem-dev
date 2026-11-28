@@ -21,7 +21,7 @@ from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.errors import VibeChemError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import compile_pipeline
-from vibechem_engine.executor import Executor, ProcessExecutor
+from vibechem_engine.executor import Executor, ProcessExecutor, default_workers
 from vibechem_engine.formats import PipelineFile, load_pipeline
 from vibechem_engine.graph import GraphIssue
 from vibechem_engine.runners import PipelineRun, run_pipeline
@@ -100,7 +100,7 @@ class Pipeline:
         Raises ``DataMismatch`` for a ``dataset_id`` without data or data no node uses, and
         ``PipelineInvalid`` for a pipeline with error issues (``validate``); both are ``ValueError``. A failed node does not raise: see
         ``PipelineRun.status`` and ``PipelineRun.errors``. Without ``executor`` a process
-        pool of ``max_workers`` (default: the CPU count) runs the tasks.
+        pool of ``max_workers`` (default: the physical cores) runs the tasks.
         """
         data = data or {}
         missing = sorted(set(self.dataset_ids) - set(data))
@@ -121,7 +121,7 @@ class Pipeline:
                 compiled, self.document, self.registry, sources, executor, root_seed=seed
             )
         with tempfile.TemporaryDirectory(prefix="vibechem_") as spill:
-            workers = max_workers or os.cpu_count() or 1
+            workers = max_workers or default_workers()
             with ProcessExecutor(workers, Path(spill)) as pool:
                 return run_pipeline(
                     compiled, self.document, self.registry, sources, pool, root_seed=seed

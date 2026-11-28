@@ -41,6 +41,7 @@ __all__ = [
     "MappedArray",
     "ProcessExecutor",
     "TerminatedWorkerError",
+    "default_workers",
     "loky_freeze_support",
     "task_seeds",
 ]
@@ -85,6 +86,12 @@ class MappedArray:
     """A ``.npy`` file a worker opens with ``np.load(mmap_mode="r")`` (read-only)."""
 
     path: str
+
+
+def default_workers() -> int:
+    """Physical cores this process may use (affinity and cgroup limits included): extra SMT
+    threads add little to these memory-bound tasks (``docs/spikes/profiling.md``)."""
+    return max(1, int(loky.cpu_count(only_physical_cores=True)))
 
 
 def task_seeds(root_seed: int, n_tasks: int) -> list[int]:

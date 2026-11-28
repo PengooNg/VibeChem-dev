@@ -324,6 +324,9 @@ def run_jobs(
                     requeue(job, broken)
                 running.clear()
                 threads_used = memory_used = 0
+    except KeyboardInterrupt:
+        executor.restart()  # Ctrl-C: stop the running jobs now, do not wait for them (R71 a)
+        raise
     except BaseException:
         wait(running)  # let running jobs end before the error leaves the run
         raise
