@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- macOS: results are now bit-identical for any number of workers. The macOS builds and installs use NumPy and SciPy with OpenBLAS instead of Apple Accelerate, whose results depended on thread count and memory alignment (`scripts/uv_sync.sh`).
 - The `seed` parameter of the fold and split blocks now changes the folds in pipeline runs (it was ignored); each validation node gets its own random seed. Golden pipeline values updated.
 
 ### Added

@@ -1,7 +1,7 @@
 # Handoff — BUG #84
 Branch: bug-84-macos-intel   Base: phase-2   PR: #96
 Stop code: none (resumed)   Machine: laptop
-Status: cp3 in progress (option A applied; verifying on CI)
+Status: cp3 done; verified on CI; merging
 
 ## Plan (as started)
 Checkpoints: 1 failing regression test + nightly `ref` input; 2 fix; 3 docs, reviews, merge.
@@ -23,9 +23,15 @@ Install the OpenBLAS wheels on macOS wherever we install. Plan:
 - cp3c: remove the probe files; reviews (ponytail-review, silent-failure-hunter); PROGRESS row; R67 mitigated; merge.
 Reuse: wrap (uv's own `--python-platform`; NumPy/SciPy's OpenBLAS wheels already in `uv.lock`). New dependencies: none.
 
-## Not done
+## Verification (option A)
+- Nightly dispatch 46155004414 (`-f ref=bug-84-macos-intel`): `numpy/scipy: BLAS scipy-openblas` on macOS arm64 and Intel; tests 1290 passed, 0 failed on all 4 OS incl. macOS Intel (the 6 formerly red tests included) and arm64; golden pipeline unchanged; e2e and bench green. Only lint/types failed, on the probe script (since removed).
+- arm64 probe 46154932520 on the OpenBLAS wheels: `x @ v` and `norm` give the same bits for offsets 0/8/16/32/48, with and without the thread cap.
+- installers.yml (PR run 46154992497) builds and smoke-tests the macOS dmg on the OpenBLAS wheels; the bundled app's numerics are not checked separately.
+- Review (silent-failure-hunter): local macOS `uv run` could silently re-sync to Accelerate -> root `conftest.py` now refuses macOS test runs off OpenBLAS. Not changed: spike workflows and the isolated core-wheel smoke test (no bit-identity check).
+
+## Not done (old)
 - The fix for alignment dependence (needs Quan's decision, below), its verification on macOS Intel and arm64, reviews, merge.
-- Temporary files to remove before merge: `scripts/bug84_probe.py`, `.github/workflows/bug84-probe.yml`.
+- Temporary probe files: removed in cp3.
 
 ## Question for Quan
 Accelerate cannot give bit-identical results (alignment-dependent kernels). Option A (recommended): install the OpenBLAS wheels on macOS everywhere we install (nightly macOS jobs, `ci.yml` macOS, installers/release macOS builds, TECH_STACK dev setup) with `MACOSX_DEPLOYMENT_TARGET=13.0` and `uv sync --python-platform <arch>-apple-darwin`; cost: slower BLAS on Apple Silicon and a larger bundle. Option B: a written waiver of bit-identity on macOS.
