@@ -38,7 +38,12 @@ the next outer folds' tasks (decision by Quan, 2026-11-28). Each job keeps the s
 own sub-run gives it, so the results equal the sub-runs run one after another.
 
 A task runs in a worker as :func:`execute_task`; it returns a :class:`TaskOutput` with its
-outputs by port id and the warnings the block raised (ADR-010 node log). Every stage gets
+outputs by port id and the warnings the block raised (ADR-010 node log). The tasks of one
+fold run as one job (:func:`execute_fold`), so the fold's intermediate datasets go from
+task to task inside the worker, not through this process (they still come back as
+outputs). Datasets and folds from earlier stages go to
+workers by reference (:mod:`~vibechem_engine.runners.shared`, D-027): saved once per run
+and released when :func:`run_pipeline` returns. Every stage gets
 its own root seed from ``root_seed``, and each stage-3 node its own seed from that root, in
 node order. A block's Generator comes from its task seed and, when the block has a ``seed``
 parameter (fold and split blocks), that seed too (``SeedSequence([task_seed, seed])``), so
@@ -82,12 +87,14 @@ from vibechem_engine.runners.nested import (
     inner_search_id,
 )
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
+from vibechem_engine.runners.shared import Sharer, unpack
 from vibechem_engine.scheduler import Job, RunResult, RunStatus, run_jobs
 
-__all__ = ["PipelineRun", "TaskOutput", "execute_task", "run_pipeline"]
+__all__ = ["PipelineRun", "TaskOutput", "execute_fold", "execute_task", "run_pipeline"]
 
 _STATE_TYPES = frozenset({"Model", "Transform"})
 _log = logging.getLogger(__name__)
+_FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the task that raised
 
 type _Batch = tuple[list[Job], int, int | None]  # one stage: jobs, root seed, core budget
 type _Steps[T] = Generator[_Batch, RunResult, T]
@@ -136,17 +143,19 @@ class PipelineRun:
         return cast(State, self.outputs[f"{node_id}:fit"].values[STATE])
 
 
-def execute_task(seed: int, spec: _Spec, *deps: TaskOutput) -> TaskOutput:
-    """Run one task (module-level, so loky workers can import it)."""
-    kwargs: dict[str, Any] = dict(spec.values)
+def execute_task(
+    seed: int, spec: _Spec, *deps: TaskOutput, memo: dict[int, object] | None = None
+) -> TaskOutput:
+    """Run one task (module-level, so loky workers can import it); shared values are
+    rebuilt first (``memo``: once per job)."""
+    memo = {} if memo is None else memo
+    kwargs: dict[str, Any] = {k: unpack(v, memo) for k, v in spec.values.items()}
     for port_id, position, output in spec.inputs:
         kwargs[port_id] = deps[position].values[output]
     if spec.kind == "select":
-        assert spec.fold is not None
         assert spec.part in ("train", "validation")
-        folds: FoldSet = kwargs["folds"]
-        fold = next(f for f in folds.folds if (f.fold, f.repeat) == spec.fold)
-        return TaskOutput({"rows": fold_rows(kwargs["data"], fold, spec.part)})  # pyright: ignore[reportArgumentType]
+        fold: Fold = kwargs["fold"]  # _one_fold put the task's own fold here
+        return TaskOutput({"rows": fold_rows(kwargs["data"], fold, spec.part)})
 
     assert spec.block is not None
     block = spec.block()
@@ -174,6 +183,24 @@ def execute_task(seed: int, spec: _Spec, *deps: TaskOutput) -> TaskOutput:
     return TaskOutput(values, raised)
 
 
+def execute_fold(
+    _seed: int, chain: tuple[tuple[str, int, _Spec, tuple[str, ...]], ...]
+) -> dict[str, TaskOutput]:
+    """Run one fold's tasks in one worker (module-level): each ``(task id, seed, spec,
+    dependency ids)`` in order, its dependencies from the chain; returns every task's
+    output. An exception gets the id of the task that raised (attribute
+    ``vibechem_task_id``)."""
+    memo: dict[int, object] = {}
+    local: dict[str, TaskOutput] = {}
+    for task_id, seed, spec, deps in chain:
+        try:
+            local[task_id] = execute_task(seed, spec, *(local[d] for d in deps), memo=memo)
+        except Exception as exc:
+            setattr(exc, _FAILED_TASK, task_id)
+            raise
+    return local
+
+
 def run_pipeline(
     compiled: CompiledPipeline,
     pipeline: Mapping[str, Any],
@@ -188,14 +215,19 @@ def run_pipeline(
     Raises ``ValueError`` when ``compiled`` (or the pipeline with its grid-search
     candidates) has error issues (it has no tasks then).
     """
-    steps = _steps(compiled, pipeline, registry, sources, executor, root_seed=root_seed)
+    sharer = Sharer(executor)
+    steps = _steps(compiled, pipeline, registry, sources, executor, sharer, root_seed=root_seed)
     result: RunResult | None = None
-    while True:
-        try:
-            jobs, seed, cores = steps.send(cast(RunResult, result))
-        except StopIteration as stop:
-            return cast(PipelineRun, stop.value)
-        result = run_jobs(jobs, executor, root_seed=seed, cores=cores)
+    try:
+        while True:
+            try:
+                jobs, seed, cores = steps.send(cast(RunResult, result))
+            except StopIteration as stop:
+                return cast(PipelineRun, stop.value)
+            result = run_jobs(jobs, executor, root_seed=seed, cores=cores)
+    finally:
+        steps.close()
+        sharer.release()  # no job runs any more: run_jobs waits for them, also on an error
 
 
 def _steps(
@@ -204,6 +236,7 @@ def _steps(
     registry: Registry,
     sources: Mapping[str, Mapping[str, object]],
     executor: Executor,
+    sharer: Sharer,
     *,
     root_seed: int,
 ) -> _Steps[PipelineRun]:
@@ -288,17 +321,45 @@ def _steps(
         jobs: list[Job] = []
         for t in tasks:
             s, deps = spec(t, stage)
-            jobs.append(Job(t.task_id, t.node_id, execute_task, (s,), deps))
+            jobs.append(Job(t.task_id, t.node_id, execute_task, (packed(s),), deps))
+        result = yield (jobs, seed, budget(stage))
+        done.update({k: cast(TaskOutput, v) for k, v in result.results.items()})
+        errors.update(result.errors)
+        return result.status
+
+    def run_folds(groups: list[tuple[Fold, FoldTasks]], seed: int) -> _Steps[RunStatus]:
+        """One job per fold; each task keeps the seed it has as a job of its own."""
+        tasks = [t for _, ft in groups for t in ft.tasks]
+        if not tasks:
+            return "succeeded"
+        seeds = dict(zip((t.task_id for t in tasks), task_seeds(seed, len(tasks)), strict=True))
+        jobs: list[Job] = []
+        for fold, ft in groups:
+            local = {t.task_id: t for t in ft.tasks}
+            chain: list[tuple[str, int, _Spec, tuple[str, ...]]] = []
+            for t in ft.tasks:
+                s, deps = spec(t, local)
+                chain.append((t.task_id, seeds[t.task_id], packed(_one_fold(s, fold)), deps))
+            state = local[ft.state.task_id]
+            jobs.append(Job(state.task_id, state.node_id, execute_fold, (tuple(chain),)))
+        result = yield (jobs, seed, budget({t.task_id: t for t in tasks}))
+        for outs in result.results.values():
+            done.update(cast(dict[str, TaskOutput], outs))
+        # the task that raised, not the fold job, carries the error
+        errors.update({getattr(e, _FAILED_TASK, k): e for k, e in result.errors.items()})
+        return result.status
+
+    def packed(s: _Spec) -> _Spec:
+        return replace(s, values={k: sharer.pack(v) for k, v in s.values.items()})
+
+    def budget(stage: Mapping[str, Task]) -> int | None:
         # option A: the search's workers budget the whole stage, other nodes included
         budgets = [
             search.workers
             for search in searches.values()
             if any(_in_branch(t, [cv for _, cv in search.branches]) for t in stage)
         ]
-        result = yield (jobs, seed, min(budgets, default=None))
-        done.update({k: cast(TaskOutput, v) for k, v in result.results.items()})
-        errors.update(result.errors)
-        return result.status
+        return min(budgets, default=None)
 
     # Stage 1: top-level tasks that do not need a validation node
     held = {f"{node_id}:run" for node_id in compiled.fold_plans}
@@ -321,6 +382,7 @@ def _steps(
                 registry,
                 done,
                 executor,
+                sharer,
                 seed,
                 searches[node_id].branches,
             )
@@ -331,16 +393,13 @@ def _steps(
 
     # Stage 2: fold tasks of every validation node (a search's work is in its branches)
     expanded: dict[str, list[tuple[Fold, FoldTasks]]] = {}
-    fold_tasks: list[Task] = []
     for node_id, plan in compiled.fold_plans.items():
         if node_id in searches or f"{node_id}:run" in skip:
             continue
         folds: FoldSet = done[plan.folds.task_id].values[plan.folds.output]  # pyright: ignore[reportAssignmentType]
         expanded[node_id] = []
         for fold in folds.folds:
-            ft = plan.expand(fold.fold, fold.repeat)
-            expanded[node_id].append((fold, ft))
-            fold_tasks += ft.tasks
+            expanded[node_id].append((fold, plan.expand(fold.fold, fold.repeat)))
     for node_id in nested:  # per outer fold only the branch its inner search chose
         plan = compiled.fold_plans[node_id]
         folds = done[plan.folds.task_id].values[plan.folds.output]  # pyright: ignore[reportAssignmentType]
@@ -349,8 +408,8 @@ def _steps(
             branch = searches[node_id].branches[choice.candidate][1]
             ft = compiled.fold_plans[branch].expand(fold.fold, fold.repeat)
             expanded[node_id].append((fold, ft))
-            fold_tasks += ft.tasks
-    if (status := (yield from run(fold_tasks, seeds[1]))) != "succeeded":
+    groups = [group for node_groups in expanded.values() for group in node_groups]
+    if (status := (yield from run_folds(groups, seeds[1]))) != "succeeded":
         return failed(status)
 
     # Stage 3: validation nodes, here, with their fold runs; searches after their branches
@@ -405,6 +464,7 @@ def _inner_runs(
     registry: Registry,
     done: Mapping[str, TaskOutput],
     executor: Executor,
+    sharer: Sharer,
     seed: int,
     branches: list[tuple[Chain, str]],
 ) -> _Steps[tuple[list[InnerChoice], list[Warning]]]:
@@ -427,7 +487,7 @@ def _inner_runs(
     for fold, fold_seed in zip(folds.folds, task_seeds(seed, len(folds.folds)), strict=True):
         rows = fold_rows(data, fold, "train")  # a sub-run sees only its outer training rows
         sources = {**reused, source[0]: {**reused[source[0]], source[1]: rows}}
-        subs.append(_guarded(_steps(inner, doc, registry, sources, executor, root_seed=fold_seed)))  # fmt: skip
+        subs.append(_guarded(_steps(inner, doc, registry, sources, executor, sharer, root_seed=fold_seed)))  # fmt: skip
     runs = yield from _together(subs)
     position = {t.task_id: k for k, t in enumerate(inner.tasks)}
     for fold, sub in zip(folds.folds, runs, strict=True):  # the first failed fold in fold order
@@ -555,3 +615,12 @@ def _fold_run(
     wired: TaskInput = next(i for i in validation_task.inputs if i.port_id == first)
     spectra: SpectralDataset = done[wired.task_id].values[wired.output]  # pyright: ignore[reportAssignmentType]
     return FoldRun(fold, state, spectra)
+
+
+def _one_fold(spec: _Spec, fold: Fold) -> _Spec:
+    """A select task carries its own fold, not the whole ``FoldSet``."""
+    if spec.kind != "select":
+        return spec
+    assert spec.fold == (fold.fold, fold.repeat)
+    values = {k: v for k, v in spec.values.items() if k != "folds"}
+    return replace(spec, values={**values, "fold": fold})
