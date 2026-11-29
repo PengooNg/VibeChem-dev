@@ -1,6 +1,7 @@
 # VibeChem — Data Model & Engine API
 
-> Status: DRAFT v0.10 · Last updated: 2026-11-28 · Reviewer: Quan (API, formats, scientific fields)
+> Status: DRAFT v0.11 · Last updated: 2026-11-29 · Reviewer: Quan (API, formats, scientific fields)
+> v0.11: §6 file formats frozen as pipeline format v1 (Quan, Phase 2 gate, 2026-11-29). Any later change to a §6 format is format 2 with a migration (§6 migration framework); new parameter types inside `params` stay v1, as before. §4 and §5 stay DRAFT.
 > v0.10: §5.2 parameter type `search_space`, §5.3 reasons `unknown_block`/`not_a_spectra_step`, §4.5 block `validate.grid_search`, §4.7 point 4 (no search `model` output), §5.3 reason `serial_too_large`, §7 warning `VALIDATION_SEARCH_PARALLEL_ONLY` — all proposed (T2.10c).
 > v0.9: §3 `native.fallback` `reason` value `worker_crashed`; §7 `RUN_OUT_OF_MEMORY` proposed (T2.09).
 > v0.8: §6.6 cache key and cache folder layout (T2.06).
@@ -764,7 +765,7 @@ In `POST …/validate` (§2.6) it is an `error` issue with `node_id`; raised whi
 2. One code `BLOCK_PARAM_INVALID` with a `reason` param vs. one code per reason.
 3. `visible_if` with one condition only; `and`/`or` combinations wait for a block that needs them.
 
-## 6. File formats *(DRAFT, T2.03 — Quan reviews)*
+## 6. File formats *(v1, frozen at the Phase 2 gate 2026-11-29: a change needs format 2 and a migration)*
 Code: `vibechem_engine.formats` (pydantic models, `load_*`/`save_*`, `read_model`/`write_model`). JSON Schemas (exported from the models, kept in sync by a test): `packages/engine/src/vibechem_engine/formats/schemas/{pipeline,project,model_manifest}.schema.json`. No pickle anywhere (ADR-007; a test scans `packages/*/src`).
 
 ### 6.1 Common rules
