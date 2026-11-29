@@ -10,11 +10,12 @@ rows are taken by ``row_index`` only, so a position-based selection would pick o
 from __future__ import annotations
 
 import json
+import pickle
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pytest
@@ -37,7 +38,7 @@ from vibechem_core.registry import Registry
 from vibechem_core.testing import assert_reference
 from vibechem_engine import runners
 from vibechem_engine.compiler import compile_pipeline
-from vibechem_engine.executor import ProcessExecutor
+from vibechem_engine.executor import MappedArray, ProcessExecutor
 from vibechem_engine.runners import PipelineRun, run_pipeline
 from vibechem_engine.scheduler import run_jobs
 
@@ -76,6 +77,12 @@ class ThreadExecutor:
         return self._pool.submit(fn, *args)
 
     def restart(self) -> None:
+        pass
+
+    def share(self, array: NDArray[np.generic], *, min_bytes: int = 0) -> NDArray[np.generic]:  # noqa: ARG002
+        return array  # same process: nothing to save
+
+    def release(self, shared: MappedArray) -> None:
         pass
 
     def shutdown(self) -> None:
@@ -203,6 +210,31 @@ def test_process_pool_gives_the_same_curve(gasoline: SpectralDataset, tmp_path: 
     with threadpool_limits(limits=1, user_api="blas"):  # as in the workers
         threaded = results(run(doc, gasoline, ThreadExecutor()))
     assert pooled.details["rmsecv"] == threaded.details["rmsecv"]
+
+
+class SizedExecutor(ProcessExecutor):
+    """Records the pickled size of every job sent, by task function."""
+
+    sent: ClassVar[list[tuple[str, int]]] = []
+
+    def submit[R](self, fn: Callable[..., R], /, *args: object) -> Future[R]:
+        self.sent.append((getattr(fn, "__name__", ""), len(pickle.dumps(args))))
+        return super().submit(fn, *args)
+
+
+def test_fold_jobs_send_a_few_kb_and_leave_no_spill_files(
+    gasoline: SpectralDataset, tmp_path: Path
+) -> None:
+    doc = pipeline("validate.contiguous_blocks", {"k": 5}, pre="preprocess.snv")
+    SizedExecutor.sent.clear()
+    with SizedExecutor(2, tmp_path) as executor:
+        out = run(doc, gasoline, executor)
+        assert out.status == "succeeded", out.errors
+        assert list(tmp_path.iterdir()) == []  # released when the run returned (R57 b)
+    folds = [n for f, n in SizedExecutor.sent if f == "execute_fold"]
+    assert len(folds) == 5  # one job per fold
+    assert max(folds) < 4_000, folds  # the dataset (160 kB) travels as file paths
+    assert gasoline.X.nbytes > 100_000
 
 
 def test_compile_errors_are_refused(gasoline: SpectralDataset) -> None:

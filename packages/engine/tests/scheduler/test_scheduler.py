@@ -18,9 +18,10 @@ from pathlib import Path
 import cloudpickle
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from vibechem_core.errors import BlockInputError
-from vibechem_engine.executor import ProcessExecutor, task_seeds
+from vibechem_engine.executor import MappedArray, ProcessExecutor, task_seeds
 from vibechem_engine.scheduler import Fallback, Job, estimate_memory, run_jobs
 
 # Workers cannot import this test module (pytest --import-mode=importlib).
@@ -47,6 +48,12 @@ class ThreadExecutor:
     def restart(self) -> None:
         self._pool.shutdown(wait=False)  # threads cannot be killed; a test double only
         self._pool = ThreadPoolExecutor(self._max_workers)
+
+    def share(self, array: NDArray[np.generic], *, min_bytes: int = 0) -> NDArray[np.generic]:  # noqa: ARG002
+        return array  # same process: nothing to save
+
+    def release(self, shared: MappedArray) -> None:
+        pass
 
     def shutdown(self) -> None:
         self._pool.shutdown()
@@ -322,3 +329,16 @@ def test_cancel_kills_stuck_workers_after_the_timeout(tmp_path: Path) -> None:
     assert time.monotonic() - started < 30
     assert (run.status, run.results, run.errors) == ("cancelled", {}, {})
     assert run.unfinished_nodes == ("nd_s", "nd_t")
+
+
+def test_ctrl_c_kills_running_workers_instead_of_waiting(tmp_path: Path) -> None:
+    def interrupt(event: str, data: dict[str, object]) -> None:
+        if event == "node.state" and data["state"] == "running":
+            raise KeyboardInterrupt  # what Ctrl-C raises in the main thread
+
+    started = time.monotonic()
+    with ProcessExecutor(1, tmp_path) as executor:
+        with pytest.raises(KeyboardInterrupt):
+            run_jobs([Job("s", "nd_s", nap, (60.0,))], executor, root_seed=0, emit=interrupt)
+        assert executor.submit(echo, 2).result() == (2, ())  # killed worker replaced
+    assert time.monotonic() - started < 30  # R71 (a): no wait for the 60 s job

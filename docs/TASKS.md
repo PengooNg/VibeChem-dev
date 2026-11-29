@@ -52,7 +52,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | [x] T0.11 Skeleton shell + installers | [x] T1.08 Savitzky–Golay | [x] T2.11 Python API + CLI |
 | [x] T0.12 Spike: transport | [x] T1.09 Scaling blocks | [x] T2.12 Benchmarks + profiling |
 | [x] T0.13 Spike: parallel | [x] T1.10 KS, SPXY, random split | [x] T2.13 Golden pipeline |
-| [x] T0.14 Port-type design 👤 | [x] T1.11 CV fold generators | [ ] T2.15 Dataset transfer by memory map *(proposed)* |
+| [x] T0.14 Port-type design 👤 | [x] T1.11 CV fold generators | [x] T2.15 Dataset transfer by memory map |
 | [x] T0.15 Phase gate 👤 | [x] T1.12a PLS: NIPALS wrap + LV sweep | [x] T2.14 Phase gate 👤 (report; Quan's gate open) |
 | | [x] T1.12b PLS: SIMPLS + VIP | |
 | | [x] T1.13 PLS-DA | |

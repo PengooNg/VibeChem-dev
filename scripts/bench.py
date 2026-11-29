@@ -173,6 +173,12 @@ class InlineExecutor:
             future.set_exception(exc)
         return future
 
+    def share(self, array: Any, *, min_bytes: int = 0) -> Any:  # noqa: ARG002
+        return array  # same process: nothing to save
+
+    def release(self, shared: Any) -> None:
+        pass
+
     def restart(self) -> None:
         pass
 

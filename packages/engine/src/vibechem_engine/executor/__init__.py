@@ -41,6 +41,7 @@ __all__ = [
     "MappedArray",
     "ProcessExecutor",
     "TerminatedWorkerError",
+    "default_workers",
     "loky_freeze_support",
     "task_seeds",
 ]
@@ -63,6 +64,16 @@ class Executor(Protocol):
 
     def submit[R](self, fn: Callable[..., R], /, *args: object) -> Future[R]: ...
 
+    def share(
+        self, array: NDArray[np.generic], *, min_bytes: int = SHARE_THRESHOLD_BYTES
+    ) -> NDArray[np.generic] | MappedArray:
+        """``array`` itself, or a handle the workers open (in-process executors: itself)."""
+        ...
+
+    def release(self, shared: MappedArray) -> None:
+        """Delete what :meth:`share` saved for ``shared`` once no task needs it."""
+        ...
+
     def restart(self) -> None:
         """Kill the workers (their tasks fail) and start fresh ones: crash and cancel recovery."""
         ...
@@ -75,6 +86,12 @@ class MappedArray:
     """A ``.npy`` file a worker opens with ``np.load(mmap_mode="r")`` (read-only)."""
 
     path: str
+
+
+def default_workers() -> int:
+    """Physical cores this process may use (affinity and cgroup limits included): extra SMT
+    threads add little to these memory-bound tasks (``docs/spikes/profiling.md``)."""
+    return max(1, int(loky.cpu_count(only_physical_cores=True)))
 
 
 def task_seeds(root_seed: int, n_tasks: int) -> list[int]:
@@ -110,8 +127,8 @@ class ProcessExecutor:
     """Warm loky process pool; see the module docstring.
 
     ``spill_dir`` holds the shared ``.npy`` files (the run's cache folder); they are
-    deleted on :meth:`shutdown`. Idle workers exit after ``idle_timeout`` seconds and are
-    started again on the next task.
+    deleted by :meth:`release` or on :meth:`shutdown`. Idle workers exit after
+    ``idle_timeout`` seconds and are started again on the next task.
     """
 
     def __init__(self, max_workers: int, spill_dir: Path, *, idle_timeout: float = 300) -> None:
@@ -133,21 +150,40 @@ class ProcessExecutor:
     def max_workers(self) -> int:
         return self._max_workers
 
-    def share(self, array: NDArray[np.generic]) -> NDArray[np.generic] | MappedArray:
-        """Return ``array`` itself if small, else save it once and return its :class:`MappedArray`.
+    def share(
+        self, array: NDArray[np.generic], *, min_bytes: int = SHARE_THRESHOLD_BYTES
+    ) -> NDArray[np.generic] | MappedArray:
+        """Return ``array`` itself if under ``min_bytes`` or of object dtype, else save it once
+        and return its :class:`MappedArray`.
 
         Pass the result as a top-level task argument (inside a list or dataclass it stays a
-        :class:`MappedArray`); the task receives an array either way. A small array is pickled
-        when the task is sent, so do not change it in place after :meth:`submit`.
+        :class:`MappedArray`; ``runners.shared`` opens those); the task receives an array
+        either way. A small array is pickled when the task is sent, so do not change it in
+        place after :meth:`submit`. :meth:`release` deletes the file once the run is over.
         """
-        if array.nbytes < SHARE_THRESHOLD_BYTES:
+        if array.nbytes < min_bytes or array.dtype.hasobject:  # object arrays need pickle
             return array
-        # shortcut: shared files live until shutdown, add release() once a pool serves many runs.
         self._spill_dir.mkdir(parents=True, exist_ok=True)
         path = self._spill_dir / f"shared_{uuid.uuid4().hex}.npy"
         np.save(path, array, allow_pickle=False)
         self._spilled.append(path)
         return MappedArray(str(path))
+
+    def release(self, shared: MappedArray) -> None:
+        """Delete the file of ``shared`` (call when no running or queued task uses it).
+
+        A file a worker still has open (Windows) is logged and left for :meth:`shutdown`.
+        """
+        path = Path(shared.path)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            _log.warning(
+                "could not delete shared array %s; retried on shutdown", path, exc_info=True
+            )
+            return
+        if path in self._spilled:
+            self._spilled.remove(path)
 
     def submit[R](self, fn: Callable[..., R], /, *args: object) -> Future[R]:
         """Run ``fn(*args)`` in a worker; :class:`MappedArray` arguments arrive memory-mapped."""
