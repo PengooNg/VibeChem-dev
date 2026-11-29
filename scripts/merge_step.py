@@ -12,7 +12,8 @@ The script refuses (exit code 1) unless all of these hold:
 4. for a ``[T<step>]`` title, the step exists in ``docs/TASKS.md`` **on the base
    branch** and is not marked 👤 (human step) in its heading, its body or its
    status-overview cell;
-5. CI reported at least one check, and every check passed (or was skipped).
+5. CI reported at least one check, every check passed (or was skipped), and every
+   required ``ci.yml`` job in ``REQUIRED_CHECKS`` passed.
 
 Then it squash-merges with ``gh pr merge --squash``, using the PR title as the
 commit subject and pinning the head commit that was checked, and deletes the
@@ -40,6 +41,13 @@ TITLE_PREFIXES = ("[T", "[BUG", "[SYNC]")
 STEP_TITLE = re.compile(r"^\[(T\d+\.\d+[a-z]?)\]")
 PHASE_BRANCH = re.compile(r"^phase-\d+$")
 OK_CHECK_BUCKETS = frozenset({"pass", "skipping"})
+# The ci.yml jobs the `main` and `phase-*` rulesets require (TECH_STACK.md §8.1); keep in sync.
+REQUIRED_CHECKS = frozenset(
+    {
+        *(f"{job} ({os})" for job in ("check", "wheels") for os in ("linux", "windows", "macos")),
+        "sanitizer (linux)",
+    }
+)
 PR_FIELDS = "number,title,baseRefName,headRefName,headRefOid,isDraft,state"
 
 Runner = Callable[[Sequence[str]], str]
@@ -145,6 +153,9 @@ def refusal_reasons(pr_number: int, pr: dict[str, Any], run: Runner) -> list[str
         for check in checks:
             if check["bucket"] not in OK_CHECK_BUCKETS:
                 reasons.append(f"check '{check['name']}' is {check['bucket']}")
+        ran = {c["name"] for c in checks if c["bucket"] != "skipping"}
+        for name in sorted(REQUIRED_CHECKS - ran):
+            reasons.append(f"required check '{name}' did not run")
 
     return reasons
 
