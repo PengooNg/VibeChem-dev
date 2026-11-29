@@ -226,13 +226,13 @@ def test_app_setup_problem_detects_missing_node_modules(
     assert "corepack enable" in (REAL_APP_SETUP_PROBLEM() or "")
 
 
-def test_no_tests_collected_is_skip_not_fail(capsys: pytest.CaptureFixture[str]) -> None:
+def test_no_tests_collected_is_fail(capsys: pytest.CaptureFixture[str]) -> None:
     def runner(args: Sequence[str]) -> check.CommandResult:
         code = check.PYTEST_NO_TESTS_COLLECTED if "pytest" in args else 0
         return check.CommandResult(code, "1 deselected in 0.01s")
 
-    assert check.main(["--fast", "--only", "core"], runner=runner) == 0
-    assert "tests .............. SKIP  (no tests collected)" in capsys.readouterr().out
+    assert check.main(["--fast", "--only", "core"], runner=runner) == 1
+    assert "tests .............. FAIL  (no tests collected)" in capsys.readouterr().out
 
 
 def _row(method: str, actual: float, *, passed: bool) -> dict[str, object]:
