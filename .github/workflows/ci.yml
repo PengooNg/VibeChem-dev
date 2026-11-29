@@ -45,8 +45,9 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      - name: Install Python workspace (builds the native extension)
-        run: uv sync --locked
+      - name: "Install Python workspace (builds the native extension; macOS: OpenBLAS wheels, BUG #84)"
+        shell: bash
+        run: bash scripts/uv_sync.sh
       - name: Install app dependencies
         run: pnpm --dir app install --frozen-lockfile
       - name: check.py --fast
@@ -61,7 +62,7 @@ jobs:
         run: |
           cmake -S packages/native -B build/native-tests -DVIBECHEM_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native-tests --config Release --parallel
-          ctest --test-dir build/native-tests -C Release --output-on-failure
+          ctest --test-dir build/native-tests -C Release --output-on-failure --no-tests=error
 
   wheels:
     name: wheels (${{ matrix.name }})
@@ -118,4 +119,4 @@ jobs:
             -DCMAKE_CXX_FLAGS="$SAN_FLAGS" \
             -DCMAKE_EXE_LINKER_FLAGS="$SAN_FLAGS"
           cmake --build build/native-asan --parallel
-          ctest --test-dir build/native-asan --output-on-failure
+          ctest --test-dir build/native-asan --output-on-failure --no-tests=error

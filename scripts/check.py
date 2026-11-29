@@ -7,7 +7,7 @@ Usage::
     uv run python scripts/check.py [--fast] [--only AREA] [--verbose]
 
 ``--fast`` skips tests marked ``slow``. ``--only`` limits the run to one area
-(``core``, ``engine``, ``native``, ``app``); without it every area runs, plus the
+(``core``, ``engine``, ``native``, ``app``, ``docs``); without it every area runs, plus the
 tests of ``scripts/``. By default only the health summary (QA.md §4) and the
 output of failed checks are printed; ``--verbose`` prints every command's output.
 The full log is always written to ``reports/check.log``.
@@ -15,6 +15,9 @@ The full log is always written to ``reports/check.log``.
 The ``app`` area runs the pnpm scripts ``lint`` (ESLint + Prettier), ``typecheck``
 and ``test`` (Vitest) in ``app/``; their results join the same summary lines as
 the Python checks. Missing ``pnpm`` or ``app/node_modules`` is a FAIL with a hint.
+
+The ``docs`` area runs ``scripts/check_doc_refs.py`` (rule references resolve, no old
+CLAUDE.md section numbers, CLAUDE.md length) as the ``doc refs`` line.
 
 The ``native`` area checks the Python wrapper and tests of ``packages/native``; its
 C++ extension is built by ``uv sync`` (the Catch2 tests run via CMake, see its README).
@@ -26,8 +29,12 @@ by ``vibechem_core.testing.assert_reference`` during the pytest run and fails if
 outside its tolerance. ``coverage`` is line coverage per package (pytest-cov JSON in
 ``reports/coverage.json``) and fails below the QA.md §3 thresholds.
 
+``golden pipeline`` reruns ``packages/engine/tests/golden`` (QA.md §3) when the engine is
+checked, so a changed node is named on its own summary line.
+
 Checks that need tooling from later steps print ``SKIP`` with the step that adds
-them; ``SKIP`` does not fail the run. Exit codes: 0 all PASS/SKIP · 1 any FAIL.
+them; ``SKIP`` does not fail the run. A pytest run that collects no tests (exit 5)
+is ``FAIL``, also when ``--fast`` deselects every test of an area. Exit codes: 0 all PASS/SKIP · 1 any FAIL.
 """
 
 from __future__ import annotations
@@ -47,6 +54,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "reports" / "check.log"
 FAILURE_TAIL_LINES = 40
+GOLDEN_TESTS = "packages/engine/tests/golden"
+LEAKAGE_TESTS = "packages/engine/tests/leakage"
 PYTEST_NO_TESTS_COLLECTED = 5  # pytest exit code: nothing collected or everything deselected
 
 # Python source and test folders per area.
@@ -55,7 +64,7 @@ PYTHON_AREAS: dict[str, tuple[str, ...]] = {
     "engine": ("packages/engine/src", "packages/engine/tests"),
     "native": ("packages/native/python", "packages/native/tests"),
 }
-AREAS = (*PYTHON_AREAS, "app")
+AREAS = (*PYTHON_AREAS, "app", "docs")
 # Summary line -> pnpm script in app/package.json.
 APP_SCRIPTS: tuple[tuple[str, str], ...] = (
     ("format/lint", "lint"),
@@ -73,10 +82,7 @@ LINT_IMPORTS = (
 )
 
 # Summary lines after "tests" whose tooling arrives in a later step.
-LATER_CHECKS: tuple[tuple[str, str], ...] = (
-    ("leakage suite", "T2.05"),
-    ("golden pipeline", "T2.13"),
-)
+LATER_CHECKS: tuple[tuple[str, str], ...] = ()
 SUMMARY_ORDER = (
     "format/lint",
     "types",
@@ -86,6 +92,7 @@ SUMMARY_ORDER = (
     "leakage suite",
     "golden pipeline",
     "coverage",
+    "doc refs",
 )
 
 # Reference results: written by `vibechem_core.testing.assert_reference` to the file
@@ -227,6 +234,10 @@ def run_checks(areas: Sequence[str], *, fast: bool, runner: Runner) -> list[Sect
         groups.append(python)
     if "app" in areas:
         groups.append(run_app_checks(runner))
+    if "docs" in areas:
+        groups.append(
+            [run_section("doc refs", [[sys.executable, "scripts/check_doc_refs.py"]], runner)]
+        )
     groups.append(later_sections())
     return [
         merge_sections(name, [r for group in groups for r in group if r.name == name])
@@ -270,14 +281,21 @@ def run_python_checks(areas: Sequence[str], *, fast: bool, runner: Runner) -> li
     os.environ[REFERENCE_LOG_ENV] = str(reference_log)  # inherited by the pytest process
     result = runner(pytest_args)
     output = f"$ {' '.join(pytest_args)}\n{result.output}"
-    if result.returncode == PYTEST_NO_TESTS_COLLECTED:
-        results.append(SectionResult("tests", "SKIP", "(no tests collected)", output))
+    if result.returncode == PYTEST_NO_TESTS_COLLECTED:  # a green run that tested nothing (R42)
+        results.append(SectionResult("tests", "FAIL", "(no tests collected)", output))
     else:
         status = "FAIL" if result.returncode != 0 else "PASS"
         results.append(SectionResult("tests", status, parse_pytest_counts(output), output))
     results.append(reference_section(read_reference_rows(reference_log), areas))
     if measured:
         results.append(coverage_section(coverage_json, measured))
+    if "engine" in areas:  # also part of the run above; named separately for the summary
+        golden = run_section("golden pipeline", [tool("pytest", "-q", GOLDEN_TESTS)], runner)
+        detail = "(no node changed)" if golden.status == "PASS" else ""
+        results.append(SectionResult(golden.name, golden.status, detail, golden.output))
+        leakage = run_section("leakage suite", [tool("pytest", "-q", LEAKAGE_TESTS)], runner)
+        detail = parse_pytest_counts(leakage.output) if leakage.status == "PASS" else ""
+        results.append(SectionResult(leakage.name, leakage.status, detail, leakage.output))
     return results
 
 
@@ -419,7 +437,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run_command) -> int
         if r.output and (args.verbose or r.status == "FAIL"):
             shown = r.output if args.verbose else tail(r.output)
             print(f"---- {r.name}: {r.status} ----\n{shown}\n")
-    print(summary)
+    print(f"=== HEALTH SUMMARY ===\n{summary}\n=== END HEALTH SUMMARY ===")
     print(f"Full log: {LOG_PATH.relative_to(ROOT).as_posix()}")
     return 1 if any(r.status == "FAIL" for r in results) else 0
 

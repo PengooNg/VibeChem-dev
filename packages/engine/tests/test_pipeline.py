@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/tests/test_pipeline.py
+"""``vibechem.Pipeline`` on process pools: the worker count never changes a result (R69 c)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+from vibechem import Pipeline, results_of
+from vibechem_core.data import Axis, Results, SpectralDataset
+from vibechem_core.reference_datasets import load_reference_dataset
+
+SNV: dict[str, Any] = {"block_id": "preprocess.snv", "params": {}}
+MSC: dict[str, Any] = {"block_id": "preprocess.msc", "params": {}}
+
+
+def _gasoline() -> SpectralDataset:
+    data = load_reference_dataset("gasoline_nir")
+    return SpectralDataset(
+        data.spectra[:40],
+        Axis(data.axis, "nm"),
+        signal_unit="absorbance",
+        sample_ids=[f"s{i}" for i in range(40)],
+        row_index=np.arange(40),
+        source_id="gasoline",
+        y=data.target.astype(np.float64)[:40, None],
+        y_columns=["octane"],
+        y_units=["octane"],
+    )
+
+
+def _pipeline() -> Pipeline:
+    """kfold -> nested_cv and grid_search over the same PLS, three preprocessing chains."""
+    space = [[None, SNV, MSC]]
+    nodes: list[dict[str, Any]] = [
+        {"node_id": "src", "block_id": "data.dataset", "params": {"dataset_id": "gas"}},
+        {"node_id": "folds", "block_id": "validate.kfold", "params": {"k": 4, "seed": 5}},
+        {"node_id": "pls", "block_id": "model.pls", "params": {"n_components": 4}},
+        {"node_id": "nest", "block_id": "validate.nested_cv", "params": {
+            "search_space": space,
+            "inner_folds": {"block_id": "validate.kfold", "params": {"k": 3}},
+        }},
+        {"node_id": "grid", "block_id": "validate.grid_search", "params": {"search_space": space}},
+    ]  # fmt: skip
+    wires = [("src", "spectra", "folds", "spectra"), ("src", "spectra", "pls", "spectra"),
+             ("pls", "model", "nest", "model"), ("folds", "folds", "nest", "folds"),
+             ("pls", "model", "grid", "model"), ("folds", "folds", "grid", "folds")]  # fmt: skip
+    edges = [
+        {"edge_id": f"e{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate(wires)
+    ]
+    return Pipeline({"nodes": nodes, "edges": edges})
+
+
+def _arrays(results: Results) -> dict[str, Any]:
+    tables = {**(results.predictions or {}), **(results.candidates or {})}
+    return {"metrics": dict(results.metrics), **{k: np.asarray(v).tolist() for k, v in tables.items()}}  # fmt: skip
+
+
+def test_one_and_four_workers_give_identical_nested_cv_and_grid_search_results() -> None:
+    pipeline, data = _pipeline(), {"gas": _gasoline()}
+    runs = [results_of(pipeline.run(data, seed=9, max_workers=w), pipeline) for w in (1, 4)]
+    for node in ("nest", "grid"):
+        assert _arrays(runs[0][node]) == _arrays(runs[1][node]), node  # bit for bit

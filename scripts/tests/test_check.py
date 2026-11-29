@@ -72,7 +72,11 @@ def test_all_pass_prints_summary_only_and_writes_log(
 ) -> None:
     assert check.main(["--fast"], runner=FakeRunner()) == 0
     out = capsys.readouterr().out
-    assert out.startswith("VibeChem health summary\nformat/lint ........ PASS\n")
+    assert out.startswith(
+        "=== HEALTH SUMMARY ===\nVibeChem health summary\nformat/lint ........ PASS\n"
+    )
+    assert "=== END HEALTH SUMMARY ===" in out
+    assert "doc refs ........... PASS" in out
     assert "tests .............. PASS  (3 passed, 0 failed)" in out
     assert "boundaries ......... PASS" in out
     assert "----" not in out  # no command output on success
@@ -222,13 +226,13 @@ def test_app_setup_problem_detects_missing_node_modules(
     assert "corepack enable" in (REAL_APP_SETUP_PROBLEM() or "")
 
 
-def test_no_tests_collected_is_skip_not_fail(capsys: pytest.CaptureFixture[str]) -> None:
+def test_no_tests_collected_is_fail(capsys: pytest.CaptureFixture[str]) -> None:
     def runner(args: Sequence[str]) -> check.CommandResult:
         code = check.PYTEST_NO_TESTS_COLLECTED if "pytest" in args else 0
         return check.CommandResult(code, "1 deselected in 0.01s")
 
-    assert check.main(["--fast", "--only", "core"], runner=runner) == 0
-    assert "tests .............. SKIP  (no tests collected)" in capsys.readouterr().out
+    assert check.main(["--fast", "--only", "core"], runner=runner) == 1
+    assert "tests .............. FAIL  (no tests collected)" in capsys.readouterr().out
 
 
 def _row(method: str, actual: float, *, passed: bool) -> dict[str, object]:
@@ -368,3 +372,15 @@ def test_no_reference_rows_writes_placeholder_report(tmp_path: Path) -> None:
     assert check.main(["--fast"], runner=FakeRunner()) == 0
     report = (tmp_path / "reports" / "reference_report.md").read_text(encoding="utf-8")
     assert report.endswith("No reference tests yet.\n")
+
+
+def test_golden_pipeline_line_runs_with_the_engine_and_fails_on_its_own(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert check.main(["--fast", "--only", "engine"], runner=FakeRunner()) == 0
+    assert "golden pipeline .... PASS  (no node changed)" in capsys.readouterr().out
+    assert (
+        check.main(["--fast", "--only", "engine"], runner=FakeRunner(fail_on=check.GOLDEN_TESTS))
+        == 1
+    )
+    assert "golden pipeline .... FAIL" in capsys.readouterr().out

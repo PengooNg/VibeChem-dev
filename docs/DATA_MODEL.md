@@ -1,11 +1,17 @@
 # VibeChem — Data Model & Engine API
 
-> Status: DRAFT v0.5 · Last updated: 2026-11-25 · Reviewer: Quan (API, formats, scientific fields)
+> Status: DRAFT v0.11 · Last updated: 2026-11-29 · Reviewer: Quan (API, formats, scientific fields)
+> v0.11: §6 file formats frozen as pipeline format v1 (Quan, Phase 2 gate, 2026-11-29). Any later change to a §6 format is format 2 with a migration (§6 migration framework); new parameter types inside `params` stay v1, as before. §4 and §5 stay DRAFT.
+> v0.10: §5.2 parameter type `search_space`, §5.3 reasons `unknown_block`/`not_a_spectra_step`, §4.5 block `validate.grid_search`, §4.7 point 4 (no search `model` output), §5.3 reason `serial_too_large`, §7 warning `VALIDATION_SEARCH_PARALLEL_ONLY` — all proposed (T2.10c).
+> v0.9: §3 `native.fallback` `reason` value `worker_crashed`; §7 `RUN_OUT_OF_MEMORY` proposed (T2.09).
+> v0.8: §6.6 cache key and cache folder layout (T2.06).
+> v0.7: §4.7.2 decided (Quan, 2026-11-27): validation via the `refit_per_fold` port, no container nodes; §4.6 gives the fold scope the compiler derives (T2.04).
+> v0.6: §6 file formats drafted (T2.03): common rules, `project.json`, pipeline file, `.vcm` model package, migrations; codes `PIPELINE_FILE_INVALID`, `PROJECT_FILE_INVALID` proposed in §7.
 > v0.5: §5 block parameter schema drafted (T1.03): types, units, `visible_if`, constraints, value validation; `/blocks/{id}` fields spelled out in §2.3; new error code `BLOCK_PARAM_INVALID` in §7.
 > v0.4: §4 port types drafted (T0.14): seven types with fields, compatibility rules, port declaration fields, multi-input rules (PDS, ImageCube), fold/refit semantics; five new error codes in §7.
 > v0.3: dev-mode origin rule; temporary skeleton endpoint (§2.12); PDF export only via the desktop app; `EXPORT_FORMAT_UNAVAILABLE`.
 > Source of truth for field names. Claude Code must not invent fields: if something is missing, add it here first (with Quan's approval), then implement.
-> §1–§5 and §7 written (§4, §5 draft); §6 (T2.03) is filled in by that step.
+> §1–§7 written (§4, §5, §6 draft).
 > Based on ARCHITECTURE.md ADR-003 (HTTP + WebSocket on loopback, *Proposed*); changes there update this file.
 
 ## Contents
@@ -195,6 +201,18 @@ The `/blocks/{id}` object is the `/blocks` entry (`title_key`, `tooltip_key`, `i
   "compatibility": [ { "from": "Spectra", "to": "Table", "rule": "implicit_view" } ]
 }
 ```
+
+#### Data source block `data.dataset` *(proposed T2.11)*
+The one block with no input: every pipeline starts from one or more of these (§2.6 example, §4.6 "data source"). Its definition is the same shape as any `/blocks` entry:
+```json
+{ "block_id": "data.dataset", "version": "1.0.0", "block_class": "data", "fitted": false, "tier": "P0",
+  "inputs": [],
+  "outputs": [ { "port_id": "spectra", "port_type": "Spectra" } ],
+  "params": [ { "param_id": "dataset_id", "type": "string", "default": "dataset", "advanced": false } ] }
+```
+- `dataset_id` names the dataset the node reads; its rows keep `row_index` of that dataset and `source_id` = `dataset_id` (§4.2).
+- The block runs nothing: the engine hands the dataset to the node as its `spectra` output (`sources` of `run_pipeline`). Calling `apply` raises `RuntimeError`.
+- Python API: `Pipeline.run(data={dataset_id: SpectralDataset})`; the CLI reads each dataset from a table file: `vibechem run FILE --data DATASET_ID=path.csv` (repeatable; `vibechem_core.io.read_table`). A `data.dataset` node whose `dataset_id` has no data, or data for an id no node uses, is a usage error: `ValueError` in Python, exit code 2 in the CLI; nothing runs. No error code: these are caller mistakes, not pipeline or engine errors.
 
 ### 2.4 Projects
 
@@ -508,7 +526,7 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 | `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run |
 | `run.finished` | `status`, `duration_s`, `failed_nodes[]` | Run ends |
 | `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?` | Engine/block logs |
-| `native.fallback` | `block_id`, `kernel`, `reason` | C++ kernel failed → Python reference used |
+| `native.fallback` | `block_id`, `kernel`, `reason` | C++ kernel failed → Python reference used (`reason`: `worker_crashed` *(proposed T2.09)*) |
 | `memory.throttled` | `old_workers`, `new_workers` | Memory guard reduced concurrency |
 | `export.finished` | `export_id`, `status`, `output_path?` | Export done |
 | `prediction.finished` | `prediction_id`, `status` | Prediction done |
@@ -604,6 +622,7 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 | `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution) |
 
 Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind`.
+Core: `vibechem_core.data.Results` (same fields; `predictions` and `candidates` are column name → NumPy array mappings like every core table) *(proposed T2.10a)*. Classification metric names: METHODS.md §8 (N22, proposed T2.10a).
 
 **`ImageCube`** (P2; the type is fixed now so imaging blocks need no format change)
 | Field | Type | Notes |
@@ -658,6 +677,8 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 | Domain adaptation (di-PLS) | `source: Spectra` (`requires: ["y"]`) · `target: Spectra` (`axis_match: source`, Y not needed) | `model: Model` |
 | Prediction map (`imaging.predict_map`) | `cube: ImageCube` · `model: Model` | `map: ImageCube` (one band per predicted Y column / class score) |
 | PLS regression (`model.pls`) *(accepted, Quan 2026-11-26)* | `spectra: Spectra` (`requires: ["y"]`) · `y_transform: Transform` (optional; a y scaling fitted with `target = y`, kept in the model state so every prediction is mapped back to original Y units, METHODS.md §1) | `predictions: Table` (`row_index`, `sample_id`, `y_pred_<col>` with all fitted LVs) · `model: Model` (`kind: regression`; state holds means, W, P, Q, R, T, B, explained variance and the `algorithm` (`nipals` / `simpls`; for SIMPLS, W = R with unit columns, METHODS.md#simpls); LV sweep and VIP from the state (VIP, algorithm: decided, Quan 2026-11-26)) |
+| Cross-validation (`validate.cv`) *(proposed T2.10a)* | `model: Model` (`refit_per_fold: true`; PLS1, PLS2, PLS-DA from T2.10b, METHODS.md N28, N29) · `folds: Folds` | `results: Results` (`kind: cv`, METHODS.md#cv; LV curve in `details`) · `model: Model` (the input model cut to the chosen LV count = a refit at n_lv, METHODS.md#cv step 7; T2.10b). Params: `aggregation`, `lv_rule` (`global_min`, `one_se`, `ttest`, `wold`, `haaland_thomas`, `van_der_voet`), `alpha`, `wold_threshold`, `f_alpha`, `randomisation_alpha`, `n_randomisations`, `micro_metrics`, `severe_imbalance_ratio`, `y_variance_ratio` (METHODS.md#cv). The engine runner hands the block the per-fold states and validation spectra |
+| Preprocessing grid search (`validate.grid_search`) *(proposed T2.10c)* | `model: Model` (`refit_per_fold: true`; the model block every candidate copies) · `folds: Folds` (shared by every candidate) | `results: Results` (`kind: search`, METHODS.md#grid-search: `candidates` table with `candidate`, `chain`, the CV metric names, `rmsecv_at_n_lv`; `metrics`/`predictions` of the best candidate; `details.best`, `best_chain`, `n_candidates`, `criterion`). No `model` output (§4.7 point 4). Params: `search_space` (§5.2), `n_jobs` (§5.3 note) and the `validate.cv` params. Size caps N ≤ 1000 candidates, M ≤ 1000 LV counts, N·M ≤ 50000 (METHODS.md N31). The engine runner runs each candidate as a `validate.cv` branch (chain between the node feeding the model block's first input and a copy of the model block; generated node ids `<search>.c<i>`, `.s<j>`, `.model`) and hands the branches' `Results` to the block |
 | Refold (`imaging.refold`) | `spectra: Spectra` (`requires: ["spatial"]`) | `cube: ImageCube` |
 | ROI / mask (`imaging.roi`) | `cube: ImageCube` | `cube: ImageCube` (with `mask`) · `mean_spectra: Spectra` (one row per ROI) |
 
@@ -666,14 +687,16 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 ### 4.6 Fitted states, folds and validation (leakage)
 - A fitted block has the usual data outputs plus an optional state output (`model: Model` or `transform: Transform`). Inside a pipeline the compiler splits it into fit and apply tasks (ARCHITECTURE.md §3.2); the state port exists so a state can be applied to other data or exported.
 - **Split and fold blocks** take `spectra: Spectra` and output `folds: Folds`. Hold-out splits (random, KS, SPXY) also output `train: Spectra` and `test: Spectra` for convenience; both carry `row_index`, so a later `fit` on `test` rows is still detected.
-- **Validation blocks** (CV, nested CV, permutation, grid search) take `model: Model` with `refit_per_fold: true` and `folds: Folds`, and output `results: Results` and `model: Model` (refit on all training rows). The compiler re-runs the whole upstream subgraph between the dataset node and the `model` port once per fold, with every `fit` task restricted to that fold's `train` rows and `apply` tasks run on train and validation rows. The `Folds` and the model's subgraph must come from the same source dataset → `PIPELINE_FOLDS_SOURCE_MISMATCH`. Nested CV adds an inner `inner_folds: Folds` input or an inner scheme parameter (decided in T2.10).
-- **External test set** (`validate.test_set`): `model: Model` (`refit_per_fold: false`, applied as is) · `spectra: Spectra` (`requires: ["y"]` or `["classes"]`) → `results: Results`. If the test rows overlap `Model.fitted_rows` → `PIPELINE_LEAKAGE`.
+- **Validation blocks** (CV, nested CV, permutation, grid search) take `model: Model` with `refit_per_fold: true` and `folds: Folds`, and output `results: Results` and `model: Model` (refit on all training rows). The compiler re-runs the whole upstream subgraph between the dataset node and the `model` port once per fold, with every `fit` task restricted to that fold's `train` rows and `apply` tasks run on train and validation rows. The `Folds` and the model's subgraph must come from the same source dataset → `PIPELINE_FOLDS_SOURCE_MISMATCH`. Exact scope (compiler, T2.04): the fold source is the `Spectra` stream feeding the block that produced the `folds` input (e.g. a hold-out `train` output when the folds are made on it); the re-fitted subgraph is every node downstream of that stream that feeds the `refit_per_fold` port. A `refit_per_fold` source that is not downstream of the fold source → `PIPELINE_FOLDS_SOURCE_MISMATCH`; a fitted block upstream of the fold source (fitted once on rows that are some fold's validation rows) → `PIPELINE_LEAKAGE` on that node, so fold blocks go on the data before any fitted preprocessing. Fold rows are selected by `row_index` (`SpectralDataset.rows`), never by position. A fitted block upstream of a block whose `train`/`test` output is used is `PIPELINE_LEAKAGE` too (fitted on the test rows). Row provenance (T2.05, `engine/compiler/leakage.py`): every node without input edges is a data source, identified by `block_id` + `params`; an output port named `train` or `test` (hold-out splits) and, inside a fold, the fold source stream narrow the rows a stream holds. The first declared input of a fitted block holds its training rows. Any other fit input from the same source must hold a subset of them, and no fit input may hold `test` rows; inside a fold every fit input from the fold source's dataset must be the fold's `train` rows; otherwise → `PIPELINE_LEAKAGE` on that node and port (e.g. MSC `reference` from the unsplit dataset, a `y_transform` fitted on all rows). Inputs from another source are allowed. Nested CV *(T2.10d, decided by Quan 2026-11-28)*: the inner folds are the scheme parameter `inner_folds` (`block_ref`, §5.2) of `validate.nested_cv`, run on each outer fold's training rows of the fold source stream, never a `Folds` input made on all rows; each inner run is compiled as its own pipeline, so these rules apply inside it too (METHODS.md#nested-cv). `validate.nested_cv` has no `model` output (§4.7 point 5).
+- **External test set** (`validate.test_set`): `model: Model` (`refit_per_fold: false`, applied as is) · `spectra: Spectra` (`requires: ["y"]` or `["classes"]`) → `results: Results`. If the test rows overlap `Model.fitted_rows` → `PIPELINE_LEAKAGE`. Checked statically (T2.05): a `Model`/`Transform` input whose state did not pass the split's `train` output, on a node that also receives that split's `test` rows → `PIPELINE_LEAKAGE` on the state port; the run-time `fitted_rows` check comes with the block.
 - **Container blocks (UI_GUIDE §6).** A nested-CV or grid-search container on the canvas is a drawing of a validation block plus the subgraph feeding its `refit_per_fold` port; it is not a separate port type. How the pipeline file records which nodes sit inside a frame is decided in T2.03 (§6).
 
 ### 4.7 Open points for review
 1. `Transform` shape `diamond_outline` is new — UI_GUIDE §6 lists shapes only for the other six types.
-2. Validation via `refit_per_fold` on a `Model` input (above) vs. explicit container nodes with inner input/output ports. The first keeps one edge type and matches ARCHITECTURE.md §3.2; the second makes the per-fold scope visible in the file but needs a sub-graph format.
+2. **Decided (Quan, 2026-11-27): option 1.** Validation via `refit_per_fold` on a `Model` input (above), no explicit container nodes with inner input/output ports. Format v1 stays without frames (§6.3); the per-fold scope is derived from the subgraph feeding `refit_per_fold` (§4.6).
 3. `transfer_samples` as a `Table` of ids (above) vs. a `Spectra` subset of the master set.
+4. *(T2.10c)* `validate.grid_search` has no `model` output, unlike the other validation blocks of §4.6. Why: each candidate's preprocessing is fitted only inside its generated branch, and the fitted states of the best chain's steps (MSC reference, scaling means and SDs, …) are not collected into a `Model`; a PLS or PLS-DA state alone is the regression on preprocessed X, so on raw spectra it would predict wrong values without any error. What the user does instead: wire the blocks of `details.best_chain` (every parameter is listed) between the data and the model block and run `validate.cv`; that pipeline's `model` output is the one to save and apply. Options: (a) **none in v1 (current)**: no new format, the deployed chain stays visible on the canvas; one manual rewiring step. (b) a `Model` that bundles the chain's fitted states with the PLS state: one-click deploy, but a new state layout in `.vcm` (§6.4), in prediction (§2.10) and in the leakage audit (`fitted_rows` per step). (c) the UI turns `best_chain` into canvas nodes: the graph stays the only truth and no format changes, but it is canvas work (Phase 4). Revisited with the UI, when (b) and (c) can be weighed on a real flow (METHODS.md N30).
+5. *(T2.10d)* `validate.nested_cv` has no `model` output either. Why: nested CV estimates the performance of the tuning procedure, and each outer fold may choose another chain and LV count, so there is no single model to return. The model to deploy is the procedure run once on all rows (`validate.cv`, or a grid search and `validate.cv` on its best chain, point 4); `details.outer` lists every outer fold's choice. A bundled "tune on all rows, return the model" output would need option (b) of point 4 for chains. Proposed with METHODS.md N32; Quan decides.
 
 ## 5. Block parameter schema *(DRAFT, T1.03 — Quan reviews)*
 The `params` list of `GET /blocks/{block_id}` (§2.3). The inspector form is generated from it (ADR-005), pipeline files store the values (`nodes[].params`, §2.6/§6), and the engine validates those values against it. Source of truth in code: `Param(...)` fields of a block's params dataclass (`vibechem_core.block`); `BlockMeta.to_detail_dict()` produces the `/blocks/{id}` object; `vibechem_engine.api.schemas.BlockDetail` (pydantic) is this section as a model and gives its JSON Schema.
@@ -712,6 +735,8 @@ Optional fields, present only when set:
 | `wavelength_ranges` | `[[a, b], ...]`: at least one pair of finite numbers in the unit of the input spectral axis, each pair in either order (stored as `[min, max]` when parsed); checked against the axis at run time by the block: no axis point selected → `BLOCK_PARAM_INVALID` reason `constraint` | — | implemented *(T1.07)* |
 | `column_ref` | string: a column name of the input data | `roles`: subset of `y`, `class`, `group`, `metadata` the column may have | *reserved* |
 | `list` | array of scalars | `item_type` (`int`\|`float`\|`string`), `min_items`, `max_items` | *reserved* |
+| `search_space` | `[[option, ...], ...]`: a non-empty list of slots, each a non-empty list; an option is `null` (skip the slot) or `{ "block_id": str, "params": object }` (`params` optional, default `{}`; no other keys). Block ids and option params are checked against the registry when the search runs (§5.3) | — | *proposed T2.10c* (`validate.grid_search`, METHODS.md#grid-search) |
+| `block_ref` | `{ "block_id": str, "params": object }` (`params` optional, default `{}`; no other keys): one registered block and its parameter values; the block and its params are checked against the registry when the node runs (§5.3) | — | *proposed T2.10d* (`validate.nested_cv` `inner_folds`, METHODS.md#nested-cv) |
 A reserved type is implemented (and this table updated to "implemented") in the step of the first block that needs it.
 
 ### 5.3 Validation of values
@@ -724,6 +749,15 @@ A reserved type is implemented (and this table updated to "implemented") in the 
 | `not_odd` | `odd_only` and the value is even |
 | `not_a_choice` | `enum` value not in `choices` |
 | `constraint` | A `constraint` is false (checked after every value is valid) |
+| `unknown_block` | *(`search_space`, proposed T2.10c; `block_ref`, proposed T2.10d)* An option's (or the `block_ref`'s) `block_id` is not registered |
+| `not_a_fold_block` | *(`inner_folds`, proposed T2.10d)* The block is not a fold block: its inputs are not exactly one `Spectra` input, or it has no `Folds` output |
+| `not_a_spectra_step` | *(`search_space`, proposed T2.10c)* An option's block is not a chain step: its first input is not `Spectra`, another input is required, or it has no `Spectra` output |
+| `too_many_candidates` / `too_many_lv` / `search_too_large` | *(`search_space`, proposed T2.10c, caps decided by Quan 2026-11-28)* More than 1000 candidates (N), more than 1000 LV counts (M, the model block's `n_components`), or N·M > 50000; params `n_candidates`, `n_lv`, `n_iterations`, `limit`; checked before any candidate runs (METHODS.md N31) |
+| `serial_too_large` | *(`n_jobs`, proposed T2.10c, Quan 2026-11-28 option A)* The search has N·M > 1000 iterations and only one worker (w = 1); params `n_iterations`, `workers`, `limit` (1000); checked before any candidate runs, after the caps (METHODS.md N31) |
+
+For `search_space` the error also has `slot` and `option` (0-based positions); `value` is the block id (`unknown_block`, `not_a_spectra_step`) or the option's `param_id` (an option parameter's own reason, e.g. `not_odd`). These are raised when the search runs, as node errors of the search node. For `inner_folds` (`validate.nested_cv`) `value` is the block id (`unknown_block`, `not_a_fold_block`) or the fold block's `param_id` (its own reason, e.g. `below_min`); raised before anything runs, as a node error of the nested node.
+
+`validate.grid_search` parameter `n_jobs` *(proposed T2.10c, Quan 2026-11-28)*: `int`, default `-10`, constraint `n_jobs != 0`; positive = that many workers, negative = all cores minus `|n_jobs|`, clamped to at least 1 (`-10` on 8 cores → 1, on 32 cores → 22). The run's search workers are w = min(that value, the executor's workers); w is the core budget of every scheduler stage that holds the search's branch tasks (shared with the other tasks of those stages; several searches in one stage → the smallest w). Decision by Quan, option A (2026-11-28).
 In `POST …/validate` (§2.6) it is an `error` issue with `node_id`; raised while a block runs, it sets the node to `error` (§3). Block definitions are checked when a block is registered: defaults must pass the same rules, and `constraint`/`visible_if` must name another parameter of a suitable type (definition mistakes raise `TypeError`/`ValueError`, not a code).
 
 ### 5.4 Open points for review
@@ -731,10 +765,86 @@ In `POST …/validate` (§2.6) it is an `error` issue with `node_id`; raised whi
 2. One code `BLOCK_PARAM_INVALID` with a `reason` param vs. one code per reason.
 3. `visible_if` with one condition only; `and`/`or` combinations wait for a block that needs them.
 
-## 6. File formats *(filled in by T2.03)*
-To define: `project.json`, `pipelines/*.vcp.json` (JSON Schema), `models/*.vcm` (zip: `manifest.json` + `.npy`), `.vcz` project archive, cache index; versioning and migrations.
+## 6. File formats *(v1, frozen at the Phase 2 gate 2026-11-29: a change needs format 2 and a migration)*
+Code: `vibechem_engine.formats` (pydantic models, `load_*`/`save_*`, `read_model`/`write_model`). JSON Schemas (exported from the models, kept in sync by a test): `packages/engine/src/vibechem_engine/formats/schemas/{pipeline,project,model_manifest}.schema.json`. No pickle anywhere (ADR-007; a test scans `packages/*/src`).
 
-**Fitted block state (T1.02b, proposal for T2.03 to adopt inside `.vcm` or change).** `vibechem_core.block.save_state` writes one directory per state: `state.json` = `{"state_version": 1, "values": {<JSON>}, "arrays": ["<name>", …]}` and `arrays/<i>.npy` for the i-th array name (files named by position, so names never become paths). `load_state` reads arrays with `allow_pickle=False`, rejects unknown keys, other `state_version`s, non-finite numbers and non-`.npy` files with `ValueError` (the engine reports `MODEL_PACKAGE_INVALID`, §7).
+### 6.1 Common rules
+- UTF-8 JSON, `snake_case` keys, timestamps `YYYY-MM-DDTHH:MM:SS[.fff]Z`. Written with LF line endings, through a temporary file that replaces the target (no half-written file after a crash).
+- Every file carries an integer `format_version`. **Unknown keys are rejected**; any field change bumps `format_version` and ships a migration (§6.5). (The API's "ignore unknown fields" rule, §1, is for HTTP clients, not files.)
+- Values must have their exact JSON type (no `"12"` for `12`, no `true` for `1`); integers are accepted where a number is expected. `NaN`, `Infinity`, numbers that overflow to infinity (e.g. `1e400`) and a key repeated within one object are rejected. Timestamps must be real dates and times in ASCII digits.
+- A JSON file larger than 16 MiB is rejected before parsing.
+- An invalid file raises the format's code (§7) with `params.reason`:
+| `reason` | Extra params | When |
+|---|---|---|
+| `json` | `detail` | Not UTF-8, not JSON, not an object, NaN/Infinity/overflow, repeated key |
+| `too_large` | `limit` (bytes) | Over the size limit |
+| `schema` | `location` (dotted path, e.g. `nodes.1.node_id`; `""` for whole-document rules), `detail` (English) | First field that breaks the schema or a rule below; also a migration that fails on a malformed old file |
+| `version` | `found` (int or null), `supported` | `format_version` missing, newer than this app, or without a migration path |
+| `zip`, `entry`, `state` | see §6.4 | Model packages only |
+
+### 6.2 Project folder and `project.json`
+Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (dataset storage: defined by the project/dataset step) · `pipelines/<pipeline_id>.vcp.json` · `cache/` (index and entries: T2.06) · `models/*.vcm` · `reports/`. All references inside the folder are relative (ADR-006).
+
+`project.json` (format 1):
+| Field | Type | Notes |
+|---|---|---|
+| `format_version` | `1` | |
+| `project_id` | `prj_…` | |
+| `name` | str, non-empty | |
+| `created_at`, `updated_at` | timestamp | |
+| `datasets` | `ds_…`[] | Unique; order = display order; each is `data/<dataset_id>/` |
+| `pipelines` | `ppl_…`[] | Unique; order = display order; each is `pipelines/<pipeline_id>.vcp.json` |
+No absolute `path`: the API manifest's `path` (§2.4) is where the engine opened the folder. Loading migrates in memory; writing the upgraded file back after the `project.json.bak-{timestamp}` backup (§2.4) is done by project open. Invalid → `PROJECT_FILE_INVALID`.
+
+### 6.3 Pipeline file `pipelines/<pipeline_id>.vcp.json`
+The pipeline document of §2.6, format 1:
+| Field | Type | Notes |
+|---|---|---|
+| `format_version` | `1` | |
+| `pipeline_id` | `ppl_…` | |
+| `name` | str, non-empty | |
+| `revision` | int ≥ 0 | §1 concurrency control |
+| `nodes` | node[] | `node_id` unique |
+| `edges` | edge[] | `edge_id` unique; order = order of a `multiple: true` input's edges (§4.4) |
+| `created_at`, `updated_at` | timestamp | |
+
+Node: `node_id` (`nd_…`), `block_id` (as in the block registry), `block_version` (`MAJOR.MINOR.PATCH`), `params` (JSON object, values checked against the block's schema by `parse_params`, §5.3), `position` `{x, y}` (numbers), `label` (str or null). Edge: `edge_id` (`eg_…`), `from_node`, `from_port`, `to_node`, `to_port` (port ids `snake_case`). Ids after the prefix are `[0-9A-Za-z]+` (ULIDs in practice).
+Checked at load beyond the JSON Schema: unique node and edge ids, every edge names existing nodes (RISKS R50). Port names, port types, required inputs and cycles are graph validation (`vibechem_engine.graph`, §4.4), not file validity. Invalid → `PIPELINE_FILE_INVALID`.
+**Container frames (§4.6):** v1 stores no frame. A nested-CV or grid-search frame is derived from the graph: the validation node plus the subgraph feeding its `refit_per_fold` port. §4.7.2 is decided for this (`refit_per_fold`, Quan 2026-11-27).
+
+### 6.4 Model package `models/<name>.vcm`
+A zip (stored or deflate) with exactly these entries:
+```
+manifest.json
+states/<i>/state.json          i = 0 … len(states) − 1
+states/<i>/arrays/<j>.npy      layout of vibechem_core.block.save_state (T1.02b)
+```
+State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {<JSON>}, "arrays": ["<name>", …]}`, `arrays/<j>.npy` for the j-th name (files named by position, so names never become paths), loaded with `allow_pickle=False`.
+`manifest.json` (format 1):
+| Field | Type | Notes |
+|---|---|---|
+| `format_version` | `1` | |
+| `name` | str, non-empty | §2.10 `model.name` |
+| `vibechem_version` | str | App version that wrote it |
+| `trained_at` | timestamp | |
+| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model; which nodes, and the applicability-domain content, are defined by the export / predict steps (F-70, F-71) |
+| `states` | `[{node_id, block_id, block_version}]` | One per fitted node; `states[i]` is stored in `states/<i>/`. Each must match a pipeline node's `block_id` and `block_version`, `node_id` unique — so a state can never be given to another block (RISKS R35) |
+Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
+
+### 6.5 Versions and migrations
+`vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`, `project`, `model`: all 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Example (in `tests/formats/test_pipeline.py`): a format 2 that renames node `label` to `title`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
+
+### 6.6 `.vcz` project archive and cache index
+`.vcz` = zip of the project folder (`cache/` left out unless `include_cache`), to be read with entry checks like §6.4; built and specified in detail by the export step.
+
+**Cache folder `cache/` (T2.06, `vibechem_engine.cache`).** Key: `result_key` = `res_` + SHA-256 of the canonical JSON (sorted keys, `","`/`":"` separators, ASCII, no NaN) of `{key_version: 1, kind, block_id, block_version, params, inputs: [[port_id, input result key, rule], …] (sorted by port, edge order kept within a port), seed, fold, part, output}`, one key per task output. Task and node ids are not hashed.
+```
+cache/entries/<64 hex>/state.json       one State, layout of save_state (§6.4)
+cache/entries/<64 hex>/arrays/<j>.npy
+cache/entries/<64 hex>/entry.json       {"entry_version": 1, "key": "res_…", "size_bytes": int, "files": {"state.json": "<sha256>", "arrays/0.npy": "<sha256>", …}}
+cache/tmp/                              staging; an entry is written here and renamed into entries/
+```
+There is no global index file: the index is the set of `entry.json` files, read when the cache is opened (`tmp/` is emptied then). `size_bytes` = the data files (not `entry.json`); recency (LRU) = the `entry.json` modification time, set on every put and hit. After a put, least recently used entries are deleted until the total is ≤ `cache_cap_bytes` (§2.2 settings), never the entry just written; the freed bytes are the `cache.evicted` event's `freed_bytes`. An entry whose `entry.json` is invalid, whose folder name differs from its key, or whose file fails its checksum or `load_state` is deleted and counts as a miss (recompute, ARCHITECTURE §3.6).
 
 ## 7. Error codes catalogue
 Each code is defined in exactly one module (listed), so searching for a code finds its origin (QA.md §5). This table is the single registry of codes, errors and warnings alike (ARCHITECTURE.md ADR-010). Rows marked *warning* use the translation key `warnings.<area>.<name>` instead of `errors.<area>.<name>`; a block warning (*warning (node)*) is raised as `VibeChemWarning` and does not stop the node.
@@ -760,11 +870,18 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_LEAKAGE` | 422 | `engine/compiler` | Fit step would see validation/test data |
 | `PIPELINE_RUNNING` | 409 | `engine/api` | Change blocked during run |
 | `RUN_ALREADY_ACTIVE` | 409 | `engine/scheduler` | Run already active on this pipeline/project |
+| `RUN_OUT_OF_MEMORY` | node error | `engine/scheduler` | A task ran out of memory again after the concurrency was halved and it was retried alone; the message advises fewer cores, a higher memory budget or smaller data *(proposed T2.09)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
-| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file |
+| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4) |
+| `PIPELINE_FILE_INVALID` | 422 | `engine/formats` | A pipeline file breaks §6.3 (`params.reason`, §6.1) *(proposed T2.03)* |
+| `PROJECT_FILE_INVALID` | 422 | `engine/formats` | `project.json` breaks §6.2 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `MODEL_AXIS_MISMATCH` | 422 | `engine/formats` | New data's axis doesn't match the model |
-| `VALIDATION_GROUPS_IGNORED` | warning | `engine/graph` | Groups exist but CV ignores them |
+| `VALIDATION_GROUPS_IGNORED` | warning | `core/blocks/validate` | Groups exist but CV ignores them (`params.n_groups`); raised by `validate.cv` when its `Folds` have `groups_respected = false` *(moved from `engine/graph`, T2.10a; hold-out splits still open, R25)* |
+| `VALIDATION_CLASS_MISSING_IN_FOLD` | warning | `core/blocks/validate` | PLS-DA CV: a class of the model is absent from a fold's training rows, so that fold predicts 0 for it (`params.class`, `params.fold`, `params.repeat`; METHODS.md N29) *(proposed T2.10b, for Quan)* |
+| `VALIDATION_Y_SCALES_DIFFER` | warning | `core/blocks/validate` | Unscaled PLS2 CV (fitted Y scale 1 for every column: `scale` = false and no `y_transform`, or one that only centres): largest / smallest Y column variance `params.ratio` > `params.threshold` (parameter `y_variance_ratio`, default 10, a heuristic), so the largest column dominates the summed PRESS that picks the LV count (METHODS.md N28) *(proposed T2.10b, for Quan)* |
+| `VALIDATION_SEARCH_PARALLEL_ONLY` | warning | `core/blocks/validate` | Grid search above the serial limit: N·M = `params.n_iterations` > 1000, run only because `params.workers` (> 1) workers share it; on the search node; the engine runner checks it before any branch is built and adds it to the search node's warnings (METHODS.md N31) *(proposed T2.10c, Quan 2026-11-28 option A)* |
+| `VALIDATION_FOLDS_INVALID` | node error | `core/blocks/validate` | CV `Folds` are not a partition: a row is predicted twice (`params.reason` = `duplicate_prediction`) or never (`missing_prediction`) in repeat `params.repeat` (METHODS.md N23) *(proposed T2.10a)* |
 | `BLOCK_CONSTANT_SPECTRA` | node error | `core/blocks/preprocess` | A spectrum has zero variance (e.g. SNV cannot scale it): `params.rows` (row positions), or `params.reference` (`mean`/`input`) when the MSC reference is constant *(params proposed T1.07)* |
 | `BLOCK_MSC_SLOPE_INVALID` | node error | `core/blocks/preprocess` | MSC: a spectrum's fitted slope on the reference is ≤ 0 (anti-correlated or constant spectrum); `params.rows` *(proposed T1.07)* |
 | `BLOCK_AXIS_NOT_UNIFORM` | warning (node) | `core/blocks/preprocess` | Savitzky–Golay: the axis steps deviate by more than 1 % from the mean step, so derivatives are taken per point (`params.max_deviation`: largest relative deviation, e.g. `0.46`) *(proposed T1.08)* |
@@ -777,6 +894,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `BLOCK_PLS_PRECISION_LOST` | warning (node) | `core/blocks/model` | PLS with `algorithm = simpls`: the scores of the first `params.n_components` components deviate from orthonormal by more than 1e-6 (`params.max_deviation`: largest deviation), so the components from that LV count on are dropped (set to 0; predictions for more LVs equal those for one LV fewer); NIPALS keeps them (METHODS.md#simpls) (decided, Quan 2026-11-26) |
 | `METRIC_UNDEFINED` | warning | `core/metrics` | A metric cannot be computed for the set and is NaN (METHODS.md §8): `params.metric` (result name, e.g. `secv`, or `sensitivity`/`specificity`/`auc` with `params.class`), `params.reason` ∈ `n_lt_2`, `constant_y`, `constant_prediction` (slope/intercept), `zero_rmse` (RPD/RPIQ of a perfect fit), `class_absent`, `only_class` |
 | `METRIC_FEW_SAMPLES` | warning | `core/metrics` | CV or test set smaller than ISO 12099:2010 asks for: `params.metric` (`secv`/`sep` with `params.minimum` 20, `bias_cv`/`bias_p` with 10), `params.n` |
+| `METRIC_CLASSES_SEVERELY_UNBALANCED` | warning | `core/metrics` | The true classes of a classification set are severely unbalanced: class ratio (largest / smallest class count, metric `class_ratio_*`) `params.ratio` > `params.threshold` (parameter `severe_imbalance_ratio`, default 20); `params.set` ∈ `c`, `cv`, `p`. Macro and weighted means are always reported, the warning only flags the ratio (METHODS.md N22, N27) *(proposed T2.10a, for Quan; raised from T2.10b)* |
 | `BLOCK_INPUT_REQUIREMENT_MISSING` | node error | `core/block` | Input lacks content the port `requires` (Y, classes, groups, spatial, predictions) (§4.3); scaling blocks with `target = y` raise it themselves when y is absent or its columns differ from the fitted ones (`params.port_id`, `params.requirement` = `y`, `params.expected`: fitted y column names) *(proposed T1.09)*; `model.pls` raises it on `y_transform` (`params.port_id` = `y_transform`) when the transform is not a `target = y` scaling of the same y columns fitted on the same training rows (its y is not centred) *(proposed T1.12a)*; grouped CV schemes (group k-fold, leave-one-group-out) also raise it, `requirement` = `groups`, when a group label is empty *(proposed T1.11)*; so do the split blocks with `group_aware` (BUG #58) |
 | `BLOCK_INPUT_ROWS_MISMATCH` | node error | `core/block` | `rows_match` inputs share too few sample IDs (§4.5) |
 | `BLOCK_INPUT_AXIS_MISMATCH` | node error | `core/block` | Input axis differs from the matched port or the fitted state's axis (§4.5) |

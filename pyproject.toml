@@ -11,7 +11,6 @@ dev = [
     "httpx2>=2.16.2,<2.16.3",
     "hypothesis",
     "import-linter",
-    "loky>=3.7.0",
     "pre-commit",
     "pyinstaller>=6.22.3,<6.23",
     "pyright[nodejs]",
@@ -19,7 +18,6 @@ dev = [
     "pytest-cov",
     "pytest-regressions",
     "ruff",
-    "threadpoolctl>=3.8.0",
 ]
 
 [tool.uv]
@@ -63,6 +61,7 @@ allowed-confusables = ["–"]  # en dash in method names (Savitzky–Golay, Kenn
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/**" = ["T20"]  # command-line scripts print to the terminal
+"packages/engine/src/vibechem_engine/cli/**" = ["T20"]  # the command line prints to the terminal
 "**/tests/**" = ["T20"]
 "scripts/tests/**" = ["T20", "PT009", "PT027"]  # unittest-style tests (stdlib only)
 
@@ -74,6 +73,7 @@ include = [
     "scripts",
 ]
 pythonVersion = "3.12"
+extraPaths = [".claude/hooks"]  # scripts/tests/test_quiet_hooks.py imports the hook modules
 typeCheckingMode = "strict"
 
 [tool.pytest.ini_options]
