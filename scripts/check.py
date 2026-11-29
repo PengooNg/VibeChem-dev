@@ -54,6 +54,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "reports" / "check.log"
 FAILURE_TAIL_LINES = 40
 GOLDEN_TESTS = "packages/engine/tests/golden"
+LEAKAGE_TESTS = "packages/engine/tests/leakage"
 PYTEST_NO_TESTS_COLLECTED = 5  # pytest exit code: nothing collected or everything deselected
 
 # Python source and test folders per area.
@@ -80,7 +81,7 @@ LINT_IMPORTS = (
 )
 
 # Summary lines after "tests" whose tooling arrives in a later step.
-LATER_CHECKS: tuple[tuple[str, str], ...] = (("leakage suite", "T2.05"),)
+LATER_CHECKS: tuple[tuple[str, str], ...] = ()
 SUMMARY_ORDER = (
     "format/lint",
     "types",
@@ -291,6 +292,9 @@ def run_python_checks(areas: Sequence[str], *, fast: bool, runner: Runner) -> li
         golden = run_section("golden pipeline", [tool("pytest", "-q", GOLDEN_TESTS)], runner)
         detail = "(no node changed)" if golden.status == "PASS" else ""
         results.append(SectionResult(golden.name, golden.status, detail, golden.output))
+        leakage = run_section("leakage suite", [tool("pytest", "-q", LEAKAGE_TESTS)], runner)
+        detail = parse_pytest_counts(leakage.output) if leakage.status == "PASS" else ""
+        results.append(SectionResult(leakage.name, leakage.status, detail, leakage.output))
     return results
 
 
