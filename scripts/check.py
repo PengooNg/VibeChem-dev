@@ -33,7 +33,8 @@ outside its tolerance. ``coverage`` is line coverage per package (pytest-cov JSO
 checked, so a changed node is named on its own summary line.
 
 Checks that need tooling from later steps print ``SKIP`` with the step that adds
-them; ``SKIP`` does not fail the run. Exit codes: 0 all PASS/SKIP · 1 any FAIL.
+them; ``SKIP`` does not fail the run. A pytest run that collects no tests (exit 5)
+is ``FAIL``, also when ``--fast`` deselects every test of an area. Exit codes: 0 all PASS/SKIP · 1 any FAIL.
 """
 
 from __future__ import annotations
@@ -280,8 +281,8 @@ def run_python_checks(areas: Sequence[str], *, fast: bool, runner: Runner) -> li
     os.environ[REFERENCE_LOG_ENV] = str(reference_log)  # inherited by the pytest process
     result = runner(pytest_args)
     output = f"$ {' '.join(pytest_args)}\n{result.output}"
-    if result.returncode == PYTEST_NO_TESTS_COLLECTED:
-        results.append(SectionResult("tests", "SKIP", "(no tests collected)", output))
+    if result.returncode == PYTEST_NO_TESTS_COLLECTED:  # a green run that tested nothing (R42)
+        results.append(SectionResult("tests", "FAIL", "(no tests collected)", output))
     else:
         status = "FAIL" if result.returncode != 0 else "PASS"
         results.append(SectionResult("tests", status, parse_pytest_counts(output), output))
