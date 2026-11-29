@@ -37,7 +37,12 @@ TASKS_MD = """\
 - **Done when:** tests pass.
 """
 
-GREEN = [{"name": "ci (ubuntu)", "bucket": "pass"}, {"name": "ci (windows)", "bucket": "pass"}]
+# The ci.yml jobs that the main and phase-* rulesets require (TECH_STACK.md §8.1).
+REQUIRED = [
+    *(f"{job} ({os})" for job in ("check", "wheels") for os in ("linux", "windows", "macos")),
+    "sanitizer (linux)",
+]
+GREEN = [{"name": name, "bucket": "pass"} for name in REQUIRED]
 
 
 class FakeGh:
@@ -234,6 +239,15 @@ class RefusalTests(unittest.TestCase):
 
     def test_no_checks_is_refused(self) -> None:
         self.assert_refused(FakeGh(checks=[]), "no CI checks reported")
+
+    def test_missing_required_check_is_refused(self) -> None:
+        # Green but incomplete: the sanitizer job never reported (R42).
+        checks = [c for c in GREEN if c["name"] != "sanitizer (linux)"]
+        self.assert_refused(FakeGh(checks=checks), "required check 'sanitizer (linux)' did not run")
+
+    def test_skipped_required_check_is_refused(self) -> None:
+        checks = [{**c, "bucket": "skipping"} if c["name"] == "check (linux)" else c for c in GREEN]
+        self.assert_refused(FakeGh(checks=checks), "required check 'check (linux)' did not run")
 
     def test_unreadable_checks_are_refused(self) -> None:
         self.assert_refused(FakeGh(fail_on="pr checks"), "could not read CI checks")
