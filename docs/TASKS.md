@@ -1,6 +1,7 @@
 # VibeChem — Tasks
 
-> Status: v1.0 · Last updated: 2026-11-28
+> Status: v1.1 · Last updated: 2026-11-29
+> v1.1: Phase 2 gate decided (Quan, 2026-11-29): gate PR #92 merged, so T2.15 and the Phase 3–4 detail are approved; T2.15 done (3.1x accepted on the laptop, R65); pipeline format v1 frozen (DATA_MODEL §6).
 > v1.0: Phase 2 gate (T2.14, *proposed* until Quan approves the gate PR) — **T2.15 dataset transfer by memory map** *proposed (T2.14)* before `phase-2 → main` (R65); Phases 3 and 4 detailed (Phase 3 kernels from the T2.12 profiling report: Kennard–Stone/SPXY only, NumPy fix first, kernel conditional).
 > v0.9: Phase 1 gate (Quan, 2026-11-27) — new first Phase 2 step **T2.00 CI false-pass guards** (R42); leakage and row_index guards in the T2.04, T2.05 and T2.10a "Done when" (R39, R40); Phase 4 outline gains app dependency major upgrades (Dependabot #27).
 > v0.8: tooling v0.5 — K removed from the workflow: the `· K ·` / `· Q ·` area tags are gone from the step headings, Quan reviews everything (docs/QA.md#8-review-checklists), risks go to `docs/RISKS.md`.
@@ -53,7 +54,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | [x] T0.12 Spike: transport | [x] T1.09 Scaling blocks | [x] T2.12 Benchmarks + profiling |
 | [x] T0.13 Spike: parallel | [x] T1.10 KS, SPXY, random split | [x] T2.13 Golden pipeline |
 | [x] T0.14 Port-type design 👤 | [x] T1.11 CV fold generators | [x] T2.15 Dataset transfer by memory map |
-| [x] T0.15 Phase gate 👤 | [x] T1.12a PLS: NIPALS wrap + LV sweep | [x] T2.14 Phase gate 👤 (report; Quan's gate open) |
+| [x] T0.15 Phase gate 👤 | [x] T1.12a PLS: NIPALS wrap + LV sweep | [x] T2.14 Phase gate 👤 (Quan: go, 2026-11-29) |
 | | [x] T1.12b PLS: SIMPLS + VIP | |
 | | [x] T1.13 PLS-DA | |
 | | [x] T1.14 Metrics | |
@@ -430,7 +431,7 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Reuse:** golden-file helper from T0.07
 - **Done when:** golden test stores per-node hashes + metrics; a deliberate change shows the first divergent node.
 
-### T2.15 · Dataset transfer by memory map · Size M · *proposed (T2.14)*
+### T2.15 · Dataset transfer by memory map · Size M · *added at the Phase 2 gate (T2.14), approved by the gate PR #92*
 *(Proposed at the Phase 2 gate for R65: the ≥ 4× exit criterion is not met. Runs on `phase-2` after the gate PR, before `phase-2 → main`. Approve by merging the gate PR; to reject, delete this block and its status row and record the accepted speed-up in PROGRESS.md.)*
 - **Read:** `docs/spikes/profiling.md`; ARCHITECTURE.md §3.4, ADR-004; RISKS.md R57, R65, R69 (b, c), R71 (a, d, g); `vibechem_engine/executor/`, `scheduler/`, `runners/`, `pipeline.py`; `scripts/bench.py`
 - **Reuse:** `ProcessExecutor.share()` (T2.07, `np.load(mmap_mode="r")`), `SpectralDataset.rows(row_index)` (T2.04); no new dependency
