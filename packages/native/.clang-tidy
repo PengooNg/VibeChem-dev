@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Static checks for the native C++ (TECH_STACK.md §5); run in CI with warnings as
+# errors from T3.02. Disabled checks are listed with their reason.
+#   modernize-use-trailing-return-type: style only, not used in this code base
+#   readability-identifier-length: X, i, w match METHODS.md notation
+#   readability-magic-numbers / cppcoreguidelines-avoid-magic-numbers: fire on test data
+#   bugprone-easily-swappable-parameters: kernels take (n_rows, n_cols) by design
+#   cppcoreguidelines-pro-bounds-pointer-arithmetic: nanobind ndarray data() spans
+#   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access: hot loops index
+#     spans; _GLIBCXX_ASSERTIONS checks the bounds in Debug and sanitizer builds
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  cppcoreguidelines-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  misc-*,
+  -misc-include-cleaner,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  performance-*,
+  readability-*,
+  -readability-identifier-length,
+  -readability-magic-numbers
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*[/\\]include[/\\]vibechem[/\\].*'
+FormatStyle: file

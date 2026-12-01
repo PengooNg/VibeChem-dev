@@ -13,15 +13,22 @@
 
 **Build:** `uv sync` at the repo root builds the extension (stable ABI, CPython 3.12 and newer). It rebuilds when the C++ sources, `CMakeLists.txt` or `pyproject.toml` change. It needs a C++20 compiler (TECH_STACK.md §2). CMake 3.28 or newer is fetched automatically when none is installed.
 
+**Kernel template** (copy this for every new kernel; R45):
+- `out` arrays are bound with `nb::arg("out").noconvert()`, so a float32, strided or otherwise mismatched `out` raises `TypeError` instead of being silently copied and written into the copy. Inputs may convert; the Python wrapper already passes C-contiguous float64.
+- Threads come from `vibechem::parallel_for` (`include/vibechem/parallel.hpp`), never from hand-rolled `std::jthread` loops: it splits the items into contiguous blocks, joins every worker and rethrows the first worker exception in the calling thread (nanobind turns it into a Python exception; without it, `std::terminate`). `_core.raise_in_worker` is a test hook for this path.
+- Bindings release the GIL with `nb::call_guard<nb::gil_scoped_release>()`.
+- Debug and sanitizer builds define `_GLIBCXX_ASSERTIONS` (libstdc++ bounds checks).
+- Style: `.clang-format` and `.clang-tidy` in this folder (`uvx clang-format -i <file>`); CI runs both from T3.02.
+
 **Allowed dependencies** (TECH_STACK.md §3.1): numpy and `vibechem_core` reference functions (for the fallback).
 **Never imports:** `vibechem_engine`.
 
 **Tests:**
 - `tests/python/` (pytest): the native kernel against the reference, plus the fallback with the extension hidden. Run them with `uv run python scripts/check.py --fast --only native`.
-- `tests/cpp/` (Catch2 v3, fetched by CMake). They are not part of the wheel build. Run them from the repo root:
+- `tests/cpp/` (Catch2 v3.16.1, fetched by CMake and pinned by commit SHA). They are not part of the wheel build. Run them from the repo root:
   ```
   cmake -S packages/native -B build/native-tests -DVIBECHEM_BUILD_TESTS=ON
   cmake --build build/native-tests --config Release
   ctest --test-dir build/native-tests -C Release
   ```
-  On Windows, Visual Studio ships a `cmake` in `Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin`. CI runs these tests from T0.06.
+  Without a `cmake` on the PATH, `uvx cmake` (and `uvx --from cmake ctest`) work with the Visual Studio compiler on Windows. CI runs these tests from T0.06.
