@@ -6,7 +6,7 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 2 | `phase-2` | #66 | BUG R42 (#101, #102), BUG R54 (#100), T2.15, T2.14 (gate) | Quan: merge the gate-close + `[SYNC] main → phase-2` PR with a **merge commit** (clears the #66 conflict in `uv.lock` and `packages/engine/pyproject.toml`), then `phase-2 → main` (#66, merge commit); then `/phase` starts Phase 3 (T3.01) | 2026-11-29 | laptop |
+| 3 | `phase-3` | opened after T3.01 merges | T3.01 | T3.02 (👤) | 2026-12-01 | laptop |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
@@ -19,6 +19,7 @@
 ## Step log
 | Date | Step | Result | PR | Size est → actual (cp) | Reuse decision | Notes | Model |
 |---|---|---|---|---|---|---|---|
+| 2026-12-01 | T3.01 | Native template hardened (R45 part 1): `out` bound with `nb::arg("out").noconvert()` (float32, strided, int64 `out` → `TypeError`, pytest); new header `vibechem::parallel_for` joins all workers and rethrows the first worker exception in the calling thread (`row_mean` uses it; Catch2 tests + pytest via the `_core.raise_in_worker` test hook); `_GLIBCXX_ASSERTIONS` in Debug and `-fsanitize` builds; Catch2 v3.16.1 pinned to commit `0809213`; `.clang-format` and `.clang-tidy` in `packages/native/` (existing code passes both locally with `uvx`). Catch2 7/7 locally (MSVC Debug via `uvx cmake`) | #105 | S 2 → 2 | reuse (nanobind `noconvert`, `std::exception_ptr`); no new dependency | R45 rest: TSan + lint CI (T3.02) | opus (rule 2) |
 | 2026-11-29 | T2.14 (close) | Phase 2 gate closed: Quan's decisions recorded in "Phase 2 gate"; pipeline format v1 frozen (DATA_MODEL v0.11 §6); TASKS v1.1; R42, R54, R65 updated in RISKS; stale handoff notes BUG-84, T2.11, T2.13 removed (PRs #96, #89, #91 merged). Same PR merges `main` into `phase-2` with a merge commit (main's FastAPI and httpx2 bumps were already on `phase-2`; conflicts resolved to the `phase-2` side, `uv lock --check` clean), so #66 can merge | this PR | — | — | Quan merges (👤 step, merge commit) | Opus 5.5 |
 | 2026-11-29 | BUG R42 | Issue #64 patches (T2.00, Quan-only files, applied with Quan's go-ahead). #101: `check.py` maps pytest exit 5 (nothing collected) to FAIL; test `test_no_tests_collected_is_fail` replaces the one that asserted SKIP; docstring hunk 3-way applied (context moved). #102: `merge_step.py` refuses unless the 7 required jobs (`REQUIRED_CHECKS`, = the `main`/`phase` rulesets) ran and passed; 2 new tests. Both test-first (red, then green) | #101, #102 | S 1 → 1 each | reuse (prepared patches) | R42 mitigated; `REQUIRED_CHECKS` stays a hand copy of the rulesets | Opus 5.5 |
 | 2026-11-29 | BUG R54 | `check.py` runs `packages/engine/tests/leakage` as the `leakage suite` section (18 passed) instead of printing SKIP; gate patch from #92 | #100 | S 1 → 1 | reuse (prepared patch) | R54 stays open for its other conventions | Opus 5.5 |
