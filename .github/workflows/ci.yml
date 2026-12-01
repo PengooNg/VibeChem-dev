@@ -153,8 +153,9 @@ jobs:
       # Both tools find packages/native/.clang-format / .clang-tidy from the file paths.
       - name: clang-format (repo config, warnings as errors)
         run: |
-          git ls-files -z 'packages/native/*.cpp' 'packages/native/*.hpp' \
-            | xargs -0 uvx clang-format@23.1.4 --dry-run --Werror
+          files=$(git ls-files 'packages/native/*.cpp' 'packages/native/*.hpp')
+          test -n "$files" || { echo "::error::no native sources matched"; exit 1; }
+          uvx clang-format@23.1.4 --dry-run --Werror $files
       - name: Configure the extension and the Catch2 tests for compile_commands.json
         if: ${{ !cancelled() }}
         run: |
@@ -168,5 +169,11 @@ jobs:
       - name: clang-tidy (repo config, warnings as errors)
         if: ${{ !cancelled() }}  # report tidy findings even when clang-format failed
         run: |
-          git ls-files -z 'packages/native/*.cpp' \
-            | xargs -0 uvx clang-tidy@23.1.4 -p build/native-lint --quiet
+          files=$(git ls-files 'packages/native/*.cpp')
+          test -n "$files" || { echo "::error::no native sources matched"; exit 1; }
+          # A .cpp outside every CMake target would be linted with guessed flags
+          for f in $files; do
+            grep -qF "\"$PWD/$f\"" build/native-lint/compile_commands.json \
+              || { echo "::error file=$f::not in compile_commands.json"; exit 1; }
+          done
+          uvx clang-tidy@23.1.4 -p build/native-lint --quiet $files

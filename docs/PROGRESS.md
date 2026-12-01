@@ -6,10 +6,11 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 3 | `phase-3` | opened after T3.01 merges | T3.01 | T3.02 (👤) | 2026-12-01 | laptop |
+| 3 | `phase-3` | #106 | T3.01 | T3.02 (👤, #107 ready: Quan merges) | 2026-12-01 | laptop |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-01 · T3.02 · HUMAN_STEP · add `tsan (linux)` and `lint (native)` to the `main` and `phase` rulesets' required checks and to `REQUIRED_CHECKS` in `scripts/merge_step.py`, then merge #107 · #107
 - 2026-11-27 · T2.01 · noted · DATA_MODEL §4.7 open points still undecided; T2.01 used the §4.1 proposal `Transform` → `diamond_outline` (add to UI_GUIDE §6 or pick another shape); §4.7.3 (`transfer_samples` as Table vs Spectra) still open. §4.7.2 decided 2026-11-27 (`refit_per_fold`) · #67
 - 2026-11-25 · T1.00b · noted · pengoo defects found while porting (TECH_STACK.md §11.2): **D1** MSC slope off by n/(n−1); **D2** per-fold preprocessing refits MSC/centring/scaling on the validation fold (LOO + centring/autoscaling → validation spectra all zero, wrong RMSECV). Re-check earlier pengoo results made with those settings. VibeChem is not affected (fitted blocks)
 - 2026-11-25 · repo · noted · remote branch `PengooNg-patch-1` ("Add files via upload") holds pengoo `model_metrics.py` on GitHub — against D-016 (pengoo is not stored in the repo). Delete that branch on GitHub if it was not meant to be there (Claude Code does not delete other branches)
