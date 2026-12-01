@@ -4,11 +4,11 @@ include(FetchContent)
 FetchContent_Declare(
   Catch2
   GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-  GIT_TAG        v3.16.1
-  GIT_SHALLOW    TRUE)
+  GIT_TAG        08092139210881f01a34e60c5f2fd6afa0ea4024 # v3.16.1 (pinned by commit SHA)
+)
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(vibechem_native_tests test_row_mean.cpp)
+add_executable(vibechem_native_tests test_parallel.cpp test_row_mean.cpp)
 target_link_libraries(vibechem_native_tests PRIVATE vibechem_kernels Catch2::Catch2WithMain)
 target_compile_options(vibechem_native_tests PRIVATE ${VIBECHEM_WARNINGS})
 

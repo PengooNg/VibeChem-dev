@@ -2,10 +2,9 @@
 // packages/native/src/row_mean.cpp
 #include "vibechem/row_mean.hpp"
 
-#include <algorithm>
 #include <stdexcept>
-#include <thread>
-#include <vector>
+
+#include "vibechem/parallel.hpp"
 
 namespace vibechem {
 
@@ -32,22 +31,11 @@ void row_mean(std::span<const double> X, std::size_t n_rows, std::size_t n_cols,
         throw std::invalid_argument("row_mean: inconsistent shape or n_threads < 1");
     }
 
-    // Step 2: Split the rows into one contiguous block per thread
-    const std::size_t n_workers = std::min<std::size_t>(static_cast<std::size_t>(n_threads),
-                                                        std::max<std::size_t>(n_rows, 1));
-    if (n_workers == 1) {
-        row_mean_range(X, n_cols, out, 0, n_rows);
-        return;
-    }
-    const std::size_t block = (n_rows + n_workers - 1) / n_workers;
-
-    // Step 3: Run the blocks in parallel; jthread joins when the vector goes out of scope
-    std::vector<std::jthread> workers;
-    workers.reserve(n_workers);
-    for (std::size_t first = 0; first < n_rows; first += block) {
-        const std::size_t last = std::min(first + block, n_rows);
-        workers.emplace_back(row_mean_range, X, n_cols, out, first, last);
-    }
+    // Step 2: Split the rows into one contiguous block per thread and run them in
+    // parallel; a worker exception is rethrown here (parallel_for)
+    parallel_for(n_rows, n_threads, [&](std::size_t first, std::size_t last) {
+        row_mean_range(X, n_cols, out, first, last);
+    });
 }
 
 }  // namespace vibechem

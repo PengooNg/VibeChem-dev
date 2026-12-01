@@ -23,6 +23,14 @@ target_include_directories(vibechem_kernels PUBLIC include)
 target_compile_options(vibechem_kernels PRIVATE ${VIBECHEM_WARNINGS})
 set_target_properties(vibechem_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# libstdc++ bounds checks (std::span, std::vector operator[]) in Debug and in
+# sanitizer builds (the CI sanitizer job passes -fsanitize in CMAKE_CXX_FLAGS)
+if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
+  target_compile_definitions(vibechem_kernels PUBLIC _GLIBCXX_ASSERTIONS)
+else()
+  target_compile_definitions(vibechem_kernels PUBLIC $<$<CONFIG:Debug>:_GLIBCXX_ASSERTIONS>)
+endif()
+
 if(SKBUILD)
   find_package(Python 3.12
     REQUIRED COMPONENTS Interpreter Development.Module
