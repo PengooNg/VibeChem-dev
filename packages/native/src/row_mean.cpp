@@ -15,7 +15,7 @@ void row_mean_range(std::span<const double> X, std::size_t n_cols, std::span<dou
                     std::size_t first, std::size_t last) {
     for (std::size_t i = first; i < last; ++i) {
         const auto row = X.subspan(i * n_cols, n_cols);
-        double sum = 0.0;   (void)sum;
+        double sum = 0.0;
         for (const double value : row) {
             sum += value;
         }
