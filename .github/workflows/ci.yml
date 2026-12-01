@@ -120,3 +120,53 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="$SAN_FLAGS"
           cmake --build build/native-asan --parallel
           ctest --test-dir build/native-asan --output-on-failure --no-tests=error
+
+  tsan:
+    name: tsan (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Ubuntu 24.04 uses 32 bits of mmap ASLR, which TSan's shadow memory cannot map
+      - name: Lower mmap ASLR bits for ThreadSanitizer
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Catch2 tests with ThreadSanitizer (parallel_for / row_mean cases use n_threads > 1)
+        env:
+          SAN_FLAGS: -fsanitize=thread -fno-omit-frame-pointer
+          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+        run: |
+          cmake -S packages/native -B build/native-tsan -DVIBECHEM_BUILD_TESTS=ON \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_FLAGS="$SAN_FLAGS" \
+            -DCMAKE_EXE_LINKER_FLAGS="$SAN_FLAGS"
+          cmake --build build/native-tsan --parallel
+          ctest --test-dir build/native-tsan --output-on-failure --no-tests=error
+
+  lint-native:
+    name: lint (native)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # LLVM 18 ships with the Ubuntu 24.04 runner image; versioned names keep results stable
+      - name: clang-format (repo config, warnings as errors)
+        run: |
+          clang-format-18 --version
+          git ls-files -z '*.cpp' '*.hpp' | xargs -0 clang-format-18 --dry-run --Werror
+      - name: Configure the extension and the Catch2 tests for compile_commands.json
+        run: |
+          uv python install 3.12
+          PY=$(uv python find --managed-python 3.12)
+          # nanobind pin = [build-system].requires in pyproject.toml
+          NB_DIR=$(uv run --no-project --python "$PY" --with nanobind==3.1.0 python -m nanobind --cmake_dir)
+          cmake -S . -B ../../build/native-lint -DSKBUILD=ON -DVIBECHEM_BUILD_TESTS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DPython_EXECUTABLE="$PY" -Dnanobind_DIR="$NB_DIR"
+      - name: clang-tidy (repo config, warnings as errors)
+        run: |
+          clang-tidy-18 --version
+          git ls-files -z '*.cpp' | xargs -0 clang-tidy-18 -p ../../build/native-lint --quiet
