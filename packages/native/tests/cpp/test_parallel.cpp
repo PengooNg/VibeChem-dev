@@ -54,3 +54,15 @@ TEST_CASE("parallel_for rejects n_threads < 1", "[parallel]") {
     REQUIRE_THROWS_AS(vibechem::parallel_for(4, 0, noop), std::invalid_argument);
     REQUIRE_THROWS_AS(vibechem::parallel_for(4, -1, noop), std::invalid_argument);
 }
+
+// THROWAWAY (T3.02 cp2): a data race for TSan and a typedef for clang-tidy
+typedef int RaceCounter;  // modernize-use-using
+TEST_CASE("deliberate data race", "[parallel]") {
+    RaceCounter shared = 0;
+    vibechem::parallel_for(64, 8, [&shared](std::size_t first, std::size_t last) {
+        for (std::size_t i = first; i < last; ++i) {
+            ++shared;
+        }
+    });
+    REQUIRE(shared == 64);
+}
