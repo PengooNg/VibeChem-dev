@@ -73,10 +73,20 @@ def test_rejects_complex_input() -> None:
         vibechem_native.row_mean(np.array([[1 + 5j, 2 + 5j]]))
 
 
+def _read_only(a: np.ndarray) -> np.ndarray:
+    a.flags.writeable = False
+    return a
+
+
 @pytest.mark.parametrize(
     "out",
-    [np.empty(4, dtype=np.float32), np.empty(8)[::2], np.empty(4, dtype=np.int64)],
-    ids=["float32", "strided", "int64"],
+    [
+        np.empty(4, dtype=np.float32),
+        np.empty(8)[::2],
+        np.empty(4, dtype=np.int64),
+        _read_only(np.empty(4)),
+    ],
+    ids=["float32", "strided", "int64", "read-only"],
 )
 def test_core_out_is_never_converted(out: np.ndarray) -> None:
     # A converted `out` would be a temporary copy: the kernel would write into it and

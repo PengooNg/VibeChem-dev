@@ -14,10 +14,10 @@
 **Build:** `uv sync` at the repo root builds the extension (stable ABI, CPython 3.12 and newer). It rebuilds when the C++ sources, `CMakeLists.txt` or `pyproject.toml` change. It needs a C++20 compiler (TECH_STACK.md §2). CMake 3.28 or newer is fetched automatically when none is installed.
 
 **Kernel template** (copy this for every new kernel; R45):
-- `out` arrays are bound with `nb::arg("out").noconvert()`, so a float32, strided or otherwise mismatched `out` raises `TypeError` instead of being silently copied and written into the copy. Inputs may convert; the Python wrapper already passes C-contiguous float64.
-- Threads come from `vibechem::parallel_for` (`include/vibechem/parallel.hpp`), never from hand-rolled `std::jthread` loops: it splits the items into contiguous blocks, joins every worker and rethrows the first worker exception in the calling thread (nanobind turns it into a Python exception; without it, `std::terminate`). `_core.raise_in_worker` is a test hook for this path.
+- `out` arrays are bound with `nb::arg("out").noconvert()`, so a float32, strided or otherwise mismatched `out` raises `TypeError` instead of being silently copied and written into the copy. A read-only `out` is rejected too. Inputs may convert; the Python wrapper already passes C-contiguous float64.
+- Threads come from `vibechem::parallel_for` (`include/vibechem/parallel.hpp`), never from hand-rolled `std::jthread` loops: it splits the items into contiguous blocks, joins every worker and rethrows the first block's exception in the calling thread (later ones are dropped) (nanobind turns it into a Python exception; without it, `std::terminate`). `_core.raise_in_worker` is a test hook for this path.
 - Bindings release the GIL with `nb::call_guard<nb::gil_scoped_release>()`.
-- Debug and sanitizer builds define `_GLIBCXX_ASSERTIONS` (libstdc++ bounds checks).
+- Debug and sanitizer builds (`-fsanitize` in `CMAKE_CXX_FLAGS`) define `_GLIBCXX_ASSERTIONS` (libstdc++) and libc++ extensive hardening: standard-library bounds checks. MSVC is not covered.
 - Style: `.clang-format` and `.clang-tidy` in this folder (`uvx clang-format -i <file>`); CI runs both from T3.02.
 
 **Allowed dependencies** (TECH_STACK.md §3.1): numpy and `vibechem_core` reference functions (for the fallback).

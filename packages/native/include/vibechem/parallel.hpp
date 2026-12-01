@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <exception>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -19,11 +20,14 @@ namespace vibechem {
 /// std::jthread calls std::terminate. Kernels use this instead of their own threads.
 ///
 /// @param n_items   number of items to split
-/// @param n_threads number of worker threads (>= 1; checked by the caller)
-/// @param fn        callable (std::size_t first, std::size_t last); must be safe to
-///                  run concurrently on disjoint blocks
+/// @param n_threads number of worker threads (>= 1, else std::invalid_argument)
+/// @param fn        const-callable (std::size_t first, std::size_t last); must be safe
+///                  to run concurrently on disjoint blocks
 template <class Fn>
 void parallel_for(std::size_t n_items, int n_threads, const Fn& fn) {
+    if (n_threads < 1) {
+        throw std::invalid_argument("parallel_for: n_threads < 1");
+    }
     const std::size_t n_workers = std::min<std::size_t>(static_cast<std::size_t>(n_threads),
                                                         std::max<std::size_t>(n_items, 1));
     if (n_workers <= 1) {

@@ -48,3 +48,9 @@ TEST_CASE("parallel_for joins every worker before rethrowing", "[parallel]") {
     REQUIRE_THROWS_AS(vibechem::parallel_for(8, 8, fail_block_3), std::runtime_error);
     REQUIRE(done == std::vector<int>{1, 1, 1, 0, 1, 1, 1, 1});
 }
+
+TEST_CASE("parallel_for rejects n_threads < 1", "[parallel]") {
+    const auto noop = [](std::size_t /*first*/, std::size_t /*last*/) {};
+    REQUIRE_THROWS_AS(vibechem::parallel_for(4, 0, noop), std::invalid_argument);
+    REQUIRE_THROWS_AS(vibechem::parallel_for(4, -1, noop), std::invalid_argument);
+}
