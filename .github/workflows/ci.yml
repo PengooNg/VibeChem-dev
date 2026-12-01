@@ -156,6 +156,7 @@ jobs:
           git ls-files -z 'packages/native/*.cpp' 'packages/native/*.hpp' \
             | xargs -0 uvx clang-format@23.1.4 --dry-run --Werror
       - name: Configure the extension and the Catch2 tests for compile_commands.json
+        if: ${{ !cancelled() }}
         run: |
           uv python install 3.12
           PY=$(uv python find --managed-python 3.12)
@@ -165,6 +166,7 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DPython_EXECUTABLE="$PY" -Dnanobind_DIR="$NB_DIR"
       - name: clang-tidy (repo config, warnings as errors)
+        if: ${{ !cancelled() }}  # report tidy findings even when clang-format failed
         run: |
           git ls-files -z 'packages/native/*.cpp' \
             | xargs -0 uvx clang-tidy@23.1.4 -p build/native-lint --quiet
