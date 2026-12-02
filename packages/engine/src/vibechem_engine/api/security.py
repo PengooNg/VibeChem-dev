@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI
@@ -23,6 +24,8 @@ from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
+
+from vibechem_core.errors import message_key
 
 __all__ = [
     "APP_ORIGIN",
@@ -50,22 +53,33 @@ def new_session_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def problem(status: int, code: str, title: str) -> JSONResponse:
+def problem(
+    status: int,
+    code: str,
+    title: str,
+    params: Mapping[str, Any] | None = None,
+    *,
+    headers: Mapping[str, str] | None = None,
+    **extra: Any,
+) -> JSONResponse:
     """RFC 9457 problem details for an engine API error (DATA_MODEL.md §1 "Error body").
 
     ``message_key`` follows the §1 example: the code's first word is the namespace
-    (``AUTH_TOKEN_INVALID`` → ``errors.auth.token_invalid``).
+    (``AUTH_TOKEN_INVALID`` → ``errors.auth.token_invalid``). ``extra`` adds top-level
+    members such as ``trace_id``.
     """
-    namespace, _, rest = code.lower().partition("_")
     body: dict[str, Any] = {
         "type": f"https://vibechem.org/errors/{code.lower().replace('_', '-')}",
         "title": title,
         "status": status,
         "code": code,
-        "message_key": f"errors.{namespace}.{rest}",
-        "params": {},
+        "message_key": message_key(code),
+        "params": dict(params or {}),
+        **extra,
     }
-    return JSONResponse(body, status_code=status, media_type="application/problem+json")
+    return JSONResponse(
+        body, status_code=status, headers=headers, media_type="application/problem+json"
+    )
 
 
 class _OriginCheck:

@@ -60,6 +60,9 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         # uvicorn picks its event loop and HTTP protocol modules by name at run time.
         "--collect-submodules",
         "uvicorn",
+        # Package data read via importlib.resources (validate/default_search_space.json).
+        "--collect-data",
+        "vibechem_core",
         "--hidden-import",
         "vibechem_native",
         "--add-binary",

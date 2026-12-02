@@ -852,6 +852,11 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 |---|---|---|---|
 | `AUTH_TOKEN_INVALID` | 401 | `engine/api` | Missing or wrong session token |
 | `ORIGIN_FORBIDDEN` | 403 | `engine/api` | Request not from the app |
+| `REQUEST_INVALID` | 422 / 400 / 404 / 405 | `engine/api` | The request breaks the route's schema: `params.errors` = list of `{location, detail}` (`location` dotted, e.g. `body.cores_to_use`); `400` when the body is not JSON. Also unknown paths (`404`) and methods (`405`), with `params.detail` *(proposed T4.01a)* |
+| `ENGINE_INTERNAL_ERROR` | 500 | `engine/api` | Uncaught engine error (a bug); logged with its traceback and the body's `trace_id` *(proposed T4.01a)* |
+| `BLOCK_NOT_FOUND` | 404 | `engine/api` | `GET /blocks/{block_id}` for an unknown block (`params.block_id`) *(proposed T4.01a)* |
+| `PROJECT_NOT_FOUND` | 404 | `engine/project` | `project_id` is not the open project (`params.project_id`) *(proposed T4.01a)* |
+| `PROJECT_PATH_NOT_FOUND` | 422 | `engine/project` | Open on a folder without `project.json` (`params.path`) *(proposed T4.01a)* |
 | `PROJECT_PATH_NOT_EMPTY` | 409 | `engine/project` | Create into a non-empty folder |
 | `PROJECT_PATH_NOT_WRITABLE` | 422 | `engine/project` | No write permission |
 | `PROJECT_ALREADY_OPEN` | 409 | `engine/project` | Another project is open |
