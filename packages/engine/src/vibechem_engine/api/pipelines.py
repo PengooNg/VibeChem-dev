@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/src/vibechem_engine/api/pipelines.py
+"""Pipeline routes: create, list, read, replace, delete, validate (DATA_MODEL.md §2.6).
+
+Each pipeline is ``pipelines/<pipeline_id>.vcp.json`` (§6.3), listed in
+``project.pipelines``. ``PUT`` replaces the whole document under optimistic concurrency:
+header ``If-Match: <revision>``, a stale revision → ``409 PIPELINE_REVISION_CONFLICT``;
+the engine sets ``revision + 1``, keeps ``created_at`` and sets ``updated_at``.
+``validate`` runs ``vibechem.Pipeline.validate`` (graph, types, parameters, leakage,
+block versions, implicit conversions) without running anything.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Header, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from vibechem_engine.api.projects import Session, invalid
+from vibechem_engine.compiler import PIPELINE_FOLDS_SOURCE_MISMATCH
+from vibechem_engine.compiler.leakage import PIPELINE_LEAKAGE
+from vibechem_engine.errors import ApiError
+from vibechem_engine.formats import (
+    PIPELINE_FILE_INVALID,
+    PipelineFile,
+    load_pipeline,
+    save_pipeline,
+)
+from vibechem_engine.formats._files import validate as validate_document
+from vibechem_engine.graph import (
+    PIPELINE_BLOCK_UNKNOWN,
+    PIPELINE_CYCLE,
+    PIPELINE_INPUT_MULTIPLE_EDGES,
+    PIPELINE_PORT_TYPE_MISMATCH,
+    PIPELINE_PORT_UNKNOWN,
+    PIPELINE_REQUIRED_INPUT_MISSING,
+)
+from vibechem_engine.ids import new_id
+from vibechem_engine.pipeline import Pipeline
+from vibechem_engine.project import not_writable
+
+__all__ = [
+    "PIPELINE_NOT_FOUND",
+    "PIPELINE_REVISION_CONFLICT",
+    "CreatePipeline",
+    "make_pipelines_router",
+]
+
+PIPELINE_NOT_FOUND = "PIPELINE_NOT_FOUND"
+PIPELINE_REVISION_CONFLICT = "PIPELINE_REVISION_CONFLICT"
+
+_LEAKAGE_CODES = {PIPELINE_LEAKAGE, PIPELINE_FOLDS_SOURCE_MISMATCH}
+# Graph rules: when one fails, compile_pipeline returns before the leakage rules run.
+_GRAPH_CODES = {
+    PIPELINE_BLOCK_UNKNOWN,
+    PIPELINE_CYCLE,
+    PIPELINE_INPUT_MULTIPLE_EDGES,
+    PIPELINE_PORT_TYPE_MISMATCH,
+    PIPELINE_PORT_UNKNOWN,
+    PIPELINE_REQUIRED_INPUT_MISSING,
+}
+
+
+class CreatePipeline(BaseModel):
+    """``POST …/pipelines`` body."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, Field(min_length=1)]
+    # shortcut: blank pipelines only; accept template ids when /templates exists.
+    template_id: None = None
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _file(path: Path, pipeline_id: str) -> Path:
+    return path / "pipelines" / f"{pipeline_id}.vcp.json"
+
+
+def _save(path: Path, pipeline: PipelineFile) -> None:
+    try:
+        save_pipeline(pipeline, _file(path, pipeline.pipeline_id))
+    except OSError as exc:
+        raise not_writable(path, exc) from exc
+
+
+def _validation(pipeline: PipelineFile) -> dict[str, Any]:
+    issues = Pipeline(pipeline).validate()
+    errors = {i.code for i in issues if i.severity == "error"}
+    return {
+        "valid": not errors,
+        "issues": [i.to_dict() for i in issues],
+        # true only when the leakage rules ran and found nothing (§2.6)
+        "leakage_safe": not errors & (_GRAPH_CODES | _LEAKAGE_CODES),
+        # shortcut: no run results yet, so nothing is stale; T4.02 fills it.
+        "stale_nodes": [],
+    }
+
+
+def make_pipelines_router(session: Session) -> APIRouter:
+    """Router for the §2.6 pipeline routes of the open project in ``session``."""
+    router = APIRouter()
+
+    def known(project_id: str, pipeline_id: str) -> Path:
+        path, project = session.opened(project_id)
+        if pipeline_id not in project.pipelines:
+            raise ApiError(
+                404, PIPELINE_NOT_FOUND, "Unknown pipeline", {"pipeline_id": pipeline_id}
+            )
+        return path
+
+    @router.post("/projects/{project_id}/pipelines", status_code=201)
+    def create(project_id: str, body: CreatePipeline) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path, project = session.opened(project_id)
+            stamp = _now()
+            pipeline = PipelineFile(
+                format_version=1,
+                pipeline_id=new_id("ppl"),
+                name=body.name,
+                revision=0,
+                nodes=(),
+                edges=(),
+                created_at=stamp,
+                updated_at=stamp,
+            )
+            _save(path, pipeline)
+            session.save(pipelines=(*project.pipelines, pipeline.pipeline_id))
+            return pipeline.model_dump(mode="json")
+
+    @router.get("/projects/{project_id}/pipelines")
+    def pipelines(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path, project = session.opened(project_id)
+            docs = [load_pipeline(_file(path, p)) for p in project.pipelines]
+        return {
+            "pipelines": [
+                {"pipeline_id": d.pipeline_id, "name": d.name, "revision": d.revision,
+                 "updated_at": d.updated_at}
+                for d in docs
+            ]
+        }  # fmt: skip
+
+    @router.get("/projects/{project_id}/pipelines/{pipeline_id}")
+    def get(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path = known(project_id, pipeline_id)
+            return load_pipeline(_file(path, pipeline_id)).model_dump(mode="json")
+
+    @router.put("/projects/{project_id}/pipelines/{pipeline_id}")
+    def put(  # pyright: ignore[reportUnusedFunction]
+        project_id: str,
+        pipeline_id: str,
+        body: Annotated[dict[str, Any], Body()],
+        if_match: Annotated[str | None, Header()] = None,
+    ) -> dict[str, Any]:
+        if if_match is None or not if_match.isdigit():
+            raise invalid(("header", "if-match"), "If-Match must be the pipeline's revision")
+        with session.lock:
+            path = known(project_id, pipeline_id)
+            stored = load_pipeline(_file(path, pipeline_id))
+            if int(if_match) != stored.revision:
+                raise ApiError(
+                    409,
+                    PIPELINE_REVISION_CONFLICT,
+                    "The pipeline was changed elsewhere",
+                    {"pipeline_id": pipeline_id, "revision": stored.revision},
+                )
+            new = validate_document(PipelineFile, body, PIPELINE_FILE_INVALID)
+            if new.pipeline_id != pipeline_id:
+                raise invalid(("body", "pipeline_id"), "pipeline_id must match the path")
+            saved = new.model_copy(
+                update={
+                    "revision": stored.revision + 1,
+                    "created_at": stored.created_at,
+                    "updated_at": _now(),
+                }
+            )
+            _save(path, saved)
+            return saved.model_dump(mode="json")
+
+    @router.delete("/projects/{project_id}/pipelines/{pipeline_id}", status_code=204)
+    def delete(project_id: str, pipeline_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path = known(project_id, pipeline_id)
+            project = session.opened(project_id)[1]
+            session.save(pipelines=tuple(p for p in project.pipelines if p != pipeline_id))
+            _file(path, pipeline_id).unlink(missing_ok=True)
+        return Response(status_code=204)
+
+    @router.post("/projects/{project_id}/pipelines/{pipeline_id}/validate")
+    def validate(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path = known(project_id, pipeline_id)
+            pipeline = load_pipeline(_file(path, pipeline_id))
+        return _validation(pipeline)
+
+    return router
