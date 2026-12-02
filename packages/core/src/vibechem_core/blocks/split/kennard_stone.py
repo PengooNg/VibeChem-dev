@@ -23,6 +23,7 @@ before Step 1 and the selected groups are expanded back to their rows.
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -41,7 +42,24 @@ from vibechem_core.blocks.split import (
 )
 from vibechem_core.data import SpectralDataset
 
+try:  # optional C++ kernel (TECH_STACK.md §5); ks_order below is its reference
+    import vibechem_native
+except ImportError:
+    vibechem_native = None
+
+logger = logging.getLogger(__name__)
+
 Rows = Callable[[NDArray[np.intp]], NDArray[np.float64]]
+
+
+@dataclass(frozen=True)
+class Gram:
+    """The arrays behind ``gram_rows``: rows ``Zc``, squared norms ``sq``, and labels
+    ``same`` (equal label = equal row; ``None`` for integer data)."""
+
+    Zc: NDArray[np.float64]
+    sq: NDArray[np.float64]
+    same: NDArray[np.intp] | None
 
 
 @dataclass(frozen=True)
@@ -69,8 +87,9 @@ def distance_space(X: NDArray[np.float64], params: KennardStoneParams) -> NDArra
 CHUNK = 256  # rows of distances held at once: CHUNK x n doubles, never n x n
 
 
-def gram_rows(Z: NDArray[np.float64]) -> tuple[Rows, NDArray[np.float64]]:
-    """Distance rows of ``Z`` by the Gram identity, and each row's distance to the mean.
+def gram_rows(Z: NDArray[np.float64]) -> tuple[Rows, NDArray[np.float64], Gram]:
+    """Distance rows of ``Z`` by the Gram identity, each row's distance to the mean, and
+    the arrays behind the rows (for the native kernel).
 
     Integer-valued data (counts, scores) is used as it is: the identity is then exact and
     tied distances stay exactly tied (lowest index wins, as on the full matrix). Other data
@@ -101,7 +120,7 @@ def gram_rows(Z: NDArray[np.float64]) -> tuple[Rows, NDArray[np.float64]]:
             d2[same[idx, None] == same] = 0.0
         return np.sqrt(d2)
 
-    return rows, to_mean
+    return rows, to_mean, Gram(Zc, sq, same)
 
 
 def direct_rows(Y: NDArray[np.float64]) -> Rows:
@@ -114,7 +133,45 @@ def _chunks(n: int) -> list[NDArray[np.intp]]:
 
 
 def max_dist(rows: Rows, n: int) -> float:
-    return max(float(rows(c).max()) for c in _chunks(n))
+    return _farthest_numpy(rows, n)[0]
+
+
+def _farthest_numpy(rows: Rows, n: int) -> tuple[float, int, int]:
+    """Largest distance and its first position (i, j) in row-major order."""
+    best, i, j = -np.inf, 0, 0
+    for c in _chunks(n):
+        B: NDArray[np.float64] = rows(c)
+        a = int(np.argmax(B))  # first maximum in row-major order, as on the full matrix
+        top = float(B.ravel()[a])
+        if top > best:
+            best, i, j = top, int(c[0]) + a // n, a % n
+    return best, i, j
+
+
+def farthest(
+    rows: Rows,
+    n: int,
+    gram: Gram,
+    Y: NDArray[np.float64] | None = None,
+    scale: tuple[float, float] = (1.0, 1.0),
+) -> tuple[float, int, int]:
+    """Largest distance ``d_x / scale[0] + d_y / scale[1]`` and its first pair (i, j) in
+    row-major order: the native kernel when it is built, else (or when the kernel
+    raises, logged) the chunked NumPy search over ``rows``. Needs n >= 2."""
+    if vibechem_native is not None and vibechem_native.BACKEND == "native" and n >= 2:
+        try:
+            return vibechem_native.ks_farthest(*_kernel_inputs(gram, Y, n), *scale)
+        # C++ exceptions arrive as these; the reference gives the same pair
+        except (RuntimeError, ValueError, TypeError) as exc:
+            logger.warning("native ks_farthest failed, using the NumPy reference: %r", exc)
+    return _farthest_numpy(rows, n)
+
+
+def _kernel_inputs(
+    gram: Gram, Y: NDArray[np.float64] | None, n: int
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.intp], NDArray[np.float64]]:
+    same = np.arange(n, dtype=np.intp) if gram.same is None else gram.same
+    return gram.Zc, gram.sq, same, np.empty((n, 0)) if Y is None else Y
 
 
 def ks_order(
@@ -129,18 +186,7 @@ def ks_order(
     rows: Rows = D if callable(D) else lambda idx: D[idx]
     if n <= 2:
         return np.arange(n, dtype=np.intp)
-    if start == "most_distant":
-        best, first = -np.inf, [0, 1]  # all distances 0: the first pair in row order
-        for c in _chunks(n):
-            B: NDArray[np.float64] = rows(c)
-            a = int(np.argmax(B))  # first maximum in row-major order, as on the full matrix
-            top = float(B.ravel()[a])
-            if top > best:
-                best = top
-                i, j = int(c[0]) + a // n, a % n
-                first = [i, j] if i != j else [0, 1]
-    else:
-        first = [int(np.argmin(to_mean))]
+    first = ks_start(rows, to_mean, start)
     order = np.empty(n, dtype=np.intp)
     order[: len(first)] = first
     min_d: NDArray[np.float64] = rows(np.asarray(first, dtype=np.intp)).min(axis=0)
@@ -151,6 +197,47 @@ def ks_order(
         np.minimum(min_d, rows(np.array([nxt]))[0], out=min_d)
         min_d[nxt] = -np.inf
     return order
+
+
+def ks_start(rows: Rows, to_mean: NDArray[np.float64], start: str) -> list[int]:
+    """Start rows (n > 2): the most distant pair (first maximum in row-major order; all
+    distances 0: rows 0 and 1) or the row nearest the mean."""
+    if start == "most_distant":
+        _, i, j = _farthest_numpy(rows, int(to_mean.shape[0]))
+        return [i, j] if i != j else [0, 1]
+    return [int(np.argmin(to_mean))]
+
+
+def ks_select(
+    rows: Rows,
+    to_mean: NDArray[np.float64],
+    start: str,
+    n_select: int,
+    gram: Gram,
+    Y: NDArray[np.float64] | None = None,
+    scale: tuple[float, float] = (1.0, 1.0),
+) -> NDArray[np.intp]:
+    """The first ``n_select`` rows of the Kennard-Stone order of ``d = d_x / scale[0] +
+    d_y / scale[1]`` (``rows`` gives ``d``; ``gram`` and ``Y`` give ``d_x`` and ``d_y``).
+
+    Uses the native kernel when it is built, else (or when the kernel raises, logged)
+    ``ks_order``; both give the same order (T3.04 equivalence tests).
+    """
+    n = int(to_mean.shape[0])
+    if vibechem_native is not None and vibechem_native.BACKEND == "native" and n > 2:
+        if start == "most_distant":
+            _, i, j = farthest(rows, n, gram, Y, scale)
+            first = [i, j] if i != j else [0, 1]
+        else:
+            first = [int(np.argmin(to_mean))]
+        if n_select <= len(first):
+            return np.asarray(first[:n_select], dtype=np.intp)
+        try:
+            return vibechem_native.ks_order(*_kernel_inputs(gram, Y, n), *scale, first, n_select)
+        # C++ exceptions arrive as these; the reference gives the same order
+        except (RuntimeError, ValueError, TypeError) as exc:
+            logger.warning("native ks_order failed, using the NumPy reference: %r", exc)
+    return ks_order(rows, to_mean, start)[:n_select]
 
 
 class KennardStone(Block):
@@ -172,13 +259,14 @@ class KennardStone(Block):
         z = distance_space(X, params)
 
         # Step 2: Euclidean distances, a few rows at a time (memory O(n p), not n x n)
-        rows, to_mean = gram_rows(z)
+        rows, to_mean, gram = gram_rows(z)
 
         # Step 3 + 4: Start (most distant pair or nearest the mean), then the max-min loop
-        order = ks_order(rows, to_mean, params.start)
+        # up to n_train units (native kernel when built)
+        train = ks_select(rows, to_mean, params.start, X.shape[0] - n_test, gram)
 
         # Step 5: The first n_train units of the order form the training set
-        test_units = np.zeros(X.shape[0], dtype=bool)
-        test_units[order[X.shape[0] - n_test :]] = True
+        test_units = np.ones(X.shape[0], dtype=bool)
+        test_units[train] = False
         step = f"KennardStone(start={params.start}, space={params.space})"
         return holdout(spectra, test_units, units, params.group_aware, None, step)
