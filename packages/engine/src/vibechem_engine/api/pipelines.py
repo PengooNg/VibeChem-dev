@@ -89,7 +89,15 @@ def _save(path: Path, pipeline: PipelineFile) -> None:
 
 
 def _validation(pipeline: PipelineFile) -> dict[str, Any]:
-    issues = Pipeline(pipeline).validate()
+    try:
+        issues = Pipeline(pipeline).validate()
+    except ValueError as exc:  # a graph the file schema accepts but the compiler cannot read
+        raise ApiError(
+            422,
+            PIPELINE_FILE_INVALID,
+            "Malformed pipeline",
+            {"pipeline_id": pipeline.pipeline_id, "reason": str(exc)},
+        ) from exc
     errors = {i.code for i in issues if i.severity == "error"}
     return {
         "valid": not errors,
@@ -129,7 +137,11 @@ def make_pipelines_router(session: Session) -> APIRouter:
                 updated_at=stamp,
             )
             _save(path, pipeline)
-            session.save(pipelines=(*project.pipelines, pipeline.pipeline_id))
+            try:
+                session.save(pipelines=(*project.pipelines, pipeline.pipeline_id))
+            except ApiError:
+                _file(path, pipeline.pipeline_id).unlink(missing_ok=True)  # no unlisted file
+                raise
             return pipeline.model_dump(mode="json")
 
     @router.get("/projects/{project_id}/pipelines")
@@ -158,7 +170,7 @@ def make_pipelines_router(session: Session) -> APIRouter:
         body: Annotated[dict[str, Any], Body()],
         if_match: Annotated[str | None, Header()] = None,
     ) -> dict[str, Any]:
-        if if_match is None or not if_match.isdigit():
+        if if_match is None or not (if_match.isascii() and if_match.isdecimal()):
             raise invalid(("header", "if-match"), "If-Match must be the pipeline's revision")
         with session.lock:
             path = known(project_id, pipeline_id)

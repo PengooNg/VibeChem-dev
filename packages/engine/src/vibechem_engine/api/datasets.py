@@ -290,7 +290,11 @@ def make_datasets_router(session: Session) -> APIRouter:
                 )
             except OSError as exc:
                 raise not_writable(path, exc) from exc
-            session.save(datasets=(*project.datasets, dataset_id))
+            try:
+                session.save(datasets=(*project.datasets, dataset_id))
+            except ApiError:
+                shutil.rmtree(path / "data" / dataset_id, ignore_errors=True)  # no unlisted folder
+                raise
             del session.imports[import_id]
             return info
 

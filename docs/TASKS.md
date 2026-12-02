@@ -63,7 +63,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | Phase 3 | Phase 4 |
 |---|---|
 | [x] T3.01 Native template hardening | [x] T4.01a Engine server: system, blocks, projects |
-| [x] T3.02 Native CI gating 👤 | [ ] T4.01b Engine server: imports, datasets, pipelines |
+| [x] T3.02 Native CI gating 👤 | [x] T4.01b Engine server: imports, datasets, pipelines |
 | [x] T3.03 KS/SPXY without the n × n matrix | [ ] T4.02 Runs, results, cache, WebSocket events |
 | [x] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.03 OpenAPI → TypeScript client |
 | [x] T3.05 Phase gate 👤 | [ ] T4.04 Preview service |
@@ -501,8 +501,8 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Read:** DATA_MODEL.md §2.5–§2.6, §4.4, §6.3, §7; RISKS.md R44, R47, R50, R71 (b, c), R74; `vibechem_core/io/`, `vibechem_engine/formats/`, `pipeline.py`
 - **Reuse:** core readers and role detection (T1.05–T1.06b), `vibechem.Pipeline.validate`, `formats.load_pipeline`/`save`
 - **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`; DATA_MODEL §7 (proposed codes)
-- **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); remove `/skeleton/run`, the skeleton SNV and `testdata/` from `extraResources` (R48); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
-- **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid"; skeleton endpoint and its e2e test replaced.
+- **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
+- **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid". (Skeleton removal moved to T4.08, Decision by Quan: A, 2026-12-02.)
 
 ### T4.02 · Runs, results, cache and WebSocket events · Size M · depends T4.01b
 - **Read:** DATA_MODEL.md §2.7–§2.8, §2.11, §3; ARCHITECTURE.md §3.3–§3.6; RISKS.md R55, R58, R60 (b), R70, R71 (e, f), R72; `scheduler/`, `cache/`, `runners/`
@@ -555,8 +555,9 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 ### T4.08 · Spectra viewer · Size S · depends T4.04
 - **Read:** UI_GUIDE.md §2.4, §8; ARCHITECTURE.md §1.2; `app/renderer/src/plots/`
 - **Reuse:** uPlot (approved) + Arrow decoding (`apache-arrow`)
-- **Files:** `app/renderer/src/plots/`
-- **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR.
+- **Files:** `app/renderer/src/plots/`; skeleton removal: `vibechem_engine/api/skeleton.py`, `__main__.py` (`--testdata-dir`), `app/renderer/src/App.tsx`, `app/renderer/src/api/useSkeletonRun.ts`, `app/main/engine.ts`, `app/e2e/skeleton.spec.ts`, `app/e2e/packaged.spec.ts`, `app/electron-builder.yml`
+- **Do:** the spectra viewer; then remove the walking skeleton (moved from T4.01b, Decision by Quan: A): `/skeleton/run`, the skeleton SNV stand-in (R46), `--testdata-dir`, `testdata/` from `extraResources` (R48); the app's Run flow and both Electron e2e tests (`skeleton.spec.ts`, `packaged.spec.ts`) move to the real run (T4.02) + preview (T4.04) routes.
+- **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR; no `/skeleton` route, skeleton SNV or `testdata/` in `extraResources` remains, and both e2e tests pass on the real routes.
 
 ### T4.09 · Jobs panel · Size S · depends T4.02
 - **Read:** PRD F-83; DATA_MODEL.md §3 (progress events); `app/renderer/src/jobs/`

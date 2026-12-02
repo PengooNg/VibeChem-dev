@@ -222,3 +222,25 @@ def test_template_ids_are_not_accepted_yet(project: Project, pipelines: Pipeline
         pipelines.url, json={"name": "x", "template_id": "tpl_nir_pls"}, headers=project.auth
     )
     check_error(response, 422, "REQUEST_INVALID")
+
+
+def test_put_refuses_a_non_decimal_if_match(pipelines: Pipelines) -> None:
+    # "²".isdigit() is true but int("²") fails: must be 422, not 500 (latin-1 header bytes)
+    doc = pipelines.create()
+    response = pipelines.p.client.put(f"{pipelines.url}/{doc['pipeline_id']}", json=doc,
+                                      headers={**pipelines.p.auth, "If-Match": "²".encode("latin-1")})  # fmt: skip
+    body = check_error(response, 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "header.if-match"
+
+
+def test_a_graph_the_compiler_cannot_read_is_a_typed_error(
+    pipelines: Pipelines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def malformed(self: Any) -> Any:  # noqa: ARG001
+        raise ValueError("validation node 'nd_cv' has refit_per_fold but no folds edge")
+
+    monkeypatch.setattr(pipeline_module.Pipeline, "validate", malformed)
+    doc = pipelines.create()
+    body = check_error(pipelines.validate(doc["pipeline_id"]), 422, "PIPELINE_FILE_INVALID")
+    assert body["params"]["pipeline_id"] == doc["pipeline_id"]
+    assert "no folds edge" in body["params"]["reason"]

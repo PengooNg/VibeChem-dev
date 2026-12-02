@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `vibechem validate`, `Pipeline.validate()` and the validate route report an unknown block or port (`PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`), a block version other than the installed one (`PIPELINE_BLOCK_VERSION_MISMATCH` for another major version, `PIPELINE_BLOCK_VERSION_CHANGED` warning otherwise) and edges that need an implicit conversion (`PIPELINE_CONVERSION_UNSUPPORTED`, until runs perform them) as issues, instead of raising.
 - Engine API errors are now problem+json bodies with `code` and `message_key` (validation errors, unknown routes, engine bugs with a `trace_id`); the engine exits with code 3 when its server does not start.
 - Kennard–Stone and SPXY splits use a C++ kernel when `vibechem-native` is built (selections unchanged; NumPy is used otherwise, or when the kernel fails, with a log warning). Spectra with 5,000 rows: 0.4 to 0.7 s at 1,000 variables, 1.4 to 2.1 s at 4,000 variables, on one core.
 - Kennard–Stone and SPXY splits no longer build the n × n distance matrix (200 MB at 5,000 rows); selections are unchanged. 5,000 × 1,000 data: about 2.6 to 5.8 s instead of 7 s.
@@ -19,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `seed` parameter of the fold and split blocks now changes the folds in pipeline runs (it was ignored); each validation node gets its own random seed. Golden pipeline values updated.
 
 ### Added
+- Engine API (T4.01b): two-step import (`POST …/imports` reads and previews the files with suggested roles, `POST …/imports/{import_id}/commit` stores the dataset under `data/<dataset_id>/`), dataset list/get/delete (`DATASET_IN_USE` unless `?force=true`), pipeline create/list/get/replace/delete with `If-Match` revisions, and `POST …/pipelines/{pipeline_id}/validate`. Empty, NaN or infinite spectra or Y values are refused at commit (`DATASET_VALUES_NOT_FINITE`). Known limits: pending imports live in engine memory until commit or project close; `interpolate_to` and `template_id` accept only `null`; `stale_nodes` is always empty until runs exist; inspect reads files while holding the project lock.
 - Engine API (T4.01a): `/system` (versions, cores, memory, native kernel status), `/settings`, `/blocks`, `/blocks/{block_id}`, `/port-types` and project create/open/get/close. The engine now depends on psutil.
 - Golden pipeline test (`packages/engine/tests/golden/`): per-node output hashes and CV metrics of one gasoline pipeline are pinned in `testdata/expected/`; a change names the first divergent node; `scripts/check.py` prints a `golden pipeline` line.
 - `scripts/bench.py`: speed-up (1 vs N workers) and determinism benchmark of a nested-CV pipeline with an optional `cProfile` run, a nightly `bench` job on 3 OS and the profiling report `docs/spikes/profiling.md` (speed-up 2.4x at 8 workers, below the 4x target, see R65).

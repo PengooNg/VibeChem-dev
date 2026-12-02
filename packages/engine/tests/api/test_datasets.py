@@ -131,6 +131,9 @@ def test_the_same_data_gives_the_same_result_key(project: Project) -> None:
     first, second = project.import_csv().json(), project.import_csv().json()
     assert first["dataset_id"] != second["dataset_id"]
     assert first["result_key"] == second["result_key"]
+    # same numbers, other axis unit: another dataset (a cache on the key must not mix them)
+    other = project.import_csv(axis_unit="index").json()
+    assert other["result_key"] != first["result_key"]
 
 
 def _with_gap(tmp_path: Path, column: int) -> Path:

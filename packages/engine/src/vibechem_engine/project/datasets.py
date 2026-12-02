@@ -61,13 +61,19 @@ def save_dataset(
     """Write ``data`` to ``project/data/<dataset_id>/``; return the dataset object.
 
     ``info`` is the §2.5 dataset object without ``result_key``, which is computed here
-    from the arrays (name, dtype, shape and bytes, in storage order). Written into ``data/tmp-<dataset_id>/`` and renamed, so a
+    from the units and column names, then the arrays (name, dtype, shape and bytes, in
+    storage order). Written into ``data/tmp-<dataset_id>/`` and renamed, so a
     crash never leaves a half-written dataset folder. Raises ``OSError``.
     """
     final = project / "data" / dataset_id
     staging = project / "data" / f"tmp-{dataset_id}"
     arrays = _arrays(data)
     digest = hashlib.sha256()
+    # the stored fields that change what the arrays mean (a cache built on the key relies on it)
+    header = {"axis_unit": data.axis.unit, "signal_unit": data.signal_unit,
+              "y_columns": list(data.y_columns), "y_units": list(data.y_units),
+              "class_column": data.class_column}  # fmt: skip
+    digest.update(json.dumps(header, sort_keys=True).encode() + b"\n")
     for name, array in arrays.items():
         a = np.ascontiguousarray(array)
         digest.update(f"{name} {a.dtype.str} {a.shape}\n".encode())
