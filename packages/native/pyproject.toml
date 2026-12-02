@@ -2,7 +2,7 @@
 # Layout follows wjakob/nanobind_example and the nanobind packaging guide (BSD-3-Clause).
 [project]
 name = "vibechem-native"
-version = "0.0.0"
+version = "0.1.0"
 description = "VibeChem optional C++20 kernels with automatic NumPy fallback"
 readme = "README.md"
 license = "GPL-3.0-or-later"
