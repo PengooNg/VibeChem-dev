@@ -10,8 +10,8 @@ Ports:          in  -> spectra : Spectra
 Reference:      Kennard & Stone (1969), Technometrics 11(1), 137-148;
                 Daszykowski, Walczak & Massart (2002), Anal. Chim. Acta 468, 91-103
 METHODS:        docs/METHODS.md#kennard-stone, #group-aware-split
-Implementation: port of pengoo ``_ks_order`` (vectorised min-distance update), PCA
-                scores by NumPy SVD; cross-checked against the ``kennard-stone`` package
+Implementation: port of pengoo ``_ks_order`` (vectorised min-distance update from one
+                distance row per selected unit, no n x n matrix), PCA scores by NumPy SVD; cross-checked against the ``kennard-stone`` package
 Fitted:         No (row selection is a design step; nothing is fitted on test rows)
 Reviewer:       Quan
 
@@ -22,11 +22,12 @@ before Step 1 and the selected groups are expanded back to their rows.
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.spatial.distance import pdist, squareform
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.split import (
@@ -39,6 +40,8 @@ from vibechem_core.blocks.split import (
     unit_means,
 )
 from vibechem_core.data import SpectralDataset
+
+Rows = Callable[[NDArray[np.intp]], NDArray[np.float64]]
 
 
 @dataclass(frozen=True)
@@ -63,27 +66,89 @@ def distance_space(X: NDArray[np.float64], params: KennardStoneParams) -> NDArra
     return U[:, : min(k, s.size)] * s[: min(k, s.size)]
 
 
-def ks_order(D: NDArray[np.float64], to_mean: NDArray[np.float64], start: str) -> NDArray[np.intp]:
-    """Kennard-Stone selection order on the distance matrix ``D`` (ties: lowest index).
+CHUNK = 256  # rows of distances held at once: CHUNK x n doubles, never n x n
 
+
+def gram_rows(Z: NDArray[np.float64]) -> tuple[Rows, NDArray[np.float64]]:
+    """Distance rows of ``Z`` by the Gram identity, and each row's distance to the mean.
+
+    Integer-valued data (counts, scores) is used as it is: the identity is then exact and
+    tied distances stay exactly tied (lowest index wins, as on the full matrix). Other data
+    is centred first, so the identity does not cancel on spectra with a large baseline, and
+    rows that are exactly equal are given distance 0. Distances between different rows that
+    differ by less than about 1e-7 of the spread are below the rounding of the identity;
+    ties between non-integer distances are decided by rounding noise, as with ``pdist``.
+    """
+    to_mean = np.linalg.norm(Z - Z.mean(axis=0), axis=1)
+    exact = bool(np.all(np.round(Z) == Z)) and float(np.abs(Z).max()) ** 2 * Z.shape[1] < 2**50
+    Zc = Z if exact else Z - Z.mean(axis=0)
+    sq = np.einsum("ij,ij->i", Zc, Zc)
+    same: NDArray[np.intp] | None = None
+    if not exact:
+        first_seen: dict[bytes, int] = {}
+        same = np.array(
+            [
+                first_seen.setdefault(hashlib.blake2b(r.tobytes()).digest(), i)
+                for i, r in enumerate(Zc)
+            ],
+            dtype=np.intp,
+        )
+
+    def rows(idx: NDArray[np.intp]) -> NDArray[np.float64]:
+        d2 = sq[idx, None] + sq - 2.0 * (Zc[idx] @ Zc.T)
+        np.maximum(d2, 0.0, out=d2)
+        if same is not None:
+            d2[same[idx, None] == same] = 0.0
+        return np.sqrt(d2)
+
+    return rows, to_mean
+
+
+def direct_rows(Y: NDArray[np.float64]) -> Rows:
+    """Exact distance rows by differences, for the few response columns of y."""
+    return lambda idx: np.sqrt(((Y[idx, None] - Y[None]) ** 2).sum(axis=2))
+
+
+def _chunks(n: int) -> list[NDArray[np.intp]]:
+    return [np.arange(s, min(s + CHUNK, n), dtype=np.intp) for s in range(0, n, CHUNK)]
+
+
+def max_dist(rows: Rows, n: int) -> float:
+    return max(float(rows(c).max()) for c in _chunks(n))
+
+
+def ks_order(
+    D: NDArray[np.float64] | Rows, to_mean: NDArray[np.float64], start: str
+) -> NDArray[np.intp]:
+    """Kennard-Stone selection order (ties: lowest index).
+
+    ``D`` is a distance matrix or a function giving the distance rows for an index array.
     ``to_mean`` is each row's distance to the mean, used by ``start = nearest_mean``.
     """
-    n = int(D.shape[0])
+    n = int(to_mean.shape[0])
+    rows: Rows = D if callable(D) else lambda idx: D[idx]
     if n <= 2:
         return np.arange(n, dtype=np.intp)
     if start == "most_distant":
-        i, j = (int(v) for v in np.unravel_index(int(np.argmax(D)), D.shape))
-        first = [i, j] if i != j else [0, 1]  # all distances 0: argmax is the diagonal (0, 0)
+        best, first = -np.inf, [0, 1]  # all distances 0: the first pair in row order
+        for c in _chunks(n):
+            B: NDArray[np.float64] = rows(c)
+            a = int(np.argmax(B))  # first maximum in row-major order, as on the full matrix
+            top = float(B.ravel()[a])
+            if top > best:
+                best = top
+                i, j = int(c[0]) + a // n, a % n
+                first = [i, j] if i != j else [0, 1]
     else:
         first = [int(np.argmin(to_mean))]
     order = np.empty(n, dtype=np.intp)
     order[: len(first)] = first
-    min_d = D[first].min(axis=0)
+    min_d: NDArray[np.float64] = rows(np.asarray(first, dtype=np.intp)).min(axis=0)
     min_d[first] = -np.inf
     for k in range(len(first), n):
         nxt = int(np.argmax(min_d))
         order[k] = nxt
-        min_d = np.minimum(min_d, D[nxt])
+        np.minimum(min_d, rows(np.array([nxt]))[0], out=min_d)
         min_d[nxt] = -np.inf
     return order
 
@@ -106,12 +171,11 @@ class KennardStone(Block):
         # Step 1: Distance space z (raw X or PCA scores of all split rows)
         z = distance_space(X, params)
 
-        # Step 2: Euclidean distance matrix
-        # shortcut: full n x n matrix (n = 5000 -> 200 MB), add an O(n) incremental mode when larger sets appear
-        D = squareform(pdist(z))
+        # Step 2: Euclidean distances, a few rows at a time (memory O(n p), not n x n)
+        rows, to_mean = gram_rows(z)
 
         # Step 3 + 4: Start (most distant pair or nearest the mean), then the max-min loop
-        order = ks_order(D, np.linalg.norm(z - z.mean(axis=0), axis=1), params.start)
+        order = ks_order(rows, to_mean, params.start)
 
         # Step 5: The first n_train units of the order form the training set
         test_units = np.zeros(X.shape[0], dtype=bool)
