@@ -10,6 +10,7 @@ DATA_MODEL; Quan 2026-12-02): the §2.2 example values are the defaults, except
 from __future__ import annotations
 
 import importlib.metadata
+import logging
 import platform
 import sys
 import time
@@ -25,9 +26,12 @@ from vibechem_engine import __version__
 from vibechem_engine.errors import ApiError
 from vibechem_engine.ports import port_types_payload
 
+logger = logging.getLogger(__name__)
+
 try:
     import vibechem_native
-except ImportError:  # the optional native package is not installed
+except ImportError as exc:  # optional; /system reports available: false
+    logger.warning("vibechem_native not importable: %r", exc)
     vibechem_native = None
 
 __all__ = ["BLOCK_NOT_FOUND", "Settings", "default_cores", "make_router"]

@@ -51,12 +51,9 @@ def create_project(path: Path, name: str) -> ProjectFile:
     """Create the project folder at ``path`` (missing parents too) and its ``project.json``.
 
     ``409 PROJECT_PATH_NOT_EMPTY`` if ``path`` exists and is not an empty folder;
-    ``422 PROJECT_PATH_NOT_WRITABLE`` if a folder or the file cannot be written.
+    ``422 PROJECT_PATH_NOT_WRITABLE`` if the folder cannot be read or written (a
+    failed create may leave empty sub-folders behind).
     """
-    if path.exists() and (not path.is_dir() or any(path.iterdir())):
-        raise ApiError(
-            409, PROJECT_PATH_NOT_EMPTY, "Folder is not empty", {"path": path.as_posix()}
-        )
     stamp = _now().strftime("%Y-%m-%dT%H:%M:%SZ")
     project = ProjectFile(
         format_version=1,
@@ -68,24 +65,33 @@ def create_project(path: Path, name: str) -> ProjectFile:
         pipelines=(),
     )
     try:
+        if path.exists() and (not path.is_dir() or any(path.iterdir())):
+            raise ApiError(
+                409, PROJECT_PATH_NOT_EMPTY, "Folder is not empty", {"path": path.as_posix()}
+            )
         for sub in SUBFOLDERS:
             (path / sub).mkdir(parents=True, exist_ok=True)
         save_project(project, path / "project.json")
     except OSError as exc:
-        raise ApiError(
-            422,
-            PROJECT_PATH_NOT_WRITABLE,
-            "Folder is not writable",
-            {"path": path.as_posix(), "detail": str(exc)[:200]},
-        ) from exc
+        raise _not_writable(path, exc) from exc
     return project
+
+
+def _not_writable(path: Path, exc: OSError) -> ApiError:
+    return ApiError(
+        422,
+        PROJECT_PATH_NOT_WRITABLE,
+        "Folder is not writable",
+        {"path": path.as_posix(), "detail": str(exc)[:200]},
+    )
 
 
 def open_project(path: Path) -> ProjectFile:
     """Read ``path/project.json``, migrating an older format in place after a backup.
 
     ``422 PROJECT_PATH_NOT_FOUND`` if the folder has no ``project.json``; the
-    ``FormatError`` ``PROJECT_FILE_INVALID`` if the file is invalid.
+    ``FormatError`` ``PROJECT_FILE_INVALID`` if the file is invalid; ``422
+    PROJECT_PATH_NOT_WRITABLE`` if the backup or the migrated file cannot be written.
     """
     file = path / "project.json"
     if not file.is_file():
@@ -96,6 +102,9 @@ def open_project(path: Path) -> ProjectFile:
     project = load_project(file)  # migrates in memory, or raises before anything is written
     if type(found) is int and found < CURRENT_VERSIONS["project"]:
         backup = file.with_name(f"project.json.bak-{_now().strftime('%Y%m%dT%H%M%SZ')}")
-        shutil.copy2(file, backup)
-        save_project(project, file)
+        try:  # the original stays intact: save_project replaces it atomically
+            shutil.copy2(file, backup)
+            save_project(project, file)
+        except OSError as exc:
+            raise _not_writable(path, exc) from exc
     return project

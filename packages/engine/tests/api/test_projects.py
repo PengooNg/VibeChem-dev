@@ -165,3 +165,33 @@ def test_open_a_current_format_writes_nothing(
     assert client.post(f"{V1}/projects/open", json={"path": str(tmp_path)}, headers=auth).is_success
     assert (tmp_path / "project.json").read_bytes() == before
     assert not list(tmp_path.glob("project.json.bak-*"))
+
+
+def test_failed_migration_write_is_422_and_keeps_the_original(
+    client: TestClient, auth: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = json.dumps({**_OLD, "format_version": 0})
+    (tmp_path / "project.json").write_text(text, encoding="utf-8")
+
+    def refuse(*_: object) -> None:
+        raise PermissionError("read-only")
+
+    def zero_to_one(doc: dict[str, Any]) -> dict[str, Any]:
+        return {**doc, "format_version": 1}
+
+    monkeypatch.setattr(mig, "MIGRATIONS", {("project", 0): zero_to_one})
+    monkeypatch.setattr(project_module, "save_project", refuse)
+    response = client.post(f"{V1}/projects/open", json={"path": str(tmp_path)}, headers=auth)
+    check_error(response, 422, "PROJECT_PATH_NOT_WRITABLE")
+    assert (tmp_path / "project.json").read_text(encoding="utf-8") == text
+
+
+_OLD: dict[str, Any] = {
+    "format_version": 1,
+    "project_id": "prj_01JD8P",
+    "name": "Old",
+    "created_at": "2026-11-17T05:40:12Z",
+    "updated_at": "2026-11-17T05:40:12Z",
+    "datasets": [],
+    "pipelines": [],
+}
