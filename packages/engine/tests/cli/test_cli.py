@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from vibechem import Pipeline, results_of
+from vibechem_core.blocks import default_registry
 from vibechem_core.reference_datasets import load_expected
 from vibechem_core.testing import assert_reference
 from vibechem_engine.cli import main
@@ -26,7 +27,8 @@ SOURCE = "Mevik & Wehrens 2007, testdata/expected/gasoline_nir_pls.json"
 
 
 def _node(node_id: str, block_id: str, params: dict[str, Any]) -> dict[str, Any]:
-    return {"node_id": node_id, "block_id": block_id, "block_version": "1.0.0", "params": params,
+    version = default_registry().meta(block_id).version
+    return {"node_id": node_id, "block_id": block_id, "block_version": version, "params": params,
             "position": {"x": 0, "y": 0}, "label": None}  # fmt: skip
 
 
@@ -145,7 +147,8 @@ def test_invalid_pipelines_exit_1_and_bad_workers_exit_2(
     broken.write_text("{}", encoding="utf-8")
     assert main(["validate", str(broken)]) == 1
     assert main(["run", str(_write(tmp_path, _document())), "--workers", "0"]) == 2
-    assert capsys.readouterr().err.count("vibechem:") == 5
+    # validate prints issues to stdout: only the 2 runs, the broken file and --workers warn
+    assert capsys.readouterr().err.count("vibechem:") == 4
 
 
 def test_empty_spectral_cells_are_refused(tmp_path: Path) -> None:

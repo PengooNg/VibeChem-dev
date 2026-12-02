@@ -18,22 +18,36 @@ from typing import Any
 from vibechem_core.block import parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results, SpectralDataset
-from vibechem_core.errors import VibeChemError
+from vibechem_core.errors import ErrorParam, VibeChemError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.executor import Executor, ProcessExecutor, default_workers
 from vibechem_engine.formats import PipelineFile, load_pipeline
 from vibechem_engine.graph import GraphIssue
+from vibechem_engine.ports import edge_rule, is_compatible
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
-__all__ = ["DATASET_BLOCK", "DataMismatch", "Pipeline", "PipelineInvalid", "results_of"]
+__all__ = [
+    "DATASET_BLOCK",
+    "PIPELINE_BLOCK_VERSION_CHANGED",
+    "PIPELINE_BLOCK_VERSION_MISMATCH",
+    "PIPELINE_CONVERSION_UNSUPPORTED",
+    "DataMismatch",
+    "Pipeline",
+    "PipelineInvalid",
+    "results_of",
+]
+
+PIPELINE_CONVERSION_UNSUPPORTED = "PIPELINE_CONVERSION_UNSUPPORTED"
+PIPELINE_BLOCK_VERSION_MISMATCH = "PIPELINE_BLOCK_VERSION_MISMATCH"
+PIPELINE_BLOCK_VERSION_CHANGED = "PIPELINE_BLOCK_VERSION_CHANGED"
 
 DATASET_BLOCK = "data.dataset"
 """``block_id`` of the data source block (DATA_MODEL.md §2.3)."""
 
 
 class PipelineInvalid(ValueError):
-    """The pipeline has an error issue or names an unknown block; nothing ran."""
+    """The pipeline has an error issue; nothing ran."""
 
 
 class DataMismatch(ValueError):
@@ -71,21 +85,57 @@ class Pipeline:
         )
 
     def validate(self) -> list[GraphIssue]:
-        """Every problem found without running: parameters, ports, cycles, leakage.
+        """Every problem found without running: blocks, versions, parameters, ports, cycles,
+        implicit conversions, leakage.
 
-        Raises ``PipelineInvalid`` when a node names an unknown block and ``ValueError`` when
-        the document is malformed (as ``compile_pipeline`` does).
+        Raises ``ValueError`` when the document is malformed (as ``compile_pipeline`` does).
         """
         issues: list[GraphIssue] = []
         for node in self.document["nodes"]:
             if node["block_id"] not in self.registry:
-                raise PipelineInvalid(f"unknown block_id {node['block_id']!r}")
-            params_type = self.registry.get(node["block_id"]).params_type
+                continue  # PIPELINE_BLOCK_UNKNOWN comes from the graph rules
+            meta = self.registry.meta(node["block_id"])
+            issues += _version_issues(node, meta.version)
             try:
-                parse_params(params_type, node.get("params", {}))
+                parse_params(
+                    self.registry.get(node["block_id"]).params_type, node.get("params", {})
+                )
             except VibeChemError as error:
                 issues.append(GraphIssue(error.code, node["node_id"], params=error.params))
-        return issues + list(compile_pipeline(self.document, self.registry).issues)
+        compiled = compile_pipeline(self.document, self.registry)
+        return issues + list(compiled.issues) + self._conversion_issues()
+
+    def _conversion_issues(self) -> list[GraphIssue]:
+        # shortcut: implicit §4.4 conversions are refused until runners execute them (R71 b, R60 a).
+        types = {
+            n["node_id"]: self.registry.meta(n["block_id"])
+            for n in self.document["nodes"]
+            if n["block_id"] in self.registry
+        }
+        issues: list[GraphIssue] = []
+        for e in self.document["edges"]:
+            src, dst = types.get(e["from_node"]), types.get(e["to_node"])
+            if src is None or dst is None:
+                continue
+            from_type = next(
+                (p.port_type for p in src.outputs if p.port_id == e["from_port"]), None
+            )
+            to_type = next((p.port_type for p in dst.inputs if p.port_id == e["to_port"]), None)
+            rule = (
+                edge_rule(from_type, to_type)
+                if from_type and to_type and is_compatible(from_type, to_type)
+                else None  # unknown ports and mismatches are graph issues
+            )
+            if rule is not None:
+                params: dict[str, ErrorParam] = {
+                    "from_type": from_type,
+                    "to_type": to_type,
+                    "rule": rule,
+                }
+                issues.append(
+                    GraphIssue(PIPELINE_CONVERSION_UNSUPPORTED, e["to_node"], e["to_port"], params)
+                )
+        return issues
 
     def run(
         self,
@@ -129,6 +179,25 @@ class Pipeline:
 
     def _sources(self) -> list[Mapping[str, Any]]:
         return [n for n in self.document["nodes"] if n["block_id"] == DATASET_BLOCK]
+
+
+def _version_issues(node: Mapping[str, Any], installed: str) -> list[GraphIssue]:
+    """R71 c: another MAJOR version is an error, another MINOR/PATCH a warning."""
+    found = node.get("block_version")
+    if found is None or found == installed:
+        return []  # documents built in Python may leave the version out
+    params: dict[str, ErrorParam] = {
+        "block_id": node["block_id"],
+        "found": found,
+        "installed": installed,
+    }
+    if found.partition(".")[0] != installed.partition(".")[0]:
+        return [GraphIssue(PIPELINE_BLOCK_VERSION_MISMATCH, node["node_id"], params=params)]
+    return [
+        GraphIssue(
+            PIPELINE_BLOCK_VERSION_CHANGED, node["node_id"], params=params, severity="warning"
+        )
+    ]
 
 
 def results_of(run: PipelineRun, pipeline: Pipeline) -> dict[str, Results]:

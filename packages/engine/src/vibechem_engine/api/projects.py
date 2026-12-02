@@ -5,12 +5,14 @@
 One open project per engine process (§1): create also opens the new project, and
 create or open while a project is open → ``409 PROJECT_ALREADY_OPEN``. A ``project_id``
 other than the open project's → ``404 PROJECT_NOT_FOUND``. Close drops the open
-project (T4.02 adds stopping its runs and flushing writes).
+project and its pending imports (T4.02 adds stopping its runs and flushing writes).
 """
 
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -19,15 +21,16 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_engine.errors import ApiError
-from vibechem_engine.formats import ProjectFile
+from vibechem_engine.formats import ProjectFile, save_project
 from vibechem_engine.project import (
     PROJECT_ALREADY_OPEN,
     PROJECT_NOT_FOUND,
     create_project,
+    not_writable,
     open_project,
 )
 
-__all__ = ["CreateProject", "OpenProject", "make_projects_router"]
+__all__ = ["CreateProject", "OpenProject", "Session", "absolute", "invalid", "make_projects_router"]
 
 
 class OpenProject(BaseModel):
@@ -43,12 +46,16 @@ class CreateProject(OpenProject):
     name: Annotated[str, Field(min_length=1)]
 
 
-def _absolute(path: str) -> Path:
+def invalid(location: tuple[str | int, ...], msg: str) -> RequestValidationError:
+    """``422 REQUEST_INVALID`` for one field (``location`` as in ``params.errors``)."""
+    return RequestValidationError([{"type": "value_error", "loc": location, "msg": msg}])
+
+
+def absolute(path: str, *location: str | int) -> Path:
+    """``path`` as a ``Path``; ``REQUEST_INVALID`` at ``body.<location>`` if it is relative."""
     # a relative path would depend on the engine's working directory
     if not Path(path).is_absolute():
-        raise RequestValidationError(
-            [{"type": "value_error", "loc": ("body", "path"), "msg": "Path must be absolute"}]
-        )
+        raise invalid(("body", *location), "Path must be absolute")
     return Path(path)
 
 
@@ -65,59 +72,83 @@ def _manifest(path: Path, project: ProjectFile) -> dict[str, Any]:
     }
 
 
-def make_projects_router() -> APIRouter:
-    """Router for the §2.4 project routes, holding the one open project."""
-    router = APIRouter()
-    lock = threading.Lock()  # sync routes run in a thread pool
+@dataclass
+class Session:
+    """The one open project (``path``, ``project``) and its pending imports, shared by
+    the project, dataset and pipeline routers. Routes hold ``lock`` while they read or
+    change it (sync routes run in a thread pool)."""
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
     current: tuple[Path, ProjectFile] | None = None
+    imports: dict[str, Any] = field(default_factory=dict[str, Any])
+
+    def opened(self, project_id: str) -> tuple[Path, ProjectFile]:
+        """The open project if its id is ``project_id``, else ``404 PROJECT_NOT_FOUND``."""
+        if self.current is None or self.current[1].project_id != project_id:
+            raise ApiError(
+                404, PROJECT_NOT_FOUND, "Project is not open", {"project_id": project_id}
+            )
+        return self.current
+
+    def save(self, **changes: Any) -> ProjectFile:
+        """Write ``project.json`` with ``changes`` and a new ``updated_at``; keep it open.
+
+        ``422 PROJECT_PATH_NOT_WRITABLE`` if the file cannot be written.
+        """
+        assert self.current is not None
+        path, project = self.current
+        stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        updated = project.model_copy(update={**changes, "updated_at": stamp})
+        try:
+            save_project(updated, path / "project.json")
+        except OSError as exc:
+            raise not_writable(path, exc) from exc
+        self.current = (path, updated)
+        return updated
+
+
+def make_projects_router(session: Session) -> APIRouter:
+    """Router for the §2.4 project routes, holding the one open project in ``session``."""
+    router = APIRouter()
 
     def already_open() -> ApiError:
-        assert current is not None
+        assert session.current is not None
         return ApiError(
             409,
             PROJECT_ALREADY_OPEN,
             "Another project is open",
-            {"project_id": current[1].project_id},
+            {"project_id": session.current[1].project_id},
         )
-
-    def opened(project_id: str) -> tuple[Path, ProjectFile]:
-        if current is None or current[1].project_id != project_id:
-            raise ApiError(
-                404, PROJECT_NOT_FOUND, "Project is not open", {"project_id": project_id}
-            )
-        return current
 
     @router.post("/projects", status_code=201)
     def create(body: CreateProject) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        nonlocal current
-        path = _absolute(body.path)
-        with lock:
-            if current is not None:
+        path = absolute(body.path, "path")
+        with session.lock:
+            if session.current is not None:
                 raise already_open()
-            current = (path, create_project(path, body.name))
-            return _manifest(*current)
+            session.current = (path, create_project(path, body.name))
+            return _manifest(*session.current)
 
     @router.post("/projects/open")
     def open_(body: OpenProject) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        nonlocal current
-        path = _absolute(body.path)
-        with lock:
-            if current is not None:
+        path = absolute(body.path, "path")
+        with session.lock:
+            if session.current is not None:
                 raise already_open()
-            current = (path, open_project(path))
-            return _manifest(*current)
+            session.current = (path, open_project(path))
+            return _manifest(*session.current)
 
     @router.get("/projects/{project_id}")
     def get(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with lock:
-            return _manifest(*opened(project_id))
+        with session.lock:
+            return _manifest(*session.opened(project_id))
 
     @router.post("/projects/{project_id}/close", status_code=204)
     def close(project_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
-        nonlocal current
-        with lock:
-            opened(project_id)
-            current = None
+        with session.lock:
+            session.opened(project_id)
+            session.current = None
+            session.imports.clear()
         return Response(status_code=204)
 
     return router
