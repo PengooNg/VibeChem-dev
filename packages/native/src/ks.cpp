@@ -8,6 +8,7 @@
 #include <limits>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #if defined(__SSE2__) || defined(_M_X64)
@@ -121,7 +122,7 @@ void check_order(const KsDistance& d, std::span<const std::int64_t> order, std::
         throw std::invalid_argument("ks_order: inconsistent order size");
     }
     for (std::size_t f = 0; f < n_first; ++f) {
-        if (order[f] < 0 || static_cast<std::size_t>(order[f]) >= n) {
+        if (order[f] < 0 || std::cmp_greater_equal(order[f], n)) {
             throw std::invalid_argument("ks_order: start row out of range");
         }
     }
@@ -185,9 +186,13 @@ class MaxMin {
     }
 
   private:
-    struct Pick {
-        MaxMin* loop;
-        void operator()() const noexcept { loop->pick_next(); }
+    class Pick {
+      public:
+        explicit Pick(MaxMin* loop) : loop_(loop) {}
+        void operator()() const noexcept { loop_->pick_next(); }
+
+      private:
+        MaxMin* loop_;
     };
 
     // Step 4: the largest block maximum, lowest block first (= lowest row index)
@@ -305,7 +310,10 @@ Farthest ks_farthest(const KsDistance& d, int n_threads) {
             for (std::size_t b = a + 1; b < n && u[ia] + u[by_u[b]] >= local.value - tol; ++b) {
                 const std::size_t ib = by_u[b];
                 const Farthest pair{
-                    .value = distance(d, ia, ib), .i = std::min(ia, ib), .j = std::max(ia, ib)};
+                    .value = distance(d, ia, ib),
+                    .i = std::min(ia, ib),
+                    .j = std::max(ia, ib),
+                };
                 if (better(pair, local)) {
                     local = pair;
                 }

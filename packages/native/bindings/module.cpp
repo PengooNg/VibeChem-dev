@@ -31,14 +31,16 @@ vibechem::KsDistance ks_distance(const Matrix& Zc, const ConstVector& sq, const 
     if (Zc.shape(0) != sq.size() || Y.shape(0) != sq.size()) {
         throw std::invalid_argument("ks: Zc, sq and Y need the same rows");
     }
-    return {.Zc = {Zc.data(), Zc.size()},
-            .p = Zc.shape(1),
-            .sq = {sq.data(), sq.size()},
-            .same = {same.data(), same.size()},
-            .Y = {Y.data(), Y.size()},
-            .k = Y.shape(1),
-            .max_x = max_x,
-            .max_y = max_y};
+    return {
+        .Zc = {Zc.data(), Zc.size()},
+        .p = Zc.shape(1),
+        .sq = {sq.data(), sq.size()},
+        .same = {same.data(), same.size()},
+        .Y = {Y.data(), Y.size()},
+        .k = Y.shape(1),
+        .max_x = max_x,
+        .max_y = max_y,
+    };
 }
 
 }  // namespace
