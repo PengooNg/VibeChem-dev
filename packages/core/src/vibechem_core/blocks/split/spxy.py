@@ -38,8 +38,9 @@ from vibechem_core.blocks.split.kennard_stone import (
     KennardStoneParams,
     direct_rows,
     distance_space,
+    farthest,
     gram_rows,
-    ks_order,
+    ks_select,
     max_dist,
 )
 from vibechem_core.data import SpectralDataset
@@ -68,7 +69,7 @@ class SPXY(Block):
         # Step 1: d_x on the Kennard-Stone distance space (rows on demand, no n x n matrix)
         n = X.shape[0]
         z = distance_space(X, params)
-        x_rows, x_to_mean = gram_rows(z)
+        x_rows, x_to_mean, gram = gram_rows(z)
 
         # Step 2: d_y = Euclidean distance between response rows
         y_rows = direct_rows(y)
@@ -76,7 +77,7 @@ class SPXY(Block):
         # Step 3: Normalise each by its maximum (all y equal -> error, no fall-back to KS)
         # on the unit means, up to rounding: groups can share one mean y while rows differ,
         # and means of the same values summed in another order differ in the last bits
-        max_x, max_y = max_dist(x_rows, n), max_dist(y_rows, n)
+        max_x, max_y = farthest(x_rows, n, gram)[0], max_dist(y_rows, n)
         if max_y <= 1e-10 * float(np.abs(spectra.y).max()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         max_x = max_x or 1.0  # identical spectra: the x term is 0 for every pair
@@ -87,9 +88,10 @@ class SPXY(Block):
 
         to_mean = x_to_mean / max_x + np.linalg.norm(y - y.mean(axis=0), axis=1) / max_y
 
-        # Step 5: Kennard-Stone order on d_xy; the first n_train units form the training set
-        order = ks_order(d_xy, to_mean, params.start)
-        test_units = np.zeros(X.shape[0], dtype=bool)
-        test_units[order[X.shape[0] - n_test :]] = True
+        # Step 5: Kennard-Stone order on d_xy (native kernel when built); the first n_train
+        # units form the training set
+        train = ks_select(d_xy, to_mean, params.start, n - n_test, gram, y, (max_x, max_y))
+        test_units = np.ones(X.shape[0], dtype=bool)
+        test_units[train] = False
         step = f"SPXY(start={params.start}, space={params.space})"
         return holdout(spectra, test_units, units, params.group_aware, None, step)
