@@ -52,14 +52,16 @@ def result_key(
     params: Mapping[str, object],
     input_keys: Sequence[str],
     seed: int | None,
+    extra: Mapping[str, object] | None = None,
 ) -> str:
     """Key of output ``output`` of ``task``.
 
     ``input_keys[i]`` is the result key of ``task.inputs[i]``; ``params`` as parsed by
     the block (defaults filled). Hashed: kind, block id and version, params, inputs
     (port, key, conversion rule; sorted by port, edge order kept within a port), seed,
-    fold, part and output. Not hashed: ``task_id``/``node_id`` (a renamed node keeps
-    its results). ``ValueError`` for non-JSON params or a bad input key.
+    fold, part and output, and ``extra`` (JSON; what else decides the result, e.g. a search
+    node's branch keys) when given. Not hashed: ``task_id``/``node_id`` (a renamed node
+    keeps its results). ``ValueError`` for non-JSON params or extra, or a bad input key.
 
     The key only knows what it is given: a source node's params must identify its data
     content (not just a path), and a block whose results change must bump its version.
@@ -82,8 +84,10 @@ def result_key(
         "part": task.part,
         "output": output,
     }
+    if extra is not None:  # absent, not null: keys without extra keep the KEY_VERSION 1 recipe
+        doc["extra"] = extra
     try:
-        _check_str_keys(params)
+        _check_str_keys(doc)
         text = json.dumps(doc, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"params of {block_id} are not JSON: {exc}") from None
@@ -160,7 +164,7 @@ class ResultCache:
             return None
         folder = self._folder(key)
         try:
-            # shortcut: files are read twice (hash, then load), upgrade if T2.12 profiling flags it
+            # shortcut: files are read twice (hash, then load), upgrade if cache hits show up in run profiles
             for name, digest in entry.files.items():
                 if _sha256(folder / name) != digest:
                     raise ValueError(f"checksum mismatch in {name}")
