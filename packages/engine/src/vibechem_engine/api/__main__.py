@@ -8,7 +8,8 @@ Electron main process (DATA_MODEL.md §1 "Start-up"):
     {"event": "engine.listening", "port": 52114, "token": "…"}
 
 The token is generated per launch and never written to disk. ``VIBECHEM_DEV=1``
-enables dev mode (Vite dev server origin allowed).
+enables dev mode (Vite dev server origin allowed). Exit codes: 0 after a normal
+shutdown, 2 for a usage error, 3 when the server did not start (R43).
 
 This file is also the entry script of the PyInstaller engine bundle that the desktop
 app ships (``scripts/build_engine.py``, TASKS.md T0.11), so it calls
@@ -34,6 +35,7 @@ from vibechem_engine.api.security import new_session_token
 from vibechem_engine.executor.freeze import loky_freeze_support
 
 HOST = "127.0.0.1"
+EXIT_START_FAILED = 3
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -73,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.flush()
     server = uvicorn.Server(uvicorn.Config(app, access_log=False))
     server.run(sockets=[sock])
+    if not server.started:  # e.g. the app's start-up failed after the announcement (R43)
+        sys.stderr.write("engine failed to start\n")
+        return EXIT_START_FAILED
     return 0
 
 
