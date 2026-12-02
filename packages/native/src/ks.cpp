@@ -160,8 +160,9 @@ class MaxMin {
     }
 
     // One worker. noexcept: a worker that left early would block the others forever at
-    // the barrier, so any exception ends the process instead.
-    void run(std::size_t w) noexcept {
+    // the barrier, so any exception (none is expected: arithmetic and barrier waits
+    // only) ends the process instead.
+    void run(std::size_t w) noexcept {  // NOLINT(bugprone-exception-escape)
         const std::size_t lo = std::min(w * block_, d_.sq.size());
         const std::size_t hi = std::min(lo + block_, d_.sq.size());
         bool pruning = false;
@@ -243,7 +244,7 @@ class MaxMin {
         }
     }
 
-    const KsDistance& d_;
+    KsDistance d_;  // a few spans, copied
     std::span<std::int64_t> order_;
     std::size_t n_first_;
     std::size_t n_done_;  // rows in order so far; written only by pick_next

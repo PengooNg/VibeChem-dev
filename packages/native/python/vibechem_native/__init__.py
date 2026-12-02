@@ -26,7 +26,7 @@ except ImportError as exc:  # extension not built, or hidden on purpose
 
 BACKEND = "python" if _core is None else "native"
 
-__all__ = ["BACKEND", "ks_order", "row_mean"]
+__all__ = ["BACKEND", "ks_farthest", "ks_order", "row_mean"]
 
 
 def row_mean(X: ArrayLike, n_threads: int = 1) -> NDArray[np.float64]:

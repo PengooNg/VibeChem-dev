@@ -10,6 +10,7 @@
 namespace vibechem {
 
 /// Inputs of the Kennard-Stone / SPXY distance, prepared by the Python reference.
+/// Precondition: all values finite (checked by the Python wrapper).
 ///
 /// d(i, j) = d_x(i, j) / max_x + d_y(i, j) / max_y with
 /// d_x = sqrt(max(sq_i + sq_j - 2 Zc_i . Zc_j, 0)), and d_x = 0 when same_i == same_j;

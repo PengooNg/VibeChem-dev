@@ -2,7 +2,10 @@
 // packages/native/tests/cpp/test_ks.cpp
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -105,10 +108,10 @@ TEST_CASE("ks_order rejects inconsistent inputs", "[ks]") {
 TEST_CASE("ks_farthest on hand-worked points, ties to the lowest pair", "[ks]") {
     // 1-D points 3, 0, 10, 7: farthest pair rows 1 and 2 (distance 10)
     const Data data = make_data({3.0, 0.0, 10.0, 7.0}, 1);
-    const vibechem::Farthest far = vibechem::ks_farthest(distance_of(data));
-    REQUIRE(far.value == 10.0);
-    REQUIRE(far.i == 1);
-    REQUIRE(far.j == 2);
+    const vibechem::Farthest pair = vibechem::ks_farthest(distance_of(data));
+    REQUIRE(pair.value == 10.0);
+    REQUIRE(pair.i == 1);
+    REQUIRE(pair.j == 2);
     // Square corners: both diagonals have length sqrt(8); (0, 2) comes first
     const Data square = make_data({0.0, 0.0, 2.0, 0.0, 2.0, 2.0, 0.0, 2.0}, 2);
     for (const int n_threads : {1, 2, 4}) {
@@ -136,9 +139,60 @@ TEST_CASE("ks_farthest equals the search over all pairs", "[ks]") {
         }
     }
     for (const int n_threads : {1, 3, 8}) {
-        const vibechem::Farthest far = vibechem::ks_farthest(d, n_threads);
-        REQUIRE(far.value == all.value);
-        REQUIRE(far.i == all.i);
-        REQUIRE(far.j == all.j);
+        const vibechem::Farthest pair = vibechem::ks_farthest(d, n_threads);
+        REQUIRE(pair.value == all.value);
+        REQUIRE(pair.i == all.i);
+        REQUIRE(pair.j == all.j);
+    }
+}
+
+TEST_CASE("ks_order with pivot pruning equals the full update on real-valued data", "[ks]") {
+    // Rows on a curve plus a y term and one duplicated row: non-integer distances, so
+    // the rounding margin of the pruning matters; n > 16 so the pivots are used
+    const std::size_t n = 80;
+    const std::size_t p = 5;
+    std::vector<double> z(n * p);
+    std::vector<double> y(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double t = 0.37 * static_cast<double>(i);
+        for (std::size_t c = 0; c < p; ++c) {
+            z[(i * p) + c] = std::sin(t * static_cast<double>(c + 1)) + (0.01 * t);
+        }
+        y[i] = std::cos(1.3 * t);
+    }
+    std::copy_n(z.begin(), p, z.begin() + static_cast<std::ptrdiff_t>(p));  // row 1 = row 0
+    Data data = make_data(z, p);
+    data.same[1] = 0;
+    vibechem::KsDistance d = distance_of(data);
+    d.Y = y;
+    d.k = 1;
+    d.max_x = 3.0;
+    d.max_y = 2.0;
+
+    // Full update: every candidate against every new row, lowest index on ties
+    std::vector<std::int64_t> expected{7};
+    std::vector<double> min_d(n, std::numeric_limits<double>::infinity());
+    min_d[7] = -std::numeric_limits<double>::infinity();
+    for (std::size_t s = 7; expected.size() < n;) {
+        std::size_t next = 0;
+        double top = -std::numeric_limits<double>::infinity();
+        for (std::size_t j = 0; j < n; ++j) {
+            if (min_d[j] != -std::numeric_limits<double>::infinity()) {
+                min_d[j] = std::min(min_d[j], vibechem::distance(d, s, j));
+                if (min_d[j] > top) {
+                    top = min_d[j];
+                    next = j;
+                }
+            }
+        }
+        min_d[next] = -std::numeric_limits<double>::infinity();
+        expected.push_back(static_cast<std::int64_t>(next));
+        s = next;
+    }
+    for (const int n_threads : {1, 4}) {
+        std::vector<std::int64_t> order(n, -1);
+        order[0] = 7;
+        vibechem::ks_order(d, order, 1, n_threads);
+        REQUIRE(order == expected);
     }
 }

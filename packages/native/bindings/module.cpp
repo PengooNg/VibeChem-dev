@@ -66,10 +66,10 @@ NB_MODULE(_core, m) {
         "ks_farthest",
         [](const Matrix& Zc, const ConstVector& sq, const Labels& same, const Matrix& Y,
            double max_x, double max_y, int n_threads) {
-            const vibechem::Farthest far =
+            const vibechem::Farthest pair =
                 vibechem::ks_farthest(ks_distance(Zc, sq, same, Y, max_x, max_y), n_threads);
             // converted to a Python tuple after the call, with the GIL held again
-            return std::tuple<double, std::size_t, std::size_t>{far.value, far.i, far.j};
+            return std::tuple<double, std::size_t, std::size_t>{pair.value, pair.i, pair.j};
         },
         nb::arg("Zc"), nb::arg("sq"), nb::arg("same"), nb::arg("Y"), nb::arg("max_x"),
         nb::arg("max_y"), nb::arg("n_threads") = 1, nb::call_guard<nb::gil_scoped_release>(),
