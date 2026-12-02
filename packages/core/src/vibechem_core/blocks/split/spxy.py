@@ -22,7 +22,7 @@ group is replaced by its mean spectrum and mean y.
 from __future__ import annotations
 
 import numpy as np
-from scipy.spatial.distance import pdist, squareform
+from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, port
 from vibechem_core.blocks.split import (
@@ -34,7 +34,14 @@ from vibechem_core.blocks.split import (
     sampling_units,
     unit_means,
 )
-from vibechem_core.blocks.split.kennard_stone import KennardStoneParams, distance_space, ks_order
+from vibechem_core.blocks.split.kennard_stone import (
+    KennardStoneParams,
+    direct_rows,
+    distance_space,
+    gram_rows,
+    ks_order,
+    max_dist,
+)
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError
 
@@ -58,28 +65,27 @@ class SPXY(Block):
         X, y = unit_means(spectra.X, units), unit_means(spectra.y, units)
         n_test = n_test_units(params, X.shape[0])
 
-        # Step 1: d_x on the Kennard-Stone distance space
+        # Step 1: d_x on the Kennard-Stone distance space (rows on demand, no n x n matrix)
+        n = X.shape[0]
         z = distance_space(X, params)
-        # shortcut: full n x n matrices, add an O(n) incremental mode when larger sets appear
-        d_x = squareform(pdist(z))
+        x_rows, x_to_mean = gram_rows(z)
 
         # Step 2: d_y = Euclidean distance between response rows
-        d_y = squareform(pdist(y))
+        y_rows = direct_rows(y)
 
         # Step 3: Normalise each by its maximum (all y equal -> error, no fall-back to KS)
         # on the unit means, up to rounding: groups can share one mean y while rows differ,
         # and means of the same values summed in another order differ in the last bits
-        max_x, max_y = float(d_x.max()), float(d_y.max())
+        max_x, max_y = max_dist(x_rows, n), max_dist(y_rows, n)
         if max_y <= 1e-10 * float(np.abs(spectra.y).max()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         max_x = max_x or 1.0  # identical spectra: the x term is 0 for every pair
 
         # Step 4: Sum
-        d_xy = d_x / max_x + d_y / max_y
-        to_mean = (
-            np.linalg.norm(z - z.mean(axis=0), axis=1) / max_x
-            + np.linalg.norm(y - y.mean(axis=0), axis=1) / max_y
-        )
+        def d_xy(idx: NDArray[np.intp]) -> NDArray[np.float64]:
+            return x_rows(idx) / max_x + y_rows(idx) / max_y
+
+        to_mean = x_to_mean / max_x + np.linalg.norm(y - y.mean(axis=0), axis=1) / max_y
 
         # Step 5: Kennard-Stone order on d_xy; the first n_train units form the training set
         order = ks_order(d_xy, to_mean, params.start)

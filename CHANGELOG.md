@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Kennard–Stone and SPXY splits no longer build the n × n distance matrix (200 MB at 5,000 rows); selections are unchanged. 5,000 × 1,000 data: about 2.6 to 5.8 s instead of 7 s.
 - Pipeline runs send datasets to worker processes once per run as memory-mapped files and run each cross-validation fold as one job; the files are deleted when the run ends. Nested CV on 800 x 1000 data runs 3.1x faster with 8 workers than with 1 (was 2.4x). The default number of workers is now the number of physical cores.
 
 ### Fixed
