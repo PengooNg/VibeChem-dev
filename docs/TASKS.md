@@ -62,7 +62,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 
 | Phase 3 | Phase 4 |
 |---|---|
-| [x] T3.01 Native template hardening | [ ] T4.01a Engine server: system, blocks, projects |
+| [x] T3.01 Native template hardening | [x] T4.01a Engine server: system, blocks, projects |
 | [x] T3.02 Native CI gating 👤 | [ ] T4.01b Engine server: imports, datasets, pipelines |
 | [x] T3.03 KS/SPXY without the n × n matrix | [ ] T4.02 Runs, results, cache, WebSocket events |
 | [x] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.03 OpenAPI → TypeScript client |

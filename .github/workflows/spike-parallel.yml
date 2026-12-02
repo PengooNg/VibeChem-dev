@@ -1,20 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Parallel spike (TASKS.md T0.13, ARCHITECTURE.md ADR-004): 1 vs N loky workers, BLAS
 # limits, seeds and memory maps on 3 OS, in Python and inside a PyInstaller bundle built
-# with the skeleton engine's options. Not a required check. Runs only when the spike files
-# change, or by hand.
+# with the skeleton engine's options. Not a required check. Runs by hand only
+# (T4.01a, R46); the nightly bench job covers the parallel checks.
 name: spike-parallel
 
 on:
-  pull_request:
-    branches: [main, "phase-*"]
-    paths:
-      - scripts/bench_parallel.py
-      - scripts/tests/test_bench_parallel.py
-      - scripts/build_engine.py
-      - .github/workflows/spike-parallel.yml
-      - pyproject.toml # loky / threadpoolctl / cloudpickle versions
-      - uv.lock
   workflow_dispatch:
 
 permissions:
