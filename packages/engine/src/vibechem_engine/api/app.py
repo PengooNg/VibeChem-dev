@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from vibechem_core.blocks import default_registry
 from vibechem_engine import __version__
 from vibechem_engine.api.errors import install_error_handlers
+from vibechem_engine.api.projects import make_projects_router
 from vibechem_engine.api.routes import make_router
 from vibechem_engine.api.security import install_security
 from vibechem_engine.api.skeleton import make_skeleton_router
@@ -43,5 +44,6 @@ def create_app(token: str, *, testdata_dir: Path, dev: bool = False) -> FastAPI:
     install_error_handlers(app)  # before security: its middleware must sit inside CORS
     install_security(app, token, dev=dev)
     app.include_router(make_router(default_registry()), prefix=API_PREFIX)
+    app.include_router(make_projects_router(), prefix=API_PREFIX)
     app.include_router(make_skeleton_router(testdata_dir), prefix=API_PREFIX)
     return app

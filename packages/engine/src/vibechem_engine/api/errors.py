@@ -2,7 +2,7 @@
 # packages/engine/src/vibechem_engine/api/errors.py
 """Every API error as problem+json with ``code`` and ``message_key`` (DATA_MODEL.md §1, §7).
 
-- :class:`ApiError` (and any other ``VibeChemError``, e.g. ``FormatError``) → its code;
+- ``vibechem_engine.errors.ApiError`` (and any other ``VibeChemError``, e.g. ``FormatError``) → its code;
   ``ApiError`` carries its HTTP status, other coded errors are ``422``.
 - Request validation (``RequestValidationError``) → ``422 REQUEST_INVALID`` with
   ``params.errors`` = ``[{location, detail}]``; a body that is not JSON → ``400``.
@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -26,14 +25,14 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from vibechem_core.errors import ErrorParam, VibeChemError
+from vibechem_core.errors import VibeChemError
 from vibechem_engine.api.security import problem
+from vibechem_engine.errors import ApiError
 from vibechem_engine.ids import new_id
 
 __all__ = [
     "ENGINE_INTERNAL_ERROR",
     "REQUEST_INVALID",
-    "ApiError",
     "InternalErrors",
     "install_error_handlers",
 ]
@@ -42,17 +41,6 @@ logger = logging.getLogger(__name__)
 
 REQUEST_INVALID = "REQUEST_INVALID"
 ENGINE_INTERNAL_ERROR = "ENGINE_INTERNAL_ERROR"
-
-
-class ApiError(VibeChemError):
-    """A coded error answered with ``status`` (the "HTTP" column of DATA_MODEL.md §7)."""
-
-    def __init__(
-        self, status: int, code: str, title: str, params: Mapping[str, ErrorParam] | None = None
-    ) -> None:
-        super().__init__(code, params)
-        self.status = status
-        self.title = title
 
 
 def _coded(_: Request, exc: Exception) -> JSONResponse:

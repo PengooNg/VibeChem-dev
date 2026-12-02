@@ -14,8 +14,8 @@ from pydantic import BaseModel
 
 from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api import create_app
-from vibechem_engine.api.errors import ApiError
 from vibechem_engine.api.security import APP_ORIGIN
+from vibechem_engine.errors import ApiError
 from vibechem_engine.formats._files import fail
 
 _TOKEN = "t"

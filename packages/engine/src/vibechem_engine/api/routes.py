@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.registry import Registry
 from vibechem_engine import __version__
-from vibechem_engine.api.errors import ApiError
+from vibechem_engine.errors import ApiError
 from vibechem_engine.ports import port_types_payload
 
 try:
