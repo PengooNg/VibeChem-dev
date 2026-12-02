@@ -22,7 +22,8 @@ NB_MODULE(_core, m) {
     // Python reference: vibechem_native._reference.row_mean_reference
     m.def(
         "row_mean",
-        [](const Matrix& X, Vector out, int n_threads) {
+        // const& only avoids copying the handle; out.data() is still double*, and is written
+        [](const Matrix& X, const Vector& out, int n_threads) {
             const std::size_t n_rows = X.shape(0);
             const std::size_t n_cols = X.shape(1);
             vibechem::row_mean({X.data(), X.size()}, n_rows, n_cols, {out.data(), out.size()},

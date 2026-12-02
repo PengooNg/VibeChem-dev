@@ -64,7 +64,7 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | cibuildwheel | latest | Wheels for Windows/macOS/Linux in CI |
 | Eigen | 3.4.x | Linear algebra in kernels (Eigen 5.x may be evaluated) |
 | Catch2 | 3.x (T0.05: v3.16.1 via CMake FetchContent in `packages/native/tests/cpp/`) | C++ unit tests (Python equivalence tests stay in pytest) |
-| clang-format, clang-tidy | latest | Formatting, static analysis |
+| clang-format, clang-tidy | latest (CI: 23.1.4 PyPI wheels via `uvx`, T3.02) | Formatting, static analysis (`lint (native)` job, configs in `packages/native/`) |
 
 ### 1.5 Frontend and desktop
 | Package | Version line | Purpose |
@@ -226,7 +226,7 @@ Claude Code commands: `/phase N`, `/step T<x> [wait]`, `/resume [answer]`, `/sta
 ## 8. CI workflows
 | Workflow | Trigger | Jobs | Target time |
 |---|---|---|---|
-| `ci.yml` | pull requests to `main` or `phase-*`; pushes to `phase-*` | `check --fast` + Electron e2e (`pnpm --dir app e2e`) on Windows, macOS (arm64), Linux; native wheels build; sanitizer job (Linux) | < 15 min |
+| `ci.yml` | pull requests to `main` or `phase-*`; pushes to `phase-*` | `check --fast` + Electron e2e (`pnpm --dir app e2e`) on Windows, macOS (arm64), Linux; native wheels build; sanitizer job ASan/UBSan (Linux); `tsan (linux)` ThreadSanitizer job; `lint (native)` clang-format + clang-tidy, warnings as errors | < 15 min |
 | `installers.yml` | PRs touching `app/`, `packages/engine/`, `packages/native/`, `testdata/`, packaging config (`scripts/build_engine.py`, `scripts/smoke_engine.py`, `pyproject.toml`, `uv.lock`); or label `build-installers`; pushes to `phase-*` that touch those paths | Installers for 3 OS (PyInstaller engine + electron-builder) + smoke tests: bundled engine `/health` = ready (`scripts/smoke_engine.py`) and the packaged app runs the skeleton pipeline (`app/e2e/packaged.spec.ts`); sizes in the job summary; artifacts kept 14 days | < 30 min |
 | `nightly.yml` | daily on `main` and the newest `phase-*` branch | Full `check` incl. slow tests, benchmarks, determinism 1 vs N cores, e2e on 3 OS, installers incl. **macOS Intel**; opens an `S2` issue on failure | — |
 | `release.yml` | version tag | Installers (Windows x64, macOS arm64 + x64, Linux x64) + checksums → GitHub Release → Zenodo | — |
