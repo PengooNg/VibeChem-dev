@@ -10,6 +10,12 @@
 #include <stdexcept>
 #include <vector>
 
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+#elif defined(__ARM_NEON) && defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 #include "vibechem/parallel.hpp"
 
 namespace vibechem {
@@ -19,23 +25,42 @@ namespace {
 constexpr double kSelected = -std::numeric_limits<double>::infinity();
 constexpr std::size_t kPivots = 16;
 
-// Four independent sums: integer data stays exact (the reference keeps |Z|^2 p < 2^50)
+// Eight independent sums (four SIMD pairs on x86-64 and arm64): integer data stays
+// exact, since every partial sum is an integer below 2^53 (the reference only keeps
+// integer data uncentred when |Z|^2 p < 2^50)
 double dot(const double* a, const double* b, std::size_t p) {
-    double s0 = 0.0;
-    double s1 = 0.0;
-    double s2 = 0.0;
-    double s3 = 0.0;
     std::size_t c = 0;
-    for (; c + 4 <= p; c += 4) {
-        s0 += a[c] * b[c];
-        s1 += a[c + 1] * b[c + 1];
-        s2 += a[c + 2] * b[c + 2];
-        s3 += a[c + 3] * b[c + 3];
+    double sum = 0.0;
+#if defined(__SSE2__) || defined(_M_X64)
+    __m128d s0 = _mm_setzero_pd();
+    __m128d s1 = _mm_setzero_pd();
+    __m128d s2 = _mm_setzero_pd();
+    __m128d s3 = _mm_setzero_pd();
+    for (; c + 8 <= p; c += 8) {
+        s0 = _mm_add_pd(s0, _mm_mul_pd(_mm_loadu_pd(a + c), _mm_loadu_pd(b + c)));
+        s1 = _mm_add_pd(s1, _mm_mul_pd(_mm_loadu_pd(a + c + 2), _mm_loadu_pd(b + c + 2)));
+        s2 = _mm_add_pd(s2, _mm_mul_pd(_mm_loadu_pd(a + c + 4), _mm_loadu_pd(b + c + 4)));
+        s3 = _mm_add_pd(s3, _mm_mul_pd(_mm_loadu_pd(a + c + 6), _mm_loadu_pd(b + c + 6)));
     }
+    const __m128d s = _mm_add_pd(_mm_add_pd(s0, s1), _mm_add_pd(s2, s3));
+    sum = _mm_cvtsd_f64(_mm_add_sd(s, _mm_unpackhi_pd(s, s)));
+#elif defined(__ARM_NEON) && defined(__aarch64__)
+    float64x2_t s0 = vdupq_n_f64(0.0);
+    float64x2_t s1 = vdupq_n_f64(0.0);
+    float64x2_t s2 = vdupq_n_f64(0.0);
+    float64x2_t s3 = vdupq_n_f64(0.0);
+    for (; c + 8 <= p; c += 8) {
+        s0 = vaddq_f64(s0, vmulq_f64(vld1q_f64(a + c), vld1q_f64(b + c)));
+        s1 = vaddq_f64(s1, vmulq_f64(vld1q_f64(a + c + 2), vld1q_f64(b + c + 2)));
+        s2 = vaddq_f64(s2, vmulq_f64(vld1q_f64(a + c + 4), vld1q_f64(b + c + 4)));
+        s3 = vaddq_f64(s3, vmulq_f64(vld1q_f64(a + c + 6), vld1q_f64(b + c + 6)));
+    }
+    sum = vaddvq_f64(vaddq_f64(vaddq_f64(s0, s1), vaddq_f64(s2, s3)));
+#endif
     for (; c < p; ++c) {
-        s0 += a[c] * b[c];
+        sum += a[c] * b[c];
     }
-    return (s0 + s1) + (s2 + s3);
+    return sum;
 }
 
 void validate(const KsDistance& d, int n_threads) {
