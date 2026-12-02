@@ -227,8 +227,11 @@ def test_template_ids_are_not_accepted_yet(project: Project, pipelines: Pipeline
 def test_put_refuses_a_non_decimal_if_match(pipelines: Pipelines) -> None:
     # "²".isdigit() is true but int("²") fails: must be 422, not 500 (latin-1 header bytes)
     doc = pipelines.create()
-    response = pipelines.p.client.put(f"{pipelines.url}/{doc['pipeline_id']}", json=doc,
-                                      headers={**pipelines.p.auth, "If-Match": "²".encode("latin-1")})  # fmt: skip
+    headers = {k.encode(): v.encode() for k, v in pipelines.p.auth.items()}
+    headers[b"If-Match"] = "²".encode("latin-1")
+    response = pipelines.p.client.put(
+        f"{pipelines.url}/{doc['pipeline_id']}", json=doc, headers=headers
+    )
     body = check_error(response, 422, "REQUEST_INVALID")
     assert body["params"]["errors"][0]["location"] == "header.if-match"
 
