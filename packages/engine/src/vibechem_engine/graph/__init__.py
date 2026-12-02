@@ -6,10 +6,11 @@
 declarations and returns all problems as :class:`GraphIssue` items, the ``issues`` of
 ``POST …/validate``. Checks that need data (rows, axes, Y) run when a block runs.
 
-A pipeline that references an unknown block, node or port, or repeats a ``node_id``,
-is malformed rather than invalid: no §7 code covers it, so it raises ``ValueError``
-(RISKS.md R50). The document's own shape (required keys) is the pipeline schema's job
-(T2.03); a missing key raises ``KeyError``.
+An unknown ``block_id`` is ``PIPELINE_BLOCK_UNKNOWN`` and an edge port the block does
+not have is ``PIPELINE_PORT_UNKNOWN`` (R50); edges touching an unknown block are skipped.
+A repeated ``node_id`` or an edge to a missing node is a malformed document, which the
+pipeline file rejects at load (T2.03), so it raises ``ValueError``. A missing key raises
+``KeyError``.
 
 ``graphlib`` finds one cycle per call, so a graph with two cycles reports one
 ``PIPELINE_CYCLE`` until it is fixed.
@@ -28,9 +29,11 @@ from vibechem_core.registry import Registry
 from vibechem_engine.ports import is_compatible
 
 __all__ = [
+    "PIPELINE_BLOCK_UNKNOWN",
     "PIPELINE_CYCLE",
     "PIPELINE_INPUT_MULTIPLE_EDGES",
     "PIPELINE_PORT_TYPE_MISMATCH",
+    "PIPELINE_PORT_UNKNOWN",
     "PIPELINE_REQUIRED_INPUT_MISSING",
     "GraphIssue",
     "validate_graph",
@@ -40,6 +43,8 @@ PIPELINE_PORT_TYPE_MISMATCH = "PIPELINE_PORT_TYPE_MISMATCH"
 PIPELINE_REQUIRED_INPUT_MISSING = "PIPELINE_REQUIRED_INPUT_MISSING"
 PIPELINE_CYCLE = "PIPELINE_CYCLE"
 PIPELINE_INPUT_MULTIPLE_EDGES = "PIPELINE_INPUT_MULTIPLE_EDGES"
+PIPELINE_BLOCK_UNKNOWN = "PIPELINE_BLOCK_UNKNOWN"
+PIPELINE_PORT_UNKNOWN = "PIPELINE_PORT_UNKNOWN"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,28 +81,39 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
     nodes: Sequence[Mapping[str, Any]] = pipeline["nodes"]
     edges: Sequence[Mapping[str, Any]] = pipeline["edges"]
     metas: dict[str, BlockMeta] = {}
+    issues: list[GraphIssue] = []
+    unknown: set[str] = set()
     for node in nodes:
         node_id = node["node_id"]
-        if node_id in metas:
+        if node_id in metas or node_id in unknown:
             raise ValueError(f"duplicate node_id {node_id!r}")
         if node["block_id"] not in registry:
-            raise ValueError(f"node {node_id!r}: unknown block_id {node['block_id']!r}")
+            unknown.add(node_id)
+            issues.append(
+                GraphIssue(PIPELINE_BLOCK_UNKNOWN, node_id, params={"block_id": node["block_id"]})
+            )
+            continue
         metas[node_id] = registry.meta(node["block_id"])
 
-    issues: list[GraphIssue] = []
     connected: set[tuple[str, str]] = set()
     predecessors: dict[str, set[str]] = {node_id: set() for node_id in metas}
     for edge in edges:
         src, dst = edge["from_node"], edge["to_node"]
         for node_id in (src, dst):
-            if node_id not in metas:
+            if node_id not in metas and node_id not in unknown:
                 raise ValueError(f"edge {edge.get('edge_id')!r}: unknown node {node_id!r}")
+        if src in unknown or dst in unknown:
+            continue
         from_port, to_port = edge["from_port"], edge["to_port"]
         from_type = _port_types(metas[src], "outputs").get(from_port)
         to_type = _port_types(metas[dst], "inputs").get(to_port)
         if from_type is None or to_type is None:
-            bad = f"output {from_port!r}" if from_type is None else f"input {to_port!r}"
-            raise ValueError(f"edge {edge.get('edge_id')!r}: unknown {bad}")
+            node_id, port_id, direction = (
+                (src, from_port, "output") if from_type is None else (dst, to_port, "input")
+            )
+            params: dict[str, ErrorParam] = {"direction": direction, "edge_id": edge.get("edge_id")}
+            issues.append(GraphIssue(PIPELINE_PORT_UNKNOWN, node_id, port_id, params))
+            continue
         if not is_compatible(from_type, to_type):
             issues.append(
                 GraphIssue(

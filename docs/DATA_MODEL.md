@@ -305,6 +305,9 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
 }
 ```
 `DELETE` → `204`; used by a pipeline → `409 DATASET_IN_USE` unless `?force=true`.
+**`GET …/datasets`** → `200` `{ "datasets": [ <dataset object> ] }` in project order.
+
+*(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. A spectral or Y cell that is empty, NaN or infinite → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 of the sorted `"<path> <sha256>\n"` lines of the stored files, so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
 
 ### 2.6 Pipelines
 Full pipeline document (exact schema in §6; this is its API shape):
@@ -352,6 +355,7 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes` is `[]` until runs exist (T4.02). Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -794,6 +798,8 @@ Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (d
 | `created_at`, `updated_at` | timestamp | |
 | `datasets` | `ds_…`[] | Unique; order = display order; each is `data/<dataset_id>/` |
 | `pipelines` | `ppl_…`[] | Unique; order = display order; each is `pipelines/<pipeline_id>.vcp.json` |
+**Dataset folder `data/<dataset_id>/`** *(proposed T4.01b)*: the `save_state` layout (§6.4, ADR-007): `state.json` + `arrays/<j>.npy`, written once at commit (into `data/tmp-<dataset_id>/`, then renamed) and never changed. `values` = the §2.5 dataset object (without `result_key`, which is derived from the files) plus `class_column` (str or null) and `y_units` (str[]). Arrays: `X` (n × p float64), `axis` (p float64), `sample_ids` (str), and when present `y` (n × k float64), `group_ids` (str), `classes` (str), `metadata.<column>` (float64 or str, in role order). Read back with `allow_pickle=False` as a `SpectralDataset` with `source_id` = `dataset_id` and `row_index` 0 … n − 1.
+
 No absolute `path`: the API manifest's `path` (§2.4) is where the engine opened the folder. Loading migrates in memory; writing the upgraded file back after the `project.json.bak-{timestamp}` backup (§2.4) is done by project open. Invalid → `PROJECT_FILE_INVALID`.
 
 ### 6.3 Pipeline file `pipelines/<pipeline_id>.vcp.json`
@@ -871,6 +877,15 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_REQUIRED_INPUT_MISSING` | 422 | `engine/graph` | Unconnected required port |
 | `PIPELINE_CYCLE` | 422 | `engine/graph` | Graph has a cycle |
 | `PIPELINE_INPUT_MULTIPLE_EDGES` | 422 | `engine/graph` | Second edge into an input with `multiple: false` (§4.4) |
+| `PIPELINE_BLOCK_UNKNOWN` | 422 (validate issue) | `engine/graph` | A node's `block_id` is not installed (`params.block_id`; e.g. a file from a newer version or a removed plug-in) *(proposed T4.01b, R50)* |
+| `PIPELINE_PORT_UNKNOWN` | 422 (validate issue) | `engine/graph` | An edge names a port its block does not have (`port_id` = the edge's port, `params.direction` ∈ `input`, `output`, `params.edge_id`) *(proposed T4.01b, R50)* |
+| `PIPELINE_CONVERSION_UNSUPPORTED` | 422 (validate issue) | `engine/pipeline` | An edge needs an implicit §4.4 conversion the engine does not execute yet (`params.from_type`, `to_type`, `rule`; on the receiving node and port) *(proposed T4.01b, R71 b)* |
+| `PIPELINE_BLOCK_VERSION_MISMATCH` | 422 (validate issue) | `engine/pipeline` | A node's `block_version` has another MAJOR version than the installed block (`params.block_id`, `found`, `installed`): parameters or results may differ, so it cannot run *(proposed T4.01b, R71 c)* |
+| `PIPELINE_BLOCK_VERSION_CHANGED` | warning (validate issue) | `engine/pipeline` | Same MAJOR, other MINOR or PATCH (`params.block_id`, `found`, `installed`); runs with the installed block *(proposed T4.01b, R71 c)* |
+| `PIPELINE_NOT_FOUND` | 404 | `engine/api` | No pipeline with this id in the open project (`params.pipeline_id`) *(proposed T4.01b)* |
+| `IMPORT_NOT_FOUND` | 404 | `engine/api` | Commit of an `import_id` that was never inspected, was already committed, or belongs to a closed project (`params.import_id`) *(proposed T4.01b)* |
+| `DATASET_NOT_FOUND` | 404 | `engine/project` | No dataset with this id in the open project (`params.dataset_id`) *(proposed T4.01b)* |
+| `DATASET_VALUES_NOT_FINITE` | 422 | `engine/project` | Commit refused: a spectral cell or a Y cell is empty, NaN or infinite (`params.role` ∈ `X`, `y`; `params.count` cells; `params.column` the first such column) — fix the file or leave the column out of Y (RISKS R74) *(proposed T4.01b)* |
 | `PIPELINE_FOLDS_SOURCE_MISMATCH` | 422 | `engine/compiler` | Folds and the re-fitted subgraph come from different datasets (§4.6) |
 | `PIPELINE_LEAKAGE` | 422 | `engine/compiler` | Fit step would see validation/test data |
 | `PIPELINE_RUNNING` | 409 | `engine/api` | Change blocked during run |

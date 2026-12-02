@@ -293,7 +293,8 @@ def _steps(
         values: dict[str, object] = {}
         for i in task.inputs:
             if i.rule is not None:
-                # shortcut: implicit port views (DATA_MODEL §4.4) are not executed yet; T2.11 adds them.
+                # shortcut: implicit port views (DATA_MODEL §4.4) are not executed yet; validate refuses
+                # them (PIPELINE_CONVERSION_UNSUPPORTED, R71 b); execute them with the first block that needs one.
                 raise NotImplementedError(f"implicit conversion {i.rule} on {task.task_id}")
             if i.task_id in stage:
                 if i.task_id not in deps:
