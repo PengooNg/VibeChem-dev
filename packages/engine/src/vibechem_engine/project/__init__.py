@@ -31,6 +31,7 @@ __all__ = [
     "PROJECT_PATH_NOT_WRITABLE",
     "SUBFOLDERS",
     "create_project",
+    "not_writable",
     "open_project",
 ]
 
@@ -73,11 +74,12 @@ def create_project(path: Path, name: str) -> ProjectFile:
             (path / sub).mkdir(parents=True, exist_ok=True)
         save_project(project, path / "project.json")
     except OSError as exc:
-        raise _not_writable(path, exc) from exc
+        raise not_writable(path, exc) from exc
     return project
 
 
-def _not_writable(path: Path, exc: OSError) -> ApiError:
+def not_writable(path: Path, exc: OSError) -> ApiError:
+    """``422 PROJECT_PATH_NOT_WRITABLE`` for ``path`` with the OS message."""
     return ApiError(
         422,
         PROJECT_PATH_NOT_WRITABLE,
@@ -106,5 +108,5 @@ def open_project(path: Path) -> ProjectFile:
             shutil.copy2(file, backup)
             save_project(project, file)
         except OSError as exc:
-            raise _not_writable(path, exc) from exc
+            raise not_writable(path, exc) from exc
     return project

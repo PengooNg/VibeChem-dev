@@ -1,0 +1,230 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/tests/api/test_datasets.py
+"""Two-step import, dataset list/get/delete (DATA_MODEL.md §2.5, §6.2; R74)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from vibechem_core.reference_datasets import load_reference_dataset
+from vibechem_engine.project.datasets import load_dataset
+
+V1 = "/api/v1"
+CSV = Path(__file__).parents[4] / "testdata" / "datasets" / "gasoline_nir.csv"
+
+
+def check_error(response: Any, status: int, code: str) -> dict[str, Any]:
+    assert response.status_code == status, response.text
+    body: dict[str, Any] = response.json()
+    assert body["code"] == code
+    assert body["message_key"].startswith("errors.")
+    return body
+
+
+class Project:
+    """An open project in a fresh folder, with helpers for the §2.5 routes."""
+
+    def __init__(self, client: TestClient, auth: dict[str, str], folder: Path) -> None:
+        self.client, self.auth, self.folder = client, auth, folder
+        body = client.post(
+            f"{V1}/projects", json={"path": str(folder), "name": "Gasoline"}, headers=auth
+        ).json()
+        self.id: str = body["project_id"]
+        self.url = f"{V1}/projects/{self.id}"
+
+    def inspect(self, *paths: Path, **extra: Any) -> Any:
+        body = {"paths": [str(p) for p in paths], **extra}
+        return self.client.post(f"{self.url}/imports", json=body, headers=self.auth)
+
+    def commit(self, import_id: str, roles: dict[str, Any], name: str = "Gasoline NIR") -> Any:
+        body = {"name": name, "roles": roles, "interpolate_to": None}
+        return self.client.post(
+            f"{self.url}/imports/{import_id}/commit", json=body, headers=self.auth
+        )
+
+    def import_csv(self, path: Path = CSV, **changes: Any) -> Any:
+        inspected = self.inspect(path).json()
+        return self.commit(inspected["import_id"], roles(inspected, **changes))
+
+
+def roles(inspected: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    """The suggested roles as a commit body (axis unit and signal unit confirmed)."""
+    suggested = dict(inspected["suggested_roles"])
+    spectral = suggested.pop("spectral_columns")
+    return {
+        **suggested,
+        "spectral_columns": {"from": spectral["from"], "to": spectral["to"]},
+        "axis_unit": spectral["axis_unit"],
+        "signal_unit": "absorbance",
+        **changes,
+    }
+
+
+@pytest.fixture
+def project(client: TestClient, auth: dict[str, str], tmp_path: Path) -> Project:
+    return Project(client, auth, tmp_path / "gas.vibechem")
+
+
+def test_inspect_previews_the_file_and_suggests_roles(project: Project) -> None:
+    response = project.inspect(CSV)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["import_id"].startswith("imp_")
+    assert (body["detected_format"], body["n_rows"], body["n_columns"]) == ("csv", 60, 403)
+    assert len(body["preview_rows"]) == 10
+    assert body["preview_rows"][0][:2] == ["1", "85.3"]  # numeric cells written back as text
+    assert body["suggested_roles"] == {
+        "sample_id": "sample", "group_id": None, "y": ["octane"], "class_label": None,
+        "metadata": [],
+        "spectral_columns": {"from": "900", "to": "1700", "count": 401, "axis_unit": "nm"},
+    }  # fmt: skip
+    assert body["warnings"] == []
+    assert body["needs_interpolation"] is False
+
+
+def test_commit_writes_the_dataset_and_lists_it(project: Project) -> None:
+    response = project.import_csv()
+    assert response.status_code == 201, response.text
+    ds = response.json()
+    dataset_id = ds["dataset_id"]
+    assert dataset_id.startswith("ds_")
+    assert ds["result_key"].startswith("res_")
+    assert len(ds["result_key"]) == 68
+    assert {k: ds[k] for k in ("name", "n_samples", "n_variables", "signal_unit", "y_columns",
+                               "class_columns", "metadata_columns", "has_groups", "n_groups")} == {
+        "name": "Gasoline NIR", "n_samples": 60, "n_variables": 401, "signal_unit": "absorbance",
+        "y_columns": ["octane"], "class_columns": [], "metadata_columns": [],
+        "has_groups": False, "n_groups": 0,
+    }  # fmt: skip
+    assert ds["axis"] == {"unit": "nm", "min": 900.0, "max": 1700.0, "step": 2.0}
+    [source] = ds["source_files"]
+    assert source["path"] == CSV.as_posix()
+    assert len(source["sha256"]) == 64
+
+    url = f"{project.url}/datasets"
+    assert project.client.get(f"{url}/{dataset_id}", headers=project.auth).json() == ds
+    assert project.client.get(url, headers=project.auth).json() == {"datasets": [ds]}
+    manifest = project.client.get(project.url, headers=project.auth).json()
+    assert manifest["datasets"] == [dataset_id]
+    saved = json.loads((project.folder / "project.json").read_text(encoding="utf-8"))
+    assert saved["datasets"] == [dataset_id]
+
+    # the stored folder rebuilds the dataset (independent values: the R reference loader)
+    data = load_dataset(project.folder, dataset_id)
+    reference = load_reference_dataset("gasoline_nir")
+    np.testing.assert_array_equal(data.X, reference.spectra)
+    np.testing.assert_array_equal(data.axis.values, reference.axis)
+    assert data.y is not None
+    np.testing.assert_array_equal(data.y[:, 0], reference.target)
+    assert data.sample_ids[:3] == ("1", "2", "3")
+    assert data.source_id == dataset_id
+    assert not (project.folder / "data" / f"tmp-{dataset_id}").exists()
+
+
+def test_the_same_data_gives_the_same_result_key(project: Project) -> None:
+    first, second = project.import_csv().json(), project.import_csv().json()
+    assert first["dataset_id"] != second["dataset_id"]
+    assert first["result_key"] == second["result_key"]
+
+
+def _with_gap(tmp_path: Path, column: int) -> Path:
+    lines = CSV.read_text(encoding="utf-8").splitlines()
+    for row in (3, 7):
+        cells = lines[row].split(",")
+        cells[column] = ""  # an empty cell is read as NaN, in spectral and Y columns
+        lines[row] = ",".join(cells)
+    path = tmp_path / "gap.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(("column", "role", "name"), [(12, "X", "920"), (1, "y", "octane")])
+def test_non_finite_values_are_refused_at_commit(
+    project: Project, tmp_path: Path, column: int, role: str, name: str
+) -> None:
+    body = check_error(
+        project.import_csv(_with_gap(tmp_path, column)), 422, "DATASET_VALUES_NOT_FINITE"
+    )
+    assert body["params"] == {"role": role, "count": 2, "column": name}
+    assert list((project.folder / "data").iterdir()) == []
+    assert project.client.get(project.url, headers=project.auth).json()["datasets"] == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "location"),
+    [
+        ({"y": ["nope"]}, "body.roles.y"),
+        ({"sample_id": None, "y": ["sample"]}, "body.roles.y"),  # text column as Y
+        ({"metadata": ["octane"]}, "body.roles"),  # one column, two roles
+        ({"spectral_columns": {"from": "sample", "to": "900"}}, "body.roles.spectral_columns"),
+        ({"spectral_columns": {"from": "1700", "to": "900"}}, "body.roles.spectral_columns"),
+        ({"axis_unit": "furlong"}, "body.roles.axis_unit"),
+        ({"sample_id": None, "group_id": "nope"}, "body.roles.group_id"),
+    ],
+)
+def test_bad_roles_are_request_errors(
+    project: Project, changes: dict[str, Any], location: str
+) -> None:
+    body = check_error(project.import_csv(**changes), 422, "REQUEST_INVALID")
+    assert [e["location"] for e in body["params"]["errors"]] == [location]
+
+
+def test_repeated_sample_ids_are_refused(project: Project, tmp_path: Path) -> None:
+    lines = CSV.read_text(encoding="utf-8").splitlines()
+    lines[2] = "1" + lines[2][lines[2].index(",") :]
+    path = tmp_path / "dup.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    inspected = project.inspect(path).json()
+    assert inspected["warnings"] == [
+        {"code": "IMPORT_DUPLICATE_SAMPLE_IDS", "params": {"count": 1}}
+    ]
+    body = check_error(
+        project.commit(inspected["import_id"], roles(inspected)), 422, "REQUEST_INVALID"
+    )
+    assert "unique" in body["params"]["errors"][0]["detail"]
+
+
+def test_inspect_needs_absolute_readable_paths(project: Project, tmp_path: Path) -> None:
+    body = check_error(project.inspect(Path("gasoline.csv")), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "body.paths.0"
+    body = check_error(project.inspect(tmp_path / "missing.csv"), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "body.paths"
+    check_error(project.inspect(tmp_path / "x.unknown"), 422, "IMPORT_FORMAT_UNKNOWN")
+
+
+def test_an_import_commits_once_and_dies_with_the_project(
+    project: Project, client: TestClient, auth: dict[str, str]
+) -> None:
+    inspected = project.inspect(CSV).json()
+    assert project.commit(inspected["import_id"], roles(inspected)).status_code == 201
+    check_error(project.commit(inspected["import_id"], roles(inspected)), 404, "IMPORT_NOT_FOUND")
+    pending = project.inspect(CSV).json()["import_id"]
+    assert client.post(f"{project.url}/close", headers=auth).status_code == 204
+    client.post(f"{V1}/projects/open", json={"path": str(project.folder)}, headers=auth)
+    check_error(project.commit(pending, roles(inspected)), 404, "IMPORT_NOT_FOUND")
+
+
+def test_delete_removes_the_dataset(project: Project) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    url = f"{project.url}/datasets/{dataset_id}"
+    assert project.client.delete(url, headers=project.auth).status_code == 204
+    assert not (project.folder / "data" / dataset_id).exists()
+    assert project.client.get(f"{project.url}/datasets", headers=project.auth).json() == {
+        "datasets": []
+    }
+    check_error(project.client.get(url, headers=project.auth), 404, "DATASET_NOT_FOUND")
+    check_error(project.client.delete(url, headers=project.auth), 404, "DATASET_NOT_FOUND")
+
+
+def test_dataset_routes_need_the_open_project(project: Project) -> None:
+    check_error(
+        project.client.get(f"{V1}/projects/prj_0/datasets", headers=project.auth),
+        404,
+        "PROJECT_NOT_FOUND",
+    )
