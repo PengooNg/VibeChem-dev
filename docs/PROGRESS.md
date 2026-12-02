@@ -6,10 +6,11 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 2 | `phase-2` | #66 | BUG R42 (#101, #102), BUG R54 (#100), T2.15, T2.14 (gate) | Quan: merge the gate-close + `[SYNC] main → phase-2` PR with a **merge commit** (clears the #66 conflict in `uv.lock` and `packages/engine/pyproject.toml`), then `phase-2 → main` (#66, merge commit); then `/phase` starts Phase 3 (T3.01) | 2026-11-29 | laptop |
+| 3 | `phase-3` | #106 | T3.04 | T3.05 Phase gate 👤 (gate PR #111 ready, Quan merges) | 2026-12-02 | laptop |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-02 · T3.05 · HUMAN_STEP · Phase 3 gate review ("Phase gates" below, decisions 1–6); add `tsan (linux)` and `lint (native)` to the `main` and `phase` rulesets' required checks and to `REQUIRED_CHECKS` in `scripts/merge_step.py` (neither has them, R42); merge gate PR #111 into `phase-3`, then `phase-3 → main` (#106, merge commit) · #111
 - 2026-11-27 · T2.01 · noted · DATA_MODEL §4.7 open points still undecided; T2.01 used the §4.1 proposal `Transform` → `diamond_outline` (add to UI_GUIDE §6 or pick another shape); §4.7.3 (`transfer_samples` as Table vs Spectra) still open. §4.7.2 decided 2026-11-27 (`refit_per_fold`) · #67
 - 2026-11-25 · T1.00b · noted · pengoo defects found while porting (TECH_STACK.md §11.2): **D1** MSC slope off by n/(n−1); **D2** per-fold preprocessing refits MSC/centring/scaling on the validation fold (LOO + centring/autoscaling → validation spectra all zero, wrong RMSECV). Re-check earlier pengoo results made with those settings. VibeChem is not affected (fitted blocks)
 - 2026-11-25 · repo · noted · remote branch `PengooNg-patch-1` ("Add files via upload") holds pengoo `model_metrics.py` on GitHub — against D-016 (pengoo is not stored in the repo). Delete that branch on GitHub if it was not meant to be there (Claude Code does not delete other branches)
@@ -19,6 +20,11 @@
 ## Step log
 | Date | Step | Result | PR | Size est → actual (cp) | Reuse decision | Notes | Model |
 |---|---|---|---|---|---|---|---|
+| 2026-12-02 | T3.05 | Phase 3 gate report ("Phase gates"): exit criteria — template safe to copy yes (R45 mitigated, rest R75), native CI gates exist yes but **not required** anywhere (rulesets and `REQUIRED_CHECKS` lack `tsan (linux)`, `lint (native)`, R42), 5,000-row KS/SPXY ≤ 1 s yes on spectra-like data (one core; 12 s on unstructured data, R72), `vibechem-native` 0.1.0 wheels on 3 OS (cibuildwheel `wheels` job on #111). Audits: cpp-reviewer (no Must fix; R75), mle-reviewer (approve with warnings; near-tie backend difference R76), silent-failure-hunter QA §8 (R77, R78), ponytail-audit (healthy; R46, R70 still present), ponytail-debt (5 markers, 2 to act on). Council: go with conditions. Phase 4 detail holds; T4.01a/T4.01b/T4.02 gain R77/R74/R72 | #111 | S 3 → 3 | reuse (Phase 2 gate layout, existing `wheels` job, audit agents) | 👤 Quan: gate decisions, required checks, merge | opus (rule 3) |
+| 2026-12-02 | T3.04 | C++ kernel for Kennard-Stone / SPXY (`vibechem_native.ks_farthest`, `ks_order`): the blocks call it when the extension is built and fall back to the T3.03 NumPy code otherwise or when it raises (log warning). Exact shortcuts: stop after n_train picks, pivot pruning by the triangle inequality, bounded pair search. Selections equal the NumPy code on all T3.03 cases plus spectra-like data (KS and SPXY, both starts, 1/3/8 threads); Catch2 hand-worked tests. Blocks on one core, synthetic spectra: 5,000 x 1,000 0.39-0.67 s, 5,000 x 4,000 1.4-2.1 s (targets 1 s, 3 s met). Unstructured random data gets no pruning: 12 s at 1 thread (5,000 x 1,000), 1.1 s at 24 | #110 | 4 → 4 | build (C++ on the T3.01 template; Eigen not fetched, dot product by hand) | Blocks use `n_threads = 1` until the scheduler can grant a wide task (R72) | opus |
+| 2026-12-02 | T3.03 | Kennard-Stone and SPXY select by one distance row per unit (Gram identity, chunked first pair and SPXY maxima): no n x n matrix, two `shortcut:` markers removed, selections equal the dense version (tests on random, offset, integer-tie, duplicate, group, PCA data). 5,000 x 1,000: KS 2.6-3.3 s, SPXY 3.8-5.8 s (was about 7 s); 5,000 x 4,000: KS 13.6-15.6 s, SPXY 15.2-16.9 s (was 23 s). Both targets (1 s, 3 s) missed, so T3.04 runs. | #109 | 2 → 2 | build (NumPy, no dependency) | Limit: non-integer distances closer than about 1e-7 of the spread are decided by rounding noise | sonnet |
+| 2026-12-01 | T3.02 | Native CI gating (R45 part 2): new `ci.yml` jobs `tsan (linux)` (Catch2 tests under ThreadSanitizer, `n_threads` 2–100, `vm.mmap_rnd_bits=28`) and `lint (native)` (clang-format and clang-tidy 23.1.4 PyPI wheels via `uvx`, warnings as errors; the runner image ubuntu-26.04 has no LLVM 18). Each turned red on a deliberate violation in throwaway commit `d7b7974` (format, `modernize-use-using`, data race), reverted in `05ad298`. `.clang-tidy` `WarningsAsErrors: '*'`; `tests/cpp/.clang-tidy` turns off 3 checks that fire on Catch2 macros; binding `out` by `const&` (tidy finding). ASan/UBSan job unchanged. 👤 Quan: required checks + `REQUIRED_CHECKS`, merge | #107 | S 3 → 3 | reuse (sanitizer job layout, clang tools as pinned wheels); no new dependency | R45 mitigated, rest named | opus (rule 2) |
+| 2026-12-01 | T3.01 | Native template hardened (R45 part 1): `out` bound with `nb::arg("out").noconvert()` (float32, strided, int64 `out` → `TypeError`, pytest); new header `vibechem::parallel_for` joins all workers and rethrows the first worker exception in the calling thread (`row_mean` uses it; Catch2 tests + pytest via the `_core.raise_in_worker` test hook); `_GLIBCXX_ASSERTIONS` in Debug and `-fsanitize` builds; Catch2 v3.16.1 pinned to commit `0809213`; `.clang-format` and `.clang-tidy` in `packages/native/` (existing code passes both locally with `uvx`). Catch2 7/7 locally (MSVC Debug via `uvx cmake`) | #105 | S 2 → 2 | reuse (nanobind `noconvert`, `std::exception_ptr`); no new dependency | R45 rest: TSan + lint CI (T3.02) | opus (rule 2) |
 | 2026-11-29 | T2.14 (close) | Phase 2 gate closed: Quan's decisions recorded in "Phase 2 gate"; pipeline format v1 frozen (DATA_MODEL v0.11 §6); TASKS v1.1; R42, R54, R65 updated in RISKS; stale handoff notes BUG-84, T2.11, T2.13 removed (PRs #96, #89, #91 merged). Same PR merges `main` into `phase-2` with a merge commit (main's FastAPI and httpx2 bumps were already on `phase-2`; conflicts resolved to the `phase-2` side, `uv lock --check` clean), so #66 can merge | this PR | — | — | Quan merges (👤 step, merge commit) | Opus 5.5 |
 | 2026-11-29 | BUG R42 | Issue #64 patches (T2.00, Quan-only files, applied with Quan's go-ahead). #101: `check.py` maps pytest exit 5 (nothing collected) to FAIL; test `test_no_tests_collected_is_fail` replaces the one that asserted SKIP; docstring hunk 3-way applied (context moved). #102: `merge_step.py` refuses unless the 7 required jobs (`REQUIRED_CHECKS`, = the `main`/`phase` rulesets) ran and passed; 2 new tests. Both test-first (red, then green) | #101, #102 | S 1 → 1 each | reuse (prepared patches) | R42 mitigated; `REQUIRED_CHECKS` stays a hand copy of the rulesets | Opus 5.5 |
 | 2026-11-29 | BUG R54 | `check.py` runs `packages/engine/tests/leakage` as the `leakage suite` section (18 passed) instead of printing SKIP; gate patch from #92 | #100 | S 1 → 1 | reuse (prepared patch) | R54 stays open for its other conventions | Opus 5.5 |
@@ -90,6 +96,8 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
+| 2026-12-02 | T3.05 | HUMAN_STEP | Phase 3 gate review and decisions; required checks for the T3.02 jobs; merge #111 and #106 | open |
+| 2026-12-01 | T3.02 | HUMAN_STEP | Add `tsan (linux)` and `lint (native)` to the rulesets' required checks and `REQUIRED_CHECKS`, merge #107 | resolved 2026-12-02: #107 merged (`REQUIRED_CHECKS` in `merge_step.py` still lists neither job; Quan-only file) |
 | 2026-11-28 | T2.14 | HUMAN_STEP | Phase 2 gate review and decisions; merge the gate PR #92 | resolved 2026-11-29: Quan merged #92, decided items 1–9 (see "Phase 2 gate"), QA §9.1 items 2–4 passed on his machine |
 | 2026-11-27 | T2.05 | noted | `check.py` `leakage suite` line printed SKIP (R54, Quan-only file) | resolved 2026-11-29: gate patch applied in #100 |
 | 2026-11-27 | T2.00 | noted | two Quan-only patches of issue #64 (`check.py` exit 5 → FAIL, `merge_step.py` required jobs) | resolved 2026-11-29: applied in #101 and #102 (Quan's go-ahead) |
@@ -113,6 +121,85 @@
 
 ## Phase gates
 <!-- Gate report per docs/rules/WORKFLOW.md#phase-end: exit criteria + evidence, health summary, estimate accuracy, reuse ratio, ADR recommendations, QA §9.1 items, open issues, Quan's decision. -->
+
+### Phase 3 gate — Native kernels (prepared 2026-12-02, T3.05)
+**Quan's decision:** pending.
+Recommendation (council, below): **go with conditions** — make the two new native CI jobs required (rulesets + `REQUIRED_CHECKS`) and see the 0.1.0 wheels green on #111 before `phase-3 → main`; everything else is recorded and scheduled.
+
+**Exit criteria and evidence**
+| Criterion | Evidence | Met |
+|---|---|---|
+| Native template safe to copy (R45 closed) | T3.01 (#105): `out` bound `.noconvert()` (float32/strided/int64 `out` → `TypeError`, pytest), worker exceptions rethrown by `vibechem::parallel_for` (Catch2 + pytest), `_GLIBCXX_ASSERTIONS` in Debug/sanitizer builds, Catch2 pinned by SHA, `.clang-format`/`.clang-tidy`. Gate cpp-reviewer over all of `packages/native`: no *Must fix*; "safe to copy once two *Should fix* are fixed or recorded" — recorded as R75 (no `sq >= 0` check in `ks.cpp` `validate`, no `Threads::Threads` link). R45 stays *mitigated* (rest named in its row) | yes, with R75 |
+| Native CI gates sanitizers incl. TSan, clang-tidy, clang-format | T3.02 (#107): `tsan (linux)` and `lint (native)` jobs, each red on a deliberate violation (`d7b7974`, reverted in `05ad298`); both green on #111. **But** the `main` and `phase` rulesets require only `check`, `wheels`, `sanitizer (linux)` (read 2026-12-02), and `REQUIRED_CHECKS` in `merge_step.py` lacks the two jobs too (R42): a red TSan or lint job blocks nothing | jobs yes, **gating no** (Quan's edit) |
+| 5,000-row Kennard–Stone/SPXY split ≤ 1 s, kernel with Python reference, equivalence tests, automatic fallback | T3.03 (#109) NumPy without the n × n matrix: 5,000 × 1,000 KS 2.6–3.3 s, SPXY 3.8–5.8 s (missed → T3.04 ran). T3.04 (#110) kernel `ks_farthest`/`ks_order`, blocks on one core, synthetic spectra: **5,000 × 1,000 0.39–0.67 s, 5,000 × 4,000 1.4–2.1 s** (targets 1 s, 3 s); selections equal the NumPy reference on all T3.03 cases + spectra-like data (KS, SPXY, both starts, 1/3/8 threads); fallback test with the extension hidden; fallback when the kernel raises (log warning). Limit: the blocks call the kernel with `n_threads = 1` because the scheduler cannot give one task several cores (R72); unstructured random data (no pruning) takes about 12 s at 5,000 × 1,000 on one core (1.1 s on 24 threads) | yes on spectra-like data; worst case no (R72) |
+| `vibechem-native` 0.1 wheels on 3 OS | Version 0.0.0 → 0.1.0 in this PR (`packages/native/pyproject.toml`, `uv.lock`). The existing cibuildwheel 4.3.5 `wheels` job builds one cp312-abi3 wheel per OS and runs the native pytest suite against it; artifacts `wheels-{linux,windows,macos}` on #111's CI run | see #111 CI |
+
+**Health summary** (`uv run python scripts/check.py --fast` on `t3-05-phase-gate` = `phase-3` @ `5cd4800` + version bump, Windows laptop, 2026-12-02)
+```
+VibeChem health summary
+format/lint ........ PASS
+types .............. PASS
+boundaries ......... PASS
+tests .............. PASS  (1371 passed, 0 failed) (app: 29 passed, 0 failed)
+reference report ... PASS  (280/280 within tolerance)
+leakage suite ...... PASS  (18 passed, 0 failed)
+golden pipeline .... PASS  (no node changed)
+coverage ........... PASS  core 98% | engine 96% | native 91%
+doc refs ........... PASS
+```
+
+**Health metrics (QA.md §11)**
+| Metric | Phase 3 value |
+|---|---|
+| Tests passing on 3 OS | yes in every step PR (#105, #107, #109, #110); one superseded red `check (windows)` on #106 at `6e68e31` (T3.03 commit), green after T3.04 |
+| Coverage | core 98 % · engine 96 % · native 91 % (87 % at the Phase 2 gate) · app not measured |
+| Blocks with reference tests / total | unchanged; KS/SPXY keep their hand-worked and `kennard-stone` cross-check references, plus native-vs-NumPy equivalence tests; reference report 280/280 |
+| Open S1/S2 bugs | S1: 0. S2: 0 |
+| Nightly pass rate | 2026-11-29, 2026-11-30 green; 2026-12-01 red by a cancelled macOS runner (`full check (phase-2, macos)` cancelled, #29 pattern; its `open S2 issue on failure` job shows *skipped*, although R42's fix runs it on a cancelled need — not investigated here, Quan to glance at run 46611975436) |
+| Speed-up | unchanged from T2.15 (3.12× at 8 workers, accepted by Quan) |
+| Installer size | not re-measured (the `installers` jobs run on #111 because of the `pyproject.toml` change) |
+| Estimate accuracy | 5/5 steps inside their band: T3.01 S 2, T3.02 S 3, T3.03 S 2, T3.04 M 4, T3.05 S 3 |
+| Reuse ratio | 3/5 (60 %): T3.01 (nanobind `noconvert`, `exception_ptr`), T3.02 (sanitizer job layout, pinned clang wheels), T3.05; build: T3.03 (NumPy incremental max–min), T3.04 (C++ kernel; Eigen not fetched) |
+| Stops by code | HUMAN_STEP 2 (T3.02, T3.05); none of the others |
+
+**Estimate vs actual (checkpoints)**
+| Step | Size | Planned | Actual |
+|---|---|---|---|
+| T3.01 | S | 2 | 2 |
+| T3.02 | S | 3 | 3 |
+| T3.03 | S | 2 | 2 |
+| T3.04 | M | 4 | 4 |
+| T3.05 | S | 3 | 3 |
+
+**ADRs**
+No new ADR. ADR-004 (own scheduler) still lacks a per-task core budget, which R72 needs; T4.02 decides it in its plan. ADR-001…010 stay `Accepted`.
+
+**For Quan's gate review (decisions)**
+1. **Make the native CI jobs required** (T3.02's 👤 action, not done yet). Add `tsan (linux)` and `lint (native)` to the required checks of the `main` and `phase` rulesets and to `REQUIRED_CHECKS` in `scripts/merge_step.py` (Quan-only file; the set at lines 45–50 becomes `check`/`wheels` × 3 OS + `sanitizer (linux)`, `tsan (linux)`, `lint (native)`; `scripts/tests/test_merge_step.py` may pin the set). Recommended: yes, before `phase-3 → main` — until then the Phase 3 exit criterion "CI gates" holds on paper only (all three council voices).
+2. **R72 — one core per kernel call.** Recommended: accept for now (spectra-like data meets both targets on one core) and let T4.02 decide in its plan whether the scheduler passes a granted core count as `n_threads` (added to T4.02's Read/Do in this PR).
+3. **R75, R76, R78 — native hardening.** Recommended: one small `[BUG]` PR early in Phase 4 (it is independent of the API work): `sq >= 0` check and `Threads::Threads` (R75), `-ffp-contract=off`, the "same up to rounding" comment, the backend in the split's block history and a near-tie test (R76), drop `importorskip` in `test_ks.py` where core is installed (R78). `os.process_cpu_count()` with it. Alternative: before the first Phase 6 kernel copies the template.
+4. **R77 — a dead native extension is invisible.** Recommended: `/system` reports `vibechem_native.BACKEND` (added to T4.01a's Do in this PR); the bundle smoke test asserting `BACKEND == "native"` goes with the R75/R76 PR (it touches `scripts/smoke_engine.py`).
+5. **R74 — NaN in X/y reaches the blocks.** Recommended: reject at dataset commit with a typed code proposed in DATA_MODEL §7 first (added to T4.01b's Do in this PR).
+6. **Phase 4 detail** (TASKS.md): unchanged except the three risk hooks above (T4.01a R77, T4.01b R74, T4.02 R72). Approve by merging #111.
+
+**Gate audits** (findings → `docs/RISKS.md` R75–R78; R42, R45, R72–R74 reviewed)
+- **cpp-reviewer** (all of `packages/native` after Phase 3): no *Must fix*. *Should fix*: no `sq >= 0` / row-norm check in `ks.cpp` `validate` (a negative entry breaks the `stable_sort` comparator, undefined behaviour; not reachable through the blocks, which compute `sq` themselves); no `-ffp-contract=off` (arm64 FMA can change near-tie picks) and no `Threads::Threads`; `os.cpu_count()` ignores cgroups/affinity. Nits: inputs not copied while the GIL is released, false sharing in `best_`, unused `pivot_d_` allocation, `_M_X64` matches ARM64EC. R72, R73, R74 still hold. Verdict: template safe to copy with these recorded → R75, R76.
+- **mle-reviewer** (KS/SPXY change, T3.03 + T3.04): **approve with warnings, no S1, no leakage.** Selection rule, lowest-index tie rule, start rules and group means match METHODS; the native order does not depend on thread count. Findings: native and NumPy distances differ in rounding (lane-summed `dot`, BLAS kernel per CPU, possible FMA; SPXY mixes native `max_x` and NumPy `max_y`), so a near-tie at the cut can flip with the backend or OS; the backend is not recorded; the equivalence tests never reach the near-tie range → R76. Nits: the dense oracle calls the same `ks_order` loop (the independent references stay the T1.10 hand-worked cases and the `kennard-stone` cross-check); duplicate detection by raw bytes misses −0.0 vs +0.0.
+- **silent-failure-hunter** (QA §8 infrastructure checklist on the Phase 3 diff): 1 boundaries and block contract **pass**; 2 typed errors — failed `_core` import logged at INFO only, fallback warnings without traceback → R77; 3 resource safety **pass** (threads joined, first exception rethrown, GIL released, row counts checked); 4 DATA_MODEL **pass** (no API/format change); 5 cross-platform — bundle smoke test checks the `_core` file, not that it imports; stale "engine does not import `_core`" comments → R77; 6 dependencies **pass** (none added; clang tools pinned, CI only). Also: `REQUIRED_CHECKS` lacks the new jobs (confirmed, R42); KS tests can be skipped silently by `importorskip` → R78.
+- **ponytail-audit** (whole repo, deep on Phase 3): healthy, nothing blocks Phase 4. The KS/SPXY blocks are lean after T3.03/T3.04; the native CI jobs are sound. Still present: R46 lean debt (`core/wrap.py` + test about 110 lines, `api/schemas.py` duplicate validators about 70 lines, spike workflows on `pull_request`) → T4.01a; R70 cache and memory guard unwired → T4.02; `packages/core/README.md` is one long paragraph (nice to have). Lean: about −180 lines, −0 dependencies.
+- **ponytail-debt** (`shortcut:` ledger): 5 markers (7 at the Phase 2 gate), 0 without a trigger. Removed: `split/kennard_stone.py`, `split/spxy.py` (T3.03), `executor/__init__.py` (T2.15). **Act on:** `runners/__init__.py:296` (implicit §4.4 views, trigger "T2.11" passed; goes with R71 b in T4.01b — R71 still cites line 255); `cache/__init__.py:163` (re-word: trigger cannot fire while the cache is unwired, R70). Not due: `scheduler/__init__.py:116` (re-word when T4.02 wires the memory budget), `compiler/leakage.py:35` (new; inside a docstring without `#`, so the marker scan misses it), `scripts/check_doc_refs.py:31` (waits for Quan's A5 patch).
+- **production-audit:** from Phase 5. **UI review:** no `app/` change in Phase 3.
+
+**Council go/no-go** (Skeptic, Pragmatist, Critic: all three "go with conditions")
+GO WITH CONDITIONS — the kernels are correct (no S1, no leakage, equivalence on 3 OS) and Phase 4 barely touches native code, so holding buys little.
+1. Quan makes `tsan (linux)` and `lint (native)` required (rulesets + `REQUIRED_CHECKS`); without it Phase 3's safety jobs block nothing (strongest point, all voices).
+2. #111's `wheels (*)` jobs green with `vibechem_native-0.1.0` wheels before `phase-3 → main`.
+Strongest dissent (Skeptic, Critic): reproducibility beats speed in a chemometrics app — record the split backend (R76) early in Phase 4, not before Phase 6. Adopted in decision 3.
+
+**QA.md §9.1 items for this phase (Quan, on his machine)**
+Items 2–4 (CLI reference pipeline, 1 vs all cores, leaky pipeline) as at the Phase 2 gate; the KS/SPXY change does not touch them, but item 3 now runs with the native extension built (`uv sync`). Optional spot check of the kernel: `uv run pytest packages/native/tests/python/test_ks.py packages/core/tests/blocks/split -q`. Item 1 (installer) unchanged in content; the `installers` jobs on #111 rebuild it. No `app/` change, so no UI review.
+
+**Next phase:** Phase 4 — Engine API + UI, detailed at the Phase 2 gate (T4.01a–T4.12); still holds. Changes in this PR: T4.01a reports the native backend in `/system` (R77), T4.01b rejects non-finite X/y at commit (R74), T4.02 decides the per-task core budget for native kernels (R72). Proposed before T4.01a: the small native hardening `[BUG]` PR of decision 3 (R75, R76, R78).
 
 ### Phase 2 gate — Pipeline engine (prepared 2026-11-28, T2.14)
 **Quan's decision:** go (2026-11-29). QA §9.1 items 2–4 passed on Quan's machine. Items below: 1 T2.15 ran (#98), 3.1x on the laptop accepted, 4x judged again on an 8+ core machine without E-cores, follow-ups (per-fold outputs + golden filter, SIMPLS default) to schedule · 2 R66 fixed (#94) · 3 #84 option A (#96) · 4 `leakage suite` line applied (#100), with both #64 patches (#101, #102) · 5 `seed` fixed (#95) · 6 pipeline format v1 frozen (DATA_MODEL v0.11 §6) · 7 Phase 3–4 detail approved by merging the gate PR #92 (TASKS v1.1) · 8 T2.10a–d approvals stand (no correction given) · 9 carried over, still open. Left: the `[SYNC] main → phase-2` merge commit, then `phase-2 → main` (#66).

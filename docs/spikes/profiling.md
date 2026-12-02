@@ -68,11 +68,35 @@ Block timings at 1,000 variables (one call, this machine):
 1. **Task transfer (blocks the 4× target).** Send datasets once as memory-mapped arrays and let tasks pass row indices, or share the `X` array of a `SpectralDataset` before it enters a task spec; expect most of the 4.5 s of pickling and the 5.2 GB to go. Needs a design decision (scheduler / runner, ADR-004 follow-up); proposed as an extra Phase 2 step before the gate.
 2. **PLS default algorithm.** `algorithm: simpls` (own NumPy) is 2.8× faster than scikit-learn NIPALS on this size, and the PLS fit (scikit-learn `fit`, `np.outer` deflation and the power method together) is about 50 % of compute. Changing the default changes numbers within the METHODS.md tolerance: a decision for Quan; not changed here.
 3. `SpectralDataset.subset` and `numpy.array` copies (8 %) per fold: views or index arrays.
-4. Kennard–Stone and SPXY keep a full n × n matrix (`shortcut:` in the code, 200 MB at n = 5,000). An incremental O(n) minimum-distance update removes the matrix; test this in NumPy before writing C++.
+4. Kennard–Stone and SPXY keep a full n × n matrix (`shortcut:` in the code, 200 MB at n = 5,000). An incremental O(n) minimum-distance update removes the matrix; test this in NumPy before writing C++. **Done in T3.03** (below): the matrix is gone, the time is not under the targets.
 
 **C++ kernel candidates (Phase 3, only if the NumPy fix is not enough):**
 1. Kennard–Stone / SPXY max-min selection loop (7 s at 5,000 rows; O(n²) distance updates with n Python iterations).
 2. Nothing else measured is over 0.1 s per call at v1 data sizes. CARS, SPA and PDS (planned in the outline) are not in the engine yet; profile them when they exist (T3.03–T3.06 are chosen from this report only for blocks present at the gate).
+
+## T3.03: Kennard–Stone and SPXY without the n × n matrix
+Selection by one distance row per selected unit (Gram identity on centred data; integer data uncentred so ties stay exact; exactly equal rows set to distance 0; `CHUNK` = 256 rows for the first pair and the SPXY maxima). Same machine class as above (24 logical cores), 5,000 rows, one call:
+
+| Block (start) | 5,000 × 1,000 before | after | 5,000 × 4,000 before | after |
+|---|---|---|---|---|
+| `split.kennard_stone` (most_distant) | 6.5 s | 3.3 s | 23 s | 15.6 s |
+| `split.kennard_stone` (nearest_mean) | | 2.6 s | | 13.6 s |
+| `split.spxy` (most_distant) | ≈ 7 s | 5.8 s | | 16.9 s |
+| `split.spxy` (nearest_mean) | | 3.8 s | | 15.2 s |
+
+Memory: the 200 MB distance matrix (300 MB with `pdist`) is gone; the call allocates about 3.5 copies of X (unit means, centred copy, train/test subsets). Peak with 5,000 × 50 data is below 50 MB (tested). The time is memory- and GEMM-bound (one 5,000 × p matrix-vector product per selected row, 25 GFLOP at p = 1,000), so NumPy does not reach 1 s or 3 s: T3.04 (native kernel) runs.
+
+## T3.04: native kernel
+`vibechem_native.ks_order` and `ks_farthest` (C++20, `packages/native/src/ks.cpp`) take the T3.03 inputs (centred rows, squared norms, equal-row labels, y) and replace the max-min loop and the most-distant-pair search. Two exact shortcuts: the loop stops after `n_train` picks (only that set is used), and after 16 picks those rows serve as pivots: a candidate is not compared with a new row when the triangle inequality on its pivot distances already proves the new row cannot lower its minimum (with a margin above the rounding bound). The pair search skips pairs whose bound `|z_i| + |z_j|` is below the best distance found. Both shortcuts leave the result unchanged; how much they skip depends on the data. Same machine (24 logical cores), one call, blocks with `n_threads = 1` (one task, one core):
+
+| Block (start), synthetic spectra (`scripts/bench.py` data) | 5,000 × 1,000 | 5,000 × 4,000 |
+|---|---|---|
+| `split.kennard_stone` (most_distant) | 0.39 s | 1.37 s |
+| `split.kennard_stone` (nearest_mean) | 0.41 s | 1.52 s |
+| `split.spxy` (most_distant) | 0.64 s | 2.09 s |
+| `split.spxy` (nearest_mean) | 0.67 s | 1.89 s |
+
+Most of the remaining time is the NumPy preparation (centring, norms, equal-row hashing, the y maxima); the kernel itself takes 0.2 s (5,000 × 1,000) and 0.5 s (5,000 × 4,000). Unstructured data (independent normal values in every column) is the worst case: no pruning, every distance is computed. Kernel alone, 5,000 × 1,000: pair search 6.4 s and loop 5.6 s with 1 thread, 1.0 s and 0.7 s with 8, 0.4 s and 0.7 s with 24; 5,000 × 4,000: 36 s and 32 s with 1 thread, 2.5 s and 4.5 s with 24. The T3.03 NumPy loop alone with BLAS limited to 1 thread (as in an engine worker) takes 11–13 s at 5,000 × 1,000, on spectra and on unstructured data alike. Threads above 8 do not help the spectra case (one barrier per pick).
 
 ## Not measured
 Other pipelines (PLS-DA, repeated CV, grid search without nesting), 4,000-variable data, macOS and Linux numbers (nightly job), imaging cubes, memory use per worker, a cold pool inside the frozen app (T0.13 covers that).

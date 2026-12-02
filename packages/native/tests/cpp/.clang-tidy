@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Catch2 tests: the parent config, minus checks that fire on Catch2 macro expansions
+# (TEST_CASE expands to static functions, REQUIRE to do-while(false), and
+# REQUIRE_THROWS* adds hidden branches to the cognitive-complexity count).
+InheritParentConfig: true
+Checks: >
+  -misc-use-anonymous-namespace,
+  -cppcoreguidelines-avoid-do-while,
+  -readability-function-cognitive-complexity

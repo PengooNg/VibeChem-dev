@@ -62,11 +62,11 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 
 | Phase 3 | Phase 4 |
 |---|---|
-| [ ] T3.01 Native template hardening | [ ] T4.01a Engine server: system, blocks, projects |
-| [ ] T3.02 Native CI gating 👤 | [ ] T4.01b Engine server: imports, datasets, pipelines |
-| [ ] T3.03 KS/SPXY without the n × n matrix | [ ] T4.02 Runs, results, cache, WebSocket events |
-| [ ] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.03 OpenAPI → TypeScript client |
-| [ ] T3.05 Phase gate 👤 | [ ] T4.04 Preview service |
+| [x] T3.01 Native template hardening | [ ] T4.01a Engine server: system, blocks, projects |
+| [x] T3.02 Native CI gating 👤 | [ ] T4.01b Engine server: imports, datasets, pipelines |
+| [x] T3.03 KS/SPXY without the n × n matrix | [ ] T4.02 Runs, results, cache, WebSocket events |
+| [x] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.03 OpenAPI → TypeScript client |
+| [x] T3.05 Phase gate 👤 | [ ] T4.04 Preview service |
 | | [ ] T4.04g Glyph set and block widget 👤 |
 | | [ ] T4.05 Block library panel |
 | | [ ] T4.06 Canvas with typed ports and states |
@@ -491,24 +491,24 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 **Exit:** a dev build of the app: import a CSV, build a nested-CV pipeline on the canvas, run it on all cores with live states and progress, inspect any block, cancel, close and reopen the project; QA §9.1 items 5–9 pass.
 
 ### T4.01a · Engine server: system, settings, blocks, port types, projects · Size M
-- **Read:** DATA_MODEL.md §1, §2.1–§2.4, §6.2, §7; ARCHITECTURE.md §3.6–§3.7; RISKS.md R43, R46, R50, R56; `vibechem_engine/api/`
+- **Read:** DATA_MODEL.md §1, §2.1–§2.4, §6.2, §7; ARCHITECTURE.md §3.6–§3.7; RISKS.md R43, R46, R50, R56, R77; `vibechem_engine/api/`
 - **Reuse:** FastAPI + pydantic (installed), the block registry and `parameter_schema` export (T1.03), `formats/` project loaders (T2.03)
 - **Files:** `vibechem_engine/api/` (routes, error handlers), `packages/engine/tests/api/`
-- **Do:** `/health`, `/system`, `/settings`, `/blocks`, `/blocks/{id}`, `/port-types`, project create/open/get/close; problem+json handlers for `RequestValidationError`, `VibeChemError`, `Exception` (R43); `__main__` exits non-zero when start-up fails; R46 clean-up (drop the duplicate validators in `api/schemas.py`, delete `wrap.TransformerBlock` and its test, spike workflows → `workflow_dispatch`).
+- **Do:** `/health`, `/system`, `/settings`, `/blocks`, `/blocks/{id}`, `/port-types`, project create/open/get/close; problem+json handlers for `RequestValidationError`, `VibeChemError`, `Exception` (R43); `__main__` exits non-zero when start-up fails; `/system` reports the native backend (`vibechem_native.BACKEND`, R77); R46 clean-up (drop the duplicate validators in `api/schemas.py`, delete `wrap.TransformerBlock` and its test, spike workflows → `workflow_dispatch`).
 - **Done when:** one test per route against the DATA_MODEL §2 examples; every error body carries `code` and `message_key`; R43 closed; R46 closed except the skeleton SNV (goes in T4.01b).
 
 ### T4.01b · Engine server: imports, datasets, pipelines, validate · Size M · depends T4.01a
-- **Read:** DATA_MODEL.md §2.5–§2.6, §4.4, §6.3, §7; RISKS.md R44, R47, R50, R71 (b, c); `vibechem_core/io/`, `vibechem_engine/formats/`, `pipeline.py`
+- **Read:** DATA_MODEL.md §2.5–§2.6, §4.4, §6.3, §7; RISKS.md R44, R47, R50, R71 (b, c), R74; `vibechem_core/io/`, `vibechem_engine/formats/`, `pipeline.py`
 - **Reuse:** core readers and role detection (T1.05–T1.06b), `vibechem.Pipeline.validate`, `formats.load_pipeline`/`save`
 - **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`; DATA_MODEL §7 (proposed codes)
-- **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); remove `/skeleton/run`, the skeleton SNV and `testdata/` from `extraResources` (R48).
+- **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); remove `/skeleton/run`, the skeleton SNV and `testdata/` from `extraResources` (R48); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
 - **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid"; skeleton endpoint and its e2e test replaced.
 
 ### T4.02 · Runs, results, cache and WebSocket events · Size M · depends T4.01b
-- **Read:** DATA_MODEL.md §2.7–§2.8, §2.11, §3; ARCHITECTURE.md §3.3–§3.6; RISKS.md R55, R58, R60 (b), R70, R71 (e, f); `scheduler/`, `cache/`, `runners/`
+- **Read:** DATA_MODEL.md §2.7–§2.8, §2.11, §3; ARCHITECTURE.md §3.3–§3.6; RISKS.md R55, R58, R60 (b), R70, R71 (e, f), R72; `scheduler/`, `cache/`, `runners/`
 - **Reuse:** `run_pipeline` + scheduler progress events (T2.08), `ResultCache` (T2.06), FastAPI WebSocket
 - **Files:** `vibechem_engine/api/`, `runners/` (cache and memory budget wiring), `packages/engine/tests/api/`
-- **Do:** start/list/get/cancel runs; results summary and data; `/events` with `run.*`, `node.state`, `progress`, warnings merged into the node log (R60 b); the result cache wired into the run path and a memory budget with per-job estimates (R70); `node.state` `idle`/`stale` after cancel and failed dependants (R58 a); cache endpoints.
+- **Do:** start/list/get/cancel runs; results summary and data; `/events` with `run.*`, `node.state`, `progress`, warnings merged into the node log (R60 b); the result cache wired into the run path and a memory budget with per-job estimates (R70); a job's granted cores passed to native kernels as `n_threads` when the scheduler can give one task several cores, or R72 re-dated with the reason (decision in the plan); `node.state` `idle`/`stale` after cancel and failed dependants (R58 a); cache endpoints.
 - **Done when:** a second identical run starts zero tasks (cache test); changing one parameter re-runs only that node and its dependants (F-04, QA §9.1 item 6 automated); cancel leaves no `queued`/`running` node state; event sequence for one run matches DATA_MODEL §3 (recorded test); R70 closed.
 
 ### T4.03 · OpenAPI → TypeScript client · Size S · depends T4.02

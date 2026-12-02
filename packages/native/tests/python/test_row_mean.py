@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import vibechem_native
+from vibechem_native import _core
 from vibechem_native._reference import row_mean_reference
 
 
@@ -70,6 +71,34 @@ def test_huge_thread_count_is_capped() -> None:
 def test_rejects_complex_input() -> None:
     with pytest.raises(ValueError, match="real values"):
         vibechem_native.row_mean(np.array([[1 + 5j, 2 + 5j]]))
+
+
+def _read_only(a: np.ndarray) -> np.ndarray:
+    a.flags.writeable = False
+    return a
+
+
+@pytest.mark.parametrize(
+    "out",
+    [
+        np.empty(4, dtype=np.float32),
+        np.empty(8)[::2],
+        np.empty(4, dtype=np.int64),
+        _read_only(np.empty(4)),
+    ],
+    ids=["float32", "strided", "int64", "read-only"],
+)
+def test_core_out_is_never_converted(out: np.ndarray) -> None:
+    # A converted `out` would be a temporary copy: the kernel would write into it and
+    # the caller's array would stay unchanged (R45).
+    with pytest.raises(TypeError):
+        _core.row_mean(np.ones((4, 3)), out)
+
+
+@pytest.mark.parametrize("n_threads", [1, 2, 8])
+def test_worker_exception_reaches_python(n_threads: int) -> None:
+    with pytest.raises(RuntimeError, match="worker failure"):
+        _core.raise_in_worker(n_threads)
 
 
 def test_fallback_when_extension_hidden() -> None:
