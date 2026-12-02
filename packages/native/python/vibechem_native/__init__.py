@@ -26,7 +26,7 @@ except ImportError as exc:  # extension not built, or hidden on purpose
 
 BACKEND = "python" if _core is None else "native"
 
-__all__ = ["BACKEND", "row_mean"]
+__all__ = ["BACKEND", "ks_order", "row_mean"]
 
 
 def row_mean(X: ArrayLike, n_threads: int = 1) -> NDArray[np.float64]:
@@ -64,3 +64,100 @@ def row_mean(X: ArrayLike, n_threads: int = 1) -> NDArray[np.float64]:
     out = np.empty(X_c.shape[0], dtype=np.float64)
     _core.row_mean(X_c, out, min(n_threads, os.cpu_count() or 1))
     return out
+
+
+def _ks_inputs(
+    Zc: ArrayLike, sq: ArrayLike, same: ArrayLike, Y: ArrayLike, n_threads: int
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64], NDArray[np.float64], int]:
+    if _core is None:
+        raise RuntimeError("vibechem_native extension unavailable")
+    n_threads = operator.index(n_threads)
+    if n_threads < 1:
+        raise ValueError(f"n_threads must be >= 1, got {n_threads}")
+    Zc_c = np.ascontiguousarray(Zc, dtype=np.float64)
+    sq_c = np.ascontiguousarray(sq, dtype=np.float64)
+    Y_c = np.ascontiguousarray(Y, dtype=np.float64)
+    if not (np.isfinite(Zc_c).all() and np.isfinite(sq_c).all() and np.isfinite(Y_c).all()):
+        raise ValueError("the Kennard-Stone kernel needs finite values")
+    same_c = np.ascontiguousarray(same, dtype=np.int64)
+    return Zc_c, sq_c, same_c, Y_c, min(n_threads, os.cpu_count() or 1)
+
+
+def ks_farthest(
+    Zc: ArrayLike,
+    sq: ArrayLike,
+    same: ArrayLike,
+    Y: ArrayLike,
+    max_x: float,
+    max_y: float,
+    n_threads: int = 1,
+) -> tuple[float, int, int]:
+    """Largest Kennard-Stone / SPXY distance and its pair ``(i, j)``, ``i < j``, the
+    first maximum in row-major order (native kernel only; inputs as in ``ks_order``).
+
+    Raises
+    ------
+    RuntimeError
+        If the extension is not built (``BACKEND == "python"``).
+    ValueError
+        If the inputs are inconsistent, not finite, fewer than two rows, or
+        ``n_threads < 1``.
+    """
+    Zc_c, sq_c, same_c, Y_c, threads = _ks_inputs(Zc, sq, same, Y, n_threads)
+    assert _core is not None
+    return _core.ks_farthest(Zc_c, sq_c, same_c, Y_c, float(max_x), float(max_y), threads)
+
+
+def ks_order(
+    Zc: ArrayLike,
+    sq: ArrayLike,
+    same: ArrayLike,
+    Y: ArrayLike,
+    max_x: float,
+    max_y: float,
+    first: list[int],
+    n_select: int,
+    n_threads: int = 1,
+) -> NDArray[np.intp]:
+    """Kennard-Stone max-min order of the first ``n_select`` rows (native kernel only).
+
+    The distance is ``d_x / max_x + d_y / max_y``, built from the inputs of
+    ``vibechem_core.blocks.split.kennard_stone.gram_rows`` (``Zc``, ``sq``, ``same``)
+    and the response rows ``Y`` (``Y`` with zero columns for Kennard-Stone). This
+    function has no NumPy fallback of its own: the split blocks hold the reference
+    (``vibechem_core.blocks.split.kennard_stone.ks_order``) and call it instead.
+
+    Parameters
+    ----------
+    Zc : array_like, shape (n, p)
+    sq : array_like, shape (n,)
+        Squared row norms of ``Zc``.
+    same : array_like of int, shape (n,)
+        Equal labels mark equal rows (``d_x = 0``).
+    Y : array_like, shape (n, k)
+    max_x, max_y : float
+        Divisors, > 0.
+    first : list of int
+        One or two distinct start rows.
+    n_select : int
+        Rows to order, ``len(first) <= n_select <= n``.
+    n_threads : int, default 1
+        Worker threads, capped at the CPU count; the order does not depend on it.
+
+    Returns
+    -------
+    ndarray of intp, shape (n_select,)
+
+    Raises
+    ------
+    RuntimeError
+        If the extension is not built (``BACKEND == "python"``).
+    ValueError
+        If the inputs are inconsistent, not finite, or ``n_threads < 1``.
+    """
+    Zc_c, sq_c, same_c, Y_c, threads = _ks_inputs(Zc, sq, same, Y, n_threads)
+    assert _core is not None
+    order = np.full(n_select, -1, dtype=np.int64)
+    order[: len(first)] = first
+    _core.ks_order(Zc_c, sq_c, same_c, Y_c, float(max_x), float(max_y), order, len(first), threads)
+    return order.astype(np.intp, copy=False)

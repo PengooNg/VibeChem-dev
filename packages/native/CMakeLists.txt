@@ -18,7 +18,7 @@ else()
 endif()
 
 # Kernels: plain C++ library, shared by the extension and the Catch2 tests
-add_library(vibechem_kernels STATIC src/row_mean.cpp)
+add_library(vibechem_kernels STATIC src/ks.cpp src/row_mean.cpp)
 target_include_directories(vibechem_kernels PUBLIC include)
 target_compile_options(vibechem_kernels PRIVATE ${VIBECHEM_WARNINGS})
 set_target_properties(vibechem_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)

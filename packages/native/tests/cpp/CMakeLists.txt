@@ -8,7 +8,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(vibechem_native_tests test_parallel.cpp test_row_mean.cpp)
+add_executable(vibechem_native_tests test_ks.cpp test_parallel.cpp test_row_mean.cpp)
 target_link_libraries(vibechem_native_tests PRIVATE vibechem_kernels Catch2::Catch2WithMain)
 target_compile_options(vibechem_native_tests PRIVATE ${VIBECHEM_WARNINGS})
 
