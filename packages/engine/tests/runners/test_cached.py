@@ -35,6 +35,7 @@ from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.executor import MappedArray
 from vibechem_engine.runners import PipelineRun, run_pipeline
 from vibechem_engine.runners.cached import decode, encode
+from vibechem_engine.runners.search import expand_search
 
 SRC_KEY = "res_" + "5" * 64
 
@@ -116,10 +117,10 @@ def gasoline() -> SpectralDataset:
     )
 
 
-def doc(validation: str = "validate.cv", params: dict[str, Any] | None = None, n_lv: int = 6) -> dict[str, Any]:  # fmt: skip
+def doc(validation: str = "validate.cv", params: dict[str, Any] | None = None, n_lv: int = 6, k: int = 4) -> dict[str, Any]:  # fmt: skip
     nodes: list[dict[str, Any]] = [
         {"node_id": "src", "block_id": "test.source", "params": {}},
-        {"node_id": "folds", "block_id": "validate.contiguous_blocks", "params": {"k": 4}},
+        {"node_id": "folds", "block_id": "validate.contiguous_blocks", "params": {"k": k}},
         {"node_id": "snv", "block_id": "preprocess.snv", "params": {}},
         {"node_id": "pls", "block_id": "model.pls", "params": {"n_components": n_lv}},
         {"node_id": "val", "block_id": validation, "params": params or {}},
@@ -141,17 +142,19 @@ def run(
     data: SpectralDataset,
     cache: ResultCache | None,
     executor: CountingExecutor | None = None,
+    registry: Registry = REGISTRY,
+    root_seed: int = 11,
     **kw: Any,
 ) -> PipelineRun:
-    compiled = compile_pipeline(pipeline, REGISTRY)
+    compiled = compile_pipeline(pipeline, registry)
     keys = {"src": {"spectra": SRC_KEY}} if cache is not None else None
     out = run_pipeline(
         compiled,
         pipeline,
-        REGISTRY,
+        registry,
         {"src": {"spectra": data}},
         executor or CountingExecutor(),
-        root_seed=11,
+        root_seed=root_seed,
         cache=cache,
         source_keys=keys,
         **kw,
@@ -165,6 +168,10 @@ def metrics(out: PipelineRun) -> dict[str, float]:
 
 
 def top_level(pipeline: dict[str, Any]) -> set[str]:
+    """Top-level task ids, searches expanded into their branches."""
+    for node in pipeline["nodes"]:
+        if node["block_id"] in ("validate.grid_search", "validate.nested_cv"):
+            pipeline, _ = expand_search(pipeline, node["node_id"], REGISTRY, max_workers=2, cpu_count=2)  # fmt: skip
     return {t.task_id for t in compile_pipeline(pipeline, REGISTRY).tasks} - {"src:run"}
 
 
@@ -191,7 +198,8 @@ def test_a_second_identical_run_starts_zero_tasks(
     second = run(pipeline, gasoline, ResultCache(tmp_path, 10**9), counter)  # reopened from disk
     assert counter.submitted == 0
     assert first.cached == frozenset()
-    assert {"folds:run", "snv:run", "pls:fit", "val:run"} <= second.cached
+    never_top_level: set[str] = {t for t in top_level(pipeline) if t.startswith("val.c")} if variant == "nested" else set()  # fmt: skip
+    assert second.cached == top_level(pipeline) - never_top_level
     assert not any("@" in t for t in second.outputs)  # no fold task ran
     np.testing.assert_equal(metrics(second), metrics(first))
     np.testing.assert_equal(
@@ -204,9 +212,48 @@ def test_one_parameter_change_reruns_only_that_node_and_its_dependants(
 ) -> None:
     cache = ResultCache(tmp_path, 10**9)
     run(doc(), gasoline, cache)
-    changed = run(doc(n_lv=5), gasoline, cache)
+    counter = CountingExecutor()
+    changed = run(doc(n_lv=5), gasoline, cache, counter)
+    assert counter.submitted > 0  # pls and the fold jobs ran
     assert changed.cached == top_level(doc()) - {"pls:fit", "pls:apply", "val:run"}
     np.testing.assert_equal(metrics(changed), metrics(run(doc(n_lv=5), gasoline, None)))
+    other_folds = run(doc(k=5), gasoline, cache)
+    assert other_folds.cached == top_level(doc()) - {"folds:run", "val:run"}
+
+
+def test_the_seed_keys_only_what_uses_it(gasoline: SpectralDataset, tmp_path: Path) -> None:
+    cache = ResultCache(tmp_path, 10**9)
+    run(doc(), gasoline, cache)
+    reseeded = run(doc(), gasoline, cache, root_seed=12)
+    assert reseeded.cached == top_level(doc()) - {"val:run"}  # validation nodes always key it
+
+
+class SNV2(SNV):
+    """SNV under another id, used only as a nested-CV candidate."""
+
+    block_id = "test.snv2"
+
+
+class SNV2Bumped(SNV2):
+    version = "2.0.0"
+
+
+def test_a_nested_candidate_block_version_is_in_the_key(
+    gasoline: SpectralDataset, tmp_path: Path
+) -> None:
+    def registry(snv2: type[Block]) -> Registry:
+        r = Registry()
+        for block in (Source, SNV, PLS, ContiguousBlocks, CrossValidation, GridSearch, NestedCV, snv2):  # fmt: skip
+            r.register(block)
+        return r
+
+    candidate: dict[str, Any] = {"block_id": "test.snv2", "params": {}}
+    params: dict[str, Any] = {**VARIANTS["nested"][1], "search_space": [[None, candidate]]}
+    cache = ResultCache(tmp_path, 10**9)
+    run(doc("validate.nested_cv", params), gasoline, cache, registry=registry(SNV2))
+    bumped = run(doc("validate.nested_cv", params), gasoline, cache, registry=registry(SNV2Bumped))
+    assert "folds:run" in bumped.cached
+    assert "val:run" not in bumped.cached
 
 
 def test_a_failing_cache_is_a_miss_not_a_failed_run(

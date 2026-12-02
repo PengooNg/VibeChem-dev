@@ -30,10 +30,10 @@ from vibechem_core.errors import VibeChemError, VibeChemWarning
 from vibechem_engine.cache import ResultCache, check_key, result_key
 from vibechem_engine.compiler import STATE, Task
 
-__all__ = ["STATE_TYPES", "RunCache", "decode", "encode", "output_names"]
+__all__ = ["RunCache", "decode", "encode", "output_names"]
 
 _log = logging.getLogger(__name__)
-STATE_TYPES = frozenset({"Model", "Transform"})
+_STATE_TYPES = frozenset({"Model", "Transform"})
 _NONE = ""  # output name of a task without outputs: its entry holds only the warnings
 
 type Outputs = tuple[dict[str, object], tuple[Warning, ...]]
@@ -44,7 +44,7 @@ def output_names(task: Task, meta: BlockMeta) -> tuple[str, ...]:
     if task.kind == "fit":
         return (STATE,)
     return tuple(
-        p.port_id for p in meta.outputs if not (meta.fitted and p.port_type in STATE_TYPES)
+        p.port_id for p in meta.outputs if not (meta.fitted and p.port_type in _STATE_TYPES)
     )
 
 
@@ -282,12 +282,12 @@ class RunCache:
                 )
                 for name in output_names(task, meta) or (_NONE,)
             }
-        except (VibeChemError, ValueError, TypeError) as exc:  # the task reports it when it runs
+        except VibeChemError as exc:  # bad params: the task reports them when it runs
             _log.info("cache: no key for %s (%s)", task.task_id, exc)
             self.keys[task.task_id] = None
-
-    def key(self, task_id: str) -> Mapping[str, str] | None:
-        return self.keys.get(task_id)
+        except (ValueError, TypeError):  # e.g. params that are not JSON
+            _log.warning("cache: no key for %s", task.task_id, exc_info=True)
+            self.keys[task.task_id] = None
 
     def load(self, task_id: str) -> Outputs | None:
         """The outputs and warnings of ``task_id`` if every output is stored, else ``None``."""
@@ -299,11 +299,15 @@ class RunCache:
         for name, key in keys.items():
             try:
                 state = self.cache.get(key)
-                if state is None:
-                    return None
-                value, found = decode(state)
-            except (OSError, ValueError, TypeError, KeyError) as exc:
+            except OSError as exc:  # e.g. a locked file on Windows (R71 e)
                 _log.warning("cache: entry %s of %s unreadable, running it (%s)", key, task_id, exc)
+                return None
+            if state is None:
+                return None
+            try:
+                value, found = decode(state)
+            except (ValueError, TypeError, KeyError):  # an entry this codec did not write
+                _log.warning("cache: entry %s of %s undecodable, running it", key, task_id, exc_info=True)  # fmt: skip
                 return None
             if name != _NONE:
                 values[name] = value
@@ -319,5 +323,5 @@ class RunCache:
                 continue  # an output the block did not return: never a hit
             try:
                 self.cache.put(key, encode(values.get(name), warnings))
-            except (OSError, ValueError, TypeError) as exc:
-                _log.warning("cache: output %s of %s not stored (%s)", name, task_id, exc)
+            except (OSError, ValueError, TypeError):  # e.g. an object array: not storable
+                _log.warning("cache: output %s of %s not stored", name, task_id, exc_info=True)

@@ -368,6 +368,7 @@ def _steps(
             return False
         node = nodes[task.node_id]
         rc.plan(task, registry.get(node["block_id"]), node.get("params", {}), seed, **key)
+        # shortcut: every hit is read from disk, also when no task that runs needs it; load lazily if run start-up gets slow
         loaded = rc.load(task.task_id)
         if loaded is not None:
             done[task.task_id] = TaskOutput(*loaded)
@@ -437,14 +438,20 @@ def _steps(
     inner_seeds = dict(zip(nested, task_seeds(seeds[4], len(nested)), strict=True))
     by_id = {t.task_id: t for t in compiled.tasks}
     for node_id in stage3:  # validation nodes first: a search's key holds its branches' keys
-        extra: dict[str, object] | None = None
+        extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
         if node_id in nested:
-            extra = {"inner_seed": inner_seeds[node_id]}
+            # its branches never run as top-level tasks, so their block versions go in here
+            ids = [n["block_id"] for n in pipeline["nodes"] if _in_branch(n["node_id"], [node_id])]
+            inner = nodes[node_id].get("params", {}).get("inner_folds", {})
+            ids += [inner["block_id"]] if isinstance(inner, dict) and "block_id" in inner else []
+            versions = {b: registry.meta(b).version for b in sorted(set(ids)) if b in registry}
+            extra |= {"inner_seed": inner_seeds[node_id], "versions": versions}
         elif node_id in searches and rc is not None:
             branches = [rc.keys.get(f"{cv}:run") for cv in _ids(searches[node_id])]
             if any(b is None for b in branches):
-                continue  # a branch without a key: the search always runs
-            extra = {"branches": branches}
+                _log.info("cache: no key for search %s (a branch has none)", node_id)
+                continue  # the search always runs
+            extra["branches"] = branches
         hit(by_id[f"{node_id}:run"], node_seeds[node_id], always_seed=True, extra=extra)
 
     # Stage 1b: the inner search of every nested node on each outer training set
