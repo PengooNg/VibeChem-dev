@@ -12,6 +12,9 @@ progress events and ``run.finished`` go to the :class:`~vibechem_engine.api.even
 and into the run's snapshot (``GET …/runs/{run_id}``). One run per open project at a
 time (``409 RUN_ALREADY_ACTIVE``): the cache folder has one owner. Closing the project
 cancels its run and waits for it.
+
+:class:`Runs` also keeps what the runs produced (:mod:`.records`, T4.02c): the results
+routes and ``stale_nodes`` of the validate route read it.
 """
 
 from __future__ import annotations
@@ -33,20 +36,22 @@ from vibechem_core.registry import Registry
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND, PIPELINE_REVISION_CONFLICT
 from vibechem_engine.api.projects import Session, invalid
+from vibechem_engine.api.records import NodeRecord, Records, cut, fingerprint
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
 from vibechem_engine.executor import Executor, ProcessExecutor
-from vibechem_engine.formats import load_pipeline
+from vibechem_engine.formats import PipelineFile, ProjectFile, load_pipeline
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
-from vibechem_engine.runners import run_pipeline
+from vibechem_engine.runners import PipelineRun, run_pipeline
 
 __all__ = [
     "RUN_ALREADY_ACTIVE",
     "RUN_NOT_FOUND",
     "RUN_PIPELINE_INVALID",
+    "Runs",
     "StartRun",
     "make_runs_router",
 ]
@@ -119,14 +124,16 @@ class _Run:
         }
 
 
-class _Runs:
-    """The runs of the open project, its result cache, and the event publishing."""
+class Runs:
+    """The runs of the open project, what they produced, its result cache, and the event
+    publishing."""
 
     def __init__(self, hub: EventHub, registry: Registry) -> None:
         self.hub, self.registry = hub, registry
         self.lock = threading.Lock()
         self.runs: dict[str, _Run] = {}  # start order
         self.caches: dict[Path, ResultCache] = {}
+        self.records = Records()
 
     def emit(self, run: _Run, kind: str, data: dict[str, Any]) -> int:
         """Publish one event of ``run`` and apply it to the run's snapshot."""
@@ -143,18 +150,69 @@ class _Runs:
             )
             return run.last_seq
 
-    def cache(self, path: Path, cap_bytes: int) -> ResultCache | None:
-        """The project's result cache; ``None`` (run without it) if it cannot be opened."""
+    def open_cache(self, path: Path, cap_bytes: int) -> ResultCache:
+        """The project's result cache (one instance until the project closes); ``OSError``
+        if the folder cannot be used."""
         with self.lock:
             cache = self.caches.get(path)
             if cache is None:
-                try:
-                    cache = self.caches[path] = ResultCache(path / "cache", cap_bytes)
-                except Exception:  # noqa: BLE001  (R71 e: a cache problem never fails the run)
-                    _log.warning("cache: cannot open %s, running without it", path, exc_info=True)
-                    return None
+                cache = self.caches[path] = ResultCache(path / "cache", cap_bytes)
             cache.cap_bytes = cap_bytes  # the settings may have changed
             return cache
+
+    def cache(self, path: Path, cap_bytes: int) -> ResultCache | None:
+        """:meth:`open_cache`, or ``None`` (do without it) if it cannot be opened."""
+        try:
+            return self.open_cache(path, cap_bytes)
+        except Exception:  # noqa: BLE001  (R71 e: a cache problem never fails the run)
+            _log.warning("cache: cannot open %s, running without it", path, exc_info=True)
+            return None
+
+    def active(self, project_id: str) -> bool:
+        """Whether a run of ``project_id`` is queued or running."""
+        with self.lock:
+            return any(r.active() and r.project_id == project_id for r in self.runs.values())
+
+    def node_view(
+        self, path: Path, project: ProjectFile, doc: dict[str, Any], node_id: str, cap_bytes: int
+    ) -> tuple[str, NodeRecord | None]:
+        """State of ``node_id`` in the stored pipeline ``doc`` (§2.6) and the record whose
+        results it may show: during a run of the node the live state and no record; else
+        ``idle`` (never run), ``stale`` (edited since, or a result is gone) or the state
+        the last run left."""
+        pipeline_id = str(doc["pipeline_id"])
+        with self.lock:
+            for run in self.runs.values():
+                if (run.active() and run.project_id == project.project_id
+                        and run.pipeline_id == pipeline_id and node_id in run.node_ids):  # fmt: skip
+                    return str(run.nodes.get(node_id, {}).get("state", "queued")), None
+            record = self.records.nodes.get((pipeline_id, node_id))
+            if record is None:
+                return "idle", None
+            current = self.records.current(pipeline_id, record, project.datasets)
+        if not current or record.fingerprint != fingerprint(doc, node_id):
+            return "stale", record
+        if record.state != "done" or not record.ports:
+            return record.state, record
+        if record.dataset_id is not None:
+            present = record.dataset_id in project.datasets
+        else:
+            cache = self.cache(path, cap_bytes)
+            present = cache is not None and all(
+                p.result_key is not None and p.result_key in cache for p in record.ports
+            )
+        return ("done" if present else "stale"), record
+
+    def stale_nodes(
+        self, path: Path, project: ProjectFile, pipeline: PipelineFile, cap_bytes: int
+    ) -> list[str]:
+        """The ``stale`` nodes of ``pipeline``, in node order."""
+        doc = pipeline.model_dump(mode="json")
+        return [
+            n["node_id"]
+            for n in doc["nodes"]
+            if self.node_view(path, project, doc, n["node_id"], cap_bytes)[0] == "stale"
+        ]
 
     def stop_all(self) -> None:
         """Cancel every active run, wait for them, forget the project's runs and cache."""
@@ -170,33 +228,11 @@ class _Runs:
         with self.lock:
             self.runs.clear()
             self.caches.clear()
-
-
-def _cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
-    """``doc`` with only ``targets`` and their ancestors (all of it when ``targets`` is empty)."""
-    if not targets:
-        return doc
-    ids = {n["node_id"] for n in doc["nodes"]}
-    if unknown := sorted(set(targets) - ids):
-        raise invalid(("body", "targets"), f"Unknown node ids {unknown}")
-    parents: dict[str, list[str]] = {}
-    for e in doc["edges"]:
-        parents.setdefault(e["to_node"], []).append(e["from_node"])
-    keep, todo = set(targets), list(targets)
-    while todo:
-        for parent in parents.get(todo.pop(), []):
-            if parent not in keep:
-                keep.add(parent)
-                todo.append(parent)
-    return {
-        **doc,
-        "nodes": [n for n in doc["nodes"] if n["node_id"] in keep],
-        "edges": [e for e in doc["edges"] if e["to_node"] in keep],
-    }
+            self.records.clear()
 
 
 def _work(
-    runs: _Runs, run: _Run, path: Path, compiled: CompiledPipeline, doc: dict[str, Any],
+    runs: Runs, run: _Run, path: Path, compiled: CompiledPipeline, doc: dict[str, Any],
     datasets: dict[str, str],
     mode: str, settings: Any,
 ) -> None:  # fmt: skip
@@ -204,7 +240,8 @@ def _work(
     started = time.monotonic()
     with runs.lock:
         run.status = "running"
-    cached: int | None = None
+    out: PipelineRun | None = None
+    produced: dict[str, tuple[str, str]] = {}  # data node -> (dataset_id, result_key)
     status = "failed"
 
     def emit(kind: str, data: dict[str, object]) -> None:
@@ -212,7 +249,8 @@ def _work(
 
     try:
         sources = {n: {"spectra": load_dataset(path, d)} for n, d in datasets.items()}
-        keys = {n: {"spectra": str(dataset_info(path, d)["result_key"])} for n, d in datasets.items()}  # fmt: skip
+        produced = {n: (d, str(dataset_info(path, d)["result_key"])) for n, d in datasets.items()}
+        keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
         budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
         cache = runs.cache(path, settings.cache_cap_bytes)
         with tempfile.TemporaryDirectory(prefix="vibechem_run_") as spill:
@@ -226,7 +264,7 @@ def _work(
                 )  # fmt: skip
             finally:
                 pool.shutdown()
-        status, cached = out.status, len(out.cached)
+        status = out.status
     except Exception as exc:  # noqa: BLE001  (an engine bug or unreadable data: the run fails, the engine stays up)
         _log.exception("run %s failed outside its nodes", run.run_id)
         runs.emit(run, "log", {"level": "error", "message": f"Run failed: {exc!r}"})
@@ -235,18 +273,25 @@ def _work(
         for node_id in unfinished:  # R58 a: no spinner left behind
             runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
     finally:  # always: an active run that never ends would block the project (409)
-        with runs.lock:
+        with runs.lock:  # results are listed from the moment the run is no longer active
+            try:
+                states = {n: str(s["state"]) for n, s in run.nodes.items()}
+                runs.records.add(run.pipeline_id, doc, runs.registry, states, out, produced)
+            except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
+                _log.exception("run %s: its results were not recorded", run.run_id)
+                runs.records.clear()  # a half-made record must not read as done
             run.status, run.finished_at = status, _now()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
+        cached = None if out is None else len(out.cached)
         duration = round(time.monotonic() - started, 3)
         runs.emit(run, "run.finished", {"status": status, "duration_s": duration,
                                         "failed_nodes": failed, "cached_tasks": cached})  # fmt: skip
 
 
-def make_runs_router(session: Session, registry: Registry, hub: EventHub) -> APIRouter:
+def make_runs_router(session: Session, runs: Runs) -> APIRouter:
     """Router for the §2.7 run routes of the open project in ``session``."""
     router = APIRouter()
-    runs = _Runs(hub, registry)
+    registry = runs.registry
     session.on_close.append(runs.stop_all)
 
     def known(project_id: str, run_id: str) -> _Run:
@@ -270,7 +315,7 @@ def make_runs_router(session: Session, registry: Registry, hub: EventHub) -> API
             if body.revision != stored.revision:
                 raise ApiError(409, PIPELINE_REVISION_CONFLICT, "The pipeline was changed elsewhere",
                                {"pipeline_id": body.pipeline_id, "revision": stored.revision})  # fmt: skip
-            doc = _cut(stored.model_dump(mode="json"), body.targets)
+            doc = cut(stored.model_dump(mode="json"), body.targets)
             issues = Pipeline(doc, registry).validate()
             if any(i.severity == "error" for i in issues):
                 raise ApiError(422, RUN_PIPELINE_INVALID, "The pipeline has errors",

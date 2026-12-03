@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/src/vibechem_engine/api/results.py
+"""Node outputs, results and cache routes (DATA_MODEL.md §2.6, §2.8, §2.11, T4.02c).
+
+A result key is known once a run of this engine session produced it
+(:mod:`~vibechem_engine.api.records`); its value is read from the project cache (or, for
+a data source node, from ``data/<dataset_id>/``) without counting as a use of the cache
+entry. Preview (§2.8) is the preview service's step.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal, cast
+
+import numpy as np
+from fastapi import APIRouter, Response
+from numpy.typing import NDArray
+from pydantic import BaseModel, ConfigDict
+
+from vibechem_core.block import State
+from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
+from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND
+from vibechem_engine.api.projects import Session, invalid
+from vibechem_engine.api.records import Port, Producer
+from vibechem_engine.api.runs import RUN_ALREADY_ACTIVE, Runs
+from vibechem_engine.cache import ResultCache
+from vibechem_engine.errors import ApiError
+from vibechem_engine.formats import load_pipeline
+from vibechem_engine.project import not_writable
+from vibechem_engine.project.datasets import dataset_info, load_dataset
+from vibechem_engine.runners.cached import decode
+
+__all__ = [
+    "MAX_DATA_BYTES",
+    "RESULT_NOT_FOUND",
+    "RESULT_TOO_LARGE_USE_EXPORT",
+    "ClearCache",
+    "data_columns",
+    "make_results_router",
+    "summary",
+]
+
+_log = logging.getLogger(__name__)
+
+RESULT_NOT_FOUND = "RESULT_NOT_FOUND"
+RESULT_TOO_LARGE_USE_EXPORT = "RESULT_TOO_LARGE_USE_EXPORT"
+MAX_DATA_BYTES = 512 * 1024**2
+"""Largest stored result (bytes) ``GET …/results/{key}/data`` serves."""
+
+type _Columns = list[tuple[str, NDArray[Any]]]
+
+_DTYPES = {"f": "float64", "i": "int64", "u": "int64", "b": "bool"}  # else "string"
+
+
+class ClearCache(BaseModel):
+    """``POST …/cache/clear`` body."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scope: Literal["unused", "all"]
+
+
+def _finite(value: Any) -> Any:
+    """``value`` with every non-finite float as ``None`` (JSON has no NaN)."""
+    if isinstance(value, float):
+        return float(value) if math.isfinite(value) else None
+    if isinstance(value, Mapping):
+        return {k: _finite(v) for k, v in cast(Mapping[str, Any], value).items()}
+    if isinstance(value, list | tuple):
+        return [_finite(v) for v in cast(list[Any], value)]
+    return value
+
+
+def summary(value: object, producer: Producer) -> dict[str, Any]:
+    """The type-specific ``content`` of a result summary (DATA_MODEL.md §4.2)."""
+    if isinstance(value, State):  # Model / Transform: the cached State holds no more
+        return {"producer": {"block_id": producer.block_id,
+                "block_version": producer.block_version, "params": dict(producer.params)}}  # fmt: skip
+    if isinstance(value, SpectralDataset):
+        axis = value.axis
+        return {
+            "shape": list(value.X.shape),
+            "axis": {"unit": axis.unit, "min": float(axis.values.min()),
+                     "max": float(axis.values.max())},
+            "signal_unit": value.signal_unit,
+            "y_columns": list(value.y_columns),
+            "has_classes": value.classes is not None,
+            "has_groups": value.group_ids is not None,
+            "has_spatial": value.spatial is not None,
+        }  # fmt: skip
+    if isinstance(value, FoldSet):
+        return {
+            "scheme": value.scheme,
+            "n_folds": len({f.fold for f in value.folds}),
+            "n_repeats": len({f.repeat for f in value.folds}),
+            "n_samples": value.n_samples,
+            "groups_respected": value.groups_respected,
+        }
+    if isinstance(value, Results):
+        return {"kind": value.kind, "metrics": _finite(value.metrics), "y_unit": value.y_unit,
+                "leakage_safe": value.leakage_safe}  # fmt: skip
+    table = cast(Mapping[str, Any], value)  # a Table: column -> array
+    columns = [(name, np.asarray(column)) for name, column in table.items()]
+    return {
+        "shape": [len(columns[0][1]) if columns else 0, len(columns)],
+        "columns": [{"name": n, "dtype": _DTYPES.get(a.dtype.kind, "string"), "unit": None}
+                    for n, a in columns],
+    }  # fmt: skip
+
+
+def data_columns(value: object, table: str | None) -> _Columns:
+    """The columns of ``GET …/results/{key}/data`` (DATA_MODEL.md §2.8); ``table`` picks
+    a ``Results`` table. ``REQUEST_INVALID`` for a result without that table."""
+    if isinstance(value, Results):
+        name = table or "predictions"
+        found = value.candidates if name == "candidates" else value.predictions
+        if found is None:
+            raise invalid(("query", "table"), f"This result has no {name} table")
+        return list(found.items())
+    if table is not None:
+        raise invalid(("query", "table"), "Only Results have named tables")
+    if isinstance(value, State):
+        raise invalid(("path", "result_key"), "A Model or Transform has no table")
+    if isinstance(value, SpectralDataset):  # the §4.4 table view, plus row_index
+        columns: _Columns = [("sample_id", np.array(value.sample_ids, dtype=np.str_))]
+        if value.group_ids is not None:
+            columns.append(("group_id", np.array(value.group_ids, dtype=np.str_)))
+        if value.y is not None:
+            columns += [(name, value.y[:, i]) for i, name in enumerate(value.y_columns)]
+        if value.classes is not None:
+            labels = np.array(value.classes, dtype=np.str_)
+            columns.append((value.class_column or "class", labels))
+        columns += list((value.metadata or {}).items())
+        columns += [(str(float(v)), value.X[:, j]) for j, v in enumerate(value.axis.values)]
+        return [*columns, ("row_index", value.row_index)]
+    if isinstance(value, FoldSet):
+        parts = [(f, part, rows) for f in value.folds
+                 for part, rows in (("train", f.train), ("validation", f.validation))]  # fmt: skip
+        sizes = [len(rows) for _, _, rows in parts]
+        return [
+            ("fold", np.repeat([f.fold for f, _, _ in parts], sizes)),
+            ("repeat", np.repeat([f.repeat for f, _, _ in parts], sizes)),
+            ("part", np.repeat(np.array([p for _, p, _ in parts], dtype=np.str_), sizes)),
+            ("row_index", np.concatenate([rows for _, _, rows in parts])),
+        ]
+    mapping = cast(Mapping[str, Any], value)  # a Table: column -> array
+    return [(name, np.asarray(column)) for name, column in mapping.items()]
+
+
+def make_results_router(session: Session, runs: Runs) -> APIRouter:
+    """Router for the node output, result and cache routes of the open project."""
+    router = APIRouter()
+
+    def read(path: Path, key: str, dataset_id: str | None) -> object | None:
+        """The value stored under ``key``, or ``None`` if it is missing or damaged; other
+        errors (a locked file, out of memory) reach the caller."""
+        try:
+            if dataset_id is not None:
+                return load_dataset(path, dataset_id)
+            state = open_cache(path).peek(key)
+            return None if state is None else decode(state)[0]
+        except (FileNotFoundError, ValueError, TypeError, KeyError):
+            _log.warning("result %s cannot be read", key, exc_info=True)
+            return None
+
+    def open_cache(path: Path) -> ResultCache:
+        try:
+            return runs.open_cache(path, session.settings.cache_cap_bytes)
+        except OSError as exc:
+            raise not_writable(path, exc) from exc
+
+    def gone(key: str) -> ApiError:
+        return ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
+
+    def known(project_id: str, key: str) -> tuple[Path, Producer, int, str]:
+        """``(project path, producer, stored bytes, created_at)`` of result ``key``;
+        ``404 RESULT_NOT_FOUND`` if no run of this session produced it or it is gone.
+        The caller holds ``session.lock``."""
+        path, project = session.opened(project_id)
+        with runs.lock:
+            producer = runs.records.producers.get(key)
+        if producer is None:
+            raise gone(key)
+        if producer.dataset_id is not None:
+            if producer.dataset_id not in project.datasets:
+                raise gone(key)
+            folder = path / "data" / producer.dataset_id
+            size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+            return path, producer, size, str(dataset_info(path, producer.dataset_id)["created_at"])
+        info = open_cache(path).info(key)
+        if info is None:
+            raise gone(key)
+        created = datetime.fromtimestamp(info[1], UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return path, producer, info[0], created
+
+    def value_of(path: Path, key: str, producer: Producer) -> object:
+        value = read(path, key, producer.dataset_id)
+        if value is None:
+            raise gone(key)
+        return value
+
+    @router.get("/projects/{project_id}/results/{result_key}")
+    def result(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path, producer, size, created = known(project_id, result_key)
+            # shortcut: loads the whole result for its summary; store summaries if large ones are slow
+            value = value_of(path, result_key, producer)
+            return {
+                "result_key": result_key,
+                "port_type": producer.port_type,
+                "producer": {"node_id": producer.node_id, "block_id": producer.block_id,
+                             "block_version": producer.block_version},
+                "created_at": created,
+                "size_bytes": size,
+                "content": summary(value, producer),
+            }  # fmt: skip
+
+    @router.get("/projects/{project_id}/results/{result_key}/data")
+    def data(  # pyright: ignore[reportUnusedFunction]
+        project_id: str, result_key: str, table: Literal["predictions", "candidates"] | None = None
+    ) -> Response:
+        with session.lock:
+            path, producer, size, _ = known(project_id, result_key)
+            if size > MAX_DATA_BYTES:
+                raise ApiError(413, RESULT_TOO_LARGE_USE_EXPORT, "The result is too large to send",
+                               {"result_key": result_key, "size_bytes": size,
+                                "max_bytes": MAX_DATA_BYTES})  # fmt: skip
+            columns = data_columns(value_of(path, result_key, producer), table)
+            return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
+
+    @router.get("/projects/{project_id}/cache")
+    def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path, _ = session.opened(project_id)
+            cache = open_cache(path)
+            return {"size_bytes": cache.size_bytes, "cap_bytes": cache.cap_bytes,
+                    "entries": len(cache)}  # fmt: skip
+
+    @router.post("/projects/{project_id}/cache/clear")
+    def clear(project_id: str, body: ClearCache) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:  # held while deleting: no run can start meanwhile
+            path, _ = session.opened(project_id)
+            if body.scope == "all" and runs.active(project_id):
+                raise ApiError(409, RUN_ALREADY_ACTIVE, "A run is active",
+                               {"project_id": project_id})  # fmt: skip
+            cache = open_cache(path)
+            try:
+                freed = cache.clear(unused_only=body.scope == "unused")
+            except OSError as exc:  # e.g. a locked file: what could be deleted is gone
+                raise not_writable(path, exc) from exc
+        return {"freed_bytes": freed}
+
+    @router.get("/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/outputs")
+    def outputs(project_id: str, pipeline_id: str, node_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path, project = session.opened(project_id)
+            if pipeline_id not in project.pipelines:
+                raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
+                               {"pipeline_id": pipeline_id})  # fmt: skip
+            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
+            if all(n["node_id"] != node_id for n in doc["nodes"]):
+                raise invalid(("path", "node_id"), "Unknown node id")
+            state, record = runs.node_view(
+                path, project, doc, node_id, session.settings.cache_cap_bytes
+            )
+            found: list[dict[str, Any]] = []
+            ports: tuple[Port, ...] = () if record is None else record.ports
+            for port in ports:
+                assert record is not None
+                key = port.result_key
+                value = None if key is None else read(path, key, record.dataset_id)
+                producer = None if key is None else runs.records.producers.get(key)
+                if value is None or producer is None:
+                    state = "stale" if state == "done" else state
+                    continue
+                found.append({"port_id": port.port_id, "port_type": port.port_type, "result_key": key,
+                              "summary": summary(value, producer)})  # fmt: skip
+            return {"node_id": node_id, "state": state, "outputs": found}
+
+    return router

@@ -1,0 +1,417 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/tests/api/test_results.py
+"""Node outputs, results and cache routes (DATA_MODEL.md §2.6, §2.8, §2.11, T4.02c).
+Runs use the in-process executor of ``test_runs``."""
+
+from __future__ import annotations
+
+import importlib
+import threading
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+import vibechem_engine.api.results as results_module
+import vibechem_engine.api.runs as runs_module
+import vibechem_engine.cache as cache_module
+from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_engine.api.records import Records
+from vibechem_engine.project.datasets import load_dataset
+from vibechem_engine.runners import PipelineRun, run_pipeline
+
+from . import test_runs
+from .test_datasets import Project, check_error
+from .test_pipelines import REGISTRY, Pipelines
+from .test_runs import Executor, finished, started
+
+pa: Any = importlib.import_module("pyarrow")  # no type information
+executor, project, pipeline = test_runs.executor, test_runs.project, test_runs.pipeline  # fixtures
+
+NODES = ("nd_src", "nd_snv", "nd_kfold", "nd_pls", "nd_cv")
+
+
+def get(project: Project, url: str, **params: Any) -> Any:
+    return project.client.get(f"{project.url}/{url}", headers=project.auth, params=params)
+
+
+def outputs(project: Project, doc: dict[str, Any], node_id: str) -> dict[str, Any]:
+    response = get(project, f"pipelines/{doc['pipeline_id']}/nodes/{node_id}/outputs")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def ran(project: Project, doc: dict[str, Any], **body: Any) -> str:
+    run_id = started(project, doc, **body)
+    assert finished(project, run_id)["status"] == "succeeded"
+    return run_id
+
+
+def edited(project: Project, doc: dict[str, Any], node_id: str, **params: Any) -> dict[str, Any]:
+    nodes = [
+        {**n, "params": {**n["params"], **params}} if n["node_id"] == node_id else n
+        for n in doc["nodes"]
+    ]
+    response = Pipelines(project).put(doc, doc["revision"], nodes=nodes)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_a_runs_result_keys_are_listed_per_output_port(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    for node_id in NODES:  # nothing ran in this session
+        assert outputs(project, pipeline, node_id) == {
+            "node_id": node_id, "state": "idle", "outputs": []}  # fmt: skip
+    ran(project, pipeline)
+    found = {n: outputs(project, pipeline, n) for n in NODES}
+    assert {n: o["state"] for n, o in found.items()} == dict.fromkeys(NODES, "done")
+    ports = {n: {p["port_id"]: p["port_type"] for p in o["outputs"]} for n, o in found.items()}
+    assert ports == {
+        "nd_src": {"spectra": "Spectra"},
+        "nd_snv": {"spectra": "Spectra"},
+        "nd_kfold": {"folds": "Folds"},
+        "nd_pls": {"model": "Model", "predictions": "Table"},
+        "nd_cv": {"results": "Results", "model": "Model"},
+    }
+    for o in found.values():
+        for port in o["outputs"]:
+            assert port["result_key"].startswith("res_")
+            assert port["summary"]
+    assert found["nd_snv"]["outputs"][0]["summary"]["shape"] == [60, 401]
+
+
+def test_an_edit_makes_the_node_and_what_depends_on_it_stale(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    ran(project, pipeline)
+    changed = edited(project, pipeline, "nd_pls", n_components=2)
+    states = {n: outputs(project, changed, n)["state"] for n in NODES}
+    assert states == {"nd_src": "done", "nd_snv": "done", "nd_kfold": "done",
+                      "nd_pls": "stale", "nd_cv": "stale"}  # fmt: skip
+    response = Pipelines(project).validate(changed["pipeline_id"])
+    assert sorted(response.json()["stale_nodes"]) == ["nd_cv", "nd_pls"]
+    ran(project, changed)
+    assert outputs(project, changed, "nd_cv")["state"] == "done"
+
+
+def test_during_a_run_the_node_state_is_the_live_one_without_keys(
+    project: Project, pipeline: dict[str, Any], executor: type[Executor]
+) -> None:
+    ran(project, pipeline)
+    executor.gate = threading.Event()
+    run_id = started(project, pipeline, mode="full")
+    live = outputs(project, pipeline, "nd_cv")
+    assert live["state"] in ("queued", "running")
+    assert live["outputs"] == []
+    executor.gate.set()
+    finished(project, run_id)
+    assert outputs(project, pipeline, "nd_cv")["state"] == "done"
+
+
+def test_a_cancelled_run_keeps_the_earlier_results(
+    project: Project, pipeline: dict[str, Any], executor: type[Executor]
+) -> None:
+    ran(project, pipeline)
+    before = outputs(project, pipeline, "nd_cv")
+    executor.gate = threading.Event()
+    run_id = started(project, pipeline, mode="full")
+    project.client.delete(f"{project.url}/runs/{run_id}", headers=project.auth)
+    executor.gate.set()
+    assert finished(project, run_id)["status"] == "cancelled"
+    assert outputs(project, pipeline, "nd_cv") == before
+
+
+def test_outputs_refusals(project: Project, pipeline: dict[str, Any]) -> None:
+    pipeline_id = pipeline["pipeline_id"]
+    body = check_error(
+        get(project, f"pipelines/{pipeline_id}/nodes/nd_gone/outputs"), 422, "REQUEST_INVALID"
+    )
+    assert body["params"]["errors"][0]["location"] == "path.node_id"
+    check_error(get(project, "pipelines/ppl_0/nodes/nd_src/outputs"), 404, "PIPELINE_NOT_FOUND")
+
+
+@pytest.fixture
+def produced(monkeypatch: pytest.MonkeyPatch) -> list[PipelineRun]:
+    """The ``PipelineRun`` of every run started through the API."""
+    seen: list[PipelineRun] = []
+
+    def spy(*args: Any, **kwargs: Any) -> PipelineRun:
+        seen.append(run_pipeline(*args, **kwargs))
+        return seen[-1]
+
+    monkeypatch.setattr(runs_module, "run_pipeline", spy)
+    return seen
+
+
+def key_of(project: Project, doc: dict[str, Any], node_id: str, port_id: str) -> str:
+    ports = {p["port_id"]: p["result_key"] for p in outputs(project, doc, node_id)["outputs"]}
+    return str(ports[port_id])
+
+
+def read_summary(project: Project, key: str) -> dict[str, Any]:
+    response = get(project, f"results/{key}")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def table(project: Project, key: str, **params: Any) -> Any:
+    response = get(project, f"results/{key}/data", **params)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/vnd.apache.arrow.stream"
+    return pa.ipc.open_stream(response.content).read_all()
+
+
+def column(found: Any, name: str) -> Any:
+    return found.column(name).to_numpy(zero_copy_only=False)
+
+
+def spectra_equal(found: Any, data: SpectralDataset) -> None:
+    names = [str(float(v)) for v in data.axis.values]
+    assert found.column_names == ["sample_id", *data.y_columns, *(data.metadata or {}),
+                                  *names, "row_index"]  # fmt: skip
+    assert column(found, "sample_id").tolist() == list(data.sample_ids)
+    assert np.array_equal(column(found, "row_index"), data.row_index)
+    assert np.array_equal(np.column_stack([column(found, n) for n in names]), data.X)
+    assert data.y is not None
+    for i, name in enumerate(data.y_columns):
+        assert np.array_equal(column(found, name), data.y[:, i])
+
+
+def test_summary_and_data_read_back_equal_to_the_runs_outputs(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    run = produced[0]
+
+    key = key_of(project, pipeline, "nd_snv", "spectra")
+    snv = run.output("nd_snv", "spectra")
+    assert isinstance(snv, SpectralDataset)
+    body = read_summary(project, key)
+    assert set(body) == {"result_key", "port_type", "producer", "created_at", "size_bytes",
+                         "content"}  # fmt: skip
+    assert body["port_type"] == "Spectra"
+    assert body["producer"]["node_id"] == "nd_snv"
+    assert body["producer"]["block_id"] == "preprocess.snv"
+    assert body["size_bytes"] > snv.X.nbytes
+    assert body["created_at"].endswith("Z")
+    assert body["content"]["shape"] == [60, 401]
+    assert body["content"]["axis"] == {"unit": "nm", "min": snv.axis.values.min(),
+                                       "max": snv.axis.values.max()}  # fmt: skip
+    assert body["content"]["y_columns"] == list(snv.y_columns)
+    spectra_equal(table(project, key), snv)
+
+    key = key_of(project, pipeline, "nd_cv", "results")
+    cv = run.output("nd_cv", "results")
+    assert isinstance(cv, Results)
+    assert cv.predictions is not None
+    content = read_summary(project, key)["content"]
+    assert content["kind"] == "cv"
+    assert content["leakage_safe"] is True
+    assert content["metrics"]["rmsecv"] == cv.metrics["rmsecv"]
+    found = table(project, key)
+    assert found.column_names == list(cv.predictions)
+    for name, values in cv.predictions.items():
+        assert column(found, name).tolist() == values.tolist(), name
+
+    key = key_of(project, pipeline, "nd_kfold", "folds")
+    folds = run.output("nd_kfold", "folds")
+    assert isinstance(folds, FoldSet)
+    assert read_summary(project, key)["content"] == {
+        "scheme": "kfold", "n_folds": 4, "n_repeats": 1, "n_samples": 60,
+        "groups_respected": True}  # fmt: skip
+    found = table(project, key)
+    assert found.column_names == ["fold", "repeat", "part", "row_index"]
+    for fold in folds.folds:
+        for part, rows in (("train", fold.train), ("validation", fold.validation)):
+            mine = (column(found, "fold") == fold.fold) & (column(found, "part") == part)
+            assert np.array_equal(column(found, "row_index")[mine], rows)
+
+    key = key_of(project, pipeline, "nd_pls", "predictions")
+    predictions: Any = run.output("nd_pls", "predictions")
+    assert read_summary(project, key)["content"]["shape"] == [60, len(predictions)]
+    found = table(project, key)
+    for name, values in predictions.items():
+        assert column(found, name).tolist() == values.tolist(), name
+
+
+def test_a_data_nodes_result_is_the_dataset(project: Project, pipeline: dict[str, Any]) -> None:
+    ran(project, pipeline)
+    key = key_of(project, pipeline, "nd_src", "spectra")
+    dataset_id = pipeline["nodes"][0]["params"]["dataset_id"]
+    body = read_summary(project, key)
+    assert body["producer"]["block_id"] == "data.dataset"
+    assert body["content"]["shape"] == [60, 401]
+    spectra_equal(table(project, key), load_dataset(project.folder, dataset_id))
+
+
+def test_result_refusals(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in ("res_" + "0" * 64, "res_nonsense"):
+        body = check_error(get(project, f"results/{key}"), 404, "RESULT_NOT_FOUND")
+        assert body["params"] == {"result_key": key}
+        check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
+    ran(project, pipeline)
+    model = key_of(project, pipeline, "nd_pls", "model")
+    assert read_summary(project, model)["content"]["producer"]["params"] == {"n_components": 3}
+    check_error(get(project, f"results/{model}/data"), 422, "REQUEST_INVALID")
+    cv = key_of(project, pipeline, "nd_cv", "results")
+    body = check_error(get(project, f"results/{cv}/data", table="candidates"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
+    snv = key_of(project, pipeline, "nd_snv", "spectra")
+    check_error(get(project, f"results/{snv}/data", table="predictions"), 422, "REQUEST_INVALID")
+    monkeypatch.setattr(results_module, "MAX_DATA_BYTES", 1000)
+    for node_id in ("nd_snv", "nd_src"):
+        key = key_of(project, pipeline, node_id, "spectra")
+        check_error(get(project, f"results/{key}/data"), 413, "RESULT_TOO_LARGE_USE_EXPORT")
+
+
+def test_a_damaged_entry_is_gone_not_served(project: Project, pipeline: dict[str, Any]) -> None:
+    ran(project, pipeline)
+    key = key_of(project, pipeline, "nd_snv", "spectra")
+    array = next((project.folder / "cache" / "entries" / key[4:] / "arrays").glob("*.npy"))
+    array.write_bytes(array.read_bytes()[:-8])
+    check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
+    assert outputs(project, pipeline, "nd_snv") == {
+        "node_id": "nd_snv", "state": "stale", "outputs": []}  # fmt: skip
+
+
+def cache_info(project: Project) -> dict[str, Any]:
+    response = get(project, "cache")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def clear(project: Project, scope: str) -> Any:
+    url = f"{project.url}/cache/clear"
+    return project.client.post(url, json={"scope": scope}, headers=project.auth)
+
+
+def freed(project: Project, scope: str) -> int:
+    response = clear(project, scope)
+    assert response.status_code == 200, response.text
+    return int(response.json()["freed_bytes"])
+
+
+def reopen(project: Project) -> None:
+    assert project.client.post(f"{project.url}/close", headers=project.auth).status_code == 204
+    response = project.client.post(
+        "/api/v1/projects/open", json={"path": str(project.folder)}, headers=project.auth
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_cache_size_and_clear(project: Project, pipeline: dict[str, Any]) -> None:
+    assert cache_info(project) == {"size_bytes": 0, "cap_bytes": 5 * 1024**3, "entries": 0}
+    ran(project, pipeline)
+    full = cache_info(project)
+    assert full["entries"] > 0
+    assert full["size_bytes"] > 0
+    assert freed(project, "unused") == 0  # every entry was stored by a run of this session
+
+    reopen(project)
+    assert freed(project, "unused") == 0  # no run yet: never a surprise full wipe
+    assert cache_info(project) == full
+    assert outputs(project, pipeline, "nd_cv")["state"] == "idle"  # session-only
+
+    changed = edited(project, pipeline, "nd_pls", n_components=2)
+    ran(project, changed)  # kfold and snv are loaded; pls and cv run anew
+    both = cache_info(project)
+    removed = freed(project, "unused")  # the old pls and cv entries
+    assert 0 < removed < full["size_bytes"]
+    assert cache_info(project)["size_bytes"] == both["size_bytes"] - removed
+    assert outputs(project, changed, "nd_cv")["state"] == "done"
+    assert outputs(project, changed, "nd_snv")["state"] == "done"
+
+    left = cache_info(project)["size_bytes"]
+    assert freed(project, "all") == left
+    assert cache_info(project) == {"size_bytes": 0, "cap_bytes": 5 * 1024**3, "entries": 0}
+    assert outputs(project, changed, "nd_cv") == {
+        "node_id": "nd_cv", "state": "stale", "outputs": []}  # fmt: skip
+    assert outputs(project, changed, "nd_src")["state"] == "done"  # the dataset is not cache
+
+
+def test_clear_all_is_refused_during_a_run(
+    project: Project, pipeline: dict[str, Any], executor: type[Executor]
+) -> None:
+    ran(project, pipeline)
+    before = cache_info(project)
+    executor.gate = threading.Event()
+    run_id = started(project, pipeline, mode="full")
+    check_error(clear(project, "all"), 409, "RUN_ALREADY_ACTIVE")
+    assert cache_info(project) == before
+    assert freed(project, "unused") == 0
+    executor.gate.set()
+    finished(project, run_id)
+    check_error(clear(project, "some"), 422, "REQUEST_INVALID")
+
+
+def test_a_clear_that_cannot_delete_says_so(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran(project, pipeline)
+    before = cache_info(project)
+
+    def locked(path: Path) -> None:
+        raise PermissionError(f"locked: {path}")
+
+    monkeypatch.setattr(cache_module, "_remove", locked)
+    check_error(clear(project, "all"), 422, "PROJECT_PATH_NOT_WRITABLE")
+    assert cache_info(project) == before
+
+
+def test_a_node_whose_upstream_was_recomputed_differently_is_stale(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    ran(project, pipeline)
+    ran(project, pipeline, seed=2, targets=["nd_snv"])  # SNV draws nothing: the same result
+    assert outputs(project, pipeline, "nd_cv")["state"] == "done"
+    mc = [*pipeline["nodes"]]
+    mc[2] = {**mc[2], "block_id": "validate.repeated_kfold", "params": {}}
+    mc[2]["block_version"] = REGISTRY.meta("validate.repeated_kfold").version
+    doc = Pipelines(project).put(pipeline, pipeline["revision"], nodes=mc).json()
+    ran(project, doc, seed=1)
+    assert outputs(project, doc, "nd_cv")["state"] == "done"
+    ran(project, doc, seed=2, targets=["nd_kfold"])  # new folds; nd_cv was not computed
+    assert outputs(project, doc, "nd_kfold")["state"] == "done"
+    assert outputs(project, doc, "nd_cv")["state"] == "stale"
+    assert outputs(project, doc, "nd_snv")["state"] == "done"
+
+
+def test_a_fitted_node_whose_apply_never_ran_keeps_its_earlier_results(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    full = produced[0]
+    records = Records()
+    doc = dict(pipeline)
+    partial = replace(
+        full,
+        status="cancelled",
+        outputs={t: o for t, o in full.outputs.items() if t != "nd_pls:apply"},
+    )
+    states: dict[str, str] = dict.fromkeys(NODES, "done")
+    datasets = {"nd_src": ("ds_x", "res_" + "1" * 64)}
+    records.add("ppl", doc, REGISTRY, states, full, datasets)
+    before = records.nodes["ppl", "nd_pls"]
+    records.add("ppl", doc, REGISTRY, states, partial, datasets)
+    assert records.nodes["ppl", "nd_pls"] == before
+
+
+def test_a_force_deleted_dataset_makes_its_descendants_stale(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    ran(project, pipeline)
+    dataset_id = pipeline["nodes"][0]["params"]["dataset_id"]
+    url = f"{project.url}/datasets/{dataset_id}"
+    response = project.client.delete(url, headers=project.auth, params={"force": True})
+    assert response.status_code == 204, response.text
+    assert {outputs(project, pipeline, n)["state"] for n in NODES} == {"stale"}

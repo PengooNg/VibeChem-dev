@@ -299,14 +299,14 @@ class RunCache:
         for name, key in keys.items():
             try:
                 state = self.cache.get(key)
-            except OSError as exc:  # e.g. a locked file on Windows (R71 e)
-                _log.warning("cache: entry %s of %s unreadable, running it (%s)", key, task_id, exc)
+            except Exception:  # noqa: BLE001  (e.g. a locked file on Windows, R71 e: a miss)
+                _log.warning("cache: entry %s of %s unreadable, running it", key, task_id, exc_info=True)  # fmt: skip
                 return None
             if state is None:
                 return None
             try:
                 value, found = decode(state)
-            except (ValueError, TypeError, KeyError):  # an entry this codec did not write
+            except Exception:  # noqa: BLE001  (e.g. an entry this codec did not write)
                 _log.warning("cache: entry %s of %s undecodable, running it", key, task_id, exc_info=True)  # fmt: skip
                 return None
             if name != _NONE:
@@ -323,5 +323,5 @@ class RunCache:
                 continue  # an output the block did not return: never a hit
             try:
                 self.cache.put(key, encode(values.get(name), warnings))
-            except (OSError, ValueError, TypeError):  # e.g. an object array: not storable
+            except Exception:  # noqa: BLE001  (e.g. an object array: not storable, R71 e)
                 _log.warning("cache: output %s of %s not stored", name, task_id, exc_info=True)

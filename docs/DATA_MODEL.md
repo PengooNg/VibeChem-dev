@@ -355,7 +355,7 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
-*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes` is `[]` until runs exist (T4.02). Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -366,6 +366,10 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
 }
 ```
 `state` ∈ `idle | queued | running | done | stale | error`. The UI's "data here" marker uses these states.
+*(Proposed T4.02c; session-only results decided by Quan, 2026-12-03.)* The engine keeps each node's run results in memory until the project closes: after a restart or reopen every node is `idle` until a run (then served from the cache).
+- `idle`: no run of this session reached the node. During a run of the node: the live §3 state and `outputs: []` (keys arrive when the run ends, before `run.finished`).
+- After a run: `done` or `error` as the run left it. `stale`: the node or an ancestor was edited (block, version, params, edges; not position or label), an ancestor's result keys changed since the node was computed (e.g. a run of other targets or another seed that changed a random block's key), a result or a dataset it depends on is gone, or the run could not compute it. A run that does not compute a node (cancelled, upstream failure, not a target) keeps its earlier results.
+- `outputs`: the ports that returned a value and can still be read, in the block's port order; `summary` is the §4.2 summary `content`. Unknown `node_id` → `422 REQUEST_INVALID` (`location` `path.node_id`).
 
 ### 2.7 Runs
 **`POST /projects/{project_id}/runs`** → `202`
@@ -450,6 +454,10 @@ Behaviour for `view=spectra`:
 - Response header `X-VibeChem-Preview-Mode: lines | density`.
 
 **`GET …/results/{result_key}/data`** → `200` full data as Arrow IPC (used by table view, export, Python bridge). Above 512 MB → `413 RESULT_TOO_LARGE_USE_EXPORT`.
+*(Proposed T4.02c.)*
+- A key is known when a run of this engine session produced it and its entry (a data source node: its dataset) still exists; otherwise `404 RESULT_NOT_FOUND`. Keys shared by identical nodes name the last producer.
+- Summary: `created_at` = when the cache entry (or dataset) was written; `size_bytes` = its stored data files; non-finite metrics are `null`; `Model`/`Transform` `content` is `{ "producer": { "block_id", "block_version", "params" } }` only (the cached state holds no `kind` or `n_fitted`, §4.2).
+- Data columns, with their stored dtypes: `Spectra` = the §4.4 table view (`sample_id`, `group_id`?, Y columns, class column, metadata columns, one float64 column per axis value, named by the value as a float, e.g. `"1100.0"`) then `row_index`; a user column with a fixed column's name appears twice. `Table`: its columns. `Results`: `predictions`, or the table named by `?table=predictions|candidates`. `Folds`: `fold`, `repeat`, `part` (`train` | `validation`), `row_index`. `Model`/`Transform`, a missing `Results` table, or `table` on another type → `422 REQUEST_INVALID`. The 512 MB limit (512 × 1024² bytes) applies to the stored size; `params`: `result_key`, `size_bytes`, `max_bytes`.
 
 ### 2.9 Exports
 **`POST /projects/{project_id}/exports`** → `202`
@@ -499,6 +507,7 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
 **`POST …/cache/clear`** `{ "scope": "unused" | "all" }` → `200` `{ "freed_bytes": 912004112 }`. `all` during a run → `409 RUN_ALREADY_ACTIVE`.
+`unused` (decided, Quan 2026-12-03): deletes every entry that no run has stored or loaded since the project was opened; while no run has stored or loaded anything it deletes nothing (`freed_bytes` 0). Usage is tracked in memory. Entries a failed or cancelled run did not reach count as unused; reading a result is not a use. An entry that cannot be deleted → `422 PROJECT_PATH_NOT_WRITABLE` after the others are deleted *(proposed T4.02c)*.
 
 ### 2.12 Temporary skeleton endpoint (Phase 0 walking skeleton only)
 **`POST /skeleton/run`** → `200` Arrow IPC (same format as §2.8 preview, `view=spectra`)
@@ -899,6 +908,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `RUN_NOT_FOUND` | 404 | `engine/api` | No run with this id in the open project during this engine session (`params.run_id`) *(proposed T4.02b)* |
 | `RUN_PIPELINE_INVALID` | 422 | `engine/api` | Run refused: the pipeline (cut to the targets) has validate errors; body `issues` as `POST …/validate` (`params.pipeline_id`) *(proposed T4.02b)* |
 | `RUN_OUT_OF_MEMORY` | node error | `engine/scheduler` | A task ran out of memory again after the concurrency was halved and it was retried alone; the message advises fewer cores, a higher memory budget or smaller data *(proposed T2.09)* |
+| `RESULT_NOT_FOUND` | 404 | `engine/api` | No readable result with this key from a run of this engine session (`params.result_key`) *(proposed T4.02c)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
 | `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4) |

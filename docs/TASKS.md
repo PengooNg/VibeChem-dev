@@ -66,7 +66,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | [x] T3.02 Native CI gating 👤 | [x] T4.01b Engine server: imports, datasets, pipelines |
 | [x] T3.03 KS/SPXY without the n × n matrix | [x] T4.02a Result cache and memory budget in the run path |
 | [x] T3.04 KS/SPXY native kernel *(conditional)* | [x] T4.02b Runs and WebSocket events |
-| [x] T3.05 Phase gate 👤 | [ ] T4.02c Results and cache routes |
+| [x] T3.05 Phase gate 👤 | [x] T4.02c Results and cache routes |
 | | [ ] T4.03 OpenAPI → TypeScript client |
 | | [ ] T4.04 Preview service |
 | | [ ] T4.04g Glyph set and block widget 👤 |
