@@ -54,7 +54,7 @@ def order_of(params: dict[str, object]) -> list[int]:
     p = parse_params(KennardStoneParams, params)
     z = np.asarray(POINTS, dtype=float)
     D = np.sqrt(((z[:, None] - z[None]) ** 2).sum(axis=2))
-    return ks_order(D, np.linalg.norm(z - z.mean(axis=0), axis=1), p.start).tolist()
+    return ks_order(D, np.linalg.norm(z - z.mean(axis=0), axis=1), p.start, z.shape[1]).tolist()
 
 
 def test_hand_worked_order_most_distant() -> None:
@@ -179,5 +179,5 @@ def test_pca_variance_keeps_fewest_components_above_the_fraction() -> None:
 
 
 def test_identical_spectra_give_a_full_order() -> None:
-    order = ks_order(np.zeros((4, 4)), np.zeros(4), "most_distant")
+    order = ks_order(np.zeros((4, 4)), np.zeros(4), "most_distant", 1)
     assert order.tolist() == [0, 1, 2, 3]

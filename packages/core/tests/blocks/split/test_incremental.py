@@ -37,7 +37,7 @@ def dense_order(
             to_mean / dist.max() + np.sqrt(((y - y.mean(axis=0)) ** 2).sum(axis=1)) / d_y.max()
         )
         dist = dist / dist.max() + d_y / d_y.max()
-    return ks_order(dist, to_mean, start).tolist()
+    return ks_order(dist, to_mean, start, z.shape[1]).tolist()
 
 
 def dataset(X: Any, y: Any = None, groups: list[str] | None = None) -> SpectralDataset:
@@ -110,8 +110,9 @@ def test_rounding_noise_does_not_decide_near_ties() -> None:
     np.fill_diagonal(noisy, 0.0)
     to_mean = np.linalg.norm(z - z.mean(axis=0), axis=1)
     for start in ("most_distant", "nearest_mean"):
-        expected = ks_order(exact, to_mean, start).tolist()
-        assert ks_order(noisy, to_mean + rng.uniform(0.0, 1e-12, 60), start).tolist() == expected
+        expected = ks_order(exact, to_mean, start, 4).tolist()
+        noisy_mean = to_mean + rng.uniform(0.0, 1e-12, 60)
+        assert ks_order(noisy, noisy_mean, start, 4).tolist() == expected
 
 
 def test_group_means_match_the_dense_selection() -> None:

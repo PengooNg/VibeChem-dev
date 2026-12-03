@@ -48,6 +48,9 @@ CASES: dict[str, Callable[[np.random.Generator], NDArray[np.float64]]] = {
     "rounding-noise copies": lambda r: (
         np.repeat(r.normal(size=(40, 6)), 3, axis=0) * (1.0 + r.normal(size=(120, 6)) * 1e-15)
     ),
+    "rounding-noise spectra": lambda r: (  # many columns: the largest Gram rounding
+        np.repeat(spectra(r, 30, 3000), 3, axis=0) * (1.0 + r.normal(size=(90, 3000)) * 1e-15)
+    ),
     "spectra": spectra,
     "one column": lambda r: r.normal(size=(50, 1)),
 }
@@ -60,9 +63,9 @@ def reference(
     n = X.shape[0]
     x_rows, to_mean, _ = gram_rows(X)
     if Y is None:
-        tol = tie_tol(to_mean)
+        tol = tie_tol(to_mean, X.shape[1])
         far = _farthest_numpy(x_rows, n, tol)
-        return ks_order(x_rows, to_mean, start).tolist(), far, (1, 1), tol
+        return ks_order(x_rows, to_mean, start, X.shape[1]).tolist(), far, (1, 1), tol
     y_rows = direct_rows(Y)
     max_x, max_y = _farthest_numpy(x_rows, n)[0], _farthest_numpy(y_rows, n)[0]
 
@@ -70,9 +73,9 @@ def reference(
         return x_rows(idx) / max_x + y_rows(idx) / max_y
 
     to_mean = to_mean / max_x + np.linalg.norm(Y - Y.mean(axis=0), axis=1) / max_y
-    tol = tie_tol(to_mean)
+    tol = tie_tol(to_mean, X.shape[1])
     far = _farthest_numpy(d_xy, n, tol)
-    return ks_order(d_xy, to_mean, start).tolist(), far, (max_x, max_y), tol
+    return ks_order(d_xy, to_mean, start, X.shape[1]).tolist(), far, (max_x, max_y), tol
 
 
 def test_extension_is_built() -> None:

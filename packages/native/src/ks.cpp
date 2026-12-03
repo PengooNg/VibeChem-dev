@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -132,6 +133,44 @@ void check_order(const KsDistance& d, std::span<const std::int64_t> order, std::
     }
 }
 
+// Step 3 of ks_farthest: the first pair (lowest i, then j) within d.tie of top, the
+// largest distance; value stays top.value. Same bounded search as Step 2 (u per row,
+// by_u = rows by decreasing u, tol = rounding bound).
+Farthest first_tied(const KsDistance& d, std::span<const double> u,
+                    std::span<const std::size_t> by_u, double tol, const Farthest& top,
+                    std::size_t n_workers) {
+    const std::size_t n = d.sq.size();
+    const double at_least = top.value - d.tie;
+    auto lower = [](const Farthest& a, const Farthest& b) {
+        return a.i != b.i ? a.i < b.i : a.j < b.j;
+    };
+    std::vector<Farthest> best(n_workers, top);
+    auto search = [&](std::size_t w) {
+        Farthest local = top;
+        for (std::size_t a = w; a + 1 < n; a += n_workers) {
+            const std::size_t ia = by_u[a];
+            for (std::size_t b = a + 1; b < n && u[ia] + u[by_u[b]] >= at_least - tol; ++b) {
+                const std::size_t ib = by_u[b];
+                const Farthest pair{
+                    .value = top.value,
+                    .i = std::min(ia, ib),
+                    .j = std::max(ia, ib),
+                };
+                if (lower(pair, local) && distance(d, ia, ib) >= at_least) {
+                    local = pair;
+                }
+            }
+        }
+        best[w] = local;
+    };
+    parallel_for(n_workers, static_cast<int>(n_workers), [&](std::size_t first, std::size_t last) {
+        for (std::size_t w = first; w < last; ++w) {
+            search(w);
+        }
+    });
+    return *std::ranges::min_element(best, lower);
+}
+
 // Lowest row index with the largest value of a block
 struct Best {
     double value = kSelected;
@@ -207,8 +246,10 @@ class MaxMin {
         std::size_t row = 0;
         for (std::size_t w = 0; w < best_.size(); ++w) {
             if (best_[w].value >= threshold) {
+                // bounded by the block end, though the block maximum's row always qualifies
+                const std::size_t end = std::min((w + 1) * block_, min_d_.size());
                 row = w * block_;
-                while (min_d_[row] < threshold) {
+                while (row + 1 < end && min_d_[row] < threshold) {
                     ++row;
                 }
                 break;
@@ -338,38 +379,8 @@ Farthest ks_farthest(const KsDistance& d, int n_threads) {
             search(w);
         }
     });
-    Farthest top = *std::ranges::min_element(best, better);
-    if (d.tie == 0.0) {
-        return top;
-    }
-
-    // Step 3: the first pair (lowest i, then j) within d.tie of the largest distance
-    const double at_least = top.value - d.tie;
-    std::ranges::fill(best, top);
-    auto lower = [](const Farthest& a, const Farthest& b) {
-        return a.i != b.i ? a.i < b.i : a.j < b.j;
-    };
-    auto first_tied = [&](std::size_t w) {
-        Farthest local = top;
-        for (std::size_t a = w; a + 1 < n; a += n_workers) {
-            const std::size_t ia = by_u[a];
-            for (std::size_t b = a + 1; b < n && u[ia] + u[by_u[b]] >= at_least - tol; ++b) {
-                const std::size_t ib = by_u[b];
-                const Farthest pair{
-                    .value = top.value, .i = std::min(ia, ib), .j = std::max(ia, ib)};
-                if (lower(pair, local) && distance(d, ia, ib) >= at_least) {
-                    local = pair;
-                }
-            }
-        }
-        best[w] = local;
-    };
-    parallel_for(n_workers, static_cast<int>(n_workers), [&](std::size_t first, std::size_t last) {
-        for (std::size_t w = first; w < last; ++w) {
-            first_tied(w);
-        }
-    });
-    return *std::ranges::min_element(best, lower);
+    const Farthest top = *std::ranges::min_element(best, better);
+    return d.tie == 0.0 ? top : first_tied(d, u, by_u, tol, top, n_workers);
 }
 
 void ks_order(const KsDistance& d, std::span<std::int64_t> order, std::size_t n_first,
