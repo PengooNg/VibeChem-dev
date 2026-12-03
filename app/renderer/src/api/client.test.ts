@@ -3,7 +3,14 @@
 import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { decodeSpectra, EngineRequestError, getEngineConnection, runSkeleton } from "./client";
+import {
+  decodeSpectra,
+  EngineRequestError,
+  getEngineConnection,
+  request,
+  requestArrow,
+  runSkeleton,
+} from "./client";
 
 /** Arrow IPC stream shaped like the engine's `spectra_to_arrow` output. */
 function spectraStream(): Uint8Array {
@@ -32,6 +39,89 @@ describe("decodeSpectra", () => {
   it("rejects a non-float32 column", () => {
     const table = tableFromArrays({ x: new Float64Array([1, 2]) });
     expect(() => decodeSpectra(tableToIPC(table, "stream"))).toThrow(/float32/);
+  });
+});
+
+/** A `fetch` that always answers `body` (JSON text or bytes) with `status`. */
+function answer(body: BodyInit | null, status = 200) {
+  return vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status })));
+}
+
+describe("request", () => {
+  it("fills path and query parameters and returns the JSON body", async () => {
+    const fetchFn = answer('{"datasets":[]}');
+    const body = await request(connection, "get", "/api/v1/projects/{project_id}/datasets", {
+      path: { project_id: "prj_a/b" },
+      fetchFn,
+    });
+    expect(body.datasets).toEqual([]);
+    expect(fetchFn.mock.calls[0]?.[0]).toBe(
+      "http://127.0.0.1:52114/api/v1/projects/prj_a%2Fb/datasets",
+    );
+    expect(fetchFn.mock.calls[0]?.[1]?.method).toBe("GET");
+  });
+
+  it("sends set query parameters only, and returns nothing for 204", async () => {
+    const fetchFn = answer(null, 204);
+    const path = { project_id: "p", dataset_id: "d" };
+    const route = "/api/v1/projects/{project_id}/datasets/{dataset_id}";
+    await expect(
+      request(connection, "delete", route, { path, query: { force: true }, fetchFn }),
+    ).resolves.toBeUndefined();
+    await request(connection, "delete", route, { path, query: {}, fetchFn });
+    expect(fetchFn.mock.calls.map((call) => String(call[0]).split("/datasets/")[1])).toEqual([
+      "d?force=true",
+      "d",
+    ]);
+  });
+
+  it("carries the engine's problem body on the error", async () => {
+    const problem = {
+      type: "about:blank",
+      title: "Unknown block",
+      status: 404,
+      code: "BLOCK_NOT_FOUND",
+      message_key: "errors.block.not_found",
+      params: { block_id: "x" },
+    };
+    const run = request(connection, "get", "/api/v1/blocks/{block_id}", {
+      path: { block_id: "x" },
+      fetchFn: answer(JSON.stringify(problem), 404),
+    });
+    await expect(run).rejects.toMatchObject({ status: 404, problem });
+  });
+
+  it("keeps the status when the error body is not a problem", async () => {
+    for (const body of ["Bad gateway", "null", '{"detail":"x"}']) {
+      const run = request(connection, "get", "/api/v1/health", { fetchFn: answer(body, 502) });
+      await expect(run).rejects.toMatchObject({ status: 502, problem: undefined });
+    }
+  });
+
+  it("rejects a successful answer that is not JSON", async () => {
+    const run = request(connection, "get", "/api/v1/health", { fetchFn: answer("<html>") });
+    await expect(run).rejects.toMatchObject({ name: "EngineRequestError", status: 200 });
+  });
+
+  it("is typed by the generated schema", () => {
+    // Never called: `pnpm typecheck` proves that these do not compile.
+    const refused = () => {
+      // @ts-expect-error unknown path
+      void request(connection, "get", "/api/v1/nope");
+      // @ts-expect-error method the path does not have
+      void request(connection, "delete", "/api/v1/health");
+      // @ts-expect-error missing path parameters
+      void request(connection, "get", "/api/v1/blocks/{block_id}");
+      // @ts-expect-error missing body
+      void request(connection, "put", "/api/v1/settings");
+      // @ts-expect-error an Arrow route is not a JSON route
+      void request(connection, "post", "/api/v1/skeleton/run", {
+        body: { dataset: "gasoline_nir", apply_snv: true },
+      });
+      // @ts-expect-error a JSON route is not an Arrow route
+      void requestArrow(connection, "get", "/api/v1/health");
+    };
+    expect(refused).toBeTypeOf("function");
   });
 });
 
