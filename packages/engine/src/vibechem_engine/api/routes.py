@@ -3,8 +3,9 @@
 """System, settings, blocks and port-type routes (DATA_MODEL.md §2.2, §2.3).
 
 Settings live in engine memory for the process lifetime (no settings file in
-DATA_MODEL; Quan 2026-12-02): the §2.2 example values are the defaults, except
-``language`` (``en``) and ``cores_to_use`` (:func:`default_cores`).
+DATA_MODEL; Quan 2026-12-02), on the ``Session`` so the run route reads them: the §2.2
+example values are the defaults (:func:`default_settings`), except ``language`` (``en``)
+and ``cores_to_use`` (:func:`default_cores`).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import logging
 import platform
 import sys
 import time
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import psutil
 from fastapi import APIRouter
@@ -26,6 +27,9 @@ from vibechem_engine import __version__
 from vibechem_engine.errors import ApiError
 from vibechem_engine.ports import port_types_payload
 
+if TYPE_CHECKING:
+    from vibechem_engine.api.projects import Session
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -34,7 +38,7 @@ except ImportError as exc:  # optional; /system reports available: false
     logger.warning("vibechem_native not importable: %r", exc)
     vibechem_native = None
 
-__all__ = ["BLOCK_NOT_FOUND", "Settings", "default_cores", "make_router"]
+__all__ = ["BLOCK_NOT_FOUND", "Settings", "default_cores", "default_settings", "make_router"]
 
 BLOCK_NOT_FOUND = "BLOCK_NOT_FOUND"
 
@@ -68,6 +72,18 @@ class Settings(BaseModel):
     default_seed: Annotated[int, Field(ge=0)]
 
 
+def default_settings() -> Settings:
+    """The settings of a new engine process."""
+    return Settings(
+        language="en",
+        show_student_tips=True,
+        cores_to_use=default_cores(_cores()[1]),
+        memory_budget_fraction=0.7,
+        cache_cap_bytes=5 * 1024**3,
+        default_seed=20261117,
+    )
+
+
 def _native_status() -> dict[str, Any]:
     try:
         version: str | None = importlib.metadata.version("vibechem-native")
@@ -78,18 +94,11 @@ def _native_status() -> dict[str, Any]:
     return {"available": available, "version": version, "fallback_active": []}
 
 
-def make_router(registry: Registry) -> APIRouter:
-    """Router for ``/health``, ``/system``, ``/settings``, ``/blocks``, ``/port-types``."""
+def make_router(registry: Registry, session: Session) -> APIRouter:
+    """Router for ``/health``, ``/system``, ``/settings``, ``/blocks``, ``/port-types``;
+    the settings are ``session.settings``."""
     started = time.monotonic()
     router = APIRouter()
-    settings = Settings(
-        language="en",
-        show_student_tips=True,
-        cores_to_use=default_cores(_cores()[1]),
-        memory_budget_fraction=0.7,
-        cache_cap_bytes=5 * 1024**3,
-        default_seed=20261117,
-    )
 
     @router.get("/health")
     def health() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -120,11 +129,10 @@ def make_router(registry: Registry) -> APIRouter:
 
     @router.get("/settings")
     def get_settings() -> Settings:  # pyright: ignore[reportUnusedFunction]
-        return settings
+        return session.settings
 
     @router.put("/settings")
     def put_settings(body: Settings) -> Settings:  # pyright: ignore[reportUnusedFunction]
-        nonlocal settings
         logical = _cores()[0]
         if body.cores_to_use > logical:
             raise RequestValidationError(
@@ -136,8 +144,8 @@ def make_router(registry: Registry) -> APIRouter:
                     }
                 ]
             )
-        settings = body
-        return settings
+        session.settings = body
+        return body
 
     @router.get("/blocks")
     def blocks() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]

@@ -46,7 +46,7 @@ ENGINE_INTERNAL_ERROR = "ENGINE_INTERNAL_ERROR"
 def _coded(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, VibeChemError)
     if isinstance(exc, ApiError):
-        return problem(exc.status, exc.code, exc.title, exc.params)
+        return problem(exc.status, exc.code, exc.title, exc.params, **exc.extra)
     return problem(422, exc.code, exc.code, exc.params)
 
 

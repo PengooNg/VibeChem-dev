@@ -5,12 +5,14 @@
 One open project per engine process (§1): create also opens the new project, and
 create or open while a project is open → ``409 PROJECT_ALREADY_OPEN``. A ``project_id``
 other than the open project's → ``404 PROJECT_NOT_FOUND``. Close drops the open
-project and its pending imports (T4.02 adds stopping its runs and flushing writes).
+project and its pending imports, after the ``on_close`` hooks (the run route's: cancel
+the project's runs and wait for them).
 """
 
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +22,7 @@ from fastapi import APIRouter, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_engine.api.routes import Settings, default_settings
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import ProjectFile, save_project
 from vibechem_engine.project import (
@@ -74,13 +77,16 @@ def _manifest(path: Path, project: ProjectFile) -> dict[str, Any]:
 
 @dataclass
 class Session:
-    """The one open project (``path``, ``project``) and its pending imports, shared by
-    the project, dataset and pipeline routers. Routes hold ``lock`` while they read or
-    change it (sync routes run in a thread pool)."""
+    """The one open project (``path``, ``project``), its pending imports and the engine
+    settings, shared by the routers. Routes hold ``lock`` while they read or change it
+    (sync routes run in a thread pool). ``on_close`` runs (under ``lock``) before a
+    project closes."""
 
     lock: threading.Lock = field(default_factory=threading.Lock)
     current: tuple[Path, ProjectFile] | None = None
     imports: dict[str, Any] = field(default_factory=dict[str, Any])
+    settings: Settings = field(default_factory=default_settings)
+    on_close: list[Callable[[], None]] = field(default_factory=list[Callable[[], None]])
 
     def opened(self, project_id: str) -> tuple[Path, ProjectFile]:
         """The open project if its id is ``project_id``, else ``404 PROJECT_NOT_FOUND``."""
@@ -147,6 +153,8 @@ def make_projects_router(session: Session) -> APIRouter:
     def close(project_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             session.opened(project_id)
+            for hook in session.on_close:
+                hook()
             session.current = None
             session.imports.clear()
         return Response(status_code=204)
