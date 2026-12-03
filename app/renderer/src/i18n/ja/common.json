@@ -11,13 +11,16 @@
   },
   "canvas": {
     "label": "パイプラインキャンバス",
-    "data_here": "データ位置 · {{rows, number}} × {{cols, number}}"
+    "data_here": "データ位置 · {{rows, number}} × {{cols, number}}",
+    "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます"
   },
   "state": {
     "idle": "未実行",
     "running": "実行中",
     "done": "完了",
-    "error": "エラー"
+    "error": "エラー",
+    "queued": "待機中",
+    "stale": "古い結果"
   },
   "blocks": {
     "data": {
@@ -30,6 +33,25 @@
         "title": "SNV",
         "summary": "スペクトルごと",
         "tip": "標準正規変量変換：各スペクトルを中心化し、標準偏差が1になるようにスケーリングします。NIRスペクトルの散乱やベースラインのずれを除くときに使います。"
+      },
+      "savgol": {
+        "title": "Savitzky–Golay"
+      },
+      "msc": {
+        "title": "MSC"
+      }
+    },
+    "model": {
+      "pls": {
+        "title": "PLS 回帰"
+      }
+    },
+    "validate": {
+      "kfold": {
+        "title": "k 分割交差検証"
+      },
+      "cv": {
+        "title": "交差検証"
       }
     }
   },

@@ -11,13 +11,16 @@
   },
   "canvas": {
     "label": "Khung vẽ quy trình",
-    "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}"
+    "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
+    "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV"
   },
   "state": {
     "idle": "Chưa chạy",
     "running": "Đang chạy",
     "done": "Xong",
-    "error": "Lỗi"
+    "error": "Lỗi",
+    "queued": "Đang chờ",
+    "stale": "Đã cũ"
   },
   "blocks": {
     "data": {
@@ -30,6 +33,25 @@
         "title": "SNV",
         "summary": "từng phổ",
         "tip": "Biến chuẩn hóa chuẩn tắc: trừ trung bình và chia cho độ lệch chuẩn của từng phổ. Dùng để loại bỏ tán xạ và độ lệch đường nền trong phổ NIR."
+      },
+      "savgol": {
+        "title": "Savitzky–Golay"
+      },
+      "msc": {
+        "title": "MSC"
+      }
+    },
+    "model": {
+      "pls": {
+        "title": "Hồi quy PLS"
+      }
+    },
+    "validate": {
+      "kfold": {
+        "title": "Kiểm định chéo k-fold"
+      },
+      "cv": {
+        "title": "Kiểm định chéo"
       }
     }
   },

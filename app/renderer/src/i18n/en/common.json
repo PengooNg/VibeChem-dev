@@ -11,13 +11,16 @@
   },
   "canvas": {
     "label": "Pipeline canvas",
-    "data_here": "Data here · {{rows, number}} × {{cols, number}}"
+    "data_here": "Data here · {{rows, number}} × {{cols, number}}",
+    "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold"
   },
   "state": {
     "idle": "Not run yet",
     "running": "Running",
     "done": "Done",
-    "error": "Error"
+    "error": "Error",
+    "queued": "Queued",
+    "stale": "Out of date"
   },
   "blocks": {
     "data": {
@@ -30,6 +33,25 @@
         "title": "SNV",
         "summary": "per spectrum",
         "tip": "Standard normal variate: centres each spectrum and scales it to unit standard deviation. Use it to remove scatter and baseline offsets in NIR spectra."
+      },
+      "savgol": {
+        "title": "Savitzky–Golay"
+      },
+      "msc": {
+        "title": "MSC"
+      }
+    },
+    "model": {
+      "pls": {
+        "title": "PLS regression"
+      }
+    },
+    "validate": {
+      "kfold": {
+        "title": "k-fold CV"
+      },
+      "cv": {
+        "title": "Cross-validation"
       }
     }
   },
