@@ -99,6 +99,21 @@ def test_ks_and_spxy_match_the_dense_selection(name: str, start: str, space: str
     assert selected(SPXY().apply(dataset(X, y), params)) == dense_test_set(X, params, y)
 
 
+def test_rounding_noise_does_not_decide_near_ties() -> None:
+    # R76: native and NumPy distances differ by rounding; below the tie tolerance the
+    # lowest index wins, so noise of 1e-9 must give the order of the exact ties
+    rng = np.random.default_rng(3)
+    z = np.repeat(rng.normal(size=(20, 4)), 3, axis=0)
+    exact: NDArray[np.float64] = squareform(pdist(z))
+    noise = rng.uniform(0.0, 1e-9, exact.shape)
+    noisy = exact + noise + noise.T
+    np.fill_diagonal(noisy, 0.0)
+    to_mean = np.linalg.norm(z - z.mean(axis=0), axis=1)
+    for start in ("most_distant", "nearest_mean"):
+        expected = ks_order(exact, to_mean, start).tolist()
+        assert ks_order(noisy, to_mean + rng.uniform(0.0, 1e-12, 60), start).tolist() == expected
+
+
 def test_group_means_match_the_dense_selection() -> None:
     rng = np.random.default_rng(5)
     X = rng.normal(size=(120, 8))

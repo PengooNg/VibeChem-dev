@@ -43,6 +43,10 @@ CASES: dict[str, Callable[[np.random.Generator], NDArray[np.float64]]] = {
         np.repeat(r.normal(size=(60, 20)), 3, axis=0) + r.normal(size=(180, 20)) * 1e-5
     ),
     "duplicate rows": lambda r: np.repeat(r.normal(size=(40, 6)), 3, axis=0),
+    # R76: copies that differ by rounding only, as PCA scores of duplicated spectra do
+    "rounding-noise copies": lambda r: (
+        np.repeat(r.normal(size=(40, 6)), 3, axis=0) * (1.0 + r.normal(size=(120, 6)) * 1e-15)
+    ),
     "spectra": spectra,
     "one column": lambda r: r.normal(size=(50, 1)),
 }
