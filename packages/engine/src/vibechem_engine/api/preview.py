@@ -154,15 +154,25 @@ def density(x: NDArray[np.float64], y: NDArray[np.float64], width: int) -> bytes
     # Step 1: pixel column of each point index (same for every spectrum).
     col: NDArray[np.intp] = (np.arange(points, dtype=np.intp) * width) // points
     per_col = np.bincount(col, minlength=width)
-    # Step 2: y bin of every finite value; the maximum goes into the top bin.
-    finite = np.isfinite(y)
-    values = y[finite]
-    y_min, y_max = (float(values.min()), float(values.max())) if values.size else (0.0, 0.0)
+    # Step 2: y bin of every value over the finite range; the maximum goes into the top
+    # bin. In place on one copy: this is most of the preview time.
+    bad = ~np.isfinite(y)
+    any_bad = bool(bad.any())
+    finite = y[~bad] if any_bad else y
+    y_min, y_max = (float(finite.min()), float(finite.max())) if finite.size else (0.0, 0.0)
     scale = DENSITY_BINS / (y_max - y_min) if y_max > y_min else 0.0
-    bins = np.minimum(((values - y_min) * scale).astype(np.intp), DENSITY_BINS - 1)
-    # Step 3: count (column, bin) pairs over all spectra; uint16 saturates.
-    flat = np.broadcast_to(col, (n, points))[finite] * DENSITY_BINS + bins
-    counts = np.bincount(flat, minlength=width * DENSITY_BINS)
+    scaled = y - y_min
+    if any_bad:
+        scaled[bad] = 0.0
+    scaled *= scale
+    np.minimum(scaled, DENSITY_BINS - 1, out=scaled)
+    # Step 3: count (column, bin) pairs over all spectra, non-finite values in an extra
+    # bin that is dropped; uint16 saturates.
+    flat = scaled.astype(np.intp)
+    flat += col * DENSITY_BINS
+    if any_bad:
+        flat[bad] = width * DENSITY_BINS
+    counts = np.bincount(flat.ravel(), minlength=width * DENSITY_BINS + 1)[:-1]
     counts = np.minimum(counts, np.iinfo(np.uint16).max).astype(np.uint16)
     # Step 4: x, mean and ±1 SD averaged per pixel column, like the raster.
     mean = y.mean(axis=0)

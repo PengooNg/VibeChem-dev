@@ -9,7 +9,9 @@ row picking and table cut."""
 from __future__ import annotations
 
 import json
-from typing import Any
+import time
+from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pyarrow as pa
@@ -18,8 +20,9 @@ from fastapi.exceptions import RequestValidationError
 from hypothesis import given
 from hypothesis import strategies as st
 
-from vibechem_core.data import Axis, SpectralDataset
+from vibechem_core.data import Axis, Results, SpectralDataset
 from vibechem_core.testing import assert_close
+from vibechem_engine.api.arrow import ARROW_STREAM
 from vibechem_engine.api.preview import (
     DENSITY_BINS,
     MAX_TABLE_ROWS,
@@ -29,6 +32,12 @@ from vibechem_engine.api.preview import (
     spectra,
     table,
 )
+from vibechem_engine.runners import PipelineRun
+
+from . import test_results, test_runs
+from .test_datasets import Project, check_error
+from .test_pipelines import Pipelines, _set, node  # pyright: ignore[reportPrivateUsage]
+from .test_results import get, key_of, ran
 
 
 def read(content: bytes) -> Any:
@@ -191,3 +200,91 @@ def test_table_is_cut_to_max_rows() -> None:
     assert got.num_rows == MAX_TABLE_ROWS
     assert got.schema.metadata[b"n_rows"] == str(n).encode()
     assert read(table([("a", np.arange(n))], "3,7")).column("a").to_pylist() == [3, 7]
+
+
+# --- route -----------------------------------------------------------------------------
+
+executor, project, pipeline = test_runs.executor, test_runs.project, test_runs.pipeline  # fixtures
+produced = test_results.produced  # fixture
+
+
+def preview_of(project: Project, key: str, mode: str, **params: Any) -> Any:
+    response = get(project, f"results/{key}/preview", **params)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == ARROW_STREAM
+    assert response.headers["x-vibechem-preview-mode"] == mode
+    return read(response.content)
+
+
+def test_previews_per_port_type_match_the_runs_outputs(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    run = produced[0]
+    snv = run.output("nd_snv", "spectra")
+    assert isinstance(snv, SpectralDataset)
+    key = key_of(project, pipeline, "nd_snv", "spectra")
+    # Spectra: lines (60 spectra ≤ 500, 401 points ≤ 1200: no decimation), float32 transport.
+    lines = preview_of(project, key, "lines")
+    assert lines.column_names == ["x", *(f"y_{i}" for i in range(60))]
+    y = np.stack([lines.column(f"y_{i}").to_numpy() for i in range(60)])
+    assert_close(y, snv.X, rtol=1e-6, atol=1e-6)
+    assert preview_of(project, key, "density", max_lines=10).num_rows == 401
+    # Table view of spectra: the /data columns of the picked rows.
+    picked = preview_of(project, key, "table", view="table", rows="2-3")
+    assert picked.column("row_index").to_pylist() == snv.row_index[2:4].tolist()
+    # Table: the predictions table.
+    predictions = preview_of(project, key_of(project, pipeline, "nd_pls", "predictions"), "table")
+    table_value = run.output("nd_pls", "predictions")
+    assert isinstance(table_value, dict)
+    assert predictions.column_names == list(cast(dict[str, Any], table_value))
+    # Results: its metrics.
+    cv = run.output("nd_cv", "results")
+    assert isinstance(cv, Results)
+    metrics = preview_of(project, key_of(project, pipeline, "nd_cv", "results"), "table")
+    assert metrics.column("metric").to_pylist() == list(cv.metrics)
+    assert_close(metrics.column("value").to_numpy(), np.array(list(cv.metrics.values())),
+                 rtol=0, atol=0)  # fmt: skip
+
+
+def test_preview_refusals(project: Project, pipeline: dict[str, Any]) -> None:
+    ran(project, pipeline)
+    spectra_key = key_of(project, pipeline, "nd_snv", "spectra")
+    model = key_of(project, pipeline, "nd_pls", "model")
+    body = check_error(get(project, f"results/{model}/preview"), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "query.view"
+    check_error(
+        get(project, f"results/{spectra_key}/preview", view="image"), 422, "REQUEST_INVALID"
+    )
+    check_error(get(project, f"results/{spectra_key}/preview", width=63), 422, "REQUEST_INVALID")
+    check_error(get(project, f"results/{spectra_key}/preview", max_lines=0), 422, "REQUEST_INVALID")
+    check_error(get(project, f"results/{spectra_key}/preview", rows="999"), 422, "REQUEST_INVALID")
+    check_error(get(project, "results/res_unknown/preview"), 404, "RESULT_NOT_FOUND")
+
+
+@pytest.mark.slow
+def test_a_2000_by_2000_spectra_preview_takes_under_300_ms(
+    project: Project, tmp_path: Path
+) -> None:
+    """ARCHITECTURE.md §1.2 on the laptop: the server side of the preview (load the result,
+    build the density raster, encode Arrow) in the TestClient, best of 5 after a warm-up."""
+    n, points = 2000, 2000
+    rng = np.random.default_rng(20261203)
+    csv = tmp_path / "big.csv"
+    axis = np.linspace(4000.0, 10000.0, points)
+    header = ",".join(["sample", "octane", *(f"{v:.3f}" for v in axis)])
+    data = np.column_stack([np.arange(n), rng.uniform(80, 95, n), rng.normal(size=(n, points))])
+    np.savetxt(csv, data, delimiter=",", header=header, comments="", fmt="%.6g")
+    dataset_id = project.import_csv(csv).json()["dataset_id"]
+    doc_id = _set(
+        Pipelines(project), [node("nd_src", "data.dataset", {"dataset_id": dataset_id})], []
+    )
+    doc = project.client.get(f"{project.url}/pipelines/{doc_id}", headers=project.auth).json()
+    ran(project, doc)
+    key = key_of(project, doc, "nd_src", "spectra")
+    times = []
+    for _ in range(6):
+        t0 = time.perf_counter()
+        preview_of(project, key, "density")
+        times.append(time.perf_counter() - t0)
+    assert min(times[1:]) < 0.3, times
