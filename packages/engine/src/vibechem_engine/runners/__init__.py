@@ -58,6 +58,10 @@ are stored; a validation, search or nested node that is loaded skips its fold ta
 inner searches. Tasks that ran are stored. Every job carries the memory estimate of the
 run's source data (:func:`~vibechem_engine.scheduler.estimate_memory`) against
 ``memory_budget_bytes``.
+
+With ``emit`` (T4.02b), the run sends the node and progress events of its pipeline's
+nodes (:class:`~vibechem_engine.runners.events.RunEvents`); setting ``cancel`` stops the
+run at the next job or stage (status ``cancelled``).
 """
 
 from __future__ import annotations
@@ -66,6 +70,7 @@ import contextlib
 import inspect
 import logging
 import os
+import threading
 import warnings
 from collections.abc import Generator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -92,6 +97,7 @@ from vibechem_engine.compiler import (
 )
 from vibechem_engine.executor import Executor, task_seeds
 from vibechem_engine.runners.cached import RunCache, output_names
+from vibechem_engine.runners.events import RunEvents
 from vibechem_engine.runners.nested import (
     NESTED_CV,
     check_nested,
@@ -101,7 +107,15 @@ from vibechem_engine.runners.nested import (
 )
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
 from vibechem_engine.runners.shared import Sharer, unpack
-from vibechem_engine.scheduler import Job, RunResult, RunStatus, estimate_memory, run_jobs
+from vibechem_engine.scheduler import (
+    Emit,
+    Job,
+    RunResult,
+    RunStatus,
+    error_state,
+    estimate_memory,
+    run_jobs,
+)
 
 __all__ = ["PipelineRun", "TaskOutput", "execute_fold", "execute_task", "run_pipeline"]
 
@@ -224,11 +238,16 @@ def run_pipeline(
     cache: ResultCache | None = None,
     source_keys: Mapping[str, Mapping[str, str]] | None = None,
     memory_budget_bytes: int | None = None,
+    reuse: bool = True,
+    emit: Emit | None = None,
+    cancel: threading.Event | None = None,
 ) -> PipelineRun:
     """Run ``compiled`` (from ``pipeline``); ``sources`` gives the outputs of data nodes.
 
     With ``cache``, ``source_keys[node_id][port]`` is the result key of each source output
-    (it must name the data content, R55 b). ``memory_budget_bytes=None``: no memory limit.
+    (it must name the data content, R55 b); ``reuse=False`` stores results but loads none
+    (a full run). ``memory_budget_bytes=None``: no memory limit. ``emit`` gets the run's
+    node and progress events (not ``run.started``/``run.finished``: the caller owns them).
 
     Raises ``ValueError`` when ``compiled`` (or the pipeline with its grid-search
     candidates) has error issues (it has no tasks then), or when ``source_keys`` does not
@@ -240,17 +259,29 @@ def run_pipeline(
         if {n: set(p) for n, p in keys.items()} != {n: set(p) for n, p in sources.items()}:
             raise ValueError("source_keys must key exactly the outputs in sources")
         rc = RunCache(cache, keys)
+    events = None if emit is None else RunEvents(emit, list(pipeline["nodes"]))
+    if events is not None:
+        events.start(list(sources))
     sharer = Sharer(executor)
-    steps = _steps(compiled, pipeline, registry, sources, executor, sharer, root_seed=root_seed, rc=rc)  # fmt: skip
+    steps = _steps(compiled, pipeline, registry, sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel)  # fmt: skip
     result: RunResult | None = None
     try:
         while True:
             try:
                 jobs, seed, cores = steps.send(cast(RunResult, result))
             except StopIteration as stop:
-                return cast(PipelineRun, stop.value)
+                run = cast(PipelineRun, stop.value)
+                if events is not None:
+                    events.finish(run)
+                return run
             result = run_jobs(
-                jobs, executor, root_seed=seed, cores=cores, memory_budget_bytes=memory_budget_bytes
+                jobs,
+                executor,
+                root_seed=seed,
+                cores=cores,
+                memory_budget_bytes=memory_budget_bytes,
+                emit=_quiet if events is None else events.stage(len(jobs)),
+                cancel=cancel,
             )
     finally:
         steps.close()
@@ -267,6 +298,9 @@ def _steps(
     *,
     root_seed: int,
     rc: RunCache | None = None,
+    reuse: bool = True,
+    events: RunEvents | None = None,
+    cancel: threading.Event | None = None,
 ) -> _Steps[PipelineRun]:
     """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result."""
     if any(i.severity == "error" for i in compiled.issues):
@@ -369,10 +403,18 @@ def _steps(
         node = nodes[task.node_id]
         rc.plan(task, registry.get(node["block_id"]), node.get("params", {}), seed, **key)
         # shortcut: every hit is read from disk, also when no task that runs needs it; load lazily if run start-up gets slow
-        loaded = rc.load(task.task_id)
+        loaded = rc.load(task.task_id) if reuse else None
         if loaded is not None:
             done[task.task_id] = TaskOutput(*loaded)
+            node_state(task.node_id, "done")
         return loaded is not None
+
+    def node_state(node_id: str, state: str, data: Mapping[str, object] | None = None) -> None:
+        if events is not None:
+            events.node(node_id, state, data)
+
+    def cancelled() -> bool:
+        return cancel is not None and cancel.is_set()
 
     def store(task_id: str, out: TaskOutput) -> None:
         done[task_id] = out
@@ -472,6 +514,8 @@ def _steps(
                 searches[node_id].branches,
             )
         except Exception as exc:  # noqa: BLE001  (a node error of the nested node)
+            if cancelled():  # the inner runs stopped on the cancel: not a node error
+                return failed("cancelled")
             _log.exception("inner search of nested node %s failed", node_id)
             errors[f"{node_id}:run"] = exc
             return failed("failed")
@@ -501,6 +545,9 @@ def _steps(
         task, node_seed = by_id[f"{node_id}:run"], node_seeds[node_id]
         if task.task_id in done:
             continue  # loaded from the cache
+        if cancelled():
+            return failed("cancelled")
+        node_state(node_id, "running")
         try:
             s, _ = spec(task, {})
             if node_id in nested:
@@ -513,23 +560,28 @@ def _steps(
                 found = (*_first(search), *inner_warnings[node_id], *out.warnings)
                 unique = tuple({str(w): w for w in found}.values())
                 store(task.task_id, TaskOutput(out.values, unique))
-                continue
-            if node_id in searches:
+            elif node_id in searches:
                 store(task.task_id, _search_output(node_seed, s, searches[node_id], done))
-                continue
-            runs = [_fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]]
-            values = {**s.values, "fold_runs": runs}
-            store(task.task_id, execute_task(node_seed, replace(s, values=values)))
+            else:
+                runs = [_fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]]  # fmt: skip
+                values = {**s.values, "fold_runs": runs}
+                store(task.task_id, execute_task(node_seed, replace(s, values=values)))
         except Exception as exc:  # noqa: BLE001  (a node error, as the scheduler records worker failures)
             _log.exception("validation node %s failed", node_id)
             errors[task.task_id] = exc
+            node_state(node_id, "error", error_state(node_id, exc))
             return failed("failed")
+        node_state(node_id, "done")
 
     # Stage 4: what depends on validation nodes
     rest = [t for t in compiled.tasks if t.task_id in held - skip and t.task_id not in done]
     if (status := (yield from run(rest, seeds[3]))) != "succeeded":
         return failed(status)
     return PipelineRun(status, done, errors, cached())
+
+
+def _quiet(_type: str, _data: dict[str, object]) -> None:
+    pass
 
 
 def _ids(search: Search) -> list[str]:
