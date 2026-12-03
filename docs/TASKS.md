@@ -64,9 +64,10 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 |---|---|
 | [x] T3.01 Native template hardening | [x] T4.01a Engine server: system, blocks, projects |
 | [x] T3.02 Native CI gating 👤 | [x] T4.01b Engine server: imports, datasets, pipelines |
-| [x] T3.03 KS/SPXY without the n × n matrix | [ ] T4.02 Runs, results, cache, WebSocket events |
-| [x] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.03 OpenAPI → TypeScript client |
-| [x] T3.05 Phase gate 👤 | [ ] T4.04 Preview service |
+| [x] T3.03 KS/SPXY without the n × n matrix | [x] T4.02a Result cache and memory budget in the run path |
+| [x] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.02b Runs, results, cache routes, WebSocket events |
+| [x] T3.05 Phase gate 👤 | [ ] T4.03 OpenAPI → TypeScript client |
+| | [ ] T4.04 Preview service |
 | | [ ] T4.04g Glyph set and block widget 👤 |
 | | [ ] T4.05 Block library panel |
 | | [ ] T4.06 Canvas with typed ports and states |
@@ -504,21 +505,30 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
 - **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid". (Skeleton removal moved to T4.08, Decision by Quan: A, 2026-12-02.)
 
-### T4.02 · Runs, results, cache and WebSocket events · Size M · depends T4.01b
-- **Read:** DATA_MODEL.md §2.7–§2.8, §2.11, §3; ARCHITECTURE.md §3.3–§3.6; RISKS.md R55, R58, R60 (b), R70, R71 (e, f), R72; `scheduler/`, `cache/`, `runners/`
-- **Reuse:** `run_pipeline` + scheduler progress events (T2.08), `ResultCache` (T2.06), FastAPI WebSocket
-- **Files:** `vibechem_engine/api/`, `runners/` (cache and memory budget wiring), `packages/engine/tests/api/`
-- **Do:** start/list/get/cancel runs; results summary and data; `/events` with `run.*`, `node.state`, `progress`, warnings merged into the node log (R60 b); the result cache wired into the run path and a memory budget with per-job estimates (R70); a job's granted cores passed to native kernels as `n_threads` when the scheduler can give one task several cores, or R72 re-dated with the reason (decision in the plan); `node.state` `idle`/`stale` after cancel and failed dependants (R58 a); cache endpoints.
-- **Done when:** a second identical run starts zero tasks (cache test); changing one parameter re-runs only that node and its dependants (F-04, QA §9.1 item 6 automated); cancel leaves no `queued`/`running` node state; event sequence for one run matches DATA_MODEL §3 (recorded test); R70 closed.
+_T4.02 (Size L by the T4.02a plan: about 7 checkpoints) is split into T4.02a (engine run path) and T4.02b (API and events); same total scope._
 
-### T4.03 · OpenAPI → TypeScript client · Size S · depends T4.02
+### T4.02a · Result cache and memory budget in the run path · Size M · depends T4.01b
+- **Read:** ARCHITECTURE.md §3.3–§3.4; RISKS.md R55, R70, R71 (e), R72; `scheduler/`, `cache/`, `runners/`
+- **Reuse:** `ResultCache` + `result_key` (T2.06), `estimate_memory` + `run_jobs(memory_budget_bytes=…)` (T2.08), `save_state` layout (ADR-007)
+- **Files:** `runners/` (cache and memory budget wiring), `cache/` (key recipe), `packages/engine/tests/runners/`
+- **Do:** `run_pipeline` takes an optional `ResultCache` + source keys: every top-level task output gets a result key, hits are loaded instead of run (a validation or search node that hits skips its fold tasks and inner searches), misses are stored (outputs encoded as `State`, warnings kept); task seeds do not depend on which tasks were cached; cache I/O errors are a miss, never a run failure (R71 e); a memory budget with per-job estimates passed to `run_jobs` (R70); a job's granted cores passed to native kernels as `n_threads` when the scheduler can give one task several cores, or R72 re-dated with the reason (decision in the plan).
+- **Done when:** a second identical run starts zero tasks (cache test); changing one parameter re-runs only that node and its dependants (F-04, QA §9.1 item 6 automated); cached and uncached runs give equal outputs; a budget below two jobs' estimates runs them one at a time.
+
+### T4.02b · Runs, results, cache routes and WebSocket events · Size M · depends T4.02a
+- **Read:** DATA_MODEL.md §2.7–§2.8, §2.11, §3; ARCHITECTURE.md §3.5–§3.6; RISKS.md R58, R60 (b), R70, R71 (f); `vibechem_engine/api/`, `runners/`
+- **Reuse:** `run_pipeline` + scheduler progress events (T2.08), the T4.02a cache path, FastAPI WebSocket
+- **Files:** `vibechem_engine/api/`, `runners/` (emit and cancel plumbing), `packages/engine/tests/api/`
+- **Do:** start/list/get/cancel runs (the run route passes the project cache, dataset keys and the memory budget); results summary and data; `/events` with `run.*`, `node.state`, `progress`, warnings merged into the node log (R60 b); `node.state` `idle`/`stale` after cancel and failed dependants (R58 a); cache endpoints.
+- **Done when:** cancel leaves no `queued`/`running` node state; event sequence for one run matches DATA_MODEL §3 (recorded test); a second identical run through the API starts zero tasks; R70 closed.
+
+### T4.03 · OpenAPI → TypeScript client · Size S · depends T4.02b
 - **Read:** TECH_STACK.md §1.5, §6; `app/renderer/src/api/`
 - **Reuse:** `openapi-typescript` (approved, T0.10) + the small typed `fetch` client already in `api/`; TanStack Query
 - **Files:** `app/renderer/src/api/`, `scripts/` (schema export), CI check
 - **Do:** export the engine's OpenAPI schema; generate TS types; typed client and WebSocket event types; a check that fails when the generated file is stale.
 - **Done when:** the renderer compiles against generated types only (no hand-written API types left); the stale-schema check fails on a deliberate route change.
 
-### T4.04 · Preview service · Size M · depends T4.02
+### T4.04 · Preview service · Size M · depends T4.02b
 - **Read:** DATA_MODEL.md §2.8 (`/preview`); ARCHITECTURE.md §1.2 (preview < 300 ms, redraw < 100 ms); `vibechem_engine/api/arrow.py`
 - **Reuse:** pyarrow IPC (engine, approved), NumPy min/max decimation; density mode as a 2-D histogram (`numpy.histogram2d`)
 - **Files:** `vibechem_engine/api/` (preview), `packages/engine/tests/api/`
@@ -556,10 +566,10 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Read:** UI_GUIDE.md §2.4, §8; ARCHITECTURE.md §1.2; `app/renderer/src/plots/`
 - **Reuse:** uPlot (approved) + Arrow decoding (`apache-arrow`)
 - **Files:** `app/renderer/src/plots/`; skeleton removal: `vibechem_engine/api/skeleton.py`, `__main__.py` (`--testdata-dir`), `app/renderer/src/App.tsx`, `app/renderer/src/api/useSkeletonRun.ts`, `app/main/engine.ts`, `app/e2e/skeleton.spec.ts`, `app/e2e/packaged.spec.ts`, `app/electron-builder.yml`
-- **Do:** the spectra viewer; then remove the walking skeleton (moved from T4.01b, Decision by Quan: A): `/skeleton/run`, the skeleton SNV stand-in (R46), `--testdata-dir`, `testdata/` from `extraResources` (R48); the app's Run flow and both Electron e2e tests (`skeleton.spec.ts`, `packaged.spec.ts`) move to the real run (T4.02) + preview (T4.04) routes.
+- **Do:** the spectra viewer; then remove the walking skeleton (moved from T4.01b, Decision by Quan: A): `/skeleton/run`, the skeleton SNV stand-in (R46), `--testdata-dir`, `testdata/` from `extraResources` (R48); the app's Run flow and both Electron e2e tests (`skeleton.spec.ts`, `packaged.spec.ts`) move to the real run (T4.02b) + preview (T4.04) routes.
 - **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR; no `/skeleton` route, skeleton SNV or `testdata/` in `extraResources` remains, and both e2e tests pass on the real routes.
 
-### T4.09 · Jobs panel · Size S · depends T4.02
+### T4.09 · Jobs panel · Size S · depends T4.02b
 - **Read:** PRD F-83; DATA_MODEL.md §3 (progress events); `app/renderer/src/jobs/`
 - **Reuse:** TanStack Query + the WebSocket store
 - **Files:** `app/renderer/src/jobs/`
@@ -571,7 +581,7 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Files:** `app/renderer/src/i18n/`, a check script in `app/scripts/`
 - **Done when:** a check fails on a missing or unused key in EN/JA/VI and on literal UI strings; break-ui findings fixed or in RISKS.md; QA §9.1 item 9 passes.
 
-### T4.11 · Engine restart handling · Size S · depends T4.02
+### T4.11 · Engine restart handling · Size S · depends T4.02b
 - **Read:** PRD F-84; ARCHITECTURE.md §3.6; `app/main/engine.ts`
 - **Reuse:** existing engine supervisor in `app/main`; `/projects/open` (T4.01a)
 - **Files:** `app/main/`, `app/renderer/src/state/`

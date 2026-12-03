@@ -64,6 +64,7 @@ def test_input_order_across_ports_does_not_matter_but_within_a_port_does() -> No
         {"params": {"reference": "mean", "window": 3.0}},
         {"input_keys": [UP2]},
         {"seed": 0},
+        {"extra": {"branches": [UP]}},
         {"output": "state"},
         {"task": Task("t", "n", "fit", TASK.inputs)},
         {"task": Task("t", "n", "apply", (TaskInput("spectra", "x", "y", "implicit_view"),))},

@@ -113,7 +113,7 @@ class RunResult:
 
 def estimate_memory(*arrays: NDArray[np.generic]) -> int:
     """Memory estimate of a job: its input arrays plus one working copy of each."""
-    # shortcut: 2 x input bytes, replace with per-block estimates if OOM throttling (T2.09) misfires.
+    # shortcut: runners pass the source data (one estimate per run), replace with per-block estimates if throttling misfires.
     return 2 * sum(a.nbytes for a in arrays)
 
 
