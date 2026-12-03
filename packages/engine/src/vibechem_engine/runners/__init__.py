@@ -73,7 +73,7 @@ import os
 import threading
 import warnings
 from collections.abc import Generator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
 import numpy as np
@@ -150,13 +150,15 @@ class _Spec:
 
 @dataclass(frozen=True, slots=True)
 class PipelineRun:
-    """Result of :func:`run_pipeline`: task outputs by task id, errors by task id, and the
-    task ids loaded from the cache."""
+    """Result of :func:`run_pipeline`: task outputs by task id, errors by task id, the
+    task ids loaded from the cache, and per keyed task in ``outputs`` its result keys by
+    output name (the entry may be missing if the output could not be stored)."""
 
     status: RunStatus
     outputs: Mapping[str, TaskOutput]
     errors: Mapping[str, BaseException]
     cached: frozenset[str] = frozenset()
+    keys: Mapping[str, Mapping[str, str]] = field(default_factory=dict[str, Mapping[str, str]])
 
     def output(self, node_id: str, port_id: str) -> object:
         """Top-level data output ``port_id`` of node ``node_id``; ``KeyError`` if absent."""
@@ -347,7 +349,7 @@ def _steps(
             branch = next((e for t, e in errors.items() if _in_branch(t, ids)), None)
             if branch is not None:
                 errors.setdefault(f"{search_id}:run", branch)
-        return PipelineRun(status, done, errors, cached())
+        return PipelineRun(status, done, errors, cached(), keys())
 
     def spec(task: Task, stage: dict[str, Task]) -> tuple[_Spec, tuple[str, ...]]:
         deps: list[str] = []
@@ -423,6 +425,9 @@ def _steps(
 
     def cached() -> frozenset[str]:
         return frozenset() if rc is None else frozenset(rc.hits)
+
+    def keys() -> dict[str, Mapping[str, str]]:
+        return {} if rc is None else {t: k for t, k in rc.keys.items() if k and t in done}
 
     def run_folds(
         by_node: Mapping[str, list[tuple[Fold, FoldTasks]]], seed: int
@@ -577,7 +582,7 @@ def _steps(
     rest = [t for t in compiled.tasks if t.task_id in held - skip and t.task_id not in done]
     if (status := (yield from run(rest, seeds[3]))) != "succeeded":
         return failed(status)
-    return PipelineRun(status, done, errors, cached())
+    return PipelineRun(status, done, errors, cached(), keys())
 
 
 def _quiet(_type: str, _data: dict[str, object]) -> None:

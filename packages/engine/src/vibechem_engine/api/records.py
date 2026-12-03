@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/src/vibechem_engine/api/records.py
+"""What this engine session's runs produced (T4.02c; in memory, Quan 2026-12-03).
+
+Per pipeline node a :class:`NodeRecord`: the fingerprint of the node and its ancestors at
+the run, its final state and the result key of each output port; per result key the
+:class:`Producer` the results routes name. A run that did not compute a node (cancelled,
+or an upstream node failed) keeps the node's earlier results. Not thread-safe: the run
+routes' lock guards it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from vibechem_core.registry import Registry
+from vibechem_engine.api.projects import invalid
+from vibechem_engine.compiler import STATE
+from vibechem_engine.pipeline import DATASET_BLOCK
+from vibechem_engine.runners import PipelineRun
+
+__all__ = ["NodeRecord", "Port", "Producer", "Records", "cut", "fingerprint"]
+
+_STATE_TYPES = ("Model", "Transform")
+
+
+def cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
+    """``doc`` with only ``targets`` and their ancestors (all of it when ``targets`` is empty)."""
+    if not targets:
+        return doc
+    ids = {n["node_id"] for n in doc["nodes"]}
+    if unknown := sorted(set(targets) - ids):
+        raise invalid(("body", "targets"), f"Unknown node ids {unknown}")
+    parents: dict[str, list[str]] = {}
+    for e in doc["edges"]:
+        parents.setdefault(e["to_node"], []).append(e["from_node"])
+    keep, todo = set(targets), list(targets)
+    while todo:
+        for parent in parents.get(todo.pop(), []):
+            if parent not in keep:
+                keep.add(parent)
+                todo.append(parent)
+    return {
+        **doc,
+        "nodes": [n for n in doc["nodes"] if n["node_id"] in keep],
+        "edges": [e for e in doc["edges"] if e["to_node"] in keep],
+    }
+
+
+def fingerprint(doc: dict[str, Any], node_id: str) -> str:
+    """Hash of what decides ``node_id``'s results in ``doc``: the blocks, versions and
+    params of the node and its ancestors, and the edges between them in file order (the
+    order of a ``multiple`` input). Positions, labels and edge ids do not count."""
+    part = cut(doc, [node_id])
+    nodes = sorted(
+        [n["node_id"], n["block_id"], n.get("block_version"), n.get("params", {})]
+        for n in part["nodes"]
+    )
+    wires = [[e["from_node"], e["from_port"], e["to_node"], e["to_port"]] for e in part["edges"]]
+    return hashlib.sha256(json.dumps([nodes, wires], sort_keys=True).encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class Port:
+    """One output a node returned; ``result_key`` is ``None`` when the run had no cache."""
+
+    port_id: str
+    port_type: str
+    result_key: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Producer:
+    """The node that produced a result key; ``dataset_id`` for a data source node, whose
+    result is read from ``data/<dataset_id>/`` instead of the cache."""
+
+    node_id: str
+    block_id: str
+    block_version: str
+    port_type: str
+    params: Mapping[str, Any]
+    dataset_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NodeRecord:
+    fingerprint: str
+    state: str
+    ports: tuple[Port, ...]
+    dataset_id: str | None = None
+
+
+@dataclass
+class Records:
+    """The node records (by ``(pipeline_id, node_id)``) and producers (by result key)."""
+
+    nodes: dict[tuple[str, str], NodeRecord] = field(
+        default_factory=dict[tuple[str, str], NodeRecord]
+    )
+    producers: dict[str, Producer] = field(default_factory=dict[str, Producer])
+
+    def add(
+        self,
+        pipeline_id: str,
+        doc: dict[str, Any],
+        registry: Registry,
+        states: Mapping[str, str],
+        run: PipelineRun | None,
+        datasets: Mapping[str, tuple[str, str]],
+    ) -> None:
+        """Record a finished run of ``doc``: ``states`` are its final node states, ``run``
+        is ``None`` if it died outside its nodes, ``datasets[node_id]`` is
+        ``(dataset_id, result_key)``."""
+        for node in doc["nodes"]:
+            node_id, state = node["node_id"], states.get(node["node_id"])
+            if state is None:
+                continue  # the run ended before it started its nodes
+            dataset_id: str | None = None
+            version = str(node.get("block_version"))
+            ports: tuple[Port, ...] = ()
+            if node["block_id"] == DATASET_BLOCK:
+                if node_id in datasets:
+                    dataset_id, key = datasets[node_id]
+                    ports = (Port("spectra", "Spectra", key),)
+            elif run is None:
+                state = "stale" if state == "done" else state  # its outputs are lost
+            elif node["block_id"] in registry:
+                version = registry.meta(node["block_id"]).version
+                ports = _ports(node_id, node["block_id"], registry, run)
+            old = self.nodes.get((pipeline_id, node_id))
+            if state not in ("done", "error") and old is not None and old.ports:
+                continue  # not computed this time: the earlier results stay
+            mark = fingerprint(doc, node_id)
+            self.nodes[pipeline_id, node_id] = NodeRecord(mark, state, ports, dataset_id)
+            for port in ports:
+                if port.result_key is not None:
+                    self.producers[port.result_key] = Producer(
+                        node_id, node["block_id"], version, port.port_type,
+                        node.get("params", {}), dataset_id,
+                    )  # fmt: skip
+
+    def clear(self) -> None:
+        self.nodes.clear()
+        self.producers.clear()
+
+
+def _ports(node_id: str, block_id: str, registry: Registry, run: PipelineRun) -> tuple[Port, ...]:
+    """The outputs the node's tasks returned, in the block's port order."""
+    declared = registry.meta(block_id).outputs
+    state_port = next((p.port_id for p in declared if p.port_type in _STATE_TYPES), None)
+    found: dict[str, str | None] = {}
+    for task_id in (f"{node_id}:run", f"{node_id}:fit", f"{node_id}:apply"):
+        out = run.outputs.get(task_id)
+        for name in () if out is None else out.values:
+            port_id = state_port if name == STATE else name
+            if port_id is not None:
+                found[port_id] = run.keys.get(task_id, {}).get(name)
+    return tuple(
+        Port(p.port_id, p.port_type, found[p.port_id]) for p in declared if p.port_id in found
+    )

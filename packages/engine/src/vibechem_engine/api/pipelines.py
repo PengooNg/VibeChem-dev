@@ -12,6 +12,7 @@ block versions, implicit conversions) without running anything.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -26,6 +27,7 @@ from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import (
     PIPELINE_FILE_INVALID,
     PipelineFile,
+    ProjectFile,
     load_pipeline,
     save_pipeline,
 )
@@ -104,13 +106,16 @@ def _validation(pipeline: PipelineFile) -> dict[str, Any]:
         "issues": [i.to_dict() for i in issues],
         # true only when the leakage rules ran and found nothing (§2.6)
         "leakage_safe": not errors & (_GRAPH_CODES | _LEAKAGE_CODES),
-        # shortcut: no run results yet, so nothing is stale; T4.02 fills it.
-        "stale_nodes": [],
     }
 
 
-def make_pipelines_router(session: Session) -> APIRouter:
-    """Router for the §2.6 pipeline routes of the open project in ``session``."""
+type StaleNodes = Callable[[Path, ProjectFile, PipelineFile, int], list[str]]
+
+
+def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRouter:
+    """Router for the §2.6 pipeline routes of the open project in ``session``;
+    ``stale_nodes(path, project, pipeline, cache_cap_bytes)`` lists the nodes whose run
+    results are out of date."""
     router = APIRouter()
 
     def known(project_id: str, pipeline_id: str) -> Path:
@@ -208,7 +213,10 @@ def make_pipelines_router(session: Session) -> APIRouter:
     def validate(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path = known(project_id, pipeline_id)
+            project = session.opened(project_id)[1]
             pipeline = load_pipeline(_file(path, pipeline_id))
-        return _validation(pipeline)
+            cap = session.settings.cache_cap_bytes
+        found = _validation(pipeline)
+        return {**found, "stale_nodes": stale_nodes(path, project, pipeline, cap)}
 
     return router

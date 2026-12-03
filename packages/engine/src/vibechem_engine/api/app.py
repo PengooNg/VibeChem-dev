@@ -4,7 +4,7 @@
 
 Routes under ``/api/v1``: system, settings, blocks and port types (``routes.py``),
 projects (``projects.py``), imports and datasets (``datasets.py``), pipelines (``pipelines.py``), runs
-(``runs.py``), the ``/events`` WebSocket (``events.py``) and the temporary ``POST /skeleton/run`` (§2.12, removed in
+(``runs.py``), node outputs, results and cache (``results.py``), the ``/events`` WebSocket (``events.py``) and the temporary ``POST /skeleton/run`` (§2.12, removed in
 T4.01b). Every error is problem+json (``errors.py``).
 """
 
@@ -21,8 +21,9 @@ from vibechem_engine.api.errors import install_error_handlers
 from vibechem_engine.api.events import EventHub, make_events_router
 from vibechem_engine.api.pipelines import make_pipelines_router
 from vibechem_engine.api.projects import Session, make_projects_router
+from vibechem_engine.api.results import make_results_router
 from vibechem_engine.api.routes import make_router
-from vibechem_engine.api.runs import make_runs_router
+from vibechem_engine.api.runs import Runs, make_runs_router
 from vibechem_engine.api.security import install_security
 from vibechem_engine.api.skeleton import make_skeleton_router
 
@@ -51,11 +52,13 @@ def create_app(token: str, *, testdata_dir: Path, dev: bool = False) -> FastAPI:
     registry = default_registry()
     session = Session()
     hub = EventHub()
+    runs = Runs(hub, registry)
     app.include_router(make_router(registry, session), prefix=API_PREFIX)
     app.include_router(make_projects_router(session), prefix=API_PREFIX)
     app.include_router(make_datasets_router(session), prefix=API_PREFIX)
-    app.include_router(make_pipelines_router(session), prefix=API_PREFIX)
-    app.include_router(make_runs_router(session, registry, hub), prefix=API_PREFIX)
+    app.include_router(make_pipelines_router(session, runs.stale_nodes), prefix=API_PREFIX)
+    app.include_router(make_runs_router(session, runs), prefix=API_PREFIX)
+    app.include_router(make_results_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_events_router(hub, token), prefix=API_PREFIX)
     app.include_router(make_skeleton_router(testdata_dir), prefix=API_PREFIX)
     return app
