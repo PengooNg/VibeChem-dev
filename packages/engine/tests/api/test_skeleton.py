@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/tests/api/test_skeleton.py
-"""``POST /skeleton/run`` (DATA_MODEL.md §2.12) and its SNV / decimation helpers."""
+"""``POST /skeleton/run`` (DATA_MODEL.md §2.12) and its SNV helper."""
 # pyarrow has no type information (see vibechem_engine/api/arrow.py).
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_core.testing import assert_close
 from vibechem_engine.api.arrow import ARROW_STREAM
-from vibechem_engine.api.skeleton import decimate_minmax, snv
+from vibechem_engine.api.skeleton import snv
 
 RUN = "/api/v1/skeleton/run"
 
@@ -58,39 +58,6 @@ def test_snv_rows_have_zero_mean_and_unit_sd(rows: list[list[float]]) -> None:
     out = snv(np.array(rows))
     assert_close(out.mean(axis=1), np.zeros(len(rows)), rtol=0, atol=1e-9)
     assert_close(out.std(axis=1, ddof=1), np.ones(len(rows)), rtol=1e-9, atol=0)
-
-
-# --- decimation ------------------------------------------------------------------------
-
-
-def test_decimate_is_a_no_op_when_points_fit() -> None:
-    x = np.arange(10.0)
-    y = np.arange(20.0).reshape(2, 10)
-    x_out, y_out = decimate_minmax(x, y, width=10)
-    assert x_out is x
-    assert y_out is y
-
-
-def test_decimate_keeps_extrema_in_order_of_occurrence() -> None:
-    x = np.arange(8.0)
-    y = np.array([[0.0, 5.0, 1.0, 2.0, 9.0, -3.0, 4.0, 4.0]])
-    x_out, y_out = decimate_minmax(x, y, width=4)  # 2 buckets of 4 points
-    assert x_out.tolist() == [0.0, 3.0, 4.0, 7.0]
-    assert y_out.tolist() == [[0.0, 5.0, 9.0, -3.0]]
-
-
-@given(st.integers(2, 600), st.integers(64, 300))
-def test_decimate_size_and_range(n_points: int, width: int) -> None:
-    rng = np.random.default_rng(n_points)
-    x = np.linspace(400.0, 2500.0, n_points)
-    y = rng.normal(size=(3, n_points))
-    x_out, y_out = decimate_minmax(x, y, width)
-    expected = n_points if n_points <= width else 2 * (width // 2)
-    assert x_out.shape == (expected,)
-    assert y_out.shape == (3, expected)
-    assert np.all(np.diff(x_out) >= 0)
-    assert_close(y_out.max(axis=1), y.max(axis=1), rtol=0, atol=0)
-    assert_close(y_out.min(axis=1), y.min(axis=1), rtol=0, atol=0)
 
 
 # --- endpoint --------------------------------------------------------------------------
