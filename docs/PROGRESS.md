@@ -10,6 +10,7 @@
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-03 · T4.03 · ESTIMATE · answer A, B or C (handoff note T4.03 on branch `t4-03-openapi-client`); recommended A: split into T4.03a (engine response and event models, M) and T4.03b (client, S)
 - 2026-12-02 · T3.05 · HUMAN_STEP · Phase 3 gate review ("Phase gates" below, decisions 1–6); add `tsan (linux)` and `lint (native)` to the `main` and `phase` rulesets' required checks and to `REQUIRED_CHECKS` in `scripts/merge_step.py` (neither has them, R42); merge gate PR #111 into `phase-3`, then `phase-3 → main` (#106, merge commit) · #111
 - 2026-11-27 · T2.01 · noted · DATA_MODEL §4.7 open points still undecided; T2.01 used the §4.1 proposal `Transform` → `diamond_outline` (add to UI_GUIDE §6 or pick another shape); §4.7.3 (`transfer_samples` as Table vs Spectra) still open. §4.7.2 decided 2026-11-27 (`refit_per_fold`) · #67
 - 2026-11-25 · T1.00b · noted · pengoo defects found while porting (TECH_STACK.md §11.2): **D1** MSC slope off by n/(n−1); **D2** per-fold preprocessing refits MSC/centring/scaling on the validation fold (LOO + centring/autoscaling → validation spectra all zero, wrong RMSECV). Re-check earlier pengoo results made with those settings. VibeChem is not affected (fitted blocks)
@@ -102,6 +103,7 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
+| 2026-12-03 | T4.03 | ESTIMATE | Split T4.03: 30 of 32 operations have no typed response and WebSocket events are not in OpenAPI; 5 checkpoints against size S | open |
 | 2026-12-02 | T3.05 | HUMAN_STEP | Phase 3 gate review and decisions; required checks for the T3.02 jobs; merge #111 and #106 | open |
 | 2026-12-01 | T3.02 | HUMAN_STEP | Add `tsan (linux)` and `lint (native)` to the rulesets' required checks and `REQUIRED_CHECKS`, merge #107 | resolved 2026-12-02: #107 merged (`REQUIRED_CHECKS` in `merge_step.py` still lists neither job; Quan-only file) |
 | 2026-11-28 | T2.14 | HUMAN_STEP | Phase 2 gate review and decisions; merge the gate PR #92 | resolved 2026-11-29: Quan merged #92, decided items 1–9 (see "Phase 2 gate"), QA §9.1 items 2–4 passed on his machine |
