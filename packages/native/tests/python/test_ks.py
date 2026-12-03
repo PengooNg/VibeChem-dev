@@ -22,6 +22,7 @@ from vibechem_core.blocks.split.kennard_stone import (
     direct_rows,
     gram_rows,
     ks_order,
+    tie_tol,
 )
 
 
@@ -54,12 +55,14 @@ CASES: dict[str, Callable[[np.random.Generator], NDArray[np.float64]]] = {
 
 def reference(
     X: NDArray[np.float64], Y: NDArray[np.float64] | None, start: str
-) -> tuple[list[int], tuple[float, int, int], tuple[float, float]]:
-    """The T3.03 NumPy path: order, start pair and the SPXY divisors."""
+) -> tuple[list[int], tuple[float, int, int], tuple[float, float], float]:
+    """The T3.03 NumPy path: order, start pair, the SPXY divisors and the tie tolerance."""
     n = X.shape[0]
     x_rows, to_mean, _ = gram_rows(X)
     if Y is None:
-        return ks_order(x_rows, to_mean, start).tolist(), _farthest_numpy(x_rows, n), (1, 1)
+        tol = tie_tol(to_mean)
+        far = _farthest_numpy(x_rows, n, tol)
+        return ks_order(x_rows, to_mean, start).tolist(), far, (1, 1), tol
     y_rows = direct_rows(Y)
     max_x, max_y = _farthest_numpy(x_rows, n)[0], _farthest_numpy(y_rows, n)[0]
 
@@ -67,7 +70,9 @@ def reference(
         return x_rows(idx) / max_x + y_rows(idx) / max_y
 
     to_mean = to_mean / max_x + np.linalg.norm(Y - Y.mean(axis=0), axis=1) / max_y
-    return ks_order(d_xy, to_mean, start).tolist(), _farthest_numpy(d_xy, n), (max_x, max_y)
+    tol = tie_tol(to_mean)
+    far = _farthest_numpy(d_xy, n, tol)
+    return ks_order(d_xy, to_mean, start).tolist(), far, (max_x, max_y), tol
 
 
 def test_extension_is_built() -> None:
@@ -85,7 +90,7 @@ def test_kernel_matches_the_reference(name: str, spxy: bool, start: str) -> None
     if spxy:
         ties = "integer" in name
         y = rng.integers(0, 5, (n, 1)).astype(float) if ties else rng.normal(size=(n, 2))
-    order, (_, i, j), (max_x, max_y) = reference(X, y, start)
+    order, (_, i, j), (max_x, max_y), tol = reference(X, y, start)
     _, _, gram = gram_rows(X)
     same = np.arange(n, dtype=np.intp) if gram.same is None else gram.same
     Y_in = np.empty((n, 0)) if y is None else y
@@ -94,10 +99,12 @@ def test_kernel_matches_the_reference(name: str, spxy: bool, start: str) -> None
         if y is not None:  # max_x is the kernel's own farthest pair on x alone
             far_x = vibechem_native.ks_farthest(gram.Zc, gram.sq, same, np.empty((n, 0)), 1, 1)
             assert far_x[0] == pytest.approx(max_x, rel=1e-12)
-        far = vibechem_native.ks_farthest(gram.Zc, gram.sq, same, Y_in, max_x, max_y, n_threads)
+        far = vibechem_native.ks_farthest(
+            gram.Zc, gram.sq, same, Y_in, max_x, max_y, n_threads, tie=tol
+        )
         assert (far[1], far[2]) == (min(i, j), max(i, j))
         got = vibechem_native.ks_order(
-            gram.Zc, gram.sq, same, Y_in, max_x, max_y, first, n - 5, n_threads
+            gram.Zc, gram.sq, same, Y_in, max_x, max_y, first, n - 5, n_threads, tie=tol
         )
         assert got.tolist() == order[: n - 5]
 
@@ -116,3 +123,5 @@ def test_rejects_bad_input() -> None:
         vibechem_native.ks_farthest(Zc[:1], sq[:1], same[:1], Y[:1], 1, 1)
     with pytest.raises(ValueError, match="n_threads"):
         vibechem_native.ks_farthest(Zc, sq, same, Y, 1, 1, n_threads=0)
+    with pytest.raises(ValueError, match="tie"):
+        vibechem_native.ks_order(Zc, sq, same, Y, 1, 1, [0], 2, tie=-1.0)
