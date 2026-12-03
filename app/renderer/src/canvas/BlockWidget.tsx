@@ -235,7 +235,7 @@ export function BlockWidget(props: BlockWidgetProps) {
       {near ? (
         <div>
           <PortRows inputs={props.inputs} outputs={props.outputs} shape={props.transformShape} />
-          {props.sparkline !== undefined && (
+          {props.sparkline !== undefined && props.sparkline.length > 1 && (
             <div className="px-3 pb-2">
               <Sparkline values={props.sparkline} />
             </div>

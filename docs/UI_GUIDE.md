@@ -1,7 +1,7 @@
 # VibeChem — UI Guide (Design System)
 
-> Status: v0.4 · Last updated: 2026-11-23
-> Changelog: v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
+> Status: v0.5 · Last updated: 2026-12-03
+> Changelog: v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
 > Philosophy: **modern, minimalist, data-first.** The interface is monochrome; colour is reserved for *meaning* (block class, run state, data). If a colour does not encode information, it should not be there.
 
 ## 1. Design principles
@@ -88,7 +88,13 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 - **Glyph = method; tint = class.** Two methods in the same class must be distinguishable in greyscale at 16 px.
 - Each glyph has an accessible text label; never icon-only without a tooltip.
 - One glyph per FUNCTION_CATALOG.md row; recognition tested in study S3 (20 glyphs, no labels).
-- **Files:** one SVG per glyph in `app/renderer/src/ui/glyphs/`, plus a generated contact-sheet page (all glyphs at 16/24/48 px, light and dark) used for review via Playwright CLI screenshots.
+- **Files:** path data per glyph in `app/renderer/src/canvas/glyphs/glyphs.ts`, drawn inline in `currentColor` by `Glyph.tsx` (class tint and stroke weight without extra files; T4.04g, replaces "one SVG per glyph in `ui/glyphs/`"). Contact sheet: `app/renderer/contact-sheet.html` (dev server only, not shipped) — all glyphs at 48/24/16 px plus 16 px greyscale, light (`?theme=dark` for dark), stroke variant `?stroke=2`, S3 sheet `?s3`; reviewed via Playwright CLI screenshots.
+
+### 4.2 Draft glyph set (T4.04g) — choices for Quan *(proposed)*
+- 70 glyphs: every registered block (23, keyed by `block_id`) plus one per remaining FUNCTION_CATALOG P0 block row (keyed by a *provisional* glyph name, renamed when the block lands). App-feature rows (spectra viewer, publication presets, §17 platform) get none; PCA (§3 and §11) has one.
+- **Stroke:** 1.5 px (§4.1 default, Lucide) or 2 px (`?stroke=2`). Proposal: 1.5 px.
+- **Redraw list:** Quan marks glyphs that fail. Known weak spots (self-critique): `preprocess.msc` vs `preprocess.emsc` (same layout, differ by the floor curve only), `validate.kfold` vs `validate.venetian_blinds` at 16 px, `preprocess.baseline` vs `preprocess.snip`, `preprocess.smooth` vs `preprocess.pca_denoise`.
+- **S3:** 20 glyphs (`S3_GLYPHS` in `glyphs.ts`), protocol and answer key in `docs/research/s3-glyph-recognition.md`. A glyph recognised by fewer than half of the participants is redrawn.
 
 ## 5. Layout
 
@@ -125,6 +131,16 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 - **State by dot + border, never by fill;** running = progress ring around the glyph.
 - **Container blocks:** nested CV / grid search drawn as a framed group around its sub-pipeline, fold count on the frame. Needs a port-type decision in DATA_MODEL.md §4 before T4.06; if not decided by then, Claude Code stops (`DOC_CONFLICT`).
 - Fixed node width (proposal 176 px); height grows with port count.
+
+### 6.2 Block widget variants (T4.04g contact sheet) — choice for Quan *(proposed)*
+Built in `app/renderer/src/canvas/BlockWidget.tsx` with all six run states, fit marker, progress ring, sparkline and the three zoom levels of §6.1 (shown at canvas zoom 50 / 75 / 100 %).
+| Variant | Axis | Wins when | Cost |
+|---|---|---|---|
+| **Stripe** (`?v=1`) | §6 anatomy as built in the skeleton: 3 px left class stripe, glyph, title, summary | The canvas is read like a table of steps; least change from today | Far zoom leaves a wide box around one glyph |
+| **Tile** (`?v=2`) | Glyph-forward: glyph in a tint-outlined tile, 3 px top stripe | Glyphs carry the meaning (students, far zoom) | Taller node; tile + stripe = two tint marks |
+| **Chip** (`?v=3`) | Compact pill, tint as a 3 px left edge; far zoom = 56 px circle | Large pipelines (200 blocks), flow-like look | Near zoom has to grow out of the pill shape; fewer pixels for the title |
+- **Ports:** shapes per §6 (filled), the `Transform` shape from DATA_MODEL §4.7 point 1 (candidates A outline diamond · B diamond with centre dot · C half-filled diamond, each next to the filled `Model` diamond). At near zoom each port gets a row with its name.
+- **Known issues to settle with the choice:** at middle zoom the right-edge ports sit close to the state dot; the fit notch and the state dot share the top-right corner; long titles truncate at middle zoom in Stripe/Tile (176 px).
 
 ## 7. Student tooltips (F-08)
 - Trigger: hover or keyboard focus, 400 ms delay; never on touch-and-hold of the canvas.

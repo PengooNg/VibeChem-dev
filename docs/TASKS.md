@@ -70,7 +70,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.03a Engine response and event models |
 | | [x] T4.03b OpenAPI → TypeScript client |
 | | [x] T4.04 Preview service |
-| | [ ] T4.04g Glyph set and block widget 👤 |
+| | [x] T4.04g Glyph set and block widget 👤 |
 | | [ ] T4.05 Block library panel |
 | | [ ] T4.06 Canvas with typed ports and states |
 | | [ ] T4.07 Auto-generated inspector |
