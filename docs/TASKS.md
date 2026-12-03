@@ -67,7 +67,8 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | [x] T3.03 KS/SPXY without the n × n matrix | [x] T4.02a Result cache and memory budget in the run path |
 | [x] T3.04 KS/SPXY native kernel *(conditional)* | [x] T4.02b Runs and WebSocket events |
 | [x] T3.05 Phase gate 👤 | [x] T4.02c Results and cache routes |
-| | [ ] T4.03 OpenAPI → TypeScript client |
+| | [x] T4.03a Engine response and event models |
+| | [ ] T4.03b OpenAPI → TypeScript client |
 | | [ ] T4.04 Preview service |
 | | [ ] T4.04g Glyph set and block widget 👤 |
 | | [ ] T4.05 Block library panel |
@@ -529,7 +530,16 @@ _T4.02 (Size L by the T4.02a plan: about 7 checkpoints) is split into T4.02a (en
 - **Do:** node outputs (latest result keys per output port); results summary and data (Arrow); cache endpoints (`GET …/cache`, `POST …/cache/clear`, `all` during a run → `409 RUN_ALREADY_ACTIVE`).
 - **Done when:** a run's result keys reach the client and their summary and data read back equal to the run's outputs; cache size and clear tested, clear during a run refused.
 
-### T4.03 · OpenAPI → TypeScript client · Size S · depends T4.02c
+_T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models that describe every response and event in the OpenAPI export) and T4.03b (the generated TypeScript client and the stale check); Decision by Quan: A (if no risk), 2026-12-03. Same total scope._
+
+### T4.03a · Engine response and event models · Size M · depends T4.02c
+- **Read:** DATA_MODEL.md §1–§3; TECH_STACK.md §6; `vibechem_engine/api/`
+- **Reuse:** pydantic + FastAPI OpenAPI generation (`responses=`); the existing models `Settings`, `schemas.BlockDetail`, `formats.PipelineFile`
+- **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`
+- **Do:** models of every JSON response, the problem body and every event the engine sends (§3), declared for the OpenAPI export only: run-time responses do not change (no validation or filtering by FastAPI `response_model`); the `PUT …/pipelines/{id}` body documented as the pipeline document; Arrow routes documented with their media type.
+- **Done when:** every operation with a JSON response and every sent event has a schema in the OpenAPI export (test); real outputs in the API tests validate against them with unknown fields forbidden.
+
+### T4.03b · OpenAPI → TypeScript client · Size S · depends T4.03a
 - **Read:** TECH_STACK.md §1.5, §6; `app/renderer/src/api/`
 - **Reuse:** `openapi-typescript` (approved, T0.10) + the small typed `fetch` client already in `api/`; TanStack Query
 - **Files:** `app/renderer/src/api/`, `scripts/` (schema export), CI check
@@ -550,7 +560,7 @@ _T4.02 (Size L by the T4.02a plan: about 7 checkpoints) is split into T4.02a (en
 - **Do:** glyphs for all P0 blocks and the block node at three zoom levels as a contact sheet with variants; S3 recognition study 👤; decide DATA_MODEL §4.7.1 (`Transform` shape).
 - **Done when:** contact sheet renders (screenshots in the PR); 👤 Quan picks the variants and runs S3; UI_GUIDE §4 loses its *draft* mark; §4.7.1 decided.
 
-### T4.05 · Block library panel · Size S · depends T4.03, T4.04g
+### T4.05 · Block library panel · Size S · depends T4.03b, T4.04g
 - **Read:** UI_GUIDE.md §5, §6, §7; PRD F-01, F-08; `app/renderer/src/library/`
 - **Reuse:** `/blocks` metadata (class, icon, references, tier); shadcn components already in the app
 - **Files:** `app/renderer/src/library/`

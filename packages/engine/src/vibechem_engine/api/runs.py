@@ -34,6 +34,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.registry import Registry
 from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.models import (
+    CancelledRun,
+    RunList,
+    RunSnapshot,
+    StartedRun,
+    documented,
+)
 from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND, PIPELINE_REVISION_CONFLICT
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import NodeRecord, Records, cut, fingerprint
@@ -301,7 +308,7 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
             raise ApiError(404, RUN_NOT_FOUND, "Unknown run", {"run_id": run_id})
         return run
 
-    @router.post("/projects/{project_id}/runs", status_code=202)
+    @router.post("/projects/{project_id}/runs", status_code=202, **documented(StartedRun, 202))
     def start(project_id: str, body: StartRun) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         logical = psutil.cpu_count(logical=True) or 1
         if body.cores is not None and body.cores > logical:
@@ -353,7 +360,7 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
         return {"run_id": run.run_id, "status": "queued", "planned_tasks": planned,
                 "cached_tasks": None, "first_seq": first}  # fmt: skip
 
-    @router.get("/projects/{project_id}/runs")
+    @router.get("/projects/{project_id}/runs", **documented(RunList))
     def list_runs(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             session.opened(project_id)
@@ -361,14 +368,16 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
             mine = [r for r in runs.runs.values() if r.project_id == project_id]
             return {"runs": [r.snapshot() for r in reversed(mine)]}  # newest first
 
-    @router.get("/projects/{project_id}/runs/{run_id}")
+    @router.get("/projects/{project_id}/runs/{run_id}", **documented(RunSnapshot))
     def get(project_id: str, run_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             run = known(project_id, run_id)
         with runs.lock:
             return run.snapshot()
 
-    @router.delete("/projects/{project_id}/runs/{run_id}", status_code=202)
+    @router.delete(
+        "/projects/{project_id}/runs/{run_id}", status_code=202, **documented(CancelledRun, 202)
+    )
     def cancel(project_id: str, run_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             run = known(project_id, run_id)

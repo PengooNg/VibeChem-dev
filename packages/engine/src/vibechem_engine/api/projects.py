@@ -22,6 +22,7 @@ from fastapi import APIRouter, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_engine.api.models import ProjectManifest, documented
 from vibechem_engine.api.routes import Settings, default_settings
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import ProjectFile, save_project
@@ -126,7 +127,7 @@ def make_projects_router(session: Session) -> APIRouter:
             {"project_id": session.current[1].project_id},
         )
 
-    @router.post("/projects", status_code=201)
+    @router.post("/projects", status_code=201, **documented(ProjectManifest, 201))
     def create(body: CreateProject) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         path = absolute(body.path, "path")
         with session.lock:
@@ -135,7 +136,7 @@ def make_projects_router(session: Session) -> APIRouter:
             session.current = (path, create_project(path, body.name))
             return _manifest(*session.current)
 
-    @router.post("/projects/open")
+    @router.post("/projects/open", **documented(ProjectManifest))
     def open_(body: OpenProject) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         path = absolute(body.path, "path")
         with session.lock:
@@ -144,7 +145,7 @@ def make_projects_router(session: Session) -> APIRouter:
             session.current = (path, open_project(path))
             return _manifest(*session.current)
 
-    @router.get("/projects/{project_id}")
+    @router.get("/projects/{project_id}", **documented(ProjectManifest))
     def get(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             return _manifest(*session.opened(project_id))

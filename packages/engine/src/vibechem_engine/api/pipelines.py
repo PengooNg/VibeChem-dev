@@ -20,6 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_engine.api.models import PipelineList, Validation, documented
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.compiler import PIPELINE_FOLDS_SOURCE_MISMATCH
 from vibechem_engine.compiler.leakage import PIPELINE_LEAKAGE
@@ -126,7 +127,9 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             )
         return path
 
-    @router.post("/projects/{project_id}/pipelines", status_code=201)
+    @router.post(
+        "/projects/{project_id}/pipelines", status_code=201, **documented(PipelineFile, 201)
+    )
     def create(project_id: str, body: CreatePipeline) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, project = session.opened(project_id)
@@ -149,7 +152,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                 raise
             return pipeline.model_dump(mode="json")
 
-    @router.get("/projects/{project_id}/pipelines")
+    @router.get("/projects/{project_id}/pipelines", **documented(PipelineList))
     def pipelines(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, project = session.opened(project_id)
@@ -162,13 +165,13 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             ]
         }  # fmt: skip
 
-    @router.get("/projects/{project_id}/pipelines/{pipeline_id}")
+    @router.get("/projects/{project_id}/pipelines/{pipeline_id}", **documented(PipelineFile))
     def get(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path = known(project_id, pipeline_id)
             return load_pipeline(_file(path, pipeline_id)).model_dump(mode="json")
 
-    @router.put("/projects/{project_id}/pipelines/{pipeline_id}")
+    @router.put("/projects/{project_id}/pipelines/{pipeline_id}", **documented(PipelineFile))
     def put(  # pyright: ignore[reportUnusedFunction]
         project_id: str,
         pipeline_id: str,
@@ -209,7 +212,9 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             _file(path, pipeline_id).unlink(missing_ok=True)
         return Response(status_code=204)
 
-    @router.post("/projects/{project_id}/pipelines/{pipeline_id}/validate")
+    @router.post(
+        "/projects/{project_id}/pipelines/{pipeline_id}/validate", **documented(Validation)
+    )
     def validate(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path = known(project_id, pipeline_id)

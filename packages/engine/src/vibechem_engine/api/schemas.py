@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 __all__ = [
     "BlockDetail",
     "BlockRefParam",
+    "BlockSummary",
     "BoolParam",
     "EnumParam",
     "FloatParam",
@@ -169,8 +170,8 @@ class Implementation(_Model):
     function: Key
 
 
-class BlockDetail(_Model):
-    """``GET /blocks/{block_id}`` (DATA_MODEL.md §2.3)."""
+class BlockSummary(_Model):
+    """One ``GET /blocks`` entry (DATA_MODEL.md §2.3)."""
 
     block_id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")]
     version: Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")]
@@ -182,6 +183,11 @@ class BlockDetail(_Model):
     tier: Literal["P0", "P1", "P2"]
     inputs: list[InputPort]
     outputs: list[OutputPort]
+
+
+class BlockDetail(BlockSummary):
+    """``GET /blocks/{block_id}``: the list entry plus parameters (DATA_MODEL.md §2.3)."""
+
     params: list[ParamEntry]
     references: list[Key]
     implementation: Implementation
