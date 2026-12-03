@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import threading
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -14,6 +15,7 @@ import pytest
 
 import vibechem_engine.api.results as results_module
 import vibechem_engine.api.runs as runs_module
+import vibechem_engine.cache as cache_module
 from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
@@ -277,3 +279,88 @@ def test_a_damaged_entry_is_gone_not_served(project: Project, pipeline: dict[str
     check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
     assert outputs(project, pipeline, "nd_snv") == {
         "node_id": "nd_snv", "state": "stale", "outputs": []}  # fmt: skip
+
+
+def cache_info(project: Project) -> dict[str, Any]:
+    response = get(project, "cache")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def clear(project: Project, scope: str) -> Any:
+    url = f"{project.url}/cache/clear"
+    return project.client.post(url, json={"scope": scope}, headers=project.auth)
+
+
+def freed(project: Project, scope: str) -> int:
+    response = clear(project, scope)
+    assert response.status_code == 200, response.text
+    return int(response.json()["freed_bytes"])
+
+
+def reopen(project: Project) -> None:
+    assert project.client.post(f"{project.url}/close", headers=project.auth).status_code == 204
+    response = project.client.post(
+        "/api/v1/projects/open", json={"path": str(project.folder)}, headers=project.auth
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_cache_size_and_clear(project: Project, pipeline: dict[str, Any]) -> None:
+    assert cache_info(project) == {"size_bytes": 0, "cap_bytes": 5 * 1024**3, "entries": 0}
+    ran(project, pipeline)
+    full = cache_info(project)
+    assert full["entries"] > 0
+    assert full["size_bytes"] > 0
+    assert freed(project, "unused") == 0  # every entry was stored by a run of this session
+
+    reopen(project)
+    assert freed(project, "unused") == 0  # no run yet: never a surprise full wipe
+    assert cache_info(project) == full
+    assert outputs(project, pipeline, "nd_cv")["state"] == "idle"  # session-only
+
+    changed = edited(project, pipeline, "nd_pls", n_components=2)
+    ran(project, changed)  # kfold and snv are loaded; pls and cv run anew
+    both = cache_info(project)
+    removed = freed(project, "unused")  # the old pls and cv entries
+    assert 0 < removed < full["size_bytes"]
+    assert cache_info(project)["size_bytes"] == both["size_bytes"] - removed
+    assert outputs(project, changed, "nd_cv")["state"] == "done"
+    assert outputs(project, changed, "nd_snv")["state"] == "done"
+
+    left = cache_info(project)["size_bytes"]
+    assert freed(project, "all") == left
+    assert cache_info(project) == {"size_bytes": 0, "cap_bytes": 5 * 1024**3, "entries": 0}
+    assert outputs(project, changed, "nd_cv") == {
+        "node_id": "nd_cv", "state": "stale", "outputs": []}  # fmt: skip
+    assert outputs(project, changed, "nd_src")["state"] == "done"  # the dataset is not cache
+
+
+def test_clear_all_is_refused_during_a_run(
+    project: Project, pipeline: dict[str, Any], executor: type[Executor]
+) -> None:
+    ran(project, pipeline)
+    before = cache_info(project)
+    executor.gate = threading.Event()
+    run_id = started(project, pipeline, mode="full")
+    check_error(clear(project, "all"), 409, "RUN_ALREADY_ACTIVE")
+    assert cache_info(project) == before
+    assert freed(project, "unused") == 0
+    executor.gate.set()
+    finished(project, run_id)
+    check_error(clear(project, "some"), 422, "REQUEST_INVALID")
+
+
+def test_a_clear_that_cannot_delete_says_so(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran(project, pipeline)
+    before = cache_info(project)
+
+    def locked(path: Path) -> None:
+        raise PermissionError(f"locked: {path}")
+
+    monkeypatch.setattr(cache_module, "_remove", locked)
+    check_error(clear(project, "all"), 422, "PROJECT_PATH_NOT_WRITABLE")
+    assert cache_info(project) == before

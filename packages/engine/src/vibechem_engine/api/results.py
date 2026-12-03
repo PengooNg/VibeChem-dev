@@ -20,6 +20,7 @@ from typing import Any, Literal, cast
 import numpy as np
 from fastapi import APIRouter, Response
 from numpy.typing import NDArray
+from pydantic import BaseModel, ConfigDict
 
 from vibechem_core.block import State
 from vibechem_core.data import FoldSet, Results, SpectralDataset
@@ -27,7 +28,7 @@ from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
 from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import Port, Producer
-from vibechem_engine.api.runs import Runs
+from vibechem_engine.api.runs import RUN_ALREADY_ACTIVE, Runs
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
@@ -39,6 +40,7 @@ __all__ = [
     "MAX_DATA_BYTES",
     "RESULT_NOT_FOUND",
     "RESULT_TOO_LARGE_USE_EXPORT",
+    "ClearCache",
     "data_columns",
     "make_results_router",
     "summary",
@@ -54,6 +56,13 @@ MAX_DATA_BYTES = 512 * 1024**2
 type _Columns = list[tuple[str, NDArray[Any]]]
 
 _DTYPES = {"f": "float64", "i": "int64", "u": "int64", "b": "bool"}  # else "string"
+
+
+class ClearCache(BaseModel):
+    """``POST …/cache/clear`` body."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scope: Literal["unused", "all"]
 
 
 def _finite(value: Any) -> Any:
@@ -221,6 +230,28 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                             "max_bytes": MAX_DATA_BYTES})  # fmt: skip
         columns = data_columns(value_of(path, result_key, producer), table)
         return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
+
+    @router.get("/projects/{project_id}/cache")
+    def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            path, _ = session.opened(project_id)
+            cache = open_cache(path)
+            return {"size_bytes": cache.size_bytes, "cap_bytes": cache.cap_bytes,
+                    "entries": len(cache)}  # fmt: skip
+
+    @router.post("/projects/{project_id}/cache/clear")
+    def clear(project_id: str, body: ClearCache) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:  # held while deleting: no run can start meanwhile
+            path, _ = session.opened(project_id)
+            if body.scope == "all" and runs.active(project_id):
+                raise ApiError(409, RUN_ALREADY_ACTIVE, "A run is active",
+                               {"project_id": project_id})  # fmt: skip
+            cache = open_cache(path)
+            try:
+                freed = cache.clear(unused_only=body.scope == "unused")
+            except OSError as exc:  # e.g. a locked file: what could be deleted is gone
+                raise not_writable(path, exc) from exc
+        return {"freed_bytes": freed}
 
     @router.get("/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/outputs")
     def outputs(project_id: str, pipeline_id: str, node_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
