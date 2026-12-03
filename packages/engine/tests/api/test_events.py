@@ -115,4 +115,5 @@ def test_the_event_sequence_of_one_run_matches_the_recording(
 
 def test_the_hub_numbers_events_without_clients() -> None:
     hub = EventHub()
-    assert [hub.publish("log", {}) for _ in range(3)] == [1, 2, 3]
+    event = {"level": "info", "message": "m"}  # a real shape: the conftest checks every event
+    assert [hub.publish("log", event) for _ in range(3)] == [1, 2, 3]

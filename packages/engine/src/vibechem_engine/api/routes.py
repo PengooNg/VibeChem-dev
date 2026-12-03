@@ -24,6 +24,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.registry import Registry
 from vibechem_engine import __version__
+from vibechem_engine.api.models import BlockList, Health, PortTypes, SystemInfo, documented
+from vibechem_engine.api.schemas import BlockDetail
 from vibechem_engine.errors import ApiError
 from vibechem_engine.ports import port_types_payload
 
@@ -100,7 +102,7 @@ def make_router(registry: Registry, session: Session) -> APIRouter:
     started = time.monotonic()
     router = APIRouter()
 
-    @router.get("/health")
+    @router.get("/health", **documented(Health))
     def health() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         return {
             "status": "ready",
@@ -109,7 +111,7 @@ def make_router(registry: Registry, session: Session) -> APIRouter:
             "uptime_s": int(time.monotonic() - started),
         }
 
-    @router.get("/system")
+    @router.get("/system", **documented(SystemInfo))
     def system() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         logical, physical = _cores()
         memory = psutil.virtual_memory()
@@ -147,17 +149,17 @@ def make_router(registry: Registry, session: Session) -> APIRouter:
         session.settings = body
         return body
 
-    @router.get("/blocks")
+    @router.get("/blocks", **documented(BlockList))
     def blocks() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         return {"blocks": [meta.to_dict() for meta in registry.metadata()]}
 
-    @router.get("/blocks/{block_id}")
+    @router.get("/blocks/{block_id}", **documented(BlockDetail))
     def block(block_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         if block_id not in registry:
             raise ApiError(404, BLOCK_NOT_FOUND, "Unknown block", {"block_id": block_id})
         return registry.meta(block_id).to_detail_dict()
 
-    @router.get("/port-types")
+    @router.get("/port-types", **documented(PortTypes))
     def port_types() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         return port_types_payload()
 

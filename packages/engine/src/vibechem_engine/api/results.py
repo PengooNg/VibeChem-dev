@@ -25,6 +25,14 @@ from pydantic import BaseModel, ConfigDict
 from vibechem_core.block import State
 from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
+from vibechem_engine.api.models import (
+    CacheCleared,
+    CacheInfo,
+    NodeOutputs,
+    ResultSummary,
+    arrow,
+    documented,
+)
 from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import Port, Producer
@@ -204,7 +212,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             raise gone(key)
         return value
 
-    @router.get("/projects/{project_id}/results/{result_key}")
+    @router.get("/projects/{project_id}/results/{result_key}", **documented(ResultSummary))
     def result(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, producer, size, created = known(project_id, result_key)
@@ -220,7 +228,9 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 "content": summary(value, producer),
             }  # fmt: skip
 
-    @router.get("/projects/{project_id}/results/{result_key}/data")
+    @router.get(
+        "/projects/{project_id}/results/{result_key}/data", response_class=Response, **arrow()
+    )
     def data(  # pyright: ignore[reportUnusedFunction]
         project_id: str, result_key: str, table: Literal["predictions", "candidates"] | None = None
     ) -> Response:
@@ -233,7 +243,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             columns = data_columns(value_of(path, result_key, producer), table)
             return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
 
-    @router.get("/projects/{project_id}/cache")
+    @router.get("/projects/{project_id}/cache", **documented(CacheInfo))
     def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, _ = session.opened(project_id)
@@ -241,7 +251,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             return {"size_bytes": cache.size_bytes, "cap_bytes": cache.cap_bytes,
                     "entries": len(cache)}  # fmt: skip
 
-    @router.post("/projects/{project_id}/cache/clear")
+    @router.post("/projects/{project_id}/cache/clear", **documented(CacheCleared))
     def clear(project_id: str, body: ClearCache) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:  # held while deleting: no run can start meanwhile
             path, _ = session.opened(project_id)
@@ -255,7 +265,10 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 raise not_writable(path, exc) from exc
         return {"freed_bytes": freed}
 
-    @router.get("/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/outputs")
+    @router.get(
+        "/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/outputs",
+        **documented(NodeOutputs),
+    )
     def outputs(project_id: str, pipeline_id: str, node_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, project = session.opened(project_id)

@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_engine.api.arrow import ARROW_STREAM, spectra_to_arrow
+from vibechem_engine.api.models import arrow
 from vibechem_engine.api.security import PREVIEW_MODE_HEADER
 
 __all__ = ["SkeletonRunRequest", "decimate_minmax", "make_skeleton_router", "snv"]
@@ -85,7 +86,7 @@ def make_skeleton_router(testdata_dir: Path) -> APIRouter:
     """Router with ``POST /skeleton/run`` reading datasets from ``testdata_dir``."""
     router = APIRouter()
 
-    @router.post("/skeleton/run")
+    @router.post("/skeleton/run", response_class=Response, **arrow())
     def skeleton_run(request: SkeletonRunRequest) -> Response:  # pyright: ignore[reportUnusedFunction]
         data = load_reference_dataset(request.dataset, testdata_dir=testdata_dir)
         spectra = snv(data.spectra) if request.apply_snv else data.spectra

@@ -1,0 +1,520 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/src/vibechem_engine/api/models.py
+"""pydantic models of the API responses, the problem body and the events (DATA_MODEL.md §1–§3).
+
+They describe the API for the OpenAPI export (and the generated renderer types, T4.03b);
+they do not check anything at run time. A route declares its model with
+``**documented(Model)``: FastAPI puts the model in the export but serialises what the
+route returns as before (``response_model=Any``), so a field a model lacks is never
+dropped. The API tests validate every real response and event against these models
+with unknown fields forbidden (``tests/api/conftest.py``), so a model that drifts from
+its route fails a test.
+
+Fields marked *proposed* in DATA_MODEL are modelled as the routes send them today.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from vibechem_engine.api.arrow import ARROW_STREAM
+from vibechem_engine.api.schemas import BlockSummary
+
+__all__ = [
+    "PROBLEM_JSON",
+    "BlockList",
+    "CacheCleared",
+    "CacheInfo",
+    "CancelledRun",
+    "DatasetInfo",
+    "DatasetList",
+    "EngineEvent",
+    "Health",
+    "ImportPreview",
+    "NodeOutputs",
+    "PipelineList",
+    "PortTypes",
+    "Problem",
+    "ProjectManifest",
+    "ResultSummary",
+    "RunList",
+    "RunSnapshot",
+    "StartedRun",
+    "SystemInfo",
+    "Validation",
+    "arrow",
+    "documented",
+]
+
+PROBLEM_JSON = "application/problem+json"
+
+type Params = dict[str, JsonValue]
+NodeState = Literal["idle", "queued", "running", "done", "stale", "error"]
+RunStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+
+
+def documented(model: type[BaseModel], status: int = 200) -> dict[str, Any]:
+    """Route decorator arguments that export ``model`` as the ``status`` response schema
+    without validating or filtering the response at run time."""
+    return {"response_model": Any, "responses": {status: {"model": model}}}
+
+
+def arrow() -> dict[str, Any]:
+    """Route decorator arguments that export the ``200`` response as an Arrow IPC stream
+    (the route returns its own ``Response``)."""
+    return {"responses": {200: {"content": {ARROW_STREAM: {}}}}}
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# §2.2 system
+
+
+class Health(_Out):
+    status: Literal["starting", "ready", "shutting_down"]
+    engine_version: str
+    api_version: Literal["v1"]
+    uptime_s: int
+
+
+class NativeKernels(_Out):
+    available: bool
+    version: str | None
+    fallback_active: list[str]
+
+
+class SystemInfo(_Out):
+    engine_version: str
+    python_version: str
+    os: str
+    arch: str
+    cpu_cores_logical: int
+    cpu_cores_physical: int
+    memory_total_bytes: int
+    memory_available_bytes: int
+    native_kernels: NativeKernels
+    block_count: int
+
+
+# §2.3 blocks and port types
+
+
+class BlockList(_Out):
+    blocks: list[BlockSummary]
+
+
+class PortTypeInfo(_Out):
+    name: str
+    description_key: str
+    shape_icon: str
+
+
+class Compatibility(_Out):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: Annotated[str, Field(alias="from")]
+    to: str
+    rule: str
+
+
+class PortTypes(_Out):
+    port_types: list[PortTypeInfo]
+    compatibility: list[Compatibility]
+
+
+# §2.4 projects
+
+
+class ProjectManifest(_Out):
+    project_id: str
+    name: str
+    path: str
+    format_version: int
+    created_at: str
+    updated_at: str
+    datasets: list[str]
+    pipelines: list[str]
+
+
+# §2.5 imports and datasets
+
+
+class SuggestedSpectralColumns(_Out):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: Annotated[str, Field(alias="from")]
+    to: str
+    count: int
+    axis_unit: str
+
+
+class SuggestedRoles(_Out):
+    sample_id: str | None
+    group_id: str | None
+    y: list[str]
+    class_label: str | None
+    metadata: list[str]
+    spectral_columns: SuggestedSpectralColumns | None
+
+
+class CodedWarning(_Out):
+    code: str
+    params: Params
+
+
+class ImportPreview(_Out):
+    import_id: str
+    detected_format: str
+    n_rows: int
+    n_columns: int
+    preview_rows: list[list[str]]
+    suggested_roles: SuggestedRoles
+    warnings: list[CodedWarning]
+    needs_interpolation: bool
+
+
+class DatasetAxis(_Out):
+    unit: str
+    min: float
+    max: float
+    step: float
+
+
+class SourceFile(_Out):
+    path: str
+    sha256: str
+
+
+class DatasetInfo(_Out):
+    dataset_id: str
+    name: str
+    n_samples: int
+    n_variables: int
+    axis: DatasetAxis
+    signal_unit: str
+    y_columns: list[str]
+    class_columns: list[str]
+    metadata_columns: list[str]
+    has_groups: bool
+    n_groups: int
+    source_files: list[SourceFile]
+    result_key: str
+    created_at: str
+
+
+class DatasetList(_Out):
+    datasets: list[DatasetInfo]
+
+
+# §2.6 pipelines (the pipeline document itself is formats.PipelineFile)
+
+
+class PipelineEntry(_Out):
+    pipeline_id: str
+    name: str
+    revision: int
+    updated_at: str
+
+
+class PipelineList(_Out):
+    pipelines: list[PipelineEntry]
+
+
+class Issue(_Out):
+    severity: Literal["error", "warning"]
+    code: str
+    node_id: str | None
+    port_id: str | None
+    message_key: str
+    params: Params
+
+
+class Validation(_Out):
+    valid: bool
+    issues: list[Issue]
+    leakage_safe: bool
+    stale_nodes: list[str]
+
+
+# §4.2 result summaries (``content``), one per port type as ``results.summary`` builds them
+
+
+class Producer(_Out):
+    block_id: str
+    block_version: str
+    params: Params
+
+
+class StateSummary(_Out):
+    """``Model`` and ``Transform``."""
+
+    producer: Producer
+
+
+class SummaryAxis(_Out):
+    unit: str
+    min: float
+    max: float
+
+
+class SpectraSummary(_Out):
+    shape: list[int]
+    axis: SummaryAxis
+    signal_unit: str
+    y_columns: list[str]
+    has_classes: bool
+    has_groups: bool
+    has_spatial: bool
+
+
+class FoldsSummary(_Out):
+    scheme: str
+    n_folds: int
+    n_repeats: int
+    n_samples: int
+    groups_respected: bool
+
+
+class ResultsSummary(_Out):
+    kind: str
+    metrics: dict[str, float | None]
+    y_unit: str | None
+    leakage_safe: bool
+
+
+class TableColumn(_Out):
+    name: str
+    dtype: Literal["float64", "int64", "bool", "string"]
+    unit: str | None
+
+
+class TableSummary(_Out):
+    shape: list[int]
+    columns: list[TableColumn]
+
+
+type Summary = StateSummary | SpectraSummary | FoldsSummary | ResultsSummary | TableSummary
+
+
+class NodeOutput(_Out):
+    port_id: str
+    port_type: str
+    result_key: str
+    summary: Summary
+
+
+class NodeOutputs(_Out):
+    node_id: str
+    state: NodeState
+    outputs: list[NodeOutput]
+
+
+# §2.7 runs
+
+
+class StartedRun(_Out):
+    run_id: str
+    status: Literal["queued"]
+    planned_tasks: int
+    cached_tasks: None
+    first_seq: int
+
+
+class RunProgress(_Out):
+    done_tasks: int
+    total_tasks: int
+    eta_s: float | None
+
+
+class NodeProgress(_Out):
+    done: int
+    total: int
+
+
+class NodeStateData(_Out):
+    """``node.state`` data; ``code``, ``message_key``, ``params`` only for a coded error."""
+
+    node_id: str
+    state: NodeState
+    code: str | None = None
+    message_key: str | None = None
+    params: Params | None = None
+
+
+class RunNode(NodeStateData):
+    progress: NodeProgress | None = None
+
+
+class RunSnapshot(_Out):
+    run_id: str
+    pipeline_id: str
+    revision: int
+    status: RunStatus
+    started_at: str | None
+    finished_at: str | None
+    seed: int
+    cores_used: int
+    progress: RunProgress
+    nodes: list[RunNode]
+    last_seq: int | None
+
+
+class RunList(_Out):
+    runs: list[RunSnapshot]
+
+
+class CancelledRun(_Out):
+    status: Literal["cancelling", "succeeded", "failed", "cancelled"]
+
+
+# §2.8 results, §2.11 cache
+
+
+class ResultProducer(_Out):
+    node_id: str
+    block_id: str
+    block_version: str
+
+
+class ResultSummary(_Out):
+    result_key: str
+    port_type: str
+    producer: ResultProducer
+    created_at: str
+    size_bytes: int
+    content: Summary
+
+
+class CacheInfo(_Out):
+    size_bytes: int
+    cap_bytes: int
+    entries: int
+
+
+class CacheCleared(_Out):
+    freed_bytes: int
+
+
+# §1 error body
+
+
+class Problem(_Out):
+    """Every error response (``application/problem+json``)."""
+
+    type: str
+    title: str
+    status: int
+    code: str
+    message_key: str
+    params: Params
+    trace_id: str | None = None
+    issues: list[Issue] | None = None  # RUN_PIPELINE_INVALID: the validate issues
+
+
+# §3 events: the envelope with ``type`` and its ``data``
+
+
+class _Event(_Out):
+    seq: int
+    ts: str
+    project_id: str | None
+    run_id: str | None
+
+
+class RunStartedData(_Out):
+    pipeline_id: str
+    revision: int
+    planned_tasks: int
+    cached_tasks: None
+
+
+class RunStarted(_Event):
+    type: Literal["run.started"]
+    data: RunStartedData
+
+
+class NodeStateEvent(_Event):
+    type: Literal["node.state"]
+    data: NodeStateData
+
+
+class NodeProgressData(_Out):
+    node_id: str
+    done: int
+    total: int
+    eta_s: float | None
+
+
+class NodeProgressEvent(_Event):
+    type: Literal["node.progress"]
+    data: NodeProgressData
+
+
+class RunProgressEvent(_Event):
+    type: Literal["run.progress"]
+    data: RunProgress
+
+
+class RunFinishedData(_Out):
+    status: Literal["succeeded", "failed", "cancelled"]
+    duration_s: float
+    failed_nodes: list[str]
+    cached_tasks: int | None
+
+
+class RunFinished(_Event):
+    type: Literal["run.finished"]
+    data: RunFinishedData
+
+
+class LogData(_Out):
+    level: Literal["debug", "info", "warning", "error"]
+    message: str
+    node_id: str | None = None
+    block_id: str | None = None
+    trace_id: str | None = None
+    code: str | None = None
+    message_key: str | None = None
+    params: Params | None = None
+
+
+class LogEvent(_Event):
+    type: Literal["log"]
+    data: LogData
+
+
+class NativeFallbackData(_Out):
+    block_id: str
+    kernel: str
+    reason: Literal["worker_crashed"]
+
+
+class NativeFallback(_Event):
+    type: Literal["native.fallback"]
+    data: NativeFallbackData
+
+
+class MemoryThrottledData(_Out):
+    old_workers: int
+    new_workers: int
+
+
+class MemoryThrottled(_Event):
+    type: Literal["memory.throttled"]
+    data: MemoryThrottledData
+
+
+type EngineEvent = Annotated[
+    RunStarted
+    | NodeStateEvent
+    | NodeProgressEvent
+    | RunProgressEvent
+    | RunFinished
+    | LogEvent
+    | NativeFallback
+    | MemoryThrottled,
+    Field(discriminator="type"),
+]
+"""One ``/events`` message from the engine (the events it sends today)."""

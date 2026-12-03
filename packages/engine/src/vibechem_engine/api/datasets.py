@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
 from vibechem_core.errors import ErrorParam
 from vibechem_core.io import TableImport, read_files
+from vibechem_engine.api.models import DatasetInfo, DatasetList, ImportPreview, documented
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
@@ -244,7 +245,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})
         return path
 
-    @router.post("/projects/{project_id}/imports")
+    @router.post("/projects/{project_id}/imports", **documented(ImportPreview))
     def inspect(project_id: str, body: Inspect) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
         # shortcut: reads under the lock and may take > 1 s on big files (§1); move to a job
@@ -275,7 +276,11 @@ def make_datasets_router(session: Session) -> APIRouter:
             "needs_interpolation": table.needs_interpolation,
         }
 
-    @router.post("/projects/{project_id}/imports/{import_id}/commit", status_code=201)
+    @router.post(
+        "/projects/{project_id}/imports/{import_id}/commit",
+        status_code=201,
+        **documented(DatasetInfo, 201),
+    )
     def commit(project_id: str, import_id: str, body: Commit) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, project = session.opened(project_id)
@@ -298,13 +303,13 @@ def make_datasets_router(session: Session) -> APIRouter:
             del session.imports[import_id]
             return info
 
-    @router.get("/projects/{project_id}/datasets")
+    @router.get("/projects/{project_id}/datasets", **documented(DatasetList))
     def datasets(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, project = session.opened(project_id)
             return {"datasets": [dataset_info(path, d) for d in project.datasets]}
 
-    @router.get("/projects/{project_id}/datasets/{dataset_id}")
+    @router.get("/projects/{project_id}/datasets/{dataset_id}", **documented(DatasetInfo))
     def dataset(project_id: str, dataset_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             return dataset_info(known(project_id, dataset_id), dataset_id)
