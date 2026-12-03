@@ -4,7 +4,7 @@
 
 Routes under ``/api/v1``: system, settings, blocks and port types (``routes.py``),
 projects (``projects.py``), imports and datasets (``datasets.py``), pipelines (``pipelines.py``), runs
-(``runs.py``) and the temporary ``POST /skeleton/run`` (§2.12, removed in
+(``runs.py``), the ``/events`` WebSocket (``events.py``) and the temporary ``POST /skeleton/run`` (§2.12, removed in
 T4.01b). Every error is problem+json (``errors.py``).
 """
 
@@ -18,7 +18,7 @@ from vibechem_core.blocks import default_registry
 from vibechem_engine import __version__
 from vibechem_engine.api.datasets import make_datasets_router
 from vibechem_engine.api.errors import install_error_handlers
-from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.events import EventHub, make_events_router
 from vibechem_engine.api.pipelines import make_pipelines_router
 from vibechem_engine.api.projects import Session, make_projects_router
 from vibechem_engine.api.routes import make_router
@@ -56,5 +56,6 @@ def create_app(token: str, *, testdata_dir: Path, dev: bool = False) -> FastAPI:
     app.include_router(make_datasets_router(session), prefix=API_PREFIX)
     app.include_router(make_pipelines_router(session), prefix=API_PREFIX)
     app.include_router(make_runs_router(session, registry, hub), prefix=API_PREFIX)
+    app.include_router(make_events_router(hub, token), prefix=API_PREFIX)
     app.include_router(make_skeleton_router(testdata_dir), prefix=API_PREFIX)
     return app
