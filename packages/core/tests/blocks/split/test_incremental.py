@@ -37,7 +37,7 @@ def dense_order(
             to_mean / dist.max() + np.sqrt(((y - y.mean(axis=0)) ** 2).sum(axis=1)) / d_y.max()
         )
         dist = dist / dist.max() + d_y / d_y.max()
-    return ks_order(dist, to_mean, start).tolist()
+    return ks_order(dist, to_mean, start, z.shape[1]).tolist()
 
 
 def dataset(X: Any, y: Any = None, groups: list[str] | None = None) -> SpectralDataset:
@@ -97,6 +97,22 @@ def test_ks_and_spxy_match_the_dense_selection(name: str, start: str, space: str
     params = KennardStoneParams(start=start, space=space)
     assert selected(KennardStone().apply(dataset(X), params)) == dense_test_set(X, params)
     assert selected(SPXY().apply(dataset(X, y), params)) == dense_test_set(X, params, y)
+
+
+def test_rounding_noise_does_not_decide_near_ties() -> None:
+    # R76: native and NumPy distances differ by rounding; below the tie tolerance the
+    # lowest index wins, so noise of 1e-9 must give the order of the exact ties
+    rng = np.random.default_rng(3)
+    z = np.repeat(rng.normal(size=(20, 4)), 3, axis=0)
+    exact: NDArray[np.float64] = squareform(pdist(z))
+    noise = rng.uniform(0.0, 1e-9, exact.shape)
+    noisy = exact + noise + noise.T
+    np.fill_diagonal(noisy, 0.0)
+    to_mean = np.linalg.norm(z - z.mean(axis=0), axis=1)
+    for start in ("most_distant", "nearest_mean"):
+        expected = ks_order(exact, to_mean, start, 4).tolist()
+        noisy_mean = to_mean + rng.uniform(0.0, 1e-12, 60)
+        assert ks_order(noisy, noisy_mean, start, 4).tolist() == expected
 
 
 def test_group_means_match_the_dense_selection() -> None:

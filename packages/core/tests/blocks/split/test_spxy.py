@@ -156,7 +156,7 @@ def test_gasoline_selection_order_matches(key: str) -> None:
     if key == "spxy":
         dy = squareform(pdist(y))
         d = d / d.max() + dy / dy.max()
-    order = ks_order(d, np.zeros(len(X)), "most_distant")
+    order = ks_order(d, np.zeros(len(X)), "most_distant", X.shape[1])
     picked = [int(ref.sample_ids[i]) for i in order[:45]]
     expected = doc["values"][key]["train_order"]
     leading = next((i for i, (a, b) in enumerate(zip(picked, expected, strict=True)) if a != b), 45)

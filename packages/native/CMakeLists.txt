@@ -21,6 +21,11 @@ endif()
 add_library(vibechem_kernels STATIC src/ks.cpp src/row_mean.cpp)
 target_include_directories(vibechem_kernels PUBLIC include)
 target_compile_options(vibechem_kernels PRIVATE ${VIBECHEM_WARNINGS})
+# No fused multiply-add contraction (clang on arm64 contracts by default): the kernel
+# rounds like the plain expressions it is written as (R76)
+if(NOT MSVC)
+  target_compile_options(vibechem_kernels PRIVATE -ffp-contract=off)
+endif()
 set_target_properties(vibechem_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Standard-library bounds checks (std::span, std::vector operator[]) in Debug and in
