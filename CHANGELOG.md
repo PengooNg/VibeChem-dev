@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The engine's OpenAPI description marks the `If-Match` header of `PUT …/pipelines/{pipeline_id}` as required, as the route already demanded; the app's API types are now generated from that description (T4.03b).
 - The engine's OpenAPI description (`/openapi.json`) now describes every JSON response, the problem+json error body and the WebSocket events; responses themselves are unchanged (T4.03a).
 - Pipeline runs can use the project result cache (T4.02a, engine API in T4.02b): a task whose block, version, parameters, inputs and seed are unchanged is loaded instead of run, so a second identical run starts no task and a parameter change re-runs only that node and what depends on it. Jobs carry a memory estimate, so a memory budget lowers how many run at once. Fold tasks of each validation node now draw their random seeds from that node alone (only blocks that use randomness inside a fold see other numbers; no built-in pipeline does).
 - `vibechem validate`, `Pipeline.validate()` and the validate route report an unknown block or port (`PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`), a block version other than the installed one (`PIPELINE_BLOCK_VERSION_MISMATCH` for another major version, `PIPELINE_BLOCK_VERSION_CHANGED` warning otherwise) and edges that need an implicit conversion (`PIPELINE_CONVERSION_UNSUPPORTED`, until runs perform them) as issues, instead of raising.

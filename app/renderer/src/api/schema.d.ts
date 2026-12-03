@@ -2311,8 +2311,8 @@ export interface operations {
     put_api_v1_projects__project_id__pipelines__pipeline_id__put: {
         parameters: {
             query?: never;
-            header?: {
-                "if-match"?: string | null;
+            header: {
+                "if-match": string;
             };
             path: {
                 project_id: string;

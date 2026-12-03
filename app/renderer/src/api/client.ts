@@ -56,10 +56,11 @@ type ArrowPath<M extends Method> = {
 
 type Options<O> = (O extends { parameters: { path: infer T } } ? { path: T } : { path?: never }) &
   (O extends { parameters: { query?: infer Q } } ? { query?: Q } : { query?: never }) &
+  (O extends { parameters: { header: infer H } } ? { header: H } : { header?: never }) &
   (O extends { requestBody: { content: { "application/json": infer B } } }
     ? { body: B }
     : { body?: never }) & { fetchFn?: typeof fetch };
-/** `options` may be left out only when the operation needs no path parameter and no body. */
+/** `options` may be left out only when the operation needs no path parameter, header or body. */
 type Args<O> =
   Record<never, never> extends Options<O> ? [options?: Options<O>] : [options: Options<O>];
 
@@ -93,6 +94,7 @@ export function getEngineConnection(): Promise<EngineConnection> {
 interface Call {
   path?: object;
   query?: object;
+  header?: object;
   body?: unknown;
   fetchFn?: typeof fetch;
 }
@@ -100,7 +102,9 @@ interface Call {
 async function problemOf(response: Response): Promise<Problem | undefined> {
   try {
     const body = (await response.json()) as Partial<Problem> | null;
-    return typeof body?.code === "string" ? (body as Problem) : undefined;
+    return typeof body?.code === "string" && typeof body.message_key === "string"
+      ? (body as Problem)
+      : undefined;
   } catch {
     return undefined; // not JSON: the status is all there is
   }
@@ -111,8 +115,9 @@ async function send(
   connection: EngineConnection,
   method: Method,
   route: string,
-  { path = {}, query = {}, body, fetchFn = fetch }: Call,
+  options: unknown, // a `Call`: casting the generic options there is too complex a union for tsc
 ): Promise<Response> {
+  const { path = {}, query = {}, header = {}, body, fetchFn = fetch } = (options ?? {}) as Call;
   const params = path as Record<string, string>;
   const filled = route.replace(/\{(\w+)\}/g, (_, name: string) =>
     encodeURIComponent(String(params[name])),
@@ -122,15 +127,17 @@ async function send(
     if (value !== undefined && value !== null) search.set(name, String(value));
   }
   const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  const json = body === undefined ? undefined : JSON.stringify(body); // a bad body is our bug
   let response: Response;
   try {
     response = await fetchFn(`http://127.0.0.1:${String(connection.port)}${filled}${suffix}`, {
       method: method.toUpperCase(),
       headers: {
+        ...(header as Record<string, string>),
         Authorization: `Bearer ${connection.token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(json === undefined ? {} : { "Content-Type": "application/json" }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(json === undefined ? {} : { body: json }),
     });
   } catch (cause) {
     throw new EngineRequestError(0, undefined, { cause });
@@ -155,7 +162,7 @@ export async function request<M extends Method, P extends JsonPath<M>>(
   route: P,
   ...[options]: Args<Operation<P, M>>
 ): Promise<JsonResult<Operation<P, M>>> {
-  const response = await send(connection, method, route, (options ?? {}) as Call);
+  const response = await send(connection, method, route, options);
   const body = response.status === 204 ? undefined : await read(response, () => response.json());
   return body as JsonResult<Operation<P, M>>;
 }
@@ -167,7 +174,7 @@ export async function requestArrow<M extends Method, P extends ArrowPath<M>>(
   route: P,
   ...[options]: Args<Operation<P, M>>
 ): Promise<Uint8Array> {
-  const response = await send(connection, method, route, (options ?? {}) as Call);
+  const response = await send(connection, method, route, options);
   return new Uint8Array(await read(response, () => response.arrayBuffer()));
 }
 

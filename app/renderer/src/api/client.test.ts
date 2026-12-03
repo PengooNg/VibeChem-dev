@@ -75,6 +75,37 @@ describe("request", () => {
     ]);
   });
 
+  it("sends required headers and the body as JSON", async () => {
+    const fetchFn = answer("{}");
+    const body = {
+      format_version: 1,
+      pipeline_id: "pl_1",
+      name: "n",
+      revision: 12,
+      created_at: "2026-12-03T00:00:00Z",
+      updated_at: "2026-12-03T00:00:00Z",
+      nodes: [],
+      edges: [],
+    } as const;
+    const path = { project_id: "p", pipeline_id: "pl_1" };
+    const route = "/api/v1/projects/{project_id}/pipelines/{pipeline_id}";
+    await request(connection, "put", route, {
+      path,
+      header: { "if-match": "12" },
+      body: { ...body, nodes: [], edges: [] },
+      fetchFn,
+    });
+    const init = fetchFn.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get("If-Match")).toBe("12");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer tok");
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+    // Never called: the header cannot be left out.
+    const refused = () =>
+      // @ts-expect-error missing If-Match
+      request(connection, "put", route, { path, body: { ...body, nodes: [], edges: [] } });
+    expect(refused).toBeTypeOf("function");
+  });
+
   it("carries the engine's problem body on the error", async () => {
     const problem = {
       type: "about:blank",
@@ -92,7 +123,7 @@ describe("request", () => {
   });
 
   it("keeps the status when the error body is not a problem", async () => {
-    for (const body of ["Bad gateway", "null", '{"detail":"x"}']) {
+    for (const body of ["Bad gateway", "null", '{"detail":"x"}', '{"code":"X"}']) {
       const run = request(connection, "get", "/api/v1/health", { fetchFn: answer(body, 502) });
       await expect(run).rejects.toMatchObject({ status: 502, problem: undefined });
     }

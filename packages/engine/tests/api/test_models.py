@@ -68,6 +68,11 @@ def test_the_export_has_the_problem_events_and_pipeline_body(schema: dict[str, A
         assert ref.rsplit("/", 1)[-1] in schemas
     body = schema["paths"][PIPELINE_PUT_PATH]["put"]["requestBody"]["content"]
     assert body["application/json"]["schema"] == {"$ref": "#/components/schemas/PipelineFile"}
+    (if_match,) = [
+        p for p in schema["paths"][PIPELINE_PUT_PATH]["put"]["parameters"] if p["in"] == "header"
+    ]
+    assert (if_match["name"], if_match["required"]) == ("if-match", True)
+    assert if_match["schema"]["type"] == "string"
 
 
 def test_a_documented_route_sends_what_it_returns() -> None:
