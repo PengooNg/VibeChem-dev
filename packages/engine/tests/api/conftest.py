@@ -45,7 +45,10 @@ def response_model(app: FastAPI, method: str, path: str, status: int) -> type[Ba
     """The model the OpenAPI export of ``app`` names for ``method path`` → ``status``."""
     paths: dict[str, Any] = app.openapi()["paths"]
     for template, operations in paths.items():
-        if re.fullmatch(re.sub(r"\{[^}]+\}", "[^/]+", template), path):
+        # "/projects/open" also matches "/projects/{project_id}": the method decides
+        if method.lower() in operations and re.fullmatch(
+            re.sub(r"\{[^}]+\}", "[^/]+", template), path
+        ):
             responses: dict[str, Any] = operations.get(method.lower(), {}).get("responses", {})
             content: dict[str, Any] = responses.get(str(status), {}).get("content", {})
             json_body: dict[str, Any] = content.get("application/json", {})
@@ -58,8 +61,9 @@ def _conforms(app: FastAPI) -> Any:
     def check(response: Any) -> None:  # the TestClient's response
         response.read()
         kind = response.headers.get("content-type", "")
-        if kind.startswith(PROBLEM_JSON):
-            Problem.model_validate_json(response.content)
+        if response.status_code >= 400 or kind.startswith(PROBLEM_JSON):
+            assert kind.startswith(PROBLEM_JSON), f"{response.status_code} without problem+json"
+            Problem.model_validate_json(response.content, strict=True)
             return
         if not kind.startswith("application/json") or response.request.url.path.endswith(
             "/openapi.json"
@@ -68,7 +72,7 @@ def _conforms(app: FastAPI) -> Any:
         request = response.request
         model = response_model(app, request.method, request.url.path, response.status_code)
         assert model is not None, f"{request.method} {request.url.path} has no model in the export"
-        model.model_validate_json(response.content)
+        model.model_validate_json(response.content, strict=True)
 
     return check
 
@@ -94,7 +98,7 @@ def events_conform(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         envelope = {"seq": seq, "ts": "2026-12-03T00:00:00Z", "type": kind,
                     "project_id": project_id, "run_id": run_id, "data": data}  # fmt: skip
         try:  # run threads publish too: report at teardown, not in the thread
-            _EVENT.validate_json(json.dumps(envelope))
+            _EVENT.validate_json(json.dumps(envelope), strict=True)
         except Exception as exc:  # noqa: BLE001
             failures.append(f"{kind}: {exc}")
         return seq

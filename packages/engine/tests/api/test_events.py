@@ -9,15 +9,18 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 from starlette.websockets import WebSocketDisconnect
 
 import vibechem_engine.api.events as events_module
 from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.models import EngineEvent
 
 from .test_datasets import Project
 from .test_runs import executor, finished, pipeline, project, started  # noqa: F401  # pyright: ignore[reportUnusedImport]  (fixtures)
 
 URL = "/api/v1/events"
+EVENT: TypeAdapter[Any] = TypeAdapter(EngineEvent)
 
 # One k-fold CV run on one core (jobs one at a time, so the order is fixed), recorded:
 # (type, node_id, state). Progress events are throttled by time and checked apart.
@@ -93,6 +96,7 @@ def test_the_event_sequence_of_one_run_matches_the_recording(
     for e in received:
         assert set(e) == {"seq", "ts", "type", "project_id", "run_id", "data"}
         assert (e["project_id"], e["run_id"]) == (project.id, run_id)
+        EVENT.validate_python(e, strict=True)  # the envelope as sent (T4.03a)
     progress = [e["data"] for e in received if e["type"] == "run.progress"]
     assert (
         progress[-1]["done_tasks"] == progress[-1]["total_tasks"] == snap["progress"]["total_tasks"]

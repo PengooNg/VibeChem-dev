@@ -49,23 +49,31 @@ def install_openapi(app: FastAPI) -> None:
     def openapi() -> dict[str, Any]:
         if app.openapi_schema is not None:
             return app.openapi_schema
-        schema = build()
-        schemas = schema.setdefault("components", {}).setdefault("schemas", {})
-        for name, entry in _schemas().items():
-            if schemas.setdefault(name, entry) != entry:  # FastAPI uses the name for another model
-                raise RuntimeError(f"two OpenAPI schemas named {name}")
-        for name in ("HTTPValidationError", "ValidationError"):
-            schemas.pop(name, None)
-        error = {
-            "description": "Error (problem details)",
-            "content": {PROBLEM_JSON: {"schema": {"$ref": _REF.format(model="Problem")}}},
-        }
-        for operations in schema["paths"].values():
-            for operation in operations.values():
-                operation["responses"].pop("422", None)
-                operation["responses"]["default"] = error
-        body = schema["paths"][PIPELINE_PUT_PATH]["put"]["requestBody"]
-        body["content"]["application/json"]["schema"] = {"$ref": _REF.format(model="PipelineFile")}
+        schema = build()  # FastAPI caches it in app.openapi_schema before we patch it
+        try:
+            schemas = schema.setdefault("components", {}).setdefault("schemas", {})
+            for name, entry in _schemas().items():
+                if (
+                    schemas.setdefault(name, entry) != entry
+                ):  # FastAPI uses the name for another model
+                    raise RuntimeError(f"two OpenAPI schemas named {name}")
+            for name in ("HTTPValidationError", "ValidationError"):
+                schemas.pop(name, None)
+            error = {
+                "description": "Error (problem details)",
+                "content": {PROBLEM_JSON: {"schema": {"$ref": _REF.format(model="Problem")}}},
+            }
+            for operations in schema["paths"].values():
+                for operation in operations.values():
+                    operation["responses"].pop("422", None)
+                    operation["responses"]["default"] = error
+            body = schema["paths"][PIPELINE_PUT_PATH]["put"]["requestBody"]
+            body["content"]["application/json"]["schema"] = {
+                "$ref": _REF.format(model="PipelineFile")
+            }
+        except Exception:
+            app.openapi_schema = None  # never serve a half-patched export
+            raise
         app.openapi_schema = schema
         return schema
 
