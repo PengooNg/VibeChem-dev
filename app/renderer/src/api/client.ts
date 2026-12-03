@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/api/client.ts — typed calls to the local engine API (DATA_MODEL.md §1, §2.12).
+// app/renderer/src/api/client.ts — typed calls to the local engine API (DATA_MODEL.md §1–§3).
 //
-// Paths and bodies come from the generated OpenAPI types (`schema.d.ts`, `pnpm gen:api`).
+// Paths, parameters, bodies, responses and events come from the generated OpenAPI types
+// (`schema.d.ts`, `pnpm gen:api`); `pnpm typecheck` fails when that file is stale.
 import { tableFromIPC } from "apache-arrow";
 
 import type { components, paths } from "./schema";
@@ -19,7 +20,49 @@ declare global {
   }
 }
 
-export type SkeletonRunRequest = components["schemas"]["SkeletonRunRequest"];
+export type Schemas = components["schemas"];
+export type SkeletonRunRequest = Schemas["SkeletonRunRequest"];
+/** Body of every engine error (`application/problem+json`). */
+export type Problem = Schemas["Problem"];
+/** One message of the `/events` WebSocket; narrow it on `type` (DATA_MODEL.md §3). */
+export type EngineEvent = Schemas["EngineEvent"];
+
+type Method = "get" | "put" | "post" | "delete";
+type Operation<P extends keyof paths, M extends Method> = Exclude<paths[P][M], undefined>;
+type Success<O> = O extends { responses: infer R } ? R[keyof R & (200 | 201 | 202 | 204)] : never;
+/** The JSON body of a successful answer; `undefined` without a body, `never` if not JSON. */
+type JsonResult<O> =
+  Success<O> extends infer R
+    ? R extends { content: { "application/json": infer B } }
+      ? B
+      : R extends { content?: never }
+        ? undefined
+        : never
+    : never;
+type JsonPath<M extends Method> = {
+  [P in keyof paths]: paths[P][M] extends object
+    ? [JsonResult<Operation<P, M>>] extends [never]
+      ? never
+      : P
+    : never;
+}[keyof paths];
+type ArrowPath<M extends Method> = {
+  [P in keyof paths]: paths[P][M] extends {
+    responses: { 200: { content: { "application/vnd.apache.arrow.stream": unknown } } };
+  }
+    ? P
+    : never;
+}[keyof paths];
+
+type Options<O> = (O extends { parameters: { path: infer T } } ? { path: T } : { path?: never }) &
+  (O extends { parameters: { query?: infer Q } } ? { query?: Q } : { query?: never }) &
+  (O extends { parameters: { header: infer H } } ? { header: H } : { header?: never }) &
+  (O extends { requestBody: { content: { "application/json": infer B } } }
+    ? { body: B }
+    : { body?: never }) & { fetchFn?: typeof fetch };
+/** `options` may be left out only when the operation needs no path parameter, header or body. */
+type Args<O> =
+  Record<never, never> extends Options<O> ? [options?: Options<O>] : [options: Options<O>];
 
 /** Spectra in the `view=spectra` lines format (DATA_MODEL.md §2.8): shared x, one y per spectrum. */
 export interface Spectra {
@@ -27,20 +70,112 @@ export interface Spectra {
   y: Float32Array[];
 }
 
-/** An engine request failed; `status` is the HTTP status (0 = engine unreachable). */
+/**
+ * An engine request failed; `status` is the HTTP status (0 = engine unreachable) and
+ * `problem` the engine's error body, when it sent one.
+ */
 export class EngineRequestError extends Error {
-  constructor(readonly status: number) {
-    super(`engine request failed (HTTP ${String(status)})`);
+  constructor(
+    readonly status: number,
+    readonly problem?: Problem,
+    options?: ErrorOptions,
+  ) {
+    super(`engine request failed (HTTP ${String(status)})`, options);
     this.name = "EngineRequestError";
   }
 }
-
-const SKELETON_RUN = "/api/v1/skeleton/run" satisfies keyof paths;
 
 /** Ask the preload for the engine connection. */
 export function getEngineConnection(): Promise<EngineConnection> {
   if (window.vibechem === undefined) return Promise.reject(new EngineRequestError(0));
   return window.vibechem.engine();
+}
+
+interface Call {
+  path?: object;
+  query?: object;
+  header?: object;
+  body?: unknown;
+  fetchFn?: typeof fetch;
+}
+
+async function problemOf(response: Response): Promise<Problem | undefined> {
+  try {
+    const body = (await response.json()) as Partial<Problem> | null;
+    return typeof body?.code === "string" && typeof body.message_key === "string"
+      ? (body as Problem)
+      : undefined;
+  } catch {
+    return undefined; // not JSON: the status is all there is
+  }
+}
+
+/** Send one request to the engine; throws `EngineRequestError` unless the answer is 2xx. */
+async function send(
+  connection: EngineConnection,
+  method: Method,
+  route: string,
+  options: unknown, // a `Call`: casting the generic options there is too complex a union for tsc
+): Promise<Response> {
+  const { path = {}, query = {}, header = {}, body, fetchFn = fetch } = (options ?? {}) as Call;
+  const params = path as Record<string, string>;
+  const filled = route.replace(/\{(\w+)\}/g, (_, name: string) =>
+    encodeURIComponent(String(params[name])),
+  );
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null) search.set(name, String(value));
+  }
+  const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  const json = body === undefined ? undefined : JSON.stringify(body); // a bad body is our bug
+  let response: Response;
+  try {
+    response = await fetchFn(`http://127.0.0.1:${String(connection.port)}${filled}${suffix}`, {
+      method: method.toUpperCase(),
+      headers: {
+        ...(header as Record<string, string>),
+        Authorization: `Bearer ${connection.token}`,
+        ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(json === undefined ? {} : { body: json }),
+    });
+  } catch (cause) {
+    throw new EngineRequestError(0, undefined, { cause });
+  }
+  if (!response.ok) throw new EngineRequestError(response.status, await problemOf(response));
+  return response;
+}
+
+/** Read the body of a 2xx answer; a cut-off or unreadable one is an `EngineRequestError`. */
+async function read<T>(response: Response, body: () => Promise<T>): Promise<T> {
+  try {
+    return await body();
+  } catch (cause) {
+    throw new EngineRequestError(response.status, undefined, { cause });
+  }
+}
+
+/** Call a JSON route of the engine API. */
+export async function request<M extends Method, P extends JsonPath<M>>(
+  connection: EngineConnection,
+  method: M,
+  route: P,
+  ...[options]: Args<Operation<P, M>>
+): Promise<JsonResult<Operation<P, M>>> {
+  const response = await send(connection, method, route, options);
+  const body = response.status === 204 ? undefined : await read(response, () => response.json());
+  return body as JsonResult<Operation<P, M>>;
+}
+
+/** Call a route of the engine API that answers an Arrow IPC stream. */
+export async function requestArrow<M extends Method, P extends ArrowPath<M>>(
+  connection: EngineConnection,
+  method: M,
+  route: P,
+  ...[options]: Args<Operation<P, M>>
+): Promise<Uint8Array> {
+  const response = await send(connection, method, route, options);
+  return new Uint8Array(await read(response, () => response.arrayBuffer()));
 }
 
 /** Decode an Arrow IPC stream with columns `x`, `y_0` … `y_{n-1}` (engine `spectra_to_arrow`). */
@@ -61,19 +196,7 @@ export async function runSkeleton(
   body: SkeletonRunRequest,
   fetchFn: typeof fetch = fetch,
 ): Promise<Spectra> {
-  let response: Response;
-  try {
-    response = await fetchFn(`http://127.0.0.1:${String(connection.port)}${SKELETON_RUN}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${connection.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new EngineRequestError(0);
-  }
-  if (!response.ok) throw new EngineRequestError(response.status);
-  return decodeSpectra(new Uint8Array(await response.arrayBuffer()));
+  return decodeSpectra(
+    await requestArrow(connection, "post", "/api/v1/skeleton/run", { body, fetchFn }),
+  );
 }

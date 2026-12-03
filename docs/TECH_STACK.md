@@ -206,7 +206,7 @@ Each package folder has a `README.md`: purpose, public API, allowed dependencies
 
 ## 6. TypeScript conventions
 - SPDX header as above. `strict: true`; no `any`.
-- API types only from the generated OpenAPI types (`app/renderer/src/api/schema.d.ts`); never hand-write API field names.
+- API types only from the generated OpenAPI types (`app/renderer/src/api/schema.d.ts`); never hand-write API field names. `pnpm --dir app check:api` (part of `typecheck`, so of `check.py` and CI) fails when that file is stale; `pnpm --dir app gen:api` rewrites it. Engine calls go through `request` / `requestArrow` in `app/renderer/src/api/client.ts`.
 - All user-visible text through i18next keys; no literal UI strings.
 - Components small (≤ 200 lines); state in zustand stores; server data via TanStack Query.
 

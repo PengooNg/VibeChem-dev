@@ -26,6 +26,7 @@
 | `uv run python scripts/check.py --fast --only app` | lint + typecheck + tests, as one health summary                     |
 | `pnpm --dir app e2e`                               | Build main + preload, serve the renderer, run Playwright (Electron) |
 | `pnpm --dir app gen:api`                           | Regenerate `renderer/src/api/schema.d.ts` from the engine OpenAPI   |
+| `pnpm --dir app check:api`                         | Fail if `schema.d.ts` is stale (part of `typecheck`)                |
 | `uv run python scripts/build_engine.py`            | Freeze the engine with PyInstaller into `build/engine/`             |
 | `pnpm --dir app dist`                              | Build the installers into `app/dist/` (needs the frozen engine)     |
 
@@ -50,4 +51,4 @@ pnpm is pinned in `package.json` (`packageManager`). Run `corepack install -g pn
 
 **Tests:** Vitest next to the code (`*.test.ts(x)`, renderer in jsdom, `main/` in node), Playwright in `e2e/`. The e2e tests serve the renderer with plain Vite (`e2e/vite.renderer.config.ts`, port 5179) and launch Electron themselves, so the page keeps a `http://localhost` origin that the dev-mode engine accepts. `pnpm dev` and `pnpm e2e` need `uv sync` first (the engine runs from `.venv`). `e2e/packaged.spec.ts` runs only when `VIBECHEM_PACKAGED_APP` points at a packaged executable (the installers workflow sets it); it checks that the packaged app runs the pipeline from `app://vibechem`.
 
-**API types:** never hand-write engine field names (TECH_STACK.md §6). After changing an engine endpoint, run `pnpm --dir app gen:api` and commit `schema.d.ts`.
+**API types:** never hand-write engine field names (TECH_STACK.md §6). Call the engine with `request` (JSON) or `requestArrow` (Arrow) from `renderer/src/api/client.ts`; paths, parameters, headers, bodies and answers are typed from `schema.d.ts`, and `EngineEvent` types the `/events` messages. After changing an engine endpoint, run `pnpm --dir app gen:api` and commit `schema.d.ts` (the file is generator output: not formatted by Prettier, never edited by hand).

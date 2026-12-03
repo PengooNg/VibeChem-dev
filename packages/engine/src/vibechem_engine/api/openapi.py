@@ -7,7 +7,8 @@ the problem body (``Problem``) and the WebSocket events (``EngineEvent``, one sc
 event type); documents every operation's errors as ``Problem`` (``default`` response, in
 place of FastAPI's ``422 HTTPValidationError``, which the engine never sends); and documents the ``PUT …/pipelines/{pipeline_id}`` body as the pipeline
 document (``PipelineFile``): the route reads a plain object and checks it itself, so its
-``PIPELINE_FILE_INVALID`` error stays.
+``PIPELINE_FILE_INVALID`` error stays. Its ``If-Match`` header is documented as required
+for the same reason: the route accepts its absence only to answer ``REQUEST_INVALID``.
 """
 
 from __future__ import annotations
@@ -67,7 +68,10 @@ def install_openapi(app: FastAPI) -> None:
                 for operation in operations.values():
                     operation["responses"].pop("422", None)
                     operation["responses"]["default"] = error
-            body = schema["paths"][PIPELINE_PUT_PATH]["put"]["requestBody"]
+            put = schema["paths"][PIPELINE_PUT_PATH]["put"]
+            (if_match,) = [p for p in put["parameters"] if p["in"] == "header"]
+            if_match.update(required=True, schema={"type": "string", "title": "If-Match"})
+            body = put["requestBody"]
             body["content"]["application/json"]["schema"] = {
                 "$ref": _REF.format(model="PipelineFile")
             }
