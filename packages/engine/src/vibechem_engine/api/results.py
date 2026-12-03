@@ -157,14 +157,14 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     router = APIRouter()
 
     def read(path: Path, key: str, dataset_id: str | None) -> object | None:
-        """The value stored under ``key``, or ``None`` if it cannot be read any more."""
+        """The value stored under ``key``, or ``None`` if it is missing or damaged; other
+        errors (a locked file, out of memory) reach the caller."""
         try:
             if dataset_id is not None:
                 return load_dataset(path, dataset_id)
-            cache = runs.cache(path, session.settings.cache_cap_bytes)
-            state = None if cache is None else cache.peek(key)
+            state = open_cache(path).peek(key)
             return None if state is None else decode(state)[0]
-        except Exception:  # noqa: BLE001  (a damaged result: gone, the next run recomputes it)
+        except (FileNotFoundError, ValueError, TypeError, KeyError):
             _log.warning("result %s cannot be read", key, exc_info=True)
             return None
 
@@ -179,9 +179,9 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
 
     def known(project_id: str, key: str) -> tuple[Path, Producer, int, str]:
         """``(project path, producer, stored bytes, created_at)`` of result ``key``;
-        ``404 RESULT_NOT_FOUND`` if no run of this session produced it or it is gone."""
-        with session.lock:
-            path, project = session.opened(project_id)
+        ``404 RESULT_NOT_FOUND`` if no run of this session produced it or it is gone.
+        The caller holds ``session.lock``."""
+        path, project = session.opened(project_id)
         with runs.lock:
             producer = runs.records.producers.get(key)
         if producer is None:
@@ -206,30 +206,32 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
 
     @router.get("/projects/{project_id}/results/{result_key}")
     def result(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        path, producer, size, created = known(project_id, result_key)
-        # shortcut: loads the whole result for its summary; store summaries if large ones are slow
-        value = value_of(path, result_key, producer)
-        return {
-            "result_key": result_key,
-            "port_type": producer.port_type,
-            "producer": {"node_id": producer.node_id, "block_id": producer.block_id,
-                         "block_version": producer.block_version},
-            "created_at": created,
-            "size_bytes": size,
-            "content": summary(value, producer),
-        }  # fmt: skip
+        with session.lock:
+            path, producer, size, created = known(project_id, result_key)
+            # shortcut: loads the whole result for its summary; store summaries if large ones are slow
+            value = value_of(path, result_key, producer)
+            return {
+                "result_key": result_key,
+                "port_type": producer.port_type,
+                "producer": {"node_id": producer.node_id, "block_id": producer.block_id,
+                             "block_version": producer.block_version},
+                "created_at": created,
+                "size_bytes": size,
+                "content": summary(value, producer),
+            }  # fmt: skip
 
     @router.get("/projects/{project_id}/results/{result_key}/data")
     def data(  # pyright: ignore[reportUnusedFunction]
         project_id: str, result_key: str, table: Literal["predictions", "candidates"] | None = None
     ) -> Response:
-        path, producer, size, _ = known(project_id, result_key)
-        if size > MAX_DATA_BYTES:
-            raise ApiError(413, RESULT_TOO_LARGE_USE_EXPORT, "The result is too large to send",
-                           {"result_key": result_key, "size_bytes": size,
-                            "max_bytes": MAX_DATA_BYTES})  # fmt: skip
-        columns = data_columns(value_of(path, result_key, producer), table)
-        return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
+        with session.lock:
+            path, producer, size, _ = known(project_id, result_key)
+            if size > MAX_DATA_BYTES:
+                raise ApiError(413, RESULT_TOO_LARGE_USE_EXPORT, "The result is too large to send",
+                               {"result_key": result_key, "size_bytes": size,
+                                "max_bytes": MAX_DATA_BYTES})  # fmt: skip
+            columns = data_columns(value_of(path, result_key, producer), table)
+            return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
 
     @router.get("/projects/{project_id}/cache")
     def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -261,23 +263,23 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
                                {"pipeline_id": pipeline_id})  # fmt: skip
             doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
-        if all(n["node_id"] != node_id for n in doc["nodes"]):
-            raise invalid(("path", "node_id"), "Unknown node id")
-        state, record = runs.node_view(
-            path, project, doc, node_id, session.settings.cache_cap_bytes
-        )
-        found: list[dict[str, Any]] = []
-        ports: tuple[Port, ...] = () if record is None else record.ports
-        for port in ports:
-            assert record is not None
-            key = port.result_key
-            value = None if key is None else read(path, key, record.dataset_id)
-            producer = None if key is None else runs.records.producers.get(key)
-            if value is None or producer is None:
-                state = "stale" if state == "done" else state
-                continue
-            found.append({"port_id": port.port_id, "port_type": port.port_type, "result_key": key,
-                          "summary": summary(value, producer)})  # fmt: skip
-        return {"node_id": node_id, "state": state, "outputs": found}
+            if all(n["node_id"] != node_id for n in doc["nodes"]):
+                raise invalid(("path", "node_id"), "Unknown node id")
+            state, record = runs.node_view(
+                path, project, doc, node_id, session.settings.cache_cap_bytes
+            )
+            found: list[dict[str, Any]] = []
+            ports: tuple[Port, ...] = () if record is None else record.ports
+            for port in ports:
+                assert record is not None
+                key = port.result_key
+                value = None if key is None else read(path, key, record.dataset_id)
+                producer = None if key is None else runs.records.producers.get(key)
+                if value is None or producer is None:
+                    state = "stale" if state == "done" else state
+                    continue
+                found.append({"port_id": port.port_id, "port_type": port.port_type, "result_key": key,
+                              "summary": summary(value, producer)})  # fmt: skip
+            return {"node_id": node_id, "state": state, "outputs": found}
 
     return router

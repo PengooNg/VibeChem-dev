@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +18,13 @@ import vibechem_engine.api.results as results_module
 import vibechem_engine.api.runs as runs_module
 import vibechem_engine.cache as cache_module
 from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_engine.api.records import Records
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
 from . import test_runs
 from .test_datasets import Project, check_error
-from .test_pipelines import Pipelines
+from .test_pipelines import REGISTRY, Pipelines
 from .test_runs import Executor, finished, started
 
 pa: Any = importlib.import_module("pyarrow")  # no type information
@@ -364,3 +366,52 @@ def test_a_clear_that_cannot_delete_says_so(
     monkeypatch.setattr(cache_module, "_remove", locked)
     check_error(clear(project, "all"), 422, "PROJECT_PATH_NOT_WRITABLE")
     assert cache_info(project) == before
+
+
+def test_a_node_whose_upstream_was_recomputed_differently_is_stale(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    ran(project, pipeline)
+    ran(project, pipeline, seed=2, targets=["nd_snv"])  # SNV draws nothing: the same result
+    assert outputs(project, pipeline, "nd_cv")["state"] == "done"
+    mc = [*pipeline["nodes"]]
+    mc[2] = {**mc[2], "block_id": "validate.repeated_kfold", "params": {}}
+    mc[2]["block_version"] = REGISTRY.meta("validate.repeated_kfold").version
+    doc = Pipelines(project).put(pipeline, pipeline["revision"], nodes=mc).json()
+    ran(project, doc, seed=1)
+    assert outputs(project, doc, "nd_cv")["state"] == "done"
+    ran(project, doc, seed=2, targets=["nd_kfold"])  # new folds; nd_cv was not computed
+    assert outputs(project, doc, "nd_kfold")["state"] == "done"
+    assert outputs(project, doc, "nd_cv")["state"] == "stale"
+    assert outputs(project, doc, "nd_snv")["state"] == "done"
+
+
+def test_a_fitted_node_whose_apply_never_ran_keeps_its_earlier_results(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    full = produced[0]
+    records = Records()
+    doc = dict(pipeline)
+    partial = replace(
+        full,
+        status="cancelled",
+        outputs={t: o for t, o in full.outputs.items() if t != "nd_pls:apply"},
+    )
+    states: dict[str, str] = dict.fromkeys(NODES, "done")
+    datasets = {"nd_src": ("ds_x", "res_" + "1" * 64)}
+    records.add("ppl", doc, REGISTRY, states, full, datasets)
+    before = records.nodes["ppl", "nd_pls"]
+    records.add("ppl", doc, REGISTRY, states, partial, datasets)
+    assert records.nodes["ppl", "nd_pls"] == before
+
+
+def test_a_force_deleted_dataset_makes_its_descendants_stale(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    ran(project, pipeline)
+    dataset_id = pipeline["nodes"][0]["params"]["dataset_id"]
+    url = f"{project.url}/datasets/{dataset_id}"
+    response = project.client.delete(url, headers=project.auth, params={"force": True})
+    assert response.status_code == 204, response.text
+    assert {outputs(project, pipeline, n)["state"] for n in NODES} == {"stale"}

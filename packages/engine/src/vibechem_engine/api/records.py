@@ -3,18 +3,19 @@
 """What this engine session's runs produced (T4.02c; in memory, Quan 2026-12-03).
 
 Per pipeline node a :class:`NodeRecord`: the fingerprint of the node and its ancestors at
-the run, its final state and the result key of each output port; per result key the
-:class:`Producer` the results routes name. A run that did not compute a node (cancelled,
-or an upstream node failed) keeps the node's earlier results. Not thread-safe: the run
-routes' lock guards it.
+the run, its final state, the result key of each output port and its ancestors' outputs
+then; per result key the :class:`Producer` the results routes name. A run that did not
+compute a node (cancelled, an upstream node failed, or not a target) keeps the node's
+earlier results; they count as current only while the ancestors' outputs are the same.
+Not thread-safe: the run routes' lock guards it.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from vibechem_core.registry import Registry
@@ -92,6 +93,8 @@ class NodeRecord:
     state: str
     ports: tuple[Port, ...]
     dataset_id: str | None = None
+    upstream: Mapping[str, tuple[Port, ...]] = field(default_factory=dict[str, tuple[Port, ...]])
+    """Each ancestor's outputs when this record was made."""
 
 
 @dataclass
@@ -115,6 +118,7 @@ class Records:
         """Record a finished run of ``doc``: ``states`` are its final node states, ``run``
         is ``None`` if it died outside its nodes, ``datasets[node_id]`` is
         ``(dataset_id, result_key)``."""
+        made: list[str] = []
         for node in doc["nodes"]:
             node_id, state = node["node_id"], states.get(node["node_id"])
             if state is None:
@@ -129,19 +133,46 @@ class Records:
             elif run is None:
                 state = "stale" if state == "done" else state  # its outputs are lost
             elif node["block_id"] in registry:
-                version = registry.meta(node["block_id"]).version
+                meta = registry.meta(node["block_id"])
+                version = meta.version
                 ports = _ports(node_id, node["block_id"], registry, run)
+                if state == "done" and run.status != "succeeded" and len(ports) < len(meta.outputs):
+                    state = "stale"  # e.g. fit loaded from the cache, apply never ran
             old = self.nodes.get((pipeline_id, node_id))
             if state not in ("done", "error") and old is not None and old.ports:
                 continue  # not computed this time: the earlier results stay
             mark = fingerprint(doc, node_id)
             self.nodes[pipeline_id, node_id] = NodeRecord(mark, state, ports, dataset_id)
+            made.append(node_id)
             for port in ports:
                 if port.result_key is not None:
                     self.producers[port.result_key] = Producer(
                         node_id, node["block_id"], version, port.port_type,
                         node.get("params", {}), dataset_id,
                     )  # fmt: skip
+        for node_id in made:  # after every node of this run has its record
+            upstream = {
+                n["node_id"]: self.outputs(pipeline_id, n["node_id"])
+                for n in cut(doc, [node_id])["nodes"]
+                if n["node_id"] != node_id
+            }
+            record = self.nodes[pipeline_id, node_id]
+            self.nodes[pipeline_id, node_id] = replace(record, upstream=upstream)
+
+    def outputs(self, pipeline_id: str, node_id: str) -> tuple[Port, ...]:
+        record = self.nodes.get((pipeline_id, node_id))
+        return () if record is None else record.ports
+
+    def current(self, pipeline_id: str, record: NodeRecord, datasets: Collection[str]) -> bool:
+        """Whether ``record``'s ancestors still have the outputs it was made from, and
+        their datasets are among ``datasets``."""
+        for node_id, ports in record.upstream.items():
+            found = self.nodes.get((pipeline_id, node_id))
+            if self.outputs(pipeline_id, node_id) != ports:
+                return False
+            if found is not None and found.dataset_id not in (None, *datasets):
+                return False
+        return True
 
     def clear(self) -> None:
         self.nodes.clear()

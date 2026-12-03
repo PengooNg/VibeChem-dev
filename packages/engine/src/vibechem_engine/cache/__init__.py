@@ -174,7 +174,8 @@ class ResultCache:
             return state
 
     def peek(self, key: str) -> State | None:
-        """Like :meth:`get`, but not a use: neither recency nor ``used`` changes."""
+        """Like :meth:`get`, but not a use: neither recency nor ``used`` changes. An
+        ``OSError`` other than a missing file raises and keeps the entry."""
         with self._lock:
             entry = self._index.get(check_key(key))
             if entry is None:
@@ -186,7 +187,7 @@ class ResultCache:
                     if _sha256(folder / name) != digest:
                         raise ValueError(f"checksum mismatch in {name}")
                 return load_state(folder)
-            except (OSError, ValueError) as exc:
+            except (FileNotFoundError, ValueError) as exc:  # another OSError (a lock) raises
                 _log.warning("cache: discarding damaged entry %s (%s)", key, exc)
                 self._drop(key)
                 return None

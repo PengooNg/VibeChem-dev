@@ -215,8 +215,8 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             path = known(project_id, pipeline_id)
             project = session.opened(project_id)[1]
             pipeline = load_pipeline(_file(path, pipeline_id))
+            found = _validation(pipeline)
             cap = session.settings.cache_cap_bytes
-        found = _validation(pipeline)
-        return {**found, "stale_nodes": stale_nodes(path, project, pipeline, cap)}
+            return {**found, "stale_nodes": stale_nodes(path, project, pipeline, cap)}
 
     return router

@@ -187,9 +187,10 @@ class Runs:
                         and run.pipeline_id == pipeline_id and node_id in run.node_ids):  # fmt: skip
                     return str(run.nodes.get(node_id, {}).get("state", "queued")), None
             record = self.records.nodes.get((pipeline_id, node_id))
-        if record is None:
-            return "idle", None
-        if record.fingerprint != fingerprint(doc, node_id):
+            if record is None:
+                return "idle", None
+            current = self.records.current(pipeline_id, record, project.datasets)
+        if not current or record.fingerprint != fingerprint(doc, node_id):
             return "stale", record
         if record.state != "done" or not record.ports:
             return record.state, record
@@ -278,6 +279,7 @@ def _work(
                 runs.records.add(run.pipeline_id, doc, runs.registry, states, out, produced)
             except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
                 _log.exception("run %s: its results were not recorded", run.run_id)
+                runs.records.clear()  # a half-made record must not read as done
             run.status, run.finished_at = status, _now()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
         cached = None if out is None else len(out.cached)
