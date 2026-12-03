@@ -379,17 +379,21 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
   "seed": null
 }
 ```
-- `targets`: node ids to compute (plus everything upstream that is stale); `[]` = whole pipeline.
-- `mode`: `incremental` (use cache) | `full` (ignore cache).
+- `targets`: node ids to compute (plus everything upstream that is stale); `[]` = whole pipeline. The engine cuts the pipeline to the targets and their ancestors before it compiles it; an unknown id is `422 REQUEST_INVALID` *(T4.02b)*.
+- `mode`: `incremental` (use cache) | `full` (ignore cache: every task runs; results are still keyed and stored).
 - `cores`, `seed`: `null` = use settings.
 
 Response:
 ```json
-{ "run_id": "run_01JD8X…", "status": "queued", "planned_tasks": 1240, "cached_tasks": 310, "first_seq": 5021 }
+{ "run_id": "run_01JD8X…", "status": "queued", "planned_tasks": 1240, "cached_tasks": null, "first_seq": 5021 }
 ```
-Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; invalid pipeline → `422` with the same `issues` list as validate; another run on the same pipeline → `409 RUN_ALREADY_ACTIVE` (UI offers "cancel and restart").
+- `planned_tasks`: top-level tasks of the compiled pipeline (data source nodes not counted). `cached_tasks` is `null` here and in `run.started`: the run keys its tasks stage by stage, so the count is known only at the end and arrives in `run.finished` *(proposed T4.02b)*.
 
-**`GET …/runs/{run_id}`** → `200` — snapshot for resync after missed events.
+Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipeline → `404 PIPELINE_NOT_FOUND`; a dataset node names an unknown dataset → `404 DATASET_NOT_FOUND`; invalid pipeline → `422 RUN_PIPELINE_INVALID` with the same `issues` list as validate *(code proposed T4.02b)*; another run active in the same project → `409 RUN_ALREADY_ACTIVE` (UI offers "cancel and restart"; one run per open project because one engine owns the project's cache folder, T4.02b).
+
+**`GET …/runs`** → `200` `{ "runs": [ <snapshot>, … ] }`, newest first, runs of this engine session only *(T4.02b)*.
+
+**`GET …/runs/{run_id}`** → `200` — snapshot for resync after missed events; unknown run → `404 RUN_NOT_FOUND` *(proposed T4.02b)*.
 ```json
 {
   "run_id": "run_01JD8X…",
@@ -410,7 +414,7 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; invalid pipel
 ```
 `status` ∈ `queued | running | succeeded | failed | cancelled`.
 
-**`DELETE …/runs/{run_id}`** → `202` `{ "status": "cancelling" }`; final `run.finished` event follows.
+**`DELETE …/runs/{run_id}`** → `202` `{ "status": "cancelling" }` (or the final status when the run already ended); final `run.finished` event follows. Closing the project cancels its run and waits for it.
 
 ### 2.8 Results
 **`GET …/results/{result_key}`** → `200` summary (small JSON; type-specific `content`):
@@ -528,13 +532,15 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 | `node.state` | `node_id`, `state`, `code?`, `message_key?`, `params?` | Any node state change |
 | `node.progress` | `node_id`, `done`, `total`, `eta_s` | Long node (CV, search) |
 | `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run |
-| `run.finished` | `status`, `duration_s`, `failed_nodes[]` | Run ends |
-| `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?` | Engine/block logs |
+| `run.finished` | `status`, `duration_s`, `failed_nodes[]`, `cached_tasks` *(proposed T4.02b: top-level tasks loaded from the cache)* | Run ends |
+| `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?`, `code?`, `message_key?`, `params?` *(proposed T4.02b, for coded warnings)* | Engine/block logs |
 | `native.fallback` | `block_id`, `kernel`, `reason` | C++ kernel failed → Python reference used (`reason`: `worker_crashed` *(proposed T2.09)*) |
 | `memory.throttled` | `old_workers`, `new_workers` | Memory guard reduced concurrency |
 | `export.finished` | `export_id`, `status`, `output_path?` | Export done |
 | `prediction.finished` | `prediction_id`, `status` | Prediction done |
 | `cache.evicted` | `freed_bytes` | LRU eviction ran |
+
+**Node states during a run** *(proposed T4.02b, R58 a)*: at run start every node of the (cut) pipeline is `queued`, data source nodes `done`. A node loaded from the cache goes to `done` without running; otherwise the scheduler sends `running`, `done` or `error` when the state changes (a re-fitted node runs again for its folds: `done` → `running` → `done`); `error` is final. Generated nodes (search branches, nested sub-runs) send no events. After the run, a node still `queued`/`running` becomes `idle` if the run was cancelled and `stale` if it did not run because an upstream node failed. Warnings of a node's tasks (fold tasks: of their validation node) arrive once per node after the run as `log` events, level `warning` (R60 b).
 
 **Client → server messages (v1):** only `auth` and `ping` (`{ "type": "ping" }` → server replies `{ "type": "pong" }`). All commands go through REST.
 
@@ -890,6 +896,8 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_LEAKAGE` | 422 | `engine/compiler` | Fit step would see validation/test data |
 | `PIPELINE_RUNNING` | 409 | `engine/api` | Change blocked during run |
 | `RUN_ALREADY_ACTIVE` | 409 | `engine/scheduler` | Run already active on this pipeline/project |
+| `RUN_NOT_FOUND` | 404 | `engine/api` | No run with this id in the open project during this engine session (`params.run_id`) *(proposed T4.02b)* |
+| `RUN_PIPELINE_INVALID` | 422 | `engine/api` | Run refused: the pipeline (cut to the targets) has validate errors; body `issues` as `POST …/validate` (`params.pipeline_id`) *(proposed T4.02b)* |
 | `RUN_OUT_OF_MEMORY` | node error | `engine/scheduler` | A task ran out of memory again after the concurrency was halved and it was retried alone; the message advises fewer cores, a higher memory budget or smaller data *(proposed T2.09)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |

@@ -34,7 +34,7 @@ from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND, PIPELINE_REVISION_CONFLICT
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.cache import ResultCache
-from vibechem_engine.compiler import compile_pipeline
+from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
 from vibechem_engine.executor import Executor, ProcessExecutor
 from vibechem_engine.formats import load_pipeline
@@ -150,7 +150,7 @@ class _Runs:
             if cache is None:
                 try:
                     cache = self.caches[path] = ResultCache(path / "cache", cap_bytes)
-                except OSError:  # R71 e: a cache problem never fails the run
+                except Exception:  # noqa: BLE001  (R71 e: a cache problem never fails the run)
                     _log.warning("cache: cannot open %s, running without it", path, exc_info=True)
                     return None
             cache.cap_bytes = cap_bytes  # the settings may have changed
@@ -196,7 +196,8 @@ def _cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
 
 
 def _work(
-    runs: _Runs, run: _Run, path: Path, doc: dict[str, Any], datasets: dict[str, str],
+    runs: _Runs, run: _Run, path: Path, compiled: CompiledPipeline, doc: dict[str, Any],
+    datasets: dict[str, str],
     mode: str, settings: Any,
 ) -> None:  # fmt: skip
     """The run thread: run the pipeline, then send the final states and ``run.finished``."""
@@ -218,7 +219,7 @@ def _work(
             pool: Executor = make_executor(run.cores, Path(spill))
             try:
                 out = run_pipeline(
-                    compile_pipeline(doc, runs.registry), doc, runs.registry, sources, pool,
+                    compiled, doc, runs.registry, sources, pool,
                     root_seed=run.seed, cache=cache, source_keys=None if cache is None else keys,
                     memory_budget_bytes=budget, reuse=mode == "incremental",
                     emit=emit, cancel=run.cancel,
@@ -233,12 +234,13 @@ def _work(
             unfinished = [n for n, s in run.nodes.items() if s["state"] in ("queued", "running")]
         for node_id in unfinished:  # R58 a: no spinner left behind
             runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
-    with runs.lock:
-        run.status, run.finished_at = status, _now()
-        failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
-    duration = round(time.monotonic() - started, 3)
-    runs.emit(run, "run.finished", {"status": status, "duration_s": duration,
-                                    "failed_nodes": failed, "cached_tasks": cached})  # fmt: skip
+    finally:  # always: an active run that never ends would block the project (409)
+        with runs.lock:
+            run.status, run.finished_at = status, _now()
+            failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
+        duration = round(time.monotonic() - started, 3)
+        runs.emit(run, "run.finished", {"status": status, "duration_s": duration,
+                                        "failed_nodes": failed, "cached_tasks": cached})  # fmt: skip
 
 
 def make_runs_router(session: Session, registry: Registry, hub: EventHub) -> APIRouter:
@@ -283,6 +285,8 @@ def make_runs_router(session: Session, registry: Registry, hub: EventHub) -> API
                                        {"dataset_id": dataset_id})  # fmt: skip
                     datasets[node["node_id"]] = dataset_id
             settings = session.settings
+            compiled = compile_pipeline(doc, registry)  # may raise: before the run exists
+            planned = sum(t.node_id not in datasets for t in compiled.tasks)
             with runs.lock:
                 if any(r.active() and r.project_id == project_id for r in runs.runs.values()):
                     raise ApiError(409, RUN_ALREADY_ACTIVE, "A run is already active",
@@ -294,11 +298,10 @@ def make_runs_router(session: Session, registry: Registry, hub: EventHub) -> API
                     started_at=_now(),
                 )  # fmt: skip
                 runs.runs[run.run_id] = run
-            planned = sum(t.node_id not in datasets for t in compile_pipeline(doc, registry).tasks)
             first = runs.emit(run, "run.started", {"pipeline_id": run.pipeline_id,
                               "revision": run.revision, "planned_tasks": planned, "cached_tasks": None})  # fmt: skip
             run.thread = threading.Thread(
-                target=_work, args=(runs, run, path, doc, datasets, body.mode, settings),
+                target=_work, args=(runs, run, path, compiled, doc, datasets, body.mode, settings),
                 name=f"vibechem-{run.run_id}", daemon=True,
             )  # fmt: skip
             run.thread.start()

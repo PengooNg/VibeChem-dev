@@ -103,7 +103,10 @@ async def _authenticated(ws: WebSocket, token: str) -> bool:
 async def _pings(ws: WebSocket) -> None:
     """Answer ``ping`` until the client goes or sends anything else."""
     while True:
-        message: object = await ws.receive_json()
+        try:
+            message: object = await ws.receive_json()
+        except (ValueError, KeyError):  # not JSON, or a bytes frame
+            message = None
         if message != {"type": "ping"}:
             await ws.close(_UNSUPPORTED)
             return
@@ -125,6 +128,7 @@ def make_events_router(hub: EventHub, token: str) -> APIRouter:
             return
         queue = hub.subscribe()
         reader = asyncio.create_task(_pings(ws))
+        getter: asyncio.Task[dict[str, Any]] | None = None
         try:
             while True:
                 getter = asyncio.create_task(queue.get())
@@ -137,6 +141,8 @@ def make_events_router(hub: EventHub, token: str) -> APIRouter:
             return
         finally:
             hub.unsubscribe(queue)
+            if getter is not None:
+                getter.cancel()
             reader.cancel()
             with contextlib.suppress(
                 asyncio.CancelledError, WebSocketDisconnect, ValueError, KeyError

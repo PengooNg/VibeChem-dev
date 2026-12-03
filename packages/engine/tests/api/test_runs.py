@@ -6,6 +6,7 @@ dataset keys and memory budget reach the run (R70); cancel and close leave no
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -254,3 +255,17 @@ def test_a_missing_dataset_is_404(project: Project) -> None:
     doc = project.client.get(f"{pipelines.url}/{pipeline_id}", headers=project.auth).json()
     body = check_error(start(project, doc), 404, "DATASET_NOT_FOUND")
     assert body["params"] == {"dataset_id": "ds_0"}
+
+
+def test_a_compile_error_leaves_no_active_run(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise ValueError("validation node 'nd_cv' has refit_per_fold but no folds edge")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runs_module, "compile_pipeline", broken)
+        with contextlib.suppress(ValueError):  # the test client may re-raise the server's error
+            assert start(project, pipeline).status_code == 500
+    assert project.client.get(f"{project.url}/runs", headers=project.auth).json() == {"runs": []}
+    assert finished(project, started(project, pipeline))["status"] == "succeeded"
