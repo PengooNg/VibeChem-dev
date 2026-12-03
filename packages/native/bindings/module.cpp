@@ -27,7 +27,7 @@ namespace {
 
 // Views of the distance inputs; the arrays outlive the kernel call
 vibechem::KsDistance ks_distance(const Matrix& Zc, const ConstVector& sq, const Labels& same,
-                                 const Matrix& Y, double max_x, double max_y) {
+                                 const Matrix& Y, double max_x, double max_y, double tie) {
     if (Zc.shape(0) != sq.size() || Y.shape(0) != sq.size()) {
         throw std::invalid_argument("ks: Zc, sq and Y need the same rows");
     }
@@ -40,6 +40,7 @@ vibechem::KsDistance ks_distance(const Matrix& Zc, const ConstVector& sq, const 
         .k = Y.shape(1),
         .max_x = max_x,
         .max_y = max_y,
+        .tie = tie,
     };
 }
 
@@ -67,27 +68,29 @@ NB_MODULE(_core, m) {
     m.def(
         "ks_farthest",
         [](const Matrix& Zc, const ConstVector& sq, const Labels& same, const Matrix& Y,
-           double max_x, double max_y, int n_threads) {
+           double max_x, double max_y, int n_threads, double tie) {
             const vibechem::Farthest pair =
-                vibechem::ks_farthest(ks_distance(Zc, sq, same, Y, max_x, max_y), n_threads);
+                vibechem::ks_farthest(ks_distance(Zc, sq, same, Y, max_x, max_y, tie), n_threads);
             // converted to a Python tuple after the call, with the GIL held again
             return std::tuple<double, std::size_t, std::size_t>{pair.value, pair.i, pair.j};
         },
         nb::arg("Zc"), nb::arg("sq"), nb::arg("same"), nb::arg("Y"), nb::arg("max_x"),
-        nb::arg("max_y"), nb::arg("n_threads") = 1, nb::call_guard<nb::gil_scoped_release>(),
-        "Largest distance and its pair (i, j), i < j (GIL released).");
+        nb::arg("max_y"), nb::arg("n_threads") = 1, nb::arg("tie") = 0.0,
+        nb::call_guard<nb::gil_scoped_release>(),
+        "Largest distance and the first pair (i, j), i < j, within tie of it (GIL released).");
 
     // Python reference: vibechem_core.blocks.split.kennard_stone.ks_order
     m.def(
         "ks_order",
         [](const Matrix& Zc, const ConstVector& sq, const Labels& same, const Matrix& Y,
-           double max_x, double max_y, const Order& order, std::size_t n_first, int n_threads) {
-            vibechem::ks_order(ks_distance(Zc, sq, same, Y, max_x, max_y),
+           double max_x, double max_y, const Order& order, std::size_t n_first, int n_threads,
+           double tie) {
+            vibechem::ks_order(ks_distance(Zc, sq, same, Y, max_x, max_y, tie),
                                {order.data(), order.size()}, n_first, n_threads);
         },
         nb::arg("Zc"), nb::arg("sq"), nb::arg("same"), nb::arg("Y"), nb::arg("max_x"),
         nb::arg("max_y"), nb::arg("order").noconvert(), nb::arg("n_first"),
-        nb::arg("n_threads") = 1, nb::call_guard<nb::gil_scoped_release>(),
+        nb::arg("n_threads") = 1, nb::arg("tie") = 0.0, nb::call_guard<nb::gil_scoped_release>(),
         "Fill order[n_first:] with the Kennard-Stone max-min order (GIL released).");
 
     // Test hook (not public API): proves a worker exception reaches Python as

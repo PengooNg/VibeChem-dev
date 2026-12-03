@@ -121,6 +121,26 @@ TEST_CASE("ks_farthest on hand-worked points, ties to the lowest pair", "[ks]") 
     }
 }
 
+TEST_CASE("near-ties within d.tie go to the lowest index (R76)", "[ks]") {
+    // 1-D points 0, 10, 10 + 1e-9, 4, 6 - 1e-9. Rows 0 and 2 are farthest, but (0, 1)
+    // ties within 1e-6 and comes first. Then rows 3 and 4 (min distance 4 and 4 + 1e-9)
+    // tie: row 3, then 4, then 2.
+    const Data data = make_data({0.0, 10.0, 10.0 + 1e-9, 4.0, 6.0 - 1e-9}, 1);
+    vibechem::KsDistance d = distance_of(data);
+    d.tie = 1e-6;
+    for (const int n_threads : {1, 2, 5}) {
+        const vibechem::Farthest pair = vibechem::ks_farthest(d, n_threads);
+        REQUIRE(pair.value == 10.0 + 1e-9);
+        REQUIRE(pair.i == 0);
+        REQUIRE(pair.j == 1);
+        std::vector<std::int64_t> order{0, 1, -1, -1, -1};
+        vibechem::ks_order(d, order, 2, n_threads);
+        REQUIRE(order == std::vector<std::int64_t>{0, 1, 3, 4, 2});
+    }
+    d.tie = -1.0;
+    REQUIRE_THROWS_AS(vibechem::ks_farthest(d), std::invalid_argument);
+}
+
 TEST_CASE("ks_farthest equals the search over all pairs", "[ks]") {
     const std::size_t n = 120;
     const std::size_t p = 3;

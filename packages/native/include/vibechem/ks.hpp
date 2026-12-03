@@ -25,12 +25,16 @@ struct KsDistance {
     std::size_t k = 0;                   ///< columns of Y
     double max_x = 1.0;                  ///< divisor of d_x (> 0)
     double max_y = 1.0;                  ///< divisor of d_y (> 0)
+    /// Selection values within tie of the best count as tied; the lowest index wins
+    /// (>= 0; the Python wrapper passes kennard_stone.tie_tol, R76)
+    double tie = 0.0;
 };
 
 /// d(i, j) as defined on KsDistance (rows i, j < d.sq.size()).
 double distance(const KsDistance& d, std::size_t i, std::size_t j);
 
-/// Largest distance d(i, j) over all pairs and its pair i < j (ties: lowest i, then j).
+/// Largest distance d(i, j) over all pairs, and the first pair i < j (lowest i, then j)
+/// whose distance is within d.tie of it; value holds the largest distance.
 ///
 /// Pairs whose upper bound u_i + u_j (u = norm of the Zc row, plus distance to the mean
 /// of Y, each divided by its max) is
@@ -45,7 +49,7 @@ struct Farthest {
 };
 Farthest ks_farthest(const KsDistance& d, int n_threads = 1);
 
-/// Kennard-Stone max-min selection order (ties: lowest index).
+/// Kennard-Stone max-min selection order (ties within d.tie: lowest index).
 ///
 /// order[0, n_first) holds the start (one or two rows); the kernel fills the rest
 /// of order: each next row is the one whose minimum distance to the rows already

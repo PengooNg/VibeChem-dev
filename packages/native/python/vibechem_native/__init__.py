@@ -83,6 +83,13 @@ def _ks_inputs(
     return Zc_c, sq_c, same_c, Y_c, min(n_threads, os.cpu_count() or 1)
 
 
+def _tie(tie: float) -> float:
+    tie = float(tie)
+    if not (np.isfinite(tie) and tie >= 0.0):
+        raise ValueError(f"tie must be finite and >= 0, got {tie}")
+    return tie
+
+
 def ks_farthest(
     Zc: ArrayLike,
     sq: ArrayLike,
@@ -91,9 +98,11 @@ def ks_farthest(
     max_x: float,
     max_y: float,
     n_threads: int = 1,
+    tie: float = 0.0,
 ) -> tuple[float, int, int]:
-    """Largest Kennard-Stone / SPXY distance and its pair ``(i, j)``, ``i < j``, the
-    first maximum in row-major order (native kernel only; inputs as in ``ks_order``).
+    """Largest Kennard-Stone / SPXY distance and the first pair ``(i, j)``, ``i < j``, in
+    row-major order whose distance is within ``tie`` of it (native kernel only; inputs
+    as in ``ks_order``).
 
     Raises
     ------
@@ -105,7 +114,9 @@ def ks_farthest(
     """
     Zc_c, sq_c, same_c, Y_c, threads = _ks_inputs(Zc, sq, same, Y, n_threads)
     assert _core is not None
-    return _core.ks_farthest(Zc_c, sq_c, same_c, Y_c, float(max_x), float(max_y), threads)
+    return _core.ks_farthest(
+        Zc_c, sq_c, same_c, Y_c, float(max_x), float(max_y), threads, _tie(tie)
+    )
 
 
 def ks_order(
@@ -118,6 +129,7 @@ def ks_order(
     first: list[int],
     n_select: int,
     n_threads: int = 1,
+    tie: float = 0.0,
 ) -> NDArray[np.intp]:
     """Kennard-Stone max-min order of the first ``n_select`` rows (native kernel only).
 
@@ -143,6 +155,9 @@ def ks_order(
         Rows to order, ``len(first) <= n_select <= n``.
     n_threads : int, default 1
         Worker threads, capped at the CPU count; the order does not depend on it.
+    tie : float, default 0
+        Values within ``tie`` of the largest count as tied; the lowest row wins
+        (``vibechem_core.blocks.split.kennard_stone.tie_tol``).
 
     Returns
     -------
@@ -159,5 +174,7 @@ def ks_order(
     assert _core is not None
     order = np.full(n_select, -1, dtype=np.int64)
     order[: len(first)] = first
-    _core.ks_order(Zc_c, sq_c, same_c, Y_c, float(max_x), float(max_y), order, len(first), threads)
+    _core.ks_order(
+        Zc_c, sq_c, same_c, Y_c, float(max_x), float(max_y), order, len(first), threads, _tie(tie)
+    )
     return order.astype(np.intp, copy=False)

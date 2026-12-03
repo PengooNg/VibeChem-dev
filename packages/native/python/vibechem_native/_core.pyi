@@ -12,6 +12,7 @@ def ks_farthest(
     max_x: float,
     max_y: float,
     n_threads: int = 1,
+    tie: float = 0.0,
 ) -> tuple[float, int, int]: ...
 def ks_order(
     Zc: NDArray[np.float64],
@@ -23,5 +24,6 @@ def ks_order(
     order: NDArray[np.int64],
     n_first: int,
     n_threads: int = 1,
+    tie: float = 0.0,
 ) -> None: ...
 def raise_in_worker(n_threads: int) -> None: ...
