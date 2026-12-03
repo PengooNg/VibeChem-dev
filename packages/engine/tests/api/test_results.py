@@ -5,14 +5,25 @@ Runs use the in-process executor of ``test_runs``."""
 
 from __future__ import annotations
 
+import importlib
 import threading
 from typing import Any
+
+import numpy as np
+import pytest
+
+import vibechem_engine.api.results as results_module
+import vibechem_engine.api.runs as runs_module
+from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_engine.project.datasets import load_dataset
+from vibechem_engine.runners import PipelineRun, run_pipeline
 
 from . import test_runs
 from .test_datasets import Project, check_error
 from .test_pipelines import Pipelines
 from .test_runs import Executor, finished, started
 
+pa: Any = importlib.import_module("pyarrow")  # no type information
 executor, project, pipeline = test_runs.executor, test_runs.project, test_runs.pipeline  # fixtures
 
 NODES = ("nd_src", "nd_snv", "nd_kfold", "nd_pls", "nd_cv")
@@ -118,3 +129,151 @@ def test_outputs_refusals(project: Project, pipeline: dict[str, Any]) -> None:
     )
     assert body["params"]["errors"][0]["location"] == "path.node_id"
     check_error(get(project, "pipelines/ppl_0/nodes/nd_src/outputs"), 404, "PIPELINE_NOT_FOUND")
+
+
+@pytest.fixture
+def produced(monkeypatch: pytest.MonkeyPatch) -> list[PipelineRun]:
+    """The ``PipelineRun`` of every run started through the API."""
+    seen: list[PipelineRun] = []
+
+    def spy(*args: Any, **kwargs: Any) -> PipelineRun:
+        seen.append(run_pipeline(*args, **kwargs))
+        return seen[-1]
+
+    monkeypatch.setattr(runs_module, "run_pipeline", spy)
+    return seen
+
+
+def key_of(project: Project, doc: dict[str, Any], node_id: str, port_id: str) -> str:
+    ports = {p["port_id"]: p["result_key"] for p in outputs(project, doc, node_id)["outputs"]}
+    return str(ports[port_id])
+
+
+def read_summary(project: Project, key: str) -> dict[str, Any]:
+    response = get(project, f"results/{key}")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def table(project: Project, key: str, **params: Any) -> Any:
+    response = get(project, f"results/{key}/data", **params)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/vnd.apache.arrow.stream"
+    return pa.ipc.open_stream(response.content).read_all()
+
+
+def column(found: Any, name: str) -> Any:
+    return found.column(name).to_numpy(zero_copy_only=False)
+
+
+def spectra_equal(found: Any, data: SpectralDataset) -> None:
+    names = [str(float(v)) for v in data.axis.values]
+    assert found.column_names == ["sample_id", *data.y_columns, *(data.metadata or {}),
+                                  *names, "row_index"]  # fmt: skip
+    assert column(found, "sample_id").tolist() == list(data.sample_ids)
+    assert np.array_equal(column(found, "row_index"), data.row_index)
+    assert np.array_equal(np.column_stack([column(found, n) for n in names]), data.X)
+    assert data.y is not None
+    for i, name in enumerate(data.y_columns):
+        assert np.array_equal(column(found, name), data.y[:, i])
+
+
+def test_summary_and_data_read_back_equal_to_the_runs_outputs(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    run = produced[0]
+
+    key = key_of(project, pipeline, "nd_snv", "spectra")
+    snv = run.output("nd_snv", "spectra")
+    assert isinstance(snv, SpectralDataset)
+    body = read_summary(project, key)
+    assert set(body) == {"result_key", "port_type", "producer", "created_at", "size_bytes",
+                         "content"}  # fmt: skip
+    assert body["port_type"] == "Spectra"
+    assert body["producer"]["node_id"] == "nd_snv"
+    assert body["producer"]["block_id"] == "preprocess.snv"
+    assert body["size_bytes"] > snv.X.nbytes
+    assert body["created_at"].endswith("Z")
+    assert body["content"]["shape"] == [60, 401]
+    assert body["content"]["axis"] == {"unit": "nm", "min": snv.axis.values.min(),
+                                       "max": snv.axis.values.max()}  # fmt: skip
+    assert body["content"]["y_columns"] == list(snv.y_columns)
+    spectra_equal(table(project, key), snv)
+
+    key = key_of(project, pipeline, "nd_cv", "results")
+    cv = run.output("nd_cv", "results")
+    assert isinstance(cv, Results)
+    assert cv.predictions is not None
+    content = read_summary(project, key)["content"]
+    assert content["kind"] == "cv"
+    assert content["leakage_safe"] is True
+    assert content["metrics"]["rmsecv"] == cv.metrics["rmsecv"]
+    found = table(project, key)
+    assert found.column_names == list(cv.predictions)
+    for name, values in cv.predictions.items():
+        assert column(found, name).tolist() == values.tolist(), name
+
+    key = key_of(project, pipeline, "nd_kfold", "folds")
+    folds = run.output("nd_kfold", "folds")
+    assert isinstance(folds, FoldSet)
+    assert read_summary(project, key)["content"] == {
+        "scheme": "kfold", "n_folds": 4, "n_repeats": 1, "n_samples": 60,
+        "groups_respected": True}  # fmt: skip
+    found = table(project, key)
+    assert found.column_names == ["fold", "repeat", "part", "row_index"]
+    for fold in folds.folds:
+        for part, rows in (("train", fold.train), ("validation", fold.validation)):
+            mine = (column(found, "fold") == fold.fold) & (column(found, "part") == part)
+            assert np.array_equal(column(found, "row_index")[mine], rows)
+
+    key = key_of(project, pipeline, "nd_pls", "predictions")
+    predictions: Any = run.output("nd_pls", "predictions")
+    assert read_summary(project, key)["content"]["shape"] == [60, len(predictions)]
+    found = table(project, key)
+    for name, values in predictions.items():
+        assert column(found, name).tolist() == values.tolist(), name
+
+
+def test_a_data_nodes_result_is_the_dataset(project: Project, pipeline: dict[str, Any]) -> None:
+    ran(project, pipeline)
+    key = key_of(project, pipeline, "nd_src", "spectra")
+    dataset_id = pipeline["nodes"][0]["params"]["dataset_id"]
+    body = read_summary(project, key)
+    assert body["producer"]["block_id"] == "data.dataset"
+    assert body["content"]["shape"] == [60, 401]
+    spectra_equal(table(project, key), load_dataset(project.folder, dataset_id))
+
+
+def test_result_refusals(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in ("res_" + "0" * 64, "res_nonsense"):
+        body = check_error(get(project, f"results/{key}"), 404, "RESULT_NOT_FOUND")
+        assert body["params"] == {"result_key": key}
+        check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
+    ran(project, pipeline)
+    model = key_of(project, pipeline, "nd_pls", "model")
+    assert read_summary(project, model)["content"]["producer"]["params"] == {"n_components": 3}
+    check_error(get(project, f"results/{model}/data"), 422, "REQUEST_INVALID")
+    cv = key_of(project, pipeline, "nd_cv", "results")
+    body = check_error(get(project, f"results/{cv}/data", table="candidates"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
+    snv = key_of(project, pipeline, "nd_snv", "spectra")
+    check_error(get(project, f"results/{snv}/data", table="predictions"), 422, "REQUEST_INVALID")
+    monkeypatch.setattr(results_module, "MAX_DATA_BYTES", 1000)
+    for node_id in ("nd_snv", "nd_src"):
+        key = key_of(project, pipeline, node_id, "spectra")
+        check_error(get(project, f"results/{key}/data"), 413, "RESULT_TOO_LARGE_USE_EXPORT")
+
+
+def test_a_damaged_entry_is_gone_not_served(project: Project, pipeline: dict[str, Any]) -> None:
+    ran(project, pipeline)
+    key = key_of(project, pipeline, "nd_snv", "spectra")
+    array = next((project.folder / "cache" / "entries" / key[4:] / "arrays").glob("*.npy"))
+    array.write_bytes(array.read_bytes()[:-8])
+    check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
+    assert outputs(project, pipeline, "nd_snv") == {
+        "node_id": "nd_snv", "state": "stale", "outputs": []}  # fmt: skip
