@@ -61,11 +61,14 @@ def decimate_minmax(
     x_out = np.empty(2 * (len(edges) - 1))
     y_out = np.empty((y.shape[0], x_out.size))
     rows = np.arange(y.shape[0], dtype=np.intp)
+    # NaN is a missing value: it must not win argmin/argmax over the bucket's real values.
+    nan = np.isnan(y)
+    low, high = (np.where(nan, np.inf, y), np.where(nan, -np.inf, y)) if nan.any() else (y, y)
     for k, (a, b) in enumerate(pairwise(edges)):
         # Step 2: per spectrum, min and max of the bucket, in order of occurrence.
         segment = y[:, a:b]
-        i_min = segment.argmin(axis=1)
-        i_max = segment.argmax(axis=1)
+        i_min = low[:, a:b].argmin(axis=1)
+        i_max = high[:, a:b].argmax(axis=1)
         x_out[2 * k : 2 * k + 2] = x[a], x[b - 1]
         y_out[:, 2 * k] = segment[rows, np.minimum(i_min, i_max)]
         y_out[:, 2 * k + 1] = segment[rows, np.maximum(i_min, i_max)]
@@ -77,7 +80,7 @@ def pick_rows(spec: str | None, n: int) -> NDArray[np.intp]:
     or all ``n``; ``REQUEST_INVALID`` (``query.rows``) if malformed or out of range."""
     if spec is None:
         return np.arange(n, dtype=np.intp)
-    picked: list[int] = []
+    picked = np.zeros(n, dtype=bool)
     for part in spec.split(","):
         first, dash, last = part.strip().partition("-")
         try:
@@ -87,8 +90,8 @@ def pick_rows(spec: str | None, n: int) -> NDArray[np.intp]:
             raise invalid(("query", "rows"), f"Not a row or range: {part!r}") from None
         if not 0 <= lo <= hi < n:
             raise invalid(("query", "rows"), f"Rows must be within 0-{n - 1}: {part!r}")
-        picked.extend(range(lo, hi + 1))
-    return np.unique(np.array(picked, dtype=np.intp))
+        picked[lo : hi + 1] = True
+    return np.flatnonzero(picked)
 
 
 def _x_window(axis: NDArray[np.float64], spec: str | None) -> NDArray[np.intp] | None:
@@ -135,37 +138,39 @@ def spectra(
     x = value.axis.values if keep is None else value.axis.values[keep]
     y = value.X if rows is None else value.X[picked]
     y = y if keep is None else y[:, keep]
-    # Step 2: lines when they fit, else the density raster (color_by does not apply).
+    colors = None if color_by is None else _colors(value, color_by, picked)  # checked in both modes
+    # Step 2: lines when they fit, else the density raster (colors do not apply).
     if picked.size > max_lines:
         return density(x, y, width), "density"
     x_out, y_out = decimate_minmax(x, y, width)
-    metadata = None
-    if color_by is not None:
-        metadata = {"color_by": color_by, "color": json.dumps(_colors(value, color_by, picked))}
+    metadata = None if colors is None else {"color_by": str(color_by), "color": json.dumps(colors)}
     return spectra_to_arrow(x_out, y_out, picked.tolist(), metadata), "lines"
 
 
 def density(x: NDArray[np.float64], y: NDArray[np.float64], width: int) -> bytes:
     """Density preview: one row per pixel column (``min(width, points)`` rows) with the
     mean ``x``, ``mean``, ``sd_lo``/``sd_hi`` (mean ∓ 1 SD) and ``DENSITY_BINS`` counts
-    over the finite y range; schema metadata ``y_min``, ``y_max``, ``n_spectra``."""
+    over the finite y range; schema metadata ``y_min``, ``y_max`` (``nan`` when no value is
+    finite), ``n_spectra``. Non-finite values are left out of counts, mean and SD."""
     n, points = y.shape
     width = min(width, points)
     # Step 1: pixel column of each point index (same for every spectrum).
     col: NDArray[np.intp] = (np.arange(points, dtype=np.intp) * width) // points
-    per_col = np.bincount(col, minlength=width)
     # Step 2: y bin of every value over the finite range; the maximum goes into the top
     # bin. In place on one copy: this is most of the preview time.
     bad = ~np.isfinite(y)
     any_bad = bool(bad.any())
     finite = y[~bad] if any_bad else y
-    y_min, y_max = (float(finite.min()), float(finite.max())) if finite.size else (0.0, 0.0)
-    scale = DENSITY_BINS / (y_max - y_min) if y_max > y_min else 0.0
-    scaled = y - y_min
-    if any_bad:
-        scaled[bad] = 0.0
-    scaled *= scale
-    np.minimum(scaled, DENSITY_BINS - 1, out=scaled)
+    y_min, y_max = (float(finite.min()), float(finite.max())) if finite.size else (math.nan,) * 2
+    span = y_max - y_min
+    if span > 0 and math.isfinite(DENSITY_BINS / span):  # else all in bin 0 (no overflow)
+        scaled = y - y_min
+        if any_bad:
+            scaled[bad] = 0.0
+        scaled *= DENSITY_BINS / span
+        np.minimum(scaled, DENSITY_BINS - 1, out=scaled)
+    else:
+        scaled = np.zeros_like(y)
     # Step 3: count (column, bin) pairs over all spectra, non-finite values in an extra
     # bin that is dropped; uint16 saturates.
     flat = scaled.astype(np.intp)
@@ -174,11 +179,20 @@ def density(x: NDArray[np.float64], y: NDArray[np.float64], width: int) -> bytes
         flat[bad] = width * DENSITY_BINS
     counts = np.bincount(flat.ravel(), minlength=width * DENSITY_BINS + 1)[:-1]
     counts = np.minimum(counts, np.iinfo(np.uint16).max).astype(np.uint16)
-    # Step 4: x, mean and ±1 SD averaged per pixel column, like the raster.
-    mean = y.mean(axis=0)
-    sd = y.std(axis=0, ddof=1)
-    curves = {"x": x, "mean": mean, "sd_lo": mean - sd, "sd_hi": mean + sd}
-    curves = {k: np.bincount(col, weights=c, minlength=width) / per_col for k, c in curves.items()}
+    # Step 4: mean and SD (ddof=1) of the finite values per point, then x, mean and ±1 SD
+    # averaged per pixel column over finite points, like the raster (NaN where none).
+    with np.errstate(invalid="ignore", divide="ignore"):
+        if any_bad:
+            n_ok = (~bad).sum(axis=0)
+            mean = np.where(bad, 0.0, y).sum(axis=0) / n_ok
+            sd = np.sqrt((np.where(bad, 0.0, y - mean) ** 2).sum(axis=0) / (n_ok - 1))
+        else:
+            mean, sd = y.mean(axis=0), y.std(axis=0, ddof=1)
+        curves: dict[str, NDArray[np.float64]] = {}
+        for name, c in {"x": x, "mean": mean, "sd_lo": mean - sd, "sd_hi": mean + sd}.items():
+            ok = np.isfinite(c)
+            total = np.bincount(col, weights=np.where(ok, c, 0.0), minlength=width)
+            curves[name] = total / np.bincount(col, weights=ok, minlength=width)
     metadata = {"y_min": repr(y_min), "y_max": repr(y_max), "n_spectra": str(n)}
     return density_to_arrow(curves, counts.reshape(width, DENSITY_BINS), metadata)
 

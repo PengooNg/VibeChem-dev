@@ -139,6 +139,25 @@ def test_density_skips_non_finite_values_and_has_at_most_points_columns() -> Non
     counts = np.stack(got.column("density").to_numpy(zero_copy_only=False)).astype(int)
     assert counts.shape == (10, DENSITY_BINS)  # one row per point when points < width
     assert counts.sum() == 29
+    # The NaN is left out of mean and SD instead of blanking its column (regression).
+    assert got.column("mean").to_pylist()[0] == 1.0
+    assert got.column("sd_hi").to_pylist()[0] == 1.0
+
+
+def test_density_without_finite_values_or_with_a_tiny_range() -> None:
+    nothing = read(density(np.arange(200.0), np.full((3, 200), np.nan), width=64))
+    assert nothing.schema.metadata[b"y_min"] == b"nan"
+    assert np.stack(nothing.column("density").to_numpy(zero_copy_only=False)).sum() == 0
+    tiny = np.array([[0.0] * 200, [5e-324] * 200])  # 256 / range overflows (regression)
+    counts = read(density(np.arange(200.0), tiny, width=64)).column("density")
+    assert np.stack(counts.to_numpy(zero_copy_only=False)).sum() == 400
+
+
+def test_decimation_ignores_nan_next_to_a_peak() -> None:
+    y = np.zeros((1, 200))
+    y[0, 1], y[0, 2] = np.nan, 99.0
+    _, y_out = decimate_minmax(np.arange(200.0), y, width=64)
+    assert y_out[0, :2].tolist() == [0.0, 99.0]
 
 
 # --- spectra view ----------------------------------------------------------------------
@@ -176,6 +195,7 @@ def test_lines_over_max_lines_become_density_and_x_range_cuts_the_axis() -> None
         ({"x_range": "1"}, "x_range"),
         ({"x_range": "3000,4000"}, "x_range"),
         ({"color_by": "nope"}, "color_by"),
+        ({"color_by": "nope", "max_lines": 1}, "color_by"),  # checked in density mode too
     ],
 )
 def test_spectra_refusals(kwargs: dict[str, Any], location: str) -> None:
