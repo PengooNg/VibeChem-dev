@@ -5,7 +5,7 @@
 A result key is known once a run of this engine session produced it
 (:mod:`~vibechem_engine.api.records`); its value is read from the project cache (or, for
 a data source node, from ``data/<dataset_id>/``) without counting as a use of the cache
-entry. Preview (§2.8) is the preview service's step.
+entry. Previews are built by :mod:`~vibechem_engine.api.preview`.
 """
 
 from __future__ import annotations
@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 import numpy as np
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
 from vibechem_core.block import State
 from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_engine.api import preview
 from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
 from vibechem_engine.api.models import (
     CacheCleared,
@@ -37,6 +38,7 @@ from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import Port, Producer
 from vibechem_engine.api.runs import RUN_ALREADY_ACTIVE, Runs
+from vibechem_engine.api.security import PREVIEW_MODE_HEADER
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
@@ -62,6 +64,10 @@ MAX_DATA_BYTES = 512 * 1024**2
 """Largest stored result (bytes) ``GET …/results/{key}/data`` serves."""
 
 type _Columns = list[tuple[str, NDArray[Any]]]
+type _View = Literal["spectra", "scatter", "table", "image", "curve"]
+
+_DEFAULT_VIEW: dict[str, _View] = {"Spectra": "spectra", "Table": "table", "Folds": "table",
+                                   "Results": "table"}  # fmt: skip
 
 _DTYPES = {"f": "float64", "i": "int64", "u": "int64", "b": "bool"}  # else "string"
 
@@ -242,6 +248,40 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                                 "max_bytes": MAX_DATA_BYTES})  # fmt: skip
             columns = data_columns(value_of(path, result_key, producer), table)
             return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
+
+    @router.get(
+        "/projects/{project_id}/results/{result_key}/preview", response_class=Response, **arrow()
+    )
+    def preview_(  # pyright: ignore[reportUnusedFunction]
+        project_id: str,
+        result_key: str,
+        view: _View | None = None,
+        width: int = Query(1200, ge=64, le=4096),
+        rows: str | None = None,
+        color_by: str | None = None,
+        max_lines: int = Query(500, ge=1, le=preview.MAX_LINES),
+        x_range: str | None = None,
+    ) -> Response:
+        with session.lock:
+            path, producer, _, _ = known(project_id, result_key)
+            view = view or _DEFAULT_VIEW.get(producer.port_type)
+            value = value_of(path, result_key, producer)
+            if view == "spectra" and isinstance(value, SpectralDataset):
+                content, mode = preview.spectra(value, width=width, rows=rows,
+                                                max_lines=max_lines, color_by=color_by,
+                                                x_range=x_range)  # fmt: skip
+            elif view == "table" and isinstance(value, Results):
+                names = list(value.metrics)
+                metrics = [("metric", np.array(names, dtype=np.str_)),
+                           ("value", np.array([value.metrics[n] for n in names], dtype=float))]  # fmt: skip
+                content, mode = columns_to_arrow(metrics), "table"
+            elif view == "table" and not isinstance(value, State):
+                content, mode = preview.table(data_columns(value, None), rows), "table"
+            else:
+                raise invalid(
+                    ("query", "view"), f"No {view or ''} preview for a {producer.port_type}"
+                )
+        return Response(content, media_type=ARROW_STREAM, headers={PREVIEW_MODE_HEADER: mode})
 
     @router.get("/projects/{project_id}/cache", **documented(CacheInfo))
     def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]

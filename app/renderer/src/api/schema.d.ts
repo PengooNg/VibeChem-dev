@@ -348,6 +348,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/results/{result_key}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["preview__api_v1_projects__project_id__results__result_key__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/runs": {
         parameters: {
             query?: never;
@@ -1725,6 +1742,8 @@ export interface components {
             type: "wavelength_ranges";
             visible_if?: components["schemas"]["VisibleIf"] | null;
         };
+        /** @enum {string} */
+        _View: "spectra" | "scatter" | "table" | "image" | "curve";
     };
     responses: never;
     parameters: never;
@@ -2477,6 +2496,45 @@ export interface operations {
         parameters: {
             query?: {
                 table?: ("predictions" | "candidates") | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                result_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apache.arrow.stream": unknown;
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview__api_v1_projects__project_id__results__result_key__preview_get: {
+        parameters: {
+            query?: {
+                view?: components["schemas"]["_View"] | null;
+                width?: number;
+                rows?: string | null;
+                color_by?: string | null;
+                max_lines?: number;
+                x_range?: string | null;
             };
             header?: never;
             path: {

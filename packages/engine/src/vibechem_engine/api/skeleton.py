@@ -12,7 +12,6 @@ follows METHODS.md and the block contract.
 
 from __future__ import annotations
 
-from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -24,9 +23,10 @@ from pydantic import BaseModel, Field
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_engine.api.arrow import ARROW_STREAM, spectra_to_arrow
 from vibechem_engine.api.models import arrow
+from vibechem_engine.api.preview import decimate_minmax
 from vibechem_engine.api.security import PREVIEW_MODE_HEADER
 
-__all__ = ["SkeletonRunRequest", "decimate_minmax", "make_skeleton_router", "snv"]
+__all__ = ["SkeletonRunRequest", "make_skeleton_router", "snv"]
 
 
 class SkeletonRunRequest(BaseModel):
@@ -50,36 +50,6 @@ def snv(spectra: NDArray[np.float64]) -> NDArray[np.float64]:
     centred = spectra - spectra.mean(axis=1, keepdims=True)
     # Step 2: divide by each spectrum's standard deviation.
     return centred / spectra.std(axis=1, ddof=1, keepdims=True)
-
-
-def decimate_minmax(
-    x: NDArray[np.float64], y: NDArray[np.float64], width: int
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Reduce ``n_points`` to about ``width`` while keeping each spectrum's peaks.
-
-    Points are split into ``width // 2`` buckets; each bucket becomes two points at
-    its first and last ``x``, holding the spectrum's minimum and maximum in the order
-    they occur. All spectra share one ``x`` column, so an extremum is drawn at its
-    bucket's edge: it moves by less than one bucket (about two pixels at ``width``).
-    No change when ``n_points <= width``.
-    """
-    n_points = x.size
-    if n_points <= width:
-        return x, y
-    # Step 1: bucket edges; every bucket has at least two points since n_points > width.
-    edges: list[int] = np.linspace(0, n_points, width // 2 + 1).astype(np.intp).tolist()
-    x_out = np.empty(2 * (len(edges) - 1))
-    y_out = np.empty((y.shape[0], x_out.size))
-    rows = np.arange(y.shape[0], dtype=np.intp)
-    for k, (a, b) in enumerate(pairwise(edges)):
-        # Step 2: per spectrum, min and max of the bucket, in order of occurrence.
-        segment = y[:, a:b]
-        i_min = segment.argmin(axis=1)
-        i_max = segment.argmax(axis=1)
-        x_out[2 * k : 2 * k + 2] = x[a], x[b - 1]
-        y_out[:, 2 * k] = segment[rows, np.minimum(i_min, i_max)]
-        y_out[:, 2 * k + 1] = segment[rows, np.maximum(i_min, i_max)]
-    return x_out, y_out
 
 
 def make_skeleton_router(testdata_dir: Path) -> APIRouter:
