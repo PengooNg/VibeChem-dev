@@ -4,181 +4,2761 @@
  */
 
 export interface paths {
-  "/api/v1/blocks": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Blocks */
+        get: operations["blocks_api_v1_blocks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Blocks */
-    get: operations["blocks_api_v1_blocks_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/blocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Block */
+        get: operations["block_api_v1_blocks__block_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Health */
-    get: operations["health_api_v1_health_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/skeleton/run": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health */
+        get: operations["health_api_v1_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Skeleton Run */
-    post: operations["skeleton_run_api_v1_skeleton_run_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/api/v1/port-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Port Types */
+        get: operations["port_types_api_v1_port_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open */
+        post: operations["open__api_v1_projects_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cache Size */
+        get: operations["cache_size_api_v1_projects__project_id__cache_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/cache/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear */
+        post: operations["clear_api_v1_projects__project_id__cache_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close */
+        post: operations["close_api_v1_projects__project_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Datasets */
+        get: operations["datasets_api_v1_projects__project_id__datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/datasets/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dataset */
+        get: operations["dataset_api_v1_projects__project_id__datasets__dataset_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_api_v1_projects__project_id__datasets__dataset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect */
+        post: operations["inspect_api_v1_projects__project_id__imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/imports/{import_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit */
+        post: operations["commit_api_v1_projects__project_id__imports__import_id__commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pipelines */
+        get: operations["pipelines_api_v1_projects__project_id__pipelines_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_projects__project_id__pipelines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/pipelines/{pipeline_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__pipelines__pipeline_id__get"];
+        /** Put */
+        put: operations["put_api_v1_projects__project_id__pipelines__pipeline_id__put"];
+        post?: never;
+        /** Delete */
+        delete: operations["delete_api_v1_projects__project_id__pipelines__pipeline_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Outputs */
+        get: operations["outputs_api_v1_projects__project_id__pipelines__pipeline_id__nodes__node_id__outputs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate */
+        post: operations["validate_api_v1_projects__project_id__pipelines__pipeline_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/results/{result_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Result */
+        get: operations["result_api_v1_projects__project_id__results__result_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/results/{result_key}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Data */
+        get: operations["data_api_v1_projects__project_id__results__result_key__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_projects__project_id__runs_get"];
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_projects__project_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        /** Cancel */
+        delete: operations["cancel_api_v1_projects__project_id__runs__run_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_settings_get"];
+        /** Put Settings */
+        put: operations["put_settings_api_v1_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skeleton/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skeleton Run */
+        post: operations["skeleton_run_api_v1_skeleton_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System */
+        get: operations["system_api_v1_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ValidationError"][];
+    schemas: {
+        /**
+         * BlockDetail
+         * @description ``GET /blocks/{block_id}``: the list entry plus parameters (DATA_MODEL.md §2.3).
+         */
+        BlockDetail: {
+            /** Block Class */
+            block_class: string;
+            /** Block Id */
+            block_id: string;
+            /** Custom Panel */
+            custom_panel: string | null;
+            /** Fitted */
+            fitted: boolean;
+            /** Help Key */
+            help_key: string;
+            /** Icon */
+            icon: string;
+            implementation: components["schemas"]["Implementation"];
+            /** Inputs */
+            inputs: components["schemas"]["InputPort"][];
+            /** Outputs */
+            outputs: components["schemas"]["OutputPort"][];
+            /** Params */
+            params: (components["schemas"]["IntParam"] | components["schemas"]["FloatParam"] | components["schemas"]["BoolParam"] | components["schemas"]["EnumParam"] | components["schemas"]["StringParam"] | components["schemas"]["WavelengthRangesParam"] | components["schemas"]["SearchSpaceParam"] | components["schemas"]["BlockRefParam"])[];
+            /** References */
+            references: string[];
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "P0" | "P1" | "P2";
+            /** Title Key */
+            title_key: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /** Version */
+            version: string;
+        };
+        /** BlockList */
+        BlockList: {
+            /** Blocks */
+            blocks: components["schemas"]["BlockSummary"][];
+        };
+        /**
+         * BlockRefParam
+         * @description ``{"block_id", "params"}`` of one registered block (§5.2, proposed T2.10d).
+         */
+        BlockRefParam: {
+            /** Advanced */
+            advanced: boolean;
+            default: components["schemas"]["SearchOption"];
+            /** Label Key */
+            label_key: string;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "block_ref";
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /**
+         * BlockSummary
+         * @description One ``GET /blocks`` entry (DATA_MODEL.md §2.3).
+         */
+        BlockSummary: {
+            /** Block Class */
+            block_class: string;
+            /** Block Id */
+            block_id: string;
+            /** Fitted */
+            fitted: boolean;
+            /** Icon */
+            icon: string;
+            /** Inputs */
+            inputs: components["schemas"]["InputPort"][];
+            /** Outputs */
+            outputs: components["schemas"]["OutputPort"][];
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "P0" | "P1" | "P2";
+            /** Title Key */
+            title_key: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /** Version */
+            version: string;
+        };
+        /** BoolParam */
+        BoolParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Default */
+            default: boolean;
+            /** Label Key */
+            label_key: string;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "bool";
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /** CacheCleared */
+        CacheCleared: {
+            /** Freed Bytes */
+            freed_bytes: number;
+        };
+        /** CacheInfo */
+        CacheInfo: {
+            /** Cap Bytes */
+            cap_bytes: number;
+            /** Entries */
+            entries: number;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** CancelledRun */
+        CancelledRun: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "cancelling" | "succeeded" | "failed" | "cancelled";
+        };
+        /**
+         * ClearCache
+         * @description ``POST …/cache/clear`` body.
+         */
+        ClearCache: {
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "unused" | "all";
+        };
+        /** CodedWarning */
+        CodedWarning: {
+            /** Code */
+            code: string;
+            params: components["schemas"]["Params"];
+        };
+        /**
+         * Commit
+         * @description ``POST …/imports/{import_id}/commit`` body.
+         */
+        Commit: {
+            /** Interpolate To */
+            interpolate_to?: null;
+            /** Name */
+            name: string;
+            roles: components["schemas"]["Roles"];
+        };
+        /** Compatibility */
+        Compatibility: {
+            /** From */
+            from: string;
+            /** Rule */
+            rule: string;
+            /** To */
+            to: string;
+        };
+        /**
+         * CreatePipeline
+         * @description ``POST …/pipelines`` body.
+         */
+        CreatePipeline: {
+            /** Name */
+            name: string;
+            /** Template Id */
+            template_id?: null;
+        };
+        /**
+         * CreateProject
+         * @description ``POST /projects`` body.
+         */
+        CreateProject: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+        };
+        /** DatasetAxis */
+        DatasetAxis: {
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
+            /** Step */
+            step: number;
+            /** Unit */
+            unit: string;
+        };
+        /** DatasetInfo */
+        DatasetInfo: {
+            axis: components["schemas"]["DatasetAxis"];
+            /** Class Columns */
+            class_columns: string[];
+            /** Created At */
+            created_at: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Has Groups */
+            has_groups: boolean;
+            /** Metadata Columns */
+            metadata_columns: string[];
+            /** N Groups */
+            n_groups: number;
+            /** N Samples */
+            n_samples: number;
+            /** N Variables */
+            n_variables: number;
+            /** Name */
+            name: string;
+            /** Result Key */
+            result_key: string;
+            /** Signal Unit */
+            signal_unit: string;
+            /** Source Files */
+            source_files: components["schemas"]["SourceFile"][];
+            /** Y Columns */
+            y_columns: string[];
+        };
+        /** DatasetList */
+        DatasetList: {
+            /** Datasets */
+            datasets: components["schemas"]["DatasetInfo"][];
+        };
+        /** Edge */
+        Edge: {
+            /** Edge Id */
+            edge_id: string;
+            /** From Node */
+            from_node: string;
+            /** From Port */
+            from_port: string;
+            /** To Node */
+            to_node: string;
+            /** To Port */
+            to_port: string;
+        };
+        EngineEvent: components["schemas"]["RunStarted"] | components["schemas"]["NodeStateEvent"] | components["schemas"]["NodeProgressEvent"] | components["schemas"]["RunProgressEvent"] | components["schemas"]["RunFinished"] | components["schemas"]["LogEvent"] | components["schemas"]["NativeFallback"] | components["schemas"]["MemoryThrottled"];
+        /** EnumParam */
+        EnumParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Choices */
+            choices: components["schemas"]["Scalar"][];
+            default: components["schemas"]["Scalar"];
+            /** Label Key */
+            label_key: string;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "enum";
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /** FloatParam */
+        FloatParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Constraint */
+            constraint?: string | null;
+            /** Default */
+            default: number;
+            /** Label Key */
+            label_key: string;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "float";
+            /** Unit */
+            unit?: string | null;
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /** FoldsSummary */
+        FoldsSummary: {
+            /** Groups Respected */
+            groups_respected: boolean;
+            /** N Folds */
+            n_folds: number;
+            /** N Repeats */
+            n_repeats: number;
+            /** N Samples */
+            n_samples: number;
+            /** Scheme */
+            scheme: string;
+        };
+        /** Health */
+        Health: {
+            /**
+             * Api Version
+             * @constant
+             */
+            api_version: "v1";
+            /** Engine Version */
+            engine_version: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "starting" | "ready" | "shutting_down";
+            /** Uptime S */
+            uptime_s: number;
+        };
+        /** Implementation */
+        Implementation: {
+            /** Function */
+            function: string;
+            /** Library */
+            library: string;
+        };
+        /** ImportPreview */
+        ImportPreview: {
+            /** Detected Format */
+            detected_format: string;
+            /** Import Id */
+            import_id: string;
+            /** N Columns */
+            n_columns: number;
+            /** N Rows */
+            n_rows: number;
+            /** Needs Interpolation */
+            needs_interpolation: boolean;
+            /** Preview Rows */
+            preview_rows: string[][];
+            suggested_roles: components["schemas"]["SuggestedRoles"];
+            /** Warnings */
+            warnings: components["schemas"]["CodedWarning"][];
+        };
+        /** InputPort */
+        InputPort: {
+            /** Axis Match */
+            axis_match?: string | null;
+            /** Multiple */
+            multiple: boolean;
+            /** Port Id */
+            port_id: string;
+            /**
+             * Port Type
+             * @enum {string}
+             */
+            port_type: "Spectra" | "Table" | "Model" | "Transform" | "Folds" | "Results" | "ImageCube";
+            /** Refit Per Fold */
+            refit_per_fold?: true | null;
+            /** Required */
+            required: boolean;
+            /** Requires */
+            requires?: ("y" | "classes" | "groups" | "spatial")[] | null;
+            /** Rows Match */
+            rows_match?: string | null;
+        };
+        /**
+         * Inspect
+         * @description ``POST …/imports`` body.
+         */
+        Inspect: {
+            /**
+             * Format Hint
+             * @default auto
+             * @enum {string}
+             */
+            format_hint?: "auto" | "csv" | "tsv" | "xlsx" | "jcamp" | "spc" | "spa" | "perkinelmer" | "wdf" | "opus";
+            /** Paths */
+            paths: string[];
+        };
+        /** IntParam */
+        IntParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Constraint */
+            constraint?: string | null;
+            /** Default */
+            default: number;
+            /** Label Key */
+            label_key: string;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Odd Only */
+            odd_only?: true | null;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "int";
+            /** Unit */
+            unit?: string | null;
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /** Issue */
+        Issue: {
+            /** Code */
+            code: string;
+            /** Message Key */
+            message_key: string;
+            /** Node Id */
+            node_id: string | null;
+            params: components["schemas"]["Params"];
+            /** Port Id */
+            port_id: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "error" | "warning";
+        };
+        JsonValue: unknown;
+        /** LogData */
+        LogData: {
+            /**
+             * Block Id
+             * @default null
+             */
+            block_id?: string | null;
+            /**
+             * Code
+             * @default null
+             */
+            code?: string | null;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "debug" | "info" | "warning" | "error";
+            /** Message */
+            message: string;
+            /**
+             * Message Key
+             * @default null
+             */
+            message_key?: string | null;
+            /**
+             * Node Id
+             * @default null
+             */
+            node_id?: string | null;
+            /** @default null */
+            params?: components["schemas"]["Params"] | null;
+            /**
+             * Trace Id
+             * @default null
+             */
+            trace_id?: string | null;
+        };
+        /** LogEvent */
+        LogEvent: {
+            data: components["schemas"]["LogData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "log";
+        };
+        /** MemoryThrottled */
+        MemoryThrottled: {
+            data: components["schemas"]["MemoryThrottledData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "memory.throttled";
+        };
+        /** MemoryThrottledData */
+        MemoryThrottledData: {
+            /** New Workers */
+            new_workers: number;
+            /** Old Workers */
+            old_workers: number;
+        };
+        /** NativeFallback */
+        NativeFallback: {
+            data: components["schemas"]["NativeFallbackData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "native.fallback";
+        };
+        /** NativeFallbackData */
+        NativeFallbackData: {
+            /** Block Id */
+            block_id: string;
+            /** Kernel */
+            kernel: string;
+            /**
+             * Reason
+             * @constant
+             */
+            reason: "worker_crashed";
+        };
+        /** NativeKernels */
+        NativeKernels: {
+            /** Available */
+            available: boolean;
+            /** Fallback Active */
+            fallback_active: string[];
+            /** Version */
+            version: string | null;
+        };
+        /** Node */
+        Node: {
+            /** Block Id */
+            block_id: string;
+            /** Block Version */
+            block_version: string;
+            /** Label */
+            label: string | null;
+            /** Node Id */
+            node_id: string;
+            /** Params */
+            params: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            position: components["schemas"]["Position"];
+        };
+        /** NodeOutput */
+        NodeOutput: {
+            /** Port Id */
+            port_id: string;
+            /** Port Type */
+            port_type: string;
+            /** Result Key */
+            result_key: string;
+            summary: components["schemas"]["Summary"];
+        };
+        /** NodeOutputs */
+        NodeOutputs: {
+            /** Node Id */
+            node_id: string;
+            /** Outputs */
+            outputs: components["schemas"]["NodeOutput"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "idle" | "queued" | "running" | "done" | "stale" | "error";
+        };
+        /** NodeProgress */
+        NodeProgress: {
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+        };
+        /** NodeProgressData */
+        NodeProgressData: {
+            /** Done */
+            done: number;
+            /** Eta S */
+            eta_s: number | null;
+            /** Node Id */
+            node_id: string;
+            /** Total */
+            total: number;
+        };
+        /** NodeProgressEvent */
+        NodeProgressEvent: {
+            data: components["schemas"]["NodeProgressData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "node.progress";
+        };
+        /**
+         * NodeStateData
+         * @description ``node.state`` data; ``code``, ``message_key``, ``params`` only for a coded error.
+         */
+        NodeStateData: {
+            /**
+             * Code
+             * @default null
+             */
+            code?: string | null;
+            /**
+             * Message Key
+             * @default null
+             */
+            message_key?: string | null;
+            /** Node Id */
+            node_id: string;
+            /** @default null */
+            params?: components["schemas"]["Params"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "idle" | "queued" | "running" | "done" | "stale" | "error";
+        };
+        /** NodeStateEvent */
+        NodeStateEvent: {
+            data: components["schemas"]["NodeStateData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "node.state";
+        };
+        /**
+         * OpenProject
+         * @description ``POST /projects/open`` body.
+         */
+        OpenProject: {
+            /** Path */
+            path: string;
+        };
+        /** OutputPort */
+        OutputPort: {
+            /** Port Id */
+            port_id: string;
+            /**
+             * Port Type
+             * @enum {string}
+             */
+            port_type: "Spectra" | "Table" | "Model" | "Transform" | "Folds" | "Results" | "ImageCube";
+        };
+        Params: {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PipelineEntry */
+        PipelineEntry: {
+            /** Name */
+            name: string;
+            /** Pipeline Id */
+            pipeline_id: string;
+            /** Revision */
+            revision: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** PipelineFile */
+        PipelineFile: {
+            /** Created At */
+            created_at: string;
+            /** Edges */
+            edges: components["schemas"]["Edge"][];
+            /**
+             * Format Version
+             * @constant
+             */
+            format_version: 1;
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes: components["schemas"]["Node"][];
+            /** Pipeline Id */
+            pipeline_id: string;
+            /** Revision */
+            revision: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** PipelineList */
+        PipelineList: {
+            /** Pipelines */
+            pipelines: components["schemas"]["PipelineEntry"][];
+        };
+        /** PortTypeInfo */
+        PortTypeInfo: {
+            /** Description Key */
+            description_key: string;
+            /** Name */
+            name: string;
+            /** Shape Icon */
+            shape_icon: string;
+        };
+        /** PortTypes */
+        PortTypes: {
+            /** Compatibility */
+            compatibility: components["schemas"]["Compatibility"][];
+            /** Port Types */
+            port_types: components["schemas"]["PortTypeInfo"][];
+        };
+        /** Position */
+        Position: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * Problem
+         * @description Every error response (``application/problem+json``).
+         */
+        Problem: {
+            /** Code */
+            code: string;
+            /**
+             * Issues
+             * @default null
+             */
+            issues?: components["schemas"]["Issue"][] | null;
+            /** Message Key */
+            message_key: string;
+            params: components["schemas"]["Params"];
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+            /**
+             * Trace Id
+             * @default null
+             */
+            trace_id?: string | null;
+            /** Type */
+            type: string;
+        };
+        /** Producer */
+        Producer: {
+            /** Block Id */
+            block_id: string;
+            /** Block Version */
+            block_version: string;
+            params: components["schemas"]["Params"];
+        };
+        /** ProjectManifest */
+        ProjectManifest: {
+            /** Created At */
+            created_at: string;
+            /** Datasets */
+            datasets: string[];
+            /** Format Version */
+            format_version: number;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Pipelines */
+            pipelines: string[];
+            /** Project Id */
+            project_id: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** ResultProducer */
+        ResultProducer: {
+            /** Block Id */
+            block_id: string;
+            /** Block Version */
+            block_version: string;
+            /** Node Id */
+            node_id: string;
+        };
+        /** ResultSummary */
+        ResultSummary: {
+            content: components["schemas"]["Summary"];
+            /** Created At */
+            created_at: string;
+            /** Port Type */
+            port_type: string;
+            producer: components["schemas"]["ResultProducer"];
+            /** Result Key */
+            result_key: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** ResultsSummary */
+        ResultsSummary: {
+            /** Kind */
+            kind: string;
+            /** Leakage Safe */
+            leakage_safe: boolean;
+            /** Metrics */
+            metrics: {
+                [key: string]: number | null;
+            };
+            /** Y Unit */
+            y_unit: string | null;
+        };
+        /**
+         * Roles
+         * @description ``roles`` of the commit body.
+         */
+        Roles: {
+            /**
+             * Axis Unit
+             * @enum {string}
+             */
+            axis_unit: "nm" | "cm-1" | "um" | "index";
+            /** Class Label */
+            class_label: string | null;
+            /** Group Id */
+            group_id: string | null;
+            /** Metadata */
+            metadata: string[];
+            /** Sample Id */
+            sample_id: string | null;
+            /** Signal Unit */
+            signal_unit: string;
+            spectral_columns: components["schemas"]["SpectralRange"];
+            /** Y */
+            y: string[];
+        };
+        /** RunFinished */
+        RunFinished: {
+            data: components["schemas"]["RunFinishedData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.finished";
+        };
+        /** RunFinishedData */
+        RunFinishedData: {
+            /** Cached Tasks */
+            cached_tasks: number | null;
+            /** Duration S */
+            duration_s: number;
+            /** Failed Nodes */
+            failed_nodes: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "cancelled";
+        };
+        /** RunList */
+        RunList: {
+            /** Runs */
+            runs: components["schemas"]["RunSnapshot"][];
+        };
+        /** RunNode */
+        RunNode: {
+            /** Code */
+            code?: string | null;
+            /** Message Key */
+            message_key?: string | null;
+            /** Node Id */
+            node_id: string;
+            params?: components["schemas"]["Params"] | null;
+            progress?: components["schemas"]["NodeProgress"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "idle" | "queued" | "running" | "done" | "stale" | "error";
+        };
+        /** RunProgress */
+        RunProgress: {
+            /** Done Tasks */
+            done_tasks: number;
+            /** Eta S */
+            eta_s: number | null;
+            /** Total Tasks */
+            total_tasks: number;
+        };
+        /** RunProgressEvent */
+        RunProgressEvent: {
+            data: components["schemas"]["RunProgress"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.progress";
+        };
+        /** RunSnapshot */
+        RunSnapshot: {
+            /** Cores Used */
+            cores_used: number;
+            /** Finished At */
+            finished_at: string | null;
+            /** Last Seq */
+            last_seq: number | null;
+            /** Nodes */
+            nodes: components["schemas"]["RunNode"][];
+            /** Pipeline Id */
+            pipeline_id: string;
+            progress: components["schemas"]["RunProgress"];
+            /** Revision */
+            revision: number;
+            /** Run Id */
+            run_id: string;
+            /** Seed */
+            seed: number;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        };
+        /** RunStarted */
+        RunStarted: {
+            data: components["schemas"]["RunStartedData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.started";
+        };
+        /** RunStartedData */
+        RunStartedData: {
+            /** Cached Tasks */
+            cached_tasks: null;
+            /** Pipeline Id */
+            pipeline_id: string;
+            /** Planned Tasks */
+            planned_tasks: number;
+            /** Revision */
+            revision: number;
+        };
+        Scalar: string | number | boolean;
+        /**
+         * SearchOption
+         * @description One option of a ``search_space`` slot (§5.2): a block id and its parameter values.
+         */
+        SearchOption: {
+            /** Block Id */
+            block_id: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * SearchSpaceParam
+         * @description Ordered slots of options, ``null`` = skip the slot (§5.2, proposed T2.10c).
+         */
+        SearchSpaceParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Default */
+            default: (components["schemas"]["SearchOption"] | null)[][];
+            /** Label Key */
+            label_key: string;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "search_space";
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /**
+         * Settings
+         * @description ``GET``/``PUT /settings`` body (DATA_MODEL.md §2.2); ``PUT`` sends the full object.
+         */
+        Settings: {
+            /** Cache Cap Bytes */
+            cache_cap_bytes: number;
+            /** Cores To Use */
+            cores_to_use: number;
+            /** Default Seed */
+            default_seed: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ja" | "vi";
+            /** Memory Budget Fraction */
+            memory_budget_fraction: number;
+            /** Show Student Tips */
+            show_student_tips: boolean;
+        };
+        /**
+         * SkeletonRunRequest
+         * @description Body of ``POST /skeleton/run``.
+         */
+        SkeletonRunRequest: {
+            /** Apply Snv */
+            apply_snv: boolean;
+            /**
+             * Dataset
+             * @enum {string}
+             */
+            dataset: "gasoline_nir" | "olive_oil_ftir";
+            /**
+             * Width
+             * @default 1200
+             */
+            width?: number;
+        };
+        /** SourceFile */
+        SourceFile: {
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** SpectraSummary */
+        SpectraSummary: {
+            axis: components["schemas"]["SummaryAxis"];
+            /** Has Classes */
+            has_classes: boolean;
+            /** Has Groups */
+            has_groups: boolean;
+            /** Has Spatial */
+            has_spatial: boolean;
+            /** Shape */
+            shape: number[];
+            /** Signal Unit */
+            signal_unit: string;
+            /** Y Columns */
+            y_columns: string[];
+        };
+        /**
+         * SpectralRange
+         * @description ``roles.spectral_columns`` of the commit body.
+         */
+        SpectralRange: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+        };
+        /**
+         * StartRun
+         * @description ``POST …/runs`` body.
+         */
+        StartRun: {
+            /** Cores */
+            cores?: number | null;
+            /**
+             * Mode
+             * @default incremental
+             * @enum {string}
+             */
+            mode?: "incremental" | "full";
+            /** Pipeline Id */
+            pipeline_id: string;
+            /** Revision */
+            revision: number;
+            /** Seed */
+            seed?: number | null;
+            /** Targets */
+            targets?: string[];
+        };
+        /** StartedRun */
+        StartedRun: {
+            /** Cached Tasks */
+            cached_tasks: null;
+            /** First Seq */
+            first_seq: number;
+            /** Planned Tasks */
+            planned_tasks: number;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "queued";
+        };
+        /**
+         * StateSummary
+         * @description ``Model`` and ``Transform``.
+         */
+        StateSummary: {
+            producer: components["schemas"]["Producer"];
+        };
+        /** StringParam */
+        StringParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Default */
+            default: string;
+            /** Label Key */
+            label_key: string;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "string";
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /** SuggestedRoles */
+        SuggestedRoles: {
+            /** Class Label */
+            class_label: string | null;
+            /** Group Id */
+            group_id: string | null;
+            /** Metadata */
+            metadata: string[];
+            /** Sample Id */
+            sample_id: string | null;
+            spectral_columns: components["schemas"]["SuggestedSpectralColumns"] | null;
+            /** Y */
+            y: string[];
+        };
+        /** SuggestedSpectralColumns */
+        SuggestedSpectralColumns: {
+            /** Axis Unit */
+            axis_unit: string;
+            /** Count */
+            count: number;
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+        };
+        Summary: components["schemas"]["StateSummary"] | components["schemas"]["SpectraSummary"] | components["schemas"]["FoldsSummary"] | components["schemas"]["ResultsSummary"] | components["schemas"]["TableSummary"];
+        /** SummaryAxis */
+        SummaryAxis: {
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
+            /** Unit */
+            unit: string;
+        };
+        /** SystemInfo */
+        SystemInfo: {
+            /** Arch */
+            arch: string;
+            /** Block Count */
+            block_count: number;
+            /** Cpu Cores Logical */
+            cpu_cores_logical: number;
+            /** Cpu Cores Physical */
+            cpu_cores_physical: number;
+            /** Engine Version */
+            engine_version: string;
+            /** Memory Available Bytes */
+            memory_available_bytes: number;
+            /** Memory Total Bytes */
+            memory_total_bytes: number;
+            native_kernels: components["schemas"]["NativeKernels"];
+            /** Os */
+            os: string;
+            /** Python Version */
+            python_version: string;
+        };
+        /** TableColumn */
+        TableColumn: {
+            /**
+             * Dtype
+             * @enum {string}
+             */
+            dtype: "float64" | "int64" | "bool" | "string";
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string | null;
+        };
+        /** TableSummary */
+        TableSummary: {
+            /** Columns */
+            columns: components["schemas"]["TableColumn"][];
+            /** Shape */
+            shape: number[];
+        };
+        /** Validation */
+        Validation: {
+            /** Issues */
+            issues: components["schemas"]["Issue"][];
+            /** Leakage Safe */
+            leakage_safe: boolean;
+            /** Stale Nodes */
+            stale_nodes: string[];
+            /** Valid */
+            valid: boolean;
+        };
+        /**
+         * VisibleIf
+         * @description Show the parameter only while ``param_id`` has one of ``values`` (§5.1).
+         */
+        VisibleIf: {
+            /** Param Id */
+            param_id: string;
+            /** Values */
+            values: components["schemas"]["Scalar"][];
+        };
+        /**
+         * WavelengthRangesParam
+         * @description ``[[a, b], ...]``: at least one pair in the input axis unit, either order (§5.2).
+         */
+        WavelengthRangesParam: {
+            /** Advanced */
+            advanced: boolean;
+            /** Default */
+            default: number[][];
+            /** Label Key */
+            label_key: string;
+            /** Param Id */
+            param_id: string;
+            /** Tooltip Key */
+            tooltip_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "wavelength_ranges";
+            visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
     };
-    /**
-     * SkeletonRunRequest
-     * @description Body of ``POST /skeleton/run``.
-     */
-    SkeletonRunRequest: {
-      /** Apply Snv */
-      apply_snv: boolean;
-      /**
-       * Dataset
-       * @enum {string}
-       */
-      dataset: "gasoline_nir" | "olive_oil_ftir";
-      /**
-       * Width
-       * @default 1200
-       */
-      width: number;
-    };
-    /** ValidationError */
-    ValidationError: {
-      /** Context */
-      ctx?: Record<string, never>;
-      /** Input */
-      input?: unknown;
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  blocks_api_v1_blocks_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    blocks_api_v1_blocks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockList"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    block_api_v1_blocks__block_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDetail"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
     };
-  };
-  health_api_v1_health_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    health_api_v1_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    port_types_api_v1_port_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortTypes"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
     };
-  };
-  skeleton_run_api_v1_skeleton_run_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    create_api_v1_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectManifest"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SkeletonRunRequest"];
-      };
+    open__api_v1_projects_open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectManifest"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_api_v1_projects__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          "application/json": unknown;
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectManifest"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
     };
-  };
+    cache_size_api_v1_projects__project_id__cache_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheInfo"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clear_api_v1_projects__project_id__cache_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearCache"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheCleared"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    close_api_v1_projects__project_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    datasets_api_v1_projects__project_id__datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetList"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dataset_api_v1_projects__project_id__datasets__dataset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetInfo"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_api_v1_projects__project_id__datasets__dataset_id__delete: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    inspect_api_v1_projects__project_id__imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Inspect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    commit_api_v1_projects__project_id__imports__import_id__commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Commit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetInfo"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pipelines_api_v1_projects__project_id__pipelines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineList"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_api_v1_projects__project_id__pipelines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePipeline"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineFile"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_api_v1_projects__project_id__pipelines__pipeline_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineFile"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_api_v1_projects__project_id__pipelines__pipeline_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                project_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineFile"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_api_v1_projects__project_id__pipelines__pipeline_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    outputs_api_v1_projects__project_id__pipelines__pipeline_id__nodes__node_id__outputs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeOutputs"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    validate_api_v1_projects__project_id__pipelines__pipeline_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Validation"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    result_api_v1_projects__project_id__results__result_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                result_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultSummary"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_api_v1_projects__project_id__results__result_key__data_get: {
+        parameters: {
+            query?: {
+                table?: ("predictions" | "candidates") | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                result_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apache.arrow.stream": unknown;
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_projects__project_id__runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunList"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_api_v1_projects__project_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedRun"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_api_v1_projects__project_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSnapshot"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_projects__project_id__runs__run_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledRun"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_settings_api_v1_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Settings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    skeleton_run_api_v1_skeleton_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkeletonRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apache.arrow.stream": unknown;
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    system_api_v1_system_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
 }
