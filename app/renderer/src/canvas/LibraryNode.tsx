@@ -28,7 +28,6 @@ export function LibraryNode({ data: { block } }: NodeProps<LibraryNodeType>) {
       inputs={inputs}
       outputs={outputs}
       zoom="near"
-      variant="stripe"
     />
   );
 }

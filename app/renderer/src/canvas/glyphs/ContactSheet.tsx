@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/glyphs/ContactSheet.tsx — dev-only review page for T4.04g (contact-sheet.html).
 //
-// Shows the block widget variants (prototype picker), the port shapes with the `Transform`
-// candidates, every glyph at 16/24/48 px, and the S3 study sheet (`?s3`). URL parameters:
-// `v=1|2|3` widget variant, `theme=dark`, `stroke=2` (glyph stroke variant), `s3`.
+// Shows the block widget at its three zoom levels (Stripe near, Chip pill middle, Chip circle far;
+// decided by Quan 2026-12-05), the port shapes, every glyph at 16/24/48 px, and the S3 study sheet
+// (`?s3`). URL parameters: `theme=dark`, `stroke=2` (glyph stroke variant), `s3`.
 // English-only review tool, not part of the app: its headings are not i18n strings.
-import { useLayoutEffect, useRef, useState } from "react";
-
-import {
-  BlockWidget,
-  type BlockWidgetProps,
-  type WidgetVariant,
-  type Zoom,
-} from "@/canvas/BlockWidget";
-import { PortShape, type PortType, type TransformShape } from "@/canvas/PortShape";
+import { BlockWidget, type BlockWidgetProps, type Zoom } from "@/canvas/BlockWidget";
+import { PortShape, type PortType } from "@/canvas/PortShape";
 
 import { Glyph } from "./Glyph";
 import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
@@ -21,22 +14,21 @@ import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
 const params = new URLSearchParams(location.search);
 const STROKE = params.get("stroke") === "2" ? 2 : 1.5;
 
-const VARIANTS: { id: WidgetVariant; name: string }[] = [
-  { id: "stripe", name: "Stripe" },
-  { id: "tile", name: "Tile" },
-  { id: "chip", name: "Chip" },
-];
 const ZOOMS: { zoom: Zoom; scale: number; label: string }[] = [
-  { zoom: "far", scale: 0.5, label: "far (canvas zoom 50 %): glyph + state" },
-  { zoom: "middle", scale: 0.75, label: "middle (75 %): + title" },
-  { zoom: "near", scale: 1, label: "near (100 %): + summary, port names, sparkline" },
+  {
+    zoom: "far",
+    scale: 0.5,
+    label: "far (canvas zoom 50 % and below): Chip circle, glyph + state",
+  },
+  { zoom: "middle", scale: 0.75, label: "middle (75 %): Chip pill, + title" },
+  { zoom: "near", scale: 1, label: "near (100 %): Stripe, + summary, port names, sparkline" },
 ];
 
 const SPECTRUM = Array.from(
   { length: 60 },
   (_, i) => Math.sin(i / 6) + 0.6 * Math.sin(i / 2.3) + i / 30,
 );
-type Demo = Omit<BlockWidgetProps, "zoom" | "variant">;
+type Demo = Omit<BlockWidgetProps, "zoom">;
 const S = (name: string, type: PortType = "Spectra", missing?: boolean) => ({
   name,
   type,
@@ -107,93 +99,48 @@ const DEMO: Demo[] = [
   },
 ];
 
-function Picker({ current, onPick }: { current: number; onPick: (i: number) => void }) {
-  const nav = useRef<HTMLElement>(null);
-  const highlight = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const el = nav.current?.querySelectorAll<HTMLButtonElement>(".proto-picker-item")[current];
-    if (el && highlight.current) {
-      highlight.current.style.width = `${String(el.offsetWidth)}px`;
-      highlight.current.style.transform = `translateX(${String(el.offsetLeft)}px)`;
-    }
-  }, [current]);
-  useLayoutEffect(() => {
-    const id = requestAnimationFrame(() =>
-      requestAnimationFrame(() => nav.current?.setAttribute("data-ready", "")),
-    );
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const n = Number.parseInt(e.key, 10);
-      if (n >= 1 && n <= VARIANTS.length) onPick(n - 1);
-      else if (e.key === "ArrowRight") onPick(-1);
-      else if (e.key === "ArrowLeft") onPick(-2);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      cancelAnimationFrame(id);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [onPick]);
-  return (
-    <nav ref={nav} className="proto-picker" aria-label="Prototype variants">
-      <span ref={highlight} className="proto-picker-highlight" aria-hidden="true" />
-      {VARIANTS.map((v, i) => (
-        <button
-          key={v.id}
-          type="button"
-          className="proto-picker-item"
-          data-active={i === current ? "" : undefined}
-          aria-current={i === current ? "true" : undefined}
-          onClick={() => onPick(i)}
-        >
-          {v.name}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
 function H2({ children }: { children: string }) {
   return <h2 className="mt-10 mb-3 text-base font-semibold">{children}</h2>;
 }
 
-function WidgetSection({ variant }: { variant: WidgetVariant }) {
+function WidgetSection() {
   return (
     <section>
-      <H2>{`Block widget — ${variant} (keys 1–3 or the picker switch variants)`}</H2>
+      <H2>Block widget</H2>
       <div className="bg-background border-border space-y-8 rounded-lg border bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px] p-8">
         {ZOOMS.map(({ zoom, scale, label }) => (
           <div key={zoom}>
             <p className="text-muted-foreground mb-3 font-mono text-xs">{label}</p>
             <div className="flex flex-wrap items-start gap-x-10 gap-y-6" style={{ zoom: scale }}>
               {DEMO.map((d) => (
-                <BlockWidget key={d.glyph} {...d} zoom={zoom} variant={variant} />
+                <BlockWidget key={d.glyph} {...d} zoom={zoom} />
               ))}
             </div>
           </div>
         ))}
       </div>
       <p className="text-muted-foreground mt-2 text-xs">
-        States left to right: done · done · stale (dashed) · running 60 % (ring, fitted) · error
-        (fitted) · queued (hollow dot) · idle with a missing required input (red hollow port).
+        States left to right (ring around the glyph): done · done · stale (amber dashed) · running
+        60 % (indigo, progress arc, fitted) · error (red, filled) · queued (grey, filled) · idle
+        with a missing required input (red hollow port).
       </p>
     </section>
   );
 }
 
-const PORT_TYPES: PortType[] = ["Spectra", "Table", "Model", "Folds", "Results", "ImageCube"];
-const TRANSFORM: { shape: TransformShape; label: string }[] = [
-  { shape: "outline", label: "A · diamond_outline (DATA_MODEL proposal)" },
-  { shape: "dot", label: "B · diamond with centre dot" },
-  { shape: "half", label: "C · half-filled diamond" },
+const PORT_TYPES: PortType[] = [
+  "Spectra",
+  "Table",
+  "Model",
+  "Transform",
+  "Folds",
+  "Results",
+  "ImageCube",
 ];
-
 function PortSection() {
   return (
     <section>
-      <H2>Port shapes (UI_GUIDE §6) and Transform candidates (DATA_MODEL §4.7 point 1)</H2>
+      <H2>Port shapes (UI_GUIDE §6; Transform = A, diamond_outline)</H2>
       <div className="flex flex-wrap gap-6">
         {PORT_TYPES.map((p) => (
           <span key={p} className="flex items-center gap-2 font-mono text-xs">
@@ -204,18 +151,6 @@ function PortSection() {
           <PortShape type="Model" missing size={14} /> missing required input
         </span>
       </div>
-      <div className="mt-4 flex flex-wrap gap-8">
-        {TRANSFORM.map((t) => (
-          <span key={t.shape} className="flex items-center gap-2 font-mono text-xs">
-            <PortShape type="Transform" transformShape={t.shape} size={14} />
-            <PortShape type="Model" size={14} />
-            {t.label}
-          </span>
-        ))}
-      </div>
-      <p className="text-muted-foreground mt-2 text-xs">
-        Each candidate is shown next to the Model diamond: the two must not be confused at 10 px.
-      </p>
     </section>
   );
 }
@@ -287,37 +222,15 @@ export function S3Sheet() {
 }
 
 export function ContactSheet() {
-  const initial = Number.parseInt(params.get("v") ?? "", 10);
-  const [current, setCurrent] = useState(
-    initial >= 1 && initial <= VARIANTS.length ? initial - 1 : 0,
-  );
-  const pick = (i: number) =>
-    setCurrent((c) => {
-      const next =
-        i === -1
-          ? (c + 1) % VARIANTS.length
-          : i === -2
-            ? (c + VARIANTS.length - 1) % VARIANTS.length
-            : i;
-      const url = new URL(location.href);
-      url.searchParams.set("v", String(next + 1));
-      history.replaceState(null, "", url);
-      return next;
-    });
-  const variant = VARIANTS[current]?.id ?? "stripe";
   return (
     <main className="p-8 pb-24">
-      <h1 className="text-xl font-semibold">
-        VibeChem glyph and block widget contact sheet (T4.04g draft)
-      </h1>
+      <h1 className="text-xl font-semibold">VibeChem glyph and block widget contact sheet</h1>
       <p className="text-muted-foreground mt-1 text-sm">
-        For Quan: pick a widget variant, a glyph stroke weight and a Transform shape; mark glyphs to
-        redraw. URL: v=1|2|3 · theme=dark · stroke=2 · s3 (study sheet).
+        Mark glyphs to redraw. URL: theme=dark · stroke=2 · s3 (study sheet).
       </p>
-      <WidgetSection key={variant} variant={variant} />
+      <WidgetSection />
       <PortSection />
       <GlyphSection />
-      <Picker current={current} onPick={pick} />
     </main>
   );
 }

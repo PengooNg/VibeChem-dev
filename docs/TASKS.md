@@ -72,7 +72,8 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.04 Preview service |
 | | [x] T4.04g Glyph set and block widget 👤 |
 | | [x] T4.05 Block library panel |
-| | [ ] T4.06 Canvas with typed ports and states |
+| | [ ] T4.06a Block node and typed connectable canvas |
+| | [ ] T4.06b Run states, markers, save and reload |
 | | [ ] T4.07 Auto-generated inspector |
 | | [ ] T4.08 Spectra viewer |
 | | [ ] T4.09 Jobs panel |
@@ -566,14 +567,22 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Files:** `app/renderer/src/library/`
 - **Done when:** blocks grouped by class with search; drag onto the canvas creates a node; tooltip text from i18n keys (F-08); visual check + e2e drag test.
 
-### T4.06 · Canvas with typed ports and run states · Size M · depends T4.05
-- **Read:** PRD F-01, F-02, F-07, F-42; DATA_MODEL.md §4.3–§4.4; UI_GUIDE.md §2.3, §6, §8; `app/renderer/src/canvas/`
+### T4.06a · Block node and typed connectable canvas · Size M · depends T4.05
+*(T4.06 split by its plan, estimate L: same total scope as T4.06, dependencies kept.)*
+- **Read:** PRD F-01, F-07; DATA_MODEL.md §4.3–§4.4; UI_GUIDE.md §2.3, §6, §8; `app/renderer/src/canvas/`
 - **Reuse:** `@xyflow/react` (approved); `/port-types` compatibility from the engine (no rules duplicated in TS); zustand store
 - **Files:** `app/renderer/src/canvas/`, `state/`
-- **Do:** typed multi-port nodes, connection checks with the refusal reason, node states `idle · queued · running · done · stale · error` from events, "data here" marker, "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d).
-- **Done when:** an incompatible connection is refused with the engine's reason (e2e); states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
+- **Do:** Quan's widget decisions of 2026-12-05 (UI_GUIDE §2.3, §6.1, §6.2: state ring, ports outside the node, Stripe near / Chip pill middle / Chip circle far, `Transform` = `diamond_outline`); typed multi-port nodes that move and connect; connection checks with the refusal reason; compatible inputs highlight while connecting.
+- **Done when:** an incompatible connection is refused with the engine's reason (e2e); the state ring and zoom levels are covered by unit tests.
 
-### T4.07 · Auto-generated inspector · Size M · depends T4.06
+### T4.06b · Run states, markers, save and reload · Size M · depends T4.06a
+- **Read:** PRD F-02, F-42; DATA_MODEL.md §2.6, §3; UI_GUIDE.md §2.3, §6; `app/renderer/src/canvas/`, `state/`
+- **Reuse:** the `/events` WebSocket and `EngineEvent` types (T4.03b); the T4.06a store; TanStack Query
+- **Files:** `app/renderer/src/canvas/`, `state/`
+- **Do:** node states `idle · queued · running · done · stale · error` from events; the amber "check this result" ring from `log` warnings (UI_GUIDE §2.3, display only); "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
+- **Done when:** states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
+
+### T4.07 · Auto-generated inspector · Size M · depends T4.06b
 - **Read:** DATA_MODEL.md §5 (parameter schema, `visible_if`, `search_space`, `block_ref`, `wavelength_ranges`); ADR-005; PRD F-03; `app/renderer/src/inspector/`
 - **Reuse:** evaluate JSON-schema form libraries first (e.g. `@rjsf/core`, JSON Forms) against our §5 schema in the plan — add a §11 row either way; own small form only if none fits §5 without heavy adapters
 - **Files:** `app/renderer/src/inspector/`; TECH_STACK.md §11 (row)

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Semantic zoom of the block widget (UI_GUIDE.md §6.1): what each zoom level shows, per variant.
+// Block widget (UI_GUIDE.md §2.3, §6.1): what each zoom level shows and the state ring.
 import "@/i18n";
 
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { BlockWidget, type BlockWidgetProps, type WidgetVariant, type Zoom } from "./BlockWidget";
+import { BlockWidget, type BlockWidgetProps, type RunState, type Zoom } from "./BlockWidget";
 
-const PLS: Omit<BlockWidgetProps, "zoom" | "variant"> = {
+const PLS: Omit<BlockWidgetProps, "zoom"> = {
   glyph: "model.pls",
   titleKey: "blocks.model.pls.title",
   summary: "LV=8 · SIMPLS",
@@ -21,44 +21,76 @@ const PLS: Omit<BlockWidgetProps, "zoom" | "variant"> = {
   sparkline: [1, 3, 2, 5],
 };
 
-const VARIANTS: WidgetVariant[] = ["stripe", "tile", "chip"];
-
-function shown(zoom: Zoom, variant: WidgetVariant) {
-  const { unmount } = render(<BlockWidget {...PLS} zoom={zoom} variant={variant} />);
+function shown(zoom: Zoom) {
+  const { unmount } = render(<BlockWidget {...PLS} zoom={zoom} />);
   const result = {
     title: screen.queryByText("PLS regression") !== null,
     summary: screen.queryByText("LV=8 · SIMPLS") !== null,
     portNames: screen.queryByText("predictions") !== null,
     state: screen.queryByRole("img", { name: "Done" }) !== null,
+    ports: document.querySelectorAll("[data-port]").length,
   };
   unmount();
   return result;
 }
 
 describe("BlockWidget semantic zoom", () => {
-  it.each(VARIANTS)("%s: far = glyph + state only", (v) => {
-    expect(shown("far", v)).toEqual({
+  it("far (Chip circle) = glyph + state ring", () => {
+    expect(shown("far")).toEqual({
       title: false,
       summary: false,
       portNames: false,
       state: true,
+      ports: 3,
     });
   });
-  it.each(VARIANTS)("%s: middle adds the title", (v) => {
-    expect(shown("middle", v)).toEqual({
+  it("middle (Chip pill) adds the title", () => {
+    expect(shown("middle")).toEqual({
       title: true,
       summary: false,
       portNames: false,
       state: true,
+      ports: 3,
     });
   });
-  it.each(VARIANTS)("%s: near adds summary and port names", (v) => {
-    expect(shown("near", v)).toEqual({ title: true, summary: true, portNames: true, state: true });
+  it("near (Stripe) adds summary and port names", () => {
+    expect(shown("near")).toEqual({
+      title: true,
+      summary: true,
+      portNames: true,
+      state: true,
+      ports: 3,
+    });
+  });
+});
+
+describe("BlockWidget state ring", () => {
+  afterEach(cleanup);
+  const LABELS: Record<RunState, string> = {
+    idle: "Not run yet",
+    queued: "Queued",
+    running: "Running",
+    done: "Done",
+    stale: "Out of date",
+    error: "Error",
+  };
+  it.each(Object.entries(LABELS))("%s: the ring carries the state's name", (state, label) => {
+    render(<BlockWidget {...PLS} state={state as RunState} progress={0.5} zoom="middle" />);
+    const ring = screen.getByRole("img", { name: label });
+    expect(ring.dataset.state).toBe(state);
+    expect(screen.getByRole("img", { name: /Fitted step/ })).toBeDefined();
   });
 
-  it("labels the fit marker and the state for assistive tech", () => {
-    render(<BlockWidget {...PLS} state="stale" zoom="middle" variant="stripe" />);
-    expect(screen.getByRole("img", { name: /Fitted step/ })).toBeDefined();
-    expect(screen.getByRole("img", { name: "Out of date" })).toBeDefined();
+  it("draws the slot on every port shape", () => {
+    render(
+      <BlockWidget
+        {...PLS}
+        zoom="near"
+        portSlot={(port, side) => <i data-testid={`${side}:${port.name}`} />}
+      />,
+    );
+    for (const id of ["in:spectra", "out:predictions", "out:model"]) {
+      expect(screen.getByTestId(id).closest("[data-port]")).not.toBeNull();
+    }
   });
 });
