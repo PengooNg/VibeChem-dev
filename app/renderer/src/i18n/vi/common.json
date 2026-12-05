@@ -25,7 +25,8 @@
   "blocks": {
     "data": {
       "dataset": {
-        "title": "Bộ dữ liệu"
+        "title": "Bộ dữ liệu",
+        "tip": "Đưa phổ và giá trị tham chiếu vào quy trình. Mọi quy trình đều bắt đầu từ khối này."
       }
     },
     "preprocess": {
@@ -35,23 +36,94 @@
         "tip": "Biến chuẩn hóa chuẩn tắc: trừ trung bình và chia cho độ lệch chuẩn của từng phổ. Dùng để loại bỏ tán xạ và độ lệch đường nền trong phổ NIR."
       },
       "savgol": {
-        "title": "Savitzky–Golay"
+        "title": "Savitzky–Golay",
+        "tip": "Làm trơn phổ hoặc lấy đạo hàm bằng cách khớp đa thức trong cửa sổ trượt. Đạo hàm làm giảm độ lệch và độ dốc đường nền; với NIR, cửa sổ 11–21 điểm là phổ biến."
       },
       "msc": {
-        "title": "MSC"
+        "title": "MSC",
+        "tip": "Hiệu chỉnh tán xạ nhân: khớp mỗi phổ với một phổ tham chiếu (mặc định là phổ trung bình của tập huấn luyện) rồi loại độ lệch và hệ số nhân. Dùng cho phổ phản xạ khuếch tán của chất rắn và bột."
+      },
+      "detrend": {
+        "title": "Khử xu hướng",
+        "tip": "Khớp một đa thức (mặc định bậc 2) cho mỗi phổ rồi trừ đi. Dùng để loại đường nền dốc hoặc cong, thường sau SNV."
+      },
+      "cut": {
+        "title": "Cắt vùng phổ",
+        "tip": "Chỉ giữ lại các khoảng đã chọn trên trục phổ. Dùng để bỏ những vùng nhiễu hoặc không mang thông tin."
+      },
+      "mean_centre": {
+        "title": "Trừ trung bình",
+        "tip": "Trừ phổ trung bình của tập huấn luyện khỏi mọi phổ. Đây là bước thường làm trước PCA hoặc PLS."
+      },
+      "autoscale": {
+        "title": "Chuẩn hóa thang đo",
+        "tip": "Trừ trung bình rồi chia cho độ lệch chuẩn của từng biến, cả hai tính từ tập huấn luyện. Dùng khi tín hiệu nhỏ cần có trọng số như tín hiệu lớn; cách này cũng khuếch đại nhiễu."
+      },
+      "pareto": {
+        "title": "Chuẩn hóa Pareto",
+        "tip": "Trừ trung bình rồi chia từng biến cho căn bậc hai của độ lệch chuẩn. Đây là cách trung gian giữa trừ trung bình và chuẩn hóa thang đo."
       }
     },
     "model": {
       "pls": {
-        "title": "Hồi quy PLS"
+        "title": "Hồi quy PLS",
+        "tip": "Dự đoán giá trị tham chiếu từ phổ thông qua một vài biến ẩn. Đây là mô hình hiệu chuẩn thông dụng cho nồng độ và các tính chất khác."
+      },
+      "plsda": {
+        "title": "PLS-DA",
+        "tip": "Phân mẫu vào các lớp bằng mô hình PLS. Dùng để phân biệt các nhóm, ví dụ vật liệu hoặc nguồn gốc."
       }
     },
     "validate": {
       "kfold": {
-        "title": "Kiểm định chéo k-fold"
+        "title": "Kiểm định chéo k-fold",
+        "tip": "Chia mẫu thành k phần và lần lượt để riêng từng phần. Thường dùng 5 hoặc 10 phần; nếu có mẫu lặp, hãy dùng k phần theo nhóm."
       },
       "cv": {
-        "title": "Kiểm định chéo"
+        "title": "Kiểm định chéo",
+        "tip": "Khớp lại mô hình PLS hoặc PLS-DA trên từng phần và gợi ý số biến ẩn. Nối khối này với một mô hình và một khối chia phần."
+      },
+      "venetian_blinds": {
+        "title": "CV kiểu rèm sáo",
+        "tip": "Cứ cách k hàng lại xếp vào cùng một phần, theo thứ tự hàng. Dùng khi các hàng được sắp theo giá trị tham chiếu và hàng liền kề không phải mẫu lặp."
+      },
+      "contiguous_blocks": {
+        "title": "CV khối liên tiếp",
+        "tip": "Cắt các hàng theo thứ tự thành k khối liền nhau. Dùng khi các hàng kề nhau có liên quan, như chuỗi thời gian."
+      },
+      "loo": {
+        "title": "CV bỏ từng mẫu",
+        "tip": "Mỗi lần để riêng một mẫu hoặc một nhóm. Dùng cho bộ dữ liệu rất nhỏ; sai số có thể trông lạc quan khi các mẫu giống nhau."
+      },
+      "repeated_kfold": {
+        "title": "CV k phần lặp lại",
+        "tip": "Chạy kiểm định chéo k phần nhiều lần, mỗi lần chia ngẫu nhiên lại. Dùng để xem sai số phụ thuộc vào cách chia đến mức nào."
+      },
+      "group_kfold": {
+        "title": "CV k phần theo nhóm",
+        "tip": "Giữ mọi hàng của một nhóm trong cùng một phần. Dùng cho mẫu lặp hoặc lô không được xuất hiện ở cả tập huấn luyện lẫn tập đánh giá."
+      },
+      "grid_search": {
+        "title": "Tìm lưới tiền xử lý",
+        "tip": "Kiểm định chéo mọi chuỗi tiền xử lý ứng viên và xếp hạng chúng. Điểm tốt nhất thường lạc quan; hãy dùng kiểm định chéo lồng nhau khi báo cáo sai số."
+      },
+      "nested_cv": {
+        "title": "Kiểm định chéo lồng nhau",
+        "tip": "Chọn tiền xử lý và số biến ẩn bên trong từng phần ngoài, rồi kiểm tra lựa chọn đó trên phần để riêng. Dùng để báo cáo sai số trung thực sau khi tinh chỉnh."
+      }
+    },
+    "split": {
+      "kennard_stone": {
+        "title": "Chia Kennard–Stone",
+        "tip": "Chọn mẫu huấn luyện trải đều trong không gian phổ, phần còn lại làm tập kiểm tra. Dùng khi cần tập hiệu chuẩn phủ toàn dải; tập kiểm tra thường dễ dự đoán hơn mẫu mới."
+      },
+      "spxy": {
+        "title": "Chia SPXY",
+        "tip": "Giống Kennard–Stone nhưng trải mẫu huấn luyện theo cả phổ và giá trị tham chiếu. Dùng cho hồi quy khi cần phủ cả hai dải."
+      },
+      "random": {
+        "title": "Chia ngẫu nhiên",
+        "tip": "Chia mẫu ngẫu nhiên thành tập huấn luyện và tập kiểm tra, có thể phân tầng. Dùng như một phép kiểm tra giữ lại đơn giản."
       }
     }
   },
@@ -70,6 +142,28 @@
     "engine": {
       "unreachable": "Không kết nối được với engine. Hãy kiểm tra engine đang chạy.",
       "request_failed": "Engine trả về lỗi (HTTP {{status}})."
+    }
+  },
+  "library": {
+    "title": "Khối",
+    "search": "Tìm khối",
+    "hint": "Kéo khối vào vùng vẽ, hoặc nhấp vào khối.",
+    "loading": "Đang tải danh sách khối…",
+    "retry": "Thử lại",
+    "empty": "Bộ máy tính không có khối nào.",
+    "no_match": "Không có khối nào khớp với “{{query}}”.",
+    "class": {
+      "data": "Dữ liệu",
+      "explore": "Khám phá và đồ thị",
+      "preprocess": "Tiền xử lý",
+      "split": "Chia dữ liệu",
+      "validate": "Kiểm định",
+      "select": "Chọn lọc",
+      "model": "Mô hình",
+      "transfer": "Chuyển giao mô hình",
+      "stats": "Thống kê",
+      "imaging": "Ảnh phổ",
+      "deploy": "Triển khai và báo cáo"
     }
   }
 }

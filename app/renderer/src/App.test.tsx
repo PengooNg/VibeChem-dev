@@ -16,10 +16,12 @@ vi.mock("./plots/SpectraPlot", () => ({
 }));
 
 const runSkeleton = vi.hoisted(() => vi.fn());
+// The block library has its own tests; here the engine lists no blocks.
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   runSkeleton,
+  request: () => Promise.resolve({ blocks: [] }),
 }));
 
 /** All dotted keys of a nested string table, e.g. ["app.name", "toolbar.run"]. */
