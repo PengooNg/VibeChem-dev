@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/App.tsx — walking-skeleton window: top bar with Run, block library, canvas,
-// spectra previews.
+// app/renderer/src/App.tsx — walking-skeleton window: top bar with New / Open project and Run,
+// block library, canvas, spectra previews.
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra } from "./api/client";
@@ -11,6 +12,53 @@ import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { usePipeline } from "./state/pipeline";
+import { newProject, openProject, useAutosave, useProject } from "./state/project";
+import { useEngineEvents } from "./state/run";
+
+const BUTTON =
+  "focus-visible:ring-ring inline-flex h-8 items-center gap-1.5 rounded-md px-3 font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60";
+
+/** Project name, New / Open project and the autosave state (Decision by Quan, 2026-12-05: A). */
+function ProjectBar() {
+  const { t } = useTranslation();
+  const { project, save, error } = useProject();
+  const pick = useMutation({
+    mutationFn: (kind: "new" | "open") =>
+      kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
+  });
+  useAutosave();
+  const failure = (save === "failed" ? error : null) ?? pick.error;
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="text-muted-foreground truncate">
+        {project === null ? t("project.none") : project.name}
+      </span>
+      {save !== null && (
+        <span role="status" className="text-muted-foreground text-xs whitespace-nowrap">
+          {t(`project.save.${save}`)}
+        </span>
+      )}
+      {(["new", "open"] as const).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          disabled={pick.isPending}
+          onClick={() => {
+            pick.mutate(kind);
+          }}
+          className={`${BUTTON} hover:bg-surface-2 border`}
+        >
+          {t(`project.${kind}`)}
+        </button>
+      ))}
+      {failure !== null && (
+        <p role="alert" className="text-state-error truncate">
+          {errorText(failure, t)}
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface PreviewProps {
   titleKey: string;
@@ -38,6 +86,7 @@ export function App() {
   const { t } = useTranslation();
   const run = useSkeletonRun();
   const add = usePipeline((s) => s.add);
+  useEngineEvents();
   const state: RunState = run.isPending
     ? "running"
     : run.isError
@@ -56,7 +105,7 @@ export function App() {
     <div className="flex h-screen flex-col">
       <header className="bg-surface flex h-12 shrink-0 items-center gap-3 border-b px-4">
         <h1 className="text-base font-semibold">{t("app.name")}</h1>
-        <span className="text-muted-foreground truncate">{t("pipeline.skeleton")}</span>
+        <ProjectBar />
         <div className="ml-auto flex items-center gap-3">
           {run.error !== null && (
             <p role="alert" className="text-state-error">
@@ -69,7 +118,7 @@ export function App() {
               run.mutate();
             }}
             disabled={run.isPending}
-            className="bg-primary text-primary-foreground focus-visible:ring-ring inline-flex h-8 items-center gap-1.5 rounded-md px-3 font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+            className={`${BUTTON} bg-primary text-primary-foreground`}
           >
             <span aria-hidden>▶</span>
             {run.isPending ? t("toolbar.running") : t("toolbar.run")}

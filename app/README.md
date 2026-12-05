@@ -2,11 +2,11 @@
 
 # VibeChem app (`app/`)
 
-**Status:** walking skeleton (T0.10, T0.11) with the block library (T4.05; `renderer/src/library/`, placed blocks are not connectable until T4.06). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
+**Status:** walking skeleton (T0.10, T0.11) with the block library (T4.05; `renderer/src/library/`), a typed connectable canvas (T4.06a/c) and projects (T4.06b: "New / Open project" picks a folder through the main process, `state/project.ts` autosaves the pipeline, `state/run.ts` follows `/events`). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
 
 **Purpose:** the desktop app.
 
-- `main/`: Electron main process and preload (TypeScript). It starts and stops the engine and holds no business logic. `engine.ts` runs `python -m vibechem_engine.api` from the repository's `.venv` in development (dev mode, `VIBECHEM_DEV=1`), or the bundled PyInstaller engine `<resources>/engine/vibechem-engine` in the packaged app, and reads its port + token; `index.ts` hands them over IPC only to the app's own page; `preload.ts` (bundled as CommonJS because the renderer is sandboxed) exposes them as `window.vibechem.engine()`. Outside the Vite dev server the built renderer is served from `app://vibechem` (`appOrigin.ts`), the origin the engine accepts.
+- `main/`: Electron main process and preload (TypeScript). It starts and stops the engine and holds no business logic. `engine.ts` runs `python -m vibechem_engine.api` from the repository's `.venv` in development (dev mode, `VIBECHEM_DEV=1`), or the bundled PyInstaller engine `<resources>/engine/vibechem-engine` in the packaged app, and reads its port + token; `index.ts` hands them over IPC only to the app's own page; `preload.ts` (bundled as CommonJS because the renderer is sandboxed) exposes them as `window.vibechem.engine()`, and the project folder dialog as `window.vibechem.pickFolder(title)`. Outside the Vite dev server the built renderer is served from `app://vibechem` (`appOrigin.ts`), the origin the engine accepts.
 - `renderer/src/`: React + TypeScript UI (canvas, inspector, plots, jobs, library, state, ui, i18n `en`/`ja`/`vi`).
 - `e2e/`: Playwright end-to-end tests.
 

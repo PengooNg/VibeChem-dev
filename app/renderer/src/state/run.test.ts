@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Node run states from the `/events` stream (DATA_MODEL.md §3).
+import { describe, expect, it } from "vitest";
+
+import type { EngineEvent } from "@/api/client";
+
+import { applyEvent, applySnapshot, EMPTY, type RunView } from "./run";
+
+const PROJECT = "prj_1";
+let seq = 100;
+
+function event(type: string, data: Record<string, unknown>, project = PROJECT): EngineEvent {
+  seq += 1;
+  return {
+    seq,
+    ts: "2026-12-05T10:00:00Z",
+    type,
+    project_id: project,
+    run_id: "run_1",
+    data,
+  } as EngineEvent;
+}
+const state = (node_id: string, s: string) => event("node.state", { node_id, state: s });
+
+/**
+ * The k-fold CV run recorded by the engine test `test_the_event_sequence_of_one_run_matches_the_recording`
+ * (packages/engine/tests/api/test_events.py, RECORDED), with one node progress and the post-run
+ * warning `log` of the CV node (§3: warnings arrive once per node after the run).
+ */
+function recorded(): EngineEvent[] {
+  return [
+    event("run.started", {
+      pipeline_id: "ppl_1",
+      revision: 3,
+      planned_tasks: 5,
+      cached_tasks: null,
+    }),
+    state("nd_src", "done"),
+    state("nd_snv", "queued"),
+    state("nd_kfold", "queued"),
+    state("nd_pls", "queued"),
+    state("nd_cv", "queued"),
+    state("nd_snv", "running"),
+    state("nd_snv", "done"),
+    state("nd_kfold", "running"),
+    state("nd_kfold", "done"),
+    state("nd_pls", "running"),
+    event("node.progress", { node_id: "nd_pls", done: 1, total: 4, eta_s: 3 }),
+    state("nd_pls", "done"),
+    state("nd_pls", "running"),
+    state("nd_pls", "done"),
+    state("nd_cv", "running"),
+    state("nd_cv", "done"),
+    event("log", {
+      level: "warning",
+      message: "groups ignored",
+      node_id: "nd_cv",
+      code: "VALIDATION_GROUPS_IGNORED",
+      message_key: "warnings.validation.groups_ignored",
+      params: { n_groups: 80 },
+    }),
+    event("run.finished", {
+      status: "succeeded",
+      duration_s: 2,
+      failed_nodes: [],
+      cached_tasks: 0,
+    }),
+  ];
+}
+
+const replay = (events: EngineEvent[], from: RunView = EMPTY) =>
+  events.reduce((view, e) => applyEvent(view, e, PROJECT), from);
+
+describe("applyEvent", () => {
+  it("follows a recorded run: states, progress while running, the warning mark", () => {
+    const events = recorded();
+    const mid = replay(events.slice(0, 12));
+    expect(mid.nodes["nd_pls"]).toMatchObject({ state: "running", progress: 0.25 });
+    expect(mid.nodes["nd_cv"]?.state).toBe("queued");
+
+    const end = replay(events);
+    const states = Object.fromEntries(Object.entries(end.nodes).map(([id, n]) => [id, n.state]));
+    expect(states).toEqual({
+      nd_src: "done",
+      nd_snv: "done",
+      nd_kfold: "done",
+      nd_pls: "done",
+      nd_cv: "done",
+    });
+    expect(end.nodes["nd_cv"]).toMatchObject({ warning: true, stored: true });
+    expect(end.nodes["nd_pls"]).toMatchObject({ warning: false, progress: undefined });
+    expect(end.seq).toBe(events.at(-1)?.seq);
+  });
+
+  it("clears warnings at the next run but remembers stored results after a cancel", () => {
+    const done = replay(recorded());
+    const next = replay(
+      [
+        event("run.started", {
+          pipeline_id: "ppl_1",
+          revision: 3,
+          planned_tasks: 1,
+          cached_tasks: null,
+        }),
+        state("nd_cv", "queued"),
+        state("nd_cv", "idle"), // cancelled
+      ],
+      done,
+    );
+    expect(next.nodes["nd_cv"]).toMatchObject({ state: "idle", warning: false, stored: true });
+  });
+
+  it("ignores events of another project and warnings without a node", () => {
+    const view = replay([
+      state("nd_a", "running"),
+      event("node.state", { node_id: "nd_b", state: "error" }, "prj_other"),
+      event("log", { level: "warning", message: "engine-wide" }),
+      event("log", { level: "info", message: "fine", node_id: "nd_a" }),
+    ]);
+    expect(Object.keys(view.nodes)).toEqual(["nd_a"]);
+    expect(view.nodes["nd_a"]?.warning).toBe(false);
+  });
+});
+
+describe("applySnapshot", () => {
+  it("takes the node states and progress of a run snapshot after missed events", () => {
+    const view = applySnapshot(replay(recorded().slice(0, 3)), {
+      nodes: [
+        { node_id: "nd_src", state: "done" },
+        { node_id: "nd_pls", state: "running", progress: { done: 3, total: 4 } },
+      ],
+      last_seq: 500,
+    });
+    expect(view.nodes["nd_pls"]).toMatchObject({ state: "running", progress: 0.75 });
+    expect(view.seq).toBe(500);
+  });
+});

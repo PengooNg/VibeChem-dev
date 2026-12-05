@@ -4,8 +4,14 @@ import type { TFunction } from "i18next";
 
 import { EngineRequestError } from "./client";
 
+/** The engine's coded message when the app has its text, else the HTTP status. */
 export function errorText(error: Error, t: TFunction): string {
-  return error instanceof EngineRequestError && error.status > 0
-    ? t("errors.engine.request_failed", { status: error.status })
-    : t("errors.engine.unreachable");
+  if (!(error instanceof EngineRequestError) || error.status === 0) {
+    return t("errors.engine.unreachable");
+  }
+  const fallback = t("errors.engine.request_failed", { status: error.status });
+  const problem = error.problem;
+  return problem === undefined
+    ? fallback
+    : t(problem.message_key, { ...problem.params, defaultValue: fallback });
 }

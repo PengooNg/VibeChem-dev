@@ -16,7 +16,10 @@ export interface EngineConnection {
 declare global {
   interface Window {
     /** Set by the Electron preload; absent in a plain browser. */
-    vibechem?: { engine(): Promise<EngineConnection> };
+    vibechem?: {
+      engine(): Promise<EngineConnection>;
+      pickFolder(title: string): Promise<string | null>;
+    };
   }
 }
 

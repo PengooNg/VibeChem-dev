@@ -2,9 +2,6 @@
   "app": {
     "name": "VibeChem"
   },
-  "pipeline": {
-    "skeleton": "Khung chạy thử · Bộ dữ liệu → SNV"
-  },
   "toolbar": {
     "run": "Chạy",
     "running": "Đang chạy…"
@@ -13,7 +10,9 @@
     "label": "Khung vẽ quy trình",
     "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
     "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
-    "check_result": "Hãy kiểm tra kết quả này"
+    "check_result": "Hãy kiểm tra kết quả này",
+    "leakage_safe": "Không rò rỉ ✓",
+    "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình."
   },
   "state": {
     "idle": "Chưa chạy",
@@ -148,7 +147,14 @@
       "port_type_mismatch": "Đầu ra {{from_type}} (“{{from_port}}”) không thể nối vào đầu vào {{to_type}} (“{{to_port}}”).",
       "input_multiple_edges": "Đầu vào “{{to_port}}” chỉ nhận một kết nối. Hãy gỡ kết nối hiện có trước.",
       "cycle": "Kết nối này sẽ tạo thành vòng lặp. Dữ liệu trong pipeline phải chảy theo một chiều.",
-      "port_unknown": "Khối này không có cổng đó."
+      "port_unknown": "Khối này không có cổng đó.",
+      "revision_conflict": "Pipeline đã bị thay đổi ở nơi khác. Hãy mở lại dự án để tiếp tục."
+    },
+    "project": {
+      "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
+      "path_not_writable": "VibeChem không thể ghi vào thư mục này.",
+      "path_not_found": "Thư mục này không chứa dự án VibeChem.",
+      "file_invalid": "Không đọc được tệp dự án trong thư mục này."
     }
   },
   "library": {
@@ -171,6 +177,18 @@
       "stats": "Thống kê",
       "imaging": "Ảnh phổ",
       "deploy": "Triển khai và báo cáo"
+    }
+  },
+  "project": {
+    "none": "Chưa mở dự án",
+    "new": "Dự án mới",
+    "open": "Mở dự án",
+    "pick_new": "Chọn một thư mục trống cho dự án mới",
+    "pick_open": "Chọn thư mục dự án",
+    "save": {
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu",
+      "failed": "Chưa lưu"
     }
   }
 }
