@@ -25,7 +25,6 @@ function zoomLevel(scale: number): Zoom {
 export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
-  const nodes = usePipeline((s) => s.nodes);
   const edges = usePipeline((s) => s.edges);
   const zoom = useStore((s) => zoomLevel(s.transform[2]));
   const from = useConnection((c) =>
@@ -38,6 +37,8 @@ export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
     const end = { nodeId: id, id: port.name, type: side === "in" ? "target" : "source" } as const;
     const connection = from === null ? null : toConnection(from, end);
     if (connection === null || compatibility === undefined) return undefined;
+    // Read, not subscribed: a subscription would redraw every node on every drag frame.
+    const { nodes } = usePipeline.getState();
     return refusal(connection, nodes, edges, blocks, compatibility) === null
       ? "!outline-2 !outline-offset-1 !outline-focus"
       : "!bg-surface/70";

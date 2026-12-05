@@ -122,10 +122,9 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       }),
     [nodes, blocks, t],
   );
+  // Until the block list and the port types are loaded nothing may connect (unknown port).
   const why = (c: Parameters<typeof refusal>[0]) =>
-    blocks === undefined || portTypes.data === undefined
-      ? null
-      : refusal(c, nodes, edges, blocks, portTypes.data.compatibility);
+    refusal(c, nodes, edges, blocks ?? [], portTypes.data?.compatibility ?? []);
 
   const onConnectEnd = (_: unknown, end: FinalConnectionState) => {
     if (end.isValid !== false || end.fromHandle === null || end.toHandle === null) return;

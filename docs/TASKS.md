@@ -72,7 +72,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.04 Preview service |
 | | [x] T4.04g Glyph set and block widget 👤 |
 | | [x] T4.05 Block library panel |
-| | [ ] T4.06a Block node and typed connectable canvas |
+| | [x] T4.06a Block node and typed connectable canvas |
 | | [ ] T4.06b Run states, markers, save and reload |
 | | [ ] T4.07 Auto-generated inspector |
 | | [ ] T4.08 Spectra viewer |
