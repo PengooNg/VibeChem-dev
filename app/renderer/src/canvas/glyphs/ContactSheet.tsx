@@ -49,6 +49,8 @@ const DEMO: Demo[] = [
     titleKey: "blocks.preprocess.snv.title",
     summary: "per spectrum",
     state: "done",
+    warning: true,
+    fitted: true,
     inputs: [S("spectra")],
     outputs: [S("spectra")],
     sparkline: SPECTRUM.map((v) => v * 0.7),
@@ -86,8 +88,18 @@ const DEMO: Demo[] = [
     titleKey: "blocks.validate.kfold.title",
     summary: "k=5 · seed=7",
     state: "queued",
+    selected: true,
     inputs: [S("spectra")],
     outputs: [S("folds", "Folds")],
+  },
+  {
+    glyph: "preprocess.detrend",
+    titleKey: "blocks.preprocess.detrend.title",
+    summary: "order=2",
+    state: "idle",
+    linked: true,
+    inputs: [S("spectra")],
+    outputs: [S("spectra")],
   },
   {
     glyph: "validate.cv",
@@ -120,9 +132,10 @@ function WidgetSection() {
         ))}
       </div>
       <p className="text-muted-foreground mt-2 text-xs">
-        States left to right (ring around the glyph): done · done · stale (amber dashed) · running
-        60 % (indigo, progress arc, fitted) · error (red, filled) · queued (grey, filled) · idle
-        with a missing required input (red hollow port).
+        States left to right: done · done with a warning ("check this result", fitted) · stale (red
+        dashed) · running 60 % (indigo arc on the grey track, fitted) · error (red) · queued (grey,
+        pulsing; shown selected) · idle connected (grey ring) · idle unconnected (no ring; missing
+        required input). Done: darker grey module border. No ring is filled.
       </p>
     </section>
   );

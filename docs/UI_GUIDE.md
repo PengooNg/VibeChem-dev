@@ -44,17 +44,18 @@
 > 10 hues is the upper limit; check them together with a colour-vision-deficiency simulator before freezing. Class is always also shown by the library group and tooltip, never by colour alone. Final class names follow the card-sort study (S2).
 
 ### 2.3 Run states (F-02)
-The ring around the glyph is the state indicator; it replaces the state dot (decided by Quan, 2026-12-05). The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue.
+The ring around the glyph is the state indicator; it replaces the state dot (decided by Quan, 2026-12-05; colours, fills and borders revised the same day, T4.06c). **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. Grey tokens: `--state-ring` light `#D4D4D8` / dark `#52525B`; `--state-ring-done` light `#71717A` / dark `#A1A1AA` (the stronger-contrast grey in each theme).
 | State | Visual |
 |---|---|
-| `idle` | Grey ring, no fill |
-| `queued` | Grey ring, filled grey at alpha 0.3 |
-| `running` | Pulsing indigo ring, no fill, with the progress arc (% of parallel tasks done) + animated edge flow |
-| `done` | Green ring `#16A34A` |
-| `stale` | Amber dashed ring `#D97706` + amber dashed node border |
-| `error` | Red ring `#DC2626`, filled red at alpha 0.2 + red node border; message in inspector |
+| `idle`, not connected, no stored data | No ring |
+| `idle`, connected or holding stored data | Thin light grey ring (`--state-ring`) |
+| `queued` | Light grey ring, pulsing (still under `prefers-reduced-motion`) |
+| `running` | Indigo progress arc (% of parallel tasks done) over a light grey track, no pulsing, + animated edge flow |
+| `done` | Light grey ring + the node border in `--state-ring-done` (darker grey; no green, no second ring) |
+| `stale` | Red `#DC2626` dashed ring + red dashed node border |
+| `error` | Red `#DC2626` solid ring + red solid node border; message in inspector |
 
-**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) gets the amber dashed ring too; the warning text is in its tooltip and the inspector. No new state, API field or accept action (T4.06b).
+**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a connected block (light grey ring, normal border, also when `done`) plus a small exclamation mark (`!` on amber `#D97706`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
 
 **Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch.
 
@@ -122,7 +123,7 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 
 ## 6. Components (libraries and versions: TECH_STACK.md §1.5)
 - **Block anatomy:** class stripe · glyph in its state ring (§2.3) · title · 1-line parameter summary ("SG · w=15 · d=1") · named ports.
-- **Ports (F-07):** small shapes on left (inputs) and right (outputs), wholly outside the node: an input shape's right edge touches the node's left border, an output shape's left edge touches the right border, at every zoom level (decided by Quan, 2026-12-05), so the class stripe and state colours never overlap a port. Shape encodes port type (● spectra/table, ◆ model, ◇ transform (`diamond_outline`), ▲ split/folds, ■ results, ⬢ image cube). The shape is the connection handle. Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
+- **Ports (F-07):** small shapes on left (inputs) and right (outputs), wholly outside the node: an input shape's right edge touches the node's left border, an output shape's left edge touches the right border, at every zoom level (decided by Quan, 2026-12-05), so the class stripe and state colours never overlap a port. Shape encodes port type (● spectra/table, ◆ model, ◇ transform (`diamond_outline`), ▲ split/folds, ■ results, ⬢ image cube). The shape is the connection handle; its hit area reaches 7 px past the shape to each side (3 px above and below when a side has several ports, 7 px when it has one), and a connection snaps to the nearest compatible handle within 32 px (T4.06c). The drawn shape size is unchanged. Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
 - **Edges:** 1.5px neutral lines; label with the port name when a block has more than one output.
 - **Inspector:** generated from the block's parameter schema (DATA_MODEL.md §5); defaults; "Advanced" collapsible; "Reset to default"; inline validation; "Learn more" link; optional custom panel for special blocks (ARCHITECTURE.md ADR-005).
 - **Leakage-safe badge (F-42):** green-outline chip on validation blocks; amber with explanation if unsafe.
@@ -137,8 +138,9 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 
 ### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
 Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/contact-sheet.html` shows it at canvas zoom 50 / 75 / 100 %.
+- **Class edge (T4.06c):** one shape with the node border at every level: a uniform 1 px border, tinted on the left and fading into `--border`, with the tint continued 3 px inwards as an inset shadow, so both follow the corner radius. `done` fades into the darker grey instead; `stale` and `error` colour the whole border red (§2.3); the inner class edge stays. Selected nodes get a 2 px `--focus` outline.
 - **Near (100 %): Stripe** — §6 anatomy: 3 px left class stripe, glyph in its state ring, title, summary, one row per port with its name, sparkline.
-- **Middle (75 %): Chip pill** — tint as a 3 px left edge, glyph in its state ring, title.
+- **Middle (75 %): Chip pill** — class edge on the left, glyph in its state ring, title.
 - **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring.
 - **Ports:** §6 shapes, outside the node; `Transform` = A, `diamond_outline` (DATA_MODEL §4.7 point 1). The Tile variant and the B/C `Transform` candidates are dropped.
 - **Known issues:** the fit notch shares the top-right corner with the long-title truncation at middle zoom; a block with more than two ports on one side stacks them past the pill's height at middle zoom.
@@ -158,7 +160,8 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 - Parameter edits mark downstream blocks `stale` (F-04); Run recomputes only stale blocks, running independent branches in parallel.
 - Long jobs show progress on the block, in the Jobs tab and in the top-bar core indicator; cancellable.
 - Engine restart (F-84): non-blocking banner "Engine restarted — your project is safe".
-- Keyboard: `Space`+drag pan, `Del` remove, `Ctrl/⌘+S` save, `Ctrl/⌘+Enter` run, `?` shortcut sheet.
+- Selection (React Flow defaults, T4.06c): click selects a block · `Ctrl` (macOS `⌘`)+click adds or removes one · `Shift`+drag on the empty canvas selects the blocks wholly inside the box · dragging a selected block moves all of them · `Enter` selects a focused block, arrow keys move the selection, `Esc` clears it.
+- Keyboard: `Space`+drag pan, `Del` or `Backspace` remove (with their edges), `Ctrl/⌘+S` save, `Ctrl/⌘+Enter` run, `?` shortcut sheet.
 - Motion: short and functional only (state changes, edge flow); respect `prefers-reduced-motion`.
 
 ## 9. Accessibility

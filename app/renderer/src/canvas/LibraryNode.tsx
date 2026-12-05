@@ -22,7 +22,7 @@ function zoomLevel(scale: number): Zoom {
   return scale >= 0.875 ? "near" : scale >= 0.625 ? "middle" : "far";
 }
 
-export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
+export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
   const edges = usePipeline((s) => s.edges);
@@ -56,6 +56,8 @@ export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
       titleKey={block.title_key}
       summary=""
       state="idle"
+      linked={edges.some((e) => e.source === id || e.target === id)}
+      selected={selected}
       fitted={block.fitted}
       inputs={inputs}
       outputs={outputs}

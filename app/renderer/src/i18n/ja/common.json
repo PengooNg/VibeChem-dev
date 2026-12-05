@@ -12,7 +12,8 @@
   "canvas": {
     "label": "パイプラインキャンバス",
     "data_here": "データ位置 · {{rows, number}} × {{cols, number}}",
-    "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます"
+    "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます",
+    "check_result": "この結果を確認してください"
   },
   "state": {
     "idle": "未実行",

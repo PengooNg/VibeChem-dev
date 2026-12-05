@@ -25,6 +25,8 @@
   --block-deploy: #64748b;
 
   /* §2.3 Run states */
+  --state-ring: #d4d4d8; /* ring: idle (linked), queued, done, unfinished progress arc */
+  --state-ring-done: #71717a; /* module border of a done block */
   --state-done: #16a34a;
   --state-stale: #d97706;
   --state-error: #dc2626;
@@ -47,4 +49,8 @@
   --text-muted: #a1a1aa;
   --primary: #fafafa;
   --focus: #818cf8;
+
+  /* §2.3 Run states, dark */
+  --state-ring: #52525b;
+  --state-ring-done: #a1a1aa;
 }
