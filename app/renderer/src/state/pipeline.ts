@@ -4,9 +4,11 @@
 // Nodes and edges are kept in React Flow's own shapes (the usual zustand + React Flow pattern);
 // node ids `nd_<n>` and edge ids `eg_<n>` follow DATA_MODEL.md §2.6. Saving comes in T4.06b.
 import {
+  applyEdgeChanges,
   applyNodeChanges,
   type Connection,
   type Edge,
+  type EdgeChange,
   type Node,
   type NodeChange,
   type XYPosition,
@@ -24,6 +26,8 @@ interface PipelineState {
   /** Add a block at `position` (canvas coordinates), or in the next grid slot. */
   add: (blockId: string, position?: XYPosition) => void;
   onNodesChange: (changes: NodeChange<PipelineNode>[]) => void;
+  /** Selection and removal of edges (a removed block takes its edges with it). */
+  onEdgesChange: (changes: EdgeChange[]) => void;
   /** Draw an edge; the canvas has checked it (`canvas/connection.ts`). */
   connect: (connection: Connection) => void;
 }
@@ -57,6 +61,9 @@ export const usePipeline = create<PipelineState>()((set) => ({
   },
   onNodesChange: (changes) => {
     set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) }));
+  },
+  onEdgesChange: (changes) => {
+    set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
   },
   connect: ({ source, sourceHandle, target, targetHandle }) => {
     set((s) => ({

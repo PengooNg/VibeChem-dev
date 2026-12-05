@@ -35,7 +35,15 @@ type CanvasNode = BlockNodeType | PipelineNode;
 
 const NODE_TYPES = { block: BlockNode, library: LibraryNode };
 const FIT = { padding: 0.4, maxZoom: 1.25 };
-const SKELETON_EDGES: Edge[] = [{ id: "e-dataset-snv", source: "dataset", target: "snv" }];
+/** The fixed skeleton pipeline takes no part in selecting, deleting or connecting. */
+const FIXED = { selectable: false, deletable: false };
+const SKELETON_EDGES: Edge[] = [
+  { id: "e-dataset-snv", source: "dataset", target: "snv", ...FIXED },
+];
+/** `Del` (UI_GUIDE.md §8) as well as React Flow's default `Backspace`. */
+const DELETE_KEYS = ["Backspace", "Delete"];
+/** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
+const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
 
 interface SkeletonCanvasProps {
@@ -48,7 +56,7 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
-  const { nodes, edges, unplaced, add, onNodesChange, connect } = usePipeline();
+  const { nodes, edges, unplaced, add, onNodesChange, onEdgesChange, connect } = usePipeline();
   const flow = useRef<ReactFlowInstance<CanvasNode> | null>(null);
   const [refused, setRefused] = useState<{ text: string; at: XYPosition } | null>(null);
   // Measured sizes of the fixed skeleton nodes (React Flow draws edges only between measured nodes).
@@ -76,6 +84,7 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
     {
       id: "dataset",
       type: "block",
+      ...FIXED,
       measured: sizes["dataset"],
       ariaLabel: t("blocks.data.dataset.title"),
       position: { x: 0, y: 0 },
@@ -94,6 +103,7 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
     {
       id: "snv",
       type: "block",
+      ...FIXED,
       measured: sizes["snv"],
       ariaLabel: t("blocks.preprocess.snv.title"),
       position: { x: 260, y: 0 },
@@ -152,6 +162,9 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
           }
         }
       }}
+      onEdgesChange={onEdgesChange}
+      deleteKeyCode={DELETE_KEYS}
+      connectionRadius={SNAP_RADIUS}
       nodesConnectable={portTypes.data !== undefined}
       isValidConnection={(c) =>
         why({
@@ -165,7 +178,6 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       }}
       onConnect={connect}
       onConnectEnd={onConnectEnd}
-      elementsSelectable={false}
       fitView
       fitViewOptions={FIT}
       onInit={(instance) => {
