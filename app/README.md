@@ -2,7 +2,7 @@
 
 # VibeChem app (`app/`)
 
-**Status:** walking skeleton (T0.10, T0.11). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
+**Status:** walking skeleton (T0.10, T0.11) with the block library (T4.05; `renderer/src/library/`, placed blocks are not connectable until T4.06). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
 
 **Purpose:** the desktop app.
 

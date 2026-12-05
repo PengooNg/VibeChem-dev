@@ -48,7 +48,7 @@ function Entry({ item, onAdd }: { item: LibraryItem; onAdd: (blockId: string) =>
           side="right"
           sideOffset={8}
           collisionPadding={8}
-          className="bg-surface z-50 max-w-[280px] rounded-lg border px-3 py-2 text-xs shadow-md"
+          className="bg-surface z-50 max-w-[280px] rounded-lg border px-3 py-2 text-xs break-words shadow-md"
         >
           {item.tip}
         </Tooltip.Content>
@@ -119,7 +119,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
         <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
           {groups.map((group) => (
             <section key={group.blockClass} aria-label={group.classLabel} className="mb-3">
-              <h3 className="text-muted-foreground px-2 pb-1 text-xs font-semibold">
+              <h3 className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">
                 {group.classLabel}
               </h3>
               <ul>

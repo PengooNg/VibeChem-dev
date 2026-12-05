@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The app has a block library: every engine block listed by class, with search and a short tooltip in English, Japanese and Vietnamese. A block is dragged onto the canvas, or added with a click or Enter; placed blocks cannot be moved or connected yet (T4.05).
+
 ### Changed
 - The engine's OpenAPI description marks the `If-Match` header of `PUT …/pipelines/{pipeline_id}` as required, as the route already demanded; the app's API types are now generated from that description (T4.03b).
 - The engine's OpenAPI description (`/openapi.json`) now describes every JSON response, the problem+json error body and the WebSocket events; responses themselves are unchanged (T4.03a).
