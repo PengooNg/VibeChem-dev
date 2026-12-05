@@ -13,6 +13,7 @@ import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
+import { useEngineEvents } from "./state/run";
 
 const BUTTON =
   "focus-visible:ring-ring inline-flex h-8 items-center gap-1.5 rounded-md px-3 font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60";
@@ -85,6 +86,7 @@ export function App() {
   const { t } = useTranslation();
   const run = useSkeletonRun();
   const add = usePipeline((s) => s.add);
+  useEngineEvents();
   const state: RunState = run.isPending
     ? "running"
     : run.isError

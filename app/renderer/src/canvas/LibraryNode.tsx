@@ -7,6 +7,7 @@ import { Handle, type NodeProps, Position, useConnection, useStore } from "@xyfl
 
 import { useBlocks } from "@/library/useBlocks";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 
 import { BlockWidget, type PortSide, type WidgetPort, type Zoom } from "./BlockWidget";
@@ -31,6 +32,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
   const edges = usePipeline((s) => s.edges);
+  const run = useRun((s) => s.nodes[id]);
   const zoom = useStore((s) => zoomLevel(s.transform[2]));
   const from = useConnection((c) =>
     c.inProgress ? { nodeId: c.fromNode.id, id: c.fromHandle.id, type: c.fromHandle.type } : null,
@@ -60,8 +62,10 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       glyph={block.block_id}
       titleKey={block.title_key}
       summary=""
-      state="idle"
-      linked={edges.some((e) => e.source === id || e.target === id)}
+      state={run?.state ?? "idle"}
+      progress={run?.progress}
+      warning={run?.warning}
+      linked={run?.stored === true || edges.some((e) => e.source === id || e.target === id)}
       selected={selected}
       fitted={block.fitted}
       inputs={inputs}
