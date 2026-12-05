@@ -44,14 +44,17 @@
 > 10 hues is the upper limit; check them together with a colour-vision-deficiency simulator before freezing. Class is always also shown by the library group and tooltip, never by colour alone. Final class names follow the card-sort study (S2).
 
 ### 2.3 Run states (F-02)
+The ring around the glyph is the state indicator; it replaces the state dot (decided by Quan, 2026-12-05). The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue.
 | State | Visual |
 |---|---|
-| `idle` | Grey dot |
-| `queued` | Hollow grey dot |
-| `running` | Pulsing indigo dot + animated edge flow + progress ring (% of parallel tasks done) |
-| `done` | Green dot `#16A34A` |
-| `stale` | Amber dot `#D97706` + dashed border |
-| `error` | Red dot `#DC2626` + red border; message in inspector |
+| `idle` | Grey ring, no fill |
+| `queued` | Grey ring, filled grey at alpha 0.3 |
+| `running` | Pulsing indigo ring, no fill, with the progress arc (% of parallel tasks done) + animated edge flow |
+| `done` | Green ring `#16A34A` |
+| `stale` | Amber dashed ring `#D97706` + amber dashed node border |
+| `error` | Red ring `#DC2626`, filled red at alpha 0.2 + red node border; message in inspector |
+
+**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) gets the amber dashed ring too; the warning text is in its tooltip and the inspector. No new state, API field or accept action (T4.06b).
 
 **Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch.
 
@@ -92,7 +95,7 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 
 ### 4.2 Draft glyph set (T4.04g) — choices for Quan *(proposed)*
 - 70 glyphs: every registered block (23, keyed by `block_id`) plus one per remaining FUNCTION_CATALOG P0 block row (keyed by a *provisional* glyph name, renamed when the block lands). App-feature rows (spectra viewer, publication presets, §17 platform) get none; PCA (§3 and §11) has one.
-- **Stroke:** 1.5 px (§4.1 default, Lucide) or 2 px (`?stroke=2`). Proposal: 1.5 px.
+- **Stroke:** 1.5 px (§4.1 default, Lucide). *Decided by Quan, 2026-12-05.* The contact sheet keeps `?stroke=2` for comparison only.
 - **Redraw list:** Quan marks glyphs that fail. Known weak spots (self-critique): `preprocess.msc` vs `preprocess.emsc` (same layout, differ by the floor curve only), `validate.kfold` vs `validate.venetian_blinds` at 16 px, `preprocess.baseline` vs `preprocess.snip`, `preprocess.smooth` vs `preprocess.pca_denoise`.
 - **S3:** 20 glyphs (`S3_GLYPHS` in `glyphs.ts`), protocol and answer key in `docs/research/s3-glyph-recognition.md`. A glyph recognised by fewer than half of the participants is redrawn.
 
@@ -118,29 +121,27 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 - **Jobs tab:** running/queued parallel jobs with progress, ETA, cores used, cancel.
 
 ## 6. Components (libraries and versions: TECH_STACK.md §1.5)
-- **Block anatomy:** class stripe · glyph · title · 1-line parameter summary ("SG · w=15 · d=1") · state dot · named ports.
-- **Ports (F-07):** small shapes on left (inputs) and right (outputs); shape encodes port type (● spectra/table, ◆ model, ▲ split/folds, ■ results, ⬢ image cube). Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
+- **Block anatomy:** class stripe · glyph in its state ring (§2.3) · title · 1-line parameter summary ("SG · w=15 · d=1") · named ports.
+- **Ports (F-07):** small shapes on left (inputs) and right (outputs), wholly outside the node: an input shape's right edge touches the node's left border, an output shape's left edge touches the right border, at every zoom level (decided by Quan, 2026-12-05), so the class stripe and state colours never overlap a port. Shape encodes port type (● spectra/table, ◆ model, ◇ transform (`diamond_outline`), ▲ split/folds, ■ results, ⬢ image cube). The shape is the connection handle. Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
 - **Edges:** 1.5px neutral lines; label with the port name when a block has more than one output.
 - **Inspector:** generated from the block's parameter schema (DATA_MODEL.md §5); defaults; "Advanced" collapsible; "Reset to default"; inline validation; "Learn more" link; optional custom panel for special blocks (ARCHITECTURE.md ADR-005).
 - **Leakage-safe badge (F-42):** green-outline chip on validation blocks; amber with explanation if unsafe.
 
 ### 6.1 Block widget proposals (decided in the Phase 4 glyph/widget step, 👤)
-- **Semantic zoom, three levels:** far = glyph + state dot · middle = + title · near = + parameter summary and port labels. Keeps a 200-block canvas readable.
+- **Semantic zoom, three levels** *(variants decided by Quan, 2026-12-05)*: far (canvas zoom 50 % and below, 25 % included) = **Chip circle** (56 px) with glyph + state ring · middle (75 %) = **Chip pill** with glyph + title · near (100 %) = **Stripe** with + parameter summary, port labels and sparkline. Switch points: zoom ≥ 0.875 near, ≥ 0.625 middle, below far. Keeps a 200-block canvas readable.
 - **Output sparkline:** at near zoom or on hover, a 2-line mini-plot of the mean output spectrum (or score/metric for non-spectral outputs).
 - **Fit marker:** a small corner notch on blocks with `fitted = true` (MSC, scaling, PLS …), explained by its tooltip — teaches which steps are refitted per fold.
-- **State by dot + border, never by fill;** running = progress ring around the glyph.
-- **Container blocks:** nested CV / grid search drawn as a framed group around its sub-pipeline, fold count on the frame. Needs a port-type decision in DATA_MODEL.md §4 before T4.06; if not decided by then, Claude Code stops (`DOC_CONFLICT`).
+- **State by the ring around the glyph (§2.3) + border, never by a node fill;** running = progress arc on the ring.
+- **Container blocks:** nested CV / grid search drawn as a framed group around its sub-pipeline, fold count on the frame. Port-type decision made (DATA_MODEL.md §4.7 point 2: no container nodes, format v1 without frames), so the frame is a drawing only; not built in T4.06.
 - Fixed node width (proposal 176 px); height grows with port count.
 
-### 6.2 Block widget variants (T4.04g contact sheet) — choice for Quan *(proposed)*
-Built in `app/renderer/src/canvas/BlockWidget.tsx` with all six run states, fit marker, progress ring, sparkline and the three zoom levels of §6.1 (shown at canvas zoom 50 / 75 / 100 %).
-| Variant | Axis | Wins when | Cost |
-|---|---|---|---|
-| **Stripe** (`?v=1`) | §6 anatomy as built in the skeleton: 3 px left class stripe, glyph, title, summary | The canvas is read like a table of steps; least change from today | Far zoom leaves a wide box around one glyph |
-| **Tile** (`?v=2`) | Glyph-forward: glyph in a tint-outlined tile, 3 px top stripe | Glyphs carry the meaning (students, far zoom) | Taller node; tile + stripe = two tint marks |
-| **Chip** (`?v=3`) | Compact pill, tint as a 3 px left edge; far zoom = 56 px circle | Large pipelines (200 blocks), flow-like look | Near zoom has to grow out of the pill shape; fewer pixels for the title |
-- **Ports:** shapes per §6 (filled), the `Transform` shape from DATA_MODEL §4.7 point 1 (candidates A outline diamond · B diamond with centre dot · C half-filled diamond, each next to the filled `Model` diamond). At near zoom each port gets a row with its name.
-- **Known issues to settle with the choice:** at middle zoom the right-edge ports sit close to the state dot; the fit notch and the state dot share the top-right corner; long titles truncate at middle zoom in Stripe/Tile (176 px).
+### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
+Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/contact-sheet.html` shows it at canvas zoom 50 / 75 / 100 %.
+- **Near (100 %): Stripe** — §6 anatomy: 3 px left class stripe, glyph in its state ring, title, summary, one row per port with its name, sparkline.
+- **Middle (75 %): Chip pill** — tint as a 3 px left edge, glyph in its state ring, title.
+- **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring.
+- **Ports:** §6 shapes, outside the node; `Transform` = A, `diamond_outline` (DATA_MODEL §4.7 point 1). The Tile variant and the B/C `Transform` candidates are dropped.
+- **Known issues:** the fit notch shares the top-right corner with the long-title truncation at middle zoom; a block with more than two ports on one side stacks them past the pill's height at middle zoom.
 
 ## 7. Student tooltips (F-08)
 - Trigger: hover or keyboard focus, 400 ms delay; never on touch-and-hold of the canvas.

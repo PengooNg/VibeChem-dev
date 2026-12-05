@@ -81,7 +81,7 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x; `@radix-ui/react-tooltip` 1.4.x (MIT) for the library tooltips (T4.05) |
 | @xyflow/react | 12.x (not 13 pre-release) | Pipeline canvas (keep its attribution; MIT) |
 | uPlot | 1.6.x | Fast line plots for spectra; density mode drawn on canvas |
-| zustand | 5.x | UI state |
+| zustand | 5.x | UI state (`app/renderer/src/state/`; pinned 5.0.8 in T4.06a, MIT) |
 | @tanstack/react-query | 5.x | Server state / API calls |
 | i18next + react-i18next | latest | EN/JA/VI |
 | apache-arrow (JS) | latest, matching pyarrow format | Binary previews |

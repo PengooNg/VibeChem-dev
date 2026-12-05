@@ -2,7 +2,6 @@
 // app/renderer/src/canvas/glyphs/contact-sheet-main.tsx — entry of the dev-only contact sheet (T4.04g).
 import "@/index.css";
 import "@/i18n";
-import "./picker.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

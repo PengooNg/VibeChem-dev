@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The app has a block library: every engine block listed by class, with search and a short tooltip in English, Japanese and Vietnamese. A block is dragged onto the canvas, or added with a click or Enter; placed blocks cannot be moved or connected yet (T4.05).
+- Blocks on the canvas can be moved and connected port to port. A connection between ports of incompatible types, a second connection into a single input, or one that would make a loop is refused with the reason. The block shows its run state as a ring around its symbol, and its form follows the zoom: full card at 100 %, a pill with the title at 75 %, a circle at 50 % and below (T4.06a).
 
 ### Changed
 - The engine's OpenAPI description marks the `If-Match` header of `PUT …/pipelines/{pipeline_id}` as required, as the route already demanded; the app's API types are now generated from that description (T4.03b).

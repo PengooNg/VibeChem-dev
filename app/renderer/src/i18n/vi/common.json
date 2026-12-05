@@ -142,6 +142,12 @@
     "engine": {
       "unreachable": "Không kết nối được với engine. Hãy kiểm tra engine đang chạy.",
       "request_failed": "Engine trả về lỗi (HTTP {{status}})."
+    },
+    "pipeline": {
+      "port_type_mismatch": "Đầu ra {{from_type}} (“{{from_port}}”) không thể nối vào đầu vào {{to_type}} (“{{to_port}}”).",
+      "input_multiple_edges": "Đầu vào “{{to_port}}” chỉ nhận một kết nối. Hãy gỡ kết nối hiện có trước.",
+      "cycle": "Kết nối này sẽ tạo thành vòng lặp. Dữ liệu trong pipeline phải chảy theo một chiều.",
+      "port_unknown": "Khối này không có cổng đó."
     }
   },
   "library": {
