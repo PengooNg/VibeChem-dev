@@ -70,6 +70,9 @@ export async function validate(): Promise<void> {
 const SAVE_DELAY_MS = 500;
 /** The document the engine holds, as JSON, so an unchanged canvas is not saved again. */
 let lastSaved = "";
+/** The save in flight, and whether the canvas changed meanwhile. */
+let saving: Promise<void> | null = null;
+let again = false;
 
 async function pickFolder(title: string): Promise<string | null> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
@@ -78,10 +81,14 @@ async function pickFolder(title: string): Promise<string | null> {
 
 /** Close the open project; when the engine names another open one (`409 PROJECT_ALREADY_OPEN`), close that and retry once. */
 async function exclusive(c: EngineConnection, open: () => Promise<Project>): Promise<Project> {
+  if (saving !== null) await saving; // let a save of the old project finish first
   const current = useProject.getState().project;
   if (current !== null) {
     await request(c, "post", "/api/v1/projects/{project_id}/close", {
       path: { project_id: current.project_id },
+    }).catch((error: unknown) => {
+      // 404: the engine no longer has it open (e.g. after an engine restart); nothing to close.
+      if (!(error instanceof EngineRequestError && error.status === 404)) throw error;
     });
     useProject.setState({ project: null, save: null, error: null, checked: null });
   }
@@ -146,9 +153,6 @@ export async function openProject(title: string): Promise<void> {
   await validate();
 }
 
-let saving: Promise<void> | null = null;
-let again = false;
-
 /** Save the canvas if it differs from what the engine holds; one save at a time. */
 async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   if (saving !== null) {
@@ -172,13 +176,14 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
           body: doc,
         },
       );
+      if (useProject.getState().project !== project) return; // another project opened meanwhile
       const { revision, updated_at } = stored;
       lastSaved = JSON.stringify({ ...doc, revision, updated_at });
       usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, revision, updated_at } }));
       useProject.setState({ save: "saved", error: null });
       await validate();
     } catch (error) {
-      useProject.setState({ save: "failed", error: error as Error });
+      useProject.setState({ save: "failed", error: error as Error, checked: null });
     }
   })();
   await saving;
@@ -200,6 +205,7 @@ export function useAutosave(): void {
       clearTimeout(timer);
       timer = setTimeout(() => void save(versions), SAVE_DELAY_MS);
     });
+    void save(versions); // changes made before the block list arrived
     return () => {
       clearTimeout(timer);
       unsubscribe();

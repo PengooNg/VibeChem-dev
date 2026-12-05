@@ -27,7 +27,7 @@ function ProjectBar() {
       kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
   });
   useAutosave();
-  const failure = pick.error ?? (save === "failed" ? error : null);
+  const failure = (save === "failed" ? error : null) ?? pick.error;
   return (
     <div className="flex min-w-0 items-center gap-2">
       <span className="text-muted-foreground truncate">
