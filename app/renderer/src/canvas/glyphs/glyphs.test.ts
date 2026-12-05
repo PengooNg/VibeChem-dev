@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Checks of the glyph set: coverage of the registered blocks, the S3 sheet, and well-formed data.
+import { describe, expect, it } from "vitest";
+
+import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
+
+// Every block in `vibechem_core.blocks.default_registry()` (T4.04g). shortcut: hand-kept list,
+// replace with the `/blocks` response when the library panel (T4.05) loads it.
+const REGISTERED = [
+  "data.dataset",
+  "preprocess.autoscale",
+  "preprocess.cut",
+  "preprocess.detrend",
+  "preprocess.mean_centre",
+  "preprocess.msc",
+  "preprocess.pareto",
+  "preprocess.savgol",
+  "preprocess.snv",
+  "split.kennard_stone",
+  "split.random",
+  "split.spxy",
+  "validate.contiguous_blocks",
+  "validate.cv",
+  "validate.grid_search",
+  "validate.group_kfold",
+  "validate.kfold",
+  "validate.loo",
+  "validate.nested_cv",
+  "validate.repeated_kfold",
+  "validate.venetian_blinds",
+  "model.pls",
+  "model.plsda",
+];
+
+describe("glyph set", () => {
+  it.each(REGISTERED)("has a non-provisional glyph for registered block %s", (id) => {
+    expect(GLYPHS[id]).toBeDefined();
+    expect(GLYPHS[id]?.provisional).toBeUndefined();
+  });
+
+  it("marks every unregistered key provisional", () => {
+    const extra = Object.entries(GLYPHS).filter(([id]) => !REGISTERED.includes(id));
+    expect(extra.filter(([, g]) => g.provisional !== true).map(([id]) => id)).toEqual([]);
+  });
+
+  it("uses only UI_GUIDE §2.2 classes and plain path syntax, with unique React keys", () => {
+    for (const [id, g] of Object.entries(GLYPHS)) {
+      expect(BLOCK_CLASSES, id).toContain(g.cls);
+      for (const d of g.d) expect(d, id).toMatch(/^[MmLlHhVvCcSsAaZz0-9.\s-]+$/);
+      expect(new Set(g.d).size, id).toBe(g.d.length);
+      const dots = (g.dots ?? []).map(([x, y]) => `${String(x)},${String(y)}`);
+      expect(new Set(dots).size, id).toBe(dots.length);
+    }
+  });
+
+  it("has 20 distinct S3 glyphs that all exist", () => {
+    expect(new Set(S3_GLYPHS).size).toBe(20);
+    for (const id of S3_GLYPHS) expect(GLYPHS[id], id).toBeDefined();
+  });
+
+  it("gives every glyph a distinct drawing", () => {
+    const drawings = Object.values(GLYPHS).map((g) => JSON.stringify([g.d, g.dots ?? []]));
+    expect(new Set(drawings).size).toBe(drawings.length);
+  });
+});
