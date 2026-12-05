@@ -142,6 +142,12 @@
     "engine": {
       "unreachable": "エンジンに接続できません。起動しているか確認してください。",
       "request_failed": "エンジンがエラーを返しました（HTTP {{status}}）。"
+    },
+    "pipeline": {
+      "port_type_mismatch": "{{from_type}} の出力（“{{from_port}}”）は {{to_type}} の入力（“{{to_port}}”）に接続できません。",
+      "input_multiple_edges": "入力“{{to_port}}”に接続できるのは 1 本だけです。先に既存の接続を外してください。",
+      "cycle": "この接続はループになります。パイプラインのデータは一方向に流れる必要があります。",
+      "port_unknown": "このブロックにそのポートはありません。"
     }
   },
   "library": {

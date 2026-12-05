@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/App.tsx — walking-skeleton window: top bar with Run, block library, canvas,
 // spectra previews.
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra } from "./api/client";
 import { errorText } from "./api/errorText";
 import { PREVIEW_WIDTH, useSkeletonRun } from "./api/useSkeletonRun";
 import type { RunState } from "./canvas/BlockNode";
-import type { PlacedBlock } from "./canvas/placedBlocks";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
+import { usePipeline } from "./state/pipeline";
 
 interface PreviewProps {
   titleKey: string;
@@ -38,10 +37,7 @@ function Preview({ titleKey, yLabelKey, spectra }: PreviewProps) {
 export function App() {
   const { t } = useTranslation();
   const run = useSkeletonRun();
-  const [placed, setPlaced] = useState<PlacedBlock[]>([]);
-  const place = (block: PlacedBlock) => {
-    setPlaced((all) => [...all, block]);
-  };
+  const add = usePipeline((s) => s.add);
   const state: RunState = run.isPending
     ? "running"
     : run.isError
@@ -83,17 +79,12 @@ export function App() {
       <div className="flex min-h-0 flex-1">
         <BlockLibrary
           onAdd={(blockId) => {
-            place({ blockId });
+            add(blockId);
           }}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-48 flex-1">
-            <SkeletonCanvas
-              state={state}
-              placed={placed}
-              onPlace={place}
-              {...(shape === undefined ? {} : { shape })}
-            />
+            <SkeletonCanvas state={state} {...(shape === undefined ? {} : { shape })} />
           </div>
           <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
             <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run.data?.raw} />

@@ -62,6 +62,7 @@
     "typescript-eslint": "8.72.1",
     "uplot": "1.6.32",
     "vite": "7.3.8",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "zustand": "5.0.8"
   }
 }

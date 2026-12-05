@@ -6,8 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { placedNodes } from "@/canvas/placedBlocks";
-
 import { BlockLibrary } from "./BlockLibrary";
 import { BLOCK_DRAG_TYPE } from "./dragType";
 import type { BlockSummary } from "./useBlocks";
@@ -89,23 +87,5 @@ describe("BlockLibrary", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Cannot reach the engine");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "SNV" })).toBeDefined();
-  });
-});
-
-describe("placedNodes", () => {
-  it("keeps drop points, puts clicked blocks on a grid and skips unknown ids", () => {
-    const placed = [
-      { blockId: "model.pls", position: { x: 5, y: 6 } },
-      { blockId: "gone.block" },
-      { blockId: "preprocess.snv" },
-      { blockId: "preprocess.snv" },
-    ];
-    const nodes = placedNodes(placed, BLOCKS, (b) => b.block_id);
-    expect(nodes.map((n) => n.position)).toEqual([
-      { x: 5, y: 6 },
-      { x: 0, y: 160 },
-      { x: 220, y: 160 },
-    ]);
-    expect(new Set(nodes.map((n) => n.id)).size).toBe(3);
   });
 });
