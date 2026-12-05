@@ -151,7 +151,7 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx` with all six run states, fit 
 - All tooltip text in EN/JA/VI; stored as i18n keys referenced by the block definition, not hard-coded in components. EN source text is edited with ux-copy and Humanizer.
 
 ## 8. Interaction patterns
-- Drag from library → canvas; drop on an edge to insert between blocks.
+- Drag from library → canvas; drop on an edge to insert between blocks. A click or Enter on a library entry also adds the block (no dragging needed, T4.05).
 - Drag from an output port to start a connection; compatible input ports highlight, incompatible ones dim.
 - Invalid connections refused with a tooltip explaining why.
 - Parameter edits mark downstream blocks `stale` (F-04); Run recomputes only stale blocks, running independent branches in parallel.

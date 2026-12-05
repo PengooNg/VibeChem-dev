@@ -2,10 +2,12 @@
 // Checks of the glyph set: coverage of the registered blocks, the S3 sheet, and well-formed data.
 import { describe, expect, it } from "vitest";
 
+import { LANGUAGES, resources } from "@/i18n";
+
 import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
 
-// Every block in `vibechem_core.blocks.default_registry()` (T4.04g). shortcut: hand-kept list,
-// replace with the `/blocks` response when the library panel (T4.05) loads it.
+// Every block in `vibechem_core.blocks.default_registry()`. shortcut: hand-kept list (a unit test
+// has no engine); e2e/library.spec.ts fails on a live block without a glyph or strings.
 const REGISTERED = [
   "data.dataset",
   "preprocess.autoscale",
@@ -36,6 +38,14 @@ describe("glyph set", () => {
   it.each(REGISTERED)("has a non-provisional glyph for registered block %s", (id) => {
     expect(GLYPHS[id]).toBeDefined();
     expect(GLYPHS[id]?.provisional).toBeUndefined();
+  });
+
+  it.each(REGISTERED)("has a title and a tooltip in every language for %s", (id) => {
+    for (const lng of LANGUAGES) {
+      let node: unknown = resources[lng].common.blocks;
+      for (const part of id.split(".")) node = (node as Record<string, unknown>)[part];
+      expect(node, lng).toMatchObject({ title: expect.any(String), tip: expect.any(String) });
+    }
   });
 
   it("marks every unregistered key provisional", () => {

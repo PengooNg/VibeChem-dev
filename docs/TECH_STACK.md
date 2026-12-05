@@ -78,7 +78,7 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | electron-vite | 5.x | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
 | @vitejs/plugin-react | matching Vite 7 | |
 | Tailwind CSS | 4.x | Styling (UI_GUIDE.md tokens) |
-| shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x |
+| shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x; `@radix-ui/react-tooltip` 1.4.x (MIT) for the library tooltips (T4.05) |
 | @xyflow/react | 12.x (not 13 pre-release) | Pipeline canvas (keep its attribution; MIT) |
 | uPlot | 1.6.x | Fast line plots for spectra; density mode drawn on canvas |
 | zustand | 5.x | UI state |
