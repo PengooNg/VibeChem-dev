@@ -98,11 +98,19 @@ test("blocks are connected from beside a port, selected together, moved and dele
     await expect(to).toBeVisible();
     await expect(edges).toHaveCount(1);
 
-    // Start just right of the drawn port and release well left of the other: both miss the shapes.
-    const [a, b] = [await box(from), await box(to)];
-    await window.mouse.move(a.x + a.width + 4, a.y + a.height / 2);
+    // A small window leaves little room between the two ports: pull the second block aside.
+    const grab = await box(blocks[1]);
+    await window.mouse.move(grab.x + grab.width / 2, grab.y + grab.height / 2);
     await window.mouse.down();
-    await window.mouse.move(b.x - 16, b.y + b.height / 2, { steps: 12 });
+    await window.mouse.move(grab.x + grab.width / 2 + 90, grab.y + grab.height / 2, { steps: 8 });
+    await window.mouse.up();
+
+    // Start just right of the drawn port and release well left of the other: both miss the shapes.
+    // Offsets are in port widths (10 canvas px), so they hold at any zoom the window size gives.
+    const [a, b] = [await box(from), await box(to)];
+    await window.mouse.move(a.x + 1.4 * a.width, a.y + a.height / 2);
+    await window.mouse.down();
+    await window.mouse.move(b.x - 2 * b.width, b.y + b.height / 2, { steps: 12 });
     await window.mouse.up();
     await expect(edges).toHaveCount(2);
 
