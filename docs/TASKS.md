@@ -73,7 +73,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.04g Glyph set and block widget 👤 |
 | | [x] T4.05 Block library panel |
 | | [x] T4.06a Block node and typed connectable canvas |
-| | [ ] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
+| | [x] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
 | | [ ] T4.06b Run states, markers, save and reload |
 | | [ ] T4.07 Auto-generated inspector |
 | | [ ] T4.08 Spectra viewer |
@@ -588,7 +588,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Read:** PRD F-02, F-42; DATA_MODEL.md §2.6, §3; UI_GUIDE.md §2.3, §6; `app/renderer/src/canvas/`, `state/`
 - **Reuse:** the `/events` WebSocket and `EngineEvent` types (T4.03b); the T4.06a store; TanStack Query
 - **Files:** `app/renderer/src/canvas/`, `state/`
-- **Do:** node states `idle · queued · running · done · stale · error` from events; the "check this result" exclamation mark (`BlockWidget` prop `warning`) from `log` warnings (UI_GUIDE §2.3, display only); "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
+- **Do:** node states `idle · queued · running · done · stale · error` from events; the "check this result" exclamation mark (`BlockWidget` prop `warning`) from `log` warnings (UI_GUIDE §2.3, display only); `linked` also for a block with stored results; "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
 - **Done when:** states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
 
 ### T4.07 · Auto-generated inspector · Size M · depends T4.06b

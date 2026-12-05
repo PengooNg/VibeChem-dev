@@ -160,7 +160,7 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 - Parameter edits mark downstream blocks `stale` (F-04); Run recomputes only stale blocks, running independent branches in parallel.
 - Long jobs show progress on the block, in the Jobs tab and in the top-bar core indicator; cancellable.
 - Engine restart (F-84): non-blocking banner "Engine restarted — your project is safe".
-- Selection (React Flow defaults, T4.06c): click selects a block · `Ctrl` (macOS `⌘`)+click adds or removes one · `Shift`+drag on the empty canvas selects the blocks wholly inside the box · dragging a selected block moves all of them · `Enter` selects a focused block, arrow keys move the selection, `Esc` clears it.
+- Selection (React Flow defaults, T4.06c): click selects a block · `Ctrl` (macOS `⌘`)+click adds or removes one · `Shift`+drag on the empty canvas selects the blocks wholly inside the box · dragging a selected block moves all of them · `Enter` selects a focused block, arrow keys move the selection, `Esc` unselects the focused block.
 - Keyboard: `Space`+drag pan, `Del` or `Backspace` remove (with their edges), `Ctrl/⌘+S` save, `Ctrl/⌘+Enter` run, `?` shortcut sheet.
 - Motion: short and functional only (state changes, edge flow); respect `prefers-reduced-motion`.
 
