@@ -73,6 +73,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.04g Glyph set and block widget 👤 |
 | | [x] T4.05 Block library panel |
 | | [x] T4.06a Block node and typed connectable canvas |
+| | [x] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
 | | [ ] T4.06b Run states, markers, save and reload |
 | | [ ] T4.07 Auto-generated inspector |
 | | [ ] T4.08 Spectra viewer |
@@ -575,11 +576,19 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** Quan's widget decisions of 2026-12-05 (UI_GUIDE §2.3, §6.1, §6.2: state ring, ports outside the node, Stripe near / Chip pill middle / Chip circle far, `Transform` = `diamond_outline`); typed multi-port nodes that move and connect; connection checks with the refusal reason; compatible inputs highlight while connecting.
 - **Done when:** an incompatible connection is refused with the engine's reason (e2e); the state ring and zoom levels are covered by unit tests.
 
+### T4.06c · Canvas tweaks: state rings, node shading, port hit area, multi-select · Size S · depends T4.06a
+*(Added 2026-12-05 from Quan's review of T4.06a; run before T4.06b.)*
+- **Read:** UI_GUIDE.md §2.3, §6, §8; `app/renderer/src/canvas/`
+- **Reuse:** `@xyflow/react` selection, delete keys and `connectionRadius` (approved, installed)
+- **Files:** `app/renderer/src/canvas/`, `state/`, `ui/tokens.css`, `app/e2e/`, UI_GUIDE §2.3/§6
+- **Do:** state rings, done border and "check this result" mark per UI_GUIDE §2.3 (Decision by Quan, 2026-12-05: no ring is filled); node border and class edge follow one shape; larger port hit area and snap radius; select, move and delete several blocks.
+- **Done when:** ring per state covered by unit tests; several blocks selected, moved and deleted and a connection released near a port drawn (e2e); screenshots of the contact sheet, light and dark.
+
 ### T4.06b · Run states, markers, save and reload · Size M · depends T4.06a
 - **Read:** PRD F-02, F-42; DATA_MODEL.md §2.6, §3; UI_GUIDE.md §2.3, §6; `app/renderer/src/canvas/`, `state/`
 - **Reuse:** the `/events` WebSocket and `EngineEvent` types (T4.03b); the T4.06a store; TanStack Query
 - **Files:** `app/renderer/src/canvas/`, `state/`
-- **Do:** node states `idle · queued · running · done · stale · error` from events; the amber "check this result" ring from `log` warnings (UI_GUIDE §2.3, display only); "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
+- **Do:** node states `idle · queued · running · done · stale · error` from events; the "check this result" exclamation mark (`BlockWidget` prop `warning`) from `log` warnings (UI_GUIDE §2.3, display only); `linked` also for a block with stored results; "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
 - **Done when:** states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
 
 ### T4.07 · Auto-generated inspector · Size M · depends T4.06b

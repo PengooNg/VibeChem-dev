@@ -12,7 +12,8 @@
   "canvas": {
     "label": "Pipeline canvas",
     "data_here": "Data here · {{rows, number}} × {{cols, number}}",
-    "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold"
+    "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold",
+    "check_result": "Check this result"
   },
   "state": {
     "idle": "Not run yet",

@@ -12,7 +12,8 @@
   "canvas": {
     "label": "Khung vẽ quy trình",
     "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
-    "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV"
+    "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
+    "check_result": "Hãy kiểm tra kết quả này"
   },
   "state": {
     "idle": "Chưa chạy",

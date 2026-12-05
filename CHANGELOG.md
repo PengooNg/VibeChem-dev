@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The app has a block library: every engine block listed by class, with search and a short tooltip in English, Japanese and Vietnamese. A block is dragged onto the canvas, or added with a click or Enter; placed blocks cannot be moved or connected yet (T4.05).
+- Several blocks can be selected (Ctrl/Cmd+click or Shift+drag a box), moved together and deleted with Del or Backspace. Ports are easier to hit, and block state rings and edges are redrawn.
 - Blocks on the canvas can be moved and connected port to port. A connection between ports of incompatible types, a second connection into a single input, or one that would make a loop is refused with the reason. The block shows its run state as a ring around its symbol, and its form follows the zoom: full card at 100 %, a pill with the title at 75 %, a circle at 50 % and below (T4.06a).
 
 ### Changed

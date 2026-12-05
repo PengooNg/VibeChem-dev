@@ -13,16 +13,21 @@ import { BlockWidget, type PortSide, type WidgetPort, type Zoom } from "./BlockW
 import { refusal, toConnection } from "./connection";
 import { usePortTypes } from "./usePortTypes";
 
-/** The handle covers the port shape exactly; the shape stays the visible mark. */
+/**
+ * The handle covers the port shape exactly, so the shape stays the visible mark; its `after`
+ * box widens the area that starts a connection (UI_GUIDE.md §6).
+ */
 const HANDLE =
-  "!absolute !inset-0 !size-full !min-h-0 !min-w-0 !transform-none !rounded-none !border-0 !bg-transparent";
+  "!absolute !inset-0 !size-full !min-h-0 !min-w-0 !transform-none !rounded-none !border-0 !bg-transparent after:absolute after:-inset-x-[7px] after:content-['']";
+/** Above and below: less where ports of one side are stacked, so their areas do not overlap. */
+const HIT_Y = { alone: "after:-inset-y-[7px]", stacked: "after:-inset-y-[3px]" };
 
 /** Zoom level of a canvas scale: 100 % near, 75 % middle, 50 % and below far (switch at the midpoints). */
 function zoomLevel(scale: number): Zoom {
   return scale >= 0.875 ? "near" : scale >= 0.625 ? "middle" : "far";
 }
 
-export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
+export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
   const edges = usePipeline((s) => s.edges);
@@ -56,6 +61,8 @@ export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
       titleKey={block.title_key}
       summary=""
       state="idle"
+      linked={edges.some((e) => e.source === id || e.target === id)}
+      selected={selected}
       fitted={block.fitted}
       inputs={inputs}
       outputs={outputs}
@@ -65,7 +72,11 @@ export function LibraryNode({ id, data }: NodeProps<PipelineNode>) {
           id={port.name}
           type={side === "in" ? "target" : "source"}
           position={side === "in" ? Position.Left : Position.Right}
-          className={cn(HANDLE, hint(port, side))}
+          className={cn(
+            HANDLE,
+            HIT_Y[(side === "in" ? inputs : outputs).length > 1 ? "stacked" : "alone"],
+            hint(port, side),
+          )}
         />
       )}
     />
