@@ -36,6 +36,7 @@
 | brukeropus | 1.4.x | Bruker OPUS reader (`vibechem-core` runtime dependency since T1.06b, imported lazily in `vibechem_core/io/opus.py`; pure Python, numpy only; its `control` submodule (Windows DDE to a running OPUS) is loaded by the package `__init__` but never used) |
 | loky | 3.7.x (`>=3.7,<3.8`: `loky_freeze_support()` relies on its command lines) | Process-pool executor (ADR-004; `vibechem-engine` runtime dependency since T2.07) |
 | threadpoolctl | ≥ 3.8 | BLAS thread limits per worker (`vibechem-engine` runtime dependency since T2.07) |
+| psutil | 7.x (`>=7.2,<8`) | Total/available memory and physical cores for `GET /system`, the default `cores_to_use` and the memory budget (`vibechem-engine` runtime dependency since T4.01a, Quan 2026-12-02; BSD-3; abi3 wheels for all three OS) |
 | fastapi | 0.162.5 (pin patch; 2026-11 sync: newest release at least two weeks old) | Engine API (ADR-003) |
 | uvicorn | latest | ASGI server |
 | pydantic | 2.13.x | API models, parameter schemas |
@@ -77,10 +78,10 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | electron-vite | 5.x | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
 | @vitejs/plugin-react | matching Vite 7 | |
 | Tailwind CSS | 4.x | Styling (UI_GUIDE.md tokens) |
-| shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x |
+| shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x; `@radix-ui/react-tooltip` 1.4.x (MIT) for the library tooltips (T4.05) |
 | @xyflow/react | 12.x (not 13 pre-release) | Pipeline canvas (keep its attribution; MIT) |
 | uPlot | 1.6.x | Fast line plots for spectra; density mode drawn on canvas |
-| zustand | 5.x | UI state |
+| zustand | 5.x | UI state (`app/renderer/src/state/`; pinned 5.0.8 in T4.06a, MIT) |
 | @tanstack/react-query | 5.x | Server state / API calls |
 | i18next + react-i18next | latest | EN/JA/VI |
 | apache-arrow (JS) | latest, matching pyarrow format | Binary previews |
@@ -177,7 +178,7 @@ pengoo is **not** stored in this repository. When a step ports pengoo code, Quan
 | Package | May import | Must never import |
 |---|---|---|
 | `vibechem_core` | numpy, scipy, scikit-learn, approved chemometrics libraries from §11, file-format libraries listed in §1.2/§11 (openpyxl, jcamp, brukeropus; imported only inside `vibechem_core/io/`, decision by Quan in T1.05), `vibechem_native` (optional) | `vibechem_engine`, fastapi, pyarrow (T1.05: tables in core are column name → NumPy array mappings; the engine converts to Arrow), anything UI |
-| `vibechem_engine` | `vibechem_core`, numpy, loky, threadpoolctl, fastapi (+ starlette, pydantic), uvicorn, pyarrow | renderer code |
+| `vibechem_engine` | `vibechem_core`, numpy, loky, threadpoolctl, psutil, fastapi (+ starlette, pydantic), uvicorn, pyarrow, `vibechem_native` (optional; `BACKEND` and version for `GET /system`, T4.01a) | renderer code |
 | `vibechem_native` (Python wrapper) | numpy, `vibechem_core` reference functions (for fallback) | `vibechem_engine` |
 | `app/renderer` | engine **only via HTTP/WS API** | Node.js APIs (sandboxed) |
 | `app/main` | Electron, child-process control of engine | business logic |
@@ -205,7 +206,7 @@ Each package folder has a `README.md`: purpose, public API, allowed dependencies
 
 ## 6. TypeScript conventions
 - SPDX header as above. `strict: true`; no `any`.
-- API types only from the generated OpenAPI types (`app/renderer/src/api/schema.d.ts`); never hand-write API field names.
+- API types only from the generated OpenAPI types (`app/renderer/src/api/schema.d.ts`); never hand-write API field names. `pnpm --dir app check:api` (part of `typecheck`, so of `check.py` and CI) fails when that file is stale; `pnpm --dir app gen:api` rewrites it. Engine calls go through `request` / `requestArrow` in `app/renderer/src/api/client.ts`.
 - All user-visible text through i18next keys; no literal UI strings.
 - Components small (≤ 200 lines); state in zustand stores; server data via TanStack Query.
 
@@ -277,6 +278,7 @@ Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reu
 | Bruker OPUS (T1.06b) | `brukeropus` | MIT | OPUS reader (pure Python, NumPy only; v1.4.3, 2025-11) | approved; in use since T1.06b (1.4.3, wrapped in `vibechem_core/io/opus.py`; its docstring SyntaxWarning is silenced at import) |
 | Bruker OPUS | `opusFC` (what Quasar calls) | MIT declared | OPUS reader | rejected (T1.00: compiled binary wheels only, no source distribution or public repository — cannot be reviewed or ported; a native dependency) |
 | Renishaw WDF (T1.06b) | `renishawWiRE` (py-wdf-reader) | MIT | WDF reader | rejected as a dependency (T1.06b: no release or commit since 2023-01); its WDF1/XLST/DATA parsing **ported** → `vibechem_core/io/wdf.py` (MIT notice kept). rosettasciio 0.15.0 (GPL-3.0, HyperSpy) used only as the independent reference for test values |
+| Memory and core counts for `/system` and the memory budget (T4.01a) | `psutil`; stdlib `ctypes`/`/proc/meminfo`/`sysctl` per OS | BSD-3 / — | Three per-OS code paths (macOS "available" memory via Mach calls) | approved (T4.01a, Quan 2026-12-02: psutil 7.2.2 in `vibechem-engine`; the stdlib route rejected — three untested-on-one-runner branches; PyInstaller has a built-in hook) |
 | ENVI cubes (P2 imaging) | `spectral` (Spectral Python) | MIT | ENVI `.hdr/.raw` reader (what Quasar uses) | candidate (T1.00; v0.26, 2026-11) |
 | Agilent FPA images/mosaics (P2 imaging) | `agilent-format` | MIT | Agilent `.seq/.dmt/.bsp` reader (what Quasar uses) | candidate (T1.00; v0.4.7, 2026-01) |
 | Peak fitting (P1) | `lmfit` | BSD-3 | Constrained peak models (what Quasar's Peak Fit uses) | candidate (T1.00; v1.3.4, 2025-07) |

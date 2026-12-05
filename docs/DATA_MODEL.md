@@ -305,6 +305,9 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
 }
 ```
 `DELETE` → `204`; used by a pipeline → `409 DATASET_IN_USE` unless `?force=true`.
+**`GET …/datasets`** → `200` `{ "datasets": [ <dataset object> ] }` in project order.
+
+*(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. A spectral or Y cell that is empty, NaN or infinite → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 over a header line (sorted-key JSON of `axis_unit`, `signal_unit`, `y_columns`, `y_units`, `class_column`, then a newline) and the stored arrays in §6.2 order (for each: `"<name> <dtype> <shape>\n"` then its C-order bytes), so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
 
 ### 2.6 Pipelines
 Full pipeline document (exact schema in §6; this is its API shape):
@@ -352,6 +355,7 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -362,6 +366,10 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
 }
 ```
 `state` ∈ `idle | queued | running | done | stale | error`. The UI's "data here" marker uses these states.
+*(Proposed T4.02c; session-only results decided by Quan, 2026-12-03.)* The engine keeps each node's run results in memory until the project closes: after a restart or reopen every node is `idle` until a run (then served from the cache).
+- `idle`: no run of this session reached the node. During a run of the node: the live §3 state and `outputs: []` (keys arrive when the run ends, before `run.finished`).
+- After a run: `done` or `error` as the run left it. `stale`: the node or an ancestor was edited (block, version, params, edges; not position or label), an ancestor's result keys changed since the node was computed (e.g. a run of other targets or another seed that changed a random block's key), a result or a dataset it depends on is gone, or the run could not compute it. A run that does not compute a node (cancelled, upstream failure, not a target) keeps its earlier results.
+- `outputs`: the ports that returned a value and can still be read, in the block's port order; `summary` is the §4.2 summary `content`. Unknown `node_id` → `422 REQUEST_INVALID` (`location` `path.node_id`).
 
 ### 2.7 Runs
 **`POST /projects/{project_id}/runs`** → `202`
@@ -375,17 +383,21 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
   "seed": null
 }
 ```
-- `targets`: node ids to compute (plus everything upstream that is stale); `[]` = whole pipeline.
-- `mode`: `incremental` (use cache) | `full` (ignore cache).
+- `targets`: node ids to compute (plus everything upstream that is stale); `[]` = whole pipeline. The engine cuts the pipeline to the targets and their ancestors before it compiles it; an unknown id is `422 REQUEST_INVALID` *(T4.02b)*.
+- `mode`: `incremental` (use cache) | `full` (ignore cache: every task runs; results are still keyed and stored).
 - `cores`, `seed`: `null` = use settings.
 
 Response:
 ```json
-{ "run_id": "run_01JD8X…", "status": "queued", "planned_tasks": 1240, "cached_tasks": 310, "first_seq": 5021 }
+{ "run_id": "run_01JD8X…", "status": "queued", "planned_tasks": 1240, "cached_tasks": null, "first_seq": 5021 }
 ```
-Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; invalid pipeline → `422` with the same `issues` list as validate; another run on the same pipeline → `409 RUN_ALREADY_ACTIVE` (UI offers "cancel and restart").
+- `planned_tasks`: top-level tasks of the compiled pipeline (data source nodes not counted). `cached_tasks` is `null` here and in `run.started`: the run keys its tasks stage by stage, so the count is known only at the end and arrives in `run.finished` *(proposed T4.02b)*.
 
-**`GET …/runs/{run_id}`** → `200` — snapshot for resync after missed events.
+Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipeline → `404 PIPELINE_NOT_FOUND`; a dataset node names an unknown dataset → `404 DATASET_NOT_FOUND`; invalid pipeline → `422 RUN_PIPELINE_INVALID` with the same `issues` list as validate *(code proposed T4.02b)*; another run active in the same project → `409 RUN_ALREADY_ACTIVE` (UI offers "cancel and restart"; one run per open project because one engine owns the project's cache folder, T4.02b).
+
+**`GET …/runs`** → `200` `{ "runs": [ <snapshot>, … ] }`, newest first, runs of this engine session only *(T4.02b)*.
+
+**`GET …/runs/{run_id}`** → `200` — snapshot for resync after missed events; unknown run → `404 RUN_NOT_FOUND` *(proposed T4.02b)*.
 ```json
 {
   "run_id": "run_01JD8X…",
@@ -406,7 +418,7 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; invalid pipel
 ```
 `status` ∈ `queued | running | succeeded | failed | cancelled`.
 
-**`DELETE …/runs/{run_id}`** → `202` `{ "status": "cancelling" }`; final `run.finished` event follows.
+**`DELETE …/runs/{run_id}`** → `202` `{ "status": "cancelling" }` (or the final status when the run already ended); final `run.finished` event follows. Closing the project cancels its run and waits for it.
 
 ### 2.8 Results
 **`GET …/results/{result_key}`** → `200` summary (small JSON; type-specific `content`):
@@ -441,7 +453,19 @@ Behaviour for `view=spectra`:
 - n > `max_lines`: **density mode** — a 2-D density raster (width × 256, uint16 counts) plus mean, ±1 SD, and the selected rows as lines.
 - Response header `X-VibeChem-Preview-Mode: lines | density`.
 
+*(Proposed T4.04.)*
+- Views in v1: `spectra` (default for `Spectra`) and `table` (default for `Table`, `Folds`, `Results`; also `Spectra`). `scatter`, `image`, `curve`, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
+- `rows`: comma list of 0-based row indices and inclusive ranges, e.g. `0,3,10-19`; used sorted, each row once; malformed or out of range → `422 REQUEST_INVALID` (`query.rows`). `n` above = the number of picked rows. Caps: `width` 64–4096, `max_lines` 1–2000 (default 500); otherwise `422`.
+- `x_range` keeps the axis points with `min ≤ x ≤ max`; malformed or no point inside → `422` (`query.x_range`).
+- Lines: `y_{i}` is named by the sample's 0-based row `i` in the result; decimation = min/max per bucket of two pixels, both kept in order of occurrence at the bucket's first and last `x`; NaN only where the whole bucket is NaN. `color_by` names a Y, class or metadata column (else `422`, `query.color_by`, in both modes); its values go to the schema metadata `color_by` and `color` (JSON list in `y_{i}` column order, non-finite → `null`). `color_by` and `x_range` do not apply to the table view.
+- Density: over the picked rows; **no selected-row lines** in this response (with `n > max_lines` they cannot all be lines): the UI overlays a selection with a second request `rows=<selection>` (lines mode). One row per pixel column (`min(width, points)` rows; point `j` of `p` goes to column `j·width // p`): `x`, `mean`, `sd_lo`, `sd_hi` (float32, averaged per column; `sd` with `ddof=1`), `density` = fixed-size list of 256 uint16 counts (bin 0 = lowest y, equal bins over the finite min..max, saturating at 65535). Non-finite values are left out of counts, mean and SD (NaN where a column has none). Schema metadata `y_min`, `y_max` (`nan` when no value is finite), `n_spectra`.
+- Table: the `…/data` columns (§2.8 data) of the picked rows, first 1,000 rows; schema metadata `n_rows` = rows picked before the cut. `Results`: its metrics as columns `metric` (string), `value` (float64; non-finite stays NaN); `rows` does not apply.
+
 **`GET …/results/{result_key}/data`** → `200` full data as Arrow IPC (used by table view, export, Python bridge). Above 512 MB → `413 RESULT_TOO_LARGE_USE_EXPORT`.
+*(Proposed T4.02c.)*
+- A key is known when a run of this engine session produced it and its entry (a data source node: its dataset) still exists; otherwise `404 RESULT_NOT_FOUND`. Keys shared by identical nodes name the last producer.
+- Summary: `created_at` = when the cache entry (or dataset) was written; `size_bytes` = its stored data files; non-finite metrics are `null`; `Model`/`Transform` `content` is `{ "producer": { "block_id", "block_version", "params" } }` only (the cached state holds no `kind` or `n_fitted`, §4.2).
+- Data columns, with their stored dtypes: `Spectra` = the §4.4 table view (`sample_id`, `group_id`?, Y columns, class column, metadata columns, one float64 column per axis value, named by the value as a float, e.g. `"1100.0"`) then `row_index`; a user column with a fixed column's name appears twice. `Table`: its columns. `Results`: `predictions`, or the table named by `?table=predictions|candidates`. `Folds`: `fold`, `repeat`, `part` (`train` | `validation`), `row_index`. `Model`/`Transform`, a missing `Results` table, or `table` on another type → `422 REQUEST_INVALID`. The 512 MB limit (512 × 1024² bytes) applies to the stored size; `params`: `result_key`, `size_bytes`, `max_bytes`.
 
 ### 2.9 Exports
 **`POST /projects/{project_id}/exports`** → `202`
@@ -491,6 +515,7 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
 **`POST …/cache/clear`** `{ "scope": "unused" | "all" }` → `200` `{ "freed_bytes": 912004112 }`. `all` during a run → `409 RUN_ALREADY_ACTIVE`.
+`unused` (decided, Quan 2026-12-03): deletes every entry that no run has stored or loaded since the project was opened; while no run has stored or loaded anything it deletes nothing (`freed_bytes` 0). Usage is tracked in memory. Entries a failed or cancelled run did not reach count as unused; reading a result is not a use. An entry that cannot be deleted → `422 PROJECT_PATH_NOT_WRITABLE` after the others are deleted *(proposed T4.02c)*.
 
 ### 2.12 Temporary skeleton endpoint (Phase 0 walking skeleton only)
 **`POST /skeleton/run`** → `200` Arrow IPC (same format as §2.8 preview, `view=spectra`)
@@ -524,13 +549,15 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 | `node.state` | `node_id`, `state`, `code?`, `message_key?`, `params?` | Any node state change |
 | `node.progress` | `node_id`, `done`, `total`, `eta_s` | Long node (CV, search) |
 | `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run |
-| `run.finished` | `status`, `duration_s`, `failed_nodes[]` | Run ends |
-| `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?` | Engine/block logs |
+| `run.finished` | `status`, `duration_s`, `failed_nodes[]`, `cached_tasks` *(proposed T4.02b: top-level tasks loaded from the cache)* | Run ends |
+| `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?`, `code?`, `message_key?`, `params?` *(proposed T4.02b, for coded warnings)* | Engine/block logs |
 | `native.fallback` | `block_id`, `kernel`, `reason` | C++ kernel failed → Python reference used (`reason`: `worker_crashed` *(proposed T2.09)*) |
 | `memory.throttled` | `old_workers`, `new_workers` | Memory guard reduced concurrency |
 | `export.finished` | `export_id`, `status`, `output_path?` | Export done |
 | `prediction.finished` | `prediction_id`, `status` | Prediction done |
 | `cache.evicted` | `freed_bytes` | LRU eviction ran |
+
+**Node states during a run** *(proposed T4.02b, R58 a)*: at run start every node of the (cut) pipeline is `queued`, data source nodes `done`. A node loaded from the cache goes to `done` without running; otherwise the scheduler sends `running`, `done` or `error` when the state changes (a re-fitted node runs again for its folds: `done` → `running` → `done`); `error` is final. Generated nodes (search branches, nested sub-runs) send no events. After the run, a node still `queued`/`running` becomes `idle` if the run was cancelled and `stale` if it did not run because an upstream node failed. Warnings of a node's tasks (fold tasks: of their validation node) arrive once per node after the run as `log` events, level `warning` (R60 b).
 
 **Client → server messages (v1):** only `auth` and `ping` (`{ "type": "ping" }` → server replies `{ "type": "pong" }`). All commands go through REST.
 
@@ -546,7 +573,7 @@ Seven types in v1. Names are case-sensitive and appear as `port_type` in `/block
 | `Spectra` | n samples × p variables on one spectral axis, plus sample annotations | `SpectralDataset` | `circle` | `ports.spectra` |
 | `Table` | Rows × named columns (metadata, scores, metric tables, ID lists) | mapping column name → 1-D NumPy array, all of one length (no pyarrow in core, T1.05); the engine converts it to an Arrow table | `circle` | `ports.table` |
 | `Model` | Fitted state of a predictive block (regression, classification, projection, one-class) | `ModelState` | `diamond` | `ports.model` |
-| `Transform` | Fitted state of a non-predictive block that maps spectra to spectra (scaler, MSC reference, PDS/DS matrix, EPO projection) | `TransformState` | `diamond_outline` *(proposed; add to UI_GUIDE §6)* | `ports.transform` |
+| `Transform` | Fitted state of a non-predictive block that maps spectra to spectra (scaler, MSC reference, PDS/DS matrix, EPO projection) | `TransformState` | `diamond_outline` *(decided by Quan, 2026-12-05; UI_GUIDE §6)* | `ports.transform` |
 | `Folds` | Row-index sets for validation: k folds, repeats, or one train/test hold-out | `FoldSet` | `triangle` | `ports.folds` |
 | `Results` | Outcome of an evaluation: metrics, per-sample predictions, per-candidate search table | `ResultSet` | `square` | `ports.results` |
 | `ImageCube` | Hyperspectral image: height × width × p on one spectral axis (P2) | `ImageCube` | `hexagon` | `ports.image_cube` |
@@ -692,7 +719,7 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 - **Container blocks (UI_GUIDE §6).** A nested-CV or grid-search container on the canvas is a drawing of a validation block plus the subgraph feeding its `refit_per_fold` port; it is not a separate port type. How the pipeline file records which nodes sit inside a frame is decided in T2.03 (§6).
 
 ### 4.7 Open points for review
-1. `Transform` shape `diamond_outline` is new — UI_GUIDE §6 lists shapes only for the other six types.
+1. **Decided (Quan, 2026-12-05): A, `diamond_outline`** (outline diamond next to the filled `Model` diamond; UI_GUIDE §6, §6.2). `shape_icon` in §4.1 and `vibechem_engine/ports/` stay as they are. *(T4.04g drew three candidates: A `diamond_outline`, B `diamond_dot`, C `diamond_half`.)*
 2. **Decided (Quan, 2026-11-27): option 1.** Validation via `refit_per_fold` on a `Model` input (above), no explicit container nodes with inner input/output ports. Format v1 stays without frames (§6.3); the per-fold scope is derived from the subgraph feeding `refit_per_fold` (§4.6).
 3. `transfer_samples` as a `Table` of ids (above) vs. a `Spectra` subset of the master set.
 4. *(T2.10c)* `validate.grid_search` has no `model` output, unlike the other validation blocks of §4.6. Why: each candidate's preprocessing is fitted only inside its generated branch, and the fitted states of the best chain's steps (MSC reference, scaling means and SDs, …) are not collected into a `Model`; a PLS or PLS-DA state alone is the regression on preprocessed X, so on raw spectra it would predict wrong values without any error. What the user does instead: wire the blocks of `details.best_chain` (every parameter is listed) between the data and the model block and run `validate.cv`; that pipeline's `model` output is the one to save and apply. Options: (a) **none in v1 (current)**: no new format, the deployed chain stays visible on the canvas; one manual rewiring step. (b) a `Model` that bundles the chain's fitted states with the PLS state: one-click deploy, but a new state layout in `.vcm` (§6.4), in prediction (§2.10) and in the leakage audit (`fitted_rows` per step). (c) the UI turns `best_chain` into canvas nodes: the graph stays the only truth and no format changes, but it is canvas work (Phase 4). Revisited with the UI, when (b) and (c) can be weighed on a real flow (METHODS.md N30).
@@ -794,6 +821,8 @@ Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (d
 | `created_at`, `updated_at` | timestamp | |
 | `datasets` | `ds_…`[] | Unique; order = display order; each is `data/<dataset_id>/` |
 | `pipelines` | `ppl_…`[] | Unique; order = display order; each is `pipelines/<pipeline_id>.vcp.json` |
+**Dataset folder `data/<dataset_id>/`** *(proposed T4.01b)*: the `save_state` layout (§6.4, ADR-007): `state.json` + `arrays/<j>.npy`, written once at commit (into `data/tmp-<dataset_id>/`, then renamed) and never changed. `values` = the §2.5 dataset object plus `class_column` (str or null) and `y_units` (str[]). Arrays: `X` (n × p float64), `axis` (p float64), `sample_ids` (str), and when present `y` (n × k float64), `group_ids` (str), `classes` (str), `metadata.<column>` (float64 or str, in role order). Read back with `allow_pickle=False` as a `SpectralDataset` with `source_id` = `dataset_id` and `row_index` 0 … n − 1.
+
 No absolute `path`: the API manifest's `path` (§2.4) is where the engine opened the folder. Loading migrates in memory; writing the upgraded file back after the `project.json.bak-{timestamp}` backup (§2.4) is done by project open. Invalid → `PROJECT_FILE_INVALID`.
 
 ### 6.3 Pipeline file `pipelines/<pipeline_id>.vcp.json`
@@ -852,6 +881,11 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 |---|---|---|---|
 | `AUTH_TOKEN_INVALID` | 401 | `engine/api` | Missing or wrong session token |
 | `ORIGIN_FORBIDDEN` | 403 | `engine/api` | Request not from the app |
+| `REQUEST_INVALID` | 422 / 400 / 404 / 405 | `engine/api` | The request breaks the route's schema: `params.errors` = list of `{location, detail}` (`location` dotted, e.g. `body.cores_to_use`); `400` when the body is not JSON. Also unknown paths (`404`) and methods (`405`), with `params.detail` *(proposed T4.01a)* |
+| `ENGINE_INTERNAL_ERROR` | 500 | `engine/api` | Uncaught engine error (a bug); logged with its traceback and the body's `trace_id` *(proposed T4.01a)* |
+| `BLOCK_NOT_FOUND` | 404 | `engine/api` | `GET /blocks/{block_id}` for an unknown block (`params.block_id`) *(proposed T4.01a)* |
+| `PROJECT_NOT_FOUND` | 404 | `engine/project` | `project_id` is not the open project (`params.project_id`) *(proposed T4.01a)* |
+| `PROJECT_PATH_NOT_FOUND` | 422 | `engine/project` | Open on a folder without `project.json` (`params.path`) *(proposed T4.01a)* |
 | `PROJECT_PATH_NOT_EMPTY` | 409 | `engine/project` | Create into a non-empty folder |
 | `PROJECT_PATH_NOT_WRITABLE` | 422 | `engine/project` | No write permission |
 | `PROJECT_ALREADY_OPEN` | 409 | `engine/project` | Another project is open |
@@ -860,17 +894,29 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `IMPORT_DUPLICATE_SAMPLE_IDS` | warning | `core/io` | Repeated sample IDs (`params.count`: number of IDs that occur more than once) |
 | `IMPORT_NON_NUMERIC_VALUES` | warning | `core/io` | Spectral cells that are empty or not finite numbers, read as NaN (`params.count`, `params.column`: the first such column) *(proposed T1.05)* |
 | `IMPORT_AXIS_MISMATCH` | warning | `core/io` | Spectra on different axes were put on the union axis, missing points NaN; the import result has `needs_interpolation: true` (`params.axes`: number of distinct axes) *(proposed T1.06)* |
-| `DATASET_IN_USE` | 409 | `engine/project` | Dataset referenced by a pipeline |
+| `DATASET_IN_USE` | 409 | `engine/project` | Dataset referenced by a pipeline (`params.dataset_id`, `params.pipeline_ids` *(params proposed T4.01b)*) |
 | `PIPELINE_REVISION_CONFLICT` | 409 | `engine/api` | Stale `If-Match` revision |
 | `PIPELINE_PORT_TYPE_MISMATCH` | 422 | `engine/graph` | Incompatible edge |
 | `PIPELINE_REQUIRED_INPUT_MISSING` | 422 | `engine/graph` | Unconnected required port |
 | `PIPELINE_CYCLE` | 422 | `engine/graph` | Graph has a cycle |
 | `PIPELINE_INPUT_MULTIPLE_EDGES` | 422 | `engine/graph` | Second edge into an input with `multiple: false` (§4.4) |
+| `PIPELINE_BLOCK_UNKNOWN` | 422 (validate issue) | `engine/graph` | A node's `block_id` is not installed (`params.block_id`; e.g. a file from a newer version or a removed plug-in) *(proposed T4.01b, R50)* |
+| `PIPELINE_PORT_UNKNOWN` | 422 (validate issue) | `engine/graph` | An edge names a port its block does not have (`port_id` = the edge's port, `params.direction` ∈ `input`, `output`, `params.edge_id`) *(proposed T4.01b, R50)* |
+| `PIPELINE_CONVERSION_UNSUPPORTED` | 422 (validate issue) | `engine/pipeline` | An edge needs an implicit §4.4 conversion the engine does not execute yet (`params.from_type`, `to_type`, `rule`; on the receiving node and port) *(proposed T4.01b, R71 b)* |
+| `PIPELINE_BLOCK_VERSION_MISMATCH` | 422 (validate issue) | `engine/pipeline` | A node's `block_version` has another MAJOR version than the installed block (`params.block_id`, `found`, `installed`): parameters or results may differ, so it cannot run *(proposed T4.01b, R71 c)* |
+| `PIPELINE_BLOCK_VERSION_CHANGED` | warning (validate issue) | `engine/pipeline` | Same MAJOR, other MINOR or PATCH (`params.block_id`, `found`, `installed`); runs with the installed block *(proposed T4.01b, R71 c)* |
+| `PIPELINE_NOT_FOUND` | 404 | `engine/api` | No pipeline with this id in the open project (`params.pipeline_id`) *(proposed T4.01b)* |
+| `IMPORT_NOT_FOUND` | 404 | `engine/api` | Commit of an `import_id` that was never inspected, was already committed, or belongs to a closed project (`params.import_id`) *(proposed T4.01b)* |
+| `DATASET_NOT_FOUND` | 404 | `engine/project` | No dataset with this id in the open project (`params.dataset_id`) *(proposed T4.01b)* |
+| `DATASET_VALUES_NOT_FINITE` | 422 | `engine/project` | Commit refused: a spectral cell or a Y cell is empty, NaN or infinite (`params.role` ∈ `X`, `y`; `params.count` cells; `params.column` the first such column) — fix the file or leave the column out of Y (RISKS R74) *(proposed T4.01b)* |
 | `PIPELINE_FOLDS_SOURCE_MISMATCH` | 422 | `engine/compiler` | Folds and the re-fitted subgraph come from different datasets (§4.6) |
 | `PIPELINE_LEAKAGE` | 422 | `engine/compiler` | Fit step would see validation/test data |
 | `PIPELINE_RUNNING` | 409 | `engine/api` | Change blocked during run |
 | `RUN_ALREADY_ACTIVE` | 409 | `engine/scheduler` | Run already active on this pipeline/project |
+| `RUN_NOT_FOUND` | 404 | `engine/api` | No run with this id in the open project during this engine session (`params.run_id`) *(proposed T4.02b)* |
+| `RUN_PIPELINE_INVALID` | 422 | `engine/api` | Run refused: the pipeline (cut to the targets) has validate errors; body `issues` as `POST …/validate` (`params.pipeline_id`) *(proposed T4.02b)* |
 | `RUN_OUT_OF_MEMORY` | node error | `engine/scheduler` | A task ran out of memory again after the concurrency was halved and it was retried alone; the message advises fewer cores, a higher memory budget or smaller data *(proposed T2.09)* |
+| `RESULT_NOT_FOUND` | 404 | `engine/api` | No readable result with this key from a run of this engine session (`params.result_key`) *(proposed T4.02c)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
 | `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4) |

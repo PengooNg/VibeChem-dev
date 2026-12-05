@@ -7,4 +7,6 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("vibechem", {
   /** Port + session token of the local engine (DATA_MODEL.md §1). */
   engine: (): Promise<unknown> => ipcRenderer.invoke("engine:connection"),
+  /** Folder dialog for a new or existing project: the path, or null when cancelled. */
+  pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
 });

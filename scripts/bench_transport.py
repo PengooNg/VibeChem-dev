@@ -50,8 +50,8 @@ from numpy.typing import NDArray
 from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api.app import API_PREFIX, create_app
 from vibechem_engine.api.arrow import ARROW_STREAM, spectra_to_arrow
+from vibechem_engine.api.preview import decimate_minmax
 from vibechem_engine.api.security import APP_ORIGIN, PREVIEW_MODE_HEADER, new_session_token
-from vibechem_engine.api.skeleton import decimate_minmax
 
 REPO = Path(__file__).resolve().parents[1]
 NODE_CLIENT = REPO / "app" / "scripts" / "bench-transport-client.mjs"

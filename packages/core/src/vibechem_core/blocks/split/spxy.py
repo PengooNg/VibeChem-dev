@@ -90,8 +90,8 @@ class SPXY(Block):
 
         # Step 5: Kennard-Stone order on d_xy (native kernel when built); the first n_train
         # units form the training set
-        train = ks_select(d_xy, to_mean, params.start, n - n_test, gram, y, (max_x, max_y))
+        train, backend = ks_select(d_xy, to_mean, params.start, n - n_test, gram, y, (max_x, max_y))
         test_units = np.ones(X.shape[0], dtype=bool)
         test_units[train] = False
-        step = f"SPXY(start={params.start}, space={params.space})"
+        step = f"SPXY(start={params.start}, space={params.space}, backend={backend})"
         return holdout(spectra, test_units, units, params.group_aware, None, step)

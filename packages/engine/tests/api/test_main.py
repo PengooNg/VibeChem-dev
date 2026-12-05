@@ -20,6 +20,7 @@ from vibechem_engine.api.__main__ import main
 class _Captured:
     app: Any = None
     sockets: list[socket.socket] | None = None
+    starts = True
 
 
 @pytest.fixture
@@ -30,6 +31,7 @@ def captured(monkeypatch: pytest.MonkeyPatch) -> _Captured:
     def fake_run(self: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
         result.app = self.config.app
         result.sockets = sockets
+        self.started = result.starts
 
     monkeypatch.setattr(uvicorn.Server, "run", fake_run)
     return result
@@ -116,3 +118,11 @@ def test_missing_testdata_exits_with_usage_error(
         main([])
     assert "testdata not found" in capsys.readouterr().err
     assert captured.sockets is None
+
+
+def test_failed_start_exits_3(captured: _Captured, capsys: pytest.CaptureFixture[str]) -> None:
+    captured.starts = False  # uvicorn returns without serving, e.g. a start-up error (R43)
+    assert main([]) == 3
+    assert "failed to start" in capsys.readouterr().err
+    assert captured.sockets is not None
+    captured.sockets[0].close()

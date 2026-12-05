@@ -2,11 +2,11 @@
 
 # VibeChem app (`app/`)
 
-**Status:** walking skeleton (T0.10, T0.11). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
+**Status:** walking skeleton (T0.10, T0.11) with the block library (T4.05; `renderer/src/library/`), a typed connectable canvas (T4.06a/c) and projects (T4.06b: "New / Open project" picks a folder through the main process, `state/project.ts` autosaves the pipeline, `state/run.ts` follows `/events`). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
 
 **Purpose:** the desktop app.
 
-- `main/`: Electron main process and preload (TypeScript). It starts and stops the engine and holds no business logic. `engine.ts` runs `python -m vibechem_engine.api` from the repository's `.venv` in development (dev mode, `VIBECHEM_DEV=1`), or the bundled PyInstaller engine `<resources>/engine/vibechem-engine` in the packaged app, and reads its port + token; `index.ts` hands them over IPC only to the app's own page; `preload.ts` (bundled as CommonJS because the renderer is sandboxed) exposes them as `window.vibechem.engine()`. Outside the Vite dev server the built renderer is served from `app://vibechem` (`appOrigin.ts`), the origin the engine accepts.
+- `main/`: Electron main process and preload (TypeScript). It starts and stops the engine and holds no business logic. `engine.ts` runs `python -m vibechem_engine.api` from the repository's `.venv` in development (dev mode, `VIBECHEM_DEV=1`), or the bundled PyInstaller engine `<resources>/engine/vibechem-engine` in the packaged app, and reads its port + token; `index.ts` hands them over IPC only to the app's own page; `preload.ts` (bundled as CommonJS because the renderer is sandboxed) exposes them as `window.vibechem.engine()`, and the project folder dialog as `window.vibechem.pickFolder(title)`. Outside the Vite dev server the built renderer is served from `app://vibechem` (`appOrigin.ts`), the origin the engine accepts.
 - `renderer/src/`: React + TypeScript UI (canvas, inspector, plots, jobs, library, state, ui, i18n `en`/`ja`/`vi`).
 - `e2e/`: Playwright end-to-end tests.
 
@@ -26,6 +26,7 @@
 | `uv run python scripts/check.py --fast --only app` | lint + typecheck + tests, as one health summary                     |
 | `pnpm --dir app e2e`                               | Build main + preload, serve the renderer, run Playwright (Electron) |
 | `pnpm --dir app gen:api`                           | Regenerate `renderer/src/api/schema.d.ts` from the engine OpenAPI   |
+| `pnpm --dir app check:api`                         | Fail if `schema.d.ts` is stale (part of `typecheck`)                |
 | `uv run python scripts/build_engine.py`            | Freeze the engine with PyInstaller into `build/engine/`             |
 | `pnpm --dir app dist`                              | Build the installers into `app/dist/` (needs the frozen engine)     |
 
@@ -50,4 +51,4 @@ pnpm is pinned in `package.json` (`packageManager`). Run `corepack install -g pn
 
 **Tests:** Vitest next to the code (`*.test.ts(x)`, renderer in jsdom, `main/` in node), Playwright in `e2e/`. The e2e tests serve the renderer with plain Vite (`e2e/vite.renderer.config.ts`, port 5179) and launch Electron themselves, so the page keeps a `http://localhost` origin that the dev-mode engine accepts. `pnpm dev` and `pnpm e2e` need `uv sync` first (the engine runs from `.venv`). `e2e/packaged.spec.ts` runs only when `VIBECHEM_PACKAGED_APP` points at a packaged executable (the installers workflow sets it); it checks that the packaged app runs the pipeline from `app://vibechem`.
 
-**API types:** never hand-write engine field names (TECH_STACK.md §6). After changing an engine endpoint, run `pnpm --dir app gen:api` and commit `schema.d.ts`.
+**API types:** never hand-write engine field names (TECH_STACK.md §6). Call the engine with `request` (JSON) or `requestArrow` (Arrow) from `renderer/src/api/client.ts`; paths, parameters, headers, bodies and answers are typed from `schema.d.ts`, and `EngineEvent` types the `/events` messages. After changing an engine endpoint, run `pnpm --dir app gen:api` and commit `schema.d.ts` (the file is generator output: not formatted by Prettier, never edited by hand).

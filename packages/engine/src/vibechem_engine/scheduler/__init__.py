@@ -61,6 +61,7 @@ __all__ = [
     "Fallback",
     "Job",
     "RunResult",
+    "error_state",
     "estimate_memory",
     "run_jobs",
 ]
@@ -113,7 +114,7 @@ class RunResult:
 
 def estimate_memory(*arrays: NDArray[np.generic]) -> int:
     """Memory estimate of a job: its input arrays plus one working copy of each."""
-    # shortcut: 2 x input bytes, replace with per-block estimates if OOM throttling (T2.09) misfires.
+    # shortcut: runners pass the source data (one estimate per run), replace with per-block estimates if throttling misfires.
     return 2 * sum(a.nbytes for a in arrays)
 
 
@@ -214,7 +215,7 @@ def run_jobs(
             blocked.add(job.task_id)
             if job.node_id not in failed:
                 failed[job.node_id] = None
-                emit("node.state", _error_state(job.node_id, exc))
+                emit("node.state", error_state(job.node_id, exc))
         settle(job)
         return exc if isinstance(exc, BrokenExecutor) else None
 
@@ -348,7 +349,8 @@ def run_jobs(
     return RunResult(status, clock() - started, results, errors, tuple(failed), unfinished)
 
 
-def _error_state(node_id: str, exc: BaseException) -> dict[str, object]:
+def error_state(node_id: str, exc: BaseException) -> dict[str, object]:
+    """``node.state`` data of a failed node (``code``, ``message_key``, ``params`` if coded)."""
     data: dict[str, object] = {"node_id": node_id, "state": "error"}
     if isinstance(exc, VibeChemError):
         data |= {"code": exc.code, "message_key": exc.message_key, "params": dict(exc.params)}

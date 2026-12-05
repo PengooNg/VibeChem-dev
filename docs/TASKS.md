@@ -62,14 +62,19 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 
 | Phase 3 | Phase 4 |
 |---|---|
-| [x] T3.01 Native template hardening | [ ] T4.01a Engine server: system, blocks, projects |
-| [x] T3.02 Native CI gating 👤 | [ ] T4.01b Engine server: imports, datasets, pipelines |
-| [x] T3.03 KS/SPXY without the n × n matrix | [ ] T4.02 Runs, results, cache, WebSocket events |
-| [x] T3.04 KS/SPXY native kernel *(conditional)* | [ ] T4.03 OpenAPI → TypeScript client |
-| [x] T3.05 Phase gate 👤 | [ ] T4.04 Preview service |
-| | [ ] T4.04g Glyph set and block widget 👤 |
-| | [ ] T4.05 Block library panel |
-| | [ ] T4.06 Canvas with typed ports and states |
+| [x] T3.01 Native template hardening | [x] T4.01a Engine server: system, blocks, projects |
+| [x] T3.02 Native CI gating 👤 | [x] T4.01b Engine server: imports, datasets, pipelines |
+| [x] T3.03 KS/SPXY without the n × n matrix | [x] T4.02a Result cache and memory budget in the run path |
+| [x] T3.04 KS/SPXY native kernel *(conditional)* | [x] T4.02b Runs and WebSocket events |
+| [x] T3.05 Phase gate 👤 | [x] T4.02c Results and cache routes |
+| | [x] T4.03a Engine response and event models |
+| | [x] T4.03b OpenAPI → TypeScript client |
+| | [x] T4.04 Preview service |
+| | [x] T4.04g Glyph set and block widget 👤 |
+| | [x] T4.05 Block library panel |
+| | [x] T4.06a Block node and typed connectable canvas |
+| | [x] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
+| | [x] T4.06b Run states, markers, save and reload |
 | | [ ] T4.07 Auto-generated inspector |
 | | [ ] T4.08 Spectra viewer |
 | | [ ] T4.09 Jobs panel |
@@ -501,24 +506,49 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Read:** DATA_MODEL.md §2.5–§2.6, §4.4, §6.3, §7; RISKS.md R44, R47, R50, R71 (b, c), R74; `vibechem_core/io/`, `vibechem_engine/formats/`, `pipeline.py`
 - **Reuse:** core readers and role detection (T1.05–T1.06b), `vibechem.Pipeline.validate`, `formats.load_pipeline`/`save`
 - **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`; DATA_MODEL §7 (proposed codes)
-- **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); remove `/skeleton/run`, the skeleton SNV and `testdata/` from `extraResources` (R48); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
-- **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid"; skeleton endpoint and its e2e test replaced.
+- **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
+- **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid". (Skeleton removal moved to T4.08, Decision by Quan: A, 2026-12-02.)
 
-### T4.02 · Runs, results, cache and WebSocket events · Size M · depends T4.01b
-- **Read:** DATA_MODEL.md §2.7–§2.8, §2.11, §3; ARCHITECTURE.md §3.3–§3.6; RISKS.md R55, R58, R60 (b), R70, R71 (e, f), R72; `scheduler/`, `cache/`, `runners/`
-- **Reuse:** `run_pipeline` + scheduler progress events (T2.08), `ResultCache` (T2.06), FastAPI WebSocket
-- **Files:** `vibechem_engine/api/`, `runners/` (cache and memory budget wiring), `packages/engine/tests/api/`
-- **Do:** start/list/get/cancel runs; results summary and data; `/events` with `run.*`, `node.state`, `progress`, warnings merged into the node log (R60 b); the result cache wired into the run path and a memory budget with per-job estimates (R70); a job's granted cores passed to native kernels as `n_threads` when the scheduler can give one task several cores, or R72 re-dated with the reason (decision in the plan); `node.state` `idle`/`stale` after cancel and failed dependants (R58 a); cache endpoints.
-- **Done when:** a second identical run starts zero tasks (cache test); changing one parameter re-runs only that node and its dependants (F-04, QA §9.1 item 6 automated); cancel leaves no `queued`/`running` node state; event sequence for one run matches DATA_MODEL §3 (recorded test); R70 closed.
+_T4.02 (Size L by the T4.02a plan: about 7 checkpoints) is split into T4.02a (engine run path), T4.02b (runs and events) and T4.02c (results and cache routes; split off by the T4.02b plan, about 6 checkpoints); same total scope._
 
-### T4.03 · OpenAPI → TypeScript client · Size S · depends T4.02
+### T4.02a · Result cache and memory budget in the run path · Size M · depends T4.01b
+- **Read:** ARCHITECTURE.md §3.3–§3.4; RISKS.md R55, R70, R71 (e), R72; `scheduler/`, `cache/`, `runners/`
+- **Reuse:** `ResultCache` + `result_key` (T2.06), `estimate_memory` + `run_jobs(memory_budget_bytes=…)` (T2.08), `save_state` layout (ADR-007)
+- **Files:** `runners/` (cache and memory budget wiring), `cache/` (key recipe), `packages/engine/tests/runners/`
+- **Do:** `run_pipeline` takes an optional `ResultCache` + source keys: every top-level task output gets a result key, hits are loaded instead of run (a validation or search node that hits skips its fold tasks and inner searches), misses are stored (outputs encoded as `State`, warnings kept); task seeds do not depend on which tasks were cached; cache I/O errors are a miss, never a run failure (R71 e); a memory budget with per-job estimates passed to `run_jobs` (R70); a job's granted cores passed to native kernels as `n_threads` when the scheduler can give one task several cores, or R72 re-dated with the reason (decision in the plan).
+- **Done when:** a second identical run starts zero tasks (cache test); changing one parameter re-runs only that node and its dependants (F-04, QA §9.1 item 6 automated); cached and uncached runs give equal outputs; a budget below two jobs' estimates runs them one at a time.
+
+### T4.02b · Runs and WebSocket events · Size M · depends T4.02a
+- **Read:** DATA_MODEL.md §2.7, §3; ARCHITECTURE.md §3.5–§3.6; RISKS.md R58, R60 (b), R70; `vibechem_engine/api/`, `runners/`
+- **Reuse:** `run_pipeline` + scheduler progress events (T2.08), the T4.02a cache path, FastAPI WebSocket
+- **Files:** `vibechem_engine/api/`, `runners/` (emit and cancel plumbing), `packages/engine/tests/api/`, `packages/engine/tests/runners/`
+- **Do:** start/list/get/cancel runs (the run route passes the project cache, dataset keys and the memory budget); `/events` with `run.*`, `node.state`, `progress`, warnings merged into the node log (R60 b); `node.state` `idle`/`stale` after cancel and failed dependants (R58 a).
+- **Done when:** cancel leaves no `queued`/`running` node state; event sequence for one run matches DATA_MODEL §3 (recorded test); a second identical run through the API starts zero tasks; R70 closed.
+
+### T4.02c · Results and cache routes · Size S · depends T4.02b
+- **Read:** DATA_MODEL.md §2.6 (node outputs), §2.8, §2.11; RISKS.md R71 (f), R82 (a); `vibechem_engine/api/`, `runners/cached.py`
+- **Reuse:** `ResultCache`, `runners.cached.decode`, `api/arrow.py`, pyarrow
+- **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`
+- **Do:** node outputs (latest result keys per output port); results summary and data (Arrow); cache endpoints (`GET …/cache`, `POST …/cache/clear`, `all` during a run → `409 RUN_ALREADY_ACTIVE`).
+- **Done when:** a run's result keys reach the client and their summary and data read back equal to the run's outputs; cache size and clear tested, clear during a run refused.
+
+_T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models that describe every response and event in the OpenAPI export) and T4.03b (the generated TypeScript client and the stale check); Decision by Quan: A (if no risk), 2026-12-03. Same total scope._
+
+### T4.03a · Engine response and event models · Size M · depends T4.02c
+- **Read:** DATA_MODEL.md §1–§3; TECH_STACK.md §6; `vibechem_engine/api/`
+- **Reuse:** pydantic + FastAPI OpenAPI generation (`responses=`); the existing models `Settings`, `schemas.BlockDetail`, `formats.PipelineFile`
+- **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`
+- **Do:** models of every JSON response, the problem body and every event the engine sends (§3), declared for the OpenAPI export only: run-time responses do not change (no validation or filtering by FastAPI `response_model`); the `PUT …/pipelines/{id}` body documented as the pipeline document; Arrow routes documented with their media type.
+- **Done when:** every operation with a JSON response and every sent event has a schema in the OpenAPI export (test); real outputs in the API tests validate against them with unknown fields forbidden.
+
+### T4.03b · OpenAPI → TypeScript client · Size S · depends T4.03a
 - **Read:** TECH_STACK.md §1.5, §6; `app/renderer/src/api/`
 - **Reuse:** `openapi-typescript` (approved, T0.10) + the small typed `fetch` client already in `api/`; TanStack Query
 - **Files:** `app/renderer/src/api/`, `scripts/` (schema export), CI check
 - **Do:** export the engine's OpenAPI schema; generate TS types; typed client and WebSocket event types; a check that fails when the generated file is stale.
 - **Done when:** the renderer compiles against generated types only (no hand-written API types left); the stale-schema check fails on a deliberate route change.
 
-### T4.04 · Preview service · Size M · depends T4.02
+### T4.04 · Preview service · Size M · depends T4.02c
 - **Read:** DATA_MODEL.md §2.8 (`/preview`); ARCHITECTURE.md §1.2 (preview < 300 ms, redraw < 100 ms); `vibechem_engine/api/arrow.py`
 - **Reuse:** pyarrow IPC (engine, approved), NumPy min/max decimation; density mode as a 2-D histogram (`numpy.histogram2d`)
 - **Files:** `vibechem_engine/api/` (preview), `packages/engine/tests/api/`
@@ -532,20 +562,36 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Do:** glyphs for all P0 blocks and the block node at three zoom levels as a contact sheet with variants; S3 recognition study 👤; decide DATA_MODEL §4.7.1 (`Transform` shape).
 - **Done when:** contact sheet renders (screenshots in the PR); 👤 Quan picks the variants and runs S3; UI_GUIDE §4 loses its *draft* mark; §4.7.1 decided.
 
-### T4.05 · Block library panel · Size S · depends T4.03, T4.04g
+### T4.05 · Block library panel · Size S · depends T4.03b, T4.04g
 - **Read:** UI_GUIDE.md §5, §6, §7; PRD F-01, F-08; `app/renderer/src/library/`
 - **Reuse:** `/blocks` metadata (class, icon, references, tier); shadcn components already in the app
 - **Files:** `app/renderer/src/library/`
 - **Done when:** blocks grouped by class with search; drag onto the canvas creates a node; tooltip text from i18n keys (F-08); visual check + e2e drag test.
 
-### T4.06 · Canvas with typed ports and run states · Size M · depends T4.05
-- **Read:** PRD F-01, F-02, F-07, F-42; DATA_MODEL.md §4.3–§4.4; UI_GUIDE.md §2.3, §6, §8; `app/renderer/src/canvas/`
+### T4.06a · Block node and typed connectable canvas · Size M · depends T4.05
+*(T4.06 split by its plan, estimate L: same total scope as T4.06, dependencies kept.)*
+- **Read:** PRD F-01, F-07; DATA_MODEL.md §4.3–§4.4; UI_GUIDE.md §2.3, §6, §8; `app/renderer/src/canvas/`
 - **Reuse:** `@xyflow/react` (approved); `/port-types` compatibility from the engine (no rules duplicated in TS); zustand store
 - **Files:** `app/renderer/src/canvas/`, `state/`
-- **Do:** typed multi-port nodes, connection checks with the refusal reason, node states `idle · queued · running · done · stale · error` from events, "data here" marker, "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d).
-- **Done when:** an incompatible connection is refused with the engine's reason (e2e); states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
+- **Do:** Quan's widget decisions of 2026-12-05 (UI_GUIDE §2.3, §6.1, §6.2: state ring, ports outside the node, Stripe near / Chip pill middle / Chip circle far, `Transform` = `diamond_outline`); typed multi-port nodes that move and connect; connection checks with the refusal reason; compatible inputs highlight while connecting.
+- **Done when:** an incompatible connection is refused with the engine's reason (e2e); the state ring and zoom levels are covered by unit tests.
 
-### T4.07 · Auto-generated inspector · Size M · depends T4.06
+### T4.06c · Canvas tweaks: state rings, node shading, port hit area, multi-select · Size S · depends T4.06a
+*(Added 2026-12-05 from Quan's review of T4.06a; run before T4.06b.)*
+- **Read:** UI_GUIDE.md §2.3, §6, §8; `app/renderer/src/canvas/`
+- **Reuse:** `@xyflow/react` selection, delete keys and `connectionRadius` (approved, installed)
+- **Files:** `app/renderer/src/canvas/`, `state/`, `ui/tokens.css`, `app/e2e/`, UI_GUIDE §2.3/§6
+- **Do:** state rings, done border and "check this result" mark per UI_GUIDE §2.3 (Decision by Quan, 2026-12-05: no ring is filled); node border and class edge follow one shape; larger port hit area and snap radius; select, move and delete several blocks.
+- **Done when:** ring per state covered by unit tests; several blocks selected, moved and deleted and a connection released near a port drawn (e2e); screenshots of the contact sheet, light and dark.
+
+### T4.06b · Run states, markers, save and reload · Size M · depends T4.06a
+- **Read:** PRD F-02, F-42; DATA_MODEL.md §2.6, §3; UI_GUIDE.md §2.3, §6; `app/renderer/src/canvas/`, `state/`
+- **Reuse:** the `/events` WebSocket and `EngineEvent` types (T4.03b); the T4.06a store; TanStack Query
+- **Files:** `app/renderer/src/canvas/`, `state/`
+- **Do:** node states `idle · queued · running · done · stale · error` from events; the "check this result" exclamation mark (`BlockWidget` prop `warning`) from `log` warnings (UI_GUIDE §2.3, display only); `linked` also for a block with stored results; "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
+- **Done when:** states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
+
+### T4.07 · Auto-generated inspector · Size M · depends T4.06b
 - **Read:** DATA_MODEL.md §5 (parameter schema, `visible_if`, `search_space`, `block_ref`, `wavelength_ranges`); ADR-005; PRD F-03; `app/renderer/src/inspector/`
 - **Reuse:** evaluate JSON-schema form libraries first (e.g. `@rjsf/core`, JSON Forms) against our §5 schema in the plan — add a §11 row either way; own small form only if none fits §5 without heavy adapters
 - **Files:** `app/renderer/src/inspector/`; TECH_STACK.md §11 (row)
@@ -555,10 +601,11 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 ### T4.08 · Spectra viewer · Size S · depends T4.04
 - **Read:** UI_GUIDE.md §2.4, §8; ARCHITECTURE.md §1.2; `app/renderer/src/plots/`
 - **Reuse:** uPlot (approved) + Arrow decoding (`apache-arrow`)
-- **Files:** `app/renderer/src/plots/`
-- **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR.
+- **Files:** `app/renderer/src/plots/`; skeleton removal: `vibechem_engine/api/skeleton.py`, `__main__.py` (`--testdata-dir`), `app/renderer/src/App.tsx`, `app/renderer/src/api/useSkeletonRun.ts`, `app/main/engine.ts`, `app/e2e/skeleton.spec.ts`, `app/e2e/packaged.spec.ts`, `app/electron-builder.yml`
+- **Do:** the spectra viewer; then remove the walking skeleton (moved from T4.01b, Decision by Quan: A): `/skeleton/run`, the skeleton SNV stand-in (R46), `--testdata-dir`, `testdata/` from `extraResources` (R48); the app's Run flow and both Electron e2e tests (`skeleton.spec.ts`, `packaged.spec.ts`) move to the real run (T4.02b) + preview (T4.04) routes.
+- **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR; no `/skeleton` route, skeleton SNV or `testdata/` in `extraResources` remains, and both e2e tests pass on the real routes.
 
-### T4.09 · Jobs panel · Size S · depends T4.02
+### T4.09 · Jobs panel · Size S · depends T4.02b
 - **Read:** PRD F-83; DATA_MODEL.md §3 (progress events); `app/renderer/src/jobs/`
 - **Reuse:** TanStack Query + the WebSocket store
 - **Files:** `app/renderer/src/jobs/`
@@ -570,7 +617,7 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Files:** `app/renderer/src/i18n/`, a check script in `app/scripts/`
 - **Done when:** a check fails on a missing or unused key in EN/JA/VI and on literal UI strings; break-ui findings fixed or in RISKS.md; QA §9.1 item 9 passes.
 
-### T4.11 · Engine restart handling · Size S · depends T4.02
+### T4.11 · Engine restart handling · Size S · depends T4.02b
 - **Read:** PRD F-84; ARCHITECTURE.md §3.6; `app/main/engine.ts`
 - **Reuse:** existing engine supervisor in `app/main`; `/projects/open` (T4.01a)
 - **Files:** `app/main/`, `app/renderer/src/state/`

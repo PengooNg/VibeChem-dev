@@ -51,7 +51,9 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-focus: var(--focus);
+  --color-state-ring: var(--state-ring);
   --color-state-done: var(--state-done);
+  --color-state-stale: var(--state-stale);
   --color-state-error: var(--state-error);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-numbers);

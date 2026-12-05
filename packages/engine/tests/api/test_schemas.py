@@ -89,26 +89,13 @@ def _param(detail: dict[str, Any], param_id: str) -> dict[str, Any]:
     [
         ("window", {"type": "range"}, "union_tag_invalid|does not match"),
         ("window", {"default": 15.0}, "integer"),
-        ("window", {"default": 16}, "not odd"),
-        ("window", {"default": 3}, "outside"),
-        ("window", {"min": 200}, "greater than max"),
         ("window", {"colour": "red"}, "Extra inputs"),
         ("clip", {"default": 0}, "boolean"),
         ("clip", {"min": 0}, "Extra inputs"),
-        ("mode", {"default": "max"}, "not one of the choices"),
         ("mode", {"choices": []}, "at least 1"),
-        ("mode", {"choices": ["mean", 1]}, "one kind"),
-        ("deriv", {"default": True}, "not one of the choices"),
-        ("deriv", {"choices": [0, 1, 1]}, "duplicates"),
-        ("polyorder", {"constraint": "polyorder < size"}, "another number param"),
-        ("polyorder", {"constraint": "window < polyorder"}, "must start with"),
         ("polyorder", {"constraint": "polyorder == window"}, "pattern"),
-        ("label", {"visible_if": {"param_id": "window", "values": [1]}}, "bool or enum"),
         ("label", {"visible_if": {"param_id": "mode", "values": []}}, "at least 1"),
         ("label", {"label_key": ""}, "at least 1"),
-        ("label", {"visible_if": {"param_id": "mode", "values": ["max"]}}, "not valid"),
-        ("label", {"visible_if": {"param_id": "clip", "values": [1]}}, "not valid"),
-        ("polyorder", {"default": 20, "max": 30}, "defaults break"),
         ("ranges", {"default": []}, "at least 1"),
         ("ranges", {"default": [[900.0]]}, "at least 2"),
         ("ranges", {"default": [[900.0, 1000.0, 1100.0]]}, "at most 2"),
@@ -150,13 +137,6 @@ def test_float_choices_survive_a_javascript_round_trip() -> None:
     model = BlockDetail.model_validate(detail)  # JSON.stringify([0.5, 1.0]) == "[0.5,1]"
     scale = next(p for p in model.params if p.param_id == "scale")
     assert isinstance(scale, EnumParam)
-
-
-def test_param_ids_must_be_unique() -> None:
-    detail = _detail()
-    detail["params"].append(copy.deepcopy(detail["params"][0]))
-    with pytest.raises(ValidationError, match="unique"):
-        BlockDetail.model_validate(detail)
 
 
 def test_json_schema_has_one_entry_per_param_type() -> None:

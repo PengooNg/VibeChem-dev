@@ -89,7 +89,7 @@ _(every session, every machine)_
 5. Open PRs: a `paused` or `needs-quan` step PR in this phase is handled first (docs/rules/WORKFLOW.md#resuming; for `needs-quan` check whether Quan answered in the PR comments or the chat — if not, report it and stop). An `in-progress` PR → ask Quan (docs/rules/WORKFLOW.md#two-machines).
 
 ### Merging a step
-`uv run python scripts/merge_step.py <pr>` (created in T0.02) refuses unless: base is `phase-*`; PR is not draft; all CI checks are green; the step is not 👤; title starts with `[T`, `[BUG` or `[SYNC]`. It squash-merges with the PR title as the commit message and deletes the step branch. Before the script exists (T0.01–T0.02), stop with `HUMAN_STEP` and ask Quan to merge.
+`uv run python scripts/merge_step.py <pr>` (created in T0.02) refuses unless: base is `phase-*`; PR is not draft; all CI checks are green; the step is not 👤 (it must be in `docs/TASKS.md` on the base, or, for a PR that splits or adds the step itself, in the PR head's `docs/TASKS.md`); title starts with `[T`, `[BUG` or `[SYNC]`. It squash-merges with the PR title as the commit message and deletes the step branch. Before the script exists (T0.01–T0.02), stop with `HUMAN_STEP` and ask Quan to merge.
 After the merge, update the **phase PR** (`phase-<N> → main`, draft, title `[PHASE N] <name>`; open it after the first merged step): its description is the live dashboard — steps done, current step, open stops, link to PROGRESS.md on the phase branch. Edit it with `gh pr edit`.
 
 ### Stop conditions

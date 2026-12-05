@@ -96,10 +96,7 @@ def _load(path: Path) -> Pipeline:
 
 
 def _issues(pipeline: Pipeline) -> list[dict[str, Any]]:
-    try:
-        return [i.to_dict() for i in pipeline.validate()]
-    except PipelineInvalid as error:
-        raise _Invalid(str(error)) from None
+    return [i.to_dict() for i in pipeline.validate()]
 
 
 def _validate(args: argparse.Namespace) -> int:
