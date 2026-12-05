@@ -4,6 +4,7 @@
 //
 // `applyEvent` is pure so a recorded stream can be replayed in a test. A `seq` gap means missed
 // events: the run snapshot (`GET …/runs/{run_id}`, §2.7) is the recovery path.
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { create } from "zustand";
 
@@ -16,7 +17,7 @@ import {
   type Schemas,
 } from "@/api/client";
 
-import { useProject } from "./project";
+import { useProject, validate } from "./project";
 
 export interface NodeRun {
   state: RunState;
@@ -104,6 +105,7 @@ async function resync(c: EngineConnection, projectId: string, runId: string): Pr
 
 /** Listen to `/events` while the app runs; node states of the open project go to `useRun`. */
 export function useEngineEvents(): void {
+  const queries = useQueryClient();
   useEffect(() => {
     let socket: WebSocket | null = null;
     let closed = false;
@@ -135,6 +137,10 @@ export function useEngineEvents(): void {
             return;
           }
           useRun.setState((view) => applyEvent(view, event, projectId));
+          if (event.type === "run.finished" && event.project_id === projectId) {
+            void queries.invalidateQueries({ queryKey: ["outputs"] }); // "data here" shapes
+            void validate(); // stale nodes after the run
+          }
           if (last !== null && event.seq !== last + 1 && event.run_id !== null) {
             resync(c, projectId, event.run_id).catch((error: unknown) => {
               console.error("[events] resync failed", error);
@@ -154,5 +160,5 @@ export function useEngineEvents(): void {
       unsubscribe();
       socket?.close();
     };
-  }, []);
+  }, [queries]);
 }

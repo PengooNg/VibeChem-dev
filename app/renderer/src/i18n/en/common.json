@@ -10,7 +10,9 @@
     "label": "Pipeline canvas",
     "data_here": "Data here · {{rows, number}} × {{cols, number}}",
     "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold",
-    "check_result": "Check this result"
+    "check_result": "Check this result",
+    "leakage_safe": "Leakage-safe ✓",
+    "leakage_safe_tip": "Every fitted step learns from the training rows of each fold only; no validation data reaches the model."
   },
   "state": {
     "idle": "Not run yet",

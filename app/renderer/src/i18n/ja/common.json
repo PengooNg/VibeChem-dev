@@ -10,7 +10,9 @@
     "label": "パイプラインキャンバス",
     "data_here": "データ位置 · {{rows, number}} × {{cols, number}}",
     "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます",
-    "check_result": "この結果を確認してください"
+    "check_result": "この結果を確認してください",
+    "leakage_safe": "リークなし ✓",
+    "leakage_safe_tip": "学習するステップは各分割の学習データだけから学習します。検証データはモデルに届きません。"
   },
   "state": {
     "idle": "未実行",

@@ -21,18 +21,51 @@ import { type PipelineFile, toDocument, usePipeline } from "./pipeline";
 export type Project = Schemas["ProjectManifest"];
 export type SaveState = "saving" | "saved" | "failed";
 
+/** What `POST …/validate` (DATA_MODEL.md §2.6) last said about the saved pipeline. */
+export interface Checked {
+  /** F-42 badge: leakage rules ran clean and no `VALIDATION_GROUPS_IGNORED` was raised (R69 d). */
+  leakageSafe: boolean;
+  staleNodes: readonly string[];
+}
+
 interface ProjectState {
   project: Project | null;
   save: SaveState | null;
   /** Why the last save failed. */
   error: Error | null;
+  checked: Checked | null;
 }
 
 export const useProject = create<ProjectState>()(() => ({
   project: null,
   save: null,
   error: null,
+  checked: null,
 }));
+
+/** Validate the open pipeline (after a save, an open or a run); a failure clears the badge. */
+export async function validate(): Promise<void> {
+  const { project } = useProject.getState();
+  const meta = usePipeline.getState().meta;
+  if (project === null || meta === null) return;
+  try {
+    const c = await getEngineConnection();
+    const v = await request(
+      c,
+      "post",
+      "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/validate",
+      { path: { project_id: project.project_id, pipeline_id: meta.pipeline_id } },
+    );
+    const ignored = v.issues.some((i) => i.code === "VALIDATION_GROUPS_IGNORED");
+    if (useProject.getState().project !== project) return; // another project opened meanwhile
+    useProject.setState({
+      checked: { leakageSafe: v.leakage_safe && !ignored, staleNodes: v.stale_nodes },
+    });
+  } catch (error) {
+    console.error("[validate]", error);
+    useProject.setState({ checked: null });
+  }
+}
 
 const SAVE_DELAY_MS = 500;
 /** The document the engine holds, as JSON, so an unchanged canvas is not saved again. */
@@ -50,7 +83,7 @@ async function exclusive(c: EngineConnection, open: () => Promise<Project>): Pro
     await request(c, "post", "/api/v1/projects/{project_id}/close", {
       path: { project_id: current.project_id },
     });
-    useProject.setState({ project: null, save: null, error: null });
+    useProject.setState({ project: null, save: null, error: null, checked: null });
   }
   try {
     return await open();
@@ -110,6 +143,7 @@ export async function openProject(title: string): Promise<void> {
   // Loaded nodes carry their block versions, so no version list is needed here.
   lastSaved = JSON.stringify(toDocument(usePipeline.getState(), {}));
   useProject.setState({ project, save: "saved", error: null });
+  await validate();
 }
 
 let saving: Promise<void> | null = null;
@@ -142,6 +176,7 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
       lastSaved = JSON.stringify({ ...doc, revision, updated_at });
       usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, revision, updated_at } }));
       useProject.setState({ save: "saved", error: null });
+      await validate();
     } catch (error) {
       useProject.setState({ save: "failed", error: error as Error });
     }

@@ -10,7 +10,9 @@
     "label": "Khung vẽ quy trình",
     "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
     "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
-    "check_result": "Hãy kiểm tra kết quả này"
+    "check_result": "Hãy kiểm tra kết quả này",
+    "leakage_safe": "Không rò rỉ ✓",
+    "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình."
   },
   "state": {
     "idle": "Chưa chạy",
