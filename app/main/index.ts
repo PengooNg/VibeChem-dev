@@ -3,7 +3,16 @@
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, ipcMain, net, protocol } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  net,
+  type OpenDialogOptions,
+  protocol,
+} from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
 import { devEngineCommand, type Engine, packagedEngineCommand, startEngine } from "./engine";
@@ -65,13 +74,27 @@ void app.whenReady().then(() => {
     console.error("[engine]", error);
   });
 
-  // Step 3: hand port + token only to our own page (TECH_STACK.md §10).
+  // Step 3: answer only our own page (TECH_STACK.md §10): port + token, and the project folder dialog.
+  const trusted = (event: IpcMainInvokeEvent) =>
+    isTrustedSenderUrl(event.senderFrame?.url ?? "", devServerUrl);
   ipcMain.handle("engine:connection", (event) => {
-    const senderUrl = event.senderFrame?.url ?? "";
-    if (!isTrustedSenderUrl(senderUrl, devServerUrl)) {
+    if (!trusted(event)) {
       return Promise.reject(new Error("engine:connection refused for an untrusted page"));
     }
     return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection;
+  });
+  // The chosen folder, or null when cancelled; the engine checks what is in it.
+  ipcMain.handle("project:pick-folder", async (event, title: unknown) => {
+    if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
+    const options: OpenDialogOptions = {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openDirectory", "createDirectory", "promptToCreate"],
+    };
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const result = await (window === null
+      ? dialog.showOpenDialog(options)
+      : dialog.showOpenDialog(window, options));
+    return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 
   createWindow();

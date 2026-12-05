@@ -2,9 +2,6 @@
   "app": {
     "name": "VibeChem"
   },
-  "pipeline": {
-    "skeleton": "Walking skeleton · Dataset → SNV"
-  },
   "toolbar": {
     "run": "Run",
     "running": "Running…"
@@ -148,7 +145,14 @@
       "port_type_mismatch": "A {{from_type}} output (“{{from_port}}”) cannot feed a {{to_type}} input (“{{to_port}}”).",
       "input_multiple_edges": "Input “{{to_port}}” takes one connection only. Remove the existing one first.",
       "cycle": "This connection would make a loop. Data must flow one way through a pipeline.",
-      "port_unknown": "This block has no such port."
+      "port_unknown": "This block has no such port.",
+      "revision_conflict": "The pipeline was changed elsewhere. Open the project again to keep working."
+    },
+    "project": {
+      "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
+      "path_not_writable": "VibeChem cannot write to this folder.",
+      "path_not_found": "This folder holds no VibeChem project.",
+      "file_invalid": "The project file in this folder cannot be read."
     }
   },
   "library": {
@@ -171,6 +175,18 @@
       "stats": "Statistics",
       "imaging": "Imaging",
       "deploy": "Deploy & report"
+    }
+  },
+  "project": {
+    "none": "No project open",
+    "new": "New project",
+    "open": "Open project",
+    "pick_new": "Choose an empty folder for the new project",
+    "pick_open": "Choose a project folder",
+    "save": {
+      "saving": "Saving…",
+      "saved": "Saved",
+      "failed": "Not saved"
     }
   }
 }

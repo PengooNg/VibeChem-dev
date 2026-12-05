@@ -4,26 +4,12 @@
 // refused with the engine's reason (TASKS.md T4.06a); port hit area and multi-selection (T4.06c).
 import { resolve } from "node:path";
 
-import { _electron as electron, expect, type Locator, type Page, test } from "@playwright/test";
+import { _electron as electron, expect, type Locator, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
+import { box, drawEdge } from "./pointer";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
-
-async function box(target: Locator) {
-  const found = await target.boundingBox();
-  if (found === null) throw new Error("element has no box");
-  return found;
-}
-
-/** Press on one port handle and release on another, as a user draws an edge. */
-async function drawEdge(window: Page, from: Locator, to: Locator) {
-  const [a, b] = [await box(from), await box(to)];
-  await window.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-  await window.mouse.down();
-  await window.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
-  await window.mouse.up();
-}
 
 test("a compatible connection is drawn; an incompatible one is refused with its reason", async () => {
   const app = await electron.launch({

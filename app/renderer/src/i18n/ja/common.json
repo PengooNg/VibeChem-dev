@@ -2,9 +2,6 @@
   "app": {
     "name": "VibeChem"
   },
-  "pipeline": {
-    "skeleton": "ウォーキングスケルトン · データセット → SNV"
-  },
   "toolbar": {
     "run": "実行",
     "running": "実行中…"
@@ -148,7 +145,14 @@
       "port_type_mismatch": "{{from_type}} の出力（“{{from_port}}”）は {{to_type}} の入力（“{{to_port}}”）に接続できません。",
       "input_multiple_edges": "入力“{{to_port}}”に接続できるのは 1 本だけです。先に既存の接続を外してください。",
       "cycle": "この接続はループになります。パイプラインのデータは一方向に流れる必要があります。",
-      "port_unknown": "このブロックにそのポートはありません。"
+      "port_unknown": "このブロックにそのポートはありません。",
+      "revision_conflict": "パイプラインが別の場所で変更されました。作業を続けるにはプロジェクトを開き直してください。"
+    },
+    "project": {
+      "path_not_empty": "このフォルダーは空ではありません。新しいプロジェクトには空のフォルダーを選んでください。",
+      "path_not_writable": "このフォルダーに書き込めません。",
+      "path_not_found": "このフォルダーに VibeChem プロジェクトはありません。",
+      "file_invalid": "このフォルダーのプロジェクトファイルを読み込めません。"
     }
   },
   "library": {
@@ -171,6 +175,18 @@
       "stats": "統計",
       "imaging": "イメージング",
       "deploy": "運用とレポート"
+    }
+  },
+  "project": {
+    "none": "プロジェクト未選択",
+    "new": "新規プロジェクト",
+    "open": "プロジェクトを開く",
+    "pick_new": "新しいプロジェクト用の空のフォルダーを選択",
+    "pick_open": "プロジェクトのフォルダーを選択",
+    "save": {
+      "saving": "保存中…",
+      "saved": "保存済み",
+      "failed": "未保存"
     }
   }
 }

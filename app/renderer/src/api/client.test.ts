@@ -195,7 +195,10 @@ describe("runSkeleton", () => {
 
 describe("getEngineConnection", () => {
   it("asks the preload bridge", async () => {
-    window.vibechem = { engine: () => Promise.resolve(connection) };
+    window.vibechem = {
+      engine: () => Promise.resolve(connection),
+      pickFolder: () => Promise.resolve(null),
+    };
     await expect(getEngineConnection()).resolves.toEqual(connection);
   });
 
