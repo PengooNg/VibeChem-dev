@@ -44,7 +44,7 @@ export function refusal(
     return { code: "PIPELINE_PORT_UNKNOWN", params: { direction: from ? "input" : "output" } };
   }
   const [fromType, toType] = [from.port_type, to.port_type];
-  if (fromType !== toType && !compatibility.some((r) => r.from === fromType && r.to === toType)) {
+  if (!typesMatch(fromType, toType, compatibility)) {
     return {
       code: "PIPELINE_PORT_TYPE_MISMATCH",
       params: {
@@ -68,6 +68,32 @@ export function refusal(
     for (const e of edges) if (e.source === id) stack.push(e.target);
   }
   return null;
+}
+
+/** The engine's type rule: equal types, or a pair listed by `GET /port-types`. */
+export function typesMatch(
+  fromType: string,
+  toType: string,
+  compatibility: readonly Compatibility[],
+): boolean {
+  return fromType === toType || compatibility.some((r) => r.from === fromType && r.to === toType);
+}
+
+/**
+ * The first port of `block` a wire dragged from a `type` port may end on: an input when the wire
+ * starts at an output (`from` = "source"), an output when it starts at an input; else `null`.
+ */
+export function matchingPort(
+  block: BlockSummary,
+  from: HandleType,
+  type: string,
+  compatibility: readonly Compatibility[],
+): string | null {
+  const port =
+    from === "source"
+      ? block.inputs.find((p) => typesMatch(type, p.port_type, compatibility))
+      : block.outputs.find((p) => typesMatch(p.port_type, type, compatibility));
+  return port?.port_id ?? null;
 }
 
 interface End {

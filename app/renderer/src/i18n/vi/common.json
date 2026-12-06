@@ -283,5 +283,34 @@
         "action": "Hiện danh sách phím tắt này"
       }
     }
+  },
+  "picker": {
+    "add_block": "Thêm khối",
+    "palette": "Bảng lệnh",
+    "search": "Tìm khối và lệnh",
+    "empty": "Không có kết quả phù hợp.",
+    "commands": "Lệnh"
+  },
+  "commands": {
+    "run": "Chạy",
+    "fit": "Hiển thị vừa tất cả các khối",
+    "fit_selection": "Hiển thị vừa các khối đã chọn"
+  },
+  "menu": {
+    "block": "Thao tác với khối",
+    "canvas": "Thao tác trên canvas",
+    "add_block": "Thêm khối…",
+    "fit": "Hiển thị vừa tất cả các khối",
+    "duplicate": "Nhân bản",
+    "delete": "Xóa"
+  },
+  "selection": {
+    "label": "Sắp xếp các khối đã chọn",
+    "align_left": "Căn theo cạnh trái",
+    "align_top": "Căn theo cạnh trên",
+    "distribute_h": "Giãn đều theo chiều ngang",
+    "distribute_v": "Giãn đều theo chiều dọc",
+    "duplicate": "Nhân bản",
+    "delete": "Xóa"
   }
 }

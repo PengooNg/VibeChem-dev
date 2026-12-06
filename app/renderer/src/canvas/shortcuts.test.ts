@@ -17,6 +17,10 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("F", { shiftKey: true }))).toBe("fit-selection");
     expect(shortcutFor(press("/"))).toBe("search");
     expect(shortcutFor(press("?", { shiftKey: true }))).toBe("sheet");
+    expect(shortcutFor(press("k", { ctrlKey: true }))).toBe("palette");
+    expect(shortcutFor(press("k", { metaKey: true }))).toBe("palette");
+    expect(shortcutFor(press("a", { ctrlKey: true }))).toBe("select-all");
+    expect(shortcutFor(press("d", { metaKey: true }))).toBe("duplicate");
   });
 
   it("ignores other keys and modifiers", () => {
@@ -24,6 +28,7 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("z", { ctrlKey: true, altKey: true }))).toBeNull();
     expect(shortcutFor(press("y", { metaKey: true }))).toBeNull();
     expect(shortcutFor(press("z"))).toBeNull();
+    expect(shortcutFor(press("D", { ctrlKey: true, shiftKey: true }))).toBeNull();
   });
 });
 

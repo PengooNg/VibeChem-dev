@@ -230,3 +230,97 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
     await app.close();
   }
 });
+
+test("quick insert from a dropped wire, align from the selection bar, Fit from the palette", async () => {
+  const app = await electron.launch({
+    args: ["."],
+    cwd: APP_DIR,
+    env: { ...process.env, ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}` },
+  });
+  try {
+    const window = await roomy(app);
+    const library = window.getByRole("complementary", { name: "Blocks" });
+    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
+      timeout: 90_000,
+    });
+    const canvas = window.locator(".react-flow");
+    const edges = canvas.locator(".react-flow__edge");
+    const savgol = canvas.getByRole("group", { name: "Savitzky–Golay" });
+    const output = savgol.locator('.react-flow__handle.source[data-handleid="spectra"]');
+    await expect(output).toBeVisible();
+    await expect(edges).toHaveCount(1); // the skeleton's Dataset → SNV
+
+    // Let a Spectra wire go on the empty canvas: the picker lists only blocks with a Spectra input.
+    const from = await box(output);
+    await window.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await window.mouse.down();
+    await window.mouse.move(from.x + 260, from.y + 40, { steps: 12 });
+    await window.mouse.up();
+    const picker = window.getByRole("listbox");
+    await expect(picker).toBeVisible();
+    await expect(window.getByRole("combobox", { name: "Add block" })).toBeFocused();
+    const offered = await picker.getByRole("option").allTextContents();
+    expect(offered).toContain("PLS regression");
+    for (const noSpectraInput of [
+      "Dataset",
+      "Cross-validation",
+      "Preprocessing grid search",
+      "Nested cross-validation",
+    ]) {
+      expect(offered).not.toContain(noSpectraInput);
+    }
+    await window.keyboard.type("pls regr");
+    await window.keyboard.press("Enter");
+    await expect(picker).toHaveCount(0);
+    const pls = canvas.getByRole("group", { name: "PLS regression" });
+    await expect(pls).toBeVisible();
+    await expect(edges).toHaveCount(2); // the new block came connected
+
+    // Select both; the bar lines their top edges up.
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    const pane = await box(canvas);
+    await window.mouse.click(pane.x + 5, pane.y + 5);
+    await window.keyboard.press(`${modifier}+a`);
+    const bar = window.getByRole("toolbar", { name: "Arrange selected blocks" });
+    await expect(bar).toBeVisible();
+    expect((await box(pls)).y).not.toBeCloseTo((await box(savgol)).y, 0);
+    await bar.getByRole("button", { name: "Align top edges" }).click();
+    await expect.poll(async () => (await box(pls)).y).toBeCloseTo((await box(savgol)).y, 0);
+
+    // The palette runs Fit: zoom away, Ctrl/⌘+K, "fit", Enter, back to the fitted view.
+    const viewport = canvas.locator(".react-flow__viewport");
+    const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
+    await window.mouse.click(pane.x + 5, pane.y + 5);
+    await expect(bar).toHaveCount(0);
+    // fitView may wait a frame for measured nodes: read the view once it has settled.
+    const settled = async () => {
+      for (let last = await transform(); ;) {
+        await window.waitForTimeout(150);
+        const now = await transform();
+        if (now === last) return now;
+        last = now;
+      }
+    };
+    await window.keyboard.press("f");
+    const fitted = await settled();
+    await window.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+    await window.mouse.wheel(0, -400);
+    await expect.poll(transform).not.toBe(fitted);
+    await window.keyboard.press(`${modifier}+k`);
+    await expect(window.getByRole("combobox", { name: "Command palette" })).toBeFocused();
+    await window.keyboard.type("fit all");
+    await expect(picker.getByRole("option", { selected: true })).toHaveText(
+      "Fit all blocks in view",
+    );
+    await window.keyboard.press("Enter");
+    await expect.poll(transform).toBe(fitted);
+    await expect(canvas.locator(".react-flow__node")).toHaveCount(4); // nothing was added
+
+    // Right-click a block → Duplicate.
+    await pls.click({ button: "right" });
+    await window.getByRole("menuitem", { name: "Duplicate" }).click();
+    await expect(canvas.getByRole("group", { name: "PLS regression" })).toHaveCount(2);
+  } finally {
+    await app.close();
+  }
+});

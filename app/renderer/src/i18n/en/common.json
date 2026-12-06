@@ -283,5 +283,34 @@
         "action": "Show these shortcuts"
       }
     }
+  },
+  "picker": {
+    "add_block": "Add block",
+    "palette": "Command palette",
+    "search": "Search blocks and commands",
+    "empty": "Nothing matches.",
+    "commands": "Commands"
+  },
+  "commands": {
+    "run": "Run",
+    "fit": "Fit all blocks in view",
+    "fit_selection": "Fit selected blocks in view"
+  },
+  "menu": {
+    "block": "Block actions",
+    "canvas": "Canvas actions",
+    "add_block": "Add block…",
+    "fit": "Fit all blocks in view",
+    "duplicate": "Duplicate",
+    "delete": "Delete"
+  },
+  "selection": {
+    "label": "Arrange selected blocks",
+    "align_left": "Align left edges",
+    "align_top": "Align top edges",
+    "distribute_h": "Distribute horizontally",
+    "distribute_v": "Distribute vertically",
+    "duplicate": "Duplicate",
+    "delete": "Delete"
   }
 }
