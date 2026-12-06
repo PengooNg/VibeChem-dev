@@ -158,6 +158,7 @@ Validation: `language` ∈ {`en`,`ja`,`vi`}; `1 ≤ cores_to_use ≤ cpu_cores_l
       "block_class": "preprocess",
       "title_key": "blocks.preprocess.snv.title",
       "tooltip_key": "blocks.preprocess.snv.tip",
+      "search_key": "blocks.preprocess.snv.search",
       "icon": "glyph-snv",
       "fitted": false,
       "tier": "P0",
@@ -167,6 +168,7 @@ Validation: `language` ∈ {`en`,`ja`,`vi`}; `1 ≤ cores_to_use ≤ cpu_cores_l
   ]
 }
 ```
+`search_key` (T4.06e): an i18n key whose value per language is a comma-separated list of aliases and keywords (EN `SG, Savitzky-Golay, smoothing, derivative`); the library search matches the title and these aliases, fuzzy.
 
 **`GET /blocks/{block_id}`** → `200` — adds parameter schema (§5), references, implementation and help.
 ```json
@@ -951,7 +953,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 ## 8. Proposals — revise 261206 *(proposed revise 261206; each lands with its step)*
 Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is built and frozen by the step named; until then it is a proposal and no code may use it.
 
-### 8.1 Block metadata `search_key` (T4.06e)
+### 8.1 Block metadata `search_key` (T4.06e) — *landed in §2.3 (T4.06e)*
 - New field on each block in `GET /blocks` (§2.3): `search_key` — an i18n key. Its value per language is a comma-separated list of aliases and keywords, e.g. EN `SG, Savitzky-Golay, smoothing, derivative`. The library search matches title + aliases (fuzzy).
 
 ### 8.2 Block cost and estimates (T4.02d)

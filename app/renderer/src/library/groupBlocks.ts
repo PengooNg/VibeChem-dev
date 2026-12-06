@@ -8,6 +8,8 @@ export interface LibraryItem {
   classLabel: string;
   title: string;
   tip: string;
+  /** Comma-separated search aliases (`search_key`, DATA_MODEL.md §2.3). */
+  aliases: string;
 }
 
 export interface LibraryGroup {
@@ -39,14 +41,29 @@ const rank = (blockClass: string) => {
   return i === -1 ? ORDER.length : i;
 };
 
+/** `needle` in order inside `term`, starting at its first letter ("savgol" → "savitzky-golay"). */
+function abbreviates(needle: string, term: string): boolean {
+  if (term[0] !== needle[0]) return false;
+  let i = 0;
+  for (const ch of term) if (ch === needle[i]) i += 1;
+  return i === needle.length;
+}
+
+/** Every query word is in the entry's texts, or abbreviates its title or one alias. */
+function matches(item: LibraryItem, words: readonly string[]): boolean {
+  const text = fold([item.title, item.aliases, item.tip, item.classLabel, item.blockId].join("\n"));
+  const terms = [item.title, ...item.aliases.split(",")].map((t) => fold(t.trim()));
+  return words.every((w) => text.includes(w) || terms.some((t) => abbreviates(w, t)));
+}
+
 export function groupBlocks(
   items: readonly LibraryItem[],
   query: string,
   language?: string,
 ): LibraryGroup[] {
-  const needle = fold(query.trim());
+  const words = fold(query).split(/\s+/).filter(Boolean);
   const hits = items
-    .filter((i) => fold([i.title, i.tip, i.classLabel, i.blockId].join("\n")).includes(needle))
+    .filter((i) => matches(i, words))
     .sort(
       (a, b) =>
         rank(a.blockClass) - rank(b.blockClass) ||

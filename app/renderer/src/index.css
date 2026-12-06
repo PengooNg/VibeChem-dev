@@ -100,11 +100,69 @@
   }
 }
 
-/* C13: canvas nodes and edges are Tab stops; React Flow draws no focus mark of its own. */
-.react-flow__node:focus-visible,
-.react-flow__edge:focus-visible {
+/* C13: canvas nodes, edges and controls are Tab stops; React Flow's own `outline: none` loads
+   later, hence the `.react-flow` prefix. An SVG edge also turns its path `--focus`. */
+.react-flow .react-flow__node.react-flow__node:focus-visible,
+.react-flow .react-flow__edge:focus-visible,
+.react-flow .react-flow__controls-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+.react-flow .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+
+/* C9 cursor map: a drag on a fixed block pans the canvas (`grab`); an incompatible port under a
+   wire refuses it; buttons keep the default cursor. */
+.react-flow .react-flow__node {
+  cursor: grab;
+}
+.react-flow .react-flow__handle.connectingto:not(.valid) {
+  cursor: not-allowed;
+}
+
+/* Minimap and zoom controls (canvas overlays, C10 layer 10): theme surfaces, hairline borders,
+   no elevation (C4), 32 px buttons (C1), concentric radii (C2). */
+.react-flow {
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--bg) 60%, transparent);
+  --xy-minimap-mask-stroke-color: var(--border);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: none;
+}
+.react-flow .react-flow__minimap,
+.react-flow .react-flow__controls {
+  z-index: var(--z-overlay);
+  margin-bottom: 24px; /* clear of the attribution link below */
+}
+.react-flow .react-flow__minimap {
+  pointer-events: none; /* an overview only: on a small canvas it lies over blocks, which stay usable */
+  margin-right: 64px; /* left of the zoom controls */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.react-flow .react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.react-flow .react-flow__controls-button {
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  cursor: default;
+}
+.react-flow .react-flow__controls-button:first-child {
+  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
+}
+.react-flow .react-flow__controls-button:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
 }
 
 /* The browser's own surfaces follow the theme: scrollbars, placeholders, React Flow's attribution. */

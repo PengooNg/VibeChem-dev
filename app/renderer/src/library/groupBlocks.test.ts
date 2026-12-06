@@ -4,11 +4,18 @@ import { describe, expect, it } from "vitest";
 
 import { groupBlocks, type LibraryItem } from "./groupBlocks";
 
-const item = (blockId: string, blockClass: string, title: string, tip = ""): LibraryItem => ({
+const item = (
+  blockId: string,
+  blockClass: string,
+  title: string,
+  tip = "",
+  aliases = "",
+): LibraryItem => ({
   blockId,
   blockClass,
   title,
   tip,
+  aliases,
   classLabel: blockClass.toUpperCase(),
 });
 const ITEMS = [
@@ -43,5 +50,28 @@ describe("groupBlocks", () => {
   it("matches Vietnamese text typed in decomposed form", () => {
     const vi = [item("data.dataset", "data", "Bộ dữ liệu")];
     expect(groupBlocks(vi, "dữ liệu".normalize("NFD"))).toHaveLength(1);
+  });
+
+  it("matches aliases and in-order abbreviations of a title or alias (DATA_MODEL §2.3 search_key)", () => {
+    const items = [
+      item(
+        "preprocess.savgol",
+        "preprocess",
+        "Savitzky–Golay",
+        "",
+        "SG, Savitzky-Golay, smoothing",
+      ),
+      item("preprocess.snv", "preprocess", "SNV", "", "standard normal variate"),
+      item("model.pls", "model", "PLS regression"),
+    ];
+    const ids = (query: string) =>
+      groupBlocks(items, query).flatMap((g) => g.items.map((i) => i.blockId));
+    expect(ids("sg")).toEqual(["preprocess.savgol"]);
+    expect(ids("smooth")).toEqual(["preprocess.savgol"]);
+    expect(ids("savgol")).toEqual(["preprocess.savgol"]);
+    expect(ids("pls reg")).toEqual(["model.pls"]);
+    expect(ids("plsrg")).toEqual(["model.pls"]);
+    expect(ids("snv")).toEqual(["preprocess.snv"]);
+    expect(ids("svx")).toEqual([]);
   });
 });

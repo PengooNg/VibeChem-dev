@@ -11,7 +11,7 @@ import { errorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 
-import { BLOCK_DRAG_TYPE } from "./dragType";
+import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
 import { groupBlocks, type LibraryItem } from "./groupBlocks";
 import { useBlocks } from "./useBlocks";
 
@@ -67,6 +67,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     classLabel: t(`library.class.${block.block_class}`, { defaultValue: block.block_class }),
     title: t(block.title_key),
     tip: t(block.tooltip_key),
+    aliases: t(block.search_key, { defaultValue: "" }),
   }));
   const groups = groupBlocks(items, query, i18n.language);
 
@@ -78,6 +79,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       <div className="flex flex-col gap-2 border-b p-3">
         <h2 className="text-[13px] font-semibold">{t("library.title")}</h2>
         <input
+          id={LIBRARY_SEARCH_ID}
           type="search"
           value={query}
           onChange={(event) => {

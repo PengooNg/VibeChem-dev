@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pipeline store: placing blocks and drawing edges.
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { type PipelineFile, toDocument, usePipeline } from "./pipeline";
+import { endBatch, type PipelineFile, startBatch, toDocument, usePipeline } from "./pipeline";
 
 describe("usePipeline", () => {
   it("keeps drop points, puts clicked blocks on a grid, and gives unique ids", () => {
@@ -81,5 +81,120 @@ describe("usePipeline", () => {
   it("has no document before a pipeline is loaded or created", () => {
     usePipeline.setState({ meta: null });
     expect(toDocument(usePipeline.getState(), versions)).toBeNull();
+  });
+});
+
+describe("undo history (UI_GUIDE.md §8)", () => {
+  const empty: PipelineFile = {
+    pipeline_id: "ppl_2",
+    name: "empty",
+    revision: 1,
+    format_version: 1,
+    created_at: "2026-12-07T00:00:00Z",
+    updated_at: "2026-12-07T00:00:00Z",
+    nodes: [],
+    edges: [],
+  };
+  const history = () => usePipeline.temporal.getState();
+  const state = () => usePipeline.getState();
+  const ids = () => state().nodes.map((n) => n.id);
+
+  beforeEach(() => {
+    state().load(empty); // a load starts a fresh history
+  });
+
+  it("starts empty after a load, then undoes and redoes add and connect", () => {
+    expect(history().pastStates).toHaveLength(0);
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    state().add("model.pls", { x: 200, y: 0 });
+    state().connect({
+      source: "nd_1",
+      sourceHandle: "spectra",
+      target: "nd_2",
+      targetHandle: "spectra",
+    });
+    history().undo();
+    expect(state().edges).toHaveLength(0);
+    history().undo();
+    expect(ids()).toEqual(["nd_1"]);
+    history().redo();
+    history().redo();
+    expect(ids()).toEqual(["nd_1", "nd_2"]);
+    expect(state().edges).toHaveLength(1);
+  });
+
+  it("records no entry for selection or measured sizes", () => {
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    state().onNodesChange([{ type: "select", id: "nd_1", selected: true }]);
+    state().onNodesChange([
+      { type: "dimensions", id: "nd_1", dimensions: { width: 100, height: 60 } },
+    ]);
+    expect(history().pastStates).toHaveLength(1);
+  });
+
+  it("makes a whole drag one entry", () => {
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    startBatch();
+    for (const x of [10, 20, 30]) {
+      state().onNodesChange([
+        { type: "position", id: "nd_1", position: { x, y: 0 }, dragging: true },
+      ]);
+    }
+    state().onNodesChange([
+      { type: "position", id: "nd_1", position: { x: 30, y: 0 }, dragging: false },
+    ]);
+    endBatch();
+    expect(history().pastStates).toHaveLength(2);
+    history().undo();
+    expect(state().nodes[0]?.position).toEqual({ x: 0, y: 0 });
+    history().redo();
+    expect(state().nodes[0]?.position).toEqual({ x: 30, y: 0 });
+  });
+
+  it("makes a delete with its edges one entry, and a batch without change none", () => {
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    state().add("model.pls", { x: 200, y: 0 });
+    state().connect({
+      source: "nd_1",
+      sourceHandle: "spectra",
+      target: "nd_2",
+      targetHandle: "spectra",
+    });
+    startBatch();
+    endBatch();
+    expect(history().pastStates).toHaveLength(3);
+    startBatch();
+    state().onEdgesChange([{ type: "remove", id: "eg_3" }]);
+    state().onNodesChange([{ type: "remove", id: "nd_2" }]);
+    endBatch();
+    expect(history().pastStates).toHaveLength(4);
+    history().undo();
+    expect(ids()).toEqual(["nd_1", "nd_2"]);
+    expect(state().edges).toHaveLength(1);
+  });
+
+  it("drops a batch left open by the previous pipeline on load", () => {
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    startBatch(); // e.g. a drag whose end never came
+    state().load(empty);
+    state().add("model.pls", { x: 0, y: 0 });
+    endBatch();
+    expect(history().pastStates).toHaveLength(1);
+    history().undo();
+    expect(ids()).toEqual([]);
+  });
+
+  it("undoes a parameter change", () => {
+    state().add("preprocess.savgol", { x: 0, y: 0 });
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, data: { ...n.data, params: { window: 21 } } })),
+    }));
+    history().undo();
+    expect(state().nodes[0]?.data.params).toBeUndefined();
+  });
+
+  it("keeps at most 100 entries", () => {
+    for (let i = 0; i < 105; i += 1) state().add("preprocess.snv", { x: i, y: 0 });
+    expect(history().pastStates).toHaveLength(100);
   });
 });
