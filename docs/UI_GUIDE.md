@@ -138,7 +138,7 @@ Selected: border `--node-border-selected` (same hue, darker) and one pixel bolde
 | Numbers, tables, parameters, identifiers | **IBM Plex Mono** or `tabular-nums` (§0 C3); never for prose | 12–13px / 400 |
 | Block titles | IBM Plex Sans | 13 / 600 |
 | Reading surfaces only (Learn, method docs, report previews, margin notes) | **Source Serif 4** | 15 / 400, line height 1.6 |
-| Japanese / Vietnamese | **IBM Plex Sans JP** (UI), **Noto Serif JP** (reading); Vietnamese diacritics from Plex Sans / Source Serif 4 (check coverage in T4.06d) | same scale |
+| Japanese / Vietnamese | **IBM Plex Sans JP** (UI), **Noto Serif JP** (reading); Vietnamese diacritics from Plex Sans / Source Serif 4 (coverage checked in T4.06d: the Fontsource packages ship a Vietnamese subset) | same scale |
 
 Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (§0 C2; A+B, §1.1). Elevation: §0 C4 (`--shadow-float`). Numbers: §0 C3.
 
@@ -207,7 +207,7 @@ Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (
 
 ### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
 Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/contact-sheet.html` shows it at canvas zoom 50 / 75 / 100 %.
-- **Class edge (T4.06c; removed by the A+B pick, 2026-12-06 — T4.06d deletes it):** one shape with the node border at every level: a uniform 1 px border, tinted on the left and fading into `--border`, with the tint continued 3 px inwards as an inset shadow, so both follow the corner radius. `done` fades into the darker grey instead; `stale` and `error` colour the whole border red (§2.3); the inner class edge stays. Selected nodes get a 2 px `--focus` outline.
+- **Class edge:** removed by the A+B pick (2026-12-06; deleted in T4.06d). The node border is one colour per state (§2.3): `--node-border`, `--node-border-done`, `--state-error`; selected = `--node-border-selected` plus a 0-blur 1 px ring.
 - **Near (100 %): Stripe** (name kept; no stripe since 2026-12-06) — §6 anatomy: symbol in its state ring, title, summary, one row per port with its name, sparkline.
 - **Middle (75 %): Chip pill** — symbol in its state ring, title (no class edge since 2026-12-06).
 - **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring (on `error` the thin blocked sign takes the ring's place, over the slightly blurred glyph, §2.3); the ring is drawn on every node, unconnected ones too; Run/Stop on hover works at this zoom, with a hidden hit area 32 screen px tall that reaches past the node above and below, never over the ports (§0 C1 exception). The ring is the main layer: the circle's border shows only when the node is selected, so it never overlaps the ring (Quan, 2026-12-06).

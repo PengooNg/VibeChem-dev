@@ -23,7 +23,7 @@ export function Button({ variant = "outline", className, type = "button", ...res
       type={type}
       className={cn(
         "inline-flex h-8 cursor-default items-center gap-1.5 rounded-md px-3 font-medium whitespace-nowrap",
-        "transition-[background-color,opacity,scale] duration-(--dur-1) ease-(--ease-out) active:scale-[0.98]",
+        "transition-[background-color,opacity,scale] duration-(--dur-1) ease-(--ease-out) active:scale-[0.98] motion-reduce:transition-none",
         "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2",
         "disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
         VARIANT[variant],

@@ -77,7 +77,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
 | | [x] T4.06b Run states, markers, save and reload |
 | | [x] T4.06r Design direction review and redesign 👤 |
-| | [ ] T4.06d Craft foundation |
+| | [x] T4.06d Craft foundation |
 | | [ ] T4.06h Themes: daylight, golden hour, moonlight, campfire |
 | | [ ] T4.06e Canvas navigation, shortcuts, undo |
 | | [ ] T4.06f Quick insert, palette, context menu, selection bar |

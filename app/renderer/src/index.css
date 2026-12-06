@@ -98,3 +98,26 @@
     animation: ring-spin 4.8s linear infinite;
   }
 }
+
+/* C13: canvas nodes and edges are Tab stops; React Flow draws no focus mark of its own. */
+.react-flow__node:focus-visible,
+.react-flow__edge:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The browser's own surfaces follow the theme: scrollbars, placeholders, React Flow's attribution. */
+* {
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.react-flow .react-flow__attribution {
+  background: transparent;
+}
+.react-flow .react-flow__attribution a {
+  color: var(--text-muted);
+}
