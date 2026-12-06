@@ -1,13 +1,13 @@
 # VibeChem — UI Guide (Design System)
 
 > Status: v0.7 · Last updated: 2026-12-06
-> Changelog: v0.7 — §1.1 Direction *proposed* (T4.06r): three directions for Quan to pick. v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
+> Changelog: v0.7 — §1.1 Direction: Quan picked A+B (2026-12-06) with revisions recorded in §0 C1 (snap to the visible port), §2.3 (ring states, node borders, selection), §6 (symbol Run/Stop, half-inside ports, port names, far zoom); proposed changes 2–6 still open. v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
 > Philosophy: **modern, minimalist, data-first.** The interface is monochrome; colour is reserved for *meaning* (block class, run state, data). If a colour does not encode information, it should not be there.
 
 ## 0. Craft rules (C1–C16)
 Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16). A rule change here comes first; never change the probe to make a screen pass.
 
-- **C1 Hit area ≠ drawn size.** Controls (buttons, library rows, menu items, tabs, inputs): hit area ≥ 32 × 32 px. Primary action (Run): ≥ 32 px high, ≥ 40 px wide. Ports keep §6 (24 × 16 px when stacked). Grow the hit area with padding or a `relative` + `after:absolute after:-inset-*` pseudo-element, never by enlarging the icon (icons 16 px in toolbars, 20 px in the library). Hit areas never overlap; a destructive control sits ≥ 8 px and a 1 px divider away from its neighbour (C1b).
+- **C1 Hit area ≠ drawn size.** Controls (buttons, library rows, menu items, tabs, inputs): hit area ≥ 32 × 32 px. Primary action (Run): ≥ 32 px high, ≥ 40 px wide. Ports keep §6 (24 × 16 px when stacked). Grow the hit area with padding or a `relative` + `after:absolute after:-inset-*` pseudo-element, never by enlarging the icon (icons 16 px in toolbars, 20 px in the library). Hit areas never overlap; a destructive control sits ≥ 8 px and a 1 px divider away from its neighbour (C1b). A hidden hit area never moves a target: a dragged wire snaps to the **visible** port shape (its centre), measured from the shape, not from the edge or centre of the enlarged hit area (Quan, 2026-12-06). The node symbol of a computing block has a hidden hit radius around it (≥ 32 px in total).
 - **C2 Concentric radii.** A boxed element inside a padded rounded box uses `R_inner = R_outer − padding` (minimum 2 px). Tokens: `--radius-card` 8 px, `--radius-control` 6 px, `--radius-inner` 4 px. Never the same radius on parent and child.
 - **C3 Numbers.** Every number that changes or is compared uses JetBrains Mono or `tabular-nums`: timers, counters, parameter values, metrics, shapes ("120 × 1,557"), axis read-outs. Timers have a fixed width (`ch`). Units after a thin space (`12 nm`, `1 650 cm⁻¹`); `×` for shapes; minus sign `−`.
 - **C4 Surfaces.** Panels and nodes separate by `--surface` steps and 1 px `--border` hairlines only. Elevation (`--shadow-float`) only on floating layers: popover, menu, tooltip, drag preview, refusal note, floating bar. Rings (0 blur: focus, selection) and inset shadows (class edge) are not elevation. Dark mode floating layers add `inset 0 1px 0 rgb(255 255 255 / 0.04)`.
@@ -43,8 +43,10 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 6. **Teach quietly.** Student tooltips everywhere (F-08), never blocking the expert; expert mode hides them.
 7. **Calm density.** Generous whitespace on the canvas; compact, tabular density in inspectors and result tables.
 
-### 1.1 Direction — *proposed (T4.06r), awaiting Quan's pick*
-Three directions, drawn on the dev contact sheet (`contact-sheet.html?direction=a|b|ab`, `&mock` for the app screen, `&theme=dark`). Until Quan picks, §2–§8 stay as they are. After the pick this section records the choice with its date, and §0–§8 are rewritten to it (T4.06r step 4); T4.06d builds it.
+### 1.1 Direction — A+B, *decided by Quan, 2026-12-06* (T4.06r)
+**Pick: A+B · Instrument on warm paper** — A's grid, radii and density with B's warm palette and serif reading layer, "ok but needs revision"; Quan's revisions (2026-12-06) are applied on the A+B prototype and recorded in §0 C1, §2.3 and §6 below. Q2: the state ring and the near-zoom sparkline stay (Quan refines the ring). The proposed changes 2–6 of the T4.06r PR (C5 neutrals per direction, §2.2 stripe text, stale → ready to run in §8, icon set, fonts) are **still proposed** until Quan answers them; until then §2.1, §2.2 and §3 keep their old text, and T4.06d applies only what is decided here.
+
+The three directions compared, drawn on the dev contact sheet (`contact-sheet.html?direction=a|b|ab`, `&mock` for the app screen, `&theme=dark`). T4.06d builds the pick.
 
 | | A · Swiss instrument | B · Lab notebook | A+B · Instrument on warm paper |
 |---|---|---|---|
@@ -54,7 +56,9 @@ Three directions, drawn on the dev contact sheet (`contact-sheet.html?direction=
 | Type | IBM Plex Sans + Plex Mono (data only) | Plex Sans/Mono + Source Serif 4 (Noto Serif JP) on reading surfaces only | B's |
 | Notebook habits | — | margin notes, dated run entries, footnoted references | B's |
 
-Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH lightness: L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark); mono only for numbers and identifiers; drawn action icons (no Unicode ▶ ■ !); glass only on canvas overlays (minimap, progress pill, selection bar), without drop shadow; ring states: ready to run = grey ring with a gap (play mark on hover, one click runs), queued = dotted grey, running = arc in `--primary`, done = closed ring in `--state-ring-done` + darker border, error = solid red ring + red border; stale is never red. New fonts need a TECH_STACK §11 row.
+A+B tokens (light / dark; prototype `directions.css`): `--bg` `#FAF8F3` / `#191714` · `--surface` `#FFFDF8` / `#221F1B` · `--surface-2` `#F3EFE6` / `#2C2823` · `--border` `#E6E0D4` / `#3B362F` · `--node-border` `#D6CEBF` / `#4E483F` · `--node-border-done` `#C9C0B0` / `#5A5348` · `--node-border-selected` `#6E675C` / `#A89F90` · `--node-border-warning` = 50 % `--state-error` in `--node-border` (OKLab mix) · `--state-ring` `#8A8172` / `#9A917F` (3.8:1 / 5.3:1 on `--surface`) · `--text` `#1F1D1A` / `#EEE9DF` · `--text-muted` `#6E675C` / `#A89F90` · `--primary` and `--focus` `#24427A` / `#8FA8D8` · `--state-error` `#B8322A` / `#E0675D` · `--state-warning` `#A86F12` / `#E0A548` · radii 4 / 3 / 2 px (`--radius-card` / `-control` / `-inner`) · node padding 8 px, port row 20 px.
+
+Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH lightness: L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark); mono only for numbers and identifiers; drawn action icons (no Unicode ▶ ■ !); glass only on canvas overlays (minimap, progress pill, selection bar), without drop shadow; ring states as §2.3 (revised by Quan, 2026-12-06); stale is never red. New fonts need a TECH_STACK §11 row.
 
 ## 2. Colour palette
 
@@ -87,18 +91,19 @@ Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH
 > 10 hues is the upper limit; check them together with a colour-vision-deficiency simulator before freezing. Class is always also shown by the library group and tooltip, never by colour alone. Final class names follow the card-sort study (S2).
 
 ### 2.3 Run states (F-02)
-The ring around the glyph is the state indicator; it replaces the state dot (decided by Quan, 2026-12-05; colours, fills and borders revised the same day, T4.06c). **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. Grey tokens: `--state-ring` light `#D4D4D8` / dark `#52525B`; `--state-ring-done` light `#71717A` / dark `#A1A1AA` (the stronger-contrast grey in each theme). Red: `--state-error` `#DC2626` (used by `stale` and `error`). Warning: `--state-warning` light `#D97706` / dark `#F59E0B`, only for the "check this result" mark and non-blocking warnings; it is never a run state (stale is red, not amber).
-| State | Visual |
-|---|---|
-| `idle`, not connected, no stored data | No ring |
-| `idle`, connected or holding stored data | Thin light grey ring (`--state-ring`) |
-| `queued` | Light grey ring, pulsing (still under `prefers-reduced-motion`) |
-| `running` | Indigo progress arc (% of parallel tasks done) over a light grey track, no pulsing, + animated edge flow |
-| `done` | Light grey ring + the node border in `--state-ring-done` (darker grey; no green, no second ring) |
-| `stale` | Red `#DC2626` dashed ring + red dashed node border |
-| `error` | Red `#DC2626` solid ring + red solid node border; message in inspector |
+*Revised by Quan, 2026-12-06 (T4.06r, A+B).* The ring around the node symbol is the state indicator. **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. One grey for idle, queued and running: `--state-ring`, darker than the node border (§1.1). Red `--state-error` only for `error` (ring, border, blocked sign) and, mixed into the border, for "check this result". `--state-warning` only for the "check this result" mark. Stale is never red.
+| State | Ring | Node border | Symbol on hover |
+|---|---|---|---|
+| `idle`, not connected, no stored data | none | `--node-border` | — |
+| `idle`, connected, nothing to compute | closed `--state-ring` | `--node-border` | Run |
+| ready to run (heavy block waiting, or `stale`; display rule, no API state) | `--state-ring` with a gap at 12 o'clock | `--node-border` | Run |
+| `queued` | dashed `--state-ring`, dashes rotating (still under `prefers-reduced-motion`) | `--node-border` | not hoverable |
+| `running` | `--primary` progress arc (% of parallel tasks done) over the `--state-ring` track + animated edge flow | `--node-border` | Stop |
+| `done` | closed `--state-ring` | `--node-border-done` (a step lighter than before) | Run |
+| `error` | solid `--state-error` ring + blocked sign over the dimmed symbol; message in inspector | `--state-error` | not hoverable |
+Selected: border `--node-border-selected` (same hue, darker) and one pixel bolder (a 0-blur ring, no layout shift), no `--focus` colour; a click on the empty canvas returns it to normal. Only computing blocks get the hover action (not Dataset).
 
-**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a connected block (light grey ring, normal border, also when `done`) plus a small exclamation mark (`!` on `--state-warning`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
+**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a `done` block with a reddish border (`--node-border-warning`; revised by Quan, 2026-12-06) plus a small exclamation mark (`!` on `--state-warning`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
 
 **Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch.
 
@@ -170,8 +175,9 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons), 4px inner (
 - **Jobs tab:** running/queued parallel jobs with progress, ETA, cores used, cancel.
 
 ## 6. Components (libraries and versions: TECH_STACK.md §1.5)
-- **Block anatomy:** class stripe · glyph in its state ring (§2.3) · title · 1-line parameter summary ("SG · w=15 · d=1") · named ports.
-- **Ports (F-07):** small shapes on left (inputs) and right (outputs), wholly outside the node: an input shape's right edge touches the node's left border, an output shape's left edge touches the right border, at every zoom level (decided by Quan, 2026-12-05), so the class stripe and state colours never overlap a port. Shape encodes port type (● spectra/table, ◆ model, ◇ transform (`diamond_outline`), ▲ split/folds, ■ results, ⬢ image cube). The shape is the connection handle; its hit area reaches 7 px past the shape to each side (3 px above and below when a side has several ports, 7 px when it has one), and a connection snaps to the nearest compatible handle within 32 px (T4.06c). The drawn shape size is unchanged. Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
+- **Block anatomy:** node symbol (glyph in the class tint, 24 px at near zoom) in its state ring (§2.3) · title · 1-line parameter summary ("SG · w=15 · d=1") · named ports. No class stripe (A+B, 2026-12-06). The symbol of a computing block is a button: on hover it becomes Run, or Stop while running (§2.3).
+- **Port names:** general words wherever the block is not spectral-specific: model inputs, splits and CV use `x` and `y`; data sources `x`, `y` or `data`; only spectral preprocessing keeps `spectra` (Quan, 2026-12-06).
+- **Ports (F-07):** small shapes on left (inputs) and right (outputs), drawn **half inside the node**: the shape's centre sits on the border line, at every zoom level (revised by Quan, 2026-12-06; was wholly outside, 2026-12-05). Shape encodes port type (● spectra/table, ◆ model, ◇ transform (`diamond_outline`), ▲ split/folds, ■ results, ⬢ image cube). The shape is the connection handle; its hit area reaches 7 px past the shape to each side (3 px above and below when a side has several ports, 7 px when it has one), and a connection snaps to the nearest compatible port within 32 px of the visible shape's centre, never to the edge of the hidden hit area (§0 C1; Quan, 2026-12-06). The drawn shape size is unchanged. Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
 - **Edges:** 1.5px neutral lines; label with the port name when a block has more than one output.
 - **Inspector:** generated from the block's parameter schema (DATA_MODEL.md §5); defaults; "Advanced" collapsible; "Reset to default"; inline validation; "Learn more" link; optional custom panel for special blocks (ARCHITECTURE.md ADR-005).
 - **Leakage-safe badge (F-42):** green-outline chip on validation blocks; amber with explanation if unsafe.
@@ -186,11 +192,11 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons), 4px inner (
 
 ### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
 Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/contact-sheet.html` shows it at canvas zoom 50 / 75 / 100 %.
-- **Class edge (T4.06c):** one shape with the node border at every level: a uniform 1 px border, tinted on the left and fading into `--border`, with the tint continued 3 px inwards as an inset shadow, so both follow the corner radius. `done` fades into the darker grey instead; `stale` and `error` colour the whole border red (§2.3); the inner class edge stays. Selected nodes get a 2 px `--focus` outline.
+- **Class edge (T4.06c; removed by the A+B pick, 2026-12-06 — T4.06d deletes it):** one shape with the node border at every level: a uniform 1 px border, tinted on the left and fading into `--border`, with the tint continued 3 px inwards as an inset shadow, so both follow the corner radius. `done` fades into the darker grey instead; `stale` and `error` colour the whole border red (§2.3); the inner class edge stays. Selected nodes get a 2 px `--focus` outline.
 - **Near (100 %): Stripe** — §6 anatomy: 3 px left class stripe, glyph in its state ring, title, summary, one row per port with its name, sparkline.
 - **Middle (75 %): Chip pill** — class edge on the left, glyph in its state ring, title.
-- **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring.
-- **Ports:** §6 shapes, outside the node; `Transform` = A, `diamond_outline` (DATA_MODEL §4.7 point 1). The Tile variant and the B/C `Transform` candidates are dropped.
+- **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring. The ring is the main layer: the circle's border shows only when the node is selected, so it never overlaps the ring (Quan, 2026-12-06).
+- **Ports:** §6 shapes, half inside the node (2026-12-06); `Transform` = A, `diamond_outline` (DATA_MODEL §4.7 point 1). The Tile variant and the B/C `Transform` candidates are dropped.
 - **Known issues:** the fit notch shares the top-right corner with the long-title truncation at middle zoom; a block with more than two ports on one side stacks them past the pill's height at middle zoom.
 
 ## 7. Student tooltips (F-08)
@@ -235,7 +241,7 @@ Style reference: 3Blue1Brown. The contract is `LearnAnimation` in `app/renderer/
 - Double-click a block: open the Inspector tab and focus its first field. Right-click: block menu (Run to here, Duplicate, Delete, Learn) / canvas menu (Add block…, Fit). Double-click no longer zooms.
 - **Quick insert and palette:** one block picker serves quick insert and `Ctrl/⌘+K`; compatibility comes from `/port-types`, never from rules re-written in TypeScript.
 - **Selection bar:** with ≥ 2 blocks selected, a floating bar fixed at the bottom centre of the canvas: Align left/top, Distribute h/v, Duplicate, Delete (Group once T4.13b lands).
-- **Execution (hybrid auto-run, Quan 2026-12-06):** light blocks recompute on connect/edit on full data; heavy blocks (training, CV/search loops, permutations) wait for an explicit run. Auto-run is a toolbar toggle (default on). A heavy block waiting to run shows the calm "ready to run" look chosen in T4.06r, never the error red. **Run from the block:** hovering the state ring of a block with something to compute shows ▶; one click runs it (with its stale upstream); while it runs, ■ cancels. A press that moves > 3 px is a node drag; clicking the ring does not change the selection. Right-click → "Auto-run this block" / "Wait for Run". "Run next block" = the first stale block in topological order.
+- **Execution (hybrid auto-run, Quan 2026-12-06):** light blocks recompute on connect/edit on full data; heavy blocks (training, CV/search loops, permutations) wait for an explicit run. Auto-run is a toolbar toggle (default on). A heavy block waiting to run shows the calm "ready to run" look chosen in T4.06r, never the error red. **Run from the block:** hovering the node symbol of a computing block turns it into Run (Stop while it runs; §2.3, revised 2026-12-06); one click runs it (with its stale upstream) or cancels it. A press that moves > 3 px is a node drag; clicking the symbol does not change the selection. Right-click → "Auto-run this block" / "Wait for Run". "Run next block" = the first stale block in topological order.
 - **Progress pill** (top-bar centre): `● Running · <block> · 3 / 7 · 00:04.2` from real `run.progress` / `node.progress` events only (§0 C16); click centres the running block, a second click opens the Jobs tab; "Done · 7 blocks · 00:12.8" for 4 s; on error "Stopped at <block>" focuses it.
 - Motion: §0 C7.
 
