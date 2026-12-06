@@ -1,9 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* app/renderer/src/index.css — Tailwind entry; maps UI_GUIDE tokens to Tailwind and shadcn/ui names. */
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/jetbrains-mono";
-@import "@fontsource-variable/noto-sans-jp";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-jp/400.css";
+@import "@fontsource/ibm-plex-sans-jp/500.css";
+@import "@fontsource/ibm-plex-sans-jp/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource/noto-serif-jp/400.css";
+@import "@fontsource/noto-serif-jp/600.css";
 @import "./ui/tokens.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -53,13 +61,21 @@
   --color-focus: var(--focus);
   --color-state-ring: var(--state-ring);
   --color-state-done: var(--state-done);
-  --color-state-stale: var(--state-stale);
   --color-state-error: var(--state-error);
+  --color-state-warning: var(--state-warning);
+  --color-node-border: var(--node-border);
+  --color-node-border-done: var(--node-border-done);
+  --color-node-border-selected: var(--node-border-selected);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-numbers);
+  --font-read: var(--font-read);
   --spacing: var(--space-unit);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-card);
+  --radius-sm: var(--radius-inner);
+  --shadow-float: var(--shadow-float);
+  --ease-out: var(--ease-out);
+  --ease-in: var(--ease-in);
 }
 
 @layer base {
