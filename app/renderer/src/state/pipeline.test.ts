@@ -173,6 +173,17 @@ describe("undo history (UI_GUIDE.md §8)", () => {
     expect(state().edges).toHaveLength(1);
   });
 
+  it("drops a batch left open by the previous pipeline on load", () => {
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    startBatch(); // e.g. a drag whose end never came
+    state().load(empty);
+    state().add("model.pls", { x: 0, y: 0 });
+    endBatch();
+    expect(history().pastStates).toHaveLength(1);
+    history().undo();
+    expect(ids()).toEqual([]);
+  });
+
   it("undoes a parameter change", () => {
     state().add("preprocess.savgol", { x: 0, y: 0 });
     usePipeline.setState((s) => ({

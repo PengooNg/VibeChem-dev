@@ -79,10 +79,13 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
   const history = usePipeline.temporal.getState();
 
   useShortcuts({
+    // A key press during a drag first closes the drag's entry.
     undo: () => {
+      endBatch();
       history.undo();
     },
     redo: () => {
+      endBatch();
       history.redo();
     },
     fit: () => void flow.current?.fitView(FIT),

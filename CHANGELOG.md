@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Canvas navigation: a minimap and zoom buttons at the bottom right; `F` fits all blocks and `Shift+F` the selection; `Ctrl/⌘+Z` undoes and `Ctrl/⌘+Shift+Z` (or `Ctrl+Y`) redoes adding, deleting, connecting and moving blocks (100 steps; a whole drag is one step); `/` jumps to the block search, which now also finds blocks by common aliases and abbreviations (for example "SG" or "savgol" for Savitzky–Golay); `?` lists the keyboard shortcuts. Shortcuts do nothing while you type in a field or compose Japanese text. Double-click no longer zooms (T4.06e).
 - Four themes, picked in the top bar: daylight and golden hour (light), moonlight and campfire (dark). The first start follows the system's light or dark setting; the choice is kept for the next start, and the window frame and the plots follow it (T4.06h).
 - "New project" and "Open project" in the top bar pick a folder; the pipeline on the canvas is saved into the project automatically and comes back unchanged when the project is opened again. Blocks show their run state from the engine, a "check this result" mark for run warnings, "Data here" with the data size under the last computed block, and "Leakage-safe ✓" on validation blocks (T4.06b).
 - The app has a block library: every engine block listed by class, with search and a short tooltip in English, Japanese and Vietnamese. A block is dragged onto the canvas, or added with a click or Enter; placed blocks cannot be moved or connected yet (T4.05).

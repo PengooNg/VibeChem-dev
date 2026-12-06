@@ -141,6 +141,8 @@ export const usePipeline = create<PipelineState>()(
           unplaced: 0,
           next: Math.max(0, ...ids.map(serial)) + 1,
         });
+        batchStart = null; // a drag or delete of the previous pipeline must not reach this history
+        usePipeline.temporal.getState().resume();
         usePipeline.temporal.getState().clear();
       },
     }),
@@ -152,7 +154,7 @@ let batchStart: Tracked | null = null;
 
 /** Start one undo entry that spans several updates (a drag, a block deleted with its edges). */
 export function startBatch(): void {
-  if (batchStart !== null) return;
+  endBatch(); // a batch whose end never came (aborted drag) is closed, not left paused
   batchStart = tracked(usePipeline.getState());
   usePipeline.temporal.getState().pause();
 }

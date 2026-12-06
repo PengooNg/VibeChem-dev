@@ -40,9 +40,11 @@ export function useShortcuts(handlers: Record<Action, () => void>): void {
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (ignoredKey(event)) return;
+      if (event.defaultPrevented || ignoredKey(event)) return;
       const action = shortcutFor(event);
       if (action === null) return;
+      // A held key repeats undo/redo (as in editors), never a toggle or a jump.
+      if (event.repeat && action !== "undo" && action !== "redo") return;
       event.preventDefault(); // e.g. `/` must not type into the search field it focuses
       latest.current[action]();
     };

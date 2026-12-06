@@ -79,7 +79,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.06r Design direction review and redesign 👤 |
 | | [x] T4.06d Craft foundation |
 | | [x] T4.06h Themes: daylight, golden hour, moonlight, campfire |
-| | [ ] T4.06e Canvas navigation, shortcuts, undo |
+| | [x] T4.06e Canvas navigation, shortcuts, undo |
 | | [ ] T4.06f Quick insert, palette, context menu, selection bar |
 | | [ ] T4.06g Canvas tabs |
 | | [ ] T4.07 Auto-generated inspector |
