@@ -144,3 +144,89 @@ test("blocks are connected from beside a port, selected together, moved and dele
     await app.close();
   }
 });
+
+test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and IME input", async () => {
+  const app = await electron.launch({
+    args: ["."],
+    cwd: APP_DIR,
+    env: { ...process.env, ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}` },
+  });
+  try {
+    const window = await roomy(app);
+    const library = window.getByRole("complementary", { name: "Blocks" });
+    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
+      timeout: 90_000,
+    });
+    const canvas = window.locator(".react-flow");
+    const block = canvas.getByRole("group", { name: "Savitzky–Golay" });
+    const viewport = canvas.locator(".react-flow__viewport");
+    const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
+    await expect(block).toBeVisible();
+    const pane = await box(canvas);
+    await window.mouse.click(pane.x + 5, pane.y + 5); // focus leaves the library entry
+
+    // F fits all blocks: zoom away, F, back to the same fitted view.
+    await window.keyboard.press("f");
+    const fitted = await transform();
+    await window.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+    await window.mouse.wheel(0, -400);
+    await expect.poll(transform).not.toBe(fitted);
+    await window.keyboard.press("f");
+    await expect.poll(transform).toBe(fitted);
+
+    // Move → undo → redo: a whole drag is one undo entry.
+    const start = await box(block);
+    await window.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await window.mouse.down();
+    await window.mouse.move(start.x + start.width / 2 + 120, start.y + start.height / 2, {
+      steps: 8,
+    });
+    await window.mouse.up();
+    const moved = await box(block);
+    expect(moved.x - start.x).toBeGreaterThan(60);
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    await window.keyboard.press(`${modifier}+z`);
+    await expect.poll(async () => (await box(block)).x).toBeCloseTo(start.x, 0);
+    await window.keyboard.press(`${modifier}+Shift+z`);
+    await expect.poll(async () => (await box(block)).x).toBeCloseTo(moved.x, 0);
+
+    // `/` focuses the library search without typing into it.
+    const search = library.getByRole("searchbox");
+    await window.keyboard.press("/");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+
+    // In a text field the keys type text: no fit, no undo.
+    await window.mouse.wheel(0, -200); // the pointer is still over the canvas
+    const zoomed = await transform();
+    await search.press("f");
+    await search.press(`${modifier}+z`);
+    expect(await transform()).toBe(zoomed);
+    await expect(block).toBeVisible();
+    await expect.poll(async () => (await box(block)).x).not.toBeCloseTo(start.x, 0);
+
+    // During an IME composition (JA input) nothing fires, even outside a field.
+    await search.blur();
+    await window.evaluate(
+      (mod) => {
+        const composing = { bubbles: true, isComposing: true };
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ...composing }));
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "z", [mod]: true, ...composing }),
+        );
+      },
+      modifier === "Meta" ? "metaKey" : "ctrlKey",
+    );
+    expect(await transform()).toBe(zoomed);
+    await expect(block).toBeVisible();
+
+    // `?` opens the shortcut sheet; Esc closes it.
+    await window.keyboard.press("Shift+?");
+    const sheet = window.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(sheet).toBeVisible();
+    await window.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});
