@@ -92,7 +92,7 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | katex | latest 0.16.x | Learn panel maths (T4.10b; revise 261206, approved Quan 2026-12-06) |
 | cmdk | 1.x via shadcn Command | Command palette and quick insert (T4.06f; revise 261206, approved) |
 | zundo | 2.x | zustand undo/redo history (T4.06e; revise 261206, approved; fallback: an own 60-line history in `state/pipeline.ts`) |
-| shadcn popover, hover-card, context-menu | Radix 1.x (`@radix-ui/react-popover`, `-hover-card`, `-context-menu`) | Learn popover, menus (T4.06f, T4.10b; revise 261206, approved; same family as the tooltip) |
+| shadcn popover, hover-card, context-menu | Radix (`@radix-ui/react-popover`, `-hover-card` 1.x; `-context-menu` 2.x, its current major) | Learn popover, menus (T4.06f, T4.10b; revise 261206, approved; same family as the tooltip) |
 Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif JP (A+B, UI_GUIDE §3; installed in T4.06d, replacing Inter, JetBrains Mono and Noto Sans JP, which are removed): SIL Open Font Licence, bundled locally (no web fonts) through `@fontsource` / `@fontsource-variable` 5.x npm packages; Vite copies the font files into the build.
 
 ### 1.6 Frontend dev tools

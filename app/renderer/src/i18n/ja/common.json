@@ -283,5 +283,34 @@
         "action": "このショートカット一覧を表示"
       }
     }
+  },
+  "picker": {
+    "add_block": "ブロックを追加",
+    "palette": "コマンドパレット",
+    "search": "ブロックとコマンドを検索",
+    "empty": "一致するものはありません。",
+    "commands": "コマンド"
+  },
+  "commands": {
+    "run": "実行",
+    "fit": "すべてのブロックを表示",
+    "fit_selection": "選択したブロックを表示"
+  },
+  "menu": {
+    "block": "ブロックの操作",
+    "canvas": "キャンバスの操作",
+    "add_block": "ブロックを追加…",
+    "fit": "すべてのブロックを表示",
+    "duplicate": "複製",
+    "delete": "削除"
+  },
+  "selection": {
+    "label": "選択したブロックを整列",
+    "align_left": "左端を揃える",
+    "align_top": "上端を揃える",
+    "distribute_h": "左右に等間隔で配置",
+    "distribute_v": "上下に等間隔で配置",
+    "duplicate": "複製",
+    "delete": "削除"
   }
 }

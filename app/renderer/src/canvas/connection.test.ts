@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockSummary } from "@/library/useBlocks";
 
-import { refusal, refusalText, toConnection } from "./connection";
+import { matchingPort, refusal, refusalText, toConnection } from "./connection";
 
 const block = (
   id: string,
@@ -112,5 +112,19 @@ describe("refusalText", () => {
     expect(refusalText(r, i18next.t)).toBe(
       "A Model output (“model”) cannot feed a Spectra input (“spectra”).",
     );
+  });
+});
+
+describe("matchingPort", () => {
+  const [snv, pls, exp] = BLOCKS as [BlockSummary, BlockSummary, BlockSummary];
+  it("finds an input for a wire from an output, through listed conversions too", () => {
+    expect(matchingPort(snv, "source", "Spectra", COMPAT)).toBe("spectra");
+    expect(matchingPort(exp, "source", "Spectra", COMPAT)).toBe("table");
+    expect(matchingPort(exp, "source", "Model", COMPAT)).toBeNull();
+  });
+  it("finds an output for a wire from an input", () => {
+    expect(matchingPort(pls, "target", "Model", COMPAT)).toBe("model");
+    expect(matchingPort(pls, "target", "Spectra", COMPAT)).toBeNull();
+    expect(matchingPort(snv, "target", "Table", COMPAT)).toBe("spectra");
   });
 });
