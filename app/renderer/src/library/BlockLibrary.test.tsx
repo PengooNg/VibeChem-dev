@@ -22,6 +22,7 @@ const block = (blockId: string, blockClass: string): BlockSummary => ({
   block_class: blockClass,
   title_key: `blocks.${blockId}.title`,
   tooltip_key: `blocks.${blockId}.tip`,
+  search_key: `blocks.${blockId}.search`,
   icon: "glyph",
   fitted: false,
   tier: "P0",

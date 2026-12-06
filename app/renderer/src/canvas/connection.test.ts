@@ -20,6 +20,7 @@ const block = (
   block_class: "preprocess",
   title_key: `blocks.${id}.title`,
   tooltip_key: `blocks.${id}.tip`,
+  search_key: `blocks.${id}.search`,
   icon: id,
   fitted: false,
   tier: "P0",

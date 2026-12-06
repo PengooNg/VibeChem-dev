@@ -178,6 +178,7 @@ class BlockSummary(_Model):
     block_class: SnakeId
     title_key: Key
     tooltip_key: Key
+    search_key: Key
     icon: Key
     fitted: bool
     tier: Literal["P0", "P1", "P2"]

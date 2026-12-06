@@ -732,6 +732,11 @@ class BlockMeta:
     def tooltip_key(self) -> str:
         return f"blocks.{self.block_id}.tip"
 
+    @property
+    def search_key(self) -> str:
+        """Comma-separated search aliases per language (DATA_MODEL.md §2.3)."""
+        return f"blocks.{self.block_id}.search"
+
     def to_dict(self) -> dict[str, JSONValue]:
         return {
             "block_id": self.block_id,
@@ -739,6 +744,7 @@ class BlockMeta:
             "block_class": self.block_class,
             "title_key": self.title_key,
             "tooltip_key": self.tooltip_key,
+            "search_key": self.search_key,
             "icon": self.icon,
             "fitted": self.fitted,
             "tier": self.tier,

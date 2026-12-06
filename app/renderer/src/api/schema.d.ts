@@ -483,6 +483,8 @@ export interface components {
             params: (components["schemas"]["IntParam"] | components["schemas"]["FloatParam"] | components["schemas"]["BoolParam"] | components["schemas"]["EnumParam"] | components["schemas"]["StringParam"] | components["schemas"]["WavelengthRangesParam"] | components["schemas"]["SearchSpaceParam"] | components["schemas"]["BlockRefParam"])[];
             /** References */
             references: string[];
+            /** Search Key */
+            search_key: string;
             /**
              * Tier
              * @enum {string}
@@ -538,6 +540,8 @@ export interface components {
             inputs: components["schemas"]["InputPort"][];
             /** Outputs */
             outputs: components["schemas"]["OutputPort"][];
+            /** Search Key */
+            search_key: string;
             /**
              * Tier
              * @enum {string}

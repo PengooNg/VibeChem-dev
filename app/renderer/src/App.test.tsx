@@ -102,4 +102,11 @@ describe("i18n string files", () => {
       expect(keys(resources[lng]).sort()).toEqual(en);
     }
   });
+
+  it("give every block search aliases (search_key, DATA_MODEL.md §2.3)", () => {
+    const en = keys(resources.en);
+    const titled = en.filter((k) => /^common\.blocks\.[^.]+\.[^.]+\.title$/.test(k));
+    expect(titled.length).toBeGreaterThan(0);
+    for (const k of titled) expect(en).toContain(k.replace(/title$/, "search"));
+  });
 });

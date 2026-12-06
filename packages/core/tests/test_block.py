@@ -427,6 +427,7 @@ def test_metadata_of_dummy_blocks() -> None:
         "block_class": "testing",
         "title_key": "blocks.testing.center.title",
         "tooltip_key": "blocks.testing.center.tip",
+        "search_key": "blocks.testing.center.search",
         "icon": "glyph-dummy",
         "fitted": True,
         "tier": "P1",

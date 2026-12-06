@@ -67,6 +67,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     classLabel: t(`library.class.${block.block_class}`, { defaultValue: block.block_class }),
     title: t(block.title_key),
     tip: t(block.tooltip_key),
+    aliases: t(block.search_key, { defaultValue: "" }),
   }));
   const groups = groupBlocks(items, query, i18n.language);
 

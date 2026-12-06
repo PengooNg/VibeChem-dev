@@ -116,6 +116,7 @@ def test_blocks_lists_the_registry(client: TestClient, auth: dict[str, str]) -> 
         "block_class": "preprocess",
         "title_key": "blocks.preprocess.snv.title",
         "tooltip_key": "blocks.preprocess.snv.tip",
+        "search_key": "blocks.preprocess.snv.search",
         "icon": "glyph-snv",
         "fitted": False,
         "tier": "P0",
