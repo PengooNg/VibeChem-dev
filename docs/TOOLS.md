@@ -1,9 +1,10 @@
 # VibeChem — Claude Code skills, plugins and tools
 
-> v0.5 · 2026-11-26 · Read by Claude Code when planning a step (docs/rules/WORKFLOW.md#how-a-step-runs, docs/TOOLS.md#5-rules-for-the-tools). Humans install these once per machine (Quan's setup guide).
+> v0.6 · 2026-12-06 · Read by Claude Code when planning a step (docs/rules/WORKFLOW.md#how-a-step-runs, docs/TOOLS.md#5-rules-for-the-tools). Humans install these once per machine (Quan's setup guide).
 > v0.3: Playwright **CLI** replaces the Playwright MCP server; GitHub MCP removed (`gh` only); design set = Impeccable + ui-ux-pro-max + four of Emil Kowalski's skills; Humanizer for prose; visual check on UI steps.
 > v0.4: superpowers (plugin) added; Impeccable and the knowledge-work skills are **vendored skills** instead of plugins; permission gate (docs/TOOLS.md#52-permission-gate).
 > v0.5: **caveman, ponytail and ECC** vendored (copied, not installed as plugins: no hooks, no band) and given precedence over the project rules where they conflict (docs/rules/PRECEDENCE.md); **gstack, the code-review plugin, `debug` and `deploy-checklist` dropped**; ponytail-review is the review gate; K removed (Quan is the only human reviewer).
+> v0.6 (revise 261206, 2026-12-06): `audit-ui` skill (UI_GUIDE §0 probe + Impeccable `detect`) on every `app/` step; Impeccable refreshed to upstream `2c8eadf` (skill 4.13.1, engine 0.1.35) with `detect` and `shape` allowed; phase gates use `/audit-ui full`.
 > All of these are **development tools only**. They never become app/engine dependencies (CLAUDE.md#hard-rules).
 
 ## 1. Where each tool comes from
@@ -21,7 +22,8 @@
 | Playwright Test | npm dev dependency | `@playwright/test` in `app/` (e2e tests) | Apache-2.0 | repo |
 | ui-ux-pro-max | skill | `.claude/skills/ui-ux-pro-max/` (nextlevelbuilder/ui-ux-pro-max-skill) | MIT | repo (committed) |
 | break-ui, prototype, review-animations, animation-performance | skills | vendored from `emilkowalski/skills` at a pinned commit (THIRD_PARTY.md) | MIT | repo (committed) |
-| Impeccable | skill | vendored from `pbakaus/impeccable` (`plugin/skills/impeccable/`) at a pinned commit. The plugin is **not** installed: it registers SessionStart/PostToolUse/Stop hooks | Apache-2.0 | repo (committed); telemetry off via `.impeccable/config.json` and `DO_NOT_TRACK=1` in `.claude/settings.json` |
+| audit-ui | project skill (model-invocable, read-only) | `.claude/skills/audit-ui/` (`SKILL.md` + `probe.js`, revise 261206) | GPL-3.0-or-later | repo (committed) |
+| Impeccable | skill | vendored from `pbakaus/impeccable` (`plugin/skills/impeccable/`) at a pinned commit (THIRD_PARTY.md; engine binary downloaded once by its launcher and checked against `scripts/engine-checksums.txt` inside the skill). The plugin is **not** installed: it registers SessionStart/PostToolUse/Stop hooks | Apache-2.0 | repo (committed); telemetry off via `.impeccable/config.json` and `DO_NOT_TRACK=1` in `.claude/settings.json` |
 | Humanizer | plugin | `blader/humanizer` marketplace (Claude Code ≥ 2.1.142) | MIT | each machine |
 | testing-strategy, architecture, documentation | skills | vendored from `anthropics/knowledge-work-plugins` `engineering/skills/` (THIRD_PARTY.md). The plugin is not installed: it adds remote MCP servers | Apache-2.0 | repo (committed) |
 | accessibility-review, ux-copy | skills | vendored from `anthropics/knowledge-work-plugins` `design/skills/` (same reason) | Apache-2.0 | repo (committed) |
@@ -52,7 +54,7 @@
 | Skills and agents the vendored files only mention: `autonomous-loops`, `continuous-agent-loop`, `search-first`, `e2e-runner`, `code-reviewer`, `santa-method` | "See also" links and routing hints in council / loop-design-check / mle-reviewer; not vendored, ignore them (code review = ponytail-review) |
 | Playwright MCP, GitHub MCP | Token cost; `playwright-cli` and `gh` cover them |
 | Impeccable plugin, knowledge-work plugins | Hooks / remote MCP servers; their skills are vendored instead |
-| frontend-design, Taste Skill | Impeccable is built on frontend-design; Taste Skill is a later candidate for the docs site (T7.02) |
+| frontend-design, Taste Skill | Impeccable is built on frontend-design; Taste Skill is a later candidate for the docs site (T7.02); revise 261206 kept it out (Impeccable + ui-ux-pro-max cover it) |
 | Headroom | Optional owner-side trial outside the repo; Claude Code never runs it |
 
 Optional one-off (Quan): `! npx ecc-agentshield scan .` after the v0.5 merge.
@@ -76,7 +78,8 @@ Optional one-off (Quan): `! npx ecc-agentshield scan .` after the v0.5 merge.
 | **/security-review** | Steps marked 🔒 in §3 (auth, file parsing, file formats, IPC, installers, update check) | Run on the branch diff before ready; paste findings and how each was handled into the PR. An unresolved high finding is a stop (`RED_FLAG`) |
 | **Playwright CLI** | Visual check on every `app/` step (§5.1: screenshots; the full set only on 👁 steps); reproducing UI bugs; contact sheets | Local dev app and localhost only. Screenshots go to `.playwright-cli/` (git-ignored) and are attached to the PR, never committed |
 | **Playwright Test** | e2e tests in `app/e2e/`; nightly on 3 OS | Tests are code: they follow QA.md and run in CI |
-| **Impeccable** | Steering and reviewing UI: `typeset`, `layout`, `quieter`, `distill`, `colorize`, `clarify`; review `critique`, `audit`; finish `polish`, `harden`, `adapt` | **UI_GUIDE.md wins.** Never `live`, never `init`/`document`/`extract`, no hook, no catalog-fetching "new design" flows, telemetry off. `bolder`, `delight`, `overdrive`, `animate` only when a step asks for it |
+| **Impeccable** | Steering and reviewing UI: `typeset`, `layout`, `quieter`, `distill`, `colorize`, `clarify`; review `critique`, `audit`; finish `polish`, `harden`, `adapt`; **`detect`** (deterministic anti-pattern scan: sources, or the dev app with `--cdp 9339`; run by `audit-ui`); **`shape`** for T4.06r design directions (variants drawn with the `prototype` skill) | **UI_GUIDE.md wins, except Impeccable's bans** (`reference/craft-floor.md` "Refuse": a hit goes to Quan as a proposed UI_GUIDE change, UI_GUIDE §10). Every UI step reads `reference/craft-floor.md` before editing UI. Never `live`, `generate` (live browser), `init`/`document`/`extract`, no hook, no catalog-fetching "new design" flows, telemetry off. `bolder`, `delight`, `overdrive`, `animate` only when a step asks for it |
+| **audit-ui** | Measure the UI against UI_GUIDE §0 (Playwright probe + interaction checks + Impeccable `detect`): `quick` on every `app/` step, `full` (adds Impeccable `critique` + `audit`, ui-ux-pro-max states, accessibility-review) on 👁 steps and gates | Read-only; never change `probe.js` thresholds to make a screen pass (a threshold change is a UI_GUIDE §0 change first) |
 | **ui-ux-pro-max** | Gaps in UI_GUIDE.md (states, spacing, chart choice) and as a checklist | Same precedence; its demo code is never copied |
 | **break-ui** | 👁 steps (§5.1): worst-case data (2,000 spectra, empty dataset, 60-character JA/VI labels, 1 sample per group, missing values) | Findings in scope fixed; others listed |
 | **prototype** | When a step or Quan asks for alternatives | Options for Quan; the chosen one goes into UI_GUIDE.md via the step's PR |
@@ -90,7 +93,7 @@ Optional one-off (Quan): `! npx ecc-agentshield scan .` after the v0.5 merge.
 | **documentation** | READMEs, docs site, first-launch guide text | Facts come from the docs; then Humanizer |
 
 ## 3. Step map
-Every step that writes code: **ponytail + ponytail-review** + superpowers `verification-before-completion` (`test-driven-development` for non-trivial logic). Add per area: `packages/core`, `packages/engine`, `packages/native`, `scripts/` → **silent-failure-hunter**; `packages/native` / Phase 3 → **cpp-reviewer**; T2.05 and phase gates → **mle-reviewer**. 🔒 = also `/security-review`. 👁 = full visual check (§5.1: Playwright CLI screenshots of all states + Impeccable critique/audit + break-ui + accessibility-review). Other `app/` steps: screenshots + e2e test for new flows only (§5.1).
+Every step that writes code: **ponytail + ponytail-review** + superpowers `verification-before-completion` (`test-driven-development` for non-trivial logic). Add per area: `packages/core`, `packages/engine`, `packages/native`, `scripts/` → **silent-failure-hunter**; `packages/native` / Phase 3 → **cpp-reviewer**; T2.05 and phase gates → **mle-reviewer**. 🔒 = also `/security-review`. 👁 = full visual check (§5.1: Playwright CLI screenshots of all states + `/audit-ui full` (includes Impeccable critique/audit and accessibility-review) + break-ui). Other `app/` steps: screenshots + `/audit-ui quick` + e2e test for new flows only (§5.1).
 
 | Steps | Extra tools |
 |---|---|
@@ -105,7 +108,7 @@ Every step that writes code: **ponytail + ponytail-review** + superpowers `verif
 | T0.11 (shell + installers) 🔒 | Context7 (Electron, electron-builder, PyInstaller) |
 | T0.12, T0.13 (spikes) | architecture (ADR update) + Context7 + council (go/no-go note) |
 | T0.14 (port-type design) | architecture |
-| Phase gates | architecture + council (go/no-go) + Impeccable `audit` + accessibility-review over the phase's changed screens + ponytail-audit + ponytail-debt + mle-reviewer (+ production-audit from Phase 5) + product-capability and intent-driven-development to detail the next phase · `docs/RISKS.md` updated |
+| Phase gates | architecture + council (go/no-go) + `/audit-ui full` over the phase's changed screens (includes Impeccable `audit` and accessibility-review) + ponytail-audit + ponytail-debt + mle-reviewer (+ production-audit from Phase 5) + product-capability and intent-driven-development to detail the next phase · `docs/RISKS.md` updated |
 | T1.01–T1.03 (dataset, block contract, schema) | Context7 (pydantic, scikit-learn API conventions) |
 | T1.05, T1.06 (readers) 🔒 | Context7 (pyarrow, openpyxl, jcamp) |
 | T1.07–T1.14 (blocks, metrics) | Context7 (scikit-learn, SciPy, chemotools) · block-template |
@@ -116,7 +119,8 @@ Every step that writes code: **ponytail + ponytail-review** + superpowers `verif
 | Phase 3 (C++) | Context7 (nanobind, Eigen, cibuildwheel) + cpp-reviewer |
 | T4.01, T4.02 (engine server, WebSocket) 🔒 | Context7 (FastAPI) |
 | Glyph set (Phase 4, 👤) 👁 | prototype + Impeccable `critique` + Playwright CLI contact sheet |
-| T4.03–T4.11 (UI) 👁 | Context7 + Impeccable + ui-ux-pro-max + break-ui + accessibility-review + ux-copy (+ review-animations where motion changes) |
+| T4.03–T4.13b (UI) 👁 | Context7 + Impeccable (read `reference/craft-floor.md` first) + `/audit-ui` + ui-ux-pro-max + break-ui + ux-copy (+ review-animations where motion changes) |
+| T4.06r design direction review 👤 👁 | Impeccable `detect` + `critique` + `audit` + `shape`, `prototype` for 2–3 directions on the contact sheet and one app mock each, `/audit-ui full` baseline |
 | T5.01, T5.04 (shell, update check) 🔒 | Context7 (Electron) + production-audit |
 | T5.03 (installers + first-launch guide) 👁 | production-audit + ux-copy + documentation + Humanizer |
 | T5.05 (e2e) | testing-strategy + Playwright Test + Context7 |
@@ -146,9 +150,9 @@ The full list is in §1–§2 and the **per-step map** in §3. Read your step's 
 These are development tools only: never app/engine dependencies (CLAUDE.md#hard-rules), never a reason to skip the docs. If one is missing, say so in the plan and continue without guessing (docs/rules/CODING.md#a1-think-before-coding).
 
 ### 5.1 Visual check by step type
-- **`app/` step without 👁:** start the dev app (`pnpm --dir app dev`); with Playwright CLI take screenshots of each changed screen (normal + error state) and attach them to the PR (not committed). If the step adds a user flow, add or extend an `@playwright/test` e2e test in `app/e2e/`. No Impeccable, break-ui or accessibility-review.
-- **👁 step:** the full set. With Playwright CLI open each changed screen/state (empty, loading, normal, error, long JA/VI labels); save screenshots and attach them to the PR (not committed). Run Impeccable `critique` and `audit` on the changed components, Emil `break-ui` on the changed views, and `accessibility-review` (WCAG 2.1 AA). Fix in-scope findings; list the rest in the PR. If the step adds a user flow, add or extend an `@playwright/test` e2e test in `app/e2e/`.
-- **Phase gate:** one Impeccable `audit` + `accessibility-review` over every screen changed in the phase; findings → `docs/RISKS.md` or new steps.
+- **`app/` step without 👁:** start the dev app (`pnpm --dir app dev`); with Playwright CLI take screenshots of each changed screen (normal + error state) and attach them to the PR (not committed). Run `/audit-ui quick` on the changed screens (probe + Impeccable `detect`). If the step adds a user flow, add or extend an `@playwright/test` e2e test in `app/e2e/`. No Impeccable critique/audit, break-ui or accessibility-review.
+- **👁 step:** the full set. With Playwright CLI open each changed screen/state (empty, loading, normal, error, long JA/VI labels); save screenshots and attach them to the PR (not committed). Run `/audit-ui full` on the changed screens — it replaces the separate Impeccable `critique`/`audit` and `accessibility-review` (WCAG 2.1 AA) runs it already includes — and Emil `break-ui` on the changed views. Fix in-scope findings; list the rest in the PR. If the step adds a user flow, add or extend an `@playwright/test` e2e test in `app/e2e/`.
+- **Phase gate:** `/audit-ui full` over every screen changed in the phase; findings → `docs/RISKS.md` or new steps.
 - A non-👁 step that changes layout, tokens or a shared component should be 👁: flag it to Quan.
 
 ### 5.2 Permission gate

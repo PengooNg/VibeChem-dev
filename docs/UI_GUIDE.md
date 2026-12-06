@@ -1,8 +1,38 @@
 # VibeChem — UI Guide (Design System)
 
-> Status: v0.5 · Last updated: 2026-12-03
-> Changelog: v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
+> Status: v0.6 · Last updated: 2026-12-06
+> Changelog: v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
 > Philosophy: **modern, minimalist, data-first.** The interface is monochrome; colour is reserved for *meaning* (block class, run state, data). If a colour does not encode information, it should not be there.
+
+## 0. Craft rules (C1–C16)
+Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16). A rule change here comes first; never change the probe to make a screen pass.
+
+- **C1 Hit area ≠ drawn size.** Controls (buttons, library rows, menu items, tabs, inputs): hit area ≥ 32 × 32 px. Primary action (Run): ≥ 32 px high, ≥ 40 px wide. Ports keep §6 (24 × 16 px when stacked). Grow the hit area with padding or a `relative` + `after:absolute after:-inset-*` pseudo-element, never by enlarging the icon (icons 16 px in toolbars, 20 px in the library). Hit areas never overlap; a destructive control sits ≥ 8 px and a 1 px divider away from its neighbour (C1b).
+- **C2 Concentric radii.** A boxed element inside a padded rounded box uses `R_inner = R_outer − padding` (minimum 2 px). Tokens: `--radius-card` 8 px, `--radius-control` 6 px, `--radius-inner` 4 px. Never the same radius on parent and child.
+- **C3 Numbers.** Every number that changes or is compared uses JetBrains Mono or `tabular-nums`: timers, counters, parameter values, metrics, shapes ("120 × 1,557"), axis read-outs. Timers have a fixed width (`ch`). Units after a thin space (`12 nm`, `1 650 cm⁻¹`); `×` for shapes; minus sign `−`.
+- **C4 Surfaces.** Panels and nodes separate by `--surface` steps and 1 px `--border` hairlines only. Elevation (`--shadow-float`) only on floating layers: popover, menu, tooltip, drag preview, refusal note, floating bar. Rings (0 blur: focus, selection) and inset shadows (class edge) are not elevation. Dark mode floating layers add `inset 0 1px 0 rgb(255 255 255 / 0.04)`.
+- **C5 Neutrals.** Greys come from the zinc tokens (§2.1). No `#000000` or `#808080`, no greys tinted toward a hue.
+- **C6 Colour = meaning.** As §1.2 and §2: hues only for class, state and data; never colour alone (shape, ring style or text too).
+- **C7 Motion.** Tokens: `--dur-1` 120 ms (hover, press, focus), `--dur-2` 180 ms (popover, menu, tooltip enter), `--dur-3` 240 ms (panel, dock). Exit = 0.7 × enter. Enter `--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`; exit `--ease-in: cubic-bezier(0.4, 0, 1, 1)`. No bounce or overshoot. Buttons press with `active:scale-[0.98]`; never nodes or draggable rows. Chrome transitions ≤ 300 ms; longer motion only in Learn animations (`data-motion="explain"`). Under `prefers-reduced-motion` nothing loops or slides: state shows statically (queued ring still, progress arc still drawn); Learn animations show the end frame with step buttons. Only motion marked `data-motion="essential"` may run.
+- **C8 Hover intent.** Library tooltip and Learn popover open after 400 ms of rest, at once on keyboard focus; close after a 150 ms grace; moving the pointer into the popover keeps it open (Radix hoverable content with its pointer grace area). A fast sweep opens nothing. Dragging an entry closes and suppresses it. `Esc` closes. One transient surface at a time.
+- **C9 Cursor = what a drag will do.**
+  | Where | Cursor |
+  |---|---|
+  | empty canvas | `grab`; `grabbing` while panning (drag or Space+drag) |
+  | block body | `grab`; `grabbing` while moving |
+  | port | `crosshair`; incompatible target while wiring: `not-allowed` |
+  | library entry | `grab` |
+  | text field | `text` |
+  | dock / panel edge | `ew-resize`; drawer edge `ns-resize` |
+  | buttons | `default` (desktop convention); links `pointer` |
+  | disabled control | `not-allowed` |
+- **C10 Layers.** z-index only from `--z-*`: canvas 0 · canvas overlays (minimap, floating bar, HUD) 10 · docked panels 20 · dock overlay 30 · popover/menu 40 · tooltip 50 · toast 60 · modal 70. A tooltip never shows while a modal is open.
+- **C11 Non-modal first.** Only a destructive confirm and file dialogs may be modal. Learn, Inspector, Jobs and logs never block the canvas.
+- **C12 Keyboard.** Shortcut table §8. Every shortcut is ignored while focus is in an editable field or an IME composition is active (`event.isComposing`, JA input).
+- **C13 Focus.** Every focusable element shows a 2 px `--focus` ring with 2 px offset on `:focus-visible`. Never `outline: none` without a replacement.
+- **C14 Optical alignment.** Triangle icons (Run, play) shift 1 px right in their box; icons in circles are centred on their visual mass, not their box.
+- **C15 Scientific display.** Every axis names quantity and unit. Spectral x axis: nm and Raman shift ascending; IR wavenumber (cm⁻¹) descending by convention, with "reversed" shown in the axis label; "Invert X" always available. Measured, calibration, CV and test values keep fixed colours + marker shapes (§2.4). Data not from the user's project or a cited dataset is labelled "Illustrative". Show no more significant figures than the data supports (metrics default 3).
+- **C16 Honest progress, stable numbers.** Progress shows only what `run.progress` / `node.progress` report; without them an indeterminate bar. No percentage or ETA is ever invented. Updating numbers cause no layout shift (CLS 0).
 
 ## 1. Design principles
 1. **Data is the hero.** Chrome stays quiet so spectra and results stand out.
@@ -44,7 +74,7 @@
 > 10 hues is the upper limit; check them together with a colour-vision-deficiency simulator before freezing. Class is always also shown by the library group and tooltip, never by colour alone. Final class names follow the card-sort study (S2).
 
 ### 2.3 Run states (F-02)
-The ring around the glyph is the state indicator; it replaces the state dot (decided by Quan, 2026-12-05; colours, fills and borders revised the same day, T4.06c). **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. Grey tokens: `--state-ring` light `#D4D4D8` / dark `#52525B`; `--state-ring-done` light `#71717A` / dark `#A1A1AA` (the stronger-contrast grey in each theme).
+The ring around the glyph is the state indicator; it replaces the state dot (decided by Quan, 2026-12-05; colours, fills and borders revised the same day, T4.06c). **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. Grey tokens: `--state-ring` light `#D4D4D8` / dark `#52525B`; `--state-ring-done` light `#71717A` / dark `#A1A1AA` (the stronger-contrast grey in each theme). Red: `--state-error` `#DC2626` (used by `stale` and `error`). Warning: `--state-warning` light `#D97706` / dark `#F59E0B`, only for the "check this result" mark and non-blocking warnings; it is never a run state (stale is red, not amber).
 | State | Visual |
 |---|---|
 | `idle`, not connected, no stored data | No ring |
@@ -55,7 +85,7 @@ The ring around the glyph is the state indicator; it replaces the state dot (dec
 | `stale` | Red `#DC2626` dashed ring + red dashed node border |
 | `error` | Red `#DC2626` solid ring + red solid node border; message in inspector |
 
-**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a connected block (light grey ring, normal border, also when `done`) plus a small exclamation mark (`!` on amber `#D97706`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
+**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a connected block (light grey ring, normal border, also when `done`) plus a small exclamation mark (`!` on `--state-warning`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
 
 **Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch.
 
@@ -65,6 +95,8 @@ The ring around the glyph is the state indicator; it replaces the state dot (dec
 - Plots inherit `--surface` background and `--border` gridlines; no chart junk.
 - Many spectra: above 500 lines the viewer switches to density mode (DATA_MODEL.md §2.8) and shows mean ± SD plus selected spectra.
 - Publication export presets (single/double column width, vector, 300/600 DPI).
+- Axes, units, spectral axis direction, "Illustrative" labels and significant figures: §0 C15.
+- Peek sparkline: mean output, decimated to ≤ 120 points; per-type peeks (explained variance bars, predicted vs reference) are added with each block in Phase 6.
 
 ## 3. Typography
 | Role | Font | Size / weight |
@@ -75,7 +107,7 @@ The ring around the glyph is the state indicator; it replaces the state dot (dec
 | Block titles | Inter | 13 / 600 |
 | Japanese / Vietnamese | **Noto Sans JP** fallback for Japanese; Inter covers Vietnamese diacritics | same scale |
 
-Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft shadow level for floating elements.
+Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons), 4px inner (§0 C2). Elevation: §0 C4 (`--shadow-float`). Numbers: §0 C3.
 
 ## 4. Symbol (glyph) system — *draft*
 > **Draft** until Quan fills §4.0 and approves the glyph set in the Phase 4 glyph-set step (TASKS.md T4.04g, 👤). Until then Claude Code uses these rules for placeholders only and does not freeze glyphs.
@@ -103,21 +135,24 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 ## 5. Layout
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│ Top bar: project · pipeline · Run ▶ · Save · Cores: 7/8 · View│
-├──────────┬───────────────────────────────────┬────────────────┤
-│ Block    │                                   │ Inspector      │
-│ library  │        Pipeline canvas (DAG)      │ (selected      │
-│ (search, │   [Import]→[SNV]→[SG]─┬→[Nested CV]│  block):       │
-│ grouped  │                       └→[PCA]     │ params, help,  │
-│ by class)│   [Slave]──────────→[PDS]→[PLS]   │ output preview │
-│          │   ● Data here · 120 × 1,557       │                │
-├──────────┴───────────────────────────────────┴────────────────┤
-│ Bottom drawer: data view / plots / results / jobs / log       │
-└───────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│ Top bar: project · Save │ ● Running · SG · 3/7 · 00:04.2 │ ▶ ⇥ ⏭ ⟳ │ ⧉ ⤓ │ ■ │ CPU RAM GPU │
+├──────────┬────────────────────────────────────┬────────────────────┤
+│ Block    │ [Pipeline 1] [Transfer] [+]        │ Inspector | Learn  │
+│ library  │        Pipeline canvas (DAG)       │ (dock, resizable): │
+│ (search, │   [Import]→[SNV]→[SG]─┬→[Nested CV] │ params, help,      │
+│ grouped  │                       └→[PCA]      │ output preview /   │
+│ by class)│   [Slave]──────────→[PDS]→[PLS]    │ Learn panel        │
+│          │   ● Data here · 120 × 1,557  ▣ ± ⤢ │                    │
+├──────────┴────────────────────────────────────┴────────────────────┤
+│ Bottom drawer: data view / plots / results / jobs / log            │
+└────────────────────────────────────────────────────────────────────┘
 ```
+- **Top bar:** project and save status left; **progress pill** centre (§8, T4.09b); right: the **icon-only execution toolbar** — Run · Run to selected · Run next block · Auto-run toggle | Group · Export | Stop (Stop ≥ 8 px and a 1 px divider away, §0 C1b) — then the **resource meter** CPU · RAM · GPU (T4.09c). Every icon button has a hover/focus label (§0 C8) and an accessible name in EN/JA/VI; no Pause.
+- **Right dock** with tabs **Inspector | Learn**: resizable 280–560 px, width kept per user; never floats, never moves the canvas.
+- **Canvas tabs** above the canvas, one per pipeline of the project (T4.06g).
 - **Canvas mode** (default) and **Guided mode** (same pipeline as a vertical stepper).
-- Collapsible panels; zoom, pan, minimap, snap-to-grid, auto-layout.
+- Collapsible panels; zoom, pan, snap-to-grid; **minimap + zoom controls bottom-right** of the canvas (layer §0 C10). Auto-layout: Phase 6.
 - Empty state: "Start from a template" cards + "Import data".
 - **Jobs tab:** running/queued parallel jobs with progress, ETA, cores used, cancel.
 
@@ -133,7 +168,7 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons). One soft sh
 - **Output sparkline:** at near zoom or on hover, a 2-line mini-plot of the mean output spectrum (or score/metric for non-spectral outputs).
 - **Fit marker:** a small corner notch on blocks with `fitted = true` (MSC, scaling, PLS …), explained by its tooltip — teaches which steps are refitted per fold.
 - **State by the ring around the glyph (§2.3) + border, never by a node fill;** running = progress arc on the ring.
-- **Container blocks:** nested CV / grid search drawn as a framed group around its sub-pipeline, fold count on the frame. Port-type decision made (DATA_MODEL.md §4.7 point 2: no container nodes, format v1 without frames), so the frame is a drawing only; not built in T4.06.
+- **Container blocks:** nested CV / grid search drawn as a framed group around its sub-pipeline, fold count on the frame. Port-type decision made (DATA_MODEL.md §4.7 point 2: no container nodes, format v1 without frames), so the frame is a drawing only; not built in T4.06. *Revise 261206:* pipeline format v2 (DATA_MODEL proposal; T4.13a/T4.13b) adds groups, frames and notes; the engine flattens groups before compiling.
 - Fixed node width (proposal 176 px); height grows with port count.
 
 ### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
@@ -148,10 +183,16 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 ## 7. Student tooltips (F-08)
 - Trigger: hover or keyboard focus, 400 ms delay; never on touch-and-hold of the canvas.
 - Content: ≤ 2 sentences — *what it does* + *when to use it*; optional typical value ("Window 11–21 points is common for NIR").
-- "Learn more" opens a side panel: short explanation, small figure, method reference (from F-75).
+- "Learn more" opens the **Learn popover → Learn tab** (below).
 - Style: `--surface` card, `--border`, 12px Inter, max width 280px, no colour except a class-tinted glyph.
 - Settings → "Show tips for students" (default on); expert mode hides them.
 - All tooltip text in EN/JA/VI; stored as i18n keys referenced by the block definition, not hard-coded in components. EN source text is edited with ux-copy and Humanizer.
+- **Learn popover** (blocks with Learn content; others keep the plain tooltip): opens by hover intent (§0 C8). Content order: title · class · one sentence · *animation slot (Quan's design; hidden while empty)* · intuition line · one practical use · "Learn more".
+- **Learn tab** in the right dock (§5). Sections, in this order, **unnumbered** (Impeccable bans decorative section numbers): Overview · Intuition · Mathematics (KaTeX, every symbol defined) · *Interactive demo (Quan's design; hidden while empty)* · Spectroscopy use (NIR/IR/Raman; illustrative or cited) · Parameters (default, range, unit, effect) · Limitations and pitfalls · References (from the block's `references` only, F-75; never invented). Opening it never changes viewport, zoom or selection (§0 C11).
+- Learn content lives in the renderer (`app/renderer/src/learn/`), i18n namespace `learn`; it loads lazily per block.
+
+### 7.1 Learn animations — reserved for Quan
+Style reference: 3Blue1Brown. The contract is `LearnAnimation` in `app/renderer/src/learn/types.ts` (T4.10b). Nothing is drawn until Quan supplies a design: no placeholder art, no stock motion, no empty box. When animations exist, they run inside `data-motion="explain"` (§0 C7) and any demo takes its numbers from the real `vibechem_core` blocks (fixture script), never from maths re-implemented in TypeScript. Data not from the user's project or a cited dataset is labelled "Illustrative".
 
 ## 8. Interaction patterns
 - Drag from library → canvas; drop on an edge to insert between blocks. A click or Enter on a library entry also adds the block (no dragging needed, T4.05).
@@ -161,8 +202,29 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 - Long jobs show progress on the block, in the Jobs tab and in the top-bar core indicator; cancellable.
 - Engine restart (F-84): non-blocking banner "Engine restarted — your project is safe".
 - Selection (React Flow defaults, T4.06c): click selects a block · `Ctrl` (macOS `⌘`)+click adds or removes one · `Shift`+drag on the empty canvas selects the blocks wholly inside the box · dragging a selected block moves all of them · `Enter` selects a focused block, arrow keys move the selection, `Esc` unselects the focused block.
-- Keyboard: `Space`+drag pan, `Del` or `Backspace` remove (with their edges), `Ctrl/⌘+S` save, `Ctrl/⌘+Enter` run, `?` shortcut sheet.
-- Motion: short and functional only (state changes, edge flow); respect `prefers-reduced-motion`.
+- Keyboard (§0 C12: ignored in editable fields and during IME composition):
+
+  | Keys | Action |
+  |---|---|
+  | `/` | focus library search |
+  | `Ctrl/⌘+K` | command palette (add block, run, fit, open Learn) |
+  | double-click empty canvas · drop a wire on empty canvas | quick insert, filtered to blocks with a compatible port; the new block is connected |
+  | `F` · `Shift+F` | fit all · fit selection |
+  | `Space`+drag | pan |
+  | `Ctrl/⌘+Z` · `Ctrl/⌘+Shift+Z` (`Ctrl+Y`) | undo · redo (add, delete, connect, move, parameter) |
+  | `Ctrl/⌘+A` · `Ctrl/⌘+D` | select all · duplicate |
+  | `Del` / `Backspace` | delete selection (with its edges) |
+  | `Esc` | cancel wire / close the top transient surface / clear selection |
+  | `Ctrl/⌘+S` | save |
+  | `Ctrl/⌘+Enter` · `Ctrl/⌘+Shift+Enter` | run all · run to selected |
+  | `?` | shortcut sheet |
+
+- Double-click a block: open the Inspector tab and focus its first field. Right-click: block menu (Run to here, Duplicate, Delete, Learn) / canvas menu (Add block…, Fit). Double-click no longer zooms.
+- **Quick insert and palette:** one block picker serves quick insert and `Ctrl/⌘+K`; compatibility comes from `/port-types`, never from rules re-written in TypeScript.
+- **Selection bar:** with ≥ 2 blocks selected, a floating bar fixed at the bottom centre of the canvas: Align left/top, Distribute h/v, Duplicate, Delete (Group once T4.13b lands).
+- **Execution (hybrid auto-run, Quan 2026-12-06):** light blocks recompute on connect/edit on full data; heavy blocks (training, CV/search loops, permutations) wait for an explicit run. Auto-run is a toolbar toggle (default on). A heavy block waiting to run shows the calm "ready to run" look chosen in T4.06r, never the error red. **Run from the block:** hovering the state ring of a block with something to compute shows ▶; one click runs it (with its stale upstream); while it runs, ■ cancels. A press that moves > 3 px is a node drag; clicking the ring does not change the selection. Right-click → "Auto-run this block" / "Wait for Run". "Run next block" = the first stale block in topological order.
+- **Progress pill** (top-bar centre): `● Running · <block> · 3 / 7 · 00:04.2` from real `run.progress` / `node.progress` events only (§0 C16); click centres the running block, a second click opens the Jobs tab; "Done · 7 blocks · 00:12.8" for 4 s; on error "Stopped at <block>" focuses it.
+- Motion: §0 C7.
 
 ## 9. Accessibility
 - WCAG AA contrast; state never by colour alone (dot + label/tooltip, port shapes).
@@ -170,4 +232,4 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 - Respect `prefers-reduced-motion`.
 
 ## 10. Design tools and precedence
-This file is the **only** design specification. Impeccable, ui-ux-pro-max and Emil Kowalski's skills (TOOLS.md) help apply and review it; when they disagree with this file, this file wins and the disagreement becomes a proposed change here. No PRODUCT.md, DESIGN.md or other design docs are created.
+This file is the **only** design specification. Impeccable, ui-ux-pro-max and Emil Kowalski's skills (TOOLS.md) help apply and review it; when they disagree with this file, this file wins and the disagreement becomes a proposed change here, **except Impeccable's bans** (`.claude/skills/impeccable/reference/craft-floor.md`, "Refuse"): a ban hit is never silently kept — it goes to Quan as a proposed change here. The `audit-ui` skill (`.claude/skills/audit-ui/`) measures screens against §0 and runs Impeccable `detect` on every audit. No PRODUCT.md, DESIGN.md or other design docs are created.

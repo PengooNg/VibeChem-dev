@@ -1,6 +1,7 @@
 # VibeChem — Data Model & Engine API
 
-> Status: DRAFT v0.11 · Last updated: 2026-11-29 · Reviewer: Quan (API, formats, scientific fields)
+> Status: DRAFT v0.12 · Last updated: 2026-12-06 · Reviewer: Quan (API, formats, scientific fields)
+> v0.12: §8 proposals from revise 261206 (Quan, 2026-12-06): block `search_key` and `cost`, validate `est_s`, run `mode` (auto-run lane), node `auto_run` pin, pipeline format v2 (groups, frames, notes), `system.usage` event. All *proposed* until their steps land.
 > v0.11: §6 file formats frozen as pipeline format v1 (Quan, Phase 2 gate, 2026-11-29). Any later change to a §6 format is format 2 with a migration (§6 migration framework); new parameter types inside `params` stay v1, as before. §4 and §5 stay DRAFT.
 > v0.10: §5.2 parameter type `search_space`, §5.3 reasons `unknown_block`/`not_a_spectra_step`, §4.5 block `validate.grid_search`, §4.7 point 4 (no search `model` output), §5.3 reason `serial_too_large`, §7 warning `VALIDATION_SEARCH_PARALLEL_ONLY` — all proposed (T2.10c).
 > v0.9: §3 `native.fallback` `reason` value `worker_crashed`; §7 `RUN_OUT_OF_MEMORY` proposed (T2.09).
@@ -22,6 +23,7 @@
 5. Block parameter schema *(T1.03)*
 6. File formats: project, pipeline, model *(T2.03)*
 7. Error codes catalogue
+8. Proposals — revise 261206
 
 ---
 
@@ -720,7 +722,7 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 
 ### 4.7 Open points for review
 1. **Decided (Quan, 2026-12-05): A, `diamond_outline`** (outline diamond next to the filled `Model` diamond; UI_GUIDE §6, §6.2). `shape_icon` in §4.1 and `vibechem_engine/ports/` stay as they are. *(T4.04g drew three candidates: A `diamond_outline`, B `diamond_dot`, C `diamond_half`.)*
-2. **Decided (Quan, 2026-11-27): option 1.** Validation via `refit_per_fold` on a `Model` input (above), no explicit container nodes with inner input/output ports. Format v1 stays without frames (§6.3); the per-fold scope is derived from the subgraph feeding `refit_per_fold` (§4.6).
+2. **Decided (Quan, 2026-11-27): option 1.** Validation via `refit_per_fold` on a `Model` input (above), no explicit container nodes with inner input/output ports. Format v1 stays without frames (§6.3); the per-fold scope is derived from the subgraph feeding `refit_per_fold` (§4.6). *Revise 261206:* canvas groups and frames come with format v2 (§8.5, proposed); they are flattened before compiling, so this validation decision stands.
 3. `transfer_samples` as a `Table` of ids (above) vs. a `Spectra` subset of the master set.
 4. *(T2.10c)* `validate.grid_search` has no `model` output, unlike the other validation blocks of §4.6. Why: each candidate's preprocessing is fitted only inside its generated branch, and the fitted states of the best chain's steps (MSC reference, scaling means and SDs, …) are not collected into a `Model`; a PLS or PLS-DA state alone is the regression on preprocessed X, so on raw spectra it would predict wrong values without any error. What the user does instead: wire the blocks of `details.best_chain` (every parameter is listed) between the data and the model block and run `validate.cv`; that pipeline's `model` output is the one to save and apply. Options: (a) **none in v1 (current)**: no new format, the deployed chain stays visible on the canvas; one manual rewiring step. (b) a `Model` that bundles the chain's fitted states with the PLS state: one-click deploy, but a new state layout in `.vcm` (§6.4), in prediction (§2.10) and in the leakage audit (`fitted_rows` per step). (c) the UI turns `best_chain` into canvas nodes: the graph stays the only truth and no format changes, but it is canvas work (Phase 4). Revisited with the UI, when (b) and (c) can be weighed on a real flow (METHODS.md N30).
 5. *(T2.10d)* `validate.nested_cv` has no `model` output either. Why: nested CV estimates the performance of the tuning procedure, and each outer fold may choose another chain and LV count, so there is no single model to return. The model to deploy is the procedure run once on all rows (`validate.cv`, or a grid search and `validate.cv` on its best chain, point 4); `details.outer` lists every outer fold's choice. A bundled "tune on all rows, return the model" output would need option (b) of point 4 for chains. Proposed with METHODS.md N32; Quan decides.
@@ -945,3 +947,37 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `BLOCK_INPUT_ROWS_MISMATCH` | node error | `core/block` | `rows_match` inputs share too few sample IDs (§4.5) |
 | `BLOCK_INPUT_AXIS_MISMATCH` | node error | `core/block` | Input axis differs from the matched port or the fitted state's axis (§4.5) |
 | `BLOCK_PARAM_INVALID` | 422 (validate issue) / node error | `core/block` | A parameter value breaks its schema: unknown key, type, bounds, odd, choices or constraint (`params.reason`, §5.3) *(proposed T1.03)* |
+
+## 8. Proposals — revise 261206 *(proposed revise 261206; each lands with its step)*
+Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is built and frozen by the step named; until then it is a proposal and no code may use it.
+
+### 8.1 Block metadata `search_key` (T4.06e)
+- New field on each block in `GET /blocks` (§2.3): `search_key` — an i18n key. Its value per language is a comma-separated list of aliases and keywords, e.g. EN `SG, Savitzky-Golay, smoothing, derivative`. The library search matches title + aliases (fuzzy).
+
+### 8.2 Block cost and estimates (T4.02d)
+- New block metadata field `cost`: `"light" | "heavy"`. Heavy = fits a model, or loops over folds, searches, permutations or bootstrap. Light = the rest.
+- `POST …/validate` (§2.6) returns per node `est_s`: estimated seconds from the data shape and the block's cost model; `null` when unknown. A light block with `est_s` > 2 counts as heavy for auto-run.
+
+### 8.3 Auto-run lane (T4.02d)
+- Run request (§2.7) gains `mode`: `"auto" | "manual"` (default `manual`).
+- `auto` computes only stale nodes that are light or pinned (§8.4), on full data. A new edit cancels the running auto run and starts another (client debounce 250 ms). Auto runs never return `RUN_ALREADY_ACTIVE`: they are replaced.
+- A manual run cancels a running auto run and starts. Manual runs stay one at a time per project.
+- Results and cache keys (§6.6) are the same whichever lane computed them.
+- Needs an ADR (two scheduler lanes) in ARCHITECTURE.md §7.
+
+### 8.4 Per-node auto-run pin (T4.02d)
+- Optional node field `auto_run`: `true | false | null` (null = follow `cost`). Optional, so v1-compatible if the v1 schema accepts it; otherwise it becomes part of format v2 (§8.5).
+
+### 8.5 Pipeline format v2: groups, frames, notes (T4.13a)
+- `groups[]`: `group_id`, `label`, `node_ids`, `promoted_params[]` (each `{node_id, param}`), `collapsed`.
+- `frames[]`: `label`, `node_ids`, colour = a class token or none.
+- `notes` on nodes and frames: plain text, ≤ 2,000 characters.
+- The engine flattens groups before compiling, so cache keys and results are identical to the flat pipeline. Validation reports issues inside a group at the inner node.
+- v1 files load unchanged and are saved as v2 only after an edit (§6.5 migration framework).
+- Replaces §4.7 point 2's "no container nodes" for the *canvas* only (validation semantics via `refit_per_fold` are unchanged). Needs an ADR in ARCHITECTURE.md §7 before code.
+
+### 8.6 WebSocket event `system.usage` (T4.09c)
+- Sent about every 1 s while a client is connected (§3): `cpu_percent`, `cores_used`, `cores_total`, `ram_used_bytes`, `ram_total_bytes`, `gpus[]` (`name`, `util_percent`, `mem_used_bytes`, `mem_total_bytes`). Whole-machine numbers (psutil). GPUs from `nvidia-ml-py` (NVIDIA only, optional import); otherwise `gpus: []`.
+
+### 8.7 Learn content
+- Learn text lives in the renderer (`app/renderer/src/learn/`, i18n namespace `learn`), not in the API: no new route. References come from the block's `references` (F-75) only.

@@ -45,6 +45,7 @@ Details and the Opus rule: docs/rules/MODELS.md.
 | need algorithm definitions | `docs/METHODS.md` |
 | need versions, layout, commands, CI, reuse register | `docs/TECH_STACK.md` |
 | need UI rules | `docs/UI_GUIDE.md` |
+| check the UI against the design rules | the audit-ui skill, docs/UI_GUIDE.md#0-craft-rules-c1c16 |
 | phase gate | docs/rules/WORKFLOW.md#phase-end, docs/QA.md#91-phase-gate |
 Before editing a package, also read that package's `README.md`. Read only what the step tells you.
 
