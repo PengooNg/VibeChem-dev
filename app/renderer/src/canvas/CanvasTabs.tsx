@@ -113,7 +113,11 @@ export function CanvasTabs() {
                       onDoubleClick={() => {
                         setRenaming(id);
                       }}
-                      className="hover:bg-surface-2 flex h-8 min-w-0 max-w-48 cursor-default items-center gap-2 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+                      className={`flex h-8 min-w-0 max-w-48 cursor-default items-center gap-2 rounded-md px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
+                        selected
+                          ? "font-semibold"
+                          : "text-muted-foreground hover:bg-surface-2 font-medium"
+                      }`}
                     >
                       <Mark run={runs[id]} />
                       <span className="truncate">{tab.name}</span>
