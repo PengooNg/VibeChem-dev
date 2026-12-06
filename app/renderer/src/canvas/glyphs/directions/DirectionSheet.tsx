@@ -232,7 +232,9 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
           >
             {ZOOMS.map(({ zoom, scale, label }) => (
               <div key={zoom}>
-                <p className="text-muted-foreground mb-4 text-xs font-medium">{label}</p>
+                <p className="text-muted-foreground mb-4 w-fit bg-[var(--bg)] text-xs font-medium">
+                  {label}
+                </p>
                 <div
                   className="flex flex-wrap items-start gap-x-12 gap-y-8"
                   style={{ zoom: scale }}
@@ -244,13 +246,13 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
               </div>
             ))}
             <div>
-              <p className="text-muted-foreground mb-4 text-xs font-medium">
+              <p className="text-muted-foreground mb-4 w-fit bg-[var(--bg)] text-xs font-medium">
                 Ready to run, pointer on the ring: a play mark fills the gap; one click runs it
               </p>
               <DirectionNode {...READY} zoom="near" hover />
             </div>
           </div>
-          <p className="text-muted-foreground mt-3 max-w-[80ch] text-xs leading-5">
+          <p className="text-muted-foreground mt-3 max-w-[72ch] text-xs leading-5">
             Left to right: done · done, check this result · running 60 % · ready to run (heavy block
             after an upstream edit; fitted) · queued (selected) · error · connected, nothing to
             compute · not connected (missing input, fitted).

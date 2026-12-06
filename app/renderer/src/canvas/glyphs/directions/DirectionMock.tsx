@@ -175,14 +175,14 @@ function Library() {
           <input
             aria-label="Search blocks"
             placeholder="Search blocks  /"
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--text-muted)]"
+            className="h-8 min-w-0 flex-1 bg-transparent placeholder:text-[var(--text-muted)]"
           />
         </label>
       </div>
       <div className="flex-1 overflow-auto px-1 py-2">
         {LIBRARY.map((g) => (
           <section key={g.label} className="mb-2">
-            <h3 className="text-muted-foreground px-2 py-1 text-xs font-medium">{g.label}</h3>
+            <h3 className="text-muted-foreground px-2 py-1 text-[11px] font-medium">{g.label}</h3>
             <ul>
               {g.items.map(([glyph, name]) => (
                 <li key={glyph}>
@@ -382,7 +382,7 @@ function Canvas({ direction }: { direction: Direction }) {
           className="absolute flex h-6 items-center gap-1.5 px-2 text-xs"
           style={{
             left: 290,
-            top: 150,
+            top: 172,
             border: hair,
             borderRadius: 999,
             background: "var(--surface)",
@@ -457,11 +457,7 @@ function Field({ label, value, unit }: { label: string; value: string; unit?: st
         className="flex h-8 items-center justify-between px-2"
         style={{ ...mono, background: "var(--surface-2)", borderRadius: "var(--radius-control)" }}
       >
-        <input
-          aria-label={label}
-          defaultValue={value}
-          className="w-10 bg-transparent outline-none"
-        />
+        <input aria-label={label} defaultValue={value} className="h-8 w-12 bg-transparent" />
         <span className="text-muted-foreground">{unit}</span>
       </span>
     </label>
@@ -476,7 +472,7 @@ function Inspector() {
           <Glyph name="preprocess.savgol" size={20} />
         </span>
         <div>
-          <h2 className="text-base leading-5 font-semibold">Savitzky–Golay</h2>
+          <h2 className="text-lg leading-6 font-semibold">Savitzky–Golay</h2>
           <p className="text-muted-foreground text-xs">Preprocess · light block, auto-runs</p>
         </div>
       </div>

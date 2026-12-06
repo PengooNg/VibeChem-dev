@@ -9,6 +9,12 @@
   color: var(--text);
   background: var(--bg);
   --font-read: "Source Serif 4", "Noto Serif JP", Georgia, "Times New Roman", serif;
+  /* index.css resolves the shadcn aliases at :root; re-point them at this direction's tokens. */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --muted-foreground: var(--text-muted);
+  --primary-foreground: var(--bg);
+  --ring: var(--focus);
   --node-pad: 8px; /* node header padding; DirectionMock METRICS mirrors these */
   --node-row: 20px; /* port row height */
 }
@@ -135,18 +141,23 @@
 }
 
 /* Glass only on overlays floating over the canvas (minimap, progress pill, selection bar). */
+/* No drop shadow: the minimap is a canvas overlay, not a floating layer (UI_GUIDE §0 C4). */
 [data-direction] .dir-glass {
   background: color-mix(in oklab, var(--surface) 78%, transparent);
   backdrop-filter: blur(10px) saturate(1.2);
   border: 1px solid var(--border);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.06),
-    0 8px 24px -8px rgb(0 0 0 / 0.18);
 }
 .dark [data-direction] .dir-glass {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.04),
-    0 8px 24px -8px rgb(0 0 0 / 0.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+[data-direction] p {
+  text-wrap: pretty;
+}
+[data-direction] input:focus-visible,
+[data-direction] button:focus-visible,
+[data-direction] a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Ready to run: ▶ replaces the gap in the ring while the pointer is on the ring. */
@@ -158,6 +169,12 @@
 [data-direction] .dir-ring:focus-visible .dir-ring-play,
 [data-direction] .dir-ring[data-hover] .dir-ring-play {
   opacity: 1;
+}
+/* Hit area 32 px around the 30 px ring (C1), without growing the drawing. */
+[data-direction] .dir-ring::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
 }
 [data-direction] .dir-ring:focus-visible {
   outline: 2px solid var(--focus);
