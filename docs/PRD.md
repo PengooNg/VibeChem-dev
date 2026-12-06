@@ -1,6 +1,7 @@
 # VibeChem — Product Requirements (PRD)
 
-> Status: v0.5 · Owner: Quan (personal project) · Last updated: 2026-11-17
+> Status: v0.6 · Owner: Quan (personal project) · Last updated: 2026-12-06
+> v0.6 (revise 261206): F-08 Learn popover and panel; new F-09 canvas productivity, F-10 run HUD and hybrid auto-run, F-11 groups/frames/notes.
 > Feature IDs (F-xx) are stable references for Claude Code, issues and commits. Do not renumber; add new IDs.
 > v0.5 merges product decisions (former DECISIONS.md) and the Quasar analysis (former COMPETITOR_QUASAR.md, Appendix A).
 > What to build: this file + FUNCTION_CATALOG.md · How: ARCHITECTURE.md, TECH_STACK.md, DATA_MODEL.md, UI_GUIDE.md · Quality: QA.md · Steps: TASKS.md
@@ -42,7 +43,10 @@ First cohort: researchers and students in Japan and Vietnam (EN/JA/VI). Personas
 - **F-05 Pipelines & templates.** Save/load; named templates separate from data; built-in templates.
 - **F-06 Guided mode.** Same pipeline as a step-by-step wizard with context warnings ("replicates detected → use group CV").
 - **F-07 Multi-port typed blocks.** Any number of named, typed inputs/outputs (e.g. PDS: `master`, `slave`, `transfer_samples` → `transform`, `corrected`); fan-out; DAG; incompatible connections refused with an explanation (types in DATA_MODEL.md §4).
-- **F-08 Student tooltips.** Every block, parameter and metric: ≤ 2 sentences (what + when) and "Learn more" with figure and reference; expert mode hides them; EN/JA/VI.
+- **F-08 Student tooltips.** Every block, parameter and metric: ≤ 2 sentences (what + when) and "Learn more" with figure and reference; expert mode hides them; EN/JA/VI. *Revise 261206:* blocks with Learn content get a Learn popover (hover intent) and a Learn tab in the right dock with fixed, unnumbered sections (UI_GUIDE §7); animation and interactive-demo slots are reserved for Quan's designs and stay hidden while empty; future demos take their numbers from the block's own code; references only from the block's `references` (F-75).
+- **F-09 Canvas productivity.** Quick insert (drop a wire or double-click the canvas; only compatible blocks), command palette, undo/redo, minimap, fit all/selection, context menus, align/distribute and duplicate on a multi-selection, canvas tabs (several pipelines per project) (UI_GUIDE §8).
+- **F-10 Run HUD and hybrid auto-run.** Light blocks recompute on edit on full data, heavy blocks wait (toolbar toggle, per-block pin); run one block from its state ring; icon-only execution toolbar (Run, Run to selected, Run next block, Auto-run, Group, Export, Stop; no Pause) with hover labels; progress pill from real progress events; CPU/RAM/GPU meter (UI_GUIDE §5, §8).
+- **F-11 Groups, frames and notes.** Group blocks into one block with promoted parameters, labelled frames with "Run this frame", notes on blocks and frames; pipeline format v2, results identical to the flat pipeline (DATA_MODEL §8.5).
 
 ### 4.2 Validation integrity (core differentiator)
 - **F-42 Leakage-safe by construction.** Fitted steps fit on training folds only, enforced by the compiler (ARCHITECTURE.md §3.2); "Leakage-safe ✓" badge; leaky pipelines cannot run.

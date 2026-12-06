@@ -1,6 +1,7 @@
 # VibeChem — Tech Stack, Repository Layout & Conventions
 
 > Status: v0.6 · Last updated: 2026-11-26 · Owner: Quan
+> v0.7 (revise 261206, 2026-12-06): §1.5 `katex`, `cmdk`, `zundo`, shadcn popover/hover-card/context-menu; engine `nvidia-ml-py` (optional); §11 rows; cache format kept (Parquet tables, `.npy` arrays).
 > v0.6 (tooling v0.5): K removed from the workflow — Quan approves dependencies (§9); the Phase 3 native-kernel rules moved here from the former CLAUDE.md section 15 (§5).
 > v0.5 (2026-11-25): §11.2 pengoo port inventory (T1.00b); PyWavelets candidate.
 > v0.4 (2026-11-23): `@playwright/cli` dev tool; GitHub/Playwright MCP removed; `GITHUB_PAT` no longer needed.
@@ -37,6 +38,7 @@
 | loky | 3.7.x (`>=3.7,<3.8`: `loky_freeze_support()` relies on its command lines) | Process-pool executor (ADR-004; `vibechem-engine` runtime dependency since T2.07) |
 | threadpoolctl | ≥ 3.8 | BLAS thread limits per worker (`vibechem-engine` runtime dependency since T2.07) |
 | psutil | 7.x (`>=7.2,<8`) | Total/available memory and physical cores for `GET /system`, the default `cores_to_use` and the memory budget (`vibechem-engine` runtime dependency since T4.01a, Quan 2026-12-02; BSD-3; abi3 wheels for all three OS) |
+| nvidia-ml-py | latest (optional import) | GPU utilisation and memory for the `system.usage` event (T4.09c; revise 261206, approved Quan 2026-12-06; BSD-3; NVIDIA only — missing library or driver → `gpus: []`) |
 | fastapi | 0.162.5 (pin patch; 2026-11 sync: newest release at least two weeks old) | Engine API (ADR-003) |
 | uvicorn | latest | ASGI server |
 | pydantic | 2.13.x | API models, parameter schemas |
@@ -86,7 +88,11 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | i18next + react-i18next | latest | EN/JA/VI |
 | apache-arrow (JS) | latest, matching pyarrow format | Binary previews |
 | openapi-typescript | latest | Generate TS types from the engine's OpenAPI |
-| lucide-react | latest | Base icons (custom glyphs in `app/renderer/src/ui/glyphs`) |
+| lucide-react | latest | Base icons (custom glyphs in `app/renderer/src/canvas/glyphs/`); installed in T4.06d (revise 261206) |
+| katex | latest 0.16.x | Learn panel maths (T4.10b; revise 261206, approved Quan 2026-12-06) |
+| cmdk | 1.x via shadcn Command | Command palette and quick insert (T4.06f; revise 261206, approved) |
+| zundo | 2.x | zustand undo/redo history (T4.06e; revise 261206, approved; fallback: an own 60-line history in `state/pipeline.ts`) |
+| shadcn popover, hover-card, context-menu | Radix 1.x (`@radix-ui/react-popover`, `-hover-card`, `-context-menu`) | Learn popover, menus (T4.06f, T4.10b; revise 261206, approved; same family as the tooltip) |
 Fonts Inter, JetBrains Mono, Noto Sans JP: SIL Open Font Licence, bundled locally (no web fonts) through the `@fontsource-variable/*` 5.x npm packages; Vite copies the font files into the build.
 
 ### 1.6 Frontend dev tools
@@ -178,7 +184,7 @@ pengoo is **not** stored in this repository. When a step ports pengoo code, Quan
 | Package | May import | Must never import |
 |---|---|---|
 | `vibechem_core` | numpy, scipy, scikit-learn, approved chemometrics libraries from §11, file-format libraries listed in §1.2/§11 (openpyxl, jcamp, brukeropus; imported only inside `vibechem_core/io/`, decision by Quan in T1.05), `vibechem_native` (optional) | `vibechem_engine`, fastapi, pyarrow (T1.05: tables in core are column name → NumPy array mappings; the engine converts to Arrow), anything UI |
-| `vibechem_engine` | `vibechem_core`, numpy, loky, threadpoolctl, psutil, fastapi (+ starlette, pydantic), uvicorn, pyarrow, `vibechem_native` (optional; `BACKEND` and version for `GET /system`, T4.01a) | renderer code |
+| `vibechem_engine` | `vibechem_core`, numpy, loky, threadpoolctl, psutil, nvidia-ml-py (optional, T4.09c), fastapi (+ starlette, pydantic), uvicorn, pyarrow, `vibechem_native` (optional; `BACKEND` and version for `GET /system`, T4.01a) | renderer code |
 | `vibechem_native` (Python wrapper) | numpy, `vibechem_core` reference functions (for fallback) | `vibechem_engine` |
 | `app/renderer` | engine **only via HTTP/WS API** | Node.js APIs (sandboxed) |
 | `app/main` | Electron, child-process control of engine | business logic |
@@ -284,6 +290,10 @@ Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reu
 | Peak fitting (P1) | `lmfit` | BSD-3 | Constrained peak models (what Quasar's Peak Fit uses) | candidate (T1.00; v1.3.4, 2025-07) |
 | NaN-aware reductions | `bottleneck` (Quasar uses it) | BSD-2 | Fast nanmean/nanmedian | rejected (T1.00: NumPy `nan*` functions are enough; one native dependency less) |
 | X-ray absorption, nano-IR | `extranormal3`, `pySNOM` (Quasar uses them) | GPL-3.0 / GPL | XAS normalisation, SNOM readers | rejected (T1.00: outside vibrational chemometrics scope) |
+| Learn maths, palette, undo, popovers (revise 261206: T4.06e/f, T4.10b) | `katex`, `cmdk`, `zundo`, shadcn `popover`/`hover-card`/`context-menu` (Radix) | MIT | TeX rendering, fuzzy command list, undo history, accessible popovers and menus | approved (Quan, 2026-12-06, revise 261206 Q2) |
+| GPU usage for the resource meter (T4.09c) | `nvidia-ml-py` (NVIDIA's official NVML binding) | BSD-3 | GPU utilisation and memory; optional import — missing library or driver → no GPU bar | approved (Quan, 2026-12-06, revise 261206 GPU request) |
+| Auto-layout (Phase 6) | `dagre` / `elkjs` | MIT / EPL-2.0 | Canvas auto-layout | candidate (deferred to Phase 6 by revise 261206) |
+| Cache format for all results | Parquet for every cache entry | Apache-2.0 | One format | rejected (revise 261206, Quan asked: tables stay Arrow/Parquet, spectra stay memory-mapped `.npy` — D-027 zero-copy to workers; Parquet cannot be memory-mapped that way) |
 Add a row whenever a step finds a new candidate, even if rejected — it prevents the same search next time.
 
 ### 11.1 Quasar / Orange port inventory (T1.00)

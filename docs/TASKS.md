@@ -1,6 +1,7 @@
 # VibeChem — Tasks
 
-> Status: v1.1 · Last updated: 2026-11-29
+> Status: v1.2 · Last updated: 2026-12-06
+> v1.2: revise 261206 (Quan, 2026-12-06, Q1/Q2 approved) — new Phase 4 steps T4.06r (design direction, 👤), T4.06d, T4.06e, T4.06f, T4.06g, T4.02d, T4.09b, T4.09c, T4.10b, T4.10c (👤), T4.13a, T4.13b; T4.07 and T4.12 amended (`/audit-ui`); Phase 6 outline gains Learn content, per-type peeks, favourites, focus mode, auto-layout, Export `.py`. T4.08, T4.10, T4.11, T4.11b now run after T4.13b.
 > v1.1: Phase 2 gate decided (Quan, 2026-11-29): gate PR #92 merged, so T2.15 and the Phase 3–4 detail are approved; T2.15 done (3.1x accepted on the laptop, R65); pipeline format v1 frozen (DATA_MODEL §6).
 > v1.0: Phase 2 gate (T2.14, *proposed* until Quan approves the gate PR) — **T2.15 dataset transfer by memory map** *proposed (T2.14)* before `phase-2 → main` (R65); Phases 3 and 4 detailed (Phase 3 kernels from the T2.12 profiling report: Kennard–Stone/SPXY only, NumPy fix first, kernel conditional).
 > v0.9: Phase 1 gate (Quan, 2026-11-27) — new first Phase 2 step **T2.00 CI false-pass guards** (R42); leakage and row_index guards in the T2.04, T2.05 and T2.10a "Done when" (R39, R40); Phase 4 outline gains app dependency major upgrades (Dependabot #27).
@@ -75,13 +76,27 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.06a Block node and typed connectable canvas |
 | | [x] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
 | | [x] T4.06b Run states, markers, save and reload |
+| | [ ] T4.06r Design direction review and redesign 👤 |
+| | [ ] T4.06d Craft foundation |
+| | [ ] T4.06e Canvas navigation, shortcuts, undo |
+| | [ ] T4.06f Quick insert, palette, context menu, selection bar |
+| | [ ] T4.06g Canvas tabs |
 | | [ ] T4.07 Auto-generated inspector |
-| | [ ] T4.08 Spectra viewer |
+| | [ ] T4.02d Engine: block cost, estimates, auto-run lane |
 | | [ ] T4.09 Jobs panel |
+| | [ ] T4.09b Run HUD, execution toolbar and run-from-block |
+| | [ ] T4.09c Resource meter |
+| | [ ] T4.10b Learn popover and panel framework |
+| | [ ] T4.10c Learn pilots: SNV, Savitzky–Golay, PLS 👤 |
+| | [ ] T4.13a Pipeline format v2: groups, frames, notes (engine) |
+| | [ ] T4.13b Groups, frames and notes on the canvas |
+| | [ ] T4.08 Spectra viewer |
 | | [ ] T4.10 i18n completeness |
 | | [ ] T4.11 Engine restart handling |
 | | [ ] T4.11b App dependency major upgrades |
 | | [ ] T4.12 Phase gate 👤 |
+
+Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 (Q1); T4.08, T4.10, T4.11 and T4.11b follow it, before the gate.
 
 Phases 5–7: outlines at the end of this file; their status rows are added when they are detailed.
 
@@ -591,11 +606,58 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** node states `idle · queued · running · done · stale · error` from events; the "check this result" exclamation mark (`BlockWidget` prop `warning`) from `log` warnings (UI_GUIDE §2.3, display only); `linked` also for a block with stored results; "data here" marker; "Leakage-safe ✓" badge from `validate` (and not shown when `VALIDATION_GROUPS_IGNORED` is raised, R69 d); pipeline saved (`PUT`, debounced) and reloaded. Needs Quan's answer first: which project the canvas saves into (no step opens a project in the app; T4.06a handoff, PR).
 - **Done when:** states follow a recorded event stream (unit test); pipeline saved and reloaded unchanged (e2e).
 
-### T4.07 · Auto-generated inspector · Size M · depends T4.06b
+### T4.06r · Design direction review and redesign 👤 👁 · Size M · depends T4.06b
+*(revise 261206; first of the new steps; may change everything visual, including the 2026-12-05 decisions)*
+- **Read:** UI_GUIDE.md (all); `.claude/skills/impeccable/SKILL.md`, `reference/craft-floor.md`, `critique.md`, `audit.md`, `shape.md`; the `audit-ui` skill
+- **Reuse:** Impeccable `detect`, `critique`, `audit`, `shape`; `prototype` skill; `/audit-ui full`
+- **Files:** `app/renderer/contact-sheet.html` and its variants (dev only); UI_GUIDE.md (new §1.1 "Direction"); DATA_MODEL.md / TASKS.md for anything the chosen direction needs
+- **Do:**
+  0. Check the Impeccable pin is current (refreshed to `2c8eadf` in the revise 261206 PR; TOOLS.md §1, THIRD_PARTY.md) and that `.claude/skills/impeccable/scripts/impeccable detect --json app/renderer/src` runs (exit 0 or 2). Plugin and hooks never installed, telemetry off. Anything the permission gate denies → stop `QUESTION` with the exact `!` command for Quan.
+  1. Baseline: `/audit-ui full app` and `/audit-ui full contact-sheet` (light, dark) → list every Impeccable `detect` hit and ban. Also design a calm **"ready to run"** look for heavy blocks waiting for a run (today `stale` = red dashed, which would look like an error on every heavy block after any upstream edit). Known hits to confirm: the class-edge stripe (one-sided bar on a rounded box — banned), state ring + sparkline (they carry real state/data — argue it), JetBrains Mono used outside data (monospace as costume), Unicode `▶`, same-size cards in the preview row.
+  2. Critique with Impeccable `critique` (both assessments, detector isolated): is this a *scientific instrument* or a generic SaaS canvas? Could an unrelated product use it unchanged?
+  3. Produce **2–3 directions** with Impeccable `shape` and the `prototype` skill as variants on the contact sheet plus one app mock screen each (canvas with 6 blocks running, library, dock, HUD): what each changes in class encoding, state encoding, type, surfaces, density, plus the engine changes each needs. Seed directions (Quan, 2026-12-06; start values — check contrast and colour-blind safety, then tune):
+     - **A · Swiss Modernist 2.0 (instrument).** Cool near-white paper, ink-dark primary, strict 4 px grid, hairlines, dense inspector. Type: IBM Plex Sans (+ Plex Sans JP) UI, IBM Plex Mono data. Class hues re-tuned in OKLCH to equal lightness / moderate chroma, on glyphs only. No class stripe.
+     - **B · Lab notebook (warm).** Same grid and rules as A, warmer materials. Light: paper `#FAF8F3`, surface `#FFFDF8`, surface-2 `#F3EFE6`, border `#E6E0D4`, text `#1F1D1A`, muted `#6E675C`, primary ink blue `#24427A`, error pen red `#B8322A`, warning ochre `#A86F12`. Dark ("desk lamp"): bg `#191714`, surface `#221F1B`, surface-2 `#2C2823`, border `#3B362F`, text `#EEE9DF`, muted `#A89F90`, primary `#8FA8D8`. Type: IBM Plex Sans/Mono for UI and data + **Source Serif 4** (Noto Serif JP for Japanese) for reading surfaces only: Learn panel, method docs, report previews. Canvas grid = faint graph-paper dots (the existing grid, warmed). Notebook habits as *function*: node notes as margin notes, run history as dated entries, references as footnotes. **Never costume:** no paper texture, handwriting fonts, ruled lines, tape, stickers or skeuomorphic shadows.
+     - **A+B** (likely pick): A's structure and density, B's warm palette and serif reading layer.
+     All three: glass only on overlays that float over the canvas (minimap, progress pill, selection bar); functional cursors only (UI_GUIDE §0 C9); no neumorphism. Ring states: ready-to-run = grey ring with a gap (▶ on hover), running = arc, done = closed ring, error = solid red; stale is never red.
+  4. 👤 Quan picks (or mixes). Then: UI_GUIDE §0–§8 updated to the chosen direction (new §1.1 "Direction", with date), DATA_MODEL/engine proposals for anything the direction needs, new steps if needed. New fonts need a TECH_STACK §11 row.
+- **Never:** Impeccable `init`/`document`/`extract`/`live`/`generate`; a second design doc (UI_GUIDE stays the only spec).
+- **Done when:** report + screenshots in the PR; Quan's pick recorded in UI_GUIDE with date; T4.06d's token list matches the pick.
+
+### T4.06d · Craft foundation 👁 · Size S · depends T4.06r
+*(runs before T4.07 so the inspector is built on it)*
+- **Read:** UI_GUIDE.md §0, §1.1, §2.3, §3; `app/renderer/src/ui/tokens.css`, `app/renderer/src/index.css`
+- **Reuse:** shadcn Button; `lucide-react` (approved, TECH_STACK §1.5)
+- **Files:** `app/renderer/src/ui/`, `app/renderer/src/index.css`, `app/renderer/src/App.tsx`, canvas markers
+- **Do:** apply the T4.06r direction to the tokens and primitives first; then tokens `--radius-inner`, `--shadow-float`, `--dur-1..3`, `--ease-out/in`, `--z-*`, `--state-warning` (+ Tailwind `@theme` names); rename the `!` mark's colour to `--state-warning` (`BlockWidget.tsx`); replace ad-hoc `shadow-md`/`shadow-sm` (`BlockLibrary.tsx`, `SkeletonCanvas.tsx`); `tabular-nums` on save status and markers; install `lucide-react`, Run uses Lucide `Play` with the C14 offset; one `Button` primitive (shadcn) with C1/C7/C13 built in, used by the top bar.
+- **Done when:** `/audit-ui quick` on app + contact sheet (light, dark): no `fail`; unit test for the token names; screenshots; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.06e · Canvas navigation, shortcuts, undo 👁 · Size M · depends T4.06d
+- **Read:** UI_GUIDE.md §0 (C9, C12), §8; DATA_MODEL.md §8.1; `app/renderer/src/canvas/`, `app/renderer/src/library/`, `app/renderer/src/state/`
+- **Reuse:** React Flow `<MiniMap>`, `<Controls>`, `fitView`, `zoomOnDoubleClick={false}`; `zundo` (approved Q2; fallback own history)
+- **Files:** `app/renderer/src/canvas/`, `app/renderer/src/state/`, `app/renderer/src/library/`; engine block metadata + `/blocks`; EN/JA/VI block i18n files; regenerated TS client
+- **Do:** C9 cursor map; `F` / `Shift+F`; `/` focuses search with fuzzy match over title + `search_key` aliases (**engine part:** add `search_key` (DATA_MODEL §8.1) to the block metadata model, `/blocks` and the EN/JA/VI files for the registered blocks; regenerate the TS client); minimap (class tint at 40 %) + controls bottom-right; undo/redo over add/delete/connect/move (drag end = one entry)/parameter change, 100 entries; autosave saves the undone state normally; C12 guard (`isComposing`, editable focus); `?` sheet lists UI_GUIDE §8.
+- **Done when:** e2e: move → undo → redo; `F` fits; `/` focuses; a shortcut inside a text field does nothing; JA composition fires nothing; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.06f · Quick insert, palette, context menu, selection bar 👁 · Size M · depends T4.06e
+- **Read:** UI_GUIDE.md §8; DATA_MODEL.md §2.3 (`/port-types`); `app/renderer/src/canvas/`
+- **Reuse:** `cmdk` via shadcn Command; `/port-types` compatibility (no TS rules); shadcn context-menu (approved Q2)
+- **Files:** `app/renderer/src/canvas/`, `app/renderer/src/library/`
+- **Do:** one `BlockPicker` used by quick insert (dropped wire / double-click canvas, filtered to compatible blocks, new block placed at the pointer and connected) and `Ctrl/⌘+K`; context menus (UI_GUIDE §8); floating bar at ≥ 2 selected: Align left/top, Distribute h/v, Duplicate, Delete (unmounted below 2, C10 layer 10); `Ctrl/⌘+A`, `Ctrl/⌘+D`.
+- **Done when:** e2e: drop a wire from a Spectra output on empty canvas → picker shows only Spectra-input blocks → Enter → connected block; align two blocks; palette runs "Fit"; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.06g · Canvas tabs 👁 · Size S · depends T4.06f
+- **Read:** UI_GUIDE.md §5; DATA_MODEL.md §2.6
+- **Reuse:** `/projects/{id}/pipelines` (list/create/delete already exist)
+- **Files:** `app/renderer/src/canvas/`, `app/renderer/src/state/`
+- **Do:** tabs above the canvas, one per pipeline: new (blank / from template), rename, duplicate, close (the pipeline stays in the project; delete is a separate confirm); viewport and selection kept per tab; Run applies to the active tab; a tab with a running or failed run shows a small state mark; `Ctrl/⌘+T` new tab, `Ctrl/⌘+Tab` next.
+- **Done when:** e2e: two tabs, run in tab 1, switch to tab 2 and edit, tab 1's run finishes and its results stay; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.07 · Auto-generated inspector · Size M · depends T4.06g
 - **Read:** DATA_MODEL.md §5 (parameter schema, `visible_if`, `search_space`, `block_ref`, `wavelength_ranges`); ADR-005; PRD F-03; `app/renderer/src/inspector/`
 - **Reuse:** evaluate JSON-schema form libraries first (e.g. `@rjsf/core`, JSON Forms) against our §5 schema in the plan — add a §11 row either way; own small form only if none fits §5 without heavy adapters
 - **Files:** `app/renderer/src/inspector/`; TECH_STACK.md §11 (row)
-- **Do:** form from `/blocks/{id}` schema with units, constraints, `visible_if`; output preview of the selected node (T4.04); parameter errors from `validate` shown on the field.
+- **Do:** form from `/blocks/{id}` schema with units, constraints, `visible_if`; output preview of the selected node (T4.04); parameter errors from `validate` shown on the field. *Revise 261206:* lives in the dock's **Inspector** tab (no floating windows); per-parameter help from i18n with: what it controls · effect of changing it · range · unit · default; per-field "Reset to default"; warnings (`--state-warning`, non-blocking) vs errors (red, blocking) from `validate`; an invalid value stays in the field (never silently corrected); edits apply live and mark downstream `stale` (no Apply/Cancel); numbers per UI_GUIDE §0 C3; double-click on a block focuses the first field.
 - **Done when:** every P0 block's parameters render and validate (generated test over the registry); `visible_if` hides/shows fields (unit test); a bad value shows the engine's `BLOCK_PARAM_INVALID` reason on its field.
 
 ### T4.08 · Spectra viewer · Size S · depends T4.04
@@ -610,6 +672,56 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Reuse:** TanStack Query + the WebSocket store
 - **Files:** `app/renderer/src/jobs/`
 - **Done when:** running jobs show progress and ETA from events; cancel works and the app stays responsive (QA §9.1 item 7 as an e2e test); "CPU cores to use" setting (default all but one) sent to `/settings`.
+
+### T4.02d · Engine: block cost, estimates, auto-run lane · Size M · depends T4.02b
+*(runs after T4.07 in the run order)*
+- **Read:** DATA_MODEL.md §8.2–§8.4; ARCHITECTURE.md scheduler and §7 (write an ADR first: two run lanes); `vibechem_engine` run path
+- **Files:** `packages/engine/` (block metadata, validate, runs), DATA_MODEL.md (§8 items → frozen), ARCHITECTURE.md §7
+- **Do:** `cost` on every registered block (heavy: `model.*`, `validate.*` loops, searches, permutation; light: the rest — list in the PR for Quan); `est_s` in validate; `mode: auto` runs with replace-on-edit; manual cancels auto; per-node `auto_run` pin.
+- **Done when:** tests: an edit during an auto run cancels it and the next auto run's results equal a manual run's (same cache keys); heavy nodes never start in auto mode unless pinned; a manual run during an auto run starts without `RUN_ALREADY_ACTIVE`.
+
+### T4.09b · Run HUD, execution toolbar and run-from-block 👁 · Size M · depends T4.09, T4.02d
+- **Read:** UI_GUIDE.md §0 (C1, C8, C14, C16), §5, §8; DATA_MODEL.md §3 (progress events), §8.3–§8.4
+- **Reuse:** Radix tooltip (library, C8); Lucide icons; `targets` and `DELETE …/runs/{id}`
+- **Files:** `app/renderer/src/` (top bar, canvas ring control, `jobs/`, `state/`)
+- **Do:** **progress pill** (top-centre): `● Running · <block> · 3 / 7 · 00:04.2` (count = blocks done / blocks in the run, from node states; timer `tabular-nums`, fixed width; node bar only with `node.progress`, else indeterminate; ETA only from `eta_s`); click → `setCenter` on the running node, second click opens the Jobs tab; finished → "Done · 7 blocks · 00:12.8" for 4 s; error → "Stopped at <block>" → click focuses it.
+  **Execution toolbar (top right) — buttons only, no visible text:** `Run` (Lucide `Play`, primary, 32 px high; with auto-run on it runs the heavy blocks too) · `Run to selected` (enabled with a selection) · `Run next block` (`SkipForward`) · `Auto-run` toggle (pressed = on, default on; label "Auto-run light blocks: on/off") · divider · `Group` (not shown until T4.13b) · `Export` menu (pipeline file; project `.vcz` if the route exists, else add it here; Python script and report join with F-73/F-72) · 1 px divider, ≥ 8 px gap · `Stop` (`Square`, enabled only while a manual run is active; `DELETE …/runs/{id}`). No Pause.
+  **Run from the block (state ring = control):** hovering the state ring of a block that has something to compute shows ▶ inside the ring; one click runs that block (stale upstream included). While it runs, hover shows ■ and a click cancels. Hover label: "Run PLS · ~40 s" (estimate only when `est_s` is known). The ring is the hit area (≥ 32 px, C1); a press that moves > 3 px is a node drag, not a run; clicking the ring does not change the selection. Right-click → "Auto-run this block" / "Wait for Run" (the `auto_run` pin). Keyboard: select + `Ctrl/⌘+Shift+Enter`. At far zoom the chip circle is the same control.
+  Icons 16 px in 32 × 32 hit areas, optical offset for triangles (C14), one stroke weight. **Hover or keyboard focus shows a small text label** (name + shortcut, e.g. "Run all  Ctrl+Enter") after 400 ms via the library's Radix tooltip (C8; one transient surface at a time). Each button has its own accessible name (EN/JA/VI); disabled buttons still show their label and say why ("Select a block first").
+- **Done when:** unit test against a recorded event stream (pill text per event); e2e: editing an SG window updates the SNV sparkline downstream without pressing Run (auto); a PLS block stays waiting until its ring ▶ is clicked, then runs; auto-run off → nothing runs until Run; Run to selected computes only that branch; Stop ends the run; each toolbar button shows its hover label and has an accessible name; `/audit-ui quick` while running: C16 CLS 0; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.09c · Resource meter 👁 · Size S · depends T4.09b
+- **Read:** DATA_MODEL.md §8.6; UI_GUIDE.md §0 (C3, C16), §5
+- **Reuse:** `psutil` (engine); `nvidia-ml-py` (approved, optional import)
+- **Files:** `packages/engine/` (event), `app/renderer/src/` (top bar)
+- **Do:** engine `system.usage` event; next to the toolbar three small battery-style bars CPU · RAM · GPU (one per GPU; GPU bar hidden when `gpus` is empty, hover on the CPU bar then says "No supported GPU detected"); fill = real value, colour stays neutral until > 90 % (then `--state-warning`, plus the number, never colour alone); hover label: "CPU 63 % · 7 / 8 cores · RAM 9.1 / 32 GB · GPU RTX 4070 41 % · 3.2 / 12 GB"; numbers `tabular-nums`, no layout shift (C16). Under reduced motion the bars jump, no animation.
+- **Done when:** unit test with recorded `system.usage` events (incl. no GPU); e2e: meter visible and updating; `/audit-ui quick`: C3, C16 pass; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.10b · Learn popover and panel framework 👁 · Size M · depends T4.07
+- **Read:** UI_GUIDE.md §0 (C8, C11), §7, §7.1; PRD F-08
+- **Reuse:** shadcn hover-card (Radix, `openDelay 400`, `closeDelay 150`); `katex` (approved Q2)
+- **Files:** `app/renderer/src/learn/` (`LearnPopover.tsx`, `LearnPanel.tsx`, `registry.ts`, `types.ts`), i18n namespace `learn` (EN/JA/VI)
+- **Do:** content type per block (`intro`, `math` (TeX), `params`, `uses`, `limits`, `refs` = block `references`, and two **optional, empty** slots: `animation?: LearnAnimation`, `demo?: LearnDemo`). `LearnAnimation` contract only (props: `playing`, `reducedMotion`, `onEnd`; must render inside `data-motion="explain"`; lazy-loaded); **no animation, timeline helper, fixture or placeholder is built** — the slot and its area are hidden while empty. Lazy `import()` per block (nothing loads at start); popover replaces the tooltip only for blocks with content; drag suppresses it (C8); Learn tab in the dock; opening keeps viewport/selection (C11).
+- **Done when:** unit tests for the registry and the empty-slot rule (no animation area rendered when `animation` is absent); e2e: hover 450 ms opens, a fast sweep doesn't, Learn more opens the tab and the viewport is unchanged; bundle check: Learn chunks not in the start chunk; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
+
+### T4.10c · Learn pilots: SNV, Savitzky–Golay, PLS 👤 · Size M · depends T4.10b
+- **Read:** UI_GUIDE.md §7; METHODS.md (SNV, Savitzky–Golay, PLS); each block's `references`
+- **Files:** `app/renderer/src/learn/` content, i18n `learn` EN/JA/VI
+- **Do:** text content only for `preprocess.snv`, `preprocess.savgol`, `model.pls`: popover lines and every panel section except the empty animation/demo slots, EN/JA/VI; maths in KaTeX with every symbol defined; references from each block's `references` only. No animations (Quan designs them).
+- 👤 Quan checks the maths and the JA/VI text (he is the algorithm reviewer).
+- **Done when:** the three render in popover + panel with no empty boxes; Quan's review comments resolved.
+
+### T4.13a · Pipeline format v2: groups, frames, notes (engine) · Size M · depends T4.06f
+- **Read:** DATA_MODEL.md §8.5, §4.7, §6.3, §6.5; ARCHITECTURE.md §7 (write the ADR first)
+- **Files:** `packages/engine/` (pipeline schema, migration, compiler), DATA_MODEL.md §6 (format v2 frozen), ARCHITECTURE.md §7
+- **Do:** ADR; v2 schema + migration (v1 loads unchanged); engine flattens groups before compiling; promoted params map to inner nodes; validate reports issues inside groups at the inner node.
+- **Done when:** a grouped pipeline runs with results and cache keys identical to the flat one (test); v1 golden projects load and run unchanged.
+
+### T4.13b · Groups, frames and notes on the canvas 👁 · Size M · depends T4.13a
+- **Read:** UI_GUIDE.md §6.1, §8; DATA_MODEL.md §8.5
+- **Files:** `app/renderer/src/canvas/`, `app/renderer/src/state/`, inspector
+- **Do:** `Ctrl+G` group / `Ctrl+Shift+G` ungroup (selection bar and the toolbar `Group` button from T4.09b, which appears now); "Run this frame" on frames (= `targets` = the frame's blocks); a collapsed group is one block with the promoted parameters in the Inspector and its outer ports; double-click enters it (breadcrumb, `Esc` leaves); frames with a label behind blocks; notes on blocks and frames; undo covers all of it.
+- **Done when:** e2e: group 3 blocks → run → same results → ungroup; frame + note survive save/reload; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
 
 ### T4.10 · i18n completeness · Size S
 - **Read:** UI_GUIDE.md §7; PRD F-80; `app/renderer/src/i18n/`
@@ -632,14 +744,14 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 
 ### T4.12 · Phase 4 gate 👤 · Size S
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md
-- **Do:** gate report; UI review (Impeccable `audit` + `accessibility-review` over every changed screen); ADR-005 review; detail Phase 5 in TASKS.md.
+- **Do:** gate report; UI review (`/audit-ui full` over every changed screen; it includes Impeccable `audit` and `accessibility-review`); ADR-005 review; detail Phase 5 in TASKS.md.
 - **Done when:** phase PR ready. 👤 Quan: QA §9.1 items 1–9, approve the Phase 5 detail, merge `phase-4 → main`.
 
 ## Phase 5 — Desktop hardening · Alpha (outline; detailed at the Phase 4 gate)
 T5.01 production Electron shell + supervision · T5.02 engine bundle size budget · T5.03 installers + first-launch guide (EN/JA/VI) · T5.04 update check + diagnostics · T5.05 e2e tests (Playwright) for core flows · T5.06 S5 usability test 👤 · T5.07 phase gate 👤 (= Alpha; details Phase 6).
 
 ## Phase 6 — P0 breadth · Beta = demo v0 (outline; detailed at the Phase 5 gate)
-One step per catalog P0 group (≈ 15–20 steps: remaining preprocessing — reuse chemotools/pybaselines first, then **port from Quasar** (TECH_STACK.md §11.1): Gaussian smoothing (wrap SciPy), `Despike`, `EMSC`, `Absorbance`/`Transmittance`, `PCADenoising`, `ShiftAndScale`, `Integrate` (band integration, *proposed* catalog row); baselines — `pybaselines` for ALS/airPLS/polynomial, port osp `RubberbandBaseline` + `LinearBaseline`; normalisations — port osp `Normalize` + `NormalizeReference`; data handling — port osp `Interpolate` + NaN helpers, `owaverage`; exploration — scikit-learn PCA, port osp `owsnr` (SNR, *proposed* catalog row); diagnostics — port o3 `regression/pls.py` DModX; splits; validation extras — port o3 `owpermutationplot.permutation()` logic for the permutation test; variable selection; regression models — reuse scikit-learn; classification; statistics — reuse SciPy/statsmodels if approved; plots; model package + predict mode; reports + citations; Python export; templates; guided mode; tooltip content) · S6/S7 studies 👤 · **demo v0 gate 👤**: Beta release build + **risk review** (`docs/RISKS.md` grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3).
+One step per catalog P0 group (≈ 15–20 steps: remaining preprocessing — reuse chemotools/pybaselines first, then **port from Quasar** (TECH_STACK.md §11.1): Gaussian smoothing (wrap SciPy), `Despike`, `EMSC`, `Absorbance`/`Transmittance`, `PCADenoising`, `ShiftAndScale`, `Integrate` (band integration, *proposed* catalog row); baselines — `pybaselines` for ALS/airPLS/polynomial, port osp `RubberbandBaseline` + `LinearBaseline`; normalisations — port osp `Normalize` + `NormalizeReference`; data handling — port osp `Interpolate` + NaN helpers, `owaverage`; exploration — scikit-learn PCA, port osp `owsnr` (SNR, *proposed* catalog row); diagnostics — port o3 `regression/pls.py` DModX; splits; validation extras — port o3 `owpermutationplot.permutation()` logic for the permutation test; variable selection; regression models — reuse scikit-learn; classification; statistics — reuse SciPy/statsmodels if approved; plots; model package + predict mode; reports + citations; Python export; templates; guided mode; tooltip + Learn text content (UI_GUIDE §7) for each block group; Learn animations when Quan's designs exist; per-type peek sparklines; favourites/recents; focus mode; auto-layout (dependency, TECH_STACK §11); Export `.py` button in the run toolbar with F-73) · S6/S7 studies 👤 · **demo v0 gate 👤**: Beta release build + **risk review** (`docs/RISKS.md` grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3).
 
 ## Phase 7 — v1.0 release (outline)
 T7.01 release workflow + Zenodo · T7.02 docs site · T7.03 feedback channels · T7.04 JOSS paper draft 👤 · T7.05 SignPath application 👤 · T7.06 release checklist (QA §9.2) 👤 · S8 analysis.
