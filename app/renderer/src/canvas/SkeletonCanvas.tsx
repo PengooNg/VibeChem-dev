@@ -264,13 +264,11 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
     }
     endBatch();
   };
+  const wire = insert?.from;
   const offered =
-    insert?.from === undefined
+    wire === undefined
       ? (blocks ?? [])
-      : (blocks ?? []).filter((b) => {
-          const { side, type } = insert.from ?? {};
-          return side !== undefined && matchingPort(b, side, type ?? "", compatibility) !== null;
-        });
+      : (blocks ?? []).filter((b) => matchingPort(b, wire.side, wire.type, compatibility) !== null);
   const commands: PaletteCommand[] = [
     { id: "run", label: t("commands.run"), run: onRun },
     { id: "fit", label: t("commands.fit"), run: fitAll },

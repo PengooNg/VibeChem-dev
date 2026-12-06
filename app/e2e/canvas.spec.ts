@@ -306,6 +306,11 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.keyboard.press("Enter");
     await expect.poll(transform).toBe(fitted);
     await expect(canvas.locator(".react-flow__node")).toHaveCount(4); // nothing was added
+
+    // Right-click a block → Duplicate.
+    await pls.click({ button: "right" });
+    await window.getByRole("menuitem", { name: "Duplicate" }).click();
+    await expect(canvas.getByRole("group", { name: "PLS regression" })).toHaveCount(2);
   } finally {
     await app.close();
   }
