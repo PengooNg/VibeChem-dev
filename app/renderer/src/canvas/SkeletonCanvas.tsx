@@ -29,6 +29,7 @@ import { errorText } from "@/api/errorText";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
+import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import datasetGlyph from "@/ui/glyphs/dataset.svg";
 import snvGlyph from "@/ui/glyphs/snv.svg";
 
@@ -161,7 +162,23 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
     duplicate: () => {
       duplicate(chosen.map((n) => n.id));
     },
+    "new-tab": () => void newTab(),
+    "next-tab": () => void step(1),
+    "prev-tab": () => void step(-1),
   });
+
+  // Showing another tab: its own viewport, else fit its blocks (after they are measured).
+  const active = useTabs((s) => s.active);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const view = useTabs.getState().views[active ?? ""];
+      if (view === undefined) void flow.current?.fitView(FIT);
+      else void flow.current?.setViewport(view);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [active]);
 
   // A block added without a drop point may land outside the view: bring everything into view.
   useEffect(() => {
@@ -388,6 +405,9 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
         fitView
         fitViewOptions={FIT}
         onInit={onInit}
+        onMoveEnd={(_, view) => {
+          keepView(view);
+        }}
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes(BLOCK_DRAG_TYPE)) return;
           event.preventDefault(); // allows the drop

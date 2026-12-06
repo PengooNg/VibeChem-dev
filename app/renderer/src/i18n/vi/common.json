@@ -281,6 +281,10 @@
       "sheet": {
         "keys": "?",
         "action": "Hiện danh sách phím tắt này"
+      },
+      "tabs": {
+        "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
+        "action": "Thẻ quy trình mới · thẻ kế tiếp"
       }
     }
   },
@@ -312,5 +316,23 @@
     "distribute_v": "Giãn đều theo chiều dọc",
     "duplicate": "Nhân bản",
     "delete": "Xóa"
+  },
+  "tabs": {
+    "label": "Quy trình",
+    "new": "Quy trình mới",
+    "new_name": "Quy trình {{n}}",
+    "copy_name": "{{name}} (bản sao)",
+    "rename": "Đổi tên",
+    "duplicate": "Nhân bản",
+    "close": "Đóng {{name}}",
+    "close_item": "Đóng thẻ",
+    "delete": "Xóa quy trình…",
+    "confirm_delete": "Xóa quy trình \"{{name}}\" khỏi dự án này? Không thể hoàn tác.",
+    "menu": "Thao tác thẻ: {{name}}",
+    "closed": "Quy trình đã đóng: {{count}}",
+    "run": {
+      "running": "Đang chạy",
+      "error": "Lần chạy trước thất bại"
+    }
   }
 }

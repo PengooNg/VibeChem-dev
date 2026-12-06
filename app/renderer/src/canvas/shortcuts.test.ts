@@ -21,6 +21,9 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("k", { metaKey: true }))).toBe("palette");
     expect(shortcutFor(press("a", { ctrlKey: true }))).toBe("select-all");
     expect(shortcutFor(press("d", { metaKey: true }))).toBe("duplicate");
+    expect(shortcutFor(press("t", { ctrlKey: true }))).toBe("new-tab");
+    expect(shortcutFor(press("Tab", { ctrlKey: true }))).toBe("next-tab");
+    expect(shortcutFor(press("Tab", { ctrlKey: true, shiftKey: true }))).toBe("prev-tab");
   });
 
   it("ignores other keys and modifiers", () => {

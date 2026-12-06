@@ -22,6 +22,7 @@ const ROWS = [
   "escape",
   "save",
   "run",
+  "tabs",
   "sheet",
 ] as const;
 

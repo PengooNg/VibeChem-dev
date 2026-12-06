@@ -254,6 +254,7 @@ Style reference: 3Blue1Brown. The contract is `LearnAnimation` in `app/renderer/
   | `Esc` | cancel wire / close the top transient surface / clear selection |
   | `Ctrl/⌘+S` | save |
   | `Ctrl/⌘+Enter` · `Ctrl/⌘+Shift+Enter` | run all · run to selected |
+  | `Ctrl/⌘+T` · `Ctrl/⌘+Tab` (`+Shift`: back) | new pipeline tab · next (previous) tab |
   | `?` | shortcut sheet |
 
 - Double-click a block: open the Inspector tab and focus its first field. Right-click: block menu (Run to here, Duplicate, Delete, Learn) / canvas menu (Add block…, Fit). Double-click no longer zooms.

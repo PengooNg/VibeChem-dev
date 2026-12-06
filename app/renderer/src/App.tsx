@@ -3,12 +3,14 @@
 // block library, canvas, spectra previews.
 import { useMutation } from "@tanstack/react-query";
 import { Play } from "lucide-react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra } from "./api/client";
 import { errorText } from "./api/errorText";
-import { PREVIEW_WIDTH, useSkeletonRun } from "./api/useSkeletonRun";
+import { PREVIEW_WIDTH } from "./api/skeletonRun";
 import type { RunState } from "./canvas/BlockNode";
+import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
@@ -16,6 +18,7 @@ import { ThemeSelect } from "./settings/ThemeSelect";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents } from "./state/run";
+import { runKey, runShown, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
 /** Project name, New / Open project and the autosave state (Decision by Quan, 2026-12-05: A). */
@@ -85,17 +88,18 @@ function Preview({ titleKey, yLabelKey, spectra }: PreviewProps) {
 
 export function App() {
   const { t } = useTranslation();
-  const run = useSkeletonRun();
+  const run = useTabs((s) => s.runs[runKey(s)]);
+  const tabError = useTabs((s) => s.error);
+  const projectId = useProject((s) => s.project?.project_id);
+  // The project's pipelines are the tabs; opening or creating a project loads them.
+  useEffect(() => {
+    void syncTabs();
+  }, [projectId]);
   const add = usePipeline((s) => s.add);
   useEngineEvents();
-  const state: RunState = run.isPending
-    ? "running"
-    : run.isError
-      ? "error"
-      : run.isSuccess
-        ? "done"
-        : "idle";
-  const snv = run.data?.snv;
+  const running = run?.state === "running";
+  const state: RunState = run?.state ?? "idle";
+  const snv = run?.data?.snv;
   // The preview has the true number of points only when it was not decimated.
   const shape =
     snv !== undefined && snv.x.length < PREVIEW_WIDTH
@@ -109,20 +113,14 @@ export function App() {
         <ProjectBar />
         <div className="ml-auto flex items-center gap-3">
           <ThemeSelect />
-          {run.error !== null && (
+          {tabError !== null && (
             <p role="alert" className="text-state-error">
-              {errorText(run.error, t)}
+              {errorText(tabError, t)}
             </p>
           )}
-          <Button
-            variant="primary"
-            onClick={() => {
-              run.mutate();
-            }}
-            disabled={run.isPending}
-          >
+          <Button variant="primary" onClick={() => void runShown()} disabled={running}>
             <Play aria-hidden size={16} className="translate-x-px" />
-            {run.isPending ? t("toolbar.running") : t("toolbar.run")}
+            {running ? t("toolbar.running") : t("toolbar.run")}
           </Button>
         </div>
       </header>
@@ -133,17 +131,16 @@ export function App() {
           }}
         />
         <main className="flex min-w-0 flex-1 flex-col">
+          <CanvasTabs />
           <div className="min-h-48 flex-1">
             <SkeletonCanvas
               state={state}
               {...(shape === undefined ? {} : { shape })}
-              onRun={() => {
-                if (!run.isPending) run.mutate();
-              }}
+              onRun={() => void runShown()}
             />
           </div>
           <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
-            <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run.data?.raw} />
+            <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run?.data?.raw} />
             <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
           </div>
         </main>

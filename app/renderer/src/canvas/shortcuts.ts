@@ -15,7 +15,10 @@ export type Action =
   | "sheet"
   | "palette"
   | "select-all"
-  | "duplicate";
+  | "duplicate"
+  | "new-tab"
+  | "next-tab"
+  | "prev-tab";
 
 /** C12: typing in a field or composing with an IME never fires a shortcut. */
 export function ignoredKey(event: KeyboardEvent): boolean {
@@ -33,7 +36,9 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
   if (event.ctrlKey || event.metaKey) {
     if (key === "z") return event.shiftKey ? "redo" : "undo";
     if (key === "y" && event.ctrlKey) return "redo";
+    if (key === "tab") return event.shiftKey ? "prev-tab" : "next-tab";
     if (event.shiftKey) return null;
+    if (key === "t") return "new-tab";
     if (key === "k") return "palette";
     if (key === "a") return "select-all";
     if (key === "d") return "duplicate";
