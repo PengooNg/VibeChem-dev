@@ -14,8 +14,8 @@ describe("usePipeline", () => {
     const { nodes, edges } = usePipeline.getState();
     expect(nodes.map((n) => n.position)).toEqual([
       { x: 5, y: 6 },
-      { x: 0, y: 160 },
-      { x: 220, y: 160 },
+      { x: 0, y: 90 },
+      { x: 220, y: 90 },
     ]);
     const ids = [...nodes.map((n) => n.id), ...edges.map((e) => e.id)];
     expect(new Set(ids).size).toBe(4);
