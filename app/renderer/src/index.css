@@ -14,7 +14,8 @@
 @import "@fontsource/noto-serif-jp/600.css";
 @import "./ui/tokens.css";
 
-@custom-variant dark (&:is(.dark *));
+/* `dark:` = the two dark themes (UI_GUIDE §1.2). */
+@custom-variant dark (&:is([data-theme="moonlight"] *, [data-theme="campfire"] *));
 
 /* shadcn/ui variable names, defined from the UI_GUIDE tokens */
 :root {

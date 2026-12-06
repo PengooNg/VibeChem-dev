@@ -16,8 +16,14 @@ function names(selector: string): string[] {
 
 describe("theme tokens", () => {
   const golden = names('[data-theme="golden-hour"]');
-  it("golden hour and campfire define the same names", () => {
-    expect(names('[data-theme="campfire"]')).toEqual(golden);
+  it.each(["daylight", "moonlight", "campfire"])(
+    "%s defines the same names as golden hour",
+    (theme) => {
+      expect(names(`[data-theme="${theme}"]`)).toEqual(golden);
+    },
+  );
+  it("has no `.dark` alias left", () => {
+    expect(css).not.toMatch(/\.dark\b/);
   });
   it("has the A+B colour list", () => {
     for (const name of [

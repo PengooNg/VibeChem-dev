@@ -12,7 +12,10 @@ import { directionFrom } from "./directions/directions";
 import { DirectionSheet } from "./directions/DirectionSheet";
 
 const params = new URLSearchParams(location.search);
-if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
+// `?theme=<name>` (UI_GUIDE §1.2); `dark` stays an alias of campfire for older links and audit-ui.
+const theme = params.get("theme");
+if (theme !== null)
+  document.documentElement.dataset["theme"] = theme === "dark" ? "campfire" : theme;
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing in contact-sheet.html");

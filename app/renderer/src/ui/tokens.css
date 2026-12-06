@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* app/renderer/src/ui/tokens.css — design tokens from docs/UI_GUIDE.md §1–3. Change values there first.
    Colour tokens come as one block per theme (UI_GUIDE §1.2) with the same names (tokens.test.ts checks it).
-   T4.06d ships golden hour (the default) and campfire; T4.06h adds daylight and moonlight. */
+   Golden hour is the look without a `data-theme`; the app sets one at start (settings/theme.ts). */
 
 /* Not themed: type, spacing, radii, motion, layers (UI_GUIDE §0 C2, C7, C10, §3). */
 :root {
@@ -30,6 +30,7 @@
 /* Golden hour: A+B warm paper, light. The look without a `data-theme`. */
 :root,
 [data-theme="golden-hour"] {
+  color-scheme: light;
   --bg: #faf8f3;
   --surface: #fffdf8;
   --surface-2: #f3efe6;
@@ -61,9 +62,9 @@
   --block-deploy: #667384;
 }
 
-/* Campfire: A+B warm dark ("desk lamp"). `.dark` stays an alias until T4.06h drops it. */
-[data-theme="campfire"],
-.dark {
+/* Campfire: A+B warm dark ("desk lamp"). */
+[data-theme="campfire"] {
+  color-scheme: dark;
   --bg: #191714;
   --surface: #221f1b;
   --surface-2: #2c2823;
@@ -82,6 +83,70 @@
   --shadow-float: 0 4px 16px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
 
   /* OKLCH L 0.76 / C 0.115 */
+  --block-data: #67bbf3;
+  --block-explore: #bca0ef;
+  --block-preprocess: #4ac9b4;
+  --block-split: #dca657;
+  --block-select: #e892bb;
+  --block-model: #95adfb;
+  --block-transfer: #ef9778;
+  --block-stats: #91c276;
+  --block-imaging: #40c5d9;
+  --block-deploy: #a5b2c4;
+}
+
+/* Daylight: direction A cool near-white, light (T4.06r prototype values, UI_GUIDE §1.1). */
+[data-theme="daylight"] {
+  color-scheme: light;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --border: #dcdfe4;
+  --node-border: #cbd0d7;
+  --node-border-done: #bcc2ca;
+  --node-border-selected: #5b6470;
+  --state-ring: #afb5be;
+  --text: #111418;
+  --text-muted: #5b6470;
+  --primary: #111418;
+  --focus: #3d5afe;
+  --state-done: #16a34a;
+  --state-error: #c62828;
+  --state-warning: #b26a00;
+  --shadow-float: 0 4px 16px rgb(17 20 24 / 0.12);
+
+  --block-data: #0479b2;
+  --block-explore: #7d5eaf;
+  --block-preprocess: #008874;
+  --block-split: #9b6500;
+  --block-select: #a64f7c;
+  --block-model: #556cba;
+  --block-transfer: #ad5434;
+  --block-stats: #508130;
+  --block-imaging: #008499;
+  --block-deploy: #667384;
+}
+
+/* Moonlight: direction A cool dark. */
+[data-theme="moonlight"] {
+  color-scheme: dark;
+  --bg: #0e1013;
+  --surface: #15181c;
+  --surface-2: #1c2026;
+  --border: #2a2f36;
+  --node-border: #384049;
+  --node-border-done: #454c56;
+  --node-border-selected: #9aa3ae;
+  --state-ring: #4e5660;
+  --text: #e8ebef;
+  --text-muted: #9aa3ae;
+  --primary: #e8ebef;
+  --focus: #8c9eff;
+  --state-done: #16a34a;
+  --state-error: #ef5350;
+  --state-warning: #f0a830;
+  --shadow-float: 0 4px 16px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
+
   --block-data: #67bbf3;
   --block-explore: #bca0ef;
   --block-preprocess: #4ac9b4;
