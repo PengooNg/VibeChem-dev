@@ -11,7 +11,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 - **C2 Concentric radii.** A boxed element inside a padded rounded box uses `R_inner = R_outer − padding` (minimum 2 px). Tokens: `--radius-card` 8 px, `--radius-control` 6 px, `--radius-inner` 4 px. Never the same radius on parent and child.
 - **C3 Numbers.** Every number that changes or is compared uses JetBrains Mono or `tabular-nums`: timers, counters, parameter values, metrics, shapes ("120 × 1,557"), axis read-outs. Timers have a fixed width (`ch`). Units after a thin space (`12 nm`, `1 650 cm⁻¹`); `×` for shapes; minus sign `−`.
 - **C4 Surfaces.** Panels and nodes separate by `--surface` steps and 1 px `--border` hairlines only. Elevation (`--shadow-float`) only on floating layers: popover, menu, tooltip, drag preview, refusal note, floating bar. Rings (0 blur: focus, selection) and inset shadows (class edge) are not elevation. Dark mode floating layers add `inset 0 1px 0 rgb(255 255 255 / 0.04)`.
-- **C5 Neutrals.** Greys come from the direction's neutral tokens (§2.1: the warm A+B ramp). No `#000000` or `#808080`, no greys outside that ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).*
+- **C5 Neutrals.** Greys come from the active theme's neutral tokens (§2.1 warm ramp; §1.2 lists the four themes). No `#000000` or `#808080`, no greys outside the active theme's ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).*
 - **C6 Colour = meaning.** As §1.2 and §2: hues only for class, state and data; never colour alone (shape, ring style or text too).
 - **C7 Motion.** Tokens: `--dur-1` 120 ms (hover, press, focus), `--dur-2` 180 ms (popover, menu, tooltip enter), `--dur-3` 240 ms (panel, dock). Exit = 0.7 × enter. Enter `--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`; exit `--ease-in: cubic-bezier(0.4, 0, 1, 1)`. No bounce or overshoot. Buttons press with `active:scale-[0.98]`; never nodes or draggable rows. Chrome transitions ≤ 300 ms; longer motion only in Learn animations (`data-motion="explain"`). Under `prefers-reduced-motion` nothing loops or slides: state shows statically (queued ring still, progress arc still drawn); Learn animations show the end frame with step buttons. Only motion marked `data-motion="essential"` may run. Loops on the canvas are slow and linear: queued-ring dashes one turn per 4.8 s, running-edge dashes 0.6 s per 12 px; both stop under `prefers-reduced-motion`.
 - **C8 Hover intent.** Library tooltip and Learn popover open after 400 ms of rest, at once on keyboard focus; close after a 150 ms grace; moving the pointer into the popover keeps it open (Radix hoverable content with its pointer grace area). A fast sweep opens nothing. Dragging an entry closes and suppresses it. `Esc` closes. One transient surface at a time.
@@ -61,6 +61,16 @@ A+B tokens (light / dark; prototype `directions.css`): `--bg` `#FAF8F3` / `#1917
 Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH lightness: L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark); mono only for numbers and identifiers; drawn action icons (no Unicode ▶ ■ !); glass only on canvas overlays (minimap, progress pill, selection bar), without drop shadow; ring states as §2.3 (revised by Quan, 2026-12-06); stale is never red. New fonts need a TECH_STACK §11 row.
 
 ## 2. Colour palette
+
+### 1.2 Themes — *decided by Quan, 2026-12-06*
+Four themes, same token names, chosen in settings (T4.06h; first start follows the OS):
+| Theme | Light/dark | Palette |
+|---|---|---|
+| daylight | light | direction A, cool near-white |
+| golden hour | light | A+B warm paper (default look of §1.1) |
+| moonlight | dark | direction A, cool dark |
+| campfire | dark | A+B warm dark ("desk lamp") |
+Components read tokens only. Contrast numbers are checked per theme; the exceptions in C1 and §2.3 apply to all four.
 
 ### 2.1 Neutrals (UI chrome) — A+B warm ramp
 *Accepted by Quan, 2026-12-06 (T4.06r change 2).* Values from §1.1; was Tailwind zinc.
