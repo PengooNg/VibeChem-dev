@@ -79,6 +79,7 @@ export function SelectionBar({ count, onArrange, onDuplicate, onDelete }: Select
     <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
       <div
         role="toolbar"
+        data-layer="float"
         aria-label={t("selection.label")}
         className="bg-surface absolute bottom-3 left-1/2 z-(--z-overlay) flex -translate-x-1/2 items-center gap-1 rounded-lg border p-1 shadow-float"
       >
