@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Four themes, picked in the top bar: daylight and golden hour (light), moonlight and campfire (dark). The first start follows the system's light or dark setting; the choice is kept for the next start, and the window frame and the plots follow it (T4.06h).
 - "New project" and "Open project" in the top bar pick a folder; the pipeline on the canvas is saved into the project automatically and comes back unchanged when the project is opened again. Blocks show their run state from the engine, a "check this result" mark for run warnings, "Data here" with the data size under the last computed block, and "Leakage-safe ✓" on validation blocks (T4.06b).
 - The app has a block library: every engine block listed by class, with search and a short tooltip in English, Japanese and Vietnamese. A block is dragged onto the canvas, or added with a click or Enter; placed blocks cannot be moved or connected yet (T4.05).
 - Several blocks can be selected (Ctrl/Cmd+click or Shift+drag a box), moved together and deleted with Del or Backspace. Ports are easier to hit, and block state rings and edges are redrawn.

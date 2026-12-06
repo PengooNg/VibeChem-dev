@@ -6,13 +6,22 @@ import "@/i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { THEMES } from "@/settings/theme";
+
 import { ContactSheet, S3Sheet } from "./ContactSheet";
 import { DirectionMock } from "./directions/DirectionMock";
 import { directionFrom } from "./directions/directions";
 import { DirectionSheet } from "./directions/DirectionSheet";
 
 const params = new URLSearchParams(location.search);
-if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
+// `?theme=<name>` (UI_GUIDE §1.2); `dark` stays an alias of campfire for older links and audit-ui.
+const asked = params.get("theme");
+const theme = asked === "dark" ? "campfire" : asked;
+if (theme !== null) {
+  // An unknown name would silently audit the default palette.
+  if (!(THEMES as readonly string[]).includes(theme)) throw new Error(`unknown theme ${theme}`);
+  document.documentElement.dataset["theme"] = theme;
+}
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing in contact-sheet.html");

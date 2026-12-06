@@ -198,6 +198,7 @@ describe("getEngineConnection", () => {
     window.vibechem = {
       engine: () => Promise.resolve(connection),
       pickFolder: () => Promise.resolve(null),
+      setTheme: () => Promise.resolve(),
     };
     await expect(getEngineConnection()).resolves.toEqual(connection);
   });

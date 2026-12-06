@@ -98,7 +98,7 @@ const ZOOMS: { zoom: DirZoom; scale: number; label: string }[] = [
 
 /** Direction switcher: plain links, so every variant has its own URL for screenshots. */
 export function Switcher({ direction, mock }: { direction: Direction; mock: boolean }) {
-  const dark = document.documentElement.classList.contains("dark");
+  const dark = document.documentElement.dataset["theme"] === "campfire";
   const href = (d: Direction, m: boolean, dk: boolean) =>
     `?direction=${d}${m ? "&mock" : ""}${dk ? "&theme=dark" : ""}`;
   const link = (active: boolean, to: string, label: string) => (

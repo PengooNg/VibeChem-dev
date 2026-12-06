@@ -3,7 +3,7 @@
 //
 // Shows the block widget at its three zoom levels (Stripe near, Chip pill middle, Chip circle far;
 // decided by Quan 2026-12-05), the port shapes, every glyph at 16/24/48 px, and the S3 study sheet
-// (`?s3`). URL parameters: `theme=dark`, `stroke=2` (glyph stroke variant), `s3`.
+// (`?s3`). URL parameters: `theme=<daylight|golden-hour|moonlight|campfire>` (`dark` = campfire), `stroke=2` (glyph stroke variant), `s3`.
 // English-only review tool, not part of the app: its headings are not i18n strings.
 import { BlockWidget, type BlockWidgetProps, type Zoom } from "@/canvas/BlockWidget";
 import { PortShape, type PortType } from "@/canvas/PortShape";
@@ -238,7 +238,8 @@ export function ContactSheet() {
     <main className="p-8 pb-24">
       <h1 className="text-xl font-semibold">VibeChem glyph and block widget contact sheet</h1>
       <p className="text-muted-foreground mt-1 text-sm">
-        Mark glyphs to redraw. URL: theme=dark · stroke=2 · s3 (study sheet).
+        Mark glyphs to redraw. URL: theme=daylight|golden-hour|moonlight|campfire (dark = campfire)
+        · stroke=2 · s3 (study sheet).
       </p>
       <WidgetSection />
       <PortSection />

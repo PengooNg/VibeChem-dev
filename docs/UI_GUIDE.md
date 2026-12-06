@@ -71,6 +71,7 @@ Four themes, same token names, chosen in settings (T4.06h; first start follows t
 | moonlight | dark | direction A, cool dark |
 | campfire | dark | A+B warm dark ("desk lamp") |
 Components read tokens only. Contrast numbers are checked per theme; the exceptions in C1 and §2.3 apply to all four.
+*Built in T4.06h (2026-12-06):* `data-theme="daylight|golden-hour|moonlight|campfire"` on the root; values in `app/renderer/src/ui/tokens.css` (daylight and moonlight = the direction A values of §1.1 and the T4.06r prototype; class hues as §2.2). The choice is kept on this machine (renderer storage), the window chrome follows it (light or dark), and the theme setting sits in the top bar until a settings panel exists. Contrast on `--surface` (daylight / moonlight): `--text` 18.5 / 14.9, `--text-muted` 6.0 / 7.0 (5.3 / 6.4 on `--surface-2`), `--primary` 18.5 / 14.9, `--focus` 5.1 / 7.2, `--state-error` 5.6 / 5.1, `--state-warning` 4.2 / 8.8, `--node-border-selected` 6.0 / 7.0, class hues ≥ 4.4 / ≥ 7.9, `--state-ring` 2.1 / 2.4 (the §2.3 exception).
 
 ### 2.1 Neutrals (UI chrome) — A+B warm ramp
 *Accepted by Quan, 2026-12-06 (T4.06r change 2).* Values from §1.1; was Tailwind zinc.
