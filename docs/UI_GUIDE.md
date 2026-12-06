@@ -1,7 +1,7 @@
 # VibeChem — UI Guide (Design System)
 
-> Status: v0.6 · Last updated: 2026-12-06
-> Changelog: v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
+> Status: v0.7 · Last updated: 2026-12-06
+> Changelog: v0.7 — §1.1 Direction *proposed* (T4.06r): three directions for Quan to pick. v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
 > Philosophy: **modern, minimalist, data-first.** The interface is monochrome; colour is reserved for *meaning* (block class, run state, data). If a colour does not encode information, it should not be there.
 
 ## 0. Craft rules (C1–C16)
@@ -42,6 +42,19 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 5. **Progressive disclosure.** Defaults visible; advanced parameters behind "Advanced".
 6. **Teach quietly.** Student tooltips everywhere (F-08), never blocking the expert; expert mode hides them.
 7. **Calm density.** Generous whitespace on the canvas; compact, tabular density in inspectors and result tables.
+
+### 1.1 Direction — *proposed (T4.06r), awaiting Quan's pick*
+Three directions, drawn on the dev contact sheet (`contact-sheet.html?direction=a|b|ab`, `&mock` for the app screen, `&theme=dark`). Until Quan picks, §2–§8 stay as they are. After the pick this section records the choice with its date, and §0–§8 are rewritten to it (T4.06r step 4); T4.06d builds it.
+
+| | A · Swiss instrument | B · Lab notebook | A+B · Instrument on warm paper |
+|---|---|---|---|
+| Surfaces | cool near-white `#F7F8FA` / `#FFFFFF`, hairlines `#DCDFE4`; dark `#0E1013` / `#15181C` | warm paper `#FAF8F3` / `#FFFDF8`, `#E6E0D4`; dark "desk lamp" `#191714` / `#221F1B` | B's surfaces |
+| Primary | ink `#111418` (dark `#E8EBEF`) | ink blue `#24427A` (dark `#8FA8D8`) | B's |
+| Radii · density | 4 / 3 / 2 px; node padding 8, port row 20 | 6 / 4 / 2 px; node padding 12, port row 24 | A's |
+| Type | IBM Plex Sans + Plex Mono (data only) | Plex Sans/Mono + Source Serif 4 (Noto Serif JP) on reading surfaces only | B's |
+| Notebook habits | — | margin notes, dated run entries, footnoted references | B's |
+
+Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH lightness: L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark); mono only for numbers and identifiers; drawn action icons (no Unicode ▶ ■ !); glass only on canvas overlays (minimap, progress pill, selection bar), without drop shadow; ring states: ready to run = grey ring with a gap (play mark on hover, one click runs), queued = dotted grey, running = arc in `--primary`, done = closed ring in `--state-ring-done` + darker border, error = solid red ring + red border; stale is never red. New fonts need a TECH_STACK §11 row.
 
 ## 2. Colour palette
 
