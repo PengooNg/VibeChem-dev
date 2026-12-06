@@ -76,7 +76,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.06a Block node and typed connectable canvas |
 | | [x] T4.06c Canvas tweaks: state rings, node shading, port hit area, multi-select |
 | | [x] T4.06b Run states, markers, save and reload |
-| | [ ] T4.06r Design direction review and redesign 👤 |
+| | [x] T4.06r Design direction review and redesign 👤 |
 | | [ ] T4.06d Craft foundation |
 | | [ ] T4.06e Canvas navigation, shortcuts, undo |
 | | [ ] T4.06f Quick insert, palette, context menu, selection bar |
@@ -629,7 +629,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Read:** UI_GUIDE.md §0, §1.1, §2.3, §3; `app/renderer/src/ui/tokens.css`, `app/renderer/src/index.css`
 - **Reuse:** shadcn Button; `lucide-react` (approved, TECH_STACK §1.5)
 - **Files:** `app/renderer/src/ui/`, `app/renderer/src/index.css`, `app/renderer/src/App.tsx`, canvas markers
-- **Do:** apply the T4.06r direction to the tokens and primitives first; then tokens `--radius-inner`, `--shadow-float`, `--dur-1..3`, `--ease-out/in`, `--z-*`, `--state-warning` (+ Tailwind `@theme` names); rename the `!` mark's colour to `--state-warning` (`BlockWidget.tsx`); replace ad-hoc `shadow-md`/`shadow-sm` (`BlockLibrary.tsx`, `SkeletonCanvas.tsx`); `tabular-nums` on save status and markers; install `lucide-react`, Run uses Lucide `Play` with the C14 offset; one `Button` primitive (shadcn) with C1/C7/C13 built in, used by the top bar.
+- **Do:** apply the T4.06r direction (A+B, UI_GUIDE §1.1, Quan 2026-12-06) to the tokens and primitives first — A+B token list: `--bg`, `--surface`, `--surface-2`, `--border`, `--node-border`, `--node-border-done`, `--node-border-selected`, `--state-ring`, `--text`, `--text-muted`, `--primary`, `--focus`, `--state-error`, `--state-warning`, `--radius-card` 4 / `--radius-control` 3 / `--radius-inner` 2, class hues `--block-*` (OKLCH values in §1.1 / prototype `directions.css`), light and dark; `BlockWidget`: drop the class edge, node borders and selection per §2.3, symbol 24 px, ports half inside the node and scaled by the √zoom curve with fixed centres (§6.2), far zoom without border unless selected, snap to the visible port (§0 C1, §6); the symbol's Run/Stop hover is wired in T4.09b. install the A+B fonts (TECH_STACK §11 row: IBM Plex Sans/Sans JP/Mono, Source Serif 4, Noto Serif JP; `--font-ui`, `--font-numbers`, `--font-read`) and drop Inter / JetBrains Mono; warm neutrals replace zinc (C5, §2.1); then tokens `--radius-inner`, `--shadow-float`, `--dur-1..3`, `--ease-out/in`, `--z-*`, `--state-warning` (+ Tailwind `@theme` names); rename the `!` mark's colour to `--state-warning` (`BlockWidget.tsx`); replace ad-hoc `shadow-md`/`shadow-sm` (`BlockLibrary.tsx`, `SkeletonCanvas.tsx`); `tabular-nums` on save status and markers; install `lucide-react`, Run uses Lucide `Play` with the C14 offset; one `Button` primitive (shadcn) with C1/C7/C13 built in, used by the top bar.
 - **Done when:** `/audit-ui quick` on app + contact sheet (light, dark): no `fail`; unit test for the token names; screenshots; `/audit-ui` shows no `fail` and no unresolved Impeccable ban on the changed screens.
 
 ### T4.06e · Canvas navigation, shortcuts, undo 👁 · Size M · depends T4.06d

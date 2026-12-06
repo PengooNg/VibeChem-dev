@@ -93,7 +93,7 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | cmdk | 1.x via shadcn Command | Command palette and quick insert (T4.06f; revise 261206, approved) |
 | zundo | 2.x | zustand undo/redo history (T4.06e; revise 261206, approved; fallback: an own 60-line history in `state/pipeline.ts`) |
 | shadcn popover, hover-card, context-menu | Radix 1.x (`@radix-ui/react-popover`, `-hover-card`, `-context-menu`) | Learn popover, menus (T4.06f, T4.10b; revise 261206, approved; same family as the tooltip) |
-Fonts Inter, JetBrains Mono, Noto Sans JP: SIL Open Font Licence, bundled locally (no web fonts) through the `@fontsource-variable/*` 5.x npm packages; Vite copies the font files into the build.
+Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif JP (A+B, UI_GUIDE §3; from T4.06d; until then Inter, JetBrains Mono, Noto Sans JP): SIL Open Font Licence, bundled locally (no web fonts) through `@fontsource` / `@fontsource-variable` 5.x npm packages; Vite copies the font files into the build.
 
 ### 1.6 Frontend dev tools
 | Tool | Purpose |
@@ -292,6 +292,8 @@ Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reu
 | X-ray absorption, nano-IR | `extranormal3`, `pySNOM` (Quasar uses them) | GPL-3.0 / GPL | XAS normalisation, SNOM readers | rejected (T1.00: outside vibrational chemometrics scope) |
 | Learn maths, palette, undo, popovers (revise 261206: T4.06e/f, T4.10b) | `katex`, `cmdk`, `zundo`, shadcn `popover`/`hover-card`/`context-menu` (Radix) | MIT | TeX rendering, fuzzy command list, undo history, accessible popovers and menus | approved (Quan, 2026-12-06, revise 261206 Q2) |
 | GPU usage for the resource meter (T4.09c) | `nvidia-ml-py` (NVIDIA's official NVML binding) | BSD-3 | GPU utilisation and memory; optional import — missing library or driver → no GPU bar | approved (Quan, 2026-12-06, revise 261206 GPU request) |
+| UI action icons (T4.06r → T4.06d) | `lucide-react` | ISC | Run, Stop, toolbar and menu icons in one stroke system with the authored block glyphs (UI_GUIDE §4.1) | approved (§1.5; Quan 2026-12-06, T4.06r change 5: "use lucide for now"; block glyphs stay authored) |
+| UI fonts for the A+B direction (T4.06r → T4.06d) | `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-sans-jp`, `@fontsource/ibm-plex-mono`, `@fontsource-variable/source-serif-4`, `@fontsource/noto-serif-jp` (self-hosted, like the current Inter / JetBrains Mono / Noto Sans JP) | SIL OFL 1.1 | IBM Plex Sans/Mono for UI and data, Source Serif 4 + Noto Serif JP for reading surfaces (Learn, method docs, report previews); no web fonts | approved (T4.06r change 6, Quan 2026-12-06); installed in T4.06d, replacing `@fontsource-variable/inter` and `jetbrains-mono` (Noto Sans JP stays only if Plex Sans JP misses glyphs) |
 | Auto-layout (Phase 6) | `dagre` / `elkjs` | MIT / EPL-2.0 | Canvas auto-layout | candidate (deferred to Phase 6 by revise 261206) |
 | Cache format for all results | Parquet for every cache entry | Apache-2.0 | One format | rejected (revise 261206, Quan asked: tables stay Arrow/Parquet, spectra stay memory-mapped `.npy` — D-027 zero-copy to workers; Parquet cannot be memory-mapped that way) |
 Add a row whenever a step finds a new candidate, even if rejected — it prevents the same search next time.
