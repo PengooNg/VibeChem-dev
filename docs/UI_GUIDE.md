@@ -1,8 +1,8 @@
 # VibeChem — UI Guide (Design System)
 
 > Status: v0.7 · Last updated: 2026-12-06
-> Changelog: v0.7 — §1.1 Direction: Quan picked A+B (2026-12-06) with revisions recorded in §0 C1 (snap to the visible port), §2.3 (ring states, node borders, selection), §6 (symbol Run/Stop, half-inside ports, port names, far zoom); proposed changes 2–6 still open. v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
-> Philosophy: **modern, minimalist, data-first.** The interface is monochrome; colour is reserved for *meaning* (block class, run state, data). If a colour does not encode information, it should not be there.
+> Changelog: v0.7 — §1.1 Direction: Quan picked A+B (2026-12-06) with revisions recorded in §0 C1 (snap to the visible port), §2.3 (ring states, node borders, selection), §6 (symbol Run/Stop, half-inside ports, port names, far zoom); changes 2–6 accepted the same day: C5 + §2.1 warm neutrals, §2.2 stripe removed and OKLCH class hues, §3 IBM Plex + Source Serif 4, §4.1 Lucide for actions, §8 ready to run. v0.6 — §0 craft rules C1–C16 (revise 261206); §2.3 token fix; §2.4 axis and precision rules; §5 dock, HUD, minimap; §7 Learn popover and panel; §8 shortcuts, quick insert, undo; §10 audit-ui. The visual direction (new §1.1) is chosen by Quan in T4.06r and may reopen anything visual here. v0.5 — T4.04g draft glyph set (70 glyphs) and block widget variants on the dev contact sheet; §4.2 and §6.2 list the choices Quan makes (stroke, widget variant, `Transform` port shape); §4.1 file location follows the code (path data in `canvas/glyphs/`). v0.4 — §4 glyph system marked **draft** with an owner-preferences slot (§4.0) and construction rules; §6 block widget gains semantic zoom, output sparkline, fit marker and container blocks (proposals until the Phase 4 glyph/widget step); design-tool precedence (§10). v0.3 — library choices fixed in TECH_STACK.md (this file only defines look and behaviour). v0.2 — symbols, multi-port blocks, student tooltips, jobs display, block classes.
+> Philosophy: **modern, minimalist, data-first** — an instrument on warm paper (§1.1). The interface is monochrome; colour is reserved for *meaning* (block class, run state, data). If a colour does not encode information, it should not be there.
 
 ## 0. Craft rules (C1–C16)
 Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16). A rule change here comes first; never change the probe to make a screen pass.
@@ -11,7 +11,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 - **C2 Concentric radii.** A boxed element inside a padded rounded box uses `R_inner = R_outer − padding` (minimum 2 px). Tokens: `--radius-card` 8 px, `--radius-control` 6 px, `--radius-inner` 4 px. Never the same radius on parent and child.
 - **C3 Numbers.** Every number that changes or is compared uses JetBrains Mono or `tabular-nums`: timers, counters, parameter values, metrics, shapes ("120 × 1,557"), axis read-outs. Timers have a fixed width (`ch`). Units after a thin space (`12 nm`, `1 650 cm⁻¹`); `×` for shapes; minus sign `−`.
 - **C4 Surfaces.** Panels and nodes separate by `--surface` steps and 1 px `--border` hairlines only. Elevation (`--shadow-float`) only on floating layers: popover, menu, tooltip, drag preview, refusal note, floating bar. Rings (0 blur: focus, selection) and inset shadows (class edge) are not elevation. Dark mode floating layers add `inset 0 1px 0 rgb(255 255 255 / 0.04)`.
-- **C5 Neutrals.** Greys come from the zinc tokens (§2.1). No `#000000` or `#808080`, no greys tinted toward a hue.
+- **C5 Neutrals.** Greys come from the direction's neutral tokens (§2.1: the warm A+B ramp). No `#000000` or `#808080`, no greys outside that ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).*
 - **C6 Colour = meaning.** As §1.2 and §2: hues only for class, state and data; never colour alone (shape, ring style or text too).
 - **C7 Motion.** Tokens: `--dur-1` 120 ms (hover, press, focus), `--dur-2` 180 ms (popover, menu, tooltip enter), `--dur-3` 240 ms (panel, dock). Exit = 0.7 × enter. Enter `--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`; exit `--ease-in: cubic-bezier(0.4, 0, 1, 1)`. No bounce or overshoot. Buttons press with `active:scale-[0.98]`; never nodes or draggable rows. Chrome transitions ≤ 300 ms; longer motion only in Learn animations (`data-motion="explain"`). Under `prefers-reduced-motion` nothing loops or slides: state shows statically (queued ring still, progress arc still drawn); Learn animations show the end frame with step buttons. Only motion marked `data-motion="essential"` may run.
 - **C8 Hover intent.** Library tooltip and Learn popover open after 400 ms of rest, at once on keyboard focus; close after a 150 ms grace; moving the pointer into the popover keeps it open (Radix hoverable content with its pointer grace area). A fast sweep opens nothing. Dragging an entry closes and suppresses it. `Esc` closes. One transient surface at a time.
@@ -44,7 +44,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 7. **Calm density.** Generous whitespace on the canvas; compact, tabular density in inspectors and result tables.
 
 ### 1.1 Direction — A+B, *decided by Quan, 2026-12-06* (T4.06r)
-**Pick: A+B · Instrument on warm paper** — A's grid, radii and density with B's warm palette and serif reading layer, "ok but needs revision"; Quan's revisions (2026-12-06) are applied on the A+B prototype and recorded in §0 C1, §2.3 and §6 below. Q2: the state ring and the near-zoom sparkline stay (Quan refines the ring). The proposed changes 2–6 of the T4.06r PR (C5 neutrals per direction, §2.2 stripe text, stale → ready to run in §8, icon set, fonts) are **still proposed** until Quan answers them; until then §2.1, §2.2 and §3 keep their old text, and T4.06d applies only what is decided here.
+**Pick: A+B · Instrument on warm paper** — A's grid, radii and density with B's warm palette and serif reading layer, "ok but needs revision"; Quan's revisions (2026-12-06) are applied on the A+B prototype and recorded in §0 C1, §2.3 and §6 below. Q2: the state ring and the near-zoom sparkline stay (Quan refines the ring). Changes 2–6 of the T4.06r PR **accepted by Quan, 2026-12-06**: C5 neutrals per direction (§0, §2.1), class stripe removed (§2.2), stale becomes ready to run (§2.3, §8), Lucide for UI action icons with block glyphs staying authored (§4.1), fonts bundled (§3, TECH_STACK §11).
 
 The three directions compared, drawn on the dev contact sheet (`contact-sheet.html?direction=a|b|ab`, `&mock` for the app screen, `&theme=dark`). T4.06d builds the pick.
 
@@ -62,33 +62,36 @@ Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH
 
 ## 2. Colour palette
 
-### 2.1 Neutrals (UI chrome) — Tailwind *zinc*
+### 2.1 Neutrals (UI chrome) — A+B warm ramp
+*Accepted by Quan, 2026-12-06 (T4.06r change 2).* Values from §1.1; was Tailwind zinc.
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--bg` | `#FAFAFA` | `#09090B` | App background, canvas |
-| `--surface` | `#FFFFFF` | `#18181B` | Panels, blocks, cards |
-| `--surface-2` | `#F4F4F5` | `#27272A` | Hover, inputs, table stripes |
-| `--border` | `#E4E4E7` | `#3F3F46` | Hairlines (1px) |
-| `--text` | `#18181B` | `#FAFAFA` | Primary text |
-| `--text-muted` | `#71717A` | `#A1A1AA` | Labels, secondary text |
-| `--primary` | `#18181B` | `#FAFAFA` | Primary buttons (monochrome, inverted in dark) |
-| `--focus` | `#6366F1` | `#818CF8` | Focus ring, selection outline only |
+| `--bg` | `#FAF8F3` | `#191714` | App background, canvas |
+| `--surface` | `#FFFDF8` | `#221F1B` | Panels, blocks, cards |
+| `--surface-2` | `#F3EFE6` | `#2C2823` | Hover, inputs, table stripes |
+| `--border` | `#E6E0D4` | `#3B362F` | Hairlines (1px) |
+| `--node-border` | `#D6CEBF` | `#4E483F` | Block node border (§2.3 for state and selection borders) |
+| `--text` | `#1F1D1A` | `#EEE9DF` | Primary text |
+| `--text-muted` | `#6E675C` | `#A89F90` | Labels, secondary text |
+| `--primary` | `#24427A` | `#8FA8D8` | Primary buttons, running arc (ink blue) |
+| `--focus` | `#24427A` | `#8FA8D8` | Focus ring only (selection uses `--node-border-selected`, §2.3) |
 
-### 2.2 Block classes (icon tint + 3px stripe — never a block fill)
-| Class | Hex | |
-|---|---|---|
-| Data | `#0EA5E9` | sky |
-| Explore & Plot | `#8B5CF6` | violet |
-| Preprocess | `#14B8A6` | teal |
-| Split & Validate | `#F59E0B` | amber |
-| Select | `#EC4899` | pink |
-| Model | `#6366F1` | indigo |
-| Transfer (calibration/domain) | `#F97316` | orange |
-| Statistics | `#84CC16` | lime |
-| Imaging (hyperspectral) | `#06B6D4` | cyan |
-| Deploy & Report | `#64748B` | slate |
+### 2.2 Block classes (glyph tint only — never a stripe or a block fill)
+*Accepted by Quan, 2026-12-06 (T4.06r change 3).* The class stripe is removed; class = the glyph's tint, 10 hues at equal OKLCH lightness (L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark; ≥ 4.1:1 light, ≥ 7.2:1 dark on `--surface`).
+| Class | Light | Dark | |
+|---|---|---|---|
+| Data | `#0479B2` | `#67BBF3` | sky |
+| Explore & Plot | `#7D5EAF` | `#BCA0EF` | violet |
+| Preprocess | `#008874` | `#4AC9B4` | teal |
+| Split & Validate | `#9B6500` | `#DCA657` | amber |
+| Select | `#A64F7C` | `#E892BB` | pink |
+| Model | `#556CBA` | `#95ADFB` | indigo |
+| Transfer (calibration/domain) | `#AD5434` | `#EF9778` | orange |
+| Statistics | `#508130` | `#91C276` | lime |
+| Imaging (hyperspectral) | `#008499` | `#40C5D9` | cyan |
+| Deploy & Report | `#667384` | `#A5B2C4` | slate |
 
-> 10 hues is the upper limit; check them together with a colour-vision-deficiency simulator before freezing. Class is always also shown by the library group and tooltip, never by colour alone. Final class names follow the card-sort study (S2).
+> 10 hues is the upper limit. Equal lightness makes some pairs collapse under colour-vision deficiency (R92 a), so class is always also shown by the glyph, the library group and the tooltip, never by colour alone. Final class names follow the card-sort study (S2).
 
 ### 2.3 Run states (F-02)
 *Revised by Quan, 2026-12-06 (T4.06r, A+B).* The ring around the node symbol is the state indicator. **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. One grey for idle, queued and running: `--state-ring`, darker than the node border (§1.1). Red `--state-error` only for `error` (ring, border, blocked sign) and, mixed into the border, for "check this result". `--state-warning` only for the "check this result" mark. Stale is never red.
@@ -117,15 +120,17 @@ Selected: border `--node-border-selected` (same hue, darker) and one pixel bolde
 - Peek sparkline: mean output, decimated to ≤ 120 points; per-type peeks (explained variance bars, predicted vs reference) are added with each block in Phase 6.
 
 ## 3. Typography
+*Accepted by Quan, 2026-12-06 (T4.06r change 6).* Fonts bundled locally (TECH_STACK §11; no web fonts).
 | Role | Font | Size / weight |
 |---|---|---|
-| UI text | **Inter** | 13–14px / 400–500 |
-| Headings | Inter | 16 / 600, 20 / 600 |
-| Numbers, tables, parameters | **JetBrains Mono** (tabular figures) | 12–13px / 400 |
-| Block titles | Inter | 13 / 600 |
-| Japanese / Vietnamese | **Noto Sans JP** fallback for Japanese; Inter covers Vietnamese diacritics | same scale |
+| UI text | **IBM Plex Sans** | 13–14px / 400–500 |
+| Headings | IBM Plex Sans | 16 / 600, 20 / 600 (steps ≥ 1.2) |
+| Numbers, tables, parameters, identifiers | **IBM Plex Mono** or `tabular-nums` (§0 C3); never for prose | 12–13px / 400 |
+| Block titles | IBM Plex Sans | 13 / 600 |
+| Reading surfaces only (Learn, method docs, report previews, margin notes) | **Source Serif 4** | 15 / 400, line height 1.6 |
+| Japanese / Vietnamese | **IBM Plex Sans JP** (UI), **Noto Serif JP** (reading); Vietnamese diacritics from Plex Sans / Source Serif 4 (check coverage in T4.06d) | same scale |
 
-Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons), 4px inner (§0 C2). Elevation: §0 C4 (`--shadow-float`). Numbers: §0 C3.
+Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (§0 C2; A+B, §1.1). Elevation: §0 C4 (`--shadow-float`). Numbers: §0 C3.
 
 ## 4. Symbol (glyph) system — *draft*
 > **Draft** until Quan fills §4.0 and approves the glyph set in the Phase 4 glyph-set step (TASKS.md T4.04g, 👤). Until then Claude Code uses these rules for placeholders only and does not freeze glyphs.
@@ -135,7 +140,7 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons), 4px inner (
 - (not yet given)
 
 ### 4.1 Construction rules (default until §4.0 says otherwise)
-- **Grid:** 24 × 24 px, 2 px padding, 1.5 px stroke, round caps and joins, outline only (fills only for small data dots). Matches **Lucide**, which is used for generic actions, so base and custom glyphs read as one set.
+- **Grid:** 24 × 24 px, 2 px padding, 1.5 px stroke, round caps and joins, outline only (fills only for small data dots). Matches **Lucide** (`lucide-react`), used for every UI action icon (Run, Stop, toolbar, menus; accepted by Quan, 2026-12-06, T4.06r change 5), so base and custom glyphs read as one set. Block glyphs stay authored. No Unicode characters as icons.
 - **Shape kit:** spectrum curve · axis pair · matrix grid · scatter dots · bracket/window · arrow · σ · two latent axes · instrument box · cube. A glyph = base shape + modifier, so families are visible (all baselines share curve + floor line; all splits share dot cluster + divider; derivatives add 1–2 ticks).
 - **Show the transformation, not the name:** SNV = offset spectra collapsing into one band; Savitzky–Golay = curve with a window bracket; PLS = two linked latent axes; Kennard–Stone = spread points with extremes circled; PDS = two instruments with an arrow through a window.
 - **No words as the main mark** (they fail in JA/VI); small numerals for variants are allowed.
@@ -193,7 +198,7 @@ Spacing unit 4px. Radius 8px (blocks, cards), 6px (inputs, buttons), 4px inner (
 ### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
 Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/contact-sheet.html` shows it at canvas zoom 50 / 75 / 100 %.
 - **Class edge (T4.06c; removed by the A+B pick, 2026-12-06 — T4.06d deletes it):** one shape with the node border at every level: a uniform 1 px border, tinted on the left and fading into `--border`, with the tint continued 3 px inwards as an inset shadow, so both follow the corner radius. `done` fades into the darker grey instead; `stale` and `error` colour the whole border red (§2.3); the inner class edge stays. Selected nodes get a 2 px `--focus` outline.
-- **Near (100 %): Stripe** — §6 anatomy: 3 px left class stripe, glyph in its state ring, title, summary, one row per port with its name, sparkline.
+- **Near (100 %): Stripe** (name kept; no stripe since 2026-12-06) — §6 anatomy: symbol in its state ring, title, summary, one row per port with its name, sparkline.
 - **Middle (75 %): Chip pill** — class edge on the left, glyph in its state ring, title.
 - **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring. The ring is the main layer: the circle's border shows only when the node is selected, so it never overlaps the ring (Quan, 2026-12-06).
 - **Ports:** §6 shapes, half inside the node (2026-12-06); `Transform` = A, `diamond_outline` (DATA_MODEL §4.7 point 1). The Tile variant and the B/C `Transform` candidates are dropped.
@@ -203,7 +208,7 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 - Trigger: hover or keyboard focus, 400 ms delay; never on touch-and-hold of the canvas.
 - Content: ≤ 2 sentences — *what it does* + *when to use it*; optional typical value ("Window 11–21 points is common for NIR").
 - "Learn more" opens the **Learn popover → Learn tab** (below).
-- Style: `--surface` card, `--border`, 12px Inter, max width 280px, no colour except a class-tinted glyph.
+- Style: `--surface` card, `--border`, 12px IBM Plex Sans, max width 280px, no colour except a class-tinted glyph.
 - Settings → "Show tips for students" (default on); expert mode hides them.
 - All tooltip text in EN/JA/VI; stored as i18n keys referenced by the block definition, not hard-coded in components. EN source text is edited with ux-copy and Humanizer.
 - **Learn popover** (blocks with Learn content; others keep the plain tooltip): opens by hover intent (§0 C8). Content order: title · class · one sentence · *animation slot (Quan's design; hidden while empty)* · intuition line · one practical use · "Learn more".
@@ -217,7 +222,7 @@ Style reference: 3Blue1Brown. The contract is `LearnAnimation` in `app/renderer/
 - Drag from library → canvas; drop on an edge to insert between blocks. A click or Enter on a library entry also adds the block (no dragging needed, T4.05).
 - Drag from an output port to start a connection; compatible input ports highlight, incompatible ones dim.
 - Invalid connections refused with a tooltip explaining why.
-- Parameter edits mark downstream blocks `stale` (F-04); Run recomputes only stale blocks, running independent branches in parallel.
+- Parameter edits mark downstream blocks `stale` (F-04); light blocks re-run at once, heavy blocks show the calm **ready to run** look (§2.3), never red. Run recomputes only stale blocks, running independent branches in parallel. *Accepted by Quan, 2026-12-06 (T4.06r change 4).*
 - Long jobs show progress on the block, in the Jobs tab and in the top-bar core indicator; cancellable.
 - Engine restart (F-84): non-blocking banner "Engine restarted — your project is safe".
 - Selection (React Flow defaults, T4.06c): click selects a block · `Ctrl` (macOS `⌘`)+click adds or removes one · `Shift`+drag on the empty canvas selects the blocks wholly inside the box · dragging a selected block moves all of them · `Enter` selects a focused block, arrow keys move the selection, `Esc` unselects the focused block.
