@@ -143,7 +143,7 @@ function StateRing(props: {
           viewBox="0 0 24 24"
           fill="none"
           stroke="var(--state-error)"
-          strokeWidth={1.75}
+          strokeWidth={0.875}
           strokeLinecap="round"
         >
           <circle cx={12} cy={12} r={10.5} />
@@ -256,13 +256,11 @@ function frame(state: DirState, selected: boolean): CSSProperties {
   const color =
     state === "error"
       ? "var(--state-error)"
-      : state === "warning"
-        ? "var(--node-border-warning)"
-        : selected
-          ? "var(--node-border-selected)"
-          : state === "done"
-            ? "var(--node-border-done)"
-            : "var(--node-border)";
+      : selected
+        ? "var(--node-border-selected)"
+        : state === "done" || state === "warning" // "check this result": done border + "!" mark only
+          ? "var(--node-border-done)"
+          : "var(--node-border)";
   return {
     background: "var(--surface)",
     border: `1px solid ${color}`,

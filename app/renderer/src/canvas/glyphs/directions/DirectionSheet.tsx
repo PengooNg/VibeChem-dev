@@ -266,11 +266,11 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
             </div>
           </div>
           <p className="text-muted-foreground mt-3 max-w-[72ch] text-xs leading-5">
-            Left to right: done · done, check this result (reddish border) · running 60 % · ready to
-            run (heavy block after an upstream edit; fitted) · queued, rotating dashes (selected:
-            darker, bolder border) · error (one blocked sign over the slightly blurred symbol) ·
-            connected, nothing to compute · not connected (missing input, fitted). Far zoom: no
-            border unless selected, no Run/Stop hover.
+            Left to right: done · done, check this result ("!" mark, done border) · running 60 % ·
+            ready to run (heavy block after an upstream edit; fitted) · queued, rotating dashes
+            (selected: darker, bolder border) · error (one blocked sign over the slightly blurred
+            symbol) · connected, nothing to compute · not connected (missing input, fitted). Far
+            zoom: no border unless selected, no Run/Stop hover.
           </p>
         </Section>
       </main>
