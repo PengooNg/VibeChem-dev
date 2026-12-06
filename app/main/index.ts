@@ -9,6 +9,7 @@ import {
   dialog,
   ipcMain,
   type IpcMainInvokeEvent,
+  nativeTheme,
   net,
   type OpenDialogOptions,
   protocol,
@@ -74,7 +75,8 @@ void app.whenReady().then(() => {
     console.error("[engine]", error);
   });
 
-  // Step 3: answer only our own page (TECH_STACK.md §10): port + token, and the project folder dialog.
+  // Step 3: answer only our own page (TECH_STACK.md §10): port + token, the project folder dialog
+  // and the theme of the window chrome.
   const trusted = (event: IpcMainInvokeEvent) =>
     isTrustedSenderUrl(event.senderFrame?.url ?? "", devServerUrl);
   ipcMain.handle("engine:connection", (event) => {
@@ -95,6 +97,12 @@ void app.whenReady().then(() => {
       ? dialog.showOpenDialog(options)
       : dialog.showOpenDialog(window, options));
     return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+  // Window chrome, menus and dialogs follow the theme picked in the app (UI_GUIDE §1.2).
+  ipcMain.handle("theme:set", (event, mode: unknown) => {
+    if (!trusted(event)) throw new Error("theme:set refused for an untrusted page");
+    if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
+    nativeTheme.themeSource = mode;
   });
 
   createWindow();

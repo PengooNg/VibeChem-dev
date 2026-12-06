@@ -12,6 +12,7 @@ import type { RunState } from "./canvas/BlockNode";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
+import { ThemeSelect } from "./settings/ThemeSelect";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents } from "./state/run";
@@ -107,6 +108,7 @@ export function App() {
         <h1 className="text-base font-semibold">{t("app.name")}</h1>
         <ProjectBar />
         <div className="ml-auto flex items-center gap-3">
+          <ThemeSelect />
           {run.error !== null && (
             <p role="alert" className="text-state-error">
               {errorText(run.error, t)}

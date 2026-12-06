@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { THEMES } from "@/settings/theme";
+
 const css = readFileSync(resolve(import.meta.dirname, "tokens.css"), "utf8");
 
 /** Token names declared by the block whose selector starts with `selector`. */
@@ -16,7 +18,7 @@ function names(selector: string): string[] {
 
 describe("theme tokens", () => {
   const golden = names('[data-theme="golden-hour"]');
-  it.each(["daylight", "moonlight", "campfire"])(
+  it.each(THEMES.filter((t) => t !== "golden-hour"))(
     "%s defines the same names as golden hour",
     (theme) => {
       expect(names(`[data-theme="${theme}"]`)).toEqual(golden);

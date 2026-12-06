@@ -190,5 +190,14 @@
       "saved": "Saved",
       "failed": "Not saved"
     }
+  },
+  "settings": {
+    "theme": "Theme",
+    "themes": {
+      "daylight": "Daylight",
+      "golden-hour": "Golden hour",
+      "moonlight": "Moonlight",
+      "campfire": "Campfire"
+    }
   }
 }

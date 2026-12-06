@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld("vibechem", {
   engine: (): Promise<unknown> => ipcRenderer.invoke("engine:connection"),
   /** Folder dialog for a new or existing project: the path, or null when cancelled. */
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
+  /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
+  setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
 });

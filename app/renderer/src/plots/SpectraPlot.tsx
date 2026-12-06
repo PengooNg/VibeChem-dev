@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 
 import type { Spectra } from "@/api/client";
+import { useTheme } from "@/settings/theme";
 
 /** One colour for every spectrum: viridis at 0.5, semi-transparent so overlaps read as density. */
 const LINE = "rgba(33, 145, 140, 0.55)";
@@ -23,6 +24,8 @@ function token(name: string): string {
 
 export function SpectraPlot({ spectra, xLabel, yLabel }: SpectraPlotProps) {
   const container = useRef<HTMLDivElement>(null);
+  // uPlot paints on a canvas: redraw with the new token colours when the theme changes (§2.4).
+  const theme = useTheme((s) => s.theme);
 
   useEffect(() => {
     const element = container.current;
@@ -61,7 +64,7 @@ export function SpectraPlot({ spectra, xLabel, yLabel }: SpectraPlotProps) {
       observer.disconnect();
       plot.destroy();
     };
-  }, [spectra, xLabel, yLabel]);
+  }, [spectra, xLabel, yLabel, theme]);
 
   return <div ref={container} className="w-full" />;
 }

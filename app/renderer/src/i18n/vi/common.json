@@ -190,5 +190,14 @@
       "saved": "Đã lưu",
       "failed": "Chưa lưu"
     }
+  },
+  "settings": {
+    "theme": "Giao diện",
+    "themes": {
+      "daylight": "Ánh ngày",
+      "golden-hour": "Giờ vàng",
+      "moonlight": "Ánh trăng",
+      "campfire": "Lửa trại"
+    }
   }
 }

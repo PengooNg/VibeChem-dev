@@ -190,5 +190,14 @@
       "saved": "保存済み",
       "failed": "未保存"
     }
+  },
+  "settings": {
+    "theme": "テーマ",
+    "themes": {
+      "daylight": "昼光",
+      "golden-hour": "ゴールデンアワー",
+      "moonlight": "月明かり",
+      "campfire": "たき火"
+    }
   }
 }

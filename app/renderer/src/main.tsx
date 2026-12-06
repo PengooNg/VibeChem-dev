@@ -8,7 +8,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { startTheme } from "./settings/theme";
 
+startTheme();
 const queryClient = new QueryClient();
 
 const root = document.getElementById("root");
