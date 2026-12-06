@@ -25,6 +25,9 @@ const HANDLE =
 /** Above and below: less where ports of one side are stacked, so their areas do not overlap. */
 const HIT_Y = { alone: "after:-inset-y-[7px]", stacked: "after:-inset-y-[3px]" };
 
+/** Canvas scale in 1 % steps: the port scale curve follows the zoom, but not every wheel pixel redraws. */
+const roundScale = (scale: number) => Math.round(scale * 100) / 100;
+
 /** Zoom level of a canvas scale: 100 % near, 75 % middle, 50 % and below far (switch at the midpoints). */
 function zoomLevel(scale: number): Zoom {
   return scale >= 0.875 ? "near" : scale >= 0.625 ? "middle" : "far";
@@ -37,7 +40,8 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const run = useRun((s) => s.nodes[id]);
   // `validate` lists nodes whose results are out of date; a live run state wins.
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(id) === true);
-  const zoom = useStore((s) => zoomLevel(s.transform[2]));
+  const scale = useStore((s) => roundScale(s.transform[2]));
+  const zoom = zoomLevel(scale);
   const from = useConnection((c) =>
     c.inProgress ? { nodeId: c.fromNode.id, id: c.fromHandle.id, type: c.fromHandle.type } : null,
   );
@@ -72,12 +76,12 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         state={state}
         progress={run?.progress}
         warning={run?.warning}
-        linked={run?.stored === true || edges.some((e) => e.source === id || e.target === id)}
         selected={selected}
         fitted={block.fitted}
         inputs={inputs}
         outputs={outputs}
         zoom={zoom}
+        scale={scale}
         portSlot={(port, side) => (
           <Handle
             id={port.name}

@@ -81,58 +81,75 @@ describe("BlockWidget state ring", () => {
     expect(screen.getByRole("img", { name: /Fitted step/ })).toBeDefined();
   });
 
-  // Quan, 2026-12-05 (UI_GUIDE.md §2.3): [stroke class, dashed, pulsing] of every drawn circle.
+  // UI_GUIDE.md §2.3 (A+B, 2026-12-06): [stroke class, dashed, ring spins] of every ring circle.
   const GREY = "text-state-ring";
-  it.each<[RunState, boolean, [string, boolean, boolean][]]>([
-    ["idle", false, []],
-    ["idle", true, [[GREY, false, false]]],
-    ["queued", false, [[GREY, false, true]]],
+  it.each<[RunState, [string, boolean, boolean][]]>([
+    ["idle", [[GREY, false, false]]], // the ring is drawn on every block
+    ["idle", [[GREY, false, false]]],
+    ["queued", [[GREY, true, true]]],
     [
       "running",
-      true,
       [
         [GREY, false, false],
-        ["text-focus", true, false],
+        ["text-primary", true, false],
       ],
     ],
-    ["done", true, [[GREY, false, false]]],
-    ["stale", true, [["text-state-error", true, false]]],
-    ["error", true, [["text-state-error", false, false]]],
-  ])("%s (linked: %s) draws its ring, never filled", (state, linked, rings) => {
-    render(<BlockWidget {...PLS} state={state} linked={linked} progress={0.5} zoom="middle" />);
-    const circles = [...document.querySelectorAll("[data-state] > svg circle")];
+    ["done", [[GREY, false, false]]],
+    ["stale", [[GREY, true, false]]], // ready to run: ring with a gap
+    ["error", []], // no ring: the blocked sign takes its place
+  ])("%s draws its ring, never filled", (state, rings) => {
+    render(<BlockWidget {...PLS} state={state} progress={0.5} zoom="middle" />);
+    const circles = [...document.querySelectorAll("[data-state] > svg:not([width]) circle")];
     expect(
       circles.map((c) => [
-        c.getAttribute("class")?.split(" ")[0],
-        c.hasAttribute("stroke-dasharray"),
-        c.getAttribute("class")?.includes("animate-pulse"),
+        c.getAttribute("class"),
+        c.getAttribute("style")?.includes("stroke-dasharray") === true ||
+          c.hasAttribute("stroke-dasharray"),
+        c.closest("svg")?.getAttribute("class")?.includes("ring-spin") === true,
       ]),
     ).toEqual(rings);
     expect(circles.every((c) => c.getAttribute("fill") === "none")).toBe(true);
   });
 
-  it("colours the module border by state; a warning keeps the normal one and adds a mark", () => {
-    const border = (state: RunState, warning = false) => {
-      render(<BlockWidget {...PLS} state={state} warning={warning} zoom="middle" />);
+  it("error draws one thin red blocked sign over the symbol", () => {
+    render(<BlockWidget {...PLS} state="error" zoom="middle" />);
+    expect(document.querySelectorAll("[data-state] > svg[width] .text-state-error")).toHaveLength(
+      2,
+    );
+  });
+
+  it("colours the node border by state; a warning keeps the done border and adds a mark", () => {
+    const border = (state: RunState, warning = false, selected = false) => {
+      render(
+        <BlockWidget {...PLS} state={state} warning={warning} selected={selected} zoom="middle" />,
+      );
       const { style } = screen.getByTestId("block-widget");
       const result = [
-        style.getPropertyValue("--node-border"),
-        style.borderStyle,
+        style.borderColor,
+        style.boxShadow !== "",
         screen.queryByRole("img", { name: "Check this result" }) !== null,
       ];
       cleanup();
       return result;
     };
-    expect(border("idle")).toEqual(["var(--border)", "solid", false]);
-    expect(border("done")).toEqual(["var(--state-ring-done)", "solid", false]);
-    expect(border("done", true)).toEqual(["var(--border)", "solid", true]);
-    expect(border("stale")).toEqual(["var(--state-error)", "dashed", false]);
-    expect(border("error")).toEqual(["var(--state-error)", "solid", false]);
+    expect(border("idle")).toEqual(["var(--node-border)", false, false]);
+    expect(border("done")).toEqual(["var(--node-border-done)", false, false]);
+    expect(border("done", true)).toEqual(["var(--node-border-done)", false, true]);
+    expect(border("stale")).toEqual(["var(--node-border)", false, false]);
+    expect(border("idle", false, true)).toEqual(["var(--node-border-selected)", true, false]);
+    expect(border("error")).toEqual(["var(--state-error)", false, false]);
   });
 
-  it("a warning rings an idle block even when it is not linked", () => {
-    render(<BlockWidget {...PLS} state="idle" warning zoom="far" />);
-    expect(document.querySelectorAll("[data-state] > svg circle")).toHaveLength(1);
+  it("far zoom shows the circle border only when selected", () => {
+    render(<BlockWidget {...PLS} zoom="far" />);
+    expect(screen.getByTestId("block-widget").style.borderColor).toBe("transparent");
+  });
+
+  it("ports keep their centres on the border line and shrink by the square root of the zoom", () => {
+    render(<BlockWidget {...PLS} zoom="far" scale={0.25} />);
+    const [first] = [...document.querySelectorAll<HTMLElement>("[data-port=in]")];
+    expect(first?.style.transform).toBe("scale(2)"); // 10 px * 1/√0.25 * 0.25 = 5 px on screen
+    expect(first?.parentElement?.style.top).toBe("50%");
   });
 
   it("draws the slot on every port shape", () => {

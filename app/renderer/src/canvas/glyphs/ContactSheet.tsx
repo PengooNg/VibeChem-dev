@@ -97,7 +97,6 @@ const DEMO: Demo[] = [
     titleKey: "blocks.preprocess.detrend.title",
     summary: "order=2",
     state: "idle",
-    linked: true,
     inputs: [S("spectra")],
     outputs: [S("spectra")],
   },

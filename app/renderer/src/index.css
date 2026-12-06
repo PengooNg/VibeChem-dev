@@ -86,3 +86,15 @@
     @apply bg-background text-foreground font-sans text-sm;
   }
 }
+
+/* Queued ring: dashes turn once per 4.8 s, still under reduced motion (UI_GUIDE.md §0 C7). */
+@keyframes ring-spin {
+  to {
+    rotate: 270deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ring-spin {
+    animation: ring-spin 4.8s linear infinite;
+  }
+}
