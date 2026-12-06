@@ -292,8 +292,17 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
     await window.mouse.click(pane.x + 5, pane.y + 5);
     await expect(bar).toHaveCount(0);
+    // fitView may wait a frame for measured nodes: read the view once it has settled.
+    const settled = async () => {
+      for (let last = await transform(); ;) {
+        await window.waitForTimeout(150);
+        const now = await transform();
+        if (now === last) return now;
+        last = now;
+      }
+    };
     await window.keyboard.press("f");
-    const fitted = await transform();
+    const fitted = await settled();
     await window.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
     await window.mouse.wheel(0, -400);
     await expect.poll(transform).not.toBe(fitted);
