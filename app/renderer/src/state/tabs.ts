@@ -13,7 +13,7 @@ import { type EngineConnection, getEngineConnection, request } from "@/api/clien
 import { type SkeletonResult, skeletonRun } from "@/api/skeletonRun";
 import i18n from "@/i18n";
 
-import { currentDocument, flush, markSaved, useProject } from "./project";
+import { currentDocument, flush, markSaved, useProject, validate } from "./project";
 import { type PipelineFile, usePipeline } from "./pipeline";
 
 export interface Tab {
@@ -71,21 +71,23 @@ function guarded(work: () => Promise<void>): Promise<void> {
       await work();
     } catch (error) {
       console.error("[tabs]", error);
-      useTabs.setState({ error: error as Error });
+      useTabs.setState({ error: error instanceof Error ? error : new Error(String(error)) });
     }
   });
   return queue;
 }
 
 /** The project's pipelines became the tabs (after a project is opened or created, or closed). */
-export async function syncTabs(): Promise<void> {
-  stash.clear();
-  if (useProject.getState().project === null) return useTabs.setState(EMPTY);
-  await guarded(async () => {
+export function syncTabs(): Promise<void> {
+  return guarded(async () => {
+    stash.clear();
+    const project = useProject.getState().project;
+    if (project === null) return useTabs.setState(EMPTY);
     const { c, project_id } = await connection();
     const { pipelines } = await request(c, "get", "/api/v1/projects/{project_id}/pipelines", {
       path: { project_id },
     });
+    if (useProject.getState().project !== project) return; // another project opened meanwhile
     const all = pipelines.map(({ pipeline_id, name }) => ({ pipeline_id, name }));
     const shown = usePipeline.getState().meta?.pipeline_id ?? all[0]?.pipeline_id ?? null;
     useTabs.setState({ ...EMPTY, all, open: all.map((t) => t.pipeline_id), active: shown });
@@ -104,16 +106,19 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
     });
   }
   await flush(); // a failed save leaves the old canvas showing; the bar says why
-  if (useProject.getState().save === "failed") throw useProject.getState().error as Error;
-  if (active !== null) {
+  // Stash under the pipeline the canvas really holds (the shown tab may have changed meanwhile).
+  const shown = usePipeline.getState().meta?.pipeline_id ?? active;
+  if (shown !== null) {
     const { meta, nodes, edges, unplaced, next: serial } = usePipeline.getState();
-    stash.set(active, { meta, nodes, edges, unplaced, next: serial });
+    stash.set(shown, { meta, nodes, edges, unplaced, next: serial });
   }
   if (kept !== undefined) {
     usePipeline.setState(kept);
     usePipeline.temporal.getState().clear();
   } else if (doc !== undefined) usePipeline.getState().load(doc);
   markSaved();
+  useProject.setState({ checked: null }); // the badge belonged to the tab just left
+  void validate();
   useTabs.setState((s) => ({ active: id, open: s.open.includes(id) ? s.open : [...s.open, id] }));
 }
 
@@ -142,22 +147,29 @@ export const duplicate = (id: string) =>
     await show(id);
     const doc = currentDocument();
     const source = useTabs.getState().all.find((t) => t.pipeline_id === id);
-    if (doc === null || source === undefined) return;
+    if (doc === null || source === undefined) throw new Error("nothing to copy yet");
     const { c, project_id } = await connection();
     const made = await request(c, "post", "/api/v1/projects/{project_id}/pipelines", {
       path: { project_id },
       body: { name: i18n.t("tabs.copy_name", { name: source.name }), template_id: null },
     });
+    const at = { project_id, pipeline_id: made.pipeline_id };
     const stored = await request(
       c,
       "put",
       "/api/v1/projects/{project_id}/pipelines/{pipeline_id}",
       {
-        path: { project_id, pipeline_id: made.pipeline_id },
+        path: at,
         header: { "if-match": String(made.revision) },
         body: { ...doc, ...made, nodes: doc.nodes, edges: doc.edges },
       },
-    );
+    ).catch(async (error: unknown) => {
+      // No blank copy is left behind in the project.
+      await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+        path: at,
+      }).catch(() => undefined);
+      throw error;
+    });
     useTabs.setState((s) => ({
       all: [...s.all, { pipeline_id: stored.pipeline_id, name: stored.name }],
     }));

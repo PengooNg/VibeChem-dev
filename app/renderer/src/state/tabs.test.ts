@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PipelineFile } from "./pipeline";
 import { usePipeline } from "./pipeline";
-import { useProject } from "./project";
+import { markSaved, useProject } from "./project";
 import {
   activate,
   close,
@@ -82,13 +82,26 @@ describe("tabs", () => {
   });
 
   it("keeps blocks and selection of a tab while another is shown", async () => {
-    const id = usePipeline.getState().add("preprocess.snv", { x: 1, y: 2 });
-    usePipeline.getState().onNodesChange([{ type: "select", id, selected: true }]);
+    usePipeline.getState().load({
+      ...doc("ppl_1", "One"),
+      nodes: [
+        {
+          node_id: "nd_1",
+          block_id: "preprocess.snv",
+          block_version: "1.0.0",
+          params: {},
+          position: { x: 1, y: 2 },
+          label: null,
+        },
+      ],
+    });
+    markSaved();
+    usePipeline.getState().onNodesChange([{ type: "select", id: "nd_1", selected: true }]);
     await activate("ppl_2");
     expect(usePipeline.getState().nodes).toEqual([]);
     await activate("ppl_1");
     const [node] = usePipeline.getState().nodes;
-    expect(node?.id).toBe(id);
+    expect(node?.id).toBe("nd_1");
     expect(node?.selected).toBe(true);
   });
 
