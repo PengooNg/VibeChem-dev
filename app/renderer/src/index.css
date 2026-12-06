@@ -102,13 +102,13 @@
 
 /* C13: canvas nodes, edges and controls are Tab stops; React Flow's own `outline: none` loads
    later, hence the `.react-flow` prefix. An SVG edge also turns its path `--focus`. */
-.react-flow .react-flow__node:focus-visible,
+.react-flow .react-flow__node.react-flow__node:focus-visible,
 .react-flow .react-flow__edge:focus-visible,
 .react-flow .react-flow__controls-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.react-flow .react-flow__edge:focus-visible .react-flow__edge-path {
+.react-flow .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
   stroke: var(--focus);
   stroke-width: 2;
 }
@@ -135,7 +135,13 @@
   --xy-controls-button-border-color: var(--border);
   --xy-controls-box-shadow: none;
 }
+.react-flow .react-flow__minimap,
+.react-flow .react-flow__controls {
+  z-index: var(--z-overlay);
+  margin-bottom: 24px; /* clear of the attribution link below */
+}
 .react-flow .react-flow__minimap {
+  margin-right: 64px; /* left of the zoom controls */
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;

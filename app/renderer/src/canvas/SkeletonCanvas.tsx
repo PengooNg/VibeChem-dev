@@ -51,6 +51,8 @@ const DELETE_KEYS = ["Backspace", "Delete"];
 /** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
+/** Smaller than React Flow's 200 × 150: the canvas shares the window with the previews. */
+const MINIMAP_SIZE = { width: 160, height: 100 };
 
 /** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
 function minimapColor(node: CanvasNode): string {
@@ -253,14 +255,9 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
         nodeBorderRadius={2}
         pannable
         zoomable
-        className="z-(--z-overlay) !mr-14"
+        style={MINIMAP_SIZE}
       />
-      <Controls
-        position="bottom-right"
-        showInteractive={false}
-        fitViewOptions={FIT}
-        className="z-(--z-overlay)"
-      />
+      <Controls position="bottom-right" showInteractive={false} fitViewOptions={FIT} />
       {sheet && (
         <ShortcutSheet
           onClose={() => {
