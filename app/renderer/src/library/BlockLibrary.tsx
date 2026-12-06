@@ -48,7 +48,7 @@ function Entry({ item, onAdd }: { item: LibraryItem; onAdd: (blockId: string) =>
           side="right"
           sideOffset={8}
           collisionPadding={8}
-          className="bg-surface z-50 max-w-[280px] rounded-lg border px-3 py-2 text-xs break-words shadow-md"
+          className="bg-surface z-(--z-tooltip) max-w-[280px] rounded-lg border px-3 py-2 text-xs break-words shadow-float"
         >
           {item.tip}
         </Tooltip.Content>
