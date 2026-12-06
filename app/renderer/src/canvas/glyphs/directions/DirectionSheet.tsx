@@ -270,7 +270,7 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
             ready to run (heavy block after an upstream edit; fitted) · queued, rotating dashes
             (selected: darker, bolder border) · error (one blocked sign over the slightly blurred
             symbol) · connected, nothing to compute · not connected (missing input, fitted). Far
-            zoom: no border unless selected, no Run/Stop hover.
+            zoom: no border unless selected; Run/Stop on hover with a tall hidden hit area.
           </p>
         </Section>
       </main>

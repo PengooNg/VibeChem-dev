@@ -79,8 +79,17 @@ function StateRing(props: {
   computes: boolean;
   progress?: number;
   hover?: boolean;
+  /** Canvas zoom of the node; the hidden hit area grows to stay >= 32 screen px tall. */
+  scale: number;
+  /** Far zoom: the ports sit next to the ring, so the hit area grows up and down only. */
+  far: boolean;
 }) {
   const box = props.size + 12;
+  const hitY = Math.max(6, Math.ceil((32 / props.scale - box) / 2));
+  const hitVars = {
+    "--dir-hit-y": `-${String(hitY)}px`,
+    "--dir-hit-x": props.far ? "0px" : "-6px",
+  } as CSSProperties;
   const r = box / 2 - 1;
   const len = 2 * Math.PI * r;
   const gap = len * 0.2;
@@ -92,7 +101,8 @@ function StateRing(props: {
         ? { strokeDasharray: `${String(len / 16)} ${String(len / 16)}` }
         : {};
   const act = props.computes ? action(state) : null;
-  const ringed = state !== "idle" && state !== "error";
+  // Always a ring (also on an unconnected block); on error the blocked sign takes its place.
+  const ringed = state !== "error";
   const content = (
     <>
       {ringed && (
@@ -162,7 +172,7 @@ function StateRing(props: {
   );
   const common = {
     className: "dir-ring relative grid shrink-0 place-items-center",
-    style: { width: box, height: box },
+    style: { width: box, height: box, ...hitVars },
     "data-hover": props.hover === true ? "" : undefined,
     title: STATE_LABEL[state],
   };
@@ -273,10 +283,9 @@ export function DirectionNode(props: DirectionNodeProps) {
   const { t } = useTranslation();
   const { zoom, state } = props;
   const selected = props.selected === true;
-  // Far zoom: the whole node is under 32 screen px, so the symbol is no Run/Stop button (C1); run
-  // from the context menu or zoom in (UI_GUIDE §6.2).
-  const computes = !props.glyph.startsWith("data.") && zoom !== "far";
-  const k = portScale(props.scale ?? LEVEL_SCALE[zoom]);
+  const computes = !props.glyph.startsWith("data.");
+  const scale = props.scale ?? LEVEL_SCALE[zoom];
+  const k = portScale(scale);
   const ring = (size: number) => (
     <StateRing
       glyph={props.glyph}
@@ -285,6 +294,8 @@ export function DirectionNode(props: DirectionNodeProps) {
       computes={computes}
       progress={props.progress}
       hover={props.hover}
+      scale={scale}
+      far={zoom === "far"}
     />
   );
   const warn = state === "warning" && (

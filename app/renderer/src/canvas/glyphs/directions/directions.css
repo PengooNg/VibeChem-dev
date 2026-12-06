@@ -43,8 +43,8 @@
   --text-muted: #5b6470;
   --primary: #111418;
   --focus: #3d5afe;
-  --state-ring: #6c7580; /* ready, queued, running track, done: one grey, darker than the node border, >= 3:1 */
-  --state-ring-done: #6c7580;
+  --state-ring: #afb5be; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #afb5be;
   --node-border: #cbd0d7;
   --node-border-done: #bcc2ca;
   --node-border-selected: #5b6470;
@@ -61,8 +61,8 @@
   --text-muted: #9aa3ae;
   --primary: #e8ebef;
   --focus: #8c9eff;
-  --state-ring: #8c95a0; /* ready, queued, running track, done: one grey, darker than the node border, >= 3:1 */
-  --state-ring-done: #8c95a0;
+  --state-ring: #4e5660; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #4e5660;
   --node-border: #384049;
   --node-border-done: #454c56;
   --node-border-selected: #9aa3ae;
@@ -81,8 +81,8 @@
   --text-muted: #6e675c;
   --primary: #24427a;
   --focus: #24427a;
-  --state-ring: #7d7565; /* ready, queued, running track, done: one grey, darker than the node border, >= 3:1 */
-  --state-ring-done: #7d7565;
+  --state-ring: #bcb3a2; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #bcb3a2;
   --node-border: #d6cebf;
   --node-border-done: #c9c0b0;
   --node-border-selected: #6e675c;
@@ -108,8 +108,8 @@
   --text-muted: #a89f90;
   --primary: #8fa8d8;
   --focus: #8fa8d8;
-  --state-ring: #a69d8c; /* ready, queued, running track, done: one grey, darker than the node border, >= 3:1 */
-  --state-ring-done: #a69d8c;
+  --state-ring: #625b50; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #625b50;
   --node-border: #4e483f;
   --node-border-done: #5a5348;
   --node-border-selected: #a89f90;
@@ -190,7 +190,7 @@
 [data-direction] .dir-ring::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: var(--dir-hit-y, -6px) var(--dir-hit-x, -6px);
   border-radius: 999px;
 }
 /* Queued: dashes rotate; still under reduced motion (C7). */
