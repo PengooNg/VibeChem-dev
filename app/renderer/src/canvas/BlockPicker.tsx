@@ -94,7 +94,7 @@ export function BlockPicker({ label, blocks, commands, onPick, onClose, style }:
           value={query}
           onValueChange={setQuery}
           placeholder={t("picker.search")}
-          className="placeholder:text-muted-foreground h-9 w-full border-b bg-transparent px-3 text-[13px] outline-none"
+          className="placeholder:text-muted-foreground h-9 w-full border-b bg-transparent px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
         />
         <Command.List className={cn("min-h-0 overflow-y-auto p-1", HEADING)}>
           <Command.Empty className="text-muted-foreground px-2 py-3 text-[13px] break-words">
