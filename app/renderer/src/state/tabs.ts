@@ -60,15 +60,21 @@ async function connection(): Promise<{ c: EngineConnection; project_id: string }
   return { c: await getEngineConnection(), project_id: project.project_id };
 }
 
-/** Run `work`; its failure is shown in the tab bar instead of being thrown. */
-async function guarded(work: () => Promise<void>): Promise<void> {
-  try {
-    useTabs.setState({ error: null });
-    await work();
-  } catch (error) {
-    console.error("[tabs]", error);
-    useTabs.setState({ error: error as Error });
-  }
+/** One tab action at a time: a quick second click waits for the first to finish switching. */
+let queue: Promise<void> = Promise.resolve();
+
+/** Run `work` after the earlier actions; its failure is shown in the app bar instead of thrown. */
+function guarded(work: () => Promise<void>): Promise<void> {
+  queue = queue.then(async () => {
+    try {
+      useTabs.setState({ error: null });
+      await work();
+    } catch (error) {
+      console.error("[tabs]", error);
+      useTabs.setState({ error: error as Error });
+    }
+  });
+  return queue;
 }
 
 /** The project's pipelines became the tabs (after a project is opened or created, or closed). */
