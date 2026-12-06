@@ -19,14 +19,17 @@ export async function drawEdge(window: Page, from: Locator, to: Locator) {
 }
 
 /**
- * Give the window the room of a desktop screen, whatever the runner's display (a short canvas clips
- * the lower port rows behind the previews and the pointer tests then miss).
+ * Give the window the room of a desktop screen where the OS allows it (a short canvas clips the lower
+ * port rows behind the previews and the pointer tests then miss).
  */
 export async function roomy(app: ElectronApplication): Promise<Page> {
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 1000);
   });
-  await page.waitForFunction(() => window.innerHeight >= 1000);
+  // macOS keeps the window inside a small runner screen: take what it gives.
+  await page
+    .waitForFunction(() => window.innerHeight >= 1000, null, { timeout: 2000 })
+    .catch(() => undefined);
   return page;
 }
