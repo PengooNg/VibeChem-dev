@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+/// <reference lib="dom" />
 // app/e2e/pointer.ts — pointer helpers shared by the canvas e2e tests.
-import type { Locator, Page } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 
 export async function box(target: Locator) {
   const found = await target.boundingBox();
@@ -15,4 +16,17 @@ export async function drawEdge(window: Page, from: Locator, to: Locator) {
   await window.mouse.down();
   await window.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
   await window.mouse.up();
+}
+
+/**
+ * Give the window the room of a desktop screen, whatever the runner's display (a short canvas clips
+ * the lower port rows behind the previews and the pointer tests then miss).
+ */
+export async function roomy(app: ElectronApplication): Promise<Page> {
+  const page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 1000);
+  });
+  await page.waitForFunction(() => window.innerHeight >= 1000);
+  return page;
 }

@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { _electron as electron, expect, type Locator, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { box, drawEdge } from "./pointer";
+import { box, drawEdge, roomy } from "./pointer";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -18,7 +18,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
     env: { ...process.env, ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}` },
   });
   try {
-    const window = await app.firstWindow();
+    const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
     await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
       timeout: 90_000,
@@ -64,7 +64,7 @@ test("blocks are connected from beside a port, selected together, moved and dele
     env: { ...process.env, ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}` },
   });
   try {
-    const window = await app.firstWindow();
+    const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
     await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
       timeout: 90_000,

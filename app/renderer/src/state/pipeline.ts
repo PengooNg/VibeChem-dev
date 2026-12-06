@@ -63,7 +63,7 @@ export const usePipeline = create<PipelineState>()((set) => ({
       const slot = s.unplaced;
       const at = position ?? {
         x: (slot % COLUMNS) * 220,
-        y: 90 + Math.floor(slot / COLUMNS) * 170,
+        y: 160 + Math.floor(slot / COLUMNS) * 170,
       };
       const node: PipelineNode = {
         id: `nd_${String(s.next)}`,
