@@ -194,12 +194,33 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   }
 }
 
+/** Block versions of the last autosave set-up, for documents built outside the hook. */
+let latestVersions: Readonly<Record<string, string>> = {};
+
+/** The pipeline document of the canvas now (`null` while a block's version is unknown). */
+export function currentDocument(): PipelineFile | null {
+  return toDocument(usePipeline.getState(), latestVersions);
+}
+
+/** Save what is on the canvas now and wait for it (before the canvas switches pipeline). */
+export async function flush(): Promise<void> {
+  if (saving !== null) await saving;
+  await save(latestVersions);
+}
+
+/** The canvas now equals what the engine holds (a pipeline just loaded or switched to). */
+export function markSaved(): void {
+  const doc = currentDocument();
+  lastSaved = doc === null ? "" : JSON.stringify(doc);
+}
+
 /** Autosave the canvas into the open project while the app runs (needs the block versions). */
 export function useAutosave(): void {
   const blocks = useBlocks().data;
   useEffect(() => {
     if (blocks === undefined) return;
     const versions = Object.fromEntries(blocks.map((b) => [b.block_id, b.version]));
+    latestVersions = versions;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = usePipeline.subscribe(() => {
       clearTimeout(timer);

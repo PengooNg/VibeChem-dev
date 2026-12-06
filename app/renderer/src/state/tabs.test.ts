@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Canvas tabs (TASKS.md T4.06g): switching keeps each pipeline's blocks and selection, closing
+// keeps the pipeline, delete asks the engine.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PipelineFile } from "./pipeline";
+import { usePipeline } from "./pipeline";
+import { useProject } from "./project";
+import {
+  activate,
+  close,
+  duplicate,
+  newTab,
+  remove,
+  rename,
+  runShown,
+  step,
+  syncTabs,
+  useTabs,
+} from "./tabs";
+
+const doc = (id: string, name: string): PipelineFile => ({
+  pipeline_id: id,
+  name,
+  revision: 1,
+  format_version: 1,
+  nodes: [],
+  edges: [],
+  created_at: "2026-12-07T00:00:00Z",
+  updated_at: "2026-12-07T00:00:00Z",
+});
+
+const store = vi.hoisted(() => ({
+  docs: new Map<string, PipelineFile>(),
+  deleted: [] as string[],
+}));
+vi.mock("@/api/client", () => ({
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: (
+    _c: unknown,
+    method: string,
+    route: string,
+    o: { path?: { pipeline_id?: string }; body?: { name: string } & PipelineFile },
+  ) => {
+    const id = o.path?.pipeline_id ?? "";
+    if (method === "get" && !route.endsWith("{pipeline_id}"))
+      return Promise.resolve({ pipelines: [...store.docs.values()] });
+    if (method === "get") return Promise.resolve(store.docs.get(id));
+    if (route.endsWith("/validate"))
+      return Promise.resolve({ issues: [], leakage_safe: true, stale_nodes: [] });
+    if (method === "post") {
+      const made = doc(`ppl_${String(store.docs.size + 1)}`, o.body?.name ?? "");
+      store.docs.set(made.pipeline_id, made);
+      return Promise.resolve(made);
+    }
+    if (method === "put") {
+      store.docs.set(id, o.body as PipelineFile);
+      return Promise.resolve(o.body);
+    }
+    store.deleted.push(id);
+    store.docs.delete(id);
+    return Promise.resolve(undefined);
+  },
+}));
+vi.mock("@/api/skeletonRun", () => ({ skeletonRun: () => Promise.resolve({ raw: {}, snv: {} }) }));
+
+beforeEach(async () => {
+  store.docs = new Map([
+    ["ppl_1", doc("ppl_1", "One")],
+    ["ppl_2", doc("ppl_2", "Two")],
+  ]);
+  store.deleted = [];
+  useProject.setState({ project: { project_id: "prj_1", name: "p" } as never });
+  usePipeline.getState().load(store.docs.get("ppl_1") as PipelineFile);
+  await syncTabs();
+});
+
+describe("tabs", () => {
+  it("lists the pipelines and shows the loaded one", () => {
+    expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2"]);
+    expect(useTabs.getState().active).toBe("ppl_1");
+  });
+
+  it("keeps blocks and selection of a tab while another is shown", async () => {
+    const id = usePipeline.getState().add("preprocess.snv", { x: 1, y: 2 });
+    usePipeline.getState().onNodesChange([{ type: "select", id, selected: true }]);
+    await activate("ppl_2");
+    expect(usePipeline.getState().nodes).toEqual([]);
+    await activate("ppl_1");
+    const [node] = usePipeline.getState().nodes;
+    expect(node?.id).toBe(id);
+    expect(node?.selected).toBe(true);
+  });
+
+  it("closes without deleting and keeps the last tab", async () => {
+    await close("ppl_1");
+    expect(useTabs.getState().open).toEqual(["ppl_2"]);
+    expect(useTabs.getState().active).toBe("ppl_2");
+    expect(useTabs.getState().all).toHaveLength(2);
+    await close("ppl_2");
+    expect(useTabs.getState().open).toEqual(["ppl_2"]);
+  });
+
+  it("makes a blank tab, renames and duplicates", async () => {
+    await newTab();
+    expect(useTabs.getState().active).toBe("ppl_3");
+    await rename("ppl_3", "  Mine ");
+    expect(useTabs.getState().all.find((t) => t.pipeline_id === "ppl_3")?.name).toBe("Mine");
+    expect(usePipeline.getState().meta?.name).toBe("Mine");
+    await duplicate("ppl_3");
+    expect(useTabs.getState().active).toBe("ppl_4");
+    expect(useTabs.getState().open).toHaveLength(4);
+  });
+
+  it("deletes through the engine and moves to a neighbour", async () => {
+    await remove("ppl_1");
+    expect(store.deleted).toEqual(["ppl_1"]);
+    expect(useTabs.getState().active).toBe("ppl_2");
+    expect(useTabs.getState().all.map((t) => t.pipeline_id)).toEqual(["ppl_2"]);
+    await remove("ppl_2"); // the last pipeline stays
+    expect(store.deleted).toEqual(["ppl_1"]);
+  });
+
+  it("steps through open tabs and wraps", async () => {
+    await step(1);
+    expect(useTabs.getState().active).toBe("ppl_2");
+    await step(1);
+    expect(useTabs.getState().active).toBe("ppl_1");
+    await step(-1);
+    expect(useTabs.getState().active).toBe("ppl_2");
+  });
+
+  it("keeps a run result with its tab", async () => {
+    await runShown();
+    await activate("ppl_2");
+    expect(useTabs.getState().runs["ppl_2"]).toBeUndefined();
+    expect(useTabs.getState().runs["ppl_1"]?.state).toBe("done");
+  });
+});
