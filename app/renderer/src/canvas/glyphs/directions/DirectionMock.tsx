@@ -220,7 +220,7 @@ const NODES: Placed[] = [
     summary: "120 × 1,557",
     state: "done",
     inputs: [],
-    outputs: [S("spectra")],
+    outputs: [S("x"), S("y", "Table")],
     zoom: "near",
   },
   {
@@ -242,7 +242,7 @@ const NODES: Placed[] = [
     summary: "w = 15 · p = 2 · d = 1",
     state: "running",
     progress: 0.6,
-    selected: true,
+
     inputs: [S("spectra")],
     outputs: [S("spectra")],
     zoom: "near",
@@ -255,7 +255,7 @@ const NODES: Placed[] = [
     summary: "8 LV · SIMPLS",
     state: "ready",
     fitted: true,
-    inputs: [S("spectra"), S("y", "Table")],
+    inputs: [S("x"), S("y", "Table")],
     outputs: [S("model", "Model")],
     zoom: "near",
   },
@@ -266,7 +266,7 @@ const NODES: Placed[] = [
     titleKey: "blocks.validate.kfold.title",
     summary: "k = 5 · seed 7",
     state: "queued",
-    inputs: [S("spectra")],
+    inputs: [S("x")],
     outputs: [S("folds", "Folds")],
     zoom: "near",
   },
@@ -284,18 +284,20 @@ const NODES: Placed[] = [
 ];
 // Port anchors from DirectionNode's near layout: 192 px wide, header 46 px, rows of 20 px.
 /** Near-layout metrics per direction, kept equal to `--node-pad` / `--node-row` in directions.css. */
+const HALF = 5; // half a port shape (PORT_SIZE 10), drawn half inside the node
+
 const METRICS: Record<Direction, { pad: number; row: number }> = {
   a: { pad: 8, row: 20 },
   ab: { pad: 8, row: 20 },
   b: { pad: 12, row: 24 },
 };
-// Port anchors: 192 px wide node, header = ring 30 + 2 × pad, 1 px rule, 4 px padding, rows.
+// Port anchors (shape centre on the border): 192 px node, header = symbol box 36 + 2 × pad, 1 px rule, 4 px padding, rows.
 function edges(direction: Direction) {
   const { pad, row } = METRICS[direction];
   const at = (n: number, side: "in" | "out", r: number): [number, number] => {
     const node = NODES[n] as Placed;
-    const y = node.y + 30 + 2 * pad + 1 + 4 + row / 2 + row * r;
-    return [node.x + (side === "out" ? 203 : -11), y];
+    const y = node.y + 36 + 2 * pad + 1 + 4 + row / 2 + row * r;
+    return [node.x + (side === "out" ? 192 + HALF : -HALF), y];
   };
   // `run` = data flowing now (animated dashes; still under reduced motion).
   return [
@@ -305,6 +307,7 @@ function edges(direction: Direction) {
     { from: at(2, "out", 0), to: at(4, "in", 0) },
     { from: at(3, "out", 0), to: at(5, "in", 0) },
     { from: at(4, "out", 0), to: at(5, "in", 1) },
+    { from: at(0, "out", 1), to: at(3, "in", 1) },
   ];
 }
 type EdgeProps = { from: [number, number]; to: [number, number]; run?: boolean };
@@ -331,6 +334,8 @@ function Edge({ from, to, run }: EdgeProps) {
 }
 
 function Canvas({ direction }: { direction: Direction }) {
+  // Click a block to select it; a click on the empty canvas clears the selection.
+  const [selected, setSelected] = useState<string | null>("preprocess.savgol");
   const { t } = useTranslation();
   const notes = direction !== "a";
   return (
@@ -363,6 +368,9 @@ function Canvas({ direction }: { direction: Direction }) {
       </div>
       <div
         className="relative flex-1 cursor-grab overflow-hidden"
+        onClick={() => {
+          setSelected(null);
+        }}
         style={{
           backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)",
           backgroundSize: "16px 16px",
@@ -374,8 +382,16 @@ function Canvas({ direction }: { direction: Direction }) {
           ))}
         </svg>
         {NODES.map((n) => (
-          <div key={n.glyph} className="absolute cursor-grab" style={{ left: n.x, top: n.y }}>
-            <DirectionNode {...n} />
+          <div
+            key={n.glyph}
+            className="absolute cursor-grab"
+            style={{ left: n.x, top: n.y }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelected(n.glyph);
+            }}
+          >
+            <DirectionNode {...n} selected={selected === n.glyph} />
           </div>
         ))}
         <span

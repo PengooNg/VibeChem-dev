@@ -23,7 +23,7 @@ const DEMO: Demo[] = [
     summary: "120 × 1,557",
     state: "done",
     inputs: [],
-    outputs: [P("spectra")],
+    outputs: [P("x"), P("y", "Table")],
   },
   {
     glyph: "preprocess.snv",
@@ -48,7 +48,7 @@ const DEMO: Demo[] = [
     summary: "8 LV · SIMPLS",
     state: "ready",
     fitted: true,
-    inputs: [P("spectra"), P("y", "Table")],
+    inputs: [P("x"), P("y", "Table")],
     outputs: [P("predictions", "Table"), P("model", "Model")],
   },
   {
@@ -57,7 +57,7 @@ const DEMO: Demo[] = [
     summary: "k = 5 · seed 7",
     state: "queued",
     selected: true,
-    inputs: [P("spectra")],
+    inputs: [P("x")],
     outputs: [P("folds", "Folds")],
   },
   {
@@ -88,6 +88,7 @@ const DEMO: Demo[] = [
 ];
 
 const READY = DEMO[3] as Demo; // PLS, ready to run
+const RUNNING = DEMO[2] as Demo; // Savitzky–Golay, running
 
 const ZOOMS: { zoom: DirZoom; scale: number; label: string }[] = [
   { zoom: "near", scale: 1, label: "Near · 100 %" },
@@ -247,15 +248,19 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
             ))}
             <div>
               <p className="text-muted-foreground mb-4 w-fit bg-[var(--bg)] text-xs font-medium">
-                Ready to run, pointer on the ring: a play mark fills the gap; one click runs it
+                Pointer on the symbol: Run (ready to run, done) or Stop (running); one click acts
               </p>
-              <DirectionNode {...READY} zoom="near" hover />
+              <div className="flex gap-12">
+                <DirectionNode {...READY} zoom="near" hover />
+                <DirectionNode {...RUNNING} zoom="near" hover />
+              </div>
             </div>
           </div>
           <p className="text-muted-foreground mt-3 max-w-[72ch] text-xs leading-5">
-            Left to right: done · done, check this result · running 60 % · ready to run (heavy block
-            after an upstream edit; fitted) · queued (selected) · error · connected, nothing to
-            compute · not connected (missing input, fitted).
+            Left to right: done · done, check this result (reddish border) · running 60 % · ready to
+            run (heavy block after an upstream edit; fitted) · queued, rotating dashes (selected:
+            darker, bolder border) · error (blocked sign) · connected, nothing to compute · not
+            connected (missing input, fitted). Far zoom: no border unless selected.
           </p>
         </Section>
       </main>

@@ -43,8 +43,11 @@
   --text-muted: #5b6470;
   --primary: #111418;
   --focus: #3d5afe;
-  --state-ring: #c3c8cf;
-  --state-ring-done: #5b6470;
+  --state-ring: #7a838e; /* idle, queued, running track: one grey, darker than the node border */
+  --state-ring-done: #7a838e;
+  --node-border: #cbd0d7;
+  --node-border-done: #bcc2ca;
+  --node-border-selected: #5b6470;
   --state-error: #c62828;
   --state-warning: #b26a00;
   --font-read: var(--font-ui); /* A has no serif reading layer */
@@ -58,8 +61,11 @@
   --text-muted: #9aa3ae;
   --primary: #e8ebef;
   --focus: #8c9eff;
-  --state-ring: #3f4650;
-  --state-ring-done: #9aa3ae;
+  --state-ring: #7f8893; /* idle, queued, running track: one grey, darker than the node border */
+  --state-ring-done: #7f8893;
+  --node-border: #384049;
+  --node-border-done: #454c56;
+  --node-border-selected: #9aa3ae;
   --state-error: #ef5350;
   --state-warning: #f0a830;
 }
@@ -75,8 +81,11 @@
   --text-muted: #6e675c;
   --primary: #24427a;
   --focus: #24427a;
-  --state-ring: #d2cbbd;
-  --state-ring-done: #6e675c;
+  --state-ring: #8a8172; /* idle, queued, running track: one grey, darker than the node border */
+  --state-ring-done: #8a8172;
+  --node-border: #d6cebf;
+  --node-border-done: #c9c0b0;
+  --node-border-selected: #6e675c;
   --state-error: #b8322a;
   --state-warning: #a86f12;
 }
@@ -99,8 +108,11 @@
   --text-muted: #a89f90;
   --primary: #8fa8d8;
   --focus: #8fa8d8;
-  --state-ring: #4a443b;
-  --state-ring-done: #a89f90;
+  --state-ring: #9a917f; /* idle, queued, running track: one grey, darker than the node border */
+  --state-ring-done: #9a917f;
+  --node-border: #4e483f;
+  --node-border-done: #5a5348;
+  --node-border-selected: #a89f90;
   --state-error: #e0675d;
   --state-warning: #e0a548;
 }
@@ -160,21 +172,41 @@
   outline-offset: 2px;
 }
 
-/* Ready to run: ▶ replaces the gap in the ring while the pointer is on the ring. */
-[data-direction] .dir-ring-play {
+/* Symbol of a computing block: Run or Stop replaces it while the pointer is on it (or near it). */
+[data-direction] .dir-action {
   opacity: 0;
   transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-[data-direction] .dir-ring:hover .dir-ring-play,
-[data-direction] .dir-ring:focus-visible .dir-ring-play,
-[data-direction] .dir-ring[data-hover] .dir-ring-play {
+[data-direction] .dir-glyph {
+  transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-direction] .dir-ring:is(:hover, :focus-visible, [data-hover]) .dir-action {
   opacity: 1;
 }
-/* Hit area 32 px around the 30 px ring (C1), without growing the drawing. */
+[data-direction] .dir-ring:is(:hover, :focus-visible, [data-hover]) .dir-glyph {
+  opacity: 0;
+}
+/* Hidden hit radius around the symbol (C1: >= 32 px), without growing the drawing. */
 [data-direction] .dir-ring::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: -6px;
+  border-radius: 999px;
+}
+/* Warning border: reddish, between the node border and the error red. */
+[data-direction] {
+  --node-border-warning: color-mix(in oklab, var(--state-error) 50%, var(--node-border));
+}
+/* Queued: dashes rotate; still under reduced motion (C7). */
+@keyframes dir-spin {
+  to {
+    rotate: 270deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-direction] .dir-spin {
+    animation: dir-spin 2.4s linear infinite;
+  }
 }
 [data-direction] .dir-ring:focus-visible {
   outline: 2px solid var(--focus);
