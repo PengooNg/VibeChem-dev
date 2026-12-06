@@ -97,7 +97,6 @@ const DEMO: Demo[] = [
     titleKey: "blocks.preprocess.detrend.title",
     summary: "order=2",
     state: "idle",
-    linked: true,
     inputs: [S("spectra")],
     outputs: [S("spectra")],
   },
@@ -132,10 +131,10 @@ function WidgetSection() {
         ))}
       </div>
       <p className="text-muted-foreground mt-2 text-xs">
-        States left to right: done · done with a warning ("check this result", fitted) · stale (red
-        dashed) · running 60 % (indigo arc on the grey track, fitted) · error (red) · queued (grey,
-        pulsing; shown selected) · idle connected (grey ring) · idle unconnected (no ring; missing
-        required input). Done: darker grey module border. No ring is filled.
+        States left to right: done · done with a warning ("check this result", fitted) · ready to
+        run (ring with a gap) · running 60 % (ink-blue arc on the grey track, fitted) · error
+        (blocked sign) · queued (dashes turning; shown selected) · idle connected · idle unconnected
+        (missing required input). Done: darker node border. No ring is filled.
       </p>
     </section>
   );

@@ -2,6 +2,7 @@
 // app/renderer/src/App.tsx — walking-skeleton window: top bar with New / Open project and Run,
 // block library, canvas, spectra previews.
 import { useMutation } from "@tanstack/react-query";
+import { Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra } from "./api/client";
@@ -14,9 +15,7 @@ import { SpectraPlot } from "./plots/SpectraPlot";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents } from "./state/run";
-
-const BUTTON =
-  "focus-visible:ring-ring inline-flex h-8 items-center gap-1.5 rounded-md px-3 font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60";
+import { Button } from "./ui/Button";
 
 /** Project name, New / Open project and the autosave state (Decision by Quan, 2026-12-05: A). */
 function ProjectBar() {
@@ -34,22 +33,23 @@ function ProjectBar() {
         {project === null ? t("project.none") : project.name}
       </span>
       {save !== null && (
-        <span role="status" className="text-muted-foreground text-xs whitespace-nowrap">
+        <span
+          role="status"
+          className="text-muted-foreground text-xs whitespace-nowrap tabular-nums"
+        >
           {t(`project.save.${save}`)}
         </span>
       )}
       {(["new", "open"] as const).map((kind) => (
-        <button
+        <Button
           key={kind}
-          type="button"
           disabled={pick.isPending}
           onClick={() => {
             pick.mutate(kind);
           }}
-          className={`${BUTTON} hover:bg-surface-2 border`}
         >
           {t(`project.${kind}`)}
-        </button>
+        </Button>
       ))}
       {failure !== null && (
         <p role="alert" className="text-state-error truncate">
@@ -112,17 +112,16 @@ export function App() {
               {errorText(run.error, t)}
             </p>
           )}
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => {
               run.mutate();
             }}
             disabled={run.isPending}
-            className={`${BUTTON} bg-primary text-primary-foreground`}
           >
-            <span aria-hidden>▶</span>
+            <Play aria-hidden size={16} className="translate-x-px" />
             {run.isPending ? t("toolbar.running") : t("toolbar.run")}
-          </button>
+          </Button>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">

@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { _electron as electron, type ElectronApplication, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { drawEdge } from "./pointer";
+import { drawEdge, roomy } from "./pointer";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -41,7 +41,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
 
   const first = await launch(folder);
   try {
-    const window = await first.firstWindow();
+    const window = await roomy(first);
     const library = window.getByRole("complementary", { name: "Blocks" });
     await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
       timeout: 90_000,
@@ -68,7 +68,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
 
   const second = await launch(folder);
   try {
-    const window = await second.firstWindow();
+    const window = await roomy(second);
     await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved");
     const canvas = window.locator(".react-flow");

@@ -14,7 +14,7 @@ import { cn } from "@/ui/utils";
 import type { RunState } from "./BlockWidget";
 
 const PILL =
-  "bg-surface rounded-full border px-2 py-0.5 text-xs whitespace-nowrap text-muted-foreground";
+  "bg-surface rounded-full border px-2 py-0.5 text-xs whitespace-nowrap tabular-nums text-muted-foreground";
 
 interface NodeMarkersProps {
   id: string;

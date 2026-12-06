@@ -200,7 +200,7 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       {portTypes.error !== null && (
         <p
           role="alert"
-          className="bg-surface text-state-error absolute top-2 left-2 z-10 rounded-md border px-2 py-1 text-xs"
+          className="bg-surface text-state-error absolute top-2 left-2 z-(--z-overlay) rounded-md border px-2 py-1 text-xs"
         >
           {errorText(portTypes.error, t)}
         </p>
@@ -208,7 +208,7 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       {refused !== null && (
         <p
           role="alert"
-          className="bg-surface text-foreground border-state-error pointer-events-none absolute z-10 max-w-72 rounded-md border px-2 py-1 text-xs shadow-sm"
+          className="bg-surface text-foreground border-state-error pointer-events-none absolute z-(--z-overlay) max-w-72 rounded-md border px-2 py-1 text-xs shadow-float"
           style={{ left: refused.at.x + 12, top: refused.at.y + 12 }}
         >
           {refused.text}

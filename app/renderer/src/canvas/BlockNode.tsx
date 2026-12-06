@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/BlockNode.tsx — one block on the canvas (UI_GUIDE.md §6 block anatomy).
 //
-// Walking-skeleton version: class stripe, placeholder glyph, title, one-line summary,
+// Walking-skeleton version: placeholder glyph (class = its tint, no stripe since A+B), title, one-line summary,
 // state dot with its label, and ● spectra ports. Not connectable (the graph is fixed).
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import { useTranslation } from "react-i18next";
@@ -42,15 +42,10 @@ export function BlockNode({ data }: NodeProps<BlockNodeType>) {
       <div
         title={data.tipKey === undefined ? undefined : t(data.tipKey)}
         className={cn(
-          "bg-surface relative flex w-44 items-center gap-2 overflow-hidden rounded-lg border py-2 pr-3 pl-4",
-          data.state === "error" ? "border-state-error" : "border-border",
+          "bg-surface relative flex w-44 items-center gap-2 overflow-hidden rounded-lg border px-3 py-2",
+          data.state === "error" ? "border-state-error" : "border-node-border",
         )}
       >
-        <span
-          aria-hidden
-          className="absolute inset-y-0 left-0 w-[3px]"
-          style={{ background: tint }}
-        />
         <span
           aria-hidden
           className="size-6 shrink-0"
@@ -61,7 +56,7 @@ export function BlockNode({ data }: NodeProps<BlockNodeType>) {
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-semibold">{t(data.titleKey)}</span>
-          <span className="text-muted-foreground block truncate font-mono text-xs">
+          <span className="text-muted-foreground block truncate text-xs tabular-nums">
             {data.summary}
           </span>
         </span>
