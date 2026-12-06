@@ -141,6 +141,7 @@
   margin-bottom: 24px; /* clear of the attribution link below */
 }
 .react-flow .react-flow__minimap {
+  pointer-events: none; /* an overview only: on a small canvas it lies over blocks, which stay usable */
   margin-right: 64px; /* left of the zoom controls */
   border: 1px solid var(--border);
   border-radius: var(--radius-card);

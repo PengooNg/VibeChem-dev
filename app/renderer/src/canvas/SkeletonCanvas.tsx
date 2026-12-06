@@ -256,8 +256,6 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
         position="bottom-right"
         nodeColor={minimapColor}
         nodeBorderRadius={2}
-        pannable
-        zoomable
         style={MINIMAP_SIZE}
       />
       <Controls position="bottom-right" showInteractive={false} fitViewOptions={FIT} />
