@@ -7,12 +7,23 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ContactSheet, S3Sheet } from "./ContactSheet";
+import { DirectionMock } from "./directions/DirectionMock";
+import { directionFrom } from "./directions/directions";
+import { DirectionSheet } from "./directions/DirectionSheet";
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing in contact-sheet.html");
-createRoot(root).render(
-  <StrictMode>{params.has("s3") ? <S3Sheet /> : <ContactSheet />}</StrictMode>,
+// T4.06r design directions: `?direction=a|b|ab` (sheet variant), `&mock` (app mock screen).
+const page = params.has("s3") ? (
+  <S3Sheet />
+) : params.has("mock") ? (
+  <DirectionMock direction={directionFrom(params)} />
+) : params.has("direction") ? (
+  <DirectionSheet direction={directionFrom(params)} />
+) : (
+  <ContactSheet />
 );
+createRoot(root).render(<StrictMode>{page}</StrictMode>);

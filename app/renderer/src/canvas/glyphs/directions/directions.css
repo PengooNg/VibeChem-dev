@@ -1,0 +1,176 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* app/renderer/src/canvas/glyphs/directions/directions.css — dev-only T4.06r direction tokens.
+   Prototype values for Quan's pick (UI_GUIDE §1.1, proposed). Nothing in the app imports this file.
+   IBM Plex and Source Serif 4 are not bundled (no dependency until the pick): the stacks fall back to
+   the bundled Inter / JetBrains Mono and the system serif. */
+
+[data-direction] {
+  font-family: var(--font-ui);
+  color: var(--text);
+  background: var(--bg);
+  --font-read: "Source Serif 4", "Noto Serif JP", Georgia, "Times New Roman", serif;
+  --node-pad: 8px; /* node header padding; DirectionMock METRICS mirrors these */
+  --node-row: 20px; /* port row height */
+}
+[data-direction="b"] {
+  --node-pad: 12px;
+  --node-row: 24px;
+}
+
+/* A · Swiss Modernist 2.0 (instrument): cool paper, ink primary, hairlines, 4 px grid, small radii. */
+[data-direction="a"],
+[data-direction="ab"] {
+  --font-ui:
+    "IBM Plex Sans", "IBM Plex Sans JP", "Inter Variable", "Noto Sans JP Variable", system-ui,
+    sans-serif;
+  --font-numbers: "IBM Plex Mono", "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-card: 4px;
+  --radius-control: 3px;
+  --radius-inner: 2px;
+}
+[data-direction="a"] {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --border: #dcdfe4;
+  --text: #111418;
+  --text-muted: #5b6470;
+  --primary: #111418;
+  --focus: #3d5afe;
+  --state-ring: #c3c8cf;
+  --state-ring-done: #5b6470;
+  --state-error: #c62828;
+  --state-warning: #b26a00;
+  --font-read: var(--font-ui); /* A has no serif reading layer */
+}
+.dark [data-direction="a"] {
+  --bg: #0e1013;
+  --surface: #15181c;
+  --surface-2: #1c2026;
+  --border: #2a2f36;
+  --text: #e8ebef;
+  --text-muted: #9aa3ae;
+  --primary: #e8ebef;
+  --focus: #8c9eff;
+  --state-ring: #3f4650;
+  --state-ring-done: #9aa3ae;
+  --state-error: #ef5350;
+  --state-warning: #f0a830;
+}
+
+/* B · Lab notebook (warm): Quan's start values (TASKS T4.06r), softer radii, serif reading layer. */
+[data-direction="b"],
+[data-direction="ab"] {
+  --bg: #faf8f3;
+  --surface: #fffdf8;
+  --surface-2: #f3efe6;
+  --border: #e6e0d4;
+  --text: #1f1d1a;
+  --text-muted: #6e675c;
+  --primary: #24427a;
+  --focus: #24427a;
+  --state-ring: #d2cbbd;
+  --state-ring-done: #6e675c;
+  --state-error: #b8322a;
+  --state-warning: #a86f12;
+}
+[data-direction="b"] {
+  --font-ui:
+    "IBM Plex Sans", "IBM Plex Sans JP", "Inter Variable", "Noto Sans JP Variable", system-ui,
+    sans-serif;
+  --font-numbers: "IBM Plex Mono", "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-card: 6px;
+  --radius-control: 4px;
+  --radius-inner: 2px;
+}
+.dark [data-direction="b"],
+.dark [data-direction="ab"] {
+  --bg: #191714;
+  --surface: #221f1b;
+  --surface-2: #2c2823;
+  --border: #3b362f;
+  --text: #eee9df;
+  --text-muted: #a89f90;
+  --primary: #8fa8d8;
+  --focus: #8fa8d8;
+  --state-ring: #4a443b;
+  --state-ring-done: #a89f90;
+  --state-error: #e0675d;
+  --state-warning: #e0a548;
+}
+
+/* Class hues (all directions): OKLCH L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark; on glyphs only. */
+[data-direction] {
+  --block-data: #0479b2;
+  --block-explore: #7d5eaf;
+  --block-preprocess: #008874;
+  --block-split: #9b6500;
+  --block-select: #a64f7c;
+  --block-model: #556cba;
+  --block-transfer: #ad5434;
+  --block-stats: #508130;
+  --block-imaging: #008499;
+  --block-deploy: #667384;
+}
+.dark [data-direction] {
+  --block-data: #67bbf3;
+  --block-explore: #bca0ef;
+  --block-preprocess: #4ac9b4;
+  --block-split: #dca657;
+  --block-select: #e892bb;
+  --block-model: #95adfb;
+  --block-transfer: #ef9778;
+  --block-stats: #91c276;
+  --block-imaging: #40c5d9;
+  --block-deploy: #a5b2c4;
+}
+
+/* Browser surfaces carry the palette too (craft-floor "Verify"). */
+[data-direction] ::selection {
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+[data-direction] * {
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+/* Glass only on overlays floating over the canvas (minimap, progress pill, selection bar). */
+[data-direction] .dir-glass {
+  background: color-mix(in oklab, var(--surface) 78%, transparent);
+  backdrop-filter: blur(10px) saturate(1.2);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 8px 24px -8px rgb(0 0 0 / 0.18);
+}
+.dark [data-direction] .dir-glass {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 8px 24px -8px rgb(0 0 0 / 0.5);
+}
+
+/* Ready to run: ▶ replaces the gap in the ring while the pointer is on the ring. */
+[data-direction] .dir-ring-play {
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-direction] .dir-ring:hover .dir-ring-play,
+[data-direction] .dir-ring:focus-visible .dir-ring-play,
+[data-direction] .dir-ring[data-hover] .dir-ring-play {
+  opacity: 1;
+}
+[data-direction] .dir-ring:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+@keyframes dir-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-direction] .dir-edge-running {
+    animation: dir-flow 0.6s linear infinite;
+  }
+}
