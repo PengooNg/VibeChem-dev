@@ -10,7 +10,6 @@ import { cn } from "./utils";
 const VARIANT = {
   primary: "bg-primary text-primary-foreground min-w-10 justify-center hover:opacity-90",
   outline: "hover:bg-surface-2 border",
-  ghost: "hover:bg-surface-2",
 } as const;
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
