@@ -6,7 +6,16 @@
 // composition (JA input) is open.
 import { useEffect, useRef } from "react";
 
-export type Action = "undo" | "redo" | "fit" | "fit-selection" | "search" | "sheet";
+export type Action =
+  | "undo"
+  | "redo"
+  | "fit"
+  | "fit-selection"
+  | "search"
+  | "sheet"
+  | "palette"
+  | "select-all"
+  | "duplicate";
 
 /** C12: typing in a field or composing with an IME never fires a shortcut. */
 export function ignoredKey(event: KeyboardEvent): boolean {
@@ -24,6 +33,10 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
   if (event.ctrlKey || event.metaKey) {
     if (key === "z") return event.shiftKey ? "redo" : "undo";
     if (key === "y" && event.ctrlKey) return "redo";
+    if (event.shiftKey) return null;
+    if (key === "k") return "palette";
+    if (key === "a") return "select-all";
+    if (key === "d") return "duplicate";
     return null;
   }
   if (key === "f") return event.shiftKey ? "fit-selection" : "fit";

@@ -184,6 +184,49 @@ describe("undo history (UI_GUIDE.md §8)", () => {
     expect(ids()).toEqual([]);
   });
 
+  it("duplicates blocks with their inner edges in one entry, selecting the copies", () => {
+    expect(state().add("preprocess.snv", { x: 0, y: 0 })).toBe("nd_1");
+    state().add("model.pls", { x: 200, y: 0 });
+    state().add("model.pls", { x: 400, y: 0 });
+    state().connect({
+      source: "nd_1",
+      sourceHandle: "spectra",
+      target: "nd_2",
+      targetHandle: "spectra",
+    });
+    state().connect({
+      source: "nd_1",
+      sourceHandle: "spectra",
+      target: "nd_3",
+      targetHandle: "spectra",
+    });
+    const before = history().pastStates.length;
+    state().duplicate(["nd_1", "nd_2"]);
+    expect(history().pastStates).toHaveLength(before + 1);
+    const copies = state().nodes.filter((n) => n.selected === true);
+    expect(copies.map((n) => [n.data.blockId, n.position])).toEqual([
+      ["preprocess.snv", { x: 24, y: 24 }],
+      ["model.pls", { x: 224, y: 24 }],
+    ]);
+    const [a, b] = copies.map((n) => n.id);
+    // Only the edge between two copied blocks is copied.
+    expect(state().edges.filter((e) => e.source === a)).toEqual([
+      expect.objectContaining({ target: b, targetHandle: "spectra" }),
+    ]);
+    expect(new Set([...ids(), ...state().edges.map((e) => e.id)]).size).toBe(8); // 5 blocks, 3 edges
+    history().undo();
+    expect(ids()).toEqual(["nd_1", "nd_2", "nd_3"]);
+  });
+
+  it("places several blocks in one entry", () => {
+    state().add("preprocess.snv", { x: 0, y: 0 });
+    state().add("model.pls", { x: 200, y: 50 });
+    state().place({ nd_1: { x: 0, y: 50 }, nd_2: { x: 200, y: 50 } });
+    expect(state().nodes.map((n) => n.position.y)).toEqual([50, 50]);
+    history().undo();
+    expect(state().nodes.map((n) => n.position.y)).toEqual([0, 50]);
+  });
+
   it("undoes a parameter change", () => {
     state().add("preprocess.savgol", { x: 0, y: 0 });
     usePipeline.setState((s) => ({

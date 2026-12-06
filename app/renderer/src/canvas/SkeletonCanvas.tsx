@@ -2,6 +2,8 @@
 // app/renderer/src/canvas/SkeletonCanvas.tsx — pipeline canvas: blocks from the library, typed
 // connections (UI_GUIDE.md §6, §8), plus the two fixed walking-skeleton blocks Dataset → SNV.
 // Navigation (T4.06e): minimap and zoom controls, §8 shortcuts, undo/redo of the drawn pipeline.
+// Insert (T4.06f): quick insert from a dropped wire or a double-click, and the `Ctrl/⌘+K` palette,
+// both through `BlockPicker`.
 //
 // shortcut: the skeleton blocks and the Run button stay fixed and unconnectable until T4.06b
 // runs the drawn pipeline itself.
@@ -13,13 +15,14 @@ import {
   type Dimensions,
   type Edge,
   type FinalConnectionState,
+  type HandleType,
   MiniMap,
   type NodeChange,
   ReactFlow,
   type ReactFlowInstance,
   type XYPosition,
 } from "@xyflow/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -30,7 +33,8 @@ import datasetGlyph from "@/ui/glyphs/dataset.svg";
 import snvGlyph from "@/ui/glyphs/snv.svg";
 
 import { BlockNode, type BlockNodeType, type RunState } from "./BlockNode";
-import { refusal, refusalText, toConnection } from "./connection";
+import { BlockPicker, type PaletteCommand } from "./BlockPicker";
+import { matchingPort, refusal, refusalText, toConnection } from "./connection";
 import { GLYPHS } from "./glyphs/glyphs";
 import { LibraryNode } from "./LibraryNode";
 import { useShortcuts } from "./shortcuts";
@@ -54,6 +58,22 @@ const REFUSAL_MS = 5000;
 /** Smaller than React Flow's 200 × 150: the canvas shares the window with the previews. */
 const MINIMAP_SIZE = { width: 160, height: 100 };
 
+/** The picker's box (`w-72`, `max-h-80`) and its margin to the canvas edge, px. */
+const PICKER = { width: 288, height: 320, margin: 8 };
+
+/** Quick insert: where it opened (canvas box px) and the wire it continues, if any. */
+interface Insert {
+  at: XYPosition;
+  from?: { nodeId: string; handle: string; side: HandleType; type: string };
+}
+
+/** Keep a picker opened at `at` inside the canvas box `size`. */
+function inside(at: XYPosition, size: { width: number; height: number }): XYPosition {
+  const fit = (v: number, room: number, span: number) =>
+    Math.max(PICKER.margin, Math.min(v, room - span - PICKER.margin));
+  return { x: fit(at.x, size.width, PICKER.width), y: fit(at.y, size.height, PICKER.height) };
+}
+
 /** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
 function minimapColor(node: CanvasNode): string {
   const cls = node.type === "block" ? node.data.blockClass : GLYPHS[node.data.blockId]?.cls;
@@ -64,19 +84,44 @@ interface SkeletonCanvasProps {
   state: RunState;
   /** Spectra × points of the output, once a run is done. */
   shape?: { rows: number; cols: number };
+  /** The top bar's Run, offered by the palette. */
+  onRun: () => void;
 }
 
-export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
+export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
-  const { nodes, edges, unplaced, add, onNodesChange, onEdgesChange, connect } = usePipeline();
+  const { nodes, edges, unplaced, add, duplicate, onNodesChange, onEdgesChange, connect } =
+    usePipeline();
   const flow = useRef<ReactFlowInstance<CanvasNode> | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const [insert, setInsert] = useState<Insert | null>(null);
+  const [palette, setPalette] = useState(false);
+  const closeInsert = useCallback(() => {
+    setInsert(null);
+  }, []);
+  const closePalette = useCallback(() => {
+    setPalette(false);
+  }, []);
   const [refused, setRefused] = useState<{ text: string; at: XYPosition } | null>(null);
   // Measured sizes of the fixed skeleton nodes (React Flow draws edges only between measured nodes).
   const [sizes, setSizes] = useState<Record<string, Dimensions>>({});
   const [sheet, setSheet] = useState(false);
   const history = usePipeline.temporal.getState();
+  const compatibility = portTypes.data?.compatibility ?? [];
+  const fitAll = () => void flow.current?.fitView(FIT);
+  const fitSelection = () => {
+    const selected = flow.current?.getNodes().filter((n) => n.selected) ?? [];
+    void flow.current?.fitView(selected.length === 0 ? FIT : { ...FIT, nodes: selected });
+  };
+  /** Open quick insert at a point given in window px. */
+  const openInsert = (client: XYPosition, from?: Insert["from"]) => {
+    const box = pane.current?.getBoundingClientRect();
+    if (box === undefined) return;
+    setPalette(false);
+    setInsert({ at: inside({ x: client.x - box.left, y: client.y - box.top }, box), from });
+  };
 
   useShortcuts({
     // A key press during a drag first closes the drag's entry.
@@ -88,14 +133,21 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       endBatch();
       history.redo();
     },
-    fit: () => void flow.current?.fitView(FIT),
-    "fit-selection": () => {
-      const selected = flow.current?.getNodes().filter((n) => n.selected) ?? [];
-      void flow.current?.fitView(selected.length === 0 ? FIT : { ...FIT, nodes: selected });
-    },
+    fit: fitAll,
+    "fit-selection": fitSelection,
     search: () => document.getElementById(LIBRARY_SEARCH_ID)?.focus(),
     sheet: () => {
       setSheet((open) => !open);
+    },
+    palette: () => {
+      setInsert(null);
+      setPalette(true);
+    },
+    "select-all": () => {
+      onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: true })));
+    },
+    duplicate: () => {
+      duplicate(nodes.filter((n) => n.selected === true).map((n) => n.id));
     },
   });
 
@@ -170,10 +222,78 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
     [nodes, blocks, t],
   );
   // Until the block list and the port types are loaded nothing may connect (unknown port).
-  const why = (c: Parameters<typeof refusal>[0]) =>
-    refusal(c, nodes, edges, blocks ?? [], portTypes.data?.compatibility ?? []);
+  // Read from the store, not the render: quick insert checks an edge to a block added just before.
+  const why = (c: Parameters<typeof refusal>[0]) => {
+    const now = usePipeline.getState();
+    return refusal(c, now.nodes, now.edges, blocks ?? [], compatibility);
+  };
 
-  const onConnectEnd = (_: unknown, end: FinalConnectionState) => {
+  /** Add the block chosen in quick insert at the pointer and wire it on: one undo entry. */
+  const insertBlock = (blockId: string) => {
+    const box = pane.current?.getBoundingClientRect();
+    const block = blocks?.find((b) => b.block_id === blockId);
+    if (insert === null || flow.current === null || box === undefined || block === undefined)
+      return;
+    const from = insert.from;
+    const at = flow.current.screenToFlowPosition({
+      x: box.left + insert.at.x,
+      y: box.top + insert.at.y,
+    });
+    startBatch();
+    const id = add(blockId, at);
+    const port =
+      from === undefined ? null : matchingPort(block, from.side, from.type, compatibility);
+    if (from !== undefined && port !== null) {
+      const c =
+        from.side === "source"
+          ? { source: from.nodeId, sourceHandle: from.handle, target: id, targetHandle: port }
+          : { source: id, sourceHandle: port, target: from.nodeId, targetHandle: from.handle };
+      if (why(c) === null) connect(c);
+    }
+    endBatch();
+  };
+  const offered =
+    insert?.from === undefined
+      ? (blocks ?? [])
+      : (blocks ?? []).filter((b) => {
+          const { side, type } = insert.from ?? {};
+          return side !== undefined && matchingPort(b, side, type ?? "", compatibility) !== null;
+        });
+  const commands: PaletteCommand[] = [
+    { id: "run", label: t("commands.run"), run: onRun },
+    { id: "fit", label: t("commands.fit"), run: fitAll },
+    { id: "fit-selection", label: t("commands.fit_selection"), run: fitSelection },
+  ];
+
+  const onConnectEnd = (event: MouseEvent | TouchEvent, end: FinalConnectionState) => {
+    // A wire let go on the empty canvas opens quick insert, filtered to blocks it can feed.
+    const target = event.target instanceof Element ? event.target : null;
+    const point = "changedTouches" in event ? event.changedTouches[0] : event;
+    if (
+      end.toHandle === null &&
+      end.fromHandle?.id != null &&
+      point !== undefined &&
+      target?.closest(".react-flow__node, .react-flow__panel") === null
+    ) {
+      const { nodeId, id, type: side } = end.fromHandle;
+      const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
+      const block = blocks?.find((b) => b.block_id === blockId);
+      const port = (side === "source" ? block?.outputs : block?.inputs)?.find(
+        (p) => p.port_id === id,
+      );
+      if (port !== undefined) {
+        openInsert(
+          { x: point.clientX, y: point.clientY },
+          {
+            nodeId,
+            handle: id,
+            side,
+            type: port.port_type,
+          },
+        );
+      }
+      return;
+    }
     if (end.isValid !== false || end.fromHandle === null || end.toHandle === null) return;
     const c = toConnection(end.fromHandle, end.toHandle);
     const reason = c === null ? null : why(c);
@@ -184,6 +304,7 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
 
   return (
     <ReactFlow<CanvasNode>
+      ref={pane}
       aria-label={t("canvas.label")}
       nodes={[...skeleton, ...labelled]}
       edges={[...SKELETON_EDGES, ...edges]}
@@ -212,6 +333,14 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       onDelete={endBatch}
       deleteKeyCode={DELETE_KEYS}
       zoomOnDoubleClick={false}
+      onDoubleClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.classList.contains("react-flow__pane")
+        ) {
+          openInsert({ x: event.clientX, y: event.clientY });
+        }
+      }}
       ariaLabelConfig={{
         "controls.ariaLabel": t("canvas.controls"),
         "controls.zoomIn.ariaLabel": t("canvas.zoom_in"),
@@ -264,6 +393,27 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
           onClose={() => {
             setSheet(false);
           }}
+        />
+      )}
+      {insert !== null && (
+        <BlockPicker
+          label={t("picker.add_block")}
+          blocks={offered}
+          onPick={insertBlock}
+          onClose={closeInsert}
+          style={{ left: insert.at.x, top: insert.at.y }}
+        />
+      )}
+      {palette && (
+        <BlockPicker
+          label={t("picker.palette")}
+          blocks={blocks ?? []}
+          commands={commands}
+          onPick={(blockId) => {
+            add(blockId);
+          }}
+          onClose={closePalette}
+          style={{ left: "50%", top: 12, translate: "-50% 0" }}
         />
       )}
       {portTypes.error !== null && (

@@ -41,8 +41,12 @@ interface PipelineState {
   /** Blocks added without a drop point so far; they fill a grid under the skeleton pipeline. */
   unplaced: number;
   next: number;
-  /** Add a block at `position` (canvas coordinates), or in the next grid slot. */
-  add: (blockId: string, position?: XYPosition) => void;
+  /** Add a block at `position` (canvas coordinates), or in the next grid slot; returns its id. */
+  add: (blockId: string, position?: XYPosition) => string;
+  /** Copy blocks and the edges between them a little lower right; the copies become the selection. */
+  duplicate: (ids: readonly string[]) => void;
+  /** Move blocks to new positions in one undo entry (align, distribute). */
+  place: (positions: Readonly<Record<string, XYPosition>>) => void;
   onNodesChange: (changes: NodeChange<PipelineNode>[]) => void;
   /** Selection and removal of edges (a removed block takes its edges with it). */
   onEdgesChange: (changes: EdgeChange[]) => void;
@@ -53,6 +57,8 @@ interface PipelineState {
 }
 
 const COLUMNS = 3;
+/** How far a duplicate lands from its original, canvas px (lower right, so both stay visible). */
+const DUPLICATE_OFFSET = 24;
 /** Undo entries kept (TASKS.md T4.06e). */
 const HISTORY_LIMIT = 100;
 
@@ -75,13 +81,14 @@ const serial = (id: string) => Number(/_(\d+)$/.exec(id)?.[1] ?? 0);
 
 export const usePipeline = create<PipelineState>()(
   temporal(
-    (set) => ({
+    (set, get) => ({
       meta: null,
       nodes: [],
       edges: [],
       unplaced: 0,
       next: 1,
       add: (blockId, position) => {
+        const id = `nd_${String(get().next)}`;
         set((s) => {
           const slot = s.unplaced;
           const at = position ?? {
@@ -89,7 +96,7 @@ export const usePipeline = create<PipelineState>()(
             y: 90 + Math.floor(slot / COLUMNS) * 170,
           };
           const node: PipelineNode = {
-            id: `nd_${String(s.next)}`,
+            id,
             type: "library",
             position: at,
             data: { blockId },
@@ -100,6 +107,45 @@ export const usePipeline = create<PipelineState>()(
             next: s.next + 1,
           };
         });
+        return id;
+      },
+      duplicate: (ids) => {
+        set((s) => {
+          let next = s.next;
+          const copyOf = new Map<string, string>();
+          const copies: PipelineNode[] = [];
+          for (const n of s.nodes) {
+            if (!ids.includes(n.id)) continue;
+            const id = `nd_${String(next++)}`;
+            copyOf.set(n.id, id);
+            // A copy is measured afresh; selection moves to the copies.
+            copies.push({
+              id,
+              type: n.type,
+              data: n.data,
+              position: { x: n.position.x + DUPLICATE_OFFSET, y: n.position.y + DUPLICATE_OFFSET },
+              selected: true,
+            });
+          }
+          const edges = s.edges.flatMap((e) => {
+            const [source, target] = [copyOf.get(e.source), copyOf.get(e.target)];
+            if (source === undefined || target === undefined) return [];
+            return [{ ...e, id: `eg_${String(next++)}`, source, target, selected: false }];
+          });
+          return {
+            nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...copies],
+            edges: [...s.edges, ...edges],
+            next,
+          };
+        });
+      },
+      place: (positions) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) => {
+            const at = positions[n.id];
+            return at === undefined ? n : { ...n, position: at };
+          }),
+        }));
       },
       onNodesChange: (changes) => {
         set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) }));
