@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/canvas/CanvasMenu.tsx — right-click menus of the canvas (UI_GUIDE.md §8).
+//
+// On a block of the drawn pipeline: Duplicate, Delete. On the empty canvas: Add block…, Fit.
+// Elsewhere (the fixed skeleton blocks, minimap, controls) no menu opens. "Run to here" comes with
+// T4.09b and "Learn" with T4.10b. Non-modal (§0 C11), on the menu layer (§0 C10).
+import * as ContextMenu from "@radix-ui/react-context-menu";
+import type { XYPosition } from "@xyflow/react";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+type Target = { kind: "block"; id: string } | { kind: "canvas"; at: XYPosition };
+
+interface CanvasMenuProps {
+  children: ReactNode;
+  /** Whether a node id belongs to the drawn (editable) pipeline. */
+  isDrawn: (id: string) => boolean;
+  onDuplicate: (id: string) => void;
+  onDelete: (id: string) => void;
+  /** Open the block picker at a point in window px. */
+  onAddBlock: (at: XYPosition) => void;
+  onFit: () => void;
+}
+
+const ITEM =
+  "flex min-h-8 cursor-default items-center rounded-sm px-2 text-[13px] break-words outline-none data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+export function CanvasMenu({
+  children,
+  isDrawn,
+  onDuplicate,
+  onDelete,
+  onAddBlock,
+  onFit,
+}: CanvasMenuProps) {
+  const { t } = useTranslation();
+  const [target, setTarget] = useState<Target | null>(null);
+  return (
+    <ContextMenu.Root modal={false}>
+      <ContextMenu.Trigger asChild>
+        <div
+          className="h-full"
+          onContextMenu={(event) => {
+            const el = event.target instanceof Element ? event.target : null;
+            const id = el?.closest(".react-flow__node")?.getAttribute("data-id") ?? null;
+            if (id !== null && isDrawn(id)) setTarget({ kind: "block", id });
+            else if (el?.classList.contains("react-flow__pane") === true)
+              setTarget({ kind: "canvas", at: { x: event.clientX, y: event.clientY } });
+            else event.preventDefault(); // no menu here (and no browser menu)
+          }}
+        >
+          {children}
+        </div>
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content
+          aria-label={t(target?.kind === "block" ? "menu.block" : "menu.canvas")}
+          collisionPadding={8}
+          // Focus stays where the chosen action puts it (the picker's search field).
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+          }}
+          className="bg-surface z-(--z-popover) min-w-44 max-w-72 rounded-lg border p-1 shadow-float"
+        >
+          {target?.kind === "block" && (
+            <>
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  onDuplicate(target.id);
+                }}
+              >
+                {t("menu.duplicate")}
+              </ContextMenu.Item>
+              <ContextMenu.Separator className="bg-border my-1 h-px" />
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  onDelete(target.id);
+                }}
+              >
+                {t("menu.delete")}
+              </ContextMenu.Item>
+            </>
+          )}
+          {target?.kind === "canvas" && (
+            <>
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  onAddBlock(target.at);
+                }}
+              >
+                {t("menu.add_block")}
+              </ContextMenu.Item>
+              <ContextMenu.Item className={ITEM} onSelect={onFit}>
+                {t("menu.fit")}
+              </ContextMenu.Item>
+            </>
+          )}
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}

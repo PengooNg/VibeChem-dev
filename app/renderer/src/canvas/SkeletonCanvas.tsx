@@ -3,7 +3,7 @@
 // connections (UI_GUIDE.md §6, §8), plus the two fixed walking-skeleton blocks Dataset → SNV.
 // Navigation (T4.06e): minimap and zoom controls, §8 shortcuts, undo/redo of the drawn pipeline.
 // Insert (T4.06f): quick insert from a dropped wire or a double-click, and the `Ctrl/⌘+K` palette,
-// both through `BlockPicker`.
+// both through `BlockPicker`; right-click menus (`CanvasMenu`) and the selection bar.
 //
 // shortcut: the skeleton blocks and the Run button stay fixed and unconnectable until T4.06b
 // runs the drawn pipeline itself.
@@ -32,11 +32,14 @@ import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pi
 import datasetGlyph from "@/ui/glyphs/dataset.svg";
 import snvGlyph from "@/ui/glyphs/snv.svg";
 
+import { arrange } from "./arrange";
 import { BlockNode, type BlockNodeType, type RunState } from "./BlockNode";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
+import { CanvasMenu } from "./CanvasMenu";
 import { matchingPort, refusal, refusalText, toConnection } from "./connection";
 import { GLYPHS } from "./glyphs/glyphs";
 import { LibraryNode } from "./LibraryNode";
+import { SelectionBar } from "./SelectionBar";
 import { useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { usePortTypes } from "./usePortTypes";
@@ -92,9 +95,18 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
-  const { nodes, edges, unplaced, add, duplicate, onNodesChange, onEdgesChange, connect } =
+  const { nodes, edges, unplaced, add, duplicate, place, onNodesChange, onEdgesChange, connect } =
     usePipeline();
+  const chosen = nodes.filter((n) => n.selected === true);
+  /** A menu on a selected block acts on the whole selection, else on that block alone. */
+  const actsOn = (id: string) => (chosen.some((n) => n.id === id) ? chosen.map((n) => n.id) : [id]);
+  // Through React Flow, so a delete takes its edges along and is one undo entry (`onBeforeDelete`).
+  const remove = (ids: readonly string[]) =>
+    void flow.current?.deleteElements({ nodes: ids.map((id) => ({ id })) });
   const flow = useRef<ReactFlowInstance<CanvasNode> | null>(null);
+  const onInit = (instance: ReactFlowInstance<CanvasNode>) => {
+    flow.current = instance;
+  };
   const pane = useRef<HTMLDivElement>(null);
   const [insert, setInsert] = useState<Insert | null>(null);
   const [palette, setPalette] = useState(false);
@@ -147,7 +159,7 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
       onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: true })));
     },
     duplicate: () => {
-      duplicate(nodes.filter((n) => n.selected === true).map((n) => n.id));
+      duplicate(chosen.map((n) => n.id));
     },
   });
 
@@ -303,136 +315,172 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
   };
 
   return (
-    <ReactFlow<CanvasNode>
-      ref={pane}
-      aria-label={t("canvas.label")}
-      nodes={[...skeleton, ...labelled]}
-      edges={[...SKELETON_EDGES, ...edges]}
-      nodeTypes={NODE_TYPES}
-      onNodesChange={(changes) => {
-        // Only the drawn pipeline's nodes are in the store; the skeleton ones are fixed.
-        const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
-        onNodesChange(mine as NodeChange<PipelineNode>[]);
-        for (const c of changes) {
-          if (c.type === "dimensions" && c.dimensions !== undefined && !mine.includes(c)) {
-            const { id, dimensions } = c;
-            setSizes((all) => ({ ...all, [id]: dimensions }));
-          }
-        }
+    <CanvasMenu
+      isDrawn={(id) => nodes.some((n) => n.id === id)}
+      onDuplicate={(id) => {
+        duplicate(actsOn(id));
       }}
-      onEdgesChange={onEdgesChange}
-      // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
-      onNodeDragStart={startBatch}
-      onNodeDragStop={endBatch}
-      onSelectionDragStart={startBatch}
-      onSelectionDragStop={endBatch}
-      onBeforeDelete={({ nodes: gone, edges: cut }) => {
-        if (gone.length + cut.length > 0) startBatch();
-        return Promise.resolve(true);
+      onDelete={(id) => {
+        remove(actsOn(id));
       }}
-      onDelete={endBatch}
-      deleteKeyCode={DELETE_KEYS}
-      zoomOnDoubleClick={false}
-      onDoubleClick={(event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.classList.contains("react-flow__pane")
-        ) {
-          openInsert({ x: event.clientX, y: event.clientY });
-        }
+      onAddBlock={(at) => {
+        openInsert(at);
       }}
-      ariaLabelConfig={{
-        "controls.ariaLabel": t("canvas.controls"),
-        "controls.zoomIn.ariaLabel": t("canvas.zoom_in"),
-        "controls.zoomOut.ariaLabel": t("canvas.zoom_out"),
-        "controls.fitView.ariaLabel": t("canvas.fit_view"),
-        "minimap.ariaLabel": t("canvas.minimap"),
-      }}
-      connectionRadius={SNAP_RADIUS}
-      nodesConnectable={portTypes.data !== undefined}
-      isValidConnection={(c) =>
-        why({
-          ...c,
-          sourceHandle: c.sourceHandle ?? null,
-          targetHandle: c.targetHandle ?? null,
-        }) === null
-      }
-      onConnectStart={() => {
-        setRefused(null);
-      }}
-      onConnect={connect}
-      onConnectEnd={onConnectEnd}
-      fitView
-      fitViewOptions={FIT}
-      onInit={(instance) => {
-        flow.current = instance;
-      }}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(BLOCK_DRAG_TYPE)) return;
-        event.preventDefault(); // allows the drop
-        event.dataTransfer.dropEffect = "copy";
-      }}
-      onDrop={(event) => {
-        const blockId = event.dataTransfer.getData(BLOCK_DRAG_TYPE);
-        if (flow.current === null || !(blocks ?? []).some((b) => b.block_id === blockId)) return;
-        event.preventDefault();
-        const point = { x: event.clientX, y: event.clientY };
-        add(blockId, flow.current.screenToFlowPosition(point));
-      }}
+      onFit={fitAll}
     >
-      <Background gap={16} size={1} color="var(--border)" />
-      <MiniMap
-        position="bottom-right"
-        nodeColor={minimapColor}
-        nodeBorderRadius={2}
-        style={MINIMAP_SIZE}
-      />
-      <Controls position="bottom-right" showInteractive={false} fitViewOptions={FIT} />
-      {sheet && (
-        <ShortcutSheet
-          onClose={() => {
-            setSheet(false);
-          }}
+      <ReactFlow<CanvasNode>
+        ref={pane}
+        aria-label={t("canvas.label")}
+        nodes={[...skeleton, ...labelled]}
+        edges={[...SKELETON_EDGES, ...edges]}
+        nodeTypes={NODE_TYPES}
+        onNodesChange={(changes) => {
+          // Only the drawn pipeline's nodes are in the store; the skeleton ones are fixed.
+          const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
+          onNodesChange(mine as NodeChange<PipelineNode>[]);
+          for (const c of changes) {
+            if (c.type === "dimensions" && c.dimensions !== undefined && !mine.includes(c)) {
+              const { id, dimensions } = c;
+              setSizes((all) => ({ ...all, [id]: dimensions }));
+            }
+          }
+        }}
+        onEdgesChange={onEdgesChange}
+        // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
+        onNodeDragStart={startBatch}
+        onNodeDragStop={endBatch}
+        onSelectionDragStart={startBatch}
+        onSelectionDragStop={endBatch}
+        onBeforeDelete={({ nodes: gone, edges: cut }) => {
+          if (gone.length + cut.length > 0) startBatch();
+          return Promise.resolve(true);
+        }}
+        onDelete={endBatch}
+        deleteKeyCode={DELETE_KEYS}
+        zoomOnDoubleClick={false}
+        onDoubleClick={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.classList.contains("react-flow__pane")
+          ) {
+            openInsert({ x: event.clientX, y: event.clientY });
+          }
+        }}
+        ariaLabelConfig={{
+          "controls.ariaLabel": t("canvas.controls"),
+          "controls.zoomIn.ariaLabel": t("canvas.zoom_in"),
+          "controls.zoomOut.ariaLabel": t("canvas.zoom_out"),
+          "controls.fitView.ariaLabel": t("canvas.fit_view"),
+          "minimap.ariaLabel": t("canvas.minimap"),
+        }}
+        connectionRadius={SNAP_RADIUS}
+        nodesConnectable={portTypes.data !== undefined}
+        isValidConnection={(c) =>
+          why({
+            ...c,
+            sourceHandle: c.sourceHandle ?? null,
+            targetHandle: c.targetHandle ?? null,
+          }) === null
+        }
+        onConnectStart={() => {
+          setRefused(null);
+        }}
+        onConnect={connect}
+        onConnectEnd={onConnectEnd}
+        fitView
+        fitViewOptions={FIT}
+        onInit={onInit}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes(BLOCK_DRAG_TYPE)) return;
+          event.preventDefault(); // allows the drop
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDrop={(event) => {
+          const blockId = event.dataTransfer.getData(BLOCK_DRAG_TYPE);
+          if (flow.current === null || !(blocks ?? []).some((b) => b.block_id === blockId)) return;
+          event.preventDefault();
+          const point = { x: event.clientX, y: event.clientY };
+          add(blockId, flow.current.screenToFlowPosition(point));
+        }}
+      >
+        <Background gap={16} size={1} color="var(--border)" />
+        <MiniMap
+          position="bottom-right"
+          nodeColor={minimapColor}
+          nodeBorderRadius={2}
+          style={MINIMAP_SIZE}
         />
-      )}
-      {insert !== null && (
-        <BlockPicker
-          label={t("picker.add_block")}
-          blocks={offered}
-          onPick={insertBlock}
-          onClose={closeInsert}
-          style={{ left: insert.at.x, top: insert.at.y }}
-        />
-      )}
-      {palette && (
-        <BlockPicker
-          label={t("picker.palette")}
-          blocks={blocks ?? []}
-          commands={commands}
-          onPick={(blockId) => {
-            add(blockId);
-          }}
-          onClose={closePalette}
-          style={{ left: "50%", top: 12, translate: "-50% 0" }}
-        />
-      )}
-      {portTypes.error !== null && (
-        <p
-          role="alert"
-          className="bg-surface text-state-error absolute top-2 left-2 z-(--z-overlay) rounded-md border px-2 py-1 text-xs"
-        >
-          {errorText(portTypes.error, t)}
-        </p>
-      )}
-      {refused !== null && (
-        <p
-          role="alert"
-          className="bg-surface text-foreground border-state-error pointer-events-none absolute z-(--z-overlay) max-w-72 rounded-md border px-2 py-1 text-xs shadow-float"
-          style={{ left: refused.at.x + 12, top: refused.at.y + 12 }}
-        >
-          {refused.text}
-        </p>
-      )}
-    </ReactFlow>
+        <Controls position="bottom-right" showInteractive={false} fitViewOptions={FIT} />
+        {sheet && (
+          <ShortcutSheet
+            onClose={() => {
+              setSheet(false);
+            }}
+          />
+        )}
+        {chosen.length >= 2 && (
+          <SelectionBar
+            count={chosen.length}
+            onArrange={(how) => {
+              place(
+                arrange(
+                  chosen.map((n) => ({
+                    id: n.id,
+                    position: n.position,
+                    width: n.measured?.width ?? 0,
+                    height: n.measured?.height ?? 0,
+                  })),
+                  how,
+                ),
+              );
+            }}
+            onDuplicate={() => {
+              duplicate(chosen.map((n) => n.id));
+            }}
+            onDelete={() => {
+              remove(chosen.map((n) => n.id));
+            }}
+          />
+        )}
+        {insert !== null && (
+          <BlockPicker
+            label={t("picker.add_block")}
+            blocks={offered}
+            onPick={insertBlock}
+            onClose={closeInsert}
+            style={{ left: insert.at.x, top: insert.at.y }}
+          />
+        )}
+        {palette && (
+          <BlockPicker
+            label={t("picker.palette")}
+            blocks={blocks ?? []}
+            commands={commands}
+            onPick={(blockId) => {
+              add(blockId);
+            }}
+            onClose={closePalette}
+            style={{ left: "50%", top: 12, translate: "-50% 0" }}
+          />
+        )}
+        {portTypes.error !== null && (
+          <p
+            role="alert"
+            className="bg-surface text-state-error absolute top-2 left-2 z-(--z-overlay) rounded-md border px-2 py-1 text-xs"
+          >
+            {errorText(portTypes.error, t)}
+          </p>
+        )}
+        {refused !== null && (
+          <p
+            role="alert"
+            className="bg-surface text-foreground border-state-error pointer-events-none absolute z-(--z-overlay) max-w-72 rounded-md border px-2 py-1 text-xs shadow-float"
+            style={{ left: refused.at.x + 12, top: refused.at.y + 12 }}
+          >
+            {refused.text}
+          </p>
+        )}
+      </ReactFlow>
+    </CanvasMenu>
   );
 }
