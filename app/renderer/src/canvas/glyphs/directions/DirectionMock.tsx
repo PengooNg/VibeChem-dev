@@ -13,7 +13,7 @@ import { Glyph } from "../Glyph";
 import { GLYPHS } from "../glyphs";
 import { DirectionNode, type DirectionNodeProps } from "./DirectionNode";
 import { Switcher } from "./DirectionSheet";
-import type { Direction } from "./directions";
+import { type Direction, type DirZoom, zoomFrom } from "./directions";
 import { Icon, type IconName } from "./icons";
 
 const hair = "1px solid var(--border)";
@@ -284,20 +284,30 @@ const NODES: Placed[] = [
 ];
 // Port anchors from DirectionNode's near layout: 192 px wide, header 46 px, rows of 20 px.
 /** Near-layout metrics per direction, kept equal to `--node-pad` / `--node-row` in directions.css. */
-const HALF = 5; // half a port shape (PORT_SIZE 10), drawn half inside the node
-
 const METRICS: Record<Direction, { pad: number; row: number }> = {
   a: { pad: 8, row: 20 },
   ab: { pad: 8, row: 20 },
   b: { pad: 12, row: 24 },
 };
-// Port anchors (shape centre on the border): 192 px node, header = symbol box 36 + 2 × pad, 1 px rule, 4 px padding, rows.
-function edges(direction: Direction) {
+/** Node box per level (layout px, before the canvas zoom): near 192 wide, middle pill, far circle. */
+const BOX: Record<DirZoom, { w: number; h: number }> = {
+  near: { w: 192, h: 0 }, // height from METRICS rows
+  middle: { w: 176, h: 42 }, // 1 + 4 + symbol box 32 + 4 + 1
+  far: { w: 56, h: 56 },
+};
+// Port anchors = shape centres on the border line. Near: row centres (1 px border, header = symbol
+// box 36 + 2 × pad, 1 px rule, 4 px padding, rows). Middle/far: (i + ½) / n of the node height.
+function edges(direction: Direction, level: DirZoom) {
   const { pad, row } = METRICS[direction];
   const at = (n: number, side: "in" | "out", r: number): [number, number] => {
     const node = NODES[n] as Placed;
-    const y = node.y + 36 + 2 * pad + 1 + 4 + row / 2 + row * r;
-    return [node.x + (side === "out" ? 192 + HALF : -HALF), y];
+    const { w, h } = BOX[level];
+    const count = (side === "in" ? node.inputs : node.outputs).length;
+    const y =
+      level === "near"
+        ? node.y + 1 + 36 + 2 * pad + 1 + 4 + row / 2 + row * r
+        : node.y + (h * (r + 0.5)) / count;
+    return [node.x + (side === "out" ? w : 0), y];
   };
   // `run` = data flowing now (animated dashes; still under reduced motion).
   return [
@@ -336,6 +346,9 @@ function Edge({ from, to, run }: EdgeProps) {
 function Canvas({ direction }: { direction: Direction }) {
   // Click a block to select it; a click on the empty canvas clears the selection.
   const [selected, setSelected] = useState<string | null>("preprocess.savgol");
+  // `?zoom=50|75|100`: canvas zoom (CSS zoom of the layer) and the semantic level it shows.
+  const { level, scale } = zoomFrom(new URLSearchParams(location.search));
+  const below = { near: 172, middle: 110, far: 124 }[level]; // first free row under the top nodes
   const { t } = useTranslation();
   const notes = direction !== "a";
   return (
@@ -376,57 +389,64 @@ function Canvas({ direction }: { direction: Direction }) {
           backgroundSize: "16px 16px",
         }}
       >
-        <svg aria-hidden className="absolute inset-0 size-full">
-          {edges(direction).map((e, i) => (
-            <Edge key={i} {...e} />
-          ))}
-        </svg>
-        {NODES.map((n) => (
-          <div
-            key={n.glyph}
-            className="absolute cursor-grab"
-            style={{ left: n.x, top: n.y }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelected(n.glyph);
-            }}
+        <div className="absolute inset-0" style={{ zoom: scale }}>
+          <svg
+            aria-hidden
+            className="absolute top-0 left-0 overflow-visible"
+            width={3000}
+            height={2000}
           >
-            <DirectionNode {...n} selected={selected === n.glyph} />
-          </div>
-        ))}
-        <span
-          className="absolute flex h-6 items-center gap-1.5 px-2 text-xs"
-          style={{
-            left: 290,
-            top: 172,
-            border: hair,
-            borderRadius: 999,
-            background: "var(--surface)",
-          }}
-        >
-          <svg aria-hidden width={8} height={8} viewBox="0 0 8 8">
-            <circle cx={4} cy={4} r={3} fill="var(--text)" />
+            {edges(direction, level).map((e, i) => (
+              <Edge key={i} {...e} />
+            ))}
           </svg>
-          Data here
-          <span style={mono} className="text-muted-foreground">
-            120 × 1,557
-          </span>
-        </span>
-        {notes && (
-          <aside
-            className="absolute max-w-[26ch] pl-3 text-[13px] leading-5 italic"
+          {NODES.map((n) => (
+            <div
+              key={n.glyph}
+              className="absolute cursor-grab"
+              style={{ left: n.x, top: n.y }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelected(n.glyph);
+              }}
+            >
+              <DirectionNode {...n} zoom={level} scale={scale} selected={selected === n.glyph} />
+            </div>
+          ))}
+          <span
+            className="absolute flex h-6 items-center gap-1.5 px-2 text-xs"
             style={{
-              left: 1000,
-              top: 178,
-              fontFamily: "var(--font-read)",
-              borderLeft: hair,
-              color: "var(--text-muted)",
+              left: 290,
+              top: below,
+              border: hair,
+              borderRadius: 999,
+              background: "var(--surface)",
             }}
           >
-            4 Dec: venetian blinds gave RMSECV 0.241, worse than k-fold; kept k = 5. See{" "}
-            {t("blocks.model.pls.title")} note on sample 47.
-          </aside>
-        )}
+            <svg aria-hidden width={8} height={8} viewBox="0 0 8 8">
+              <circle cx={4} cy={4} r={3} fill="var(--text)" />
+            </svg>
+            Data here
+            <span style={mono} className="text-muted-foreground">
+              120 × 1,557
+            </span>
+          </span>
+          {notes && (
+            <aside
+              className="absolute max-w-[26ch] pl-3 text-[13px] leading-5 italic"
+              style={{
+                left: 1000,
+                top: below + 6,
+                fontFamily: "var(--font-read)",
+                borderLeft: hair,
+                color: "var(--text-muted)",
+              }}
+            >
+              4 Dec: venetian blinds gave RMSECV 0.241, worse than k-fold; kept k = 5. See{" "}
+              {t("blocks.model.pls.title")} note on sample 47.
+            </aside>
+          )}
+        </div>
         <div
           className="dir-glass absolute right-3 bottom-3 flex items-end gap-2 p-1.5"
           style={{ borderRadius: "var(--radius-card)" }}
@@ -457,7 +477,7 @@ function Canvas({ direction }: { direction: Direction }) {
             <button type="button" aria-label="Zoom in" className="grid size-8 place-items-center">
               <Icon name="plus" size={14} />
             </button>
-            <span className="text-center">100 %</span>
+            <span className="text-center">{Math.round(scale * 100)} %</span>
           </div>
         </div>
       </div>

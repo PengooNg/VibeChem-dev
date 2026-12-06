@@ -12,12 +12,14 @@ import { cn } from "@/ui/utils";
 
 import { Glyph } from "../Glyph";
 import { GLYPHS } from "../glyphs";
+import { type DirZoom, LEVEL_SCALE, portScale } from "./directions";
 import { Icon } from "./icons";
+
+export type { DirZoom } from "./directions";
 
 /** Visual states of the prototype (DATA_MODEL §3 states + the "ready to run" look, no new API state). */
 export type DirState =
   "idle" | "linked" | "ready" | "queued" | "running" | "done" | "warning" | "error";
-export type DirZoom = "near" | "middle" | "far";
 
 export interface DirPort {
   name: string;
@@ -37,6 +39,8 @@ export interface DirectionNodeProps {
   inputs: readonly DirPort[];
   outputs: readonly DirPort[];
   zoom: DirZoom;
+  /** Canvas zoom the node is drawn at (CSS zoom of its layer); default LEVEL_SCALE[zoom]. */
+  scale?: number;
   /** Show the symbol's hover look without a pointer (screenshots). */
   hover?: boolean;
   style?: CSSProperties;
@@ -62,10 +66,11 @@ function action(state: DirState): "run" | "stop" | null {
 }
 
 /**
- * The symbol in its state ring. One grey for idle, queued and running (`--state-ring`, darker than
- * the node border): ready = ring with a gap, queued = rotating dashes, running = arc on the ring.
- * Error = red ring + blocked sign over the symbol. A computing block's symbol is a button with a
- * hidden hit radius around it (directions.css `.dir-ring::after`).
+ * The symbol in its state ring. One grey for idle, ready, queued, running track and done
+ * (`--state-ring`, darker than the node border, ≥ 3:1): ready = ring with a gap, queued = rotating
+ * dashes, running = arc on the ring. Error = no state ring: one red blocked sign (circle and slash),
+ * a little larger than the symbol, over the slightly blurred symbol, which stays recognisable. A computing
+ * block's symbol is a button with a hidden hit radius around it (directions.css `.dir-ring::after`).
  */
 function StateRing(props: {
   glyph: string;
@@ -80,7 +85,6 @@ function StateRing(props: {
   const len = 2 * Math.PI * r;
   const gap = len * 0.2;
   const { state } = props;
-  const ringColor = state === "error" ? "var(--state-error)" : "var(--state-ring)";
   const dash =
     state === "ready"
       ? { strokeDasharray: `${String(len - gap)} ${String(gap)}`, strokeDashoffset: -gap / 2 }
@@ -88,7 +92,7 @@ function StateRing(props: {
         ? { strokeDasharray: `${String(len / 16)} ${String(len / 16)}` }
         : {};
   const act = props.computes ? action(state) : null;
-  const ringed = state !== "idle";
+  const ringed = state !== "idle" && state !== "error";
   const content = (
     <>
       {ringed && (
@@ -102,8 +106,8 @@ function StateRing(props: {
             cy={box / 2}
             r={r}
             fill="none"
-            stroke={ringColor}
-            strokeWidth={state === "error" ? 2 : 1.5}
+            stroke="var(--state-ring)"
+            strokeWidth={1.5}
             {...dash}
           />
           {state === "running" && (
@@ -124,7 +128,8 @@ function StateRing(props: {
         className={cn("relative grid place-items-center", act !== null && "dir-glyph")}
         style={{
           color: `var(--block-${GLYPHS[props.glyph]?.cls ?? "data"})`,
-          opacity: state === "error" ? 0.35 : undefined,
+          // Error: soften the symbol behind the blocked sign, never hide it.
+          ...(state === "error" ? { filter: "blur(0.6px)", opacity: 0.7 } : {}),
         }}
       >
         <Glyph name={props.glyph} size={props.size} />
@@ -133,16 +138,16 @@ function StateRing(props: {
         <svg
           aria-hidden
           className="absolute"
-          width={props.size}
-          height={props.size}
+          width={box}
+          height={box}
           viewBox="0 0 24 24"
           fill="none"
           stroke="var(--state-error)"
-          strokeWidth={2}
+          strokeWidth={1.75}
           strokeLinecap="round"
         >
-          <circle cx={12} cy={12} r={9} />
-          <path d="M5.6 18.4 18.4 5.6" />
+          <circle cx={12} cy={12} r={10.5} />
+          <path d="M4.58 19.42 19.42 4.58" />
         </svg>
       )}
       {act !== null && (
@@ -176,41 +181,54 @@ function StateRing(props: {
   );
 }
 
-/** Port shapes drawn half inside the node: the shape's centre sits on the border line. */
-const HALF = PORT_SIZE / 2;
-
-/** Middle and far zoom: ports stacked on each side, centred on the border. */
-function Ports({ ports, side }: { ports: readonly DirPort[]; side: "in" | "out" }) {
-  if (ports.length === 0) return null;
-  const pos = `calc(100% - ${String(HALF + 1)}px)`; // 1 px: absolute boxes start inside the border
+/** One port shape, counter-scaled around its centre (slower shrink, no drift). */
+function Port({ port, side, k }: { port: DirPort; side: "in" | "out"; k: number }) {
   return (
-    <div
-      className="absolute inset-y-0 flex flex-col justify-center gap-1.5"
-      style={side === "in" ? { right: pos } : { left: pos }}
+    <span
+      data-dir-port={side}
+      title={`${port.name} · ${port.type}`}
+      className="flex shrink-0"
+      style={{ transform: k === 1 ? undefined : `scale(${String(k)})` }}
     >
-      {ports.map((p) => (
-        <span key={p.name} title={`${p.name} · ${p.type}`} className="flex">
-          <PortShape type={p.type} missing={p.missing} />
-        </span>
-      ))}
-    </div>
+      <PortShape type={port.type} missing={port.missing} />
+    </span>
   );
 }
 
-/** Near zoom: one row per port; the shape sits on the border, the name inside. */
-function PortRows(props: { inputs: readonly DirPort[]; outputs: readonly DirPort[] }) {
+/**
+ * Middle and far zoom: port centres on the border line (x) at fixed fractions of the node height
+ * (y = (i + ½) / n), independent of the port's drawn size, so the layout ratios hold at every zoom.
+ */
+function Ports(props: { ports: readonly DirPort[]; side: "in" | "out"; k: number }) {
+  const n = props.ports.length;
+  return props.ports.map((p, i) => (
+    <span
+      key={p.name}
+      className="absolute"
+      style={{
+        top: `${String(((i + 0.5) / n) * 100)}%`,
+        [props.side === "in" ? "left" : "right"]: -0.5, // centre of the 1 px border
+        transform: `translate(${props.side === "in" ? "-50%" : "50%"}, -50%)`,
+      }}
+    >
+      <Port port={p} side={props.side} k={props.k} />
+    </span>
+  ));
+}
+
+/** Near zoom: one row per port; the shape's centre sits on the border line, the name inside. */
+function PortRows(props: { inputs: readonly DirPort[]; outputs: readonly DirPort[]; k: number }) {
   const rows = Math.max(props.inputs.length, props.outputs.length);
-  const shift = -(8 + 1 + HALF); // back over the 8 px padding and the 1 px border, then half a shape
+  const shift = -(8 + 0.5 + PORT_SIZE / 2); // back over the padding to the border's centre line
   const cell = (p: DirPort | undefined, side: "in" | "out") =>
     p === undefined ? (
       <span />
     ) : (
       <span
-        title={`${p.name} · ${p.type}`}
         className={cn("flex min-w-0 items-center gap-1.5", side === "out" && "flex-row-reverse")}
         style={side === "in" ? { marginLeft: shift } : { marginRight: shift }}
       >
-        <PortShape type={p.type} missing={p.missing} />
+        <Port port={p} side={side} k={props.k} />
         <span className="text-muted-foreground truncate">{p.name}</span>
       </span>
     );
@@ -257,7 +275,10 @@ export function DirectionNode(props: DirectionNodeProps) {
   const { t } = useTranslation();
   const { zoom, state } = props;
   const selected = props.selected === true;
-  const computes = !props.glyph.startsWith("data.");
+  // Far zoom: the whole node is under 32 screen px, so the symbol is no Run/Stop button (C1); run
+  // from the context menu or zoom in (UI_GUIDE §6.2).
+  const computes = !props.glyph.startsWith("data.") && zoom !== "far";
+  const k = portScale(props.scale ?? LEVEL_SCALE[zoom]);
   const ring = (size: number) => (
     <StateRing
       glyph={props.glyph}
@@ -293,8 +314,8 @@ export function DirectionNode(props: DirectionNodeProps) {
   );
   const edges = (
     <>
-      <Ports ports={props.inputs} side="in" />
-      <Ports ports={props.outputs} side="out" />
+      <Ports ports={props.inputs} side="in" k={k} />
+      <Ports ports={props.outputs} side="out" k={k} />
     </>
   );
 
@@ -305,6 +326,7 @@ export function DirectionNode(props: DirectionNodeProps) {
       : { background: "var(--surface)", border: "1px solid transparent" };
     return (
       <div
+        data-dir-node="far"
         className="relative grid size-14 place-items-center rounded-full"
         style={{ ...far, ...props.style }}
       >
@@ -317,8 +339,8 @@ export function DirectionNode(props: DirectionNodeProps) {
   const box = { ...frame(state, selected), borderRadius: "var(--radius-card)", ...props.style };
   if (zoom === "middle") {
     return (
-      <div className="relative w-44" style={box}>
-        <div className="flex items-center gap-2 py-1 pr-3 pl-1.5">
+      <div data-dir-node="middle" className="relative w-44" style={box}>
+        <div className="flex items-center gap-3 py-1 pr-3 pl-3">
           {ring(20)}
           <span className="min-w-0 truncate text-[13px] font-semibold">{t(props.titleKey)}</span>
         </div>
@@ -329,7 +351,7 @@ export function DirectionNode(props: DirectionNodeProps) {
     );
   }
   return (
-    <div className="relative w-48" style={box}>
+    <div data-dir-node="near" className="relative w-48" style={box}>
       <div className="flex items-center gap-2.5 px-2" style={{ paddingBlock: "var(--node-pad)" }}>
         {ring(24)}
         <span className="min-w-0 flex-1">
@@ -342,7 +364,7 @@ export function DirectionNode(props: DirectionNodeProps) {
         </span>
       </div>
       {(props.inputs.length > 0 || props.outputs.length > 0) && (
-        <PortRows inputs={props.inputs} outputs={props.outputs} />
+        <PortRows inputs={props.inputs} outputs={props.outputs} k={k} />
       )}
       {fit}
       {warn}

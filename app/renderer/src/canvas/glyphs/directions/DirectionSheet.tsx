@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 
 import { BLOCK_CLASSES } from "../glyphs";
 import { DirectionNode, type DirectionNodeProps, type DirZoom } from "./DirectionNode";
-import { type Direction, DIRECTIONS } from "./directions";
+import { type Direction, DIRECTIONS, zoomFrom } from "./directions";
 
 type Demo = Omit<DirectionNodeProps, "zoom">;
 const P = (name: string, type: DirectionNodeProps["inputs"][number]["type"] = "Spectra") => ({
@@ -130,6 +130,15 @@ export function Switcher({ direction, mock }: { direction: Direction; mock: bool
       {link(mock, href(direction, true, dark), "App mock")}
       <span className="mx-2 h-5 w-px" style={{ background: "var(--border)" }} />
       {link(false, href(direction, mock, !dark), dark ? "Light" : "Dark")}
+      {mock && <span className="mx-2 h-5 w-px" style={{ background: "var(--border)" }} />}
+      {mock &&
+        (["100", "75", "50"] as const).map((z) =>
+          link(
+            String(zoomFrom(new URLSearchParams(location.search)).scale * 100) === z,
+            `${href(direction, true, dark)}&zoom=${z}`,
+            `${z} %`,
+          ),
+        )}
     </nav>
   );
 }
@@ -241,7 +250,7 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
                   style={{ zoom: scale }}
                 >
                   {DEMO.map((n) => (
-                    <DirectionNode key={n.glyph} {...n} zoom={zoom} />
+                    <DirectionNode key={n.glyph} {...n} zoom={zoom} scale={scale} />
                   ))}
                 </div>
               </div>
@@ -259,8 +268,9 @@ export function DirectionSheet({ direction }: { direction: Direction }) {
           <p className="text-muted-foreground mt-3 max-w-[72ch] text-xs leading-5">
             Left to right: done · done, check this result (reddish border) · running 60 % · ready to
             run (heavy block after an upstream edit; fitted) · queued, rotating dashes (selected:
-            darker, bolder border) · error (blocked sign) · connected, nothing to compute · not
-            connected (missing input, fitted). Far zoom: no border unless selected.
+            darker, bolder border) · error (one blocked sign over the slightly blurred symbol) ·
+            connected, nothing to compute · not connected (missing input, fitted). Far zoom: no
+            border unless selected, no Run/Stop hover.
           </p>
         </Section>
       </main>
