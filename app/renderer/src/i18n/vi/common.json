@@ -12,7 +12,12 @@
     "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
     "check_result": "Hãy kiểm tra kết quả này",
     "leakage_safe": "Không rò rỉ ✓",
-    "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình."
+    "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình.",
+    "minimap": "Bản đồ thu nhỏ",
+    "controls": "Điều khiển thu phóng",
+    "zoom_in": "Phóng to",
+    "zoom_out": "Thu nhỏ",
+    "fit_view": "Hiện tất cả khối"
   },
   "state": {
     "idle": "Chưa chạy",
@@ -221,6 +226,62 @@
       "golden-hour": "Giờ vàng",
       "moonlight": "Ánh trăng",
       "campfire": "Lửa trại"
+    }
+  },
+  "shortcuts": {
+    "title": "Phím tắt",
+    "close": "Đóng danh sách phím tắt",
+    "keys": "Phím",
+    "action": "Thao tác",
+    "rows": {
+      "search": {
+        "keys": "/",
+        "action": "Tìm trong thư viện khối"
+      },
+      "palette": {
+        "keys": "Ctrl/⌘+K",
+        "action": "Bảng lệnh: thêm khối, chạy, xem toàn bộ, mở Learn"
+      },
+      "quick_insert": {
+        "keys": "Nhấp đúp vào canvas · thả dây trên canvas",
+        "action": "Chèn một khối tương thích, đã nối sẵn"
+      },
+      "fit": {
+        "keys": "F · Shift+F",
+        "action": "Xem toàn bộ · xem vùng chọn"
+      },
+      "pan": {
+        "keys": "Space+kéo",
+        "action": "Kéo canvas"
+      },
+      "undo": {
+        "keys": "Ctrl/⌘+Z · Ctrl/⌘+Shift+Z (Ctrl+Y)",
+        "action": "Hoàn tác · làm lại (thêm, xóa, nối, di chuyển, tham số)"
+      },
+      "select": {
+        "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
+        "action": "Chọn tất cả · nhân bản"
+      },
+      "delete": {
+        "keys": "Del / Backspace",
+        "action": "Xóa vùng chọn cùng các dây nối"
+      },
+      "escape": {
+        "keys": "Esc",
+        "action": "Hủy dây, đóng bảng trên cùng hoặc bỏ chọn"
+      },
+      "save": {
+        "keys": "Ctrl/⌘+S",
+        "action": "Lưu"
+      },
+      "run": {
+        "keys": "Ctrl/⌘+Enter · Ctrl/⌘+Shift+Enter",
+        "action": "Chạy tất cả · chạy đến khối đã chọn"
+      },
+      "sheet": {
+        "keys": "?",
+        "action": "Hiện danh sách phím tắt này"
+      }
     }
   }
 }

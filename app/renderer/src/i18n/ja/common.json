@@ -12,7 +12,12 @@
     "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます",
     "check_result": "この結果を確認してください",
     "leakage_safe": "リークなし ✓",
-    "leakage_safe_tip": "学習するステップは各分割の学習データだけから学習します。検証データはモデルに届きません。"
+    "leakage_safe_tip": "学習するステップは各分割の学習データだけから学習します。検証データはモデルに届きません。",
+    "minimap": "ミニマップ",
+    "controls": "ズーム操作",
+    "zoom_in": "拡大",
+    "zoom_out": "縮小",
+    "fit_view": "全ブロックを表示"
   },
   "state": {
     "idle": "未実行",
@@ -221,6 +226,62 @@
       "golden-hour": "ゴールデンアワー",
       "moonlight": "月明かり",
       "campfire": "たき火"
+    }
+  },
+  "shortcuts": {
+    "title": "キーボードショートカット",
+    "close": "ショートカットを閉じる",
+    "keys": "キー",
+    "action": "操作",
+    "rows": {
+      "search": {
+        "keys": "/",
+        "action": "ブロックライブラリを検索"
+      },
+      "palette": {
+        "keys": "Ctrl/⌘+K",
+        "action": "コマンドパレット：ブロック追加、実行、全体表示、Learn を開く"
+      },
+      "quick_insert": {
+        "keys": "キャンバスをダブルクリック · ワイヤーをキャンバスにドロップ",
+        "action": "互換ブロックを接続済みで挿入"
+      },
+      "fit": {
+        "keys": "F · Shift+F",
+        "action": "全体表示 · 選択範囲を表示"
+      },
+      "pan": {
+        "keys": "Space+ドラッグ",
+        "action": "キャンバスをパン"
+      },
+      "undo": {
+        "keys": "Ctrl/⌘+Z · Ctrl/⌘+Shift+Z (Ctrl+Y)",
+        "action": "元に戻す · やり直し（追加、削除、接続、移動、パラメータ）"
+      },
+      "select": {
+        "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
+        "action": "すべて選択 · 複製"
+      },
+      "delete": {
+        "keys": "Del / Backspace",
+        "action": "選択したブロックとワイヤーを削除"
+      },
+      "escape": {
+        "keys": "Esc",
+        "action": "ワイヤーの取り消し、最前面のパネルを閉じる、選択の解除"
+      },
+      "save": {
+        "keys": "Ctrl/⌘+S",
+        "action": "保存"
+      },
+      "run": {
+        "keys": "Ctrl/⌘+Enter · Ctrl/⌘+Shift+Enter",
+        "action": "すべて実行 · 選択したブロックまで実行"
+      },
+      "sheet": {
+        "keys": "?",
+        "action": "このショートカット一覧を表示"
+      }
     }
   }
 }

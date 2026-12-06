@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/SkeletonCanvas.tsx — pipeline canvas: blocks from the library, typed
 // connections (UI_GUIDE.md §6, §8), plus the two fixed walking-skeleton blocks Dataset → SNV.
+// Navigation (T4.06e): minimap and zoom controls, §8 shortcuts, undo/redo of the drawn pipeline.
 //
 // shortcut: the skeleton blocks and the Run button stay fixed and unconnectable until T4.06b
 // runs the drawn pipeline itself.
@@ -8,9 +9,11 @@ import "@xyflow/react/dist/style.css";
 
 import {
   Background,
+  Controls,
   type Dimensions,
   type Edge,
   type FinalConnectionState,
+  MiniMap,
   type NodeChange,
   ReactFlow,
   type ReactFlowInstance,
@@ -20,15 +23,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
-import { BLOCK_DRAG_TYPE } from "@/library/dragType";
+import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import datasetGlyph from "@/ui/glyphs/dataset.svg";
 import snvGlyph from "@/ui/glyphs/snv.svg";
 
 import { BlockNode, type BlockNodeType, type RunState } from "./BlockNode";
 import { refusal, refusalText, toConnection } from "./connection";
+import { GLYPHS } from "./glyphs/glyphs";
 import { LibraryNode } from "./LibraryNode";
+import { useShortcuts } from "./shortcuts";
+import { ShortcutSheet } from "./ShortcutSheet";
 import { usePortTypes } from "./usePortTypes";
 
 type CanvasNode = BlockNodeType | PipelineNode;
@@ -46,6 +52,12 @@ const DELETE_KEYS = ["Backspace", "Delete"];
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
 
+/** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
+function minimapColor(node: CanvasNode): string {
+  const cls = node.type === "block" ? node.data.blockClass : GLYPHS[node.data.blockId]?.cls;
+  return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
+}
+
 interface SkeletonCanvasProps {
   state: RunState;
   /** Spectra × points of the output, once a run is done. */
@@ -61,6 +73,26 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
   const [refused, setRefused] = useState<{ text: string; at: XYPosition } | null>(null);
   // Measured sizes of the fixed skeleton nodes (React Flow draws edges only between measured nodes).
   const [sizes, setSizes] = useState<Record<string, Dimensions>>({});
+  const [sheet, setSheet] = useState(false);
+  const history = usePipeline.temporal.getState();
+
+  useShortcuts({
+    undo: () => {
+      history.undo();
+    },
+    redo: () => {
+      history.redo();
+    },
+    fit: () => void flow.current?.fitView(FIT),
+    "fit-selection": () => {
+      const selected = flow.current?.getNodes().filter((n) => n.selected) ?? [];
+      void flow.current?.fitView(selected.length === 0 ? FIT : { ...FIT, nodes: selected });
+    },
+    search: () => document.getElementById(LIBRARY_SEARCH_ID)?.focus(),
+    sheet: () => {
+      setSheet((open) => !open);
+    },
+  });
 
   // A block added without a drop point may land outside the view: bring everything into view.
   useEffect(() => {
@@ -163,7 +195,25 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
         }
       }}
       onEdgesChange={onEdgesChange}
+      // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
+      onNodeDragStart={startBatch}
+      onNodeDragStop={endBatch}
+      onSelectionDragStart={startBatch}
+      onSelectionDragStop={endBatch}
+      onBeforeDelete={({ nodes: gone, edges: cut }) => {
+        if (gone.length + cut.length > 0) startBatch();
+        return Promise.resolve(true);
+      }}
+      onDelete={endBatch}
       deleteKeyCode={DELETE_KEYS}
+      zoomOnDoubleClick={false}
+      ariaLabelConfig={{
+        "controls.ariaLabel": t("canvas.controls"),
+        "controls.zoomIn.ariaLabel": t("canvas.zoom_in"),
+        "controls.zoomOut.ariaLabel": t("canvas.zoom_out"),
+        "controls.fitView.ariaLabel": t("canvas.fit_view"),
+        "minimap.ariaLabel": t("canvas.minimap"),
+      }}
       connectionRadius={SNAP_RADIUS}
       nodesConnectable={portTypes.data !== undefined}
       isValidConnection={(c) =>
@@ -197,6 +247,27 @@ export function SkeletonCanvas({ state, shape }: SkeletonCanvasProps) {
       }}
     >
       <Background gap={16} size={1} color="var(--border)" />
+      <MiniMap
+        position="bottom-right"
+        nodeColor={minimapColor}
+        nodeBorderRadius={2}
+        pannable
+        zoomable
+        className="z-(--z-overlay) !mr-14"
+      />
+      <Controls
+        position="bottom-right"
+        showInteractive={false}
+        fitViewOptions={FIT}
+        className="z-(--z-overlay)"
+      />
+      {sheet && (
+        <ShortcutSheet
+          onClose={() => {
+            setSheet(false);
+          }}
+        />
+      )}
       {portTypes.error !== null && (
         <p
           role="alert"

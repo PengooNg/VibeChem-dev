@@ -12,7 +12,12 @@
     "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold",
     "check_result": "Check this result",
     "leakage_safe": "Leakage-safe ✓",
-    "leakage_safe_tip": "Every fitted step learns from the training rows of each fold only; no validation data reaches the model."
+    "leakage_safe_tip": "Every fitted step learns from the training rows of each fold only; no validation data reaches the model.",
+    "minimap": "Minimap",
+    "controls": "Zoom controls",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
+    "fit_view": "Fit all blocks"
   },
   "state": {
     "idle": "Not run yet",
@@ -221,6 +226,62 @@
       "golden-hour": "Golden hour",
       "moonlight": "Moonlight",
       "campfire": "Campfire"
+    }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "close": "Close shortcuts",
+    "keys": "Keys",
+    "action": "Action",
+    "rows": {
+      "search": {
+        "keys": "/",
+        "action": "Search the block library"
+      },
+      "palette": {
+        "keys": "Ctrl/⌘+K",
+        "action": "Command palette: add a block, run, fit, open Learn"
+      },
+      "quick_insert": {
+        "keys": "Double-click the canvas · drop a wire on the canvas",
+        "action": "Insert a compatible block, already connected"
+      },
+      "fit": {
+        "keys": "F · Shift+F",
+        "action": "Fit all · fit the selection"
+      },
+      "pan": {
+        "keys": "Space+drag",
+        "action": "Pan the canvas"
+      },
+      "undo": {
+        "keys": "Ctrl/⌘+Z · Ctrl/⌘+Shift+Z (Ctrl+Y)",
+        "action": "Undo · redo (add, delete, connect, move, parameter)"
+      },
+      "select": {
+        "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
+        "action": "Select all · duplicate"
+      },
+      "delete": {
+        "keys": "Del / Backspace",
+        "action": "Delete the selection and its wires"
+      },
+      "escape": {
+        "keys": "Esc",
+        "action": "Cancel the wire, close the top panel or clear the selection"
+      },
+      "save": {
+        "keys": "Ctrl/⌘+S",
+        "action": "Save"
+      },
+      "run": {
+        "keys": "Ctrl/⌘+Enter · Ctrl/⌘+Shift+Enter",
+        "action": "Run all · run up to the selected block"
+      },
+      "sheet": {
+        "keys": "?",
+        "action": "Show these shortcuts"
+      }
     }
   }
 }
