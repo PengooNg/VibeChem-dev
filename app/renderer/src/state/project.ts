@@ -161,7 +161,13 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   }
   const { project } = useProject.getState();
   const doc = toDocument(usePipeline.getState(), versions);
-  if (project === null || doc === null || JSON.stringify(doc) === lastSaved) return;
+  if (project === null || doc === null) return;
+  if (JSON.stringify(doc) === lastSaved) {
+    // Nothing to write: an earlier failure no longer matters (e.g. after an undo).
+    if (useProject.getState().save === "failed")
+      useProject.setState({ save: "saved", error: null });
+    return;
+  }
   useProject.setState({ save: "saving" });
   saving = (async () => {
     try {
@@ -178,8 +184,11 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
       );
       if (useProject.getState().project !== project) return; // another project opened meanwhile
       const { revision, updated_at } = stored;
-      lastSaved = JSON.stringify({ ...doc, revision, updated_at });
-      usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, revision, updated_at } }));
+      // The canvas may show another pipeline by now (a tab switch): never write into that one.
+      if (usePipeline.getState().meta?.pipeline_id === doc.pipeline_id) {
+        lastSaved = JSON.stringify({ ...doc, revision, updated_at });
+        usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, revision, updated_at } }));
+      }
       useProject.setState({ save: "saved", error: null });
       await validate();
     } catch (error) {
@@ -194,12 +203,45 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   }
 }
 
+/** Block versions of the last autosave set-up, for documents built outside the hook. */
+let latestVersions: Readonly<Record<string, string>> = {};
+
+/** The pipeline document of the canvas now (`null` while a block's version is unknown). */
+export function currentDocument(): PipelineFile | null {
+  return toDocument(usePipeline.getState(), latestVersions);
+}
+
+/**
+ * Save what is on the canvas now and wait until the engine holds it (before the canvas switches
+ * pipeline). Throws when it cannot be saved, so edits are never left only in memory.
+ */
+export async function flush(): Promise<void> {
+  if (usePipeline.getState().meta === null) return;
+  for (let tries = 0; tries < 3; tries++) {
+    while (saving !== null) await saving;
+    const doc = currentDocument();
+    if (doc === null) throw new Error("the canvas cannot be saved yet: block versions are unknown");
+    if (JSON.stringify(doc) === lastSaved) return;
+    await save(latestVersions);
+    const { save: state, error } = useProject.getState();
+    if (state === "failed") throw error ?? new Error("save failed");
+  }
+  throw new Error("the canvas keeps changing while it is saved");
+}
+
+/** The canvas now equals what the engine holds (a pipeline just loaded or switched to). */
+export function markSaved(): void {
+  const doc = currentDocument();
+  lastSaved = doc === null ? "" : JSON.stringify(doc);
+}
+
 /** Autosave the canvas into the open project while the app runs (needs the block versions). */
 export function useAutosave(): void {
   const blocks = useBlocks().data;
   useEffect(() => {
     if (blocks === undefined) return;
     const versions = Object.fromEntries(blocks.map((b) => [b.block_id, b.version]));
+    latestVersions = versions;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = usePipeline.subscribe(() => {
       clearTimeout(timer);

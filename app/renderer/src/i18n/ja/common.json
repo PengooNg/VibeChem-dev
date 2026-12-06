@@ -281,6 +281,10 @@
       "sheet": {
         "keys": "?",
         "action": "このショートカット一覧を表示"
+      },
+      "tabs": {
+        "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
+        "action": "新しいパイプラインタブ · 次のタブ"
       }
     }
   },
@@ -312,5 +316,23 @@
     "distribute_v": "上下に等間隔で配置",
     "duplicate": "複製",
     "delete": "削除"
+  },
+  "tabs": {
+    "label": "パイプライン",
+    "new": "新しいパイプライン",
+    "new_name": "パイプライン {{n}}",
+    "copy_name": "{{name}}（コピー）",
+    "rename": "名前を変更",
+    "duplicate": "複製",
+    "close": "{{name}} を閉じる",
+    "close_item": "タブを閉じる",
+    "delete": "パイプラインを削除…",
+    "confirm_delete": "パイプライン「{{name}}」をこのプロジェクトから削除しますか？ 元に戻せません。",
+    "menu": "タブの操作：{{name}}",
+    "closed": "閉じたパイプライン：{{count}}",
+    "run": {
+      "running": "実行中",
+      "error": "前回の実行は失敗しました"
+    }
   }
 }

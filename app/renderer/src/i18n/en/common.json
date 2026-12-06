@@ -281,6 +281,10 @@
       "sheet": {
         "keys": "?",
         "action": "Show these shortcuts"
+      },
+      "tabs": {
+        "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
+        "action": "New pipeline tab · next tab"
       }
     }
   },
@@ -312,5 +316,23 @@
     "distribute_v": "Distribute vertically",
     "duplicate": "Duplicate",
     "delete": "Delete"
+  },
+  "tabs": {
+    "label": "Pipelines",
+    "new": "New pipeline",
+    "new_name": "Pipeline {{n}}",
+    "copy_name": "{{name}} (copy)",
+    "rename": "Rename",
+    "duplicate": "Duplicate",
+    "close": "Close {{name}}",
+    "close_item": "Close tab",
+    "delete": "Delete pipeline…",
+    "confirm_delete": "Delete the pipeline \"{{name}}\" from this project? This cannot be undone.",
+    "menu": "Tab actions: {{name}}",
+    "closed": "Closed pipelines: {{count}}",
+    "run": {
+      "running": "Running",
+      "error": "Last run failed"
+    }
   }
 }
