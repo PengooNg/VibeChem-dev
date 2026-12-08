@@ -236,7 +236,33 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     const windowInput = inspector.locator('[data-param-id="window"] input');
     await expect(windowInput).toBeVisible({ timeout: 15_000 });
     await windowInput.fill("15");
-    await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
+    try {
+      await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 30_000 });
+    } catch (err) {
+      const snvState = await snvNode
+        .locator("[data-state]")
+        .first()
+        .getAttribute("data-state")
+        .catch(() => "missing");
+      const saveStatus = await window
+        .getByRole("status")
+        .first()
+        .textContent()
+        .catch(() => "none");
+      const alerts = await window
+        .getByRole("alert")
+        .allTextContents()
+        .catch(() => []);
+      const runs = await api<{ runs: unknown[] }>(`/projects/${projectId}/runs`).catch(
+        (e: unknown) => String(e),
+      );
+      const val = await api<unknown>(`/projects/${projectId}/pipelines/${firstId}/validate`, {
+        method: "POST",
+      }).catch((e: unknown) => String(e));
+      throw new Error(
+        `macOS diag: snvState=${String(snvState)} saveStatus=${String(saveStatus)} alerts=${JSON.stringify(alerts)} runs=${JSON.stringify(runs)} validate=${JSON.stringify(val)}\n${String(err)}`,
+      );
+    }
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
     // 2. Click PLS ring ▶ -> PLS runs and reaches Done.
