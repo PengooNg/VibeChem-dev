@@ -23,9 +23,12 @@ export type SaveState = "saving" | "saved" | "failed";
 
 /** What `POST …/validate` (DATA_MODEL.md §2.6) last said about the saved pipeline. */
 export interface Checked {
+  valid?: boolean;
   /** F-42 badge: leakage rules ran clean and no `VALIDATION_GROUPS_IGNORED` was raised (R69 d). */
   leakageSafe: boolean;
   staleNodes: readonly string[];
+  /** Per-node estimated compute seconds (`null` when unknown, DATA_MODEL.md §2.6 / T4.02d). */
+  estS?: Readonly<Record<string, number | null>>;
   /** Validation errors and warnings per node/param (`BLOCK_PARAM_INVALID`, etc.). */
   issues: readonly Schemas["Issue"][];
 }
@@ -62,8 +65,10 @@ export async function validate(): Promise<void> {
     if (useProject.getState().project !== project) return; // another project opened meanwhile
     useProject.setState({
       checked: {
+        valid: v.valid,
         leakageSafe: v.leakage_safe && !ignored,
         staleNodes: v.stale_nodes,
+        estS: v.est_s ?? {},
         issues: v.issues,
       },
     });
@@ -197,6 +202,10 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
       }
       useProject.setState({ save: "saved", error: null });
       await validate();
+      if (useProject.getState().checked?.valid === true) {
+        const { runAuto } = await import("./execution");
+        void runAuto();
+      }
     } catch (error) {
       useProject.setState({ save: "failed", error: error as Error, checked: null });
     }

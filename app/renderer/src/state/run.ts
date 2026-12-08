@@ -46,14 +46,43 @@ export interface JobRun {
   failedNodes: readonly string[];
 }
 
+export interface HudState {
+  kind: "idle" | "running" | "done" | "error";
+  runId: string | null;
+  startedAtMs: number | null;
+  durationS: number | null;
+  activeNodeId: string | null;
+  /** `null` when the running node has not emitted `node.progress` (indeterminate bar). */
+  activeNodeProgress: number | null;
+  /** ETA from `run.progress` / `node.progress` `eta_s` only; never fabricated. */
+  etaS: number | null;
+  runNodes: readonly string[];
+  doneNodes: readonly string[];
+  failedNodeId: string | null;
+}
+
+export const EMPTY_HUD: HudState = {
+  kind: "idle",
+  runId: null,
+  startedAtMs: null,
+  durationS: null,
+  activeNodeId: null,
+  activeNodeProgress: null,
+  etaS: null,
+  runNodes: [],
+  doneNodes: [],
+  failedNodeId: null,
+};
+
 export interface RunView {
   /** `seq` of the last event seen; `null` before the first. */
   seq: number | null;
   nodes: Readonly<Record<string, NodeRun>>;
   jobs: Readonly<Record<string, JobRun>>;
+  hud: HudState;
 }
 
-export const EMPTY: RunView = { seq: null, nodes: {}, jobs: {} };
+export const EMPTY: RunView = { seq: null, nodes: {}, jobs: {}, hud: EMPTY_HUD };
 
 const IDLE: NodeRun = { state: "idle", warning: false, stored: false };
 
@@ -92,11 +121,18 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
   if (event.project_id !== projectId) return next;
   switch (event.type) {
     case "run.started": {
+      const parsedTs = Date.parse(event.ts);
       const cleared: RunView = {
         ...next,
         nodes: Object.fromEntries(
           Object.entries(next.nodes).map(([id, n]) => [id, { ...n, warning: false }]),
         ),
+        hud: {
+          ...EMPTY_HUD,
+          kind: "running",
+          runId: event.run_id,
+          startedAtMs: Number.isFinite(parsedTs) ? parsedTs : Date.now(),
+        },
       };
       if (event.run_id === null) return cleared;
       const prev = cleared.jobs[event.run_id];
@@ -115,9 +151,13 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       });
     }
     case "run.progress": {
-      if (event.run_id === null) return next;
-      const prev = next.jobs[event.run_id];
-      return setJob(next, event.run_id, {
+      const withHud: RunView =
+        next.hud.kind === "running"
+          ? { ...next, hud: { ...next.hud, etaS: event.data.eta_s } }
+          : next;
+      if (event.run_id === null) return withHud;
+      const prev = withHud.jobs[event.run_id];
+      return setJob(withHud, event.run_id, {
         status: prev?.status === "cancelling" ? "cancelling" : "running",
         doneTasks: event.data.done_tasks,
         totalTasks: event.data.total_tasks,
@@ -125,10 +165,32 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       });
     }
     case "run.finished": {
-      if (event.run_id === null) return next;
-      const prev = next.jobs[event.run_id];
+      const failedNodeId =
+        event.data.failed_nodes[0] ?? next.hud.failedNodeId ?? next.hud.activeNodeId;
+      const nextHud: HudState =
+        event.data.status === "succeeded"
+          ? {
+              ...next.hud,
+              kind: "done",
+              durationS: event.data.duration_s,
+              activeNodeProgress: null,
+              etaS: null,
+            }
+          : event.data.status === "failed"
+            ? {
+                ...next.hud,
+                kind: "error",
+                durationS: event.data.duration_s,
+                activeNodeProgress: null,
+                etaS: null,
+                failedNodeId,
+              }
+            : { ...EMPTY_HUD };
+      const withHud: RunView = { ...next, hud: nextHud };
+      if (event.run_id === null) return withHud;
+      const prev = withHud.jobs[event.run_id];
       const total = prev?.totalTasks ?? 0;
-      return setJob(next, event.run_id, {
+      return setJob(withHud, event.run_id, {
         status: event.data.status,
         doneTasks:
           event.data.status === "succeeded"
@@ -141,11 +203,54 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
         failedNodes: event.data.failed_nodes,
       });
     }
-    case "node.state":
-      return setNode(next, event.data.node_id, { state: event.data.state });
+    case "node.state": {
+      const updated = setNode(next, event.data.node_id, { state: event.data.state });
+      if (updated.hud.kind !== "running") return updated;
+      const nid = event.data.node_id;
+      const runNodes = updated.hud.runNodes.includes(nid)
+        ? updated.hud.runNodes
+        : [...updated.hud.runNodes, nid];
+      const doneNodes =
+        event.data.state === "done" && !updated.hud.doneNodes.includes(nid)
+          ? [...updated.hud.doneNodes, nid]
+          : updated.hud.doneNodes;
+      const activeNodeId =
+        event.data.state === "running" || event.data.state === "error"
+          ? nid
+          : updated.hud.activeNodeId;
+      const activeNodeProgress =
+        event.data.state === "running"
+          ? null
+          : event.data.state === "done" && updated.hud.activeNodeId === nid
+            ? null
+            : updated.hud.activeNodeProgress;
+      const failedNodeId = event.data.state === "error" ? nid : updated.hud.failedNodeId;
+      return {
+        ...updated,
+        hud: {
+          ...updated.hud,
+          runNodes,
+          doneNodes,
+          activeNodeId,
+          activeNodeProgress,
+          failedNodeId,
+        },
+      };
+    }
     case "node.progress": {
-      const { node_id, done, total } = event.data;
-      return setNode(next, node_id, { progress: total > 0 ? done / total : 0 });
+      const { node_id, done, total, eta_s } = event.data;
+      const ratio = total > 0 ? done / total : 0;
+      const updated = setNode(next, node_id, { progress: ratio });
+      if (updated.hud.kind !== "running") return updated;
+      return {
+        ...updated,
+        hud: {
+          ...updated.hud,
+          activeNodeId: node_id,
+          activeNodeProgress: ratio,
+          etaS: eta_s ?? updated.hud.etaS,
+        },
+      };
     }
     case "log": {
       const node = event.data.node_id;
@@ -240,7 +345,7 @@ export function useEngineEvents(): void {
     // A newly opened project starts with no run states (results are session-only).
     const unsubscribe = useProject.subscribe((s, before) => {
       if (s.project?.project_id !== before.project?.project_id) {
-        useRun.setState({ nodes: {}, jobs: {} });
+        useRun.setState({ nodes: {}, jobs: {}, hud: EMPTY_HUD });
       }
     });
     void getEngineConnection()
