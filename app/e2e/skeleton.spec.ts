@@ -19,7 +19,7 @@ test("launch, Run, raw and SNV spectra are drawn", async () => {
     const window = await app.firstWindow();
     await expect(window.getByText("Press Run to see the spectra.")).toHaveCount(2);
 
-    await window.getByRole("button", { name: "Run" }).click();
+    await window.getByRole("button", { name: "Run", exact: true }).click();
 
     // The SNV block shows where the data is: 60 spectra × 401 points (gasoline NIR).
     await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });

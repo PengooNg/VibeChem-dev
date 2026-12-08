@@ -15,7 +15,7 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
     const window = await app.firstWindow();
     expect(window.url()).toBe("app://vibechem/index.html");
 
-    await window.getByRole("button", { name: "Run" }).click();
+    await window.getByRole("button", { name: "Run", exact: true }).click();
     // Port + token came over IPC, and the engine accepted the app origin (CORS + Origin check).
     await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });
   } finally {
