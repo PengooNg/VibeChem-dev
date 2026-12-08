@@ -23,7 +23,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
 const SETTINGS: Schemas["Settings"] = {
   language: "en",
   show_student_tips: true,
-  cores_to_use: 7,
+  cores_to_use: 3,
   memory_budget_fraction: 0.7,
   cache_cap_bytes: 5_368_709_120,
   default_seed: 20261117,
@@ -73,9 +73,9 @@ describe("JobsPanel", () => {
     expect(screen.getByText("Open a project to view and manage runs.")).toBeDefined();
     const select = (await screen.findByLabelText("CPU cores to use")) as HTMLSelectElement;
     await waitFor(() => {
-      expect(select.value).toBe("7");
+      expect(select.value).toBe("3");
     });
-    expect(screen.getByRole("option", { name: "7 (default)" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "3 (default)" })).toBeDefined();
   });
 
   it("shows live progress and ETA from WebSocket events and cancels via DELETE", async () => {

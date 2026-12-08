@@ -193,7 +193,7 @@ export function App() {
                 >
                   <span>{t("drawer.jobs")}</span>
                   {activeJobs > 0 && (
-                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[10px] leading-4 tabular-nums">
+                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums">
                       {activeJobs}
                     </span>
                   )}

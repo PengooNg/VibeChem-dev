@@ -150,6 +150,7 @@ export function useCoresSetting() {
 
   return {
     logicalCores: system.data?.cpu_cores_logical,
+    physicalCores: system.data?.cpu_cores_physical,
     coresToUse: settings.data?.cores_to_use,
     isLoading: system.isLoading || settings.isLoading,
     isSaving: update.isPending,

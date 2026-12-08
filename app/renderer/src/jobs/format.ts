@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/jobs/format.ts — pure formatting helpers for the Jobs panel (T4.09).
 
-/** Default "CPU cores to use" (PRD F-83: all but one, minimum 1). */
-export function defaultCores(logicalCores: number): number {
-  return Math.max(1, Math.floor(logicalCores) - 1);
+/** Default "CPU cores to use" matching the engine's `default_cores(physical)` (Quan 2026-12-02). */
+export function defaultCores(physicalCores: number): number {
+  const p = Math.max(1, Math.floor(physicalCores));
+  return p > 10 ? p - 10 : Math.max(1, Math.min(3, p));
 }
 
 /** Progress percentage clamped to [0, 100]; 0 when total is 0. */

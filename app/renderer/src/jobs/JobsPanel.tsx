@@ -19,9 +19,10 @@ function isActive(status: JobRun["status"]): boolean {
 
 function CoresControl() {
   const { t } = useTranslation();
-  const { logicalCores, coresToUse, isLoading, isSaving, error, setCores } = useCoresSetting();
+  const { logicalCores, physicalCores, coresToUse, isLoading, isSaving, error, setCores } =
+    useCoresSetting();
   const maxCores = logicalCores ?? coresToUse ?? 1;
-  const recommended = defaultCores(maxCores);
+  const recommended = defaultCores(physicalCores ?? maxCores);
   const value = coresToUse ?? recommended;
   const options = Array.from({ length: maxCores }, (_, i) => i + 1);
 
