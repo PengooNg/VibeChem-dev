@@ -1,6 +1,7 @@
 # VibeChem — Product Requirements (PRD)
 
-> Status: v0.6 · Owner: Quan (personal project) · Last updated: 2026-12-06
+> Status: v0.7 · Owner: Quan (personal project) · Last updated: 2026-12-08
+> v0.7 (2026-12-08): added F-76 (publication figure composer & multi-format export) and clarified P2 out-of-core HSI cubes in §6.
 > v0.6 (revise 261206): F-08 Learn popover and panel; new F-09 canvas productivity, F-10 run HUD and hybrid auto-run, F-11 groups/frames/notes.
 > Feature IDs (F-xx) are stable references for Claude Code, issues and commits. Do not renumber; add new IDs.
 > v0.5 merges product decisions (former DECISIONS.md) and the Quasar analysis (former COMPETITOR_QUASAR.md, Appendix A).
@@ -57,6 +58,7 @@ First cohort: researchers and students in Japan and Vietnam (EN/JA/VI). Personas
 ### 4.3 Deploy, reproducibility, citation
 - **F-70 Model package** (versioned, no pickle) · **F-71 Predict mode** with applicability-domain flags · **F-72 Report** (HTML/PDF, methods paragraph) · **F-73 Python export** · **F-74 Run provenance** (pipeline, seeds, data hash, versions).
 - **F-75 Method citations.** Each block carries its references; reports list exactly the methods used (BibTeX/RIS); Help → Cite VibeChem (CITATION.cff, Zenodo DOI).
+- **F-76 Publication figure composer & export.** Place one or more plots into journal or custom multi-panel templates (single/1.5/double-column widths in mm/in, panel labels `a, b, c`, locked print-scale font sizes and line weights); export single or batch to **TIFF** (exact DPI + LZW compression), **EPS** (vector PostScript with Type 42 fonts, no Adobe required), **PDF** (Type 42 embedded fonts, no inking/transparency errors), **SVG** (explicit physical units), and **PNG**, alongside optional `.vcp.json` provenance; live preflight readout shows physical size, exact pixel dimensions (`W × H px`), actual exported file size, 1:1 print-scale preview, and warnings (font < 6 pt, DPI < 300, journal file-size limits).
 
 ### 4.4 Platform
 - **F-80 Languages** EN, JA, VI; all strings externalised.
@@ -73,7 +75,7 @@ User accounts, cloud sync, multi-user collaboration · instrument control / live
 |---|---|
 | v1.0 | Catalog P0 + all F-features |
 | v1.1–1.3 | Catalog P1 (calibration transfer first) |
-| v1.4+ | Catalog P2 (hyperspectral imaging core, domain adaptation) |
+| v1.4+ | Catalog P2 (hyperspectral imaging core with out-of-core cubes, domain adaptation) |
 | v2+ | Catalog P3, VibeChem Lite (hosted web), deep learning |
 
 ## 7. Success criteria for v1.0
