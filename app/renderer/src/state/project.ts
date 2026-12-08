@@ -26,6 +26,8 @@ export interface Checked {
   /** F-42 badge: leakage rules ran clean and no `VALIDATION_GROUPS_IGNORED` was raised (R69 d). */
   leakageSafe: boolean;
   staleNodes: readonly string[];
+  /** Validation errors and warnings per node/param (`BLOCK_PARAM_INVALID`, etc.). */
+  issues: readonly Schemas["Issue"][];
 }
 
 interface ProjectState {
@@ -59,7 +61,11 @@ export async function validate(): Promise<void> {
     const ignored = v.issues.some((i) => i.code === "VALIDATION_GROUPS_IGNORED");
     if (useProject.getState().project !== project) return; // another project opened meanwhile
     useProject.setState({
-      checked: { leakageSafe: v.leakage_safe && !ignored, staleNodes: v.stale_nodes },
+      checked: {
+        leakageSafe: v.leakage_safe && !ignored,
+        staleNodes: v.stale_nodes,
+        issues: v.issues,
+      },
     });
   } catch (error) {
     console.error("[validate]", error);

@@ -49,7 +49,7 @@ beforeEach(() => {
   });
   useProject.setState({
     project: { project_id: "prj_1" } as never,
-    checked: { leakageSafe: true, staleNodes: [] },
+    checked: { leakageSafe: true, staleNodes: [], issues: [] },
   });
   usePipeline.setState({
     meta: { pipeline_id: "ppl_1" } as never,
@@ -75,7 +75,7 @@ describe("NodeMarkers", () => {
     show("nd_9", true);
     expect(screen.getByText("Leakage-safe ✓")).toBeDefined();
     cleanup();
-    useProject.setState({ checked: { leakageSafe: false, staleNodes: [] } });
+    useProject.setState({ checked: { leakageSafe: false, staleNodes: [], issues: [] } });
     show("nd_9", true);
     expect(screen.queryByText("Leakage-safe ✓")).toBeNull();
   });
