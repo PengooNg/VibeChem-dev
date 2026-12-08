@@ -140,7 +140,9 @@ def test_live_uvicorn_upgrades_events_websocket_with_wsproto(token: str) -> None
     listen_sock.listen(5)
     port = int(listen_sock.getsockname()[1])
 
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False, ws="wsproto"))
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False, ws="wsproto")
+    )
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listen_sock]}, daemon=True)
     thread.start()
     try:
@@ -162,7 +164,9 @@ def test_live_uvicorn_upgrades_events_websocket_with_wsproto(token: str) -> None
                     if isinstance(ev, AcceptConnection):
                         accepted = True
 
-            client_sock.sendall(ws.send(TextMessage(data=json.dumps({"type": "auth", "token": token}))))
+            client_sock.sendall(
+                ws.send(TextMessage(data=json.dumps({"type": "auth", "token": token})))
+            )
             client_sock.sendall(ws.send(TextMessage(data=json.dumps({"type": "ping"}))))
 
             received: list[dict[str, Any]] = []
