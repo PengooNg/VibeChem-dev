@@ -94,6 +94,22 @@ export function applySnapshot(
 
 export const useRun = create<RunView>()(() => EMPTY);
 
+/** Mark `done` nodes as `stale` immediately on a live parameter edit (confirmed by `validate`). */
+export function markStale(nodeIds: readonly string[]): void {
+  useRun.setState((view) => {
+    let changed = false;
+    const next: Record<string, NodeRun> = { ...view.nodes };
+    for (const id of nodeIds) {
+      const current = next[id];
+      if (current !== undefined && current.state === "done") {
+        next[id] = { ...current, state: "stale" };
+        changed = true;
+      }
+    }
+    return changed ? { ...view, nodes: next } : view;
+  });
+}
+
 async function resync(c: EngineConnection, projectId: string, runId: string): Promise<void> {
   const snapshot = await request(c, "get", "/api/v1/projects/{project_id}/runs/{run_id}", {
     path: { project_id: projectId, run_id: runId },

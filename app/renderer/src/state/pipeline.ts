@@ -52,6 +52,10 @@ interface PipelineState {
   onEdgesChange: (changes: EdgeChange[]) => void;
   /** Draw an edge; the canvas has checked it (`canvas/connection.ts`). */
   connect: (connection: Connection) => void;
+  /** Set one parameter of a node live (DATA_MODEL.md §5; marks downstream stale in the caller). */
+  setParam: (nodeId: string, paramId: string, value: unknown) => void;
+  /** Remove an overridden parameter so it falls back to the block schema default. */
+  resetParam: (nodeId: string, paramId: string) => void;
   /** Replace the canvas with a saved pipeline. */
   load: (doc: PipelineFile) => void;
 }
@@ -160,6 +164,31 @@ export const usePipeline = create<PipelineState>()(
             { id: `eg_${String(s.next)}`, source, sourceHandle, target, targetHandle },
           ],
           next: s.next + 1,
+        }));
+      },
+      setParam: (nodeId, paramId, value) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) =>
+            n.id === nodeId
+              ? {
+                  ...n,
+                  data: { ...n.data, params: { ...(n.data.params ?? {}), [paramId]: value } },
+                }
+              : n,
+          ),
+        }));
+      },
+      resetParam: (nodeId, paramId) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) => {
+            if (n.id !== nodeId || n.data.params === undefined || !(paramId in n.data.params)) {
+              return n;
+            }
+            const rest = Object.fromEntries(
+              Object.entries(n.data.params).filter(([k]) => k !== paramId),
+            );
+            return { ...n, data: { ...n.data, params: rest } };
+          }),
         }));
       },
       load: ({ nodes, edges, ...meta }) => {

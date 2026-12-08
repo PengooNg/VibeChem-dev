@@ -90,9 +90,11 @@ interface SkeletonCanvasProps {
   shape?: { rows: number; cols: number };
   /** The top bar's Run, offered by the palette. */
   onRun: () => void;
+  /** Focus the first field of the Inspector dock (double-click on a block, T4.07). */
+  onInspect?: () => void;
 }
 
-export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
+export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
@@ -402,6 +404,13 @@ export function SkeletonCanvas({ state, shape, onRun }: SkeletonCanvasProps) {
         }}
         onConnect={connect}
         onConnectEnd={onConnectEnd}
+        onNodeDoubleClick={(_, node) => {
+          if (node.type !== "library") return;
+          onNodesChange(
+            nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === node.id })),
+          );
+          onInspect?.();
+        }}
         fitView
         fitViewOptions={FIT}
         onInit={onInit}
