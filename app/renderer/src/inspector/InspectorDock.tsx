@@ -67,7 +67,7 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
   const open =
     override !== null && override.key === triggerKey
       ? override.open
-      : selected.length > 0 || focusSignal > 0;
+      : selected.length === 1 || focusSignal > 0;
   const detail = useBlockDetail(open ? (node?.data.blockId ?? null) : null);
 
   const startResize = (startX: number) => {
@@ -108,7 +108,7 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
     <aside
       aria-label={t("inspector.title")}
       style={{ width }}
-      className="bg-surface relative z-(--z-panel) flex h-full shrink-0 flex-col border-l"
+      className="bg-surface absolute inset-y-0 right-0 z-(--z-dock) flex h-full flex-col border-l shadow-float"
     >
       <div
         role="separator"

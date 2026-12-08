@@ -119,6 +119,7 @@ describe("InspectorDock", () => {
       ],
     });
     renderDock();
+    fireEvent.click(screen.getByRole("button", { name: "Open inspector" }));
     expect(screen.getByText(/2 blocks selected/i)).toBeDefined();
   });
 

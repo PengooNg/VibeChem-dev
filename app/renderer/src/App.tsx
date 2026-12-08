@@ -127,7 +127,7 @@ export function App() {
           </Button>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <BlockLibrary
           onAdd={(blockId) => {
             add(blockId);
