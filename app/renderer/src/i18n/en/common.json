@@ -385,7 +385,31 @@
   "drawer": {
     "title": "Bottom drawer",
     "preview": "Preview",
+    "jobs": "Jobs",
     "collapse": "Collapse drawer",
     "expand": "Expand drawer"
+  },
+  "jobs": {
+    "title": "Jobs",
+    "active_count": "{{count}} running",
+    "summary": "{{count}} runs in this session",
+    "no_project": "Open a project to view and manage runs.",
+    "loading": "Loading runs…",
+    "empty": "No runs in this session yet.",
+    "cores_label": "CPU cores to use",
+    "cores_default_option": "{{count}} (default)",
+    "cores_used": "{{count}} cores",
+    "progress_label": "Progress for {{name}}",
+    "eta": "ETA {{time}}",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling…",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "cancelling": "Cancelling…",
+      "succeeded": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
   }
 }

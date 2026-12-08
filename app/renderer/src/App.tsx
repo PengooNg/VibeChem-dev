@@ -13,12 +13,13 @@ import type { RunState } from "./canvas/BlockNode";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { InspectorDock } from "./inspector/InspectorDock";
+import { JobsPanel } from "./jobs/JobsPanel";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
-import { useEngineEvents } from "./state/run";
+import { useEngineEvents, useRun } from "./state/run";
 import { runKey, runShown, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
@@ -99,7 +100,14 @@ export function App() {
   const add = usePipeline((s) => s.add);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerTab, setDrawerTab] = useState<"preview" | "jobs">("preview");
   useEngineEvents();
+  const activeJobs = useRun(
+    (s) =>
+      Object.values(s.jobs).filter(
+        (j) => j.status === "queued" || j.status === "running" || j.status === "cancelling",
+      ).length,
+  );
   const running = run?.state === "running";
   const state: RunState = run?.state ?? "idle";
   const snv = run?.data?.snv;
@@ -145,7 +153,7 @@ export function App() {
               }}
             />
           </div>
-          {/* Bottom drawer (UI_GUIDE §5): tabbed for Preview now; Jobs (T4.09) and Spectra (T4.08) join here. */}
+          {/* Bottom drawer (UI_GUIDE §5): Preview and Jobs (T4.09); Spectra (T4.08) joins here. */}
           <div className="bg-background flex shrink-0 flex-col border-t">
             <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
               <div
@@ -156,10 +164,39 @@ export function App() {
                 <button
                   type="button"
                   role="tab"
-                  aria-selected="true"
-                  className="text-foreground border-primary focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+                  aria-selected={drawerTab === "preview"}
+                  onClick={() => {
+                    setDrawerTab("preview");
+                    setDrawerOpen(true);
+                  }}
+                  className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    drawerTab === "preview"
+                      ? "text-foreground border-primary"
+                      : "text-muted-foreground hover:text-foreground border-transparent"
+                  }`}
                 >
                   {t("drawer.preview")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drawerTab === "jobs"}
+                  onClick={() => {
+                    setDrawerTab("jobs");
+                    setDrawerOpen(true);
+                  }}
+                  className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center gap-1.5 border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    drawerTab === "jobs"
+                      ? "text-foreground border-primary"
+                      : "text-muted-foreground hover:text-foreground border-transparent"
+                  }`}
+                >
+                  <span>{t("drawer.jobs")}</span>
+                  {activeJobs > 0 && (
+                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[10px] leading-4 tabular-nums">
+                      {activeJobs}
+                    </span>
+                  )}
                 </button>
               </div>
               <button
@@ -179,13 +216,19 @@ export function App() {
               </button>
             </div>
             {drawerOpen && (
-              <div className="grid grid-cols-1 gap-2 p-2 lg:grid-cols-2">
-                <Preview
-                  titleKey="plots.raw"
-                  yLabelKey="plots.log_inv_r"
-                  spectra={run?.data?.raw}
-                />
-                <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
+              <div role="tabpanel">
+                {drawerTab === "preview" ? (
+                  <div className="grid grid-cols-1 gap-2 p-2 lg:grid-cols-2">
+                    <Preview
+                      titleKey="plots.raw"
+                      yLabelKey="plots.log_inv_r"
+                      spectra={run?.data?.raw}
+                    />
+                    <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
+                  </div>
+                ) : (
+                  <JobsPanel />
+                )}
               </div>
             )}
           </div>

@@ -385,7 +385,31 @@
   "drawer": {
     "title": "下部ドロワー",
     "preview": "プレビュー",
+    "jobs": "ジョブ",
     "collapse": "ドロワーを折りたたむ",
     "expand": "ドロワーを展開"
+  },
+  "jobs": {
+    "title": "ジョブ",
+    "active_count": "{{count}} 件実行中",
+    "summary": "このセッションの実行：{{count}} 件",
+    "no_project": "プロジェクトを開くと実行状況を確認・管理できます。",
+    "loading": "実行履歴を読み込み中…",
+    "empty": "このセッションではまだ実行がありません。",
+    "cores_label": "使用する CPU コア数",
+    "cores_default_option": "{{count}}（既定）",
+    "cores_used": "{{count}} コア",
+    "progress_label": "{{name}} の進捗",
+    "eta": "残り {{time}}",
+    "cancel": "中止",
+    "cancelling": "中止中…",
+    "status": {
+      "queued": "待機中",
+      "running": "実行中",
+      "cancelling": "中止中…",
+      "succeeded": "完了",
+      "failed": "失敗",
+      "cancelled": "中止済み"
+    }
   }
 }
