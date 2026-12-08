@@ -74,7 +74,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   return (
     <aside
       aria-label={t("library.title")}
-      className="bg-surface flex w-60 shrink-0 flex-col border-r"
+      className="bg-surface flex min-h-0 w-60 shrink-0 flex-col border-r"
     >
       <div className="flex flex-col gap-2 border-b p-3">
         <h2 className="text-[13px] font-semibold">{t("library.title")}</h2>
