@@ -16,6 +16,7 @@ dependencies = [
     "threadpoolctl>=3.8.0",
     "uvicorn>=0.54.0",
     "vibechem-core",
+    "wsproto>=1.2,<2",
 ]
 
 [tool.uv.sources]
