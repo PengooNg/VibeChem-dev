@@ -4,33 +4,73 @@
 
 Usage::
 
-    uv run python scripts/mock_test.py --claude 45 --agy 30 [--platform claude|antigravity] [--step T4.07]
+    uv run python scripts/mock_test.py --claude 45 --agy 30 [--platform claude|antigravity] [--step T4.07] [--root PATH]
 
 Read-only: modifies no repository files and executes no destructive git/GitHub calls.
+Works on any branch (including branches that predate dual-platform tooling).
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import io
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
 
-ROOT = Path(__file__).resolve().parents[1]
-for _extra in (ROOT / "scripts", ROOT / ".claude" / "hooks", ROOT / ".agents" / "hooks"):
-    _extra_str = str(_extra)
-    if _extra_str not in sys.path:
-        sys.path.insert(0, _extra_str)
-
-import quiet_tests
-
-import agy_gate
-import permission_gate
-import pick_model
-
 QUOTA_LIMIT = 90.0
+
+
+def _detect_root(explicit: str | None = None) -> Path:
+    """Resolve the repo root from --root, cwd ancestry (.git/pyproject.toml), or __file__."""
+    if explicit:
+        return Path(explicit).resolve()
+    cwd = Path.cwd().resolve()
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / ".git").exists() or (candidate / "pyproject.toml").is_file():
+            return candidate
+    return Path(__file__).resolve().parents[1]
+
+
+def _current_branch(root: Path) -> str:
+    """Return the active git branch name for ``root``, or 'unknown'."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    name = proc.stdout.strip()
+    return name if proc.returncode == 0 and name else "unknown"
+
+
+def _load_module(mod_name: str, file_path: Path, extra_paths: tuple[Path, ...] = ()) -> Any | None:
+    """Load a Python module from ``file_path`` if present; return None on missing/error."""
+    if not file_path.is_file():
+        return None
+    for extra in extra_paths:
+        extra_str = str(extra)
+        if extra_str not in sys.path:
+            sys.path.insert(0, extra_str)
+    spec = importlib.util.spec_from_file_location(mod_name, file_path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except Exception:  # noqa: BLE001 - report unavailable cleanly on old branches
+        sys.modules.pop(mod_name, None)
+        return None
+    return mod
 
 
 def parse_pct(raw: str) -> float | None:
@@ -104,20 +144,22 @@ def _fake_remote_has(_name: str) -> bool:
     return False
 
 
-def _fake_ctx(root: Path) -> dict[str, Any]:
+def _fake_ctx(root: Path, perm_gate: Any) -> dict[str, Any]:
     project = root.as_posix()
     home = "c:/users/mock"
     return {
         "home": home,
         "cwd": project,
-        "roots": permission_gate.roots(project, home, f"{home}/appdata/local/temp"),
+        "roots": perm_gate.roots(project, home, f"{home}/appdata/local/temp"),
         "branch": _fake_branch,
         "remote_has": _fake_remote_has,
     }
 
 
-def check_config_and_gates(root: Path = ROOT) -> list[tuple[str, bool, str]]:
+def check_config_and_gates(root: Path, branch: str | None = None) -> list[tuple[str, bool, str]]:
     """Verify dual-platform config files and in-process Claude/Antigravity PreToolUse gates."""
+    active_branch = _current_branch(root) if branch is None else branch
+    missing_msg = f"missing on branch '{active_branch}' (merge tooling-dual-platform-agy-t3)"
     results: list[tuple[str, bool, str]] = []
 
     settings_path = root / ".claude" / "settings.json"
@@ -143,76 +185,103 @@ def check_config_and_gates(root: Path = ROOT) -> list[tuple[str, bool, str]]:
         )
         results.append(("claude settings (.claude/settings.json)", ok, detail))
     else:
-        results.append(("claude settings (.claude/settings.json)", False, "missing file"))
+        results.append(("claude settings (.claude/settings.json)", False, missing_msg))
 
     for rel in ("AGENTS.md", ".agents/skills.json", ".agents/hooks.json"):
         exists = (root / rel).is_file()
-        results.append((f"antigravity file ({rel})", exists, "present" if exists else "missing"))
+        results.append((f"antigravity file ({rel})", exists, "present" if exists else missing_msg))
 
-    ctx = _fake_ctx(root)
+    extra = (root / "scripts", root / ".claude" / "hooks", root / ".agents" / "hooks")
+    perm_gate = _load_module("vibechem_mock_perm_gate", root / "scripts" / "permission_gate.py", extra)
+    quiet_mod = _load_module("vibechem_mock_quiet_tests", root / ".claude" / "hooks" / "quiet_tests.py", extra)
+    agy_mod = _load_module("vibechem_mock_agy_gate", root / ".agents" / "hooks" / "agy_gate.py", extra)
+
+    if perm_gate is None:
+        results.append(("claude permission_gate.py", False, missing_msg))
+    if agy_mod is None:
+        results.append(("antigravity agy_gate.py", False, missing_msg))
+    if quiet_mod is None:
+        results.append(("quiet_tests.py", False, missing_msg))
+    if perm_gate is None:
+        return results
+
+    ctx = _fake_ctx(root, perm_gate)
     deny_cases = (
         ("deny git push --force", "git push --force origin phase-4"),
         ("deny git config --global (live probe)", "git config --global --get user.name"),
         ("deny gh pr merge", "gh pr merge 1"),
     )
     for label, cmd in deny_cases:
-        c_dec = permission_gate.decide({"tool_name": "Bash", "tool_input": {"command": cmd}}, ctx)
-        a_dec, _ = agy_gate.decide_agy(
-            {"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": ctx["cwd"]},
+        c_dec = perm_gate.decide({"tool_name": "Bash", "tool_input": {"command": cmd}}, ctx)
+        if agy_mod is None:
+            ok = False
+            detail = f"claude={c_dec[0]}, agy=missing"
+        else:
+            a_dec, _ = agy_mod.decide_agy(
+                {"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": ctx["cwd"]},
+                ctx,
+                {},
+            )
+            ok = c_dec[0] == "deny" and a_dec[0] == "deny"
+            detail = f"claude={c_dec[0]}, agy={a_dec[0]}"
+        results.append((f"gates {label}", ok, detail))
+
+    rel_cmd = "gh pr comment 1 -R PengooNg/VibeChem --body test"
+    if agy_mod is None:
+        results.append(("agy gate deny PengooNg/VibeChem write", False, missing_msg))
+    else:
+        rel_dec, _ = agy_mod.decide_agy(
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": rel_cmd}}, "cwd": ctx["cwd"]},
             ctx,
             {},
         )
-        ok = c_dec[0] == "deny" and a_dec[0] == "deny"
-        results.append((f"gates {label}", ok, f"claude={c_dec[0]}, agy={a_dec[0]}"))
-
-    rel_cmd = "gh pr comment 1 -R PengooNg/VibeChem --body test"
-    rel_dec, _ = agy_gate.decide_agy(
-        {"toolCall": {"name": "run_command", "args": {"CommandLine": rel_cmd}}, "cwd": ctx["cwd"]},
-        ctx,
-        {},
-    )
-    results.append(
-        ("agy gate deny PengooNg/VibeChem write", rel_dec[0] == "deny", f"agy={rel_dec[0]}")
-    )
+        results.append(
+            ("agy gate deny PengooNg/VibeChem write", rel_dec[0] == "deny", f"agy={rel_dec[0]}")
+        )
 
     test_cmd = "uv run pytest scripts/tests -q"
-    c_allow = permission_gate.decide(
-        {"tool_name": "Bash", "tool_input": {"command": test_cmd}}, ctx
-    )
-    c_wrap = quiet_tests.wrap(test_cmd)
-    a_allow, a_ovw = agy_gate.decide_agy(
-        {"toolCall": {"name": "run_command", "args": {"CommandLine": test_cmd}}, "cwd": ctx["cwd"]},
-        ctx,
-        {},
-    )
-    wrap_ok = (
-        c_allow[0] == "allow"
-        and c_wrap is not None
-        and a_allow[0] == "allow"
-        and a_ovw == {"CommandLine": c_wrap}
-    )
-    results.append(
-        (
-            "gates allow + wrap pytest",
-            wrap_ok,
-            f"claude={c_allow[0]}, agy={a_allow[0]}, wrapped={a_ovw is not None}",
+    c_allow = perm_gate.decide({"tool_name": "Bash", "tool_input": {"command": test_cmd}}, ctx)
+    c_wrap = None if quiet_mod is None else quiet_mod.wrap(test_cmd)
+    if agy_mod is None:
+        wrap_ok = False
+        wrap_detail = f"claude={c_allow[0]}, agy=missing"
+    else:
+        a_allow, a_ovw = agy_mod.decide_agy(
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": test_cmd}}, "cwd": ctx["cwd"]},
+            ctx,
+            {},
         )
-    )
+        wrap_ok = (
+            c_allow[0] == "allow"
+            and c_wrap is not None
+            and a_allow[0] == "allow"
+            and a_ovw == {"CommandLine": c_wrap}
+        )
+        wrap_detail = f"claude={c_allow[0]}, agy={a_allow[0]}, wrapped={a_ovw is not None}"
+    results.append(("gates allow + wrap pytest", wrap_ok, wrap_detail))
     return results
 
 
-def _route_preview(step_id: str) -> tuple[str, str]:
-    tasks_text = (ROOT / "docs" / "TASKS.md").read_text(encoding="utf-8")
-    block = pick_model.step_block(tasks_text, step_id)
+def _route_preview(root: Path, step_id: str) -> tuple[str, str]:
+    tasks_file = root / "docs" / "TASKS.md"
+    pick_mod = _load_module("vibechem_mock_pick_model", root / "scripts" / "pick_model.py")
+    if not tasks_file.is_file() or pick_mod is None:
+        return "unavailable on this branch", "unavailable on this branch"
+    tasks_text = tasks_file.read_text(encoding="utf-8")
+    block = pick_mod.step_block(tasks_text, step_id)
     if block is None:
         return f"unknown step ({step_id})", f"unknown step ({step_id})"
-    base = pick_model.pick(*block)
-    return pick_model.pick_for_platform(base, "claude"), pick_model.pick_for_platform(
-        base, "antigravity"
-    )
+    base = pick_mod.pick(*block)
+    if hasattr(pick_mod, "pick_for_platform"):
+        return str(pick_mod.pick_for_platform(base, "claude")), str(
+            pick_mod.pick_for_platform(base, "antigravity")
+        )
+    return str(base), "unavailable on this branch"
 
 
 def format_report(
+    root: Path,
+    branch: str,
     claude_pct: float | None,
     agy_pct: float | None,
     platform: str,
@@ -223,9 +292,10 @@ def format_report(
     """Format the /mock-test diagnostic output."""
     c_str = "unknown" if claude_pct is None else f"{claude_pct:g}%"
     a_str = "unknown" if agy_pct is None else f"{agy_pct:g}%"
-    c_model, a_model = _route_preview(step_id)
+    c_model, a_model = _route_preview(root, step_id)
     lines = [
         "=== VibeChem /mock-test ===",
+        f"Branch: {branch}",
         f"Usage: Claude {c_str} · Antigravity {a_str} (threshold: {QUOTA_LIMIT:.0f}%)",
         f"Platform running check: {platform}",
         f"Plan decision: {decision['mode']}",
@@ -251,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--agy", required=True, help="Antigravity weekly usage %% (0-100 or unknown)")
     parser.add_argument("--platform", choices=("claude", "antigravity"), default="claude")
     parser.add_argument("--step", default="T4.07", help="Step ID for model routing preview")
+    parser.add_argument("--root", help="Optional repository root path (auto-detected from cwd)")
     args = parser.parse_args(argv)
 
     try:
@@ -260,9 +331,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"mock_test: {exc}", file=sys.stderr)
         return 2
 
+    root = _detect_root(args.root)
+    branch = _current_branch(root)
     decision = decide_plan(claude_pct, agy_pct, args.platform)
-    checks = check_config_and_gates(ROOT)
-    print(format_report(claude_pct, agy_pct, args.platform, args.step, decision, checks))
+    checks = check_config_and_gates(root, branch)
+    print(format_report(root, branch, claude_pct, agy_pct, args.platform, args.step, decision, checks))
     return 0 if all(ok for _, ok, _ in checks) else 1
 
 

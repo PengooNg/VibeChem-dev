@@ -50,8 +50,24 @@ def test_config_and_gates_pass_on_repo() -> None:
     assert all(ok for _, ok, _ in checks), checks
 
 
+def test_runs_gracefully_on_branch_without_tooling(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = mock_test.main(
+        ["--claude", "92", "--agy", "30", "--platform", "claude", "--root", str(tmp_path)]
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "Usage: Claude 92% · Antigravity 30%" in out
+    assert "Plan decision: Contingency-A" in out
+    assert "unavailable on this branch" in out
+    assert "[FAIL]" in out
+
+
 def test_main_prints_usage_and_decision(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = mock_test.main(["--claude", "92", "--agy", "30", "--platform", "claude", "--step", "T4.07"])
+    rc = mock_test.main(
+        ["--claude", "92", "--agy", "30", "--platform", "claude", "--step", "T4.07", "--root", str(ROOT)]
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert "Usage: Claude 92% · Antigravity 30%" in out
