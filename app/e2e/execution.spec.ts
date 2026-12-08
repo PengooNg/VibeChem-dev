@@ -257,8 +257,9 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await window.waitForTimeout(1200);
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible();
 
-    // 4. Select SNV (clicking its title, not its ring) and click "Run to selected" ->
+    // 4. Collapse Inspector so SNV is unobstructed on small screens, select SNV and click "Run to selected" ->
     // SNV runs to Done while PLS stays stale.
+    await window.getByRole("button", { name: "Collapse inspector" }).click();
     await snvNode.getByText("SNV").click();
     await toolbar.getByRole("button", { name: "Run to selected" }).click();
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
