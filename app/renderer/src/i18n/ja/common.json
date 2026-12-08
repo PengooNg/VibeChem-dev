@@ -3,8 +3,32 @@
     "name": "VibeChem"
   },
   "toolbar": {
+    "label": "実行コントロール",
     "run": "実行",
-    "running": "実行中…"
+    "running": "実行中…",
+    "run_selected": "選択ブロックまで実行",
+    "run_next": "次のブロックを実行",
+    "auto_run_on": "軽量ブロックの自動実行：オン",
+    "auto_run_off": "軽量ブロックの自動実行：オフ",
+    "export": "書き出し",
+    "export_pipeline": "パイプラインを書き出し (.vcp.json)",
+    "stop": "停止",
+    "tip": {
+      "run": "すべて実行  Ctrl+Enter",
+      "run_selected": "選択ブロックまで実行  Ctrl+Shift+Enter",
+      "run_selected_disabled": "先にブロックを選択してください",
+      "run_next": "次のブロックを実行",
+      "run_next_disabled": "すべてのブロックが最新です",
+      "export": "パイプラインを書き出し",
+      "stop": "実行を停止",
+      "stop_disabled": "手動実行は進行中ではありません"
+    }
+  },
+  "hud": {
+    "pipeline": "パイプライン",
+    "running": "実行中 · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "done": "完了 · {{count}} ブロック · {{clock}}",
+    "stopped_at": "{{block}} で停止しました"
   },
   "canvas": {
     "label": "パイプラインキャンバス",
@@ -17,7 +41,10 @@
     "controls": "ズーム操作",
     "zoom_in": "拡大",
     "zoom_out": "縮小",
-    "fit_view": "全ブロックを表示"
+    "fit_view": "全ブロックを表示",
+    "run_block": "{{name}} を実行",
+    "run_block_est": "{{name}} を実行 · 約 {{est}}",
+    "stop_block": "{{name}} を停止"
   },
   "state": {
     "idle": "未実行",
@@ -325,7 +352,9 @@
     "add_block": "ブロックを追加…",
     "fit": "すべてのブロックを表示",
     "duplicate": "複製",
-    "delete": "削除"
+    "delete": "削除",
+    "auto_run_enable": "このブロックを自動実行",
+    "auto_run_wait": "実行ボタンまで待機"
   },
   "selection": {
     "label": "選択したブロックを整列",

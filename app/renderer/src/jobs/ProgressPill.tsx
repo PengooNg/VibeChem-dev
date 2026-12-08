@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/jobs/ProgressPill.tsx — top-centre Run HUD pill (TASKS.md T4.09b; UI_GUIDE.md
+// §0 C3/C16, §5, §8): live block count, fixed-width tabular clock, optional node bar/ETA, click to
+// focus running block, second click opens Jobs tab, 4 s Done summary, Error click focuses node.
+import { AlertCircle, Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useBlocks } from "@/library/useBlocks";
+import { usePipeline } from "@/state/pipeline";
+import { useRun } from "@/state/run";
+
+import { pillText } from "./format";
+
+const DONE_VISIBLE_MS = 4000;
+
+interface ProgressPillProps {
+  onFocusNode: (nodeId: string) => void;
+  onOpenJobs: () => void;
+}
+
+export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
+  const { t } = useTranslation();
+  const hud = useRun((s) => s.hud);
+  const nodes = usePipeline((s) => s.nodes);
+  const blocks = useBlocks().data;
+  const [elapsedS, setElapsedS] = useState(0);
+  const [hiddenDoneRunId, setHiddenDoneRunId] = useState<string | null>(null);
+  const clickedRunRef = useRef<string | null>(null);
+
+  // Live elapsed clock while running (fixed-width tabular-nums, C16 CLS 0).
+  useEffect(() => {
+    if (hud.kind !== "running" || hud.startedAtMs === null) return;
+    const start = hud.startedAtMs;
+    const tick = () => {
+      setElapsedS(Math.max(0, (Date.now() - start) / 1000));
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [hud.kind, hud.startedAtMs]);
+
+  // Done summary disappears after 4 s (TASKS.md T4.09b).
+  useEffect(() => {
+    if (hud.kind !== "done") return;
+    const runId = hud.runId ?? "__done__";
+    const id = window.setTimeout(() => {
+      setHiddenDoneRunId(runId);
+    }, DONE_VISIBLE_MS);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [hud.kind, hud.runId]);
+
+  // Reset second-click tracker when a new run begins.
+  useEffect(() => {
+    if (hud.kind === "running") {
+      clickedRunRef.current = null;
+    }
+  }, [hud.kind, hud.runId]);
+
+  const targetNodeId = hud.kind === "error" ? hud.failedNodeId : hud.activeNodeId;
+  const targetNode = nodes.find((n) => n.id === targetNodeId);
+  const targetBlock = blocks?.find((b) => b.block_id === targetNode?.data.blockId);
+  const nodeTitle =
+    targetNode?.data.label ??
+    (targetBlock !== undefined ? t(targetBlock.title_key) : (targetNodeId ?? t("hud.pipeline")));
+
+  const isDoneHidden = hud.kind === "done" && hiddenDoneRunId === (hud.runId ?? "__done__");
+  const text = isDoneHidden ? null : pillText(hud, nodeTitle, elapsedS, t);
+
+  return (
+    <div className="flex h-8 min-w-0 flex-1 items-center justify-center px-2">
+      {text !== null && (
+        <button
+          type="button"
+          data-testid="progress-pill"
+          onClick={() => {
+            if (hud.kind === "running") {
+              const runKey = hud.runId ?? "__running__";
+              if (clickedRunRef.current === runKey) {
+                onOpenJobs();
+              } else {
+                clickedRunRef.current = runKey;
+                if (targetNodeId !== null) onFocusNode(targetNodeId);
+              }
+            } else if (hud.kind === "error" && targetNodeId !== null) {
+              onFocusNode(targetNodeId);
+            } else {
+              onOpenJobs();
+            }
+          }}
+          className={`bg-surface-2 hover:bg-surface focus-visible:outline-focus relative flex h-8 max-w-full cursor-default items-center gap-2 overflow-hidden rounded-full border px-3 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            hud.kind === "error"
+              ? "border-state-error text-state-error"
+              : "border-border text-foreground"
+          }`}
+        >
+          {hud.kind === "running" && (
+            <span
+              aria-hidden
+              className="bg-primary size-2 shrink-0 rounded-full motion-safe:animate-pulse"
+            />
+          )}
+          {hud.kind === "done" && <Check aria-hidden size={13} className="text-primary shrink-0" />}
+          {hud.kind === "error" && (
+            <AlertCircle aria-hidden size={13} className="text-state-error shrink-0" />
+          )}
+          <span className="truncate">{text}</span>
+          {hud.kind === "running" && (
+            <span
+              aria-hidden
+              className="bg-border absolute inset-x-0 bottom-0 h-0.5 overflow-hidden"
+            >
+              {hud.activeNodeProgress !== null ? (
+                <span
+                  className="bg-primary block h-full transition-[width] duration-150 motion-reduce:transition-none"
+                  style={{
+                    width: `${String(Math.round(Math.max(0, Math.min(1, hud.activeNodeProgress)) * 100))}%`,
+                  }}
+                />
+              ) : (
+                <span className="bg-primary/70 block h-full w-1/3 motion-safe:animate-pulse" />
+              )}
+            </span>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
