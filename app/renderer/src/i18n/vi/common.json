@@ -385,7 +385,31 @@
   "drawer": {
     "title": "Ngăn dưới",
     "preview": "Xem trước",
+    "jobs": "Tác vụ",
     "collapse": "Thu gọn ngăn",
     "expand": "Mở rộng ngăn"
+  },
+  "jobs": {
+    "title": "Tác vụ",
+    "active_count": "{{count}} đang chạy",
+    "summary": "{{count}} lần chạy trong phiên này",
+    "no_project": "Mở một dự án để xem và quản lý các lần chạy.",
+    "loading": "Đang tải danh sách chạy…",
+    "empty": "Chưa có lần chạy nào trong phiên này.",
+    "cores_label": "Số nhân CPU sử dụng",
+    "cores_default_option": "{{count}} (mặc định)",
+    "cores_used": "{{count}} nhân",
+    "progress_label": "Tiến độ của {{name}}",
+    "eta": "Còn khoảng {{time}}",
+    "cancel": "Hủy",
+    "cancelling": "Đang hủy…",
+    "status": {
+      "queued": "Đang chờ",
+      "running": "Đang chạy",
+      "cancelling": "Đang hủy…",
+      "succeeded": "Hoàn tất",
+      "failed": "Thất bại",
+      "cancelled": "Đã hủy"
+    }
   }
 }
