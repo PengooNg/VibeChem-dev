@@ -1,6 +1,7 @@
 # VibeChem — Function Catalog & Priority List
 
-> Status: v0.5 · Last updated: 2026-11-25
+> Status: v0.6 · Last updated: 2026-12-08
+> v0.6 (2026-12-08): expanded §3 publication figure composer & multi-format export (PRD F-76) and added §15 P2 out-of-core hypercube storage & tiled processing.
 > v0.5: T1.00b pengoo port inventory — "Likely source" notes name the pengoo function to port (per-function decisions and defects to fix in TECH_STACK.md §11.2); rows marked *proposed (T1.00b)* were approved at the Phase 1 gate (2026-11-27), including Duplex in the Kennard–Stone / SPXY row.
 > v0.4: T1.00 Quasar port inventory — "Likely source" notes name the Quasar/Orange module to port or the library to wrap instead (osp = orange-spectroscopy, o3 = Orange3, commits and per-module decisions in TECH_STACK.md §11.1); rows marked *proposed (T1.00)* await Quan's approval.
 > v0.3: pengoo wording ("ported from pengoo"); reuse sources per class; PDF via desktop app.
@@ -47,14 +48,14 @@ Within a tier, build in table order. Owner may promote any item. If v1.0 runs la
 | Data augmentation (noise, shift, scatter simulation) | P3 |
 
 ## 3. Exploration & plotting
-*Likely source: scikit-learn (PCA, clustering, t-SNE), SciPy (dendrogram; small tree helpers `prune`/`top_clusters` ported from o3 `clustering/hierarchical.py`), `umap-learn` (if approved); 2D-COS → port osp `owcos.calc_cos` (check against R `corr2D`); SNR → port osp `owsnr`; plots drawn in the UI (uPlot); spectra-viewer QoL list from osp `owspectra` (spec only).*
+*Likely source: scikit-learn (PCA, clustering, t-SNE), SciPy (dendrogram; small tree helpers `prune`/`top_clusters` ported from o3 `clustering/hierarchical.py`), `umap-learn` (if approved); 2D-COS → port osp `owcos.calc_cos` (check against R `corr2D`); SNR → port osp `owsnr`; interactive plots drawn in the UI (`uPlot`), publication figure rendering/export via `matplotlib` + `Pillow` (if approved); spectra-viewer QoL list from osp `owspectra` (spec only).*
 | Function | Tier |
 |---|---|
 | Spectra viewer (Quasar-level QoL: group mean ± SD, line select, peak labels, shortcuts, resampling) | P0 |
 | PCA: scores, loadings, biplot, explained variance, T²/Q | P0 |
 | Scatter, line, box/violin, histogram/KDE, bar | P0 |
 | Heat map, correlation matrix, correlation spectrum (X vs Y per wavelength) | P0 |
-| Publication figure presets (vector export, DPI, journal widths) | P0 |
+| Publication figure composer & export: multi-panel journal templates (ACS, Nature, Elsevier, RSC, Wiley, custom mm/in), locked print-scale fonts/strokes, batch export (TIFF LZW, EPS without Adobe, PDF Type 42, SVG with physical units, PNG), live size/pixel/DPI preflight (PRD F-76) | P0 |
 | SNR per group / position *(proposed (T1.00); PRD Appendix A parity)* | P0 |
 | Hierarchical clustering + dendrogram, k-Means | P0 (raised from P1 by Quan 2026-11-25, T1.00: v1.0 Quasar parity, PRD Appendix A) |
 | 2D correlation spectroscopy (2D-COS: synchronous/asynchronous) | P1 |
@@ -197,9 +198,10 @@ Within a tier, build in table order. Owner may promote any item. If v1.0 runs la
 | Elliptical joint confidence region (EJCR) for slope/bias | P1 |
 
 ## 15. Hyperspectral imaging
-*Likely source: port osp `utils/__init__.py` hypercube helpers, `utils/binning.py`, `owreshape`, `owstackalign` + `utils/skimage` (BSD-3); readers `spectral` (ENVI), `agilent-format`; viewer spec from osp `owhyper`.*
+*Likely source: port osp `utils/__init__.py` hypercube helpers, `utils/binning.py`, `owreshape`, `owstackalign` + `utils/skimage` (BSD-3); readers `spectral` (ENVI), `agilent-format`; out-of-core cubes via memory-mapped `.npy` / `zarr` (if approved, ARCHITECTURE.md §2.3, §4) and Python + C++20 kernels (`vibechem_native`) for tiled processing; viewer spec from osp `owhyper`.*
 | Function | Tier |
 |---|---|
+| Out-of-core hypercube storage & tiled processing (memory-mapped `.npy` / chunked Zarr for 0.5–10 GB cubes, Python + C++20 kernels; ARCHITECTURE.md §2.3, §4) | P2 |
 | Cube viewer: band image, RGB/false colour, pixel spectrum | P2 |
 | ROI masking, background removal, mean spectrum per ROI | P2 |
 | Pixel-wise prediction maps, PCA score images, k-means segmentation | P2 |
