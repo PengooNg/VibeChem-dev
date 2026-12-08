@@ -2,7 +2,7 @@
   "entries": [
     {
       "path": ".claude/skills",
-      "exclude": ["phase", "step", "resume", "status", "bug"]
+      "exclude": ["phase", "step", "resume", "status", "bug", "mock-test"]
     }
   ]
 }

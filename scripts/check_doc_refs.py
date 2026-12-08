@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MAX_CLAUDE_LINES = 100
 # Skills written for this project (the vendored ones keep their upstream text).
-OWN_SKILLS = ("phase", "step", "resume", "status", "bug", "block-template")
+OWN_SKILLS = ("phase", "step", "resume", "status", "bug", "block-template", "mock-test")
 REF = re.compile(
     r"(?<![\w/.-])((?:docs/[\w./-]+?\.md)|CLAUDE\.md|AGENTS\.md|(?:\.(?:claude|agents)/[\w./-]+))(#[\w-]+)?"
 )

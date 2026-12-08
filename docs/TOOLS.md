@@ -10,7 +10,7 @@
 ## 1. Where each tool comes from
 | Tool | Kind | Comes from | Licence | Installed by |
 |---|---|---|---|---|
-| `/phase`, `/step`, `/resume`, `/status`, `/bug` | project skills (commands) | `.claude/skills/<name>/SKILL.md` | ours | repo (committed) |
+| `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test` | project skills (commands) | `.claude/skills/<name>/SKILL.md` | ours | repo (committed) |
 | step-runner | subagent | `.claude/agents/step-runner.md` | ours | repo (committed) |
 | caveman | skill (model-invocable) | vendored from `JuliusBrussee/caveman` `skills/caveman/` at a pinned commit (THIRD_PARTY.md) | Apache-2.0 | repo (committed) |
 | ponytail, ponytail-review | skills (model-invocable) | vendored from `DietrichGebert/ponytail` `skills/<name>/` at a pinned commit | MIT | repo (committed) |
@@ -169,8 +169,8 @@ _(Antigravity + T3 Code · added 2026-12-08)_
 | Item | Path | Purpose |
 |---|---|---|
 | Antigravity instructions | `AGENTS.md` | Mirrors `CLAUDE.md` hard rules, precedents, >90% quota gate, Normal/Contingency-A modes, and parity rules for Claude-only plugins |
-| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`) so vendored skills stay single-source |
-| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr}/SKILL.md` | Drop-in workflow skills for Gemini 4 Neon (Contingency A execution) and Normal-mode independent PR review |
+| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test`) so vendored skills stay single-source |
+| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr,mock-test}/SKILL.md` | Drop-in workflow skills for Gemini 4 Neon (Contingency A execution), Normal-mode PR review, and `/mock-test` |
 | Antigravity permission + quiet-test hook | `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | `PreToolUse` adapter wrapping `scripts/permission_gate.py` and `.claude/hooks/quiet_tests.py` (with `VIBECHEM_AGY_MODE=readonly` support) |
 
 **Tool parity on Antigravity:**
