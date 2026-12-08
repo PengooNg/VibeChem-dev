@@ -183,6 +183,25 @@
       "path_not_writable": "VibeChem cannot write to this folder.",
       "path_not_found": "This folder holds no VibeChem project.",
       "file_invalid": "The project file in this folder cannot be read."
+    },
+    "block": {
+      "param_invalid": "Invalid value ({{reason}}).",
+      "param_invalid_reason": {
+        "type": "Enter a valid value of the required type.",
+        "below_min": "Value is below the minimum.",
+        "above_max": "Value is above the maximum.",
+        "not_odd": "Value must be an odd integer.",
+        "not_a_choice": "Choose one of the listed options.",
+        "constraint": "Does not satisfy {{constraint}}.",
+        "unknown": "Unknown parameter.",
+        "unknown_block": "Unknown block id.",
+        "not_a_fold_block": "Block must produce cross-validation folds.",
+        "not_a_spectra_step": "Block must transform spectra.",
+        "too_many_candidates": "Search space exceeds the candidate limit.",
+        "too_many_lv": "Latent variable count exceeds the limit.",
+        "search_too_large": "Total search iterations exceed the limit.",
+        "serial_too_large": "Search is too large for a single worker; increase n_jobs."
+      }
     }
   },
   "library": {
@@ -334,5 +353,31 @@
       "running": "Running",
       "error": "Last run failed"
     }
+  },
+  "inspector": {
+    "title": "Inspector",
+    "resize": "Resize inspector dock",
+    "empty": "Select a block on the canvas to edit its parameters.",
+    "multi": "{{count}} blocks selected. Select a single block to inspect.",
+    "loading": "Loading parameters…",
+    "no_params": "This block has no parameters.",
+    "advanced": "Advanced",
+    "reset_default": "Reset to default",
+    "reset_field": "Reset {{name}} to default",
+    "param_help": "Help for {{name}}",
+    "help_default": "Default",
+    "help_range": "Range",
+    "help_unit": "Unit",
+    "help_rule": "Rule",
+    "bool_on": "Enabled",
+    "bool_off": "Disabled",
+    "range_from": "Range start",
+    "range_to": "Range end",
+    "range_add": "Add range",
+    "range_remove": "Remove range",
+    "output_title": "Output preview",
+    "output_empty": "Run this block to preview its output.",
+    "output_loading": "Loading preview…",
+    "output_shape": "{{rows, number}} × {{cols, number}}"
   }
 }

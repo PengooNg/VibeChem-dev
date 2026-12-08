@@ -183,6 +183,25 @@
       "path_not_writable": "VibeChem không thể ghi vào thư mục này.",
       "path_not_found": "Thư mục này không chứa dự án VibeChem.",
       "file_invalid": "Không đọc được tệp dự án trong thư mục này."
+    },
+    "block": {
+      "param_invalid": "Giá trị không hợp lệ ({{reason}}).",
+      "param_invalid_reason": {
+        "type": "Hãy nhập giá trị đúng kiểu dữ liệu.",
+        "below_min": "Giá trị nhỏ hơn mức tối thiểu.",
+        "above_max": "Giá trị vượt quá mức tối đa.",
+        "not_odd": "Giá trị phải là số nguyên lẻ.",
+        "not_a_choice": "Hãy chọn một trong các tùy chọn có sẵn.",
+        "constraint": "Không thỏa mãn điều kiện {{constraint}}.",
+        "unknown": "Tham số không xác định.",
+        "unknown_block": "Mã khối không xác định.",
+        "not_a_fold_block": "Khối phải tạo các phần kiểm định chéo.",
+        "not_a_spectra_step": "Khối phải biến đổi phổ.",
+        "too_many_candidates": "Không gian tìm kiếm vượt quá số ứng viên tối đa.",
+        "too_many_lv": "Số biến tiềm ẩn vượt quá giới hạn.",
+        "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
+        "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
+      }
     }
   },
   "library": {
@@ -334,5 +353,31 @@
       "running": "Đang chạy",
       "error": "Lần chạy trước thất bại"
     }
+  },
+  "inspector": {
+    "title": "Thanh thuộc tính",
+    "resize": "Đổi chiều rộng thanh thuộc tính",
+    "empty": "Chọn một khối trên canvas để chỉnh sửa tham số.",
+    "multi": "Đang chọn {{count}} khối. Hãy chọn một khối để xem thuộc tính.",
+    "loading": "Đang tải tham số…",
+    "no_params": "Khối này không có tham số.",
+    "advanced": "Nâng cao",
+    "reset_default": "Đặt lại mặc định",
+    "reset_field": "Đặt lại {{name}} về mặc định",
+    "param_help": "Trợ giúp cho {{name}}",
+    "help_default": "Mặc định",
+    "help_range": "Khoảng",
+    "help_unit": "Đơn vị",
+    "help_rule": "Quy tắc",
+    "bool_on": "Bật",
+    "bool_off": "Tắt",
+    "range_from": "Đầu khoảng",
+    "range_to": "Cuối khoảng",
+    "range_add": "Thêm khoảng",
+    "range_remove": "Xóa khoảng",
+    "output_title": "Xem trước đầu ra",
+    "output_empty": "Chạy khối này để xem trước đầu ra.",
+    "output_loading": "Đang tải xem trước…",
+    "output_shape": "{{rows, number}} × {{cols, number}}"
   }
 }

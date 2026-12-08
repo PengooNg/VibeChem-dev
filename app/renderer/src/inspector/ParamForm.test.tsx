@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Generated test over every P0 block in `vibechem_core.blocks.default_registry()` (TASKS.md T4.07):
+// every block's parameters render and validate, `visible_if` toggles visibility, invalid values
+// stay in the field, and engine `BLOCK_PARAM_INVALID` issues render on their field.
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import "@/i18n";
+
+import { ParamForm } from "./ParamForm";
+import { type BlockDetail, type Issue, isVisible, resolvedValues, validateParam } from "./schema";
+
+function loadRegistryBlocks(): BlockDetail[] {
+  const repoRoot = resolve(process.cwd(), "..");
+  const script =
+    "import json; from vibechem_core.blocks import default_registry; " +
+    "print(json.dumps([m.to_detail_dict() for m in default_registry().metadata()]))";
+  const raw = execFileSync("uv", ["run", "--no-sync", "python", "-c", script], {
+    cwd: repoRoot,
+    encoding: "utf-8",
+  });
+  return JSON.parse(raw) as BlockDetail[];
+}
+
+const REGISTRY_BLOCKS = loadRegistryBlocks();
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("ParamForm — generated over every P0 block in the registry", () => {
+  it("loads all P0 blocks from vibechem_core", () => {
+    expect(REGISTRY_BLOCKS.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it.each(REGISTRY_BLOCKS.map((b) => [b.block_id, b] as const))(
+    "renders and validates default parameters for %s",
+    (_id, detail) => {
+      const defaults = resolvedValues(detail.params, undefined);
+      for (const param of detail.params) {
+        expect(validateParam(param, defaults[param.param_id], defaults)).toBeNull();
+      }
+      const { container } = render(
+        <ParamForm
+          nodeId="nd_1"
+          detail={detail}
+          storedParams={{}}
+          issues={[]}
+          onChange={vi.fn()}
+          onReset={vi.fn()}
+        />,
+      );
+      const visibleBasic = detail.params.filter((p) => !p.advanced && isVisible(p, defaults));
+      for (const param of visibleBasic) {
+        expect(container.querySelector(`[data-param-id="${param.param_id}"]`)).not.toBeNull();
+      }
+    },
+  );
+});
+
+describe("ParamForm — behaviour", () => {
+  const splitRandom = REGISTRY_BLOCKS.find((b) => b.block_id === "split.random");
+  const savgol = REGISTRY_BLOCKS.find((b) => b.block_id === "preprocess.savgol");
+
+  it("hides and shows fields according to visible_if", () => {
+    expect(splitRandom).toBeDefined();
+    if (splitRandom === undefined) return;
+    const block = splitRandom;
+    function Harness() {
+      const [params, setParams] = useState<Record<string, unknown>>({});
+      return (
+        <ParamForm
+          nodeId="nd_1"
+          detail={block}
+          storedParams={params}
+          issues={[]}
+          onChange={(k, v) => {
+            setParams((p) => ({ ...p, [k]: v }));
+          }}
+          onReset={(k) => {
+            setParams((p) => Object.fromEntries(Object.entries(p).filter(([key]) => key !== k)));
+          }}
+        />
+      );
+    }
+    const { container } = render(<Harness />);
+    // Default size_by is "fraction" -> test_fraction visible, n_test hidden.
+    expect(container.querySelector('[data-param-id="test_fraction"]')).not.toBeNull();
+    expect(container.querySelector('[data-param-id="n_test"]')).toBeNull();
+
+    const sizeBySelect = container.querySelector(
+      '[data-param-id="size_by"] select',
+    ) as HTMLSelectElement;
+    // Index 1 is "count"
+    fireEvent.change(sizeBySelect, { target: { value: "1" } });
+    expect(container.querySelector('[data-param-id="test_fraction"]')).toBeNull();
+    expect(container.querySelector('[data-param-id="n_test"]')).not.toBeNull();
+  });
+
+  it("keeps invalid raw input in the field and shows BLOCK_PARAM_INVALID reason", () => {
+    expect(savgol).toBeDefined();
+    if (savgol === undefined) return;
+    const onChange = vi.fn();
+    const issues: Issue[] = [
+      {
+        code: "BLOCK_PARAM_INVALID",
+        message_key: "errors.block.param_invalid",
+        node_id: "nd_1",
+        port_id: null,
+        severity: "error",
+        params: { param_id: "window", reason: "not_odd" },
+      },
+      {
+        code: "BLOCK_PARAM_CAUTION",
+        message_key: "warnings.block.caution",
+        node_id: "nd_1",
+        port_id: null,
+        severity: "warning",
+        params: { param_id: "polyorder" },
+      },
+    ];
+    const { container } = render(
+      <ParamForm
+        nodeId="nd_1"
+        detail={savgol}
+        storedParams={{ window: 12 }}
+        issues={issues}
+        onChange={onChange}
+        onReset={vi.fn()}
+      />,
+    );
+    const windowField = container.querySelector('[data-param-id="window"]');
+    expect(windowField?.querySelector('[role="alert"]')?.textContent).toMatch(/odd integer/i);
+    const polyField = container.querySelector('[data-param-id="polyorder"]');
+    expect(polyField?.querySelector('[role="status"]')).not.toBeNull();
+
+    // Typing malformed text keeps it in the input (never silently corrected).
+    const input = windowField?.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "abc" } });
+    expect(input.value).toBe("abc");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("resets an overridden field to default and opens per-parameter help", () => {
+    expect(savgol).toBeDefined();
+    if (savgol === undefined) return;
+    const onReset = vi.fn();
+    const { container } = render(
+      <ParamForm
+        nodeId="nd_1"
+        detail={savgol}
+        storedParams={{ window: 15 }}
+        issues={[]}
+        onChange={vi.fn()}
+        onReset={onReset}
+      />,
+    );
+    const windowField = container.querySelector('[data-param-id="window"]');
+    const resetBtn = windowField?.querySelector('button[aria-label^="Reset"]') as HTMLButtonElement;
+    expect(resetBtn.disabled).toBe(false);
+    fireEvent.click(resetBtn);
+    expect(onReset).toHaveBeenCalledWith("window");
+
+    const helpBtn = windowField?.querySelector('button[aria-label^="Help"]') as HTMLButtonElement;
+    fireEvent.click(helpBtn);
+    expect(screen.getByText("Default")).toBeDefined();
+  });
+});

@@ -183,6 +183,25 @@
       "path_not_writable": "このフォルダーに書き込めません。",
       "path_not_found": "このフォルダーに VibeChem プロジェクトはありません。",
       "file_invalid": "このフォルダーのプロジェクトファイルを読み込めません。"
+    },
+    "block": {
+      "param_invalid": "無効な値です（{{reason}}）。",
+      "param_invalid_reason": {
+        "type": "正しい型の値を入力してください。",
+        "below_min": "最小値を下回っています。",
+        "above_max": "最大値を超えています。",
+        "not_odd": "奇数の整数を入力してください。",
+        "not_a_choice": "一覧の選択肢から選んでください。",
+        "constraint": "制約 {{constraint}} を満たしていません。",
+        "unknown": "不明なパラメータです。",
+        "unknown_block": "不明なブロック ID です。",
+        "not_a_fold_block": "交差検証フォールドを出力するブロックを指定してください。",
+        "not_a_spectra_step": "スペクトルを変換するブロックを指定してください。",
+        "too_many_candidates": "探索候補数が上限を超えています。",
+        "too_many_lv": "潜在変数数が上限を超えています。",
+        "search_too_large": "探索の総反復数が上限を超えています。",
+        "serial_too_large": "1 ワーカーでは探索が大きすぎます。n_jobs を増やしてください。"
+      }
     }
   },
   "library": {
@@ -334,5 +353,31 @@
       "running": "実行中",
       "error": "前回の実行は失敗しました"
     }
+  },
+  "inspector": {
+    "title": "インスペクター",
+    "resize": "インスペクタードックの幅を変更",
+    "empty": "キャンバス上のブロックを選択するとパラメータを編集できます。",
+    "multi": "{{count}} 個のブロックを選択中。1 つ選択すると編集できます。",
+    "loading": "パラメータを読み込み中…",
+    "no_params": "このブロックにはパラメータがありません。",
+    "advanced": "詳細設定",
+    "reset_default": "既定値に戻す",
+    "reset_field": "{{name}} を既定値に戻す",
+    "param_help": "{{name}} のヘルプ",
+    "help_default": "既定値",
+    "help_range": "範囲",
+    "help_unit": "単位",
+    "help_rule": "条件",
+    "bool_on": "有効",
+    "bool_off": "無効",
+    "range_from": "範囲の開始",
+    "range_to": "範囲の終了",
+    "range_add": "範囲を追加",
+    "range_remove": "範囲を削除",
+    "output_title": "出力プレビュー",
+    "output_empty": "このブロックを実行すると出力をプレビューできます。",
+    "output_loading": "プレビューを読み込み中…",
+    "output_shape": "{{rows, number}} × {{cols, number}}"
   }
 }
