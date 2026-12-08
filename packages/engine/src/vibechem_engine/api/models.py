@@ -236,6 +236,7 @@ class Validation(_Out):
     issues: list[Issue]
     leakage_safe: bool
     stale_nodes: list[str]
+    est_s: dict[str, float | None]
 
 
 # §4.2 result summaries (``content``), one per port type as ``results.summary`` builds them
