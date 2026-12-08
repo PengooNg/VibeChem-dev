@@ -3,7 +3,7 @@
 // app/e2e/execution.spec.ts — T4.09b e2e: auto-run on SG edit updates SNV without pressing Run,
 // heavy PLS waits until its ring ▶ is clicked, auto-run off prevents auto-run, Run to selected
 // computes only that branch, Stop cancels an active manual run, toolbar tooltips & accessible names.
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -46,13 +46,11 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
   const app = await launch(folder);
   try {
     const window = await roomy(app);
-    await window.getByRole("button", { name: "New project" }).click({ timeout: 90_000 });
-    await expect(window.getByRole("status")).toHaveText("Saved");
 
     // Verify toolbar accessible names & hover tooltip (C8 400 ms delay).
     const toolbar = window.getByRole("toolbar", { name: "Execution controls" });
     const runBtn = toolbar.getByRole("button", { name: "Run", exact: true });
-    await expect(runBtn).toBeVisible();
+    await expect(runBtn).toBeVisible({ timeout: 90_000 });
     await expect(toolbar.getByRole("button", { name: "Run to selected" })).toBeVisible();
     await expect(toolbar.getByRole("button", { name: "Run next block" })).toBeVisible();
     await expect(toolbar.getByRole("button", { name: "Auto-run light blocks: on" })).toBeVisible();
@@ -61,13 +59,10 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await runBtn.hover();
     await expect(window.getByRole("tooltip")).toContainText("Run all", { timeout: 5000 });
 
-    // Seed dataset and a pipeline with two branches:
+    // Seed a project, dataset, and two-branch pipeline via the engine API, then close it so the UI
+    // opens it cleanly once (no close/reopen race on the same project):
     //   Branch A: Dataset -> Savitzky–Golay -> SNV -> PLS regression (heavy)
     //   Branch B: Dataset -> Detrend
-    const manifest = JSON.parse(await readFile(join(folder, "project.json"), "utf8")) as {
-      project_id: string;
-    };
-    const projectId = manifest.project_id;
     const conn = await getEngine(window);
     const apiBase = `http://127.0.0.1:${String(conn.port)}/api/v1`;
     const authHeaders = {
@@ -80,8 +75,15 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
         headers: { ...authHeaders, ...(init?.headers ?? {}) },
       });
       if (!res.ok) throw new Error(`${path} -> HTTP ${String(res.status)}: ${await res.text()}`);
+      if (res.status === 204) return undefined as T;
       return (await res.json()) as T;
     };
+
+    const createdProject = await api<{ project_id: string }>("/projects", {
+      method: "POST",
+      body: JSON.stringify({ path: folder, name: "Exec Demo" }),
+    });
+    const projectId = createdProject.project_id;
 
     const imp = await api<{
       import_id: string;
@@ -122,19 +124,17 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
       },
     );
 
-    const list = await api<{ pipelines: { pipeline_id: string }[] }>(
-      `/projects/${projectId}/pipelines`,
-    );
-    const firstId = list.pipelines[0]?.pipeline_id;
-    expect(firstId).toBeDefined();
-    if (firstId === undefined) return;
     const existing = await api<{
       pipeline_id: string;
       name: string;
       revision: number;
       created_at: string;
       updated_at: string;
-    }>(`/projects/${projectId}/pipelines/${firstId}`);
+    }>(`/projects/${projectId}/pipelines`, {
+      method: "POST",
+      body: JSON.stringify({ name: "Exec Pipeline", template_id: null }),
+    });
+    const firstId = existing.pipeline_id;
 
     await api(`/projects/${projectId}/pipelines/${firstId}`, {
       method: "PUT",
@@ -217,9 +217,11 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
       }),
     });
 
-    // Reopen the project so the UI loads the seeded pipeline.
+    await api(`/projects/${projectId}/close`, { method: "POST" });
+
+    // Open the seeded project cleanly once in the UI.
     await window.getByRole("button", { name: "Open project" }).click();
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     const canvas = window.locator(".react-flow");
     const sgNode = canvas.locator('.react-flow__node[data-id="nd_sg"]');
