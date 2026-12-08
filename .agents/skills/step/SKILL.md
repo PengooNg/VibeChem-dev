@@ -1,0 +1,38 @@
+---
+name: vibechem-step
+description: >-
+  Executes one VibeChem TASKS.md step end-to-end on Antigravity (Gemini 4 Neon)
+  during Contingency A when Claude Code weekly usage is >= 90%, or when explicitly
+  invoked for a single step. Handles quota check, planning, checkpoints, tests,
+  reviews, and PR/merge rules.
+---
+
+# VibeChem Step Runner (Antigravity / Gemini 4 Neon)
+
+Read first: docs/rules/WORKFLOW.md#session-preflight, docs/rules/WORKFLOW.md#how-a-step-runs, docs/rules/WORKFLOW.md#stop-safely-never-mid-section, docs/rules/WORKFLOW.md#stop-conditions, docs/rules/WORKFLOW.md#merging-a-step, docs/rules/CODING.md, docs/QA.md#7-per-step-duties, docs/rules/MODELS.md, and the step's row in docs/TOOLS.md#3-step-map.
+
+Run one VibeChem step in a **Gemini 4 Neon** T3 thread (sequentially; do not fan out parallel Antigravity subagents).
+
+## Procedure
+1. **Quota Preflight (Step 0):** Check weekly usage % for both Claude Code and Antigravity (T3 `/usage-limits` or CLI `/usage`).
+   - Both `< 90%`: normally Claude executes steps; proceed only if Quan explicitly requested Antigravity execution.
+   - Claude `≥ 90%`, Antigravity `< 90%` (**Contingency A**): proceed on Gemini 4 Neon.
+   - Both `≥ 90%` or unreadable: **HARD STOP** immediately and query Quan without touching files.
+2. **Session preflight & step lookup:** Follow docs/rules/WORKFLOW.md#session-preflight. Run `uv run python scripts/pick_model.py <step-id> --platform antigravity`. Read the step in `docs/TASKS.md`, its row in docs/TOOLS.md#3-step-map, and only the files listed there. Check open PRs (`gh pr list --search "[T<x>]" --state open`); if one exists, switch to the `vibechem-resume` procedure.
+3. **Plan:** Load `.claude/skills/ponytail/SKILL.md` (level `full`). Write the plan (assumptions, reuse ladder, estimate table for M/L steps, tools/review checklists, files, checkpoints) to `docs/handoff/<step-id>.md`. If "Done when" is vague, read `.claude/skills/intent-driven-development/SKILL.md` and rewrite it into checkable AC lines. Check every stop condition before writing code. If Quan asked to wait for approval, pause after writing the plan.
+4. **Branch & checkpoints:** Branch from `phase-<N>` (`git switch phase-<N> && git pull && git switch -c t<step>-<short-name>`). Implement one checkpoint at a time:
+   - Run `uv run python scripts/check.py --fast --only <area>`.
+   - Commit (`T<x> cp<k>: <summary>`) and push.
+   - After cp1, open a draft PR targeting `phase-<N>` titled `[T<x>] <title>`, label `in-progress`, starting with the Status line.
+   - Update `docs/handoff/<step-id>.md` and the PR Status line after every checkpoint.
+   - If scope exceeds ~1.5x planned checkpoints, stop cleanly with `ESTIMATE`.
+5. **Quality, review & visual checks:**
+   - Complete docs/QA.md#7-per-step-duties (`docs/PROGRESS.md` Step log with `Model: neon` or `neon (opus-tier, rule <n>)`, tick in `docs/TASKS.md`).
+   - Run `uv run python scripts/check.py --fast` (must be all PASS).
+   - Run `.claude/skills/ponytail-review/SKILL.md` on the branch diff.
+   - Sequentially apply the area reviewer checklists from `docs/TOOLS.md#3-step-map` (`.claude/agents/silent-failure-hunter.md`, `.claude/agents/cpp-reviewer.md`, `.claude/agents/mle-reviewer.md`) and the `AGENTS.md` security checklist for 🔒 steps.
+   - On `app/` steps, run `.claude/skills/audit-ui/SKILL.md` (`quick`, or `full` + `break-ui` on 👁 steps) and attach screenshots to the PR (never commit `.playwright-cli/`).
+6. **Ready & merge policy:**
+   - Mark PR ready and run `gh pr checks <n> --watch` (at most 2 CI fix attempts, then stop `CI_RED`).
+   - **HARD_PATHS / 👤 guard:** If the step is marked 👤 OR `pick_model.py` returned `rule 2` (`HARD_PATHS`: `packages/native/`, scheduler/executor/compiler/cache, validate/split/select/transfer, `metrics.py`, `METHODS.md`) while running in Contingency A, **do NOT merge** — mark ready and stop `HUMAN_STEP` so Quan reviews and merges.
+   - Otherwise merge only via `uv run python scripts/merge_step.py <n>`.

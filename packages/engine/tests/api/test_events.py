@@ -5,14 +5,23 @@ recorded event sequence of one run."""
 
 from __future__ import annotations
 
+import json
+import socket
+import threading
+import time
 from typing import Any
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 from starlette.websockets import WebSocketDisconnect
+from wsproto import ConnectionType, WSConnection
+from wsproto.events import AcceptConnection, CloseConnection, Request, TextMessage
 
 import vibechem_engine.api.events as events_module
+from vibechem_core.reference_datasets import find_testdata_dir
+from vibechem_engine.api.app import create_app
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import EngineEvent
 
@@ -121,3 +130,56 @@ def test_the_hub_numbers_events_without_clients() -> None:
     hub = EventHub()
     event = {"level": "info", "message": "m"}  # a real shape: the conftest checks every event
     assert [hub.publish("log", event) for _ in range(3)] == [1, 2, 3]
+
+
+def test_live_uvicorn_upgrades_events_websocket_with_wsproto(token: str) -> None:
+    """Real uvicorn (not TestClient) must upgrade /events via wsproto rather than 401 (BUG #128)."""
+    app = create_app(token, testdata_dir=find_testdata_dir(), dev=False)
+    listen_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listen_sock.bind(("127.0.0.1", 0))
+    listen_sock.listen(5)
+    port = int(listen_sock.getsockname()[1])
+
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False, ws="wsproto")
+    )
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listen_sock]}, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 5.0
+        while not server.started:
+            assert time.monotonic() < deadline, "uvicorn server did not start within 5 s"
+            time.sleep(0.02)
+
+        with socket.create_connection(("127.0.0.1", port), timeout=5.0) as client_sock:
+            ws = WSConnection(ConnectionType.CLIENT)
+            client_sock.sendall(ws.send(Request(host=f"127.0.0.1:{port}", target=URL)))
+
+            accepted = False
+            while not accepted:
+                chunk = client_sock.recv(4096)
+                assert chunk, "connection closed before WebSocket AcceptConnection"
+                ws.receive_data(chunk)
+                for ev in ws.events():
+                    if isinstance(ev, AcceptConnection):
+                        accepted = True
+
+            client_sock.sendall(
+                ws.send(TextMessage(data=json.dumps({"type": "auth", "token": token})))
+            )
+            client_sock.sendall(ws.send(TextMessage(data=json.dumps({"type": "ping"}))))
+
+            received: list[dict[str, Any]] = []
+            while not received:
+                chunk = client_sock.recv(4096)
+                assert chunk, "connection closed before pong"
+                ws.receive_data(chunk)
+                for ev in ws.events():
+                    if isinstance(ev, TextMessage):
+                        received.append(json.loads(ev.data))
+            assert received == [{"type": "pong"}]
+            client_sock.sendall(ws.send(CloseConnection(code=1000)))
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+        listen_sock.close()

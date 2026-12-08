@@ -18,9 +18,9 @@ caveman for chat with Quan and PR narrative sections only; fixed formats (`▶`/
 Never caveman inside files (code, comments, docstrings, commits, docs, handoff notes). Full rule: docs/rules/PRECEDENCE.md#voice.
 
 ## Models
-Main session and default step-runner: `sonnet`, effort medium. Hard steps: `opus`, effort medium, chosen by `uv run python scripts/pick_model.py <step-id>`.
+Main session and default step-runner: `sonnet`, effort medium. Hard steps: `opus`, effort medium, chosen by `uv run python scripts/pick_model.py <step-id>` (`Size L`, `⚑opus`, hard paths, gates, `S1_BUG`, 1× escalation; `Size M` dropped).
 Light helpers (`Explore`, `scribe`): `haiku`, effort low. Never Fable or `best`; never effort high/xhigh/max unless Quan asks.
-Details and the Opus rule: docs/rules/MODELS.md.
+Quota gate (>90% weekly): check both Claude and Antigravity before running anything; fallback to Gemini 4 Neon via `AGENTS.md` if Claude ≥ 90%, stop if both ≥ 90%. Details: docs/rules/MODELS.md.
 
 ## Where to find things
 | When you … | Read |

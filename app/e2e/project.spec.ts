@@ -52,6 +52,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
       canvas
         .getByRole("group", { name: block })
         .locator(`.react-flow__handle.${side}[data-handleid="spectra"]`);
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
     await drawEdge(window, port("Savitzky–Golay", "source"), port("PLS regression", "target"));
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(2);
 
