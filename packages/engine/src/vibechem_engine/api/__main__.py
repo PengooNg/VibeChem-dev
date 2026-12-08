@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     # Step 4: announce port + token on stdout (one JSON line), then serve.
     sys.stdout.write(json.dumps({"event": "engine.listening", "port": port, "token": token}) + "\n")
     sys.stdout.flush()
-    server = uvicorn.Server(uvicorn.Config(app, access_log=False))
+    server = uvicorn.Server(uvicorn.Config(app, access_log=False, ws="wsproto"))
     server.run(sockets=[sock])
     if not server.started:  # e.g. the app's start-up failed after the announcement (R43)
         sys.stderr.write("engine failed to start\n")

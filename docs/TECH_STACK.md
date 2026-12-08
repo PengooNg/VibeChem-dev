@@ -41,6 +41,7 @@
 | nvidia-ml-py | latest (optional import) | GPU utilisation and memory for the `system.usage` event (T4.09c; revise 261206, approved Quan 2026-12-06; BSD-3; NVIDIA only — missing library or driver → `gpus: []`) |
 | fastapi | 0.162.5 (pin patch; 2026-11 sync: newest release at least two weeks old) | Engine API (ADR-003) |
 | uvicorn | latest | ASGI server |
+| wsproto | `>=1.2,<2` | Pure-Python WebSocket protocol for uvicorn `/events` (MIT, approved Quan 2026-12-08; BUG #128 / R91) |
 | pydantic | 2.13.x | API models, parameter schemas |
 | jinja2 | 3.x | HTML reports |
 Chemometrics libraries (chemotools, pybaselines, kennard-stone…) are **candidates** in §11; each is added to this table only after its TASKS step approves it.
