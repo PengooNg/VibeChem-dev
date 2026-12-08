@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/inspector/InspectorDock.tsx — resizable right dock (UI_GUIDE.md §5, 280–560 px)
+// hosting the Inspector tab: block header, auto-generated parameter form, and output preview.
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { errorText } from "@/api/errorText";
+import { Glyph } from "@/canvas/glyphs/Glyph";
+import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { markStale } from "@/state/run";
+
+import { OutputPreview } from "./OutputPreview";
+import { ParamForm } from "./ParamForm";
+import { downstreamNodeIds, type Issue } from "./schema";
+import { useBlockDetail } from "./useBlockDetail";
+
+const EMPTY_ISSUES: readonly Issue[] = [];
+
+const MIN_WIDTH = 280;
+const MAX_WIDTH = 560;
+const DEFAULT_WIDTH = 320;
+const WIDTH_KEY = "vibechem.dock.width";
+
+function clampWidth(value: number): number {
+  return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(value)));
+}
+
+function loadWidth(): number {
+  try {
+    const raw = window.localStorage.getItem(WIDTH_KEY);
+    if (raw === null) return DEFAULT_WIDTH;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampWidth(parsed) : DEFAULT_WIDTH;
+  } catch {
+    return DEFAULT_WIDTH;
+  }
+}
+
+export interface InspectorDockProps {
+  /** Incremented when the user double-clicks a block on the canvas to focus its first field. */
+  focusSignal?: number;
+}
+
+export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
+  const { t } = useTranslation();
+  const [width, setWidth] = useState<number>(loadWidth);
+  const nodes = usePipeline((s) => s.nodes);
+  const edges = usePipeline((s) => s.edges);
+  const setParam = usePipeline((s) => s.setParam);
+  const resetParam = usePipeline((s) => s.resetParam);
+  const issues = useProject((s) => s.checked?.issues ?? EMPTY_ISSUES);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WIDTH_KEY, String(width));
+    } catch {
+      // storage unavailable in private contexts; ignore
+    }
+  }, [width]);
+
+  const selected = nodes.filter((n) => n.selected === true);
+  const node = selected.length === 1 ? selected[0] : undefined;
+  const detail = useBlockDetail(node?.data.blockId ?? null);
+
+  const startResize = (startX: number) => {
+    const origin = width;
+    const onMove = (event: PointerEvent) => {
+      setWidth(clampWidth(origin + (startX - event.clientX)));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  return (
+    <aside
+      aria-label={t("inspector.title")}
+      style={{ width }}
+      className="bg-surface relative z-(--z-panel) flex h-full shrink-0 flex-col border-l"
+    >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("inspector.resize")}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        aria-valuenow={width}
+        tabIndex={0}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          startResize(event.clientX);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") setWidth((w) => clampWidth(w + 16));
+          else if (event.key === "ArrowRight") setWidth((w) => clampWidth(w - 16));
+        }}
+        className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-y-0 -left-1 w-2 cursor-ew-resize focus-visible:outline-2 focus-visible:outline-offset-0"
+      />
+
+      <div
+        role="tablist"
+        aria-label={t("inspector.title")}
+        className="flex h-10 shrink-0 border-b px-2"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected="true"
+          className="text-foreground border-primary focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {t("inspector.title")}
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+        {selected.length === 0 ? (
+          <p className="text-muted-foreground text-xs">{t("inspector.empty")}</p>
+        ) : selected.length > 1 || node === undefined ? (
+          <p className="text-muted-foreground text-xs">
+            {t("inspector.multi", { count: selected.length })}
+          </p>
+        ) : detail.isLoading ? (
+          <p className="text-muted-foreground text-xs">{t("inspector.loading")}</p>
+        ) : detail.error !== null ? (
+          <p role="alert" className="text-state-error text-xs">
+            {errorText(detail.error, t)}
+          </p>
+        ) : detail.data !== undefined ? (
+          <>
+            <header className="flex items-center gap-2 border-b pb-2">
+              <Glyph name={detail.data.block_id} size={20} />
+              <div className="min-w-0">
+                <h2 className="text-foreground truncate text-sm font-semibold">
+                  {t(detail.data.title_key, { defaultValue: detail.data.block_id })}
+                </h2>
+              </div>
+            </header>
+
+            <ParamForm
+              nodeId={node.id}
+              detail={detail.data}
+              storedParams={node.data.params}
+              issues={issues}
+              focusSignal={focusSignal}
+              onChange={(paramId, next) => {
+                setParam(node.id, paramId, next);
+                markStale(downstreamNodeIds(node.id, edges));
+              }}
+              onReset={(paramId) => {
+                resetParam(node.id, paramId);
+                markStale(downstreamNodeIds(node.id, edges));
+              }}
+            />
+
+            <OutputPreview nodeId={node.id} />
+          </>
+        ) : null}
+      </div>
+    </aside>
+  );
+}

@@ -3,7 +3,7 @@
 // block library, canvas, spectra previews.
 import { useMutation } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra } from "./api/client";
@@ -12,6 +12,7 @@ import { PREVIEW_WIDTH } from "./api/skeletonRun";
 import type { RunState } from "./canvas/BlockNode";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
+import { InspectorDock } from "./inspector/InspectorDock";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
@@ -96,6 +97,7 @@ export function App() {
     void syncTabs();
   }, [projectId]);
   const add = usePipeline((s) => s.add);
+  const [focusInspector, setFocusInspector] = useState(0);
   useEngineEvents();
   const running = run?.state === "running";
   const state: RunState = run?.state ?? "idle";
@@ -137,6 +139,9 @@ export function App() {
               state={state}
               {...(shape === undefined ? {} : { shape })}
               onRun={() => void runShown()}
+              onInspect={() => {
+                setFocusInspector((n) => n + 1);
+              }}
             />
           </div>
           <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
@@ -144,6 +149,7 @@ export function App() {
             <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
           </div>
         </main>
+        <InspectorDock focusSignal={focusInspector} />
       </div>
     </div>
   );
