@@ -202,10 +202,6 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
       }
       useProject.setState({ save: "saved", error: null });
       await validate();
-      if (useProject.getState().checked?.valid === true) {
-        const { runAuto } = await import("./execution");
-        void runAuto();
-      }
     } catch (error) {
       useProject.setState({ save: "failed", error: error as Error, checked: null });
     }
@@ -215,6 +211,9 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   if (again) {
     again = false;
     await save(versions);
+  } else if (useProject.getState().checked?.valid === true) {
+    const { runAuto } = await import("./execution");
+    void runAuto();
   }
 }
 

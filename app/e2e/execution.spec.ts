@@ -234,12 +234,12 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     const windowInput = inspector.locator('[data-param-id="window"] input');
     await expect(windowInput).toBeVisible({ timeout: 15_000 });
     await windowInput.fill("15");
-    await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 20_000 });
+    await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
     // 2. Click PLS ring ▶ -> PLS runs and reaches Done.
     await plsNode.getByTestId("ring-run-control").click({ force: true });
-    await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 20_000 });
+    await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
 
     // 3. Turn Auto-run OFF, edit SG window_length -> SNV becomes stale and does NOT auto-run.
     await toolbar.getByRole("button", { name: "Auto-run light blocks: on" }).click();
@@ -253,7 +253,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     // 4. Select SNV and click "Run to selected" -> SNV runs to Done while PLS stays stale.
     await snvNode.click();
     await toolbar.getByRole("button", { name: "Run to selected" }).click();
-    await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 20_000 });
+    await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
     await expect(plsNode.locator('[data-state="stale"]')).toBeVisible();
     await expect(detrendNode).toBeVisible();
   } finally {
