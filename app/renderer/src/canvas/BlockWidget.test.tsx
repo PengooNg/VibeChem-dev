@@ -2,8 +2,8 @@
 // Block widget (UI_GUIDE.md §2.3, §6.1): what each zoom level shows and the state ring.
 import "@/i18n";
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BlockWidget, type BlockWidgetProps, type RunState, type Zoom } from "./BlockWidget";
 
@@ -163,5 +163,32 @@ describe("BlockWidget state ring", () => {
     for (const id of ["in:spectra", "out:predictions", "out:model"]) {
       expect(screen.getByTestId(id).closest("[data-port]")).not.toBeNull();
     }
+  });
+
+  it("ring run control triggers on click without bubbling selection, and ignores >3 px drags", () => {
+    const onTrigger = vi.fn();
+    const onParentClick = vi.fn();
+    render(
+      <div onClick={onParentClick}>
+        <BlockWidget
+          {...PLS}
+          zoom="near"
+          runControl={{ action: "run", label: "Run PLS regression · ~40 s", onTrigger }}
+        />
+      </div>,
+    );
+    const btn = screen.getByRole("button", { name: "Run PLS regression · ~40 s" });
+
+    // >3 px drag must NOT fire onTrigger
+    fireEvent.pointerDown(btn, { clientX: 10, clientY: 10 });
+    fireEvent.click(btn, { clientX: 20, clientY: 10 });
+    expect(onTrigger).not.toHaveBeenCalled();
+
+    // <=3 px click fires onTrigger and stops propagation (does not select node)
+    onParentClick.mockClear();
+    fireEvent.pointerDown(btn, { clientX: 10, clientY: 10 });
+    fireEvent.click(btn, { clientX: 11, clientY: 11 });
+    expect(onTrigger).toHaveBeenCalledTimes(1);
+    expect(onParentClick).not.toHaveBeenCalled();
   });
 });

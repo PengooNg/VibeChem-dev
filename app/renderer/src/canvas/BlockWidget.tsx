@@ -6,8 +6,8 @@
 // far = Chip circle. A+B (Quan, 2026-12-06): no class edge (class = glyph tint), the ring around the
 // symbol shows the run state (UI_GUIDE.md §2.3), ports sit half inside the node and shrink by the
 // square root of the canvas zoom (§6.2).
-import { TriangleAlert } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { Play, Square, TriangleAlert } from "lucide-react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
@@ -27,6 +27,12 @@ export interface WidgetPort {
   type: PortType;
   /** Required input with no edge. */
   missing?: boolean;
+}
+
+export interface RingRunControl {
+  action: "run" | "stop";
+  label: string;
+  onTrigger: () => void;
 }
 
 export interface BlockWidgetProps {
@@ -51,6 +57,8 @@ export interface BlockWidgetProps {
   scale?: number;
   /** Drawn over each port shape (the canvas's connection handle). */
   portSlot?: (port: WidgetPort, side: PortSide) => ReactNode;
+  /** Run/Stop control on the state ring (TASKS.md T4.09b; >3 px press drags the node). */
+  runControl?: RingRunControl;
 }
 
 /** Symbol size per zoom level; the ring box is 12 px larger (UI_GUIDE.md §6). */
@@ -73,9 +81,18 @@ function ringDash(state: RunState, len: number): CSSProperties | undefined {
  * running track and done; running adds a `--primary` progress arc; error replaces the ring with one
  * thin red blocked sign over the softened symbol. The ring is drawn on every block.
  */
-function GlyphMark(props: { name: string; size: number; state: RunState; progress?: number }) {
+const DRAG_THRESHOLD_PX = 3;
+
+function GlyphMark(props: {
+  name: string;
+  size: number;
+  state: RunState;
+  progress?: number;
+  runControl?: RingRunControl;
+}) {
   const { t } = useTranslation();
-  const { state } = props;
+  const { state, runControl } = props;
+  const pressRef = useRef<{ x: number; y: number } | null>(null);
   const box = props.size + 12;
   const r = box / 2 - 1;
   const len = 2 * Math.PI * r;
@@ -83,9 +100,9 @@ function GlyphMark(props: { name: string; size: number; state: RunState; progres
     <span
       role="img"
       aria-label={t(`state.${state}`)}
-      title={t(`state.${state}`)}
+      title={runControl === undefined ? t(`state.${state}`) : undefined}
       data-state={state}
-      className="relative grid shrink-0 place-items-center"
+      className="group/ring relative grid shrink-0 place-items-center"
       style={{
         width: box,
         height: box,
@@ -144,6 +161,36 @@ function GlyphMark(props: { name: string; size: number; state: RunState; progres
           <circle cx={12} cy={12} r={10.5} className="text-state-error" />
           <path d="M4.58 19.42 19.42 4.58" className="text-state-error" />
         </svg>
+      )}
+      {runControl !== undefined && (
+        <button
+          type="button"
+          data-testid="ring-run-control"
+          aria-label={runControl.label}
+          title={runControl.label}
+          onPointerDown={(event) => {
+            pressRef.current = { x: event.clientX, y: event.clientY };
+          }}
+          onClick={(event) => {
+            const down = pressRef.current;
+            pressRef.current = null;
+            if (
+              down !== null &&
+              Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PX
+            ) {
+              return;
+            }
+            event.stopPropagation();
+            runControl.onTrigger();
+          }}
+          className="bg-surface/90 text-foreground focus-visible:outline-focus absolute inset-0 grid min-h-8 min-w-8 cursor-default place-items-center rounded-full opacity-0 transition-opacity duration-(--dur-1) group-hover/ring:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+        >
+          {runControl.action === "stop" ? (
+            <Square aria-hidden size={13} strokeWidth={2} />
+          ) : (
+            <Play aria-hidden size={14} strokeWidth={2} className="translate-x-px" />
+          )}
+        </button>
       )}
     </span>
   );
@@ -275,7 +322,13 @@ export function BlockWidget(props: BlockWidgetProps) {
   const color = borderColor(state, selected, warned);
   const k = 1 / Math.sqrt(props.scale ?? LEVEL_SCALE[zoom]);
   const mark = (
-    <GlyphMark name={glyph} size={SYMBOL[zoom]} state={state} progress={props.progress} />
+    <GlyphMark
+      name={glyph}
+      size={SYMBOL[zoom]}
+      state={state}
+      progress={props.progress}
+      runControl={props.runControl}
+    />
   );
   const warningMark = warned && (
     <span
