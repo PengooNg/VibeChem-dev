@@ -56,10 +56,15 @@ Read CLAUDE.md, the step in TASKS.md and the handoff note; check out the branch;
 
 ### Two machines
 _(work PC on weekdays, laptop on weekends)_
-- Every session starts with the **session preflight** (docs/rules/WORKFLOW.md#session-preflight): fetch, clean tree, pull the phase branch, sync environments.
+- Every session starts with the **session preflight** (docs/rules/WORKFLOW.md#session-preflight): quota gate, fetch, clean tree, pull the phase branch, sync environments.
 - Never leave work only on one machine: every stop ends with commit + push (docs/rules/WORKFLOW.md#stop-safely-never-mid-section).
 - `$VIBECHEM_MACHINE` (set once per machine: `work-pc` / `laptop`) goes in the Status line and handoff note.
 - If an open step PR is labelled `in-progress` (not `paused`) when a session starts, it may be running on the other machine or was cut off: ask Quan before touching it.
+
+### Cross-platform handoff (T3 Code)
+- **Single checkout, one writer at a time:** point T3 Code at the existing repo checkout (`c:\dev\vibechem` / clone path), not T3 auto-worktrees, so `.venv`, `app/node_modules`, and `merge_step.py` branch mechanics stay intact. Never run two writing threads at once.
+- **T3 permissions & settings:** set new threads to **`Auto-accept edits`** (composer modes: `Supervised`, `Auto-accept edits`, `Auto`, `Full access` — never `Full access`). Approve `.claude/settings.json` hooks on first run and smoke-test a denied command (`git push --force`). Enable `Settings → Providers → Usage access` for Antigravity, set `Settings → Providers → Text generators` to a light model (`haiku` or `hydrogen`), and set quota alerts at 75% and 90%.
+- **Shared state:** cross-platform handoffs (Claude ↔ Antigravity in Contingency A, or T3 `delegate_task` for read-only review) communicate through the git branch, `docs/handoff/<step-id>.md`, and the PR Status line — never chat memory alone.
 
 ### Status request
 _(`/status`, or "where are we?")_
@@ -82,6 +87,7 @@ Test and check output is shortened by a hook. If you need the full output, read 
 ## Phase mode
 ### Session preflight
 _(every session, every machine)_
+0. **Quota gate (>90% golden rule):** before running anything, check weekly usage % for both Claude Code and Antigravity per docs/rules/MODELS.md#weekly-quota-gate-90-golden-rule (if Quan has not already provided both % in the message, ask Quan to check T3 `Usage → Limits` / `/usage-limits` and confirm both % first). If the active platform is ≥ 90% and the other is < 90%, do not execute on the saturated platform — immediately ask Quan to switch to the contingency platform (Claude ≥ 90% → Gemini 4 Neon in Contingency A; Antigravity ≥ 90% → Claude in Contingency B). If both are ≥ 90% (or unreadable), hard-stop and query Quan.
 1. `git fetch --all --prune`. If the working tree has uncommitted changes → stop and ask Quan (never discard them).
 2. Find the active phase: the lowest phase in TASKS.md "Run order" with unticked steps. Its branch `phase-<N>` exists? If not, create it from `main`: `git switch main && git pull && git switch -c phase-<N> && git push -u origin phase-<N>`.
 3. `git switch phase-<N> && git pull`. If `main` has commits the phase branch lacks (e.g. Dependabot), open a small PR `[SYNC] main → phase-<N>` and merge it with `merge_step.py` first.

@@ -33,3 +33,15 @@ def test_reports_missing_file_heading_old_citation_and_length(tmp_path: Path) ->
         "CLAUDE.md:4: old CLAUDE.md section citation",
         "CLAUDE.md: 104 lines (max 100)",
     ]
+
+
+def test_checks_agents_md_and_agy_skills(tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "A.md").write_text("# A\n## Good part\n", encoding="utf-8")
+    agents = tmp_path / "AGENTS.md"
+    agents.write_text("docs/A.md#good-part\ndocs/A.md#missing\n.agents/skills/nope/SKILL.md\n", encoding="utf-8")
+    problems = check_doc_refs.check(tmp_path, [agents])
+    assert problems == [
+        "AGENTS.md:2: missing heading docs/A.md#missing",
+        "AGENTS.md:3: missing file .agents/skills/nope/SKILL.md",
+    ]

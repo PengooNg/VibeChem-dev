@@ -162,3 +162,25 @@ Every tool call goes through `scripts/permission_gate.py` (a PreToolUse hook in 
 - **Denied:** paths outside those folders; other MCP servers (Gmail, Calendar, Drive, GitHub MCP, …); pushes to `main`/existing `phase-*`, force pushes, `reset --hard`, `clean -f`, `rebase`, `branch -D`, global git config; `gh pr merge`, repo settings, secrets, label edits, writing `gh api` calls; `.env` files; machine-wide installs and system tools; downloads from unknown hosts; gstack's shipping/deploying commands (`FORBIDDEN_SKILLS` in the gate); edits to `.claude/settings*.json` or the gate itself.
 - A deny is final: pick an allowed route or stop with the matching docs/rules/WORKFLOW.md#stop-conditions code. Never work around it (e.g. by scripting the same action another way). If a deny is clearly a gate bug, add a failing case to `scripts/tests/test_permission_gate.py`, prepare the fix as a patch in the scratchpad and stop (`QUESTION`); Quan applies it (only he edits the gate or the settings).
 - Quan can still run anything himself with the `!` prefix.
+
+## 6. Dual-platform setup
+_(Antigravity + T3 Code · added 2026-12-08)_
+
+| Item | Path | Purpose |
+|---|---|---|
+| Antigravity instructions | `AGENTS.md` | Mirrors `CLAUDE.md` hard rules, precedents, >90% quota gate, Normal/Contingency-A modes, and parity rules for Claude-only plugins |
+| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`) so vendored skills stay single-source |
+| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr}/SKILL.md` | Drop-in workflow skills for Gemini 4 Neon (Contingency A execution) and Normal-mode independent PR review |
+| Antigravity permission + quiet-test hook | `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | `PreToolUse` adapter wrapping `scripts/permission_gate.py` and `.claude/hooks/quiet_tests.py` (with `VIBECHEM_AGY_MODE=readonly` support) |
+
+**Tool parity on Antigravity:**
+- **Context7 MCP:** active on both platforms (`context7` in `.mcp.json`, `context7_context7` in Antigravity).
+- **Claude-only plugins (`superpowers`, `Humanizer`, `/security-review`) and `.claude/agents/*`:** unavailable as Claude plugins on Antigravity; `AGENTS.md` embeds the exact TDD/debugging/verification, security-checklist, prose-cleanup, and `.claude/agents/*.md` sequential review rules so Gemini 4 Neon performs identically during Contingency A.
+- **Antigravity extras:** native `browser` subagent complements `@playwright/cli` for live visual/ergonomic inspection. Keep `AGENTS.md` and `.agents/` excluded from `PengooNg/VibeChem` public release exports.
+
+### 6.1 Three-layer reproducible UX/UI build frame
+1. **Layer 1 — Deterministic craft & a11y (every `app/` PR):** `/audit-ui quick` (`probe.js` for UI_GUIDE §0 C1–C16 + Impeccable `detect`), plus automated `@axe-core/playwright` checks in `app/e2e/` where wired.
+2. **Layer 2 — Automated interaction & latency e2e (`app/e2e/`):** Playwright Test verifying live flows, shortcuts/IME safety (C12), hover intent (C8), undo/redo, and redraw budgets.
+3. **Layer 3 — Cross-model visual & ergonomic review:** Antigravity **Gemini 4 Hydrogen** inspects screenshots across all 4 themes × `1280×800` / `1920×1080` × `EN/JA/VI`; **Gemini 4 Neon** (+ Browser subagent when live) audits live UX friction against `docs/UI_GUIDE.md`.
+
+External aesthetic tools (e.g. Juice AI) and owner usability studies (**S3**, **S5**) remain independent owner-driven inputs outside this reproducible 3-layer frame.
