@@ -466,6 +466,11 @@ export interface components {
             block_class: string;
             /** Block Id */
             block_id: string;
+            /**
+             * Cost
+             * @enum {string}
+             */
+            cost: "light" | "heavy";
             /** Custom Panel */
             custom_panel: string | null;
             /** Fitted */
@@ -532,6 +537,11 @@ export interface components {
             block_class: string;
             /** Block Id */
             block_id: string;
+            /**
+             * Cost
+             * @enum {string}
+             */
+            cost: "light" | "heavy";
             /** Fitted */
             fitted: boolean;
             /** Icon */
@@ -1015,6 +1025,8 @@ export interface components {
         };
         /** Node */
         Node: {
+            /** Auto Run */
+            auto_run?: boolean | null;
             /** Block Id */
             block_id: string;
             /** Block Version */
@@ -1571,6 +1583,12 @@ export interface components {
             /** Cores */
             cores?: number | null;
             /**
+             * Lane
+             * @default manual
+             * @enum {string}
+             */
+            lane?: "manual" | "auto";
+            /**
              * Mode
              * @default incremental
              * @enum {string}
@@ -1705,6 +1723,10 @@ export interface components {
         };
         /** Validation */
         Validation: {
+            /** Est S */
+            est_s: {
+                [key: string]: number | null;
+            };
             /** Issues */
             issues: components["schemas"]["Issue"][];
             /** Leakage Safe */

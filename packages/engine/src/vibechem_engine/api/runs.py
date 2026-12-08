@@ -302,6 +302,29 @@ def _work(
     started = time.monotonic()
     for prev in wait_for:
         prev.join(_JOIN_TIMEOUT_S)
+        if prev.is_alive():
+            _log.error(
+                "run %s: preempted run %s did not stop within %s s",
+                run.run_id,
+                prev.name,
+                _JOIN_TIMEOUT_S,
+            )
+            runs.emit(
+                run, "log", {"level": "error", "message": f"Previous run {prev.name} did not stop"}
+            )
+            with runs.lock:
+                run.status, run.finished_at = "failed", _now()
+            runs.emit(
+                run,
+                "run.finished",
+                {
+                    "status": "failed",
+                    "duration_s": round(time.monotonic() - started, 3),
+                    "failed_nodes": [],
+                    "cached_tasks": None,
+                },
+            )
+            return
     with runs.lock:
         run.status = "running"
     out: PipelineRun | None = None

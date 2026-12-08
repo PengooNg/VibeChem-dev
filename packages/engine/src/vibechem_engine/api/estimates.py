@@ -11,6 +11,7 @@ treated as heavy by the auto-run lane.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import deque
 from collections.abc import Mapping
@@ -23,6 +24,8 @@ from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project.datasets import dataset_info
 
 __all__ = ["AUTO_RUN_HEAVY_THRESHOLD_S", "estimate_pipeline"]
+
+_log = logging.getLogger(__name__)
 
 AUTO_RUN_HEAVY_THRESHOLD_S = 2.0
 """Light blocks estimated above this duration count as heavy for auto-run (§2.6)."""
@@ -101,6 +104,7 @@ def _dataset_shape(path: Path, project: ProjectFile, dataset_id: object) -> tupl
         info = dataset_info(path, dataset_id)
         return int(info["n_samples"]), int(info["n_variables"])
     except (OSError, KeyError, TypeError, ValueError):
+        _log.warning("estimates: cannot read dataset %s metadata", dataset_id, exc_info=True)
         return None
 
 
