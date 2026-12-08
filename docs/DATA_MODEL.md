@@ -161,6 +161,7 @@ Validation: `language` ∈ {`en`,`ja`,`vi`}; `1 ≤ cores_to_use ≤ cpu_cores_l
       "search_key": "blocks.preprocess.snv.search",
       "icon": "glyph-snv",
       "fitted": false,
+      "cost": "light",
       "tier": "P0",
       "inputs": [ { "port_id": "spectra", "port_type": "Spectra", "required": true, "multiple": false } ],
       "outputs": [ { "port_id": "spectra", "port_type": "Spectra" } ]
@@ -168,7 +169,7 @@ Validation: `language` ∈ {`en`,`ja`,`vi`}; `1 ≤ cores_to_use ≤ cpu_cores_l
   ]
 }
 ```
-`search_key` (T4.06e): an i18n key whose value per language is a comma-separated list of aliases and keywords (EN `SG, Savitzky-Golay, smoothing, derivative`); the library search matches the title and these aliases, fuzzy.
+`search_key` (T4.06e): an i18n key whose value per language is a comma-separated list of aliases and keywords (EN `SG, Savitzky-Golay, smoothing, derivative`); the library search matches the title and these aliases, fuzzy. `cost` (T4.02d): `"light" | "heavy"` — `"heavy"` for model fitting, CV, grid search, nested CV, permutation or bootstrap; `"light"` for the rest.
 
 **`GET /blocks/{block_id}`** → `200` — adds parameter schema (§5), references, implementation and help.
 ```json
@@ -355,11 +356,12 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
       "message_key": "warnings.validation.groups_ignored", "params": { "n_groups": 80 } }
   ],
   "leakage_safe": true,
-  "stale_nodes": ["nd_b", "nd_c"]
+  "stale_nodes": ["nd_b", "nd_c"],
+  "est_s": { "nd_a": 0.0, "nd_b": 0.01, "nd_c": 1.2 }
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
-*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d)*; a `light` block with `est_s > 2` counts as heavy for auto-run. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -383,12 +385,14 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
   "revision": 13,
   "targets": ["nd_g"],
   "mode": "incremental",
+  "lane": "manual",
   "cores": null,
   "seed": null
 }
 ```
 - `targets`: node ids to compute (plus everything upstream that is stale); `[]` = whole pipeline. The engine cuts the pipeline to the targets and their ancestors before it compiles it; an unknown id is `422 REQUEST_INVALID` *(T4.02b)*.
 - `mode`: `incremental` (use cache) | `full` (ignore cache: every task runs; results are still keyed and stored).
+- `lane` *(T4.02d, ADR-011)*: `manual` (default) | `auto`. `auto` runs only stale/uncomputed nodes that are eligible (`auto_run = true`, or `auto_run = null` with `cost = "light"` and `est_s <= 2`), always with cache reuse; a new `auto` run cancels and replaces an active `auto` run (never `409 RUN_ALREADY_ACTIVE`); a `manual` run cancels an active `auto` run and starts cleanly; concurrent `manual` runs return `409 RUN_ALREADY_ACTIVE`. Results and cache keys are identical across lanes.
 - `cores`, `seed`: `null` = use settings.
 
 Response:
@@ -841,7 +845,7 @@ The pipeline document of §2.6, format 1:
 | `edges` | edge[] | `edge_id` unique; order = order of a `multiple: true` input's edges (§4.4) |
 | `created_at`, `updated_at` | timestamp | |
 
-Node: `node_id` (`nd_…`), `block_id` (as in the block registry), `block_version` (`MAJOR.MINOR.PATCH`), `params` (JSON object, values checked against the block's schema by `parse_params`, §5.3), `position` `{x, y}` (numbers), `label` (str or null). Edge: `edge_id` (`eg_…`), `from_node`, `from_port`, `to_node`, `to_port` (port ids `snake_case`). Ids after the prefix are `[0-9A-Za-z]+` (ULIDs in practice).
+Node: `node_id` (`nd_…`), `block_id` (as in the block registry), `block_version` (`MAJOR.MINOR.PATCH`), `params` (JSON object, values checked against the block's schema by `parse_params`, §5.3), `position` `{x, y}` (numbers), `label` (str or null), and optional `auto_run` (`bool | null`, default `null` = follow block `cost`, T4.02d). Edge: `edge_id` (`eg_…`), `from_node`, `from_port`, `to_node`, `to_port` (port ids `snake_case`). Ids after the prefix are `[0-9A-Za-z]+` (ULIDs in practice).
 Checked at load beyond the JSON Schema: unique node and edge ids, every edge names existing nodes (RISKS R50). Port names, port types, required inputs and cycles are graph validation (`vibechem_engine.graph`, §4.4), not file validity. Invalid → `PIPELINE_FILE_INVALID`.
 **Container frames (§4.6):** v1 stores no frame. A nested-CV or grid-search frame is derived from the graph: the validation node plus the subgraph feeding its `refit_per_fold` port. §4.7.2 is decided for this (`refit_per_fold`, Quan 2026-11-27).
 
@@ -956,19 +960,19 @@ Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is
 ### 8.1 Block metadata `search_key` (T4.06e) — *landed in §2.3 (T4.06e)*
 - New field on each block in `GET /blocks` (§2.3): `search_key` — an i18n key. Its value per language is a comma-separated list of aliases and keywords, e.g. EN `SG, Savitzky-Golay, smoothing, derivative`. The library search matches title + aliases (fuzzy).
 
-### 8.2 Block cost and estimates (T4.02d)
+### 8.2 Block cost and estimates (T4.02d) — *landed in §2.3, §2.6 (T4.02d)*
 - New block metadata field `cost`: `"light" | "heavy"`. Heavy = fits a model, or loops over folds, searches, permutations or bootstrap. Light = the rest.
 - `POST …/validate` (§2.6) returns per node `est_s`: estimated seconds from the data shape and the block's cost model; `null` when unknown. A light block with `est_s` > 2 counts as heavy for auto-run.
 
-### 8.3 Auto-run lane (T4.02d)
-- Run request (§2.7) gains `mode`: `"auto" | "manual"` (default `manual`).
-- `auto` computes only stale nodes that are light or pinned (§8.4), on full data. A new edit cancels the running auto run and starts another (client debounce 250 ms). Auto runs never return `RUN_ALREADY_ACTIVE`: they are replaced.
+### 8.3 Auto-run lane (T4.02d) — *landed in §2.7, ADR-011 (T4.02d)*
+- Run request (§2.7) keeps `mode`: `"incremental" | "full"` (cache policy) and gains `lane`: `"manual" | "auto"` (default `"manual"`, Quan Option A 2026-12-08).
+- `auto` computes only stale/uncomputed nodes that are light or pinned (§8.4), on full data. A new edit cancels the running auto run and starts another (client debounce 250 ms). Auto runs never return `RUN_ALREADY_ACTIVE`: they are replaced.
 - A manual run cancels a running auto run and starts. Manual runs stay one at a time per project.
 - Results and cache keys (§6.6) are the same whichever lane computed them.
-- Needs an ADR (two scheduler lanes) in ARCHITECTURE.md §7.
+- ADR-011 (two run lanes) recorded in ARCHITECTURE.md §7.
 
-### 8.4 Per-node auto-run pin (T4.02d)
-- Optional node field `auto_run`: `true | false | null` (null = follow `cost`). Optional, so v1-compatible if the v1 schema accepts it; otherwise it becomes part of format v2 (§8.5).
+### 8.4 Per-node auto-run pin (T4.02d) — *landed in §6.3 (T4.02d)*
+- Optional node field `auto_run`: `true | false | null` (null = follow `cost`), accepted on v1 `Node` (default `null`).
 
 ### 8.5 Pipeline format v2: groups, frames, notes (T4.13a)
 - `groups[]`: `group_id`, `label`, `node_ids`, `promoted_params[]` (each `{node_id, param}`), `collapsed`.

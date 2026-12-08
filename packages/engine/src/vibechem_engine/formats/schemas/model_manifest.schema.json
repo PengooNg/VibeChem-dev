@@ -78,6 +78,18 @@
       }
      ],
      "title": "Label"
+    },
+    "auto_run": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Auto Run"
     }
    },
    "required": [

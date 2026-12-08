@@ -94,6 +94,7 @@ class NestedCV(Block):
     icon = "glyph-nested-cv"
     references = ("stone1974cv", "varma2006bias", "filzmoser2009repeated")
     fitted = False
+    cost = "heavy"
     inputs = (port("model", "Model", refit_per_fold=True), port("folds", "Folds"))
     outputs = (port("results", "Results"),)
     params_type = NestedCVParams

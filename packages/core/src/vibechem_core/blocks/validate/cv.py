@@ -97,6 +97,7 @@ class CrossValidation(Block):
         "fernandez2008imbalanced",
     )
     fitted = False
+    cost = "heavy"
     inputs = (port("model", "Model", refit_per_fold=True), port("folds", "Folds"))
     outputs = (port("results", "Results"), port("model", "Model"))
     params_type = CVParams
