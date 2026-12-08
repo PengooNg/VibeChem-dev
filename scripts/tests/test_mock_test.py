@@ -66,7 +66,18 @@ def test_runs_gracefully_on_branch_without_tooling(
 
 def test_main_prints_usage_and_decision(capsys: pytest.CaptureFixture[str]) -> None:
     rc = mock_test.main(
-        ["--claude", "92", "--agy", "30", "--platform", "claude", "--step", "T4.07", "--root", str(ROOT)]
+        [
+            "--claude",
+            "92",
+            "--agy",
+            "30",
+            "--platform",
+            "claude",
+            "--step",
+            "T4.07",
+            "--root",
+            str(ROOT),
+        ]
     )
     out = capsys.readouterr().out
     assert rc == 0

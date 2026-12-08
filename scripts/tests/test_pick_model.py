@@ -55,7 +55,9 @@ def test_platform_mapping() -> None:
     assert pick_model.pick_for_platform("sonnet", "claude") == "sonnet"
     assert pick_model.pick_for_platform("opus (rule 1)", "claude") == "opus (rule 1)"
     assert pick_model.pick_for_platform("sonnet", "antigravity") == "neon"
-    assert pick_model.pick_for_platform("opus (rule 1)", "antigravity") == "neon (opus-tier, rule 1)"
+    assert (
+        pick_model.pick_for_platform("opus (rule 1)", "antigravity") == "neon (opus-tier, rule 1)"
+    )
 
 
 def test_every_open_step_in_tasks_resolves() -> None:

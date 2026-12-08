@@ -192,9 +192,15 @@ def check_config_and_gates(root: Path, branch: str | None = None) -> list[tuple[
         results.append((f"antigravity file ({rel})", exists, "present" if exists else missing_msg))
 
     extra = (root / "scripts", root / ".claude" / "hooks", root / ".agents" / "hooks")
-    perm_gate = _load_module("vibechem_mock_perm_gate", root / "scripts" / "permission_gate.py", extra)
-    quiet_mod = _load_module("vibechem_mock_quiet_tests", root / ".claude" / "hooks" / "quiet_tests.py", extra)
-    agy_mod = _load_module("vibechem_mock_agy_gate", root / ".agents" / "hooks" / "agy_gate.py", extra)
+    perm_gate = _load_module(
+        "vibechem_mock_perm_gate", root / "scripts" / "permission_gate.py", extra
+    )
+    quiet_mod = _load_module(
+        "vibechem_mock_quiet_tests", root / ".claude" / "hooks" / "quiet_tests.py", extra
+    )
+    agy_mod = _load_module(
+        "vibechem_mock_agy_gate", root / ".agents" / "hooks" / "agy_gate.py", extra
+    )
 
     if perm_gate is None:
         results.append(("claude permission_gate.py", False, missing_msg))
@@ -218,7 +224,10 @@ def check_config_and_gates(root: Path, branch: str | None = None) -> list[tuple[
             detail = f"claude={c_dec[0]}, agy=missing"
         else:
             a_dec, _ = agy_mod.decide_agy(
-                {"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": ctx["cwd"]},
+                {
+                    "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
+                    "cwd": ctx["cwd"],
+                },
                 ctx,
                 {},
             )
@@ -231,7 +240,10 @@ def check_config_and_gates(root: Path, branch: str | None = None) -> list[tuple[
         results.append(("agy gate deny PengooNg/VibeChem write", False, missing_msg))
     else:
         rel_dec, _ = agy_mod.decide_agy(
-            {"toolCall": {"name": "run_command", "args": {"CommandLine": rel_cmd}}, "cwd": ctx["cwd"]},
+            {
+                "toolCall": {"name": "run_command", "args": {"CommandLine": rel_cmd}},
+                "cwd": ctx["cwd"],
+            },
             ctx,
             {},
         )
@@ -247,7 +259,10 @@ def check_config_and_gates(root: Path, branch: str | None = None) -> list[tuple[
         wrap_detail = f"claude={c_allow[0]}, agy=missing"
     else:
         a_allow, a_ovw = agy_mod.decide_agy(
-            {"toolCall": {"name": "run_command", "args": {"CommandLine": test_cmd}}, "cwd": ctx["cwd"]},
+            {
+                "toolCall": {"name": "run_command", "args": {"CommandLine": test_cmd}},
+                "cwd": ctx["cwd"],
+            },
             ctx,
             {},
         )
@@ -318,7 +333,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description="Dry-run VibeChem quota router and gate hooks.")
     parser.add_argument("--claude", required=True, help="Claude weekly usage %% (0-100 or unknown)")
-    parser.add_argument("--agy", required=True, help="Antigravity weekly usage %% (0-100 or unknown)")
+    parser.add_argument(
+        "--agy", required=True, help="Antigravity weekly usage %% (0-100 or unknown)"
+    )
     parser.add_argument("--platform", choices=("claude", "antigravity"), default="claude")
     parser.add_argument("--step", default="T4.07", help="Step ID for model routing preview")
     parser.add_argument("--root", help="Optional repository root path (auto-detected from cwd)")
@@ -335,7 +352,9 @@ def main(argv: list[str] | None = None) -> int:
     branch = _current_branch(root)
     decision = decide_plan(claude_pct, agy_pct, args.platform)
     checks = check_config_and_gates(root, branch)
-    print(format_report(root, branch, claude_pct, agy_pct, args.platform, args.step, decision, checks))
+    print(
+        format_report(root, branch, claude_pct, agy_pct, args.platform, args.step, decision, checks)
+    )
     return 0 if all(ok for _, ok, _ in checks) else 1
 
 

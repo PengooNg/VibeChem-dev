@@ -97,7 +97,9 @@ def test_read_file_allows_repo_and_gemini_denies_env_and_outside() -> None:
     )
     assert (
         agy_gate.decide_agy(
-            _event("read_file", {"Path": "c:/users/quan/.gemini/antigravity/builtin/skills/x/SKILL.md"}),
+            _event(
+                "read_file", {"Path": "c:/users/quan/.gemini/antigravity/builtin/skills/x/SKILL.md"}
+            ),
             _ctx(),
             {},
         )[0][0]
