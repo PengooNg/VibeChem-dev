@@ -4,9 +4,10 @@
 
 Usage::
 
-    uv run python scripts/pick_model.py <step-id> [--after CI_RED|ESTIMATE|REF_FAIL|S1_BUG]
+    uv run python scripts/pick_model.py <step-id> [--after CI_RED|ESTIMATE|REF_FAIL|S1_BUG] [--platform claude|antigravity]
 
-Prints ``opus (rule <n>)`` or ``sonnet``. Exit code 2 if the step is not in TASKS.md.
+Prints ``opus (rule <n>)`` or ``sonnet`` for ``claude``, or ``neon (opus-tier, rule <n>)``
+or ``neon`` for ``antigravity``. Exit code 2 if the step is not in TASKS.md.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ def step_block(tasks: str, step_id: str) -> tuple[str, str] | None:
 
 
 def pick(heading: str, files: str, after: str | None = None) -> str:
-    if re.search(r"Size [ML]\b", heading) or "⚑opus" in heading:
+    if re.search(r"Size L\b", heading) or "⚑opus" in heading:
         return "opus (rule 1)"
     if HARD_PATHS.search(files):
         return "opus (rule 2)"
@@ -51,16 +52,28 @@ def pick(heading: str, files: str, after: str | None = None) -> str:
     return "sonnet"
 
 
+def pick_for_platform(result: str, platform: str = "claude") -> str:
+    """Map a base model choice to the requested platform's model label."""
+    if platform == "antigravity":
+        if result.startswith("opus ("):
+            return result.replace("opus (", "neon (opus-tier, ", 1)
+        if result == "opus":
+            return "neon (opus-tier)"
+        return "neon"
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="pick the step-runner model")
     parser.add_argument("step_id")
     parser.add_argument("--after", choices=(*ESCALATE, "S1_BUG"))
+    parser.add_argument("--platform", choices=("claude", "antigravity"), default="claude")
     args = parser.parse_args(argv)
     block = step_block(TASKS.read_text(encoding="utf-8"), args.step_id)
     if block is None:
         print(f"step {args.step_id} not found in docs/TASKS.md", file=sys.stderr)
         return 2
-    print(pick(*block, args.after))
+    print(pick_for_platform(pick(*block, args.after), args.platform))
     return 0
 
 

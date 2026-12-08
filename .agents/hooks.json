@@ -1,0 +1,16 @@
+{
+  "vibechem-permission-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./hooks/agy_gate.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

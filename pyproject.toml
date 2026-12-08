@@ -29,7 +29,7 @@ constraint-dependencies = ["cloudpickle<3.1.3", "narwhals<2.29.0"]
 target-version = "py312"
 line-length = 100
 extend-exclude = [".claude"]  # vendored skills (THIRD_PARTY.md)
-src = ["packages/core/src", "packages/engine/src", "packages/native/python", "scripts"]
+src = ["packages/core/src", "packages/engine/src", "packages/native/python", "scripts", ".agents/hooks"]
 
 [tool.ruff.lint]
 extend-select = [
@@ -71,9 +71,10 @@ include = [
     "packages/engine/src", "packages/engine/tests",
     "packages/native/python", "packages/native/tests",
     "scripts",
+    ".agents/hooks",
 ]
 pythonVersion = "3.12"
-extraPaths = [".claude/hooks"]  # scripts/tests/test_quiet_hooks.py imports the hook modules
+extraPaths = [".claude/hooks", ".agents/hooks"]  # scripts/tests import the hook modules
 typeCheckingMode = "strict"
 
 [tool.pytest.ini_options]
