@@ -130,6 +130,7 @@ export async function startRun(options: {
   const lane = options.lane ?? "manual";
   const project = useProject.getState().project;
   if (project === null) return null;
+  if (lane === "manual" && useExecution.getState().manualRunId !== null) return null;
   if (lane === "manual") useExecution.setState({ error: null });
   try {
     await flush();

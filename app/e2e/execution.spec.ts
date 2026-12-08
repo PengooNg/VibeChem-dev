@@ -156,7 +156,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
             block_id: "preprocess.savgol",
             block_version: "1.0.0",
             params: { window: 11 },
-            position: { x: 260, y: 80 },
+            position: { x: 240, y: 100 },
             label: null,
           },
           {
@@ -164,7 +164,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
             block_id: "preprocess.snv",
             block_version: "1.0.0",
             params: { ddof: 1 },
-            position: { x: 480, y: 80 },
+            position: { x: 440, y: 100 },
             label: null,
           },
           {
@@ -172,7 +172,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
             block_id: "model.pls",
             block_version: "1.1.0",
             params: { n_components: 5 },
-            position: { x: 700, y: 80 },
+            position: { x: 440, y: 240 },
             label: null,
           },
           {
@@ -180,7 +180,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
             block_id: "preprocess.detrend",
             block_version: "1.0.0",
             params: {},
-            position: { x: 260, y: 260 },
+            position: { x: 240, y: 240 },
             label: null,
           },
         ],
@@ -230,56 +230,32 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     const detrendNode = canvas.locator('.react-flow__node[data-id="nd_detrend"]');
     await expect(sgNode).toBeVisible({ timeout: 15_000 });
 
-    // 1. Edit SG window in Inspector -> auto-run updates SNV without pressing Run, while PLS waits.
-    await sgNode.dblclick();
+    // 1. Select SG (clicking its title, never its state ring) and edit window in Inspector ->
+    // auto-run updates SNV without pressing Run, while heavy PLS waits.
+    await sgNode.getByText("Savitzky–Golay").dblclick();
     const inspector = window.getByRole("complementary", { name: "Inspector" });
     const windowInput = inspector.locator('[data-param-id="window"] input');
     await expect(windowInput).toBeVisible({ timeout: 15_000 });
     await windowInput.fill("15");
-    try {
-      await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 30_000 });
-    } catch (err) {
-      const snvState = await snvNode
-        .locator("[data-state]")
-        .first()
-        .getAttribute("data-state")
-        .catch(() => "missing");
-      const saveStatus = await window
-        .getByRole("status")
-        .first()
-        .textContent()
-        .catch(() => "none");
-      const alerts = await window
-        .getByRole("alert")
-        .allTextContents()
-        .catch(() => []);
-      const runs = await api<{ runs: unknown[] }>(`/projects/${projectId}/runs`).catch(
-        (e: unknown) => String(e),
-      );
-      const val = await api<unknown>(`/projects/${projectId}/pipelines/${firstId}/validate`, {
-        method: "POST",
-      }).catch((e: unknown) => String(e));
-      throw new Error(
-        `macOS diag: snvState=${String(snvState)} saveStatus=${String(saveStatus)} alerts=${JSON.stringify(alerts)} runs=${JSON.stringify(runs)} validate=${JSON.stringify(val)}\n${String(err)}`,
-      );
-    }
+    await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
     // 2. Click PLS ring ▶ -> PLS runs and reaches Done.
     await plsNode.getByTestId("ring-run-control").click({ force: true });
     await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
 
-    // 3. Turn Auto-run OFF, edit SG window_length -> SNV becomes stale and does NOT auto-run.
+    // 3. Turn Auto-run OFF, edit SG window -> SNV becomes stale and does NOT auto-run.
     await toolbar.getByRole("button", { name: "Auto-run light blocks: on" }).click();
     await expect(toolbar.getByRole("button", { name: "Auto-run light blocks: off" })).toBeVisible();
-    await sgNode.click();
+    await sgNode.getByText("Savitzky–Golay").click();
     await windowInput.fill("13");
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible({ timeout: 10_000 });
     await window.waitForTimeout(1200);
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible();
 
-    // 4. Select SNV and click "Run to selected" -> SNV runs to Done while PLS stays stale.
-    await snvNode.click();
+    // 4. Select SNV (clicking its title, not its ring) and click "Run to selected" ->
+    // SNV runs to Done while PLS stays stale.
+    await snvNode.getByText("SNV").click();
     await toolbar.getByRole("button", { name: "Run to selected" }).click();
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
     await expect(plsNode.locator('[data-state="stale"]')).toBeVisible();

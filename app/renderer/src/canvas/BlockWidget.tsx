@@ -175,8 +175,9 @@ function GlyphMark(props: {
             const down = pressRef.current;
             pressRef.current = null;
             if (
-              down !== null &&
-              Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PX
+              event.detail > 1 ||
+              (down !== null &&
+                Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PX)
             ) {
               return;
             }
