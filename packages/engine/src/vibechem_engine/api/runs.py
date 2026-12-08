@@ -33,6 +33,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.registry import Registry
+from vibechem_engine.api.estimates import AUTO_RUN_HEAVY_THRESHOLD_S, estimate_pipeline
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import (
     CancelledRun,
@@ -82,8 +83,61 @@ class StartRun(BaseModel):
     revision: Annotated[int, Field(ge=0)]
     targets: list[str] = Field(default_factory=list[str])
     mode: Literal["incremental", "full"] = "incremental"
+    lane: Literal["manual", "auto"] = "manual"
     cores: Annotated[int, Field(ge=1)] | None = None
     seed: Annotated[int, Field(ge=0)] | None = None
+
+
+def _auto_filter(
+    doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry
+) -> dict[str, Any]:
+    """Keep only nodes eligible for the ``auto`` lane whose parents are also kept (§2.7, §8.2–8.4)."""
+    estimates = estimate_pipeline(path, project, doc, registry)
+    nodes = {n["node_id"]: n for n in doc["nodes"]}
+    parents: dict[str, list[str]] = {nid: [] for nid in nodes}
+    children: dict[str, list[str]] = {nid: [] for nid in nodes}
+    indeg: dict[str, int] = dict.fromkeys(nodes, 0)
+    for e in doc["edges"]:
+        src, dst = e["from_node"], e["to_node"]
+        if src in nodes and dst in nodes:
+            parents[dst].append(src)
+            children[src].append(dst)
+            indeg[dst] += 1
+
+    ready = [nid for nid, deg in indeg.items() if deg == 0]
+    keep: set[str] = set()
+    idx = 0
+    while idx < len(ready):
+        nid = ready[idx]
+        idx += 1
+        node = nodes[nid]
+        bid = node["block_id"]
+        pin = node.get("auto_run")
+        if pin is True:
+            eligible = True
+        elif pin is False:
+            eligible = False
+        elif bid == DATASET_BLOCK:
+            eligible = True
+        elif bid in registry:
+            est = estimates.get(nid)
+            eligible = registry.meta(bid).cost == "light" and (
+                est is None or est <= AUTO_RUN_HEAVY_THRESHOLD_S
+            )
+        else:
+            eligible = False
+        if eligible and all(p in keep for p in parents[nid]):
+            keep.add(nid)
+        for child in children[nid]:
+            indeg[child] -= 1
+            if indeg[child] == 0:
+                ready.append(child)
+
+    return {
+        **doc,
+        "nodes": [n for n in doc["nodes"] if n["node_id"] in keep],
+        "edges": [e for e in doc["edges"] if e["from_node"] in keep and e["to_node"] in keep],
+    }
 
 
 def _now() -> str:
@@ -101,6 +155,7 @@ class _Run:
     seed: int
     cores: int
     node_ids: list[str]
+    lane: Literal["manual", "auto"] = "manual"
     status: str = "queued"
     started_at: str | None = None
     finished_at: str | None = None
@@ -189,7 +244,7 @@ class Runs:
         the last run left."""
         pipeline_id = str(doc["pipeline_id"])
         with self.lock:
-            for run in self.runs.values():
+            for run in reversed(list(self.runs.values())):
                 if (run.active() and run.project_id == project.project_id
                         and run.pipeline_id == pipeline_id and node_id in run.node_ids):  # fmt: skip
                     return str(run.nodes.get(node_id, {}).get("state", "queued")), None
@@ -241,10 +296,12 @@ class Runs:
 def _work(
     runs: Runs, run: _Run, path: Path, compiled: CompiledPipeline, doc: dict[str, Any],
     datasets: dict[str, str],
-    mode: str, settings: Any,
+    reuse: bool, settings: Any, wait_for: tuple[threading.Thread, ...] = (),
 ) -> None:  # fmt: skip
-    """The run thread: run the pipeline, then send the final states and ``run.finished``."""
+    """The run thread: wait for any preempted auto run, run the pipeline, then send ``run.finished``."""
     started = time.monotonic()
+    for prev in wait_for:
+        prev.join(_JOIN_TIMEOUT_S)
     with runs.lock:
         run.status = "running"
     out: PipelineRun | None = None
@@ -255,23 +312,30 @@ def _work(
         runs.emit(run, kind, data)
 
     try:
-        sources = {n: {"spectra": load_dataset(path, d)} for n, d in datasets.items()}
-        produced = {n: (d, str(dataset_info(path, d)["result_key"])) for n, d in datasets.items()}
-        keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
-        budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
-        cache = runs.cache(path, settings.cache_cap_bytes)
-        with tempfile.TemporaryDirectory(prefix="vibechem_run_") as spill:
-            pool: Executor = make_executor(run.cores, Path(spill))
-            try:
-                out = run_pipeline(
-                    compiled, doc, runs.registry, sources, pool,
-                    root_seed=run.seed, cache=cache, source_keys=None if cache is None else keys,
-                    memory_budget_bytes=budget, reuse=mode == "incremental",
-                    emit=emit, cancel=run.cancel,
-                )  # fmt: skip
-            finally:
-                pool.shutdown()
-        status = out.status
+        if run.cancel.is_set():
+            status = "cancelled"
+        else:
+            sources = {n: {"spectra": load_dataset(path, d)} for n, d in datasets.items()}
+            produced = {
+                n: (d, str(dataset_info(path, d)["result_key"])) for n, d in datasets.items()
+            }
+            keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
+            budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
+            cache = runs.cache(path, settings.cache_cap_bytes)
+            with tempfile.TemporaryDirectory(prefix="vibechem_run_") as spill:
+                pool: Executor = make_executor(run.cores, Path(spill))
+                try:
+                    out = run_pipeline(
+                        compiled, doc, runs.registry, sources, pool,
+                        root_seed=run.seed, cache=cache, source_keys=None if cache is None else keys,
+                        memory_budget_bytes=budget, reuse=reuse,
+                        emit=emit, cancel=run.cancel,
+                    )  # fmt: skip
+                finally:
+                    pool.shutdown()
+            status = (
+                "cancelled" if run.cancel.is_set() and out.status == "succeeded" else out.status
+            )
     except Exception as exc:  # noqa: BLE001  (an engine bug or unreadable data: the run fails, the engine stays up)
         _log.exception("run %s failed outside its nodes", run.run_id)
         runs.emit(run, "log", {"level": "error", "message": f"Run failed: {exc!r}"})
@@ -323,6 +387,8 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
                 raise ApiError(409, PIPELINE_REVISION_CONFLICT, "The pipeline was changed elsewhere",
                                {"pipeline_id": body.pipeline_id, "revision": stored.revision})  # fmt: skip
             doc = cut(stored.model_dump(mode="json"), body.targets)
+            if body.lane == "auto":
+                doc = _auto_filter(doc, path, project, registry)
             issues = Pipeline(doc, registry).validate()
             if any(i.severity == "error" for i in issues):
                 raise ApiError(422, RUN_PIPELINE_INVALID, "The pipeline has errors",
@@ -339,21 +405,32 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
             settings = session.settings
             compiled = compile_pipeline(doc, registry)  # may raise: before the run exists
             planned = sum(t.node_id not in datasets for t in compiled.tasks)
+            reuse = body.lane == "auto" or body.mode == "incremental"
             with runs.lock:
-                if any(r.active() and r.project_id == project_id for r in runs.runs.values()):
+                active = [
+                    r for r in runs.runs.values() if r.active() and r.project_id == project_id
+                ]
+                if any(r.lane == "manual" for r in active):
                     raise ApiError(409, RUN_ALREADY_ACTIVE, "A run is already active",
                                    {"project_id": project_id})  # fmt: skip
+                # ADR-011: auto runs are replaced by newer auto runs and preempted by manual runs.
+                wait_for: list[threading.Thread] = []
+                for old in active:
+                    old.cancel.set()
+                    if old.thread is not None:
+                        wait_for.append(old.thread)
                 run = _Run(
                     new_id("run"), project_id, body.pipeline_id, stored.revision,
                     settings.default_seed if body.seed is None else body.seed,
                     body.cores or settings.cores_to_use, [n["node_id"] for n in doc["nodes"]],
-                    started_at=_now(),
+                    lane=body.lane, started_at=_now(),
                 )  # fmt: skip
                 runs.runs[run.run_id] = run
             first = runs.emit(run, "run.started", {"pipeline_id": run.pipeline_id,
                               "revision": run.revision, "planned_tasks": planned, "cached_tasks": None})  # fmt: skip
             run.thread = threading.Thread(
-                target=_work, args=(runs, run, path, compiled, doc, datasets, body.mode, settings),
+                target=_work,
+                args=(runs, run, path, compiled, doc, datasets, reuse, settings, tuple(wait_for)),
                 name=f"vibechem-{run.run_id}", daemon=True,
             )  # fmt: skip
             run.thread.start()
