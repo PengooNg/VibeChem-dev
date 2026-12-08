@@ -93,8 +93,10 @@ afterEach(() => {
 });
 
 describe("InspectorDock", () => {
-  it("shows empty and multi-select messages when 0 or >1 blocks are selected", () => {
+  it("stays collapsed when nothing is selected, expands on click, and auto-expands on multi-select", () => {
     renderDock();
+    expect(screen.queryByText(/Select a block on the canvas/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open inspector" }));
     expect(screen.getByText(/Select a block on the canvas/i)).toBeDefined();
     cleanup();
 

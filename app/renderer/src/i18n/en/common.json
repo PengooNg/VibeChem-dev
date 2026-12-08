@@ -356,6 +356,8 @@
   },
   "inspector": {
     "title": "Inspector",
+    "open": "Open inspector",
+    "close": "Collapse inspector",
     "resize": "Resize inspector dock",
     "empty": "Select a block on the canvas to edit its parameters.",
     "multi": "{{count}} blocks selected. Select a single block to inspect.",
@@ -379,5 +381,11 @@
     "output_empty": "Run this block to preview its output.",
     "output_loading": "Loading preview…",
     "output_shape": "{{rows, number}} × {{cols, number}}"
+  },
+  "drawer": {
+    "title": "Bottom drawer",
+    "preview": "Preview",
+    "collapse": "Collapse drawer",
+    "expand": "Expand drawer"
   }
 }

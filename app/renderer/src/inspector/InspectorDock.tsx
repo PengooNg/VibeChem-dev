@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/inspector/InspectorDock.tsx — resizable right dock (UI_GUIDE.md §5, 280–560 px)
 // hosting the Inspector tab: block header, auto-generated parameter form, and output preview.
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -45,6 +46,7 @@ export interface InspectorDockProps {
 export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
   const { t } = useTranslation();
   const [width, setWidth] = useState<number>(loadWidth);
+  const [override, setOverride] = useState<{ key: string; open: boolean } | null>(null);
   const nodes = usePipeline((s) => s.nodes);
   const edges = usePipeline((s) => s.edges);
   const setParam = usePipeline((s) => s.setParam);
@@ -61,7 +63,12 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
 
   const selected = nodes.filter((n) => n.selected === true);
   const node = selected.length === 1 ? selected[0] : undefined;
-  const detail = useBlockDetail(node?.data.blockId ?? null);
+  const triggerKey = `${selected.map((n) => n.id).join(",")}|${String(focusSignal)}`;
+  const open =
+    override !== null && override.key === triggerKey
+      ? override.open
+      : selected.length > 0 || focusSignal > 0;
+  const detail = useBlockDetail(open ? (node?.data.blockId ?? null) : null);
 
   const startResize = (startX: number) => {
     const origin = width;
@@ -75,6 +82,27 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
+
+  if (!open) {
+    return (
+      <aside
+        aria-label={t("inspector.title")}
+        className="bg-surface relative z-(--z-panel) flex h-full w-9 shrink-0 flex-col items-center border-l py-1"
+      >
+        <button
+          type="button"
+          aria-label={t("inspector.open")}
+          title={t("inspector.open")}
+          onClick={() => {
+            setOverride({ key: triggerKey, open: true });
+          }}
+          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          <PanelRightOpen aria-hidden size={16} />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -104,7 +132,7 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
       <div
         role="tablist"
         aria-label={t("inspector.title")}
-        className="flex h-10 shrink-0 border-b px-2"
+        className="flex h-10 shrink-0 items-center justify-between border-b px-2"
       >
         <button
           type="button"
@@ -113,6 +141,17 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
           className="text-foreground border-primary focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {t("inspector.title")}
+        </button>
+        <button
+          type="button"
+          aria-label={t("inspector.close")}
+          title={t("inspector.close")}
+          onClick={() => {
+            setOverride({ key: triggerKey, open: false });
+          }}
+          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          <PanelRightClose aria-hidden size={16} />
         </button>
       </div>
 

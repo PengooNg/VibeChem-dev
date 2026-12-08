@@ -356,6 +356,8 @@
   },
   "inspector": {
     "title": "Thanh thuộc tính",
+    "open": "Mở thanh thuộc tính",
+    "close": "Thu gọn thanh thuộc tính",
     "resize": "Đổi chiều rộng thanh thuộc tính",
     "empty": "Chọn một khối trên canvas để chỉnh sửa tham số.",
     "multi": "Đang chọn {{count}} khối. Hãy chọn một khối để xem thuộc tính.",
@@ -379,5 +381,11 @@
     "output_empty": "Chạy khối này để xem trước đầu ra.",
     "output_loading": "Đang tải xem trước…",
     "output_shape": "{{rows, number}} × {{cols, number}}"
+  },
+  "drawer": {
+    "title": "Ngăn dưới",
+    "preview": "Xem trước",
+    "collapse": "Thu gọn ngăn",
+    "expand": "Mở rộng ngăn"
   }
 }

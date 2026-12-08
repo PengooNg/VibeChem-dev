@@ -2,7 +2,7 @@
 // app/renderer/src/App.tsx — walking-skeleton window: top bar with New / Open project and Run,
 // block library, canvas, spectra previews.
 import { useMutation } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -74,10 +74,10 @@ interface PreviewProps {
 function Preview({ titleKey, yLabelKey, spectra }: PreviewProps) {
   const { t } = useTranslation();
   return (
-    <section aria-label={t(titleKey)} className="bg-surface min-w-0 rounded-lg border p-3">
-      <h2 className="mb-2 text-[13px] font-semibold">{t(titleKey)}</h2>
+    <section aria-label={t(titleKey)} className="bg-surface min-w-0 rounded-lg border p-2.5">
+      <h2 className="mb-1.5 text-[13px] font-semibold">{t(titleKey)}</h2>
       {spectra === undefined ? (
-        <p className="text-muted-foreground flex h-60 items-center justify-center text-center">
+        <p className="text-muted-foreground flex h-36 items-center justify-center text-center text-xs">
           {t("plots.empty")}
         </p>
       ) : (
@@ -98,6 +98,7 @@ export function App() {
   }, [projectId]);
   const add = usePipeline((s) => s.add);
   const [focusInspector, setFocusInspector] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(true);
   useEngineEvents();
   const running = run?.state === "running";
   const state: RunState = run?.state ?? "idle";
@@ -144,12 +145,52 @@ export function App() {
               }}
             />
           </div>
+          {/* Bottom drawer (UI_GUIDE §5): tabbed for Preview now; Jobs (T4.09) and Spectra (T4.08) join here. */}
+          <div className="bg-background flex shrink-0 flex-col border-t">
+            <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
+              <div
+                role="tablist"
+                aria-label={t("drawer.title")}
+                className="flex h-full items-center gap-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  className="text-foreground border-primary focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {t("drawer.preview")}
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label={drawerOpen ? t("drawer.collapse") : t("drawer.expand")}
+                aria-expanded={drawerOpen}
+                onClick={() => {
+                  setDrawerOpen((open) => !open);
+                }}
+                className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {drawerOpen ? (
+                  <ChevronDown aria-hidden size={14} />
+                ) : (
+                  <ChevronUp aria-hidden size={14} />
+                )}
+              </button>
+            </div>
+            {drawerOpen && (
+              <div className="grid grid-cols-1 gap-2 p-2 lg:grid-cols-2">
+                <Preview
+                  titleKey="plots.raw"
+                  yLabelKey="plots.log_inv_r"
+                  spectra={run?.data?.raw}
+                />
+                <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
+              </div>
+            )}
+          </div>
         </main>
         <InspectorDock focusSignal={focusInspector} />
-      </div>
-      <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
-        <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run?.data?.raw} />
-        <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
       </div>
     </div>
   );
