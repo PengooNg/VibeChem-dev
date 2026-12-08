@@ -144,12 +144,12 @@ export function App() {
               }}
             />
           </div>
-          <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
-            <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run?.data?.raw} />
-            <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
-          </div>
         </main>
         <InspectorDock focusSignal={focusInspector} />
+      </div>
+      <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
+        <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run?.data?.raw} />
+        <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
       </div>
     </div>
   );
