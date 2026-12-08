@@ -14,6 +14,7 @@ import {
 import { SpectraPlot } from "@/plots/SpectraPlot";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { useRun } from "@/state/run";
 
 const PREVIEW_WIDTH = 320;
 
@@ -25,10 +26,11 @@ export function OutputPreview({ nodeId }: OutputPreviewProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
+  const stored = useRun((s) => s.nodes[nodeId]?.stored === true);
 
   const outputs = useQuery({
     queryKey: ["outputs", projectId, pipelineId, nodeId],
-    enabled: projectId !== undefined && pipelineId !== undefined,
+    enabled: stored && projectId !== undefined && pipelineId !== undefined,
     queryFn: async () =>
       request(
         await getEngineConnection(),

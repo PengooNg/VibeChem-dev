@@ -211,6 +211,10 @@ describe("InspectorDock", () => {
     });
 
     useProject.setState({ project: { project_id: "prj_1" } as never });
+    useRun.setState({
+      seq: 1,
+      nodes: { nd_1: { state: "done", warning: false, stored: true } },
+    });
     usePipeline.setState({
       meta: { pipeline_id: "ppl_1" } as never,
       nodes: [
