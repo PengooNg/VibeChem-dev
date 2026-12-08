@@ -240,8 +240,9 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
-    // 2. Click PLS ring ▶ -> PLS runs and reaches Done.
-    await plsNode.getByTestId("ring-run-control").click({ force: true });
+    // 2. Fit all blocks (so PLS is unobstructed with Inspector open), then click PLS ring ▶ -> PLS runs and reaches Done.
+    await window.getByRole("button", { name: "Fit all blocks" }).click();
+    await plsNode.getByTestId("ring-run-control").click();
     await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
 
     // 3. Turn Auto-run OFF, edit SG window -> SNV becomes stale and does NOT auto-run.
