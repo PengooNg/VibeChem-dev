@@ -219,6 +219,9 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
 
     await api(`/projects/${projectId}/close`, { method: "POST" });
 
+    // Collapse the bottom preview drawer so the canvas has full height on smaller screens (macOS).
+    await window.getByRole("button", { name: "Collapse drawer" }).click();
+
     // Open the seeded project cleanly once in the UI.
     await window.getByRole("button", { name: "Open project" }).click();
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
@@ -240,15 +243,15 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
-    // 2. Fit all blocks (so PLS is unobstructed with Inspector open), then click PLS ring ▶ -> PLS runs and reaches Done.
-    await window.getByRole("button", { name: "Fit all blocks" }).click();
+    // 2. Collapse Inspector so PLS is unobstructed on small screens, then click PLS ring ▶ -> PLS runs and reaches Done.
+    await window.getByRole("button", { name: "Collapse inspector" }).click();
     await plsNode.getByTestId("ring-run-control").click();
     await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
 
-    // 3. Turn Auto-run OFF, edit SG window -> SNV becomes stale and does NOT auto-run.
+    // 3. Turn Auto-run OFF, reopen SG in Inspector and edit window -> SNV becomes stale and does NOT auto-run.
     await toolbar.getByRole("button", { name: "Auto-run light blocks: on" }).click();
     await expect(toolbar.getByRole("button", { name: "Auto-run light blocks: off" })).toBeVisible();
-    await sgNode.getByText("Savitzky–Golay").click();
+    await sgNode.getByText("Savitzky–Golay").dblclick();
     await windowInput.fill("13");
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible({ timeout: 10_000 });
     await window.waitForTimeout(1200);
