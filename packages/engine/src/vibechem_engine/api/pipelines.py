@@ -20,6 +20,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_core.blocks import default_registry
+from vibechem_engine.api.estimates import estimate_pipeline
 from vibechem_engine.api.models import PipelineList, Validation, documented
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.compiler import PIPELINE_FOLDS_SOURCE_MISMATCH
@@ -222,6 +224,10 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             pipeline = load_pipeline(_file(path, pipeline_id))
             found = _validation(pipeline)
             cap = session.settings.cache_cap_bytes
-            return {**found, "stale_nodes": stale_nodes(path, project, pipeline, cap)}
+            return {
+                **found,
+                "stale_nodes": stale_nodes(path, project, pipeline, cap),
+                "est_s": estimate_pipeline(path, project, pipeline, default_registry()),
+            }
 
     return router

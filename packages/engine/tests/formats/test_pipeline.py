@@ -26,10 +26,10 @@ PIPELINE: dict[str, Any] = {
     "nodes": [
         {"node_id": "nd_a", "block_id": "data.dataset", "block_version": "1.0.0",
          "params": {"dataset_id": "ds_01JD8T"}, "position": {"x": 80.0, "y": 120.5},
-         "label": None},
+         "label": None, "auto_run": None},
         {"node_id": "nd_b", "block_id": "preprocess.snv", "block_version": "1.0.0",
          "params": {"ddof": 1, "ranges": [[1100, 1200.5]]}, "position": {"x": 300.0, "y": 120.0},
-         "label": "SNV – 日本語"},
+         "label": "SNV – 日本語", "auto_run": True},
     ],
     "edges": [
         {"edge_id": "eg_1", "from_node": "nd_a", "from_port": "spectra",
@@ -201,3 +201,12 @@ def test_failing_migration_is_a_format_error(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(FormatError) as info:
         mig.migrate("example", {"format_version": 1}, "PIPELINE_FILE_INVALID")
     assert info.value.params["reason"] == "schema"
+
+
+def test_auto_run_optional_in_v1(tmp_path: Path) -> None:
+    doc = copy.deepcopy(PIPELINE)
+    for node in doc["nodes"]:
+        node.pop("auto_run", None)
+    loaded = load_pipeline(write(tmp_path, doc))
+    assert all(n.auto_run is None for n in loaded.nodes)
+    assert reason_of(write(tmp_path, mutated("nodes.0.auto_run", "yes")))["reason"] == "schema"

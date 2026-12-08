@@ -36,6 +36,7 @@ const SAVGOL_DETAIL: BlockDetail = {
   version: "1.0.0",
   tier: "P0",
   fitted: false,
+  cost: "light",
   icon: "savgol",
   title_key: "blocks.preprocess.savgol.title",
   tooltip_key: "blocks.preprocess.savgol.tip",

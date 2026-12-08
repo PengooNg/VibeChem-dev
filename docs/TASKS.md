@@ -83,7 +83,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.06f Quick insert, palette, context menu, selection bar |
 | | [x] T4.06g Canvas tabs |
 | | [x] T4.07 Auto-generated inspector |
-| | [ ] T4.02d Engine: block cost, estimates, auto-run lane |
+| | [x] T4.02d Engine: block cost, estimates, auto-run lane |
 | | [ ] T4.09 Jobs panel |
 | | [ ] T4.09b Run HUD, execution toolbar and run-from-block |
 | | [ ] T4.09c Resource meter |

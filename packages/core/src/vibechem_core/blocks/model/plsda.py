@@ -52,6 +52,7 @@ class PLSDA(Block):
     icon = "glyph-plsda"
     references = ("barker2003plsda", "ballabio2013plsda", "pedregosa2011sklearn")
     fitted = True
+    cost = "heavy"
     inputs = (port("spectra", "Spectra", requires=("classes",)),)
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PLSDAParams

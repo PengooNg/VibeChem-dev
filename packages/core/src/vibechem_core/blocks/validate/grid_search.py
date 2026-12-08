@@ -197,6 +197,7 @@ class GridSearch(Block):
     icon = "glyph-grid-search"
     references = ("engel2013preprocessing", "stone1974cv")
     fitted = False
+    cost = "heavy"
     inputs = (port("model", "Model", refit_per_fold=True), port("folds", "Folds"))
     outputs = (port("results", "Results"),)
     params_type = GridSearchParams

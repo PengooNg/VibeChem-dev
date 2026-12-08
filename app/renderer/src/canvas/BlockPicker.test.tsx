@@ -17,6 +17,7 @@ const block = (blockId: string, blockClass: string): BlockSummary => ({
   search_key: `blocks.${blockId}.search`,
   icon: "glyph",
   fitted: false,
+  cost: "light",
   tier: "P0",
   version: "1.0.0",
   inputs: [],

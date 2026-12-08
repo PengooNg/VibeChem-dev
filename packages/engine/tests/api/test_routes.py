@@ -119,6 +119,7 @@ def test_blocks_lists_the_registry(client: TestClient, auth: dict[str, str]) -> 
         "search_key": "blocks.preprocess.snv.search",
         "icon": "glyph-snv",
         "fitted": False,
+        "cost": "light",
         "tier": "P0",
         "inputs": [
             {"port_id": "spectra", "port_type": "Spectra", "required": True, "multiple": False}

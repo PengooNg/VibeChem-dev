@@ -23,6 +23,7 @@ const block = (
   search_key: `blocks.${id}.search`,
   icon: id,
   fitted: false,
+  cost: "light",
   tier: "P0",
   inputs: inputs.map(([port_id, port_type, multiple]) => ({
     port_id,

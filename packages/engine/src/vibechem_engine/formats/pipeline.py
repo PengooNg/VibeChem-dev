@@ -57,6 +57,7 @@ class Node(StrictModel):
     params: dict[str, JsonValue]
     position: Position
     label: str | None
+    auto_run: bool | None = None
 
 
 class Edge(StrictModel):
