@@ -525,6 +525,27 @@ class MemoryThrottled(_Event):
     data: MemoryThrottledData
 
 
+class GpuUsage(_Out):
+    name: str
+    util_percent: float
+    mem_used_bytes: int
+    mem_total_bytes: int
+
+
+class SystemUsageData(_Out):
+    cpu_percent: float
+    cores_used: int
+    cores_total: int
+    ram_used_bytes: int
+    ram_total_bytes: int
+    gpus: list[GpuUsage]
+
+
+class SystemUsageEvent(_Event):
+    type: Literal["system.usage"]
+    data: SystemUsageData
+
+
 type EngineEvent = Annotated[
     RunStarted
     | NodeStateEvent
@@ -534,7 +555,8 @@ type EngineEvent = Annotated[
     | LogEvent
     | NativeFallback
     | MemoryThrottled
-    | ExportFinished,
+    | ExportFinished
+    | SystemUsageEvent,
     Field(discriminator="type"),
 ]
 """One ``/events`` message from the engine (the events it sends today)."""

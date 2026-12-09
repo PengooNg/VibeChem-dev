@@ -21,7 +21,7 @@ from .conftest import response_model
 
 _SENT_EVENTS = {
     "run.started", "node.state", "node.progress", "run.progress", "run.finished", "log",
-    "native.fallback", "memory.throttled", "export.finished",
+    "native.fallback", "memory.throttled", "export.finished", "system.usage",
 }  # fmt: skip
 
 

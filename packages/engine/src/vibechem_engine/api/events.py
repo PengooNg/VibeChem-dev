@@ -17,17 +17,31 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib
+import logging
 import secrets
 import threading
 from datetime import UTC, datetime
 from typing import Any
 
+import psutil
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-__all__ = ["AUTH_TIMEOUT_S", "QUEUE_SIZE", "EventHub", "make_events_router"]
+__all__ = [
+    "AUTH_TIMEOUT_S",
+    "QUEUE_SIZE",
+    "USAGE_INTERVAL_S",
+    "EventHub",
+    "make_events_router",
+    "sample_system_usage",
+]
+
+logger = logging.getLogger(__name__)
 
 AUTH_TIMEOUT_S = 2.0
 """Time a client has to send its ``auth`` message (DATA_MODEL.md §3)."""
+USAGE_INTERVAL_S = 1.0
+"""Interval between ``system.usage`` events while a client is connected (DATA_MODEL.md §8.6)."""
 _UNAUTHORIZED = 4401
 _UNSUPPORTED = 1003
 
@@ -35,6 +49,75 @@ QUEUE_SIZE = 10_000
 """Events held per client before new ones are dropped."""
 
 type _Client = tuple[asyncio.AbstractEventLoop, asyncio.Queue[dict[str, Any]]]
+
+# Optional NVIDIA GPU sampler state: None = untested, False = unavailable, module = initialised.
+_nvml_state: Any = None
+
+
+def _get_nvml() -> Any | None:
+    """Import and initialise ``pynvml`` (from ``nvidia-ml-py``) once; ``None`` if unavailable."""
+    global _nvml_state  # noqa: PLW0603
+    if _nvml_state is False:
+        return None
+    if _nvml_state is not None:
+        return _nvml_state
+    try:
+        nvml = importlib.import_module("pynvml")
+        nvml.nvmlInit()
+    except Exception as exc:  # noqa: BLE001 — optional hardware driver may raise NVMLError or OSError
+        logger.debug("NVIDIA GPU telemetry unavailable: %r", exc)
+        _nvml_state = False
+        return None
+    _nvml_state = nvml
+    return nvml
+
+
+def _sample_gpus() -> list[dict[str, Any]]:
+    """Sample NVIDIA GPU utilisation and memory via ``nvidia-ml-py``; empty list when unavailable."""
+    nvml = _get_nvml()
+    if nvml is None:
+        return []
+    gpus: list[dict[str, Any]] = []
+    try:
+        count = int(nvml.nvmlDeviceGetCount())
+        for idx in range(count):
+            handle = nvml.nvmlDeviceGetHandleByIndex(idx)
+            raw_name = nvml.nvmlDeviceGetName(handle)
+            name = (
+                raw_name.decode("utf-8", errors="replace")
+                if isinstance(raw_name, bytes)
+                else str(raw_name)
+            )
+            util = nvml.nvmlDeviceGetUtilizationRates(handle)
+            mem = nvml.nvmlDeviceGetMemoryInfo(handle)
+            gpus.append(
+                {
+                    "name": name,
+                    "util_percent": round(max(0.0, min(100.0, float(util.gpu))), 1),
+                    "mem_used_bytes": max(0, int(mem.used)),
+                    "mem_total_bytes": max(0, int(mem.total)),
+                }
+            )
+    except Exception as exc:  # noqa: BLE001 — driver reset or transient NVML failure
+        logger.debug("Failed to sample NVIDIA GPUs: %r", exc)
+        return []
+    return gpus
+
+
+def sample_system_usage() -> dict[str, Any]:
+    """Whole-machine CPU, RAM and optional NVIDIA GPU usage (DATA_MODEL.md §8.6)."""
+    cpu_percent = max(0.0, min(100.0, float(psutil.cpu_percent(interval=None))))
+    cores_total = psutil.cpu_count(logical=True) or 1
+    cores_used = max(0, min(cores_total, round(cpu_percent / 100.0 * cores_total)))
+    vm = psutil.virtual_memory()
+    return {
+        "cpu_percent": round(cpu_percent, 1),
+        "cores_used": cores_used,
+        "cores_total": cores_total,
+        "ram_used_bytes": max(0, int(vm.used)),
+        "ram_total_bytes": max(1, int(vm.total)),
+        "gpus": _sample_gpus(),
+    }
 
 
 def _put(queue: asyncio.Queue[dict[str, Any]], envelope: dict[str, Any]) -> None:
@@ -113,12 +196,23 @@ async def _pings(ws: WebSocket) -> None:
         await ws.send_json({"type": "pong"})
 
 
+async def _usage_loop(hub: EventHub) -> None:
+    """Publish ``system.usage`` every :data:`USAGE_INTERVAL_S` while clients are connected."""
+    psutil.cpu_percent(interval=None)  # prime non-blocking delta window
+    while True:
+        await asyncio.sleep(USAGE_INTERVAL_S)
+        hub.publish("system.usage", sample_system_usage())
+
+
 def make_events_router(hub: EventHub, token: str) -> APIRouter:
     """Router for the ``/events`` WebSocket (DATA_MODEL.md §3) of ``hub``."""
     router = APIRouter()
+    connected = 0
+    sampler: asyncio.Task[None] | None = None
 
     @router.websocket("/events")
     async def events(ws: WebSocket) -> None:  # pyright: ignore[reportUnusedFunction]
+        nonlocal connected, sampler
         await ws.accept()
         try:
             if not await _authenticated(ws, token):
@@ -127,6 +221,9 @@ def make_events_router(hub: EventHub, token: str) -> APIRouter:
         except WebSocketDisconnect:
             return
         queue = hub.subscribe()
+        connected += 1
+        if sampler is None or sampler.done():
+            sampler = asyncio.create_task(_usage_loop(hub))
         reader = asyncio.create_task(_pings(ws))
         getter: asyncio.Task[dict[str, Any]] | None = None
         try:
@@ -141,6 +238,12 @@ def make_events_router(hub: EventHub, token: str) -> APIRouter:
             return
         finally:
             hub.unsubscribe(queue)
+            connected -= 1
+            if connected == 0:
+                sampler.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sampler
+                sampler = None
             if getter is not None:
                 getter.cancel()
             reader.cancel()
