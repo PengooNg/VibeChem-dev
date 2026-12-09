@@ -12,6 +12,8 @@
     "auto_run_off": "Auto-run light blocks: off",
     "export": "Export",
     "export_pipeline": "Export pipeline (.vcp.json)",
+    "export_project": "Export project (.vcz)",
+    "export_project_title": "Export VibeChem project archive",
     "stop": "Stop",
     "tip": {
       "run": "Run all  Ctrl+Enter",

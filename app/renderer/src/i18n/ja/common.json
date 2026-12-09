@@ -12,6 +12,8 @@
     "auto_run_off": "軽量ブロックの自動実行：オフ",
     "export": "書き出し",
     "export_pipeline": "パイプラインを書き出し (.vcp.json)",
+    "export_project": "プロジェクトを書き出し (.vcz)",
+    "export_project_title": "VibeChem プロジェクトアーカイブを書き出し",
     "stop": "停止",
     "tip": {
       "run": "すべて実行  Ctrl+Enter",
