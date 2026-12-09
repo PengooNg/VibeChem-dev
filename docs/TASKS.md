@@ -94,7 +94,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [ ] T4.08 Spectra viewer |
 | | [x] T4.10 i18n completeness |
 | | [x] T4.11 Engine restart handling |
-| | [ ] T4.11b App dependency major upgrades |
+| | [x] T4.11b App dependency major upgrades |
 | | [ ] T4.12 Phase gate 👤 |
 
 Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 (Q1); T4.08, T4.10, T4.11 and T4.11b follow it, before the gate.
@@ -750,7 +750,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Reuse:** each tool's migration guide (Context7)
 - **Files:** `app/package.json`, `pnpm-lock.yaml`, config files; TECH_STACK.md §1.5–§1.6
 - **Do:** TypeScript 7, ESLint 10, Vite 8, Vitest 5, electron-vite 6, React 19.3 (Dependabot #27 closed by Quan), one tool per checkpoint.
-- **Done when:** `check.py --fast --only app` and the e2e tests pass after each upgrade; TECH_STACK pins updated; R11 closed.
+- **Done when:** `check.py --fast --only app` and the e2e tests pass after each upgrade; TECH_STACK pins updated; R11 closed. (Amended 2026-12-09, Decision by Quan: keep TypeScript 6.0.x, TypeScript 7 deferred; R11 stays open until typescript-eslint supports TS 7.)
 
 ### T4.12 · Phase 4 gate 👤 · Size S
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md

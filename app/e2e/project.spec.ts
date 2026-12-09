@@ -37,7 +37,7 @@ async function pipelineFile(folder: string): Promise<string | null> {
 
 test("the canvas is saved into a new project and reloads unchanged after a restart", async () => {
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-"));
-  let saved = "";
+  let saved: string;
 
   const first = await launch(folder);
   try {
