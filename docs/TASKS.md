@@ -87,8 +87,8 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.09 Jobs panel |
 | | [x] T4.09b Run HUD, execution toolbar and run-from-block |
 | | [x] T4.09c Resource meter |
-| | [ ] T4.10b Learn popover and panel framework |
-| | [ ] T4.10c Learn pilots: SNV, Savitzky–Golay, PLS 👤 |
+| | [x] T4.10b Learn popover and panel framework |
+| | [x] T4.10c Learn pilots: SNV, Savitzky–Golay, PLS 👤 |
 | | [ ] T4.13a Pipeline format v2: groups, frames, notes (engine) |
 | | [ ] T4.13b Groups, frames and notes on the canvas |
 | | [ ] T4.08 Spectra viewer |

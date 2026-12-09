@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { useLearn } from "@/learn/state";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
 import { startRun, useExecution } from "@/state/execution";
@@ -327,6 +328,14 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     { id: "run", label: t("commands.run"), run: onRun },
     { id: "fit", label: t("commands.fit"), run: fitAll },
     { id: "fit-selection", label: t("commands.fit_selection"), run: fitSelection },
+    {
+      id: "learn",
+      label: t("commands.learn"),
+      run: () => {
+        const picked = nodes.find((n) => n.selected === true);
+        useLearn.getState().openLearn(picked?.data.blockId ?? null);
+      },
+    },
   ];
 
   const onConnectEnd = (event: MouseEvent | TouchEvent, end: FinalConnectionState) => {
@@ -380,6 +389,10 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
       autoRunFor={effectiveAutoRun}
       onToggleAutoRun={(id) => {
         setAutoRun(id, !effectiveAutoRun(id));
+      }}
+      onLearn={(id) => {
+        const found = nodes.find((n) => n.id === id);
+        if (found !== undefined) useLearn.getState().openLearn(found.data.blockId);
       }}
       onDuplicate={(id) => {
         duplicate(actsOn(id));

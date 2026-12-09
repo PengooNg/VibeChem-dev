@@ -346,13 +346,15 @@
   "commands": {
     "run": "実行",
     "fit": "すべてのブロックを表示",
-    "fit_selection": "選択したブロックを表示"
+    "fit_selection": "選択したブロックを表示",
+    "learn": "学習を開く"
   },
   "menu": {
     "block": "ブロックの操作",
     "canvas": "キャンバスの操作",
     "add_block": "ブロックを追加…",
     "fit": "すべてのブロックを表示",
+    "learn": "学習",
     "duplicate": "複製",
     "delete": "削除",
     "auto_run_enable": "このブロックを自動実行",
@@ -387,6 +389,8 @@
   },
   "inspector": {
     "title": "インスペクター",
+    "learn_tab": "学習",
+    "learn_more": "詳しく見る",
     "open": "インスペクターを開く",
     "close": "インスペクターを折りたたむ",
     "resize": "インスペクタードックの幅を変更",

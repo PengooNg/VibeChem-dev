@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/inspector/InspectorDock.tsx — resizable right dock (UI_GUIDE.md §5, 280–560 px)
 // hosting the Inspector tab: block header, auto-generated parameter form, and output preview.
-import { PanelRightClose, PanelRightOpen } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
+import { hasLearnContent } from "@/learn/registry";
+import { useLearn } from "@/learn/state";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
@@ -15,6 +17,8 @@ import { OutputPreview } from "./OutputPreview";
 import { ParamForm } from "./ParamForm";
 import { downstreamNodeIds, type Issue } from "./schema";
 import { useBlockDetail } from "./useBlockDetail";
+
+const LearnPanel = lazy(() => import("@/learn/LearnPanel"));
 
 const EMPTY_ISSUES: readonly Issue[] = [];
 
@@ -52,6 +56,11 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
   const setParam = usePipeline((s) => s.setParam);
   const resetParam = usePipeline((s) => s.resetParam);
   const issues = useProject((s) => s.checked?.issues ?? EMPTY_ISSUES);
+  const dockTab = useLearn((s) => s.tab);
+  const learnBlockId = useLearn((s) => s.blockId);
+  const learnOpenSignal = useLearn((s) => s.openSignal);
+  const setDockTab = useLearn((s) => s.setTab);
+  const openLearn = useLearn((s) => s.openLearn);
 
   useEffect(() => {
     try {
@@ -63,12 +72,15 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
 
   const selected = nodes.filter((n) => n.selected === true);
   const node = selected.length === 1 ? selected[0] : undefined;
-  const triggerKey = `${selected.map((n) => n.id).join(",")}|${String(focusSignal)}`;
+  const triggerKey = `${selected.map((n) => n.id).join(",")}|${String(focusSignal)}|${String(learnOpenSignal)}`;
   const open =
     override !== null && override.key === triggerKey
       ? override.open
-      : selected.length === 1 || focusSignal > 0;
-  const detail = useBlockDetail(open ? (node?.data.blockId ?? null) : null);
+      : selected.length === 1 || focusSignal > 0 || learnOpenSignal > 0;
+  const detail = useBlockDetail(
+    open && dockTab === "inspector" ? (node?.data.blockId ?? null) : null,
+  );
+  const activeLearnBlock = learnBlockId ?? node?.data.blockId ?? null;
 
   const startResize = (startX: number) => {
     const origin = width;
@@ -129,19 +141,43 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
         className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-y-0 -left-1 w-2 cursor-ew-resize focus-visible:outline-2 focus-visible:outline-offset-0"
       />
 
-      <div
-        role="tablist"
-        aria-label={t("inspector.title")}
-        className="flex h-10 shrink-0 items-center justify-between border-b px-2"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected="true"
-          className="text-foreground border-primary focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      <div className="flex h-10 shrink-0 items-center justify-between border-b px-2">
+        <div
+          role="tablist"
+          aria-label={t("inspector.title")}
+          className="flex h-full items-center gap-1"
         >
-          {t("inspector.title")}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dockTab === "inspector"}
+            onClick={() => {
+              setDockTab("inspector");
+            }}
+            className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              dockTab === "inspector"
+                ? "text-foreground border-primary"
+                : "text-muted-foreground hover:text-foreground border-transparent"
+            }`}
+          >
+            {t("inspector.title")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dockTab === "learn"}
+            onClick={() => {
+              setDockTab("learn");
+            }}
+            className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              dockTab === "learn"
+                ? "text-foreground border-primary"
+                : "text-muted-foreground hover:text-foreground border-transparent"
+            }`}
+          >
+            {t("inspector.learn_tab")}
+          </button>
+        </div>
         <button
           type="button"
           aria-label={t("inspector.close")}
@@ -155,8 +191,19 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-        {selected.length === 0 ? (
+      <div role="tabpanel" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+        {dockTab === "learn" ? (
+          <Suspense
+            fallback={<p className="text-muted-foreground text-xs">{t("library.loading")}</p>}
+          >
+            <LearnPanel
+              blockId={activeLearnBlock}
+              onSelectBlock={(id) => {
+                openLearn(id);
+              }}
+            />
+          </Suspense>
+        ) : selected.length === 0 ? (
           <p className="text-muted-foreground text-xs">{t("inspector.empty")}</p>
         ) : selected.length > 1 || node === undefined ? (
           <p className="text-muted-foreground text-xs">
@@ -172,11 +219,23 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
           <>
             <header className="flex items-center gap-2 border-b pb-2">
               <Glyph name={detail.data.block_id} size={20} />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h2 className="text-foreground truncate text-sm font-semibold">
                   {t(detail.data.title_key, { defaultValue: detail.data.block_id })}
                 </h2>
               </div>
+              {hasLearnContent(detail.data.block_id) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    openLearn(detail.data.block_id);
+                  }}
+                  className="text-primary hover:bg-surface-2 focus-visible:outline-focus inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  <span>{t("inspector.learn_more")}</span>
+                  <ArrowUpRight aria-hidden size={13} />
+                </button>
+              )}
             </header>
 
             <ParamForm

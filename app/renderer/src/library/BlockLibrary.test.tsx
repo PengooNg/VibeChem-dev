@@ -31,7 +31,11 @@ const block = (blockId: string, blockClass: string): BlockSummary => ({
   inputs: [],
   outputs: [],
 });
-const BLOCKS = [block("model.pls", "model"), block("preprocess.snv", "preprocess")];
+const BLOCKS = [
+  block("model.pls", "model"),
+  block("model.plsda", "model"),
+  block("preprocess.snv", "preprocess"),
+];
 
 function renderLibrary(onAdd = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -68,16 +72,28 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("status").textContent).toBe("No block matches “zzz”.");
   });
 
-  it("shows the tooltip text on focus, puts the block id on a drag and adds on click", async () => {
+  it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
-    const entry = await screen.findByRole("button", { name: "SNV" });
+
+    // Block without Learn content keeps the plain tooltip.
+    const plsda = await screen.findByRole("button", { name: "PLS-DA" });
+    fireEvent.focus(plsda);
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "Assigns samples to classes",
+    );
+    fireEvent.blur(plsda);
+
+    // Block with Learn content opens LearnPopover on focus, suppresses on drag, and adds on click.
+    const entry = screen.getByRole("button", { name: "SNV" });
     fireEvent.focus(entry);
-    expect((await screen.findByRole("tooltip")).textContent).toContain("Standard normal variate");
+    expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
 
     const setData = vi.fn();
     fireEvent.dragStart(entry, { dataTransfer: { setData } });
     expect(setData).toHaveBeenCalledWith(BLOCK_DRAG_TYPE, "preprocess.snv");
+    expect(document.querySelector('[data-learn-popover="preprocess.snv"]')).toBeNull();
+    fireEvent.dragEnd(entry);
 
     fireEvent.click(entry);
     expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
