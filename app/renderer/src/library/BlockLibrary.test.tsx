@@ -31,7 +31,11 @@ const block = (blockId: string, blockClass: string): BlockSummary => ({
   inputs: [],
   outputs: [],
 });
-const BLOCKS = [block("model.pls", "model"), block("preprocess.snv", "preprocess")];
+const BLOCKS = [
+  block("model.pls", "model"),
+  block("model.plsda", "model"),
+  block("preprocess.snv", "preprocess"),
+];
 
 function renderLibrary(onAdd = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -73,10 +77,12 @@ describe("BlockLibrary", () => {
     const onAdd = renderLibrary();
 
     // Block without Learn content keeps the plain tooltip.
-    const pls = await screen.findByRole("button", { name: "PLS regression" });
-    fireEvent.focus(pls);
-    expect((await screen.findByRole("tooltip")).textContent).toContain("latent variables");
-    fireEvent.blur(pls);
+    const plsda = await screen.findByRole("button", { name: "PLS-DA" });
+    fireEvent.focus(plsda);
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "Assigns samples to classes",
+    );
+    fireEvent.blur(plsda);
 
     // Block with Learn content opens LearnPopover on focus, suppresses on drag, and adds on click.
     const entry = screen.getByRole("button", { name: "SNV" });
