@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { _electron as electron, expect, test } from "@playwright/test";
 
+import { roomy } from "./pointer";
 import { seedSnvProject } from "./seed";
 
 const executablePath = process.env["VIBECHEM_PACKAGED_APP"];
@@ -24,7 +25,8 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
       dialog.showOpenDialog = (() =>
         Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, folder);
-    const window = await app.firstWindow();
+    // A small runner screen squeezes the top bar; the dev e2e tests use the same size.
+    const window = await roomy(app);
     expect(window.url()).toBe("app://vibechem/index.html");
 
     await seedSnvProject(window, folder);
@@ -33,7 +35,19 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     await window.getByRole("button", { name: "Run", exact: true }).click();
     const snv = window.locator('.react-flow__node[data-id="nd_snv"]');
-    await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
+    await expect(snv.locator('[data-state="done"]'))
+      .toBeVisible({ timeout: 90_000 })
+      .catch(async (error: unknown) => {
+        // Say what the app showed: an engine error in the app bar, or the node's state.
+        const alerts = await window.getByRole("alert").allTextContents();
+        const state = await snv
+          .locator("[data-state]")
+          .getAttribute("data-state")
+          .catch(() => null);
+        throw new Error(`SNV not done (state ${String(state)}; alerts ${JSON.stringify(alerts)})`, {
+          cause: error,
+        });
+      });
     await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
   } finally {
     await app.close();
