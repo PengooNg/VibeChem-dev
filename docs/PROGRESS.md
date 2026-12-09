@@ -10,6 +10,7 @@
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+2026-12-09 · T4.11b · QUESTION · TypeScript 7 cannot be installed yet (typescript-eslint, openapi-typescript and check-i18n.mjs need the JS API): choose keep 6.0.x (recommended) or add the `@typescript/typescript6` alias for tooling; PR open for the other five upgrades
 - 2026-12-09 · T4.13a · HUMAN_STEP · Contingency A `HARD_PATHS` (`compiler/`): review ADR-012, format v2 schema/migration, and `flatten_pipeline`; merge #149, then `/phase 4` · #149
 - 2026-12-09 · T4.10c · HUMAN_STEP · review maths (KaTeX equations + symbols) and JA/VI Learn text for SNV, Savitzky–Golay, and PLS; merge #148, then `/phase 4` · #148
 - 2026-12-06 · T4.06r · HUMAN_STEP · all decided (A+B, revisions, changes 2–6 accepted); merge #130, then `/phase 4` · #130
