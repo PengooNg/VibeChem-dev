@@ -94,7 +94,7 @@ export function ParamField({
     sameValue(value, param.default);
 
   // Client-side validation catches malformed drafts immediately; engine `validate` issues join it.
-  let localError: ParamValidationError | null = null;
+  let localError: ParamValidationError | null;
   if (numericDraft !== null) {
     localError = { code: "BLOCK_PARAM_INVALID", paramId: param.param_id, reason: "type" };
   } else if (jsonDraft !== null) {
