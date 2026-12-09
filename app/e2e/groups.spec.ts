@@ -18,6 +18,7 @@ interface PreloadBridge {
   engine(): Promise<{ port: number; token: string }>;
 }
 
+// Below the fixed walking-skeleton blocks (y 0), whose boxes would cover a region label.
 const node = (id: string, block: string, params: object, x: number, y: number) => ({
   node_id: id,
   block_id: block,
@@ -103,10 +104,10 @@ async function seed(window: Page, folder: string): Promise<void> {
       ...made,
       format_version: 2,
       nodes: [
-        node("nd_src", "data.dataset", { dataset_id: ds.dataset_id }, 40, 160),
-        node("nd_sg", "preprocess.savgol", { window: 11 }, 300, 60),
-        node("nd_snv", "preprocess.snv", { ddof: 1 }, 560, 60),
-        node("nd_detrend", "preprocess.detrend", {}, 300, 280),
+        node("nd_src", "data.dataset", { dataset_id: ds.dataset_id }, 40, 380),
+        node("nd_sg", "preprocess.savgol", { window: 11 }, 300, 260),
+        node("nd_snv", "preprocess.snv", { ddof: 1 }, 560, 260),
+        node("nd_detrend", "preprocess.detrend", {}, 300, 480),
       ],
       edges: [
         edge("eg_1", "nd_src", "nd_sg"),
