@@ -363,9 +363,6 @@
     "fit": "Hiển thị vừa tất cả các khối",
     "learn": "Tìm hiểu",
     "duplicate": "Nhân bản",
-    "group": "Nhóm  Ctrl+G",
-    "group_disabled": "Nhóm: chọn từ hai khối trở lên chưa thuộc nhóm nào",
-    "frame": "Đóng khung các khối đã chọn",
     "delete": "Xóa",
     "auto_run_enable": "Tự động chạy khối này",
     "auto_run_wait": "Chờ nhấn Chạy"
@@ -377,6 +374,9 @@
     "distribute_h": "Giãn đều theo chiều ngang",
     "distribute_v": "Giãn đều theo chiều dọc",
     "duplicate": "Nhân bản",
+    "group": "Nhóm  Ctrl+G",
+    "group_disabled": "Nhóm: chọn từ hai khối trở lên chưa thuộc nhóm nào",
+    "frame": "Đóng khung các khối đã chọn",
     "delete": "Xóa"
   },
   "region": {

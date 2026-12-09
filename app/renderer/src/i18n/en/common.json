@@ -363,9 +363,6 @@
     "fit": "Fit all blocks in view",
     "learn": "Learn",
     "duplicate": "Duplicate",
-    "group": "Group  Ctrl+G",
-    "group_disabled": "Group: select two or more blocks that are not in a group",
-    "frame": "Frame the selected blocks",
     "delete": "Delete",
     "auto_run_enable": "Auto-run this block",
     "auto_run_wait": "Wait for Run"
@@ -377,6 +374,9 @@
     "distribute_h": "Distribute horizontally",
     "distribute_v": "Distribute vertically",
     "duplicate": "Duplicate",
+    "group": "Group  Ctrl+G",
+    "group_disabled": "Group: select two or more blocks that are not in a group",
+    "frame": "Frame the selected blocks",
     "delete": "Delete"
   },
   "region": {

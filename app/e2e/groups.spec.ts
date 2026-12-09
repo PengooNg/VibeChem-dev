@@ -181,6 +181,8 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await block("nd_snv").getByText("SNV").dblclick();
     const inspector = window.getByRole("complementary", { name: "Inspector" });
     await inspector.getByRole("textbox", { name: "Note" }).fill("check the ddof");
+    // The status still says "Saved" for the last save: give the autosave time to take this edit.
+    await window.waitForTimeout(2000);
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     await window.reload();

@@ -485,7 +485,7 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
         onNodesChange={(changes) => {
           // Only the drawn pipeline's nodes are in the store; the skeleton ones are fixed.
           const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
-          onNodesChange(mine as NodeChange<PipelineNode>[]);
+          if (mine.length > 0) onNodesChange(mine as NodeChange<PipelineNode>[]);
           for (const c of changes) {
             if (c.type === "dimensions" && c.dimensions !== undefined && !mine.includes(c)) {
               const { id, dimensions } = c;

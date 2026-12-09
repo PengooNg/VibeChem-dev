@@ -363,9 +363,6 @@
     "fit": "すべてのブロックを表示",
     "learn": "学習",
     "duplicate": "複製",
-    "group": "グループ化  Ctrl+G",
-    "group_disabled": "グループ化: グループに入っていないブロックを2つ以上選択してください",
-    "frame": "選択したブロックをフレームで囲む",
     "delete": "削除",
     "auto_run_enable": "このブロックを自動実行",
     "auto_run_wait": "実行ボタンまで待機"
@@ -377,6 +374,9 @@
     "distribute_h": "左右に等間隔で配置",
     "distribute_v": "上下に等間隔で配置",
     "duplicate": "複製",
+    "group": "グループ化  Ctrl+G",
+    "group_disabled": "グループ化: グループに入っていないブロックを2つ以上選択してください",
+    "frame": "選択したブロックをフレームで囲む",
     "delete": "削除"
   },
   "region": {
