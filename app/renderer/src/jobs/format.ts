@@ -3,7 +3,9 @@
 import type { TFunction } from "i18next";
 
 import { formatClock } from "@/state/execution";
-import type { HudState } from "@/state/run";
+import type { HudState, SystemUsage } from "@/state/run";
+
+const BYTES_PER_GB = 1024 ** 3;
 
 /** Pure Run HUD pill text from one HUD state (unit-tested against a recorded event stream). */
 export function pillText(
@@ -60,4 +62,58 @@ export function formatSeconds(seconds: number | null | undefined): string {
   const hours = Math.floor(mins / 60);
   const remMins = mins % 60;
   return `${String(hours)}h ${String(remMins).padStart(2, "0")}m`;
+}
+
+/** Clamp percentage to [0, 100] and return an integer display value. */
+export function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+/** Format bytes as GB (integer when whole, 1 decimal otherwise, e.g. `9.1`, `32`, `3.2`, `12`). */
+export function formatGb(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0";
+  const gb = bytes / BYTES_PER_GB;
+  const rounded = Math.round(gb * 10) / 10;
+  return Math.abs(rounded - Math.round(rounded)) < 0.05
+    ? String(Math.round(rounded))
+    : rounded.toFixed(1);
+}
+
+/** RAM usage percentage from used/total bytes, clamped to [0, 100]. */
+export function ramPercent(usedBytes: number, totalBytes: number): number {
+  if (!Number.isFinite(totalBytes) || totalBytes <= 0) return 0;
+  return clampPercent((usedBytes / totalBytes) * 100);
+}
+
+/** Build the hover label for the resource meter (TASKS.md T4.09c). */
+export function formatUsageTooltip(usage: SystemUsage | null, t: TFunction): string {
+  if (usage === null) return t("meter.waiting");
+  const cpuPct = clampPercent(usage.cpu_percent);
+  const parts: string[] = [
+    t("meter.tip_cpu", {
+      percent: cpuPct,
+      used: usage.cores_used,
+      total: usage.cores_total,
+    }),
+    t("meter.tip_ram", {
+      used: formatGb(usage.ram_used_bytes),
+      total: formatGb(usage.ram_total_bytes),
+    }),
+  ];
+  if (usage.gpus.length === 0) {
+    parts.push(t("meter.no_gpu"));
+  } else {
+    for (const gpu of usage.gpus) {
+      parts.push(
+        t("meter.tip_gpu", {
+          name: gpu.name,
+          percent: clampPercent(gpu.util_percent),
+          used: formatGb(gpu.mem_used_bytes),
+          total: formatGb(gpu.mem_total_bytes),
+        }),
+      );
+    }
+  }
+  return parts.join(" · ");
 }

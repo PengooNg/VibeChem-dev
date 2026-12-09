@@ -16,6 +16,7 @@ import { InspectorDock } from "./inspector/InspectorDock";
 import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
 import { JobsPanel } from "./jobs/JobsPanel";
 import { ProgressPill } from "./jobs/ProgressPill";
+import { ResourceMeter } from "./jobs/ResourceMeter";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
@@ -145,6 +146,8 @@ export function App() {
             </p>
           )}
           <ExecutionToolbar onFallbackRun={() => void runShown()} fallbackRunning={running} />
+          <span aria-hidden className="bg-border h-5 w-px" />
+          <ResourceMeter />
         </div>
       </header>
       <div className="relative flex min-h-0 flex-1 overflow-hidden">

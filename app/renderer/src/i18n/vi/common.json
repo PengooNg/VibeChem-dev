@@ -442,5 +442,20 @@
       "failed": "Thất bại",
       "cancelled": "Đã hủy"
     }
+  },
+  "meter": {
+    "group_label": "Tài nguyên hệ thống",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "Đang chờ dữ liệu hệ thống…",
+    "no_gpu": "Không phát hiện GPU được hỗ trợ",
+    "high_suffix": "tải cao",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} nhân",
+    "tip_ram": "RAM {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%",
+    "aria_waiting": "{{label}}: đang chờ dữ liệu"
   }
 }
