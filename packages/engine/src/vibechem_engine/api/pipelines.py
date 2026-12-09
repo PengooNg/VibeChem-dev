@@ -35,6 +35,7 @@ from vibechem_engine.formats import (
     save_pipeline,
 )
 from vibechem_engine.formats._files import validate as validate_document
+from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.graph import (
     PIPELINE_BLOCK_UNKNOWN,
     PIPELINE_CYCLE,
@@ -137,12 +138,14 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             path, project = session.opened(project_id)
             stamp = _now()
             pipeline = PipelineFile(
-                format_version=1,
+                format_version=2,
                 pipeline_id=new_id("ppl"),
                 name=body.name,
                 revision=0,
                 nodes=(),
                 edges=(),
+                groups=(),
+                frames=(),
                 created_at=stamp,
                 updated_at=stamp,
             )
@@ -192,7 +195,8 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                     "The pipeline was changed elsewhere",
                     {"pipeline_id": pipeline_id, "revision": stored.revision},
                 )
-            new = validate_document(PipelineFile, body, PIPELINE_FILE_INVALID)
+            migrated = migrate("pipeline", dict(body), PIPELINE_FILE_INVALID)
+            new = validate_document(PipelineFile, migrated, PIPELINE_FILE_INVALID)
             if new.pipeline_id != pipeline_id:
                 raise invalid(("body", "pipeline_id"), "pipeline_id must match the path")
             saved = new.model_copy(

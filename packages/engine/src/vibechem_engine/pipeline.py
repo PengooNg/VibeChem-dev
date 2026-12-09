@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from vibechem_core.block import parse_params
+from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.errors import ErrorParam, VibeChemError
@@ -91,7 +91,9 @@ class Pipeline:
         Raises ``ValueError`` when the document is malformed (as ``compile_pipeline`` does).
         """
         issues: list[GraphIssue] = []
+        nodes_by_id: dict[str, Mapping[str, Any]] = {}
         for node in self.document["nodes"]:
+            nodes_by_id[node["node_id"]] = node
             if node["block_id"] not in self.registry:
                 continue  # PIPELINE_BLOCK_UNKNOWN comes from the graph rules
             meta = self.registry.meta(node["block_id"])
@@ -102,8 +104,30 @@ class Pipeline:
                 )
             except VibeChemError as error:
                 issues.append(GraphIssue(error.code, node["node_id"], params=error.params))
+        issues += self._promoted_param_issues(nodes_by_id)
         compiled = compile_pipeline(self.document, self.registry)
         return issues + list(compiled.issues) + self._conversion_issues()
+
+    def _promoted_param_issues(
+        self, nodes_by_id: Mapping[str, Mapping[str, Any]]
+    ) -> list[GraphIssue]:
+        """Validate promoted parameters on v2 groups against the inner block's schema (ADR-012)."""
+        issues: list[GraphIssue] = []
+        for group in self.document.get("groups", ()):
+            for item in group.get("promoted_params", ()):
+                node = nodes_by_id.get(item["node_id"])
+                if node is None or node["block_id"] not in self.registry:
+                    continue
+                valid_params = {name for name, _ in self.registry.meta(node["block_id"]).params}
+                if item["param"] not in valid_params:
+                    issues.append(
+                        GraphIssue(
+                            BLOCK_PARAM_INVALID,
+                            item["node_id"],
+                            params={"param_id": item["param"], "reason": "unknown"},
+                        )
+                    )
+        return issues
 
     def _conversion_issues(self) -> list[GraphIssue]:
         # shortcut: implicit §4.4 conversions are refused until runners execute them (R71 b, R60 a).

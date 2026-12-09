@@ -194,11 +194,14 @@ def test_v1_file_migrates_to_v2_in_memory(tmp_path: Path) -> None:
     assert path.read_bytes() == before  # v1 file on disk is untouched until edited
 
 
-@pytest.mark.parametrize("bad_v1", [
-    {**PIPELINE_V1, "groups": []},
-    {**PIPELINE_V1, "frames": []},
-    {**PIPELINE_V1, "nodes": [{**PIPELINE_V1["nodes"][0], "notes": "hi"}]},
-])
+@pytest.mark.parametrize(
+    "bad_v1",
+    [
+        {**PIPELINE_V1, "groups": []},
+        {**PIPELINE_V1, "frames": []},
+        {**PIPELINE_V1, "nodes": [{**PIPELINE_V1["nodes"][0], "notes": "hi"}]},
+    ],
+)
 def test_v1_file_rejects_v2_fields(tmp_path: Path, bad_v1: dict[str, Any]) -> None:
     assert reason_of(write(tmp_path, bad_v1))["reason"] == "schema"
 

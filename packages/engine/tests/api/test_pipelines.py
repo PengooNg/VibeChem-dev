@@ -7,6 +7,7 @@ Round trip of T4.01b "Done when": gasoline CSV → import → commit → pipelin
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -172,7 +173,8 @@ def test_graph_errors_mean_leakage_was_not_checked(pipelines: Pipelines) -> None
 def test_create_list_get_put_delete(project: Project, pipelines: Pipelines) -> None:
     doc = pipelines.create("First")
     assert doc["pipeline_id"].startswith("ppl_")
-    assert (doc["revision"], doc["format_version"], doc["nodes"], doc["edges"]) == (0, 1, [], [])
+    assert (doc["revision"], doc["format_version"], doc["nodes"], doc["edges"]) == (0, 2, [], [])
+    assert (doc["groups"], doc["frames"]) == ([], [])
     file = project.folder / "pipelines" / f"{doc['pipeline_id']}.vcp.json"
     assert file.is_file()
     get = project.client.get(f"{pipelines.url}/{doc['pipeline_id']}", headers=project.auth)
@@ -230,6 +232,39 @@ def test_template_ids_are_not_accepted_yet(project: Project, pipelines: Pipeline
         pipelines.url, json={"name": "x", "template_id": "tpl_nir_pls"}, headers=project.auth
     )
     check_error(response, 422, "REQUEST_INVALID")
+
+
+def test_v1_pipeline_put_upgrades_to_v2_and_get_leaves_disk_unchanged(
+    project: Project, pipelines: Pipelines
+) -> None:
+    doc = pipelines.create("Legacy")
+    file = project.folder / "pipelines" / f"{doc['pipeline_id']}.vcp.json"
+    v1 = {
+        "format_version": 1,
+        "pipeline_id": doc["pipeline_id"],
+        "name": "Legacy",
+        "revision": 0,
+        "nodes": [node("nd_a", "data.dataset", {"dataset_id": "ds_1"})],
+        "edges": [],
+        "created_at": doc["created_at"],
+        "updated_at": doc["updated_at"],
+    }
+    raw_v1 = json.dumps(v1)
+    file.write_text(raw_v1, encoding="utf-8")
+
+    # GET migrates in memory without touching the v1 file on disk
+    got = project.client.get(f"{pipelines.url}/{doc['pipeline_id']}", headers=project.auth)
+    assert got.status_code == 200
+    assert got.json()["format_version"] == 2
+    assert got.json()["groups"] == []
+    assert got.json()["frames"] == []
+    assert file.read_text(encoding="utf-8") == raw_v1
+
+    # PUT accepts a v1 body and saves as v2 on disk
+    put = pipelines.put(v1, 0, name="Edited")
+    assert put.status_code == 200, put.text
+    assert put.json()["format_version"] == 2
+    assert json.loads(file.read_text(encoding="utf-8"))["format_version"] == 2
 
 
 def test_put_refuses_a_non_decimal_if_match(pipelines: Pipelines) -> None:

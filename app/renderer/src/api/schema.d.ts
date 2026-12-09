@@ -884,6 +884,22 @@ export interface components {
             /** Scheme */
             scheme: string;
         };
+        /** Frame */
+        Frame: {
+            /** Color */
+            color?: ("data" | "explore" | "preprocess" | "split" | "select" | "model" | "transfer" | "stats" | "imaging" | "deploy") | null;
+            /** Frame Id */
+            frame_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Node Ids
+             * @default []
+             */
+            node_ids?: string[];
+            /** Notes */
+            notes?: string | null;
+        };
         /** GpuUsage */
         GpuUsage: {
             /** Mem Total Bytes */
@@ -894,6 +910,25 @@ export interface components {
             name: string;
             /** Util Percent */
             util_percent: number;
+        };
+        /** Group */
+        Group: {
+            /**
+             * Collapsed
+             * @default false
+             */
+            collapsed?: boolean;
+            /** Group Id */
+            group_id: string;
+            /** Label */
+            label: string;
+            /** Node Ids */
+            node_ids: string[];
+            /**
+             * Promoted Params
+             * @default []
+             */
+            promoted_params?: components["schemas"]["PromotedParam"][];
         };
         /** Health */
         Health: {
@@ -1148,6 +1183,8 @@ export interface components {
             label: string | null;
             /** Node Id */
             node_id: string;
+            /** Notes */
+            notes?: string | null;
             /** Params */
             params: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1295,7 +1332,17 @@ export interface components {
              * Format Version
              * @constant
              */
-            format_version: 1;
+            format_version: 2;
+            /**
+             * Frames
+             * @default []
+             */
+            frames?: components["schemas"]["Frame"][];
+            /**
+             * Groups
+             * @default []
+             */
+            groups?: components["schemas"]["Group"][];
             /** Name */
             name: string;
             /** Nodes */
@@ -1388,6 +1435,13 @@ export interface components {
             project_id: string;
             /** Updated At */
             updated_at: string;
+        };
+        /** PromotedParam */
+        PromotedParam: {
+            /** Node Id */
+            node_id: string;
+            /** Param */
+            param: string;
         };
         /** ResultProducer */
         ResultProducer: {
