@@ -29,6 +29,8 @@ describe("usePipeline", () => {
     format_version: 2,
     created_at: "2026-12-05T10:00:00Z",
     updated_at: "2026-12-05T10:05:00Z",
+    groups: [],
+    frames: [],
     nodes: [
       {
         node_id: "nd_a",
@@ -240,4 +242,87 @@ describe("undo history (UI_GUIDE.md §8)", () => {
     for (let i = 0; i < 105; i += 1) state().add("preprocess.snv", { x: i, y: 0 });
     expect(history().pastStates).toHaveLength(100);
   });
+
+  describe("groups, frames and notes (T4.13b)", () => {
+    const three = () => {
+      for (let i = 0; i < 3; i += 1) state().add("preprocess.snv", { x: i * 200, y: 0 });
+      return ["nd_1", "nd_2", "nd_3"];
+    };
+
+    it("groups blocks not yet grouped, ungroups, and undoes both", () => {
+      const ids = three();
+      expect(state().group(["nd_1"], "G")).toBeNull();
+      const id = state().group(ids.slice(0, 2), "G");
+      expect(state().groups).toEqual([
+        {
+          group_id: id,
+          label: "G",
+          node_ids: ["nd_1", "nd_2"],
+          promoted_params: [],
+          collapsed: false,
+        },
+      ]);
+      // nd_2 is taken: only nd_3 is left, which is not a group.
+      expect(state().group(["nd_2", "nd_3"], "H")).toBeNull();
+      state().ungroup(id ?? "");
+      expect(state().groups).toEqual([]);
+      history().undo();
+      expect(state().groups).toHaveLength(1);
+    });
+
+    it("promotes a parameter once and takes it back", () => {
+      const id = state().group(three(), "G") ?? "";
+      state().togglePromoted(id, "nd_2", "window");
+      state().togglePromoted(id, "nd_9", "window"); // not in the group: ignored
+      expect(state().groups[0]?.promoted_params).toEqual([{ node_id: "nd_2", param: "window" }]);
+      state().togglePromoted(id, "nd_2", "window");
+      expect(state().groups[0]?.promoted_params).toEqual([]);
+    });
+
+    it("drops deleted blocks from groups and frames, and empty ones with them", () => {
+      const ids = three();
+      const g = state().group(ids.slice(0, 2), "G") ?? "";
+      state().togglePromoted(g, "nd_2", "window");
+      state().addFrame(["nd_1"], "F");
+      state().onNodesChange([
+        { type: "remove", id: "nd_2" },
+        { type: "remove", id: "nd_1" },
+      ]);
+      expect(state().groups).toEqual([]);
+      expect(state().frames).toEqual([]);
+    });
+
+    it("keeps groups, frames and notes through load and toDocument", () => {
+      three();
+      const g = state().group(["nd_1", "nd_2"], "G") ?? "";
+      state().setGroup(g, { collapsed: true });
+      state().addFrame(["nd_3"], "F");
+      state().setNote("nd_3", "  check ");
+      usePipeline.setState({ meta: { ...META } });
+      const doc = toDocument(state(), { "preprocess.snv": "1.0.0" });
+      expect(doc?.groups?.[0]).toMatchObject({ label: "G", collapsed: true });
+      expect(doc?.frames?.[0]).toMatchObject({ label: "F", node_ids: ["nd_3"] });
+      expect(doc?.nodes[2]?.notes).toBe("  check ");
+      state().load(doc as PipelineFile);
+      expect(toDocument(state(), {})).toEqual(doc);
+      expect(state().next).toBe(6); // ids after the groups and frames stay unique
+    });
+
+    it("removes a blank note and caps a long one", () => {
+      three();
+      state().setNote("nd_1", "x".repeat(2500));
+      expect(state().nodes[0]?.data.notes).toHaveLength(2000);
+      state().setNote("nd_1", "  ");
+      expect(state().nodes[0]?.data.notes).toBeNull();
+    });
+  });
 });
+
+const META = {
+  pipeline_id: "ppl_1",
+  name: "NIR",
+  revision: 1,
+  format_version: 2 as const,
+  created_at: "2026-12-05T10:00:00Z",
+  updated_at: "2026-12-05T10:05:00Z",
+};
