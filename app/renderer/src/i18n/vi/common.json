@@ -186,16 +186,7 @@
       }
     }
   },
-  "datasets": {
-    "gasoline_nir": "Xăng NIR"
-  },
   "plots": {
-    "raw": "Phổ gốc",
-    "snv": "Sau SNV",
-    "empty": "Nhấn Chạy để xem phổ.",
-    "wavelength_nm": "Bước sóng (nm)",
-    "log_inv_r": "log(1/R)",
-    "snv_value": "Giá trị SNV",
     "axis_nm": "Bước sóng (nm)",
     "axis_cm1": "Số sóng (cm⁻¹)",
     "axis_um": "Bước sóng (µm)",
@@ -476,7 +467,6 @@
   },
   "drawer": {
     "title": "Ngăn dưới",
-    "preview": "Xem trước",
     "jobs": "Tác vụ",
     "collapse": "Thu gọn ngăn",
     "expand": "Mở rộng ngăn",

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useProject } from "@/state/project";
+import { useRun } from "@/state/run";
 import {
   activate,
   close,
@@ -18,7 +19,8 @@ import {
   remove,
   rename,
   type Tab,
-  type TabRun,
+  type TabMark,
+  tabMark,
   useTabs,
 } from "@/state/tabs";
 import { Button } from "@/ui/Button";
@@ -28,17 +30,17 @@ const ITEM =
 const ICON_BUTTON =
   "hover:bg-surface-2 text-muted-foreground inline-flex size-8 shrink-0 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
 
-function Mark({ run }: { run: TabRun | undefined }) {
+function Mark({ state }: { state: TabMark | undefined }) {
   const { t } = useTranslation();
-  if (run === undefined || run.state === "done") return null;
-  const label = t(`tabs.run.${run.state}`);
+  if (state === undefined) return null;
+  const label = t(`tabs.run.${state}`);
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
       className={`size-2 shrink-0 rounded-full ${
-        run.state === "running" ? "bg-primary motion-safe:animate-pulse" : "bg-state-error"
+        state === "running" ? "bg-primary motion-safe:animate-pulse" : "bg-state-error"
       }`}
     />
   );
@@ -73,7 +75,8 @@ function Rename({ tab, onDone }: { tab: Tab; onDone: () => void }) {
 
 export function CanvasTabs() {
   const { t } = useTranslation();
-  const { all, open, active, runs } = useTabs();
+  const { all, open, active } = useTabs();
+  const jobs = useRun((s) => s.jobs);
   const project = useProject((s) => s.project);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [list, setList] = useState(false);
@@ -119,7 +122,7 @@ export function CanvasTabs() {
                           : "text-muted-foreground hover:bg-surface-2 font-medium"
                       }`}
                     >
-                      <Mark run={runs[id]} />
+                      <Mark state={tabMark(jobs, id)} />
                       <span className="truncate">{tab.name}</span>
                     </button>
                   )}

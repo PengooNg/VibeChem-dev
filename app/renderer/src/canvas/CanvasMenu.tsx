@@ -2,8 +2,7 @@
 // app/renderer/src/canvas/CanvasMenu.tsx — right-click menus of the canvas (UI_GUIDE.md §8).
 //
 // On a block of the drawn pipeline: Duplicate, Delete. On the empty canvas: Add block…, Fit.
-// Elsewhere (edges, minimap, controls) no menu opens; the fixed skeleton blocks let the pointer
-// through, so they get the canvas menu. "Run to here" comes with
+// Elsewhere (edges, minimap, controls) no menu opens. "Run to here" comes with
 // T4.09b and "Learn" with T4.10b. Non-modal (§0 C11), on the menu layer (§0 C10).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { XYPosition } from "@xyflow/react";

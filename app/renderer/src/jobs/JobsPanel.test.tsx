@@ -58,7 +58,7 @@ afterEach(() => {
   requestMock.mockReset();
   useRun.setState(EMPTY);
   useProject.setState({ project: null, save: null, error: null });
-  useTabs.setState({ all: [], open: [], active: null, runs: {}, views: {}, error: null });
+  useTabs.setState({ all: [], open: [], active: null, views: {}, error: null });
 });
 
 describe("JobsPanel", () => {

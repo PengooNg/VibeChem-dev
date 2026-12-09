@@ -27,10 +27,10 @@ describe("engine commands", () => {
     );
   });
 
-  it("runs the bundled engine with the bundled testdata and dev mode forced off", () => {
+  it("runs the bundled engine with dev mode forced off", () => {
     expect(packagedEngineCommand("res", "darwin", { PATH: "p", VIBECHEM_DEV: "1" })).toEqual({
       file: join("res", "engine", "vibechem-engine"),
-      args: ["--testdata-dir", join("res", "testdata")],
+      args: [],
       cwd: join("res", "engine"),
       env: { PATH: "p" },
     });
