@@ -755,7 +755,7 @@ export interface components {
             /** To Port */
             to_port: string;
         };
-        EngineEvent: components["schemas"]["RunStarted"] | components["schemas"]["NodeStateEvent"] | components["schemas"]["NodeProgressEvent"] | components["schemas"]["RunProgressEvent"] | components["schemas"]["RunFinished"] | components["schemas"]["LogEvent"] | components["schemas"]["NativeFallback"] | components["schemas"]["MemoryThrottled"] | components["schemas"]["ExportFinished"];
+        EngineEvent: components["schemas"]["RunStarted"] | components["schemas"]["NodeStateEvent"] | components["schemas"]["NodeProgressEvent"] | components["schemas"]["RunProgressEvent"] | components["schemas"]["RunFinished"] | components["schemas"]["LogEvent"] | components["schemas"]["NativeFallback"] | components["schemas"]["MemoryThrottled"] | components["schemas"]["ExportFinished"] | components["schemas"]["SystemUsageEvent"];
         /** EnumParam */
         EnumParam: {
             /** Advanced */
@@ -883,6 +883,17 @@ export interface components {
             n_samples: number;
             /** Scheme */
             scheme: string;
+        };
+        /** GpuUsage */
+        GpuUsage: {
+            /** Mem Total Bytes */
+            mem_total_bytes: number;
+            /** Mem Used Bytes */
+            mem_used_bytes: number;
+            /** Name */
+            name: string;
+            /** Util Percent */
+            util_percent: number;
         };
         /** Health */
         Health: {
@@ -1803,6 +1814,38 @@ export interface components {
             os: string;
             /** Python Version */
             python_version: string;
+        };
+        /** SystemUsageData */
+        SystemUsageData: {
+            /** Cores Total */
+            cores_total: number;
+            /** Cores Used */
+            cores_used: number;
+            /** Cpu Percent */
+            cpu_percent: number;
+            /** Gpus */
+            gpus: components["schemas"]["GpuUsage"][];
+            /** Ram Total Bytes */
+            ram_total_bytes: number;
+            /** Ram Used Bytes */
+            ram_used_bytes: number;
+        };
+        /** SystemUsageEvent */
+        SystemUsageEvent: {
+            data: components["schemas"]["SystemUsageData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "system.usage";
         };
         /** TableColumn */
         TableColumn: {

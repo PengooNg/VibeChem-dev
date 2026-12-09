@@ -298,6 +298,16 @@ export function applySnapshot(
   return next;
 }
 
+export type SystemUsage = Schemas["SystemUsageData"];
+export type GpuUsage = Schemas["GpuUsage"];
+
+export interface SystemUsageState {
+  usage: SystemUsage | null;
+}
+
+/** Latest whole-machine CPU/RAM/GPU telemetry from `system.usage` (DATA_MODEL.md §8.6). */
+export const useSystemUsage = create<SystemUsageState>()(() => ({ usage: null }));
+
 export const useRun = create<RunView>()(() => EMPTY);
 
 /** Mark an active run as cancelling immediately while awaiting `run.finished`. */
@@ -365,6 +375,11 @@ export function useEngineEvents(): void {
             return;
           }
           if (!("seq" in event)) return;
+          if (event.type === "system.usage") {
+            useSystemUsage.setState({ usage: event.data });
+            useRun.setState({ seq: event.seq });
+            return;
+          }
           const projectId = useProject.getState().project?.project_id;
           const last = useRun.getState().seq;
           if (projectId === undefined) {

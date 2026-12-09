@@ -442,5 +442,20 @@
       "failed": "Failed",
       "cancelled": "Cancelled"
     }
+  },
+  "meter": {
+    "group_label": "System resources",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "Waiting for system usage…",
+    "no_gpu": "No supported GPU detected",
+    "high_suffix": "high usage",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} cores",
+    "tip_ram": "RAM {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%",
+    "aria_waiting": "{{label}}: waiting for data"
   }
 }

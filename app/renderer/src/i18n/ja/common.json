@@ -442,5 +442,20 @@
       "failed": "失敗",
       "cancelled": "中止済み"
     }
+  },
+  "meter": {
+    "group_label": "システムリソース",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "使用率を取得中…",
+    "no_gpu": "対応 GPU が見つかりません",
+    "high_suffix": "高負荷",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} コア",
+    "tip_ram": "RAM {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%",
+    "aria_waiting": "{{label}}: データ待機中"
   }
 }

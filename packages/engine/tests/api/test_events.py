@@ -5,6 +5,7 @@ recorded event sequence of one run."""
 
 from __future__ import annotations
 
+import importlib
 import json
 import socket
 import threading
@@ -101,25 +102,27 @@ def test_the_event_sequence_of_one_run_matches_the_recording(
     snap = finished(project, run_id)
     seqs = [e["seq"] for e in received]
     assert seqs == list(range(seqs[0], seqs[0] + len(seqs)))  # +1 per event, no gap
-    assert snap["last_seq"] == seqs[-1]
     for e in received:
         assert set(e) == {"seq", "ts", "type", "project_id", "run_id", "data"}
-        assert (e["project_id"], e["run_id"]) == (project.id, run_id)
         EVENT.validate_python(e, strict=True)  # the envelope as sent (T4.03a)
-    progress = [e["data"] for e in received if e["type"] == "run.progress"]
+    run_events = [e for e in received if e["type"] != "system.usage"]
+    assert snap["last_seq"] == run_events[-1]["seq"]
+    for e in run_events:
+        assert (e["project_id"], e["run_id"]) == (project.id, run_id)
+    progress = [e["data"] for e in run_events if e["type"] == "run.progress"]
     assert (
         progress[-1]["done_tasks"] == progress[-1]["total_tasks"] == snap["progress"]["total_tasks"]
     )
-    assert {e["type"] for e in received} <= {"run.started", "node.state", "node.progress", "run.progress", "run.finished"}  # fmt: skip
+    assert {e["type"] for e in run_events} <= {"run.started", "node.state", "node.progress", "run.progress", "run.finished"}  # fmt: skip
     recorded = [
         (e["type"], e["data"].get("node_id"), e["data"].get("state"))
-        for e in received
+        for e in run_events
         if e["type"] not in ("run.progress", "node.progress")
     ]
     assert recorded == RECORDED
-    assert received[0]["data"] == {"pipeline_id": pipeline["pipeline_id"], "revision": pipeline["revision"],
-                                   "planned_tasks": 5, "cached_tasks": None}  # fmt: skip
-    end = received[-1]["data"]
+    assert run_events[0]["data"] == {"pipeline_id": pipeline["pipeline_id"], "revision": pipeline["revision"],
+                                     "planned_tasks": 5, "cached_tasks": None}  # fmt: skip
+    end = run_events[-1]["data"]
     assert end["status"] == "succeeded"
     assert end["failed_nodes"] == []
     assert end["cached_tasks"] == 0
@@ -130,6 +133,102 @@ def test_the_hub_numbers_events_without_clients() -> None:
     hub = EventHub()
     event = {"level": "info", "message": "m"}  # a real shape: the conftest checks every event
     assert [hub.publish("log", event) for _ in range(3)] == [1, 2, 3]
+
+
+def test_system_usage_event_emitted_over_websocket(
+    client: TestClient, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Connected clients receive ``system.usage`` events matching DATA_MODEL.md §8.6."""
+    monkeypatch.setattr(events_module, "USAGE_INTERVAL_S", 0.02)
+    with client.websocket_connect(URL) as ws:
+        ws.send_json({"type": "auth", "token": token})
+        msg = ws.receive_json()
+    EVENT.validate_python(msg, strict=True)
+    assert msg["type"] == "system.usage"
+    assert msg["project_id"] is None
+    assert msg["run_id"] is None
+    data = msg["data"]
+    assert 0.0 <= data["cpu_percent"] <= 100.0
+    assert data["cores_total"] >= 1
+    assert 0 <= data["cores_used"] <= data["cores_total"]
+    assert data["ram_total_bytes"] >= 1
+    assert 0 <= data["ram_used_bytes"] <= data["ram_total_bytes"]
+    assert isinstance(data["gpus"], list)
+
+
+def test_sample_system_usage_no_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When ``nvidia-ml-py`` is absent, ``gpus`` is empty without error."""
+    monkeypatch.setattr(events_module, "_nvml_state", None)
+
+    def _missing(name: str) -> Any:
+        raise ModuleNotFoundError(name)
+
+    monkeypatch.setattr(importlib, "import_module", _missing)
+    sample = events_module.sample_system_usage()
+    assert sample["gpus"] == []
+    # Second call uses cached unavailable state without re-importing.
+    assert events_module.sample_system_usage()["gpus"] == []
+
+
+def test_sample_system_usage_with_mock_nvidia_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mocked ``pynvml`` populates ``gpus[]`` with name, utilisation and memory."""
+
+    class _FakeUtil:
+        gpu = 41
+
+    class _FakeMem:
+        used = 3_435_973_836
+        total = 12_884_901_888
+
+    class _FakeNvml:
+        def nvmlInit(self) -> None:
+            pass
+
+        def nvmlDeviceGetCount(self) -> int:
+            return 1
+
+        def nvmlDeviceGetHandleByIndex(self, idx: int) -> int:
+            assert idx == 0
+            return 42
+
+        def nvmlDeviceGetName(self, handle: int) -> bytes:
+            assert handle == 42
+            return b"RTX 4070"
+
+        def nvmlDeviceGetUtilizationRates(self, handle: int) -> _FakeUtil:
+            assert handle == 42
+            return _FakeUtil()
+
+        def nvmlDeviceGetMemoryInfo(self, handle: int) -> _FakeMem:
+            assert handle == 42
+            return _FakeMem()
+
+    def _load_fake(_name: str) -> Any:
+        return _FakeNvml()
+
+    monkeypatch.setattr(events_module, "_nvml_state", None)
+    monkeypatch.setattr(importlib, "import_module", _load_fake)
+    sample = events_module.sample_system_usage()
+    assert sample["gpus"] == [
+        {
+            "name": "RTX 4070",
+            "util_percent": 41.0,
+            "mem_used_bytes": 3_435_973_836,
+            "mem_total_bytes": 12_884_901_888,
+        }
+    ]
+
+
+def test_sample_system_usage_handles_nvml_runtime_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A transient NVML failure returns ``gpus: []`` instead of crashing the sampler."""
+
+    class _BrokenNvml:
+        def nvmlDeviceGetCount(self) -> int:
+            raise RuntimeError("NVML driver reset")
+
+    monkeypatch.setattr(events_module, "_nvml_state", _BrokenNvml())
+    sample = events_module.sample_system_usage()
+    assert sample["gpus"] == []
 
 
 def test_live_uvicorn_upgrades_events_websocket_with_wsproto(token: str) -> None:
