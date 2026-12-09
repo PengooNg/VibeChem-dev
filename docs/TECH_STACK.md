@@ -75,11 +75,11 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 |---|---|---|
 | Electron | **45.x** | Desktop shell (supported until Apr 2027; upgrade every second major) |
 | electron-builder | 26.x (T0.11: 26.18.0, exact pin) | Installers: NSIS `.exe`, `.dmg` (arm64 + x64), AppImage/`.deb` |
-| TypeScript | **6.0.x** | Last JavaScript-based compiler; all tooling compatible. Re-evaluate TypeScript 7 at v1.1 |
-| React | 19.2.x | UI |
-| Vite | 7.x | Dev server + build |
-| electron-vite | 5.x | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
-| @vitejs/plugin-react | matching Vite 7 | |
+| TypeScript | **6.0.x** | Last JavaScript-based compiler; all tooling compatible. TypeScript 7 (native compiler) has no JS API: typescript-eslint 8.75 rejects it (`TS 7.0` unsupported), `openapi-typescript` 7.13 and `app/scripts/check-i18n.mjs` import `typescript`; Decision by Quan (2026-12-09): keep 6.0.x until typescript-eslint supports 7 (R11) |
+| React | 19.3.x (T4.11b: 19.3.1, exact pin) | UI |
+| Vite | 8.x (T4.11b: 8.4.2, exact pin) | Dev server + build |
+| electron-vite | 6.x (T4.11b: 6.0.0, exact pin) | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
+| @vitejs/plugin-react | 6.x, matching Vite 8 (T4.11b: 6.3.1) | |
 | Tailwind CSS | 4.x | Styling (UI_GUIDE.md tokens) |
 | shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x; `@radix-ui/react-tooltip` 1.4.x (MIT) for the library tooltips (T4.05) |
 | @xyflow/react | 12.x (not 13 pre-release) | Pipeline canvas (keep its attribution; MIT) |
@@ -99,9 +99,9 @@ Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif
 ### 1.6 Frontend dev tools
 | Tool | Purpose |
 |---|---|
-| ESLint 9 (flat config) + typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Lint |
+| ESLint 10 (flat config; T4.11b: 10.16.0) + typescript-eslint 8.75.0, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Lint |
 | Prettier 3 | Format |
-| Vitest 4 + Testing Library + jsdom | Component/unit tests |
+| Vitest 5 (T4.11b: 5.1.2) + Testing Library + jsdom | Component/unit tests |
 | `@playwright/test` (Electron mode) | End-to-end tests of the desktop app |
 | `@playwright/cli` | Agent browser control for visual checks (token-efficient; replaces Playwright MCP) |
 
