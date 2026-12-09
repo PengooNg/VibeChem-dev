@@ -156,6 +156,9 @@ test("2,000 spectra redraw in under 100 ms; zoom, read-out and density work", as
     // 2,000 spectra redraw in < 100 ms (the measure includes one animation frame). Shared CI
     // runners (Windows especially) are slower and noisier, so CI allows 250 ms; the 100 ms target
     // is still checked on a developer machine (decision by Quan, issue #157 PR).
+    test
+      .info()
+      .annotations.push({ type: "zoom redraw ms", description: String(timing.zoomRedraw) });
     expect(timing.zoomRedraw).toBeLessThan(process.env.CI ? 250 : 100);
     expect(timing.zoomed).toEqual([1300, 1800]);
     // Hover: the read-out names the axis value under the pointer and the nearest spectrum's row.
