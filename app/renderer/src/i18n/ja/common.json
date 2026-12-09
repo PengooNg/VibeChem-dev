@@ -5,7 +5,6 @@
   "toolbar": {
     "label": "実行コントロール",
     "run": "実行",
-    "running": "実行中…",
     "run_selected": "選択ブロックまで実行",
     "run_next": "次のブロックを実行",
     "auto_run_on": "軽量ブロックの自動実行：オン",

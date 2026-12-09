@@ -10,6 +10,6 @@ export default defineConfig({
   resolve: { alias: { "@": resolve(import.meta.dirname, "renderer/src") } },
   test: {
     environment: "jsdom",
-    include: ["renderer/src/**/*.test.{ts,tsx}", "main/**/*.test.ts"],
+    include: ["renderer/src/**/*.test.{ts,tsx}", "main/**/*.test.ts", "scripts/**/*.test.ts"],
   },
 });
