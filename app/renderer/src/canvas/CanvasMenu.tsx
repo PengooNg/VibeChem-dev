@@ -19,6 +19,7 @@ interface CanvasMenuProps {
   /** Whether a drawn block is currently set to auto-run (for right-click toggle, T4.09b). */
   autoRunFor?: (id: string) => boolean;
   onToggleAutoRun?: (id: string) => void;
+  onLearn?: (id: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   /** Open the block picker at a point in window px. */
@@ -34,6 +35,7 @@ export function CanvasMenu({
   isDrawn,
   autoRunFor,
   onToggleAutoRun,
+  onLearn,
   onDuplicate,
   onDelete,
   onAddBlock,
@@ -91,6 +93,16 @@ export function CanvasMenu({
               >
                 {t("menu.duplicate")}
               </ContextMenu.Item>
+              {onLearn !== undefined && (
+                <ContextMenu.Item
+                  className={ITEM}
+                  onSelect={() => {
+                    onLearn(target.id);
+                  }}
+                >
+                  {t("menu.learn")}
+                </ContextMenu.Item>
+              )}
               <ContextMenu.Separator className="bg-border my-1 h-px" />
               <ContextMenu.Item
                 className={ITEM}

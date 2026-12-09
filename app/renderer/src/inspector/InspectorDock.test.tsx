@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Spectra } from "@/api/client";
 import "@/i18n";
+import { useLearn } from "@/learn/state";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY, useRun } from "@/state/run";
@@ -87,6 +88,7 @@ beforeEach(() => {
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
   useProject.setState({ project: null, save: null, error: null, checked: null });
   useRun.setState(EMPTY);
+  useLearn.getState().reset();
 });
 
 afterEach(() => {
@@ -235,5 +237,37 @@ describe("InspectorDock", () => {
     renderDock();
     expect(await screen.findByText("60 × 401")).toBeDefined();
     expect(await screen.findByTestId("inspector-plot")).toBeDefined();
+  });
+
+  it("opens the Learn tab without changing canvas selection (UI_GUIDE §0 C11)", async () => {
+    mockRequest.mockImplementation((path: string) => {
+      if (path === "/blocks") return Promise.resolve({ blocks: [] });
+      if (path === "/blocks/preprocess.snv") {
+        return Promise.resolve({
+          block_id: "preprocess.snv",
+          block_class: "preprocess",
+          references: ["barnes1989snv"],
+        });
+      }
+      return Promise.resolve(SAVGOL_DETAIL);
+    });
+    usePipeline.setState({
+      nodes: [
+        {
+          id: "nd_1",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "preprocess.savgol" },
+          selected: true,
+        },
+      ],
+    });
+
+    renderDock();
+    useLearn.getState().openLearn("preprocess.snv");
+    expect(await screen.findByRole("heading", { level: 2, name: "SNV" })).toBeDefined();
+    expect(screen.getByRole("tab", { name: "Learn" }).getAttribute("aria-selected")).toBe("true");
+    // Selection on the canvas stays untouched.
+    expect(usePipeline.getState().nodes[0]?.selected).toBe(true);
   });
 });

@@ -346,13 +346,15 @@
   "commands": {
     "run": "Run",
     "fit": "Fit all blocks in view",
-    "fit_selection": "Fit selected blocks in view"
+    "fit_selection": "Fit selected blocks in view",
+    "learn": "Open Learn"
   },
   "menu": {
     "block": "Block actions",
     "canvas": "Canvas actions",
     "add_block": "Add block…",
     "fit": "Fit all blocks in view",
+    "learn": "Learn",
     "duplicate": "Duplicate",
     "delete": "Delete",
     "auto_run_enable": "Auto-run this block",
@@ -387,6 +389,8 @@
   },
   "inspector": {
     "title": "Inspector",
+    "learn_tab": "Learn",
+    "learn_more": "Learn more",
     "open": "Open inspector",
     "close": "Collapse inspector",
     "resize": "Resize inspector dock",

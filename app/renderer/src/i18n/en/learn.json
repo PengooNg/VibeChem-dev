@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "Learn",
+    "empty": "Select a block or choose “Learn more” from the block library to read how a method works.",
+    "unavailable": "Learn notes for this block are not written yet.",
+    "loading": "Loading notes…",
+    "load_error": "Could not load the Learn notes for this block.",
+    "available_blocks": "Available guides",
+    "illustrative": "Illustrative",
+    "sections": {
+      "overview": "Overview",
+      "intuition": "Intuition",
+      "mathematics": "Mathematics",
+      "uses": "Spectroscopy use",
+      "parameters": "Parameters",
+      "limits": "Limitations and pitfalls",
+      "references": "References"
+    },
+    "param": {
+      "default": "Default",
+      "range": "Range",
+      "unit": "Unit"
+    }
+  },
+  "popover": {
+    "learn_more": "Learn more",
+    "intuition_label": "Intuition",
+    "use_label": "Use"
+  },
+  "refs": {
+    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777."
+  },
+  "blocks": {
+    "preprocess": {
+      "snv": {
+        "summary": "Centres each spectrum to zero mean and scales it to unit standard deviation.",
+        "overview": "Standard Normal Variate (SNV) normalises each spectrum independently across its wavelength axis. Because every row is transformed using only its own mean and standard deviation, SNV is stateless and safe to place anywhere inside cross-validation without refitting.",
+        "intuition": "Shifts every spectrum onto the same baseline level and vertical spread so particle-size scatter does not dominate.",
+        "popover_use": "Diffuse reflectance NIR spectra of powders, grains, or solids with additive and multiplicative scatter.",
+        "sym": {
+          "x_ij": "absorbance or intensity of sample i at channel j",
+          "x_bar": "mean of sample i across all spectral channels",
+          "s_i": "standard deviation of sample i across all spectral channels (with ddof degrees of freedom)"
+        },
+        "param_ddof_range": "0 or 1",
+        "param_ddof_effect": "Uses sample standard deviation (N − 1) when 1, or population standard deviation (N) when 0.",
+        "use_nir": "Common first step for diffuse reflectance NIR of powders and solids where path-length and particle-size scatter shift and tilt spectra.",
+        "limit_flat": "Rejects constant (flat) spectra because their standard deviation is zero.",
+        "limit_noise": "Amplifies noisy baseline regions if large uninformative regions are included; cut noisy ends first."
+      }
+    }
+  }
+}

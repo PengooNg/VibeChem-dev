@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "学習",
+    "empty": "ブロックを選択するか、ライブラリから「詳しく見る」を選ぶと手法の解説が表示されます。",
+    "unavailable": "このブロックの学習ノートはまだ用意されていません。",
+    "loading": "解説を読み込み中…",
+    "load_error": "このブロックの学習ノートを読み込めませんでした。",
+    "available_blocks": "利用可能なガイド",
+    "illustrative": "説明用の例",
+    "sections": {
+      "overview": "概要",
+      "intuition": "直感的な理解",
+      "mathematics": "数式",
+      "uses": "分光での用途",
+      "parameters": "パラメータ",
+      "limits": "制限と注意点",
+      "references": "参考文献"
+    },
+    "param": {
+      "default": "既定値",
+      "range": "範囲",
+      "unit": "単位"
+    }
+  },
+  "popover": {
+    "learn_more": "詳しく見る",
+    "intuition_label": "直感",
+    "use_label": "用途"
+  },
+  "refs": {
+    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777."
+  },
+  "blocks": {
+    "preprocess": {
+      "snv": {
+        "summary": "各スペクトルを平均 0・標準偏差 1 に標準化します。",
+        "overview": "標準正規変量変換（SNV）は、各スペクトルを波長方向に独立して正規化します。各行が自身の平均と標準偏差のみを使うため学習状態を持たず、交差検証の中で再学習なしに安全に使えます。",
+        "intuition": "すべてのスペクトルを同じベースラインと縦幅に揃え、粒径散乱の影響を抑えます。",
+        "popover_use": "加算・乗算的な散乱がある粉体・穀物・固体の拡散反射 NIR スペクトル。",
+        "sym": {
+          "x_ij": "試料 i のチャネル j における吸光度または強度",
+          "x_bar": "試料 i の全波長チャネルにわたる平均値",
+          "s_i": "試料 i の全波長チャネルにわたる標準偏差（自由度 ddof）"
+        },
+        "param_ddof_range": "0 または 1",
+        "param_ddof_effect": "1 で標本標準偏差（N − 1）、0 で母標準偏差（N）を使います。",
+        "use_nir": "光路長や粒径による散乱でオフセットと傾きが生じる粉体・固体の拡散反射 NIR の定番の前処理です。",
+        "limit_flat": "一定の（平坦な）スペクトルは標準偏差が 0 になるため拒否されます。",
+        "limit_noise": "ノイズの多い領域を含めると増幅されます。先に波長範囲カットを行ってください。"
+      }
+    }
+  }
+}
