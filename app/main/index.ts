@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -13,6 +13,7 @@ import {
   net,
   type OpenDialogOptions,
   protocol,
+  type SaveDialogOptions,
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
@@ -97,6 +98,21 @@ void app.whenReady().then(() => {
       ? dialog.showOpenDialog(options)
       : dialog.showOpenDialog(window, options));
     return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+  // Save dialog for project `.vcz` export (TASKS.md T4.09b; TECH_STACK.md §10 trusted page only).
+  ipcMain.handle("project:save-file", async (event, title: unknown, defaultName: unknown) => {
+    if (!trusted(event)) throw new Error("project:save-file refused for an untrusted page");
+    const safeDefault = typeof defaultName === "string" ? basename(defaultName) : "";
+    const options: SaveDialogOptions = {
+      ...(typeof title === "string" ? { title } : {}),
+      ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
+      filters: [{ name: "VibeChem project archive", extensions: ["vcz"] }],
+    };
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const result = await (window === null
+      ? dialog.showSaveDialog(options)
+      : dialog.showSaveDialog(window, options));
+    return result.canceled ? null : (result.filePath ?? null);
   });
   // Window chrome, menus and dialogs follow the theme picked in the app (UI_GUIDE §1.2).
   ipcMain.handle("theme:set", (event, mode: unknown) => {

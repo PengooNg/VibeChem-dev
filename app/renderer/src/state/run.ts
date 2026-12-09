@@ -29,15 +29,84 @@ export interface NodeRun {
   stored: boolean;
 }
 
+export type JobStatus = Schemas["RunSnapshot"]["status"] | "cancelling";
+
+export interface JobRun {
+  runId: string;
+  pipelineId: string;
+  status: JobStatus;
+  doneTasks: number;
+  totalTasks: number;
+  etaS: number | null;
+  coresUsed: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  durationS: number | null;
+  cachedTasks: number | null;
+  failedNodes: readonly string[];
+}
+
+export interface HudState {
+  kind: "idle" | "running" | "done" | "error";
+  runId: string | null;
+  startedAtMs: number | null;
+  durationS: number | null;
+  activeNodeId: string | null;
+  /** `null` when the running node has not emitted `node.progress` (indeterminate bar). */
+  activeNodeProgress: number | null;
+  /** ETA from `run.progress` / `node.progress` `eta_s` only; never fabricated. */
+  etaS: number | null;
+  runNodes: readonly string[];
+  doneNodes: readonly string[];
+  failedNodeId: string | null;
+}
+
+export const EMPTY_HUD: HudState = {
+  kind: "idle",
+  runId: null,
+  startedAtMs: null,
+  durationS: null,
+  activeNodeId: null,
+  activeNodeProgress: null,
+  etaS: null,
+  runNodes: [],
+  doneNodes: [],
+  failedNodeId: null,
+};
+
 export interface RunView {
   /** `seq` of the last event seen; `null` before the first. */
   seq: number | null;
   nodes: Readonly<Record<string, NodeRun>>;
+  jobs: Readonly<Record<string, JobRun>>;
+  hud: HudState;
 }
 
-export const EMPTY: RunView = { seq: null, nodes: {} };
+export const EMPTY: RunView = { seq: null, nodes: {}, jobs: {}, hud: EMPTY_HUD };
 
 const IDLE: NodeRun = { state: "idle", warning: false, stored: false };
+
+function emptyJob(runId: string): JobRun {
+  return {
+    runId,
+    pipelineId: "",
+    status: "queued",
+    doneTasks: 0,
+    totalTasks: 0,
+    etaS: null,
+    coresUsed: null,
+    startedAt: null,
+    finishedAt: null,
+    durationS: null,
+    cachedTasks: null,
+    failedNodes: [],
+  };
+}
+
+function setJob(view: RunView, runId: string, change: Partial<JobRun>): RunView {
+  const prev = view.jobs[runId] ?? emptyJob(runId);
+  return { ...view, jobs: { ...view.jobs, [runId]: { ...prev, ...change } } };
+}
 
 function setNode(view: RunView, id: string, change: Partial<NodeRun>): RunView {
   const node = { ...(view.nodes[id] ?? IDLE), ...change };
@@ -51,18 +120,137 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
   const next = { ...view, seq: event.seq };
   if (event.project_id !== projectId) return next;
   switch (event.type) {
-    case "run.started":
-      return {
+    case "run.started": {
+      const parsedTs = Date.parse(event.ts);
+      const cleared: RunView = {
         ...next,
         nodes: Object.fromEntries(
           Object.entries(next.nodes).map(([id, n]) => [id, { ...n, warning: false }]),
         ),
+        hud: {
+          ...EMPTY_HUD,
+          kind: "running",
+          runId: event.run_id,
+          startedAtMs: Number.isFinite(parsedTs) ? parsedTs : Date.now(),
+        },
       };
-    case "node.state":
-      return setNode(next, event.data.node_id, { state: event.data.state });
+      if (event.run_id === null) return cleared;
+      const prev = cleared.jobs[event.run_id];
+      return setJob(cleared, event.run_id, {
+        pipelineId: event.data.pipeline_id,
+        status: "running",
+        doneTasks: 0,
+        totalTasks: event.data.planned_tasks,
+        etaS: null,
+        coresUsed: prev?.coresUsed ?? null,
+        startedAt: prev?.startedAt ?? event.ts,
+        finishedAt: null,
+        durationS: null,
+        cachedTasks: event.data.cached_tasks,
+        failedNodes: [],
+      });
+    }
+    case "run.progress": {
+      const withHud: RunView =
+        next.hud.kind === "running"
+          ? { ...next, hud: { ...next.hud, etaS: event.data.eta_s } }
+          : next;
+      if (event.run_id === null) return withHud;
+      const prev = withHud.jobs[event.run_id];
+      return setJob(withHud, event.run_id, {
+        status: prev?.status === "cancelling" ? "cancelling" : "running",
+        doneTasks: event.data.done_tasks,
+        totalTasks: event.data.total_tasks,
+        etaS: event.data.eta_s,
+      });
+    }
+    case "run.finished": {
+      const failedNodeId =
+        event.data.failed_nodes[0] ?? next.hud.failedNodeId ?? next.hud.activeNodeId;
+      const nextHud: HudState =
+        event.data.status === "succeeded"
+          ? {
+              ...next.hud,
+              kind: "done",
+              durationS: event.data.duration_s,
+              activeNodeProgress: null,
+              etaS: null,
+            }
+          : event.data.status === "failed"
+            ? {
+                ...next.hud,
+                kind: "error",
+                durationS: event.data.duration_s,
+                activeNodeProgress: null,
+                etaS: null,
+                failedNodeId,
+              }
+            : { ...EMPTY_HUD };
+      const withHud: RunView = { ...next, hud: nextHud };
+      if (event.run_id === null) return withHud;
+      const prev = withHud.jobs[event.run_id];
+      const total = prev?.totalTasks ?? 0;
+      return setJob(withHud, event.run_id, {
+        status: event.data.status,
+        doneTasks:
+          event.data.status === "succeeded"
+            ? Math.max(prev?.doneTasks ?? 0, total)
+            : (prev?.doneTasks ?? 0),
+        etaS: null,
+        finishedAt: event.ts,
+        durationS: event.data.duration_s,
+        cachedTasks: event.data.cached_tasks,
+        failedNodes: event.data.failed_nodes,
+      });
+    }
+    case "node.state": {
+      const updated = setNode(next, event.data.node_id, { state: event.data.state });
+      if (updated.hud.kind !== "running") return updated;
+      const nid = event.data.node_id;
+      const runNodes = updated.hud.runNodes.includes(nid)
+        ? updated.hud.runNodes
+        : [...updated.hud.runNodes, nid];
+      const doneNodes =
+        event.data.state === "done" && !updated.hud.doneNodes.includes(nid)
+          ? [...updated.hud.doneNodes, nid]
+          : updated.hud.doneNodes;
+      const activeNodeId =
+        event.data.state === "running" || event.data.state === "error"
+          ? nid
+          : updated.hud.activeNodeId;
+      const activeNodeProgress =
+        event.data.state === "running"
+          ? null
+          : event.data.state === "done" && updated.hud.activeNodeId === nid
+            ? null
+            : updated.hud.activeNodeProgress;
+      const failedNodeId = event.data.state === "error" ? nid : updated.hud.failedNodeId;
+      return {
+        ...updated,
+        hud: {
+          ...updated.hud,
+          runNodes,
+          doneNodes,
+          activeNodeId,
+          activeNodeProgress,
+          failedNodeId,
+        },
+      };
+    }
     case "node.progress": {
-      const { node_id, done, total } = event.data;
-      return setNode(next, node_id, { progress: total > 0 ? done / total : 0 });
+      const { node_id, done, total, eta_s } = event.data;
+      const ratio = total > 0 ? done / total : 0;
+      const updated = setNode(next, node_id, { progress: ratio });
+      if (updated.hud.kind !== "running") return updated;
+      return {
+        ...updated,
+        hud: {
+          ...updated.hud,
+          activeNodeId: node_id,
+          activeNodeProgress: ratio,
+          etaS: eta_s ?? updated.hud.etaS,
+        },
+      };
     }
     case "log": {
       const node = event.data.node_id;
@@ -75,12 +263,30 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
   }
 }
 
-/** Node states and progress of a run snapshot (after missed events). */
+/** Node states, progress and job metadata of a run snapshot (after missed events). */
 export function applySnapshot(
   view: RunView,
-  snapshot: Pick<Schemas["RunSnapshot"], "nodes" | "last_seq">,
+  snapshot: Pick<Schemas["RunSnapshot"], "nodes" | "last_seq"> &
+    Partial<Omit<Schemas["RunSnapshot"], "nodes" | "last_seq">>,
 ): RunView {
   let next: RunView = { ...view, seq: snapshot.last_seq ?? view.seq };
+  if (snapshot.run_id !== undefined) {
+    const prev = next.jobs[snapshot.run_id];
+    const active = snapshot.status === "queued" || snapshot.status === "running";
+    next = setJob(next, snapshot.run_id, {
+      pipelineId: snapshot.pipeline_id ?? prev?.pipelineId ?? "",
+      status:
+        prev?.status === "cancelling" && active
+          ? "cancelling"
+          : (snapshot.status ?? prev?.status ?? "queued"),
+      doneTasks: snapshot.progress?.done_tasks ?? prev?.doneTasks ?? 0,
+      totalTasks: snapshot.progress?.total_tasks ?? prev?.totalTasks ?? 0,
+      etaS: snapshot.progress?.eta_s ?? null,
+      coresUsed: snapshot.cores_used ?? prev?.coresUsed ?? null,
+      startedAt: snapshot.started_at ?? prev?.startedAt ?? null,
+      finishedAt: snapshot.finished_at ?? prev?.finishedAt ?? null,
+    });
+  }
   for (const n of snapshot.nodes) {
     next = setNode(next, n.node_id, { state: n.state });
     if (n.progress != null && n.state === "running") {
@@ -92,7 +298,44 @@ export function applySnapshot(
   return next;
 }
 
+export type SystemUsage = Schemas["SystemUsageData"];
+export type GpuUsage = Schemas["GpuUsage"];
+
+export interface SystemUsageState {
+  usage: SystemUsage | null;
+}
+
+/** Latest whole-machine CPU/RAM/GPU telemetry from `system.usage` (DATA_MODEL.md §8.6). */
+export const useSystemUsage = create<SystemUsageState>()(() => ({ usage: null }));
+
 export const useRun = create<RunView>()(() => EMPTY);
+
+/** Mark an active run as cancelling immediately while awaiting `run.finished`. */
+export function markCancelling(runId: string): void {
+  useRun.setState((view) => {
+    const current = view.jobs[runId];
+    if (current !== undefined && current.status !== "queued" && current.status !== "running") {
+      return view;
+    }
+    return setJob(view, runId, { status: "cancelling" });
+  });
+}
+
+/** Mark `done` nodes as `stale` immediately on a live parameter edit (confirmed by `validate`). */
+export function markStale(nodeIds: readonly string[]): void {
+  useRun.setState((view) => {
+    let changed = false;
+    const next: Record<string, NodeRun> = { ...view.nodes };
+    for (const id of nodeIds) {
+      const current = next[id];
+      if (current !== undefined && current.state === "done") {
+        next[id] = { ...current, state: "stale" };
+        changed = true;
+      }
+    }
+    return changed ? { ...view, nodes: next } : view;
+  });
+}
 
 async function resync(c: EngineConnection, projectId: string, runId: string): Promise<void> {
   const snapshot = await request(c, "get", "/api/v1/projects/{project_id}/runs/{run_id}", {
@@ -111,7 +354,9 @@ export function useEngineEvents(): void {
     let closed = false;
     // A newly opened project starts with no run states (results are session-only).
     const unsubscribe = useProject.subscribe((s, before) => {
-      if (s.project?.project_id !== before.project?.project_id) useRun.setState({ nodes: {} });
+      if (s.project?.project_id !== before.project?.project_id) {
+        useRun.setState({ nodes: {}, jobs: {}, hud: EMPTY_HUD });
+      }
     });
     void getEngineConnection()
       .then((c) => {
@@ -130,6 +375,11 @@ export function useEngineEvents(): void {
             return;
           }
           if (!("seq" in event)) return;
+          if (event.type === "system.usage") {
+            useSystemUsage.setState({ usage: event.data });
+            useRun.setState({ seq: event.seq });
+            return;
+          }
           const projectId = useProject.getState().project?.project_id;
           const last = useRun.getState().seq;
           if (projectId === undefined) {
@@ -137,8 +387,12 @@ export function useEngineEvents(): void {
             return;
           }
           useRun.setState((view) => applyEvent(view, event, projectId));
+          if (event.type === "run.started" && event.project_id === projectId) {
+            void queries.invalidateQueries({ queryKey: ["runs", projectId] });
+          }
           if (event.type === "run.finished" && event.project_id === projectId) {
             void queries.invalidateQueries({ queryKey: ["outputs"] }); // "data here" shapes
+            void queries.invalidateQueries({ queryKey: ["runs", projectId] });
             void validate(); // stale nodes after the run
           }
           if (last !== null && event.seq !== last + 1 && event.run_id !== null) {

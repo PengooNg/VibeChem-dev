@@ -269,3 +269,110 @@ def test_a_compile_error_leaves_no_active_run(
             assert start(project, pipeline).status_code == 500
     assert project.client.get(f"{project.url}/runs", headers=project.auth).json() == {"runs": []}
     assert finished(project, started(project, pipeline))["status"] == "succeeded"
+
+
+def _put(project: Project, doc: dict[str, Any], nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    pipelines = Pipelines(project)
+    response = pipelines.put(doc, doc["revision"], nodes=nodes)
+    assert response.status_code == 200, response.text
+    updated: dict[str, Any] = response.json()
+    return updated
+
+
+def test_auto_lane_skips_heavy_nodes_unless_pinned(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    snap = finished(project, started(project, pipeline, lane="auto"))
+    assert snap["status"] == "succeeded"
+    assert {n["node_id"]: n["state"] for n in snap["nodes"]} == {
+        "nd_src": "done",
+        "nd_snv": "done",
+        "nd_kfold": "done",
+    }
+
+    # Pin heavy PLS on and light kfold off.
+    pinned_nodes = [
+        {**n, "auto_run": True}
+        if n["node_id"] == "nd_pls"
+        else ({**n, "auto_run": False} if n["node_id"] == "nd_kfold" else n)
+        for n in pipeline["nodes"]
+    ]
+    updated = _put(project, pipeline, pinned_nodes)
+    snap2 = finished(project, started(project, updated, lane="auto"))
+    assert snap2["status"] == "succeeded"
+    assert {n["node_id"]: n["state"] for n in snap2["nodes"]} == {
+        "nd_src": "done",
+        "nd_snv": "done",
+        "nd_pls": "done",
+    }
+
+
+def test_auto_lane_treats_light_node_over_threshold_as_heavy(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _heavy_snv(*_args: object, **_kwargs: object) -> dict[str, float | None]:
+        return {
+            "nd_src": 0.0,
+            "nd_snv": 5.0,
+            "nd_kfold": 0.01,
+            "nd_pls": 10.0,
+            "nd_cv": 40.0,
+        }
+
+    monkeypatch.setattr(runs_module, "estimate_pipeline", _heavy_snv)
+    snap = finished(project, started(project, pipeline, lane="auto"))
+    assert snap["status"] == "succeeded"
+    assert {n["node_id"] for n in snap["nodes"]} == {"nd_src", "nd_kfold"}
+
+
+def test_edit_during_auto_run_cancels_it_and_matches_manual_cache_keys(
+    project: Project, pipeline: dict[str, Any], executor: type[Executor]
+) -> None:
+    executor.gate = threading.Event()
+    auto1 = started(project, pipeline, lane="auto", seed=7)
+    while snapshot(project, auto1)["status"] != "running":
+        time.sleep(0.01)
+
+    edited_nodes = [
+        {**n, "params": {"ddof": 0}} if n["node_id"] == "nd_snv" else n for n in pipeline["nodes"]
+    ]
+    updated = _put(project, pipeline, edited_nodes)
+    auto2 = started(project, updated, lane="auto", seed=7)  # replaces auto1 without 409
+    executor.gate.set()
+
+    assert finished(project, auto1)["status"] == "cancelled"
+    assert finished(project, auto2)["status"] == "succeeded"
+
+    out_url = f"{project.url}/pipelines/{updated['pipeline_id']}/nodes/nd_snv/outputs"
+    auto_key = project.client.get(out_url, headers=project.auth).json()["outputs"][0]["result_key"]
+
+    before_manual = executor.submitted
+    manual = finished(project, started(project, updated, targets=["nd_snv"], lane="manual", seed=7))
+    assert manual["status"] == "succeeded"
+    assert executor.submitted == before_manual  # served from the exact same cache key
+    manual_key = project.client.get(out_url, headers=project.auth).json()["outputs"][0][
+        "result_key"
+    ]
+    assert manual_key == auto_key
+
+
+def test_manual_run_preempts_auto_run_without_409(
+    project: Project, pipeline: dict[str, Any], executor: type[Executor]
+) -> None:
+    executor.gate = threading.Event()
+    auto_id = started(project, pipeline, lane="auto")
+    while snapshot(project, auto_id)["status"] != "running":
+        time.sleep(0.01)
+
+    manual_id = started(project, pipeline, lane="manual")  # no RUN_ALREADY_ACTIVE
+    # A second manual or an auto run while manual is active still gets 409.
+    check_error(start(project, pipeline, lane="auto"), 409, "RUN_ALREADY_ACTIVE")
+    check_error(start(project, pipeline, lane="manual"), 409, "RUN_ALREADY_ACTIVE")
+
+    executor.gate.set()
+    assert finished(project, auto_id)["status"] == "cancelled"
+    manual_snap = finished(project, manual_id)
+    assert manual_snap["status"] == "succeeded"
+    assert {n["node_id"]: n["state"] for n in manual_snap["nodes"]} == dict.fromkeys(
+        ("nd_src", "nd_snv", "nd_kfold", "nd_pls", "nd_cv"), "done"
+    )

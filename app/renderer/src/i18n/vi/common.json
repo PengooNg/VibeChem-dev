@@ -3,8 +3,34 @@
     "name": "VibeChem"
   },
   "toolbar": {
+    "label": "Điều khiển chạy",
     "run": "Chạy",
-    "running": "Đang chạy…"
+    "running": "Đang chạy…",
+    "run_selected": "Chạy đến khối đã chọn",
+    "run_next": "Chạy khối tiếp theo",
+    "auto_run_on": "Tự động chạy khối nhẹ: bật",
+    "auto_run_off": "Tự động chạy khối nhẹ: tắt",
+    "export": "Xuất",
+    "export_pipeline": "Xuất quy trình (.vcp.json)",
+    "export_project": "Xuất dự án (.vcz)",
+    "export_project_title": "Xuất gói dự án VibeChem",
+    "stop": "Dừng",
+    "tip": {
+      "run": "Chạy tất cả  Ctrl+Enter",
+      "run_selected": "Chạy đến khối đã chọn  Ctrl+Shift+Enter",
+      "run_selected_disabled": "Chọn một khối trước",
+      "run_next": "Chạy khối tiếp theo",
+      "run_next_disabled": "Mọi khối đã được cập nhật",
+      "export": "Xuất quy trình",
+      "stop": "Dừng chạy",
+      "stop_disabled": "Không có lần chạy thủ công nào đang hoạt động"
+    }
+  },
+  "hud": {
+    "pipeline": "Quy trình",
+    "running": "Đang chạy · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "done": "Xong · {{count}} khối · {{clock}}",
+    "stopped_at": "Đã dừng tại {{block}}"
   },
   "canvas": {
     "label": "Khung vẽ quy trình",
@@ -17,7 +43,10 @@
     "controls": "Điều khiển thu phóng",
     "zoom_in": "Phóng to",
     "zoom_out": "Thu nhỏ",
-    "fit_view": "Hiện tất cả khối"
+    "fit_view": "Hiện tất cả khối",
+    "run_block": "Chạy {{name}}",
+    "run_block_est": "Chạy {{name}} · ~{{est}}",
+    "stop_block": "Dừng {{name}}"
   },
   "state": {
     "idle": "Chưa chạy",
@@ -183,6 +212,25 @@
       "path_not_writable": "VibeChem không thể ghi vào thư mục này.",
       "path_not_found": "Thư mục này không chứa dự án VibeChem.",
       "file_invalid": "Không đọc được tệp dự án trong thư mục này."
+    },
+    "block": {
+      "param_invalid": "Giá trị không hợp lệ ({{reason}}).",
+      "param_invalid_reason": {
+        "type": "Hãy nhập giá trị đúng kiểu dữ liệu.",
+        "below_min": "Giá trị nhỏ hơn mức tối thiểu.",
+        "above_max": "Giá trị vượt quá mức tối đa.",
+        "not_odd": "Giá trị phải là số nguyên lẻ.",
+        "not_a_choice": "Hãy chọn một trong các tùy chọn có sẵn.",
+        "constraint": "Không thỏa mãn điều kiện {{constraint}}.",
+        "unknown": "Tham số không xác định.",
+        "unknown_block": "Mã khối không xác định.",
+        "not_a_fold_block": "Khối phải tạo các phần kiểm định chéo.",
+        "not_a_spectra_step": "Khối phải biến đổi phổ.",
+        "too_many_candidates": "Không gian tìm kiếm vượt quá số ứng viên tối đa.",
+        "too_many_lv": "Số biến tiềm ẩn vượt quá giới hạn.",
+        "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
+        "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
+      }
     }
   },
   "library": {
@@ -306,7 +354,9 @@
     "add_block": "Thêm khối…",
     "fit": "Hiển thị vừa tất cả các khối",
     "duplicate": "Nhân bản",
-    "delete": "Xóa"
+    "delete": "Xóa",
+    "auto_run_enable": "Tự động chạy khối này",
+    "auto_run_wait": "Chờ nhấn Chạy"
   },
   "selection": {
     "label": "Sắp xếp các khối đã chọn",
@@ -334,5 +384,78 @@
       "running": "Đang chạy",
       "error": "Lần chạy trước thất bại"
     }
+  },
+  "inspector": {
+    "title": "Thanh thuộc tính",
+    "open": "Mở thanh thuộc tính",
+    "close": "Thu gọn thanh thuộc tính",
+    "resize": "Đổi chiều rộng thanh thuộc tính",
+    "empty": "Chọn một khối trên canvas để chỉnh sửa tham số.",
+    "multi": "Đang chọn {{count}} khối. Hãy chọn một khối để xem thuộc tính.",
+    "loading": "Đang tải tham số…",
+    "no_params": "Khối này không có tham số.",
+    "advanced": "Nâng cao",
+    "reset_default": "Đặt lại mặc định",
+    "reset_field": "Đặt lại {{name}} về mặc định",
+    "param_help": "Trợ giúp cho {{name}}",
+    "help_default": "Mặc định",
+    "help_range": "Khoảng",
+    "help_unit": "Đơn vị",
+    "help_rule": "Quy tắc",
+    "bool_on": "Bật",
+    "bool_off": "Tắt",
+    "range_from": "Đầu khoảng",
+    "range_to": "Cuối khoảng",
+    "range_add": "Thêm khoảng",
+    "range_remove": "Xóa khoảng",
+    "output_title": "Xem trước đầu ra",
+    "output_empty": "Chạy khối này để xem trước đầu ra.",
+    "output_loading": "Đang tải xem trước…",
+    "output_shape": "{{rows, number}} × {{cols, number}}"
+  },
+  "drawer": {
+    "title": "Ngăn dưới",
+    "preview": "Xem trước",
+    "jobs": "Tác vụ",
+    "collapse": "Thu gọn ngăn",
+    "expand": "Mở rộng ngăn"
+  },
+  "jobs": {
+    "title": "Tác vụ",
+    "active_count": "{{count}} đang chạy",
+    "summary": "{{count}} lần chạy trong phiên này",
+    "no_project": "Mở một dự án để xem và quản lý các lần chạy.",
+    "loading": "Đang tải danh sách chạy…",
+    "empty": "Chưa có lần chạy nào trong phiên này.",
+    "cores_label": "Số nhân CPU sử dụng",
+    "cores_default_option": "{{count}} (mặc định)",
+    "cores_used": "{{count}} nhân",
+    "progress_label": "Tiến độ của {{name}}",
+    "eta": "Còn khoảng {{time}}",
+    "cancel": "Hủy",
+    "cancelling": "Đang hủy…",
+    "status": {
+      "queued": "Đang chờ",
+      "running": "Đang chạy",
+      "cancelling": "Đang hủy…",
+      "succeeded": "Hoàn tất",
+      "failed": "Thất bại",
+      "cancelled": "Đã hủy"
+    }
+  },
+  "meter": {
+    "group_label": "Tài nguyên hệ thống",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "Đang chờ dữ liệu hệ thống…",
+    "no_gpu": "Không phát hiện GPU được hỗ trợ",
+    "high_suffix": "tải cao",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} nhân",
+    "tip_ram": "RAM {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%",
+    "aria_waiting": "{{label}}: đang chờ dữ liệu"
   }
 }

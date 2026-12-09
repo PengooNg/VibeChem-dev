@@ -70,7 +70,7 @@ describe("App", () => {
     };
     runSkeleton.mockResolvedValue(spectra);
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Run/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     expect(await screen.findByText("log(1/R): 60 spectra")).toBeDefined();
     expect(screen.getByText("SNV value: 60 spectra")).toBeDefined();
@@ -86,7 +86,7 @@ describe("App", () => {
     const { EngineRequestError } = await import("./api/client");
     runSkeleton.mockRejectedValue(new EngineRequestError(500));
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Run/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "The engine returned an error (HTTP 500).",

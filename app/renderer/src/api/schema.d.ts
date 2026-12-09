@@ -209,6 +209,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Export */
+        post: operations["create_export_api_v1_projects__project_id__exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Export */
+        get: operations["get_export_api_v1_projects__project_id__exports__export_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/imports": {
         parameters: {
             query?: never;
@@ -466,6 +500,11 @@ export interface components {
             block_class: string;
             /** Block Id */
             block_id: string;
+            /**
+             * Cost
+             * @enum {string}
+             */
+            cost: "light" | "heavy";
             /** Custom Panel */
             custom_panel: string | null;
             /** Fitted */
@@ -532,6 +571,11 @@ export interface components {
             block_class: string;
             /** Block Id */
             block_id: string;
+            /**
+             * Cost
+             * @enum {string}
+             */
+            cost: "light" | "heavy";
             /** Fitted */
             fitted: boolean;
             /** Icon */
@@ -711,7 +755,7 @@ export interface components {
             /** To Port */
             to_port: string;
         };
-        EngineEvent: components["schemas"]["RunStarted"] | components["schemas"]["NodeStateEvent"] | components["schemas"]["NodeProgressEvent"] | components["schemas"]["RunProgressEvent"] | components["schemas"]["RunFinished"] | components["schemas"]["LogEvent"] | components["schemas"]["NativeFallback"] | components["schemas"]["MemoryThrottled"];
+        EngineEvent: components["schemas"]["RunStarted"] | components["schemas"]["NodeStateEvent"] | components["schemas"]["NodeProgressEvent"] | components["schemas"]["RunProgressEvent"] | components["schemas"]["RunFinished"] | components["schemas"]["LogEvent"] | components["schemas"]["NativeFallback"] | components["schemas"]["MemoryThrottled"] | components["schemas"]["ExportFinished"] | components["schemas"]["SystemUsageEvent"];
         /** EnumParam */
         EnumParam: {
             /** Advanced */
@@ -731,6 +775,74 @@ export interface components {
              */
             type: "enum";
             visible_if?: components["schemas"]["VisibleIf"] | null;
+        };
+        /** ExportFinished */
+        ExportFinished: {
+            data: components["schemas"]["ExportFinishedData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "export.finished";
+        };
+        /** ExportFinishedData */
+        ExportFinishedData: {
+            /** Export Id */
+            export_id: string;
+            /**
+             * Output Path
+             * @default null
+             */
+            output_path?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed";
+        };
+        /** ExportRequest */
+        ExportRequest: {
+            /** Format */
+            format: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "project" | "report" | "model" | "python" | "figure";
+            /** Node Id */
+            node_id?: string | null;
+            /** Options */
+            options?: {
+                [key: string]: unknown;
+            };
+            /** Output Path */
+            output_path: string;
+            /** Pipeline Id */
+            pipeline_id?: string | null;
+        };
+        /** ExportStatus */
+        ExportStatus: {
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
+            /** Export Id */
+            export_id: string;
+            /** Output Path */
+            output_path: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
         };
         /** FloatParam */
         FloatParam: {
@@ -771,6 +883,17 @@ export interface components {
             n_samples: number;
             /** Scheme */
             scheme: string;
+        };
+        /** GpuUsage */
+        GpuUsage: {
+            /** Mem Total Bytes */
+            mem_total_bytes: number;
+            /** Mem Used Bytes */
+            mem_used_bytes: number;
+            /** Name */
+            name: string;
+            /** Util Percent */
+            util_percent: number;
         };
         /** Health */
         Health: {
@@ -1015,6 +1138,8 @@ export interface components {
         };
         /** Node */
         Node: {
+            /** Auto Run */
+            auto_run?: boolean | null;
             /** Block Id */
             block_id: string;
             /** Block Version */
@@ -1571,6 +1696,12 @@ export interface components {
             /** Cores */
             cores?: number | null;
             /**
+             * Lane
+             * @default manual
+             * @enum {string}
+             */
+            lane?: "manual" | "auto";
+            /**
              * Mode
              * @default incremental
              * @enum {string}
@@ -1684,6 +1815,38 @@ export interface components {
             /** Python Version */
             python_version: string;
         };
+        /** SystemUsageData */
+        SystemUsageData: {
+            /** Cores Total */
+            cores_total: number;
+            /** Cores Used */
+            cores_used: number;
+            /** Cpu Percent */
+            cpu_percent: number;
+            /** Gpus */
+            gpus: components["schemas"]["GpuUsage"][];
+            /** Ram Total Bytes */
+            ram_total_bytes: number;
+            /** Ram Used Bytes */
+            ram_used_bytes: number;
+        };
+        /** SystemUsageEvent */
+        SystemUsageEvent: {
+            data: components["schemas"]["SystemUsageData"];
+            /** Project Id */
+            project_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Ts */
+            ts: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "system.usage";
+        };
         /** TableColumn */
         TableColumn: {
             /**
@@ -1705,6 +1868,10 @@ export interface components {
         };
         /** Validation */
         Validation: {
+            /** Est S */
+            est_s: {
+                [key: string]: number | null;
+            };
             /** Issues */
             issues: components["schemas"]["Issue"][];
             /** Leakage Safe */
@@ -2150,6 +2317,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_export_api_v1_projects__project_id__exports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportStatus"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_export_api_v1_projects__project_id__exports__export_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportStatus"];
+                };
             };
             /** @description Error (problem details) */
             default: {

@@ -98,6 +98,7 @@ class PLS(Block):
         "pedregosa2011sklearn",
     )
     fitted = True
+    cost = "heavy"
     inputs = (
         port("spectra", "Spectra", requires=("y",)),
         port("y_transform", "Transform", required=False),

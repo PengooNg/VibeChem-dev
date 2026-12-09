@@ -105,7 +105,15 @@ def test_import_commit_pipeline_validate_round_trip(project: Project, pipelines:
     pipeline_id = _set(pipelines, nodes, wires)
     response = pipelines.validate(pipeline_id)
     assert response.status_code == 200
-    assert response.json() == {"valid": True, "issues": [], "leakage_safe": True, "stale_nodes": []}
+    body = response.json()
+    assert body["valid"] is True
+    assert body["issues"] == []
+    assert body["leakage_safe"] is True
+    assert body["stale_nodes"] == []
+    assert set(body["est_s"]) == {"nd_src", "nd_snv", "nd_kfold", "nd_pls", "nd_cv"}
+    assert body["est_s"]["nd_src"] == 0.0
+    assert all(isinstance(v, float) and v >= 0.0 for v in body["est_s"].values())
+    assert body["est_s"]["nd_cv"] > body["est_s"]["nd_pls"] > body["est_s"]["nd_snv"]
     # the dataset is now in use
     url = f"{project.url}/datasets/{dataset_id}"
     body = check_error(project.client.delete(url, headers=project.auth), 409, "DATASET_IN_USE")

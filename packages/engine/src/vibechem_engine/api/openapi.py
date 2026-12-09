@@ -20,7 +20,6 @@ from pydantic import TypeAdapter
 from pydantic.json_schema import JsonSchemaMode
 
 from vibechem_engine.api.models import PROBLEM_JSON, EngineEvent, Problem
-from vibechem_engine.formats import PipelineFile
 
 __all__ = ["PIPELINE_PUT_PATH", "install_openapi"]
 
@@ -34,7 +33,6 @@ def _schemas() -> dict[str, Any]:
     extra: list[tuple[str, TypeAdapter[Any], JsonSchemaMode]] = [
         ("Problem", TypeAdapter(Problem), "serialization"),
         ("EngineEvent", TypeAdapter(EngineEvent), "serialization"),
-        ("PipelineFile", TypeAdapter(PipelineFile), "validation"),  # a request body
     ]
     for name, adapter, mode in extra:
         schema = adapter.json_schema(ref_template=_REF, mode=mode)

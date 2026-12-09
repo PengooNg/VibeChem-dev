@@ -236,6 +236,7 @@ class Validation(_Out):
     issues: list[Issue]
     leakage_safe: bool
     stale_nodes: list[str]
+    est_s: dict[str, float | None]
 
 
 # §4.2 result summaries (``content``), one per port type as ``results.summary`` builds them
@@ -496,6 +497,24 @@ class NativeFallback(_Event):
     data: NativeFallbackData
 
 
+class ExportStatus(_Out):
+    export_id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    output_path: str
+    error: dict[str, Any] | None = None
+
+
+class ExportFinishedData(_Out):
+    export_id: str
+    status: Literal["succeeded", "failed"]
+    output_path: str | None = None
+
+
+class ExportFinished(_Event):
+    type: Literal["export.finished"]
+    data: ExportFinishedData
+
+
 class MemoryThrottledData(_Out):
     old_workers: int
     new_workers: int
@@ -506,6 +525,27 @@ class MemoryThrottled(_Event):
     data: MemoryThrottledData
 
 
+class GpuUsage(_Out):
+    name: str
+    util_percent: float
+    mem_used_bytes: int
+    mem_total_bytes: int
+
+
+class SystemUsageData(_Out):
+    cpu_percent: float
+    cores_used: int
+    cores_total: int
+    ram_used_bytes: int
+    ram_total_bytes: int
+    gpus: list[GpuUsage]
+
+
+class SystemUsageEvent(_Event):
+    type: Literal["system.usage"]
+    data: SystemUsageData
+
+
 type EngineEvent = Annotated[
     RunStarted
     | NodeStateEvent
@@ -514,7 +554,9 @@ type EngineEvent = Annotated[
     | RunFinished
     | LogEvent
     | NativeFallback
-    | MemoryThrottled,
+    | MemoryThrottled
+    | ExportFinished
+    | SystemUsageEvent,
     Field(discriminator="type"),
 ]
 """One ``/events`` message from the engine (the events it sends today)."""

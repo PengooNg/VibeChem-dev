@@ -4,14 +4,23 @@
 // Each port shape is its connection handle. While a connection is being drawn, the ports it
 // may end on are outlined and the others dimmed (`canvas/connection.ts`).
 import { Handle, type NodeProps, Position, useConnection, useStore } from "@xyflow/react";
+import { useTranslation } from "react-i18next";
 
+import { formatSeconds } from "@/jobs/format";
 import { useBlocks } from "@/library/useBlocks";
+import { cancelActiveRun, startRun } from "@/state/execution";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 
-import { BlockWidget, type PortSide, type WidgetPort, type Zoom } from "./BlockWidget";
+import {
+  BlockWidget,
+  type PortSide,
+  type RingRunControl,
+  type WidgetPort,
+  type Zoom,
+} from "./BlockWidget";
 import { refusal, toConnection } from "./connection";
 import { NodeMarkers } from "./NodeMarkers";
 import { usePortTypes } from "./usePortTypes";
@@ -34,12 +43,15 @@ function zoomLevel(scale: number): Zoom {
 }
 
 export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
+  const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
   const edges = usePipeline((s) => s.edges);
   const run = useRun((s) => s.nodes[id]);
+  const project = useProject((s) => s.project);
   // `validate` lists nodes whose results are out of date; a live run state wins.
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(id) === true);
+  const estS = useProject((s) => s.checked?.estS?.[id] ?? null);
   const scale = useStore((s) => roundScale(s.transform[2]));
   const zoom = zoomLevel(scale);
   const from = useConnection((c) =>
@@ -67,6 +79,30 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const outputs: WidgetPort[] = block.outputs.map((p) => ({ name: p.port_id, type: p.port_type }));
   const live = run?.state ?? "idle";
   const state = listedStale && live !== "queued" && live !== "running" ? "stale" : live;
+  const blockName = data.label ?? t(block.title_key);
+  let runControl: RingRunControl | undefined;
+  if (project !== null && block.block_id !== "data.dataset") {
+    if (state === "running" || state === "queued") {
+      runControl = {
+        action: "stop",
+        label: t("canvas.stop_block", { name: blockName }),
+        onTrigger: () => {
+          void cancelActiveRun();
+        },
+      };
+    } else {
+      runControl = {
+        action: "run",
+        label:
+          estS !== null
+            ? t("canvas.run_block_est", { name: blockName, est: formatSeconds(estS) })
+            : t("canvas.run_block", { name: blockName }),
+        onTrigger: () => {
+          void startRun({ targets: [id], lane: "manual" });
+        },
+      };
+    }
+  }
   return (
     <div className="relative">
       <BlockWidget
@@ -82,6 +118,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         outputs={outputs}
         zoom={zoom}
         scale={scale}
+        runControl={runControl}
         portSlot={(port, side) => (
           <Handle
             id={port.name}

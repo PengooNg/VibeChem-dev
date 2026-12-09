@@ -28,7 +28,13 @@ export type PipelineFile = Schemas["PipelineFile"];
 type Params = PipelineFile["nodes"][number]["params"];
 
 export type PipelineNode = Node<
-  { blockId: string; params?: Params; label?: string | null; blockVersion?: string },
+  {
+    blockId: string;
+    params?: Params;
+    label?: string | null;
+    blockVersion?: string;
+    autoRun?: boolean | null;
+  },
   "library"
 >;
 /** The saved document's own fields; `null` while no project pipeline is open. */
@@ -52,6 +58,12 @@ interface PipelineState {
   onEdgesChange: (changes: EdgeChange[]) => void;
   /** Draw an edge; the canvas has checked it (`canvas/connection.ts`). */
   connect: (connection: Connection) => void;
+  /** Set one parameter of a node live (DATA_MODEL.md §5; marks downstream stale in the caller). */
+  setParam: (nodeId: string, paramId: string, value: unknown) => void;
+  /** Remove an overridden parameter so it falls back to the block schema default. */
+  resetParam: (nodeId: string, paramId: string) => void;
+  /** Pin a block's auto-run mode (`true` = auto-run, `false` = wait for Run, `null` = default). */
+  setAutoRun: (nodeId: string, value: boolean | null) => void;
   /** Replace the canvas with a saved pipeline. */
   load: (doc: PipelineFile) => void;
 }
@@ -162,6 +174,38 @@ export const usePipeline = create<PipelineState>()(
           next: s.next + 1,
         }));
       },
+      setParam: (nodeId, paramId, value) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) =>
+            n.id === nodeId
+              ? {
+                  ...n,
+                  data: { ...n.data, params: { ...(n.data.params ?? {}), [paramId]: value } },
+                }
+              : n,
+          ),
+        }));
+      },
+      resetParam: (nodeId, paramId) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) => {
+            if (n.id !== nodeId || n.data.params === undefined || !(paramId in n.data.params)) {
+              return n;
+            }
+            const rest = Object.fromEntries(
+              Object.entries(n.data.params).filter(([k]) => k !== paramId),
+            );
+            return { ...n, data: { ...n.data, params: rest } };
+          }),
+        }));
+      },
+      setAutoRun: (nodeId, value) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) =>
+            n.id === nodeId ? { ...n, data: { ...n.data, autoRun: value } } : n,
+          ),
+        }));
+      },
       load: ({ nodes, edges, ...meta }) => {
         const ids = [...nodes.map((n) => n.node_id), ...edges.map((e) => e.edge_id)];
         set({
@@ -175,6 +219,7 @@ export const usePipeline = create<PipelineState>()(
               params: n.params,
               label: n.label,
               blockVersion: n.block_version,
+              ...(n.auto_run != null ? { autoRun: n.auto_run } : {}),
             },
           })),
           edges: edges.map((e) => ({
@@ -239,6 +284,7 @@ export function toDocument(
       params: n.data.params ?? {},
       position: { x: n.position.x, y: n.position.y },
       label: n.data.label ?? null,
+      ...(n.data.autoRun != null ? { auto_run: n.data.autoRun } : {}),
     });
   }
   return {

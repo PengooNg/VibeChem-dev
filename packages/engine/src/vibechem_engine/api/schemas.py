@@ -181,6 +181,7 @@ class BlockSummary(_Model):
     search_key: Key
     icon: Key
     fitted: bool
+    cost: Literal["light", "heavy"]
     tier: Literal["P0", "P1", "P2"]
     inputs: list[InputPort]
     outputs: list[OutputPort]

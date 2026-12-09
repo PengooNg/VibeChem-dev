@@ -3,8 +3,34 @@
     "name": "VibeChem"
   },
   "toolbar": {
+    "label": "Execution controls",
     "run": "Run",
-    "running": "Running…"
+    "running": "Running…",
+    "run_selected": "Run to selected",
+    "run_next": "Run next block",
+    "auto_run_on": "Auto-run light blocks: on",
+    "auto_run_off": "Auto-run light blocks: off",
+    "export": "Export",
+    "export_pipeline": "Export pipeline (.vcp.json)",
+    "export_project": "Export project (.vcz)",
+    "export_project_title": "Export VibeChem project archive",
+    "stop": "Stop",
+    "tip": {
+      "run": "Run all  Ctrl+Enter",
+      "run_selected": "Run to selected  Ctrl+Shift+Enter",
+      "run_selected_disabled": "Select a block first",
+      "run_next": "Run next block",
+      "run_next_disabled": "All blocks are up to date",
+      "export": "Export pipeline",
+      "stop": "Stop run",
+      "stop_disabled": "No manual run active"
+    }
+  },
+  "hud": {
+    "pipeline": "Pipeline",
+    "running": "Running · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "done": "Done · {{count}} blocks · {{clock}}",
+    "stopped_at": "Stopped at {{block}}"
   },
   "canvas": {
     "label": "Pipeline canvas",
@@ -17,7 +43,10 @@
     "controls": "Zoom controls",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
-    "fit_view": "Fit all blocks"
+    "fit_view": "Fit all blocks",
+    "run_block": "Run {{name}}",
+    "run_block_est": "Run {{name}} · ~{{est}}",
+    "stop_block": "Stop {{name}}"
   },
   "state": {
     "idle": "Not run yet",
@@ -183,6 +212,25 @@
       "path_not_writable": "VibeChem cannot write to this folder.",
       "path_not_found": "This folder holds no VibeChem project.",
       "file_invalid": "The project file in this folder cannot be read."
+    },
+    "block": {
+      "param_invalid": "Invalid value ({{reason}}).",
+      "param_invalid_reason": {
+        "type": "Enter a valid value of the required type.",
+        "below_min": "Value is below the minimum.",
+        "above_max": "Value is above the maximum.",
+        "not_odd": "Value must be an odd integer.",
+        "not_a_choice": "Choose one of the listed options.",
+        "constraint": "Does not satisfy {{constraint}}.",
+        "unknown": "Unknown parameter.",
+        "unknown_block": "Unknown block id.",
+        "not_a_fold_block": "Block must produce cross-validation folds.",
+        "not_a_spectra_step": "Block must transform spectra.",
+        "too_many_candidates": "Search space exceeds the candidate limit.",
+        "too_many_lv": "Latent variable count exceeds the limit.",
+        "search_too_large": "Total search iterations exceed the limit.",
+        "serial_too_large": "Search is too large for a single worker; increase n_jobs."
+      }
     }
   },
   "library": {
@@ -306,7 +354,9 @@
     "add_block": "Add block…",
     "fit": "Fit all blocks in view",
     "duplicate": "Duplicate",
-    "delete": "Delete"
+    "delete": "Delete",
+    "auto_run_enable": "Auto-run this block",
+    "auto_run_wait": "Wait for Run"
   },
   "selection": {
     "label": "Arrange selected blocks",
@@ -334,5 +384,78 @@
       "running": "Running",
       "error": "Last run failed"
     }
+  },
+  "inspector": {
+    "title": "Inspector",
+    "open": "Open inspector",
+    "close": "Collapse inspector",
+    "resize": "Resize inspector dock",
+    "empty": "Select a block on the canvas to edit its parameters.",
+    "multi": "{{count}} blocks selected. Select a single block to inspect.",
+    "loading": "Loading parameters…",
+    "no_params": "This block has no parameters.",
+    "advanced": "Advanced",
+    "reset_default": "Reset to default",
+    "reset_field": "Reset {{name}} to default",
+    "param_help": "Help for {{name}}",
+    "help_default": "Default",
+    "help_range": "Range",
+    "help_unit": "Unit",
+    "help_rule": "Rule",
+    "bool_on": "Enabled",
+    "bool_off": "Disabled",
+    "range_from": "Range start",
+    "range_to": "Range end",
+    "range_add": "Add range",
+    "range_remove": "Remove range",
+    "output_title": "Output preview",
+    "output_empty": "Run this block to preview its output.",
+    "output_loading": "Loading preview…",
+    "output_shape": "{{rows, number}} × {{cols, number}}"
+  },
+  "drawer": {
+    "title": "Bottom drawer",
+    "preview": "Preview",
+    "jobs": "Jobs",
+    "collapse": "Collapse drawer",
+    "expand": "Expand drawer"
+  },
+  "jobs": {
+    "title": "Jobs",
+    "active_count": "{{count}} running",
+    "summary": "{{count}} runs in this session",
+    "no_project": "Open a project to view and manage runs.",
+    "loading": "Loading runs…",
+    "empty": "No runs in this session yet.",
+    "cores_label": "CPU cores to use",
+    "cores_default_option": "{{count}} (default)",
+    "cores_used": "{{count}} cores",
+    "progress_label": "Progress for {{name}}",
+    "eta": "ETA {{time}}",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling…",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "cancelling": "Cancelling…",
+      "succeeded": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
+  },
+  "meter": {
+    "group_label": "System resources",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "Waiting for system usage…",
+    "no_gpu": "No supported GPU detected",
+    "high_suffix": "high usage",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} cores",
+    "tip_ram": "RAM {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%",
+    "aria_waiting": "{{label}}: waiting for data"
   }
 }

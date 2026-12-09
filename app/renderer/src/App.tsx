@@ -2,8 +2,8 @@
 // app/renderer/src/App.tsx — walking-skeleton window: top bar with New / Open project and Run,
 // block library, canvas, spectra previews.
 import { useMutation } from "@tanstack/react-query";
-import { Play } from "lucide-react";
-import { useEffect } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra } from "./api/client";
@@ -12,12 +12,18 @@ import { PREVIEW_WIDTH } from "./api/skeletonRun";
 import type { RunState } from "./canvas/BlockNode";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
+import { InspectorDock } from "./inspector/InspectorDock";
+import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
+import { JobsPanel } from "./jobs/JobsPanel";
+import { ProgressPill } from "./jobs/ProgressPill";
+import { ResourceMeter } from "./jobs/ResourceMeter";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
+import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
-import { useEngineEvents } from "./state/run";
+import { useEngineEvents, useRun } from "./state/run";
 import { runKey, runShown, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
@@ -73,10 +79,10 @@ interface PreviewProps {
 function Preview({ titleKey, yLabelKey, spectra }: PreviewProps) {
   const { t } = useTranslation();
   return (
-    <section aria-label={t(titleKey)} className="bg-surface min-w-0 rounded-lg border p-3">
-      <h2 className="mb-2 text-[13px] font-semibold">{t(titleKey)}</h2>
+    <section aria-label={t(titleKey)} className="bg-surface min-w-0 rounded-lg border p-2.5">
+      <h2 className="mb-1.5 text-[13px] font-semibold">{t(titleKey)}</h2>
       {spectra === undefined ? (
-        <p className="text-muted-foreground flex h-60 items-center justify-center text-center">
+        <p className="text-muted-foreground flex h-36 items-center justify-center text-center text-xs">
           {t("plots.empty")}
         </p>
       ) : (
@@ -90,13 +96,25 @@ export function App() {
   const { t } = useTranslation();
   const run = useTabs((s) => s.runs[runKey(s)]);
   const tabError = useTabs((s) => s.error);
+  const execError = useExecution((s) => s.error);
+  const headerError = tabError ?? execError;
+  const requestFocusNode = useExecution((s) => s.requestFocusNode);
   const projectId = useProject((s) => s.project?.project_id);
   // The project's pipelines are the tabs; opening or creating a project loads them.
   useEffect(() => {
     void syncTabs();
   }, [projectId]);
   const add = usePipeline((s) => s.add);
+  const [focusInspector, setFocusInspector] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerTab, setDrawerTab] = useState<"preview" | "jobs">("preview");
   useEngineEvents();
+  const activeJobs = useRun(
+    (s) =>
+      Object.values(s.jobs).filter(
+        (j) => j.status === "queued" || j.status === "running" || j.status === "cancelling",
+      ).length,
+  );
   const running = run?.state === "running";
   const state: RunState = run?.state ?? "idle";
   const snv = run?.data?.snv;
@@ -111,20 +129,28 @@ export function App() {
       <header className="bg-surface flex h-12 shrink-0 items-center gap-3 border-b px-4">
         <h1 className="text-base font-semibold">{t("app.name")}</h1>
         <ProjectBar />
-        <div className="ml-auto flex items-center gap-3">
+        <ProgressPill
+          onFocusNode={(nodeId) => {
+            requestFocusNode(nodeId);
+          }}
+          onOpenJobs={() => {
+            setDrawerTab("jobs");
+            setDrawerOpen(true);
+          }}
+        />
+        <div className="flex shrink-0 items-center gap-3">
           <ThemeSelect />
-          {tabError !== null && (
-            <p role="alert" className="text-state-error">
-              {errorText(tabError, t)}
+          {headerError !== null && (
+            <p role="alert" className="text-state-error max-w-56 truncate text-xs">
+              {errorText(headerError, t)}
             </p>
           )}
-          <Button variant="primary" onClick={() => void runShown()} disabled={running}>
-            <Play aria-hidden size={16} className="translate-x-px" />
-            {running ? t("toolbar.running") : t("toolbar.run")}
-          </Button>
+          <ExecutionToolbar onFallbackRun={() => void runShown()} fallbackRunning={running} />
+          <span aria-hidden className="bg-border h-5 w-px" />
+          <ResourceMeter />
         </div>
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <BlockLibrary
           onAdd={(blockId) => {
             add(blockId);
@@ -137,13 +163,92 @@ export function App() {
               state={state}
               {...(shape === undefined ? {} : { shape })}
               onRun={() => void runShown()}
+              onInspect={() => {
+                setFocusInspector((n) => n + 1);
+              }}
             />
           </div>
-          <div className="bg-background grid shrink-0 grid-cols-1 gap-3 border-t p-3 lg:grid-cols-2">
-            <Preview titleKey="plots.raw" yLabelKey="plots.log_inv_r" spectra={run?.data?.raw} />
-            <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
+          {/* Bottom drawer (UI_GUIDE §5): Preview and Jobs (T4.09); Spectra (T4.08) joins here. */}
+          <div className="bg-background flex shrink-0 flex-col border-t">
+            <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
+              <div
+                role="tablist"
+                aria-label={t("drawer.title")}
+                className="flex h-full items-center gap-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drawerTab === "preview"}
+                  onClick={() => {
+                    setDrawerTab("preview");
+                    setDrawerOpen(true);
+                  }}
+                  className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    drawerTab === "preview"
+                      ? "text-foreground border-primary"
+                      : "text-muted-foreground hover:text-foreground border-transparent"
+                  }`}
+                >
+                  {t("drawer.preview")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drawerTab === "jobs"}
+                  onClick={() => {
+                    setDrawerTab("jobs");
+                    setDrawerOpen(true);
+                  }}
+                  className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center gap-1.5 border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    drawerTab === "jobs"
+                      ? "text-foreground border-primary"
+                      : "text-muted-foreground hover:text-foreground border-transparent"
+                  }`}
+                >
+                  <span>{t("drawer.jobs")}</span>
+                  {activeJobs > 0 && (
+                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums">
+                      {activeJobs}
+                    </span>
+                  )}
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label={drawerOpen ? t("drawer.collapse") : t("drawer.expand")}
+                aria-expanded={drawerOpen}
+                onClick={() => {
+                  setDrawerOpen((open) => !open);
+                }}
+                className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {drawerOpen ? (
+                  <ChevronDown aria-hidden size={14} />
+                ) : (
+                  <ChevronUp aria-hidden size={14} />
+                )}
+              </button>
+            </div>
+            {drawerOpen && (
+              <div role="tabpanel">
+                {drawerTab === "preview" ? (
+                  <div className="grid grid-cols-1 gap-2 p-2 lg:grid-cols-2">
+                    <Preview
+                      titleKey="plots.raw"
+                      yLabelKey="plots.log_inv_r"
+                      spectra={run?.data?.raw}
+                    />
+                    <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
+                  </div>
+                ) : (
+                  <JobsPanel />
+                )}
+              </div>
+            )}
           </div>
         </main>
+        <InspectorDock focusSignal={focusInspector} />
       </div>
     </div>
   );
