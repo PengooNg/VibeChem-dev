@@ -26,7 +26,7 @@ describe("usePipeline", () => {
     pipeline_id: "ppl_1",
     name: "NIR",
     revision: 4,
-    format_version: 1,
+    format_version: 2,
     created_at: "2026-12-05T10:00:00Z",
     updated_at: "2026-12-05T10:05:00Z",
     nodes: [
@@ -89,7 +89,7 @@ describe("undo history (UI_GUIDE.md §8)", () => {
     pipeline_id: "ppl_2",
     name: "empty",
     revision: 1,
-    format_version: 1,
+    format_version: 2,
     created_at: "2026-12-07T00:00:00Z",
     updated_at: "2026-12-07T00:00:00Z",
     nodes: [],

@@ -834,20 +834,26 @@ Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (d
 No absolute `path`: the API manifest's `path` (§2.4) is where the engine opened the folder. Loading migrates in memory; writing the upgraded file back after the `project.json.bak-{timestamp}` backup (§2.4) is done by project open. Invalid → `PROJECT_FILE_INVALID`.
 
 ### 6.3 Pipeline file `pipelines/<pipeline_id>.vcp.json`
-The pipeline document of §2.6, format 1:
+The pipeline document of §2.6, **format 2** *(frozen T4.13a, ADR-012; v1 loads unchanged via §6.5 migration and is saved as v2 on edit)*:
 | Field | Type | Notes |
 |---|---|---|
-| `format_version` | `1` | |
+| `format_version` | `2` | v1 files migrate in memory via `@migration("pipeline", 1)` |
 | `pipeline_id` | `ppl_…` | |
 | `name` | str, non-empty | |
 | `revision` | int ≥ 0 | §1 concurrency control |
 | `nodes` | node[] | `node_id` unique |
 | `edges` | edge[] | `edge_id` unique; order = order of a `multiple: true` input's edges (§4.4) |
+| `groups` | group[] | default `[]`; `group_id` unique; collapsible canvas groups (ADR-012) |
+| `frames` | frame[] | default `[]`; `frame_id` unique; visual regions behind blocks |
 | `created_at`, `updated_at` | timestamp | |
 
-Node: `node_id` (`nd_…`), `block_id` (as in the block registry), `block_version` (`MAJOR.MINOR.PATCH`), `params` (JSON object, values checked against the block's schema by `parse_params`, §5.3), `position` `{x, y}` (numbers), `label` (str or null), and optional `auto_run` (`bool | null`, default `null` = follow block `cost`, T4.02d). Edge: `edge_id` (`eg_…`), `from_node`, `from_port`, `to_node`, `to_port` (port ids `snake_case`). Ids after the prefix are `[0-9A-Za-z]+` (ULIDs in practice).
-Checked at load beyond the JSON Schema: unique node and edge ids, every edge names existing nodes (RISKS R50). Port names, port types, required inputs and cycles are graph validation (`vibechem_engine.graph`, §4.4), not file validity. Invalid → `PIPELINE_FILE_INVALID`.
-**Container frames (§4.6):** v1 stores no frame. A nested-CV or grid-search frame is derived from the graph: the validation node plus the subgraph feeding its `refit_per_fold` port. §4.7.2 is decided for this (`refit_per_fold`, Quan 2026-11-27).
+Node: `node_id` (`nd_…`), `block_id` (as in the block registry), `block_version` (`MAJOR.MINOR.PATCH`), `params` (JSON object, values checked against the block's schema by `parse_params`, §5.3), `position` `{x, y}` (numbers), `label` (str or null), optional `auto_run` (`bool | null`, default `null` = follow block `cost`, T4.02d), and optional `notes` (plain text `str | null`, default `null`, ≤ 2,000 characters, T4.13a).
+Edge: `edge_id` (`eg_…`), `from_node`, `from_port`, `to_node`, `to_port` (port ids `snake_case`).
+Group: `group_id` (`grp_…`), `label` (str, non-empty), `node_ids` (non-empty `NodeId[]`, unique within the group and disjoint across groups), `promoted_params` (default `[]`, each `{ "node_id": NodeId, "param": str }` where `node_id` is in the group's `node_ids`, `param` is `snake_case`, and `(node_id, param)` is unique within the group), `collapsed` (`bool`, default `false`).
+Frame: `frame_id` (`frm_…`), `label` (str, non-empty), `node_ids` (`NodeId[]`, default `[]`, unique within the frame), `color` (block class token `data | explore | preprocess | split | select | model | transfer | stats | imaging | deploy` or `null`, default `null`), `notes` (plain text `str | null`, default `null`, ≤ 2,000 characters).
+Ids after the prefix are `[0-9A-Za-z]+` (ULIDs in practice).
+Checked at load beyond the JSON Schema: unique node, edge, group and frame ids; every edge, group and frame names existing nodes (RISKS R50); no node belongs to more than one group; every promoted param references a node inside its group without duplicates. Port names, port types, required inputs, promoted parameter existence on the inner block, and cycles are graph/pipeline validation (`vibechem_engine.graph`, `vibechem_engine.pipeline`, §4.4), not file validity. Invalid → `PIPELINE_FILE_INVALID`.
+**Container frames (§4.6) and flattening (ADR-012):** nested-CV and grid-search validation scopes stay derived from the graph (`refit_per_fold`, §4.7.2). Canvas groups, frames and notes are flattened (stripped) by `compile_pipeline` before compiling, so compiled tasks, cache keys and results are identical to the flat pipeline; validation reports issues inside a group at the inner `node_id`.
 
 ### 6.4 Model package `models/<name>.vcm`
 A zip (stored or deflate) with exactly these entries:
@@ -869,7 +875,7 @@ State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {
 Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
 
 ### 6.5 Versions and migrations
-`vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`, `project`, `model`: all 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Example (in `tests/formats/test_pipeline.py`): a format 2 that renames node `label` to `title`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
+`vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`: 2, `project`: 1, `model`: 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Pipeline v1 → v2 adds `groups: []`, `frames: []`, and `notes: null` on each node (rejecting v1 documents that already contain those keys). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
 
 ### 6.6 `.vcz` project archive and cache index
 `.vcz` = zip of the project folder (`cache/` left out unless `include_cache`), to be read with entry checks like §6.4; built and specified in detail by the export step.
@@ -974,13 +980,13 @@ Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is
 ### 8.4 Per-node auto-run pin (T4.02d) — *landed in §6.3 (T4.02d)*
 - Optional node field `auto_run`: `true | false | null` (null = follow `cost`), accepted on v1 `Node` (default `null`).
 
-### 8.5 Pipeline format v2: groups, frames, notes (T4.13a)
-- `groups[]`: `group_id`, `label`, `node_ids`, `promoted_params[]` (each `{node_id, param}`), `collapsed`.
-- `frames[]`: `label`, `node_ids`, colour = a class token or none.
+### 8.5 Pipeline format v2: groups, frames, notes (T4.13a) — *landed in §6.3, §6.5, ADR-012 (T4.13a)*
+- `groups[]`: `group_id` (`grp_…`), `label`, `node_ids`, `promoted_params[]` (each `{node_id, param}`), `collapsed`.
+- `frames[]`: `frame_id` (`frm_…`), `label`, `node_ids`, `color` = a class token or `null`, `notes`.
 - `notes` on nodes and frames: plain text, ≤ 2,000 characters.
 - The engine flattens groups before compiling, so cache keys and results are identical to the flat pipeline. Validation reports issues inside a group at the inner node.
 - v1 files load unchanged and are saved as v2 only after an edit (§6.5 migration framework).
-- Replaces §4.7 point 2's "no container nodes" for the *canvas* only (validation semantics via `refit_per_fold` are unchanged). Needs an ADR in ARCHITECTURE.md §7 before code.
+- Replaces §4.7 point 2's "no container nodes" for the *canvas* only (validation semantics via `refit_per_fold` are unchanged). Recorded as ADR-012 in ARCHITECTURE.md §7.
 
 ### 8.6 WebSocket event `system.usage` (T4.09c)
 - Sent about every 1 s while a client is connected (§3): `cpu_percent`, `cores_used`, `cores_total`, `ram_used_bytes`, `ram_total_bytes`, `gpus[]` (`name`, `util_percent`, `mem_used_bytes`, `mem_total_bytes`). Whole-machine numbers (psutil). GPUs from `nvidia-ml-py` (NVIDIA only, optional import); otherwise `gpus: []`.

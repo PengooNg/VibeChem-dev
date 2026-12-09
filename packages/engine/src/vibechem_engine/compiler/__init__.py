@@ -33,7 +33,7 @@ import graphlib
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from vibechem_core.block import BlockMeta
 from vibechem_core.data import Fold, SpectralDataset
@@ -59,6 +59,7 @@ __all__ = [
     "Task",
     "TaskInput",
     "compile_pipeline",
+    "flatten_pipeline",
     "fold_rows",
 ]
 
@@ -232,11 +233,28 @@ def fold_rows(data: SpectralDataset, fold: Fold, part: Part) -> SpectralDataset:
     return data.rows(fold.train if part == "train" else fold.validation)
 
 
+def flatten_pipeline(pipeline: Mapping[str, Any]) -> dict[str, Any]:
+    """Strip v2 canvas overlays (``groups``, ``frames``, node ``notes``) before compiling (ADR-012)."""
+    flat: dict[str, Any] = {k: v for k, v in pipeline.items() if k not in ("groups", "frames")}
+    nodes: Any = flat.get("nodes")
+    if isinstance(nodes, Sequence) and not isinstance(nodes, str | bytes):
+        cleaned: list[Any] = []
+        for node in cast(Sequence[Any], nodes):
+            if isinstance(node, Mapping):
+                node_map = cast(Mapping[str, Any], node)
+                cleaned.append({k: v for k, v in node_map.items() if k != "notes"})
+            else:
+                cleaned.append(node)
+        flat["nodes"] = cleaned
+    return flat
+
+
 def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> CompiledPipeline:
     """Validate ``pipeline`` (``validate_graph`` + the fold-source rule) and compile it.
 
     Raises ``ValueError`` for a malformed pipeline, as ``validate_graph`` does.
     """
+    pipeline = flatten_pipeline(pipeline)
     issues = validate_graph(pipeline, registry)
     if any(i.severity == "error" for i in issues):
         return CompiledPipeline((), {}, tuple(issues))
