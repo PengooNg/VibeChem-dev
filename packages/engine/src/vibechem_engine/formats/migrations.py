@@ -18,13 +18,13 @@ current version, or one with no migration path, is rejected with reason ``versio
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from vibechem_engine.formats._files import fail
 
 type Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
-CURRENT_VERSIONS: dict[str, int] = {"pipeline": 1, "project": 1, "model": 1}
+CURRENT_VERSIONS: dict[str, int] = {"pipeline": 2, "project": 1, "model": 1}
 MIGRATIONS: dict[tuple[str, int], Migration] = {}
 
 
@@ -58,3 +58,29 @@ def migrate(kind: str, doc: dict[str, Any], code: str) -> dict[str, Any]:
         found = version if type(version) is int else None
         raise fail(code, "version", found=found, supported=current)
     return doc
+
+
+@migration("pipeline", 1)
+def _pipeline_1_to_2(doc: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade a v1 pipeline document to v2 (DATA_MODEL.md §6.3, §6.5, ADR-012)."""
+    if "groups" in doc or "frames" in doc:
+        raise ValueError("v1 pipeline must not contain groups or frames")
+    nodes: Any = doc.get("nodes")
+    if not isinstance(nodes, list):
+        raise TypeError("nodes must be a list")
+    migrated_nodes: list[Any] = []
+    for node in cast(list[Any], nodes):
+        if isinstance(node, dict):
+            node_dict = cast(dict[str, Any], node)
+            if "notes" in node_dict:
+                raise ValueError("v1 pipeline node must not contain notes")
+            migrated_nodes.append({**node_dict, "notes": None})
+        else:
+            migrated_nodes.append(node)
+    return {
+        **doc,
+        "format_version": 2,
+        "nodes": migrated_nodes,
+        "groups": [],
+        "frames": [],
+    }

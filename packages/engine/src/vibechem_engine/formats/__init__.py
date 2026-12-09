@@ -21,7 +21,10 @@ from vibechem_engine.formats.model import (
 )
 from vibechem_engine.formats.pipeline import (
     PIPELINE_FILE_INVALID,
+    Frame,
+    Group,
     PipelineFile,
+    PromotedParam,
     load_pipeline,
     save_pipeline,
 )
@@ -37,10 +40,13 @@ __all__ = [
     "PIPELINE_FILE_INVALID",
     "PROJECT_FILE_INVALID",
     "FormatError",
+    "Frame",
+    "Group",
     "ModelManifest",
     "ModelPackage",
     "PipelineFile",
     "ProjectFile",
+    "PromotedParam",
     "json_schemas",
     "load_pipeline",
     "load_project",
