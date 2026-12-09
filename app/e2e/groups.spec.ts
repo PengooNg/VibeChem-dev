@@ -140,6 +140,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await window.getByRole("button", { name: "Open project" }).click();
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
     const canvas = window.locator(".react-flow");
     // Opening the Inspector (one block or a region selected) covers blocks on a small screen.
     const fold = async () => {
@@ -154,11 +155,11 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await fold(); // selecting one block opens the Inspector, which covers blocks on a small screen
     await block("nd_snv")
       .getByText("SNV")
-      .click({ modifiers: ["Control"] });
+      .click({ modifiers: [modifier] });
     await block("nd_detrend")
       .getByText("Detrend")
-      .click({ modifiers: ["Control"] });
-    await window.keyboard.press("Control+g");
+      .click({ modifiers: [modifier] });
+    await window.keyboard.press(`${modifier}+g`);
     await expect(canvas.getByRole("button", { name: "Group 1", exact: true })).toBeVisible();
 
     // Collapsed, it is one block; its Run runs the three blocks and the group reaches Done.
@@ -172,7 +173,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     // Ungroup: the blocks are back and still hold their results (same pipeline, same cache keys).
     await group.getByRole("button", { name: "Expand group Group 1" }).click();
     await canvas.getByRole("button", { name: "Group 1", exact: true }).click();
-    await window.keyboard.press("Control+Shift+g");
+    await window.keyboard.press(`${modifier}+Shift+g`);
     await expect(canvas.getByRole("button", { name: "Group 1", exact: true })).toHaveCount(0);
     await expect(block("nd_snv").locator('[data-state="done"]')).toBeVisible();
     await expect(block("nd_detrend").locator('[data-state="done"]')).toBeVisible();
@@ -182,7 +183,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await block("nd_snv").getByText("SNV").click();
     await block("nd_detrend")
       .getByText("Detrend")
-      .click({ modifiers: ["Control"] });
+      .click({ modifiers: [modifier] });
     await window.getByRole("button", { name: "Frame the selected blocks" }).click();
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible();
     await fold();
