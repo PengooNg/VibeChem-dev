@@ -17,6 +17,7 @@ import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
 import { JobsPanel } from "./jobs/JobsPanel";
 import { ProgressPill } from "./jobs/ProgressPill";
 import { ResourceMeter } from "./jobs/ResourceMeter";
+import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
@@ -164,6 +165,7 @@ export function App() {
               {...(shape === undefined ? {} : { shape })}
               onRun={() => void runShown()}
               onInspect={() => {
+                useLearn.getState().openInspector();
                 setFocusInspector((n) => n + 1);
               }}
             />

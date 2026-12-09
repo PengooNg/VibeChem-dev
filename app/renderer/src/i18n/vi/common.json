@@ -346,13 +346,15 @@
   "commands": {
     "run": "Chạy",
     "fit": "Hiển thị vừa tất cả các khối",
-    "fit_selection": "Hiển thị vừa các khối đã chọn"
+    "fit_selection": "Hiển thị vừa các khối đã chọn",
+    "learn": "Mở mục Tìm hiểu"
   },
   "menu": {
     "block": "Thao tác với khối",
     "canvas": "Thao tác trên canvas",
     "add_block": "Thêm khối…",
     "fit": "Hiển thị vừa tất cả các khối",
+    "learn": "Tìm hiểu",
     "duplicate": "Nhân bản",
     "delete": "Xóa",
     "auto_run_enable": "Tự động chạy khối này",
@@ -387,6 +389,8 @@
   },
   "inspector": {
     "title": "Thanh thuộc tính",
+    "learn_tab": "Tìm hiểu",
+    "learn_more": "Tìm hiểu thêm",
     "open": "Mở thanh thuộc tính",
     "close": "Thu gọn thanh thuộc tính",
     "resize": "Đổi chiều rộng thanh thuộc tính",

@@ -10,6 +10,9 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
+import { LearnPopover } from "@/learn/LearnPopover";
+import { hasLearnContent } from "@/learn/registry";
+import { useLearn } from "@/learn/state";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
 import { groupBlocks, type LibraryItem } from "./groupBlocks";
@@ -18,31 +21,60 @@ import { useBlocks } from "./useBlocks";
 /** UI_GUIDE.md §7: tooltips open after 400 ms of hover (at once on keyboard focus). */
 const TIP_DELAY_MS = 400;
 
-function Entry({ item, onAdd }: { item: LibraryItem; onAdd: (blockId: string) => void }) {
+function Entry({
+  item,
+  onAdd,
+  onLearnMore,
+}: {
+  item: LibraryItem;
+  onAdd: (blockId: string) => void;
+  onLearnMore: (blockId: string) => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const button = (
+    <button
+      type="button"
+      draggable
+      onDragStart={(event) => {
+        setDragging(true);
+        event.dataTransfer.setData(BLOCK_DRAG_TYPE, item.blockId);
+        event.dataTransfer.effectAllowed = "copy";
+      }}
+      onDragEnd={() => {
+        setDragging(false);
+      }}
+      onClick={() => {
+        onAdd(item.blockId);
+      }}
+      className="hover:bg-surface-2 focus-visible:ring-ring flex w-full cursor-grab items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <span
+        className="shrink-0"
+        style={{ color: `var(--block-${GLYPHS[item.blockId]?.cls ?? "data"})` }}
+      >
+        <Glyph name={item.blockId} size={20} />
+      </span>
+      <span className="min-w-0 break-words">{item.title}</span>
+    </button>
+  );
+
+  if (hasLearnContent(item.blockId)) {
+    return (
+      <LearnPopover
+        blockId={item.blockId}
+        title={item.title}
+        classLabel={item.classLabel}
+        suppressed={dragging}
+        onLearnMore={onLearnMore}
+      >
+        {button}
+      </LearnPopover>
+    );
+  }
+
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
-        <button
-          type="button"
-          draggable
-          onDragStart={(event) => {
-            event.dataTransfer.setData(BLOCK_DRAG_TYPE, item.blockId);
-            event.dataTransfer.effectAllowed = "copy";
-          }}
-          onClick={() => {
-            onAdd(item.blockId);
-          }}
-          className="hover:bg-surface-2 focus-visible:ring-ring flex w-full cursor-grab items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <span
-            className="shrink-0"
-            style={{ color: `var(--block-${GLYPHS[item.blockId]?.cls ?? "data"})` }}
-          >
-            <Glyph name={item.blockId} size={20} />
-          </span>
-          <span className="min-w-0 break-words">{item.title}</span>
-        </button>
-      </Tooltip.Trigger>
+    <Tooltip.Root {...(dragging ? { open: false } : {})}>
+      <Tooltip.Trigger asChild>{button}</Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content
           side="right"
@@ -60,6 +92,7 @@ function Entry({ item, onAdd }: { item: LibraryItem; onAdd: (blockId: string) =>
 export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const { t, i18n } = useTranslation();
   const blocks = useBlocks();
+  const openLearn = useLearn((s) => s.openLearn);
   const [query, setQuery] = useState("");
   const items = (blocks.data ?? []).map((block) => ({
     blockId: block.block_id,
@@ -127,7 +160,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               <ul>
                 {group.items.map((item) => (
                   <li key={item.blockId}>
-                    <Entry item={item} onAdd={onAdd} />
+                    <Entry item={item} onAdd={onAdd} onLearnMore={openLearn} />
                   </li>
                 ))}
               </ul>

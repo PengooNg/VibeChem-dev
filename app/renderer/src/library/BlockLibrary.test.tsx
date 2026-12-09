@@ -68,16 +68,26 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("status").textContent).toBe("No block matches “zzz”.");
   });
 
-  it("shows the tooltip text on focus, puts the block id on a drag and adds on click", async () => {
+  it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
-    const entry = await screen.findByRole("button", { name: "SNV" });
+
+    // Block without Learn content keeps the plain tooltip.
+    const pls = await screen.findByRole("button", { name: "PLS regression" });
+    fireEvent.focus(pls);
+    expect((await screen.findByRole("tooltip")).textContent).toContain("latent variables");
+    fireEvent.blur(pls);
+
+    // Block with Learn content opens LearnPopover on focus, suppresses on drag, and adds on click.
+    const entry = screen.getByRole("button", { name: "SNV" });
     fireEvent.focus(entry);
-    expect((await screen.findByRole("tooltip")).textContent).toContain("Standard normal variate");
+    expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
 
     const setData = vi.fn();
     fireEvent.dragStart(entry, { dataTransfer: { setData } });
     expect(setData).toHaveBeenCalledWith(BLOCK_DRAG_TYPE, "preprocess.snv");
+    expect(document.querySelector('[data-learn-popover="preprocess.snv"]')).toBeNull();
+    fireEvent.dragEnd(entry);
 
     fireEvent.click(entry);
     expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
