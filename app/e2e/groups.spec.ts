@@ -141,11 +141,17 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     const canvas = window.locator(".react-flow");
+    // Opening the Inspector (one block or a region selected) covers blocks on a small screen.
+    const fold = async () => {
+      const button = window.getByRole("button", { name: "Collapse inspector" });
+      if (await button.isVisible()) await button.click();
+    };
     const block = (id: string) => canvas.locator(`.react-flow__node[data-id="${id}"]`);
     await expect(block("nd_sg")).toBeVisible({ timeout: 15_000 });
 
     // Group the three preprocessing blocks with Ctrl+G; the region carries the group's name.
     await block("nd_sg").getByText("Savitzky–Golay").click();
+    await fold(); // selecting one block opens the Inspector, which covers blocks on a small screen
     await block("nd_snv")
       .getByText("SNV")
       .click({ modifiers: ["Control"] });
@@ -172,11 +178,6 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(block("nd_detrend").locator('[data-state="done"]')).toBeVisible();
 
     // A frame around two blocks and a note on a block, saved and loaded again.
-    // The Inspector opened for the group; fold it away so a small screen does not cover the blocks.
-    const fold = async () => {
-      const button = window.getByRole("button", { name: "Collapse inspector" });
-      if (await button.isVisible()) await button.click();
-    };
     await fold();
     await block("nd_snv").getByText("SNV").click();
     await block("nd_detrend")
