@@ -21,6 +21,7 @@
       "run": "Run all  Ctrl+Enter",
       "run_selected": "Run to selected  Ctrl+Shift+Enter",
       "run_selected_disabled": "Select a block first",
+      "run_disabled": "Open a project and add blocks first",
       "run_next": "Run next block",
       "run_next_disabled": "All blocks are up to date",
       "export": "Export pipeline",

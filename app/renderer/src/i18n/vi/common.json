@@ -21,6 +21,7 @@
       "run": "Chạy tất cả  Ctrl+Enter",
       "run_selected": "Chạy đến khối đã chọn  Ctrl+Shift+Enter",
       "run_selected_disabled": "Chọn một khối trước",
+      "run_disabled": "Mở một dự án và thêm khối trước",
       "run_next": "Chạy khối tiếp theo",
       "run_next_disabled": "Mọi khối đã được cập nhật",
       "export": "Xuất quy trình",

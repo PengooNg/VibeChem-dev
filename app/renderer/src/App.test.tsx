@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { LANGUAGES, resources } from "./i18n";
+import { useExecution } from "./state/execution";
 
 // uPlot needs a real canvas; the e2e tests cover drawing.
 vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
@@ -52,6 +54,13 @@ describe("App", () => {
     expect(screen.queryAllByTitle("Not run yet")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Run" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("tab", { name: "Spectra" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("shows a failed run start in the app bar", () => {
+    useExecution.setState({ error: new EngineRequestError(500) });
+    renderApp();
+    expect(screen.getByRole("alert").textContent).toBe("The engine returned an error (HTTP 500).");
+    useExecution.setState({ error: null });
   });
 });
 

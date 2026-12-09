@@ -14,6 +14,10 @@ const GASOLINE_CSV = join(
   "gasoline_nir.csv",
 );
 
+const fail = (why: string): never => {
+  throw new Error(why);
+};
+
 interface PreloadBridge {
   engine(): Promise<{ port: number; token: string }>;
 }
@@ -69,7 +73,7 @@ export async function seedSnvProject(window: Page, folder: string): Promise<void
       class_label: roles.class_label,
       metadata: roles.metadata,
       spectral_columns: { from: roles.spectral_columns.from, to: roles.spectral_columns.to },
-      axis_unit: roles.spectral_columns.axis_unit ?? "nm",
+      axis_unit: roles.spectral_columns.axis_unit ?? fail("no axis unit detected"),
       signal_unit: "absorbance",
     },
     interpolate_to: null,

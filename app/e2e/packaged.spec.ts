@@ -32,7 +32,9 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
     await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     await window.getByRole("button", { name: "Run", exact: true }).click();
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });
+    const snv = window.locator('.react-flow__node[data-id="nd_snv"]');
+    await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
+    await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
   } finally {
     await app.close();
   }

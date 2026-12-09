@@ -96,7 +96,7 @@ export function ExecutionToolbar() {
   return (
     <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
       <div role="toolbar" aria-label={t("toolbar.label")} className="flex items-center gap-1">
-        <Tipped tip={t("toolbar.tip.run")}>
+        <Tipped tip={hasRealPipeline ? t("toolbar.tip.run") : t("toolbar.tip.run_disabled")}>
           <Button
             variant="primary"
             aria-label={t("toolbar.run")}
