@@ -47,7 +47,7 @@ export const useTabs = create<TabsState>()(() => EMPTY);
 /** The drawn state of tabs that are open but not shown. */
 type Drawn = Pick<
   ReturnType<typeof usePipeline.getState>,
-  "meta" | "nodes" | "edges" | "unplaced" | "next"
+  "meta" | "nodes" | "edges" | "groups" | "frames" | "unplaced" | "next"
 >;
 const stash = new Map<string, Drawn>();
 
@@ -109,8 +109,8 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
   // Stash under the pipeline the canvas really holds (the shown tab may have changed meanwhile).
   const shown = usePipeline.getState().meta?.pipeline_id ?? active;
   if (shown !== null) {
-    const { meta, nodes, edges, unplaced, next: serial } = usePipeline.getState();
-    stash.set(shown, { meta, nodes, edges, unplaced, next: serial });
+    const { meta, nodes, edges, groups, frames, unplaced, next: serial } = usePipeline.getState();
+    stash.set(shown, { meta, nodes, edges, groups, frames, unplaced, next: serial });
   }
   if (kept !== undefined) {
     usePipeline.setState(kept);

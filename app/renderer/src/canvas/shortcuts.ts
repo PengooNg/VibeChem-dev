@@ -16,6 +16,8 @@ export type Action =
   | "palette"
   | "select-all"
   | "duplicate"
+  | "group"
+  | "ungroup"
   | "new-tab"
   | "next-tab"
   | "prev-tab"
@@ -40,6 +42,7 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
     if (key === "z") return event.shiftKey ? "redo" : "undo";
     if (key === "y" && event.ctrlKey) return "redo";
     if (key === "tab") return event.shiftKey ? "prev-tab" : "next-tab";
+    if (key === "g") return event.shiftKey ? "ungroup" : "group";
     if (event.shiftKey) return null;
     if (key === "t") return "new-tab";
     if (key === "k") return "palette";

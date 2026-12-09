@@ -13,6 +13,9 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("z", { metaKey: true }))).toBe("undo");
     expect(shortcutFor(press("Z", { ctrlKey: true, shiftKey: true }))).toBe("redo");
     expect(shortcutFor(press("y", { ctrlKey: true }))).toBe("redo");
+    expect(shortcutFor(press("g", { ctrlKey: true }))).toBe("group");
+    expect(shortcutFor(press("G", { ctrlKey: true, shiftKey: true }))).toBe("ungroup");
+    expect(shortcutFor(press("g"))).toBeNull();
     expect(shortcutFor(press("f"))).toBe("fit");
     expect(shortcutFor(press("F", { shiftKey: true }))).toBe("fit-selection");
     expect(shortcutFor(press("/"))).toBe("search");
