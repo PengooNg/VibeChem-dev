@@ -2,7 +2,7 @@
 // app/renderer/src/inspector/ParamForm.tsx — auto-generated parameter form for any BlockDetail
 // (DATA_MODEL.md §5; ADR-005): main parameters, collapsible "Advanced" section, `visible_if`,
 // and focus-first-field support for double-clicking a block.
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Pin, PinOff } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -26,6 +26,8 @@ export interface ParamFormProps {
   onReset: (paramId: string) => void;
   /** Monotonic counter incremented when the user double-clicks a block to focus its first field. */
   focusSignal?: number;
+  /** The block is in a group: parameters can be promoted to the group (T4.13b). */
+  promote?: { isPromoted: (paramId: string) => boolean; toggle: (paramId: string) => void };
 }
 
 export function ParamForm({
@@ -36,6 +38,7 @@ export function ParamForm({
   onChange,
   onReset,
   focusSignal = 0,
+  promote,
 }: ParamFormProps) {
   const { t } = useTranslation();
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -57,7 +60,7 @@ export function ParamForm({
   const renderList = (list: readonly ParamSpec[], assignFirst: boolean) =>
     list.map((param, index) => {
       const { errors, warnings } = issuesForField(issues, nodeId, param.param_id);
-      return (
+      const field = (
         <ParamField
           key={`${nodeId}:${param.param_id}`}
           param={param}
@@ -77,6 +80,29 @@ export function ParamForm({
               : undefined
           }
         />
+      );
+      if (promote === undefined) return field;
+      const on = promote.isPromoted(param.param_id);
+      const label = t(on ? "inspector.unpin_param" : "inspector.pin_param", {
+        name: t(param.label_key, { defaultValue: param.param_id }),
+      });
+      const Icon = on ? PinOff : Pin;
+      return (
+        <div key={`${nodeId}:${param.param_id}`} className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">{field}</div>
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={on}
+            title={label}
+            onClick={() => {
+              promote.toggle(param.param_id);
+            }}
+            className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <Icon aria-hidden size={14} />
+          </button>
+        </div>
       );
     });
 

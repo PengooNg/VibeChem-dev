@@ -409,6 +409,18 @@
     }
   },
   "inspector": {
+    "note": "Ghi chú",
+    "note_placeholder": "Thêm ghi chú cho bạn hoặc nhóm của bạn",
+    "region_label": "Tên",
+    "frame_color": "Màu",
+    "frame_color_none": "Không",
+    "frame_note": "Ghi chú của khung",
+    "remove_frame": "Xóa khung",
+    "ungroup": "Bỏ nhóm  Ctrl+Shift+G",
+    "promoted_title": "Tham số của nhóm",
+    "promoted_empty": "Chưa có tham số nào được đưa lên nhóm. Chọn một khối trong nhóm và ghim tham số để hiển thị ở đây.",
+    "pin_param": "Đưa {{name}} lên nhóm",
+    "unpin_param": "Gỡ {{name}} khỏi nhóm",
     "title": "Thanh thuộc tính",
     "learn_tab": "Tìm hiểu",
     "learn_more": "Tìm hiểu thêm",

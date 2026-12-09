@@ -409,6 +409,18 @@
     }
   },
   "inspector": {
+    "note": "メモ",
+    "note_placeholder": "自分やチーム向けのメモを追加",
+    "region_label": "名前",
+    "frame_color": "色",
+    "frame_color_none": "なし",
+    "frame_note": "フレームのメモ",
+    "remove_frame": "フレームを削除",
+    "ungroup": "グループ解除  Ctrl+Shift+G",
+    "promoted_title": "グループのパラメータ",
+    "promoted_empty": "昇格したパラメータはまだありません。グループ内のブロックを選び、パラメータをピン留めするとここに表示されます。",
+    "pin_param": "{{name}} をグループに昇格",
+    "unpin_param": "{{name}} をグループから外す",
     "title": "インスペクター",
     "learn_tab": "学習",
     "learn_more": "詳しく見る",

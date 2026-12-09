@@ -409,6 +409,18 @@
     }
   },
   "inspector": {
+    "note": "Note",
+    "note_placeholder": "Add a note for yourself or your team",
+    "region_label": "Name",
+    "frame_color": "Colour",
+    "frame_color_none": "None",
+    "frame_note": "Frame note",
+    "remove_frame": "Remove frame",
+    "ungroup": "Ungroup  Ctrl+Shift+G",
+    "promoted_title": "Group parameters",
+    "promoted_empty": "No parameters promoted yet. Select a block in the group and pin a parameter to show it here.",
+    "pin_param": "Promote {{name}} to the group",
+    "unpin_param": "Take {{name}} off the group",
     "title": "Inspector",
     "learn_tab": "Learn",
     "learn_more": "Learn more",
