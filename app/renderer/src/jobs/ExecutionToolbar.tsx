@@ -3,10 +3,11 @@
 // UI_GUIDE.md §0 C1/C8/C13/C14, §5, §8): Run, Run to selected, Run next block, Auto-run toggle,
 // Export menu, Stop. Tooltips after 400 ms via Radix Tooltip (including disabled reasons).
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Download, Play, SkipForward, Square, StepForward, Zap } from "lucide-react";
+import { Download, Group, Play, SkipForward, Square, StepForward, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { groupable, groupSelection, selectedTargets, useCanvasView } from "@/state/canvasView";
 import {
   cancelActiveRun,
   exportPipelineJson,
@@ -56,6 +57,9 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
   const checked = useProject((s) => s.checked);
   const nodes = usePipeline((s) => s.nodes);
   const edges = usePipeline((s) => s.edges);
+  const groups = usePipeline((s) => s.groups);
+  const frames = usePipeline((s) => s.frames);
+  const region = useCanvasView((s) => s.region);
   const nodeStates = useRun((s) => s.nodes);
   const autoRun = useExecution((s) => s.autoRun);
   const manualRunId = useExecution((s) => s.manualRunId);
@@ -83,7 +87,8 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
   }, [exportOpen]);
 
   const hasRealPipeline = project !== null && nodes.length > 0;
-  const selectedIds = nodes.filter((n) => n.selected === true).map((n) => n.id);
+  const selectedIds = [...selectedTargets(nodes, groups, frames, region)];
+  const canGroup = groupable({ nodes, groups }).length >= 2;
   const nextId = hasRealPipeline
     ? nextStaleNode(nodes, edges, checked?.staleNodes ?? [], nodeStates)
     : null;
@@ -160,6 +165,19 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
         </Tipped>
 
         <span aria-hidden className="bg-border mx-1 h-5 w-px" />
+
+        <Tipped tip={canGroup ? t("toolbar.tip.group") : t("toolbar.tip.group_disabled")}>
+          <Button
+            aria-label={t("toolbar.group")}
+            disabled={!canGroup}
+            onClick={() => {
+              groupSelection((n) => t("region.default_group", { n }));
+            }}
+            className="size-8 justify-center px-0"
+          >
+            <Group aria-hidden size={16} strokeWidth={1.75} />
+          </Button>
+        </Tipped>
 
         <div ref={exportRef} className="relative">
           <Tipped tip={t("toolbar.tip.export")}>

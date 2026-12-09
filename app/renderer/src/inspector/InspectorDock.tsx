@@ -9,12 +9,14 @@ import { errorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
+import { useCanvasView } from "@/state/canvasView";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
 
 import { OutputPreview } from "./OutputPreview";
 import { ParamForm } from "./ParamForm";
+import { NoteField, RegionPanel } from "./RegionPanel";
 import { downstreamNodeIds, type Issue } from "./schema";
 import { useBlockDetail } from "./useBlockDetail";
 
@@ -53,8 +55,12 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
   const [override, setOverride] = useState<{ key: string; open: boolean } | null>(null);
   const nodes = usePipeline((s) => s.nodes);
   const edges = usePipeline((s) => s.edges);
+  const groups = usePipeline((s) => s.groups);
+  const region = useCanvasView((s) => s.region);
   const setParam = usePipeline((s) => s.setParam);
   const resetParam = usePipeline((s) => s.resetParam);
+  const setNote = usePipeline((s) => s.setNote);
+  const togglePromoted = usePipeline((s) => s.togglePromoted);
   const issues = useProject((s) => s.checked?.issues ?? EMPTY_ISSUES);
   const dockTab = useLearn((s) => s.tab);
   const learnBlockId = useLearn((s) => s.blockId);
@@ -72,14 +78,15 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
 
   const selected = nodes.filter((n) => n.selected === true);
   const node = selected.length === 1 ? selected[0] : undefined;
-  const triggerKey = `${selected.map((n) => n.id).join(",")}|${String(focusSignal)}|${String(learnOpenSignal)}`;
+  const triggerKey = `${selected.map((n) => n.id).join(",")}|${region?.id ?? ""}|${String(focusSignal)}|${String(learnOpenSignal)}`;
   const open =
     override !== null && override.key === triggerKey
       ? override.open
-      : selected.length === 1 || focusSignal > 0 || learnOpenSignal > 0;
+      : selected.length === 1 || region !== null || focusSignal > 0 || learnOpenSignal > 0;
   const detail = useBlockDetail(
     open && dockTab === "inspector" ? (node?.data.blockId ?? null) : null,
   );
+  const owner = groups.find((g) => node !== undefined && g.node_ids.includes(node.id));
   const activeLearnBlock = learnBlockId ?? node?.data.blockId ?? null;
 
   const startResize = (startX: number) => {
@@ -203,6 +210,8 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
               }}
             />
           </Suspense>
+        ) : selected.length === 0 && region !== null ? (
+          <RegionPanel region={region} />
         ) : selected.length === 0 ? (
           <p className="text-muted-foreground text-xs">{t("inspector.empty")}</p>
         ) : selected.length > 1 || node === undefined ? (
@@ -244,6 +253,19 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
               storedParams={node.data.params}
               issues={issues}
               focusSignal={focusSignal}
+              promote={
+                owner === undefined
+                  ? undefined
+                  : {
+                      isPromoted: (paramId) =>
+                        (owner.promoted_params ?? []).some(
+                          (p) => p.node_id === node.id && p.param === paramId,
+                        ),
+                      toggle: (paramId) => {
+                        togglePromoted(owner.group_id, node.id, paramId);
+                      },
+                    }
+              }
               onChange={(paramId, next) => {
                 setParam(node.id, paramId, next);
                 markStale(downstreamNodeIds(node.id, edges));
@@ -251,6 +273,14 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
               onReset={(paramId) => {
                 resetParam(node.id, paramId);
                 markStale(downstreamNodeIds(node.id, edges));
+              }}
+            />
+
+            <NoteField
+              label={t("inspector.note")}
+              value={node.data.notes ?? ""}
+              onChange={(text) => {
+                setNote(node.id, text);
               }}
             />
 

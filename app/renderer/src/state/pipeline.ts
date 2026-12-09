@@ -25,6 +25,8 @@ import { create } from "zustand";
 import type { Schemas } from "@/api/client";
 
 export type PipelineFile = Schemas["PipelineFile"];
+export type Group = Schemas["Group"];
+export type Frame = Schemas["Frame"];
 type Params = PipelineFile["nodes"][number]["params"];
 
 export type PipelineNode = Node<
@@ -34,16 +36,24 @@ export type PipelineNode = Node<
     label?: string | null;
     blockVersion?: string;
     autoRun?: boolean | null;
+    /** Plain-text note on the block (DATA_MODEL.md §6.3, at most `NOTE_MAX` characters). */
+    notes?: string | null;
   },
   "library"
 >;
 /** The saved document's own fields; `null` while no project pipeline is open. */
-export type PipelineMeta = Omit<PipelineFile, "nodes" | "edges">;
+export type PipelineMeta = Omit<PipelineFile, "nodes" | "edges" | "groups" | "frames">;
+/** Longest note the file format accepts (DATA_MODEL.md §6.3). */
+export const NOTE_MAX = 2000;
 
 interface PipelineState {
   meta: PipelineMeta | null;
   nodes: PipelineNode[];
   edges: Edge[];
+  /** Canvas groups (ADR-012): disjoint sets of blocks that can collapse into one block. */
+  groups: Group[];
+  /** Labelled regions drawn behind blocks. */
+  frames: Frame[];
   /** Blocks added without a drop point so far; they fill a grid under the skeleton pipeline. */
   unplaced: number;
   next: number;
@@ -64,6 +74,19 @@ interface PipelineState {
   resetParam: (nodeId: string, paramId: string) => void;
   /** Pin a block's auto-run mode (`true` = auto-run, `false` = wait for Run, `null` = default). */
   setAutoRun: (nodeId: string, value: boolean | null) => void;
+  /** Group the blocks not yet in a group (needs two); returns the group id, else `null`. */
+  group: (ids: readonly string[], label: string) => string | null;
+  /** Dissolve a group; its blocks stay where they are. */
+  ungroup: (groupId: string) => void;
+  setGroup: (groupId: string, patch: Partial<Pick<Group, "label" | "collapsed">>) => void;
+  /** Promote (or take back) one parameter of a block in a group to the group's panel. */
+  togglePromoted: (groupId: string, nodeId: string, param: string) => void;
+  /** Draw a labelled frame around blocks; returns its id, else `null` for no blocks. */
+  addFrame: (ids: readonly string[], label: string) => string | null;
+  setFrame: (frameId: string, patch: Partial<Pick<Frame, "label" | "color" | "notes">>) => void;
+  removeFrame: (frameId: string) => void;
+  /** Set a block's note; blank text removes it. */
+  setNote: (nodeId: string, text: string) => void;
   /** Replace the canvas with a saved pipeline. */
   load: (doc: PipelineFile) => void;
 }
@@ -75,8 +98,10 @@ const DUPLICATE_OFFSET = 24;
 const HISTORY_LIMIT = 100;
 
 /** What undo restores: the parts of nodes and edges the user changes. */
-type Tracked = Pick<PipelineState, "nodes" | "edges">;
-const tracked = ({ nodes, edges }: Tracked): Tracked => ({
+type Tracked = Pick<PipelineState, "nodes" | "edges" | "groups" | "frames">;
+const tracked = ({ nodes, edges, groups, frames }: Tracked): Tracked => ({
+  groups,
+  frames,
   nodes: nodes.map(({ id, type, position, data }) => ({ id, type, position, data })),
   edges: edges.map(({ id, source, sourceHandle, target, targetHandle }) => ({
     id,
@@ -86,6 +111,22 @@ const tracked = ({ nodes, edges }: Tracked): Tracked => ({
     targetHandle,
   })),
 });
+/** Forget removed blocks in groups and frames; a group left with fewer than two blocks, or a frame with none, goes away. */
+function prune(groups: Group[], frames: Frame[], gone: ReadonlySet<string>) {
+  const keep = (id: string) => !gone.has(id);
+  return {
+    groups: groups
+      .map((g) => ({
+        ...g,
+        node_ids: g.node_ids.filter(keep),
+        promoted_params: (g.promoted_params ?? []).filter((p) => keep(p.node_id)),
+      }))
+      .filter((g) => g.node_ids.length > 1), // one block left is no group
+    frames: frames
+      .map((f) => ({ ...f, node_ids: (f.node_ids ?? []).filter(keep) }))
+      .filter((f) => (f.node_ids?.length ?? 0) > 0),
+  };
+}
 const same = (a: Tracked, b: Tracked) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Number after the last `_` of an id (`nd_12` → 12), or 0. */
@@ -97,6 +138,8 @@ export const usePipeline = create<PipelineState>()(
       meta: null,
       nodes: [],
       edges: [],
+      groups: [],
+      frames: [],
       unplaced: 0,
       next: 1,
       add: (blockId, position) => {
@@ -160,7 +203,11 @@ export const usePipeline = create<PipelineState>()(
         }));
       },
       onNodesChange: (changes) => {
-        set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) }));
+        const gone = new Set(changes.flatMap((c) => (c.type === "remove" ? [c.id] : [])));
+        set((s) => ({
+          nodes: applyNodeChanges(changes, s.nodes),
+          ...(gone.size > 0 ? prune(s.groups, s.frames, gone) : {}),
+        }));
       },
       onEdgesChange: (changes) => {
         set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
@@ -206,10 +253,85 @@ export const usePipeline = create<PipelineState>()(
           ),
         }));
       },
-      load: ({ nodes, edges, ...meta }) => {
-        const ids = [...nodes.map((n) => n.node_id), ...edges.map((e) => e.edge_id)];
+      group: (ids, label) => {
+        const taken = new Set(get().groups.flatMap((g) => g.node_ids));
+        const members = get()
+          .nodes.filter((n) => ids.includes(n.id) && !taken.has(n.id))
+          .map((n) => n.id);
+        if (members.length < 2) return null;
+        const id = `grp_${String(get().next)}`;
+        set((s) => ({
+          groups: [
+            ...s.groups,
+            { group_id: id, label, node_ids: members, promoted_params: [], collapsed: false },
+          ],
+          next: s.next + 1,
+        }));
+        return id;
+      },
+      ungroup: (groupId) => {
+        set((s) => ({ groups: s.groups.filter((g) => g.group_id !== groupId) }));
+      },
+      setGroup: (groupId, patch) => {
+        set((s) => ({
+          groups: s.groups.map((g) => (g.group_id === groupId ? { ...g, ...patch } : g)),
+        }));
+      },
+      togglePromoted: (groupId, nodeId, param) => {
+        set((s) => ({
+          groups: s.groups.map((g) => {
+            if (g.group_id !== groupId || !g.node_ids.includes(nodeId)) return g;
+            const list = g.promoted_params ?? [];
+            const has = list.some((p) => p.node_id === nodeId && p.param === param);
+            return {
+              ...g,
+              promoted_params: has
+                ? list.filter((p) => !(p.node_id === nodeId && p.param === param))
+                : [...list, { node_id: nodeId, param }],
+            };
+          }),
+        }));
+      },
+      addFrame: (ids, label) => {
+        const members = get()
+          .nodes.filter((n) => ids.includes(n.id))
+          .map((n) => n.id);
+        if (members.length === 0) return null;
+        const id = `frm_${String(get().next)}`;
+        set((s) => ({
+          frames: [
+            ...s.frames,
+            { frame_id: id, label, node_ids: members, color: null, notes: null },
+          ],
+          next: s.next + 1,
+        }));
+        return id;
+      },
+      setFrame: (frameId, patch) => {
+        set((s) => ({
+          frames: s.frames.map((f) => (f.frame_id === frameId ? { ...f, ...patch } : f)),
+        }));
+      },
+      removeFrame: (frameId) => {
+        set((s) => ({ frames: s.frames.filter((f) => f.frame_id !== frameId) }));
+      },
+      setNote: (nodeId, text) => {
+        const notes = text.trim() === "" ? null : text.slice(0, NOTE_MAX);
+        set((s) => ({
+          nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, notes } } : n)),
+        }));
+      },
+      load: ({ nodes, edges, groups = [], frames = [], ...meta }) => {
+        const ids = [
+          ...nodes.map((n) => n.node_id),
+          ...edges.map((e) => e.edge_id),
+          ...groups.map((g) => g.group_id),
+          ...frames.map((f) => f.frame_id),
+        ];
         set({
           meta,
+          groups,
+          frames,
           nodes: nodes.map((n) => ({
             id: n.node_id,
             type: "library",
@@ -220,6 +342,7 @@ export const usePipeline = create<PipelineState>()(
               label: n.label,
               blockVersion: n.block_version,
               ...(n.auto_run != null ? { autoRun: n.auto_run } : {}),
+              ...(n.notes != null ? { notes: n.notes } : {}),
             },
           })),
           edges: edges.map((e) => ({
@@ -269,7 +392,13 @@ export function endBatch(): void {
  * while a new block's version is unknown. `versions`: `block_id` → version from `/blocks`.
  */
 export function toDocument(
-  { meta, nodes, edges }: Pick<PipelineState, "meta" | "nodes" | "edges">,
+  {
+    meta,
+    nodes,
+    edges,
+    groups,
+    frames,
+  }: Pick<PipelineState, "meta" | "nodes" | "edges" | "groups" | "frames">,
   versions: Readonly<Record<string, string>>,
 ): PipelineFile | null {
   if (meta === null) return null;
@@ -285,10 +414,13 @@ export function toDocument(
       position: { x: n.position.x, y: n.position.y },
       label: n.data.label ?? null,
       ...(n.data.autoRun != null ? { auto_run: n.data.autoRun } : {}),
+      ...(n.data.notes != null ? { notes: n.data.notes } : {}),
     });
   }
   return {
     ...meta,
+    groups,
+    frames,
     nodes: out,
     edges: edges.map((e) => ({
       edge_id: e.id,

@@ -18,6 +18,7 @@ const ROWS = [
   "pan",
   "undo",
   "select",
+  "group",
   "delete",
   "escape",
   "save",

@@ -23,16 +23,26 @@ import {
   type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
 import { useLearn } from "@/learn/state";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
+import {
+  frameSelection,
+  groupable,
+  groupSelection,
+  selectedTargets,
+  ungroupSelection,
+  useCanvasView,
+} from "@/state/canvasView";
 import { startRun, useExecution } from "@/state/execution";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
+import { Button } from "@/ui/Button";
 import datasetGlyph from "@/ui/glyphs/dataset.svg";
 import snvGlyph from "@/ui/glyphs/snv.svg";
 
@@ -42,15 +52,23 @@ import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
 import { matchingPort, refusal, refusalText, toConnection } from "./connection";
 import { GLYPHS } from "./glyphs/glyphs";
+import { GroupNode } from "./GroupNode";
+import { groupView, type ViewNode } from "./groupView";
 import { LibraryNode } from "./LibraryNode";
+import { RegionNode } from "./RegionNode";
 import { SelectionBar } from "./SelectionBar";
-import { useShortcuts } from "./shortcuts";
+import { ignoredKey, useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { usePortTypes } from "./usePortTypes";
 
-type CanvasNode = BlockNodeType | PipelineNode;
+type CanvasNode = BlockNodeType | ViewNode;
 
-const NODE_TYPES = { block: BlockNode, library: LibraryNode };
+const NODE_TYPES = {
+  block: BlockNode,
+  library: LibraryNode,
+  group: GroupNode,
+  region: RegionNode,
+};
 const FIT = { padding: 0.4, maxZoom: 1.25 };
 /** The fixed skeleton pipeline takes no part in selecting, deleting or connecting. */
 const FIXED = { selectable: false, deletable: false };
@@ -83,6 +101,7 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
 
 /** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
 function minimapColor(node: CanvasNode): string {
+  if (node.type === "group" || node.type === "region") return "transparent";
   const cls = node.type === "block" ? node.data.blockClass : GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
 }
@@ -104,6 +123,8 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
   const {
     nodes,
     edges,
+    groups,
+    frames,
     unplaced,
     add,
     duplicate,
@@ -115,6 +136,8 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
   } = usePipeline();
   const project = useProject((s) => s.project);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
+  const { entered, region } = useCanvasView();
+  const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
   const actsOn = (id: string) => (chosen.some((n) => n.id === id) ? chosen.map((n) => n.id) : [id]);
@@ -137,6 +160,8 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
   const [refused, setRefused] = useState<{ text: string; at: XYPosition } | null>(null);
   // Measured sizes of the fixed skeleton nodes (React Flow draws edges only between measured nodes).
   const [sizes, setSizes] = useState<Record<string, Dimensions>>({});
+  const groupLabel = (n: number) => t("region.default_group", { n });
+  const frameLabel = (n: number) => t("region.default_frame", { n });
   const [sheet, setSheet] = useState(false);
   const history = usePipeline.temporal.getState();
   const compatibility = portTypes.data?.compatibility ?? [];
@@ -179,6 +204,10 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     duplicate: () => {
       duplicate(chosen.map((n) => n.id));
     },
+    group: () => {
+      groupSelection(groupLabel);
+    },
+    ungroup: ungroupSelection,
     "new-tab": () => void newTab(),
     "next-tab": () => void step(1),
     "prev-tab": () => void step(-1),
@@ -187,8 +216,9 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
       else onRun();
     },
     "run-selected": () => {
-      if (project !== null && chosen.length > 0) {
-        void startRun({ targets: chosen.map((n) => n.id), lane: "manual" });
+      const targets = selectedTargets(nodes, groups, frames, region);
+      if (project !== null && targets.length > 0) {
+        void startRun({ targets: [...targets], lane: "manual" });
       }
     },
   });
@@ -217,6 +247,43 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
       cancelAnimationFrame(frame);
     };
   }, [active]);
+
+  // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
+  useEffect(() => {
+    useCanvasView.setState({ entered: null, region: null });
+  }, [active]);
+  useEffect(() => {
+    if (entered !== null && inGroup === null) useCanvasView.getState().leave();
+  }, [entered, inGroup]);
+  // A selected group or frame that is gone (deleted block, undo) is no longer selected.
+  useEffect(() => {
+    const gone =
+      region !== null &&
+      !(region.kind === "group"
+        ? groups.some((g) => g.group_id === region.id)
+        : frames.some((f) => f.frame_id === region.id));
+    if (gone) useCanvasView.getState().select(null);
+  }, [region, groups, frames]);
+  // Entering or leaving a group shows its blocks at a fitting zoom.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [inGroup]);
+  // `Esc` leaves the group, unless it closes a panel first (C12: not while typing).
+  useEffect(() => {
+    if (inGroup === null) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || ignoredKey(event)) return;
+      if (insert !== null || palette || sheet) return;
+      useCanvasView.getState().leave();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [inGroup, insert, palette, sheet]);
 
   // A block added without a drop point may land outside the view: bring everything into view.
   useEffect(() => {
@@ -287,6 +354,10 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
         return block === undefined ? n : { ...n, ariaLabel: t(block.title_key) };
       }),
     [nodes, blocks, t],
+  );
+  const view = useMemo(
+    () => groupView(labelled, edges, groups, frames, inGroup, sizes),
+    [labelled, edges, groups, frames, inGroup, sizes],
   );
   // Until the block list and the port types are loaded nothing may connect (unknown port).
   // Read from the store, not the render: quick insert checks an edge to a block added just before.
@@ -408,17 +479,21 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
       <ReactFlow<CanvasNode>
         ref={pane}
         aria-label={t("canvas.label")}
-        nodes={[...skeleton, ...labelled]}
-        edges={[...SKELETON_EDGES, ...edges]}
+        nodes={[...(inGroup === null ? skeleton : []), ...view.nodes]}
+        edges={[...(inGroup === null ? SKELETON_EDGES : []), ...view.edges]}
         nodeTypes={NODE_TYPES}
         onNodesChange={(changes) => {
           // Only the drawn pipeline's nodes are in the store; the skeleton ones are fixed.
           const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
-          onNodesChange(mine as NodeChange<PipelineNode>[]);
+          if (mine.length > 0) onNodesChange(mine as NodeChange<PipelineNode>[]);
           for (const c of changes) {
             if (c.type === "dimensions" && c.dimensions !== undefined && !mine.includes(c)) {
               const { id, dimensions } = c;
-              setSizes((all) => ({ ...all, [id]: dimensions }));
+              setSizes((all) =>
+                all[id]?.width === dimensions.width && all[id].height === dimensions.height
+                  ? all
+                  : { ...all, [id]: dimensions },
+              );
             }
           }
         }}
@@ -465,11 +540,18 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
         onConnect={connect}
         onConnectEnd={onConnectEnd}
         onNodeDoubleClick={(_, node) => {
+          if (node.type === "group") useCanvasView.getState().enter(node.id);
           if (node.type !== "library") return;
           onNodesChange(
             nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === node.id })),
           );
           onInspect?.();
+        }}
+        onNodeClick={(_, node) => {
+          if (node.type === "library") useCanvasView.getState().select(null);
+        }}
+        onPaneClick={() => {
+          useCanvasView.getState().select(null);
         }}
         fitView
         fitViewOptions={FIT}
@@ -505,9 +587,36 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
             }}
           />
         )}
-        {chosen.length >= 2 && (
+        {inGroup !== null && (
+          <nav
+            aria-label={t("region.breadcrumb")}
+            data-layer="float"
+            className="bg-surface absolute top-3 left-3 z-(--z-overlay) flex items-center gap-1 rounded-lg border p-1 text-xs shadow-float"
+          >
+            <Button
+              onClick={() => {
+                useCanvasView.getState().leave();
+              }}
+              className="border-0 px-2"
+            >
+              {t("hud.pipeline")}
+            </Button>
+            <ChevronRight aria-hidden size={14} className="text-muted-foreground" />
+            <span aria-current="page" className="max-w-48 truncate px-2 font-semibold">
+              {groups.find((g) => g.group_id === inGroup)?.label}
+            </span>
+          </nav>
+        )}
+        {chosen.length >= 2 && inGroup === null && (
           <SelectionBar
             count={chosen.length}
+            canGroup={groupable({ nodes, groups }).length >= 2}
+            onGroup={() => {
+              groupSelection(groupLabel);
+            }}
+            onFrame={() => {
+              frameSelection(frameLabel);
+            }}
             onArrange={(how) => {
               place(
                 arrange(
