@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "Tìm hiểu",
+    "empty": "Chọn một khối hoặc bấm “Tìm hiểu thêm” từ thư viện khối để đọc cách hoạt động của phương pháp.",
+    "unavailable": "Chưa có ghi chú học tập cho khối này.",
+    "loading": "Đang tải ghi chú…",
+    "load_error": "Không thể tải ghi chú học tập cho khối này.",
+    "available_blocks": "Hướng dẫn hiện có",
+    "illustrative": "Minh họa",
+    "sections": {
+      "overview": "Tổng quan",
+      "intuition": "Trực giác",
+      "mathematics": "Công thức toán học",
+      "uses": "Ứng dụng quang phổ",
+      "parameters": "Tham số",
+      "limits": "Giới hạn và lưu ý",
+      "references": "Tài liệu tham khảo"
+    },
+    "param": {
+      "default": "Mặc định",
+      "range": "Khoảng giá trị",
+      "unit": "Đơn vị"
+    }
+  },
+  "popover": {
+    "learn_more": "Tìm hiểu thêm",
+    "intuition_label": "Trực giác",
+    "use_label": "Ứng dụng"
+  },
+  "refs": {
+    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777."
+  },
+  "blocks": {
+    "preprocess": {
+      "snv": {
+        "summary": "Đưa mỗi phổ về trung bình 0 và độ lệch chuẩn bằng 1.",
+        "overview": "Biến chuẩn hóa chuẩn (SNV) chuẩn hóa từng phổ độc lập dọc theo trục bước sóng. Vì mỗi hàng chỉ dùng trung bình và độ lệch chuẩn của chính nó, SNV không lưu trạng thái huấn luyện và an toàn khi đặt trong kiểm định chéo.",
+        "intuition": "Đưa mọi phổ về cùng mức đường nền và biên độ để tán xạ do kích thước hạt không lấn át tín hiệu.",
+        "popover_use": "Phổ NIR phản xạ khuếch tán của bột, hạt hoặc chất rắn có tán xạ cộng và nhân.",
+        "sym": {
+          "x_ij": "độ hấp thụ hoặc cường độ của mẫu i tại kênh bước sóng j",
+          "x_bar": "giá trị trung bình của mẫu i trên tất cả các kênh phổ",
+          "s_i": "độ lệch chuẩn của mẫu i trên tất cả các kênh phổ (với bậc tự do ddof)"
+        },
+        "param_ddof_range": "0 hoặc 1",
+        "param_ddof_effect": "Dùng độ lệch chuẩn mẫu (N − 1) khi bằng 1, hoặc độ lệch chuẩn tổng thể (N) khi bằng 0.",
+        "use_nir": "Bước tiền xử lý phổ biến cho phổ NIR phản xạ khuếch tán của bột và chất rắn bị dịch đường nền và thay đổi độ dài đường quang.",
+        "limit_flat": "Từ chối phổ phẳng (hằng số) vì độ lệch chuẩn bằng 0.",
+        "limit_noise": "Khuếch đại vùng nhiễu nếu giữ các dải bước sóng nhiễu lớn; nên cắt dải nhiễu trước."
+      }
+    }
+  }
+}

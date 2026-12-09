@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/learn/registry.ts — lazy per-block Learn content registry (UI_GUIDE.md §7).
+//
+// Nothing in `learn/content/` or `i18n/*/learn.json` is imported at app start: each block's module
+// and the `learn` i18n namespace are loaded on demand via dynamic `import()`.
+import i18next from "@/i18n";
+
+import type { LearnContent, LearnLoader } from "./types";
+
+const BUILTIN_LOADERS: Readonly<Record<string, LearnLoader>> = {
+  "preprocess.snv": () => import("./content/preprocess.snv"),
+};
+
+const loaders = new Map<string, LearnLoader>(Object.entries(BUILTIN_LOADERS));
+const cache = new Map<string, Promise<LearnContent>>();
+let i18nPromise: Promise<void> | null = null;
+
+/** Load the `learn` i18n namespace (EN/JA/VI) once on demand so it stays out of the start chunk. */
+export function ensureLearnI18n(): Promise<void> {
+  if (i18nPromise !== null) return i18nPromise;
+  i18nPromise = Promise.all([
+    import("@/i18n/en/learn.json"),
+    import("@/i18n/ja/learn.json"),
+    import("@/i18n/vi/learn.json"),
+  ]).then(([en, ja, vi]) => {
+    i18next.addResourceBundle("en", "learn", en.default, true, true);
+    i18next.addResourceBundle("ja", "learn", ja.default, true, true);
+    i18next.addResourceBundle("vi", "learn", vi.default, true, true);
+  });
+  return i18nPromise;
+}
+
+/** Whether a block has registered Learn content (blocks without it keep the plain tooltip). */
+export function hasLearnContent(blockId: string): boolean {
+  return loaders.has(blockId);
+}
+
+/** Registered block ids in insertion order. */
+export function listLearnBlockIds(): readonly string[] {
+  return Array.from(loaders.keys());
+}
+
+/** Lazily load a block's Learn content and the `learn` i18n namespace. Returns null if unregistered. */
+export async function loadLearnContent(blockId: string): Promise<LearnContent | null> {
+  const loader = loaders.get(blockId);
+  if (loader === undefined) return null;
+  let pending = cache.get(blockId);
+  if (pending === undefined) {
+    pending = Promise.all([ensureLearnI18n(), loader()]).then(([, mod]) => mod.default);
+    cache.set(blockId, pending);
+  }
+  return pending;
+}
+
+/** Register (or override) a block's Learn loader; returns an unregister function (used in tests). */
+export function registerLearnContent(blockId: string, loader: LearnLoader): () => void {
+  const previous = loaders.get(blockId);
+  loaders.set(blockId, loader);
+  cache.delete(blockId);
+  return () => {
+    cache.delete(blockId);
+    if (previous === undefined) loaders.delete(blockId);
+    else loaders.set(blockId, previous);
+  };
+}
+
+/** Clear the loaded-content cache (for tests). */
+export function clearLearnCache(): void {
+  cache.clear();
+}
