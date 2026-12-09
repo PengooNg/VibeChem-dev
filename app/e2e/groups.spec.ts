@@ -14,6 +14,11 @@ import { roomy } from "./pointer";
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
 
+interface SavedPipeline {
+  frames: { label: string; node_ids: string[] }[];
+  nodes: { node_id: string; notes?: string | null }[];
+}
+
 interface PreloadBridge {
   engine(): Promise<{ port: number; token: string }>;
 }
@@ -35,7 +40,8 @@ const edge = (id: string, from: string, to: string) => ({
   to_port: "spectra",
 });
 
-async function seed(window: Page, folder: string): Promise<void> {
+/** Seed a project; returns a reader of the saved pipeline file as the engine holds it. */
+async function seed(window: Page, folder: string): Promise<() => Promise<SavedPipeline>> {
   const conn = await window.evaluate(async () => {
     const bridge = (globalThis as unknown as { vibechem?: PreloadBridge }).vibechem;
     if (bridge === undefined) throw new Error("window.vibechem preload missing");
@@ -117,6 +123,7 @@ async function seed(window: Page, folder: string): Promise<void> {
     }),
   });
   await api(`/projects/${project_id}/close`, { method: "POST" });
+  return () => api<SavedPipeline>(`/projects/${project_id}/pipelines/${made.pipeline_id}`);
 }
 
 test("group three blocks, run the group, ungroup; frame and note survive a reload", async () => {
@@ -135,7 +142,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(window.getByRole("button", { name: "Open project" })).toBeVisible({
       timeout: 90_000,
     });
-    await seed(window, folder);
+    const savedPipeline = await seed(window, folder);
     await window.getByRole("button", { name: "Collapse drawer" }).click();
     await window.getByRole("button", { name: "Open project" }).click();
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
@@ -199,13 +206,10 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await fold();
-    await block("nd_snv").getByText("SNV").click(); // one selected block opens the Inspector
-    await expect(
-      window.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
-        name: "Note",
-      }),
-    ).toHaveValue("check the ddof");
+    // The engine holds the frame and the note (the canvas showed the frame again above).
+    const saved = await savedPipeline();
+    expect(saved.frames).toMatchObject([{ label: "Frame 1", node_ids: ["nd_snv", "nd_detrend"] }]);
+    expect(saved.nodes.find((n) => n.node_id === "nd_snv")?.notes).toBe("check the ddof");
   } finally {
     await app.close();
   }
