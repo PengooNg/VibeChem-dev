@@ -240,7 +240,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
         <h3 className="text-foreground text-[13px] font-semibold">
           {t("panel.sections.overview")}
         </h3>
-        <p className="font-read text-foreground text-[15px] leading-[1.6]">
+        <p className="font-read text-foreground text-[15px] leading-[1.6] text-pretty">
           {t(content.intro.overviewKey)}
         </p>
       </section>
@@ -249,7 +249,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
         <h3 className="text-foreground text-[13px] font-semibold">
           {t("panel.sections.intuition")}
         </h3>
-        <p className="font-read text-foreground text-[15px] leading-[1.6]">
+        <p className="font-read text-foreground text-[15px] leading-[1.6] text-pretty">
           {t(content.intro.intuitionKey)}
         </p>
         {content.animation !== undefined && <LazyPanelAnimationSlot loader={content.animation} />}
@@ -262,7 +262,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
           </h3>
           {content.math.map((item) => (
             <div key={item.tex} className="flex flex-col gap-2">
-              <div className="bg-surface-2 overflow-x-auto rounded-md border px-3 py-2 text-center">
+              <div className="overflow-x-auto border-y py-2.5 text-center">
                 <MathFormula tex={item.tex} display={item.display ?? true} />
               </div>
               {item.symbols.length > 0 && (
@@ -300,7 +300,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
                     </span>
                   )}
                 </div>
-                <p className="font-read text-foreground text-[15px] leading-[1.6]">
+                <p className="font-read text-foreground text-[15px] leading-[1.6] text-pretty">
                   {t(use.textKey)}
                 </p>
               </li>
@@ -352,7 +352,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
           <h3 className="text-foreground text-[13px] font-semibold">
             {t("panel.sections.limits")}
           </h3>
-          <ul className="font-read text-foreground flex list-disc flex-col gap-1 pl-4 text-[15px] leading-[1.6]">
+          <ul className="font-read text-foreground flex list-disc flex-col gap-1 pl-4 text-[15px] leading-[1.6] text-pretty">
             {content.limits.map((key) => (
               <li key={key}>{t(key)}</li>
             ))}

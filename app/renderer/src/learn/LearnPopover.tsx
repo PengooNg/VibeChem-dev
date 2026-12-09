@@ -123,18 +123,20 @@ export function LearnPopover({
             <p className="text-muted-foreground py-2">{t("panel.loading")}</p>
           ) : (
             <div className="mt-2 flex flex-col gap-2">
-              <p className="leading-relaxed break-words">{t(content.intro.summaryKey)}</p>
+              <p className="leading-relaxed break-words text-pretty">
+                {t(content.intro.summaryKey)}
+              </p>
 
               {content.animation !== undefined && <LazyAnimationSlot loader={content.animation} />}
 
-              <p className="text-muted-foreground leading-relaxed break-words">
+              <p className="text-muted-foreground leading-relaxed break-words text-pretty">
                 <span className="text-foreground font-medium">
                   {t("popover.intuition_label")}:{" "}
                 </span>
                 {t(content.intro.intuitionKey)}
               </p>
 
-              <p className="text-muted-foreground leading-relaxed break-words">
+              <p className="text-muted-foreground leading-relaxed break-words text-pretty">
                 <span className="text-foreground font-medium">{t("popover.use_label")}: </span>
                 {t(content.intro.popoverUseKey)}
               </p>
