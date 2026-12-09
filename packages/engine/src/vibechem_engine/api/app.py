@@ -4,13 +4,11 @@
 
 Routes under ``/api/v1``: system, settings, blocks and port types (``routes.py``),
 projects (``projects.py``), imports and datasets (``datasets.py``), pipelines (``pipelines.py``), runs
-(``runs.py``), node outputs, results and cache (``results.py``), the ``/events`` WebSocket (``events.py``) and the temporary ``POST /skeleton/run`` (§2.12, removed in
-T4.01b). Every error is problem+json (``errors.py``).
+(``runs.py``), node outputs, results and cache (``results.py``), exports (``exports.py``) and the
+``/events`` WebSocket (``events.py``). Every error is problem+json (``errors.py``).
 """
 
 from __future__ import annotations
-
-from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -27,22 +25,19 @@ from vibechem_engine.api.results import make_results_router
 from vibechem_engine.api.routes import make_router
 from vibechem_engine.api.runs import Runs, make_runs_router
 from vibechem_engine.api.security import install_security
-from vibechem_engine.api.skeleton import make_skeleton_router
 
 __all__ = ["API_PREFIX", "create_app"]
 
 API_PREFIX = "/api/v1"
 
 
-def create_app(token: str, *, testdata_dir: Path, dev: bool = False) -> FastAPI:
+def create_app(token: str, *, dev: bool = False) -> FastAPI:
     """Build the engine API.
 
     Parameters
     ----------
     token : str
         Session token; every request needs ``Authorization: Bearer <token>``.
-    testdata_dir : Path
-        The repository's ``testdata/`` directory (reference datasets for ``/skeleton/run``).
     dev : bool
         Dev mode (``VIBECHEM_DEV=1``): also allow the Vite dev server origin.
     """
@@ -64,6 +59,5 @@ def create_app(token: str, *, testdata_dir: Path, dev: bool = False) -> FastAPI:
     app.include_router(make_results_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_exports_router(session, exports), prefix=API_PREFIX)
     app.include_router(make_events_router(hub, token), prefix=API_PREFIX)
-    app.include_router(make_skeleton_router(testdata_dir), prefix=API_PREFIX)
     install_openapi(app)
     return app

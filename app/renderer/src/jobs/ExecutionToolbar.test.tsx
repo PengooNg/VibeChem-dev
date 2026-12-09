@@ -21,13 +21,12 @@ afterEach(() => {
 
 describe("ExecutionToolbar", () => {
   it("renders icon-only buttons with accessible names and toggles Auto-run", () => {
-    const onFallbackRun = vi.fn();
-    render(<ExecutionToolbar onFallbackRun={onFallbackRun} fallbackRunning={false} />);
+    render(<ExecutionToolbar />);
 
     const runBtn = screen.getByRole("button", { name: "Run" });
     expect(runBtn.textContent).toBe("");
-    fireEvent.click(runBtn);
-    expect(onFallbackRun).toHaveBeenCalledTimes(1);
+    // No project and no drawn pipeline: nothing to run.
+    expect(runBtn.hasAttribute("disabled")).toBe(true);
 
     expect(screen.getByRole("button", { name: "Run to selected" }).hasAttribute("disabled")).toBe(
       true,
@@ -51,7 +50,7 @@ describe("ExecutionToolbar", () => {
 
   it("enables Stop only while a manual run is active", () => {
     useExecution.setState({ manualRunId: "run_manual_1" });
-    render(<ExecutionToolbar onFallbackRun={vi.fn()} fallbackRunning={false} />);
+    render(<ExecutionToolbar />);
     expect(screen.getByRole("button", { name: "Stop" }).hasAttribute("disabled")).toBe(false);
   });
 
@@ -82,7 +81,7 @@ describe("ExecutionToolbar", () => {
       }),
     );
 
-    render(<ExecutionToolbar onFallbackRun={vi.fn()} fallbackRunning={false} />);
+    render(<ExecutionToolbar />);
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(screen.getByRole("menuitem", { name: "Export pipeline (.vcp.json)" })).toBeDefined();
 
@@ -124,7 +123,7 @@ describe("ExecutionToolbar", () => {
     };
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
-    render(<ExecutionToolbar onFallbackRun={vi.fn()} fallbackRunning={false} />);
+    render(<ExecutionToolbar />);
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Export project (.vcz)" }));
 

@@ -21,8 +21,6 @@ vi.mock("@/api/client", async (importOriginal) => ({
   request: mockRequest,
 }));
 
-vi.mock("@/plots/SpectraPlot", () => ({ SpectraPlot: () => null }));
-
 const DETAIL = {
   block_id: "preprocess.savgol",
   block_class: "preprocess",

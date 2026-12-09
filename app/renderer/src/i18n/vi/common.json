@@ -21,6 +21,7 @@
       "run": "Chạy tất cả  Ctrl+Enter",
       "run_selected": "Chạy đến khối đã chọn  Ctrl+Shift+Enter",
       "run_selected_disabled": "Chọn một khối trước",
+      "run_disabled": "Mở một dự án và thêm khối trước",
       "run_next": "Chạy khối tiếp theo",
       "run_next_disabled": "Mọi khối đã được cập nhật",
       "export": "Xuất quy trình",
@@ -186,16 +187,7 @@
       }
     }
   },
-  "datasets": {
-    "gasoline_nir": "Xăng NIR"
-  },
   "plots": {
-    "raw": "Phổ gốc",
-    "snv": "Sau SNV",
-    "empty": "Nhấn Chạy để xem phổ.",
-    "wavelength_nm": "Bước sóng (nm)",
-    "log_inv_r": "log(1/R)",
-    "snv_value": "Giá trị SNV",
     "axis_nm": "Bước sóng (nm)",
     "axis_cm1": "Số sóng (cm⁻¹)",
     "axis_um": "Bước sóng (µm)",
@@ -476,7 +468,6 @@
   },
   "drawer": {
     "title": "Ngăn dưới",
-    "preview": "Xem trước",
     "jobs": "Tác vụ",
     "collapse": "Thu gọn ngăn",
     "expand": "Mở rộng ngăn",

@@ -20,7 +20,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, TypeAdapter
 
-from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api import create_app, models, schemas
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import PROBLEM_JSON, EngineEvent, Problem
@@ -78,7 +77,7 @@ def _conforms(app: FastAPI) -> Any:
 
 
 def _client(*, dev: bool) -> TestClient:
-    app = create_app(_TOKEN, testdata_dir=find_testdata_dir(), dev=dev)
+    app = create_app(_TOKEN, dev=dev)
     client = TestClient(app)
     client.event_hooks = {"request": [], "response": [_conforms(app)]}
     return client

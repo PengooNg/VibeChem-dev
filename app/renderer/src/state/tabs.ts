@@ -4,25 +4,21 @@
 //
 // The canvas (`usePipeline`) holds one pipeline at a time. Leaving a tab saves it, keeps its drawn
 // state (blocks, selection) in memory and shows the other one, so selection survives a switch.
-// Which tabs are open, each tab's viewport and run result are session-only (not in the pipeline
+// Which tabs are open and each tab's viewport are session-only (not in the pipeline
 // file); closing a tab never deletes the pipeline. Templates do not exist yet (DATA_MODEL.md §2.6:
 // `template_id` is null only), so a new tab is blank.
 import { create } from "zustand";
 
 import { type EngineConnection, getEngineConnection, request } from "@/api/client";
-import { type SkeletonResult, skeletonRun } from "@/api/skeletonRun";
 import i18n from "@/i18n";
 
 import { currentDocument, flush, markSaved, useProject, validate } from "./project";
 import { type PipelineFile, usePipeline } from "./pipeline";
+import type { JobRun } from "./run";
 
 export interface Tab {
   pipeline_id: string;
   name: string;
-}
-export interface TabRun {
-  state: "running" | "done" | "error";
-  data?: SkeletonResult;
 }
 export interface View {
   x: number;
@@ -36,12 +32,11 @@ interface TabsState {
   /** Ids of the tabs shown, in order. */
   open: string[];
   active: string | null;
-  runs: Readonly<Record<string, TabRun>>;
   views: Readonly<Record<string, View>>;
   error: Error | null;
 }
 
-const EMPTY: TabsState = { all: [], open: [], active: null, runs: {}, views: {}, error: null };
+const EMPTY: TabsState = { all: [], open: [], active: null, views: {}, error: null };
 export const useTabs = create<TabsState>()(() => EMPTY);
 
 /** The drawn state of tabs that are open but not shown. */
@@ -50,9 +45,6 @@ type Drawn = Pick<
   "meta" | "nodes" | "edges" | "groups" | "frames" | "unplaced" | "next"
 >;
 const stash = new Map<string, Drawn>();
-
-/** Key of the run of the shown tab; "" while no project is open. */
-export const runKey = (s: Pick<TabsState, "active">) => s.active ?? "";
 
 async function connection(): Promise<{ c: EngineConnection; project_id: string }> {
   const project = useProject.getState().project;
@@ -237,17 +229,16 @@ export function keepView(view: View): void {
   if (active !== null) useTabs.setState((s) => ({ views: { ...s.views, [active]: view } }));
 }
 
-/** Run the shown tab; its result and state stay with it while another tab is shown. */
-export async function runShown(): Promise<void> {
-  const id = runKey(useTabs.getState());
-  if (useTabs.getState().runs[id]?.state === "running") return;
-  const set = (run: TabRun) => useTabs.setState((s) => ({ runs: { ...s.runs, [id]: run } }));
-  set({ state: "running" });
-  try {
-    set({ state: "done", data: await skeletonRun() });
-  } catch (error) {
-    console.error("[run]", error);
-    set({ state: "error" });
-    useTabs.setState({ error: error as Error });
-  }
+export type TabMark = "running" | "error";
+
+/** Mark of pipeline `id`: its latest run of this session when that is active or failed. */
+export function tabMark(jobs: Readonly<Record<string, JobRun>>, id: string): TabMark | undefined {
+  // Jobs are kept in the order their runs started.
+  const last = Object.values(jobs)
+    .filter((j) => j.pipelineId === id)
+    .at(-1);
+  if (last?.status === "failed") return "error";
+  const active =
+    last?.status === "queued" || last?.status === "running" || last?.status === "cancelling";
+  return active ? "running" : undefined;
 }

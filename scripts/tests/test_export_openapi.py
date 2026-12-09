@@ -16,15 +16,14 @@ import export_openapi
 
 
 class ExportOpenapiTest(unittest.TestCase):
-    def test_writes_the_skeleton_endpoints_and_request_schema(self) -> None:
+    def test_writes_the_endpoints_and_request_schemas(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "sub" / "openapi.json"
             self.assertEqual(export_openapi.main([str(out)]), 0)
             doc = json.loads(out.read_text(encoding="utf-8"))
         self.assertIn("/api/v1/health", doc["paths"])
-        self.assertIn("/api/v1/skeleton/run", doc["paths"])
-        request = doc["components"]["schemas"]["SkeletonRunRequest"]
-        self.assertEqual(set(request["properties"]), {"dataset", "apply_snv", "width"})
+        self.assertIn("/api/v1/projects/{project_id}/runs", doc["paths"])
+        self.assertIn("StartRun", doc["components"]["schemas"])
 
     def test_usage_error_without_exactly_one_argument(self) -> None:
         self.assertEqual(export_openapi.main([]), 2)

@@ -21,6 +21,7 @@
       "run": "すべて実行  Ctrl+Enter",
       "run_selected": "選択ブロックまで実行  Ctrl+Shift+Enter",
       "run_selected_disabled": "先にブロックを選択してください",
+      "run_disabled": "先にプロジェクトを開いてブロックを追加してください",
       "run_next": "次のブロックを実行",
       "run_next_disabled": "すべてのブロックが最新です",
       "export": "パイプラインを書き出し",
@@ -186,16 +187,7 @@
       }
     }
   },
-  "datasets": {
-    "gasoline_nir": "ガソリン NIR"
-  },
   "plots": {
-    "raw": "元のスペクトル",
-    "snv": "SNV 後",
-    "empty": "「実行」を押すとスペクトルが表示されます。",
-    "wavelength_nm": "波長 (nm)",
-    "log_inv_r": "log(1/R)",
-    "snv_value": "SNV 値",
     "axis_nm": "波長 (nm)",
     "axis_cm1": "波数 (cm⁻¹)",
     "axis_um": "波長 (µm)",
@@ -476,7 +468,6 @@
   },
   "drawer": {
     "title": "下部ドロワー",
-    "preview": "プレビュー",
     "jobs": "ジョブ",
     "collapse": "ドロワーを折りたたむ",
     "expand": "ドロワーを展開",

@@ -23,7 +23,6 @@ interface PreloadBridge {
   engine(): Promise<{ port: number; token: string }>;
 }
 
-// Below the fixed walking-skeleton blocks (y 0), whose boxes would cover a region label.
 const node = (id: string, block: string, params: object, x: number, y: number) => ({
   node_id: id,
   block_id: block,

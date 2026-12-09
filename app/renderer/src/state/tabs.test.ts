@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PipelineFile } from "./pipeline";
 import { usePipeline } from "./pipeline";
 import { markSaved, useProject } from "./project";
+import type { JobRun, JobStatus } from "./run";
 import {
   activate,
   close,
@@ -13,8 +14,8 @@ import {
   newTab,
   remove,
   rename,
-  runShown,
   step,
+  tabMark,
   syncTabs,
   useTabs,
 } from "./tabs";
@@ -62,7 +63,6 @@ vi.mock("@/api/client", () => ({
     return Promise.resolve(undefined);
   },
 }));
-vi.mock("@/api/skeletonRun", () => ({ skeletonRun: () => Promise.resolve({ raw: {}, snv: {} }) }));
 
 beforeEach(async () => {
   store.docs = new Map([
@@ -142,11 +142,35 @@ describe("tabs", () => {
     await step(-1);
     expect(useTabs.getState().active).toBe("ppl_2");
   });
+});
 
-  it("keeps a run result with its tab", async () => {
-    await runShown();
-    await activate("ppl_2");
-    expect(useTabs.getState().runs["ppl_2"]).toBeUndefined();
-    expect(useTabs.getState().runs["ppl_1"]?.state).toBe("done");
+const job = (pipelineId: string, status: JobStatus): JobRun => ({
+  runId: "",
+  pipelineId,
+  status,
+  doneTasks: 0,
+  totalTasks: 1,
+  etaS: null,
+  coresUsed: null,
+  startedAt: null,
+  finishedAt: null,
+  durationS: null,
+  cachedTasks: null,
+  failedNodes: [],
+});
+
+describe("tabMark", () => {
+  it("marks a running or failed latest run of that pipeline only", () => {
+    const jobs = {
+      r1: job("ppl_1", "failed"),
+      r2: job("ppl_2", "running"),
+      r3: job("ppl_1", "succeeded"),
+      r4: job("ppl_3", "failed"),
+    };
+    expect(tabMark(jobs, "ppl_1")).toBeUndefined(); // the later success clears the old failure
+    expect(tabMark(jobs, "ppl_2")).toBe("running");
+    expect(tabMark(jobs, "ppl_3")).toBe("error");
+    expect(tabMark(jobs, "ppl_4")).toBeUndefined();
+    expect(tabMark({ r5: job("ppl_1", "cancelling") }, "ppl_1")).toBe("running");
   });
 });

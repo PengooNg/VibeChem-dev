@@ -453,23 +453,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/skeleton/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Skeleton Run */
-        post: operations["skeleton_run_api_v1_skeleton_run_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/system": {
         parameters: {
             query?: never;
@@ -1690,24 +1673,6 @@ export interface components {
             memory_budget_fraction: number;
             /** Show Student Tips */
             show_student_tips: boolean;
-        };
-        /**
-         * SkeletonRunRequest
-         * @description Body of ``POST /skeleton/run``.
-         */
-        SkeletonRunRequest: {
-            /** Apply Snv */
-            apply_snv: boolean;
-            /**
-             * Dataset
-             * @enum {string}
-             */
-            dataset: "gasoline_nir" | "olive_oil_ftir";
-            /**
-             * Width
-             * @default 1200
-             */
-            width?: number;
         };
         /** SourceFile */
         SourceFile: {
@@ -3036,39 +3001,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Error (problem details) */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    skeleton_run_api_v1_skeleton_run_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SkeletonRunRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/vnd.apache.arrow.stream": unknown;
                 };
             };
             /** @description Error (problem details) */

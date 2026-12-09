@@ -29,7 +29,6 @@ declare global {
 }
 
 export type Schemas = components["schemas"];
-export type SkeletonRunRequest = Schemas["SkeletonRunRequest"];
 /** Body of every engine error (`application/problem+json`). */
 export type Problem = Schemas["Problem"];
 /** One message of the `/events` WebSocket; narrow it on `type` (DATA_MODEL.md §3). */
@@ -280,15 +279,4 @@ export function decodePreview(bytes: Uint8Array): SpectraPreview {
     yMax: meta("y_max"),
     nSpectra: meta("n_spectra"),
   };
-}
-
-/** `POST /skeleton/run`: raw or SNV spectra of a bundled reference dataset. */
-export async function runSkeleton(
-  connection: EngineConnection,
-  body: SkeletonRunRequest,
-  fetchFn: typeof fetch = fetch,
-): Promise<Spectra> {
-  return decodeSpectra(
-    await requestArrow(connection, "post", "/api/v1/skeleton/run", { body, fetchFn }),
-  );
 }
