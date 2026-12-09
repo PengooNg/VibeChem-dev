@@ -1,20 +1,8 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/inspector/OutputPreview.tsx — output preview of the selected node (T4.04, T4.07):
-// fetches `/nodes/{node_id}/outputs`, shows summary metadata and decodes `Spectra` previews via uPlot.
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import {
-  decodeSpectra,
-  getEngineConnection,
-  request,
-  requestArrow,
-  type Spectra,
-} from "@/api/client";
-import { SpectraPlot } from "@/plots/SpectraPlot";
-import { usePipeline } from "@/state/pipeline";
-import { useProject } from "@/state/project";
-import { useRun } from "@/state/run";
+import { SpectraOutput } from "@/plots/SpectraOutput";
+
+import { useNodeOutputs } from "./useNodeOutputs";
 
 const PREVIEW_WIDTH = 320;
 
@@ -24,46 +12,13 @@ interface OutputPreviewProps {
 
 export function OutputPreview({ nodeId }: OutputPreviewProps) {
   const { t } = useTranslation();
-  const projectId = useProject((s) => s.project?.project_id);
-  const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
-  const stored = useRun((s) => s.nodes[nodeId]?.stored === true);
-
-  const outputs = useQuery({
-    queryKey: ["outputs", projectId, pipelineId, nodeId],
-    enabled: stored && projectId !== undefined && pipelineId !== undefined,
-    queryFn: async () =>
-      request(
-        await getEngineConnection(),
-        "get",
-        "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/outputs",
-        { path: { project_id: projectId ?? "", pipeline_id: pipelineId ?? "", node_id: nodeId } },
-      ),
-  });
-
-  const list = outputs.data?.outputs ?? [];
+  const { ready, list } = useNodeOutputs(nodeId);
   const spectraOut = list.find((o) => o.port_type === "Spectra");
-
-  const spectra = useQuery({
-    queryKey: ["preview", projectId, spectraOut?.result_key, PREVIEW_WIDTH],
-    enabled: projectId !== undefined && spectraOut !== undefined,
-    queryFn: async (): Promise<Spectra> =>
-      decodeSpectra(
-        await requestArrow(
-          await getEngineConnection(),
-          "get",
-          "/api/v1/projects/{project_id}/results/{result_key}/preview",
-          {
-            path: { project_id: projectId ?? "", result_key: spectraOut?.result_key ?? "" },
-            query: { view: "spectra", width: PREVIEW_WIDTH },
-          },
-        ),
-      ),
-  });
 
   return (
     <section aria-label={t("inspector.output_title")} className="border-t pt-3">
       <h3 className="text-foreground mb-2 text-xs font-semibold">{t("inspector.output_title")}</h3>
-      {projectId === undefined || pipelineId === undefined || list.length === 0 ? (
+      {!ready || list.length === 0 ? (
         <p className="text-muted-foreground text-xs">{t("inspector.output_empty")}</p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -85,18 +40,18 @@ export function OutputPreview({ nodeId }: OutputPreviewProps) {
               </div>
             );
           })}
-          {spectraOut !== undefined &&
-            (spectra.isLoading ? (
-              <p className="text-muted-foreground text-xs">{t("inspector.output_loading")}</p>
-            ) : spectra.data !== undefined ? (
-              <div className="bg-surface rounded-md border p-2">
-                <SpectraPlot
-                  spectra={spectra.data}
-                  xLabel={t("plots.wavelength_nm")}
-                  yLabel={spectraOut.port_id}
-                />
-              </div>
-            ) : null)}
+          {spectraOut !== undefined && (
+            <div className="bg-surface rounded-md border p-2">
+              <SpectraOutput
+                key={spectraOut.result_key}
+                resultKey={spectraOut.result_key}
+                width={PREVIEW_WIDTH}
+                xUnit={"axis" in spectraOut.summary ? spectraOut.summary.axis.unit : "index"}
+                yLabel={spectraOut.port_id}
+                yUnit={"signal_unit" in spectraOut.summary ? spectraOut.summary.signal_unit : ""}
+              />
+            </div>
+          )}
         </div>
       )}
     </section>
