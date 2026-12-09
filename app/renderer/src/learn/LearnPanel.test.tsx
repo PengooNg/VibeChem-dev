@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/learn/LearnPanel.test.tsx — unit tests for LearnPanel (§7, §7.1, KaTeX).
+// app/renderer/src/learn/LearnPanel.test.tsx — unit tests for LearnPanel (§7, §7.1, KaTeX)
+// covering all three pilot blocks (SNV, Savitzky-Golay, PLS).
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -31,54 +32,97 @@ afterEach(() => {
   clearLearnCache();
 });
 
+const EXPECTED_SECTIONS = [
+  "Overview",
+  "Intuition",
+  "Mathematics",
+  "Spectroscopy use",
+  "Parameters",
+  "Limitations and pitfalls",
+  "References",
+];
+
 describe("LearnPanel", () => {
-  it("renders all unnumbered sections in §7 order with KaTeX math and hides empty slots", async () => {
-    mockRequest.mockImplementation((path: string) => {
-      if (path === "/blocks") return Promise.resolve({ blocks: [] });
-      if (path === "/blocks/preprocess.snv") {
-        return Promise.resolve({
-          block_id: "preprocess.snv",
-          block_class: "preprocess",
-          references: ["barnes1989snv"],
-        });
-      }
-      return Promise.reject(new Error(`unexpected ${path}`));
-    });
+  it.each([
+    {
+      blockId: "preprocess.snv",
+      blockClass: "preprocess",
+      title: "SNV",
+      references: ["barnes1989snv"],
+      refPattern: /Barnes, R\. J\., Dhanoa/i,
+      minFormulas: 2,
+    },
+    {
+      blockId: "preprocess.savgol",
+      blockClass: "preprocess",
+      title: "Savitzky–Golay",
+      references: ["savitzky1964", "steinier1972"],
+      refPattern: /Savitzky, A\., & Golay/i,
+      minFormulas: 1,
+    },
+    {
+      blockId: "model.pls",
+      blockClass: "model",
+      title: "PLS regression",
+      references: [
+        "wold1984collinearity",
+        "geladi1986pls",
+        "hoskuldsson1988",
+        "wold2001pls",
+        "mevik2007pls",
+        "dejong1993simpls",
+        "wold1993vip",
+        "pedregosa2011sklearn",
+      ],
+      refPattern: /de Jong, S\. \(1993\)/i,
+      minFormulas: 3,
+    },
+  ])(
+    "renders all unnumbered sections in §7 order with KaTeX math and hides empty slots for $blockId",
+    async ({ blockId, blockClass, title, references, refPattern, minFormulas }) => {
+      mockRequest.mockImplementation((path: string) => {
+        if (path === "/blocks") return Promise.resolve({ blocks: [] });
+        if (path === `/blocks/${blockId}`) {
+          return Promise.resolve({
+            block_id: blockId,
+            block_class: blockClass,
+            references,
+          });
+        }
+        return Promise.reject(new Error(`unexpected ${path}`));
+      });
 
-    renderPanel("preprocess.snv");
+      renderPanel(blockId);
 
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
-    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual([
-      "Overview",
-      "Intuition",
-      "Mathematics",
-      "Spectroscopy use",
-      "Parameters",
-      "Limitations and pitfalls",
-      "References",
-    ]);
+      await screen.findByRole("heading", { level: 2, name: title });
+      const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+      expect(headings).toEqual(EXPECTED_SECTIONS);
 
-    // KaTeX renders the formula asynchronously.
-    await waitFor(() => {
-      expect(document.querySelector('[data-katex-rendered="true"]')).not.toBeNull();
-    });
+      // KaTeX renders display formulas and symbol definitions asynchronously.
+      await waitFor(() => {
+        expect(
+          document.querySelectorAll('[data-katex-rendered="true"]').length,
+        ).toBeGreaterThanOrEqual(minFormulas);
+      });
 
-    // Empty animation and demo slots must not render any container or placeholder.
-    expect(document.querySelector('[data-learn-slot="animation"]')).toBeNull();
-    expect(document.querySelector('[data-learn-slot="demo"]')).toBeNull();
-    expect(document.querySelector('[data-motion="explain"]')).toBeNull();
+      // Empty animation and demo slots must not render any container or placeholder.
+      expect(document.querySelector('[data-learn-slot="animation"]')).toBeNull();
+      expect(document.querySelector('[data-learn-slot="demo"]')).toBeNull();
+      expect(document.querySelector('[data-motion="explain"]')).toBeNull();
 
-    // Real reference from block metadata is displayed.
-    expect(screen.getByText(/Barnes, R\. J\., Dhanoa/i)).toBeDefined();
-  });
+      // Real reference from block metadata is displayed.
+      expect(screen.getByText(refPattern)).toBeDefined();
+    },
+  );
 
-  it("shows empty state with available guides when no block is selected", async () => {
+  it("shows empty state with all three pilot guides when no block is selected", async () => {
     mockRequest.mockResolvedValue({ blocks: [] });
     const onSelect = vi.fn();
     renderPanel(null, onSelect);
 
     expect(await screen.findByText(/Select a block/i)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Savitzky–Golay" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "PLS regression" })).toBeDefined();
     const snvButton = screen.getByRole("button", { name: "SNV" });
     fireEvent.click(snvButton);
     expect(onSelect).toHaveBeenCalledWith("preprocess.snv");
