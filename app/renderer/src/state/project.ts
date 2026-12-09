@@ -217,6 +217,34 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   }
 }
 
+/**
+ * The engine was restarted: open the project again by its folder and make the engine hold what
+ * the canvas shows. Saved work is on disk; only edits made since the last save are written.
+ */
+export async function reopenAfterRestart(): Promise<void> {
+  const old = useProject.getState().project;
+  if (old === null) return;
+  if (saving !== null) await saving; // a save the dead engine never answered has ended by now
+  const c = await getEngineConnection();
+  const project = await request(c, "post", "/api/v1/projects/open", { body: { path: old.path } });
+  useProject.setState({ project });
+  const meta = usePipeline.getState().meta;
+  if (meta !== null) {
+    const disk = await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+      path: { project_id: project.project_id, pipeline_id: meta.pipeline_id },
+    });
+    if (disk.revision !== meta.revision) {
+      // A save reached the disk but its answer was lost: take the disk's revision, write the canvas.
+      usePipeline.setState({
+        meta: { ...meta, revision: disk.revision, updated_at: disk.updated_at },
+      });
+      lastSaved = "";
+    }
+  }
+  await save(latestVersions);
+  await validate();
+}
+
 /** Block versions of the last autosave set-up, for documents built outside the hook. */
 let latestVersions: Readonly<Record<string, string>> = {};
 
