@@ -20,6 +20,11 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
   test.skip(executablePath === undefined, "set VIBECHEM_PACKAGED_APP to a packaged executable");
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-packaged-"));
   const app = await electron.launch({ executablePath: executablePath ?? "" });
+  // The engine's stderr (its logs and tracebacks) reaches the main process's stderr.
+  let stderr = "";
+  app.process().stderr?.on("data", (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString()).slice(-4000);
+  });
   try {
     await app.evaluate(({ dialog }, chosen) => {
       dialog.showOpenDialog = (() =>
@@ -44,9 +49,11 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
           .locator("[data-state]")
           .getAttribute("data-state")
           .catch(() => null);
-        throw new Error(`SNV not done (state ${String(state)}; alerts ${JSON.stringify(alerts)})`, {
-          cause: error,
-        });
+        throw new Error(
+          `SNV not done (state ${String(state)}; alerts ${JSON.stringify(alerts)})
+${stderr}`,
+          { cause: error },
+        );
       });
     await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
   } finally {
