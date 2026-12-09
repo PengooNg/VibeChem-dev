@@ -200,7 +200,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
       timeout: 30_000,
     });
     await fold();
-    await block("nd_snv").getByText("SNV").dblclick();
+    await block("nd_snv").getByText("SNV").click(); // one selected block opens the Inspector
     await expect(
       window.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
         name: "Note",
