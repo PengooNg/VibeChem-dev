@@ -19,6 +19,8 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "main/**/*.ts",
+    "scripts/**/*.ts",
+    "scripts/**/*.d.mts",
     "e2e/**/*.ts"
   ]
 }

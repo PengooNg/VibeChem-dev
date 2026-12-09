@@ -5,7 +5,6 @@
   "toolbar": {
     "label": "Execution controls",
     "run": "Run",
-    "running": "Running…",
     "run_selected": "Run to selected",
     "run_next": "Run next block",
     "auto_run_on": "Auto-run light blocks: on",

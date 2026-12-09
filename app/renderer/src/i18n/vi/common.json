@@ -5,7 +5,6 @@
   "toolbar": {
     "label": "Điều khiển chạy",
     "run": "Chạy",
-    "running": "Đang chạy…",
     "run_selected": "Chạy đến khối đã chọn",
     "run_next": "Chạy khối tiếp theo",
     "auto_run_on": "Tự động chạy khối nhẹ: bật",
