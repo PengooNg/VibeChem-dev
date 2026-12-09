@@ -7,11 +7,15 @@ Usage::
     uv run python scripts/pick_model.py <step-id> [--after CI_RED|ESTIMATE|REF_FAIL|S1_BUG] [--platform claude|antigravity]
     uv run python scripts/pick_model.py <step-id> --info [--platform claude|antigravity]
     uv run python scripts/pick_model.py [step-id] --check-diff <base-ref>
+    uv run python scripts/pick_model.py --next <phase> [--lane claude|antigravity|any] [--exclude IDs] [--platform claude|antigravity]
+    uv run python scripts/pick_model.py --check-workspace --platform claude|antigravity --phase <N> [--contingency-a]
 
 Prints ``opus (rule <n>)`` or ``sonnet`` for ``claude``, or ``neon (opus-tier, rule <n>)``
 or ``neon`` for ``antigravity``. With ``--info``, prints Model, Lane (70/30 split), Hard path,
 and Reviewer. With ``--check-diff``, exits 3 if changed files (or step Files) touch
 ``HARD_PATHS`` so Claude stops and calls the Antigravity reviewer before merging.
+With ``--next``, picks the next ready unticked step for the requested lane.
+With ``--check-workspace``, exits 4 if the current folder/branch/worktree is wrong.
 Exit code 2 on missing step/input or git error.
 """
 
@@ -39,6 +43,7 @@ LANE_B_PATHS = re.compile(
     r"|app/scripts/|app/package\.json|docs/research/"
 )
 HYDROGEN_PATHS = re.compile(r"app/renderer/src/i18n/|app/scripts/")
+STATUS_ROW = re.compile(r"\[(x|X| )\]\s+(T(\d+)\.\d+[a-z]?)\b")
 
 
 def step_block(tasks: str, step_id: str) -> tuple[str, str] | None:
@@ -121,6 +126,160 @@ def diff_files(base_ref: str) -> list[str]:
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+def parse_status_overview(tasks: str) -> tuple[set[str], list[tuple[str, int, bool]]]:
+    """Parse ``[x]``/``[ ]`` rows from ``TASKS.md`` status overview (or full text)."""
+    overview = re.search(r"^## Status overview\b.*?(?=^## |\Z)", tasks, re.MULTILINE | re.DOTALL)
+    region = overview.group(0) if overview else tasks
+    ticked: set[str] = set()
+    rows: list[tuple[str, int, bool]] = []
+    for m in STATUS_ROW.finditer(region):
+        is_ticked = m.group(1).lower() == "x"
+        step_id = m.group(2)
+        phase_num = int(m.group(3))
+        if is_ticked:
+            ticked.add(step_id)
+        rows.append((step_id, phase_num, is_ticked))
+    return ticked, rows
+
+
+def step_dependencies(heading: str) -> list[str]:
+    """Extract dependency step IDs after ``depends`` in a TASKS.md step heading."""
+    m = re.search(r"\bdepends\s+([^·\n]+)", heading)
+    if m is None:
+        return []
+    return re.findall(r"\bT\d+\.\d+[a-z]?\b", m.group(1))
+
+
+def next_step(
+    tasks: str, phase: int, lane: str = "any", exclude: Sequence[str] = ()
+) -> tuple[str | None, bool]:
+    """Return ``(step_id, is_gate)`` for the next ready unticked step in ``phase``."""
+    ticked, rows = parse_status_overview(tasks)
+    excluded = {item.strip() for item in exclude if item.strip()}
+    non_gates: list[tuple[str, str, str]] = []
+    gates: list[tuple[str, str, str]] = []
+    for sid, p_num, done in rows:
+        if p_num != phase or done:
+            continue
+        block = step_block(tasks, sid)
+        if block is None:
+            continue
+        heading, files = block
+        target = gates if re.search(r"\bgate\b", heading, re.IGNORECASE) else non_gates
+        target.append((sid, heading, files))
+
+    candidates = non_gates if non_gates else gates
+    is_gate_phase = not non_gates
+    for sid, heading, files in candidates:
+        if sid in excluded:
+            continue
+        if any(dep not in ticked for dep in step_dependencies(heading)):
+            continue
+        if lane != "any" and pick_lane(heading, files) != lane:
+            continue
+        return sid, is_gate_phase
+    return None, False
+
+
+def check_workspace(
+    cwd: Path,
+    branch: str,
+    dirty: bool,
+    platform: str,
+    phase: int,
+    *,
+    contingency_a: bool = False,
+) -> list[str]:
+    """Return mismatch errors for folder, branch, and cleanliness (empty = OK)."""
+    issues: list[str] = []
+    folder = cwd.name.lower()
+    if platform == "claude" and folder != "vibechem":
+        issues.append(f"WRONG WORKTREE: Claude must run in folder 'vibechem', not '{cwd.name}'.")
+    elif platform == "antigravity" and not contingency_a and folder != "vibechem-agy":
+        issues.append(
+            f"WRONG WORKTREE: Antigravity Lane B must run in 'vibechem-agy', not '{cwd.name}'. "
+            f"Run: git worktree add --detach C:\\dev\\vibechem-agy origin/phase-{phase}"
+        )
+
+    allowed_exact = {f"phase-{phase}", "agy-lane"}
+    allowed_prefixes = (f"t{phase}-", "bug-", "sync/", "docs/")
+    if branch == "":
+        if not (platform == "antigravity" and folder == "vibechem-agy"):
+            issues.append(
+                "WRONG BRANCH: detached HEAD is not allowed here; switch to your phase or step branch."
+            )
+    elif branch in ("main", "master") or (
+        re.fullmatch(r"phase-\d+", branch) and branch != f"phase-{phase}"
+    ):
+        issues.append(
+            f"WRONG BRANCH: on '{branch}', expected phase-{phase} or a phase-{phase} step branch."
+        )
+    elif branch not in allowed_exact and not branch.startswith(allowed_prefixes):
+        issues.append(f"WRONG BRANCH: unexpected branch '{branch}' for phase-{phase}.")
+
+    if dirty and branch in ("", f"phase-{phase}", "agy-lane"):
+        issues.append(
+            "DIRTY WORKTREE: uncommitted changes present; commit or stash before starting a step."
+        )
+    return issues
+
+
+def git_workspace_state(cwd: Path) -> tuple[str, bool]:
+    """Return ``(current_branch, is_dirty)`` for ``cwd``."""
+    b_proc = subprocess.run(
+        ["git", "branch", "--show-current"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if b_proc.returncode != 0:
+        raise RuntimeError(b_proc.stderr.strip() or f"git branch failed ({b_proc.returncode})")
+    s_proc = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if s_proc.returncode != 0:
+        raise RuntimeError(s_proc.stderr.strip() or f"git status failed ({s_proc.returncode})")
+    return b_proc.stdout.strip(), bool(s_proc.stdout.strip())
+
+
+def _print_step_info(
+    heading: str,
+    files: str,
+    *,
+    after: str | None,
+    platform: str,
+    step_line: str | None = None,
+) -> None:
+    base_model = pick(heading, files, after)
+    lane = pick_lane(heading, files)
+    hp_matches = list(dict.fromkeys(HARD_PATHS.findall(files)))
+    is_hard = bool(hp_matches)
+    if (
+        lane == "antigravity"
+        and platform == "antigravity"
+        and HYDROGEN_PATHS.search(files)
+        and not is_hard
+    ):
+        model = "hydrogen"
+    else:
+        model = pick_for_platform(base_model, platform)
+    lane_label = "claude (70%)" if lane == "claude" else "antigravity (30%)"
+    hard_label = f"yes ({', '.join(hp_matches)})" if is_hard else "no"
+    if step_line is not None:
+        print(step_line)
+    print(f"Model: {model}")
+    print(f"Lane: {lane_label}")
+    print(f"Hard path: {hard_label}")
+    print(f"Reviewer: {pick_reviewer(lane, heading, is_hard)}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="pick the step-runner model, lane, and reviewer")
     parser.add_argument("step_id", nargs="?")
@@ -128,7 +287,55 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--platform", choices=("claude", "antigravity"), default="claude")
     parser.add_argument("--info", action="store_true")
     parser.add_argument("--check-diff", metavar="BASE_REF")
+    parser.add_argument("--next", type=int, metavar="PHASE")
+    parser.add_argument("--lane", choices=("claude", "antigravity", "any"), default="any")
+    parser.add_argument("--exclude", default="")
+    parser.add_argument("--check-workspace", action="store_true")
+    parser.add_argument("--phase", type=int)
+    parser.add_argument("--contingency-a", action="store_true")
     args = parser.parse_args(argv)
+
+    if args.check_workspace:
+        if args.phase is None:
+            print("--phase is required with --check-workspace", file=sys.stderr)
+            return 2
+        cwd = Path.cwd()
+        try:
+            branch, dirty = git_workspace_state(cwd)
+        except RuntimeError as err:
+            print(f"workspace check failed: {err}", file=sys.stderr)
+            return 2
+        issues = check_workspace(
+            cwd,
+            branch,
+            dirty,
+            args.platform,
+            args.phase,
+            contingency_a=args.contingency_a,
+        )
+        if issues:
+            print("STOP: WRONG WORKTREE / BRANCH")
+            for issue in issues:
+                print(f"- {issue}")
+            return 4
+        print(f"WORKSPACE: OK ({cwd.name}, branch {branch or 'detached'})")
+        return 0
+
+    if args.next is not None:
+        tasks = TASKS.read_text(encoding="utf-8")
+        exclude = [item.strip() for item in args.exclude.split(",") if item.strip()]
+        sid, is_gate = next_step(tasks, args.next, lane=args.lane, exclude=exclude)
+        if sid is None:
+            print(f"NEXT: none (no ready {args.lane} steps in phase-{args.next})")
+            return 0
+        block = step_block(tasks, sid)
+        assert block is not None
+        heading, files = block
+        step_line = f"Step: {sid} (GATE)" if is_gate else f"Step: {sid}"
+        _print_step_info(
+            heading, files, after=args.after, platform=args.platform, step_line=step_line
+        )
+        return 0
 
     if args.check_diff is not None:
         try:
@@ -154,7 +361,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.step_id is None:
-        print("step_id is required unless --check-diff is passed", file=sys.stderr)
+        print(
+            "step_id is required unless --check-diff, --next, or --check-workspace is passed",
+            file=sys.stderr,
+        )
         return 2
 
     block = step_block(TASKS.read_text(encoding="utf-8"), args.step_id)
@@ -162,29 +372,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"step {args.step_id} not found in docs/TASKS.md", file=sys.stderr)
         return 2
     heading, files = block
-    base_model = pick(heading, files, args.after)
     if args.info:
-        lane = pick_lane(heading, files)
-        hp_matches = list(dict.fromkeys(HARD_PATHS.findall(files)))
-        is_hard = bool(hp_matches)
-        if (
-            lane == "antigravity"
-            and args.platform == "antigravity"
-            and HYDROGEN_PATHS.search(files)
-            and not is_hard
-        ):
-            model = "hydrogen"
-        else:
-            model = pick_for_platform(base_model, args.platform)
-        lane_label = "claude (70%)" if lane == "claude" else "antigravity (30%)"
-        hard_label = f"yes ({', '.join(hp_matches)})" if is_hard else "no"
-        print(f"Model: {model}")
-        print(f"Lane: {lane_label}")
-        print(f"Hard path: {hard_label}")
-        print(f"Reviewer: {pick_reviewer(lane, heading, is_hard)}")
+        _print_step_info(heading, files, after=args.after, platform=args.platform)
         return 0
 
-    print(pick_for_platform(base_model, args.platform))
+    print(pick_for_platform(pick(heading, files, args.after), args.platform))
     return 0
 
 

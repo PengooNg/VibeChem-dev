@@ -169,5 +169,115 @@ def test_info_and_check_diff(
     out = capsys.readouterr().out
     assert "HARD_PATH: yes (vibechem_engine/scheduler/)" in out
 
-    # Missing both step_id and --check-diff -> exit 2
+    # Missing step_id and action flags -> exit 2
     assert pick_model.main([]) == 2
+
+
+def test_next_step_and_lanes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    tasks_md = """## Status overview
+| Phase 4 |
+|---|
+| [x] T4.01a Engine |
+| [ ] T4.02d Auto-run |
+| [ ] T4.08 Spectra viewer |
+| [ ] T4.09b Run HUD |
+| [ ] T4.10 i18n |
+| [ ] T4.12 Phase gate 👤 |
+
+## Phase 4
+### T4.01a · Engine · Size M
+- **Files:** `packages/engine/`
+
+### T4.02d · Auto-run · Size M
+- **Files:** `packages/engine/`
+
+### T4.08 · Spectra viewer · Size S
+- **Files:** `app/renderer/src/plots/`
+
+### T4.09b · Run HUD · Size M · depends T4.02d
+- **Files:** `app/renderer/src/`
+
+### T4.10 · i18n · Size S · depends T4.08
+- **Files:** `app/renderer/src/i18n/`, `app/scripts/`
+
+### T4.12 · Phase 4 gate 👤 · Size S
+- **Read:** PROGRESS.md
+"""
+    assert pick_model.next_step(tasks_md, 4, lane="claude") == ("T4.02d", False)
+    assert pick_model.next_step(tasks_md, 4, lane="claude", exclude=["T4.02d"]) == (None, False)
+    # T4.10 depends on T4.08, so T4.08 is picked first for antigravity
+    assert pick_model.next_step(tasks_md, 4, lane="antigravity") == ("T4.08", False)
+    # Excluding T4.08 leaves T4.10 blocked on T4.08, so antigravity has no ready step
+    assert pick_model.next_step(tasks_md, 4, lane="antigravity", exclude=["T4.08"]) == (None, False)
+
+    # When only gate remains, claude picks the gate
+    gate_only = (
+        tasks_md.replace("[ ] T4.02d", "[x] T4.02d")
+        .replace("[ ] T4.08", "[x] T4.08")
+        .replace("[ ] T4.09b", "[x] T4.09b")
+        .replace("[ ] T4.10", "[x] T4.10")
+    )
+    assert pick_model.next_step(gate_only, 4, lane="claude") == ("T4.12", True)
+    assert pick_model.next_step(gate_only, 4, lane="antigravity") == (None, False)
+
+    # CLI --next output
+    tasks_file = tmp_path / "TASKS.md"
+    tasks_file.write_text(tasks_md, encoding="utf-8")
+    monkeypatch.setattr(pick_model, "TASKS", tasks_file)
+    assert (
+        pick_model.main(["--next", "4", "--lane", "antigravity", "--platform", "antigravity"]) == 0
+    )
+    out = capsys.readouterr().out
+    assert "Step: T4.08" in out
+    assert "Model: neon" in out
+    assert "Lane: antigravity (30%)" in out
+
+    assert pick_model.main(["--next", "4", "--lane", "claude", "--exclude", "T4.02d"]) == 0
+    assert "NEXT: none" in capsys.readouterr().out
+
+
+def test_check_workspace_guards(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Right folder + branch
+    assert pick_model.check_workspace(Path(r"C:\dev\vibechem"), "phase-4", False, "claude", 4) == []
+    assert (
+        pick_model.check_workspace(Path(r"C:\dev\vibechem-agy"), "", False, "antigravity", 4) == []
+    )
+    assert (
+        pick_model.check_workspace(
+            Path(r"C:\dev\vibechem-agy"), "t4-08-spectra", True, "antigravity", 4
+        )
+        == []
+    )
+
+    # Wrong folder
+    issues = pick_model.check_workspace(Path(r"C:\dev\vibechem"), "", False, "antigravity", 4)
+    assert any("WRONG WORKTREE" in i for i in issues)
+    assert (
+        pick_model.check_workspace(
+            Path(r"C:\dev\vibechem"), "phase-4", False, "antigravity", 4, contingency_a=True
+        )
+        == []
+    )
+
+    # Wrong branch & dirty phase branch
+    issues = pick_model.check_workspace(Path(r"C:\dev\vibechem"), "phase-3", True, "claude", 4)
+    assert any("WRONG BRANCH" in i for i in issues)
+    assert pick_model.check_workspace(Path(r"C:\dev\vibechem"), "phase-4", True, "claude", 4) == [
+        "DIRTY WORKTREE: uncommitted changes present; commit or stash before starting a step."
+    ]
+
+    def fake_ws(_cwd: Path) -> tuple[str, bool]:
+        return ("phase-4", False)
+
+    # CLI exit 4 on mismatch, exit 0 on match
+    monkeypatch.setattr(pick_model.Path, "cwd", staticmethod(lambda: Path(r"C:\dev\vibechem")))
+    monkeypatch.setattr(pick_model, "git_workspace_state", fake_ws)
+    assert pick_model.main(["--check-workspace", "--platform", "claude", "--phase", "4"]) == 0
+    assert "WORKSPACE: OK" in capsys.readouterr().out
+
+    assert pick_model.main(["--check-workspace", "--platform", "antigravity", "--phase", "4"]) == 4
+    assert "STOP: WRONG WORKTREE / BRANCH" in capsys.readouterr().out
