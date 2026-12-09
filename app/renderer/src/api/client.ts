@@ -18,6 +18,8 @@ declare global {
     /** Set by the Electron preload; absent in a plain browser. */
     vibechem?: {
       engine(): Promise<EngineConnection>;
+      /** Calls `listener` on an engine restart (`restarting`, `restarted`, `failed`); returns the unsubscribe. */
+      onEngineStatus?(listener: (status: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
       saveFile(title: string, defaultName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */

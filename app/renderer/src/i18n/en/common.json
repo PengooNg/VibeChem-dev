@@ -269,6 +269,13 @@
       "failed": "Not saved"
     }
   },
+  "engine": {
+    "restarting": "The engine stopped. Restarting it…",
+    "reopened": "The engine was restarted and your project is open again. A run that was active did not finish.",
+    "reopen_failed": "The engine was restarted but the project could not be reopened. Open it again from the top bar.",
+    "failed": "The engine keeps stopping and could not be restarted. Close and reopen VibeChem.",
+    "dismiss": "Dismiss"
+  },
   "settings": {
     "theme": "Theme",
     "themes": {

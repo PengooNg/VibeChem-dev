@@ -21,6 +21,7 @@ import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
+import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
@@ -71,6 +72,27 @@ function ProjectBar() {
   );
 }
 
+/** F-84: the engine crashed and is restarted; says what happened and what became of the run. */
+function EngineNotice() {
+  const { t } = useTranslation();
+  const notice = useEngineStatus((s) => s.notice);
+  if (notice === null) return null;
+  const bad = notice === "failed" || notice === "reopen_failed";
+  return (
+    <div
+      role={bad ? "alert" : "status"}
+      className={`bg-surface flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs ${
+        bad ? "text-state-error" : ""
+      }`}
+    >
+      <span>{t(`engine.${notice}`)}</span>
+      {notice !== "restarting" && (
+        <Button onClick={dismissEngineNotice}>{t("engine.dismiss")}</Button>
+      )}
+    </div>
+  );
+}
+
 interface PreviewProps {
   titleKey: string;
   yLabelKey: string;
@@ -110,6 +132,7 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"preview" | "jobs">("preview");
   useEngineEvents();
+  useEngineRecovery();
   const activeJobs = useRun(
     (s) =>
       Object.values(s.jobs).filter(
@@ -151,6 +174,7 @@ export function App() {
           <ResourceMeter />
         </div>
       </header>
+      <EngineNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <BlockLibrary
           onAdd={(blockId) => {
