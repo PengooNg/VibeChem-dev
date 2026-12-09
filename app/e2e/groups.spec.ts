@@ -172,6 +172,9 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(block("nd_detrend").locator('[data-state="done"]')).toBeVisible();
 
     // A frame around two blocks and a note on a block, saved and loaded again.
+    // The Inspector opened for the group; fold it away so a small screen does not cover the blocks.
+    const fold = window.getByRole("button", { name: "Collapse inspector" });
+    if (await fold.isVisible()) await fold.click();
     await block("nd_snv").getByText("SNV").click();
     await block("nd_detrend")
       .getByText("Detrend")
