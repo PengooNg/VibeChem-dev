@@ -35,12 +35,12 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
 
     const canvas = window.locator(".react-flow");
     const nodes = canvas.locator(".react-flow__node");
-    await expect(nodes).toHaveCount(2);
+    await expect(nodes).toHaveCount(0);
     const box = await canvas.boundingBox();
     if (box === null) throw new Error("canvas has no box");
     const target = { x: box.width * 0.3, y: box.height * 0.7 };
     await savgol.dragTo(canvas, { targetPosition: target });
-    await expect(nodes).toHaveCount(3);
+    await expect(nodes).toHaveCount(1);
     const dropped = canvas.getByRole("group", { name: "Savitzky–Golay" });
     await expect(dropped).toBeVisible();
     // The node's top-left corner is at the drop point.
@@ -50,7 +50,7 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
 
     // Keyboard alternative to dragging.
     await savgol.press("Enter");
-    await expect(nodes).toHaveCount(4);
+    await expect(nodes).toHaveCount(2);
   } finally {
     await app.close();
   }

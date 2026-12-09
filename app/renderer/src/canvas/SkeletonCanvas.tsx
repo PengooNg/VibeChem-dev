@@ -492,7 +492,8 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         onPaneClick={() => {
           useCanvasView.getState().select(null);
         }}
-        fitView
+        // No `fitView` prop: on an empty canvas it would fit the first dropped block and move it
+        // away from the drop point. Showing a tab fits its blocks (effect above).
         fitViewOptions={FIT}
         onInit={onInit}
         onMoveEnd={(_, view) => {
