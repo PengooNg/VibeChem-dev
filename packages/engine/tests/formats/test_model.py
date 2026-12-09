@@ -25,7 +25,7 @@ from vibechem_engine.formats import (
 )
 
 PIPELINE: dict[str, Any] = {
-    "format_version": 1,
+    "format_version": 2,
     "pipeline_id": "ppl_01JD8V",
     "name": "NIR SNV",
     "revision": 0,
@@ -207,4 +207,13 @@ def test_embedded_pipeline_version_error_names_pipeline(tmp_path: Path) -> None:
     manifest = copy.deepcopy(MANIFEST)
     manifest["pipeline"]["format_version"] = 3
     params = params_of(zip_with(tmp_path, GOOD_STATE, manifest))
-    assert params == {"reason": "version", "found": 3, "supported": 1, "location": "pipeline"}
+    assert params == {"reason": "version", "found": 3, "supported": 2, "location": "pipeline"}
+
+
+def test_embedded_v1_pipeline_migrates_to_v2(tmp_path: Path) -> None:
+    manifest = copy.deepcopy(MANIFEST)
+    manifest["pipeline"]["format_version"] = 1
+    pkg = read_model(zip_with(tmp_path, GOOD_STATE, manifest))
+    assert pkg.manifest.pipeline.format_version == 2
+    assert pkg.manifest.pipeline.groups == ()
+    assert pkg.manifest.pipeline.frames == ()

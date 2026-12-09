@@ -24,7 +24,7 @@ from vibechem_engine.formats._files import fail
 
 type Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
-CURRENT_VERSIONS: dict[str, int] = {"pipeline": 1, "project": 1, "model": 1}
+CURRENT_VERSIONS: dict[str, int] = {"pipeline": 2, "project": 1, "model": 1}
 MIGRATIONS: dict[tuple[str, int], Migration] = {}
 
 
@@ -58,3 +58,28 @@ def migrate(kind: str, doc: dict[str, Any], code: str) -> dict[str, Any]:
         found = version if type(version) is int else None
         raise fail(code, "version", found=found, supported=current)
     return doc
+
+
+@migration("pipeline", 1)
+def _pipeline_1_to_2(doc: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade a v1 pipeline document to v2 (DATA_MODEL.md §6.3, §6.5, ADR-012)."""
+    if "groups" in doc or "frames" in doc:
+        raise ValueError("v1 pipeline must not contain groups or frames")
+    nodes = doc.get("nodes")
+    if not isinstance(nodes, list):
+        raise ValueError("nodes must be a list")
+    migrated_nodes: list[Any] = []
+    for node in nodes:
+        if isinstance(node, dict):
+            if "notes" in node:
+                raise ValueError("v1 pipeline node must not contain notes")
+            migrated_nodes.append({**node, "notes": None})
+        else:
+            migrated_nodes.append(node)
+    return {
+        **doc,
+        "format_version": 2,
+        "nodes": migrated_nodes,
+        "groups": [],
+        "frames": [],
+    }
