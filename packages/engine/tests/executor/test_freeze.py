@@ -10,6 +10,7 @@ multiprocessing context, so in the packaged app the helper processes start with
 from __future__ import annotations
 
 import importlib
+import runpy
 import sys
 
 import pytest
@@ -40,7 +41,11 @@ def test_ignores_a_normal_frozen_start(frozen: pytest.MonkeyPatch) -> None:
 def test_routes_the_resource_tracker(frozen: pytest.MonkeyPatch, package: str) -> None:
     tracker = importlib.import_module(f"{package}.backend.resource_tracker")
     calls: list[tuple[int, bool]] = []
-    frozen.setattr(tracker, "main", lambda fd, verbose: calls.append((fd, verbose)))
+
+    def main(fd: int, verbose: bool) -> None:
+        calls.append((fd, verbose))
+
+    frozen.setattr(tracker, "main", main)
     command = f"from {package}.backend.resource_tracker import main; main(29, False)"
     frozen.setattr(sys, "argv", ["bundle", "-B", "-S", "-I", "-c", command])
     with pytest.raises(SystemExit) as exit_info:
@@ -59,11 +64,11 @@ def test_routes_a_posix_worker(frozen: pytest.MonkeyPatch, package: str) -> None
     module = f"{package}.backend.popen_loky_posix"
     seen: list[tuple[str, list[str]]] = []
     frozen.setattr(sys, "platform", "linux")
-    frozen.setattr(
-        freeze.runpy,
-        "run_module",
-        lambda name, **_: seen.append((name, list(sys.argv))),  # pyright: ignore[reportUnknownLambdaType]
-    )
+
+    def run_module(name: str, **_: object) -> None:
+        seen.append((name, list(sys.argv)))
+
+    frozen.setattr(runpy, "run_module", run_module)
     frozen.setattr(
         sys, "argv", ["bundle", "-m", module, "--process-name", "LokyProcess-1", "--pipe", "41"]
     )
