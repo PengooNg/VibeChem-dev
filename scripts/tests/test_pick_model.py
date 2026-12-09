@@ -242,31 +242,29 @@ def test_check_workspace_guards(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Right folder + branch
-    assert pick_model.check_workspace(Path(r"C:\dev\vibechem"), "phase-4", False, "claude", 4) == []
-    assert (
-        pick_model.check_workspace(Path(r"C:\dev\vibechem-agy"), "", False, "antigravity", 4) == []
-    )
+    assert pick_model.check_workspace(Path("/dev/vibechem"), "phase-4", False, "claude", 4) == []
+    assert pick_model.check_workspace(Path("/dev/vibechem-agy"), "", False, "antigravity", 4) == []
     assert (
         pick_model.check_workspace(
-            Path(r"C:\dev\vibechem-agy"), "t4-08-spectra", True, "antigravity", 4
+            Path("/dev/vibechem-agy"), "t4-08-spectra", True, "antigravity", 4
         )
         == []
     )
 
     # Wrong folder
-    issues = pick_model.check_workspace(Path(r"C:\dev\vibechem"), "", False, "antigravity", 4)
+    issues = pick_model.check_workspace(Path("/dev/vibechem"), "", False, "antigravity", 4)
     assert any("WRONG WORKTREE" in i for i in issues)
     assert (
         pick_model.check_workspace(
-            Path(r"C:\dev\vibechem"), "phase-4", False, "antigravity", 4, contingency_a=True
+            Path("/dev/vibechem"), "phase-4", False, "antigravity", 4, contingency_a=True
         )
         == []
     )
 
     # Wrong branch & dirty phase branch
-    issues = pick_model.check_workspace(Path(r"C:\dev\vibechem"), "phase-3", True, "claude", 4)
+    issues = pick_model.check_workspace(Path("/dev/vibechem"), "phase-3", True, "claude", 4)
     assert any("WRONG BRANCH" in i for i in issues)
-    assert pick_model.check_workspace(Path(r"C:\dev\vibechem"), "phase-4", True, "claude", 4) == [
+    assert pick_model.check_workspace(Path("/dev/vibechem"), "phase-4", True, "claude", 4) == [
         "DIRTY WORKTREE: uncommitted changes present; commit or stash before starting a step."
     ]
 
@@ -274,7 +272,7 @@ def test_check_workspace_guards(
         return ("phase-4", False)
 
     # CLI exit 4 on mismatch, exit 0 on match
-    monkeypatch.setattr(pick_model.Path, "cwd", staticmethod(lambda: Path(r"C:\dev\vibechem")))
+    monkeypatch.setattr(pick_model.Path, "cwd", staticmethod(lambda: Path("/dev/vibechem")))
     monkeypatch.setattr(pick_model, "git_workspace_state", fake_ws)
     assert pick_model.main(["--check-workspace", "--platform", "claude", "--phase", "4"]) == 0
     assert "WORKSPACE: OK" in capsys.readouterr().out
