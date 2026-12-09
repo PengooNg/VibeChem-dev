@@ -69,7 +69,8 @@ function MeterBar({ id, label, percent, tooltip, highSuffix, ariaLabel }: MeterB
       <Tooltip.Portal>
         <Tooltip.Content
           sideOffset={6}
-          className="bg-surface text-foreground border-border z-(--z-tooltip) max-w-md rounded-md border px-2.5 py-1.5 font-mono text-xs tabular-nums shadow-float"
+          collisionPadding={8}
+          className="bg-surface text-foreground border-border z-(--z-tooltip) max-w-xl rounded-md border px-2.5 py-1.5 font-mono text-xs tabular-nums shadow-float"
         >
           {tooltip}
         </Tooltip.Content>
