@@ -75,7 +75,7 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 |---|---|---|
 | Electron | **45.x** | Desktop shell (supported until Apr 2027; upgrade every second major) |
 | electron-builder | 26.x (T0.11: 26.18.0, exact pin) | Installers: NSIS `.exe`, `.dmg` (arm64 + x64), AppImage/`.deb` |
-| TypeScript | **6.0.x** | Last JavaScript-based compiler; all tooling compatible. TypeScript 7 (native compiler) has no JS API: typescript-eslint 8.75 rejects it (`TS 7.0` unsupported), `openapi-typescript` 7.13 and `app/scripts/check-i18n.mjs` import `typescript`; held at 6.0.x until Quan decides (T4.11b stop, R11) |
+| TypeScript | **6.0.x** | Last JavaScript-based compiler; all tooling compatible. TypeScript 7 (native compiler) has no JS API: typescript-eslint 8.75 rejects it (`TS 7.0` unsupported), `openapi-typescript` 7.13 and `app/scripts/check-i18n.mjs` import `typescript`; Decision by Quan (2026-12-09): keep 6.0.x until typescript-eslint supports 7 (R11) |
 | React | 19.3.x (T4.11b: 19.3.1, exact pin) | UI |
 | Vite | 8.x (T4.11b: 8.4.2, exact pin) | Dev server + build |
 | electron-vite | 6.x (T4.11b: 6.0.0, exact pin) | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
