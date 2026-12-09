@@ -156,31 +156,39 @@ export interface SupervisedEngine {
   crash(): void;
 }
 
-/** After this many restarts in a row without a successful start the supervisor gives up. */
+/** After this many restarts in a row the supervisor gives up. */
 export const MAX_RESTARTS = 3;
+/** An engine that ran this long before it ended counts as a fresh start, not a crash loop. */
+export const STABLE_MS = 30_000;
 
 /** Start the engine and start it again whenever it ends without `stop()` (ARCHITECTURE.md §3.6). */
 export function superviseEngine(
   start: () => Engine,
   onStatus: (status: EngineStatus) => void,
   maxRestarts: number = MAX_RESTARTS,
+  stableMs: number = STABLE_MS,
 ): SupervisedEngine {
   let stopped = false;
+  let gaveUp = false;
+  let upSince = 0;
   let restarts = 0;
   let current = start();
   let restarted = false; // the engine now running is a replacement
   const watch = (engine: Engine): void => {
     engine.connection.then(
       () => {
-        restarts = 0;
+        upSince = Date.now();
         if (restarted && current === engine) onStatus("restarted");
       },
       () => undefined, // a start that failed also ends the process: `exited` handles it
     );
     void engine.exited.then(() => {
       if (stopped || current !== engine) return;
+      if (upSince > 0 && Date.now() - upSince >= stableMs) restarts = 0;
+      upSince = 0;
       restarts += 1;
       if (restarts > maxRestarts) {
+        gaveUp = true; // its port is dead: connection() must say so, not hand it out
         onStatus("failed");
         return;
       }
@@ -192,7 +200,8 @@ export function superviseEngine(
   };
   watch(current);
   return {
-    connection: () => current.connection,
+    connection: () =>
+      gaveUp ? Promise.reject(new Error("the engine could not be restarted")) : current.connection,
     stop: () => {
       stopped = true;
       current.stop();

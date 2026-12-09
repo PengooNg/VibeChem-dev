@@ -242,6 +242,8 @@ export async function reopenAfterRestart(): Promise<void> {
     }
   }
   await save(latestVersions);
+  const { save: state, error } = useProject.getState();
+  if (state === "failed") throw error ?? new Error("save failed"); // `save` never throws itself
   await validate();
 }
 

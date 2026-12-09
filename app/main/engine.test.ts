@@ -89,7 +89,7 @@ function fakeEngine(port: number) {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setup(maxRestarts?: number) {
+function setup(maxRestarts?: number, stableMs?: number) {
   const made: ReturnType<typeof fakeEngine>[] = [];
   const seen: EngineStatus[] = [];
   const supervised = superviseEngine(
@@ -100,6 +100,7 @@ function setup(maxRestarts?: number) {
     },
     (status) => seen.push(status),
     maxRestarts,
+    stableMs,
   );
   return { made, seen, supervised };
 }
@@ -130,8 +131,8 @@ describe("superviseEngine", () => {
     expect(made).toHaveLength(3);
   });
 
-  it("counts restarts again after a successful start", async () => {
-    const { made, seen } = setup(1);
+  it("counts restarts again after an engine that ran for a while", async () => {
+    const { made, seen } = setup(1, 0);
     made[0]?.die();
     await tick();
     made[1]?.up();
@@ -139,6 +140,18 @@ describe("superviseEngine", () => {
     made[1]?.die();
     await tick();
     expect(seen).toEqual(["restarting", "restarted", "restarting"]);
+  });
+
+  it("gives up on an engine that starts and dies at once, and stops handing out its port", async () => {
+    const { made, seen, supervised } = setup(2);
+    for (let i = 0; i < 3; i++) {
+      made[i]?.up();
+      await tick();
+      made[i]?.die();
+      await tick();
+    }
+    expect(seen).toEqual(["restarting", "restarted", "restarting", "restarted", "failed"]);
+    await expect(supervised.connection()).rejects.toThrow("could not be restarted");
   });
 
   it("does not restart after stop()", async () => {

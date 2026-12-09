@@ -22,8 +22,12 @@ export function dismissEngineNotice(): void {
   useEngineStatus.setState({ notice: null });
 }
 
+/** Only the newest message may set the final notice (a second crash during a reopen). */
+let latest = 0;
+
 /** React to one message of the main process; `refresh` drops cached engine answers. */
 export async function handleEngineStatus(status: unknown, refresh: () => void): Promise<void> {
+  const mine = ++latest;
   if (status === "restarting") {
     interruptRuns();
     useEngineStatus.setState({ notice: "restarting" });
@@ -34,10 +38,10 @@ export async function handleEngineStatus(status: unknown, refresh: () => void): 
     useEngineStatus.setState((s) => ({ generation: s.generation + 1 }));
     try {
       await reopenAfterRestart();
-      useEngineStatus.setState({ notice: "reopened" });
+      if (mine === latest) useEngineStatus.setState({ notice: "reopened" });
     } catch (error) {
       console.error("[engine] reopening the project failed", error);
-      useEngineStatus.setState({ notice: "reopen_failed" });
+      if (mine === latest) useEngineStatus.setState({ notice: "reopen_failed" });
     }
     refresh();
   }
