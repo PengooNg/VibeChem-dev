@@ -18,7 +18,8 @@ caveman for chat with Quan and PR narrative sections only; fixed formats (`▶`/
 Never caveman inside files (code, comments, docstrings, commits, docs, handoff notes). Full rule: docs/rules/PRECEDENCE.md#voice.
 
 ## Models
-Main session and default step-runner: `sonnet`, effort medium. Hard steps: `opus`, effort medium, chosen by `uv run python scripts/pick_model.py <step-id>` (`Size L`, `⚑opus`, hard paths, gates, `S1_BUG`, 1× escalation; `Size M` dropped).
+70/30 parallel routing (`docs/rules/MODELS.md`): Claude runs Lane A (~70%: `sonnet` medium default; `opus` medium via `uv run python scripts/pick_model.py <step-id> --info` for `Size L`, `⚑opus`, hard paths, gates, `S1_BUG`, 1× escalation); Antigravity runs Lane B (~30% standalone UI/plots/jobs/learn/i18n in `c:\dev\vibechem-agy`).
+Hard-path signal: `step-runner` runs `pick_model.py <step-id> --check-diff origin/<phase>` before merge; exit `3` stops `HUMAN_STEP` so Quan calls Antigravity `Neon (High)` `/review-pr`.
 Light helpers (`Explore`, `scribe`): `haiku`, effort low. Never Fable or `best`; never effort high/xhigh/max unless Quan asks.
 Quota gate (>90% weekly): check both Claude and Antigravity before running anything; fallback to Gemini 4 Neon via `AGENTS.md` if Claude ≥ 90%, stop if both ≥ 90%. Details: docs/rules/MODELS.md.
 

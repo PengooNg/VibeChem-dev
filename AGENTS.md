@@ -15,13 +15,13 @@ Details: docs/rules/PRECEDENCE.md.
 
 ## Weekly quota gate (>90% golden rule)
 Before executing **any** step, review, or subagent run, verify weekly usage % for **both** Claude Code and Antigravity (`T3 Usage → Limits` / `/usage-limits`, or CLI `/usage`; see docs/rules/MODELS.md#weekly-quota-gate-90-golden-rule). If Quan has not already stated both percentages, **ask Quan to check and confirm both weekly % first**; if the active platform is ≥ 90%, do not execute on it and immediately prompt Quan to switch to the contingency platform.
-- **Normal (`Claude < 90%`, `Antigravity < 90%`):** Claude writes and merges; Antigravity is **read-only** (`review-pr`, Layer 3 UX/UI audits). Set `VIBECHEM_AGY_MODE=readonly` in Normal review threads when helpful.
+- **Normal (`Claude < 90%`, `Antigravity < 90%`, 70/30 Parallel):** Claude runs Lane A (~70% in `c:\dev\vibechem`); Antigravity runs Lane B (~30% in `c:\dev\vibechem-agy` for standalone UI/plots/jobs/learn/i18n steps) and performs mandatory independent review on Claude `HARD_PATHS`, 👁, and 🔒 PRs. Set `VIBECHEM_AGY_MODE=readonly` in review-only threads.
 - **Contingency A (`Claude ≥ 90%`, `Antigravity < 90%`):** Claude is frozen. **Gemini 4 Neon** executes VibeChem steps end-to-end using `.agents/skills/{step,resume,phase,status,bug}/SKILL.md` and `docs/handoff/<step-id>.md`. Steps touching `HARD_PATHS` (`scripts/pick_model.py`) stop as a ready draft PR (`HUMAN_STEP`, never auto-merged).
 - **Contingency B (`Antigravity ≥ 90%`, `Claude < 90%`):** Antigravity is frozen; Claude runs solo.
 - **HARD STOP (`both ≥ 90%` or unreadable):** Execute nothing. Report both percentages, reset windows, and current PR/checkpoint, and query Quan immediately.
 
 ## Model routing & Antigravity constraints
-- **Pin models at the T3 thread level:** pick **Gemini 4 Neon** (deep review, architecture/UX critique, Contingency-A code execution) or **Gemini 4 Hydrogen** (4-theme × 3-locale screenshots, `/audit-ui quick`, CI log triage, JA/VI drafts, read-only status/ticks). Subagent `Model` parameters only accept tiers (`inherit`/`flash_lite`/`flash`/`pro`), not named models.
+- **Pin models at the T3 thread level:** pick **Gemini 4 Neon** (deep review of `HARD_PATHS` at High effort, architecture/UX critique, Lane B UI/plots/jobs/learn steps, Contingency-A execution) or **Gemini 4 Hydrogen** (4-theme × 3-locale screenshots, `/audit-ui quick`, i18n checks, CI log triage, JA/VI drafts, read-only status/ticks). Subagent `Model` parameters only accept tiers (`inherit`/`flash_lite`/`flash`/`pro`), not named models.
 - **Avoid parallel subagent fan-outs:** run checks sequentially to conserve the Google AI Pro 5-hour and weekly quota pool.
 - **Voice:** Keep chat concise; never put caveman phrasing inside code, comments, docstrings, commits, docs, or handoff notes (docs/rules/PRECEDENCE.md#voice). Fixed `▶`/`✓`/DONE/STOP/`Status:` formats stay verbatim.
 

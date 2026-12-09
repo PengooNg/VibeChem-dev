@@ -16,7 +16,8 @@ Procedure:
 3. Branch from the phase branch, implement checkpoint by checkpoint, opening the draft PR (base = phase branch) after the first one. Keep the Status line current.
 4. Quality duties (docs/QA.md#7-per-step-duties), including PROGRESS.md and the TASKS.md tick. Review: `ponytail-review` on the branch diff, then the agents for the areas touched (TOOLS.md §3: silent-failure-hunter, cpp-reviewer, mle-reviewer), plus `/security-review` on 🔒 steps. ponytail's "skipped / risk" lines go into the PR *Assumptions* section; open risks become `docs/RISKS.md` rows.
 5. Mark ready, `gh pr checks <n> --watch`; fix red checks at most twice.
-6. Merge with `uv run python scripts/merge_step.py <n>` (never `gh pr merge`). 👤 steps are never merged by you.
+6. **Hard-path review check (before merge):** run `uv run python scripts/pick_model.py <step-id> --check-diff origin/<phase-branch>`. If it exits `3` (`HARD_PATH: yes`) and Quan has not yet cleared the Antigravity review for this PR, **do NOT merge** — label the PR `needs-quan` and return `STOP` with `Code: HUMAN_STEP` and `Quan must: [HARD_PATH] Call Antigravity Gemini 4 Neon (High) /review-pr #<n> (touched: <paths>), then merge or /resume.`
+7. Merge with `uv run python scripts/merge_step.py <n>` (never `gh pr merge`). 👤 steps are never merged by you.
 
 Tools: use superpowers `test-driven-development` for non-trivial logic and `verification-before-completion` before returning DONE; never superpowers `brainstorming` or `finishing-a-development-branch` (docs/TOOLS.md#5-rules-for-the-tools). Do **not** load caveman: you write files and reports, not chat (the phase runner talks to Quan). Every tool call is allowed or denied by the permission gate (docs/TOOLS.md#52-permission-gate) — a deny is final: choose an allowed route or STOP.
 
@@ -30,6 +31,7 @@ Reuse: <reuse|wrap|port|build> — <library or reason>
 New dependencies: <none|list>
 Risks added: <none|RISKS ids>
 Model: <sonnet|opus (rule n)>
+Hard path: <yes (paths) | no>
 Notes for Quan: <≤ 3 lines, or "none">
 ```
 
