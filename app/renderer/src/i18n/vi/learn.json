@@ -28,25 +28,116 @@
     "use_label": "Ứng dụng"
   },
   "refs": {
-    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777."
+    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777.",
+    "savitzky1964": "Savitzky, A., & Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. Analytical Chemistry, 36(8), 1627–1639.",
+    "steinier1972": "Steinier, J., Termonia, Y., & Deltour, J. (1972). Smoothing and differentiation of data by simplified least square procedure. Analytical Chemistry, 44(11), 1906–1909.",
+    "wold1984collinearity": "Wold, S., Ruhe, A., Wold, H., & Dunn, W. J., III. (1984). The collinearity problem in linear regression. The partial least squares (PLS) approach to generalized inverses. SIAM Journal on Scientific and Statistical Computing, 5(3), 735–743.",
+    "geladi1986pls": "Geladi, P., & Kowalski, B. R. (1986). Partial least-squares regression: a tutorial. Analytica Chimica Acta, 185, 1–17.",
+    "hoskuldsson1988": "Höskuldsson, A. (1988). PLS regression methods. Journal of Chemometrics, 2(3), 211–228.",
+    "wold2001pls": "Wold, S., Sjöström, M., & Eriksson, L. (2001). PLS-regression: a basic tool of chemometrics. Chemometrics and Intelligent Laboratory Systems, 58(2), 109–130.",
+    "mevik2007pls": "Mevik, B.-H., & Wehrens, R. (2007). The pls package: Principal component and partial least squares regression in R. Journal of Statistical Software, 18(2), 1–23.",
+    "dejong1993simpls": "de Jong, S. (1993). SIMPLS: An alternative approach to partial least squares regression. Chemometrics and Intelligent Laboratory Systems, 18(3), 251–263.",
+    "wold1993vip": "Wold, S., Johansson, E., & Cocchi, M. (1993). PLS — Partial least-squares projections to latent structures. In H. Kubinyi (Ed.), 3D QSAR in Drug Design: Theory, Methods and Applications (pp. 523–550). Leiden: ESCOM.",
+    "pedregosa2011sklearn": "Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., & Duchesnay, E. (2011). Scikit-learn: Machine learning in Python. Journal of Machine Learning Research, 12, 2825–2830."
   },
   "blocks": {
     "preprocess": {
       "snv": {
         "summary": "Đưa mỗi phổ về trung bình 0 và độ lệch chuẩn bằng 1.",
-        "overview": "Biến chuẩn hóa chuẩn (SNV) chuẩn hóa từng phổ độc lập dọc theo trục bước sóng. Vì mỗi hàng chỉ dùng trung bình và độ lệch chuẩn của chính nó, SNV không lưu trạng thái huấn luyện và an toàn khi đặt trong kiểm định chéo.",
-        "intuition": "Đưa mọi phổ về cùng mức đường nền và biên độ để tán xạ do kích thước hạt không lấn át tín hiệu.",
+        "overview": "Biến chuẩn hóa chuẩn (SNV) chuẩn hóa từng phổ độc lập dọc theo trục bước sóng. Vì mỗi mẫu chỉ dùng trung bình và độ lệch chuẩn của chính nó, SNV không cần huấn luyện (không fitted) và an toàn khi đặt ở bất kỳ vị trí nào trong kiểm định chéo mà không gây rò rỉ dữ liệu.",
+        "intuition": "Đưa mọi phổ về cùng mức đường nền và biên độ để tán xạ do kích thước hạt và độ dài đường quang không che lấp các dải hấp thụ hóa học.",
         "popover_use": "Phổ NIR phản xạ khuếch tán của bột, hạt hoặc chất rắn có tán xạ cộng và nhân.",
         "sym": {
+          "z_ij": "giá trị sau chuẩn hóa SNV của mẫu i tại kênh j",
           "x_ij": "độ hấp thụ hoặc cường độ của mẫu i tại kênh bước sóng j",
-          "x_bar": "giá trị trung bình của mẫu i trên tất cả các kênh phổ",
-          "s_i": "độ lệch chuẩn của mẫu i trên tất cả các kênh phổ (với bậc tự do ddof)"
+          "x_bar": "giá trị trung bình của mẫu i trên tất cả p kênh phổ",
+          "s_i": "độ lệch chuẩn của mẫu i trên tất cả p kênh phổ (với bậc tự do ddof)",
+          "p": "số lượng kênh phổ (số điểm trên trục bước sóng)",
+          "ddof": "bậc tự do trừ ở mẫu số của độ lệch chuẩn (0 hoặc 1)"
         },
         "param_ddof_range": "0 hoặc 1",
-        "param_ddof_effect": "Dùng độ lệch chuẩn mẫu (N − 1) khi bằng 1, hoặc độ lệch chuẩn tổng thể (N) khi bằng 0.",
-        "use_nir": "Bước tiền xử lý phổ biến cho phổ NIR phản xạ khuếch tán của bột và chất rắn bị dịch đường nền và thay đổi độ dài đường quang.",
-        "limit_flat": "Từ chối phổ phẳng (hằng số) vì độ lệch chuẩn bằng 0.",
-        "limit_noise": "Khuếch đại vùng nhiễu nếu giữ các dải bước sóng nhiễu lớn; nên cắt dải nhiễu trước."
+        "param_ddof_effect": "Dùng độ lệch chuẩn mẫu (p − 1) khi bằng 1 (mặc định), hoặc độ lệch chuẩn tổng thể (p) khi bằng 0.",
+        "use_nir": "Bước tiền xử lý phổ biến cho phổ NIR phản xạ khuếch tán của bột, hạt và chất rắn khi kích thước hạt và đường quang làm dịch chuyển và co giãn phổ.",
+        "use_ir": "Hữu ích cho phổ ATR-FTIR hoặc truyền qua khi lực ép tiếp xúc mẫu hoặc độ dài đường quang thay đổi giữa các lần đo.",
+        "use_raman": "Giúp so sánh tỷ lệ cường độ dải phổ khi công suất laser hoặc tiêu cự trôi; nên khử nền huỳnh quang mạnh trước khi dùng.",
+        "limit_flat": "Từ chối phổ phẳng (hằng số) hoặc phổ quá ngắn (p ≤ ddof) vì độ lệch chuẩn bằng 0.",
+        "limit_noise": "Khuếch đại vùng nhiễu vì mọi kênh đều góp vào trung bình và độ lệch chuẩn; nên cắt các đầu nhiễu trước.",
+        "limit_curved": "Không tự loại bỏ được đường nền cong phụ thuộc bước sóng; hãy ghép thêm Detrend nếu còn độ cong nền.",
+        "limit_intensity": "Loại bỏ chênh lệch cường độ tuyệt đối, vì vậy tránh dùng khi chiều cao đỉnh tuyệt đối chính là tín hiệu cần đo."
+      },
+      "savgol": {
+        "summary": "Làm mượt phổ hoặc lấy đạo hàm bằng cách khớp đa thức cục bộ trong cửa sổ trượt.",
+        "overview": "Bộ lọc Savitzky–Golay khớp một đa thức bậc P theo bình phương tối thiểu trong cửa sổ trượt gồm w điểm và lấy giá trị tại tâm cửa sổ (d = 0) hoặc đạo hàm bậc d của đa thức đó. Phép lọc chạy độc lập trên từng phổ và không cần huấn luyện giữa các mẫu.",
+        "intuition": "Khớp một đường cong cục bộ nhỏ qua các điểm lân cận để triệt nhiễu mà vẫn giữ vị trí, chiều cao và bề rộng đỉnh sắc nét hơn trung bình trượt thông thường.",
+        "popover_use": "Làm mượt nhiễu (d = 0) hoặc lấy đạo hàm bậc 1, bậc 2 để khử đường nền cho phổ NIR, IR và Raman.",
+        "sym": {
+          "x_hat": "giá trị làm mượt (d = 0) hoặc đạo hàm bậc d của mẫu i tại kênh j",
+          "x_ijk": "độ hấp thụ hoặc cường độ của mẫu i tại độ lệch k tính từ kênh j",
+          "w": "độ dài cửa sổ lẻ tính theo số điểm phổ (3 ≤ w ≤ p)",
+          "m": "nửa bề rộng cửa sổ, (w − 1) / 2",
+          "P": "bậc đa thức khớp trong mỗi cửa sổ (0 ≤ P < w)",
+          "d": "bậc đạo hàm (0 = làm mượt, 1 = đạo hàm bậc 1, 2 = đạo hàm bậc 2; 0 ≤ d ≤ P)",
+          "c_k": "hệ số tích chập Savitzky–Golay cố định ứng với cửa sổ w, bậc P và đạo hàm d",
+          "delta_lambda": "bước trục trung bình có dấu (chuyển về 1 trên mỗi điểm kèm cảnh báo nếu bước trục lệch quá 1%)"
+        },
+        "param_window_range": "số nguyên lẻ, 3 ≤ window ≤ p",
+        "param_window_unit": "điểm",
+        "param_window_effect": "Cửa sổ lớn hơn giảm nhiễu mạnh hơn nhưng làm bè các đỉnh hẹp; cửa sổ 11–21 điểm thường dùng cho NIR.",
+        "param_polyorder_range": "0 ≤ polyorder < window",
+        "param_polyorder_effect": "Bậc đa thức cao hơn bám sát độ cong đỉnh sắc nét mà không làm dẹt đỉnh, nhưng giữ lại nhiều nhiễu tần số cao hơn.",
+        "param_deriv_range": "0 ≤ deriv ≤ polyorder",
+        "param_deriv_effect": "0 để làm mượt phổ; 1 để khử dịch chuyển đường nền hằng số; 2 để khử độ dốc tuyến tính và tách các dải chồng lấp.",
+        "param_mode_range": "interp, nearest, mirror, constant, wrap",
+        "param_mode_effect": "Quy định cách xử lý hai biên phổ: interp (mặc định) dùng đa thức khớp trên cửa sổ biên; các chế độ khác đệm thêm điểm trước khi lọc.",
+        "use_nir": "Đạo hàm bậc 1 (ví dụ window 11–21, polyorder 2, deriv 1) khử dịch nền; đạo hàm bậc 2 (polyorder 2–3, deriv 2) khử độ dốc tuyến tính và tách các dải họa âm rộng chồng lấp.",
+        "use_ir": "Làm mượt nhẹ (deriv 0, cửa sổ hẹp) giảm nhiễu đầu thu mà vẫn bảo toàn hình dạng đỉnh hồng ngoại giữa sắc nét.",
+        "use_raman": "Làm mượt hoặc đạo hàm bậc 1/2 giúp giảm nền huỳnh quang biến thiên chậm và tách các dải dao động nằm sát nhau.",
+        "limit_broadening": "Cửa sổ rộng hơn dải phổ hoặc bậc đa thức quá thấp sẽ làm méo chiều cao và bề rộng đỉnh.",
+        "limit_noise": "Đạo hàm bậc 1 và bậc 2 khuếch đại nhiễu tần số cao; nên tăng nhẹ cửa sổ khi tăng bậc đạo hàm.",
+        "limit_spacing": "Giả định trục bước sóng gần đều: nếu khoảng cách bước lệch quá 1%, đạo hàm sẽ chuyển sang đơn vị theo điểm kèm cảnh báo.",
+        "limit_edges": "Các chế độ đệm như constant (đệm 0) dễ tạo nhiễu giả ở hai biên; interp an toàn hơn cho dữ liệu phổ."
+      }
+    },
+    "model": {
+      "pls": {
+        "summary": "Dự đoán một hoặc nhiều đại lượng tham chiếu từ phổ thông qua một vài biến ẩn.",
+        "overview": "Hồi quy Bình phương Tối thiểu Từng phần (PLS) chiếu phổ đã trừ trung bình lên A biến ẩn tối đa hóa hiệp phương sai với biến đáp ứng Y, rồi hồi quy Y theo các điểm số (scores) đó. VibeChem hỗ trợ NIPALS (mặc định) và SIMPLS cho cả một mục tiêu (PLS1) lẫn nhiều mục tiêu (PLS2), kèm chỉ số VIP để diễn giải biến.",
+        "intuition": "Nén hàng trăm kênh bước sóng tương quan chặt thành một vài hướng tổ hợp bám theo đại lượng cần đo thay vì chỉ bám theo phương sai phổ.",
+        "popover_use": "Hiệu chuẩn định lượng nồng độ hoặc tính chất vật lý từ phổ NIR, IR hoặc Raman có đa cộng tuyến cao.",
+        "sym": {
+          "X": "ma trận phổ (n × p), phổ đã trừ trung bình X₀ và vector trung bình cột tập huấn luyện",
+          "Y": "ma trận đáp ứng tham chiếu (n × k), trung bình tập huấn luyện và giá trị dự đoán",
+          "T": "ma trận điểm số scores (n × A) biểu diễn tọa độ mẫu trên A biến ẩn",
+          "R": "ma trận xoay (p × A) ánh xạ trực tiếp phổ đã trừ trung bình sang scores",
+          "Q": "ma trận tải Y-loadings (k × A) liên kết scores với biến đáp ứng",
+          "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
+          "a": "chỉ số biến ẩn từ 1 đến A (1 ≤ A ≤ min(n_train − 1, p))",
+          "Xa_Ya": "ma trận phổ và ma trận đáp ứng sau khi khử thành phần ở bước a (NIPALS)",
+          "W": "vector trọng số đơn vị w_a tối đa hóa hiệp phương sai với Y_a và ma trận trọng số W (p × A)",
+          "t_a": "vector điểm số của thành phần thứ a (độ dài n)",
+          "P": "vector tải X-loading p_a và ma trận tải P (p × A)",
+          "q_a": "vector tải Y-loading của thành phần thứ a (độ dài k)",
+          "vip": "độ quan trọng của biến trong phép chiếu tại kênh phổ j (trung bình VIP² bằng 1)",
+          "ss_a": "tổng bình phương phương sai của Y được giải thích bởi thành phần a",
+          "p_k": "số kênh phổ p và số cột biến đáp ứng k",
+          "w_q_elem": "trọng số của kênh j ở thành phần a và hệ số tải của cột đáp ứng m ở thành phần a"
+        },
+        "param_n_components_range": "1 ≤ n_components ≤ min(n_train − 1, p)",
+        "param_n_components_unit": "thành phần (LV)",
+        "param_n_components_effect": "Số biến ẩn. Quá ít sẽ thiếu khớp tín hiệu hóa học; quá nhiều sẽ quá khớp nhiễu phổ. Hãy chọn qua kiểm định chéo.",
+        "param_n_components_mode_range": "search_max, fixed",
+        "param_n_components_mode_effect": "search_max (mặc định) coi n_components là cận trên của quét LV và tự cắt về min(n_train − 1, p) kèm cảnh báo; fixed bắt buộc đúng số thành phần.",
+        "param_scale_range": "false, true",
+        "param_scale_effect": "Chỉ trừ trung bình X và Y mà không chia cho độ lệch chuẩn khi false (mặc định cho phổ); đặt true để tự động chuẩn hóa (autoscale) cả X và Y trong khối.",
+        "param_algorithm_range": "nipals, simpls",
+        "param_algorithm_effect": "nipals (mặc định) dùng khử thành phần lặp; simpls tính trọng số trực tiếp từ tích chéo X₀ᵀY₀. Cả hai cho dự đoán giống hệt nhau với PLS1.",
+        "use_nir": "Phương pháp hiệu chuẩn định lượng tiêu chuẩn cho độ ẩm, protein, chất béo hoặc chỉ số octan từ các dải họa âm NIR chồng lấp và đa cộng tuyến cao.",
+        "use_ir": "Dự đoán nồng độ chất phân tích trong hỗn hợp có các đỉnh hấp thụ hồng ngoại giữa chồng lấp (PLS1 cho một mục tiêu, PLS2 cho các mục tiêu tương quan).",
+        "use_raman": "Hồi quy định lượng hỗn hợp dược phẩm hoặc hóa chất khi số kênh phổ lớn hơn rất nhiều so với số mẫu hiệu chuẩn (p ≫ n).",
+        "limit_fitted": "Khối có huấn luyện (fitted): trung bình, trọng số, hệ số tải và hệ số hồi quy được học từ dữ liệu — luôn chọn n_components bên trong kiểm định chéo để tránh rò rỉ dữ liệu.",
+        "limit_overfit": "Quá nhiều biến ẩn sẽ khớp cả nhiễu; tại min(n_train − 1, p) thành phần, PLS trở thành hồi quy tuyến tính bội thông thường (MLR).",
+        "limit_linear": "Mô hình hóa quan hệ tuyến tính giữa phổ và Y; tán xạ, trôi đường nền hoặc phi tuyến mạnh cần được tiền xử lý trước.",
+        "limit_pls2_simpls": "Trong PLS2, VIP phụ thuộc vào tỷ lệ chuẩn hóa giữa các cột Y; với SIMPLS, số thành phần rất lớn có thể mất trực giao điểm số và dừng sớm kèm cảnh báo."
       }
     }
   }

@@ -29,7 +29,9 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await expect(entries).toHaveCount(1);
     const savgol = library.getByRole("button", { name: "Savitzky–Golay" });
     await savgol.hover();
-    await expect(window.getByRole("tooltip")).toContainText("moving window");
+    await expect(window.locator('[data-learn-popover="preprocess.savgol"]')).toContainText(
+      "moving window",
+    );
 
     const canvas = window.locator(".react-flow");
     const nodes = canvas.locator(".react-flow__node");

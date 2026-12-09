@@ -9,6 +9,8 @@ import type { LearnContent, LearnLoader } from "./types";
 
 const BUILTIN_LOADERS: Readonly<Record<string, LearnLoader>> = {
   "preprocess.snv": () => import("./content/preprocess.snv"),
+  "preprocess.savgol": () => import("./content/preprocess.savgol"),
+  "model.pls": () => import("./content/model.pls"),
 };
 
 const loaders = new Map<string, LearnLoader>(Object.entries(BUILTIN_LOADERS));
