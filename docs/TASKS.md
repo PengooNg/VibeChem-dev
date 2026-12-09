@@ -91,7 +91,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.10c Learn pilots: SNV, Savitzky–Golay, PLS 👤 |
 | | [x] T4.13a Pipeline format v2: groups, frames, notes (engine) |
 | | [x] T4.13b Groups, frames and notes on the canvas |
-| | [ ] T4.08a Spectra viewer |
+| | [x] T4.08a Spectra viewer |
 | | [ ] T4.08b Remove the walking skeleton |
 | | [x] T4.10 i18n completeness |
 | | [x] T4.11 Engine restart handling |

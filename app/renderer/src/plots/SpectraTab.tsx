@@ -16,6 +16,7 @@ function Viewer({ nodeId }: { nodeId: string }) {
   if (out === undefined) return <Hint text={t("plots.viewer.no_spectra")} />;
   return (
     <SpectraOutput
+      key={out.result_key}
       resultKey={out.result_key}
       width={TAB_WIDTH}
       xUnit={"axis" in out.summary ? out.summary.axis.unit : "index"}
@@ -33,7 +34,8 @@ function Hint({ text }: { text: string }) {
 
 export function SpectraTab() {
   const { t } = useTranslation();
-  const selected = usePipeline((s) => s.nodes.filter((n) => n.selected === true));
+  const nodes = usePipeline((s) => s.nodes);
+  const selected = nodes.filter((n) => n.selected === true);
   const node = selected.length === 1 ? selected[0] : undefined;
   return (
     <div className="p-2">

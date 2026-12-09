@@ -43,6 +43,7 @@ export function OutputPreview({ nodeId }: OutputPreviewProps) {
           {spectraOut !== undefined && (
             <div className="bg-surface rounded-md border p-2">
               <SpectraOutput
+                key={spectraOut.result_key}
                 resultKey={spectraOut.result_key}
                 width={PREVIEW_WIDTH}
                 xUnit={"axis" in spectraOut.summary ? spectraOut.summary.axis.unit : "index"}

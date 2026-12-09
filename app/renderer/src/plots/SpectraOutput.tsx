@@ -59,12 +59,17 @@ export function SpectraOutput({
           },
         }),
       ),
-    // Keep the old chart while the other mode loads: the switch does not flash empty.
-    placeholderData: (previous) => previous,
+    // Keep the old chart while the other mode of the same result loads: no flash, no other block's data.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === resultKey ? previous : undefined,
   });
   const overlay = useQuery({
     queryKey: ["preview-rows", projectId, resultKey, width, rows],
-    enabled: projectId !== undefined && rows !== undefined && preview.data?.mode === "density",
+    enabled:
+      projectId !== undefined &&
+      rows !== undefined &&
+      rows !== "" &&
+      preview.data?.mode === "density",
     queryFn: async (): Promise<Spectra> =>
       decodeSpectra(
         await requestArrow(await getEngineConnection(), "get", PREVIEW, {
@@ -76,19 +81,28 @@ export function SpectraOutput({
 
   if (preview.data === undefined) {
     return (
-      <p className="text-muted-foreground text-xs">
+      <p role={preview.isError ? "alert" : undefined} className="text-muted-foreground text-xs">
         {preview.isError ? t("plots.viewer.failed") : t("plots.viewer.loading")}
       </p>
     );
   }
+  // A failed mode switch or rows request keeps the chart on screen and says so.
+  const failed = preview.isError || overlay.isError;
   return (
-    <SpectraViewer
-      preview={preview.data}
-      overlay={rows === undefined ? undefined : overlay.data}
-      xUnit={xUnit}
-      yLabel={yLabel}
-      {...(yUnit === undefined ? {} : { yUnit })}
-      onModeChange={setMode}
-    />
+    <>
+      {failed && (
+        <p role="alert" className="text-state-error mb-1 text-xs">
+          {t("plots.viewer.failed")}
+        </p>
+      )}
+      <SpectraViewer
+        preview={preview.data}
+        overlay={rows === undefined ? undefined : overlay.data}
+        xUnit={xUnit}
+        yLabel={yLabel}
+        {...(yUnit === undefined ? {} : { yUnit })}
+        onModeChange={setMode}
+      />
+    </>
   );
 }

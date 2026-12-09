@@ -52,6 +52,7 @@ export function SpectraViewer({
   useEffect(() => {
     const element = container.current;
     if (element === null) return;
+    setReadout(null);
     const built = createSpectraChart(element, {
       preview,
       overlay,

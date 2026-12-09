@@ -233,4 +233,28 @@ describe("decodePreview", () => {
     expect(Array.from(preview.mean)).toEqual([1, 2, 3]);
     expect([preview.yMin, preview.yMax, preview.nSpectra]).toEqual([0, 4, 3]);
   });
+
+  it("flips a descending axis to ascending, raster columns included", () => {
+    const bytes = new Uint8Array(
+      readFileSync(join(import.meta.dirname, "__fixtures__", "density-descending.arrow")),
+    );
+    const preview = decodePreview(bytes);
+    if (preview.mode !== "density") throw new Error("expected density mode");
+    expect(Array.from(preview.x)).toEqual([900, 902, 904]);
+    // Old last column (y = 2, 3, 4) is now first: bins 128, 192 and the top bin.
+    expect([128, 192, 255].map((bin) => preview.counts[bin])).toEqual([1, 1, 1]);
+    expect(Array.from(preview.mean)).toEqual([3, 2, 1]);
+  });
+
+  it("flips descending lines too", () => {
+    const table = tableFromArrays({
+      x: new Float32Array([904, 902, 900]),
+      y_4: new Float32Array([3, 2, 1]),
+    });
+    const preview = decodePreview(tableToIPC(table, "stream"));
+    if (preview.mode !== "lines") throw new Error("expected lines mode");
+    expect(Array.from(preview.x)).toEqual([900, 902, 904]);
+    expect(Array.from(preview.y[0] ?? [])).toEqual([1, 2, 3]);
+    expect(preview.rows).toEqual([4]);
+  });
 });

@@ -241,13 +241,11 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     data,
     element,
   );
-  const first = preview.x[0] ?? 0;
-  const last = preview.x[preview.x.length - 1] ?? 0;
   return {
     plot,
     reset: () => {
       plot.batch(() => {
-        plot.setScale("x", { min: Math.min(first, last), max: Math.max(first, last) });
+        plot.setScale("x", { min: preview.x[0] ?? 0, max: preview.x[preview.x.length - 1] ?? 0 });
         plot.setData(data, true);
         if (preview.mode === "density") plot.setScale("y", { min: full.yMin, max: full.yMax });
       });
