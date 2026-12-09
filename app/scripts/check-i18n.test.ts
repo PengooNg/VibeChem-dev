@@ -128,4 +128,10 @@ describe("i18n completeness check", () => {
     });
     expect(checkI18n(root)).toEqual([]);
   });
+
+  it("fails when there is nothing to check or a source does not parse", () => {
+    expect(codes(fakeApp({ "App.tsx": "export {};" }))).toEqual(["MISSING_KEY"]);
+    const broken = fakeApp({ ...catalog({ a: "A" }), "App.tsx": `t("a"); const = ;` });
+    expect(codes(broken)).toContain("PARSE_ERROR");
+  });
 });

@@ -9,13 +9,13 @@
 //   PLACEHOLDER   `{{name}}` placeholders that differ between languages
 //   UNKNOWN_KEY   a key used in code (`t("a.b")`, `t(`a.${x}`)`, `*Key: "a.b"`) that EN does not define
 //   UNUSED_KEY    an EN key nothing in the renderer refers to (engine-supplied prefixes excepted)
+//   PARSE_ERROR   a source file with syntax errors (it could not be scanned reliably)
 //   LITERAL_TEXT  user-visible text hard-coded in JSX (text nodes and aria-label/title/placeholder/alt)
 // A literal that is deliberate (a brand name, a code sample) carries `i18n-ignore` in a comment on
 // its line or the line above. Limits: only JSX text and the attributes above are scanned for
 // literals, and a key built from a variable is traced by its constant prefix, not its value.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative, resolve, sep } from "node:path";
 
 import ts from "typescript";
 
@@ -124,6 +124,16 @@ const isTCall = (callee) =>
   (ts.isIdentifier(callee) && /^t([A-Z]\w*)?$/.test(callee.text)) ||
   (ts.isPropertyAccessExpression(callee) && callee.name.text === "t");
 
+/** Number of syntax errors in a source file (createSourceFile itself never reports them). */
+function syntaxErrors(path, text) {
+  const out = ts.transpileModule(text, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: { jsx: ts.JsxEmit.Preserve },
+  });
+  return out.diagnostics?.length ?? 0;
+}
+
 /** Collect every string, key reference and hard-coded text of one source file. */
 export function scanSource(path, text, root) {
   const rel = relative(root, path).replaceAll("\\", "/");
@@ -135,7 +145,14 @@ export function scanSource(path, text, root) {
     path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
   const lines = text.split(/\r?\n/);
-  const result = { strings: new Set(), prefixes: new Set(), keyRefs: [], literals: [] };
+  const result = {
+    strings: new Set(),
+    prefixes: new Set(),
+    keyRefs: [],
+    literals: [],
+    path: rel,
+    parseErrors: syntaxErrors(path, text),
+  };
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line;
   const ignored = (node) => {
     const line = lineOf(node);
@@ -232,13 +249,26 @@ export function checkI18n(appDir) {
   const i18nDir = join(src, "i18n");
   const catalogs = loadCatalogs(i18nDir);
   const scans = sourceFiles(src)
-    .filter((f) => !f.startsWith(i18nDir))
+    .filter((f) => !f.startsWith(i18nDir + sep))
     .map((f) => scanSource(f, readFileSync(f, "utf8"), appDir));
-  return [...checkCatalogs(catalogs), ...checkUsage(catalogs, scans)];
+  const guard = [];
+  if (Object.keys(catalogs).length === 0 || scans.length === 0)
+    guard.push({
+      code: "MISSING_KEY",
+      message: `nothing to check under ${src} (no catalogs or no sources)`,
+    });
+  for (const scan of scans) {
+    if (scan.parseErrors > 0)
+      guard.push({
+        code: "PARSE_ERROR",
+        message: `${scan.path} has ${scan.parseErrors} syntax error(s)`,
+      });
+  }
+  return [...guard, ...checkCatalogs(catalogs), ...checkUsage(catalogs, scans)];
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const findings = checkI18n(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
+if (import.meta.main) {
+  const findings = checkI18n(resolve(import.meta.dirname, ".."));
   for (const f of findings) console.error(`${f.code} ${f.message}`);
   console.log(
     findings.length === 0 ? "i18n check: OK" : `i18n check: ${findings.length} finding(s)`,
