@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Spectra } from "@/api/client";
 import "@/i18n";
 import { useLearn } from "@/learn/state";
 import { usePipeline } from "@/state/pipeline";
@@ -14,20 +13,16 @@ import { InspectorDock } from "./InspectorDock";
 import type { BlockDetail } from "./schema";
 
 const mockRequest = vi.hoisted(() => vi.fn());
-const mockRequestArrow = vi.hoisted(() => vi.fn());
-const mockDecodeSpectra = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: mockRequest,
-  requestArrow: mockRequestArrow,
-  decodeSpectra: mockDecodeSpectra,
 }));
 
-vi.mock("@/plots/SpectraPlot", () => ({
-  SpectraPlot: ({ spectra, yLabel }: { spectra: Spectra; yLabel: string }) => (
-    <div data-testid="inspector-plot">{`${yLabel}: ${String(spectra.y.length)} spectra`}</div>
+vi.mock("@/plots/SpectraOutput", () => ({
+  SpectraOutput: ({ resultKey, yLabel }: { resultKey: string; yLabel: string }) => (
+    <div data-testid="inspector-plot">{`${yLabel}: ${resultKey}`}</div>
   ),
 }));
 
@@ -83,8 +78,6 @@ function renderDock(focusSignal = 0) {
 
 beforeEach(() => {
   mockRequest.mockReset();
-  mockRequestArrow.mockReset();
-  mockDecodeSpectra.mockReset();
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
   useProject.setState({ project: null, save: null, error: null, checked: null });
   useRun.setState(EMPTY);
@@ -209,11 +202,6 @@ describe("InspectorDock", () => {
           },
         ],
       });
-    });
-    mockRequestArrow.mockResolvedValue(new Uint8Array([1]));
-    mockDecodeSpectra.mockReturnValue({
-      x: new Float32Array([900, 1700]),
-      y: [new Float32Array([0.1, 0.2]), new Float32Array([0.3, 0.4])],
     });
 
     useProject.setState({ project: { project_id: "prj_1" } as never });

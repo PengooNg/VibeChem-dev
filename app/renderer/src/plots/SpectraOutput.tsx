@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/plots/SpectraOutput.tsx — the viewer for one result: fetches its `view=spectra`
+// preview (lines or density) and keeps the mode switch (T4.08a). Used by the inspector and the Spectra tab.
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import {
+  decodePreview,
+  decodeSpectra,
+  getEngineConnection,
+  requestArrow,
+  type Spectra,
+  type SpectraPreview,
+} from "@/api/client";
+import { useProject } from "@/state/project";
+
+import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
+
+const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+
+interface SpectraOutputProps {
+  resultKey: string;
+  /** Preview width in pixels (DATA_MODEL.md §2.8 `width`). */
+  width: number;
+  xUnit: string;
+  yLabel: string;
+  yUnit?: string;
+  /** Rows drawn as lines over a density preview, e.g. `"0,3,10-19"`. */
+  rows?: string;
+}
+
+export function SpectraOutput({
+  resultKey,
+  width,
+  xUnit,
+  yLabel,
+  yUnit,
+  rows,
+}: SpectraOutputProps) {
+  const { t } = useTranslation();
+  const projectId = useProject((s) => s.project?.project_id);
+  // Until the user picks one the engine decides by its own default (500 lines).
+  const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
+  // `max_lines` forces the mode: the cap for lines, 1 for density (n > 1 always rasters).
+  const maxLines = mode === undefined ? undefined : mode === "lines" ? MAX_LINES : 1;
+
+  const preview = useQuery({
+    queryKey: ["preview", projectId, resultKey, width, maxLines],
+    enabled: projectId !== undefined,
+    queryFn: async (): Promise<SpectraPreview> =>
+      decodePreview(
+        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: resultKey },
+          query: {
+            view: "spectra",
+            width,
+            ...(maxLines === undefined ? {} : { max_lines: maxLines }),
+          },
+        }),
+      ),
+    // Keep the old chart while the other mode loads: the switch does not flash empty.
+    placeholderData: (previous) => previous,
+  });
+  const overlay = useQuery({
+    queryKey: ["preview-rows", projectId, resultKey, width, rows],
+    enabled: projectId !== undefined && rows !== undefined && preview.data?.mode === "density",
+    queryFn: async (): Promise<Spectra> =>
+      decodeSpectra(
+        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: resultKey },
+          query: { view: "spectra", width, rows: rows ?? "", max_lines: MAX_LINES },
+        }),
+      ),
+  });
+
+  if (preview.data === undefined) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {preview.isError ? t("plots.viewer.failed") : t("plots.viewer.loading")}
+      </p>
+    );
+  }
+  return (
+    <SpectraViewer
+      preview={preview.data}
+      overlay={rows === undefined ? undefined : overlay.data}
+      xUnit={xUnit}
+      yLabel={yLabel}
+      {...(yUnit === undefined ? {} : { yUnit })}
+      onModeChange={setMode}
+    />
+  );
+}

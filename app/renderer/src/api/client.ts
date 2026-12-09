@@ -76,6 +76,8 @@ type Args<O> =
 export interface Spectra {
   x: Float32Array;
   y: Float32Array[];
+  /** The sample's 0-based row of each `y` (the column name `y_{i}`), when decoded from the engine. */
+  rows?: number[];
 }
 
 /**
@@ -195,7 +197,59 @@ export function decodeSpectra(bytes: Uint8Array): Spectra {
     return values;
   };
   const yNames = table.schema.fields.map((field) => field.name).filter((n) => n.startsWith("y_"));
-  return { x: column("x"), y: yNames.map(column) };
+  return { x: column("x"), y: yNames.map(column), rows: yNames.map((n) => Number(n.slice(2))) };
+}
+
+/** Density preview (DATA_MODEL.md §2.8): one row per pixel column, `bins` counts each, bin 0 = lowest y. */
+export interface Density {
+  x: Float32Array;
+  mean: Float32Array;
+  sdLo: Float32Array;
+  sdHi: Float32Array;
+  counts: Uint16Array;
+  bins: number;
+  yMin: number;
+  yMax: number;
+  nSpectra: number;
+}
+
+/** A `view=spectra` preview: the engine answers lines or density by the number of spectra. */
+export type SpectraPreview = ({ mode: "lines" } & Spectra) | ({ mode: "density" } & Density);
+
+/** Decode a `view=spectra` answer; a `density` column means density mode. */
+export function decodePreview(bytes: Uint8Array): SpectraPreview {
+  const table = tableFromIPC(bytes);
+  const density = table.getChild("density");
+  if (density === null) return { mode: "lines", ...decodeSpectra(bytes) };
+  const floats = (name: string): Float32Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float32Array)) throw new Error(`Arrow column ${name} is not float32`);
+    return values;
+  };
+  const bins = density.type.listSize as number;
+  // The fixed-size list's child holds every count back to back (columns × bins).
+  const counts = new Uint16Array(table.numRows * bins);
+  let at = 0;
+  for (const chunk of density.data) {
+    const child = chunk.children[0]?.values as Uint16Array | undefined;
+    if (child === undefined) throw new Error("Arrow column density is not a list of uint16");
+    const part = child.subarray(chunk.offset * bins, (chunk.offset + chunk.length) * bins);
+    counts.set(part, at);
+    at += part.length;
+  }
+  const meta = (key: string): number => Number(table.schema.metadata.get(key));
+  return {
+    mode: "density",
+    x: floats("x"),
+    mean: floats("mean"),
+    sdLo: floats("sd_lo"),
+    sdHi: floats("sd_hi"),
+    counts,
+    bins,
+    yMin: meta("y_min"),
+    yMax: meta("y_max"),
+    nSpectra: meta("n_spectra"),
+  };
 }
 
 /** `POST /skeleton/run`: raw or SNV spectra of a bundled reference dataset. */

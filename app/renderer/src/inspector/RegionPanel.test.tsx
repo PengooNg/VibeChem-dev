@@ -14,6 +14,7 @@ import { RegionPanel } from "./RegionPanel";
 import type { BlockDetail } from "./schema";
 
 const mockRequest = vi.hoisted(() => vi.fn());
+vi.mock("@/plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),

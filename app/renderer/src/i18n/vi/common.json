@@ -195,7 +195,26 @@
     "empty": "Nhấn Chạy để xem phổ.",
     "wavelength_nm": "Bước sóng (nm)",
     "log_inv_r": "log(1/R)",
-    "snv_value": "Giá trị SNV"
+    "snv_value": "Giá trị SNV",
+    "axis_nm": "Bước sóng (nm)",
+    "axis_cm1": "Số sóng (cm⁻¹)",
+    "axis_um": "Bước sóng (µm)",
+    "axis_index": "Chỉ số điểm",
+    "viewer": {
+      "mode": "Chế độ hiển thị",
+      "lines": "Đường",
+      "density": "Mật độ",
+      "reset_zoom": "Đặt lại thu phóng",
+      "hover_hint": "Di chuột trên biểu đồ để đọc giá trị. Kéo để phóng to, nhấp đúp để đặt lại.",
+      "row": "Hàng {{row}}",
+      "value": "{{axis}} {{x}} · {{y}}",
+      "sd": "trung bình ± SD: {{mean}} ± {{sd}}",
+      "count": "{{count}} phổ tại đây",
+      "mean": "trung bình {{mean}}",
+      "no_spectra": "Chọn khối có đầu ra Spectra và chạy pipeline để xem phổ.",
+      "loading": "Đang tải phổ…",
+      "failed": "Không tải được bản xem trước phổ."
+    }
   },
   "errors": {
     "engine": {
@@ -453,7 +472,6 @@
     "range_remove": "Xóa khoảng",
     "output_title": "Xem trước đầu ra",
     "output_empty": "Chạy khối này để xem trước đầu ra.",
-    "output_loading": "Đang tải xem trước…",
     "output_shape": "{{rows, number}} × {{cols, number}}"
   },
   "drawer": {
@@ -461,7 +479,8 @@
     "preview": "Xem trước",
     "jobs": "Tác vụ",
     "collapse": "Thu gọn ngăn",
-    "expand": "Mở rộng ngăn"
+    "expand": "Mở rộng ngăn",
+    "spectra": "Phổ"
   },
   "jobs": {
     "title": "Tác vụ",

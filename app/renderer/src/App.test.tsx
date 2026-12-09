@@ -9,6 +9,7 @@ import { App } from "./App";
 import { LANGUAGES, resources } from "./i18n";
 
 // uPlot needs a real canvas; the e2e test covers drawing. Here the plot reports what it got.
+vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 vi.mock("./plots/SpectraPlot", () => ({
   SpectraPlot: ({ spectra, yLabel }: { spectra: Spectra; yLabel: string }) => (
     <div data-testid="plot">{`${yLabel}: ${String(spectra.y.length)} spectra`}</div>

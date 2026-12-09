@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/api/client.test.ts
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  decodePreview,
   decodeSpectra,
   EngineRequestError,
   getEngineConnection,
@@ -206,5 +210,27 @@ describe("getEngineConnection", () => {
 
   it("fails without the preload bridge (plain browser)", async () => {
     await expect(getEngineConnection()).rejects.toBeInstanceOf(EngineRequestError);
+  });
+});
+
+describe("decodePreview", () => {
+  it("reads a lines answer as lines mode", () => {
+    const preview = decodePreview(spectraStream());
+    expect(preview.mode).toBe("lines");
+    expect(preview.mode === "lines" && preview.y).toHaveLength(2);
+  });
+
+  it("reads an engine density answer (fixture made by vibechem_engine.api.preview.density)", () => {
+    const bytes = new Uint8Array(
+      readFileSync(join(import.meta.dirname, "__fixtures__", "density.arrow")),
+    );
+    const preview = decodePreview(bytes);
+    if (preview.mode !== "density") throw new Error("expected density mode");
+    expect(preview.bins).toBe(256);
+    expect(preview.counts).toHaveLength(3 * 256);
+    // Spectra 0, 1, 2 start at y = 0, 1, 2 over 0..4: bins 0, 64, 128 of the first pixel column.
+    expect([0, 64, 128].map((bin) => preview.counts[bin])).toEqual([1, 1, 1]);
+    expect(Array.from(preview.mean)).toEqual([1, 2, 3]);
+    expect([preview.yMin, preview.yMax, preview.nSpectra]).toEqual([0, 4, 3]);
   });
 });
