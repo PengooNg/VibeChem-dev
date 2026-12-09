@@ -16,6 +16,9 @@ interface CanvasMenuProps {
   children: ReactNode;
   /** Whether a node id belongs to the drawn (editable) pipeline. */
   isDrawn: (id: string) => boolean;
+  /** Whether a drawn block is currently set to auto-run (for right-click toggle, T4.09b). */
+  autoRunFor?: (id: string) => boolean;
+  onToggleAutoRun?: (id: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   /** Open the block picker at a point in window px. */
@@ -29,6 +32,8 @@ const ITEM =
 export function CanvasMenu({
   children,
   isDrawn,
+  autoRunFor,
+  onToggleAutoRun,
   onDuplicate,
   onDelete,
   onAddBlock,
@@ -65,6 +70,19 @@ export function CanvasMenu({
         >
           {target?.kind === "block" && (
             <>
+              {onToggleAutoRun !== undefined && autoRunFor !== undefined && (
+                <>
+                  <ContextMenu.Item
+                    className={ITEM}
+                    onSelect={() => {
+                      onToggleAutoRun(target.id);
+                    }}
+                  >
+                    {autoRunFor(target.id) ? t("menu.auto_run_wait") : t("menu.auto_run_enable")}
+                  </ContextMenu.Item>
+                  <ContextMenu.Separator className="bg-border my-1 h-px" />
+                </>
+              )}
               <ContextMenu.Item
                 className={ITEM}
                 onSelect={() => {

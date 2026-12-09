@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Unit tests for ProgressPill: pill text per recorded event, click focus -> Jobs, Done 4s hide (T4.09b).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { EngineEvent } from "@/api/client";
+import i18n from "@/i18n";
+import { applyEvent, EMPTY, type RunView, useRun } from "@/state/run";
+
+import { pillText } from "./format";
+import { ProgressPill } from "./ProgressPill";
+
+vi.mock("@/library/useBlocks", () => ({
+  useBlocks: () => ({ data: [] }),
+}));
+
+const PROJECT = "prj_1";
+let seq = 1;
+function ev(type: string, data: Record<string, unknown>): EngineEvent {
+  seq += 1;
+  return {
+    seq,
+    ts: "2026-12-09T00:00:00Z",
+    type,
+    project_id: PROJECT,
+    run_id: "run_1",
+    data,
+  } as EngineEvent;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  useRun.setState(EMPTY);
+});
+
+describe("pillText against recorded event stream", () => {
+  it("formats Running, ETA, Done, and Stopped at per event", () => {
+    const t = i18n.t.bind(i18n);
+    const events: EngineEvent[] = [
+      ev("run.started", {
+        pipeline_id: "ppl_1",
+        revision: 1,
+        planned_tasks: 3,
+        cached_tasks: null,
+      }),
+      ev("node.state", { node_id: "nd_src", state: "done" }),
+      ev("node.state", { node_id: "nd_snv", state: "queued" }),
+      ev("node.state", { node_id: "nd_pls", state: "queued" }),
+      ev("node.state", { node_id: "nd_snv", state: "running" }),
+      ev("run.progress", { done_tasks: 1, total_tasks: 3, eta_s: 41 }),
+      ev("node.state", { node_id: "nd_snv", state: "done" }),
+      ev("node.state", { node_id: "nd_pls", state: "done" }),
+      ev("run.finished", {
+        status: "succeeded",
+        duration_s: 12.8,
+        failed_nodes: [],
+        cached_tasks: 0,
+      }),
+    ];
+
+    let view: RunView = EMPTY;
+    for (const e of events.slice(0, 5)) view = applyEvent(view, e, PROJECT);
+    expect(pillText(view.hud, "SNV", 4.2, t)).toBe("Running · SNV · 1 / 3 · 00:04.2");
+
+    const progressEvent = events[5];
+    expect(progressEvent).toBeDefined();
+    if (progressEvent === undefined) return;
+    view = applyEvent(view, progressEvent, PROJECT);
+    expect(pillText(view.hud, "SNV", 4.2, t)).toBe("Running · SNV · 1 / 3 · 00:04.2 · ETA 41 s");
+
+    for (const e of events.slice(6)) view = applyEvent(view, e, PROJECT);
+    expect(pillText(view.hud, "PLS", 12.8, t)).toBe("Done · 3 blocks · 00:12.8");
+
+    let failed = applyEvent(
+      EMPTY,
+      ev("run.started", {
+        pipeline_id: "ppl_1",
+        revision: 1,
+        planned_tasks: 2,
+        cached_tasks: null,
+      }),
+      PROJECT,
+    );
+    failed = applyEvent(failed, ev("node.state", { node_id: "nd_pls", state: "error" }), PROJECT);
+    failed = applyEvent(
+      failed,
+      ev("run.finished", {
+        status: "failed",
+        duration_s: 1,
+        failed_nodes: ["nd_pls"],
+        cached_tasks: 0,
+      }),
+      PROJECT,
+    );
+    expect(pillText(failed.hud, "PLS", 1, t)).toBe("Stopped at PLS");
+  });
+});
+
+describe("ProgressPill component", () => {
+  it("focuses the running node on first click, opens Jobs on second click, and hides Done after 4 s", () => {
+    vi.useFakeTimers();
+    const onFocusNode = vi.fn();
+    const onOpenJobs = vi.fn();
+    useRun.setState({
+      ...EMPTY,
+      hud: {
+        kind: "running",
+        runId: "run_1",
+        startedAtMs: Date.now(),
+        durationS: null,
+        activeNodeId: "nd_pls",
+        activeNodeProgress: 0.4,
+        etaS: null,
+        runNodes: ["nd_src", "nd_pls"],
+        doneNodes: ["nd_src"],
+        failedNodeId: null,
+      },
+    });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProgressPill onFocusNode={onFocusNode} onOpenJobs={onOpenJobs} />
+      </QueryClientProvider>,
+    );
+
+    const pill = screen.getByTestId("progress-pill");
+    fireEvent.click(pill);
+    expect(onFocusNode).toHaveBeenCalledWith("nd_pls");
+    expect(onOpenJobs).not.toHaveBeenCalled();
+
+    fireEvent.click(pill);
+    expect(onOpenJobs).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      useRun.setState((s) => ({
+        ...s,
+        hud: { ...s.hud, kind: "done", durationS: 3.2, doneNodes: ["nd_src", "nd_pls"] },
+      }));
+    });
+    expect(screen.getByTestId("progress-pill").textContent).toContain("Done · 2 blocks · 00:03.2");
+
+    act(() => {
+      vi.advanceTimersByTime(4100);
+    });
+    expect(screen.queryByTestId("progress-pill")).toBeNull();
+  });
+});

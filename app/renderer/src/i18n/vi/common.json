@@ -3,8 +3,32 @@
     "name": "VibeChem"
   },
   "toolbar": {
+    "label": "Điều khiển chạy",
     "run": "Chạy",
-    "running": "Đang chạy…"
+    "running": "Đang chạy…",
+    "run_selected": "Chạy đến khối đã chọn",
+    "run_next": "Chạy khối tiếp theo",
+    "auto_run_on": "Tự động chạy khối nhẹ: bật",
+    "auto_run_off": "Tự động chạy khối nhẹ: tắt",
+    "export": "Xuất",
+    "export_pipeline": "Xuất quy trình (.vcp.json)",
+    "stop": "Dừng",
+    "tip": {
+      "run": "Chạy tất cả  Ctrl+Enter",
+      "run_selected": "Chạy đến khối đã chọn  Ctrl+Shift+Enter",
+      "run_selected_disabled": "Chọn một khối trước",
+      "run_next": "Chạy khối tiếp theo",
+      "run_next_disabled": "Mọi khối đã được cập nhật",
+      "export": "Xuất quy trình",
+      "stop": "Dừng chạy",
+      "stop_disabled": "Không có lần chạy thủ công nào đang hoạt động"
+    }
+  },
+  "hud": {
+    "pipeline": "Quy trình",
+    "running": "Đang chạy · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "done": "Xong · {{count}} khối · {{clock}}",
+    "stopped_at": "Đã dừng tại {{block}}"
   },
   "canvas": {
     "label": "Khung vẽ quy trình",
@@ -17,7 +41,10 @@
     "controls": "Điều khiển thu phóng",
     "zoom_in": "Phóng to",
     "zoom_out": "Thu nhỏ",
-    "fit_view": "Hiện tất cả khối"
+    "fit_view": "Hiện tất cả khối",
+    "run_block": "Chạy {{name}}",
+    "run_block_est": "Chạy {{name}} · ~{{est}}",
+    "stop_block": "Dừng {{name}}"
   },
   "state": {
     "idle": "Chưa chạy",
@@ -325,7 +352,9 @@
     "add_block": "Thêm khối…",
     "fit": "Hiển thị vừa tất cả các khối",
     "duplicate": "Nhân bản",
-    "delete": "Xóa"
+    "delete": "Xóa",
+    "auto_run_enable": "Tự động chạy khối này",
+    "auto_run_wait": "Chờ nhấn Chạy"
   },
   "selection": {
     "label": "Sắp xếp các khối đã chọn",

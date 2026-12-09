@@ -1,5 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/jobs/format.ts — pure formatting helpers for the Jobs panel (T4.09).
+// app/renderer/src/jobs/format.ts — pure formatting helpers for the Jobs panel and Run HUD (T4.09/T4.09b).
+import type { TFunction } from "i18next";
+
+import { formatClock } from "@/state/execution";
+import type { HudState } from "@/state/run";
+
+/** Pure Run HUD pill text from one HUD state (unit-tested against a recorded event stream). */
+export function pillText(
+  hud: HudState,
+  nodeTitle: string,
+  elapsedS: number,
+  t: TFunction,
+): string | null {
+  if (hud.kind === "idle") return null;
+  if (hud.kind === "running") {
+    const base = t("hud.running", {
+      block: nodeTitle,
+      done: hud.doneNodes.length,
+      total: Math.max(hud.runNodes.length, hud.doneNodes.length),
+      clock: formatClock(elapsedS),
+    });
+    return hud.etaS !== null
+      ? `${base} · ${t("jobs.eta", { time: formatSeconds(hud.etaS) })}`
+      : base;
+  }
+  if (hud.kind === "done") {
+    const count = Math.max(hud.doneNodes.length, hud.runNodes.length);
+    return t("hud.done", {
+      count,
+      clock: formatClock(hud.durationS ?? elapsedS),
+    });
+  }
+  return t("hud.stopped_at", { block: nodeTitle });
+}
 
 /** Default "CPU cores to use" matching the engine's `default_cores(physical)` (Quan 2026-12-02). */
 export function defaultCores(physicalCores: number): number {

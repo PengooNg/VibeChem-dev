@@ -28,7 +28,9 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/api/errorText";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
+import { startRun, useExecution } from "@/state/execution";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import datasetGlyph from "@/ui/glyphs/dataset.svg";
 import snvGlyph from "@/ui/glyphs/snv.svg";
@@ -98,8 +100,20 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
-  const { nodes, edges, unplaced, add, duplicate, place, onNodesChange, onEdgesChange, connect } =
-    usePipeline();
+  const {
+    nodes,
+    edges,
+    unplaced,
+    add,
+    duplicate,
+    place,
+    onNodesChange,
+    onEdgesChange,
+    connect,
+    setAutoRun,
+  } = usePipeline();
+  const project = useProject((s) => s.project);
+  const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
   const chosen = nodes.filter((n) => n.selected === true);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
   const actsOn = (id: string) => (chosen.some((n) => n.id === id) ? chosen.map((n) => n.id) : [id]);
@@ -167,7 +181,28 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     "new-tab": () => void newTab(),
     "next-tab": () => void step(1),
     "prev-tab": () => void step(-1),
+    "run-all": () => {
+      if (project !== null && nodes.length > 0) void startRun({ targets: [], lane: "manual" });
+      else onRun();
+    },
+    "run-selected": () => {
+      if (project !== null && chosen.length > 0) {
+        void startRun({ targets: chosen.map((n) => n.id), lane: "manual" });
+      }
+    },
   });
+
+  // Centre on a node when the Run HUD progress pill is clicked (TASKS.md T4.09b).
+  useEffect(() => {
+    if (focusNodeRequest === null) return;
+    const target = flow.current?.getNodes().find((n) => n.id === focusNodeRequest.nodeId);
+    if (target === undefined) return;
+    const zoom = Math.max(flow.current?.getZoom() ?? 1, 0.9);
+    void flow.current?.setCenter(target.position.x + 96, target.position.y + 40, {
+      zoom,
+      duration: 200,
+    });
+  }, [focusNodeRequest]);
 
   // Showing another tab: its own viewport, else fit its blocks (after they are measured).
   const active = useTabs((s) => s.active);
@@ -331,9 +366,21 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     }
   };
 
+  const effectiveAutoRun = (id: string) => {
+    const node = nodes.find((n) => n.id === id);
+    if (node === undefined) return false;
+    if (node.data.autoRun != null) return node.data.autoRun;
+    const block = blocks?.find((b) => b.block_id === node.data.blockId);
+    return block?.cost === "light";
+  };
+
   return (
     <CanvasMenu
       isDrawn={(id) => nodes.some((n) => n.id === id)}
+      autoRunFor={effectiveAutoRun}
+      onToggleAutoRun={(id) => {
+        setAutoRun(id, !effectiveAutoRun(id));
+      }}
       onDuplicate={(id) => {
         duplicate(actsOn(id));
       }}

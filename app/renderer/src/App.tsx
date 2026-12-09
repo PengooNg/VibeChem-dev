@@ -2,7 +2,7 @@
 // app/renderer/src/App.tsx — walking-skeleton window: top bar with New / Open project and Run,
 // block library, canvas, spectra previews.
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Play } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,10 +13,13 @@ import type { RunState } from "./canvas/BlockNode";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { InspectorDock } from "./inspector/InspectorDock";
+import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
 import { JobsPanel } from "./jobs/JobsPanel";
+import { ProgressPill } from "./jobs/ProgressPill";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraPlot } from "./plots/SpectraPlot";
 import { ThemeSelect } from "./settings/ThemeSelect";
+import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
@@ -92,6 +95,9 @@ export function App() {
   const { t } = useTranslation();
   const run = useTabs((s) => s.runs[runKey(s)]);
   const tabError = useTabs((s) => s.error);
+  const execError = useExecution((s) => s.error);
+  const headerError = tabError ?? execError;
+  const requestFocusNode = useExecution((s) => s.requestFocusNode);
   const projectId = useProject((s) => s.project?.project_id);
   // The project's pipelines are the tabs; opening or creating a project loads them.
   useEffect(() => {
@@ -122,17 +128,23 @@ export function App() {
       <header className="bg-surface flex h-12 shrink-0 items-center gap-3 border-b px-4">
         <h1 className="text-base font-semibold">{t("app.name")}</h1>
         <ProjectBar />
-        <div className="ml-auto flex items-center gap-3">
+        <ProgressPill
+          onFocusNode={(nodeId) => {
+            requestFocusNode(nodeId);
+          }}
+          onOpenJobs={() => {
+            setDrawerTab("jobs");
+            setDrawerOpen(true);
+          }}
+        />
+        <div className="flex shrink-0 items-center gap-3">
           <ThemeSelect />
-          {tabError !== null && (
-            <p role="alert" className="text-state-error">
-              {errorText(tabError, t)}
+          {headerError !== null && (
+            <p role="alert" className="text-state-error max-w-56 truncate text-xs">
+              {errorText(headerError, t)}
             </p>
           )}
-          <Button variant="primary" onClick={() => void runShown()} disabled={running}>
-            <Play aria-hidden size={16} className="translate-x-px" />
-            {running ? t("toolbar.running") : t("toolbar.run")}
-          </Button>
+          <ExecutionToolbar onFallbackRun={() => void runShown()} fallbackRunning={running} />
         </div>
       </header>
       <div className="relative flex min-h-0 flex-1 overflow-hidden">

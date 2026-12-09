@@ -18,7 +18,9 @@ export type Action =
   | "duplicate"
   | "new-tab"
   | "next-tab"
-  | "prev-tab";
+  | "prev-tab"
+  | "run-all"
+  | "run-selected";
 
 /** C12: typing in a field or composing with an IME never fires a shortcut. */
 export function ignoredKey(event: KeyboardEvent): boolean {
@@ -34,6 +36,7 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
   if (event.altKey) return null;
   const key = event.key.toLowerCase();
   if (event.ctrlKey || event.metaKey) {
+    if (key === "enter") return event.shiftKey ? "run-selected" : "run-all";
     if (key === "z") return event.shiftKey ? "redo" : "undo";
     if (key === "y" && event.ctrlKey) return "redo";
     if (key === "tab") return event.shiftKey ? "prev-tab" : "next-tab";

@@ -3,8 +3,32 @@
     "name": "VibeChem"
   },
   "toolbar": {
+    "label": "Execution controls",
     "run": "Run",
-    "running": "Running…"
+    "running": "Running…",
+    "run_selected": "Run to selected",
+    "run_next": "Run next block",
+    "auto_run_on": "Auto-run light blocks: on",
+    "auto_run_off": "Auto-run light blocks: off",
+    "export": "Export",
+    "export_pipeline": "Export pipeline (.vcp.json)",
+    "stop": "Stop",
+    "tip": {
+      "run": "Run all  Ctrl+Enter",
+      "run_selected": "Run to selected  Ctrl+Shift+Enter",
+      "run_selected_disabled": "Select a block first",
+      "run_next": "Run next block",
+      "run_next_disabled": "All blocks are up to date",
+      "export": "Export pipeline",
+      "stop": "Stop run",
+      "stop_disabled": "No manual run active"
+    }
+  },
+  "hud": {
+    "pipeline": "Pipeline",
+    "running": "Running · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "done": "Done · {{count}} blocks · {{clock}}",
+    "stopped_at": "Stopped at {{block}}"
   },
   "canvas": {
     "label": "Pipeline canvas",
@@ -17,7 +41,10 @@
     "controls": "Zoom controls",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
-    "fit_view": "Fit all blocks"
+    "fit_view": "Fit all blocks",
+    "run_block": "Run {{name}}",
+    "run_block_est": "Run {{name}} · ~{{est}}",
+    "stop_block": "Stop {{name}}"
   },
   "state": {
     "idle": "Not run yet",
@@ -325,7 +352,9 @@
     "add_block": "Add block…",
     "fit": "Fit all blocks in view",
     "duplicate": "Duplicate",
-    "delete": "Delete"
+    "delete": "Delete",
+    "auto_run_enable": "Auto-run this block",
+    "auto_run_wait": "Wait for Run"
   },
   "selection": {
     "label": "Arrange selected blocks",

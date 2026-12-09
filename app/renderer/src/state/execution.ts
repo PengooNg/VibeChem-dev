@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/state/execution.ts — execution toolbar actions, auto-run lane, topological
+// next-block lookup, and canvas focus requests (TASKS.md T4.09b; UI_GUIDE.md §5, §8).
+import type { Edge } from "@xyflow/react";
+import { create } from "zustand";
+
+import { EngineRequestError, getEngineConnection, request } from "@/api/client";
+
+import { type PipelineNode, usePipeline } from "./pipeline";
+import { currentDocument, flush, useProject } from "./project";
+import { markCancelling, type NodeRun, useRun } from "./run";
+
+export type RunLane = "manual" | "auto";
+
+interface ExecutionState {
+  /** Auto-run light blocks on edit/connect (default on, UI_GUIDE.md §8). */
+  autoRun: boolean;
+  /** Active manual run id; Stop is enabled only while a manual run is active. */
+  manualRunId: string | null;
+  /** Request to pan/centre the canvas on a node (from ProgressPill click). */
+  focusNodeRequest: { nodeId: string; seq: number } | null;
+  /** Last explicit execution error (auto-run validation errors are quiet). */
+  error: Error | null;
+  toggleAutoRun: () => void;
+  setAutoRunEnabled: (enabled: boolean) => void;
+  requestFocusNode: (nodeId: string) => void;
+  clearError: () => void;
+}
+
+export const useExecution = create<ExecutionState>()((set) => ({
+  autoRun: true,
+  manualRunId: null,
+  focusNodeRequest: null,
+  error: null,
+  toggleAutoRun: () => {
+    set((s) => ({ autoRun: !s.autoRun }));
+  },
+  setAutoRunEnabled: (enabled) => {
+    set({ autoRun: enabled });
+  },
+  requestFocusNode: (nodeId) => {
+    set((s) => ({ focusNodeRequest: { nodeId, seq: (s.focusNodeRequest?.seq ?? 0) + 1 } }));
+  },
+  clearError: () => {
+    set({ error: null });
+  },
+}));
+
+// Clear manualRunId once that run reaches a terminal status or project closes.
+useRun.subscribe((state) => {
+  const activeId = useExecution.getState().manualRunId;
+  if (activeId === null) return;
+  const job = state.jobs[activeId];
+  if (
+    job !== undefined &&
+    (job.status === "succeeded" || job.status === "failed" || job.status === "cancelled")
+  ) {
+    useExecution.setState({ manualRunId: null });
+  }
+});
+
+useProject.subscribe((s, before) => {
+  if (s.project?.project_id !== before.project?.project_id) {
+    useExecution.setState({ manualRunId: null, error: null });
+  }
+});
+
+/** Format elapsed seconds as fixed-width `MM:SS.d` (e.g. `00:04.2`, `00:12.8`). */
+export function formatClock(seconds: number): string {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const tenths = Math.floor(safe * 10);
+  const mins = Math.floor(tenths / 600);
+  const secs = Math.floor((tenths % 600) / 10);
+  const frac = tenths % 10;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(frac)}`;
+}
+
+/**
+ * First stale or uncomputed computing block in topological order ("Run next block", UI_GUIDE §8).
+ * Returns `null` when every computing block is already `done` (or the pipeline is empty).
+ */
+export function nextStaleNode(
+  nodes: readonly PipelineNode[],
+  edges: readonly Edge[],
+  staleNodes: readonly string[],
+  nodeStates: Readonly<Record<string, NodeRun>>,
+): string | null {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const inDegree = new Map<string, number>();
+  const outgoing = new Map<string, string[]>();
+  for (const n of nodes) {
+    inDegree.set(n.id, 0);
+    outgoing.set(n.id, []);
+  }
+  for (const e of edges) {
+    if (!byId.has(e.source) || !byId.has(e.target)) continue;
+    outgoing.get(e.source)?.push(e.target);
+    inDegree.set(e.target, (inDegree.get(e.target) ?? 0) + 1);
+  }
+  const queue = nodes.filter((n) => (inDegree.get(n.id) ?? 0) === 0).map((n) => n.id);
+  const ordered: string[] = [];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (id === undefined) break;
+    ordered.push(id);
+    for (const next of outgoing.get(id) ?? []) {
+      const deg = (inDegree.get(next) ?? 1) - 1;
+      inDegree.set(next, deg);
+      if (deg === 0) queue.push(next);
+    }
+  }
+  for (const n of nodes) {
+    if (!ordered.includes(n.id)) ordered.push(n.id);
+  }
+  const staleSet = new Set(staleNodes);
+  for (const id of ordered) {
+    const node = byId.get(id);
+    if (node === undefined || node.data.blockId === "data.dataset") continue;
+    const st = nodeStates[id]?.state ?? "idle";
+    if (staleSet.has(id) || st !== "done") return id;
+  }
+  return null;
+}
+
+/** Start a real engine run on the open project's active pipeline (flushes pending autosave first). */
+export async function startRun(options: {
+  targets?: readonly string[];
+  lane?: RunLane;
+}): Promise<string | null> {
+  const lane = options.lane ?? "manual";
+  const project = useProject.getState().project;
+  if (project === null) return null;
+  if (lane === "manual" && useExecution.getState().manualRunId !== null) return null;
+  if (lane === "manual") useExecution.setState({ error: null });
+  try {
+    await flush();
+    const meta = usePipeline.getState().meta;
+    if (meta === null) return null;
+    const c = await getEngineConnection();
+    const res = await request(c, "post", "/api/v1/projects/{project_id}/runs", {
+      path: { project_id: project.project_id },
+      body: {
+        pipeline_id: meta.pipeline_id,
+        revision: meta.revision,
+        targets: [...(options.targets ?? [])],
+        mode: "incremental",
+        lane,
+        cores: null,
+        seed: null,
+      },
+    });
+    if (lane === "manual") {
+      useExecution.setState({ manualRunId: res.run_id });
+    }
+    return res.run_id;
+  } catch (error) {
+    if (lane === "manual") {
+      useExecution.setState({ error: error as Error });
+    } else if (!(
+      error instanceof EngineRequestError &&
+      (error.status === 422 || error.status === 409)
+    )) {
+      console.error("[auto-run]", error);
+    }
+    return null;
+  }
+}
+
+/** Trigger an auto-lane run when Auto-run is enabled and a valid pipeline is saved. */
+export async function runAuto(): Promise<void> {
+  if (!useExecution.getState().autoRun) return;
+  if (useExecution.getState().manualRunId !== null) return;
+  if (usePipeline.getState().nodes.length === 0) return;
+  await startRun({ targets: [], lane: "auto" });
+}
+
+/** Cancel the active manual run (or a specific runId). */
+export async function cancelActiveRun(runId?: string): Promise<void> {
+  const project = useProject.getState().project;
+  if (project === null) return;
+  const targetId =
+    runId ??
+    useExecution.getState().manualRunId ??
+    Object.values(useRun.getState().jobs).find(
+      (j) => j.status === "queued" || j.status === "running",
+    )?.runId;
+  if (targetId === undefined) return;
+  markCancelling(targetId);
+  try {
+    const c = await getEngineConnection();
+    await request(c, "delete", "/api/v1/projects/{project_id}/runs/{run_id}", {
+      path: { project_id: project.project_id, run_id: targetId },
+    });
+  } catch (error) {
+    useExecution.setState({ error: error as Error });
+  }
+}
+
+/** Download the current pipeline document as a `.vcp.json` file. */
+export function exportPipelineJson(): boolean {
+  const doc = currentDocument();
+  if (doc === null) return false;
+  const safeName = doc.name.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "pipeline";
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${safeName}.vcp.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+  return true;
+}

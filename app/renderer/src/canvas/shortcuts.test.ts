@@ -24,6 +24,9 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("t", { ctrlKey: true }))).toBe("new-tab");
     expect(shortcutFor(press("Tab", { ctrlKey: true }))).toBe("next-tab");
     expect(shortcutFor(press("Tab", { ctrlKey: true, shiftKey: true }))).toBe("prev-tab");
+    expect(shortcutFor(press("Enter", { ctrlKey: true }))).toBe("run-all");
+    expect(shortcutFor(press("Enter", { metaKey: true }))).toBe("run-all");
+    expect(shortcutFor(press("Enter", { ctrlKey: true, shiftKey: true }))).toBe("run-selected");
   });
 
   it("ignores other keys and modifiers", () => {
