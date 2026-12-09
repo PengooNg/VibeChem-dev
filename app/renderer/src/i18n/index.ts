@@ -16,9 +16,15 @@ export const resources = {
   vi: { common: viCommon },
 } as const;
 
+/** Language from a `?lng=ja` query (a QA aid until the app has a language switch); EN otherwise. */
+export function initialLanguage(search: string): Language {
+  const lng = new URLSearchParams(search).get("lng");
+  return LANGUAGES.find((l) => l === lng) ?? "en";
+}
+
 void i18next.use(initReactI18next).init({
   resources,
-  lng: "en",
+  lng: initialLanguage(typeof location === "undefined" ? "" : location.search),
   fallbackLng: "en",
   supportedLngs: LANGUAGES,
   defaultNS: "common",

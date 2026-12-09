@@ -1,6 +1,5 @@
 {
   "panel": {
-    "title": "Learn",
     "empty": "Select a block or choose “Learn more” from the block library to read how a method works.",
     "unavailable": "Learn notes for this block are not written yet.",
     "loading": "Loading notes…",

@@ -92,7 +92,7 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.13a Pipeline format v2: groups, frames, notes (engine) |
 | | [x] T4.13b Groups, frames and notes on the canvas |
 | | [ ] T4.08 Spectra viewer |
-| | [ ] T4.10 i18n completeness |
+| | [x] T4.10 i18n completeness |
 | | [ ] T4.11 Engine restart handling |
 | | [ ] T4.11b App dependency major upgrades |
 | | [ ] T4.12 Phase gate 👤 |

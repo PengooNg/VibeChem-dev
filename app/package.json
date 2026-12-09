@@ -16,6 +16,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "gen:api": "uv run python ../scripts/export_openapi.py out/openapi.json && openapi-typescript out/openapi.json -o renderer/src/api/schema.d.ts --default-non-nullable false",
     "check:api": "pnpm run gen:api --check",
     "e2e": "electron-vite build && playwright test",
