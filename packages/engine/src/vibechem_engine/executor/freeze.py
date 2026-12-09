@@ -21,7 +21,8 @@ import loky.backend.resource_tracker  # pyright: ignore[reportUnusedImport]  # f
 if sys.platform == "win32":
     import loky.backend.popen_loky_win32
 else:
-    import loky.backend.popen_loky_posix  # imported here so PyInstaller collects it
+    # Imported here so PyInstaller collects it.
+    import loky.backend.popen_loky_posix  # pyright: ignore[reportUnusedImport]
 
 __all__ = ["loky_freeze_support"]
 
