@@ -71,7 +71,7 @@
     "typescript-eslint": "8.75.0",
     "uplot": "1.6.32",
     "vite": "8.4.2",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "zundo": "2.3.0",
     "zustand": "5.0.8"
   }
