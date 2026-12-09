@@ -173,14 +173,18 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
 
     // A frame around two blocks and a note on a block, saved and loaded again.
     // The Inspector opened for the group; fold it away so a small screen does not cover the blocks.
-    const fold = window.getByRole("button", { name: "Collapse inspector" });
-    if (await fold.isVisible()) await fold.click();
+    const fold = async () => {
+      const button = window.getByRole("button", { name: "Collapse inspector" });
+      if (await button.isVisible()) await button.click();
+    };
+    await fold();
     await block("nd_snv").getByText("SNV").click();
     await block("nd_detrend")
       .getByText("Detrend")
       .click({ modifiers: ["Control"] });
     await window.getByRole("button", { name: "Frame the selected blocks" }).click();
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible();
+    await fold();
     await block("nd_snv").getByText("SNV").dblclick();
     const inspector = window.getByRole("complementary", { name: "Inspector" });
     await inspector.getByRole("textbox", { name: "Note" }).fill("check the ddof");
@@ -193,6 +197,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible({
       timeout: 30_000,
     });
+    await fold();
     await block("nd_snv").getByText("SNV").dblclick();
     await expect(
       window.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
