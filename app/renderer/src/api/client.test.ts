@@ -148,10 +148,10 @@ describe("request", () => {
       void request(connection, "get", "/api/v1/blocks/{block_id}");
       // @ts-expect-error missing body
       void request(connection, "put", "/api/v1/settings");
+      const preview = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+      const at = { path: { project_id: "pj_1", result_key: "rk_1" }, query: { view: "spectra" } };
       // @ts-expect-error an Arrow route is not a JSON route
-      void request(connection, "post", "/api/v1/skeleton/run", {
-        body: { dataset: "gasoline_nir", apply_snv: true },
-      });
+      void request(connection, "get", preview, at);
       // @ts-expect-error a JSON route is not an Arrow route
       void requestArrow(connection, "get", "/api/v1/health");
     };

@@ -21,7 +21,6 @@ from wsproto import ConnectionType, WSConnection
 from wsproto.events import AcceptConnection, CloseConnection, Request, TextMessage
 
 import vibechem_engine.api.events as events_module
-from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api.app import create_app
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import EngineEvent
@@ -233,7 +232,7 @@ def test_sample_system_usage_handles_nvml_runtime_error(monkeypatch: pytest.Monk
 
 def test_live_uvicorn_upgrades_events_websocket_with_wsproto(token: str) -> None:
     """Real uvicorn (not TestClient) must upgrade /events via wsproto rather than 401 (BUG #128)."""
-    app = create_app(token, testdata_dir=find_testdata_dir(), dev=False)
+    app = create_app(token, dev=False)
     listen_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listen_sock.bind(("127.0.0.1", 0))
     listen_sock.listen(5)

@@ -6,7 +6,6 @@ API test."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -27,7 +26,7 @@ _SENT_EVENTS = {
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
-    return create_app("unused", testdata_dir=Path())
+    return create_app("unused")
 
 
 @pytest.fixture(scope="module")

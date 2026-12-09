@@ -1,6 +1,7 @@
 # VibeChem — Data Model & Engine API
 
-> Status: DRAFT v0.12 · Last updated: 2026-12-06 · Reviewer: Quan (API, formats, scientific fields)
+> Status: DRAFT v0.13 · Last updated: 2026-12-09 · Reviewer: Quan (API, formats, scientific fields)
+> v0.13: §2.12 temporary skeleton endpoint and the `--testdata-dir` start-up option removed (T4.08b).
 > v0.12: §8 proposals from revise 261206 (Quan, 2026-12-06): block `search_key` and `cost`, validate `est_s`, run `mode` (auto-run lane), node `auto_run` pin, pipeline format v2 (groups, frames, notes), `system.usage` event. All *proposed* until their steps land.
 > v0.11: §6 file formats frozen as pipeline format v1 (Quan, Phase 2 gate, 2026-11-29). Any later change to a §6 format is format 2 with a migration (§6 migration framework); new parameter types inside `params` stay v1, as before. §4 and §5 stay DRAFT.
 > v0.10: §5.2 parameter type `search_space`, §5.3 reasons `unknown_block`/`not_a_spectra_step`, §4.5 block `validate.grid_search`, §4.7 point 4 (no search `model` output), §5.3 reason `serial_too_large`, §7 warning `VALIDATION_SEARCH_PARALLEL_ONLY` — all proposed (T2.10c).
@@ -33,7 +34,7 @@
 |---|---|
 | Base URL | `http://127.0.0.1:{port}/api/v1` — port chosen at random by the engine on start-up and passed to Electron |
 | Authentication | Header `Authorization: Bearer {session_token}` on every request; token generated per launch, never written to disk |
-| Start-up | `python -m vibechem_engine.api [--testdata-dir PATH]` binds `127.0.0.1` on a random free port, then writes **one JSON line** to stdout before serving: `{"event": "engine.listening", "port": 52114, "token": "…"}`. Electron main reads port + token from it and hands them to the renderer over IPC, only to its own page (dev mode since T0.10). The packaged app runs the same entry point frozen with PyInstaller (`<resources>/engine/vibechem-engine[.exe]`, T0.11). Until T4.01, `--testdata-dir` points at the repository `testdata/` folder used by §2.12 (default: found above the package; the packaged app ships a copy in `<resources>/testdata`) |
+| Start-up | `python -m vibechem_engine.api` binds `127.0.0.1` on a random free port, then writes **one JSON line** to stdout before serving: `{"event": "engine.listening", "port": 52114, "token": "…"}`. Electron main reads port + token from it and hands them to the renderer over IPC, only to its own page (dev mode since T0.10). The packaged app runs the same entry point frozen with PyInstaller (`<resources>/engine/vibechem-engine[.exe]`, T0.11) |
 | Origin check | Production: requests must come from the app origin `app://vibechem` (Electron main serves the built renderer from this custom scheme, T0.11) or have no Origin. Dev mode only (`VIBECHEM_DEV=1`): the Vite dev server origin (`http://localhost:<vite-port>`) is also allowed. All others → `403` |
 | Field naming | `snake_case` everywhere (JSON, files, Python). Generated TypeScript types keep `snake_case` — no renaming layer |
 | IDs | Prefixed ULIDs: `prj_…` project, `ds_…` dataset, `imp_…` import, `ppl_…` pipeline, `nd_…` node, `run_…` run, `exp_…` export, `prd_…` prediction |
@@ -107,7 +108,6 @@
 | GET | `/projects/{project_id}/cache` | Cache size, entries, cap | |
 | POST | `/projects/{project_id}/cache/clear` | Clear cache (all or unused) | |
 | GET | `/events` (WebSocket) | Live events (§3) | |
-| POST | `/skeleton/run` | **Temporary** (T0.09–T4.01 only) — §2.12 | |
 
 ### 2.2 System and settings
 
@@ -525,14 +525,8 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 **`POST …/cache/clear`** `{ "scope": "unused" | "all" }` → `200` `{ "freed_bytes": 912004112 }`. `all` during a run → `409 RUN_ALREADY_ACTIVE`.
 `unused` (decided, Quan 2026-12-03): deletes every entry that no run has stored or loaded since the project was opened; while no run has stored or loaded anything it deletes nothing (`freed_bytes` 0). Usage is tracked in memory. Entries a failed or cancelled run did not reach count as unused; reading a result is not a use. An entry that cannot be deleted → `422 PROJECT_PATH_NOT_WRITABLE` after the others are deleted *(proposed T4.02c)*.
 
-### 2.12 Temporary skeleton endpoint (Phase 0 walking skeleton only)
-**`POST /skeleton/run`** → `200` Arrow IPC (same format as §2.8 preview, `view=spectra`)
-```json
-{ "dataset": "gasoline_nir", "apply_snv": true, "width": 1200 }
-```
-- `dataset`: name of a bundled reference dataset from `testdata/datasets/` (`gasoline_nir` or `olive_oil_ftir`, see `PROVENANCE.md` there).
-- Returns raw spectra when `apply_snv` is false, SNV spectra when true.
-- Removed in T4.01 when the real run/preview endpoints exist; a test asserts it is absent from production builds after that.
+### 2.12 Temporary skeleton endpoint (removed)
+`POST /skeleton/run` (T0.09) served raw and SNV spectra of a bundled reference dataset for the Phase 0 walking skeleton. Removed in T4.08b; `tests/api/test_app.py` asserts it is absent. Use the run (§2.7) and preview (§2.8) routes.
 
 ---
 

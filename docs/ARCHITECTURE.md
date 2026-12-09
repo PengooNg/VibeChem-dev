@@ -200,7 +200,7 @@ Format: Status · Date · Context · Options · Decision · Consequences · Acti
 **Status:** Accepted · 2026-11-24 (proposed 2026-11-17); outcome achieved in Phase 0
 **Context:** Packaging Python + C++ + Electron was the riskiest integration and was scheduled late.
 **Decision:** Phase 0 builds one trivial block end-to-end (C++ stub → engine → API → canvas → Electron → installers for 3 OS in CI); later phases thicken one layer at a time.
-**Consequences:** Packaging problems surface in weeks, not months; Phase 0 grows by ~1 week. The temporary `/skeleton/run` endpoint (DATA_MODEL.md §2.12) is removed in T4.01.
+**Consequences:** Packaging problems surface in weeks, not months; Phase 0 grows by ~1 week. The temporary `/skeleton/run` endpoint (DATA_MODEL.md §2.12) was removed in T4.08b.
 
 ### ADR-009 Reuse first, build last
 **Status:** Accepted · 2026-11-24 (proposed 2026-11-18)

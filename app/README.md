@@ -2,7 +2,7 @@
 
 # VibeChem app (`app/`)
 
-**Status:** walking skeleton (T0.10, T0.11) with the block library (T4.05; `renderer/src/library/`), a typed connectable canvas (T4.06a/c) and projects (T4.06b: "New / Open project" picks a folder through the main process, `state/project.ts` autosaves the pipeline, `state/run.ts` follows `/events`). The app starts the engine, shows a fixed Dataset → SNV pipeline, and Run plots the gasoline NIR spectra raw and after SNV. This works in development and in the installers for Windows, macOS and Linux.
+**Status:** desktop shell (T0.10, T0.11; walking skeleton removed in T4.08b) with the block library (T4.05; `renderer/src/library/`), a typed connectable canvas (T4.06a/c) and projects (T4.06b: "New / Open project" picks a folder through the main process, `state/project.ts` autosaves the pipeline, `state/run.ts` follows `/events`). The app starts the engine; Run runs the drawn pipeline of the open project (`POST …/runs`) and the drawer's Spectra tab plots the selected block's output (`…/preview`). This works in development and in the installers for Windows, macOS and Linux.
 
 **Purpose:** the desktop app.
 
@@ -35,7 +35,7 @@ pnpm is pinned in `package.json` (`packageManager`). Run `corepack install -g pn
 ## Layout
 
 - `electron.vite.config.ts`: electron-vite config (main entry `main/index.ts`, renderer root `renderer/`, alias `@` = `renderer/src`).
-- `electron-builder.yml`: installers (NSIS, dmg, AppImage + deb, unsigned). The engine bundle and `testdata/` go into the app's resources folder. Every npm package is a devDependency because electron-vite bundles them, so no `node_modules` ship.
+- `electron-builder.yml`: installers (NSIS, dmg, AppImage + deb, unsigned). The engine bundle goes into the app's resources folder. Every npm package is a devDependency because electron-vite bundles them, so no `node_modules` ship.
 - `renderer/src/ui/tokens.css`: design tokens from UI_GUIDE.md §2–3; `renderer/src/index.css` maps them to Tailwind and shadcn/ui names.
 - `components.json`: shadcn/ui config (components go to `renderer/src/ui/components`).
 - `renderer/src/i18n/{en,ja,vi}/common.json`: UI strings. Every key must exist in all three files (a Vitest test checks this).
