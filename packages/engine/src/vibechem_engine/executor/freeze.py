@@ -10,23 +10,30 @@ finding 1). It depends on loky 3.7 command lines, so loky is pinned to ``>=3.7,<
 
 from __future__ import annotations
 
+import importlib
 import os
 import re
 import runpy
 import sys
 
-import loky.backend.resource_tracker
+import loky.backend.resource_tracker  # pyright: ignore[reportUnusedImport]  # for PyInstaller
 
 if sys.platform == "win32":
     import loky.backend.popen_loky_win32
 else:
-    import loky.backend.popen_loky_posix  # imported here so PyInstaller collects it
+    # Imported here so PyInstaller collects it.
+    import loky.backend.popen_loky_posix  # pyright: ignore[reportUnusedImport]
 
 __all__ = ["loky_freeze_support"]
 
+# Once scikit-learn imports joblib, joblib's vendored copy of loky replaces the "loky"
+# multiprocessing context (issue #157), so the command lines may name either package.
+_LOKY_PACKAGES = ("loky", "joblib.externals.loky")
 _RESOURCE_TRACKER_CMD = re.compile(
-    r"from loky\.backend\.resource_tracker import main; main\((\d+), (True|False)\)"
+    r"from ((?:joblib\.externals\.)?loky)\.backend\.resource_tracker import main; "
+    r"main\((\d+), (True|False)\)"
 )
+_POSIX_WORKERS = frozenset(f"{package}.backend.popen_loky_posix" for package in _LOKY_PACKAGES)
 
 
 def loky_freeze_support() -> None:
@@ -37,7 +44,8 @@ def loky_freeze_support() -> None:
     tracker), ``--multiprocessing-fork <handle>`` (Windows worker; the standard
     ``freeze_support()`` expects ``name=value`` arguments there and fails), or
     ``-m loky.backend.popen_loky_posix …`` (macOS/Linux worker; the bootloader has no ``-m``).
-    Each is routed to loky's own entry point here; the process exits when it is done.
+    ``loky`` may also read ``joblib.externals.loky`` (joblib's vendored copy).
+    Each is routed to that package's own entry point here; the process exits when it is done.
     Call it before ``multiprocessing.freeze_support()``. Not frozen: does nothing.
     """
     if not getattr(sys, "frozen", False):
@@ -52,18 +60,19 @@ def loky_freeze_support() -> None:
             else None
         )
         if match:
-            loky.backend.resource_tracker.main(int(match[1]), match[2] == "True")
+            tracker = importlib.import_module(f"{match[1]}.backend.resource_tracker")
+            tracker.main(int(match[2]), match[3] == "True")
             sys.exit(0)
     # Step 2: worker process.
     if sys.platform == "win32":
         if len(argv) == 3 and argv[1] == "--multiprocessing-fork" and "=" not in argv[2]:
             # The frozen command line has no parent pid; the pipe handle lives in the parent.
             loky.backend.popen_loky_win32.main(int(argv[2]), parent_pid=os.getppid())
-    elif argv[1:3] == ["-m", "loky.backend.popen_loky_posix"]:
+    elif len(argv) >= 3 and argv[1] == "-m" and argv[2] in _POSIX_WORKERS:
+        name = argv[2]
         sys.argv = [argv[0], *argv[3:]]
-        # Run it as __main__ like ``python -m``; drop the copy imported above so runpy
+        # Run it as __main__ like ``python -m``; drop an already imported copy so runpy
         # does not warn about running a module that is already imported.
-        name = loky.backend.popen_loky_posix.__name__
-        del sys.modules[name]
+        sys.modules.pop(name, None)
         runpy.run_module(name, run_name="__main__")
         sys.exit(0)
