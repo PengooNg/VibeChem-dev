@@ -6,10 +6,11 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 4 | `phase-4` | #113 | T4.08b Remove the walking skeleton (#156) | T4.12 | 2026-12-09 | laptop |
+| 4 | `phase-4` | #113 | T4.08a Spectra viewer (#154) | T4.08b (stopped CI_RED, #156) | 2026-12-09 | laptop |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156
 - 2026-12-09 · T4.13a · HUMAN_STEP · Contingency A `HARD_PATHS` (`compiler/`): review ADR-012, format v2 schema/migration, and `flatten_pipeline`; merge #149, then `/phase 4` · #149
 - 2026-12-09 · T4.10c · HUMAN_STEP · review maths (KaTeX equations + symbols) and JA/VI Learn text for SNV, Savitzky–Golay, and PLS; merge #148, then `/phase 4` · #148
 - 2026-12-06 · T4.06r · HUMAN_STEP · all decided (A+B, revisions, changes 2–6 accepted); merge #130, then `/phase 4` · #130
