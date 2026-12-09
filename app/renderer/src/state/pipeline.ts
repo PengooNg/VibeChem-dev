@@ -111,7 +111,7 @@ const tracked = ({ nodes, edges, groups, frames }: Tracked): Tracked => ({
     targetHandle,
   })),
 });
-/** Forget removed blocks in groups and frames; a group left with no block goes away. */
+/** Forget removed blocks in groups and frames; a group left with fewer than two blocks, or a frame with none, goes away. */
 function prune(groups: Group[], frames: Frame[], gone: ReadonlySet<string>) {
   const keep = (id: string) => !gone.has(id);
   return {
@@ -121,7 +121,7 @@ function prune(groups: Group[], frames: Frame[], gone: ReadonlySet<string>) {
         node_ids: g.node_ids.filter(keep),
         promoted_params: (g.promoted_params ?? []).filter((p) => keep(p.node_id)),
       }))
-      .filter((g) => g.node_ids.length > 0),
+      .filter((g) => g.node_ids.length > 1), // one block left is no group
     frames: frames
       .map((f) => ({ ...f, node_ids: (f.node_ids ?? []).filter(keep) }))
       .filter((f) => (f.node_ids?.length ?? 0) > 0),

@@ -255,6 +255,15 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
   useEffect(() => {
     if (entered !== null && inGroup === null) useCanvasView.getState().leave();
   }, [entered, inGroup]);
+  // A selected group or frame that is gone (deleted block, undo) is no longer selected.
+  useEffect(() => {
+    const gone =
+      region !== null &&
+      !(region.kind === "group"
+        ? groups.some((g) => g.group_id === region.id)
+        : frames.some((f) => f.frame_id === region.id));
+    if (gone) useCanvasView.getState().select(null);
+  }, [region, groups, frames]);
   // Entering or leaving a group shows its blocks at a fitting zoom.
   useEffect(() => {
     const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));

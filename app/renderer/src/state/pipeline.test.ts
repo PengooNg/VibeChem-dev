@@ -292,6 +292,14 @@ describe("undo history (UI_GUIDE.md §8)", () => {
       expect(state().frames).toEqual([]);
     });
 
+    it("dissolves a group left with one block", () => {
+      state().group(three(), "G");
+      state().onNodesChange([{ type: "remove", id: "nd_3" }]);
+      expect(state().groups[0]?.node_ids).toEqual(["nd_1", "nd_2"]);
+      state().onNodesChange([{ type: "remove", id: "nd_2" }]);
+      expect(state().groups).toEqual([]);
+    });
+
     it("keeps groups, frames and notes through load and toDocument", () => {
       three();
       const g = state().group(["nd_1", "nd_2"], "G") ?? "";
