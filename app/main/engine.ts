@@ -3,8 +3,8 @@
 //
 // Development: `python -m vibechem_engine.api` from the repository's uv environment with
 // VIBECHEM_DEV=1 (T0.10). Packaged app: the PyInstaller engine bundle that electron-builder
-// copies into the app's resources, plus the bundled testdata/ (T0.11). Restart after a crash
-// and the F-84 banner are not part of the walking skeleton.
+// copies into the app's resources, plus the bundled testdata/ (T0.11). `superviseEngine` restarts
+// it after a crash (F-84, T4.11).
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -84,6 +84,8 @@ export function packagedEngineCommand(
 /** A started engine: its connection (once announced) and a way to stop it. */
 export interface Engine {
   connection: Promise<EngineConnection>;
+  /** Resolves when the process has ended, whatever the reason. */
+  exited: Promise<void>;
   stop(): void;
 }
 
@@ -110,7 +112,7 @@ export function startEngine(command: EngineCommand): Engine {
     child.once("exit", (code) => {
       clearTimeout(timer);
       // Before the announcement this rejects; after it, the promise is settled and only the log
-      // remains (no restart in the walking skeleton).
+      // remains (`superviseEngine` decides about a restart).
       console.error(`[engine] exited with code ${String(code)}`);
       reject(new Error(`engine exited with code ${String(code)} before it was ready`));
     });
@@ -124,10 +126,88 @@ export function startEngine(command: EngineCommand): Engine {
     });
   });
 
+  const exited = new Promise<void>((resolve) => {
+    child.once("close", () => {
+      resolve();
+    });
+    child.once("error", () => {
+      resolve(); // a process that cannot be spawned never closes
+    });
+  });
+
   return {
     connection,
+    exited,
     stop: () => {
       if (child.exitCode === null) child.kill();
+    },
+  };
+}
+
+/** What the supervisor tells the app: a restart began, finished, or was given up. */
+export type EngineStatus = "restarting" | "restarted" | "failed";
+
+/** An engine that is started again when it ends on its own. */
+export interface SupervisedEngine {
+  /** Port + token of the engine now (waits for a restart in progress). */
+  connection(): Promise<EngineConnection>;
+  stop(): void;
+  /** Kills the process as a crash would (end-to-end test hook). */
+  crash(): void;
+}
+
+/** After this many restarts in a row the supervisor gives up. */
+export const MAX_RESTARTS = 3;
+/** An engine that ran this long before it ended counts as a fresh start, not a crash loop. */
+export const STABLE_MS = 30_000;
+
+/** Start the engine and start it again whenever it ends without `stop()` (ARCHITECTURE.md §3.6). */
+export function superviseEngine(
+  start: () => Engine,
+  onStatus: (status: EngineStatus) => void,
+  maxRestarts: number = MAX_RESTARTS,
+  stableMs: number = STABLE_MS,
+): SupervisedEngine {
+  let stopped = false;
+  let gaveUp = false;
+  let upSince = 0;
+  let restarts = 0;
+  let current = start();
+  let restarted = false; // the engine now running is a replacement
+  const watch = (engine: Engine): void => {
+    engine.connection.then(
+      () => {
+        upSince = Date.now();
+        if (restarted && current === engine) onStatus("restarted");
+      },
+      () => undefined, // a start that failed also ends the process: `exited` handles it
+    );
+    void engine.exited.then(() => {
+      if (stopped || current !== engine) return;
+      if (upSince > 0 && Date.now() - upSince >= stableMs) restarts = 0;
+      upSince = 0;
+      restarts += 1;
+      if (restarts > maxRestarts) {
+        gaveUp = true; // its port is dead: connection() must say so, not hand it out
+        onStatus("failed");
+        return;
+      }
+      onStatus("restarting");
+      restarted = true;
+      current = start();
+      watch(current);
+    });
+  };
+  watch(current);
+  return {
+    connection: () =>
+      gaveUp ? Promise.reject(new Error("the engine could not be restarted")) : current.connection,
+    stop: () => {
+      stopped = true;
+      current.stop();
+    },
+    crash: () => {
+      current.stop();
     },
   };
 }

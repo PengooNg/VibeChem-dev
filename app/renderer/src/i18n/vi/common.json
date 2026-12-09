@@ -269,6 +269,13 @@
       "failed": "Chưa lưu"
     }
   },
+  "engine": {
+    "restarting": "Engine đã dừng. Đang khởi động lại…",
+    "reopened": "Engine đã được khởi động lại và dự án đã mở lại. Lần chạy đang diễn ra chưa hoàn thành.",
+    "reopen_failed": "Engine đã khởi động lại nhưng không mở lại được dự án. Hãy mở lại từ thanh trên cùng.",
+    "failed": "Engine liên tục dừng và không thể khởi động lại. Hãy đóng rồi mở lại VibeChem.",
+    "dismiss": "Đóng"
+  },
   "settings": {
     "theme": "Giao diện",
     "themes": {

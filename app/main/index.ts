@@ -17,9 +17,15 @@ import {
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
-import { devEngineCommand, type Engine, packagedEngineCommand, startEngine } from "./engine";
+import {
+  devEngineCommand,
+  packagedEngineCommand,
+  startEngine,
+  type SupervisedEngine,
+  superviseEngine,
+} from "./engine";
 
-let engine: Engine | null = null;
+let engine: SupervisedEngine | null = null;
 
 // electron-vite sets ELECTRON_RENDERER_URL to the Vite dev server in `pnpm dev` (and the e2e
 // config sets it to its own Vite server). Never used by the packaged app.
@@ -67,14 +73,28 @@ void app.whenReady().then(() => {
 
   // Step 2: start the engine — the bundled one in the packaged app, else the repository's
   // uv environment (the app folder is `app/` inside the repository).
-  engine = startEngine(
-    app.isPackaged
-      ? packagedEngineCommand(process.resourcesPath, process.platform, process.env)
-      : devEngineCommand(dirname(app.getAppPath()), process.platform, process.env),
+  const command = app.isPackaged
+    ? packagedEngineCommand(process.resourcesPath, process.platform, process.env)
+    : devEngineCommand(dirname(app.getAppPath()), process.platform, process.env);
+  // A crashed engine is started again; the windows are told so they can reopen the project (F-84).
+  engine = superviseEngine(
+    () => {
+      const started = startEngine(command);
+      started.connection.catch((error: unknown) => {
+        console.error("[engine]", error);
+      });
+      return started;
+    },
+    (status) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send("engine:status", status);
+      }
+    },
   );
-  engine.connection.catch((error: unknown) => {
-    console.error("[engine]", error);
-  });
+  // End-to-end tests kill the engine through this; it does not exist in a normal run.
+  if (process.env["VIBECHEM_E2E"] === "1") {
+    (globalThis as Record<string, unknown>)["vibechemCrashEngine"] = () => engine?.crash();
+  }
 
   // Step 3: answer only our own page (TECH_STACK.md §10): port + token, the project folder dialog
   // and the theme of the window chrome.
@@ -84,7 +104,7 @@ void app.whenReady().then(() => {
     if (!trusted(event)) {
       return Promise.reject(new Error("engine:connection refused for an untrusted page"));
     }
-    return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection;
+    return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection();
   });
   // The chosen folder, or null when cancelled; the engine checks what is in it.
   ipcMain.handle("project:pick-folder", async (event, title: unknown) => {

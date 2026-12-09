@@ -17,6 +17,7 @@ import {
   type Schemas,
 } from "@/api/client";
 
+import { useEngineStatus } from "./engineStatus";
 import { useProject, validate } from "./project";
 
 export interface NodeRun {
@@ -321,6 +322,33 @@ export function markCancelling(runId: string): void {
   });
 }
 
+/**
+ * The engine died: runs that were active failed, nodes that were running or queued hold nothing,
+ * and the event counter starts again with the new engine.
+ */
+export function interruptRuns(): void {
+  const finishedAt = new Date().toISOString();
+  useRun.setState((view) => {
+    const jobs = Object.fromEntries(
+      Object.entries(view.jobs).map(([id, job]) => [
+        id,
+        job.status === "queued" || job.status === "running" || job.status === "cancelling"
+          ? { ...job, status: "failed" as const, etaS: null, finishedAt }
+          : job,
+      ]),
+    );
+    const nodes = Object.fromEntries(
+      Object.entries(view.nodes).map(([id, n]) => [
+        id,
+        n.state === "running" || n.state === "queued"
+          ? { ...n, state: n.stored ? ("stale" as const) : ("idle" as const), progress: undefined }
+          : n,
+      ]),
+    );
+    return { ...view, seq: null, jobs, nodes, hud: EMPTY_HUD };
+  });
+}
+
 /** Mark `done` nodes as `stale` immediately on a live parameter edit (confirmed by `validate`). */
 export function markStale(nodeIds: readonly string[]): void {
   useRun.setState((view) => {
@@ -349,6 +377,7 @@ async function resync(c: EngineConnection, projectId: string, runId: string): Pr
 /** Listen to `/events` while the app runs; node states of the open project go to `useRun`. */
 export function useEngineEvents(): void {
   const queries = useQueryClient();
+  const generation = useEngineStatus((s) => s.generation); // a new engine has a new port
   useEffect(() => {
     let socket: WebSocket | null = null;
     let closed = false;
@@ -402,7 +431,7 @@ export function useEngineEvents(): void {
           }
         };
         ws.onclose = (close) => {
-          // shortcut: no reconnect; engine restart handling is T4.11.
+          // A restarted engine has a new port: `generation` opens a new socket (engineStatus.ts).
           if (!closed) console.error("[events] connection closed", close.code);
         };
       })
@@ -414,5 +443,5 @@ export function useEngineEvents(): void {
       unsubscribe();
       socket?.close();
     };
-  }, [queries]);
+  }, [queries, generation]);
 }
