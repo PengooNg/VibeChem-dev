@@ -45,6 +45,7 @@ export type ViewNode =
       position: { x: number; y: number };
       data: GroupData;
       selectable: false;
+      selected?: boolean;
       draggable: false;
       deletable: false;
       measured?: { width: number; height: number };
@@ -58,6 +59,7 @@ export type ViewNode =
       height: number;
       zIndex: number;
       selectable: false;
+      selected?: boolean;
       draggable: false;
       deletable: false;
       focusable: false;

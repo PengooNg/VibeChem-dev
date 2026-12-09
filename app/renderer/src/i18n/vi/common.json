@@ -15,7 +15,10 @@
     "export_project": "Xuất dự án (.vcz)",
     "export_project_title": "Xuất gói dự án VibeChem",
     "stop": "Dừng",
+    "group": "Nhóm các khối đã chọn",
     "tip": {
+      "group": "Nhóm các khối đã chọn  Ctrl+G",
+      "group_disabled": "Chọn từ hai khối trở lên chưa thuộc nhóm nào",
       "run": "Chạy tất cả  Ctrl+Enter",
       "run_selected": "Chạy đến khối đã chọn  Ctrl+Shift+Enter",
       "run_selected_disabled": "Chọn một khối trước",
@@ -310,6 +313,10 @@
         "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
         "action": "Chọn tất cả · nhân bản"
       },
+      "group": {
+        "keys": "Ctrl/⌘+G · Ctrl/⌘+Shift+G",
+        "action": "Nhóm các khối đã chọn · bỏ nhóm; bấm đúp nhóm đã thu gọn để vào trong, Esc để thoát"
+      },
       "delete": {
         "keys": "Del / Backspace",
         "action": "Xóa vùng chọn cùng các dây nối"
@@ -356,6 +363,9 @@
     "fit": "Hiển thị vừa tất cả các khối",
     "learn": "Tìm hiểu",
     "duplicate": "Nhân bản",
+    "group": "Nhóm  Ctrl+G",
+    "group_disabled": "Nhóm: chọn từ hai khối trở lên chưa thuộc nhóm nào",
+    "frame": "Đóng khung các khối đã chọn",
     "delete": "Xóa",
     "auto_run_enable": "Tự động chạy khối này",
     "auto_run_wait": "Chờ nhấn Chạy"
@@ -368,6 +378,17 @@
     "distribute_v": "Giãn đều theo chiều dọc",
     "duplicate": "Nhân bản",
     "delete": "Xóa"
+  },
+  "region": {
+    "default_group": "Nhóm {{n}}",
+    "default_frame": "Khung {{n}}",
+    "blocks_one": "{{count}} khối",
+    "blocks_other": "{{count}} khối",
+    "run_group": "Chạy nhóm {{name}}",
+    "run_frame": "Chạy khung {{name}}",
+    "collapse": "Thu gọn nhóm {{name}}",
+    "expand": "Mở rộng nhóm {{name}}",
+    "breadcrumb": "Đường dẫn nhóm"
   },
   "tabs": {
     "label": "Quy trình",

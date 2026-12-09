@@ -15,7 +15,10 @@
     "export_project": "プロジェクトを書き出し (.vcz)",
     "export_project_title": "VibeChem プロジェクトアーカイブを書き出し",
     "stop": "停止",
+    "group": "選択したブロックをグループ化",
     "tip": {
+      "group": "選択したブロックをグループ化  Ctrl+G",
+      "group_disabled": "グループに入っていないブロックを2つ以上選択してください",
       "run": "すべて実行  Ctrl+Enter",
       "run_selected": "選択ブロックまで実行  Ctrl+Shift+Enter",
       "run_selected_disabled": "先にブロックを選択してください",
@@ -310,6 +313,10 @@
         "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
         "action": "すべて選択 · 複製"
       },
+      "group": {
+        "keys": "Ctrl/⌘+G · Ctrl/⌘+Shift+G",
+        "action": "選択したブロックをグループ化・解除。折りたたんだグループはダブルクリックで中に入り、Esc で戻る"
+      },
       "delete": {
         "keys": "Del / Backspace",
         "action": "選択したブロックとワイヤーを削除"
@@ -356,6 +363,9 @@
     "fit": "すべてのブロックを表示",
     "learn": "学習",
     "duplicate": "複製",
+    "group": "グループ化  Ctrl+G",
+    "group_disabled": "グループ化: グループに入っていないブロックを2つ以上選択してください",
+    "frame": "選択したブロックをフレームで囲む",
     "delete": "削除",
     "auto_run_enable": "このブロックを自動実行",
     "auto_run_wait": "実行ボタンまで待機"
@@ -368,6 +378,17 @@
     "distribute_v": "上下に等間隔で配置",
     "duplicate": "複製",
     "delete": "削除"
+  },
+  "region": {
+    "default_group": "グループ {{n}}",
+    "default_frame": "フレーム {{n}}",
+    "blocks_one": "{{count}} ブロック",
+    "blocks_other": "{{count}} ブロック",
+    "run_group": "グループ {{name}} を実行",
+    "run_frame": "フレーム {{name}} を実行",
+    "collapse": "グループ {{name}} を折りたたむ",
+    "expand": "グループ {{name}} を展開",
+    "breadcrumb": "グループの階層"
   },
   "tabs": {
     "label": "パイプライン",

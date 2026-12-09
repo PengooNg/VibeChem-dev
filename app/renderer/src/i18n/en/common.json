@@ -15,7 +15,10 @@
     "export_project": "Export project (.vcz)",
     "export_project_title": "Export VibeChem project archive",
     "stop": "Stop",
+    "group": "Group selected blocks",
     "tip": {
+      "group": "Group selected blocks  Ctrl+G",
+      "group_disabled": "Select two or more blocks that are not in a group",
       "run": "Run all  Ctrl+Enter",
       "run_selected": "Run to selected  Ctrl+Shift+Enter",
       "run_selected_disabled": "Select a block first",
@@ -310,6 +313,10 @@
         "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
         "action": "Select all · duplicate"
       },
+      "group": {
+        "keys": "Ctrl/⌘+G · Ctrl/⌘+Shift+G",
+        "action": "Group the selected blocks · ungroup; double-click a collapsed group to enter it, Esc to leave"
+      },
       "delete": {
         "keys": "Del / Backspace",
         "action": "Delete the selection and its wires"
@@ -356,6 +363,9 @@
     "fit": "Fit all blocks in view",
     "learn": "Learn",
     "duplicate": "Duplicate",
+    "group": "Group  Ctrl+G",
+    "group_disabled": "Group: select two or more blocks that are not in a group",
+    "frame": "Frame the selected blocks",
     "delete": "Delete",
     "auto_run_enable": "Auto-run this block",
     "auto_run_wait": "Wait for Run"
@@ -368,6 +378,17 @@
     "distribute_v": "Distribute vertically",
     "duplicate": "Duplicate",
     "delete": "Delete"
+  },
+  "region": {
+    "default_group": "Group {{n}}",
+    "default_frame": "Frame {{n}}",
+    "blocks_one": "{{count}} block",
+    "blocks_other": "{{count}} blocks",
+    "run_group": "Run group {{name}}",
+    "run_frame": "Run frame {{name}}",
+    "collapse": "Collapse group {{name}}",
+    "expand": "Expand group {{name}}",
+    "breadcrumb": "Group path"
   },
   "tabs": {
     "label": "Pipelines",

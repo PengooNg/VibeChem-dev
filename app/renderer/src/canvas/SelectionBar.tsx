@@ -10,6 +10,8 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   Copy,
+  Frame,
+  Group,
   type LucideIcon,
   Trash2,
 } from "lucide-react";
@@ -61,6 +63,9 @@ function Action({
 
 interface SelectionBarProps {
   count: number;
+  canGroup: boolean;
+  onGroup: () => void;
+  onFrame: () => void;
   onArrange: (how: Arrange) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -73,7 +78,15 @@ const ARRANGE: [Arrange, string, LucideIcon][] = [
   ["distribute-v", "selection.distribute_v", AlignVerticalDistributeCenter],
 ];
 
-export function SelectionBar({ count, onArrange, onDuplicate, onDelete }: SelectionBarProps) {
+export function SelectionBar({
+  count,
+  canGroup,
+  onGroup,
+  onFrame,
+  onArrange,
+  onDuplicate,
+  onDelete,
+}: SelectionBarProps) {
   const { t } = useTranslation();
   return (
     <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
@@ -96,6 +109,13 @@ export function SelectionBar({ count, onArrange, onDuplicate, onDelete }: Select
           />
         ))}
         <Action label={t("selection.duplicate")} icon={Copy} onClick={onDuplicate} />
+        <Action
+          label={canGroup ? t("selection.group") : t("selection.group_disabled")}
+          icon={Group}
+          disabled={!canGroup}
+          onClick={onGroup}
+        />
+        <Action label={t("selection.frame")} icon={Frame} onClick={onFrame} />
         <span aria-hidden className="bg-border mx-1 h-5 w-px" />
         <Action label={t("selection.delete")} icon={Trash2} onClick={onDelete} />
       </div>
