@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import {
   cancelActiveRun,
   exportPipelineJson,
+  exportProjectVcz,
   nextStaleNode,
   startRun,
   useExecution,
@@ -166,7 +167,7 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
               aria-label={t("toolbar.export")}
               aria-haspopup="menu"
               aria-expanded={exportOpen}
-              disabled={!hasRealPipeline}
+              disabled={project === null}
               onClick={() => {
                 setExportOpen((open) => !open);
               }}
@@ -179,7 +180,7 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
             <div
               role="menu"
               aria-label={t("toolbar.export")}
-              className="bg-surface border-border z-(--z-popover) absolute right-0 mt-1 w-52 rounded-md border p-1 shadow-float"
+              className="bg-surface border-border z-(--z-popover) absolute right-0 mt-1 w-56 rounded-md border p-1 shadow-float"
             >
               <button
                 type="button"
@@ -191,6 +192,17 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
                 className="text-foreground hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-default items-center rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 {t("toolbar.export_pipeline")}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  void exportProjectVcz(t("toolbar.export_project_title"));
+                  setExportOpen(false);
+                }}
+                className="text-foreground hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-default items-center rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {t("toolbar.export_project")}
               </button>
             </div>
           )}

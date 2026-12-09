@@ -19,6 +19,7 @@ declare global {
     vibechem?: {
       engine(): Promise<EngineConnection>;
       pickFolder(title: string): Promise<string | null>;
+      saveFile(title: string, defaultName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
     };

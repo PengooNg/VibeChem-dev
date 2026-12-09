@@ -19,6 +19,7 @@ from vibechem_engine import __version__
 from vibechem_engine.api.datasets import make_datasets_router
 from vibechem_engine.api.errors import install_error_handlers
 from vibechem_engine.api.events import EventHub, make_events_router
+from vibechem_engine.api.exports import Exports, make_exports_router
 from vibechem_engine.api.openapi import install_openapi
 from vibechem_engine.api.pipelines import make_pipelines_router
 from vibechem_engine.api.projects import Session, make_projects_router
@@ -54,12 +55,14 @@ def create_app(token: str, *, testdata_dir: Path, dev: bool = False) -> FastAPI:
     session = Session()
     hub = EventHub()
     runs = Runs(hub, registry)
+    exports = Exports(hub)
     app.include_router(make_router(registry, session), prefix=API_PREFIX)
     app.include_router(make_projects_router(session), prefix=API_PREFIX)
     app.include_router(make_datasets_router(session), prefix=API_PREFIX)
     app.include_router(make_pipelines_router(session, runs.stale_nodes), prefix=API_PREFIX)
     app.include_router(make_runs_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_results_router(session, runs), prefix=API_PREFIX)
+    app.include_router(make_exports_router(session, exports), prefix=API_PREFIX)
     app.include_router(make_events_router(hub, token), prefix=API_PREFIX)
     app.include_router(make_skeleton_router(testdata_dir), prefix=API_PREFIX)
     install_openapi(app)

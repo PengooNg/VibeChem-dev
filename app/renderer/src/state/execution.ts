@@ -210,3 +210,35 @@ export function exportPipelineJson(): boolean {
   URL.revokeObjectURL(url);
   return true;
 }
+
+/** Export the open project as a `.vcz` archive via `POST /projects/{id}/exports` (DATA_MODEL §2.9). */
+export async function exportProjectVcz(dialogTitle: string): Promise<string | null> {
+  const project = useProject.getState().project;
+  if (project === null) return null;
+  if (window.vibechem === undefined) {
+    useExecution.setState({ error: new EngineRequestError(0) });
+    return null;
+  }
+  useExecution.setState({ error: null });
+  const safeName =
+    project.name.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "project";
+  try {
+    const outputPath = await window.vibechem.saveFile(dialogTitle, `${safeName}.vcz`);
+    if (outputPath === null) return null;
+    await flush();
+    const c = await getEngineConnection();
+    const res = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
+      path: { project_id: project.project_id },
+      body: {
+        kind: "project",
+        format: "vcz",
+        output_path: outputPath,
+        options: { include_cache: false },
+      },
+    });
+    return res.export_id;
+  } catch (error) {
+    useExecution.setState({ error: error as Error });
+    return null;
+  }
+}

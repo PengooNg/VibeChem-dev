@@ -497,6 +497,24 @@ class NativeFallback(_Event):
     data: NativeFallbackData
 
 
+class ExportStatus(_Out):
+    export_id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    output_path: str
+    error: dict[str, Any] | None = None
+
+
+class ExportFinishedData(_Out):
+    export_id: str
+    status: Literal["succeeded", "failed"]
+    output_path: str | None = None
+
+
+class ExportFinished(_Event):
+    type: Literal["export.finished"]
+    data: ExportFinishedData
+
+
 class MemoryThrottledData(_Out):
     old_workers: int
     new_workers: int
@@ -515,7 +533,8 @@ type EngineEvent = Annotated[
     | RunFinished
     | LogEvent
     | NativeFallback
-    | MemoryThrottled,
+    | MemoryThrottled
+    | ExportFinished,
     Field(discriminator="type"),
 ]
 """One ``/events`` message from the engine (the events it sends today)."""

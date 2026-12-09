@@ -12,6 +12,8 @@
     "auto_run_off": "Tự động chạy khối nhẹ: tắt",
     "export": "Xuất",
     "export_pipeline": "Xuất quy trình (.vcp.json)",
+    "export_project": "Xuất dự án (.vcz)",
+    "export_project_title": "Xuất gói dự án VibeChem",
     "stop": "Dừng",
     "tip": {
       "run": "Chạy tất cả  Ctrl+Enter",
