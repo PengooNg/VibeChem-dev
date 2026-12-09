@@ -141,7 +141,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
       headers: { "If-Match": String(existing.revision) },
       body: JSON.stringify({
         ...existing,
-        format_version: 1,
+        format_version: 2,
         nodes: [
           {
             node_id: "nd_src",

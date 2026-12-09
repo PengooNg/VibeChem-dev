@@ -153,7 +153,7 @@ test("Jobs panel shows progress, cancels a long run while staying responsive, an
     const doc = {
       ...created,
       name: "Long CV",
-      format_version: 1,
+      format_version: 2,
       nodes: [
         {
           node_id: "nd_src",
