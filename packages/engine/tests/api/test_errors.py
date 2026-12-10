@@ -12,7 +12,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api import create_app
 from vibechem_engine.api.security import APP_ORIGIN
 from vibechem_engine.errors import ApiError
@@ -27,7 +26,7 @@ class _Body(BaseModel):
 
 
 def _app() -> FastAPI:
-    app = create_app(_TOKEN, testdata_dir=find_testdata_dir())
+    app = create_app(_TOKEN)
 
     def api_error() -> None:
         raise ApiError(409, "PROJECT_ALREADY_OPEN", "Another project is open", {"x": 1})

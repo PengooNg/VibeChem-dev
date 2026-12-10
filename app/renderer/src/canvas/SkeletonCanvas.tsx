@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/SkeletonCanvas.tsx — pipeline canvas: blocks from the library, typed
-// connections (UI_GUIDE.md §6, §8), plus the two fixed walking-skeleton blocks Dataset → SNV.
+// connections (UI_GUIDE.md §6, §8). The file keeps its walking-skeleton name (T4.08b removed the
+// fixed Dataset → SNV blocks).
 // Navigation (T4.06e): minimap and zoom controls, §8 shortcuts, undo/redo of the drawn pipeline.
 // Insert (T4.06f): quick insert from a dropped wire or a double-click, and the `Ctrl/⌘+K` palette,
 // both through `BlockPicker`; right-click menus (`CanvasMenu`) and the selection bar.
-//
-// shortcut: the skeleton blocks and the Run button stay fixed and unconnectable until T4.06b
-// runs the drawn pipeline itself.
 import "@xyflow/react/dist/style.css";
 
 import {
   Background,
   Controls,
   type Dimensions,
-  type Edge,
   type FinalConnectionState,
   type HandleType,
   MiniMap,
@@ -43,11 +40,8 @@ import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pi
 import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
-import datasetGlyph from "@/ui/glyphs/dataset.svg";
-import snvGlyph from "@/ui/glyphs/snv.svg";
 
 import { arrange } from "./arrange";
-import { BlockNode, type BlockNodeType, type RunState } from "./BlockNode";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
 import { matchingPort, refusal, refusalText, toConnection } from "./connection";
@@ -61,26 +55,20 @@ import { ignoredKey, useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { usePortTypes } from "./usePortTypes";
 
-type CanvasNode = BlockNodeType | ViewNode;
+type CanvasNode = ViewNode;
 
 const NODE_TYPES = {
-  block: BlockNode,
   library: LibraryNode,
   group: GroupNode,
   region: RegionNode,
 };
 const FIT = { padding: 0.4, maxZoom: 1.25 };
-/** The fixed skeleton pipeline takes no part in selecting, deleting or connecting. */
-const FIXED = { selectable: false, deletable: false };
-const SKELETON_EDGES: Edge[] = [
-  { id: "e-dataset-snv", source: "dataset", target: "snv", ...FIXED },
-];
 /** `Del` (UI_GUIDE.md §8) as well as React Flow's default `Backspace`. */
 const DELETE_KEYS = ["Backspace", "Delete"];
 /** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
-/** Smaller than React Flow's 200 × 150: the canvas shares the window with the previews. */
+/** Smaller than React Flow's 200 × 150: the canvas shares the window with the drawer. */
 const MINIMAP_SIZE = { width: 160, height: 100 };
 
 /** The picker's box (`w-72`, `max-h-80`) and its margin to the canvas edge, px. */
@@ -102,21 +90,16 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
 /** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
 function minimapColor(node: CanvasNode): string {
   if (node.type === "group" || node.type === "region") return "transparent";
-  const cls = node.type === "block" ? node.data.blockClass : GLYPHS[node.data.blockId]?.cls;
+  const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
 }
 
 interface SkeletonCanvasProps {
-  state: RunState;
-  /** Spectra × points of the output, once a run is done. */
-  shape?: { rows: number; cols: number };
-  /** The top bar's Run, offered by the palette. */
-  onRun: () => void;
   /** Focus the first field of the Inspector dock (double-click on a block, T4.07). */
   onInspect?: () => void;
 }
 
-export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanvasProps) {
+export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
@@ -158,7 +141,7 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     setPalette(false);
   }, []);
   const [refused, setRefused] = useState<{ text: string; at: XYPosition } | null>(null);
-  // Measured sizes of the fixed skeleton nodes (React Flow draws edges only between measured nodes).
+  // Measured sizes of the group nodes, which are not in the store (`groupView`).
   const [sizes, setSizes] = useState<Record<string, Dimensions>>({});
   const groupLabel = (n: number) => t("region.default_group", { n });
   const frameLabel = (n: number) => t("region.default_frame", { n });
@@ -166,6 +149,9 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
   const history = usePipeline.temporal.getState();
   const compatibility = portTypes.data?.compatibility ?? [];
   const fitAll = () => void flow.current?.fitView(FIT);
+  const runAll = () => {
+    if (project !== null && nodes.length > 0) void startRun({ targets: [], lane: "manual" });
+  };
   const fitSelection = () => {
     const selected = flow.current?.getNodes().filter((n) => n.selected) ?? [];
     void flow.current?.fitView(selected.length === 0 ? FIT : { ...FIT, nodes: selected });
@@ -211,10 +197,7 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     "new-tab": () => void newTab(),
     "next-tab": () => void step(1),
     "prev-tab": () => void step(-1),
-    "run-all": () => {
-      if (project !== null && nodes.length > 0) void startRun({ targets: [], lane: "manual" });
-      else onRun();
-    },
+    "run-all": runAll,
     "run-selected": () => {
       const targets = selectedTargets(nodes, groups, frames, region);
       if (project !== null && targets.length > 0) {
@@ -303,50 +286,6 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
     };
   }, [refused]);
 
-  const skeleton: BlockNodeType[] = [
-    {
-      id: "dataset",
-      type: "block",
-      ...FIXED,
-      measured: sizes["dataset"],
-      ariaLabel: t("blocks.data.dataset.title"),
-      position: { x: 0, y: 0 },
-      draggable: false,
-      connectable: false,
-      data: {
-        titleKey: "blocks.data.dataset.title",
-        summary: t("datasets.gasoline_nir"),
-        blockClass: "data",
-        glyph: datasetGlyph,
-        state,
-        input: false,
-        output: true,
-      },
-    },
-    {
-      id: "snv",
-      type: "block",
-      ...FIXED,
-      measured: sizes["snv"],
-      ariaLabel: t("blocks.preprocess.snv.title"),
-      position: { x: 260, y: 0 },
-      draggable: false,
-      connectable: false,
-      data: {
-        titleKey: "blocks.preprocess.snv.title",
-        tipKey: "blocks.preprocess.snv.tip",
-        summary: t("blocks.preprocess.snv.summary"),
-        blockClass: "preprocess",
-        glyph: snvGlyph,
-        state,
-        input: true,
-        output: false,
-        ...(state === "done" && shape !== undefined
-          ? { dataHere: t("canvas.data_here", { rows: shape.rows, cols: shape.cols }) }
-          : {}),
-      },
-    },
-  ];
   const labelled = useMemo(
     () =>
       nodes.map((n) => {
@@ -396,7 +335,7 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
       ? (blocks ?? [])
       : (blocks ?? []).filter((b) => matchingPort(b, wire.side, wire.type, compatibility) !== null);
   const commands: PaletteCommand[] = [
-    { id: "run", label: t("commands.run"), run: onRun },
+    { id: "run", label: t("commands.run"), run: runAll },
     { id: "fit", label: t("commands.fit"), run: fitAll },
     { id: "fit-selection", label: t("commands.fit_selection"), run: fitSelection },
     {
@@ -479,11 +418,11 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
       <ReactFlow<CanvasNode>
         ref={pane}
         aria-label={t("canvas.label")}
-        nodes={[...(inGroup === null ? skeleton : []), ...view.nodes]}
-        edges={[...(inGroup === null ? SKELETON_EDGES : []), ...view.edges]}
+        nodes={view.nodes}
+        edges={view.edges}
         nodeTypes={NODE_TYPES}
         onNodesChange={(changes) => {
-          // Only the drawn pipeline's nodes are in the store; the skeleton ones are fixed.
+          // Only the drawn pipeline's nodes are in the store; group nodes keep their size here.
           const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
           if (mine.length > 0) onNodesChange(mine as NodeChange<PipelineNode>[]);
           for (const c of changes) {
@@ -553,7 +492,8 @@ export function SkeletonCanvas({ state, shape, onRun, onInspect }: SkeletonCanva
         onPaneClick={() => {
           useCanvasView.getState().select(null);
         }}
-        fitView
+        // No `fitView` prop: on an empty canvas it would fit the first dropped block and move it
+        // away from the drop point. Showing a tab fits its blocks (effect above).
         fitViewOptions={FIT}
         onInit={onInit}
         onMoveEnd={(_, view) => {

@@ -45,13 +45,7 @@ function Tipped({ tip, children }: TipButtonProps) {
   );
 }
 
-interface ExecutionToolbarProps {
-  /** Fallback Run handler when no project/drawn pipeline is open (walking skeleton until T4.08). */
-  onFallbackRun: () => void;
-  fallbackRunning: boolean;
-}
-
-export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionToolbarProps) {
+export function ExecutionToolbar() {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const checked = useProject((s) => s.checked);
@@ -92,7 +86,7 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
   const nextId = hasRealPipeline
     ? nextStaleNode(nodes, edges, checked?.staleNodes ?? [], nodeStates)
     : null;
-  const runDisabled = hasRealPipeline ? manualRunId !== null : fallbackRunning;
+  const runDisabled = !hasRealPipeline || manualRunId !== null;
   const runSelectedDisabled = !hasRealPipeline || selectedIds.length === 0 || manualRunId !== null;
   const runNextDisabled = !hasRealPipeline || nextId === null || manualRunId !== null;
   const stopDisabled = manualRunId === null;
@@ -102,14 +96,13 @@ export function ExecutionToolbar({ onFallbackRun, fallbackRunning }: ExecutionTo
   return (
     <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
       <div role="toolbar" aria-label={t("toolbar.label")} className="flex items-center gap-1">
-        <Tipped tip={t("toolbar.tip.run")}>
+        <Tipped tip={hasRealPipeline ? t("toolbar.tip.run") : t("toolbar.tip.run_disabled")}>
           <Button
             variant="primary"
             aria-label={t("toolbar.run")}
             disabled={runDisabled}
             onClick={() => {
-              if (hasRealPipeline) void startRun({ targets: [], lane: "manual" });
-              else onFallbackRun();
+              void startRun({ targets: [], lane: "manual" });
             }}
             className="size-8 justify-center px-0"
           >

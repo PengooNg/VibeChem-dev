@@ -21,6 +21,7 @@
       "run": "Run all  Ctrl+Enter",
       "run_selected": "Run to selected  Ctrl+Shift+Enter",
       "run_selected_disabled": "Select a block first",
+      "run_disabled": "Open a project and add blocks first",
       "run_next": "Run next block",
       "run_next_disabled": "All blocks are up to date",
       "export": "Export pipeline",
@@ -186,16 +187,26 @@
       }
     }
   },
-  "datasets": {
-    "gasoline_nir": "Gasoline NIR"
-  },
   "plots": {
-    "raw": "Raw spectra",
-    "snv": "After SNV",
-    "empty": "Press Run to see the spectra.",
-    "wavelength_nm": "Wavelength (nm)",
-    "log_inv_r": "log(1/R)",
-    "snv_value": "SNV value"
+    "axis_nm": "Wavelength (nm)",
+    "axis_cm1": "Wavenumber (cm⁻¹)",
+    "axis_um": "Wavelength (µm)",
+    "axis_index": "Point index",
+    "viewer": {
+      "mode": "Display mode",
+      "lines": "Lines",
+      "density": "Density",
+      "reset_zoom": "Reset zoom",
+      "hover_hint": "Move over the plot to read values. Drag to zoom, double-click to reset.",
+      "row": "Row {{row}}",
+      "value": "{{axis}} {{x}} · {{y}}",
+      "sd": "mean ± SD: {{mean}} ± {{sd}}",
+      "count": "{{count}} spectra here",
+      "mean": "mean {{mean}}",
+      "no_spectra": "Select a block with a Spectra output and run the pipeline to see its spectra.",
+      "loading": "Loading spectra…",
+      "failed": "Could not load the spectra preview."
+    }
   },
   "errors": {
     "engine": {
@@ -453,15 +464,14 @@
     "range_remove": "Remove range",
     "output_title": "Output preview",
     "output_empty": "Run this block to preview its output.",
-    "output_loading": "Loading preview…",
     "output_shape": "{{rows, number}} × {{cols, number}}"
   },
   "drawer": {
     "title": "Bottom drawer",
-    "preview": "Preview",
     "jobs": "Jobs",
     "collapse": "Collapse drawer",
-    "expand": "Expand drawer"
+    "expand": "Expand drawer",
+    "spectra": "Spectra"
   },
   "jobs": {
     "title": "Jobs",

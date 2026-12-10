@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/App.tsx — walking-skeleton window: top bar with New / Open project and Run,
-// block library, canvas, spectra previews.
+// app/renderer/src/App.tsx — main window: top bar with New / Open project and the execution
+// toolbar, block library, canvas, bottom drawer (Spectra, Jobs), Inspector dock.
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Spectra } from "./api/client";
 import { errorText } from "./api/errorText";
-import { PREVIEW_WIDTH } from "./api/skeletonRun";
-import type { RunState } from "./canvas/BlockNode";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { InspectorDock } from "./inspector/InspectorDock";
@@ -19,14 +16,14 @@ import { ProgressPill } from "./jobs/ProgressPill";
 import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
-import { SpectraPlot } from "./plots/SpectraPlot";
+import { SpectraTab } from "./plots/SpectraTab";
 import { ThemeSelect } from "./settings/ThemeSelect";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
-import { runKey, runShown, syncTabs, useTabs } from "./state/tabs";
+import { syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
 /** Project name, New / Open project and the autosave state (Decision by Quan, 2026-12-05: A). */
@@ -93,31 +90,8 @@ function EngineNotice() {
   );
 }
 
-interface PreviewProps {
-  titleKey: string;
-  yLabelKey: string;
-  spectra: Spectra | undefined;
-}
-
-function Preview({ titleKey, yLabelKey, spectra }: PreviewProps) {
-  const { t } = useTranslation();
-  return (
-    <section aria-label={t(titleKey)} className="bg-surface min-w-0 rounded-lg border p-2.5">
-      <h2 className="mb-1.5 text-[13px] font-semibold">{t(titleKey)}</h2>
-      {spectra === undefined ? (
-        <p className="text-muted-foreground flex h-36 items-center justify-center text-center text-xs">
-          {t("plots.empty")}
-        </p>
-      ) : (
-        <SpectraPlot spectra={spectra} xLabel={t("plots.wavelength_nm")} yLabel={t(yLabelKey)} />
-      )}
-    </section>
-  );
-}
-
 export function App() {
   const { t } = useTranslation();
-  const run = useTabs((s) => s.runs[runKey(s)]);
   const tabError = useTabs((s) => s.error);
   const execError = useExecution((s) => s.error);
   const headerError = tabError ?? execError;
@@ -130,7 +104,7 @@ export function App() {
   const add = usePipeline((s) => s.add);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
-  const [drawerTab, setDrawerTab] = useState<"preview" | "jobs">("preview");
+  const [drawerTab, setDrawerTab] = useState<"spectra" | "jobs">("spectra");
   useEngineEvents();
   useEngineRecovery();
   const activeJobs = useRun(
@@ -139,14 +113,6 @@ export function App() {
         (j) => j.status === "queued" || j.status === "running" || j.status === "cancelling",
       ).length,
   );
-  const running = run?.state === "running";
-  const state: RunState = run?.state ?? "idle";
-  const snv = run?.data?.snv;
-  // The preview has the true number of points only when it was not decimated.
-  const shape =
-    snv !== undefined && snv.x.length < PREVIEW_WIDTH
-      ? { rows: snv.y.length, cols: snv.x.length }
-      : undefined;
 
   return (
     <div className="flex h-screen flex-col">
@@ -169,7 +135,7 @@ export function App() {
               {errorText(headerError, t)}
             </p>
           )}
-          <ExecutionToolbar onFallbackRun={() => void runShown()} fallbackRunning={running} />
+          <ExecutionToolbar />
           <span aria-hidden className="bg-border h-5 w-px" />
           <ResourceMeter />
         </div>
@@ -185,16 +151,13 @@ export function App() {
           <CanvasTabs />
           <div className="min-h-48 flex-1">
             <SkeletonCanvas
-              state={state}
-              {...(shape === undefined ? {} : { shape })}
-              onRun={() => void runShown()}
               onInspect={() => {
                 useLearn.getState().openInspector();
                 setFocusInspector((n) => n + 1);
               }}
             />
           </div>
-          {/* Bottom drawer (UI_GUIDE §5): Preview and Jobs (T4.09); Spectra (T4.08) joins here. */}
+          {/* Bottom drawer (UI_GUIDE §5): Spectra (T4.08a) and Jobs (T4.09). */}
           <div className="bg-background flex shrink-0 flex-col border-t">
             <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
               <div
@@ -202,22 +165,25 @@ export function App() {
                 aria-label={t("drawer.title")}
                 className="flex h-full items-center gap-1"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={drawerTab === "preview"}
-                  onClick={() => {
-                    setDrawerTab("preview");
-                    setDrawerOpen(true);
-                  }}
-                  className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                    drawerTab === "preview"
-                      ? "text-foreground border-primary"
-                      : "text-muted-foreground hover:text-foreground border-transparent"
-                  }`}
-                >
-                  {t("drawer.preview")}
-                </button>
+                {(["spectra"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={drawerTab === tab}
+                    onClick={() => {
+                      setDrawerTab(tab);
+                      setDrawerOpen(true);
+                    }}
+                    className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                      drawerTab === tab
+                        ? "text-foreground border-primary"
+                        : "text-muted-foreground hover:text-foreground border-transparent"
+                    }`}
+                  >
+                    {t(`drawer.${tab}`)}
+                  </button>
+                ))}
                 <button
                   type="button"
                   role="tab"
@@ -257,20 +223,7 @@ export function App() {
               </button>
             </div>
             {drawerOpen && (
-              <div role="tabpanel">
-                {drawerTab === "preview" ? (
-                  <div className="grid grid-cols-1 gap-2 p-2 lg:grid-cols-2">
-                    <Preview
-                      titleKey="plots.raw"
-                      yLabelKey="plots.log_inv_r"
-                      spectra={run?.data?.raw}
-                    />
-                    <Preview titleKey="plots.snv" yLabelKey="plots.snv_value" spectra={snv} />
-                  </div>
-                ) : (
-                  <JobsPanel />
-                )}
-              </div>
+              <div role="tabpanel">{drawerTab === "spectra" ? <SpectraTab /> : <JobsPanel />}</div>
             )}
           </div>
         </main>

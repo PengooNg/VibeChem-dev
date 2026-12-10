@@ -91,13 +91,14 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.10c Learn pilots: SNV, Savitzky–Golay, PLS 👤 |
 | | [x] T4.13a Pipeline format v2: groups, frames, notes (engine) |
 | | [x] T4.13b Groups, frames and notes on the canvas |
-| | [ ] T4.08 Spectra viewer |
+| | [x] T4.08a Spectra viewer |
+| | [x] T4.08b Remove the walking skeleton |
 | | [x] T4.10 i18n completeness |
 | | [x] T4.11 Engine restart handling |
 | | [x] T4.11b App dependency major upgrades |
 | | [ ] T4.12 Phase gate 👤 |
 
-Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 (Q1); T4.08, T4.10, T4.11 and T4.11b follow it, before the gate.
+Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 (Q1); T4.08a, T4.08b, T4.10, T4.11 and T4.11b follow it, before the gate.
 
 Phases 5–7: outlines at the end of this file; their status rows are added when they are detailed.
 
@@ -523,7 +524,7 @@ Phases 5–7: outlines at the end of this file; their status rows are added when
 - **Reuse:** core readers and role detection (T1.05–T1.06b), `vibechem.Pipeline.validate`, `formats.load_pipeline`/`save`
 - **Files:** `vibechem_engine/api/`, `packages/engine/tests/api/`; DATA_MODEL §7 (proposed codes)
 - **Do:** two-step import (inspect → commit), dataset list/get/delete, pipeline CRUD + `validate` (graph, types, leakage, implicit conversions reported until executed — R71 b), `block_version` compared with the installed block (code proposed in DATA_MODEL §7 first — R71 c), codes for unknown `block_id`/port (R50); non-finite X or y rejected at commit with a typed code proposed in DATA_MODEL §7 first (R74).
-- **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid". (Skeleton removal moved to T4.08, Decision by Quan: A, 2026-12-02.)
+- **Done when:** import → commit → pipeline → validate round trip tested on the gasoline CSV; a leaky pipeline gives `PIPELINE_LEAKAGE` with `node_id`/`port_id` through `validate`; an edge needing an implicit conversion is an error issue, not "valid". (Skeleton removal moved to T4.08b, Decision by Quan: A, 2026-12-02.)
 
 _T4.02 (Size L by the T4.02a plan: about 7 checkpoints) is split into T4.02a (engine run path), T4.02b (runs and events) and T4.02c (results and cache routes; split off by the T4.02b plan, about 6 checkpoints); same total scope._
 
@@ -670,12 +671,20 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** form from `/blocks/{id}` schema with units, constraints, `visible_if`; output preview of the selected node (T4.04); parameter errors from `validate` shown on the field. *Revise 261206:* lives in the dock's **Inspector** tab (no floating windows); per-parameter help from i18n with: what it controls · effect of changing it · range · unit · default; per-field "Reset to default"; warnings (`--state-warning`, non-blocking) vs errors (red, blocking) from `validate`; an invalid value stays in the field (never silently corrected); edits apply live and mark downstream `stale` (no Apply/Cancel); numbers per UI_GUIDE §0 C3; double-click on a block focuses the first field.
 - **Done when:** every P0 block's parameters render and validate (generated test over the registry); `visible_if` hides/shows fields (unit test); a bad value shows the engine's `BLOCK_PARAM_INVALID` reason on its field.
 
-### T4.08 · Spectra viewer · Size S · depends T4.04
-- **Read:** UI_GUIDE.md §2.4, §8; ARCHITECTURE.md §1.2; `app/renderer/src/plots/`
-- **Reuse:** uPlot (approved) + Arrow decoding (`apache-arrow`)
-- **Files:** `app/renderer/src/plots/`; skeleton removal: `vibechem_engine/api/skeleton.py`, `__main__.py` (`--testdata-dir`), `app/renderer/src/App.tsx`, `app/renderer/src/api/useSkeletonRun.ts`, `app/main/engine.ts`, `app/e2e/skeleton.spec.ts`, `app/e2e/packaged.spec.ts`, `app/electron-builder.yml`
-- **Do:** the spectra viewer; then remove the walking skeleton (moved from T4.01b, Decision by Quan: A): `/skeleton/run`, the skeleton SNV stand-in (R46), `--testdata-dir`, `testdata/` from `extraResources` (R48); the app's Run flow and both Electron e2e tests (`skeleton.spec.ts`, `packaged.spec.ts`) move to the real run (T4.02b) + preview (T4.04) routes.
-- **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR; no `/skeleton` route, skeleton SNV or `testdata/` in `extraResources` remains, and both e2e tests pass on the real routes.
+### T4.08a · Spectra viewer · Size M · depends T4.04
+*(T4.08 split into T4.08a and T4.08b, Decision by Quan: A, split approved, 2026-12-09; same total scope. Runs after T4.13b.)*
+- **Read:** UI_GUIDE.md §0 (C15), §2.4, §8; DATA_MODEL.md §2.8 (preview); ARCHITECTURE.md §1.2; `app/renderer/src/plots/`
+- **Reuse:** uPlot (approved) + Arrow decoding (`apache-arrow`); the T4.04 `…/preview` route (lines and density modes already served)
+- **Files:** `app/renderer/src/plots/`, `app/renderer/src/inspector/OutputPreview.tsx`, `app/renderer/src/App.tsx` (Spectra tab), `app/renderer/src/api/client.ts` (density decoding), `app/renderer/src/i18n/`, `app/e2e/spectra-viewer.spec.ts`
+- **Do:** the spectra viewer: zoom (drag, wheel, reset), hover read-out with axis unit, density mode (raster + mean ± SD, selected rows overlaid) with a mode switch; used by the dock output preview and a bottom-drawer **Spectra** tab.
+- **Done when:** 2,000 spectra redraw in < 100 ms (timed in the visual check); zoom, hover read-out with axis unit, density mode switch; screenshots in the PR.
+
+### T4.08b · Remove the walking skeleton · Size L · depends T4.08a
+*(Moved from T4.01b, Decision by Quan: A, 2026-12-02; split from T4.08 on 2026-12-09. May split again.)*
+- **Read:** DATA_MODEL.md §1 (start-up row), §2.12; R46, R48, R95 (a); `vibechem_engine/api/skeleton.py`
+- **Files:** `vibechem_engine/api/skeleton.py`, `__main__.py` (`--testdata-dir`), `app/renderer/src/App.tsx`, `app/renderer/src/api/useSkeletonRun.ts`, `app/main/engine.ts`, `app/e2e/skeleton.spec.ts`, `app/e2e/packaged.spec.ts`, `app/electron-builder.yml`
+- **Do:** remove `/skeleton/run`, the skeleton SNV stand-in (R46), `--testdata-dir`, `testdata/` from `extraResources` (R48), the fixed Dataset → SNV canvas nodes, the Raw/SNV preview panels and the Run fallback; the app's Run flow and both Electron e2e tests (`skeleton.spec.ts`, `packaged.spec.ts`) move to the real run (T4.02b) + preview (T4.04) routes.
+- **Done when:** no `/skeleton` route, skeleton SNV or `testdata/` in `extraResources` remains, and both e2e tests pass on the real routes.
 
 ### T4.09 · Jobs panel · Size S · depends T4.02b
 - **Read:** PRD F-83; DATA_MODEL.md §3 (progress events); `app/renderer/src/jobs/`

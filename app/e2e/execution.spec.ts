@@ -56,8 +56,11 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await expect(toolbar.getByRole("button", { name: "Auto-run light blocks: on" })).toBeVisible();
     await expect(toolbar.getByRole("button", { name: "Export" })).toBeVisible();
     await expect(toolbar.getByRole("button", { name: "Stop" })).toBeVisible();
+    // No project yet: Run is disabled and its tooltip says why.
     await runBtn.hover();
-    await expect(window.getByRole("tooltip")).toContainText("Run all", { timeout: 5000 });
+    await expect(window.getByRole("tooltip")).toContainText("Open a project and add blocks first", {
+      timeout: 5000,
+    });
 
     // Seed a project, dataset, and two-branch pipeline via the engine API, then close it so the UI
     // opens it cleanly once (no close/reopen race on the same project):

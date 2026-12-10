@@ -19,8 +19,8 @@ from vibechem_engine.api import create_app
 
 def export_openapi(out: Path) -> None:
     """Build the app with a throw-away token and write its OpenAPI schema to ``out``."""
-    # The token and the testdata folder are not part of the schema; any value works.
-    app = create_app("unused", testdata_dir=Path())
+    # The token is not part of the schema; any value works.
+    app = create_app("unused")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
 

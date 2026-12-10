@@ -29,7 +29,6 @@ declare global {
 }
 
 export type Schemas = components["schemas"];
-export type SkeletonRunRequest = Schemas["SkeletonRunRequest"];
 /** Body of every engine error (`application/problem+json`). */
 export type Problem = Schemas["Problem"];
 /** One message of the `/events` WebSocket; narrow it on `type` (DATA_MODEL.md §3). */
@@ -76,6 +75,8 @@ type Args<O> =
 export interface Spectra {
   x: Float32Array;
   y: Float32Array[];
+  /** The sample's 0-based row of each `y` (the column name `y_{i}`), when decoded from the engine. */
+  rows?: number[];
 }
 
 /**
@@ -186,6 +187,10 @@ export async function requestArrow<M extends Method, P extends ArrowPath<M>>(
   return new Uint8Array(await read(response, () => response.arrayBuffer()));
 }
 
+const descending = (x: Float32Array): boolean =>
+  x.length > 1 && (x[0] ?? 0) > (x[x.length - 1] ?? 0);
+const reversed = (values: Float32Array): Float32Array => values.slice().reverse();
+
 /** Decode an Arrow IPC stream with columns `x`, `y_0` … `y_{n-1}` (engine `spectra_to_arrow`). */
 export function decodeSpectra(bytes: Uint8Array): Spectra {
   const table = tableFromIPC(bytes);
@@ -195,16 +200,83 @@ export function decodeSpectra(bytes: Uint8Array): Spectra {
     return values;
   };
   const yNames = table.schema.fields.map((field) => field.name).filter((n) => n.startsWith("y_"));
-  return { x: column("x"), y: yNames.map(column) };
+  const x = column("x");
+  const rows = yNames.map((n) => Number(n.slice(2)));
+  // The axis is strictly monotonic and may descend (cm⁻¹ files); uPlot wants x ascending.
+  if (descending(x)) return { x: reversed(x), y: yNames.map((n) => reversed(column(n))), rows };
+  return { x, y: yNames.map(column), rows };
 }
 
-/** `POST /skeleton/run`: raw or SNV spectra of a bundled reference dataset. */
-export async function runSkeleton(
-  connection: EngineConnection,
-  body: SkeletonRunRequest,
-  fetchFn: typeof fetch = fetch,
-): Promise<Spectra> {
-  return decodeSpectra(
-    await requestArrow(connection, "post", "/api/v1/skeleton/run", { body, fetchFn }),
-  );
+/** Density preview (DATA_MODEL.md §2.8): one row per pixel column, `bins` counts each, bin 0 = lowest y. */
+export interface Density {
+  x: Float32Array;
+  mean: Float32Array;
+  sdLo: Float32Array;
+  sdHi: Float32Array;
+  counts: Uint16Array;
+  bins: number;
+  yMin: number;
+  yMax: number;
+  nSpectra: number;
+}
+
+/** A `view=spectra` preview: the engine answers lines or density by the number of spectra. */
+export type SpectraPreview = ({ mode: "lines" } & Spectra) | ({ mode: "density" } & Density);
+
+/** Decode a `view=spectra` answer; a `density` column means density mode. */
+export function decodePreview(bytes: Uint8Array): SpectraPreview {
+  const table = tableFromIPC(bytes);
+  const density = table.getChild("density");
+  if (density === null) return { mode: "lines", ...decodeSpectra(bytes) };
+  const floats = (name: string): Float32Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float32Array)) throw new Error(`Arrow column ${name} is not float32`);
+    return values;
+  };
+  const bins: unknown = (density.type as { listSize?: unknown }).listSize;
+  if (typeof bins !== "number" || !Number.isInteger(bins) || bins < 1) {
+    throw new Error("Arrow column density is not a fixed-size list");
+  }
+  // The fixed-size list's child holds every count back to back (columns × bins).
+  const counts = new Uint16Array(table.numRows * bins);
+  let at = 0;
+  for (const chunk of density.data) {
+    const child = chunk.children[0]?.values as Uint16Array | undefined;
+    if (child === undefined) throw new Error("Arrow column density is not a list of uint16");
+    const part = child.subarray(chunk.offset * bins, (chunk.offset + chunk.length) * bins);
+    counts.set(part, at);
+    at += part.length;
+  }
+  // `y_min` and `y_max` are the text `nan` when no value is finite; a missing key is an error.
+  const meta = (key: string): number => {
+    const text = table.schema.metadata.get(key);
+    if (text === undefined) throw new Error(`Arrow metadata ${key} is missing`);
+    return Number(text);
+  };
+  const x = floats("x");
+  const columns = {
+    x,
+    mean: floats("mean"),
+    sdLo: floats("sd_lo"),
+    sdHi: floats("sd_hi"),
+  };
+  // Ascending x for uPlot: flip the columns, and the raster's column blocks with them.
+  if (descending(x)) {
+    const flipped = new Uint16Array(counts.length);
+    const last = table.numRows - 1;
+    for (let c = 0; c <= last; c++) {
+      flipped.set(counts.subarray(c * bins, (c + 1) * bins), (last - c) * bins);
+    }
+    counts.set(flipped);
+    for (const key of ["x", "mean", "sdLo", "sdHi"] as const) columns[key] = reversed(columns[key]);
+  }
+  return {
+    mode: "density",
+    ...columns,
+    counts,
+    bins,
+    yMin: meta("y_min"),
+    yMax: meta("y_max"),
+    nSpectra: meta("n_spectra"),
+  };
 }

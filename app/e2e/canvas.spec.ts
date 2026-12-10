@@ -31,7 +31,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
         .getByRole("group", { name: block })
         .locator(`.react-flow__handle.${side}[data-handleid="${id}"]`);
     const edges = canvas.locator(".react-flow__edge");
-    await expect(edges).toHaveCount(1); // the skeleton's Dataset → SNV
+    await expect(edges).toHaveCount(0);
     await expect(port("PLS regression", "source", "model")).toBeVisible();
 
     // Model → Spectra: refused, with the reason in the engine's terms.
@@ -43,7 +43,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
     await expect(window.getByRole("alert")).toHaveText(
       "A Model output (“model”) cannot feed a Spectra input (“spectra”).",
     );
-    await expect(edges).toHaveCount(1);
+    await expect(edges).toHaveCount(0);
 
     // Spectra → Spectra: drawn.
     await drawEdge(
@@ -51,7 +51,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
       port("Savitzky–Golay", "source", "spectra"),
       port("PLS regression", "target", "spectra"),
     );
-    await expect(edges).toHaveCount(2);
+    await expect(edges).toHaveCount(1);
   } finally {
     await app.close();
   }
@@ -82,7 +82,7 @@ test("blocks are connected from beside a port, selected together, moved and dele
     const from = handle(blocks[0], "source");
     const to = handle(blocks[1], "target");
     await expect(to).toBeVisible();
-    await expect(edges).toHaveCount(1);
+    await expect(edges).toHaveCount(0);
 
     // A small window leaves little room between the two ports: pull the second block aside.
     const grab = await box(blocks[1]);
@@ -98,7 +98,7 @@ test("blocks are connected from beside a port, selected together, moved and dele
     await window.mouse.down();
     await window.mouse.move(b.x - 2 * b.width, b.y + b.height / 2, { steps: 12 });
     await window.mouse.up();
-    await expect(edges).toHaveCount(2);
+    await expect(edges).toHaveCount(1);
 
     // Ctrl (macOS: Cmd) + click adds to the selection; dragging one then moves both.
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
@@ -136,10 +136,10 @@ test("blocks are connected from beside a port, selected together, moved and dele
     await window.keyboard.up("Shift");
     await expect(selected).toHaveCount(2);
 
-    // Delete removes the selected blocks and their edge; the fixed skeleton pipeline stays.
+    // Delete removes the selected blocks and their edge.
     await window.keyboard.press("Delete");
-    await expect(canvas.locator(".react-flow__node")).toHaveCount(2);
-    await expect(edges).toHaveCount(1);
+    await expect(canvas.locator(".react-flow__node")).toHaveCount(0);
+    await expect(edges).toHaveCount(0);
   } finally {
     await app.close();
   }
@@ -248,7 +248,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     const savgol = canvas.getByRole("group", { name: "Savitzky–Golay" });
     const output = savgol.locator('.react-flow__handle.source[data-handleid="spectra"]');
     await expect(output).toBeVisible();
-    await expect(edges).toHaveCount(1); // the skeleton's Dataset → SNV
+    await expect(edges).toHaveCount(0);
 
     // Let a Spectra wire go on the empty canvas: the picker lists only blocks with a Spectra input.
     const from = await box(output);
@@ -274,7 +274,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await expect(picker).toHaveCount(0);
     const pls = canvas.getByRole("group", { name: "PLS regression" });
     await expect(pls).toBeVisible();
-    await expect(edges).toHaveCount(2); // the new block came connected
+    await expect(edges).toHaveCount(1); // the new block came connected
 
     // Select both; the bar lines their top edges up.
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
@@ -314,7 +314,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     );
     await window.keyboard.press("Enter");
     await expect.poll(transform).toBe(fitted);
-    await expect(canvas.locator(".react-flow__node")).toHaveCount(4); // nothing was added
+    await expect(canvas.locator(".react-flow__node")).toHaveCount(2); // nothing was added
 
     // Right-click a block → Duplicate.
     await pls.click({ button: "right" });

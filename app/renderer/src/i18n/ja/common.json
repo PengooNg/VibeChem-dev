@@ -21,6 +21,7 @@
       "run": "すべて実行  Ctrl+Enter",
       "run_selected": "選択ブロックまで実行  Ctrl+Shift+Enter",
       "run_selected_disabled": "先にブロックを選択してください",
+      "run_disabled": "先にプロジェクトを開いてブロックを追加してください",
       "run_next": "次のブロックを実行",
       "run_next_disabled": "すべてのブロックが最新です",
       "export": "パイプラインを書き出し",
@@ -186,16 +187,26 @@
       }
     }
   },
-  "datasets": {
-    "gasoline_nir": "ガソリン NIR"
-  },
   "plots": {
-    "raw": "元のスペクトル",
-    "snv": "SNV 後",
-    "empty": "「実行」を押すとスペクトルが表示されます。",
-    "wavelength_nm": "波長 (nm)",
-    "log_inv_r": "log(1/R)",
-    "snv_value": "SNV 値"
+    "axis_nm": "波長 (nm)",
+    "axis_cm1": "波数 (cm⁻¹)",
+    "axis_um": "波長 (µm)",
+    "axis_index": "点の番号",
+    "viewer": {
+      "mode": "表示モード",
+      "lines": "線",
+      "density": "密度",
+      "reset_zoom": "ズームをリセット",
+      "hover_hint": "プロット上にポインターを置くと値を読み取れます。ドラッグで拡大、ダブルクリックでリセット。",
+      "row": "行 {{row}}",
+      "value": "{{axis}} {{x}} · {{y}}",
+      "sd": "平均 ± SD: {{mean}} ± {{sd}}",
+      "count": "ここを通るスペクトル: {{count}}",
+      "mean": "平均 {{mean}}",
+      "no_spectra": "スペクトル出力を持つブロックを選んでパイプラインを実行すると、ここに表示されます。",
+      "loading": "スペクトルを読み込み中…",
+      "failed": "スペクトルのプレビューを読み込めませんでした。"
+    }
   },
   "errors": {
     "engine": {
@@ -453,15 +464,14 @@
     "range_remove": "範囲を削除",
     "output_title": "出力プレビュー",
     "output_empty": "このブロックを実行すると出力をプレビューできます。",
-    "output_loading": "プレビューを読み込み中…",
     "output_shape": "{{rows, number}} × {{cols, number}}"
   },
   "drawer": {
     "title": "下部ドロワー",
-    "preview": "プレビュー",
     "jobs": "ジョブ",
     "collapse": "ドロワーを折りたたむ",
-    "expand": "ドロワーを展開"
+    "expand": "ドロワーを展開",
+    "spectra": "スペクトル"
   },
   "jobs": {
     "title": "ジョブ",

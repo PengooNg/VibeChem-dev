@@ -52,9 +52,9 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
       canvas
         .getByRole("group", { name: block })
         .locator(`.react-flow__handle.${side}[data-handleid="spectra"]`);
-    await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(0);
     await drawEdge(window, port("Savitzky–Golay", "source"), port("PLS regression", "target"));
-    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2);
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
 
     await window.getByRole("button", { name: "New project" }).click();
     await expect(window.getByRole("status")).toHaveText("Saved");
@@ -75,7 +75,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay" })).toBeVisible();
     await expect(canvas.getByRole("group", { name: "PLS regression" })).toBeVisible();
-    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2); // with the skeleton's
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
     // Loading changed nothing, so nothing was written back (an autosave would bump the revision).
     await window.waitForTimeout(1500);
     expect(await pipelineFile(folder)).toBe(saved);

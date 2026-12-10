@@ -10,6 +10,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -26,7 +27,10 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
         Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, folder);
     const window = await roomy(app);
-    await window.getByRole("button", { name: "New project" }).click({ timeout: 90_000 });
+    // Tab 1 holds a Dataset → SNV pipeline over gasoline NIR.
+    await seedSnvProject(window, folder);
+    await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
+    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     const tabs = window.getByRole("tablist", { name: "Pipelines" });
     await expect(tabs.getByRole("tab")).toHaveCount(1);
 
@@ -45,7 +49,7 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     });
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay" })).toBeVisible();
-    await expect(window.getByText("Press Run to see the spectra.")).toHaveCount(2);
+    await expect(canvas.locator('.react-flow__node[data-id="nd_snv"]')).toHaveCount(0);
 
     // Tab 1: its result is still there and the block of tab 2 is not.
     await tabs.getByRole("tab").nth(0).click();

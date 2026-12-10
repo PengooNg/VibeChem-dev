@@ -3,8 +3,7 @@
 //
 // Development: `python -m vibechem_engine.api` from the repository's uv environment with
 // VIBECHEM_DEV=1 (T0.10). Packaged app: the PyInstaller engine bundle that electron-builder
-// copies into the app's resources, plus the bundled testdata/ (T0.11). `superviseEngine` restarts
-// it after a crash (F-84, T4.11).
+// copies into the app's resources (T0.11). `superviseEngine` restarts it after a crash (F-84, T4.11).
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -62,8 +61,8 @@ export function devEngineCommand(
 }
 
 /**
- * Packaged app: `<resources>/engine/vibechem-engine[.exe]` with `<resources>/testdata`
- * (electron-builder.yml `extraResources`). Dev mode is forced off, so only the app origin passes.
+ * Packaged app: `<resources>/engine/vibechem-engine[.exe]` (electron-builder.yml `extraResources`).
+ * Dev mode is forced off, so only the app origin passes.
  */
 export function packagedEngineCommand(
   resourcesPath: string,
@@ -75,7 +74,7 @@ export function packagedEngineCommand(
   delete productionEnv["VIBECHEM_DEV"];
   return {
     file: join(engineDir, platform === "win32" ? "vibechem-engine.exe" : "vibechem-engine"),
-    args: ["--testdata-dir", join(resourcesPath, "testdata")],
+    args: [],
     cwd: engineDir,
     env: productionEnv,
   };
