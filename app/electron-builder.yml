@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # app/electron-builder.yml — desktop installers (TECH_STACK.md §1.5, §8; TASKS.md T0.11).
 # Build order: `uv run python scripts/build_engine.py` (PyInstaller engine → build/engine/),
-# then `pnpm --dir app dist`. Unsigned builds (D-015).
+# then `pnpm --dir app dist`. Unsigned builds (D-015). The version is package.json `version`.
 appId: org.vibechem.app
 productName: VibeChem
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
@@ -22,7 +22,11 @@ win:
     - target: nsis
       arch: x64
 mac:
-  identity: null
+  # Ad-hoc signature, no Apple account (D-015): macOS reports a downloaded arm64 app without a
+  # complete signature as "damaged", with no way to open it.
+  identity: "-"
+  hardenedRuntime: false
+  # No `arch`: the bundled engine only runs on the build machine's CPU, so CI builds each there.
   target:
     - target: dmg
 linux:
