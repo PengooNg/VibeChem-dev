@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- An installer for Macs with an Intel processor, and a guide to installing and first opening VibeChem on Windows, macOS and Linux in English, Japanese and Vietnamese (`docs/install/`). Installer file names carry the version, now 0.1.0 (T5.03).
 - Installers are 11 to 20 MB smaller: parts of the bundled engine that the app never uses are left out (T5.02).
 - An engine that stops responding is now restarted and the project reopened, as after a crash. Starting the app a second time shows the window that is already open. The application menu is in English, Japanese or Vietnamese with the rest of the app, and the engine keeps a log file in the system's log folder (T5.01).
 - A failed block now says why, in the Inspector and in its row of the Jobs tab, with a hint on how to fix it. Block parameters and their choices have readable names in English, Japanese and Vietnamese. The language can be switched in the new Settings panel (gear, top right, which also holds the theme) and is kept for the next start. Right-click a block for "Run to here" (T5.00b).
