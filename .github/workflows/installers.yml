@@ -37,7 +37,7 @@ concurrency:
 env:
   FORCE_COLOR: "1"
   PYTHONIOENCODING: utf-8
-  INSTALLER_BUDGET_MB: "400" # per installer file (TECH_STACK.md §12)
+  INSTALLER_BUDGET_MB: "100" # per installer file (TECH_STACK.md §12)
 
 jobs:
   gate:
