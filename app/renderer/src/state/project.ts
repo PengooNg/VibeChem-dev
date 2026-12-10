@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/state/project.ts — the open project and the autosave of its pipeline.
+//
+// Decision by Quan (2026-12-05, A): "New project" / "Open project" in the top bar pick a folder
+// with Electron's dialog (main/preload.ts). One pipeline per project in the UI: its first one.
+// The canvas autosaves with `PUT` debounced 500 ms (DATA_MODEL.md §2.6).
+import { useEffect } from "react";
+import { create } from "zustand";
+
+import {
+  type EngineConnection,
+  EngineRequestError,
+  getEngineConnection,
+  request,
+  type Schemas,
+} from "@/api/client";
+import { useBlocks } from "@/library/useBlocks";
+
+import { type PipelineFile, toDocument, usePipeline } from "./pipeline";
+
+export type Project = Schemas["ProjectManifest"];
+export type SaveState = "saving" | "saved" | "failed";
+
+/** What `POST …/validate` (DATA_MODEL.md §2.6) last said about the saved pipeline. */
+export interface Checked {
+  valid?: boolean;
+  /** F-42 badge: leakage rules ran clean and no `VALIDATION_GROUPS_IGNORED` was raised (R69 d). */
+  leakageSafe: boolean;
+  staleNodes: readonly string[];
+  /** Per-node estimated compute seconds (`null` when unknown, DATA_MODEL.md §2.6 / T4.02d). */
+  estS?: Readonly<Record<string, number | null>>;
+  /** Validation errors and warnings per node/param (`BLOCK_PARAM_INVALID`, etc.). */
+  issues: readonly Schemas["Issue"][];
+}
+
+interface ProjectState {
+  project: Project | null;
+  save: SaveState | null;
+  /** Why the last save failed. */
+  error: Error | null;
+  checked: Checked | null;
+}
+
+export const useProject = create<ProjectState>()(() => ({
+  project: null,
+  save: null,
+  error: null,
+  checked: null,
+}));
+
+/** Validate the open pipeline (after a save, an open or a run); a failure clears the badge. */
+export async function validate(): Promise<void> {
+  const { project } = useProject.getState();
+  const meta = usePipeline.getState().meta;
+  if (project === null || meta === null) return;
+  try {
+    const c = await getEngineConnection();
+    const v = await request(
+      c,
+      "post",
+      "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/validate",
+      { path: { project_id: project.project_id, pipeline_id: meta.pipeline_id } },
+    );
+    const ignored = v.issues.some((i) => i.code === "VALIDATION_GROUPS_IGNORED");
+    if (useProject.getState().project !== project) return; // another project opened meanwhile
+    useProject.setState({
+      checked: {
+        valid: v.valid,
+        leakageSafe: v.leakage_safe && !ignored,
+        staleNodes: v.stale_nodes,
+        estS: v.est_s ?? {},
+        issues: v.issues,
+      },
+    });
+  } catch (error) {
+    console.error("[validate]", error);
+    useProject.setState({ checked: null });
+  }
+}
+
+const SAVE_DELAY_MS = 500;
+/** The document the engine holds, as JSON, so an unchanged canvas is not saved again. */
+let lastSaved = "";
+/** The save in flight, and whether the canvas changed meanwhile. */
+let saving: Promise<void> | null = null;
+let again = false;
+
+async function pickFolder(title: string): Promise<string | null> {
+  if (window.vibechem === undefined) throw new EngineRequestError(0);
+  return window.vibechem.pickFolder(title);
+}
+
+/** Close the open project; when the engine names another open one (`409 PROJECT_ALREADY_OPEN`), close that and retry once. */
+async function exclusive(c: EngineConnection, open: () => Promise<Project>): Promise<Project> {
+  if (saving !== null) await saving; // let a save of the old project finish first
+  const current = useProject.getState().project;
+  if (current !== null) {
+    await request(c, "post", "/api/v1/projects/{project_id}/close", {
+      path: { project_id: current.project_id },
+    }).catch((error: unknown) => {
+      // 404: the engine no longer has it open (e.g. after an engine restart); nothing to close.
+      if (!(error instanceof EngineRequestError && error.status === 404)) throw error;
+    });
+    useProject.setState({ project: null, save: null, error: null, checked: null });
+  }
+  try {
+    return await open();
+  } catch (error) {
+    const other = error instanceof EngineRequestError ? error.problem : undefined;
+    const id = other?.code === "PROJECT_ALREADY_OPEN" ? other.params["project_id"] : undefined;
+    if (typeof id !== "string") throw error;
+    await request(c, "post", "/api/v1/projects/{project_id}/close", { path: { project_id: id } });
+    return open();
+  }
+}
+
+function createPipeline(c: EngineConnection, project: Project): Promise<PipelineFile> {
+  return request(c, "post", "/api/v1/projects/{project_id}/pipelines", {
+    path: { project_id: project.project_id },
+    body: { name: project.name, template_id: null },
+  });
+}
+
+/** Create a project in a chosen empty folder; what is on the canvas is saved into it. */
+export async function newProject(title: string): Promise<void> {
+  const path = await pickFolder(title);
+  if (path === null) return;
+  const c = await getEngineConnection();
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  const project = await exclusive(c, () =>
+    request(c, "post", "/api/v1/projects", { body: { path, name } }),
+  );
+  const doc = await createPipeline(c, project);
+  const { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at } = doc;
+  lastSaved = "";
+  useProject.setState({ project });
+  // The canvas stays; the next autosave writes it into the new pipeline.
+  usePipeline.setState({
+    meta: { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at },
+  });
+}
+
+/** Open the project in a chosen folder and load its first pipeline onto the canvas. */
+export async function openProject(title: string): Promise<void> {
+  const path = await pickFolder(title);
+  if (path === null) return;
+  const c = await getEngineConnection();
+  const project = await exclusive(c, () =>
+    request(c, "post", "/api/v1/projects/open", { body: { path } }),
+  );
+  const at = { project_id: project.project_id };
+  const first = (await request(c, "get", "/api/v1/projects/{project_id}/pipelines", { path: at }))
+    .pipelines[0];
+  const doc =
+    first === undefined
+      ? await createPipeline(c, project)
+      : await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+          path: { ...at, pipeline_id: first.pipeline_id },
+        });
+  usePipeline.getState().load(doc);
+  // Loaded nodes carry their block versions, so no version list is needed here.
+  lastSaved = JSON.stringify(toDocument(usePipeline.getState(), {}));
+  useProject.setState({ project, save: "saved", error: null });
+  await validate();
+}
+
+/** Save the canvas if it differs from what the engine holds; one save at a time. */
+async function save(versions: Readonly<Record<string, string>>): Promise<void> {
+  if (saving !== null) {
+    again = true;
+    return;
+  }
+  const { project } = useProject.getState();
+  const doc = toDocument(usePipeline.getState(), versions);
+  if (project === null || doc === null) return;
+  if (JSON.stringify(doc) === lastSaved) {
+    // Nothing to write: an earlier failure no longer matters (e.g. after an undo).
+    if (useProject.getState().save === "failed")
+      useProject.setState({ save: "saved", error: null });
+    return;
+  }
+  useProject.setState({ save: "saving" });
+  saving = (async () => {
+    try {
+      const c = await getEngineConnection();
+      const stored = await request(
+        c,
+        "put",
+        "/api/v1/projects/{project_id}/pipelines/{pipeline_id}",
+        {
+          path: { project_id: project.project_id, pipeline_id: doc.pipeline_id },
+          header: { "if-match": String(doc.revision) },
+          body: doc,
+        },
+      );
+      if (useProject.getState().project !== project) return; // another project opened meanwhile
+      const { revision, updated_at } = stored;
+      // The canvas may show another pipeline by now (a tab switch): never write into that one.
+      if (usePipeline.getState().meta?.pipeline_id === doc.pipeline_id) {
+        lastSaved = JSON.stringify({ ...doc, revision, updated_at });
+        usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, revision, updated_at } }));
+      }
+      useProject.setState({ save: "saved", error: null });
+      await validate();
+    } catch (error) {
+      useProject.setState({ save: "failed", error: error as Error, checked: null });
+    }
+  })();
+  await saving;
+  saving = null;
+  if (again) {
+    again = false;
+    await save(versions);
+  } else if (useProject.getState().checked?.valid === true) {
+    const { runAuto } = await import("./execution");
+    void runAuto();
+  }
+}
+
+/**
+ * The engine was restarted: open the project again by its folder and make the engine hold what
+ * the canvas shows. Saved work is on disk; only edits made since the last save are written.
+ */
+export async function reopenAfterRestart(): Promise<void> {
+  const old = useProject.getState().project;
+  if (old === null) return;
+  if (saving !== null) await saving; // a save the dead engine never answered has ended by now
+  const c = await getEngineConnection();
+  const project = await request(c, "post", "/api/v1/projects/open", { body: { path: old.path } });
+  useProject.setState({ project });
+  const meta = usePipeline.getState().meta;
+  if (meta !== null) {
+    const disk = await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+      path: { project_id: project.project_id, pipeline_id: meta.pipeline_id },
+    });
+    if (disk.revision !== meta.revision) {
+      // A save reached the disk but its answer was lost: take the disk's revision, write the canvas.
+      usePipeline.setState({
+        meta: { ...meta, revision: disk.revision, updated_at: disk.updated_at },
+      });
+      lastSaved = "";
+    }
+  }
+  await save(latestVersions);
+  const { save: state, error } = useProject.getState();
+  if (state === "failed") throw error ?? new Error("save failed"); // `save` never throws itself
+  await validate();
+}
+
+/** Block versions of the last autosave set-up, for documents built outside the hook. */
+let latestVersions: Readonly<Record<string, string>> = {};
+
+/** The pipeline document of the canvas now (`null` while a block's version is unknown). */
+export function currentDocument(): PipelineFile | null {
+  return toDocument(usePipeline.getState(), latestVersions);
+}
+
+/**
+ * Save what is on the canvas now and wait until the engine holds it (before the canvas switches
+ * pipeline). Throws when it cannot be saved, so edits are never left only in memory.
+ */
+export async function flush(): Promise<void> {
+  if (usePipeline.getState().meta === null) return;
+  for (let tries = 0; tries < 3; tries++) {
+    while (saving !== null) await saving;
+    const doc = currentDocument();
+    if (doc === null) throw new Error("the canvas cannot be saved yet: block versions are unknown");
+    if (JSON.stringify(doc) === lastSaved) return;
+    await save(latestVersions);
+    const { save: state, error } = useProject.getState();
+    if (state === "failed") throw error ?? new Error("save failed");
+  }
+  throw new Error("the canvas keeps changing while it is saved");
+}
+
+/** The canvas now equals what the engine holds (a pipeline just loaded or switched to). */
+export function markSaved(): void {
+  const doc = currentDocument();
+  lastSaved = doc === null ? "" : JSON.stringify(doc);
+}
+
+/** Autosave the canvas into the open project while the app runs (needs the block versions). */
+export function useAutosave(): void {
+  const blocks = useBlocks().data;
+  useEffect(() => {
+    if (blocks === undefined) return;
+    const versions = Object.fromEntries(blocks.map((b) => [b.block_id, b.version]));
+    latestVersions = versions;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = usePipeline.subscribe(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void save(versions), SAVE_DELAY_MS);
+    });
+    void save(versions); // changes made before the block list arrived
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [blocks]);
+}

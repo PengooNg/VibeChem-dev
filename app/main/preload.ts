@@ -7,4 +7,21 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("vibechem", {
   /** Port + session token of the local engine (DATA_MODEL.md §1). */
   engine: (): Promise<unknown> => ipcRenderer.invoke("engine:connection"),
+  /** Calls `listener` when the engine is restarted after a crash; returns the way to stop it. */
+  onEngineStatus: (listener: (status: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, status: unknown): void => {
+      listener(status);
+    };
+    ipcRenderer.on("engine:status", handler);
+    return () => {
+      ipcRenderer.removeListener("engine:status", handler);
+    };
+  },
+  /** Folder dialog for a new or existing project: the path, or null when cancelled. */
+  pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
+  /** Save-file dialog for project `.vcz` archive: the chosen path, or null when cancelled. */
+  saveFile: (title: string, defaultName: string): Promise<unknown> =>
+    ipcRenderer.invoke("project:save-file", title, defaultName),
+  /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
+  setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
 });

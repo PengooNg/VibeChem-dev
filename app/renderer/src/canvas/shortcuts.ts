@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/canvas/shortcuts.ts — canvas keyboard shortcuts (UI_GUIDE.md §8, §0 C12).
+//
+// React Flow handles Delete/Backspace, arrows, Space+drag and Esc itself; this file adds the rest
+// of the §8 keys that exist so far. Every shortcut is ignored in editable fields and while an IME
+// composition (JA input) is open.
+import { useEffect, useRef } from "react";
+
+export type Action =
+  | "undo"
+  | "redo"
+  | "fit"
+  | "fit-selection"
+  | "search"
+  | "sheet"
+  | "palette"
+  | "select-all"
+  | "duplicate"
+  | "group"
+  | "ungroup"
+  | "new-tab"
+  | "next-tab"
+  | "prev-tab"
+  | "run-all"
+  | "run-selected";
+
+/** C12: typing in a field or composing with an IME never fires a shortcut. */
+export function ignoredKey(event: KeyboardEvent): boolean {
+  // keyCode 229: the keydown that starts a composition, before `isComposing` is set.
+  if (event.isComposing || event.keyCode === 229) return true;
+  const target = event.target;
+  const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+  return target instanceof Element && target.closest(editable) !== null;
+}
+
+/** The §8 action of a key press, or `null`. */
+export function shortcutFor(event: KeyboardEvent): Action | null {
+  if (event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (event.ctrlKey || event.metaKey) {
+    if (key === "enter") return event.shiftKey ? "run-selected" : "run-all";
+    if (key === "z") return event.shiftKey ? "redo" : "undo";
+    if (key === "y" && event.ctrlKey) return "redo";
+    if (key === "tab") return event.shiftKey ? "prev-tab" : "next-tab";
+    if (key === "g") return event.shiftKey ? "ungroup" : "group";
+    if (event.shiftKey) return null;
+    if (key === "t") return "new-tab";
+    if (key === "k") return "palette";
+    if (key === "a") return "select-all";
+    if (key === "d") return "duplicate";
+    return null;
+  }
+  if (key === "f") return event.shiftKey ? "fit-selection" : "fit";
+  if (event.key === "/") return "search";
+  if (event.key === "?") return "sheet";
+  return null;
+}
+
+/** Run `handlers[action]` for each shortcut pressed anywhere in the window. */
+export function useShortcuts(handlers: Record<Action, () => void>): void {
+  const latest = useRef(handlers);
+  useEffect(() => {
+    latest.current = handlers;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || ignoredKey(event)) return;
+      const action = shortcutFor(event);
+      if (action === null) return;
+      // A held key repeats undo/redo (as in editors), never a toggle or a jump.
+      if (event.repeat && action !== "undo" && action !== "redo") return;
+      event.preventDefault(); // e.g. `/` must not type into the search field it focuses
+      latest.current[action]();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+}

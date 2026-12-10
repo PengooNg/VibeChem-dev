@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/state/tabs.ts — canvas tabs: one per pipeline of the open project (UI_GUIDE.md
+// §5, TASKS.md T4.06g).
+//
+// The canvas (`usePipeline`) holds one pipeline at a time. Leaving a tab saves it, keeps its drawn
+// state (blocks, selection) in memory and shows the other one, so selection survives a switch.
+// Which tabs are open and each tab's viewport are session-only (not in the pipeline
+// file); closing a tab never deletes the pipeline. Templates do not exist yet (DATA_MODEL.md §2.6:
+// `template_id` is null only), so a new tab is blank.
+import { create } from "zustand";
+
+import { type EngineConnection, getEngineConnection, request } from "@/api/client";
+import i18n from "@/i18n";
+
+import { currentDocument, flush, markSaved, useProject, validate } from "./project";
+import { type PipelineFile, usePipeline } from "./pipeline";
+import type { JobRun } from "./run";
+
+export interface Tab {
+  pipeline_id: string;
+  name: string;
+}
+export interface View {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+interface TabsState {
+  /** Every pipeline of the project, open or not. */
+  all: Tab[];
+  /** Ids of the tabs shown, in order. */
+  open: string[];
+  active: string | null;
+  views: Readonly<Record<string, View>>;
+  error: Error | null;
+}
+
+const EMPTY: TabsState = { all: [], open: [], active: null, views: {}, error: null };
+export const useTabs = create<TabsState>()(() => EMPTY);
+
+/** The drawn state of tabs that are open but not shown. */
+type Drawn = Pick<
+  ReturnType<typeof usePipeline.getState>,
+  "meta" | "nodes" | "edges" | "groups" | "frames" | "unplaced" | "next"
+>;
+const stash = new Map<string, Drawn>();
+
+async function connection(): Promise<{ c: EngineConnection; project_id: string }> {
+  const project = useProject.getState().project;
+  if (project === null) throw new Error("no project open");
+  return { c: await getEngineConnection(), project_id: project.project_id };
+}
+
+/** One tab action at a time: a quick second click waits for the first to finish switching. */
+let queue: Promise<void> = Promise.resolve();
+
+/** Run `work` after the earlier actions; its failure is shown in the app bar instead of thrown. */
+function guarded(work: () => Promise<void>): Promise<void> {
+  queue = queue.then(async () => {
+    try {
+      useTabs.setState({ error: null });
+      await work();
+    } catch (error) {
+      console.error("[tabs]", error);
+      useTabs.setState({ error: error instanceof Error ? error : new Error(String(error)) });
+    }
+  });
+  return queue;
+}
+
+/** The project's pipelines became the tabs (after a project is opened or created, or closed). */
+export function syncTabs(): Promise<void> {
+  return guarded(async () => {
+    stash.clear();
+    const project = useProject.getState().project;
+    if (project === null) return useTabs.setState(EMPTY);
+    const { c, project_id } = await connection();
+    const { pipelines } = await request(c, "get", "/api/v1/projects/{project_id}/pipelines", {
+      path: { project_id },
+    });
+    if (useProject.getState().project !== project) return; // another project opened meanwhile
+    const all = pipelines.map(({ pipeline_id, name }) => ({ pipeline_id, name }));
+    const shown = usePipeline.getState().meta?.pipeline_id ?? all[0]?.pipeline_id ?? null;
+    useTabs.setState({ ...EMPTY, all, open: all.map((t) => t.pipeline_id), active: shown });
+  });
+}
+
+/** Show pipeline `id` on the canvas; `doc` is its document when the caller already has it. */
+async function show(id: string, doc?: PipelineFile): Promise<void> {
+  const { active } = useTabs.getState();
+  if (id === active) return;
+  const kept = stash.get(id);
+  if (kept === undefined && doc === undefined) {
+    const { c, project_id } = await connection();
+    doc = await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+      path: { project_id, pipeline_id: id },
+    });
+  }
+  await flush(); // a failed save leaves the old canvas showing; the bar says why
+  // Stash under the pipeline the canvas really holds (the shown tab may have changed meanwhile).
+  const shown = usePipeline.getState().meta?.pipeline_id ?? active;
+  if (shown !== null) {
+    const { meta, nodes, edges, groups, frames, unplaced, next: serial } = usePipeline.getState();
+    stash.set(shown, { meta, nodes, edges, groups, frames, unplaced, next: serial });
+  }
+  if (kept !== undefined) {
+    usePipeline.setState(kept);
+    usePipeline.temporal.getState().clear();
+  } else if (doc !== undefined) usePipeline.getState().load(doc);
+  markSaved();
+  useProject.setState({ checked: null }); // the badge belonged to the tab just left
+  void validate();
+  useTabs.setState((s) => ({ active: id, open: s.open.includes(id) ? s.open : [...s.open, id] }));
+}
+
+/** Show tab `id`. */
+export const activate = (id: string) => guarded(() => show(id));
+
+/** A new blank pipeline in its own tab. */
+export const newTab = () =>
+  guarded(async () => {
+    if (useProject.getState().project === null) return;
+    const { c, project_id } = await connection();
+    const n = useTabs.getState().all.length + 1;
+    const doc = await request(c, "post", "/api/v1/projects/{project_id}/pipelines", {
+      path: { project_id },
+      body: { name: i18n.t("tabs.new_name", { n }), template_id: null },
+    });
+    useTabs.setState((s) => ({
+      all: [...s.all, { pipeline_id: doc.pipeline_id, name: doc.name }],
+    }));
+    await show(doc.pipeline_id, doc);
+  });
+
+/** Copy tab `id` into a new pipeline and show it. */
+export const duplicate = (id: string) =>
+  guarded(async () => {
+    await show(id);
+    const doc = currentDocument();
+    const source = useTabs.getState().all.find((t) => t.pipeline_id === id);
+    if (doc === null || source === undefined) throw new Error("nothing to copy yet");
+    const { c, project_id } = await connection();
+    const made = await request(c, "post", "/api/v1/projects/{project_id}/pipelines", {
+      path: { project_id },
+      body: { name: i18n.t("tabs.copy_name", { name: source.name }), template_id: null },
+    });
+    const at = { project_id, pipeline_id: made.pipeline_id };
+    const stored = await request(
+      c,
+      "put",
+      "/api/v1/projects/{project_id}/pipelines/{pipeline_id}",
+      {
+        path: at,
+        header: { "if-match": String(made.revision) },
+        body: { ...doc, ...made, nodes: doc.nodes, edges: doc.edges },
+      },
+    ).catch(async (error: unknown) => {
+      // No blank copy is left behind in the project.
+      await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+        path: at,
+      }).catch(() => undefined);
+      throw error;
+    });
+    useTabs.setState((s) => ({
+      all: [...s.all, { pipeline_id: stored.pipeline_id, name: stored.name }],
+    }));
+    await show(stored.pipeline_id, stored);
+  });
+
+/** Rename tab `id`; the canvas autosave writes it. */
+export const rename = (id: string, name: string) =>
+  guarded(async () => {
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    await show(id);
+    usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, name: trimmed } }));
+    useTabs.setState((s) => ({
+      all: s.all.map((t) => (t.pipeline_id === id ? { ...t, name: trimmed } : t)),
+    }));
+  });
+
+/** The tab next to `id` among the open ones (the one left of it, else the first). */
+function neighbour(open: readonly string[], id: string): string | undefined {
+  const at = open.indexOf(id);
+  return open[at > 0 ? at - 1 : 1];
+}
+
+/** Hide tab `id`; the pipeline stays in the project. The last open tab stays. */
+export const close = (id: string) =>
+  guarded(async () => {
+    const { open, active } = useTabs.getState();
+    if (open.length <= 1) return;
+    if (active === id) await show(neighbour(open, id) as string);
+    useTabs.setState((s) => ({ open: s.open.filter((x) => x !== id) }));
+  });
+
+/** Delete pipeline `id` from the project (the caller has confirmed). The last pipeline stays. */
+export const remove = (id: string) =>
+  guarded(async () => {
+    const { all, open, active } = useTabs.getState();
+    if (all.length <= 1) return;
+    // Switch first: leaving saves the canvas, which must not write a pipeline about to go.
+    if (active === id) {
+      await show(neighbour(open, id) ?? (all.find((t) => t.pipeline_id !== id) as Tab).pipeline_id);
+    }
+    const { c, project_id } = await connection();
+    await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+      path: { project_id, pipeline_id: id },
+    });
+    stash.delete(id);
+    useTabs.setState((s) => ({
+      all: s.all.filter((t) => t.pipeline_id !== id),
+      open: s.open.filter((x) => x !== id),
+    }));
+  });
+
+/** Show the open tab `by` places after (or before) the shown one, wrapping round. */
+export const step = (by: 1 | -1) => {
+  const { open, active } = useTabs.getState();
+  const at = active === null ? -1 : open.indexOf(active);
+  const to = open[(at + by + open.length) % open.length];
+  return to === undefined ? Promise.resolve() : activate(to);
+};
+
+/** Remember where the shown tab's viewport is. */
+export function keepView(view: View): void {
+  const { active } = useTabs.getState();
+  if (active !== null) useTabs.setState((s) => ({ views: { ...s.views, [active]: view } }));
+}
+
+export type TabMark = "running" | "error";
+
+/** Mark of pipeline `id`: its latest run of this session when that is active or failed. */
+export function tabMark(jobs: Readonly<Record<string, JobRun>>, id: string): TabMark | undefined {
+  // Jobs are kept in the order their runs started.
+  const last = Object.values(jobs)
+    .filter((j) => j.pipelineId === id)
+    .at(-1);
+  if (last?.status === "failed") return "error";
+  const active =
+    last?.status === "queued" || last?.status === "running" || last?.status === "cancelling";
+  return active ? "running" : undefined;
+}

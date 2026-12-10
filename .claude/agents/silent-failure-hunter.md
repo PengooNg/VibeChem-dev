@@ -17,7 +17,7 @@ tools: Read, Grep, Glob, Bash
 
 # Silent Failure Hunter Agent
 
-You have zero tolerance for silent failures.
+Find places where a failure is hidden from the caller or the user.
 
 ## Hunt Targets
 

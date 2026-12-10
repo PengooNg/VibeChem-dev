@@ -1,5 +1,6 @@
 ---
 name: block-template
+disable-model-invocation: true
 description: "VibeChem block template and comment style (docs/rules/CODING.md#block-template-and-comment-style): header docstring, typed Params, numbered '# Step N:' comments matching METHODS.md. Load before writing, changing or reviewing any block."
 ---
 

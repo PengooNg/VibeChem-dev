@@ -16,9 +16,6 @@ extraResources:
   # One-folder PyInstaller engine, started by main/engine.ts packagedEngineCommand().
   - from: ../build/engine/vibechem-engine
     to: engine
-  # Reference datasets for the temporary /skeleton/run endpoint (until T4.01).
-  - from: ../testdata
-    to: testdata
 publish: null
 win:
   target:

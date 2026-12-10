@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* app/renderer/src/index.css — Tailwind entry; maps UI_GUIDE tokens to Tailwind and shadcn/ui names. */
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/jetbrains-mono";
-@import "@fontsource-variable/noto-sans-jp";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-jp/400.css";
+@import "@fontsource/ibm-plex-sans-jp/500.css";
+@import "@fontsource/ibm-plex-sans-jp/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource/noto-serif-jp/400.css";
+@import "@fontsource/noto-serif-jp/600.css";
 @import "./ui/tokens.css";
 
-@custom-variant dark (&:is(.dark *));
+/* `dark:` = the two dark themes (UI_GUIDE §1.2). */
+@custom-variant dark (&:is([data-theme="moonlight"] *, [data-theme="campfire"] *));
 
 /* shadcn/ui variable names, defined from the UI_GUIDE tokens */
 :root {
@@ -51,13 +60,23 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-focus: var(--focus);
+  --color-state-ring: var(--state-ring);
   --color-state-done: var(--state-done);
   --color-state-error: var(--state-error);
+  --color-state-warning: var(--state-warning);
+  --color-node-border: var(--node-border);
+  --color-node-border-done: var(--node-border-done);
+  --color-node-border-selected: var(--node-border-selected);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-numbers);
+  --font-read: var(--font-read);
   --spacing: var(--space-unit);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-card);
+  --radius-sm: var(--radius-inner);
+  --shadow-float: var(--shadow-float);
+  --ease-out: var(--ease-out);
+  --ease-in: var(--ease-in);
 }
 
 @layer base {
@@ -67,4 +86,97 @@
   body {
     @apply bg-background text-foreground font-sans text-sm;
   }
+}
+
+/* Queued ring: dashes turn once per 4.8 s, still under reduced motion (UI_GUIDE.md §0 C7). */
+@keyframes ring-spin {
+  to {
+    rotate: 270deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ring-spin {
+    animation: ring-spin 4.8s linear infinite;
+  }
+}
+
+/* C13: canvas nodes, edges and controls are Tab stops; React Flow's own `outline: none` loads
+   later, hence the `.react-flow` prefix. An SVG edge also turns its path `--focus`. */
+.react-flow .react-flow__node.react-flow__node:focus-visible,
+.react-flow .react-flow__edge:focus-visible,
+.react-flow .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.react-flow .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+
+/* C9 cursor map: a drag on a fixed block pans the canvas (`grab`); an incompatible port under a
+   wire refuses it; buttons keep the default cursor. */
+.react-flow .react-flow__node {
+  cursor: grab;
+}
+.react-flow .react-flow__handle.connectingto:not(.valid) {
+  cursor: not-allowed;
+}
+
+/* Minimap and zoom controls (canvas overlays, C10 layer 10): theme surfaces, hairline borders,
+   no elevation (C4), 32 px buttons (C1), concentric radii (C2). */
+.react-flow {
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--bg) 60%, transparent);
+  --xy-minimap-mask-stroke-color: var(--border);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: none;
+}
+.react-flow .react-flow__minimap,
+.react-flow .react-flow__controls {
+  z-index: var(--z-overlay);
+  margin-bottom: 24px; /* clear of the attribution link below */
+}
+.react-flow .react-flow__minimap {
+  pointer-events: none; /* an overview only: on a small canvas it lies over blocks, which stay usable */
+  margin-right: 64px; /* left of the zoom controls */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.react-flow .react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.react-flow .react-flow__controls-button {
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  cursor: default;
+}
+.react-flow .react-flow__controls-button:first-child {
+  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
+}
+.react-flow .react-flow__controls-button:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
+}
+
+/* The browser's own surfaces follow the theme: scrollbars, placeholders, React Flow's attribution. */
+* {
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.react-flow .react-flow__attribution {
+  background: transparent;
+}
+.react-flow .react-flow__attribution a {
+  color: var(--text-muted);
 }

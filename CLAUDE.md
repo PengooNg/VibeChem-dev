@@ -1,6 +1,6 @@
 # CLAUDE.md — rules for working on VibeChem
 
-> v1.1 · 2026-11-27 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). The full rules live in the files named below; each starts with "Read this when …". Old section numbers (§1–§14) are gone: cite `file#heading` instead.
+> v1.2 · 2026-12-10 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). The full rules live in the files named below; each starts with "Read this when …". Cite rules as `file#heading`.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
@@ -18,9 +18,10 @@ caveman for chat with Quan and PR narrative sections only; fixed formats (`▶`/
 Never caveman inside files (code, comments, docstrings, commits, docs, handoff notes). Full rule: docs/rules/PRECEDENCE.md#voice.
 
 ## Models
-Main session and default step-runner: `sonnet`, effort medium. Hard steps: `opus`, effort medium, chosen by `uv run python scripts/pick_model.py <step-id>`.
+70/30 parallel routing (`docs/rules/MODELS.md`): Claude runs Lane A (~70%: `sonnet` medium default; `opus` medium via `uv run python scripts/pick_model.py <step-id> --info` for `Size L`, `⚑opus`, hard paths, gates, `S1_BUG`, 1× escalation); Antigravity runs Lane B (~30% standalone UI/plots/jobs/learn/i18n in `c:\dev\vibechem-agy`).
+Hard-path signal: `step-runner` runs `pick_model.py <step-id> --check-diff origin/<phase>` before merge; exit `3` stops `HUMAN_STEP` so Quan calls Antigravity `Neon (High)` `/review-pr`.
 Light helpers (`Explore`, `scribe`): `haiku`, effort low. Never Fable or `best`; never effort high/xhigh/max unless Quan asks.
-Details and the Opus rule: docs/rules/MODELS.md.
+Quota gate (>90% weekly): check both Claude and Antigravity before running anything; fallback to Gemini 4 Neon via `AGENTS.md` if Claude ≥ 90%, stop if both ≥ 90%. Details: docs/rules/MODELS.md.
 
 ## Where to find things
 | When you … | Read |
@@ -45,6 +46,7 @@ Details and the Opus rule: docs/rules/MODELS.md.
 | need algorithm definitions | `docs/METHODS.md` |
 | need versions, layout, commands, CI, reuse register | `docs/TECH_STACK.md` |
 | need UI rules | `docs/UI_GUIDE.md` |
+| check the UI against the design rules | the audit-ui skill, docs/UI_GUIDE.md#0-craft-rules-c1c16 |
 | phase gate | docs/rules/WORKFLOW.md#phase-end, docs/QA.md#91-phase-gate |
 Before editing a package, also read that package's `README.md`. Read only what the step tells you.
 

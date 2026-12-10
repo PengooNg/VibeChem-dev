@@ -54,6 +54,8 @@ REQUIREMENTS = frozenset({"y", "classes", "groups", "spatial"})
 """Values allowed in an input port's ``requires`` (DATA_MODEL.md §4.3)."""
 TIERS = ("P0", "P1", "P2")
 """Priority tiers of FUNCTION_CATALOG.md."""
+COSTS = ("light", "heavy")
+"""Block compute cost classes for the auto-run lane (DATA_MODEL.md §2.3)."""
 
 _SNAKE = re.compile(r"[a-z][a-z0-9_]*")
 _BLOCK_ID = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
@@ -721,6 +723,7 @@ class BlockMeta:
     inputs: tuple[Port, ...]
     outputs: tuple[Port, ...]
     params: tuple[tuple[str, ParamSpec], ...]
+    cost: Literal["light", "heavy"] = "light"
     implementation: tuple[str, str] = ("vibechem", "")
     custom_panel: str | None = None
 
@@ -732,6 +735,11 @@ class BlockMeta:
     def tooltip_key(self) -> str:
         return f"blocks.{self.block_id}.tip"
 
+    @property
+    def search_key(self) -> str:
+        """Comma-separated search aliases per language (DATA_MODEL.md §2.3)."""
+        return f"blocks.{self.block_id}.search"
+
     def to_dict(self) -> dict[str, JSONValue]:
         return {
             "block_id": self.block_id,
@@ -739,8 +747,10 @@ class BlockMeta:
             "block_class": self.block_class,
             "title_key": self.title_key,
             "tooltip_key": self.tooltip_key,
+            "search_key": self.search_key,
             "icon": self.icon,
             "fitted": self.fitted,
+            "cost": self.cost,
             "tier": self.tier,
             "inputs": [p.to_dict("input") for p in self.inputs],
             "outputs": [p.to_dict("output") for p in self.outputs],
@@ -777,6 +787,7 @@ class Block:
     references: ClassVar[tuple[str, ...]] = ()
     params_type: ClassVar[type] = NoParams
     block_class: ClassVar[str | None] = None
+    cost: ClassVar[Literal["light", "heavy"]] = "light"
     tier: ClassVar[str] = "P0"
     implementation: ClassVar[tuple[str, str] | None] = None
     custom_panel: ClassVar[str | None] = None
@@ -822,6 +833,8 @@ class Block:
             raise TypeError(f"{name}.fitted must be a bool")
         if cls.tier not in TIERS:
             raise ValueError(f"{name}.tier {cls.tier!r} must be one of {TIERS}")
+        if cls.cost not in COSTS:
+            raise ValueError(f"{name}.cost {cls.cost!r} must be one of {COSTS}")
         block_class = raw["block_class"]
         if block_class is None:
             block_class = block_id.partition(".")[0]
@@ -857,6 +870,7 @@ class Block:
             icon=cls.icon,
             fitted=cls.fitted,
             tier=cls.tier,
+            cost=cls.cost,
             references=cls.references,
             inputs=cls.inputs,
             outputs=cls.outputs,

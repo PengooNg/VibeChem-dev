@@ -143,20 +143,36 @@ def test_all_issues_are_collected() -> None:
     ]
 
 
+def test_unknown_block_is_an_issue_and_its_edges_are_skipped() -> None:
+    p = _pipeline({"a": "test.unknown", "b": "test.step"}, [("a", "spectra", "b", "spectra")])
+    issues = validate_graph(p, REGISTRY)
+    assert [(i.code, i.node_id, i.port_id) for i in issues] == [
+        ("PIPELINE_BLOCK_UNKNOWN", "a", None),
+        ("PIPELINE_REQUIRED_INPUT_MISSING", "b", "spectra"),
+    ]
+    assert issues[0].params == {"block_id": "test.unknown"}
+
+
 @pytest.mark.parametrize(
-    ("nodes", "edges"),
+    ("edge", "expected", "direction"),
     [
-        ({"a": "test.unknown"}, []),
-        ({"a": "test.source", "b": "test.step"}, [("x", "spectra", "b", "spectra")]),
-        ({"a": "test.source", "b": "test.step"}, [("a", "nope", "b", "spectra")]),
-        ({"a": "test.source", "b": "test.step"}, [("a", "spectra", "b", "nope")]),
+        (("a", "nope", "b", "extra"), ("a", "nope"), "output"),
+        (("a", "spectra", "b", "nope"), ("b", "nope"), "input"),
     ],
 )
-def test_malformed_references_raise(
-    nodes: dict[str, str], edges: list[tuple[str, str, str, str]]
+def test_unknown_port_is_an_issue(
+    edge: tuple[str, str, str, str], expected: tuple[str, str], direction: str
 ) -> None:
-    with pytest.raises(ValueError, match=r"unknown"):
-        validate_graph(_pipeline(nodes, edges), REGISTRY)
+    p = _pipeline({"a": "test.source", "b": "test.step"}, [("a", "spectra", "b", "spectra"), edge])
+    [issue] = validate_graph(p, REGISTRY)
+    assert (issue.code, issue.node_id, issue.port_id) == ("PIPELINE_PORT_UNKNOWN", *expected)
+    assert issue.params == {"direction": direction, "edge_id": "eg_1"}
+
+
+def test_edge_to_a_missing_node_raises() -> None:
+    p = _pipeline({"a": "test.source", "b": "test.step"}, [("x", "spectra", "b", "spectra")])
+    with pytest.raises(ValueError, match=r"unknown node"):
+        validate_graph(p, REGISTRY)
 
 
 def test_duplicate_node_id_raises() -> None:

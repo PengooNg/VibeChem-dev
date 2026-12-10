@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/library/groupBlocks.ts — search and grouping of the block library entries.
+
+/** One library entry with its texts already translated. */
+export interface LibraryItem {
+  blockId: string;
+  blockClass: string;
+  classLabel: string;
+  title: string;
+  tip: string;
+  /** Comma-separated search aliases (`search_key`, DATA_MODEL.md §2.3). */
+  aliases: string;
+}
+
+export interface LibraryGroup {
+  blockClass: string;
+  classLabel: string;
+  items: LibraryItem[];
+}
+
+/** Block classes in workflow order (FUNCTION_CATALOG.md, UI_GUIDE.md §2.2); others go last. */
+const ORDER = [
+  "data",
+  "explore",
+  "preprocess",
+  "split",
+  "validate",
+  "select",
+  "model",
+  "transfer",
+  "stats",
+  "imaging",
+  "deploy",
+];
+
+/** Full-width forms and decomposed accents (JA/VI input) must match the stored text. */
+const fold = (text: string) => text.normalize("NFKC").toLowerCase();
+
+const rank = (blockClass: string) => {
+  const i = ORDER.indexOf(blockClass);
+  return i === -1 ? ORDER.length : i;
+};
+
+/** `needle` in order inside `term`, starting at its first letter ("savgol" → "savitzky-golay"). */
+function abbreviates(needle: string, term: string): boolean {
+  if (term[0] !== needle[0]) return false;
+  let i = 0;
+  for (const ch of term) if (ch === needle[i]) i += 1;
+  return i === needle.length;
+}
+
+/** Every query word is in the entry's texts, or abbreviates its title or one alias. */
+function matches(item: LibraryItem, words: readonly string[]): boolean {
+  const text = fold([item.title, item.aliases, item.tip, item.classLabel, item.blockId].join("\n"));
+  const terms = [item.title, ...item.aliases.split(",")].map((t) => fold(t.trim()));
+  return words.every((w) => text.includes(w) || terms.some((t) => abbreviates(w, t)));
+}
+
+export function groupBlocks(
+  items: readonly LibraryItem[],
+  query: string,
+  language?: string,
+): LibraryGroup[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const hits = items
+    .filter((i) => matches(i, words))
+    .sort(
+      (a, b) =>
+        rank(a.blockClass) - rank(b.blockClass) ||
+        a.blockClass.localeCompare(b.blockClass) ||
+        a.title.localeCompare(b.title, language),
+    );
+  const groups: LibraryGroup[] = [];
+  for (const item of hits) {
+    const last = groups.at(-1);
+    if (last?.blockClass === item.blockClass) last.items.push(item);
+    else groups.push({ blockClass: item.blockClass, classLabel: item.classLabel, items: [item] });
+  }
+  return groups;
+}

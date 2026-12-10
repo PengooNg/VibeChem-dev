@@ -41,6 +41,8 @@ TASKS_MD = """\
 REQUIRED = [
     *(f"{job} ({os})" for job in ("check", "wheels") for os in ("linux", "windows", "macos")),
     "sanitizer (linux)",
+    "tsan (linux)",
+    "lint (native)",
 ]
 GREEN = [{"name": name, "bucket": "pass"} for name in REQUIRED]
 
@@ -54,6 +56,7 @@ class FakeGh:
         checks: list[dict[str, str]] | None = None,
         tasks_md: str = TASKS_MD,
         fail_on: str | None = None,
+        head_tasks_md: str | None = None,
     ) -> None:
         self.pr: dict[str, Any] = {
             "number": 12,
@@ -67,6 +70,7 @@ class FakeGh:
         }
         self.checks = GREEN if checks is None else checks
         self.tasks_md = tasks_md
+        self.head_tasks_md = head_tasks_md
         self.fail_on = fail_on
         self.calls: list[list[str]] = []
 
@@ -87,6 +91,8 @@ class FakeGh:
         if args[0] == "api":
             if self.fail_on == "api TASKS":
                 raise merge_step.GhError("gh api failed (1): Not Found")
+            if self.head_tasks_md is not None and args[-1].endswith(f"ref={self.pr['headRefOid']}"):
+                return self.head_tasks_md
             return self.tasks_md
         if command == "pr merge":
             return ""
@@ -170,6 +176,18 @@ class MergeTests(unittest.TestCase):
         fake = FakeGh(checks=[*GREEN, {"name": "installers", "bucket": "skipping"}])
         self.assertEqual(run_main(fake)[0], 0)
 
+    def test_step_found_on_base_does_not_read_the_head(self) -> None:
+        fake = FakeGh(head_tasks_md="")
+        self.assertEqual(run_main(fake)[0], 0)
+        self.assertEqual(len(fake.tasks_calls()), 1)
+
+    def test_step_split_introduced_by_the_pr_is_read_from_the_head(self) -> None:
+        head = TASKS_MD + "### T2.01a · Split part a · Q · Size S\n"
+        fake = FakeGh(pr={"title": "[T2.01a] Split part a"}, head_tasks_md=head)
+        self.assertEqual(run_main(fake)[0], 0)
+        refs = [c[-1].rsplit("ref=", 1)[1] for c in fake.tasks_calls()]
+        self.assertEqual(refs, ["phase-0", "abc123"])
+
     def test_sub_step_is_not_confused_with_its_parent(self) -> None:
         tasks = TASKS_MD.replace("T1.07 SNV, MSC, detrend, cut", "T1.07 SNV, MSC 👤")
         fake = FakeGh(
@@ -230,6 +248,15 @@ class RefusalTests(unittest.TestCase):
 
     def test_unknown_step_is_refused(self) -> None:
         self.assert_refused(FakeGh(pr={"title": "[T9.99] Nope"}), "T9.99 is not in docs/TASKS.md")
+
+    def test_step_missing_on_base_and_head_is_refused(self) -> None:
+        fake = FakeGh(pr={"title": "[T9.99] Nope"}, head_tasks_md=TASKS_MD)
+        self.assert_refused(fake, "T9.99 is not in docs/TASKS.md on 'phase-0'")
+
+    def test_human_step_introduced_on_head_is_refused(self) -> None:
+        head = TASKS_MD + "### T2.01 · New thing 👤 · Q · Size S\n"
+        fake = FakeGh(pr={"title": "[T2.01] New thing"}, head_tasks_md=head)
+        self.assert_refused(fake, "T2.01 is a 👤 step")
 
     def test_failing_or_pending_checks_are_refused(self) -> None:
         for bucket in ("fail", "pending", "cancel"):

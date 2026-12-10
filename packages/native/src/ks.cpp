@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -67,7 +68,8 @@ double dot(const double* a, const double* b, std::size_t p) {
 void validate(const KsDistance& d, int n_threads) {
     const std::size_t n = d.sq.size();
     const bool sizes = d.Zc.size() == n * d.p && d.same.size() == n && d.Y.size() == n * d.k;
-    if (!sizes || !(d.max_x > 0.0) || !(d.max_y > 0.0) || n_threads < 1) {
+    const bool tie = d.tie >= 0.0 && std::isfinite(d.tie);
+    if (!sizes || !(d.max_x > 0.0) || !(d.max_y > 0.0) || !tie || n_threads < 1) {
         throw std::invalid_argument("ks: inconsistent inputs");
     }
 }
@@ -129,6 +131,44 @@ void check_order(const KsDistance& d, std::span<const std::int64_t> order, std::
     if (n_first == 2 && order[0] == order[1]) {
         throw std::invalid_argument("ks_order: the two start rows are equal");
     }
+}
+
+// Step 3 of ks_farthest: the first pair (lowest i, then j) within d.tie of top, the
+// largest distance; value stays top.value. Same bounded search as Step 2 (u per row,
+// by_u = rows by decreasing u, tol = rounding bound).
+Farthest first_tied(const KsDistance& d, std::span<const double> u,
+                    std::span<const std::size_t> by_u, double tol, const Farthest& top,
+                    std::size_t n_workers) {
+    const std::size_t n = d.sq.size();
+    const double at_least = top.value - d.tie;
+    auto lower = [](const Farthest& a, const Farthest& b) {
+        return a.i != b.i ? a.i < b.i : a.j < b.j;
+    };
+    std::vector<Farthest> best(n_workers, top);
+    auto search = [&](std::size_t w) {
+        Farthest local = top;
+        for (std::size_t a = w; a + 1 < n; a += n_workers) {
+            const std::size_t ia = by_u[a];
+            for (std::size_t b = a + 1; b < n && u[ia] + u[by_u[b]] >= at_least - tol; ++b) {
+                const std::size_t ib = by_u[b];
+                const Farthest pair{
+                    .value = top.value,
+                    .i = std::min(ia, ib),
+                    .j = std::max(ia, ib),
+                };
+                if (lower(pair, local) && distance(d, ia, ib) >= at_least) {
+                    local = pair;
+                }
+            }
+        }
+        best[w] = local;
+    };
+    parallel_for(n_workers, static_cast<int>(n_workers), [&](std::size_t first, std::size_t last) {
+        for (std::size_t w = first; w < last; ++w) {
+            search(w);
+        }
+    });
+    return *std::ranges::min_element(best, lower);
 }
 
 // Lowest row index with the largest value of a block
@@ -195,16 +235,28 @@ class MaxMin {
         MaxMin* loop_;
     };
 
-    // Step 4: the largest block maximum, lowest block first (= lowest row index)
+    // Step 4: the lowest row within d.tie of the largest block maximum. It lies in the
+    // first block whose maximum reaches the threshold, at or before that maximum's row.
     void pick_next() noexcept {
-        Best top;
+        double top = kSelected;
         for (const Best& b : best_) {
-            if (b.value > top.value) {
-                top = b;
+            top = std::max(top, b.value);
+        }
+        const double threshold = top - d_.tie;
+        std::size_t row = 0;
+        for (std::size_t w = 0; w < best_.size(); ++w) {
+            if (best_[w].value >= threshold) {
+                // bounded by the block end, though the block maximum's row always qualifies
+                const std::size_t end = std::min((w + 1) * block_, min_d_.size());
+                row = w * block_;
+                while (row + 1 < end && min_d_[row] < threshold) {
+                    ++row;
+                }
+                break;
             }
         }
-        order_[n_done_] = static_cast<std::int64_t>(top.row);
-        min_d_[top.row] = kSelected;
+        order_[n_done_] = static_cast<std::int64_t>(row);
+        min_d_[row] = kSelected;
         finished_ = ++n_done_ == order_.size();
     }
 
@@ -266,7 +318,8 @@ class MaxMin {
 }  // namespace
 
 double distance(const KsDistance& d, std::size_t i, std::size_t j) {
-    // Step 1: d_x by the Gram identity, the same expression order as the reference
+    // Step 1: d_x by the Gram identity; equals the NumPy reference up to rounding (the dot
+    // product sums in 8 lanes, BLAS in its own order), which the tie tolerance absorbs
     double d_x = 0.0;
     if (d.same[i] != d.same[j]) {
         const double g = dot(d.Zc.data() + (i * d.p), d.Zc.data() + (j * d.p), d.p);
@@ -326,7 +379,8 @@ Farthest ks_farthest(const KsDistance& d, int n_threads) {
             search(w);
         }
     });
-    return *std::ranges::min_element(best, better);
+    const Farthest top = *std::ranges::min_element(best, better);
+    return d.tie == 0.0 ? top : first_tied(d, u, by_u, tol, top, n_workers);
 }
 
 void ks_order(const KsDistance& d, std::span<std::int64_t> order, std::size_t n_first,

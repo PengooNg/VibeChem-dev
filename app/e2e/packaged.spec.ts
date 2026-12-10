@@ -1,23 +1,61 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/e2e/packaged.spec.ts — installer smoke test: the packaged app starts its bundled engine
-// and runs the skeleton pipeline from the app://vibechem origin (TASKS.md T0.11).
+// app/e2e/packaged.spec.ts — installer smoke test: the packaged app starts its bundled engine,
+// opens a project and runs a Dataset → SNV pipeline from the app://vibechem origin (TASKS.md T0.11;
+// on the real run route since T4.08b). The dataset comes from the repository checkout, not the app.
 //
 // Runs only when VIBECHEM_PACKAGED_APP points at the executable inside electron-builder's
 // unpacked output (installers.yml); skipped in `pnpm e2e`.
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { _electron as electron, expect, test } from "@playwright/test";
+
+import { roomy } from "./pointer";
+import { seedSnvProject } from "./seed";
 
 const executablePath = process.env["VIBECHEM_PACKAGED_APP"];
 
 test("packaged app: bundled engine answers the app://vibechem page", async () => {
   test.skip(executablePath === undefined, "set VIBECHEM_PACKAGED_APP to a packaged executable");
+  const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-packaged-"));
   const app = await electron.launch({ executablePath: executablePath ?? "" });
+  // The engine's stderr (its logs and tracebacks) reaches the main process's stderr.
+  let stderr = "";
+  app.process().stderr?.on("data", (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString()).slice(-4000);
+  });
   try {
-    const window = await app.firstWindow();
+    await app.evaluate(({ dialog }, chosen) => {
+      dialog.showOpenDialog = (() =>
+        Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
+    }, folder);
+    // A small runner screen squeezes the top bar; the dev e2e tests use the same size.
+    const window = await roomy(app);
     expect(window.url()).toBe("app://vibechem/index.html");
 
-    await window.getByRole("button", { name: "Run" }).click();
-    // Port + token came over IPC, and the engine accepted the app origin (CORS + Origin check).
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });
+    await seedSnvProject(window, folder);
+    // Opening and running go through the page: the engine accepted the app origin (CORS + Origin check).
+    await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
+    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await window.getByRole("button", { name: "Run", exact: true }).click();
+    const snv = window.locator('.react-flow__node[data-id="nd_snv"]');
+    await expect(snv.locator('[data-state="done"]'))
+      .toBeVisible({ timeout: 90_000 })
+      .catch(async (error: unknown) => {
+        // Say what the app showed: an engine error in the app bar, or the node's state.
+        const alerts = await window.getByRole("alert").allTextContents();
+        const state = await snv
+          .locator("[data-state]")
+          .getAttribute("data-state")
+          .catch(() => null);
+        throw new Error(
+          `SNV not done (state ${String(state)}; alerts ${JSON.stringify(alerts)})
+${stderr}`,
+          { cause: error },
+        );
+      });
+    await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
   } finally {
     await app.close();
   }

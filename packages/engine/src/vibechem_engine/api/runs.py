@@ -1,0 +1,488 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/src/vibechem_engine/api/runs.py
+"""Run routes: start, list, get, cancel (DATA_MODEL.md §2.7).
+
+``POST …/runs`` checks the request (revision, targets, validation, datasets), sends
+``run.started`` and returns ``202``; the run itself goes on in a thread: it loads the
+datasets (``data/<dataset_id>/``, their stored ``result_key`` as source keys, R55 b),
+opens the project's result cache (``cache/``, cap from the settings) and calls
+:func:`~vibechem_engine.runners.run_pipeline` with the memory budget
+(``memory_budget_fraction`` times the available memory) on its own process pool. Its node and
+progress events and ``run.finished`` go to the :class:`~vibechem_engine.api.events.EventHub`
+and into the run's snapshot (``GET …/runs/{run_id}``). One run per open project at a
+time (``409 RUN_ALREADY_ACTIVE``): the cache folder has one owner. Closing the project
+cancels its run and waits for it.
+
+:class:`Runs` also keeps what the runs produced (:mod:`.records`, T4.02c): the results
+routes and ``stale_nodes`` of the validate route read it.
+"""
+
+from __future__ import annotations
+
+import logging
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+import psutil
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from vibechem_core.registry import Registry
+from vibechem_engine.api.estimates import AUTO_RUN_HEAVY_THRESHOLD_S, estimate_pipeline
+from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.models import (
+    CancelledRun,
+    RunList,
+    RunSnapshot,
+    StartedRun,
+    documented,
+)
+from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND, PIPELINE_REVISION_CONFLICT
+from vibechem_engine.api.projects import Session, invalid
+from vibechem_engine.api.records import NodeRecord, Records, cut, fingerprint
+from vibechem_engine.cache import ResultCache
+from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
+from vibechem_engine.errors import ApiError
+from vibechem_engine.executor import Executor, ProcessExecutor
+from vibechem_engine.formats import PipelineFile, ProjectFile, load_pipeline
+from vibechem_engine.ids import new_id
+from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
+from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
+from vibechem_engine.runners import PipelineRun, run_pipeline
+
+__all__ = [
+    "RUN_ALREADY_ACTIVE",
+    "RUN_NOT_FOUND",
+    "RUN_PIPELINE_INVALID",
+    "Runs",
+    "StartRun",
+    "make_runs_router",
+]
+
+_log = logging.getLogger(__name__)
+
+RUN_ALREADY_ACTIVE = "RUN_ALREADY_ACTIVE"
+RUN_NOT_FOUND = "RUN_NOT_FOUND"
+RUN_PIPELINE_INVALID = "RUN_PIPELINE_INVALID"
+_JOIN_TIMEOUT_S = 60.0  # the scheduler kills stuck workers after 5 s; this is a backstop
+
+make_executor: Any = ProcessExecutor
+"""``(max_workers, spill_dir) -> Executor`` for a run; tests swap in an in-process one."""
+
+
+class StartRun(BaseModel):
+    """``POST …/runs`` body."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pipeline_id: str
+    revision: Annotated[int, Field(ge=0)]
+    targets: list[str] = Field(default_factory=list[str])
+    mode: Literal["incremental", "full"] = "incremental"
+    lane: Literal["manual", "auto"] = "manual"
+    cores: Annotated[int, Field(ge=1)] | None = None
+    seed: Annotated[int, Field(ge=0)] | None = None
+
+
+def _auto_filter(
+    doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry
+) -> dict[str, Any]:
+    """Keep only nodes eligible for the ``auto`` lane whose parents are also kept (§2.7, §8.2–8.4)."""
+    estimates = estimate_pipeline(path, project, doc, registry)
+    nodes = {n["node_id"]: n for n in doc["nodes"]}
+    parents: dict[str, list[str]] = {nid: [] for nid in nodes}
+    children: dict[str, list[str]] = {nid: [] for nid in nodes}
+    indeg: dict[str, int] = dict.fromkeys(nodes, 0)
+    for e in doc["edges"]:
+        src, dst = e["from_node"], e["to_node"]
+        if src in nodes and dst in nodes:
+            parents[dst].append(src)
+            children[src].append(dst)
+            indeg[dst] += 1
+
+    ready = [nid for nid, deg in indeg.items() if deg == 0]
+    keep: set[str] = set()
+    idx = 0
+    while idx < len(ready):
+        nid = ready[idx]
+        idx += 1
+        node = nodes[nid]
+        bid = node["block_id"]
+        pin = node.get("auto_run")
+        if pin is True:
+            eligible = True
+        elif pin is False:
+            eligible = False
+        elif bid == DATASET_BLOCK:
+            eligible = True
+        elif bid in registry:
+            est = estimates.get(nid)
+            eligible = registry.meta(bid).cost == "light" and (
+                est is None or est <= AUTO_RUN_HEAVY_THRESHOLD_S
+            )
+        else:
+            eligible = False
+        if eligible and all(p in keep for p in parents[nid]):
+            keep.add(nid)
+        for child in children[nid]:
+            indeg[child] -= 1
+            if indeg[child] == 0:
+                ready.append(child)
+
+    return {
+        **doc,
+        "nodes": [n for n in doc["nodes"] if n["node_id"] in keep],
+        "edges": [e for e in doc["edges"] if e["from_node"] in keep and e["to_node"] in keep],
+    }
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclass
+class _Run:
+    """One run and its snapshot (§2.7); changed only under :class:`_Runs` ``lock``."""
+
+    run_id: str
+    project_id: str
+    pipeline_id: str
+    revision: int
+    seed: int
+    cores: int
+    node_ids: list[str]
+    lane: Literal["manual", "auto"] = "manual"
+    status: str = "queued"
+    started_at: str | None = None
+    finished_at: str | None = None
+    progress: dict[str, Any] = field(
+        default_factory=lambda: {"done_tasks": 0, "total_tasks": 0, "eta_s": None}
+    )
+    nodes: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
+    last_seq: int | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)
+    thread: threading.Thread | None = None
+
+    def active(self) -> bool:
+        return self.status in ("queued", "running")
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "pipeline_id": self.pipeline_id,
+            "revision": self.revision,
+            "status": self.status,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "seed": self.seed,
+            "cores_used": self.cores,
+            "progress": dict(self.progress),
+            "nodes": [dict(self.nodes[n]) for n in self.node_ids if n in self.nodes],
+            "last_seq": self.last_seq,
+        }
+
+
+class Runs:
+    """The runs of the open project, what they produced, its result cache, and the event
+    publishing."""
+
+    def __init__(self, hub: EventHub, registry: Registry) -> None:
+        self.hub, self.registry = hub, registry
+        self.lock = threading.Lock()
+        self.runs: dict[str, _Run] = {}  # start order
+        self.caches: dict[Path, ResultCache] = {}
+        self.records = Records()
+
+    def emit(self, run: _Run, kind: str, data: dict[str, Any]) -> int:
+        """Publish one event of ``run`` and apply it to the run's snapshot."""
+        with self.lock:
+            if kind == "node.state":
+                run.nodes[str(data["node_id"])] = dict(data)  # a new state drops the progress
+            elif kind == "node.progress" and data["node_id"] in run.nodes:
+                run.nodes[str(data["node_id"])]["progress"] = {
+                    "done": data["done"], "total": data["total"]}  # fmt: skip
+            elif kind == "run.progress":
+                run.progress = {k: data[k] for k in ("done_tasks", "total_tasks", "eta_s")}
+            run.last_seq = self.hub.publish(
+                kind, data, project_id=run.project_id, run_id=run.run_id
+            )
+            return run.last_seq
+
+    def open_cache(self, path: Path, cap_bytes: int) -> ResultCache:
+        """The project's result cache (one instance until the project closes); ``OSError``
+        if the folder cannot be used."""
+        with self.lock:
+            cache = self.caches.get(path)
+            if cache is None:
+                cache = self.caches[path] = ResultCache(path / "cache", cap_bytes)
+            cache.cap_bytes = cap_bytes  # the settings may have changed
+            return cache
+
+    def cache(self, path: Path, cap_bytes: int) -> ResultCache | None:
+        """:meth:`open_cache`, or ``None`` (do without it) if it cannot be opened."""
+        try:
+            return self.open_cache(path, cap_bytes)
+        except Exception:  # noqa: BLE001  (R71 e: a cache problem never fails the run)
+            _log.warning("cache: cannot open %s, running without it", path, exc_info=True)
+            return None
+
+    def active(self, project_id: str) -> bool:
+        """Whether a run of ``project_id`` is queued or running."""
+        with self.lock:
+            return any(r.active() and r.project_id == project_id for r in self.runs.values())
+
+    def node_view(
+        self, path: Path, project: ProjectFile, doc: dict[str, Any], node_id: str, cap_bytes: int
+    ) -> tuple[str, NodeRecord | None]:
+        """State of ``node_id`` in the stored pipeline ``doc`` (§2.6) and the record whose
+        results it may show: during a run of the node the live state and no record; else
+        ``idle`` (never run), ``stale`` (edited since, or a result is gone) or the state
+        the last run left."""
+        pipeline_id = str(doc["pipeline_id"])
+        with self.lock:
+            for run in reversed(list(self.runs.values())):
+                if (run.active() and run.project_id == project.project_id
+                        and run.pipeline_id == pipeline_id and node_id in run.node_ids):  # fmt: skip
+                    return str(run.nodes.get(node_id, {}).get("state", "queued")), None
+            record = self.records.nodes.get((pipeline_id, node_id))
+            if record is None:
+                return "idle", None
+            current = self.records.current(pipeline_id, record, project.datasets)
+        if not current or record.fingerprint != fingerprint(doc, node_id):
+            return "stale", record
+        if record.state != "done" or not record.ports:
+            return record.state, record
+        if record.dataset_id is not None:
+            present = record.dataset_id in project.datasets
+        else:
+            cache = self.cache(path, cap_bytes)
+            present = cache is not None and all(
+                p.result_key is not None and p.result_key in cache for p in record.ports
+            )
+        return ("done" if present else "stale"), record
+
+    def stale_nodes(
+        self, path: Path, project: ProjectFile, pipeline: PipelineFile, cap_bytes: int
+    ) -> list[str]:
+        """The ``stale`` nodes of ``pipeline``, in node order."""
+        doc = pipeline.model_dump(mode="json")
+        return [
+            n["node_id"]
+            for n in doc["nodes"]
+            if self.node_view(path, project, doc, n["node_id"], cap_bytes)[0] == "stale"
+        ]
+
+    def stop_all(self) -> None:
+        """Cancel every active run, wait for them, forget the project's runs and cache."""
+        with self.lock:
+            active = [r for r in self.runs.values() if r.active()]
+        for run in active:
+            run.cancel.set()
+        for run in active:
+            if run.thread is not None:
+                run.thread.join(_JOIN_TIMEOUT_S)
+                if run.thread.is_alive():
+                    _log.error("run %s did not stop within %s s", run.run_id, _JOIN_TIMEOUT_S)
+        with self.lock:
+            self.runs.clear()
+            self.caches.clear()
+            self.records.clear()
+
+
+def _work(
+    runs: Runs, run: _Run, path: Path, compiled: CompiledPipeline, doc: dict[str, Any],
+    datasets: dict[str, str],
+    reuse: bool, settings: Any, wait_for: tuple[threading.Thread, ...] = (),
+) -> None:  # fmt: skip
+    """The run thread: wait for any preempted auto run, run the pipeline, then send ``run.finished``."""
+    started = time.monotonic()
+    for prev in wait_for:
+        prev.join(_JOIN_TIMEOUT_S)
+        if prev.is_alive():
+            _log.error(
+                "run %s: preempted run %s did not stop within %s s",
+                run.run_id,
+                prev.name,
+                _JOIN_TIMEOUT_S,
+            )
+            runs.emit(
+                run, "log", {"level": "error", "message": f"Previous run {prev.name} did not stop"}
+            )
+            with runs.lock:
+                run.status, run.finished_at = "failed", _now()
+            runs.emit(
+                run,
+                "run.finished",
+                {
+                    "status": "failed",
+                    "duration_s": round(time.monotonic() - started, 3),
+                    "failed_nodes": [],
+                    "cached_tasks": None,
+                },
+            )
+            return
+    with runs.lock:
+        run.status = "running"
+    out: PipelineRun | None = None
+    produced: dict[str, tuple[str, str]] = {}  # data node -> (dataset_id, result_key)
+    status = "failed"
+
+    def emit(kind: str, data: dict[str, object]) -> None:
+        runs.emit(run, kind, data)
+
+    try:
+        if run.cancel.is_set():
+            status = "cancelled"
+        else:
+            sources = {n: {"spectra": load_dataset(path, d)} for n, d in datasets.items()}
+            produced = {
+                n: (d, str(dataset_info(path, d)["result_key"])) for n, d in datasets.items()
+            }
+            keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
+            budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
+            cache = runs.cache(path, settings.cache_cap_bytes)
+            with tempfile.TemporaryDirectory(prefix="vibechem_run_") as spill:
+                pool: Executor = make_executor(run.cores, Path(spill))
+                try:
+                    out = run_pipeline(
+                        compiled, doc, runs.registry, sources, pool,
+                        root_seed=run.seed, cache=cache, source_keys=None if cache is None else keys,
+                        memory_budget_bytes=budget, reuse=reuse,
+                        emit=emit, cancel=run.cancel,
+                    )  # fmt: skip
+                finally:
+                    pool.shutdown()
+            status = (
+                "cancelled" if run.cancel.is_set() and out.status == "succeeded" else out.status
+            )
+    except Exception as exc:  # noqa: BLE001  (an engine bug or unreadable data: the run fails, the engine stays up)
+        _log.exception("run %s failed outside its nodes", run.run_id)
+        runs.emit(run, "log", {"level": "error", "message": f"Run failed: {exc!r}"})
+        with runs.lock:
+            unfinished = [n for n, s in run.nodes.items() if s["state"] in ("queued", "running")]
+        for node_id in unfinished:  # R58 a: no spinner left behind
+            runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
+    finally:  # always: an active run that never ends would block the project (409)
+        with runs.lock:  # results are listed from the moment the run is no longer active
+            try:
+                states = {n: str(s["state"]) for n, s in run.nodes.items()}
+                runs.records.add(run.pipeline_id, doc, runs.registry, states, out, produced)
+            except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
+                _log.exception("run %s: its results were not recorded", run.run_id)
+                runs.records.clear()  # a half-made record must not read as done
+            run.status, run.finished_at = status, _now()
+            failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
+        cached = None if out is None else len(out.cached)
+        duration = round(time.monotonic() - started, 3)
+        runs.emit(run, "run.finished", {"status": status, "duration_s": duration,
+                                        "failed_nodes": failed, "cached_tasks": cached})  # fmt: skip
+
+
+def make_runs_router(session: Session, runs: Runs) -> APIRouter:
+    """Router for the §2.7 run routes of the open project in ``session``."""
+    router = APIRouter()
+    registry = runs.registry
+    session.on_close.append(runs.stop_all)
+
+    def known(project_id: str, run_id: str) -> _Run:
+        session.opened(project_id)
+        run = runs.runs.get(run_id)
+        if run is None or run.project_id != project_id:
+            raise ApiError(404, RUN_NOT_FOUND, "Unknown run", {"run_id": run_id})
+        return run
+
+    @router.post("/projects/{project_id}/runs", status_code=202, **documented(StartedRun, 202))
+    def start(project_id: str, body: StartRun) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        logical = psutil.cpu_count(logical=True) or 1
+        if body.cores is not None and body.cores > logical:
+            raise invalid(("body", "cores"), f"At most {logical} (logical cores)")
+        with session.lock:
+            path, project = session.opened(project_id)
+            if body.pipeline_id not in project.pipelines:
+                raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
+                               {"pipeline_id": body.pipeline_id})  # fmt: skip
+            stored = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json")
+            if body.revision != stored.revision:
+                raise ApiError(409, PIPELINE_REVISION_CONFLICT, "The pipeline was changed elsewhere",
+                               {"pipeline_id": body.pipeline_id, "revision": stored.revision})  # fmt: skip
+            doc = cut(stored.model_dump(mode="json"), body.targets)
+            if body.lane == "auto":
+                doc = _auto_filter(doc, path, project, registry)
+            issues = Pipeline(doc, registry).validate()
+            if any(i.severity == "error" for i in issues):
+                raise ApiError(422, RUN_PIPELINE_INVALID, "The pipeline has errors",
+                               {"pipeline_id": body.pipeline_id},
+                               extra={"issues": [i.to_dict() for i in issues]})  # fmt: skip
+            datasets: dict[str, str] = {}
+            for node in doc["nodes"]:
+                if node["block_id"] == DATASET_BLOCK:
+                    dataset_id = str(node.get("params", {}).get("dataset_id", ""))
+                    if dataset_id not in project.datasets:
+                        raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset",
+                                       {"dataset_id": dataset_id})  # fmt: skip
+                    datasets[node["node_id"]] = dataset_id
+            settings = session.settings
+            compiled = compile_pipeline(doc, registry)  # may raise: before the run exists
+            planned = sum(t.node_id not in datasets for t in compiled.tasks)
+            reuse = body.lane == "auto" or body.mode == "incremental"
+            with runs.lock:
+                active = [
+                    r for r in runs.runs.values() if r.active() and r.project_id == project_id
+                ]
+                if any(r.lane == "manual" for r in active):
+                    raise ApiError(409, RUN_ALREADY_ACTIVE, "A run is already active",
+                                   {"project_id": project_id})  # fmt: skip
+                # ADR-011: auto runs are replaced by newer auto runs and preempted by manual runs.
+                wait_for: list[threading.Thread] = []
+                for old in active:
+                    old.cancel.set()
+                    if old.thread is not None:
+                        wait_for.append(old.thread)
+                run = _Run(
+                    new_id("run"), project_id, body.pipeline_id, stored.revision,
+                    settings.default_seed if body.seed is None else body.seed,
+                    body.cores or settings.cores_to_use, [n["node_id"] for n in doc["nodes"]],
+                    lane=body.lane, started_at=_now(),
+                )  # fmt: skip
+                runs.runs[run.run_id] = run
+            first = runs.emit(run, "run.started", {"pipeline_id": run.pipeline_id,
+                              "revision": run.revision, "planned_tasks": planned, "cached_tasks": None})  # fmt: skip
+            run.thread = threading.Thread(
+                target=_work,
+                args=(runs, run, path, compiled, doc, datasets, reuse, settings, tuple(wait_for)),
+                name=f"vibechem-{run.run_id}", daemon=True,
+            )  # fmt: skip
+            run.thread.start()
+        return {"run_id": run.run_id, "status": "queued", "planned_tasks": planned,
+                "cached_tasks": None, "first_seq": first}  # fmt: skip
+
+    @router.get("/projects/{project_id}/runs", **documented(RunList))
+    def list_runs(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            session.opened(project_id)
+        with runs.lock:
+            mine = [r for r in runs.runs.values() if r.project_id == project_id]
+            return {"runs": [r.snapshot() for r in reversed(mine)]}  # newest first
+
+    @router.get("/projects/{project_id}/runs/{run_id}", **documented(RunSnapshot))
+    def get(project_id: str, run_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            run = known(project_id, run_id)
+        with runs.lock:
+            return run.snapshot()
+
+    @router.delete(
+        "/projects/{project_id}/runs/{run_id}", status_code=202, **documented(CancelledRun, 202)
+    )
+    def cancel(project_id: str, run_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            run = known(project_id, run_id)
+        run.cancel.set()
+        with runs.lock:
+            return {"status": "cancelling" if run.active() else run.status}
+
+    return router

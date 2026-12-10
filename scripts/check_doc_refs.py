@@ -22,9 +22,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_CLAUDE_LINES = 100
+MAX_AGENTS_LINES = 100
 # Skills written for this project (the vendored ones keep their upstream text).
-OWN_SKILLS = ("phase", "step", "resume", "status", "bug", "block-template")
-REF = re.compile(r"(?<![\w/.-])((?:docs/[\w./-]+?\.md)|CLAUDE\.md|(?:\.claude/[\w./-]+))(#[\w-]+)?")
+OWN_SKILLS = ("phase", "step", "resume", "status", "bug", "block-template", "mock-test", "audit-ui")
+REF = re.compile(
+    r"(?<![\w/.-])((?:docs/[\w./-]+?\.md)|CLAUDE\.md|AGENTS\.md|(?:\.(?:claude|agents)/[\w./-]+))(#[\w-]+)?"
+)
 OLD_CITATION = re.compile(r"CLAUDE\.md ?§")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 HTML_ANCHOR = re.compile(r'<a id="([\w-]+)"></a>')
@@ -59,9 +62,10 @@ def anchors(path: Path) -> set[str]:
 
 def sources(root: Path) -> list[Path]:
     """The files whose references are checked."""
-    files = [root / "CLAUDE.md", *sorted((root / "docs").rglob("*.md"))]
+    files = [root / "CLAUDE.md", root / "AGENTS.md", *sorted((root / "docs").rglob("*.md"))]
     files += sorted((root / ".claude" / "agents").glob("*.md"))
     files += [root / ".claude" / "skills" / s / "SKILL.md" for s in OWN_SKILLS]
+    files += sorted((root / ".agents" / "skills").glob("*/SKILL.md"))
     return [f for f in files if f.is_file()]
 
 
@@ -118,6 +122,11 @@ def check(root: Path, tracked: list[Path]) -> list[str]:
         n = len(claude.read_text(encoding="utf-8").splitlines())
         if n > MAX_CLAUDE_LINES:
             problems.append(f"CLAUDE.md: {n} lines (max {MAX_CLAUDE_LINES})")
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        n = len(agents.read_text(encoding="utf-8").splitlines())
+        if n > MAX_AGENTS_LINES:
+            problems.append(f"AGENTS.md: {n} lines (max {MAX_AGENTS_LINES})")
     return problems
 
 

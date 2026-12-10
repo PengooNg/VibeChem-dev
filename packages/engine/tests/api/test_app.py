@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/tests/api/test_app.py
-"""``GET /health`` and ``GET /blocks`` (DATA_MODEL.md §2.2, §2.3)."""
+"""``GET /health`` and app-wide behaviour (DATA_MODEL.md §1, §2.2)."""
 
 from __future__ import annotations
 
@@ -20,30 +20,12 @@ def test_health_reports_ready(client: TestClient, auth: dict[str, str]) -> None:
     assert body["uptime_s"] >= 0
 
 
-def test_blocks_lists_only_snv(client: TestClient, auth: dict[str, str]) -> None:
-    response = client.get("/api/v1/blocks", headers=auth)
-    assert response.status_code == 200
-    (block,) = response.json()["blocks"]
-    assert block == {  # DATA_MODEL.md §2.3 example
-        "block_id": "preprocess.snv",
-        "version": "1.0.0",
-        "block_class": "preprocess",
-        "title_key": "blocks.preprocess.snv.title",
-        "tooltip_key": "blocks.preprocess.snv.tip",
-        "icon": "glyph-snv",
-        "fitted": False,
-        "tier": "P0",
-        "inputs": [
-            {"port_id": "spectra", "port_type": "Spectra", "required": True, "multiple": False}
-        ],
-        "outputs": [{"port_id": "spectra", "port_type": "Spectra"}],
-    }
-
-
 def test_no_swagger_pages_but_openapi_schema(client: TestClient, auth: dict[str, str]) -> None:
     assert client.get("/docs", headers=auth).status_code == 404
     assert client.get("/redoc", headers=auth).status_code == 404
-    assert "/api/v1/skeleton/run" in client.get("/openapi.json", headers=auth).json()["paths"]
+    paths = client.get("/openapi.json", headers=auth).json()["paths"]
+    assert "/api/v1/health" in paths
+    assert "/api/v1/skeleton/run" not in paths  # removed with the walking skeleton (T4.08b)
 
 
 def test_endpoints_live_under_api_v1(client: TestClient, auth: dict[str, str]) -> None:

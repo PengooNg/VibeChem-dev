@@ -2,52 +2,513 @@
   "app": {
     "name": "VibeChem"
   },
-  "pipeline": {
-    "skeleton": "Khung chạy thử · Bộ dữ liệu → SNV"
-  },
   "toolbar": {
+    "label": "Điều khiển chạy",
     "run": "Chạy",
-    "running": "Đang chạy…"
+    "run_selected": "Chạy đến khối đã chọn",
+    "run_next": "Chạy khối tiếp theo",
+    "auto_run_on": "Tự động chạy khối nhẹ: bật",
+    "auto_run_off": "Tự động chạy khối nhẹ: tắt",
+    "export": "Xuất",
+    "export_pipeline": "Xuất quy trình (.vcp.json)",
+    "export_project": "Xuất dự án (.vcz)",
+    "export_project_title": "Xuất gói dự án VibeChem",
+    "stop": "Dừng",
+    "group": "Nhóm các khối đã chọn",
+    "tip": {
+      "group": "Nhóm các khối đã chọn  Ctrl+G",
+      "group_disabled": "Chọn từ hai khối trở lên chưa thuộc nhóm nào",
+      "run": "Chạy tất cả  Ctrl+Enter",
+      "run_selected": "Chạy đến khối đã chọn  Ctrl+Shift+Enter",
+      "run_selected_disabled": "Chọn một khối trước",
+      "run_disabled": "Mở một dự án và thêm khối trước",
+      "run_next": "Chạy khối tiếp theo",
+      "run_next_disabled": "Mọi khối đã được cập nhật",
+      "export": "Xuất quy trình",
+      "stop": "Dừng chạy",
+      "stop_disabled": "Không có lần chạy thủ công nào đang hoạt động"
+    }
+  },
+  "hud": {
+    "pipeline": "Quy trình",
+    "running": "Đang chạy · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "done": "Xong · {{count}} khối · {{clock}}",
+    "stopped_at": "Đã dừng tại {{block}}"
   },
   "canvas": {
     "label": "Khung vẽ quy trình",
-    "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}"
+    "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
+    "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
+    "check_result": "Hãy kiểm tra kết quả này",
+    "leakage_safe": "Không rò rỉ ✓",
+    "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình.",
+    "minimap": "Bản đồ thu nhỏ",
+    "controls": "Điều khiển thu phóng",
+    "zoom_in": "Phóng to",
+    "zoom_out": "Thu nhỏ",
+    "fit_view": "Hiện tất cả khối",
+    "run_block": "Chạy {{name}}",
+    "run_block_est": "Chạy {{name}} · ~{{est}}",
+    "stop_block": "Dừng {{name}}"
   },
   "state": {
     "idle": "Chưa chạy",
     "running": "Đang chạy",
     "done": "Xong",
-    "error": "Lỗi"
+    "error": "Lỗi",
+    "queued": "Đang chờ",
+    "stale": "Đã cũ"
   },
   "blocks": {
     "data": {
       "dataset": {
-        "title": "Bộ dữ liệu"
+        "title": "Bộ dữ liệu",
+        "tip": "Đưa phổ và giá trị tham chiếu vào quy trình. Mọi quy trình đều bắt đầu từ khối này.",
+        "search": "dữ liệu, phổ, nhập, bảng, mẫu"
       }
     },
     "preprocess": {
       "snv": {
         "title": "SNV",
         "summary": "từng phổ",
-        "tip": "Biến chuẩn hóa chuẩn tắc: trừ trung bình và chia cho độ lệch chuẩn của từng phổ. Dùng để loại bỏ tán xạ và độ lệch đường nền trong phổ NIR."
+        "tip": "Biến chuẩn hóa chuẩn tắc: trừ trung bình và chia cho độ lệch chuẩn của từng phổ. Dùng để loại bỏ tán xạ và độ lệch đường nền trong phổ NIR.",
+        "search": "biến chuẩn hóa, tán xạ, chuẩn hóa, đường nền"
+      },
+      "savgol": {
+        "title": "Savitzky–Golay",
+        "tip": "Làm trơn phổ hoặc lấy đạo hàm bằng cách khớp đa thức trong cửa sổ trượt. Đạo hàm làm giảm độ lệch và độ dốc đường nền; với NIR, cửa sổ 11–21 điểm là phổ biến.",
+        "search": "SG, Savitzky-Golay, làm mượt, đạo hàm, lọc"
+      },
+      "msc": {
+        "title": "MSC",
+        "tip": "Hiệu chỉnh tán xạ nhân: khớp mỗi phổ với một phổ tham chiếu (mặc định là phổ trung bình của tập huấn luyện) rồi loại độ lệch và hệ số nhân. Dùng cho phổ phản xạ khuếch tán của chất rắn và bột.",
+        "search": "hiệu chỉnh tán xạ nhân, tán xạ, chuẩn hóa"
+      },
+      "detrend": {
+        "title": "Khử xu hướng",
+        "tip": "Khớp một đa thức (mặc định bậc 2) cho mỗi phổ rồi trừ đi. Dùng để loại đường nền dốc hoặc cong, thường sau SNV.",
+        "search": "đường nền, đa thức, xu hướng"
+      },
+      "cut": {
+        "title": "Cắt vùng phổ",
+        "tip": "Chỉ giữ lại các khoảng đã chọn trên trục phổ. Dùng để bỏ những vùng nhiễu hoặc không mang thông tin.",
+        "search": "vùng, cắt, bước sóng, khoảng"
+      },
+      "mean_centre": {
+        "title": "Trừ trung bình",
+        "tip": "Trừ phổ trung bình của tập huấn luyện khỏi mọi phổ. Đây là bước thường làm trước PCA hoặc PLS.",
+        "search": "trừ trung bình, căn giữa, MC"
+      },
+      "autoscale": {
+        "title": "Chuẩn hóa thang đo",
+        "tip": "Trừ trung bình rồi chia cho độ lệch chuẩn của từng biến, cả hai tính từ tập huấn luyện. Dùng khi tín hiệu nhỏ cần có trọng số như tín hiệu lớn; cách này cũng khuếch đại nhiễu.",
+        "search": "chuẩn hóa, phương sai đơn vị, z-score"
+      },
+      "pareto": {
+        "title": "Chuẩn hóa Pareto",
+        "tip": "Trừ trung bình rồi chia từng biến cho căn bậc hai của độ lệch chuẩn. Đây là cách trung gian giữa trừ trung bình và chuẩn hóa thang đo.",
+        "search": "Pareto, chuẩn hóa, căn bậc hai, độ lệch chuẩn"
+      }
+    },
+    "model": {
+      "pls": {
+        "title": "Hồi quy PLS",
+        "tip": "Dự đoán giá trị tham chiếu từ phổ thông qua một vài biến ẩn. Đây là mô hình hiệu chuẩn thông dụng cho nồng độ và các tính chất khác.",
+        "search": "PLS, PLSR, bình phương tối thiểu riêng phần, hồi quy, hiệu chuẩn"
+      },
+      "plsda": {
+        "title": "PLS-DA",
+        "tip": "Phân mẫu vào các lớp bằng mô hình PLS. Dùng để phân biệt các nhóm, ví dụ vật liệu hoặc nguồn gốc.",
+        "search": "PLS-DA, phân tích phân biệt, phân loại"
+      }
+    },
+    "validate": {
+      "kfold": {
+        "title": "Kiểm định chéo k-fold",
+        "tip": "Chia mẫu thành k phần và lần lượt để riêng từng phần. Thường dùng 5 hoặc 10 phần; nếu có mẫu lặp, hãy dùng k phần theo nhóm.",
+        "search": "CV, k-fold, kiểm định chéo, phần"
+      },
+      "cv": {
+        "title": "Kiểm định chéo",
+        "tip": "Khớp lại mô hình PLS hoặc PLS-DA trên từng phần và gợi ý số biến ẩn. Nối khối này với một mô hình và một khối chia phần.",
+        "search": "CV, kiểm định chéo, thẩm định, RMSECV"
+      },
+      "venetian_blinds": {
+        "title": "CV kiểu rèm sáo",
+        "tip": "Cứ cách k hàng lại xếp vào cùng một phần, theo thứ tự hàng. Dùng khi các hàng được sắp theo giá trị tham chiếu và hàng liền kề không phải mẫu lặp.",
+        "search": "CV, rèm sáo, xen kẽ, kiểm định chéo"
+      },
+      "contiguous_blocks": {
+        "title": "CV khối liên tiếp",
+        "tip": "Cắt các hàng theo thứ tự thành k khối liền nhau. Dùng khi các hàng kề nhau có liên quan, như chuỗi thời gian.",
+        "search": "CV, khối liên tiếp, kiểm định chéo"
+      },
+      "loo": {
+        "title": "CV bỏ từng mẫu",
+        "tip": "Mỗi lần để riêng một mẫu hoặc một nhóm. Dùng cho bộ dữ liệu rất nhỏ; sai số có thể trông lạc quan khi các mẫu giống nhau.",
+        "search": "CV, LOO, bỏ từng mẫu, jackknife, kiểm định chéo"
+      },
+      "repeated_kfold": {
+        "title": "CV k phần lặp lại",
+        "tip": "Chạy kiểm định chéo k phần nhiều lần, mỗi lần chia ngẫu nhiên lại. Dùng để xem sai số phụ thuộc vào cách chia đến mức nào.",
+        "search": "CV, lặp lại, k-fold, kiểm định chéo"
+      },
+      "group_kfold": {
+        "title": "CV k phần theo nhóm",
+        "tip": "Giữ mọi hàng của một nhóm trong cùng một phần. Dùng cho mẫu lặp hoặc lô không được xuất hiện ở cả tập huấn luyện lẫn tập đánh giá.",
+        "search": "CV, nhóm, k-fold, lặp, kiểm định chéo"
+      },
+      "grid_search": {
+        "title": "Tìm lưới tiền xử lý",
+        "tip": "Kiểm định chéo mọi chuỗi tiền xử lý ứng viên và xếp hạng chúng. Điểm tốt nhất thường lạc quan; hãy dùng kiểm định chéo lồng nhau khi báo cáo sai số.",
+        "search": "tìm lưới, tinh chỉnh, tối ưu, tiền xử lý, so sánh"
+      },
+      "nested_cv": {
+        "title": "Kiểm định chéo lồng nhau",
+        "tip": "Chọn tiền xử lý và số biến ẩn bên trong từng phần ngoài, rồi kiểm tra lựa chọn đó trên phần để riêng. Dùng để báo cáo sai số trung thực sau khi tinh chỉnh.",
+        "search": "CV, lồng nhau, kiểm định chéo kép, tinh chỉnh"
+      }
+    },
+    "split": {
+      "kennard_stone": {
+        "title": "Chia Kennard–Stone",
+        "tip": "Chọn mẫu huấn luyện trải đều trong không gian phổ, phần còn lại làm tập kiểm tra. Dùng khi cần tập hiệu chuẩn phủ toàn dải; tập kiểm tra thường dễ dự đoán hơn mẫu mới.",
+        "search": "KS, Kennard-Stone, huấn luyện, kiểm tra, chia"
+      },
+      "spxy": {
+        "title": "Chia SPXY",
+        "tip": "Giống Kennard–Stone nhưng trải mẫu huấn luyện theo cả phổ và giá trị tham chiếu. Dùng cho hồi quy khi cần phủ cả hai dải.",
+        "search": "SPXY, huấn luyện, kiểm tra, chia"
+      },
+      "random": {
+        "title": "Chia ngẫu nhiên",
+        "tip": "Chia mẫu ngẫu nhiên thành tập huấn luyện và tập kiểm tra, có thể phân tầng. Dùng như một phép kiểm tra giữ lại đơn giản.",
+        "search": "ngẫu nhiên, xáo trộn, huấn luyện, kiểm tra, chia"
       }
     }
   },
-  "datasets": {
-    "gasoline_nir": "Xăng NIR"
-  },
   "plots": {
-    "raw": "Phổ gốc",
-    "snv": "Sau SNV",
-    "empty": "Nhấn Chạy để xem phổ.",
-    "wavelength_nm": "Bước sóng (nm)",
-    "log_inv_r": "log(1/R)",
-    "snv_value": "Giá trị SNV"
+    "axis_nm": "Bước sóng (nm)",
+    "axis_cm1": "Số sóng (cm⁻¹)",
+    "axis_um": "Bước sóng (µm)",
+    "axis_index": "Chỉ số điểm",
+    "viewer": {
+      "mode": "Chế độ hiển thị",
+      "lines": "Đường",
+      "density": "Mật độ",
+      "reset_zoom": "Đặt lại thu phóng",
+      "hover_hint": "Di chuột trên biểu đồ để đọc giá trị. Kéo để phóng to, nhấp đúp để đặt lại.",
+      "row": "Hàng {{row}}",
+      "value": "{{axis}} {{x}} · {{y}}",
+      "sd": "trung bình ± SD: {{mean}} ± {{sd}}",
+      "count": "{{count}} phổ tại đây",
+      "mean": "trung bình {{mean}}",
+      "no_spectra": "Chọn khối có đầu ra Spectra và chạy pipeline để xem phổ.",
+      "loading": "Đang tải phổ…",
+      "failed": "Không tải được bản xem trước phổ."
+    }
   },
   "errors": {
     "engine": {
       "unreachable": "Không kết nối được với engine. Hãy kiểm tra engine đang chạy.",
       "request_failed": "Engine trả về lỗi (HTTP {{status}})."
+    },
+    "pipeline": {
+      "port_type_mismatch": "Đầu ra {{from_type}} (“{{from_port}}”) không thể nối vào đầu vào {{to_type}} (“{{to_port}}”).",
+      "input_multiple_edges": "Đầu vào “{{to_port}}” chỉ nhận một kết nối. Hãy gỡ kết nối hiện có trước.",
+      "cycle": "Kết nối này sẽ tạo thành vòng lặp. Dữ liệu trong pipeline phải chảy theo một chiều.",
+      "port_unknown": "Khối này không có cổng đó.",
+      "revision_conflict": "Pipeline đã bị thay đổi ở nơi khác. Hãy mở lại dự án để tiếp tục."
+    },
+    "project": {
+      "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
+      "path_not_writable": "VibeChem không thể ghi vào thư mục này.",
+      "path_not_found": "Thư mục này không chứa dự án VibeChem.",
+      "file_invalid": "Không đọc được tệp dự án trong thư mục này."
+    },
+    "block": {
+      "param_invalid": "Giá trị không hợp lệ ({{reason}}).",
+      "param_invalid_reason": {
+        "type": "Hãy nhập giá trị đúng kiểu dữ liệu.",
+        "below_min": "Giá trị nhỏ hơn mức tối thiểu.",
+        "above_max": "Giá trị vượt quá mức tối đa.",
+        "not_odd": "Giá trị phải là số nguyên lẻ.",
+        "not_a_choice": "Hãy chọn một trong các tùy chọn có sẵn.",
+        "constraint": "Không thỏa mãn điều kiện {{constraint}}.",
+        "unknown": "Tham số không xác định.",
+        "unknown_block": "Mã khối không xác định.",
+        "not_a_fold_block": "Khối phải tạo các phần kiểm định chéo.",
+        "not_a_spectra_step": "Khối phải biến đổi phổ.",
+        "too_many_candidates": "Không gian tìm kiếm vượt quá số ứng viên tối đa.",
+        "too_many_lv": "Số biến tiềm ẩn vượt quá giới hạn.",
+        "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
+        "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
+      }
     }
+  },
+  "library": {
+    "title": "Khối",
+    "search": "Tìm khối",
+    "hint": "Kéo khối vào vùng vẽ, hoặc nhấp vào khối.",
+    "loading": "Đang tải danh sách khối…",
+    "retry": "Thử lại",
+    "empty": "Bộ máy tính không có khối nào.",
+    "no_match": "Không có khối nào khớp với “{{query}}”.",
+    "class": {
+      "data": "Dữ liệu",
+      "explore": "Khám phá và đồ thị",
+      "preprocess": "Tiền xử lý",
+      "split": "Chia dữ liệu",
+      "validate": "Kiểm định",
+      "select": "Chọn lọc",
+      "model": "Mô hình",
+      "transfer": "Chuyển giao mô hình",
+      "stats": "Thống kê",
+      "imaging": "Ảnh phổ",
+      "deploy": "Triển khai và báo cáo"
+    }
+  },
+  "project": {
+    "none": "Chưa mở dự án",
+    "new": "Dự án mới",
+    "open": "Mở dự án",
+    "pick_new": "Chọn một thư mục trống cho dự án mới",
+    "pick_open": "Chọn thư mục dự án",
+    "save": {
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu",
+      "failed": "Chưa lưu"
+    }
+  },
+  "engine": {
+    "restarting": "Engine đã dừng. Đang khởi động lại…",
+    "reopened": "Engine đã được khởi động lại và dự án đã mở lại. Lần chạy đang diễn ra chưa hoàn thành.",
+    "reopen_failed": "Engine đã khởi động lại nhưng không mở lại được dự án. Hãy mở lại từ thanh trên cùng.",
+    "failed": "Engine liên tục dừng và không thể khởi động lại. Hãy đóng rồi mở lại VibeChem.",
+    "dismiss": "Đóng"
+  },
+  "settings": {
+    "theme": "Giao diện",
+    "themes": {
+      "daylight": "Ánh ngày",
+      "golden-hour": "Giờ vàng",
+      "moonlight": "Ánh trăng",
+      "campfire": "Lửa trại"
+    }
+  },
+  "shortcuts": {
+    "title": "Phím tắt",
+    "close": "Đóng danh sách phím tắt",
+    "keys": "Phím",
+    "action": "Thao tác",
+    "rows": {
+      "search": {
+        "keys": "/",
+        "action": "Tìm trong thư viện khối"
+      },
+      "palette": {
+        "keys": "Ctrl/⌘+K",
+        "action": "Bảng lệnh: thêm khối, chạy, xem toàn bộ, mở Learn"
+      },
+      "quick_insert": {
+        "keys": "Nhấp đúp vào canvas · thả dây trên canvas",
+        "action": "Chèn một khối tương thích, đã nối sẵn"
+      },
+      "fit": {
+        "keys": "F · Shift+F",
+        "action": "Xem toàn bộ · xem vùng chọn"
+      },
+      "pan": {
+        "keys": "Space+kéo",
+        "action": "Kéo canvas"
+      },
+      "undo": {
+        "keys": "Ctrl/⌘+Z · Ctrl/⌘+Shift+Z (Ctrl+Y)",
+        "action": "Hoàn tác · làm lại (thêm, xóa, nối, di chuyển, tham số)"
+      },
+      "select": {
+        "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
+        "action": "Chọn tất cả · nhân bản"
+      },
+      "group": {
+        "keys": "Ctrl/⌘+G · Ctrl/⌘+Shift+G",
+        "action": "Nhóm các khối đã chọn · bỏ nhóm; bấm đúp nhóm đã thu gọn để vào trong, Esc để thoát"
+      },
+      "delete": {
+        "keys": "Del / Backspace",
+        "action": "Xóa vùng chọn cùng các dây nối"
+      },
+      "escape": {
+        "keys": "Esc",
+        "action": "Hủy dây, đóng bảng trên cùng hoặc bỏ chọn"
+      },
+      "save": {
+        "keys": "Ctrl/⌘+S",
+        "action": "Lưu"
+      },
+      "run": {
+        "keys": "Ctrl/⌘+Enter · Ctrl/⌘+Shift+Enter",
+        "action": "Chạy tất cả · chạy đến khối đã chọn"
+      },
+      "sheet": {
+        "keys": "?",
+        "action": "Hiện danh sách phím tắt này"
+      },
+      "tabs": {
+        "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
+        "action": "Thẻ quy trình mới · thẻ kế tiếp"
+      }
+    }
+  },
+  "picker": {
+    "add_block": "Thêm khối",
+    "palette": "Bảng lệnh",
+    "search": "Tìm khối và lệnh",
+    "empty": "Không có kết quả phù hợp.",
+    "commands": "Lệnh"
+  },
+  "commands": {
+    "run": "Chạy",
+    "fit": "Hiển thị vừa tất cả các khối",
+    "fit_selection": "Hiển thị vừa các khối đã chọn",
+    "learn": "Mở mục Tìm hiểu"
+  },
+  "menu": {
+    "block": "Thao tác với khối",
+    "canvas": "Thao tác trên canvas",
+    "add_block": "Thêm khối…",
+    "fit": "Hiển thị vừa tất cả các khối",
+    "learn": "Tìm hiểu",
+    "duplicate": "Nhân bản",
+    "delete": "Xóa",
+    "auto_run_enable": "Tự động chạy khối này",
+    "auto_run_wait": "Chờ nhấn Chạy"
+  },
+  "selection": {
+    "label": "Sắp xếp các khối đã chọn",
+    "align_left": "Căn theo cạnh trái",
+    "align_top": "Căn theo cạnh trên",
+    "distribute_h": "Giãn đều theo chiều ngang",
+    "distribute_v": "Giãn đều theo chiều dọc",
+    "duplicate": "Nhân bản",
+    "group": "Nhóm  Ctrl+G",
+    "group_disabled": "Nhóm: chọn từ hai khối trở lên chưa thuộc nhóm nào",
+    "frame": "Đóng khung các khối đã chọn",
+    "delete": "Xóa"
+  },
+  "region": {
+    "default_group": "Nhóm {{n}}",
+    "default_frame": "Khung {{n}}",
+    "blocks_one": "{{count}} khối",
+    "blocks_other": "{{count}} khối",
+    "run_group": "Chạy nhóm {{name}}",
+    "run_frame": "Chạy khung {{name}}",
+    "collapse": "Thu gọn nhóm {{name}}",
+    "expand": "Mở rộng nhóm {{name}}",
+    "breadcrumb": "Đường dẫn nhóm"
+  },
+  "tabs": {
+    "label": "Quy trình",
+    "new": "Quy trình mới",
+    "new_name": "Quy trình {{n}}",
+    "copy_name": "{{name}} (bản sao)",
+    "rename": "Đổi tên",
+    "duplicate": "Nhân bản",
+    "close": "Đóng {{name}}",
+    "close_item": "Đóng thẻ",
+    "delete": "Xóa quy trình…",
+    "confirm_delete": "Xóa quy trình \"{{name}}\" khỏi dự án này? Không thể hoàn tác.",
+    "menu": "Thao tác thẻ: {{name}}",
+    "closed": "Quy trình đã đóng: {{count}}",
+    "run": {
+      "running": "Đang chạy",
+      "error": "Lần chạy trước thất bại"
+    }
+  },
+  "inspector": {
+    "note": "Ghi chú",
+    "note_placeholder": "Thêm ghi chú cho bạn hoặc nhóm của bạn",
+    "region_label": "Tên",
+    "frame_color": "Màu",
+    "frame_color_none": "Không",
+    "frame_note": "Ghi chú của khung",
+    "remove_frame": "Xóa khung",
+    "ungroup": "Bỏ nhóm  Ctrl+Shift+G",
+    "promoted_title": "Tham số của nhóm",
+    "promoted_empty": "Chưa có tham số nào được đưa lên nhóm. Chọn một khối trong nhóm và ghim tham số để hiển thị ở đây.",
+    "pin_param": "Đưa {{name}} lên nhóm",
+    "unpin_param": "Gỡ {{name}} khỏi nhóm",
+    "title": "Thanh thuộc tính",
+    "learn_tab": "Tìm hiểu",
+    "learn_more": "Tìm hiểu thêm",
+    "open": "Mở thanh thuộc tính",
+    "close": "Thu gọn thanh thuộc tính",
+    "resize": "Đổi chiều rộng thanh thuộc tính",
+    "empty": "Chọn một khối trên canvas để chỉnh sửa tham số.",
+    "multi": "Đang chọn {{count}} khối. Hãy chọn một khối để xem thuộc tính.",
+    "loading": "Đang tải tham số…",
+    "no_params": "Khối này không có tham số.",
+    "advanced": "Nâng cao",
+    "reset_default": "Đặt lại mặc định",
+    "reset_field": "Đặt lại {{name}} về mặc định",
+    "param_help": "Trợ giúp cho {{name}}",
+    "help_default": "Mặc định",
+    "help_range": "Khoảng",
+    "help_unit": "Đơn vị",
+    "help_rule": "Quy tắc",
+    "bool_on": "Bật",
+    "bool_off": "Tắt",
+    "range_from": "Đầu khoảng",
+    "range_to": "Cuối khoảng",
+    "range_add": "Thêm khoảng",
+    "range_remove": "Xóa khoảng",
+    "output_title": "Xem trước đầu ra",
+    "output_empty": "Chạy khối này để xem trước đầu ra.",
+    "output_shape": "{{rows, number}} × {{cols, number}}"
+  },
+  "drawer": {
+    "title": "Ngăn dưới",
+    "jobs": "Tác vụ",
+    "collapse": "Thu gọn ngăn",
+    "expand": "Mở rộng ngăn",
+    "spectra": "Phổ"
+  },
+  "jobs": {
+    "title": "Tác vụ",
+    "active_count": "{{count}} đang chạy",
+    "summary": "{{count}} lần chạy trong phiên này",
+    "no_project": "Mở một dự án để xem và quản lý các lần chạy.",
+    "loading": "Đang tải danh sách chạy…",
+    "empty": "Chưa có lần chạy nào trong phiên này.",
+    "cores_label": "Số nhân CPU sử dụng",
+    "cores_default_option": "{{count}} (mặc định)",
+    "cores_used": "{{count}} nhân",
+    "progress_label": "Tiến độ của {{name}}",
+    "eta": "Còn khoảng {{time}}",
+    "cancel": "Hủy",
+    "cancelling": "Đang hủy…",
+    "status": {
+      "queued": "Đang chờ",
+      "running": "Đang chạy",
+      "cancelling": "Đang hủy…",
+      "succeeded": "Hoàn tất",
+      "failed": "Thất bại",
+      "cancelled": "Đã hủy"
+    }
+  },
+  "meter": {
+    "group_label": "Tài nguyên hệ thống",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "Đang chờ dữ liệu hệ thống…",
+    "no_gpu": "Không phát hiện GPU được hỗ trợ",
+    "high_suffix": "tải cao",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} nhân",
+    "tip_ram": "RAM {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%",
+    "aria_waiting": "{{label}}: đang chờ dữ liệu"
   }
 }

@@ -6,20 +6,19 @@ from __future__ import annotations
 
 import json
 import socket
-from pathlib import Path
 from typing import Any
 
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api.__main__ import main
 
 
 class _Captured:
     app: Any = None
     sockets: list[socket.socket] | None = None
+    starts = True
 
 
 @pytest.fixture
@@ -30,6 +29,7 @@ def captured(monkeypatch: pytest.MonkeyPatch) -> _Captured:
     def fake_run(self: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
         result.app = self.config.app
         result.sockets = sockets
+        self.started = result.starts
 
     monkeypatch.setattr(uvicorn.Server, "run", fake_run)
     return result
@@ -85,7 +85,7 @@ def test_dev_mode_follows_vibechem_dev(
         monkeypatch.delenv("VIBECHEM_DEV", raising=False)
     else:
         monkeypatch.setenv("VIBECHEM_DEV", env)
-    main(["--testdata-dir", str(find_testdata_dir())])
+    main([])
     token = json.loads(capsys.readouterr().out)["token"]
     assert captured.sockets is not None
     captured.sockets[0].close()
@@ -95,24 +95,19 @@ def test_dev_mode_follows_vibechem_dev(
     assert status == (200 if allowed else 403)
 
 
-def test_bad_testdata_dir_exits_with_usage_error(
-    captured: _Captured, capsys: pytest.CaptureFixture[str], tmp_path: Path
+def test_unknown_argument_exits_with_usage_error(
+    captured: _Captured, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exc:
-        main(["--testdata-dir", str(tmp_path)])
+        main(["--testdata-dir", "x"])  # removed with the walking skeleton (T4.08b)
     assert exc.value.code == 2
-    assert "PROVENANCE.md" in capsys.readouterr().err
+    assert "unrecognized arguments" in capsys.readouterr().err
     assert captured.sockets is None
 
 
-def test_missing_testdata_exits_with_usage_error(
-    captured: _Captured, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def not_found() -> Path:
-        raise FileNotFoundError("testdata not found")
-
-    monkeypatch.setattr("vibechem_engine.api.__main__.find_testdata_dir", not_found)
-    with pytest.raises(SystemExit):
-        main([])
-    assert "testdata not found" in capsys.readouterr().err
-    assert captured.sockets is None
+def test_failed_start_exits_3(captured: _Captured, capsys: pytest.CaptureFixture[str]) -> None:
+    captured.starts = False  # uvicorn returns without serving, e.g. a start-up error (R43)
+    assert main([]) == 3
+    assert "failed to start" in capsys.readouterr().err
+    assert captured.sockets is not None
+    captured.sockets[0].close()

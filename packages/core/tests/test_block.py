@@ -29,6 +29,7 @@ from vibechem_core.block import (
     port,
     save_state,
 )
+from vibechem_core.blocks import default_registry
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import ParamError, message_key
 from vibechem_core.testing import (
@@ -427,8 +428,10 @@ def test_metadata_of_dummy_blocks() -> None:
         "block_class": "testing",
         "title_key": "blocks.testing.center.title",
         "tooltip_key": "blocks.testing.center.tip",
+        "search_key": "blocks.testing.center.search",
         "icon": "glyph-dummy",
         "fitted": True,
+        "cost": "light",
         "tier": "P1",
         "inputs": [
             {"port_id": "spectra", "port_type": "Spectra", "required": True, "multiple": False}
@@ -458,8 +461,24 @@ def _variant(**attrs: Any) -> type[Block]:
 
 def test_valid_block_and_block_class_override() -> None:
     assert _Valid.metadata().block_class == "preprocess"
+    assert _Valid.metadata().cost == "light"
+    assert _variant(cost="heavy").metadata().cost == "heavy"
     assert _variant(block_class="explore").metadata().block_class == "explore"
     assert _variant(references=("barnes1989snv",)).metadata().references == ("barnes1989snv",)
+    with pytest.raises(ValueError, match="cost"):
+        _variant(cost="medium").metadata()
+
+
+def test_default_registry_block_costs() -> None:
+    expected_heavy = {
+        "model.pls",
+        "model.plsda",
+        "validate.cv",
+        "validate.grid_search",
+        "validate.nested_cv",
+    }
+    heavy = {m.block_id for m in default_registry().metadata() if m.cost == "heavy"}
+    assert heavy == expected_heavy
 
 
 @pytest.mark.parametrize(

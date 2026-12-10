@@ -14,8 +14,8 @@ A step runs either inside `/phase N` (normal) or alone via `/step <ID>`. In phas
 5. **Checkpoints, one at a time.** After each: `check.py --fast --only <area>` → commit (`T1.07 cp2: MSC block + tests`) → push → update the handoff note and the PR **Status** line.
 6. **After the first checkpoint** open a **draft PR** with base `phase-<N>`:
    - Title `[T1.07] <step title>` · label `in-progress` · description starts with the Status line (docs/rules/WORKFLOW.md#status-line).
-7. If the work grows beyond ~1.5× the planned checkpoints → stop (docs/rules/WORKFLOW.md#stop-conditions `ESTIMATE`).
-8. **Finish:** quality duties (docs/QA.md#7-per-step-duties), then merge (docs/rules/WORKFLOW.md#merging-a-step). In phase mode return a one-paragraph DONE report to the phase runner.
+7. Stop with `ESTIMATE` (docs/rules/WORKFLOW.md#stop-conditions) when actual checkpoints reach **planned + 2** (S/M steps) or **> 1.5× planned** (L steps with ≥ 4 planned checkpoints), or when an unapproved file/subsystem is required.
+8. **Finish:** quality duties (docs/QA.md#7-per-step-duties), then merge (docs/rules/WORKFLOW.md#merging-a-step). In phase mode return the structured `DONE T<x>` block defined in `.claude/agents/step-runner.md` to the phase runner.
 
 ## Status, context limits and resuming
 ### Status line
@@ -28,7 +28,13 @@ You cannot see exactly how much context or usage is left, so work so that an int
 
 **Always:** keep every checkpoint small (one block, one module, one test group); after each checkpoint tests pass → commit → push → update handoff note and Status line; never start a new file or large edit unless you expect to finish and commit it.
 
-**Stop and hand off (`CONTEXT`) when:** the system warns that context is low or will be compacted · the step session is long (≈ 3 checkpoints, many large files read, repeated failed attempts) · a usage-limit warning appears · you notice you are re-reading files or losing track of earlier decisions.
+**Stop and hand off (`CONTEXT`) when an observable signal fires** (no arbitrary checkpoint cap):
+- the host warns that context is low, will be compacted, or a usage limit is near;
+- active platform weekly quota reaches **≥ 90%** (docs/rules/MODELS.md#weekly-quota-gate-90-golden-rule);
+- **≥ 2 failed attempts** on the same root cause without new evidence (spinning);
+- you notice you are re-reading already-inspected files or losing track of earlier decisions.
+
+Whenever a stop, retry loop (> 1 attempt on the same cause), compaction, quota switch, false gate deny, or tool/review-harness miss occurs, append a one-line entry to `docs/PROGRESS.md#harness-feedback` (hidden resource signals) so phase gates tune the harness from real data.
 
 **How to stop (any stop code, in this order):**
 1. Finish or revert the edit in progress so every file is complete and valid.
@@ -56,10 +62,16 @@ Read CLAUDE.md, the step in TASKS.md and the handoff note; check out the branch;
 
 ### Two machines
 _(work PC on weekdays, laptop on weekends)_
-- Every session starts with the **session preflight** (docs/rules/WORKFLOW.md#session-preflight): fetch, clean tree, pull the phase branch, sync environments.
+- Every session starts with the **session preflight** (docs/rules/WORKFLOW.md#session-preflight): quota gate, fetch, clean tree, pull the phase branch, sync environments.
 - Never leave work only on one machine: every stop ends with commit + push (docs/rules/WORKFLOW.md#stop-safely-never-mid-section).
 - `$VIBECHEM_MACHINE` (set once per machine: `work-pc` / `laptop`) goes in the Status line and handoff note.
 - If an open step PR is labelled `in-progress` (not `paused`) when a session starts, it may be running on the other machine or was cut off: ask Quan before touching it.
+
+### Cross-platform handoff (T3 Code)
+- **Two persistent workspaces (one writer per folder):** point Claude (Lane A) at `c:\dev\vibechem` and Antigravity (Lane B) at `c:\dev\vibechem-agy` (`git worktree add --detach C:\dev\vibechem-agy origin/phase-<N>`, with its own `.venv` and `app/node_modules`). Lane B branches directly from `origin/phase-<N>` because Git does not allow checking out `phase-<N>` in two worktrees at once. Never use T3 ephemeral auto-worktrees, and never run two writers in the same folder. Run `uv run python scripts/pick_model.py --check-workspace` at start to catch wrong worktrees/branches immediately.
+- **Four parallel guardrails:** (1) disjoint `Files:` scopes (for example `packages/` on Lane A while `app/` plots/jobs/learn/i18n runs on Lane B), (2) independent `depends` in `docs/TASKS.md`, (3) set `VIBECHEM_E2E_PORT` on Lane B so Playwright tests do not collide, (4) update `docs/PROGRESS.md` and `docs/TASKS.md` ticks right before merge after pulling the latest `phase-<N>`.
+- **T3 permissions & settings:** set new threads to **`Auto-accept edits`** (composer modes: `Supervised`, `Auto-accept edits`, `Auto`, `Full access` — never `Full access`). Approve `.claude/settings.json` hooks on first run and smoke-test a denied command (`git push --force`). Enable `Settings → Providers → Usage access` for Antigravity, set `Settings → Providers → Text generators` to a light model (`haiku` or `hydrogen`), and set quota alerts at 75% and 90%.
+- **Shared state:** cross-platform handoffs (70/30 parallel cross-reviews, Claude ↔ Antigravity in Contingency A, or T3 `delegate_task` for read-only review) communicate through the git branch, `docs/handoff/<step-id>.md`, and the PR Status line — never chat memory alone.
 
 ### Status request
 _(`/status`, or "where are we?")_
@@ -82,6 +94,7 @@ Test and check output is shortened by a hook. If you need the full output, read 
 ## Phase mode
 ### Session preflight
 _(every session, every machine)_
+0. **Quota gate (>90% golden rule):** before running anything, check weekly usage % for both Claude Code and Antigravity per docs/rules/MODELS.md#weekly-quota-gate-90-golden-rule (if Quan has not already provided both % in the message, ask Quan to check T3 `Usage → Limits` / `/usage-limits` and confirm both % first). If the active platform is ≥ 90% and the other is < 90%, do not execute on the saturated platform — immediately ask Quan to switch to the contingency platform (Claude ≥ 90% → Gemini 4 Neon in Contingency A; Antigravity ≥ 90% → Claude in Contingency B). If both are ≥ 90% (or unreadable), hard-stop and query Quan.
 1. `git fetch --all --prune`. If the working tree has uncommitted changes → stop and ask Quan (never discard them).
 2. Find the active phase: the lowest phase in TASKS.md "Run order" with unticked steps. Its branch `phase-<N>` exists? If not, create it from `main`: `git switch main && git pull && git switch -c phase-<N> && git push -u origin phase-<N>`.
 3. `git switch phase-<N> && git pull`. If `main` has commits the phase branch lacks (e.g. Dependabot), open a small PR `[SYNC] main → phase-<N>` and merge it with `merge_step.py` first.
@@ -89,7 +102,7 @@ _(every session, every machine)_
 5. Open PRs: a `paused` or `needs-quan` step PR in this phase is handled first (docs/rules/WORKFLOW.md#resuming; for `needs-quan` check whether Quan answered in the PR comments or the chat — if not, report it and stop). An `in-progress` PR → ask Quan (docs/rules/WORKFLOW.md#two-machines).
 
 ### Merging a step
-`uv run python scripts/merge_step.py <pr>` (created in T0.02) refuses unless: base is `phase-*`; PR is not draft; all CI checks are green; the step is not 👤; title starts with `[T`, `[BUG` or `[SYNC]`. It squash-merges with the PR title as the commit message and deletes the step branch. Before the script exists (T0.01–T0.02), stop with `HUMAN_STEP` and ask Quan to merge.
+`uv run python scripts/merge_step.py <pr>` (created in T0.02) refuses unless: base is `phase-*`; PR is not draft; all CI checks are green; the step is not 👤 (it must be in `docs/TASKS.md` on the base, or, for a PR that splits or adds the step itself, in the PR head's `docs/TASKS.md`); title starts with `[T`, `[BUG` or `[SYNC]`. It squash-merges with the PR title as the commit message and deletes the step branch. Before the script exists (T0.01–T0.02), stop with `HUMAN_STEP` and ask Quan to merge.
 After the merge, update the **phase PR** (`phase-<N> → main`, draft, title `[PHASE N] <name>`; open it after the first merged step): its description is the live dashboard — steps done, current step, open stops, link to PROGRESS.md on the phase branch. Edit it with `gh pr edit`.
 
 ### Stop conditions
@@ -98,10 +111,10 @@ _(stop the step *and* the phase loop)_
 |---|---|---|
 | `HUMAN_STEP` | A 👤 step: do Claude Code's part, mark the PR ready, don't merge | What to check / do, and "merge the PR, then `/phase N`" |
 | `REUSE` | Any docs/rules/CODING.md#reuse-first-and-estimate-before-committing (12.5) condition | The options table and the recommended answer (drafted with `council`) |
-| `ESTIMATE` | Work > 1.5× plan, or a split would change scope | Why, and a re-plan or split proposal (drafted with `council`) |
+| `ESTIMATE` | Actual ≥ planned + 2 cp (S/M), > 1.5× planned (L, ≥ 4 cp), or a split/unapproved subsystem changes scope | Why, and a re-plan or split proposal (drafted with `council`) |
 | `QUESTION` | An assumption that changes behaviour, results, defaults or the architecture; vague "Done when" (first try `intent-driven-development` to turn it into AC lines) | One short question with the recommended answer (drafted with `council`) |
 | `DOC_CONFLICT` | Docs contradict each other or the code; a field/code/type is missing in DATA_MODEL/METHODS | The conflict and a proposed doc change |
-| `CI_RED` | Checks still red after 2 fix attempts, or flaky | Failing job, cause found so far |
+| `CI_RED` | Same failing check / root cause still red after 2 fix attempts, or flaky | Failing job, cause found so far |
 | `RED_FLAG` | A QA.md §4 red flag you can't avoid (tolerance, deleted test, golden regeneration, files outside step) | The reason and the recommended answer (drafted with `council`), for Quan to accept or reject; a `docs/RISKS.md` row |
 | `S1_BUG` | Suspected silent wrong result or leakage, anywhere | Evidence (test, numbers); a `docs/RISKS.md` row |
 | `MISSING_INPUT` | Dataset, pengoo file, credential, tool or account needed and absent | Exactly what is needed and where to put it |
@@ -112,7 +125,7 @@ Never stop for something you can answer from the docs. Never continue past a sto
 
 ### Phase end
 When only the phase-gate step is left: run it (it is 👤):
-1. Prepare the gate report in PROGRESS.md "Phase gates": exit criteria with evidence, health summary on the phase branch, estimate-vs-actual per step, reuse ratio, ADRs to accept, QA.md §9.1 items for this phase, open issues.
+1. Prepare the gate report in PROGRESS.md "Phase gates": exit criteria with evidence, health summary on the phase branch, estimate-vs-actual per step, reuse ratio, ADRs to accept, QA.md §9.1 items for this phase, open issues, and a review of `docs/PROGRESS.md#harness-feedback` (tuning thresholds, hooks, or skills from observed signals).
 2. Audits, each read by path from `.claude/skills/` or run as an agent: `ponytail-audit` (whole repo), `ponytail-debt` (`shortcut:` ledger), **mle-reviewer**, `production-audit` (from Phase 5), and the infrastructure checklist (QA.md §8, with cpp-reviewer / silent-failure-hunter). Findings go into `docs/RISKS.md`.
 3. A `council` go/no-go note (≤ 5 lines) in the gate report.
 4. Detail the next phase's steps in TASKS.md if they are only an outline, with `product-capability` (from PRD F-xx) and `intent-driven-development` (checkable "Done when" lines).

@@ -5,7 +5,8 @@
 // test launches Electron, which starts the dev engine (main/engine.ts, needs `uv sync`).
 import { defineConfig } from "@playwright/test";
 
-export const RENDERER_PORT = 5179;
+/** Renderer port; `VIBECHEM_E2E_PORT` picks another when 5179 is taken. */
+export const RENDERER_PORT = Number(process.env["VIBECHEM_E2E_PORT"] ?? 5179);
 
 export default defineConfig({
   testDir: "e2e",

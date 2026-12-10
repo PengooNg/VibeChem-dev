@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Dev-only review page (T4.04g): served by the Vite dev server, not a build input, never shipped. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
+    />
+    <title>VibeChem glyph contact sheet</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/canvas/glyphs/contact-sheet-main.tsx"></script>
+  </body>
+</html>

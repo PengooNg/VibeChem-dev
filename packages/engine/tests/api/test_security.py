@@ -40,7 +40,7 @@ def test_missing_or_wrong_token_is_401(
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("GET", "/api/v1/blocks"), ("POST", "/api/v1/skeleton/run"), ("GET", "/api/v1/nope")],
+    [("GET", "/api/v1/blocks"), ("POST", "/api/v1/projects"), ("GET", "/api/v1/nope")],
 )
 def test_token_checked_on_every_path(client: TestClient, method: str, path: str) -> None:
     assert client.request(method, path, json={}).status_code == 401
@@ -120,7 +120,7 @@ def test_dev_mode_still_rejects_other_origins(
 
 def test_cors_preflight_from_allowed_origin_needs_no_token(dev_client: TestClient) -> None:
     response = dev_client.options(
-        "/api/v1/skeleton/run",
+        "/api/v1/projects",
         headers={
             "Origin": DEV_ORIGIN,
             "Access-Control-Request-Method": "POST",

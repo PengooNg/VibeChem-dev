@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/tests/formats/test_pipeline.py
-"""Pipeline file v1: round trip, schema rejections, migrations (DATA_MODEL.md §6.3, §6.5)."""
+"""Pipeline file v2: round trip, v1→v2 migration, schema rejections (DATA_MODEL.md §6.3, §6.5)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from vibechem_engine.formats import migrations as mig
 
 SCHEMA_DIR = Path(formats.__file__).parent / "schemas"
 
-PIPELINE: dict[str, Any] = {
+PIPELINE_V1: dict[str, Any] = {
     "format_version": 1,
     "pipeline_id": "ppl_01JD8V",
     "name": "NIR PLS – nested CV",
@@ -26,10 +26,10 @@ PIPELINE: dict[str, Any] = {
     "nodes": [
         {"node_id": "nd_a", "block_id": "data.dataset", "block_version": "1.0.0",
          "params": {"dataset_id": "ds_01JD8T"}, "position": {"x": 80.0, "y": 120.5},
-         "label": None},
+         "label": None, "auto_run": None},
         {"node_id": "nd_b", "block_id": "preprocess.snv", "block_version": "1.0.0",
          "params": {"ddof": 1, "ranges": [[1100, 1200.5]]}, "position": {"x": 300.0, "y": 120.0},
-         "label": "SNV – 日本語"},
+         "label": "SNV – 日本語", "auto_run": True},
     ],
     "edges": [
         {"edge_id": "eg_1", "from_node": "nd_a", "from_port": "spectra",
@@ -38,6 +38,33 @@ PIPELINE: dict[str, Any] = {
     "created_at": "2026-11-17T05:45:00Z",
     "updated_at": "2026-11-17T06:02:31.250Z",
 }  # fmt: skip
+
+PIPELINE: dict[str, Any] = {
+    **PIPELINE_V1,
+    "format_version": 2,
+    "nodes": [
+        {**PIPELINE_V1["nodes"][0], "notes": None},
+        {**PIPELINE_V1["nodes"][1], "notes": "Row-wise scatter correction"},
+    ],
+    "groups": [
+        {
+            "group_id": "grp_1",
+            "label": "Preprocess",
+            "node_ids": ["nd_b"],
+            "promoted_params": [{"node_id": "nd_b", "param": "ddof"}],
+            "collapsed": True,
+        }
+    ],
+    "frames": [
+        {
+            "frame_id": "frm_1",
+            "label": "Input & Prep",
+            "node_ids": ["nd_a", "nd_b"],
+            "color": "preprocess",
+            "notes": "Calibration stage",
+        }
+    ],
+}
 
 
 def write(tmp_path: Path, doc: object) -> Path:
@@ -95,6 +122,35 @@ def mutated(path: str, value: object) -> dict[str, Any]:
         ("nodes.1.node_id", "nd_a", "nodes"),
         ("edges", [PIPELINE["edges"][0], PIPELINE["edges"][0]], "edges"),
         ("edges.0.to_node", "nd_zz", ""),
+        ("nodes.0.notes", "x" * 2001, "nodes.0.notes"),
+        ("frames.0.notes", "x" * 2001, "frames.0.notes"),
+        ("frames.0.color", "not_a_class", "frames.0.color"),
+        ("groups.0.group_id", "g1", "groups.0.group_id"),
+        ("groups.0.node_ids", [], "groups.0.node_ids"),
+        ("groups.0.node_ids", ["nd_b", "nd_b"], "groups.0.node_ids"),
+        ("groups.0.node_ids", ["nd_b", "nd_zz"], ""),
+        ("groups.0.promoted_params", [{"node_id": "nd_a", "param": "ddof"}], "groups.0"),
+        (
+            "groups.0.promoted_params",
+            [{"node_id": "nd_b", "param": "ddof"}, {"node_id": "nd_b", "param": "ddof"}],
+            "groups.0",
+        ),
+        (
+            "groups",
+            [
+                PIPELINE["groups"][0],
+                {
+                    "group_id": "grp_2",
+                    "label": "Overlap",
+                    "node_ids": ["nd_b"],
+                    "promoted_params": [],
+                    "collapsed": False,
+                },
+            ],
+            "",
+        ),
+        ("frames.0.node_ids", ["nd_zz"], ""),
+        ("frames.0.node_ids", ["nd_a", "nd_a"], "frames.0.node_ids"),
     ],
 )
 def test_schema_rejects_invalid_files(
@@ -120,11 +176,34 @@ def test_rejects_too_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert reason_of(write(tmp_path, PIPELINE))["reason"] == "too_large"
 
 
-@pytest.mark.parametrize("version", [2, 0, "1", None])
+@pytest.mark.parametrize("version", [3, 0, "2", None])
 def test_rejects_unsupported_version(tmp_path: Path, version: object) -> None:
     params = reason_of(write(tmp_path, mutated("format_version", version)))
     assert params == {"reason": "version", "found": version if type(version) is int else None,
-                      "supported": 1}  # fmt: skip
+                      "supported": 2}  # fmt: skip
+
+
+def test_v1_file_migrates_to_v2_in_memory(tmp_path: Path) -> None:
+    path = write(tmp_path, PIPELINE_V1)
+    before = path.read_bytes()
+    loaded = load_pipeline(path)
+    assert loaded.format_version == 2
+    assert loaded.groups == ()
+    assert loaded.frames == ()
+    assert all(n.notes is None for n in loaded.nodes)
+    assert path.read_bytes() == before  # v1 file on disk is untouched until edited
+
+
+@pytest.mark.parametrize(
+    "bad_v1",
+    [
+        {**PIPELINE_V1, "groups": []},
+        {**PIPELINE_V1, "frames": []},
+        {**PIPELINE_V1, "nodes": [{**PIPELINE_V1["nodes"][0], "notes": "hi"}]},
+    ],
+)
+def test_v1_file_rejects_v2_fields(tmp_path: Path, bad_v1: dict[str, Any]) -> None:
+    assert reason_of(write(tmp_path, bad_v1))["reason"] == "schema"
 
 
 def test_example_migration_upgrades_old_files(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -139,7 +218,7 @@ def test_example_migration_upgrades_old_files(monkeypatch: pytest.MonkeyPatch) -
             node["title"] = node.pop("label")
         return doc
 
-    upgraded = mig.migrate("example", copy.deepcopy(PIPELINE), "PIPELINE_FILE_INVALID")
+    upgraded = mig.migrate("example", copy.deepcopy(PIPELINE_V1), "PIPELINE_FILE_INVALID")
     assert upgraded["format_version"] == 2
     assert [n["title"] for n in upgraded["nodes"]] == [None, "SNV – 日本語"]
     with pytest.raises(ValueError, match="already exists"):
@@ -154,7 +233,7 @@ def test_migration_must_set_the_version(monkeypatch: pytest.MonkeyPatch) -> None
 
     monkeypatch.setattr(mig, "MIGRATIONS", {("example", 1): _forgets_version})
     with pytest.raises(RuntimeError, match="did not set format_version"):
-        mig.migrate("example", copy.deepcopy(PIPELINE), "PIPELINE_FILE_INVALID")
+        mig.migrate("example", copy.deepcopy(PIPELINE_V1), "PIPELINE_FILE_INVALID")
 
 
 def test_committed_json_schemas_match_the_models() -> None:
@@ -201,3 +280,12 @@ def test_failing_migration_is_a_format_error(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(FormatError) as info:
         mig.migrate("example", {"format_version": 1}, "PIPELINE_FILE_INVALID")
     assert info.value.params["reason"] == "schema"
+
+
+def test_auto_run_optional_in_v1(tmp_path: Path) -> None:
+    doc = copy.deepcopy(PIPELINE_V1)
+    for node in doc["nodes"]:
+        node.pop("auto_run", None)
+    loaded = load_pipeline(write(tmp_path, doc))
+    assert all(n.auto_run is None for n in loaded.nodes)
+    assert reason_of(write(tmp_path, mutated("nodes.0.auto_run", "yes")))["reason"] == "schema"

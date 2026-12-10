@@ -1,0 +1,143 @@
+{
+  "panel": {
+    "empty": "Select a block or choose “Learn more” from the block library to read how a method works.",
+    "unavailable": "Learn notes for this block are not written yet.",
+    "loading": "Loading notes…",
+    "load_error": "Could not load the Learn notes for this block.",
+    "available_blocks": "Available guides",
+    "illustrative": "Illustrative",
+    "sections": {
+      "overview": "Overview",
+      "intuition": "Intuition",
+      "mathematics": "Mathematics",
+      "uses": "Spectroscopy use",
+      "parameters": "Parameters",
+      "limits": "Limitations and pitfalls",
+      "references": "References"
+    },
+    "param": {
+      "default": "Default",
+      "range": "Range",
+      "unit": "Unit"
+    }
+  },
+  "popover": {
+    "learn_more": "Learn more",
+    "intuition_label": "Intuition",
+    "use_label": "Use"
+  },
+  "refs": {
+    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777.",
+    "savitzky1964": "Savitzky, A., & Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. Analytical Chemistry, 36(8), 1627–1639.",
+    "steinier1972": "Steinier, J., Termonia, Y., & Deltour, J. (1972). Smoothing and differentiation of data by simplified least square procedure. Analytical Chemistry, 44(11), 1906–1909.",
+    "wold1984collinearity": "Wold, S., Ruhe, A., Wold, H., & Dunn, W. J., III. (1984). The collinearity problem in linear regression. The partial least squares (PLS) approach to generalized inverses. SIAM Journal on Scientific and Statistical Computing, 5(3), 735–743.",
+    "geladi1986pls": "Geladi, P., & Kowalski, B. R. (1986). Partial least-squares regression: a tutorial. Analytica Chimica Acta, 185, 1–17.",
+    "hoskuldsson1988": "Höskuldsson, A. (1988). PLS regression methods. Journal of Chemometrics, 2(3), 211–228.",
+    "wold2001pls": "Wold, S., Sjöström, M., & Eriksson, L. (2001). PLS-regression: a basic tool of chemometrics. Chemometrics and Intelligent Laboratory Systems, 58(2), 109–130.",
+    "mevik2007pls": "Mevik, B.-H., & Wehrens, R. (2007). The pls package: Principal component and partial least squares regression in R. Journal of Statistical Software, 18(2), 1–23.",
+    "dejong1993simpls": "de Jong, S. (1993). SIMPLS: An alternative approach to partial least squares regression. Chemometrics and Intelligent Laboratory Systems, 18(3), 251–263.",
+    "wold1993vip": "Wold, S., Johansson, E., & Cocchi, M. (1993). PLS — Partial least-squares projections to latent structures. In H. Kubinyi (Ed.), 3D QSAR in Drug Design: Theory, Methods and Applications (pp. 523–550). Leiden: ESCOM.",
+    "pedregosa2011sklearn": "Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., & Duchesnay, E. (2011). Scikit-learn: Machine learning in Python. Journal of Machine Learning Research, 12, 2825–2830."
+  },
+  "blocks": {
+    "preprocess": {
+      "snv": {
+        "summary": "Centres each spectrum to zero mean and scales it to unit standard deviation.",
+        "overview": "Standard Normal Variate (SNV) normalises each spectrum on its own across the spectral axis. Because every sample uses only its own mean and standard deviation, SNV is not fitted and can sit anywhere inside cross-validation without data leakage.",
+        "intuition": "Puts every spectrum on the same baseline level and vertical spread so particle-size and path-length scatter do not hide chemical bands.",
+        "popover_use": "Diffuse reflectance NIR spectra of powders, grains, or solids with additive and multiplicative scatter.",
+        "sym": {
+          "z_ij": "SNV-normalised value of sample i at channel j",
+          "x_ij": "absorbance or intensity of sample i at channel j",
+          "x_bar": "mean of sample i across all p spectral channels",
+          "s_i": "standard deviation of sample i across all p channels (with ddof degrees of freedom)",
+          "p": "number of spectral channels (axis points)",
+          "ddof": "delta degrees of freedom in the standard deviation denominator (0 or 1)"
+        },
+        "param_ddof_range": "0 or 1",
+        "param_ddof_effect": "Uses sample standard deviation (p − 1) when 1 (default), or population standard deviation (p) when 0.",
+        "use_nir": "Common first step for diffuse reflectance NIR of powders, grains, and solids where particle-size and path-length variations shift and scale spectra.",
+        "use_ir": "Useful for ATR-FTIR or transmission spectra when sample contact pressure or optical path length varies between measurements.",
+        "use_raman": "Helps compare relative band ratios across laser-power or focus drift; remove strong fluorescence baselines first.",
+        "limit_flat": "Rejects constant (flat) spectra or single-point spectra (p ≤ ddof) because their standard deviation is zero.",
+        "limit_noise": "Amplifies noisy baseline regions because every channel enters the mean and standard deviation; cut noisy ends first.",
+        "limit_curved": "Does not remove curved (wavelength-dependent) baselines on its own; follow with Detrend when baseline curvature remains.",
+        "limit_intensity": "Removes absolute intensity differences, so avoid SNV when absolute peak height itself carries the signal."
+      },
+      "savgol": {
+        "summary": "Smooths spectra or takes derivatives by fitting a local polynomial in a moving window.",
+        "overview": "Savitzky–Golay filtering fits a degree-P polynomial by least squares inside a moving window of w points and evaluates the fitted curve (d = 0) or its d-th derivative at the window centre. It runs independently on each spectrum and needs no fitting across samples.",
+        "intuition": "Fits a tiny local curve over neighbouring points so noise averages out while peak positions, heights, and widths stay sharper than with a plain moving average.",
+        "popover_use": "Noise smoothing (d = 0) or baseline-suppressing 1st and 2nd derivatives in NIR, IR, and Raman spectra.",
+        "sym": {
+          "x_hat": "smoothed value (d = 0) or d-th derivative of sample i at channel j",
+          "x_ijk": "absorbance or intensity of sample i at offset k from channel j",
+          "w": "odd window length in spectral points (3 ≤ w ≤ p)",
+          "m": "window half-width, (w − 1) / 2",
+          "P": "polynomial degree fitted in each window (0 ≤ P < w)",
+          "d": "derivative order (0 = smoothing, 1 = first derivative, 2 = second derivative; 0 ≤ d ≤ P)",
+          "c_k": "fixed Savitzky–Golay convolution coefficient for window w, degree P, and derivative d",
+          "delta_lambda": "signed mean spacing of the spectral axis (falls back to 1 per point with a warning if spacing varies by more than 1%)"
+        },
+        "param_window_range": "odd integer, 3 ≤ window ≤ p",
+        "param_window_unit": "points",
+        "param_window_effect": "Larger windows suppress more noise but broaden narrow peaks; windows of 11–21 points are typical for NIR.",
+        "param_polyorder_range": "0 ≤ polyorder < window",
+        "param_polyorder_effect": "Higher degrees follow sharper peak curvature without flattening maxima, but retain more high-frequency noise.",
+        "param_deriv_range": "0 ≤ deriv ≤ polyorder",
+        "param_deriv_effect": "0 smooths spectra; 1 removes constant baseline offsets; 2 removes linear baseline slopes and sharpens overlapping bands.",
+        "param_mode_range": "interp, nearest, mirror, constant, wrap",
+        "param_mode_effect": "Controls edge handling: interp (default) evaluates the polynomial fitted to the end window; the other modes pad the spectrum before filtering.",
+        "use_nir": "First derivative (e.g. window 11–21, polyorder 2, deriv 1) removes baseline offsets; second derivative (polyorder 2–3, deriv 2) removes linear slopes and resolves broad overlapping overtones.",
+        "use_ir": "Mild smoothing (deriv 0, narrow window) reduces detector noise while keeping sharp mid-IR peak shapes intact.",
+        "use_raman": "Smoothing or first/second derivatives suppress slowly varying fluorescence backgrounds and separate closely spaced vibrational bands.",
+        "limit_broadening": "A window wider than a spectral band, or too low a polynomial degree, distorts peak height and width.",
+        "limit_noise": "Taking 1st or 2nd derivatives amplifies high-frequency noise; widen the window slightly when increasing derivative order.",
+        "limit_spacing": "Assumes an approximately uniform axis: if step sizes deviate by more than 1%, derivatives fall back to per-point units with a warning.",
+        "limit_edges": "Padding modes such as constant (zero padding) can create sharp edge artefacts; interp is safer for spectra."
+      }
+    },
+    "model": {
+      "pls": {
+        "summary": "Predicts one or more reference properties from spectra using a few latent variables.",
+        "overview": "Partial Least Squares (PLS) projects mean-centred spectra onto A latent variables that maximise covariance with the response Y, then regresses Y on those scores. VibeChem supports NIPALS (default) and SIMPLS for both single-target (PLS1) and multi-target (PLS2) calibration, plus VIP scores for variable interpretation.",
+        "intuition": "Compresses hundreds of correlated spectral channels into a handful of composite directions that track the target property instead of raw spectral variance alone.",
+        "popover_use": "Quantitative calibration of concentrations or physical properties from collinear NIR, IR, or Raman spectra.",
+        "sym": {
+          "X": "spectral matrix (n × p), mean-centred spectra X₀, and training-set column means",
+          "Y": "reference response matrix (n × k), training-set means, and predicted responses",
+          "T": "score matrix (n × A) containing the sample coordinates on the A latent variables",
+          "R": "rotation matrix (p × A) mapping centred spectra directly to scores",
+          "Q": "Y-loadings matrix (k × A) linking latent scores to the response",
+          "B": "regression coefficient matrix (p × k) applied to centred spectra",
+          "a": "latent-variable index from 1 to A (1 ≤ A ≤ min(n_train − 1, p))",
+          "Xa_Ya": "deflated spectral and response matrices entering component a (NIPALS)",
+          "W": "unit-norm weight vector w_a maximising covariance with Y_a, collected in W (p × A)",
+          "t_a": "score vector of component a (length n)",
+          "P": "X-loading vector p_a and loading matrix P (p × A)",
+          "q_a": "Y-loading vector of component a (length k)",
+          "vip": "Variable Importance in Projection for spectral channel j (mean squared VIP equals 1)",
+          "ss_a": "response sum of squares explained by component a",
+          "p_k": "number of spectral channels p and number of response columns k",
+          "w_q_elem": "weight of channel j in component a and loading of response column m in component a"
+        },
+        "param_n_components_range": "1 ≤ n_components ≤ min(n_train − 1, p)",
+        "param_n_components_unit": "components (LVs)",
+        "param_n_components_effect": "Number of latent variables. Too few underfit chemical signal; too many fit spectral noise. Choose via cross-validation.",
+        "param_n_components_mode_range": "search_max, fixed",
+        "param_n_components_mode_effect": "search_max (default) treats n_components as the upper end of an LV sweep and caps it at min(n_train − 1, p) with a warning; fixed enforces the exact count.",
+        "param_scale_range": "false, true",
+        "param_scale_effect": "Mean-centres X and Y without dividing by standard deviation when false (default for spectra); set true to autoscale both X and Y inside the block.",
+        "param_algorithm_range": "nipals, simpls",
+        "param_algorithm_effect": "nipals (default) uses iterative deflation; simpls computes weights from the cross-product X₀ᵀY₀ directly. Both give identical predictions for PLS1.",
+        "use_nir": "Standard quantitative calibration for moisture, protein, fat, or octane number from overlapping, highly collinear NIR overtone bands.",
+        "use_ir": "Predicts analyte concentrations in mixtures where mid-IR absorption peaks overlap (PLS1 for one target, PLS2 for correlated targets).",
+        "use_raman": "Quantitative regression of pharmaceutical or chemical mixtures when spectral channels greatly outnumber calibration samples (p ≫ n).",
+        "limit_fitted": "Fitted block: training means, weights, loadings, and coefficients are learned from data — always tune n_components inside cross-validation to prevent leakage.",
+        "limit_overfit": "Too many latent variables overfit noise; at min(n_train − 1, p) components, PLS reduces to ordinary multiple linear regression.",
+        "limit_linear": "Models a linear relation between spectra and Y; scatter, baseline drift, or nonlinear response should be preprocessed first.",
+        "limit_pls2_simpls": "In PLS2, VIP depends on relative Y scaling; with SIMPLS, very large component counts can lose score orthogonality and stop early with a warning."
+      }
+    }
+  }
+}

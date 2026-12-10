@@ -1,0 +1,221 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* app/renderer/src/canvas/glyphs/directions/directions.css — dev-only T4.06r direction tokens.
+   Prototype values for Quan's pick (UI_GUIDE §1.1, proposed). Nothing in the app imports this file.
+   IBM Plex and Source Serif 4 are not bundled (no dependency until the pick): the stacks fall back to
+   the bundled Inter / JetBrains Mono and the system serif. */
+
+[data-direction] {
+  font-family: var(--font-ui);
+  color: var(--text);
+  background: var(--bg);
+  --font-read: "Source Serif 4", "Noto Serif JP", Georgia, "Times New Roman", serif;
+  /* index.css resolves the shadcn aliases at :root; re-point them at this direction's tokens. */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --muted-foreground: var(--text-muted);
+  --primary-foreground: var(--bg);
+  --ring: var(--focus);
+  --node-pad: 8px; /* node header padding; DirectionMock METRICS mirrors these */
+  --node-row: 20px; /* port row height */
+}
+[data-direction="b"] {
+  --node-pad: 12px;
+  --node-row: 24px;
+}
+
+/* A · Swiss Modernist 2.0 (instrument): cool paper, ink primary, hairlines, 4 px grid, small radii. */
+[data-direction="a"],
+[data-direction="ab"] {
+  --font-ui:
+    "IBM Plex Sans", "IBM Plex Sans JP", "Inter Variable", "Noto Sans JP Variable", system-ui,
+    sans-serif;
+  --font-numbers: "IBM Plex Mono", "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-card: 4px;
+  --radius-control: 3px;
+  --radius-inner: 2px;
+}
+[data-direction="a"] {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --border: #dcdfe4;
+  --text: #111418;
+  --text-muted: #5b6470;
+  --primary: #111418;
+  --focus: #3d5afe;
+  --state-ring: #afb5be; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #afb5be;
+  --node-border: #cbd0d7;
+  --node-border-done: #bcc2ca;
+  --node-border-selected: #5b6470;
+  --state-error: #c62828;
+  --state-warning: #b26a00;
+  --font-read: var(--font-ui); /* A has no serif reading layer */
+}
+[data-theme="campfire"] [data-direction="a"] {
+  --bg: #0e1013;
+  --surface: #15181c;
+  --surface-2: #1c2026;
+  --border: #2a2f36;
+  --text: #e8ebef;
+  --text-muted: #9aa3ae;
+  --primary: #e8ebef;
+  --focus: #8c9eff;
+  --state-ring: #4e5660; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #4e5660;
+  --node-border: #384049;
+  --node-border-done: #454c56;
+  --node-border-selected: #9aa3ae;
+  --state-error: #ef5350;
+  --state-warning: #f0a830;
+}
+
+/* B · Lab notebook (warm): Quan's start values (TASKS T4.06r), softer radii, serif reading layer. */
+[data-direction="b"],
+[data-direction="ab"] {
+  --bg: #faf8f3;
+  --surface: #fffdf8;
+  --surface-2: #f3efe6;
+  --border: #e6e0d4;
+  --text: #1f1d1a;
+  --text-muted: #6e675c;
+  --primary: #24427a;
+  --focus: #24427a;
+  --state-ring: #bcb3a2; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #bcb3a2;
+  --node-border: #d6cebf;
+  --node-border-done: #c9c0b0;
+  --node-border-selected: #6e675c;
+  --state-error: #b8322a;
+  --state-warning: #a86f12;
+}
+[data-direction="b"] {
+  --font-ui:
+    "IBM Plex Sans", "IBM Plex Sans JP", "Inter Variable", "Noto Sans JP Variable", system-ui,
+    sans-serif;
+  --font-numbers: "IBM Plex Mono", "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-card: 6px;
+  --radius-control: 4px;
+  --radius-inner: 2px;
+}
+[data-theme="campfire"] [data-direction="b"],
+[data-theme="campfire"] [data-direction="ab"] {
+  --bg: #191714;
+  --surface: #221f1b;
+  --surface-2: #2c2823;
+  --border: #3b362f;
+  --text: #eee9df;
+  --text-muted: #a89f90;
+  --primary: #8fa8d8;
+  --focus: #8fa8d8;
+  --state-ring: #625b50; /* ready, queued, running track, done: one grey, barely darker than the node border (Quan 2026-12-06: < 3:1 accepted, shape carries the state) */
+  --state-ring-done: #625b50;
+  --node-border: #4e483f;
+  --node-border-done: #5a5348;
+  --node-border-selected: #a89f90;
+  --state-error: #e0675d;
+  --state-warning: #e0a548;
+}
+
+/* Class hues (all directions): OKLCH L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark; on glyphs only. */
+[data-direction] {
+  --block-data: #0479b2;
+  --block-explore: #7d5eaf;
+  --block-preprocess: #008874;
+  --block-split: #9b6500;
+  --block-select: #a64f7c;
+  --block-model: #556cba;
+  --block-transfer: #ad5434;
+  --block-stats: #508130;
+  --block-imaging: #008499;
+  --block-deploy: #667384;
+}
+[data-theme="campfire"] [data-direction] {
+  --block-data: #67bbf3;
+  --block-explore: #bca0ef;
+  --block-preprocess: #4ac9b4;
+  --block-split: #dca657;
+  --block-select: #e892bb;
+  --block-model: #95adfb;
+  --block-transfer: #ef9778;
+  --block-stats: #91c276;
+  --block-imaging: #40c5d9;
+  --block-deploy: #a5b2c4;
+}
+
+/* Browser surfaces carry the palette too (craft-floor "Verify"). */
+[data-direction] ::selection {
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+[data-direction] * {
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+/* Glass only on overlays floating over the canvas (minimap, progress pill, selection bar). */
+/* No drop shadow: the minimap is a canvas overlay, not a floating layer (UI_GUIDE §0 C4). */
+[data-direction] .dir-glass {
+  background: color-mix(in oklab, var(--surface) 78%, transparent);
+  backdrop-filter: blur(10px) saturate(1.2);
+  border: 1px solid var(--border);
+}
+[data-theme="campfire"] [data-direction] .dir-glass {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+[data-direction] p {
+  text-wrap: pretty;
+}
+[data-direction] input:focus-visible,
+[data-direction] button:focus-visible,
+[data-direction] a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Symbol of a computing block: Run or Stop replaces it while the pointer is on it (or near it). */
+[data-direction] .dir-action {
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-direction] .dir-glyph {
+  transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-direction] .dir-ring:is(:hover, :focus-visible, [data-hover]) .dir-action {
+  opacity: 1;
+}
+[data-direction] .dir-ring:is(:hover, :focus-visible, [data-hover]) .dir-glyph {
+  opacity: 0;
+}
+/* Hidden hit radius around the symbol (C1: >= 32 px), without growing the drawing. */
+[data-direction] .dir-ring::after {
+  content: "";
+  position: absolute;
+  inset: var(--dir-hit-y, -6px) var(--dir-hit-x, -6px);
+  border-radius: 999px;
+}
+/* Queued: dashes rotate; still under reduced motion (C7). */
+@keyframes dir-spin {
+  to {
+    rotate: 270deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-direction] .dir-spin {
+    animation: dir-spin 4.8s linear infinite; /* half the first speed (Quan, 2026-12-06) */
+  }
+}
+[data-direction] .dir-ring:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+@keyframes dir-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-direction] .dir-edge-running {
+    animation: dir-flow 0.6s linear infinite;
+  }
+}

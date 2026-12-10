@@ -1,6 +1,8 @@
 # VibeChem — Product Requirements (PRD)
 
-> Status: v0.5 · Owner: Quan (personal project) · Last updated: 2026-12-09
+> Status: v0.7 · Owner: Quan (personal project) · Last updated: 2026-12-09
+> v0.7 (2026-12-08): added F-76 (publication figure composer & multi-format export) and clarified P2 out-of-core HSI cubes in §6.
+> v0.6 (revise 261206): F-08 Learn popover and panel; new F-09 canvas productivity, F-10 run HUD and hybrid auto-run, F-11 groups/frames/notes.
 > Feature IDs (F-xx) are stable references for Claude Code, issues and commits. Do not renumber; add new IDs.
 > v0.5 merges product decisions (former DECISIONS.md) and the Quasar analysis (former COMPETITOR_QUASAR.md, Appendix A).
 > What to build: this file + FUNCTION_CATALOG.md · How: ARCHITECTURE.md, TECH_STACK.md, DATA_MODEL.md, UI_GUIDE.md · Quality: QA.md · Steps: TASKS.md
@@ -42,7 +44,10 @@ First cohort: researchers and students in Japan and Vietnam (EN/JA/VI). Personas
 - **F-05 Pipelines & templates.** Save/load; named templates separate from data; built-in templates.
 - **F-06 Guided mode.** Same pipeline as a step-by-step wizard with context warnings ("replicates detected → use group CV").
 - **F-07 Multi-port typed blocks.** Any number of named, typed inputs/outputs (e.g. PDS: `master`, `slave`, `transfer_samples` → `transform`, `corrected`); fan-out; DAG; incompatible connections refused with an explanation (types in DATA_MODEL.md §4).
-- **F-08 Student tooltips.** Every block, parameter and metric: ≤ 2 sentences (what + when) and "Learn more" with figure and reference; expert mode hides them; EN/JA/VI.
+- **F-08 Student tooltips.** Every block, parameter and metric: ≤ 2 sentences (what + when) and "Learn more" with figure and reference; expert mode hides them; EN/JA/VI. *Revise 261206:* blocks with Learn content get a Learn popover (hover intent) and a Learn tab in the right dock with fixed, unnumbered sections (UI_GUIDE §7); animation and interactive-demo slots are reserved for Quan's designs and stay hidden while empty; future demos take their numbers from the block's own code; references only from the block's `references` (F-75).
+- **F-09 Canvas productivity.** Quick insert (drop a wire or double-click the canvas; only compatible blocks), command palette, undo/redo, minimap, fit all/selection, context menus, align/distribute and duplicate on a multi-selection, canvas tabs (several pipelines per project) (UI_GUIDE §8).
+- **F-10 Run HUD and hybrid auto-run.** Light blocks recompute on edit on full data, heavy blocks wait (toolbar toggle, per-block pin); run one block from its state ring; icon-only execution toolbar (Run, Run to selected, Run next block, Auto-run, Group, Export, Stop; no Pause) with hover labels; progress pill from real progress events; CPU/RAM/GPU meter (UI_GUIDE §5, §8).
+- **F-11 Groups, frames and notes.** Group blocks into one block with promoted parameters, labelled frames with "Run this frame", notes on blocks and frames; pipeline format v2, results identical to the flat pipeline (DATA_MODEL §8.5).
 
 ### 4.2 Validation integrity (core differentiator)
 - **F-42 Leakage-safe by construction.** Fitted steps fit on training folds only, enforced by the compiler (ARCHITECTURE.md §3.2); "Leakage-safe ✓" badge; leaky pipelines cannot run.
@@ -53,6 +58,7 @@ First cohort: researchers and students in Japan and Vietnam (EN/JA/VI). Personas
 ### 4.3 Deploy, reproducibility, citation
 - **F-70 Model package** (versioned, no pickle) · **F-71 Predict mode** with applicability-domain flags · **F-72 Report** (HTML/PDF, methods paragraph) · **F-73 Python export** · **F-74 Run provenance** (pipeline, seeds, data hash, versions).
 - **F-75 Method citations.** Each block carries its references; reports list exactly the methods used (BibTeX/RIS); Help → Cite VibeChem (CITATION.cff, Zenodo DOI).
+- **F-76 Publication figure composer & export.** Place one or more plots into journal or custom multi-panel templates (single/1.5/double-column widths in mm/in, panel labels `a, b, c`, locked print-scale font sizes and line weights); export single or batch to **TIFF** (exact DPI + LZW compression), **EPS** (vector PostScript with Type 42 fonts, no Adobe required), **PDF** (Type 42 embedded fonts, no inking/transparency errors), **SVG** (explicit physical units), and **PNG**, alongside optional `.vcp.json` provenance; live preflight readout shows physical size, exact pixel dimensions (`W × H px`), actual exported file size, 1:1 print-scale preview, and warnings (font < 6 pt, DPI < 300, journal file-size limits).
 
 ### 4.4 Platform
 - **F-80 Languages** EN, JA, VI; all strings externalised.
@@ -69,7 +75,7 @@ Online user accounts, cloud sync, multi-user collaboration (optional offline loc
 |---|---|
 | v1.0 | Catalog P0 + all F-features |
 | v1.1–1.3 | Catalog P1 (calibration transfer first) |
-| v1.4+ | Catalog P2 (hyperspectral imaging core, domain adaptation) |
+| v1.4+ | Catalog P2 (hyperspectral imaging core with out-of-core cubes, domain adaptation) |
 | v2+ | Catalog P3, VibeChem Lite (hosted web), deep learning |
 
 ## 7. Success criteria for v1.0

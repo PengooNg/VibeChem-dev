@@ -39,6 +39,117 @@
    "title": "Edge",
    "type": "object"
   },
+  "Frame": {
+   "additionalProperties": false,
+   "properties": {
+    "frame_id": {
+     "pattern": "^frm_[0-9A-Za-z]+$",
+     "title": "Frame Id",
+     "type": "string"
+    },
+    "label": {
+     "minLength": 1,
+     "title": "Label",
+     "type": "string"
+    },
+    "node_ids": {
+     "default": [],
+     "items": {
+      "pattern": "^nd_[0-9A-Za-z]+$",
+      "type": "string"
+     },
+     "title": "Node Ids",
+     "type": "array"
+    },
+    "color": {
+     "anyOf": [
+      {
+       "enum": [
+        "data",
+        "explore",
+        "preprocess",
+        "split",
+        "select",
+        "model",
+        "transfer",
+        "stats",
+        "imaging",
+        "deploy"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 2000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    }
+   },
+   "required": [
+    "frame_id",
+    "label"
+   ],
+   "title": "Frame",
+   "type": "object"
+  },
+  "Group": {
+   "additionalProperties": false,
+   "properties": {
+    "group_id": {
+     "pattern": "^grp_[0-9A-Za-z]+$",
+     "title": "Group Id",
+     "type": "string"
+    },
+    "label": {
+     "minLength": 1,
+     "title": "Label",
+     "type": "string"
+    },
+    "node_ids": {
+     "items": {
+      "pattern": "^nd_[0-9A-Za-z]+$",
+      "type": "string"
+     },
+     "minItems": 1,
+     "title": "Node Ids",
+     "type": "array"
+    },
+    "promoted_params": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/PromotedParam"
+     },
+     "title": "Promoted Params",
+     "type": "array"
+    },
+    "collapsed": {
+     "default": false,
+     "title": "Collapsed",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "group_id",
+    "label",
+    "node_ids"
+   ],
+   "title": "Group",
+   "type": "object"
+  },
   "JsonValue": {},
   "Node": {
    "additionalProperties": false,
@@ -78,6 +189,31 @@
       }
      ],
      "title": "Label"
+    },
+    "auto_run": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Auto Run"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 2000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
     }
    },
    "required": [
@@ -109,12 +245,33 @@
    ],
    "title": "Position",
    "type": "object"
+  },
+  "PromotedParam": {
+   "additionalProperties": false,
+   "properties": {
+    "node_id": {
+     "pattern": "^nd_[0-9A-Za-z]+$",
+     "title": "Node Id",
+     "type": "string"
+    },
+    "param": {
+     "pattern": "^[a-z][a-z0-9_]*$",
+     "title": "Param",
+     "type": "string"
+    }
+   },
+   "required": [
+    "node_id",
+    "param"
+   ],
+   "title": "PromotedParam",
+   "type": "object"
   }
  },
  "additionalProperties": false,
  "properties": {
   "format_version": {
-   "const": 1,
+   "const": 2,
    "title": "Format Version",
    "type": "integer"
   },
@@ -145,6 +302,22 @@
     "$ref": "#/$defs/Edge"
    },
    "title": "Edges",
+   "type": "array"
+  },
+  "groups": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/Group"
+   },
+   "title": "Groups",
+   "type": "array"
+  },
+  "frames": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/Frame"
+   },
+   "title": "Frames",
    "type": "array"
   },
   "created_at": {

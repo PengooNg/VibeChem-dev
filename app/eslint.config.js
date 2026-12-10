@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/eslint.config.js — ESLint 9 flat config (typescript-eslint strict, React hooks, Vite refresh).
+// app/eslint.config.js — ESLint 10 flat config (typescript-eslint strict, React hooks, Vite refresh).
 import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";

@@ -10,8 +10,10 @@ The script refuses (exit code 1) unless all of these hold:
 2. its base branch is ``phase-<N>``;
 3. its title starts with ``[T<step>]``, ``[BUG`` or ``[SYNC]``;
 4. for a ``[T<step>]`` title, the step exists in ``docs/TASKS.md`` **on the base
-   branch** and is not marked 👤 (human step) in its heading, its body or its
-   status-overview cell;
+   branch** (or, if the base lacks it, only in the PR head's ``docs/TASKS.md``: a PR
+   that splits or adds a step introduces its ID itself) and is not marked 👤 (human
+   step) in its heading, its body or its status-overview cell, in whichever file
+   holds it;
 5. CI reported at least one check, every check passed (or was skipped), and every
    required ``ci.yml`` job in ``REQUIRED_CHECKS`` passed.
 
@@ -46,6 +48,8 @@ REQUIRED_CHECKS = frozenset(
     {
         *(f"{job} ({os})" for job in ("check", "wheels") for os in ("linux", "windows", "macos")),
         "sanitizer (linux)",
+        "tsan (linux)",
+        "lint (native)",
     }
 )
 PR_FIELDS = "number,title,baseRefName,headRefName,headRefOid,isDraft,state"
@@ -95,6 +99,18 @@ def find_step(tasks_md: str, step_id: str) -> bool | None:
     return human if found else None
 
 
+def read_tasks(run: Runner, ref: str) -> str:
+    """Return ``docs/TASKS.md`` as it is at ``ref`` (a branch name or a commit SHA)."""
+    return run(
+        [
+            "api",
+            "-H",
+            "Accept: application/vnd.github.raw+json",
+            f"repos/{{owner}}/{{repo}}/contents/docs/TASKS.md?ref={ref}",
+        ]
+    )
+
+
 def refusal_reasons(pr_number: int, pr: dict[str, Any], run: Runner) -> list[str]:
     """Return every reason not to merge the PR (empty list = OK to merge)."""
     reasons: list[str] = []
@@ -123,21 +139,23 @@ def refusal_reasons(pr_number: int, pr: dict[str, Any], run: Runner) -> list[str
         else:
             step_id = step_match.group(1)
             try:
-                tasks_md = run(
-                    [
-                        "api",
-                        "-H",
-                        "Accept: application/vnd.github.raw+json",
-                        f"repos/{{owner}}/{{repo}}/contents/docs/TASKS.md?ref={base}",
-                    ]
-                )
+                human = find_step(read_tasks(run, base), step_id)
             except GhError as err:
                 reasons.append(f"could not read docs/TASKS.md on '{base}': {err}")
             else:
-                human = find_step(tasks_md, step_id)
                 if human is None:
-                    reasons.append(f"step {step_id} is not in docs/TASKS.md on '{base}'")
-                elif human:
+                    # A PR that splits or adds a step introduces its ID itself; the head
+                    # commit's TASKS.md has it and the base's does not, so the PR diff adds it.
+                    head_sha = str(pr["headRefOid"])
+                    try:
+                        human = find_step(read_tasks(run, head_sha), step_id)
+                    except GhError as err:
+                        reasons.append(f"could not read docs/TASKS.md on the PR head: {err}")
+                        human = False
+                    else:
+                        if human is None:
+                            reasons.append(f"step {step_id} is not in docs/TASKS.md on '{base}'")
+                if human:
                     reasons.append(f"step {step_id} is a {HUMAN_MARK} step; Quan merges it")
 
     # Check 5: CI checks all green

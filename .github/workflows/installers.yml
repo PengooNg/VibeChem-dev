@@ -3,7 +3,7 @@
 # PyInstaller (scripts/build_engine.py), build the installers with electron-builder
 # (app/electron-builder.yml), then smoke-test the packaged output:
 #   1. the bundled engine announces port + token and `/health` is ready (scripts/smoke_engine.py);
-#   2. the packaged app runs the skeleton pipeline from app://vibechem (app/e2e/packaged.spec.ts).
+#   2. the packaged app runs a Dataset -> SNV pipeline from app://vibechem (app/e2e/packaged.spec.ts).
 # Installer sizes go to the job summary. Unsigned builds (D-015).
 # Runs on PRs that touch packaging paths or carry the `build-installers` label,
 # and on pushes to `phase-*` that touch those paths.
@@ -119,8 +119,7 @@ jobs:
         run: >-
           uv run python scripts/smoke_engine.py --bundle-dir "${{ matrix.resources }}/engine"
           -- "${{ matrix.resources }}/engine/${{ matrix.engine }}"
-          --testdata-dir "${{ matrix.resources }}/testdata"
-      - name: Smoke test — packaged app runs the skeleton pipeline
+      - name: Smoke test — packaged app runs a pipeline
         env:
           VIBECHEM_PACKAGED_APP: ${{ github.workspace }}/${{ matrix.app }}
         run: |

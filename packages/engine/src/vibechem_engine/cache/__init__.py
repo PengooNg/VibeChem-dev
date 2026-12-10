@@ -10,7 +10,10 @@ downstream.
 :class:`ResultCache` stores one :class:`~vibechem_core.block.State` per key in the
 project's ``cache/`` folder (layout: DATA_MODEL.md §6.6), with a size cap (least
 recently used entries go first) and a SHA-256 checksum per file: a damaged entry is
-deleted and reported as a miss, so the task is recomputed.
+deleted and reported as a miss, so the task is recomputed. ``used`` holds the keys
+:meth:`ResultCache.put` and :meth:`ResultCache.get` served since the cache was opened
+(``clear(unused_only=True)`` keeps them); :meth:`ResultCache.peek` reads without counting
+as a use.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import logging
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from collections import OrderedDict
@@ -52,14 +56,16 @@ def result_key(
     params: Mapping[str, object],
     input_keys: Sequence[str],
     seed: int | None,
+    extra: Mapping[str, object] | None = None,
 ) -> str:
     """Key of output ``output`` of ``task``.
 
     ``input_keys[i]`` is the result key of ``task.inputs[i]``; ``params`` as parsed by
     the block (defaults filled). Hashed: kind, block id and version, params, inputs
     (port, key, conversion rule; sorted by port, edge order kept within a port), seed,
-    fold, part and output. Not hashed: ``task_id``/``node_id`` (a renamed node keeps
-    its results). ``ValueError`` for non-JSON params or a bad input key.
+    fold, part and output, and ``extra`` (JSON; what else decides the result, e.g. a search
+    node's branch keys) when given. Not hashed: ``task_id``/``node_id`` (a renamed node
+    keeps its results). ``ValueError`` for non-JSON params or extra, or a bad input key.
 
     The key only knows what it is given: a source node's params must identify its data
     content (not just a path), and a block whose results change must bump its version.
@@ -82,8 +88,10 @@ def result_key(
         "part": task.part,
         "output": output,
     }
+    if extra is not None:  # absent, not null: keys without extra keep the KEY_VERSION 1 recipe
+        doc["extra"] = extra
     try:
-        _check_str_keys(params)
+        _check_str_keys(doc)
         text = json.dumps(doc, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"params of {block_id} are not JSON: {exc}") from None
@@ -120,7 +128,8 @@ class ResultCache:
     """The result cache in folder ``root`` (a project's ``cache/``), capped at ``cap_bytes``.
 
     Opening scans ``root/entries/`` (rebuilding the in-memory index) and deletes leftovers
-    in ``root/tmp/``. One engine process owns the folder; not thread-safe.
+    in ``root/tmp/``. One engine process owns the folder; the methods are thread-safe
+    (the run thread and the API threads share one instance).
     """
 
     def __init__(self, root: str | os.PathLike[str], cap_bytes: int) -> None:
@@ -132,6 +141,8 @@ class ResultCache:
         shutil.rmtree(self._tmp, ignore_errors=True)  # stale half-written entries only
         self._tmp.mkdir(exist_ok=True)
         self._index: OrderedDict[str, _Entry] = OrderedDict()  # oldest use first
+        self._lock = threading.RLock()
+        self.used: set[str] = set()  # keys put or got since the cache was opened
         self.size_bytes = 0
         found: list[tuple[int, str, _Entry]] = []
         for folder in self._entries_dir.iterdir():
@@ -155,22 +166,44 @@ class ResultCache:
 
     def get(self, key: str) -> State | None:
         """The state stored under ``key``, or ``None`` (missing, or damaged and deleted)."""
-        entry = self._index.get(check_key(key))
-        if entry is None:
-            return None
-        folder = self._folder(key)
-        try:
-            # shortcut: files are read twice (hash, then load), upgrade if T2.12 profiling flags it
-            for name, digest in entry.files.items():
-                if _sha256(folder / name) != digest:
-                    raise ValueError(f"checksum mismatch in {name}")
-            state = load_state(folder)
-        except (OSError, ValueError) as exc:
-            _log.warning("cache: discarding damaged entry %s (%s)", key, exc)
-            self._drop(key)
-            return None
-        self._touch(key)
-        return state
+        with self._lock:
+            state = self.peek(key)
+            if state is not None:
+                self._touch(key)
+                self.used.add(key)
+            return state
+
+    def peek(self, key: str) -> State | None:
+        """Like :meth:`get`, but not a use: neither recency nor ``used`` changes. An
+        ``OSError`` other than a missing file raises and keeps the entry."""
+        with self._lock:
+            entry = self._index.get(check_key(key))
+            if entry is None:
+                return None
+            folder = self._folder(key)
+            try:
+                # shortcut: files are read twice (hash, then load), upgrade if cache hits show up in run profiles
+                for name, digest in entry.files.items():
+                    if _sha256(folder / name) != digest:
+                        raise ValueError(f"checksum mismatch in {name}")
+                return load_state(folder)
+            except (FileNotFoundError, ValueError) as exc:  # another OSError (a lock) raises
+                _log.warning("cache: discarding damaged entry %s (%s)", key, exc)
+                self._drop(key)
+                return None
+
+    def info(self, key: str) -> tuple[int, float] | None:
+        """``(size_bytes, creation time in epoch seconds)`` of ``key``, else ``None``."""
+        with self._lock:
+            entry = self._index.get(check_key(key))
+            if entry is None:
+                return None
+            try:  # state.json is written once; entry.json's time is the last use
+                return entry.size, (self._folder(key) / "state.json").stat().st_mtime
+            except FileNotFoundError:
+                _log.warning("cache: entry %s vanished", key)
+                self._drop(key)
+                return None
 
     def put(self, key: str, state: State) -> int:
         """Store ``state`` under ``key``, then evict to the cap; returns the bytes freed.
@@ -179,38 +212,60 @@ class ResultCache:
         entry itself is never evicted, so one entry larger than the cap stays until the
         next ``put``.
         """
-        if check_key(key) in self._index:
+        with self._lock:
+            if check_key(key) in self._index:
+                self._touch(key)
+                self.used.add(key)
+                return 0
+            staging = self._tmp / uuid.uuid4().hex
+            save_state(state, staging)
+            files = {
+                p.relative_to(staging).as_posix(): _sha256(p)
+                for p in sorted(staging.rglob("*"))
+                if p.is_file()
+            }
+            size = sum((staging / name).stat().st_size for name in files)
+            doc = {"entry_version": ENTRY_VERSION, "key": key, "size_bytes": size, "files": files}
+            (staging / "entry.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+            if self._folder(key).exists():  # left behind by a failed delete
+                _remove(self._folder(key))
+            staging.replace(self._folder(key))
+            self._index[key] = _Entry(size, files)
+            self.used.add(key)
+            self.size_bytes += size
             self._touch(key)
-            return 0
-        staging = self._tmp / uuid.uuid4().hex
-        save_state(state, staging)
-        files = {
-            p.relative_to(staging).as_posix(): _sha256(p)
-            for p in sorted(staging.rglob("*"))
-            if p.is_file()
-        }
-        size = sum((staging / name).stat().st_size for name in files)
-        doc = {"entry_version": ENTRY_VERSION, "key": key, "size_bytes": size, "files": files}
-        (staging / "entry.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
-        if self._folder(key).exists():  # left behind by a failed delete
-            _remove(self._folder(key))
-        staging.replace(self._folder(key))
-        self._index[key] = _Entry(size, files)
-        self.size_bytes += size
-        self._touch(key)
-        freed = 0
-        while self.size_bytes > self.cap_bytes and len(self._index) > 1:
-            oldest = next(iter(self._index))
-            freed += self._index[oldest].size
-            self._drop(oldest)
-        return freed
+            freed = 0
+            while self.size_bytes > self.cap_bytes and len(self._index) > 1:
+                oldest = next(iter(self._index))
+                freed += self._index[oldest].size
+                self._drop(oldest)
+            return freed
 
-    def clear(self) -> int:
-        """Delete every entry; returns the bytes freed."""
-        freed = self.size_bytes
-        for key in list(self._index):
-            self._drop(key)
-        return freed
+    def clear(self, *, unused_only: bool = False) -> int:
+        """Delete every entry; returns the bytes freed.
+
+        ``unused_only`` keeps the keys in ``used``, and deletes nothing while ``used`` is
+        empty (nothing has been put or got yet: never a surprise full wipe). An entry that
+        cannot be deleted stays indexed; the first such ``OSError`` is raised after the rest.
+        """
+        with self._lock:
+            if unused_only and not self.used:
+                return 0
+            keep = self.used if unused_only else set[str]()
+            freed, failed = 0, None
+            for key in [k for k in self._index if k not in keep]:
+                try:
+                    _remove(self._folder(key))
+                except OSError as exc:
+                    _log.warning("cache: cannot delete entry %s", key, exc_info=True)
+                    failed = failed or exc
+                    continue
+                size = self._index.pop(key).size
+                self.size_bytes -= size
+                freed += size
+            if failed is not None:
+                raise failed
+            return freed
 
     def _folder(self, key: str) -> Path:
         return self._entries_dir / key.removeprefix("res_")
@@ -264,4 +319,4 @@ def _remove(path: Path) -> None:
     if path.is_dir():
         shutil.rmtree(path)
     else:
-        path.unlink()
+        path.unlink(missing_ok=True)

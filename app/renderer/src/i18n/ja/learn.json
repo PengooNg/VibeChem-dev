@@ -1,0 +1,143 @@
+{
+  "panel": {
+    "empty": "ブロックを選択するか、ライブラリから「詳しく見る」を選ぶと手法の解説が表示されます。",
+    "unavailable": "このブロックの学習ノートはまだ用意されていません。",
+    "loading": "解説を読み込み中…",
+    "load_error": "このブロックの学習ノートを読み込めませんでした。",
+    "available_blocks": "利用可能なガイド",
+    "illustrative": "説明用の例",
+    "sections": {
+      "overview": "概要",
+      "intuition": "直感的な理解",
+      "mathematics": "数式",
+      "uses": "分光での用途",
+      "parameters": "パラメータ",
+      "limits": "制限と注意点",
+      "references": "参考文献"
+    },
+    "param": {
+      "default": "既定値",
+      "range": "範囲",
+      "unit": "単位"
+    }
+  },
+  "popover": {
+    "learn_more": "詳しく見る",
+    "intuition_label": "直感",
+    "use_label": "用途"
+  },
+  "refs": {
+    "barnes1989snv": "Barnes, R. J., Dhanoa, M. S., & Lister, S. J. (1989). Standard normal variate transformation and de-trending of near-infrared diffuse reflectance spectra. Applied Spectroscopy, 43(5), 772–777.",
+    "savitzky1964": "Savitzky, A., & Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. Analytical Chemistry, 36(8), 1627–1639.",
+    "steinier1972": "Steinier, J., Termonia, Y., & Deltour, J. (1972). Smoothing and differentiation of data by simplified least square procedure. Analytical Chemistry, 44(11), 1906–1909.",
+    "wold1984collinearity": "Wold, S., Ruhe, A., Wold, H., & Dunn, W. J., III. (1984). The collinearity problem in linear regression. The partial least squares (PLS) approach to generalized inverses. SIAM Journal on Scientific and Statistical Computing, 5(3), 735–743.",
+    "geladi1986pls": "Geladi, P., & Kowalski, B. R. (1986). Partial least-squares regression: a tutorial. Analytica Chimica Acta, 185, 1–17.",
+    "hoskuldsson1988": "Höskuldsson, A. (1988). PLS regression methods. Journal of Chemometrics, 2(3), 211–228.",
+    "wold2001pls": "Wold, S., Sjöström, M., & Eriksson, L. (2001). PLS-regression: a basic tool of chemometrics. Chemometrics and Intelligent Laboratory Systems, 58(2), 109–130.",
+    "mevik2007pls": "Mevik, B.-H., & Wehrens, R. (2007). The pls package: Principal component and partial least squares regression in R. Journal of Statistical Software, 18(2), 1–23.",
+    "dejong1993simpls": "de Jong, S. (1993). SIMPLS: An alternative approach to partial least squares regression. Chemometrics and Intelligent Laboratory Systems, 18(3), 251–263.",
+    "wold1993vip": "Wold, S., Johansson, E., & Cocchi, M. (1993). PLS — Partial least-squares projections to latent structures. In H. Kubinyi (Ed.), 3D QSAR in Drug Design: Theory, Methods and Applications (pp. 523–550). Leiden: ESCOM.",
+    "pedregosa2011sklearn": "Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., & Duchesnay, E. (2011). Scikit-learn: Machine learning in Python. Journal of Machine Learning Research, 12, 2825–2830."
+  },
+  "blocks": {
+    "preprocess": {
+      "snv": {
+        "summary": "各スペクトルを平均 0・標準偏差 1 に標準化します。",
+        "overview": "標準正規変量変換（SNV）は、各スペクトルを波長軸に沿って独立に正規化します。各試料は自身の平均と標準偏差のみを使うため学習（フィット）を伴わず、データリークの心配なく交差検証内のどこにでも配置できます。",
+        "intuition": "すべてのスペクトルを同じベースラインと縦幅に揃え、粒径や光路長による散乱が化学バンドを覆い隠さないようにします。",
+        "popover_use": "加算・乗算的な散乱がある粉体・穀物・固体の拡散反射 NIR スペクトル。",
+        "sym": {
+          "z_ij": "試料 i のチャネル j における SNV 変換後の値",
+          "x_ij": "試料 i のチャネル j における吸光度または強度",
+          "x_bar": "試料 i の全 p チャネルにわたる平均値",
+          "s_i": "試料 i の全 p チャネルにわたる標準偏差（自由度 ddof）",
+          "p": "波長チャネル数（軸点数）",
+          "ddof": "標準偏差の分母から引く自由度（0 または 1）"
+        },
+        "param_ddof_range": "0 または 1",
+        "param_ddof_effect": "1（既定値）で標本標準偏差（p − 1）、0 で母標準偏差（p）を使用します。",
+        "use_nir": "粒径や光路長の違いでオフセットや傾きが生じる粉体・穀物・固体の拡散反射 NIR における定番の最初の前処理です。",
+        "use_ir": "測定ごとに接触圧や光路長が変化する ATR-FTIR や透過スペクトルの正規化に有効です。",
+        "use_raman": "レーザー出力や焦点ずれの影響を抑えてバンド強度比を比較できます。強い蛍光ベースラインがある場合は先にベースライン補正を行ってください。",
+        "limit_flat": "一定の（平坦な）スペクトルや点数不足（p ≤ ddof）では標準偏差が 0 になるため拒否されます。",
+        "limit_noise": "全チャネルが平均と標準偏差に入るため、ノイズの多い領域を含めると増幅されます。先に波長端をカットしてください。",
+        "limit_curved": "波長依存の湾曲ベースラインは単独では除去できません。湾曲が残る場合は後段に Detrend を併用してください。",
+        "limit_intensity": "絶対強度差を取り除くため、ピークの絶対高さ自体が信号である用途には適しません。"
+      },
+      "savgol": {
+        "summary": "移動窓内で多項式を当てはめ、スペクトルの平滑化または微分を行います。",
+        "overview": "Savitzky–Golay フィルタは、幅 w 点の移動窓ごとに P 次多項式を最小二乗当てはめし、窓中心における平滑化値（d = 0）または d 階微分値を求めます。各スペクトルに独立して適用され、試料間の学習は不要です。",
+        "intuition": "近傍点に小さな局所曲線を当てはめることで、単純移動平均よりもピーク位置・高さ・幅を保ったままノイズを抑えます。",
+        "popover_use": "NIR・IR・ラマンスペクトルのノイズ平滑化（d = 0）や、ベースラインを抑える 1 次・2 次微分。",
+        "sym": {
+          "x_hat": "試料 i・チャネル j における平滑化値（d = 0）または d 階微分値",
+          "x_ijk": "試料 i のチャネル j からオフセット k だけ離れた点の吸光度または強度",
+          "w": "スペクトル点数で表す奇数の窓幅（3 ≤ w ≤ p）",
+          "m": "窓の半幅、(w − 1) / 2",
+          "P": "各窓内で当てはめる多項式の次数（0 ≤ P < w）",
+          "d": "微分次数（0 = 平滑化、1 = 1 次微分、2 = 2 次微分；0 ≤ d ≤ P）",
+          "c_k": "窓幅 w・次数 P・微分 d で決まる Savitzky–Golay 畳み込み係数",
+          "delta_lambda": "波長軸の符号付き平均間隔（間隔のばらつきが 1% を超えると警告を出して 1 点当たりにフォールバック）"
+        },
+        "param_window_range": "奇数、3 ≤ window ≤ p",
+        "param_window_unit": "点",
+        "param_window_effect": "窓を広げるとノイズ低減が強まりますが、鋭いピークは広がります。NIR では 11〜21 点がよく使われます。",
+        "param_polyorder_range": "0 ≤ polyorder < window",
+        "param_polyorder_effect": "次数が高いほど鋭いピーク曲率に追従して頂点の平坦化を防ぎますが、高周波ノイズも残りやすくなります。",
+        "param_deriv_range": "0 ≤ deriv ≤ polyorder",
+        "param_deriv_effect": "0 で平滑化、1 で定数ベースラインオフセットを除去、2 で一次の傾きを除去し重なったバンドを分離します。",
+        "param_mode_range": "interp, nearest, mirror, constant, wrap",
+        "param_mode_effect": "端部の処理方法を指定します。interp（既定値）は端窓に当てはめた多項式をそのまま評価し、他はパディング後にフィルタを適用します。",
+        "use_nir": "1 次微分（例：window 11〜21, polyorder 2, deriv 1）でベースラインオフセットを除き、2 次微分（polyorder 2〜3, deriv 2）で一次傾きの除去と重なり合う倍音バンドの分離を行います。",
+        "use_ir": "穏やかな平滑化（deriv 0・狭い窓）により、鋭い中赤外ピーク形状を保ちながら検出器ノイズを抑えます。",
+        "use_raman": "平滑化や 1 次・2 次微分により、緩やかな蛍光バックグラウンドを抑え近接した振動バンドを分離します。",
+        "limit_broadening": "窓幅がバンド幅より広すぎる場合や多項式次数が低すぎる場合、ピーク高さと幅が歪みます。",
+        "limit_noise": "1 次・2 次微分は高周波ノイズを増幅するため、微分次数を上げるときは窓幅も少し広げる必要があります。",
+        "limit_spacing": "ほぼ等間隔な波長軸を前提とします。間隔の偏差が 1% を超えると、物理単位ではなく 1 点当たりの微分にフォールバックし警告が出ます。",
+        "limit_edges": "constant（ゼロ埋め）などのパディングは端部アーティファクトを生みやすいため、スペクトルには interp が安全です。"
+      }
+    },
+    "model": {
+      "pls": {
+        "summary": "少数の潜在変数を用いてスペクトルから 1 つ以上の目的変数を予測します。",
+        "overview": "部分的最小二乗回帰（PLS）は、平均中心化したスペクトルを目的変数 Y との共分散が最大となる A 個の潜在変数に射影し、そのスコアから Y を回帰します。VibeChem は単一目的（PLS1）・多目的（PLS2）の両方で NIPALS（既定）と SIMPLS に対応し、変数解釈のための VIP も計算できます。",
+        "intuition": "強く相関した数百の波長チャネルを、スペクトル分散だけでなく目的変数の変化を捉える少数の合成方向へ圧縮します。",
+        "popover_use": "共線性の高い NIR・IR・ラマンスペクトルからの濃度・物性値の定量検量モデル。",
+        "sym": {
+          "X": "スペクトル行列（n × p）、平均中心化スペクトル X₀、および学習セットの列平均",
+          "Y": "目的変数行列（n × k）、学習セットの平均、および予測値",
+          "T": "A 個の潜在変数上の試料座標を表すスコア行列（n × A）",
+          "R": "中心化スペクトルを直接スコアへ写像する回転行列（p × A）",
+          "Q": "潜在スコアと目的変数を結びつける Y ローディング行列（k × A）",
+          "B": "中心化スペクトルに適用する回帰係数行列（p × k）",
+          "a": "潜在変数の番号（1 ≤ a ≤ A、1 ≤ A ≤ min(n_train − 1, p)）",
+          "Xa_Ya": "第 a 成分の抽出に入るデフレーション後のスペクトル行列と目的変数行列（NIPALS）",
+          "W": "Y_a との共分散を最大化する単位重みベクトル w_a と重み行列 W（p × A）",
+          "t_a": "第 a 成分のスコアベクトル（長さ n）",
+          "P": "X ローディングベクトル p_a とローディング行列 P（p × A）",
+          "q_a": "第 a 成分の Y ローディングベクトル（長さ k）",
+          "vip": "波長チャネル j の投影変数重要度 VIP（VIP² の平均は 1）",
+          "ss_a": "第 a 成分が説明する目的変数の平方和",
+          "p_k": "波長チャネル数 p と目的変数の列数 k",
+          "w_q_elem": "第 a 成分におけるチャネル j の重みと目的変数列 m のローディング"
+        },
+        "param_n_components_range": "1 ≤ n_components ≤ min(n_train − 1, p)",
+        "param_n_components_unit": "成分（LV）",
+        "param_n_components_effect": "潜在変数の数です。少なすぎると化学情報を捉えきれず、多すぎるとノイズに過学習します。交差検証で選択してください。",
+        "param_n_components_mode_range": "search_max, fixed",
+        "param_n_components_mode_effect": "search_max（既定値）は LV スイープの上限として扱い、上限超過時は警告を出して min(n_train − 1, p) に切り詰めます。fixed は指定数を厳密に要求します。",
+        "param_scale_range": "false, true",
+        "param_scale_effect": "false（スペクトルの既定値）では X と Y を平均中心化のみ行い標準偏差で割りません。true にするとブロック内で X と Y をオートスケールします。",
+        "param_algorithm_range": "nipals, simpls",
+        "param_algorithm_effect": "nipals（既定値）は反復デフレーション法、simpls は交差積 X₀ᵀY₀ から直接重みを計算します。PLS1 では両者の予測値は一致します。",
+        "use_nir": "重なり合い共線性の強い NIR 倍音バンドから水分・タンパク質・脂質・オクタン価などを定量する標準的な検量手法です。",
+        "use_ir": "中赤外吸収ピークが重なる混合物の成分濃度予測に適します（単一成分は PLS1、相関する複数成分は PLS2）。",
+        "use_raman": "波長チャネル数が試料数を大きく上回る（p ≫ n）医薬品や化学混合物の定量回帰に用いられます。",
+        "limit_fitted": "学習ブロックです。平均・重み・ローディング・係数は学習データから推定されるため、リークを防ぐため必ず交差検証内で n_components を選定してください。",
+        "limit_overfit": "潜在変数が多すぎるとノイズに過学習します。成分数が min(n_train − 1, p) に達すると通常の重回帰（MLR）と等価になります。",
+        "limit_linear": "スペクトルと Y の線形関係を仮定します。散乱・ベースライン変動・非線形応答は事前に前処理で補正してください。",
+        "limit_pls2_simpls": "PLS2 の VIP は Y 列間のスケーリング比に依存します。SIMPLS で成分数が非常に多い場合、スコアの直交性が失われ警告を出して早期終了することがあります。"
+      }
+    }
+  }
+}

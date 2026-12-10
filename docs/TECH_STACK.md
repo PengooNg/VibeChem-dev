@@ -1,6 +1,7 @@
 # VibeChem — Tech Stack, Repository Layout & Conventions
 
 > Status: v0.6 · Last updated: 2026-11-26 · Owner: Quan
+> v0.7 (revise 261206, 2026-12-06): §1.5 `katex`, `cmdk`, `zundo`, shadcn popover/hover-card/context-menu; engine `nvidia-ml-py` (optional); §11 rows; cache format kept (Parquet tables, `.npy` arrays).
 > v0.6 (tooling v0.5): K removed from the workflow — Quan approves dependencies (§9); the Phase 3 native-kernel rules moved here from the former CLAUDE.md section 15 (§5).
 > v0.5 (2026-11-25): §11.2 pengoo port inventory (T1.00b); PyWavelets candidate.
 > v0.4 (2026-11-23): `@playwright/cli` dev tool; GitHub/Playwright MCP removed; `GITHUB_PAT` no longer needed.
@@ -36,8 +37,11 @@
 | brukeropus | 1.4.x | Bruker OPUS reader (`vibechem-core` runtime dependency since T1.06b, imported lazily in `vibechem_core/io/opus.py`; pure Python, numpy only; its `control` submodule (Windows DDE to a running OPUS) is loaded by the package `__init__` but never used) |
 | loky | 3.7.x (`>=3.7,<3.8`: `loky_freeze_support()` relies on its command lines) | Process-pool executor (ADR-004; `vibechem-engine` runtime dependency since T2.07) |
 | threadpoolctl | ≥ 3.8 | BLAS thread limits per worker (`vibechem-engine` runtime dependency since T2.07) |
+| psutil | 7.x (`>=7.2,<8`) | Total/available memory and physical cores for `GET /system`, the default `cores_to_use` and the memory budget (`vibechem-engine` runtime dependency since T4.01a, Quan 2026-12-02; BSD-3; abi3 wheels for all three OS) |
+| nvidia-ml-py | latest (optional import) | GPU utilisation and memory for the `system.usage` event (T4.09c; revise 261206, approved Quan 2026-12-06; BSD-3; NVIDIA only — missing library or driver → `gpus: []`) |
 | fastapi | 0.162.5 (pin patch; 2026-11 sync: newest release at least two weeks old) | Engine API (ADR-003) |
 | uvicorn | latest | ASGI server |
+| wsproto | `>=1.2,<2` | Pure-Python WebSocket protocol for uvicorn `/events` (MIT, approved Quan 2026-12-08; BUG #128 / R91) |
 | pydantic | 2.13.x | API models, parameter schemas |
 | jinja2 | 3.x | HTML reports |
 Chemometrics libraries (chemotools, pybaselines, kennard-stone…) are **candidates** in §11; each is added to this table only after its TASKS step approves it.
@@ -71,29 +75,33 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 |---|---|---|
 | Electron | **45.x** | Desktop shell (supported until Apr 2027; upgrade every second major) |
 | electron-builder | 26.x (T0.11: 26.18.0, exact pin) | Installers: NSIS `.exe`, `.dmg` (arm64 + x64), AppImage/`.deb` |
-| TypeScript | **6.0.x** | Last JavaScript-based compiler; all tooling compatible. Re-evaluate TypeScript 7 at v1.1 |
-| React | 19.2.x | UI |
-| Vite | 7.x | Dev server + build |
-| electron-vite | 5.x | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
-| @vitejs/plugin-react | matching Vite 7 | |
+| TypeScript | **6.0.x** | Last JavaScript-based compiler; all tooling compatible. TypeScript 7 (native compiler) has no JS API: typescript-eslint 8.75 rejects it (`TS 7.0` unsupported), `openapi-typescript` 7.13 and `app/scripts/check-i18n.mjs` import `typescript`; Decision by Quan (2026-12-09): keep 6.0.x until typescript-eslint supports 7 (R11) |
+| React | 19.3.x (T4.11b: 19.3.1, exact pin) | UI |
+| Vite | 8.x (T4.11b: 8.4.2, exact pin) | Dev server + build |
+| electron-vite | 6.x (T4.11b: 6.0.0, exact pin) | Runs Vite for the renderer and builds the Electron main process (`app/electron.vite.config.ts`); chosen in T0.04 over electron-forge, which brings its own packaging next to electron-builder |
+| @vitejs/plugin-react | 6.x, matching Vite 8 (T4.11b: 6.3.1) | |
 | Tailwind CSS | 4.x | Styling (UI_GUIDE.md tokens) |
-| shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x |
+| shadcn/ui | CLI latest (copies components into repo) | Component primitives (Radix); `app/components.json`, `cn` helper from `clsx` 2.x + `tailwind-merge` 3.x; `@radix-ui/react-tooltip` 1.4.x (MIT) for the library tooltips (T4.05) |
 | @xyflow/react | 12.x (not 13 pre-release) | Pipeline canvas (keep its attribution; MIT) |
 | uPlot | 1.6.x | Fast line plots for spectra; density mode drawn on canvas |
-| zustand | 5.x | UI state |
+| zustand | 5.x | UI state (`app/renderer/src/state/`; pinned 5.0.8 in T4.06a, MIT) |
 | @tanstack/react-query | 5.x | Server state / API calls |
 | i18next + react-i18next | latest | EN/JA/VI |
 | apache-arrow (JS) | latest, matching pyarrow format | Binary previews |
 | openapi-typescript | latest | Generate TS types from the engine's OpenAPI |
-| lucide-react | latest | Base icons (custom glyphs in `app/renderer/src/ui/glyphs`) |
-Fonts Inter, JetBrains Mono, Noto Sans JP: SIL Open Font Licence, bundled locally (no web fonts) through the `@fontsource-variable/*` 5.x npm packages; Vite copies the font files into the build.
+| lucide-react | latest | Base icons (custom glyphs in `app/renderer/src/canvas/glyphs/`); installed in T4.06d (revise 261206) |
+| katex | 0.19.1 (exact pin in `app/package.json`) | Learn panel maths (T4.10b; revise 261206, approved Quan 2026-12-06; MIT) |
+| cmdk | 1.x via shadcn Command | Command palette and quick insert (T4.06f; revise 261206, approved) |
+| zundo | 2.x | zustand undo/redo history (T4.06e; revise 261206, approved; fallback: an own 60-line history in `state/pipeline.ts`) |
+| shadcn popover, hover-card, context-menu | Radix (`@radix-ui/react-popover`, `-hover-card` 1.2.4; `-context-menu` 2.4.2) | Learn popover, menus (T4.06f, T4.10b; revise 261206, approved; same family as the tooltip; MIT) |
+Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif JP (A+B, UI_GUIDE §3; installed in T4.06d, replacing Inter, JetBrains Mono and Noto Sans JP, which are removed): SIL Open Font Licence, bundled locally (no web fonts) through `@fontsource` / `@fontsource-variable` 5.x npm packages; Vite copies the font files into the build.
 
 ### 1.6 Frontend dev tools
 | Tool | Purpose |
 |---|---|
-| ESLint 9 (flat config) + typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Lint |
+| ESLint 10 (flat config; T4.11b: 10.16.0) + typescript-eslint 8.75.0, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Lint |
 | Prettier 3 | Format |
-| Vitest 4 + Testing Library + jsdom | Component/unit tests |
+| Vitest 5 (T4.11b: 5.1.2) + Testing Library + jsdom | Component/unit tests |
 | `@playwright/test` (Electron mode) | End-to-end tests of the desktop app |
 | `@playwright/cli` | Agent browser control for visual checks (token-efficient; replaces Playwright MCP) |
 
@@ -177,7 +185,7 @@ pengoo is **not** stored in this repository. When a step ports pengoo code, Quan
 | Package | May import | Must never import |
 |---|---|---|
 | `vibechem_core` | numpy, scipy, scikit-learn, approved chemometrics libraries from §11, file-format libraries listed in §1.2/§11 (openpyxl, jcamp, brukeropus; imported only inside `vibechem_core/io/`, decision by Quan in T1.05), `vibechem_native` (optional) | `vibechem_engine`, fastapi, pyarrow (T1.05: tables in core are column name → NumPy array mappings; the engine converts to Arrow), anything UI |
-| `vibechem_engine` | `vibechem_core`, numpy, loky, threadpoolctl, fastapi (+ starlette, pydantic), uvicorn, pyarrow | renderer code |
+| `vibechem_engine` | `vibechem_core`, numpy, loky, threadpoolctl, psutil, nvidia-ml-py (optional, T4.09c), fastapi (+ starlette, pydantic), uvicorn, pyarrow, `vibechem_native` (optional; `BACKEND` and version for `GET /system`, T4.01a) | renderer code |
 | `vibechem_native` (Python wrapper) | numpy, `vibechem_core` reference functions (for fallback) | `vibechem_engine` |
 | `app/renderer` | engine **only via HTTP/WS API** | Node.js APIs (sandboxed) |
 | `app/main` | Electron, child-process control of engine | business logic |
@@ -205,7 +213,7 @@ Each package folder has a `README.md`: purpose, public API, allowed dependencies
 
 ## 6. TypeScript conventions
 - SPDX header as above. `strict: true`; no `any`.
-- API types only from the generated OpenAPI types (`app/renderer/src/api/schema.d.ts`); never hand-write API field names.
+- API types only from the generated OpenAPI types (`app/renderer/src/api/schema.d.ts`); never hand-write API field names. `pnpm --dir app check:api` (part of `typecheck`, so of `check.py` and CI) fails when that file is stale; `pnpm --dir app gen:api` rewrites it. Engine calls go through `request` / `requestArrow` in `app/renderer/src/api/client.ts`.
 - All user-visible text through i18next keys; no literal UI strings.
 - Components small (≤ 200 lines); state in zustand stores; server data via TanStack Query.
 
@@ -277,11 +285,19 @@ Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reu
 | Bruker OPUS (T1.06b) | `brukeropus` | MIT | OPUS reader (pure Python, NumPy only; v1.4.3, 2025-11) | approved; in use since T1.06b (1.4.3, wrapped in `vibechem_core/io/opus.py`; its docstring SyntaxWarning is silenced at import) |
 | Bruker OPUS | `opusFC` (what Quasar calls) | MIT declared | OPUS reader | rejected (T1.00: compiled binary wheels only, no source distribution or public repository — cannot be reviewed or ported; a native dependency) |
 | Renishaw WDF (T1.06b) | `renishawWiRE` (py-wdf-reader) | MIT | WDF reader | rejected as a dependency (T1.06b: no release or commit since 2023-01); its WDF1/XLST/DATA parsing **ported** → `vibechem_core/io/wdf.py` (MIT notice kept). rosettasciio 0.15.0 (GPL-3.0, HyperSpy) used only as the independent reference for test values |
+| Memory and core counts for `/system` and the memory budget (T4.01a) | `psutil`; stdlib `ctypes`/`/proc/meminfo`/`sysctl` per OS | BSD-3 / — | Three per-OS code paths (macOS "available" memory via Mach calls) | approved (T4.01a, Quan 2026-12-02: psutil 7.2.2 in `vibechem-engine`; the stdlib route rejected — three untested-on-one-runner branches; PyInstaller has a built-in hook) |
 | ENVI cubes (P2 imaging) | `spectral` (Spectral Python) | MIT | ENVI `.hdr/.raw` reader (what Quasar uses) | candidate (T1.00; v0.26, 2026-11) |
 | Agilent FPA images/mosaics (P2 imaging) | `agilent-format` | MIT | Agilent `.seq/.dmt/.bsp` reader (what Quasar uses) | candidate (T1.00; v0.4.7, 2026-01) |
 | Peak fitting (P1) | `lmfit` | BSD-3 | Constrained peak models (what Quasar's Peak Fit uses) | candidate (T1.00; v1.3.4, 2025-07) |
 | NaN-aware reductions | `bottleneck` (Quasar uses it) | BSD-2 | Fast nanmean/nanmedian | rejected (T1.00: NumPy `nan*` functions are enough; one native dependency less) |
 | X-ray absorption, nano-IR | `extranormal3`, `pySNOM` (Quasar uses them) | GPL-3.0 / GPL | XAS normalisation, SNOM readers | rejected (T1.00: outside vibrational chemometrics scope) |
+| Learn maths, palette, undo, popovers (revise 261206: T4.06e/f, T4.10b) | `katex`, `cmdk`, `zundo`, shadcn `popover`/`hover-card`/`context-menu` (Radix) | MIT | TeX rendering, fuzzy command list, undo history, accessible popovers and menus | approved (Quan, 2026-12-06, revise 261206 Q2) |
+| GPU usage for the resource meter (T4.09c) | `nvidia-ml-py` (NVIDIA's official NVML binding) | BSD-3 | GPU utilisation and memory; optional import — missing library or driver → no GPU bar | approved (Quan, 2026-12-06, revise 261206 GPU request) |
+| UI action icons (T4.06r → T4.06d) | `lucide-react` | ISC | Run, Stop, toolbar and menu icons in one stroke system with the authored block glyphs (UI_GUIDE §4.1) | approved (§1.5; Quan 2026-12-06, T4.06r change 5: "use lucide for now"; block glyphs stay authored) |
+| UI fonts for the A+B direction (T4.06r → T4.06d) | `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-sans-jp`, `@fontsource/ibm-plex-mono`, `@fontsource-variable/source-serif-4`, `@fontsource/noto-serif-jp` (self-hosted, like the current Inter / JetBrains Mono / Noto Sans JP) | SIL OFL 1.1 | IBM Plex Sans/Mono for UI and data, Source Serif 4 + Noto Serif JP for reading surfaces (Learn, method docs, report previews); no web fonts | approved (T4.06r change 6, Quan 2026-12-06); installed in T4.06d, replacing `@fontsource-variable/inter` and `jetbrains-mono` (Noto Sans JP stays only if Plex Sans JP misses glyphs) |
+| Auto-layout (Phase 6) | `dagre` / `elkjs` | MIT / EPL-2.0 | Canvas auto-layout | candidate (deferred to Phase 6 by revise 261206) |
+| Cache format for all results | Parquet for every cache entry | Apache-2.0 | One format | rejected (revise 261206, Quan asked: tables stay Arrow/Parquet, spectra stay memory-mapped `.npy` — D-027 zero-copy to workers; Parquet cannot be memory-mapped that way) |
+| Auto-generated parameter inspector (T4.07) | `@rjsf/core`, `@jsonforms/react` | Apache-2.0 / MIT | Generic JSON-schema form rendering | rejected (T4.07: `DATA_MODEL.md §5` `BlockDetail.params` is not JSON Schema — custom `wavelength_ranges`, `search_space`, `block_ref`, `odd_only`, `visible_if`, live-edit keeping raw invalid strings, per-field reset, i18n help, and engine `validate` issues would need a heavier adapter than a small typed React form over `schema.d.ts`) |
 Add a row whenever a step finds a new candidate, even if rejected — it prevents the same search next time.
 
 ### 11.1 Quasar / Orange port inventory (T1.00)

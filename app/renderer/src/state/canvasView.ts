@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/state/canvasView.ts — what the canvas shows beyond the pipeline itself: the group
+// being entered and the group or frame selected (T4.13b). Not saved and not in undo history.
+import { create } from "zustand";
+
+import { type Frame, type Group, type PipelineNode, usePipeline } from "./pipeline";
+
+export interface Region {
+  kind: "group" | "frame";
+  id: string;
+}
+
+interface CanvasViewState {
+  /** Group whose blocks fill the canvas (double-click); `null` shows the whole pipeline. */
+  entered: string | null;
+  /** The group or frame the Inspector shows, when no block is selected. */
+  region: Region | null;
+  enter: (groupId: string) => void;
+  leave: () => void;
+  select: (region: Region | null) => void;
+}
+
+export const useCanvasView = create<CanvasViewState>()((set) => ({
+  entered: null,
+  region: null,
+  enter: (groupId) => {
+    set({ entered: groupId, region: null });
+  },
+  leave: () => {
+    set({ entered: null });
+  },
+  select: (region) => {
+    set({ region });
+  },
+}));
+
+/** Blocks of the selected group or frame. */
+export function regionMembers(
+  region: Region | null,
+  groups: readonly Group[],
+  frames: readonly Frame[],
+): readonly string[] {
+  if (region === null) return [];
+  if (region.kind === "group") return groups.find((g) => g.group_id === region.id)?.node_ids ?? [];
+  return frames.find((f) => f.frame_id === region.id)?.node_ids ?? [];
+}
+
+/** What Run to selected runs: the selected blocks, else the blocks of the selected group or frame. */
+export function selectedTargets(
+  nodes: readonly PipelineNode[],
+  groups: readonly Group[],
+  frames: readonly Frame[],
+  region: Region | null,
+): readonly string[] {
+  const picked = nodes.filter((n) => n.selected === true).map((n) => n.id);
+  return picked.length > 0 ? picked : regionMembers(region, groups, frames);
+}
+
+/** Selected blocks that are in no group yet; a group needs two of them. */
+export function groupable(s: {
+  nodes: readonly PipelineNode[];
+  groups: readonly Group[];
+}): string[] {
+  const taken = new Set(s.groups.flatMap((g) => g.node_ids));
+  return s.nodes.filter((n) => n.selected === true && !taken.has(n.id)).map((n) => n.id);
+}
+
+function selectOnly(region: Region | null): void {
+  const { nodes, onNodesChange } = usePipeline.getState();
+  onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: false })));
+  useCanvasView.getState().select(region);
+}
+
+/** Group the selected blocks (Ctrl+G); the new group is selected. */
+export function groupSelection(label: (n: number) => string): void {
+  const s = usePipeline.getState();
+  const id = s.group(groupable(s), label(s.groups.length + 1));
+  if (id !== null) selectOnly({ kind: "group", id });
+}
+
+/** Draw a frame around the selected blocks; the new frame is selected. */
+export function frameSelection(label: (n: number) => string): void {
+  const s = usePipeline.getState();
+  const ids = s.nodes.filter((n) => n.selected === true).map((n) => n.id);
+  const id = s.addFrame(ids, label(s.frames.length + 1));
+  if (id !== null) selectOnly({ kind: "frame", id });
+}
+
+/** Dissolve the selected group, or the group of the selected blocks (Ctrl+Shift+G). */
+export function ungroupSelection(): void {
+  const s = usePipeline.getState();
+  const { region } = useCanvasView.getState();
+  const picked = new Set(s.nodes.filter((n) => n.selected === true).map((n) => n.id));
+  const group =
+    region?.kind === "group"
+      ? s.groups.find((g) => g.group_id === region.id)
+      : s.groups.find((g) => g.node_ids.some((id) => picked.has(id)));
+  if (group === undefined) return;
+  s.ungroup(group.group_id);
+  useCanvasView.getState().select(null);
+}

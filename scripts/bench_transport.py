@@ -47,11 +47,10 @@ import uvicorn
 from fastapi import APIRouter, Response
 from numpy.typing import NDArray
 
-from vibechem_core.reference_datasets import find_testdata_dir
 from vibechem_engine.api.app import API_PREFIX, create_app
 from vibechem_engine.api.arrow import ARROW_STREAM, spectra_to_arrow
+from vibechem_engine.api.preview import decimate_minmax
 from vibechem_engine.api.security import APP_ORIGIN, PREVIEW_MODE_HEADER, new_session_token
-from vibechem_engine.api.skeleton import decimate_minmax
 
 REPO = Path(__file__).resolve().parents[1]
 NODE_CLIENT = REPO / "app" / "scripts" / "bench-transport-client.mjs"
@@ -149,7 +148,7 @@ def serve(x: NDArray[np.float64], y: NDArray[np.float64]) -> Generator[tuple[int
     Yields ``(port, token)``; on exit the server is stopped and its thread joined.
     """
     token = new_session_token()
-    app = create_app(token, testdata_dir=find_testdata_dir())
+    app = create_app(token)
     app.include_router(make_spike_router(x, y), prefix=API_PREFIX)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
