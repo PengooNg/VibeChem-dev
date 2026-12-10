@@ -109,7 +109,7 @@ def prune(bundle: Path) -> int:
         if (
             "tests" in parts[:-1]
             or path.suffix in BUILD_ONLY_SUFFIXES
-            or (parts[0] == "pyarrow" and parts[1] in ("include", "src"))
+            or parts[:2] in (("pyarrow", "include"), ("pyarrow", "src"))
             or (in_arrow and UNUSED_ARROW.match(path.name))
         ):
             path.unlink()
