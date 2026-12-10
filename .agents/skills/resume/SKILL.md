@@ -14,7 +14,7 @@ Read first: docs/rules/WORKFLOW.md#session-preflight, docs/rules/WORKFLOW.md#res
 1. **Quota Preflight (Step 0):** Verify weekly usage % for both Claude Code and Antigravity (`T3 /usage-limits` or CLI `/usage`). Stop immediately if both ≥ 90% or unreadable.
 2. **Session preflight:** Run docs/rules/WORKFLOW.md#session-preflight.
 3. **Locate step to resume:**
-   - Check `gh pr list --label paused --label needs-quan --state open` (pick lowest step ID if multiple), or check open draft step PRs / `docs/handoff/*.md` on pushed branches.
+   - Check `gh pr list --search "label:paused,needs-quan" --state open` (pick lowest step ID if multiple), or check open draft step PRs / `docs/handoff/*.md` on pushed branches.
    - If the stop required Quan's decision (`QUESTION`, `REUSE`, `ESTIMATE`, `DOC_CONFLICT`, `RED_FLAG`) and no answer was provided in chat or PR comments, surface the question and stop.
 4. **Restore state:**
    - Read `CLAUDE.md` / `AGENTS.md`, the step in `docs/TASKS.md`, and `docs/handoff/<step-id>.md`.

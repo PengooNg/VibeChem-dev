@@ -1,5 +1,6 @@
 ---
 name: audit-ui
+disable-model-invocation: true
 description: Audit the running VibeChem UI against the craft rules in docs/UI_GUIDE.md §0 (C1–C16) and Impeccable's anti-slop bans, with Playwright CLI — a deterministic probe for hit areas, radii, tabular numbers, shadows, colours, motion, cursors, layers, focus and layout shift, Impeccable detect on every run, scripted interaction checks and (full) Impeccable critique + audit. Use when Quan types /audit-ui, on 👁 steps, at phase gates, or when asked whether the UI follows the design philosophy. Read-only.
 argument-hint: "[quick|full] [contact-sheet|app] [screen or component…]"
 allowed-tools: Bash(pnpm --dir app *) Bash(playwright-cli *) Bash(.claude/skills/impeccable/scripts/impeccable detect *) Bash(npx impeccable detect *) Bash(mkdir *) Bash(date *) Read Grep Glob Write
@@ -38,7 +39,7 @@ The probe returns pass/warn/fail per rule (C1, C1b, C2, C3, C4, C5, C7a, C7b, C9
 - app: `.claude/skills/impeccable/scripts/impeccable detect --cdp 9339 --target localhost --json > <folder>/detect-app-<theme>.json` (keep the window on screen; contrast reads need pixels)
 - contact sheet: `.claude/skills/impeccable/scripts/impeccable detect --json http://localhost:5179/contact-sheet.html --viewport 1280x800 > <folder>/detect-sheet-<theme>.json`
 - sources of the scope: `.claude/skills/impeccable/scripts/impeccable detect --json app/renderer/src/<scope dir>`
-Exit 0 = no findings, 2 = findings. If the launcher has no binary (Impeccable not installed yet: T4.06r step 0), try `npx impeccable detect …`; if both fail, write "deterministic slop scan unavailable" in the report — never "clean". An empty result means "no detector hits", not "good design". Never `live`, `live-server`, `install`, hooks or telemetry (the gate denies them).
+Exit 0 = no findings, 2 = findings. If the launcher has no binary, try `npx impeccable detect …`; if both fail, write "deterministic slop scan unavailable" in the report — never "clean". An empty result means "no detector hits", not "good design". Never `live`, `live-server`, `install`, hooks or telemetry (the gate denies them).
 
 ## Step 3 · Interaction checks (playwright-cli, app target)
 Do only the ones the scope has; record pass/fail with the evidence.

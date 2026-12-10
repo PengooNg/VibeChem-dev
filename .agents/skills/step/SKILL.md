@@ -25,15 +25,15 @@ Run one VibeChem step in a **Gemini 4 Neon** T3 thread (sequentially; do not fan
    - Commit (`T<x> cp<k>: <summary>`) and push.
    - After cp1, open a draft PR targeting `phase-<N>` titled `[T<x>] <title>`, label `in-progress`, starting with the Status line.
    - Update `docs/handoff/<step-id>.md` and the PR Status line after every checkpoint.
-   - If scope exceeds ~1.5x planned checkpoints, stop cleanly with `ESTIMATE`.
+   - Stop cleanly with `ESTIMATE` if actual checkpoints hit `planned + 2` (S/M steps) or `> 1.5x` planned (L steps with ≥ 4 cp), or if an unapproved subsystem/file is required.
 5. **Quality, review & visual checks:**
    - Complete docs/QA.md#7-per-step-duties (`docs/PROGRESS.md` Step log with `Model: neon` or `neon (opus-tier, rule <n>)`, tick in `docs/TASKS.md`).
    - Run `uv run python scripts/check.py --fast` (must be all PASS).
-   - Run `.claude/skills/ponytail-review/SKILL.md` on the branch diff.
-   - Sequentially apply the area reviewer checklists from `docs/TOOLS.md#3-step-map` (`.claude/agents/silent-failure-hunter.md`, `.claude/agents/cpp-reviewer.md`, `.claude/agents/mle-reviewer.md`) and the `AGENTS.md` security checklist for 🔒 steps.
-   - On `app/` steps, run `.claude/skills/audit-ui/SKILL.md` (`quick`, or `full` + `break-ui` on 👁 steps) and attach screenshots to the PR (never commit `.playwright-cli/`).
+   - Run `.claude/skills/ponytail-review/SKILL.md` on the branch diff (`origin/phase-<N>...HEAD`).
+   - Follow docs/QA.md#reviewer-tiers sequentially: skip specialist checklists on R0 (`Size S`, diff ≤ 150 lines, low-risk); on R1/R2 apply `.claude/agents/silent-failure-hunter.md` (and `cpp-reviewer.md`, `mle-reviewer.md`, or the `AGENTS.md` security checklist for 🔒 steps when triggered).
+   - On `app/` steps, read `.claude/skills/audit-ui/SKILL.md` (`quick`, or `full` + `break-ui` on 👁 steps) and attach screenshots to the PR (never commit `.playwright-cli/`).
 6. **Ready & merge policy:**
-   - Mark PR ready and run `gh pr checks <n> --watch` (at most 2 CI fix attempts, then stop `CI_RED`).
+   - Mark PR ready and run `gh pr checks <n> --watch` (at most 2 fix attempts per failing check/root cause, then stop `CI_RED`).
    - **Cross-review & HARD_PATHS / 👤 guard:** Lane B PRs require a Claude `Sonnet` cross-review (`ponytail-review` + `silent-failure-hunter`) before merge. If the step is marked 👤 OR `pick_model.py` returned `rule 2` (`HARD_PATHS`: `packages/native/`, scheduler/executor/compiler/cache, validate/split/select/transfer, `metrics.py`, `METHODS.md`) while running on Antigravity, **do NOT merge** — mark ready and stop `HUMAN_STEP` so Quan reviews and merges.
    - Otherwise merge only via `uv run python scripts/merge_step.py <n>`.
    - **Notify Quan:** Always finish with a clear `COMPLETED T<x>` (PR number, merged/ready status, cross-review status) or `STOP T<x>` banner so T3 notifies Quan immediately.

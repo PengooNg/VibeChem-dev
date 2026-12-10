@@ -18,7 +18,7 @@ Read-only: never edit repository files or commit during Normal-mode reviews (wri
 3. **Deep code & spec review (Gemini 4 Neon):**
    - Run `.claude/skills/ponytail-review/SKILL.md` logic against the diff.
    - Cross-check against `docs/DATA_MODEL.md`, `docs/METHODS.md`, `docs/ARCHITECTURE.md`, and `CLAUDE.md` hard rules (no pickle, leakage safety, `Generator` instead of global RNG, i18n keys, package boundaries).
-   - For touched areas, apply `.claude/agents/silent-failure-hunter.md`, `.claude/agents/cpp-reviewer.md`, or `.claude/agents/mle-reviewer.md` sequentially, plus the `AGENTS.md` security checklist for 🔒 steps.
+   - For touched areas matching the PR's tier (docs/QA.md#reviewer-tiers), apply `.claude/agents/silent-failure-hunter.md`, `.claude/agents/cpp-reviewer.md`, or `.claude/agents/mle-reviewer.md` sequentially, plus the `AGENTS.md` security checklist for 🔒 steps.
 4. **Layer 3 UX/UI & visual review (when PR touches `app/`):**
    - **Hydrogen:** Inspect PR screenshots and run `.claude/skills/audit-ui/SKILL.md` (`quick`, or `full` on 👁 steps) across `daylight` / `golden-hour` / `moonlight` / `campfire` and `EN` / `JA` / `VI` at `1280×800` and `1920×1080`.
    - **Neon (+ Browser subagent if live app is running):** Audit live interaction friction, keyboard/IME safety (C12), hover intent (C8), error recovery, and compliance with `docs/UI_GUIDE.md`.

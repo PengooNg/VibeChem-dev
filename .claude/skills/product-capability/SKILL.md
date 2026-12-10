@@ -22,11 +22,7 @@ Use it when the gap is not "what should we build?" but "what exactly must be tru
 
 ## Canonical Artifact
 
-If the repo has a durable product-context file such as `PRODUCT.md`, `docs/product/`, or a program-spec directory, update it there.
-
-If no capability manifest exists yet, create one using the template at:
-
-- `docs/examples/product-capability-template.md`
+The product-context file in this repo is `docs/PRD.md`.
 
 The goal is not to create another planning stack. The goal is to make hidden capability constraints durable and reusable.
 
@@ -100,15 +96,6 @@ End with the exact handoff:
 - needs architecture review first
 - needs product clarification first
 
-If useful, point to the next ECC-native lane:
-
-- `project-flow-ops`
-- `workspace-surface-audit`
-- `api-connector-builder`
-- `dashboard-builder`
-- `tdd-workflow`
-- `verification-loop`
-
 ## Output Format
 
 Return the result in this order:
@@ -133,7 +120,7 @@ OPEN QUESTIONS
 - blockers or product decisions still required
 
 HANDOFF
-- what should happen next and which ECC lane should take it
+- what should happen next
 ```
 
 ## Good Outcomes

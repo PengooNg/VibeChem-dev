@@ -40,10 +40,12 @@ def test_checks_agents_md_and_agy_skills(tmp_path: Path) -> None:
     (tmp_path / "docs" / "A.md").write_text("# A\n## Good part\n", encoding="utf-8")
     agents = tmp_path / "AGENTS.md"
     agents.write_text(
-        "docs/A.md#good-part\ndocs/A.md#missing\n.agents/skills/nope/SKILL.md\n", encoding="utf-8"
+        "docs/A.md#good-part\ndocs/A.md#missing\n.agents/skills/nope/SKILL.md\n" + "x\n" * 100,
+        encoding="utf-8",
     )
     problems = check_doc_refs.check(tmp_path, [agents])
     assert problems == [
         "AGENTS.md:2: missing heading docs/A.md#missing",
         "AGENTS.md:3: missing file .agents/skills/nope/SKILL.md",
+        "AGENTS.md: 103 lines (max 100)",
     ]

@@ -163,6 +163,12 @@
 | 2026-11-25 | T1.05 | DOC_CONFLICT | TECH_STACK §3.1 did not allow openpyxl (or jcamp) in `vibechem_core`; pyarrow vs core tables | 2026-11-25, Quan: "pyarrow:B" (core tables = name → NumPy array, no pyarrow in core) and "yes" (file-format libraries from §1.2/§11 allowed inside `vibechem_core/io/`, openpyxl a required runtime dependency, no defusedxml) |
 | 2026-11-23 | T0.08 | MISSING_INPUT | Quan to choose the reference datasets | 2026-11-23, Quan chose gasoline NIR (A) + olive oil FTIR (C); Tecator (B) dropped |
 
+## Harness feedback
+<!-- Log hidden resource signals on any stop, retry loop (>1 attempt on same cause), compaction, quota switch, false gate deny, empty reviewer diff, or tool miss (docs/rules/WORKFLOW.md#stop-safely-never-mid-section). Reviewed at every phase gate (docs/QA.md#11-health-metrics-tracked-per-phase-in-the-gate-report). -->
+| Date | Step / PR | Platform & Model | Signal | Symptom & cost | Fix / follow-up |
+|---|---|---|---|---|---|
+| 2026-12-10 | `[SYNC]` prompt-harness-cleanup | Claude + Antigravity (`sonnet` / `neon`) | `review-noise`, `tool-miss`, `context` | Repeated `--label` in `/resume` & `/status` hid 3 open `S2` bugs; `cpp-reviewer`/`mle-reviewer` ran plain `git diff` after commits; 12 step-specific skills auto-loaded every turn; `superpowers` & arbitrary `≈ 3 cp` / `1.5×` stops added friction; cheap steps ran full multi-reviewer stack | Fixed `gh --search`, phase-branch diffs, C++20 paths, `ui-ux-pro-max` paths; dropped `superpowers`; added `R0/R1/R2` reviewer tiers; pruned auto-loaded skills; replaced arbitrary stop thresholds with signal triggers |
+
 ## Phase gates
 <!-- Gate report per docs/rules/WORKFLOW.md#phase-end: exit criteria + evidence, health summary, estimate accuracy, reuse ratio, ADR recommendations, QA §9.1 items, open issues, Quan's decision. -->
 

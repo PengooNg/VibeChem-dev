@@ -22,8 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_CLAUDE_LINES = 100
+MAX_AGENTS_LINES = 100
 # Skills written for this project (the vendored ones keep their upstream text).
-OWN_SKILLS = ("phase", "step", "resume", "status", "bug", "block-template", "mock-test")
+OWN_SKILLS = ("phase", "step", "resume", "status", "bug", "block-template", "mock-test", "audit-ui")
 REF = re.compile(
     r"(?<![\w/.-])((?:docs/[\w./-]+?\.md)|CLAUDE\.md|AGENTS\.md|(?:\.(?:claude|agents)/[\w./-]+))(#[\w-]+)?"
 )
@@ -121,6 +122,11 @@ def check(root: Path, tracked: list[Path]) -> list[str]:
         n = len(claude.read_text(encoding="utf-8").splitlines())
         if n > MAX_CLAUDE_LINES:
             problems.append(f"CLAUDE.md: {n} lines (max {MAX_CLAUDE_LINES})")
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        n = len(agents.read_text(encoding="utf-8").splitlines())
+        if n > MAX_AGENTS_LINES:
+            problems.append(f"AGENTS.md: {n} lines (max {MAX_AGENTS_LINES})")
     return problems
 
 

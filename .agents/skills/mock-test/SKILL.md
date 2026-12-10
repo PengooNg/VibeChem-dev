@@ -24,4 +24,4 @@ Dry-run only. Never modify files, commit, or push.
    ```
    - If blocked by `VibeChem gate: global git config is outside the project` → record **`Live PreToolUse hook: PASS (active & enforcing)`**.
    - If it runs without being blocked → record **`Live PreToolUse hook: FAIL (.agents/hooks.json not active or approved in T3 Code)`**.
-4. Print verbatim: the current usage, the plan decision (`Normal` / `Contingency-A` / `Contingency-B` / `HARD_STOP`), the action/switch instruction, the model routing preview, the guardrail self-check lines, and the live PreToolUse hook result.
+4. Print verbatim: the current usage, the plan decision (`70/30-Parallel` / `Contingency-A` / `Contingency-B` / `HARD_STOP`), the action/switch instruction, the model routing preview, the guardrail self-check lines, and the live PreToolUse hook result.

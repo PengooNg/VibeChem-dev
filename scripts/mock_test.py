@@ -129,10 +129,10 @@ def decide_plan(
             "switch_action": switch,
         }
     return {
-        "mode": "Normal",
-        "active_platform": "claude (write) + antigravity (read-only review)",
+        "mode": "70/30-Parallel",
+        "active_platform": "claude (Lane A ~70%) + antigravity (Lane B ~30% & reviews)",
         "reason": f"both platforms < {QUOTA_LIMIT:.0f}% weekly quota",
-        "switch_action": "Proceed: Claude writes/merges; Antigravity reviews read-only",
+        "switch_action": "Proceed: Claude Lane A (vibechem) + Antigravity Lane B & reviews (vibechem-agy)",
     }
 
 
