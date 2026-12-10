@@ -54,6 +54,7 @@ class RunEvents:
         self.states: dict[str, str] = {}
         self._jobs = self._done = self._later = 0
         self._sent = 0.0  # time of the last progress sent by step()
+        self._complete = True  # whether the last progress sent had every task done
 
     def later(self, n_tasks: int) -> None:
         """``n_tasks`` tasks follow outside the scheduler stages sent so far: they count in
@@ -71,6 +72,7 @@ class RunEvents:
             self._emit("run.progress", self._progress(None))
 
     def _progress(self, eta_s: object) -> dict[str, object]:
+        self._complete = not self._later and self._done == self._jobs
         return {
             "done_tasks": self._done,
             "total_tasks": self._jobs + self._later,
@@ -112,6 +114,9 @@ class RunEvents:
 
     def finish(self, run: PipelineRun) -> None:
         """Error states, ``idle``/``stale`` for unfinished nodes, and the node log."""
+        if run.status == "succeeded" and not self._complete:  # what was left came from the cache
+            self._later, self._jobs = 0, self._done
+            self._emit("run.progress", self._progress(None))
         for task_id, exc in run.errors.items():
             node_id = log_node(task_id)
             if node_id in self.block_ids:

@@ -77,7 +77,7 @@ import logging
 import os
 import threading
 import warnings
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Collection, Generator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
@@ -348,7 +348,11 @@ def _steps(
         if any(_in_branch(t.task_id, _ids(searches[n])) for n in nested)
     }
 
+    unwritten: set[str] = set()  # nodes with a result kept out of the cache by a cancel
+
     def failed(status: RunStatus) -> PipelineRun:
+        for node_id in unwritten:  # their results cannot be shown: not "done"
+            node_state(node_id, "stale")
         for search_id, search in searches.items():  # a branch error is the search's too
             ids = [cv for _, cv in search.branches]  # generated node ids: <cv> and <cv>.<part>
             branch = next((e for t, e in errors.items() if _in_branch(t, ids)), None)
@@ -424,7 +428,7 @@ def _steps(
         if events is not None:
             events.node(node_id, state, data)
 
-    def announce(task_ids: Iterable[str]) -> None:
+    def announce(task_ids: Collection[str]) -> None:
         """A search node is running while its candidates are (its own task comes last)."""
         for search_id, search in searches.items():
             if any(_in_branch(t, _ids(search)) for t in task_ids):
@@ -435,12 +439,16 @@ def _steps(
 
     def waiting() -> int:
         """Tasks of stages 3 and 4 still to do: progress is not complete while there are any."""
-        return sum(t.task_id in held - skip and t.task_id not in done for t in compiled.tasks)
+        return len(held - skip - done.keys())
 
     def store(task_id: str, out: TaskOutput) -> None:
         done[task_id] = out
         # writing a large search's results takes minutes: a cancelled run stops writing them
-        if rc is not None and not cancelled():
+        if rc is None:
+            return
+        if cancelled():
+            unwritten.add(task_id.split(":", 1)[0])
+        else:
             rc.store(task_id, out.values, out.warnings)
 
     def cached() -> frozenset[str]:
@@ -469,7 +477,7 @@ def _steps(
                 state = local[ft.state.task_id]
                 job = Job(state.task_id, state.node_id, execute_fold, (tuple(chain),))
                 jobs.append(replace(job, memory_bytes=job_bytes))
-        announce(t.task_id for t in tasks)
+        announce([t.task_id for t in tasks])  # a list: it is read once per search
         result = yield (jobs, seed, budget({t.task_id: t for t in tasks}))
         for outs in result.results.values():
             done.update(cast(dict[str, TaskOutput], outs))
@@ -508,6 +516,8 @@ def _steps(
     inner_seeds = {n: _named_seed(seeds[4], n) for n in nested}
     by_id = {t.task_id: t for t in compiled.tasks}
     for node_id in stage3:  # validation nodes first: a search's key holds its branches' keys
+        if cancelled():
+            return failed("cancelled")
         extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
         if node_id in nested:
             # its branches never run as top-level tasks, so their block versions go in here
@@ -613,6 +623,8 @@ def _steps(
         events.later(0)  # these are counted as the jobs of their stage
     if (status := (yield from run(rest, seeds[3]))) != "succeeded":
         return failed(status)
+    if cancelled():  # pressed during the last node
+        return failed("cancelled")
     return PipelineRun(status, done, errors, cached(), keys())
 
 

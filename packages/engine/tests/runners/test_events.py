@@ -249,7 +249,32 @@ def test_cancel_stops_the_cache_writes_of_a_finished_stage(
     )  # fmt: skip
     assert out.status == "cancelled"
     assert len(stored) == 1
-    assert states(events)["val"][-1] == "idle"
+    final = {n: s[-1] for n, s in states(events).items()}
+    assert final["val"] == "idle"
+    # these finished, but at most one result was written: they must not read as done
+    assert (final["pls"], final["folds"]).count("done") <= 1
+    assert "stale" in (final["pls"], final["folds"])
+
+
+def test_progress_ends_complete_when_a_later_node_comes_from_the_cache(
+    gasoline: SpectralDataset,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    keyed: dict[str, Any] = {
+        "cache": ResultCache(tmp_path, 10**9),
+        "source_keys": {"src": {"spectra": KEY}},
+    }
+    doc = pipeline("validate.kfold", {"k": 4}, pre=None)
+    run(doc, gasoline, **keyed)
+    doc["nodes"].append({"node_id": "new", "block_id": "preprocess.snv", "params": {}})
+    doc["edges"].append(
+        {"edge_id": "e9", "from_node": "src", "from_port": "spectra",
+         "to_node": "new", "to_port": "spectra"}
+    )  # fmt: skip
+    out, events = run(doc, gasoline, **keyed)  # only "new" runs; "cv" is loaded
+    assert out.status == "succeeded"
+    last = [d for k, d in events if k == "run.progress"][-1]
+    assert last["done_tasks"] == last["total_tasks"]
 
 
 @pytest.mark.parametrize("validation", ["validate.grid_search", "validate.nested_cv"])
