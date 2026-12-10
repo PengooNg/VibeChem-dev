@@ -487,7 +487,14 @@ Decisions as in §11.1 (**port** / **wrap** / **skip**). **Fix** = a defect or c
 
 ## 12. Known packaging pitfalls (check in T0.11, T0.13)
 - **PyInstaller + process pools:** frozen apps must call `multiprocessing.freeze_support()` and use the spawn start method; loky workers inside a frozen bundle must be tested on Windows in the walking skeleton. T0.13: loky 3.7 workers do **not** start in a PyInstaller bundle with `freeze_support()` alone (workers die at start-up on all three OS); the entry script must first route loky's worker and resource-tracker command lines (`loky_freeze_support()` in `scripts/bench_parallel.py`, `docs/spikes/parallel.md`).
-- **Installer size:** Electron (~100 MB) + Python + NumPy/SciPy/scikit-learn + pyarrow can approach the 400 MB budget. Measure in T0.11; options: exclude tests/docs from wheels, drop pandas, use pyarrow's CSV reader.
+- **Installer size:** budget **400 MB per installer file** (MB = 1,048,576 bytes). The `installers` job fails above it (`INSTALLER_BUDGET_MB` in `.github/workflows/installers.yml`). `scripts/build_engine.py` prunes the PyInstaller bundle: tests, build-only files (`.lib`, `.pyx`, headers) and the pyarrow parts the engine never loads (Flight, S3 and the unused extension modules everywhere; Substrait, dataset and Parquet libraries on Windows only, because `pyarrow.lib` links against them on Linux and macOS). The engine only writes Arrow IPC streams; code that needs one of those parts must remove it from the prune list. SciPy and scikit-learn are not pruned by hand: a lazy import would fail only when a block runs.
+
+  | Installer file | Phase 4 baseline (run 48349929255) | After T5.02 (run 48555835406) |
+  |---|---|---|
+  | Windows `.exe` | 217 MB | 206 MB |
+  | macOS arm64 `.dmg` | 236 MB | 223 MB |
+  | Linux `.AppImage` | 272 MB | 252 MB |
+  | Linux `.deb` | 222 MB | 207 MB |
 - **macOS:** build arm64 and x64 separately; unsigned apps need the first-launch guide (D-015).
 - **Windows long paths:** keep install paths short; avoid deep cache paths (a problem already seen with numba caches).
 

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Installers are 11 to 20 MB smaller: parts of the bundled engine that the app never uses are left out (T5.02).
 - An engine that stops responding is now restarted and the project reopened, as after a crash. Starting the app a second time shows the window that is already open. The application menu is in English, Japanese or Vietnamese with the rest of the app, and the engine keeps a log file in the system's log folder (T5.01).
 - A failed block now says why, in the Inspector and in its row of the Jobs tab, with a hint on how to fix it. Block parameters and their choices have readable names in English, Japanese and Vietnamese. The language can be switched in the new Settings panel (gear, top right, which also holds the theme) and is kept for the next start. Right-click a block for "Run to here" (T5.00b).
 - Canvas tabs: one tab above the canvas per pipeline of the project. `+` or `Ctrl/⌘+T` opens a blank pipeline, `Ctrl/⌘+Tab` shows the next tab (`Shift` the previous). Double-click a tab to rename it; its menu duplicates, closes or deletes the pipeline (closing only hides it, and the list at the end brings it back; deleting asks first). Each tab keeps its blocks, selection and view while you work in another, and a tab shows a small mark while its run is running or after it failed
