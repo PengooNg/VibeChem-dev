@@ -94,6 +94,13 @@ export class EngineRequestError extends Error {
   }
 }
 
+/**
+ * No request waits longer than this (R100 b). An engine that hangs is restarted much sooner by
+ * the main process; this ends a single request that never gets its answer. Large imports run
+ * inside one request, so the limit is generous.
+ */
+export const REQUEST_TIMEOUT_MS = 120_000;
+
 /** Ask the preload for the engine connection. */
 export function getEngineConnection(): Promise<EngineConnection> {
   if (window.vibechem === undefined) return Promise.reject(new EngineRequestError(0));
@@ -147,6 +154,7 @@ async function send(
         ...(json === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(json === undefined ? {} : { body: json }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (cause) {
     throw new EngineRequestError(0, undefined, { cause });

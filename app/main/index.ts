@@ -19,7 +19,10 @@ import {
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
 import {
   devEngineCommand,
+  ENGINE_HEALTH,
+  MAX_RESTARTS,
   packagedEngineCommand,
+  STABLE_MS,
   startEngine,
   type SupervisedEngine,
   superviseEngine,
@@ -76,7 +79,8 @@ void app.whenReady().then(() => {
   const command = app.isPackaged
     ? packagedEngineCommand(process.resourcesPath, process.platform, process.env)
     : devEngineCommand(dirname(app.getAppPath()), process.platform, process.env);
-  // A crashed engine is started again; the windows are told so they can reopen the project (F-84).
+  // A crashed or hung engine is started again; the windows are told so they can reopen the project
+  // (F-84).
   engine = superviseEngine(
     () => {
       const started = startEngine(command);
@@ -90,10 +94,15 @@ void app.whenReady().then(() => {
         window.webContents.send("engine:status", status);
       }
     },
+    MAX_RESTARTS,
+    STABLE_MS,
+    ENGINE_HEALTH,
   );
-  // End-to-end tests kill the engine through this; it does not exist in a normal run.
+  // End-to-end tests kill or suspend the engine through these; they do not exist in a normal run.
   if (process.env["VIBECHEM_E2E"] === "1") {
-    (globalThis as Record<string, unknown>)["vibechemCrashEngine"] = () => engine?.crash();
+    const hooks = globalThis as Record<string, unknown>;
+    hooks["vibechemCrashEngine"] = () => engine?.crash();
+    hooks["vibechemEnginePid"] = () => engine?.pid();
   }
 
   // Step 3: answer only our own page (TECH_STACK.md §10): port + token, the project folder dialog

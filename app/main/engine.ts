@@ -3,7 +3,8 @@
 //
 // Development: `python -m vibechem_engine.api` from the repository's uv environment with
 // VIBECHEM_DEV=1 (T0.10). Packaged app: the PyInstaller engine bundle that electron-builder
-// copies into the app's resources (T0.11). `superviseEngine` restarts it after a crash (F-84, T4.11).
+// copies into the app's resources (T0.11). `superviseEngine` restarts it after a crash (F-84, T4.11)
+// or when it stops answering (T5.01).
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -82,10 +83,13 @@ export function packagedEngineCommand(
 
 /** A started engine: its connection (once announced) and a way to stop it. */
 export interface Engine {
+  pid: number | undefined;
   connection: Promise<EngineConnection>;
   /** Resolves when the process has ended, whatever the reason. */
   exited: Promise<void>;
   stop(): void;
+  /** Ends the process without asking it: a hung or suspended one ignores `stop()`. */
+  kill(): void;
 }
 
 /** Start the engine; `connection` resolves when it announces port + token. */
@@ -126,22 +130,64 @@ export function startEngine(command: EngineCommand): Engine {
   });
 
   const exited = new Promise<void>((resolve) => {
-    child.once("close", () => {
+    // `exit`, not `close`: a worker that outlives a crashed engine keeps stdout open (R104).
+    child.once("exit", () => {
+      child.stdout?.destroy();
       resolve();
     });
     child.once("error", () => {
-      resolve(); // a process that cannot be spawned never closes
+      resolve(); // a process that cannot be spawned never exits
     });
   });
 
   return {
+    pid: child.pid,
     connection,
     exited,
     stop: () => {
       if (child.exitCode === null) child.kill();
     },
+    kill: () => {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    },
   };
 }
+
+/** How the supervisor finds an engine that is alive but no longer answers. */
+export interface HealthCheck {
+  ping(connection: EngineConnection): Promise<boolean>;
+  intervalMs: number;
+  /** Missed checks in a row before the engine is killed. */
+  failures: number;
+}
+
+// shortcut: an engine that cannot answer for 30 s (3 × 10 s) while busy is killed too;
+// raise `failures` if a long computation ever blocks its API that long (RISKS.md).
+const HEALTH_INTERVAL_MS = 5_000;
+const HEALTH_TIMEOUT_MS = 5_000;
+
+/** True when `GET /health` gets any answer in time (DATA_MODEL.md §2). */
+export async function pingEngine(
+  { port, token }: EngineConnection,
+  timeoutMs: number = HEALTH_TIMEOUT_MS,
+): Promise<boolean> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${String(port)}/api/v1/health`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    await response.arrayBuffer(); // frees the socket
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const ENGINE_HEALTH: HealthCheck = {
+  ping: pingEngine,
+  intervalMs: HEALTH_INTERVAL_MS,
+  failures: 3,
+};
 
 /** What the supervisor tells the app: a restart began, finished, or was given up. */
 export type EngineStatus = "restarting" | "restarted" | "failed";
@@ -153,6 +199,8 @@ export interface SupervisedEngine {
   stop(): void;
   /** Kills the process as a crash would (end-to-end test hook). */
   crash(): void;
+  /** Process id of the engine now (end-to-end test hook). */
+  pid(): number | undefined;
 }
 
 /** After this many restarts in a row the supervisor gives up. */
@@ -160,12 +208,16 @@ export const MAX_RESTARTS = 3;
 /** An engine that ran this long before it ended counts as a fresh start, not a crash loop. */
 export const STABLE_MS = 30_000;
 
-/** Start the engine and start it again whenever it ends without `stop()` (ARCHITECTURE.md §3.6). */
+/**
+ * Start the engine and start it again whenever it ends without `stop()`; with `health`, an engine
+ * that stops answering is killed, so it is restarted the same way (ARCHITECTURE.md §3.6).
+ */
 export function superviseEngine(
   start: () => Engine,
   onStatus: (status: EngineStatus) => void,
   maxRestarts: number = MAX_RESTARTS,
   stableMs: number = STABLE_MS,
+  health?: HealthCheck,
 ): SupervisedEngine {
   let stopped = false;
   let gaveUp = false;
@@ -173,11 +225,31 @@ export function superviseEngine(
   let restarts = 0;
   let current = start();
   let restarted = false; // the engine now running is a replacement
+  const checkHealth = async (engine: Engine, connection: EngineConnection): Promise<void> => {
+    if (health === undefined) return;
+    let ended = false;
+    void engine.exited.then(() => {
+      ended = true;
+    });
+    const running = () => !stopped && !ended && current === engine;
+    let missed = 0;
+    while (running()) {
+      await new Promise((resolve) => setTimeout(resolve, health.intervalMs));
+      if (!running()) return;
+      missed = (await health.ping(connection)) ? 0 : missed + 1;
+      if (missed >= health.failures && running()) {
+        console.error(`[engine] no answer to ${String(missed)} health checks; restarting it`);
+        engine.kill();
+        return;
+      }
+    }
+  };
   const watch = (engine: Engine): void => {
     engine.connection.then(
-      () => {
+      (connection) => {
         upSince = Date.now();
         if (restarted && current === engine) onStatus("restarted");
+        void checkHealth(engine, connection);
       },
       () => undefined, // a start that failed also ends the process: `exited` handles it
     );
@@ -206,7 +278,8 @@ export function superviseEngine(
       current.stop();
     },
     crash: () => {
-      current.stop();
+      current.kill();
     },
+    pid: () => current.pid,
   };
 }
