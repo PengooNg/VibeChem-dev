@@ -17,6 +17,7 @@ import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraTab } from "./plots/SpectraTab";
+import { LanguageSelect } from "./settings/LanguageSelect";
 import { ThemeSelect } from "./settings/ThemeSelect";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
@@ -129,6 +130,7 @@ export function App() {
           }}
         />
         <div className="flex shrink-0 items-center gap-3">
+          <LanguageSelect />
           <ThemeSelect />
           {headerError !== null && (
             <p role="alert" className="text-state-error max-w-56 truncate text-xs">

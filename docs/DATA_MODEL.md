@@ -741,6 +741,8 @@ Fields present for every type:
 | `tooltip_key` | str | Default `blocks.<block_id>.params.<param_id>.tip` |
 | `advanced` | bool | `true` = shown under "Advanced" in the inspector |
 
+String files (app only, no API field; T5.00b): an `enum` value's text is the key `<label_key>.options.<value>`, the raw value when the key is missing. A label key and its `.tip` / `.options.*` keys sit as flat dotted keys under `params` in the string files, because one JSON node cannot be both a string and an object.
+
 Optional fields, present only when set:
 | Field | Types | Meaning |
 |---|---|---|

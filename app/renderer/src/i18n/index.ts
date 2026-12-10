@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/i18n/index.ts — i18next set-up with the bundled EN/JA/VI string files.
+// app/renderer/src/i18n/index.ts — i18next set-up with the bundled EN/JA/VI string files; the chosen
+// language is saved on this machine and `<html lang>` follows it (WCAG 3.1.1, R107 (a)).
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 
@@ -10,21 +11,45 @@ import viCommon from "./vi/common.json";
 export const LANGUAGES = ["en", "ja", "vi"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+const KEY = "vibechem.language";
+
 export const resources = {
   en: { common: enCommon },
   ja: { common: jaCommon },
   vi: { common: viCommon },
 } as const;
 
-/** Language from a `?lng=ja` query (a QA aid until the app has a language switch); EN otherwise. */
-export function initialLanguage(search: string): Language {
-  const lng = new URLSearchParams(search).get("lng");
+function savedLanguage(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null; // no storage (tests, private contexts): start in EN
+  }
+}
+
+/** Language from a `?lng=ja` query (a QA aid), else the saved choice, else EN. */
+export function initialLanguage(search: string, saved: string | null = null): Language {
+  const lng = new URLSearchParams(search).get("lng") ?? saved;
   return LANGUAGES.find((l) => l === lng) ?? "en";
 }
 
+/** The user's pick in settings: applied at once and kept for the next start. */
+export function setLanguage(lng: Language): void {
+  void i18next.changeLanguage(lng);
+  try {
+    localStorage.setItem(KEY, lng);
+  } catch (error) {
+    console.error("[i18n] language not saved", error);
+  }
+}
+
+i18next.on("languageChanged", (lng) => {
+  if (typeof document !== "undefined") document.documentElement.lang = lng;
+});
+
 void i18next.use(initReactI18next).init({
   resources,
-  lng: initialLanguage(typeof location === "undefined" ? "" : location.search),
+  lng: initialLanguage(typeof location === "undefined" ? "" : location.search, savedLanguage()),
   fallbackLng: "en",
   supportedLngs: LANGUAGES,
   defaultNS: "common",

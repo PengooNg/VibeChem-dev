@@ -2,6 +2,7 @@
 // app/renderer/src/inspector/ParamField.tsx — one DATA_MODEL.md §5 parameter control:
 // keeps invalid raw text in the field, formats numbers per UI_GUIDE §0 C3, shows per-field
 // help, "Reset to default", and blocking errors vs non-blocking warnings from `validate`.
+import type { TFunction } from "i18next";
 import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { type RefObject, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,7 +36,14 @@ function humanize(paramId: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function formatDefault(param: ParamSpec): string {
+/** An enum value's text: `<label_key>.options.<value>` (DATA_MODEL.md §5.1), else the raw value. */
+function optionText(param: ParamSpec, choice: unknown, t: TFunction): string {
+  const raw = String(choice);
+  return t(`${param.label_key}.options.${raw}`, { defaultValue: raw });
+}
+
+function formatDefault(param: ParamSpec, t: TFunction): string {
+  if (param.type === "enum") return optionText(param, param.default, t);
   if (typeof param.default === "number") {
     return formatNumber(param.default, "unit" in param ? param.unit : null);
   }
@@ -220,7 +228,7 @@ export function ParamField({
           >
             {param.choices.map((choice, i) => (
               <option key={String(choice)} value={String(i)}>
-                {String(choice)}
+                {optionText(param, choice, t)}
               </option>
             ))}
           </select>
@@ -387,7 +395,7 @@ export function ParamField({
           {tip !== "" && <p className="text-foreground mb-1">{tip}</p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 tabular-nums">
             <dt className="font-medium">{t("inspector.help_default")}</dt>
-            <dd className="font-mono">{formatDefault(param)}</dd>
+            <dd className="font-mono">{formatDefault(param, t)}</dd>
             {rangeText !== null && (
               <>
                 <dt className="font-medium">{t("inspector.help_range")}</dt>

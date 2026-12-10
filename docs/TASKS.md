@@ -1,6 +1,7 @@
 # VibeChem — Tasks
 
-> Status: v1.3 · Last updated: 2026-12-10
+> Status: v1.4 · Last updated: 2026-12-10
+> v1.4: T5.00b split (estimate L): grid search progress + cancel (R106 (2)) moved to the new step T5.00c, which needs Quan's approval of `runners/__init__.py`.
 > v1.3: Phase 4 gate (T4.12, *proposed* until Quan merges the gate PR) — Phase 5 detailed (T5.00 engine and T5.00b UI gate fixes added before T5.01).
 > v1.2: revise 261206 (Quan, 2026-12-06, Q1/Q2 approved) — new Phase 4 steps T4.06r (design direction, 👤), T4.06d, T4.06e, T4.06f, T4.06g, T4.02d, T4.09b, T4.09c, T4.10b, T4.10c (👤), T4.13a, T4.13b; T4.07 and T4.12 amended (`/audit-ui`); Phase 6 outline gains Learn content, per-type peeks, favourites, focus mode, auto-layout, Export `.py`. T4.08, T4.10, T4.11, T4.11b now run after T4.13b.
 > v1.1: Phase 2 gate decided (Quan, 2026-11-29): gate PR #92 merged, so T2.15 and the Phase 3–4 detail are approved; T2.15 done (3.1x accepted on the laptop, R65); pipeline format v1 frozen (DATA_MODEL §6).
@@ -105,6 +106,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 |---|
 | [x] T5.00 Phase 4 gate fixes |
 | [ ] T5.00b Phase 4 UI gate fixes 👁 |
+| [ ] T5.00c Grid search progress + cancel |
 | [ ] T5.01 Production Electron shell + supervision |
 | [ ] T5.02 Engine bundle size budget |
 | [ ] T5.03 Installers + first-launch guide (EN/JA/VI) |
@@ -793,8 +795,16 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Read:** RISKS.md R106, R107; UI_GUIDE.md §0, §2.3, §5, §8; screenshots in `.playwright-cli/audit-ui/261210-1255/` (local, laptop)
 - **Reuse:** existing `errorText`, i18n keys (`blocks.*.params.*`), Radix components, React Flow `nodeTypes` / `ariaLabelConfig`
 - **Files:** `app/renderer/src/` (inspector, jobs, state, canvas, plots, i18n), `app/renderer/index.html`; engine `api/runs.py` only if the grid-search totals come from it
-- **Do:** the R106 S3 items (1)–(5), (7)–(9) and R107 (a)–(c); R106 S4 items only where a fix touches the same lines. Also (approved by Quan 2026-12-10): draw the “Data here” dot and check marks instead of Unicode glyphs (`canvas/NodeMarkers.tsx`, `common.json` EN/JA/VI) and update UI_GUIDE §2.3.
-- **Done when:** e2e: a failing block shows its error reason in the Inspector and the Jobs row; a grid search never shows 100 % before it ends and Cancel reaches "Cancelled" within 5 s; the pill text fits at 1280 × 800; the Inspector dock no longer covers the minimap/zoom buttons (click test); every parameter label and option value of the 23 blocks has an EN/JA/VI key (i18n check extended); `<html lang>` follows the language; the Spectra canvas has an accessible name and a text summary; `/audit-ui full` on the changed screens shows no `fail`. R106 S3 items and R107 (a)–(c) closed.
+- **Do:** the R106 S3 items (1), (3)–(5), (7)–(9) and R107 (a)–(c) ((2) moved to T5.00c in the T5.00b split); R106 S4 items only where a fix touches the same lines. Also (approved by Quan 2026-12-10): draw the “Data here” dot and check marks instead of Unicode glyphs (`canvas/NodeMarkers.tsx`, `common.json` EN/JA/VI) and update UI_GUIDE §2.3.
+- **Done when:** e2e: a failing block shows its error reason in the Inspector and the Jobs row; the pill text fits at 1280 × 800; the Inspector dock no longer covers the minimap/zoom buttons (click test); every parameter label and option value of the 23 blocks has an EN/JA/VI key (i18n check extended); `<html lang>` follows the language; the Spectra canvas has an accessible name and a text summary; `/audit-ui full` on the changed screens shows no `fail`. R106 S3 items (1), (3)–(5), (7)–(9) and R107 (a)–(c) closed.
+
+### T5.00c · Grid search progress + cancel · Size S · depends T5.00b
+*Split from T5.00b (estimate L with the engine cancel work; same scope).*
+- **Read:** RISKS.md R106 (2); UI_GUIDE.md §0 C16, §8 "Progress pill"; DATA_MODEL.md §3 (`run.progress`, `node.progress`); `packages/engine/src/vibechem_engine/runners/__init__.py` stage 3
+- **Reuse:** the scheduler's `cancel` / `cancel_timeout_s` path; `progressPercent`
+- **Files:** `app/renderer/src/` (state, jobs); engine `api/runs.py` only if the grid-search totals come from it. *Needs Quan's approval before it starts:* `packages/engine/src/vibechem_engine/runners/__init__.py` — the search/validation node's stage-3 work runs in the run thread and never checks `cancel`, and `run.progress` counts only scheduler jobs, so the run shows 100 % and ignores Cancel while that node computes (found in T5.00b).
+- **Do:** R106 (2): the pill and Jobs row never show 100 % (or ETA 0 s) while the run is still active; the pill names the search node, not one branch block; Cancel during a grid search reaches "Cancelled" within 5 s.
+- **Done when:** e2e: a grid search never shows 100 % before it ends and Cancel reaches "Cancelled" within 5 s (also when pressed while the search node itself computes); R106 (2) closed.
 
 ### T5.01 · Production Electron shell + supervision 🔒 · Size M · depends T5.00
 - **Read:** ARCHITECTURE.md §3.6 and line "Monitoring"; TECH_STACK.md §10; PRD F-84; RISKS.md R03, R100, R104; `app/main/`
