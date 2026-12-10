@@ -105,7 +105,7 @@ export function startEngine(command: EngineCommand): Engine {
   // Step 2: wait for the one `engine.listening` line, or fail on exit/timeout.
   const connection = new Promise<EngineConnection>((resolve, reject) => {
     const timer = setTimeout(() => {
-      child.kill(); // don't leave a late-starting engine behind
+      child.kill("SIGKILL"); // don't leave a late or hung engine behind
       reject(new Error(`engine did not start within ${START_TIMEOUT_MS / 1000} s`));
     }, START_TIMEOUT_MS);
     child.once("error", (error) => {
@@ -135,8 +135,10 @@ export function startEngine(command: EngineCommand): Engine {
       child.stdout?.destroy();
       resolve();
     });
-    child.once("error", () => {
-      resolve(); // a process that cannot be spawned never exits
+    child.on("error", (error) => {
+      // Only a process that was never spawned has no `exit` to wait for; a failed kill does.
+      if (child.pid === undefined) resolve();
+      else console.error("[engine]", error);
     });
   });
 
@@ -222,6 +224,7 @@ export function superviseEngine(
   let stopped = false;
   let gaveUp = false;
   let upSince = 0;
+  let silentSince = 0; // first missed health check of the current run of misses
   let restarts = 0;
   let current = start();
   let restarted = false; // the engine now running is a replacement
@@ -236,8 +239,13 @@ export function superviseEngine(
     while (running()) {
       await new Promise((resolve) => setTimeout(resolve, health.intervalMs));
       if (!running()) return;
-      missed = (await health.ping(connection)) ? 0 : missed + 1;
-      if (missed >= health.failures && running()) {
+      const asked = Date.now();
+      const answered = await health.ping(connection);
+      if (!running()) return;
+      missed = answered ? 0 : missed + 1;
+      if (answered) silentSince = 0;
+      else if (missed === 1) silentSince = asked;
+      if (missed >= health.failures) {
         console.error(`[engine] no answer to ${String(missed)} health checks; restarting it`);
         engine.kill();
         return;
@@ -255,8 +263,10 @@ export function superviseEngine(
     );
     void engine.exited.then(() => {
       if (stopped || current !== engine) return;
-      if (upSince > 0 && Date.now() - upSince >= stableMs) restarts = 0;
+      // The time a hung engine spent not answering does not count as running.
+      if (upSince > 0 && (silentSince || Date.now()) - upSince >= stableMs) restarts = 0;
       upSince = 0;
+      silentSince = 0;
       restarts += 1;
       if (restarts > maxRestarts) {
         gaveUp = true; // its port is dead: connection() must say so, not hand it out

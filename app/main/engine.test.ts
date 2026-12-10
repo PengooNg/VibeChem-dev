@@ -250,3 +250,16 @@ describe("startEngine", () => {
     }
   }, 10_000);
 });
+
+describe("an engine that hangs every time it starts", () => {
+  // The hang is noticed after longer than `stableMs`, but the engine was not working that long.
+  it("is given up on like one that keeps crashing", async () => {
+    const health: HealthCheck = { ping: () => Promise.resolve(false), intervalMs: 50, failures: 4 };
+    const { made, seen } = setup(1, 150, health);
+    made[0]?.up();
+    await vi.waitFor(() => expect(made).toHaveLength(2), { timeout: 2000 });
+    made[1]?.up();
+    await vi.waitFor(() => expect(seen).toContain("failed"), { timeout: 2000 });
+    expect(made).toHaveLength(2);
+  });
+});
