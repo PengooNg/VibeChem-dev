@@ -2,7 +2,7 @@
 // app/renderer/src/App.tsx — main window: top bar with New / Open project and the execution
 // toolbar, block library, canvas, bottom drawer (Spectra, Jobs), Inspector dock.
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, FilePlus2, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -17,8 +17,7 @@ import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraTab } from "./plots/SpectraTab";
-import { LanguageSelect } from "./settings/LanguageSelect";
-import { ThemeSelect } from "./settings/ThemeSelect";
+import { SettingsMenu } from "./settings/SettingsMenu";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
@@ -38,7 +37,7 @@ function ProjectBar() {
   useAutosave();
   const failure = (save === "failed" ? error : null) ?? pick.error;
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       <span className="text-muted-foreground truncate">
         {project === null ? t("project.none") : project.name}
       </span>
@@ -53,12 +52,19 @@ function ProjectBar() {
       {(["new", "open"] as const).map((kind) => (
         <Button
           key={kind}
+          aria-label={t(`project.${kind}`)}
+          title={t(`project.${kind}`)}
           disabled={pick.isPending}
           onClick={() => {
             pick.mutate(kind);
           }}
+          className="w-8 justify-center px-0"
         >
-          {t(`project.${kind}`)}
+          {kind === "new" ? (
+            <FilePlus2 aria-hidden size={16} />
+          ) : (
+            <FolderOpen aria-hidden size={16} />
+          )}
         </Button>
       ))}
       {failure !== null && (
@@ -129,9 +135,7 @@ export function App() {
             setDrawerOpen(true);
           }}
         />
-        <div className="flex shrink-0 items-center gap-3">
-          <LanguageSelect />
-          <ThemeSelect />
+        <div className="flex flex-1 shrink-0 items-center justify-end gap-3">
           {headerError !== null && (
             <p role="alert" className="text-state-error max-w-56 truncate text-xs">
               {errorText(headerError, t)}
@@ -140,6 +144,7 @@ export function App() {
           <ExecutionToolbar />
           <span aria-hidden className="bg-border h-5 w-px" />
           <ResourceMeter />
+          <SettingsMenu />
         </div>
       </header>
       <EngineNotice />

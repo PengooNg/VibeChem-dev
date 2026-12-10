@@ -391,8 +391,15 @@
       "mean": "trung bình {{mean}}",
       "no_spectra": "Chọn khối có đầu ra Spectra và chạy pipeline để xem phổ.",
       "loading": "Đang tải phổ…",
-      "failed": "Không tải được bản xem trước phổ."
-    }
+      "failed": "Không tải được bản xem trước phổ.",
+      "label": "Đồ thị phổ: {{y}} theo {{x}}",
+      "summary": "{{count}} phổ, {{x}} từ {{from}} đến {{to}}; {{y}} từ {{min}} đến {{max}}."
+    },
+    "signal_absorbance": "Độ hấp thụ",
+    "signal_reflectance": "Độ phản xạ",
+    "signal_transmittance": "Độ truyền qua",
+    "signal_counts": "Cường độ (số đếm)",
+    "signal_arbitrary": "Cường độ (đơn vị tuỳ ý)"
   },
   "errors": {
     "engine": {
@@ -499,7 +506,8 @@
       "en": "English",
       "ja": "日本語",
       "vi": "Tiếng Việt"
-    }
+    },
+    "title": "Cài đặt"
   },
   "shortcuts": {
     "title": "Phím tắt",

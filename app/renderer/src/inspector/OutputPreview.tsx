@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { SpectraOutput } from "@/plots/SpectraOutput";
+import { signalLabel } from "@/plots/units";
 
 import { useNodeOutputs } from "./useNodeOutputs";
 
@@ -47,7 +48,10 @@ export function OutputPreview({ nodeId }: OutputPreviewProps) {
                 resultKey={spectraOut.result_key}
                 width={PREVIEW_WIDTH}
                 xUnit={"axis" in spectraOut.summary ? spectraOut.summary.axis.unit : "index"}
-                yLabel={spectraOut.port_id}
+                yLabel={signalLabel(
+                  "signal_unit" in spectraOut.summary ? spectraOut.summary.signal_unit : "",
+                  t,
+                )}
                 yUnit={"signal_unit" in spectraOut.summary ? spectraOut.summary.signal_unit : ""}
               />
             </div>

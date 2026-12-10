@@ -391,8 +391,15 @@
       "mean": "mean {{mean}}",
       "no_spectra": "Select a block with a Spectra output and run the pipeline to see its spectra.",
       "loading": "Loading spectra…",
-      "failed": "Could not load the spectra preview."
-    }
+      "failed": "Could not load the spectra preview.",
+      "label": "Spectra plot: {{y}} against {{x}}",
+      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}."
+    },
+    "signal_absorbance": "Absorbance",
+    "signal_reflectance": "Reflectance",
+    "signal_transmittance": "Transmittance",
+    "signal_counts": "Intensity (counts)",
+    "signal_arbitrary": "Intensity (a.u.)"
   },
   "errors": {
     "engine": {
@@ -499,7 +506,8 @@
       "en": "English",
       "ja": "日本語",
       "vi": "Tiếng Việt"
-    }
+    },
+    "title": "Settings"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

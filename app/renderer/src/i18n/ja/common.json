@@ -391,8 +391,15 @@
       "mean": "平均 {{mean}}",
       "no_spectra": "スペクトル出力を持つブロックを選んでパイプラインを実行すると、ここに表示されます。",
       "loading": "スペクトルを読み込み中…",
-      "failed": "スペクトルのプレビューを読み込めませんでした。"
-    }
+      "failed": "スペクトルのプレビューを読み込めませんでした。",
+      "label": "スペクトルのグラフ: {{x}} に対する {{y}}",
+      "summary": "スペクトル {{count}} 本、{{x}} {{from}}〜{{to}}、{{y}} {{min}}〜{{max}}。"
+    },
+    "signal_absorbance": "吸光度",
+    "signal_reflectance": "反射率",
+    "signal_transmittance": "透過率",
+    "signal_counts": "強度 (カウント)",
+    "signal_arbitrary": "強度 (任意単位)"
   },
   "errors": {
     "engine": {
@@ -499,7 +506,8 @@
       "en": "English",
       "ja": "日本語",
       "vi": "Tiếng Việt"
-    }
+    },
+    "title": "設定"
   },
   "shortcuts": {
     "title": "キーボードショートカット",

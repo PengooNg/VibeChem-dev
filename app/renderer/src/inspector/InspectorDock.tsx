@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/inspector/InspectorDock.tsx — resizable right dock (UI_GUIDE.md §5, 280–560 px)
-// hosting the Inspector tab: block header, auto-generated parameter form, and output preview.
+// app/renderer/src/inspector/InspectorDock.tsx — resizable right dock (UI_GUIDE.md §5, 280–560 px;
+// docked beside the canvas, never over it: R106 (4)) hosting the Inspector tab: block header,
+// auto-generated parameter form, and output preview.
 import { ArrowUpRight, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -128,7 +129,7 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
     <aside
       aria-label={t("inspector.title")}
       style={{ width }}
-      className="bg-surface absolute inset-y-0 right-0 z-(--z-dock) flex h-full flex-col border-l shadow-float"
+      className="bg-surface relative z-(--z-panel) flex h-full shrink-0 flex-col border-l"
     >
       <div
         role="separator"

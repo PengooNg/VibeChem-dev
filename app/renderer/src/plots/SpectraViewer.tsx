@@ -2,14 +2,14 @@
 // app/renderer/src/plots/SpectraViewer.tsx — spectra viewer (UI_GUIDE.md §2.4): zoom, hover read-out
 // with the axis unit, and the lines / density mode switch over `spectraChart.ts`.
 import { RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
 import { useTheme } from "@/settings/theme";
 
 import { createSpectraChart, type Readout, type SpectraChart } from "./spectraChart";
-import { axisLabel, formatValue, unitSymbol } from "./units";
+import { axisLabel, formatValue, previewRange, unitSymbol } from "./units";
 
 const HEIGHT = 240;
 /** The engine draws lines up to this many spectra (DATA_MODEL.md §2.8 `max_lines` cap). */
@@ -75,6 +75,8 @@ export function SpectraViewer({
     };
   }, [preview, overlay, xLabel, yLabel, theme]);
 
+  const summaryId = useId();
+  const range = previewRange(preview);
   const x = unitSymbol(xUnit);
   const y = yUnit === "" ? "" : ` ${yUnit}`;
   const modes: ViewerMode[] = ["lines", "density"];
@@ -135,7 +137,24 @@ export function SpectraViewer({
           </>
         )}
       </p>
-      <div ref={container} className="w-full" />
+      <div
+        ref={container}
+        role="img"
+        aria-label={t("plots.viewer.label", { x: xLabel, y: yLabel })}
+        aria-describedby={summaryId}
+        className="w-full"
+      />
+      <p id={summaryId} className="sr-only">
+        {t("plots.viewer.summary", {
+          count: range.count,
+          x: xLabel,
+          from: formatValue(range.xFrom, 5),
+          to: formatValue(range.xTo, 5),
+          y: yLabel,
+          min: formatValue(range.yMin),
+          max: formatValue(range.yMax),
+        })}
+      </p>
     </div>
   );
 }
