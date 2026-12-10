@@ -48,6 +48,8 @@ REQUIRED_CHECKS = frozenset(
     {
         *(f"{job} ({os})" for job in ("check", "wheels") for os in ("linux", "windows", "macos")),
         "sanitizer (linux)",
+        "tsan (linux)",
+        "lint (native)",
     }
 )
 PR_FIELDS = "number,title,baseRefName,headRefName,headRefOid,isDraft,state"
