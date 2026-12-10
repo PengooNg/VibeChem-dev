@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+/// <reference lib="dom" />
 // app/main/preload.ts — the renderer's only bridge to the main process (TECH_STACK.md §10).
 //
 // Sandboxed preload: bundled as CommonJS and limited to Electron's renderer modules.
@@ -24,4 +25,13 @@ contextBridge.exposeInMainWorld("vibechem", {
     ipcRenderer.invoke("project:save-file", title, defaultName),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
+});
+
+// The native menu is in the main process; tell it the page's language, now and on every change.
+window.addEventListener("DOMContentLoaded", () => {
+  const send = (): void => {
+    ipcRenderer.send("menu:language", document.documentElement.lang);
+  };
+  new MutationObserver(send).observe(document.documentElement, { attributeFilter: ["lang"] });
+  send();
 });

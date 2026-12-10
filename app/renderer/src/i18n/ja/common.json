@@ -730,5 +730,30 @@
     "unknown": "予期しないエラーでこのブロックが失敗しました。詳細はエンジンのログにあります。",
     "code": "このブロックは失敗しました ({{code}})。",
     "title": "失敗の理由"
+  },
+  "app_menu": {
+    "file": "ファイル",
+    "edit": "編集",
+    "view": "表示",
+    "window": "ウィンドウ",
+    "about": "VibeChem について",
+    "hide": "VibeChem を隠す",
+    "hide_others": "ほかを隠す",
+    "show_all": "すべて表示",
+    "quit": "VibeChem を終了",
+    "close_window": "ウィンドウを閉じる",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "cut": "切り取り",
+    "copy": "コピー",
+    "paste": "貼り付け",
+    "select_all": "すべて選択",
+    "actual_size": "実際のサイズ",
+    "zoom_in": "拡大",
+    "zoom_out": "縮小",
+    "full_screen": "全画面表示",
+    "minimize": "最小化",
+    "reload": "再読み込み",
+    "dev_tools": "開発者ツール"
   }
 }

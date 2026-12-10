@@ -243,12 +243,13 @@ export function checkUsage(catalogs, scans) {
   return findings;
 }
 
-/** Run every check against `<appDir>/renderer/src`; returns the findings (empty means pass). */
+/** Run every check against `<appDir>/renderer/src` and `main`; returns the findings (empty means pass). */
 export function checkI18n(appDir) {
   const src = join(appDir, "renderer", "src");
   const i18nDir = join(src, "i18n");
   const catalogs = loadCatalogs(i18nDir);
-  const scans = sourceFiles(src)
+  const main = join(appDir, "main"); // the native menu uses `app_menu.*` keys
+  const scans = [...sourceFiles(src), ...(existsSync(main) ? sourceFiles(main) : [])]
     .filter((f) => !f.startsWith(i18nDir + sep))
     .map((f) => scanSource(f, readFileSync(f, "utf8"), appDir));
   const guard = [];

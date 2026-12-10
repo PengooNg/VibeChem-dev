@@ -9,11 +9,13 @@ import {
   dialog,
   ipcMain,
   type IpcMainInvokeEvent,
+  Menu,
   nativeTheme,
   net,
   type OpenDialogOptions,
   protocol,
   type SaveDialogOptions,
+  session,
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
@@ -27,8 +29,36 @@ import {
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
+import { isMenuLanguage, type MenuLanguage, menuTemplate } from "./menu";
+import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 
 let engine: SupervisedEngine | null = null;
+
+// One app per user: a second start shows the window that is already open, so two engines never
+// write the same project. Development runs stay independent (the e2e test asks for the lock).
+const singleInstance = app.isPackaged || process.env["VIBECHEM_SINGLE_INSTANCE"] === "1";
+const primary = !singleInstance || app.requestSingleInstanceLock();
+if (!primary) app.quit();
+
+function showFirstWindow(): void {
+  const [window] = BrowserWindow.getAllWindows();
+  if (window === undefined) {
+    createWindow(); // macOS: the app can run without a window
+    return;
+  }
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+app.on("second-instance", showFirstWindow);
+app.on("web-contents-created", (_event, contents) => {
+  lockNavigation(contents);
+});
+
+function showMenu(language: MenuLanguage): void {
+  const template = menuTemplate(language, process.platform, !app.isPackaged);
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 // electron-vite sets ELECTRON_RENDERER_URL to the Vite dev server in `pnpm dev` (and the e2e
 // config sets it to its own Vite server). Never used by the packaged app.
@@ -46,17 +76,9 @@ function createWindow(): void {
     height: 800,
     show: false,
     webPreferences: {
-      // TECH_STACK.md §10: the renderer is sandboxed and has no Node.js access.
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
+      ...WEB_PREFERENCES,
       preload: join(import.meta.dirname, "../preload/index.cjs"),
     },
-  });
-  // TECH_STACK.md §10: never load remote URLs — no new windows, no navigation away from the app.
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event) => {
-    event.preventDefault();
   });
   window.once("ready-to-show", () => {
     window.show();
@@ -66,6 +88,10 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  if (!primary) return; // quitting: start no second engine
+  denyPermissions(session.defaultSession);
+  showMenu("en");
+
   // Step 1: serve the built renderer (out/renderer) from app://vibechem/.
   const rendererDir = join(import.meta.dirname, "../renderer");
   protocol.handle(APP_SCHEME, (request) => {
@@ -107,7 +133,7 @@ void app.whenReady().then(() => {
 
   // Step 3: answer only our own page (TECH_STACK.md §10): port + token, the project folder dialog
   // and the theme of the window chrome.
-  const trusted = (event: IpcMainInvokeEvent) =>
+  const trusted = (event: Pick<IpcMainInvokeEvent, "senderFrame">) =>
     isTrustedSenderUrl(event.senderFrame?.url ?? "", devServerUrl);
   ipcMain.handle("engine:connection", (event) => {
     if (!trusted(event)) {
@@ -142,6 +168,11 @@ void app.whenReady().then(() => {
       ? dialog.showSaveDialog(options)
       : dialog.showSaveDialog(window, options));
     return result.canceled ? null : (result.filePath ?? null);
+  });
+  // The menu follows the language of the page (preload.ts watches `<html lang>`).
+  ipcMain.on("menu:language", (event, language: unknown) => {
+    if (trusted(event) && isMenuLanguage(language)) showMenu(language);
+    else console.warn(`[menu] ignored language ${String(language)}`);
   });
   // Window chrome, menus and dialogs follow the theme picked in the app (UI_GUIDE §1.2).
   ipcMain.handle("theme:set", (event, mode: unknown) => {

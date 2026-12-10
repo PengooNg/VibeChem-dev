@@ -730,5 +730,30 @@
     "unknown": "This block failed with an unexpected error. The engine log has the details.",
     "code": "This block failed ({{code}}).",
     "title": "Why it failed"
+  },
+  "app_menu": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "window": "Window",
+    "about": "About VibeChem",
+    "hide": "Hide VibeChem",
+    "hide_others": "Hide others",
+    "show_all": "Show all",
+    "quit": "Quit VibeChem",
+    "close_window": "Close window",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "select_all": "Select all",
+    "actual_size": "Actual size",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
+    "full_screen": "Full screen",
+    "minimize": "Minimize",
+    "reload": "Reload",
+    "dev_tools": "Developer tools"
   }
 }

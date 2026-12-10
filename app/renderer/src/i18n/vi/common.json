@@ -730,5 +730,30 @@
     "unknown": "Khối này lỗi do một sự cố không lường trước. Chi tiết có trong nhật ký của engine.",
     "code": "Khối này bị lỗi ({{code}}).",
     "title": "Lý do lỗi"
+  },
+  "app_menu": {
+    "file": "Tệp",
+    "edit": "Chỉnh sửa",
+    "view": "Xem",
+    "window": "Cửa sổ",
+    "about": "Giới thiệu VibeChem",
+    "hide": "Ẩn VibeChem",
+    "hide_others": "Ẩn ứng dụng khác",
+    "show_all": "Hiện tất cả",
+    "quit": "Thoát VibeChem",
+    "close_window": "Đóng cửa sổ",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "cut": "Cắt",
+    "copy": "Sao chép",
+    "paste": "Dán",
+    "select_all": "Chọn tất cả",
+    "actual_size": "Kích thước thật",
+    "zoom_in": "Phóng to",
+    "zoom_out": "Thu nhỏ",
+    "full_screen": "Toàn màn hình",
+    "minimize": "Thu xuống",
+    "reload": "Tải lại",
+    "dev_tools": "Công cụ nhà phát triển"
   }
 }
