@@ -1,6 +1,6 @@
 # CLAUDE.md — rules for working on VibeChem
 
-> v1.1 · 2026-11-27 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). The full rules live in the files named below; each starts with "Read this when …". Old section numbers (§1–§14) are gone: cite `file#heading` instead.
+> v1.2 · 2026-12-10 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). The full rules live in the files named below; each starts with "Read this when …". Cite rules as `file#heading`.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.

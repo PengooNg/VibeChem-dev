@@ -17,7 +17,7 @@ import mock_test
 
 def test_decide_plan_all_modes() -> None:
     normal = mock_test.decide_plan(45, 30, "claude")
-    assert normal["mode"] == "Normal"
+    assert normal["mode"] == "70/30-Parallel"
 
     cont_a_from_claude = mock_test.decide_plan(90, 30, "claude")
     assert cont_a_from_claude["mode"] == "Contingency-A"

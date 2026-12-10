@@ -1,10 +1,11 @@
 # VibeChem — Claude Code skills, plugins and tools
 
-> v0.6 · 2026-12-06 · Read by Claude Code when planning a step (docs/rules/WORKFLOW.md#how-a-step-runs, docs/TOOLS.md#5-rules-for-the-tools). Humans install these once per machine (Quan's setup guide).
+> v0.7 · 2026-12-10 · Read by Claude Code when planning a step (docs/rules/WORKFLOW.md#how-a-step-runs, docs/TOOLS.md#5-rules-for-the-tools). Humans install these once per machine (Quan's setup guide).
 > v0.3: Playwright **CLI** replaces the Playwright MCP server; GitHub MCP removed (`gh` only); design set = Impeccable + ui-ux-pro-max + four of Emil Kowalski's skills; Humanizer for prose; visual check on UI steps.
-> v0.4: superpowers (plugin) added; Impeccable and the knowledge-work skills are **vendored skills** instead of plugins; permission gate (docs/TOOLS.md#52-permission-gate).
+> v0.4: Impeccable and the knowledge-work skills are **vendored skills** instead of plugins; permission gate (docs/TOOLS.md#52-permission-gate).
 > v0.5: **caveman, ponytail and ECC** vendored (copied, not installed as plugins: no hooks, no band) and given precedence over the project rules where they conflict (docs/rules/PRECEDENCE.md); **gstack, the code-review plugin, `debug` and `deploy-checklist` dropped**; ponytail-review is the review gate; K removed (Quan is the only human reviewer).
 > v0.6 (revise 261206, 2026-12-06): `audit-ui` skill (UI_GUIDE §0 probe + Impeccable `detect`) on every `app/` step; Impeccable refreshed to upstream `2c8eadf` (skill 4.13.1, engine 0.1.35) with `detect` and `shape` allowed; phase gates use `/audit-ui full`.
+> v0.7 (2026-12-10): **superpowers dropped** (replaced by native VibeChem TDD/debugging/verification rules); step-specific skills pruned from auto-loading (`disable-model-invocation: true`, read by path per §3); 3-tier risk/cost/diff reviewer hierarchy (`docs/QA.md#reviewer-tiers`); 70/30 parallel dual-platform routing (§6).
 > All of these are **development tools only**. They never become app/engine dependencies (CLAUDE.md#hard-rules).
 
 ## 1. Where each tool comes from
@@ -12,22 +13,21 @@
 |---|---|---|---|---|
 | `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test` | project skills (commands) | `.claude/skills/<name>/SKILL.md` | ours | repo (committed) |
 | step-runner | subagent | `.claude/agents/step-runner.md` | ours | repo (committed) |
-| caveman | skill (model-invocable) | vendored from `JuliusBrussee/caveman` `skills/caveman/` at a pinned commit (THIRD_PARTY.md) | Apache-2.0 | repo (committed) |
-| ponytail, ponytail-review | skills (model-invocable) | vendored from `DietrichGebert/ponytail` `skills/<name>/` at a pinned commit | MIT | repo (committed) |
+| caveman | skill (model-invocable on Claude; excluded in `.agents/skills.json`) | vendored from `JuliusBrussee/caveman` `skills/caveman/` at a pinned commit (THIRD_PARTY.md) | Apache-2.0 | repo (committed) |
+| ponytail, ponytail-review | skills (model-invocable, core daily pair) | vendored from `DietrichGebert/ponytail` `skills/<name>/` at a pinned commit | MIT | repo (committed) |
 | ponytail-audit, ponytail-debt | skills (gate-only: `disable-model-invocation: true`; runners **Read** the file) | same | MIT | repo (committed) |
-| council, product-capability, intent-driven-development, production-audit, loop-design-check | skills (gate-only, read by path) | vendored from `affaan-m/ECC` `skills/<name>/` at a pinned commit | MIT | repo (committed) |
-| silent-failure-hunter, cpp-reviewer, mle-reviewer | subagents (read-only tools, `model: inherit`) | vendored from `affaan-m/ECC` `agents/` | MIT | repo (committed) |
+| council, product-capability, intent-driven-development, production-audit, loop-design-check | skills (gate-only, `disable-model-invocation: true`, read by path) | vendored from `affaan-m/ECC` `skills/<name>/` at a pinned commit | MIT | repo (committed) |
+| silent-failure-hunter, cpp-reviewer, mle-reviewer | subagents (read-only tools; pinned `sonnet`, `sonnet`, `opus` per MODELS.md) | vendored from `affaan-m/ECC` `agents/` | MIT | repo (committed) |
 | Context7 | MCP | `.mcp.json` | — | repo (approve once per machine) |
-| Playwright CLI | npm dev tool + skill | `@playwright/cli` in `app/` devDependencies; skill from `playwright-cli install --skills`, committed under `.claude/skills/` (T0.04) | Apache-2.0 | repo; browser via `npx playwright install chromium` per machine |
+| Playwright CLI | npm dev tool + skill (`disable-model-invocation: true`, read by path on UI steps) | `@playwright/cli` in `app/` devDependencies; skill from `playwright-cli install --skills`, committed under `.claude/skills/` (T0.04) | Apache-2.0 | repo; browser via `npx playwright install chromium` per machine |
 | Playwright Test | npm dev dependency | `@playwright/test` in `app/` (e2e tests) | Apache-2.0 | repo |
-| ui-ux-pro-max | skill | `.claude/skills/ui-ux-pro-max/` (nextlevelbuilder/ui-ux-pro-max-skill) | MIT | repo (committed) |
-| break-ui, prototype, review-animations, animation-performance | skills | vendored from `emilkowalski/skills` at a pinned commit (THIRD_PARTY.md) | MIT | repo (committed) |
-| audit-ui | project skill (model-invocable, read-only) | `.claude/skills/audit-ui/` (`SKILL.md` + `probe.js`, revise 261206) | GPL-3.0-or-later | repo (committed) |
-| Impeccable | skill | vendored from `pbakaus/impeccable` (`plugin/skills/impeccable/`) at a pinned commit (THIRD_PARTY.md; engine binary downloaded once by its launcher and checked against `scripts/engine-checksums.txt` inside the skill). The plugin is **not** installed: it registers SessionStart/PostToolUse/Stop hooks | Apache-2.0 | repo (committed); telemetry off via `.impeccable/config.json` and `DO_NOT_TRACK=1` in `.claude/settings.json` |
+| ui-ux-pro-max | skill (`disable-model-invocation: true`, read by path) | `.claude/skills/ui-ux-pro-max/` (nextlevelbuilder/ui-ux-pro-max-skill) | MIT | repo (committed) |
+| break-ui, prototype, review-animations, animation-performance | skills (`disable-model-invocation: true`, read by path) | vendored from `emilkowalski/skills` at a pinned commit (THIRD_PARTY.md) | MIT | repo (committed) |
+| audit-ui | project skill (user-invocable `/audit-ui`, `disable-model-invocation: true`, read-only) | `.claude/skills/audit-ui/` (`SKILL.md` + `probe.js`, revise 261206) | GPL-3.0-or-later | repo (committed) |
+| Impeccable | skill (`disable-model-invocation: true`, read by path) | vendored from `pbakaus/impeccable` (`plugin/skills/impeccable/`) at a pinned commit (THIRD_PARTY.md; engine binary downloaded once by its launcher and checked against `scripts/engine-checksums.txt` inside the skill). The plugin is **not** installed: it registers SessionStart/PostToolUse/Stop hooks | Apache-2.0 | repo (committed); telemetry off via `.impeccable/config.json` and `DO_NOT_TRACK=1` in `.claude/settings.json` |
 | Humanizer | plugin | `blader/humanizer` marketplace (Claude Code ≥ 2.1.142) | MIT | each machine |
-| testing-strategy, architecture, documentation | skills | vendored from `anthropics/knowledge-work-plugins` `engineering/skills/` (THIRD_PARTY.md). The plugin is not installed: it adds remote MCP servers | Apache-2.0 | repo (committed) |
-| accessibility-review, ux-copy | skills | vendored from `anthropics/knowledge-work-plugins` `design/skills/` (same reason) | Apache-2.0 | repo (committed) |
-| superpowers | plugin | `superpowers@claude-plugins-official` (obra/superpowers) | MIT | repo: `enabledPlugins` in `.claude/settings.json` (project scope); its SessionStart bootstrap hook is accepted |
+| testing-strategy, architecture, documentation | skills (`disable-model-invocation: true`, read by path) | vendored from `anthropics/knowledge-work-plugins` `engineering/skills/` (THIRD_PARTY.md). The plugin is not installed: it adds remote MCP servers | Apache-2.0 | repo (committed) |
+| accessibility-review, ux-copy | skills (`disable-model-invocation: true`, read by path) | vendored from `anthropics/knowledge-work-plugins` `design/skills/` (same reason) | Apache-2.0 | repo (committed) |
 | Permission gate | hook | `scripts/permission_gate.py`, registered in `.claude/settings.json` (docs/TOOLS.md#52-permission-gate) | ours | repo (committed) |
 | `/security-review` | built-in command | Claude Code | — | — |
 
@@ -36,14 +36,15 @@
 |---|---|
 | gstack (all of it) | Dropped in v0.5 (D3): its review helpers duplicate ponytail-review and ECC; the rest ships, deploys or leaves the project. The gate still denies its dangerous commands (`FORBIDDEN_SKILLS`) |
 | code-review plugin, `/review` | Dropped in v0.5: ponytail-review is the review gate |
-| `debug`, `deploy-checklist` skills | Dropped in v0.5 (D4): docs/QA.md#6-bug-protocol + ponytail's bug rule + superpowers `systematic-debugging` cover debugging; QA.md §9 holds the release checklist |
+| `superpowers` plugin | Dropped in v0.7 (2026-12-10): over-triggering SessionStart bootstrap & `brainstorming` conflicts; replaced by native VibeChem TDD/debugging/verification rules (failing test first for non-trivial logic, `docs/QA.md#6-bug-protocol` + ponytail bug rule, `check.py --fast` = 0 failures before DONE/ready) |
+| `debug`, `deploy-checklist` skills | Dropped in v0.5 (D4): docs/QA.md#6-bug-protocol + ponytail's bug rule cover debugging; QA.md §9 holds the release checklist |
 | caveman `ultracave`, `megacave` (so `/caveman ultra` and `/caveman wenyan` do nothing here), CLI/proxy/Auto/Browse/Blocks, `caveman-compress` | Telemetry and model routing; compress rewrites CLAUDE.md |
 | `caveman-commit`, `caveman-review` | Would break the `T<x> cpN:` commit prefix (fixed mechanics); ponytail-review already reviews |
 | caveman `lean-build`, `surgical-patch`, `safe-refactor`, `investigate-first`, `verify-and-stop` | Duplicate ponytail |
 | ponytail `ponytail-gain`, `ponytail-help`, hooks, band, board, webhook | Display/marketing helpers and hooks (D1: no hooks) |
 | ECC `planner` agent | Auto-activates on planning and would take over the step plan |
 | ECC `blueprint`, `orch-*`, `plan-orchestrate`, `ralphinho-rfc-pipeline`, `devfleet` | Competing pipelines to `/phase` |
-| ECC `tdd-workflow`, `*-testing`, `*-verification`, `test-collaboration` | Duplicate superpowers and QA.md |
+| ECC `tdd-workflow`, `*-testing`, `*-verification`, `test-collaboration` | Duplicate ponytail and QA.md |
 | ECC `code-reviewer`, language reviewers, `pr-test-analyzer` | Duplicate ponytail-review |
 | ECC `security-review`, `security-bounty-hunter`, `safety-guard` | Duplicate `/security-review` and the gate |
 | ECC `architecture-decision-records` | Would create `docs/adr/`; ADRs live in ARCHITECTURE.md §7 |
@@ -65,7 +66,7 @@ Optional one-off (Quan): `! npx ecc-agentshield scan .` after the v0.5 merge.
 | **caveman** | The main session and the phase runner load it at session start: every reply to Quan and the narrative sections of PR descriptions and PR comments | Never inside files (code, comments, docstrings, commits, docs, handoff notes). Fixed formats stay verbatim: `▶`/`✓` lines, DONE/STOP blocks, "Stopping safely: <reason>.", Status lines, health summaries, template headings, code, paths, commands. Questions to Quan in full sentences. The step-runner does **not** load it |
 | **ponytail** (level `full`) | Whenever code is written: Python, C++, TypeScript, scripts, tests, CI | Wins over docs/rules/CODING.md (how to work, reuse) where they conflict (docs/rules/PRECEDENCE.md). Blocks keep header docstring + `# Step N:` comments (D6). Licence rules (docs/rules/CODING.md#reuse-first-and-estimate-before-committing, 12.2) still apply. Its "skipped / risk" closing lines go into the PR *Assumptions* section |
 | **ponytail-review** | Every code step and bug fix before ready; on request | The review gate (replaces code-review). Branch diff plus the code it touches. Fix *Must fix* and in-scope *Should fix*; list the rest in the PR |
-| **silent-failure-hunter** (agent) | Steps touching `packages/core`, `packages/engine`, `packages/native`, `scripts/` | Read-only report; findings handled like ponytail-review findings |
+| **silent-failure-hunter** (agent) | Tier R1/R2 steps (`docs/QA.md#reviewer-tiers`): `Size M+`, diff > 150 lines, or error/I/O/async/subprocess changes in `packages/` or `scripts/` (skipped on small low-risk R0 steps) | Read-only report on `git diff origin/<phase-branch>...HEAD`; findings handled like ponytail-review findings |
 | **cpp-reviewer** (agent) | `packages/native` changes and every Phase 3 step | Read-only; C++ rules in TECH_STACK.md §5 win on conflicts with its generic advice |
 | **mle-reviewer** (agent) | T2.05 (leakage suite) and every phase gate | Read-only; leakage findings are `S1_BUG` stops |
 | **council** (read `.claude/skills/council/SKILL.md`) | The phase runner drafts the "recommended answer" (≤ 5 lines) for `REUSE` / `ESTIMATE` / `QUESTION` / `RED_FLAG` stops; go/no-go note at gates | Draft only; Quan decides. No notes outside the repo |
@@ -89,11 +90,10 @@ Optional one-off (Quan): `! npx ecc-agentshield scan .` after the v0.5 merge.
 | **Humanizer** | Human-facing prose: README, docs site, first-launch guide, EN tooltip/help text, release notes, CHANGELOG, paper drafts | Never on METHODS.md formulas, error messages tied to codes, CLAUDE.md, TASKS.md, PR status lines or code. Meaning must not change |
 | **testing-strategy** | Planning QA tooling, leakage suite, golden tests, e2e tests | Output becomes the plan's checkpoints; QA.md levels and tolerances win |
 | **architecture** | Spikes, port-type design, phase gates, any new pattern | ADRs in ARCHITECTURE.md §7 format; Quan accepts at the gate |
-| **superpowers** | `test-driven-development` for **non-trivial logic only** (ponytail test rule); `systematic-debugging` with docs/QA.md#6-bug-protocol; `verification-before-completion` before DONE, "ready" or "fixed"; `writing-plans`/`executing-plans` only as help for the §3 plan, which lives in `docs/handoff/<step>.md` | Never `brainstorming` in phase mode (stop with `QUESTION`); `using-git-worktrees` only under `.claude/worktrees/`; never `finishing-a-development-branch` (merge = `merge_step.py`). No skill-use announcements to Quan (caveman) |
 | **documentation** | READMEs, docs site, first-launch guide text | Facts come from the docs; then Humanizer |
 
 ## 3. Step map
-Every step that writes code: **ponytail + ponytail-review** + superpowers `verification-before-completion` (`test-driven-development` for non-trivial logic). Add per area: `packages/core`, `packages/engine`, `packages/native`, `scripts/` → **silent-failure-hunter**; `packages/native` / Phase 3 → **cpp-reviewer**; T2.05 and phase gates → **mle-reviewer**. 🔒 = also `/security-review`. 👁 = full visual check (§5.1: Playwright CLI screenshots of all states + `/audit-ui full` (includes Impeccable critique/audit and accessibility-review) + break-ui). Other `app/` steps: screenshots + `/audit-ui quick` + e2e test for new flows only (§5.1).
+Every step that writes code: **ponytail** (failing test first for non-trivial logic; `check.py --fast` = 0 failures before DONE/ready) + **tiered review per `docs/QA.md#reviewer-tiers`** (**R0** small low-risk `Size S`, diff ≤ 150 lines → `ponytail-review` only; **R1** standard `Size M`, diff > 150 lines, or error/IO paths → add `silent-failure-hunter`, plus `cpp-reviewer` on `packages/native/**` / `/audit-ui quick` on `app/renderer/**`; **R2** `HARD_PATHS`, `Size L`, 🔒, 👁, `S1_BUG`, T2.05, gates → full area specialists + cross-platform review). 🔒 = also `/security-review`. 👁 = full visual check (§5.1: Playwright CLI screenshots of all states + `/audit-ui full` + `break-ui`). Other `app/` steps: screenshots + `/audit-ui quick` + e2e test for new flows only (§5.1). Step-specific skills carry `disable-model-invocation: true` — read them by path from `.claude/skills/<name>/SKILL.md` only when your step row names them.
 
 | Steps | Extra tools |
 |---|---|
@@ -134,7 +134,7 @@ Say so in the plan's *Tools* line and continue with the docs and official docume
 _(moved from the old CLAUDE.md on 2026-11-27)_
 The full list is in §1–§2 and the **per-step map** in §3. Read your step's row there when planning and name the tools in the plan's *Tools* line. Short version:
 - **caveman** — voice for talking to Quan and for PR narrative (see CLAUDE.md#voice); never inside files.
-- **ponytail** (full) — whenever code is written; **ponytail-review** before every merge (docs/QA.md#7-per-step-duties), plus the ECC agents per area (**silent-failure-hunter**, **cpp-reviewer**, **mle-reviewer**) and `/security-review` on 🔒 steps.
+- **ponytail** (full) — whenever code is written (failing test first for non-trivial logic; `check.py --fast` = 0 failures before DONE/ready); **tiered review** before every merge (`docs/QA.md#reviewer-tiers`): **ponytail-review** always, **silent-failure-hunter** on R1/R2, area specialists (**cpp-reviewer**, **mle-reviewer**) and `/security-review` on 🔒 steps only when triggered.
 - **ECC skills, read by path** (gate-only, not auto-invoked): `council` (stop answers, go/no-go), `intent-driven-development` (vague "Done when"), `product-capability` (next-phase detail from PRD), `production-audit` (gates from Phase 5), `loop-design-check` (runner audits); with `ponytail-audit` and `ponytail-debt` at gates. All risk findings → `docs/RISKS.md`.
 - **Context7** (MCP) — check library APIs at the pinned version before writing or debugging library calls.
 - **Playwright CLI** (`playwright-cli` skill, run through Bash) — open the dev app, click through, screenshot. The project uses the CLI, not the Playwright MCP server (fewer tokens). Automated e2e tests use `@playwright/test`.
@@ -142,9 +142,8 @@ The full list is in §1–§2 and the **per-step map** in §3. Read your step's 
   - Impeccable limits: never `live` mode, never install its hook, never `init`/`document`/`extract` (they write PRODUCT.md/DESIGN.md — UI_GUIDE.md is the only design doc), never start a "new design" flow that fetches the online catalog; telemetry stays off.
   - Glyphs and the block widget follow UI_GUIDE.md §4/§6; while UI_GUIDE.md §4 is marked *draft*, the glyph-set step is 👤 (Quan's taste decides).
 - **Humanizer** — on human-facing prose before merge: README, docs site, first-launch guide, EN tooltip/help text, release notes, CHANGELOG entries, paper drafts. Never on METHODS.md formulas, error messages tied to codes, CLAUDE.md, TASKS.md, PR status lines or code comments.
-- **testing-strategy, architecture, documentation** — QA, ADR and doc steps.
-- **superpowers** — `test-driven-development` inside checkpoints for non-trivial logic only, `systematic-debugging` with docs/QA.md#6-bug-protocol, `verification-before-completion` before any DONE or "ready" claim. Its workflow never replaces docs/rules/WORKFLOW.md#how-a-step-runs: the plan goes in the handoff note, no `brainstorming` in phase mode (the step-runner can't ask questions; stop instead), worktrees only under `.claude/worktrees/`, never `finishing-a-development-branch` (merging is docs/rules/WORKFLOW.md#merging-a-step).
-- **Not used:** gstack, the code-review plugin and `/review`, the `debug` and `deploy-checklist` skills (§1 "Not used"). The gate still denies gstack's dangerous commands.
+- **testing-strategy, architecture, documentation** — QA, ADR and doc steps (read by path from `.claude/skills/`).
+- **Not used:** gstack, superpowers, the code-review plugin and `/review`, the `debug` and `deploy-checklist` skills (§1 "Not used"). The gate still denies gstack's dangerous commands.
 - GitHub work uses `gh` only (no GitHub MCP).
 - **Precedence:** see CLAUDE.md#precedence. Outside it, CLAUDE.md > TOOLS.md > any other plugin or skill text; a skill that says to commit, push, merge, deploy or ask questions in another way than docs/rules/WORKFLOW.md#how-a-step-runs/docs/rules/WORKFLOW.md#phase-mode is overruled.
 These are development tools only: never app/engine dependencies (CLAUDE.md#hard-rules), never a reason to skip the docs. If one is missing, say so in the plan and continue without guessing (docs/rules/CODING.md#a1-think-before-coding).
@@ -164,19 +163,19 @@ Every tool call goes through `scripts/permission_gate.py` (a PreToolUse hook in 
 - Quan can still run anything himself with the `!` prefix.
 
 ## 6. Dual-platform setup
-_(Antigravity + T3 Code · added 2026-12-08)_
+_(Antigravity + T3 Code · added 2026-12-08, updated 2026-12-10 for 70/30 Parallel)_
 
 | Item | Path | Purpose |
 |---|---|---|
-| Antigravity instructions | `AGENTS.md` | Mirrors `CLAUDE.md` hard rules, precedents, >90% quota gate, Normal/Contingency-A modes, and parity rules for Claude-only plugins |
-| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test`) so vendored skills stay single-source |
-| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr,mock-test}/SKILL.md` | Drop-in workflow skills for Gemini 4 Neon (Contingency A execution), Normal-mode PR review, and `/mock-test` |
-| Antigravity permission + quiet-test hook | `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | `PreToolUse` adapter wrapping `scripts/permission_gate.py` and `.claude/hooks/quiet_tests.py` (with `VIBECHEM_AGY_MODE=readonly` support) |
+| Antigravity instructions | `AGENTS.md` | Mirrors `CLAUDE.md` hard rules, precedents, >90% quota gate, 70/30 Parallel & Contingency-A modes, and parity rules for Claude-only tools |
+| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test`, `caveman`) so vendored skills stay single-source; step-specific skills use `disable-model-invocation: true` |
+| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr,mock-test}/SKILL.md` | Drop-in workflow skills for Gemini 4 Neon (Lane B & Contingency A execution, `HARD_PATHS` review), Gemini 4 Hydrogen (i18n/screenshots/`/audit-ui quick`/status), and `/mock-test` |
+| Antigravity permission + quiet-test hook | `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | `PreToolUse` adapter wrapping `scripts/permission_gate.py` and `.claude/hooks/quiet_tests.py` (with `VIBECHEM_AGY_MODE=readonly` support for review threads) |
 
 **Tool parity on Antigravity:**
 - **Context7 MCP:** active on both platforms (`context7` in `.mcp.json`, `context7_context7` in Antigravity).
-- **Claude-only plugins (`superpowers`, `Humanizer`, `/security-review`) and `.claude/agents/*`:** unavailable as Claude plugins on Antigravity; `AGENTS.md` embeds the exact TDD/debugging/verification, security-checklist, prose-cleanup, and `.claude/agents/*.md` sequential review rules so Gemini 4 Neon performs identically during Contingency A.
-- **Antigravity extras:** native `browser` subagent complements `@playwright/cli` for live visual/ergonomic inspection. Keep `AGENTS.md` and `.agents/` excluded from `PengooNg/VibeChem` public release exports.
+- **Claude-only tools (`Humanizer`, `/security-review`) and `.claude/agents/*`:** unavailable as Claude plugins on Antigravity; `AGENTS.md` embeds the exact security-checklist, prose-cleanup, and `.claude/agents/*.md` sequential review rules so Gemini 4 Neon performs identically in Lane B and Contingency A.
+- **Antigravity extras:** native browser inspection complements `@playwright/cli` for live visual/ergonomic inspection. Keep `AGENTS.md` and `.agents/` excluded from `PengooNg/VibeChem` public release exports.
 
 ### 6.1 Three-layer reproducible UX/UI build frame
 1. **Layer 1 — Deterministic craft & a11y (every `app/` PR):** `/audit-ui quick` (`probe.js` for UI_GUIDE §0 C1–C16 + Impeccable `detect`), plus automated `@axe-core/playwright` checks in `app/e2e/` where wired.

@@ -15,9 +15,9 @@ Read-only: modify nothing.
 1. Check weekly quota % for Claude Code and Antigravity (`T3 /usage-limits` or CLI `/usage`).
 2. `git fetch --all --prune`.
 3. Read `docs/TASKS.md`, `docs/PROGRESS.md`, and open `docs/RISKS.md` rows **from the active phase branch** (`git show origin/phase-<N>:docs/PROGRESS.md`), not only the local working tree.
-4. Check `gh pr list --state open`, `gh issue list --label S1 --label S2 --state open`, and `gh run list --workflow nightly.yml --limit 1`.
+4. Check `gh pr list --state open`, `gh issue list --search "label:S1,S2" --state open`, and `gh run list --workflow nightly.yml --limit 1`.
 5. Reply concisely in this order:
-   - **Quota & Mode:** `Claude <X>% · Antigravity <Y>% → <Normal|Contingency-A|Contingency-B|STOP>`
+   - **Quota & Mode:** `Claude <X>% · Antigravity <Y>% → <70/30-Parallel|Contingency-A|Contingency-B|STOP>`
    - **Phase:** N — name · steps ticked x/y · phase PR link
    - **Just finished:** last 3 merged steps (date, PR)
    - **In progress / paused / stopped:** step, PR, checkpoint, machine, stop code

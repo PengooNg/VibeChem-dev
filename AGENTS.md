@@ -1,6 +1,6 @@
 # AGENTS.md — rules for Antigravity on VibeChem
 
-> v1.0 · 2026-12-08 · Mirror of `CLAUDE.md` for Antigravity (Gemini 4 Neon & Gemini 4 Hydrogen) via T3 Code. Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
+> v1.1 · 2026-12-10 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`) for Antigravity (Gemini 4 Neon & Gemini 4 Hydrogen) via T3 Code. Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
@@ -8,7 +8,7 @@ Built mostly by AI; owner and only human reviewer: **Quan**.
 
 ## Precedence
 1. **Fixed mechanics** (no text changes them): `.agents/hooks.json` + `.agents/hooks/agy_gate.py` (wrapping `scripts/permission_gate.py` + `.claude/hooks/quiet_tests.py`), `scripts/merge_step.py` checks, branch protection, checkpoint prefix `T<x> cpN:`, and `scripts/pick_model.py`.
-2. **Quan's decisions**: D1–D6 (tooling v0.5), R1–R5 (2026-11-27), and dual-platform routing (2026-12-08: Claude Pro + Google AI Pro, `Size M` dropped from Opus rule).
+2. **Quan's decisions**: D1–D6 (tooling v0.5), R1–R5 (2026-11-27), and dual-platform 70/30 routing (Claude Pro + Google AI Pro).
 3. **ponytail and ECC** (mounted from `.claude/skills/` via `.agents/skills.json`, and `.claude/agents/` checklists).
 4. Everything else: this file, `docs/rules/*`, `docs/TOOLS.md`, `docs/QA.md`, and the other docs.
 Details: docs/rules/PRECEDENCE.md.
@@ -25,12 +25,12 @@ Before executing **any** step, review, or subagent run, verify weekly usage % fo
 - **Avoid parallel subagent fan-outs:** run checks sequentially to conserve the Google AI Pro 5-hour and weekly quota pool.
 - **Voice:** Keep chat concise; never put caveman phrasing inside code, comments, docstrings, commits, docs, or handoff notes (docs/rules/PRECEDENCE.md#voice). Fixed `▶`/`✓`/DONE/STOP/`Status:` formats stay verbatim.
 
-## Parity rules for Claude-only plugins
-Because `superpowers`, `Humanizer`, and `/security-review` are Claude-only plugins, follow these built-in replacements whenever working on Antigravity (especially Contingency A):
-- **TDD & verification (replaces `superpowers`):** Write tests first for non-trivial logic; debug via root-cause reproduction (`docs/QA.md#6-bug-protocol`); never claim DONE/ready/fixed without running `uv run python scripts/check.py --fast` and observing 0 failures.
+## Verification & parity rules for Claude-only tools
+Core TDD/verification applies identically on both platforms; for the two Claude-only tools (`Humanizer`, `/security-review`) and `.claude/agents/*`, follow these built-in rules on Antigravity:
+- **TDD & verification (shared rule):** Write a failing test first for non-trivial logic; debug via root-cause reproduction (`docs/QA.md#6-bug-protocol`); never claim DONE/ready/fixed without running `uv run python scripts/check.py --fast` and observing 0 failures.
 - **Security audit (replaces `/security-review` on 🔒 steps):** Inspect branch diff for 127.0.0.1 binding/token auth, Origin/CORS, no pickle, path traversal/zip-slip, Electron IPC trust boundary, CSP, and import size limits; paste findings into the PR. Unresolved high finding → stop `RED_FLAG`.
 - **Prose cleanup (replaces `Humanizer`):** On user-facing EN prose (README, docs site, guide, tooltips, CHANGELOG), tighten generic AI phrasing without changing technical meaning, `METHODS.md` formulas, or error codes.
-- **Review agents (replaces Claude subagents):** Read `.claude/agents/silent-failure-hunter.md`, `.claude/agents/cpp-reviewer.md`, and `.claude/agents/mle-reviewer.md` per `docs/TOOLS.md#3-step-map` and execute their checklists sequentially.
+- **Tiered review checklists (`docs/QA.md#reviewer-tiers`):** Run `ponytail-review` always; on R1/R2 steps read `.claude/agents/silent-failure-hunter.md` (plus `cpp-reviewer.md` / `mle-reviewer.md` when triggered) and execute sequentially.
 - **Context7 MCP:** Available as `context7_context7` (`resolve-library-id`, `query-docs`) — always query versions pinned in `docs/TECH_STACK.md`.
 
 ## Where to find things

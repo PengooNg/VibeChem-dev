@@ -35,10 +35,10 @@ Examples:
 
 | Instead of council | Use |
 | --- | --- |
-| Verifying whether output is correct | `santa-method` |
-| Breaking a feature into implementation steps | `planner` |
-| Designing system architecture | `architect` |
-| Reviewing code for bugs or security | `code-reviewer` or `santa-method` |
+| Verifying whether output is correct | run the tests or reference check |
+| Breaking a feature into implementation steps | plan it directly |
+| Designing system architecture | the `architecture` skill |
+| Reviewing code for bugs or security | `ponytail-review`, `/security-review` |
 | Straight factual questions | just answer directly |
 | Obvious execution tasks | just do the task |
 
@@ -157,12 +157,7 @@ Keep it scannable on a phone screen.
 
 Do **not** write ad-hoc notes to `~/.claude/notes` or other shadow paths from this skill.
 
-If the council materially changes the recommendation:
-- use `knowledge-ops` to store the lesson in the right durable location
-- or use `/save-session` if the outcome belongs in session memory
-- or update the relevant GitHub / Linear issue directly if the decision changes active execution truth
-
-Only persist a decision when it changes something real.
+If the council changes active work, record it in the relevant GitHub issue or PR. Only persist a decision when it changes something real.
 
 ## Multi-Round Follow-up
 
@@ -180,13 +175,6 @@ If the user wants another round:
 - feeding the subagents the entire conversation transcript
 - hiding disagreement in the final verdict
 - persisting every decision as a note regardless of importance
-
-## Related Skills
-
-- `santa-method` — adversarial verification
-- `knowledge-ops` — persist durable decision deltas correctly
-- `search-first` — gather external reference material before the council if needed
-- `architecture-decision-records` — formalize the outcome when the decision becomes long-lived system policy
 
 ## Example
 
