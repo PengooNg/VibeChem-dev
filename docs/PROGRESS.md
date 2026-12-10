@@ -176,7 +176,7 @@
 
 ### Phase 4 gate — Engine API + UI (prepared 2026-12-10, T4.12)
 **Quan's decision:** pending.
-Recommendation (council, below): COUNCIL_LINE
+Recommendation (council, below): **go with conditions** — QA §9.1 items pass on Quan's machine, `tsan (linux)` and `lint (native)` made required (R42, overdue from Phase 3), the PRD header conflict resolved with CI green on the merge result; T5.00 (both ML S2s, the silent `.vcz` export, the missed native hardening) runs first and blocks the rest of Phase 5.
 
 **Exit criteria and evidence** (Run order: "Dev build of the app")
 | Criterion | Evidence | Met |
@@ -265,7 +265,11 @@ doc refs ........... PASS
 **Harness feedback review** (`#harness-feedback`, 1 row in Phase 4)
 The one row (2026-12-10 `[SYNC]`) is already acted on (reviewer tiers R0–R2, phase-branch diffs, pruned skills). Seen while preparing this gate, not logged before: the step log lost data (T4.06g row truncated, no row for BUG #158), "Needs you" kept three lines after their PRs merged (#130, #148, #149) and the Phase 3 gate still read "pending" after its merge. Proposed tuning: `merge_step.py` (Quan-only) or the `scribe` helper checks after each merge that the step's PROGRESS row has all 8 cells and drops its "Needs you" line; logged as a row below.
 
-**Council go/no-go** COUNCIL_NOTE
+**Council go/no-go** (Architect, Skeptic, Pragmatist, Critic: all four "go with conditions")
+GO WITH CONDITIONS — no S1, no leakage, 3-OS installers run a pipeline, and holding leaves `main`'s nightly red on a test `phase-4` already fixes; `main` is not a release.
+1. Before `phase-4 → main`: QA §9.1 items 1–9 pass; `tsan (linux)` + `lint (native)` required (rulesets + `REQUIRED_CHECKS`); PRD header conflict resolved and CI green on the merge result.
+2. T5.00 blocks every other Phase 5 step (now `depends T5.00` in TASKS.md) and lands before anyone outside gets a build, so no project or `.vcz` made in the meantime carries stale splits or a silently incomplete export.
+Strongest dissent (Skeptic, Critic): gate conditions have slipped twice (R75/R78, R42), and the seed and version fixes change cache keys and split rows, so each day of delay adds results that will not reproduce afterwards; decide R105 (b) at this gate, not in Phase 6. Adopted in decision 3 and T5.00 (full-run vs run-from-block equality test).
 
 **QA.md §9.1 items for this phase (Quan, on his machine, about 30 min)**
 Install from installers run 48349929255 (`installers-windows` artifact) and check items 1 (starts within 5 s), 2–4 (reference pipeline, 1 vs all cores, leaky pipeline blocked), and the new Phase 4 items 5 (import the reference CSV, roles suggested), 6 (change one parameter, only downstream re-runs), 7 (cancel a long run, app stays responsive), 8 (close and reopen, everything restored), 9 (EN → JA → VI, no missing strings). Findings as issues labelled `qa-gate`; S1/S2 block the phase merge.

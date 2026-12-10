@@ -779,51 +779,51 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Done when:** phase PR ready. 👤 Quan: QA §9.1 items 1–9, approve the Phase 5 detail, merge `phase-4 → main`.
 
 ## Phase 5 — Desktop hardening · Alpha
-*Proposed (T4.12, Phase 4 gate): Quan approves by merging the gate PR.* Outline was: T5.01 production Electron shell + supervision · T5.02 engine bundle size budget · T5.03 installers + first-launch guide (EN/JA/VI) · T5.04 update check + diagnostics · T5.05 e2e tests (Playwright) for core flows · T5.06 S5 usability test 👤 · T5.07 phase gate 👤. Added at the gate: T5.00 for the gate findings that must not wait for Phase 6.
+*Proposed (T4.12, Phase 4 gate): Quan approves by merging the gate PR.* T5.00 runs first and blocks every other Phase 5 step (council: gate conditions slipped twice). Outline was: T5.01 production Electron shell + supervision · T5.02 engine bundle size budget · T5.03 installers + first-launch guide (EN/JA/VI) · T5.04 update check + diagnostics · T5.05 e2e tests (Playwright) for core flows · T5.06 S5 usability test 👤 · T5.07 phase gate 👤. Added at the gate: T5.00 for the gate findings that must not wait for Phase 6.
 
 ### T5.00 · Phase 4 gate fixes · Size M
 - **Read:** PROGRESS.md "Phase 4 gate" (gate audits); RISKS.md R103, R105, R75, R78; DATA_MODEL.md §7 (error codes)
 - **Reuse:** existing engine error helpers (`message_key`), Python `os.walk(onerror=…)`, `TemporaryDirectory(ignore_cleanup_errors=…)`
 - **Files:** `packages/engine/src/vibechem_engine/api/exports.py`, `api/runs.py`, `api/events.py`, `api/datasets.py`, `packages/native/src/ks.cpp`, `packages/native/CMakeLists.txt`, `packages/native/tests/`, their tests
-- **Do:** the R103 engine items (a)–(g), R105 (a) (Kennard–Stone and SPXY block versions → 1.1.0) and, if Quan agrees at the gate, R105 (c)–(d), and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
+- **Do:** the R103 engine items (a)–(g), R105 (a) (Kennard–Stone and SPXY block versions → 1.1.0) and, if Quan agrees at the gate, R105 (b) (seeds from node identity; golden files change, said in the PR) and (c)–(d), a test that a full Run and run-from-block / the auto-run lane give the same split rows for the same seed, and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
 - **Done when:** a test per item fails before and passes after: a `.vcz` export of a project with an unreadable folder fails with a typed error (not `succeeded`); an export path inside the project folder is refused with `REQUEST_INVALID`; `include_cache: "false"` is refused; a run whose records cannot be stored ends `failed` with a `log` error and keeps other pipelines' records; a spill-folder cleanup error does not turn a succeeded run into `failed`; Catch2 rejects a negative `sq`; a Kennard–Stone/SPXY result cached under 1.0.0 is not served after the bump. R75 and R78 closed, R103 and R105 updated.
 
-### T5.01 · Production Electron shell + supervision 🔒 · Size M
+### T5.01 · Production Electron shell + supervision 🔒 · Size M · depends T5.00
 - **Read:** ARCHITECTURE.md §3.6 and line "Monitoring"; TECH_STACK.md §10; PRD F-84; RISKS.md R03, R100, R104; `app/main/`
 - **Reuse:** Electron `app.requestSingleInstanceLock`, `Menu`, `session.setPermissionRequestHandler`; the T4.11 engine supervisor; `AbortSignal.timeout` for engine requests
 - **Files:** `app/main/`, `app/renderer/src/state/` (engine status only), `packages/engine/src/vibechem_engine/` (log setup only), `docs/ARCHITECTURE.md` (if a pattern changes)
 - **Do:** walk the TECH_STACK §10 checklist item by item in the packaged app and fix gaps (CSP in production, permission handler denies all, no navigation); single instance (a second launch focuses the first window); native app menu with i18n keys; engine requests time out and a hung engine (alive, not answering) is restarted like a crashed one (R100 b); restart waits for the child's `exit`, not `close` (R104); engine logs as rotating JSON lines in the user log folder (ARCHITECTURE "Monitoring").
 - **Done when:** e2e: a second launch focuses the first window; an engine stopped with `SIGSTOP` (POSIX) or suspended (Windows) is detected within the timeout and restarted with the project reopened; a crash during a run with live workers restarts within 10 s; a test lists the §10 checklist items with the setting each one asserts; the log file rotates at its size limit. R03 packaging/Electron part reviewed (R03 updated), R100 (b) closed.
 
-### T5.02 · Engine bundle size budget · Size S
+### T5.02 · Engine bundle size budget · Size S · depends T5.00
 - **Read:** TECH_STACK.md §12 "Installer size"; `.github/workflows/installers.yml`; `scripts/build_engine.py`
 - **Reuse:** PyInstaller `excludes`; the existing "Installer sizes" job summary
 - **Files:** `scripts/build_engine.py`, `.github/workflows/installers.yml`, TECH_STACK.md §12
 - **Do:** record the Phase 4 sizes (Windows `.exe` 217 MB, macOS arm64 `.dmg` 236 MB, Linux AppImage 272 MB / `.deb` 222 MB, installers run 48349929255) as the baseline; make the installers job fail above the 400 MB budget per file; drop what the frozen engine never imports (tests, docs, unused SciPy/pyarrow parts) where the packaged smoke run still passes.
 - **Done when:** the installers job fails on a file over the budget (shown once with a lowered limit in a throwaway commit, reverted) and passes on the real build; the per-file sizes and the budget are in TECH_STACK.md §12; packaged smoke tests stay green on 3 OS.
 
-### T5.03 · Installers + first-launch guide (EN/JA/VI) 👁 · Size M
+### T5.03 · Installers + first-launch guide (EN/JA/VI) 👁 · Size M · depends T5.00
 - **Read:** PRD F-81, D-015; TECH_STACK.md §12 "macOS"; UI_GUIDE.md §7; `app/electron-builder.yml`
 - **Reuse:** electron-builder targets (`dmg` x64 + arm64, `nsis`, AppImage, `deb`); ux-copy + Humanizer for the guide text
 - **Files:** `app/electron-builder.yml`, `.github/workflows/installers.yml`, `docs/install/` (new guide pages EN/JA/VI), app version source, `README.md` install section
 - **Do:** macOS x64 build next to arm64; the app version comes from one place (no `0.0.0` in artefact names); a first-launch guide per OS for unsigned builds (Windows SmartScreen "More info → Run anyway", macOS "Open" from the context menu / System Settings, Linux AppImage `chmod +x`) in EN/JA/VI with screenshots.
 - **Done when:** the installers run produces `.exe`, `.dmg` (x64 and arm64), AppImage and `.deb`, each with the version in its name and each passing the packaged smoke test; the guide exists in 3 languages and a reviewer following it on a clean Windows VM starts the app (Quan checks one OS at T5.07); `/audit-ui quick` has no `fail` on any in-app screen the guide links to.
 
-### T5.04 · Update check + diagnostics 🔒 · Size M
+### T5.04 · Update check + diagnostics 🔒 · Size M · depends T5.00
 - **Read:** PRD F-82; ARCHITECTURE.md "Monitoring"; QA.md §6 (bug report contents); CLAUDE.md hard rule on network calls; DATA_MODEL.md (propose the diagnostics fields first)
 - **Reuse:** Electron `net.fetch` in the main process; GitHub Releases "latest release" JSON of the release repository; `clipboard.writeText`
 - **Files:** `app/main/`, `app/renderer/src/settings/`, `app/renderer/src/i18n/`, `docs/DATA_MODEL.md` (diagnostics block), `docs/ARCHITECTURE.md` (update-check endpoint)
 - **Do:** the update check runs in the main process only, at most once a day and from a setting (on by default, can be turned off), and only shows a notice with a link — it never downloads; "Copy diagnostics" in Help copies app/engine/native versions, OS, CPU count, the last 20 error log lines and the current run/node IDs, and no file paths, file names or data values.
 - **Done when:** unit tests: newer release → notice; same or older, offline, timeout or malformed response → no notice and no error dialog; setting off → no request is made (asserted by a mocked `net.fetch`); the renderer has no code path to the network (CSP test); a diagnostics snapshot test shows the fields and contains no user path; i18n check passes.
 
-### T5.05 · e2e tests for the core flows · Size M
+### T5.05 · e2e tests for the core flows · Size M · depends T5.00
 - **Read:** QA.md §9.1 items 5–9; `app/e2e/` (existing specs, `seed.ts`); nightly run 48226031760 (`execution.spec.ts` auto-run ring failure on Linux)
 - **Reuse:** Playwright Test + the existing Electron fixtures and `seed.ts`; testing-strategy
 - **Files:** `app/e2e/`, `.github/workflows/installers.yml` or `nightly.yml` (packaged runs only)
 - **Do:** one spec per QA §9.1 item 5–9 against the packaged app where the item needs it (import the reference CSV and check suggested roles; change one parameter and assert only downstream nodes re-run; cancel a long run and assert the UI answers within 1 s; close and reopen a project and compare pipeline + results; switch EN → JA → VI and assert no raw keys); fix the Linux flake in `execution.spec.ts`.
 - **Done when:** the five specs pass on 3 OS in CI; the nightly e2e job is green on `phase-5` 3 nights in a row; QA §9.1 items 5–9 each name their spec in QA.md.
 
-### T5.06 · S5 usability test 👤 · Size S
+### T5.06 · S5 usability test 👤 · Size S · depends T5.00
 - **Read:** PRD §7 items 5 and 7; QA.md §9.1
 - **Do:** Claude Code prepares the test kit: task script (CSV → nested-CV PLS model; PRD §7 item 1), SUS questionnaire EN/JA/VI, an observation sheet, and the Alpha build links; Quan runs the sessions and records the results in a new S5 study note under `docs/studies/` (created by this step).
 - **Done when:** Quan has run the sessions; SUS score and task success rate recorded; findings → issues or RISKS.md rows. Open point for Quan: the S5 protocol (participants, number of sessions) is not written anywhere yet (PRD §7 cites a missing `PROJECT.md §4`).
