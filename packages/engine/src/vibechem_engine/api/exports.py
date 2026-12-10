@@ -161,7 +161,9 @@ class Exports:
                 _write_project_vcz(project_dir, output_path, include_cache=include_cache)
             except OSError as err:  # unreadable project file/folder or unwritable target
                 _log.warning("project .vcz export %s failed: %s", export_id, err)
-                path = str(err.filename) if err.filename is not None else str(output_path)
+                # os.replace names the target second; a missing name means the target
+                failed = err.filename2 or err.filename
+                path = str(failed) if failed is not None else str(output_path)
                 error = _problem(422, PROJECT_PATH_NOT_WRITABLE, "Cannot write the export archive",
                                  {"path": path, "detail": str(err)})  # fmt: skip
             except Exception as err:  # noqa: BLE001 — worker thread boundary; never leave job stuck running

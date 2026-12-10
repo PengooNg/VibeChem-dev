@@ -24,6 +24,8 @@ from vibechem_engine.api.projects import invalid
 from vibechem_engine.compiler import STATE
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.runners import PipelineRun
+from vibechem_engine.runners.nested import NESTED_CV
+from vibechem_engine.runners.search import GRID_SEARCH
 
 __all__ = ["NodeRecord", "Port", "Producer", "Records", "cut", "fingerprint"]
 
@@ -56,8 +58,8 @@ def cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
 def fingerprint(doc: dict[str, Any], node_id: str, registry: Registry, seed: int) -> str:
     """Hash of what decides ``node_id``'s results in ``doc``: the blocks, versions and
     params of the node and its ancestors, the edges between them in file order (the
-    order of a ``multiple`` input), and the run ``seed`` when one of them takes ``rng``
-    (R105 c; the cache key's rule). Positions, labels and edge ids do not count."""
+    order of a ``multiple`` input), and the run ``seed`` when one of them takes ``rng`` or
+    is a search or nested CV node (R105 c; the cache key's rule). Positions, labels and edge ids do not count."""
     part = cut(doc, [node_id])
     nodes = sorted(
         [n["node_id"], n["block_id"], n.get("block_version"), n.get("params", {})]
@@ -70,6 +72,8 @@ def fingerprint(doc: dict[str, Any], node_id: str, registry: Registry, seed: int
 
 
 def _takes_rng(block_id: str, registry: Registry) -> bool:
+    if block_id in (GRID_SEARCH, NESTED_CV):  # seeded through params too (the cache's always_seed)
+        return True
     if block_id not in registry:
         return False
     block = registry.get(block_id)

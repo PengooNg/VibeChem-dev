@@ -67,7 +67,8 @@ def row_mean(X: ArrayLike, n_threads: int = 1) -> NDArray[np.float64]:
 
 
 def _cpus() -> int:
-    """CPUs this process may use: affinity and cgroup limits count (R75; Python >= 3.13)."""
+    """CPUs this process may use: affinity and cpusets count, CFS quotas do not (R75;
+    Python >= 3.13, else the machine's count)."""
     count = getattr(os, "process_cpu_count", os.cpu_count)()
     return count or 1
 

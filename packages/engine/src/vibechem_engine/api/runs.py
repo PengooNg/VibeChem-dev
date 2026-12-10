@@ -360,6 +360,8 @@ def _work(
                     )  # fmt: skip
                 finally:
                     pool.shutdown()
+            if Path(spill).exists():
+                _log.warning("run %s: spill folder %s not removed", run.run_id, spill)
             status = (
                 "cancelled" if run.cancel.is_set() and out.status == "succeeded" else out.status
             )
@@ -384,10 +386,13 @@ def _work(
                 recorded, status = False, "failed"
             run.status, run.finished_at = status, _now()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
+            done = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "done"]
         if not recorded:  # emit takes the lock
             runs.emit(
                 run, "log", {"level": "error", "message": "The run's results were not recorded"}
             )
+            for node_id in done:  # their results are gone with the records
+                runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
         cached = None if out is None else len(out.cached)
         duration = round(time.monotonic() - started, 3)
         runs.emit(run, "run.finished", {"status": status, "duration_s": duration,

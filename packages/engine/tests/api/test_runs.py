@@ -413,7 +413,9 @@ def test_a_run_whose_records_cannot_be_stored_fails_and_keeps_other_pipelines(
 
     monkeypatch.setattr(records_module.Records, "add", add)
     monkeypatch.setattr(runs_module.Runs, "emit", emit)
-    assert finished(project, started(project, other))["status"] == "failed"
+    snap = finished(project, started(project, other))
+    assert snap["status"] == "failed"
+    assert "done" not in {n["state"] for n in snap["nodes"]}
     assert [entry["level"] for entry in logs] == ["error"]
     assert _outputs(project, other, "nd_cv")["state"] == "idle"
     kept = _outputs(project, pipeline, "nd_cv")

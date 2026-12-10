@@ -18,7 +18,7 @@ import vibechem_engine.api.results as results_module
 import vibechem_engine.api.runs as runs_module
 import vibechem_engine.cache as cache_module
 from vibechem_core.data import FoldSet, Results, SpectralDataset
-from vibechem_engine.api.records import Records
+from vibechem_engine.api.records import Records, fingerprint
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
@@ -438,3 +438,12 @@ def test_a_seed_change_makes_the_random_nodes_stale(
     assert sorted(response.json()["stale_nodes"]) == ["nd_cv", "nd_kfold"]
     ran(project, pipeline)  # with the new default seed
     assert outputs(project, pipeline, "nd_cv")["state"] == "done"
+
+
+def test_a_nested_cv_node_fingerprint_follows_the_seed() -> None:
+    # R105 (c): its inner folds are a param, not an ancestor node that takes rng
+    doc: dict[str, Any] = {"nodes": [{"node_id": "nd_n", "block_id": "validate.nested_cv", "params": {}},
+                     {"node_id": "nd_s", "block_id": "preprocess.snv", "params": {}}],
+           "edges": []}  # fmt: skip
+    assert fingerprint(doc, "nd_n", REGISTRY, 1) != fingerprint(doc, "nd_n", REGISTRY, 2)
+    assert fingerprint(doc, "nd_s", REGISTRY, 1) == fingerprint(doc, "nd_s", REGISTRY, 2)

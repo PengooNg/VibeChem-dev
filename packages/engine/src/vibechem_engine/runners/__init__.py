@@ -50,7 +50,7 @@ task id, a stage-3 node's seed and fold root from the root and its node id
 its task seed and, when the block has a ``seed`` parameter (fold and split blocks), that seed
 too (``SeedSequence([task_seed, seed])``), so changing ``seed`` changes the draw (issue #93).
 A stage with a failure ends the run. The fold tasks of a validation node draw their seeds from
-that node's fold root in the node's own fold order. So no seed depends on the other nodes:
+that node's fold root and their task ids. So no seed depends on the other nodes:
 a full run, run-from-block and the auto lane give a node the same draw, and so does a run
 whose other tasks came from the cache.
 
@@ -435,14 +435,14 @@ def _steps(
     def run_folds(
         by_node: Mapping[str, list[tuple[Fold, FoldTasks]]], seed: int
     ) -> _Steps[RunStatus]:
-        """One job per fold; a node's fold tasks draw their seeds from the node's own root."""
+        """One job per fold; a node's fold tasks draw their seeds from the node's own root and their ids."""
         tasks = [t for groups in by_node.values() for _, ft in groups for t in ft.tasks]
         if not tasks:
             return "succeeded"
         jobs: list[Job] = []
         for node_id, groups in by_node.items():
             mine = [t.task_id for _, ft in groups for t in ft.tasks]
-            seeds = dict(zip(mine, task_seeds(fold_roots[node_id], len(mine)), strict=True))
+            seeds = {t: _named_seed(fold_roots[node_id], t) for t in mine}
             for fold, ft in groups:
                 local = {t.task_id: t for t in ft.tasks}
                 chain: list[tuple[str, int, _Spec, tuple[str, ...]]] = []

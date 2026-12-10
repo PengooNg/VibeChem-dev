@@ -473,6 +473,9 @@ def test_each_validation_node_gets_its_own_seed(gasoline: SpectralDataset) -> No
         cast(Results, out.output(n, "results")).details["randomisation_seed"] for n in ("cv", "cv2")
     )
     assert first != second
+    # R105 (b): without cv, cv2 keeps its seed (it used to follow its place in stage 3)
+    alone = run(cut(doc, ["cv2"]), gasoline, ThreadExecutor())
+    assert cast(Results, alone.output("cv2", "results")).details["randomisation_seed"] == second
 
 
 def test_a_full_run_and_a_cut_run_draw_the_same_folds(gasoline: SpectralDataset) -> None:
