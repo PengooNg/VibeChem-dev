@@ -2,7 +2,8 @@
 /// <reference lib="dom" />
 // app/e2e/seed.ts — seed a project through the engine API for the e2e tests: the gasoline NIR CSV
 // imported as a dataset and a Dataset → SNV pipeline (nodes `nd_src`, `nd_snv`), then closed so
-// the app opens it once.
+// the app opens it once. With `longRun`, a repeated cross-validation of a PLS model follows SNV,
+// so that a run takes long enough to be interrupted.
 import { join, resolve } from "node:path";
 
 import type { Page } from "@playwright/test";
@@ -32,7 +33,11 @@ interface Roles {
 }
 
 /** Create a project in `folder` holding a Dataset → SNV pipeline over gasoline NIR, then close it. */
-export async function seedSnvProject(window: Page, folder: string): Promise<void> {
+export async function seedSnvProject(
+  window: Page,
+  folder: string,
+  { longRun = false } = {},
+): Promise<void> {
   // Port + token over the preload bridge, as the renderer gets them.
   const conn = await window.evaluate(async () => {
     const bridge = (globalThis as unknown as { vibechem?: PreloadBridge }).vibechem;
@@ -83,13 +88,19 @@ export async function seedSnvProject(window: Page, folder: string): Promise<void
     name: "Pipeline 1",
     template_id: null,
   });
-  const node = (node_id: string, block_id: string, params: object, x: number) => ({
-    node_id,
-    block_id,
-    block_version: "1.0.0",
-    params,
-    position: { x, y: 100 },
-    label: null,
+  const node = (
+    node_id: string,
+    block_id: string,
+    params: object,
+    x: number,
+    block_version = "1.0.0",
+  ) => ({ node_id, block_id, block_version, params, position: { x, y: 100 }, label: null });
+  const edge = (from_node: string, from_port: string, to_node: string, to_port: string) => ({
+    edge_id: `eg_${from_node.slice(3)}${to_node.slice(3)}`,
+    from_node,
+    from_port,
+    to_node,
+    to_port,
   });
   await api(`${at}/pipelines/${doc.pipeline_id}`, {
     method: "PUT",
@@ -100,15 +111,24 @@ export async function seedSnvProject(window: Page, folder: string): Promise<void
       nodes: [
         node("nd_src", "data.dataset", { dataset_id: ds.dataset_id }, 40),
         node("nd_snv", "preprocess.snv", { ddof: 1 }, 320),
+        ...(longRun
+          ? [
+              node("nd_folds", "validate.repeated_kfold", { k: 10, repeats: 50 }, 320),
+              node("nd_pls", "model.pls", { n_components: 15 }, 600, "1.1.0"),
+              node("nd_cv", "validate.cv", {}, 880, "1.1.0"),
+            ]
+          : []),
       ],
       edges: [
-        {
-          edge_id: "eg_1",
-          from_node: "nd_src",
-          from_port: "spectra",
-          to_node: "nd_snv",
-          to_port: "spectra",
-        },
+        edge("nd_src", "spectra", "nd_snv", "spectra"),
+        ...(longRun
+          ? [
+              edge("nd_src", "spectra", "nd_folds", "spectra"),
+              edge("nd_snv", "spectra", "nd_pls", "spectra"),
+              edge("nd_pls", "model", "nd_cv", "model"),
+              edge("nd_folds", "folds", "nd_cv", "folds"),
+            ]
+          : []),
       ],
     }),
   });
