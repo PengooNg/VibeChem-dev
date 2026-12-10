@@ -44,13 +44,15 @@ task to task inside the worker, not through this process (they still come back a
 outputs). Datasets and folds from earlier stages go to
 workers by reference (:mod:`~vibechem_engine.runners.shared`, D-027): saved once per run
 and released when :func:`run_pipeline` returns. Every stage gets
-its own root seed from ``root_seed``, and each stage-3 node its own seed from that root, in
-node order. A block's Generator comes from its task seed and, when the block has a ``seed``
-parameter (fold and split blocks), that seed too (``SeedSequence([task_seed, seed])``), so
-changing ``seed`` changes the draw (issue #93). A stage with a failure ends the run.
-Stage 1 and 4 tasks keep the seed they have in their full stage list; the fold tasks of a
-validation node draw their seeds from that node's own root (its position in stage 3), so no
-node's seeds depend on another node or on which tasks were cached.
+its own root seed from ``root_seed``; a top-level task's seed comes from that root and its
+task id, a stage-3 node's seed and fold root from the root and its node id
+(``SeedSequence(root, spawn_key=(hash of the id,))``, R105 b). A block's Generator comes from
+its task seed and, when the block has a ``seed`` parameter (fold and split blocks), that seed
+too (``SeedSequence([task_seed, seed])``), so changing ``seed`` changes the draw (issue #93).
+A stage with a failure ends the run. The fold tasks of a validation node draw their seeds from
+that node's fold root in the node's own fold order. So no seed depends on the other nodes:
+a full run, run-from-block and the auto lane give a node the same draw, and so does a run
+whose other tasks came from the cache.
 
 With a :class:`~vibechem_engine.cache.ResultCache` (T4.02a, :mod:`.cached`), every
 top-level task is keyed before its stage and loaded instead of run when all its outputs
@@ -67,6 +69,7 @@ run at the next job or stage (status ``cancelled``).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import inspect
 import logging
 import os
@@ -382,7 +385,7 @@ def _steps(
         )
 
     def run(tasks: list[Task], seed: int) -> _Steps[RunStatus]:
-        own = dict(zip((t.task_id for t in tasks), task_seeds(seed, len(tasks)), strict=True))
+        own = {t.task_id: _named_seed(seed, t.task_id) for t in tasks}
         todo = [t for t in tasks if not hit(t, own[t.task_id])]
         if not todo:
             return "succeeded"
@@ -390,7 +393,7 @@ def _steps(
         jobs: list[Job] = []
         for t in todo:
             s, deps = spec(t, stage)
-            args = (own[t.task_id], execute_task, packed(s))  # its seed in the full stage list
+            args = (own[t.task_id], execute_task, packed(s))  # its own seed, not the job list's
             jobs.append(Job(t.task_id, t.node_id, _seeded, args, deps, job_bytes))
         result = yield (jobs, seed, budget(stage))
         for task_id, out in result.results.items():
@@ -480,9 +483,9 @@ def _steps(
     # Stage 3 order and seeds; validation, search and nested nodes loaded from the cache
     validation = [n for n in compiled.fold_plans if n not in searches and f"{n}:run" not in skip]
     stage3 = validation + list(searches)
-    node_seeds = dict(zip(stage3, task_seeds(seeds[2], len(stage3)), strict=True))
-    fold_roots = dict(zip(stage3, task_seeds(seeds[1], len(stage3)), strict=True))
-    inner_seeds = dict(zip(nested, task_seeds(seeds[4], len(nested)), strict=True))
+    node_seeds = {n: _named_seed(seeds[2], n) for n in stage3}
+    fold_roots = {n: _named_seed(seeds[1], n) for n in stage3}
+    inner_seeds = {n: _named_seed(seeds[4], n) for n in nested}
     by_id = {t.task_id: t for t in compiled.tasks}
     for node_id in stage3:  # validation nodes first: a search's key holds its branches' keys
         extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
@@ -647,6 +650,14 @@ def _inner_runs(
         picked.append(choice)
         found += out.warnings
     return picked, found
+
+
+def _named_seed(root: int, name: str) -> int:
+    """Seed of the task or node ``name`` under ``root``: it follows the id, not a position in
+    a list (R105 b); a 53-bit ``int`` like :func:`~vibechem_engine.executor.task_seeds`."""
+    word = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "little")
+    child = np.random.SeedSequence(root, spawn_key=(word,))
+    return int(child.generate_state(1, np.uint64)[0] >> 11)
 
 
 def _seeded(_seed: int, seed: int, fn: Any, *args: object) -> object:

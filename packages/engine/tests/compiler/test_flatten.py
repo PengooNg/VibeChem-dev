@@ -217,7 +217,8 @@ def test_fingerprint_ignores_groups_frames_and_notes() -> None:
     flat = _flat_doc()
     grouped = _grouped_doc()
     for nid in ("nd_src", "nd_snv", "nd_sg"):
-        assert fingerprint(grouped, nid) == fingerprint(flat, nid)
+        registry = default_registry()
+        assert fingerprint(grouped, nid, registry, 1) == fingerprint(flat, nid, registry, 1)
 
 
 def test_v1_golden_file_loads_and_runs_unchanged(tmp_path: Path) -> None:
