@@ -38,7 +38,7 @@ test("inspector edits parameters live, shows BLOCK_PARAM_INVALID on bad values, 
       timeout: 90_000,
     });
     const canvas = window.locator(".react-flow");
-    const savgolNode = canvas.getByRole("group", { name: "Savitzky–Golay" });
+    const savgolNode = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     await expect(savgolNode).toBeVisible();
     await savgolNode.dblclick();
 
@@ -60,7 +60,7 @@ test("inspector edits parameters live, shows BLOCK_PARAM_INVALID on bad values, 
 
     // Add Random split and verify `visible_if` toggles `test_fraction` <-> `n_test`.
     await library.getByRole("button", { name: "Random split" }).press("Enter");
-    const splitNode = canvas.getByRole("group", { name: "Random split" });
+    const splitNode = canvas.getByRole("group", { name: "Random split", exact: true });
     await splitNode.click();
     await expect(inspector.getByRole("heading", { name: "Random split" })).toBeVisible();
     await expect(inspector.locator('[data-param-id="test_fraction"]')).toBeVisible();

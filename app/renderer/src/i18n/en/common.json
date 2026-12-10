@@ -49,7 +49,8 @@
     "fit_view": "Fit all blocks",
     "run_block": "Run {{name}}",
     "run_block_est": "Run {{name}} · ~{{est}}",
-    "stop_block": "Stop {{name}}"
+    "stop_block": "Stop {{name}}",
+    "edge_label": "Connection from {{from}} to {{to}}"
   },
   "state": {
     "idle": "Not run yet",
@@ -437,13 +438,13 @@
         "search_too_large": "Total search iterations exceed the limit.",
         "serial_too_large": "Search is too large for a single worker; increase n_jobs."
       },
-      "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled.",
-      "msc_slope_invalid": "MSC: some spectra do not rise with the reference (slope ≤ 0).",
-      "missing_values": "The input has missing values (input {{port_id}}).",
-      "constant_response": "All reference values (y) are equal, so they cannot be modelled.",
-      "input_requirement_missing": "The input lacks what this block needs ({{requirement}}).",
-      "input_rows_mismatch": "The inputs share too few samples.",
-      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects."
+      "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
+      "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
+      "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
+      "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
+      "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
+      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range."
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data."

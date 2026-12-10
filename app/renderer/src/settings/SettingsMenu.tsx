@@ -47,6 +47,7 @@ export function SettingsMenu() {
         <div
           role="group"
           aria-label={t("settings.title")}
+          data-layer="float"
           className="bg-surface border-border absolute right-0 z-(--z-popover) mt-1 flex w-64 flex-col gap-2 rounded-md border p-2 text-xs shadow-float"
         >
           <ThemeSelect />

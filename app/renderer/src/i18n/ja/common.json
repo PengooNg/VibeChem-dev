@@ -49,7 +49,8 @@
     "fit_view": "全ブロックを表示",
     "run_block": "{{name}} を実行",
     "run_block_est": "{{name}} を実行 · 約 {{est}}",
-    "stop_block": "{{name}} を停止"
+    "stop_block": "{{name}} を停止",
+    "edge_label": "{{from}} から {{to}} への接続"
   },
   "state": {
     "idle": "未実行",
@@ -437,13 +438,13 @@
         "search_too_large": "探索の総反復数が上限を超えています。",
         "serial_too_large": "1 ワーカーでは探索が大きすぎます。n_jobs を増やしてください。"
       },
-      "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。",
-      "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。",
-      "missing_values": "入力に欠損値があります (入力 {{port_id}})。",
-      "constant_response": "参照値 (y) がすべて同じため、モデル化できません。",
-      "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。",
-      "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。",
-      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。"
+      "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。その行を除くか、インポートを確認してください。",
+      "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "missing_values": "入力に欠損値があります (入力 {{port_id}})。欠損値のある行を除いてください。",
+      "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",
+      "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",
+      "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。同じデータセットから来る入力を接続してください。",
+      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。"
     },
     "run": {
       "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。"

@@ -49,7 +49,8 @@
     "fit_view": "Hiện tất cả khối",
     "run_block": "Chạy {{name}}",
     "run_block_est": "Chạy {{name}} · ~{{est}}",
-    "stop_block": "Dừng {{name}}"
+    "stop_block": "Dừng {{name}}",
+    "edge_label": "Kết nối từ {{from}} đến {{to}}"
   },
   "state": {
     "idle": "Chưa chạy",
@@ -437,13 +438,13 @@
         "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
         "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
       },
-      "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá.",
-      "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0.",
-      "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}).",
-      "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không thể lập mô hình.",
-      "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}).",
-      "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung.",
-      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần."
+      "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
+      "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu.",
+      "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
+      "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
+      "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
+      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu."

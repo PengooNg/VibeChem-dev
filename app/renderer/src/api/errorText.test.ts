@@ -44,7 +44,9 @@ describe("nodeErrorText", () => {
         { code: "BLOCK_CONSTANT_SPECTRA", messageKey: "errors.block.constant_spectra", params: {} },
         t,
       ),
-    ).toBe("Some spectra are flat (zero variance), so they cannot be scaled.");
+    ).toBe(
+      "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
+    );
     expect(
       nodeErrorText(
         { code: "BLOCK_NEW_THING", messageKey: "errors.block.new_thing", params: {} },

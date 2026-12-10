@@ -294,10 +294,18 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       }),
     [nodes, blocks, t],
   );
-  const view = useMemo(
-    () => groupView(labelled, edges, groups, frames, inGroup, sizes),
-    [labelled, edges, groups, frames, inGroup, sizes],
-  );
+  const view = useMemo(() => {
+    const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
+    // Edges are announced by block names, not internal node ids (R107 (d)).
+    const name = (id: string) => labelled.find((n) => n.id === id)?.ariaLabel ?? id;
+    return {
+      ...shown,
+      edges: shown.edges.map((e) => ({
+        ...e,
+        ariaLabel: t("canvas.edge_label", { from: name(e.source), to: name(e.target) }),
+      })),
+    };
+  }, [labelled, edges, groups, frames, inGroup, sizes, t]);
   // Until the block list and the port types are loaded nothing may connect (unknown port).
   // Read from the store, not the render: quick insert checks an edge to a block added just before.
   const why = (c: Parameters<typeof refusal>[0]) => {

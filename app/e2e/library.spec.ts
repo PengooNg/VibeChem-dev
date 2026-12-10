@@ -41,7 +41,7 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     const target = { x: box.width * 0.3, y: box.height * 0.7 };
     await savgol.dragTo(canvas, { targetPosition: target });
     await expect(nodes).toHaveCount(1);
-    const dropped = canvas.getByRole("group", { name: "Savitzky–Golay" });
+    const dropped = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     await expect(dropped).toBeVisible();
     // The node's top-left corner is at the drop point.
     const placed = await dropped.boundingBox();
