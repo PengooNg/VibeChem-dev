@@ -17,6 +17,7 @@ describe("jobs/format", () => {
   it("clamps progress percentage to 0..100", () => {
     expect(progressPercent(0, 0)).toBe(0);
     expect(progressPercent(512, 930)).toBe(55);
+    expect(progressPercent(1394, 1395)).toBe(99); // 100 only when every task is done
     expect(progressPercent(10, 5)).toBe(100);
     expect(progressPercent(-1, 5)).toBe(0);
   });

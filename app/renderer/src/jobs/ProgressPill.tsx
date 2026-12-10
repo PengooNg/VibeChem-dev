@@ -13,6 +13,7 @@ import { useRun } from "@/state/run";
 import { pillText } from "./format";
 
 const DONE_VISIBLE_MS = 4000;
+const SEARCH_BLOCKS = new Set(["validate.grid_search", "validate.nested_cv"]);
 
 interface ProgressPillProps {
   onFocusNode: (nodeId: string) => void;
@@ -23,6 +24,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const { t } = useTranslation();
   const hud = useRun((s) => s.hud);
   const nodes = usePipeline((s) => s.nodes);
+  const runNodes = useRun((s) => s.nodes);
   const blocks = useBlocks().data;
   const [elapsedS, setElapsedS] = useState(0);
   const [hiddenDoneRunId, setHiddenDoneRunId] = useState<string | null>(null);
@@ -61,7 +63,17 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
     }
   }, [hud.kind, hud.runId]);
 
-  const targetNodeId = hud.kind === "error" ? hud.failedNodeId : hud.activeNodeId;
+  // A running search names the run: the blocks that run meanwhile are its candidates' work.
+  const search =
+    hud.kind === "running"
+      ? nodes.find((n) => SEARCH_BLOCKS.has(n.data.blockId) && runNodes[n.id]?.state === "running")
+      : undefined;
+  const targetNodeId = hud.kind === "error" ? hud.failedNodeId : (search?.id ?? hud.activeNodeId);
+  // The bar is one node's share; a full one would read as a finished run (C16).
+  const share =
+    (search === undefined || search.id === hud.activeNodeId) && (hud.activeNodeProgress ?? 1) < 1
+      ? hud.activeNodeProgress
+      : null;
   const targetNode = nodes.find((n) => n.id === targetNodeId);
   const targetBlock = blocks?.find((b) => b.block_id === targetNode?.data.blockId);
   const nodeTitle =
@@ -114,11 +126,11 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
               aria-hidden
               className="bg-border absolute inset-x-0 bottom-0 h-0.5 overflow-hidden"
             >
-              {hud.activeNodeProgress !== null ? (
+              {share !== null ? (
                 <span
                   className="bg-primary block h-full transition-[width] duration-150 motion-reduce:transition-none"
                   style={{
-                    width: `${String(Math.round(Math.max(0, Math.min(1, hud.activeNodeProgress)) * 100))}%`,
+                    width: `${String(Math.floor(Math.max(0, share) * 100))}%`,
                   }}
                 />
               ) : (

@@ -11,8 +11,9 @@ into events about the user's pipeline nodes:
   passes when it changes the node's state (a re-fitted node runs again for its folds:
   ``done`` → ``running`` → ``done``), ``error`` is final, the scheduler's per-stage
   ``queued`` is dropped (every node is already queued); ``run.progress`` counts the jobs
-  of all stages so far; events of generated nodes (search branches, ``<i>|`` sub-runs)
-  are not sent;
+  of all stages so far, plus the validation nodes and their dependants still to come
+  (:meth:`RunEvents.later`, :meth:`RunEvents.step`), so it is not complete before they
+  are done; events of generated nodes (search branches, ``<i>|`` sub-runs) are not sent;
 - :meth:`RunEvents.finish`: error states of failed nodes not yet sent, ``idle`` (run
   cancelled) or ``stale`` (run failed) for every node still ``queued``/``running``
   (R58 a), and each task's warnings once per node as ``log`` events, a fold task's on its
@@ -21,11 +22,12 @@ into events about the user's pipeline nodes:
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from vibechem_core.errors import VibeChemWarning
-from vibechem_engine.scheduler import Emit, error_state
+from vibechem_engine.scheduler import PROGRESS_INTERVAL_S, Emit, error_state
 
 if TYPE_CHECKING:
     from vibechem_engine.runners import PipelineRun
@@ -50,7 +52,32 @@ class RunEvents:
         self._emit = emit
         self.block_ids = {n["node_id"]: n["block_id"] for n in nodes}
         self.states: dict[str, str] = {}
-        self._jobs = self._done = 0
+        self._jobs = self._done = self._later = 0
+        self._sent = 0.0  # time of the last progress sent by step()
+        self._complete = True  # whether the last progress sent had every task done
+
+    def later(self, n_tasks: int) -> None:
+        """``n_tasks`` tasks follow outside the scheduler stages sent so far: they count in
+        ``total_tasks``, and while there are any the remaining time is unknown."""
+        self._later = n_tasks
+
+    def step(self) -> None:
+        """One of those tasks is done (a stage-3 node, computed in the run thread)."""
+        self._later -= 1
+        self._jobs += 1
+        self._done += 1
+        now = time.monotonic()
+        if not self._later or now - self._sent >= PROGRESS_INTERVAL_S:
+            self._sent = now
+            self._emit("run.progress", self._progress(None))
+
+    def _progress(self, eta_s: object) -> dict[str, object]:
+        self._complete = not self._later and self._done == self._jobs
+        return {
+            "done_tasks": self._done,
+            "total_tasks": self._jobs + self._later,
+            "eta_s": None if self._later else eta_s,
+        }
 
     def start(self, sources: list[str]) -> None:
         """Every node ``queued``, the data source nodes ``sources`` ``done``."""
@@ -79,7 +106,7 @@ class RunEvents:
                     self._emit(kind, data)
             elif kind == "run.progress":
                 self._done = before + int(data["done_tasks"])  # pyright: ignore[reportArgumentType]
-                self._emit(kind, {**data, "done_tasks": self._done, "total_tasks": self._jobs})
+                self._emit(kind, self._progress(data["eta_s"]))
             else:  # memory.throttled, native.fallback
                 self._emit(kind, data)
 
@@ -87,6 +114,9 @@ class RunEvents:
 
     def finish(self, run: PipelineRun) -> None:
         """Error states, ``idle``/``stale`` for unfinished nodes, and the node log."""
+        if run.status == "succeeded" and not self._complete:  # what was left came from the cache
+            self._later, self._jobs = 0, self._done
+            self._emit("run.progress", self._progress(None))
         for task_id, exc in run.errors.items():
             node_id = log_node(task_id)
             if node_id in self.block_ids:

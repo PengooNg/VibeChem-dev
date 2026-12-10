@@ -78,6 +78,40 @@ describe("JobsPanel", () => {
     expect(screen.getByRole("option", { name: "3 (default)" })).toBeDefined();
   });
 
+  it("never shows a finished bar or a zero ETA while the run is active", () => {
+    useProject.setState({
+      project: { project_id: "prj_1" } as ReturnType<typeof useProject.getState>["project"],
+      save: "saved",
+      error: null,
+    });
+    useRun.setState({
+      ...EMPTY,
+      jobs: {
+        run_1: {
+          runId: "run_1",
+          pipelineId: "ppl_1",
+          status: "running",
+          doneTasks: 10,
+          totalTasks: 10,
+          etaS: 0,
+          coresUsed: null,
+          startedAt: null,
+          finishedAt: null,
+          durationS: null,
+          cachedTasks: null,
+          failedNodes: [],
+          failure: null,
+        },
+      },
+    });
+    requestMock.mockImplementation(() => new Promise(() => undefined));
+
+    renderPanel();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBeNull();
+    expect(screen.queryByText("10 / 10")).toBeNull();
+    expect(screen.getByText("ETA —")).toBeDefined();
+  });
+
   it("shows live progress and ETA from WebSocket events and cancels via DELETE", async () => {
     useProject.setState({
       project: {
