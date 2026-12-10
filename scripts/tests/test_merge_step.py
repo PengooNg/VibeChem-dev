@@ -41,6 +41,8 @@ TASKS_MD = """\
 REQUIRED = [
     *(f"{job} ({os})" for job in ("check", "wheels") for os in ("linux", "windows", "macos")),
     "sanitizer (linux)",
+    "tsan (linux)",
+    "lint (native)",
 ]
 GREEN = [{"name": name, "bucket": "pass"} for name in REQUIRED]
 

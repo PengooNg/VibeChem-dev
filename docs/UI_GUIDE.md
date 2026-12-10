@@ -131,6 +131,7 @@ Selected: border `--node-border-selected` (same hue, darker) and one pixel bolde
 - Peek sparkline: mean output, decimated to ≤ 120 points; per-type peeks (explained variance bars, predicted vs reference) are added with each block in Phase 6.
 
 ## 3. Typography
+Accepted exception (Quan, 2026-12-10): the flat 12/13/14/16 px type scale stays, because this is a dense desktop tool; do not report it as a defect.
 *Accepted by Quan, 2026-12-06 (T4.06r change 6).* Fonts bundled locally (TECH_STACK §11; no web fonts).
 | Role | Font | Size / weight |
 |---|---|---|

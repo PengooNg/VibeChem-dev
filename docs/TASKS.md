@@ -1,6 +1,7 @@
 # VibeChem — Tasks
 
-> Status: v1.2 · Last updated: 2026-12-06
+> Status: v1.3 · Last updated: 2026-12-10
+> v1.3: Phase 4 gate (T4.12, *proposed* until Quan merges the gate PR) — Phase 5 detailed (T5.00 engine and T5.00b UI gate fixes added before T5.01).
 > v1.2: revise 261206 (Quan, 2026-12-06, Q1/Q2 approved) — new Phase 4 steps T4.06r (design direction, 👤), T4.06d, T4.06e, T4.06f, T4.06g, T4.02d, T4.09b, T4.09c, T4.10b, T4.10c (👤), T4.13a, T4.13b; T4.07 and T4.12 amended (`/audit-ui`); Phase 6 outline gains Learn content, per-type peeks, favourites, focus mode, auto-layout, Export `.py`. T4.08, T4.10, T4.11, T4.11b now run after T4.13b.
 > v1.1: Phase 2 gate decided (Quan, 2026-11-29): gate PR #92 merged, so T2.15 and the Phase 3–4 detail are approved; T2.15 done (3.1x accepted on the laptop, R65); pipeline format v1 frozen (DATA_MODEL §6).
 > v1.0: Phase 2 gate (T2.14, *proposed* until Quan approves the gate PR) — **T2.15 dataset transfer by memory map** *proposed (T2.14)* before `phase-2 → main` (R65); Phases 3 and 4 detailed (Phase 3 kernels from the T2.12 profiling report: Kennard–Stone/SPXY only, NumPy fix first, kernel conditional).
@@ -10,7 +11,7 @@
 > v0.6: T1.00 Quasar port inventory — Phase 1 and Phase 6 reuse lines name the Quasar/Orange module to port or the library to wrap (TECH_STACK.md §11.1); **T1.06b vendor readers** *proposed (T1.00)* — Quan approves by merging the T1.00 PR, or deletes the T1.06b row and block.
 > v0.5: Playwright CLI + design skills installed in T0.04; first Electron e2e test in T0.10; every `app/` step has a visual check (docs/TOOLS.md#51-visual-check-by-step-type); 👤 glyph-set step added to Phase 4.
 > v0.4: **phase mode** — Quan types `/phase N`; Claude Code runs the steps below in order, each step = one PR merged into branch `phase-N`, until the gate or a stop condition (docs/rules/WORKFLOW.md#phase-mode). Phases run in numeric order. 👤 steps are prepared by Claude Code and finished/merged by Quan.
-> Phases 0–4 are detailed. Later phases are outlines, detailed at the previous phase gate.
+> Phases 0–5 are detailed. Later phases are outlines, detailed at the previous phase gate.
 > Each step lists **exactly what to read** — Claude Code reads CLAUDE.md (automatic) plus only those sections and files.
 
 ## Run order
@@ -100,7 +101,19 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 
 Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 (Q1); T4.08a, T4.08b, T4.10, T4.11 and T4.11b follow it, before the gate.
 
-Phases 5–7: outlines at the end of this file; their status rows are added when they are detailed.
+| Phase 5 *(proposed, T4.12)* |
+|---|
+| [ ] T5.00 Phase 4 gate fixes |
+| [ ] T5.00b Phase 4 UI gate fixes 👁 |
+| [ ] T5.01 Production Electron shell + supervision |
+| [ ] T5.02 Engine bundle size budget |
+| [ ] T5.03 Installers + first-launch guide (EN/JA/VI) |
+| [ ] T5.04 Update check + diagnostics |
+| [ ] T5.05 e2e tests for the core flows |
+| [ ] T5.06 S5 usability test 👤 |
+| [ ] T5.07 Phase gate 👤 |
+
+Phases 6–7: outlines at the end of this file; their status rows are added when they are detailed.
 
 ---
 
@@ -766,8 +779,67 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** gate report; UI review (`/audit-ui full` over every changed screen; it includes Impeccable `audit` and `accessibility-review`); ADR-005 review; detail Phase 5 in TASKS.md.
 - **Done when:** phase PR ready. 👤 Quan: QA §9.1 items 1–9, approve the Phase 5 detail, merge `phase-4 → main`.
 
-## Phase 5 — Desktop hardening · Alpha (outline; detailed at the Phase 4 gate)
-T5.01 production Electron shell + supervision · T5.02 engine bundle size budget · T5.03 installers + first-launch guide (EN/JA/VI) · T5.04 update check + diagnostics · T5.05 e2e tests (Playwright) for core flows · T5.06 S5 usability test 👤 · T5.07 phase gate 👤 (= Alpha; details Phase 6).
+## Phase 5 — Desktop hardening · Alpha
+*Proposed (T4.12, Phase 4 gate): Quan approves by merging the gate PR.* T5.00 runs first and blocks every other Phase 5 step (council: gate conditions slipped twice). Outline was: T5.01 production Electron shell + supervision · T5.02 engine bundle size budget · T5.03 installers + first-launch guide (EN/JA/VI) · T5.04 update check + diagnostics · T5.05 e2e tests (Playwright) for core flows · T5.06 S5 usability test 👤 · T5.07 phase gate 👤. Added at the gate: T5.00 (engine/native) and T5.00b (UI) for the gate findings that must not wait for Phase 6.
+
+### T5.00 · Phase 4 gate fixes · Size M
+- **Read:** PROGRESS.md "Phase 4 gate" (gate audits); RISKS.md R103, R105, R75, R78; DATA_MODEL.md §7 (error codes)
+- **Reuse:** existing engine error helpers (`message_key`), Python `os.walk(onerror=…)`, `TemporaryDirectory(ignore_cleanup_errors=…)`
+- **Files:** `packages/engine/src/vibechem_engine/api/exports.py`, `api/runs.py`, `api/events.py`, `api/datasets.py`, `packages/native/src/ks.cpp`, `packages/native/CMakeLists.txt`, `packages/native/tests/`, their tests
+- **Do:** the R103 engine items (a)–(g), R105 (a) (Kennard–Stone and SPXY block versions → 1.1.0) R105 (b) (approved by Quan 2026-12-10: seeds from node identity so results reproduce; golden files change, said in the PR) and (c)–(d) (approved), a test that a full Run and run-from-block / the auto-run lane give the same split rows for the same seed, and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
+- **Done when:** a test per item fails before and passes after: a `.vcz` export of a project with an unreadable folder fails with a typed error (not `succeeded`); an export path inside the project folder is refused with `REQUEST_INVALID`; `include_cache: "false"` is refused; a run whose records cannot be stored ends `failed` with a `log` error and keeps other pipelines' records; a spill-folder cleanup error does not turn a succeeded run into `failed`; Catch2 rejects a negative `sq`; a Kennard–Stone/SPXY result cached under 1.0.0 is not served after the bump. R75 and R78 closed, R103 and R105 updated.
+
+### T5.00b · Phase 4 UI gate fixes 👁 · Size M
+- **Read:** RISKS.md R106, R107; UI_GUIDE.md §0, §2.3, §5, §8; screenshots in `.playwright-cli/audit-ui/261210-1255/` (local, laptop)
+- **Reuse:** existing `errorText`, i18n keys (`blocks.*.params.*`), Radix components, React Flow `nodeTypes` / `ariaLabelConfig`
+- **Files:** `app/renderer/src/` (inspector, jobs, state, canvas, plots, i18n), `app/renderer/index.html`; engine `api/runs.py` only if the grid-search totals come from it
+- **Do:** the R106 S3 items (1)–(5), (7)–(9) and R107 (a)–(c); R106 S4 items only where a fix touches the same lines. Also (approved by Quan 2026-12-10): draw the “Data here” dot and check marks instead of Unicode glyphs (`canvas/NodeMarkers.tsx`, `common.json` EN/JA/VI) and update UI_GUIDE §2.3.
+- **Done when:** e2e: a failing block shows its error reason in the Inspector and the Jobs row; a grid search never shows 100 % before it ends and Cancel reaches "Cancelled" within 5 s; the pill text fits at 1280 × 800; the Inspector dock no longer covers the minimap/zoom buttons (click test); every parameter label and option value of the 23 blocks has an EN/JA/VI key (i18n check extended); `<html lang>` follows the language; the Spectra canvas has an accessible name and a text summary; `/audit-ui full` on the changed screens shows no `fail`. R106 S3 items and R107 (a)–(c) closed.
+
+### T5.01 · Production Electron shell + supervision 🔒 · Size M · depends T5.00
+- **Read:** ARCHITECTURE.md §3.6 and line "Monitoring"; TECH_STACK.md §10; PRD F-84; RISKS.md R03, R100, R104; `app/main/`
+- **Reuse:** Electron `app.requestSingleInstanceLock`, `Menu`, `session.setPermissionRequestHandler`; the T4.11 engine supervisor; `AbortSignal.timeout` for engine requests
+- **Files:** `app/main/`, `app/renderer/src/state/` (engine status only), `packages/engine/src/vibechem_engine/` (log setup only), `docs/ARCHITECTURE.md` (if a pattern changes)
+- **Do:** walk the TECH_STACK §10 checklist item by item in the packaged app and fix gaps (CSP in production, permission handler denies all, no navigation); single instance (a second launch focuses the first window); native app menu with i18n keys; engine requests time out and a hung engine (alive, not answering) is restarted like a crashed one (R100 b); restart waits for the child's `exit`, not `close` (R104); engine logs as rotating JSON lines in the user log folder (ARCHITECTURE "Monitoring").
+- **Done when:** e2e: a second launch focuses the first window; an engine stopped with `SIGSTOP` (POSIX) or suspended (Windows) is detected within the timeout and restarted with the project reopened; a crash during a run with live workers restarts within 10 s; a test lists the §10 checklist items with the setting each one asserts; the log file rotates at its size limit. R03 packaging/Electron part reviewed (R03 updated), R100 (b) closed.
+
+### T5.02 · Engine bundle size budget · Size S · depends T5.00
+- **Read:** TECH_STACK.md §12 "Installer size"; `.github/workflows/installers.yml`; `scripts/build_engine.py`
+- **Reuse:** PyInstaller `excludes`; the existing "Installer sizes" job summary
+- **Files:** `scripts/build_engine.py`, `.github/workflows/installers.yml`, TECH_STACK.md §12
+- **Do:** record the Phase 4 sizes (Windows `.exe` 217 MB, macOS arm64 `.dmg` 236 MB, Linux AppImage 272 MB / `.deb` 222 MB, installers run 48349929255) as the baseline; make the installers job fail above the 400 MB budget per file; drop what the frozen engine never imports (tests, docs, unused SciPy/pyarrow parts) where the packaged smoke run still passes.
+- **Done when:** the installers job fails on a file over the budget (shown once with a lowered limit in a throwaway commit, reverted) and passes on the real build; the per-file sizes and the budget are in TECH_STACK.md §12; packaged smoke tests stay green on 3 OS.
+
+### T5.03 · Installers + first-launch guide (EN/JA/VI) 👁 · Size M · depends T5.00, T5.00b
+- **Read:** PRD F-81, D-015; TECH_STACK.md §12 "macOS"; UI_GUIDE.md §7; `app/electron-builder.yml`
+- **Reuse:** electron-builder targets (`dmg` x64 + arm64, `nsis`, AppImage, `deb`); ux-copy + Humanizer for the guide text
+- **Files:** `app/electron-builder.yml`, `.github/workflows/installers.yml`, `docs/install/` (new guide pages EN/JA/VI), app version source, `README.md` install section
+- **Do:** macOS x64 build next to arm64; the app version comes from one place (no `0.0.0` in artefact names); a first-launch guide per OS for unsigned builds (Windows SmartScreen "More info → Run anyway", macOS "Open" from the context menu / System Settings, Linux AppImage `chmod +x`) in EN/JA/VI with screenshots.
+- **Done when:** the installers run produces `.exe`, `.dmg` (x64 and arm64), AppImage and `.deb`, each with the version in its name and each passing the packaged smoke test; the guide exists in 3 languages and a reviewer following it on a clean Windows VM starts the app (Quan checks one OS at T5.07); `/audit-ui quick` has no `fail` on any in-app screen the guide links to.
+
+### T5.04 · Update check + diagnostics 🔒 · Size M · depends T5.00
+- **Read:** PRD F-82; ARCHITECTURE.md "Monitoring"; QA.md §6 (bug report contents); CLAUDE.md hard rule on network calls; DATA_MODEL.md (propose the diagnostics fields first)
+- **Reuse:** Electron `net.fetch` in the main process; GitHub Releases "latest release" JSON of the release repository; `clipboard.writeText`
+- **Files:** `app/main/`, `app/renderer/src/settings/`, `app/renderer/src/i18n/`, `docs/DATA_MODEL.md` (diagnostics block), `docs/ARCHITECTURE.md` (update-check endpoint)
+- **Do:** the update check runs in the main process only, at most once a day and from a setting (on by default, can be turned off), and only shows a notice with a link — it never downloads; "Copy diagnostics" in Help copies app/engine/native versions, OS, CPU count, the last 20 error log lines and the current run/node IDs, and no file paths, file names or data values.
+- **Done when:** unit tests: newer release → notice; same or older, offline, timeout or malformed response → no notice and no error dialog; setting off → no request is made (asserted by a mocked `net.fetch`); the renderer has no code path to the network (CSP test); a diagnostics snapshot test shows the fields and contains no user path; i18n check passes.
+
+### T5.05 · e2e tests for the core flows · Size M · depends T5.00, T5.00b
+- **Read:** QA.md §9.1 items 5–9; `app/e2e/` (existing specs, `seed.ts`); nightly run 48226031760 (`execution.spec.ts` auto-run ring failure on Linux)
+- **Reuse:** Playwright Test + the existing Electron fixtures and `seed.ts`; testing-strategy
+- **Files:** `app/e2e/`, `.github/workflows/installers.yml` or `nightly.yml` (packaged runs only)
+- **Do:** one spec per QA §9.1 item 5–9 against the packaged app where the item needs it (import the reference CSV and check suggested roles; change one parameter and assert only downstream nodes re-run; cancel a long run and assert the UI answers within 1 s; close and reopen a project and compare pipeline + results; switch EN → JA → VI and assert no raw keys); fix the Linux flake in `execution.spec.ts`.
+- **Done when:** the five specs pass on 3 OS in CI; the nightly e2e job is green on `phase-5` 3 nights in a row; QA §9.1 items 5–9 each name their spec in QA.md.
+
+### T5.06 · S5 usability test 👤 · Size S · depends T5.00, T5.00b
+- **Read:** PRD §7 items 5 and 7; QA.md §9.1
+- **Do:** Claude Code prepares the test kit: task script (CSV → nested-CV PLS model; PRD §7 item 1), SUS questionnaire EN/JA/VI, an observation sheet, and the Alpha build links; Quan runs the sessions and records the results in a new S5 study note under `docs/studies/` (created by this step).
+- **Done when:** Quan has run the sessions; SUS score and task success rate recorded; findings → issues or RISKS.md rows. Open point for Quan: the S5 protocol (participants, number of sessions) is not written anywhere yet (PRD §7 cites a missing `PROJECT.md §4`).
+
+### T5.07 · Phase 5 gate (= Alpha) 👤 · Size S
+- **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md
+- **Do:** remind Quan of the deferred Phase 4 manual checks (QA §9.1 items 1–9), earlier if Quan is back at the machine; gate report; `production-audit` (first time, from Phase 5); `/audit-ui full` over every changed screen; detail Phase 6 in TASKS.md.
+- **Done when:** phase PR ready. 👤 Quan: QA §9.1 items 1–9 on the installed Alpha build, approve the Phase 6 detail, merge `phase-5 → main`.
 
 ## Phase 6 — P0 breadth · Beta = demo v0 (outline; detailed at the Phase 5 gate)
 One step per catalog P0 group (≈ 15–20 steps: remaining preprocessing — reuse chemotools/pybaselines first, then **port from Quasar** (TECH_STACK.md §11.1): Gaussian smoothing (wrap SciPy), `Despike`, `EMSC`, `Absorbance`/`Transmittance`, `PCADenoising`, `ShiftAndScale`, `Integrate` (band integration, *proposed* catalog row); baselines — `pybaselines` for ALS/airPLS/polynomial, port osp `RubberbandBaseline` + `LinearBaseline`; normalisations — port osp `Normalize` + `NormalizeReference`; data handling — port osp `Interpolate` + NaN helpers, `owaverage`; exploration — scikit-learn PCA, port osp `owsnr` (SNR, *proposed* catalog row); diagnostics — port o3 `regression/pls.py` DModX; splits; validation extras — port o3 `owpermutationplot.permutation()` logic for the permutation test; variable selection; regression models — reuse scikit-learn; classification; statistics — reuse SciPy/statsmodels if approved; plots; model package + predict mode; reports + citations; Python export; templates; guided mode; tooltip + Learn text content (UI_GUIDE §7) for each block group; Learn animations when Quan's designs exist; per-type peek sparklines; favourites/recents; focus mode; auto-layout (dependency, TECH_STACK §11); Export `.py` button in the run toolbar with F-73) · S6/S7 studies 👤 · **demo v0 gate 👤**: Beta release build + **risk review** (`docs/RISKS.md` grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3).

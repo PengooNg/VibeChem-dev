@@ -6,14 +6,13 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 4 | `phase-4` | #113 | T4.08a Spectra viewer (#154) | T4.08b (#156) | 2026-12-09 | laptop |
+| 4 | `phase-4` | #113 | T4.08b Remove the walking skeleton (#156) | T4.12 gate 👤 (#162): Quan's review | 2026-12-10 | laptop |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
 - ~~2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156~~ resolved: Decision by Quan, BUG PR #158 merged (Antigravity review: merge as is; follow-ups in R03), redraw bound 250 ms on CI only
-- 2026-12-09 · T4.13a · HUMAN_STEP · Contingency A `HARD_PATHS` (`compiler/`): review ADR-012, format v2 schema/migration, and `flatten_pipeline`; merge #149, then `/phase 4` · #149
-- 2026-12-09 · T4.10c · HUMAN_STEP · review maths (KaTeX equations + symbols) and JA/VI Learn text for SNV, Savitzky–Golay, and PLS; merge #148, then `/phase 4` · #148
-- 2026-12-06 · T4.06r · HUMAN_STEP · all decided (A+B, revisions, changes 2–6 accepted); merge #130, then `/phase 4` · #130
+- 2026-12-10 · T4.12 · HUMAN_STEP · add `tsan (linux)` and `lint (native)` to both rulesets and `REQUIRED_CHECKS` (R42); merge gate PR #162 into `phase-4`, then `phase-4 → main` (#113, merge commit); merge #162 with a merge commit too, it carries the `main` sync · #162
+- 2026-12-10 · T4.12 · noted · **remind Quan during Phase 5:** run the deferred Phase 4 manual checks (QA §9.1 items 1–9; deferred while working remotely) · #162
 - 2026-12-05 · T4.06a · noted · still open from T4.04g: UI_GUIDE §4.0 preferences, glyph redraws, S3 results and the §4 *draft* mark (widget variant, stroke and `Transform` shape now recorded) · R88
 - 2026-12-02 · T3.05 · HUMAN_STEP · Phase 3 gate review ("Phase gates" below, decisions 1–6); add `tsan (linux)` and `lint (native)` to the `main` and `phase` rulesets' required checks and to `REQUIRED_CHECKS` in `scripts/merge_step.py` (neither has them, R42); merge gate PR #111 into `phase-3`, then `phase-3 → main` (#106, merge commit) · #111
 - 2026-11-27 · T2.01 · noted · DATA_MODEL §4.7 open points still undecided; T2.01 used the §4.1 proposal `Transform` → `diamond_outline` (add to UI_GUIDE §6 or pick another shape); §4.7.3 (`transfer_samples` as Table vs Spectra) still open. §4.7.2 decided 2026-11-27 (`refit_per_fold`) · #67
@@ -25,6 +24,7 @@
 ## Step log
 | Date | Step | Result | PR | Size est → actual (cp) | Reuse decision | Notes | Model |
 |---|---|---|---|---|---|---|---|
+| 2026-12-10 | T4.12 | Phase 4 gate prepared (👤, not merged): gate report, health summary, audits (mle-reviewer, silent-failure-hunter, cpp-reviewer, ponytail-audit/debt, `/audit-ui full` + accessibility-review), ADR-005 review, council go-with-conditions, Phase 5 detailed (TASKS v1.3, T5.00, T5.00b added) | #162 | S 4 → 4 | reuse: Phase 3 gate layout and gate agents | R103–R107 added; R70, R102 closed; R03, R75, R76, R78 reviewed | opus (rule 3) |
 | 2026-12-09 | T4.08b | Walking skeleton removed: engine `POST /skeleton/run`, `api/skeleton.py` (skeleton SNV, R46), `--testdata-dir` and `create_app(testdata_dir=…)` gone (DATA_MODEL §2.12 marked removed, §1 start-up row, OpenAPI client regenerated; a test asserts the route is absent); installers stop copying `testdata/` (R48). App: fixed Dataset → SNV nodes, `BlockNode`, Raw/SNV panels + Preview drawer tab, `SpectraPlot`, `skeletonRun.ts`, `runSkeleton` and the Run fallback gone; Run is disabled (with a reason tooltip) until a project with blocks is open; the tab run mark follows the pipeline's latest real run (`tabMark`); the canvas lost its `fitView` prop so a first dropped block stays at the drop point. e2e: `skeleton.spec`/`packaged.spec`/`tabs.spec` seed a Dataset → SNV project via the engine API (`e2e/seed.ts`) and run it on the real run + preview routes; canvas/project/library/groups specs count without the fixed nodes. Full e2e 17 passed locally (packaged runs in installers CI). | #156 | L → M (4 → 4 cp) | delete + reuse the T4.02b run and T4.04 preview routes, T4.08a Spectra tab; no new dependency | R46 closed, R48 updated, R95 (a) closed, R101 (a) done, (g) added. Screenshot of the Spectra tab with real data in `.playwright-cli/` (not committed). | opus (rule 1) |
 | 2026-12-09 | T4.08a | Spectra viewer (T4.08 split into T4.08a and T4.08b, Decision by Quan: A, split approved): `plots/spectraChart.ts` (uPlot: drag, wheel and double-click zoom, hover read-out, density raster as an offscreen image + mean ± SD band, selected-row overlay), `SpectraViewer` (mode switch Lines/Density, reset zoom, read-out with axis unit), `SpectraOutput` (preview query, `max_lines` forces the mode), `SpectraTab` in the bottom drawer, `OutputPreview` uses it; `decodePreview` (lines or density by the `density` column, descending axes flipped to ascending). e2e: 2,000 spectra zoom redraw 30 ms (< 100). Silent-failure review fixed: stale placeholder across results, error shown with chart kept, empty `rows`, metadata checks, readout reset, descending x. R101 limits. | #154 | M → M (3 → 3 cp) | reuse: uPlot + apache-arrow, T4.04 preview route; no new dependency | Next T4.08b. Screenshot of the density chart in `.playwright-cli/` (not committed). | sonnet |
 | 2026-12-09 | T4.11b | App dependency major upgrades: React 19.3.1, ESLint 10.16.0 (+ @eslint/js 10, typescript-eslint 8.75.0, two `no-useless-assignment` fixes), electron-vite 6.0.0, Vite 8.4.2 + plugin-react 6.3.1, Vitest 5.1.2, one tool per checkpoint; TypeScript stays 6.0.x (Decision by Quan: keep TypeScript 6.0.x; R11 open) | #153 | 6 → 5 | reuse: each tool's migration guide | no new dependency; silent-failure-hunter: no findings blocking; ponytail-review: stale ESLint 9 comment fixed | sonnet |
@@ -137,8 +137,11 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
+| 2026-12-10 | T4.12 | HUMAN_STEP | Phase 4 gate review and decisions; merge #162 and #113 | open |
+| 2026-12-09 | T4.13a | HUMAN_STEP | Review ADR-012, format v2 and `flatten_pipeline`; merge #149 | resolved 2026-12-09: Quan merged #149 |
+| 2026-12-09 | T4.10c | HUMAN_STEP | Review maths and JA/VI Learn text; merge #148 | resolved 2026-12-09: Quan merged #148 |
 | 2026-12-09 | T4.11b | QUESTION | TypeScript 7 has no JS API (typescript-eslint, openapi-typescript, check-i18n.mjs): keep 6.0.x or add `@typescript/typescript6` | resolved 2026-12-09: Decision by Quan: keep TypeScript 6.0.x; TS 7 deferred; R11 stays open |
-| 2026-12-06 | T4.06r | HUMAN_STEP | Pick a design direction and decide the ring/sparkline ban; merge #130 after `/resume` records the pick | pick resolved 2026-12-06: A+B with 9 revisions, ring + sparkline kept, changes 2–6 accepted; open: the merge |
+| 2026-12-06 | T4.06r | HUMAN_STEP | Pick a design direction and decide the ring/sparkline ban; merge #130 after `/resume` records the pick | pick resolved 2026-12-06: A+B with 9 revisions, ring + sparkline kept, changes 2–6 accepted; merge resolved 2026-12-06: Quan merged #130 |
 | 2026-12-03 | T4.03 | ESTIMATE | Split T4.03: 30 of 32 operations have no typed response and WebSocket events are not in OpenAPI; 5 checkpoints against size S | resolved 2026-12-03: Decision by Quan: A (if no risk); split into T4.03a (#120) and T4.03b |
 | 2026-12-02 | T3.05 | HUMAN_STEP | Phase 3 gate review and decisions; required checks for the T3.02 jobs; merge #111 and #106 | open |
 | 2026-12-01 | T3.02 | HUMAN_STEP | Add `tsan (linux)` and `lint (native)` to the rulesets' required checks and `REQUIRED_CHECKS`, merge #107 | resolved 2026-12-02: #107 merged (`REQUIRED_CHECKS` in `merge_step.py` still lists neither job; Quan-only file) |
@@ -167,13 +170,116 @@
 <!-- Log hidden resource signals on any stop, retry loop (>1 attempt on same cause), compaction, quota switch, false gate deny, empty reviewer diff, or tool miss (docs/rules/WORKFLOW.md#stop-safely-never-mid-section). Reviewed at every phase gate (docs/QA.md#11-health-metrics-tracked-per-phase-in-the-gate-report). -->
 | Date | Step / PR | Platform & Model | Signal | Symptom & cost | Fix / follow-up |
 |---|---|---|---|---|---|
+| 2026-12-10 | T4.12 gate | Claude (`opus`) | `review-noise` | PROGRESS.md drifted without anyone noticing: T4.06g step-log row truncated (no PR, estimate, model), no row for BUG #158, three "Needs you" lines left after #130/#148/#149 merged, Phase 3 gate decision still "pending" after #111/#106 merged; cost: gate metrics partly rebuilt from `gh` | Proposed: after each merge, check the step row has all 8 cells and drop its "Needs you" line (`merge_step.py`, Quan-only, or `scribe`) |
 | 2026-12-10 | `[SYNC]` prompt-harness-cleanup | Claude + Antigravity (`sonnet` / `neon`) | `review-noise`, `tool-miss`, `context` | Repeated `--label` in `/resume` & `/status` hid 3 open `S2` bugs; `cpp-reviewer`/`mle-reviewer` ran plain `git diff` after commits; 12 step-specific skills auto-loaded every turn; `superpowers` & arbitrary `≈ 3 cp` / `1.5×` stops added friction; cheap steps ran full multi-reviewer stack | Fixed `gh --search`, phase-branch diffs, C++20 paths, `ui-ux-pro-max` paths; dropped `superpowers`; added `R0/R1/R2` reviewer tiers; pruned auto-loaded skills; replaced arbitrary stop thresholds with signal triggers |
 
 ## Phase gates
 <!-- Gate report per docs/rules/WORKFLOW.md#phase-end: exit criteria + evidence, health summary, estimate accuracy, reuse ratio, ADR recommendations, QA §9.1 items, open issues, Quan's decision. -->
 
+### Phase 4 gate — Engine API + UI (prepared 2026-12-10, T4.12)
+**Quan's decision (2026-12-10):** decisions 1 (a), 2, 3 (seeds from node identity, fix it), 4 (all), 7 and 8 (both UI_GUIDE changes) accepted. 5: R76 closed, remaining limits accepted. 6: close only issues that are already resolved (#157 closed; #128 and #137 stay open until `phase-4` is on `main` and a nightly is green). QA §9.1 items 1–9 deferred to Phase 5 (Quan is working remotely); they no longer block `phase-4 → main`, and Claude Code reminds Quan during Phase 5 (T5.07).
+Recommendation (council, below): **go with conditions** — QA §9.1 items pass on Quan's machine, `tsan (linux)` and `lint (native)` made required (R42, overdue from Phase 3), the PRD header conflict resolved with CI green on the merge result; T5.00 (both ML S2s, the silent `.vcz` export, the missed native hardening) and T5.00b (UI S3 and WCAG fails) run first and block the rest of Phase 5.
+
+**Exit criteria and evidence** (Run order: "Dev build of the app")
+| Criterion | Evidence | Met |
+|---|---|---|
+| Engine server: system, projects, imports, datasets, pipelines, runs + WebSocket events, results, cache, preview, estimates | T4.01a–T4.04, T4.02d merged (#112, #114, #115, #118–#122, #142); OpenAPI → TypeScript client checked in CI (`openapi-typescript --check`, T4.03b); engine tests in `check.py` (coverage 95 %) | yes |
+| The app builds, edits, runs and reloads a real pipeline (walking skeleton removed) | T4.05–T4.09c, T4.13b, T4.08a/b: library, typed canvas, inspector, tabs, groups/frames/notes, jobs, run HUD, resource meter, Spectra viewer; `POST /skeleton/run` gone (T4.08b); Electron e2e suite passed (17 tests locally at T4.08b) | yes |
+| Pipeline format v2 (groups, frames, notes) with v1 migration | T4.13a (#149, ADR-012, Quan reviewed the hard path) | yes |
+| Packaged dev build runs a pipeline on 3 OS | installers run 48349929255 on `phase-4` (2026-12-09): all 4 jobs green, including "packaged app runs a pipeline" on macOS and Linux after BUG #158 | yes |
+| i18n EN/JA/VI complete, engine restart, dependency majors | T4.10 (#151, check script), T4.11 (#152, e2e), T4.11b (#153; TypeScript stays 6.0.x, R11 open) | yes |
+| Learn framework + pilots | T4.10b (#147), T4.10c (#148, Quan reviewed maths and JA/VI) | yes |
+
+**Health summary** (`uv run python scripts/check.py --fast` on `t4-12-phase-gate` = `origin/phase-4` @ `0bd5dd0` + this PR's docs, Windows laptop, 2026-12-10)
+```
+VibeChem health summary
+format/lint ........ PASS
+types .............. PASS
+boundaries ......... PASS
+tests .............. PASS  (1565 passed, 0 failed) (app: 297 passed, 0 failed)
+reference report ... PASS  (280/280 within tolerance)
+leakage suite ...... PASS  (18 passed, 0 failed)
+golden pipeline .... PASS  (no node changed)
+coverage ........... PASS  core 98% | engine 95% | native 91%
+doc refs ........... PASS
+```
+(A first run printed `doc refs FAIL` on a path an early TASKS.md draft cited; fixed. The summary above is the final run on this PR's last docs commit, all PASS.)
+
+**Health metrics (QA.md §11)**
+| Metric | Phase 4 value |
+|---|---|
+| Tests passing on 3 OS | yes in every step PR; `phase-4` CI green at `cd58c77`; red at `64d7e74` (T4.08b merge commit, superseded) |
+| Coverage | core 98 % · engine 95 % (96 % at the Phase 3 gate) · native 91 % · app: 297 Vitest tests (29 at Phase 3), not measured as % |
+| Blocks with reference tests / total | unchanged: 23 blocks, reference report 280/280 (no block added in Phase 4) |
+| Open S1/S2 bugs | S1: 0. S2 issues open: #157 (fixed by #158, installers green; Quan to close), #128 (fixed by `wsproto`, BUG #128 merged into `phase-4`; closes when it reaches `main`), #137 nightly (see next row) |
+| Nightly pass rate | last 8 runs: 2 green (12-05, 12-06), 6 red. 12-07…12-09 red on `full check (main, linux)` only (KS near-tie test on `main`, fixed on `phase-4` by BUG R76 #117, so merging `phase-4` clears it) plus `e2e (phase-4, linux)` once on 12-09 (`execution.spec.ts` auto-run ring tooltips, element not found; T5.05) |
+| Speed-up | unchanged (3.12× at 8 workers, T2.15) |
+| Installer size | Windows `.exe` 217 MB · macOS arm64 `.dmg` 236 MB · Linux AppImage 272 MB / `.deb` 222 MB (budget 400 MB; T5.02 makes it a gate) |
+| Estimate accuracy | 32 of 34 step/bug rows inside their band; outside: T4.06r 4 → 11 (👤 design review, re-planned with Quan), T4.06d S → M (4 cp). T4.02c kept its 3 cp but wrote about 1,000 lines against 350 planned |
+| Reuse ratio | 29 of 31 steps with a recorded decision reused, wrapped or deleted (94 %); built: T4.04g (custom glyphs), T4.07 (own typed form over `schema.d.ts`; `@rjsf/core` and `@jsonforms/react` rejected) |
+| Stops by code | HUMAN_STEP 5 (T4.04g, T4.06r, T4.10c, T4.13a, T4.12), ESTIMATE 1 (T4.03 split), QUESTION 1 (T4.11b TypeScript 7), CI_RED 1 (T4.08b → BUG #158) |
+| Harness & resource signals | one logged row (2026-12-10 `[SYNC]` prompt-harness cleanup: review noise, tool misses, context); reviewed below |
+
+**Estimate vs actual (checkpoints)**
+| Step | Size | Planned | Actual | | Step | Size | Planned | Actual |
+|---|---|---|---|---|---|---|---|---|
+| T4.01a | M | 4 | 5 | | T4.06g | M | — | — (log row truncated) |
+| T4.01b | M | 4 | 3 | | T4.07 | M | 4 | 4 |
+| T4.02a | M | 3 | 3 | | T4.02d | M | 4 | 4 |
+| BUG R76 | S | 2 | 2 | | T4.09 | S | 3 | 3 |
+| T4.02b | M | 4 | 4 | | T4.09b (+ `.vcz`) | M | 4 + 1 | 4 + 1 |
+| T4.02c | S | 3 | 3 | | T4.09c | S | 3 | 3 |
+| T4.03a | M | 3 | 2 | | T4.10b | M | 4 | 4 |
+| T4.03b | S | 2 | 2 | | T4.10c | M | 3 | 3 |
+| T4.04 | M | 3 | 3 | | T4.13a | M | 4 | 4 |
+| T4.04g | M | 4 | 4 | | T4.13b | M | 5 | 5 |
+| T4.05 | S | 2 | 2 | | T4.10 | S | 3 | 3 |
+| T4.06a | M | 3 | 3 | | T4.11 | S | 3 | 3 |
+| T4.06c | S | 2 | 2 | | T4.11b | M | 6 | 5 |
+| T4.06b | M | 4 | 4 | | T4.08a | M | 3 | 3 |
+| T4.06r | M | 4 | 11 | | T4.08b | L | 4 | 4 |
+| T4.06d | S | 2 | 4 | | BUG #128 | S | 1 | 1 |
+| T4.06h, T4.06e, T4.06f | M | 4 each | 4 each | | BUG #158 | — | — | no log row |
+
+**ADRs**
+- **ADR-005 (blocks define the UI) — review due at this gate.** 23 registered blocks, 0 with a `custom_panel` (`block.py` supports it, the engine exposes it, the app never needed one): the generated inspector (T4.07) covers every parameter type so far; the group/frame `RegionPanel` is an app panel, not a block panel. Recommended: keep `Accepted`, change "review again at the Phase 4 gate" to "review again at the Phase 6 gate" (first ROI drawing / range brushing blocks; the > 10 % rule still applies).
+- ADR-012 (pipeline format v2) accepted with T4.13a (Quan, #149). No other new ADR; ADR-001…011 unchanged.
+
+**For Quan's gate review (decisions)**
+1. **`main` → `phase-4` docs commit.** `main` has b447a6e (PRD backlog, #159) that `phase-4` lacks; the sync PR #161 was closed unmerged. Merging `phase-4 → main` will conflict in the `docs/PRD.md` header (version lines). Options: (a) resolve the header by hand in the phase merge (recommended: one conflict, docs only); (b) re-open a `[SYNC] main → phase-4` before the phase merge.
+2. **Phase 3 decision 1 is still not done (R42).** The `main` and `phase` rulesets and `REQUIRED_CHECKS` (`scripts/merge_step.py:47-51`) still require only `check`, `wheels` × 3 OS and `sanitizer (linux)`; `tsan (linux)` and `lint (native)` block nothing. Recommended: add them before `phase-4 → main` (Quan-only files and settings). Also mark the Phase 3 gate "Quan's decision" (still "pending" although #111 and #106 are merged).
+3. **R105 (b) — split seeds follow the task list position** (mle-reviewer S2): the auto-run lane and run-from-block can give a random split different training rows from a full Run with the same seed. Recommended: seeds from node identity, decided now so T5.00 or a `[BUG]` step does it before more golden files depend on it (golden files change, so it needs your yes). Alternative: accept and document until Phase 6.
+4. **R105 (a), (c), (d) and R103** (engine silent failures, S2/S3, no S1): fix in T5.00 (first Phase 5 step). Recommended: yes, including (c) and (d).
+5. **R76** can close if you accept its residual limits as permanent (cpp-reviewer: closable). Recommended: close.
+6. **Issues to close:** #157 (installers green on 3 OS) now; #128 and #137 after `phase-4 → main` and one green nightly.
+7. **Phase 5 detail** (TASKS.md v1.3, T5.00–T5.07). Open point inside: the S5 usability protocol is not written anywhere (PRD §7 cites a missing `PROJECT.md §4`); T5.06 asks you for participants and session count. Approve by merging this PR.
+8. **UI review findings** (below, R106, R107): no S1/S2; the S3 items and three WCAG fails go to the new T5.00b (UI gate fixes, 👁), S4 items batch with Phase 6 UI work. Two proposed UI_GUIDE changes from the Impeccable pass: (a) §3 requires a ≥ 1.25 heading/body type step, or records the flat 12/13/14/16 scale as an exception; (b) §2.3's "● Data here" marker uses a Unicode glyph, which §4.1 and Impeccable ban: draw the dot/check instead (`canvas/NodeMarkers.tsx:70`, `common.json:43` EN/JA/VI). Recommended: (a) record the exception (dense desktop tool), (b) yes.
+
+**Gate audits** (findings → `docs/RISKS.md` R103–R107; R03, R70, R75, R76, R78, R102 reviewed)
+- **mle-reviewer** (engine + core Phase 4 diff): **approve with warnings, no S1, no leakage.** Cache key covers task kind, block id + version, params, input keys (chained to dataset content), seed, fold, part, output; only top-level tasks cached; auto lane and run-from-block only remove nodes and go through the same `validate`/`compile` leakage checks; group flattening and v1→v2 migration keep node and edge order; dataset commit rejects non-finite X/y; no global random state. Findings → R105 (a) KS/SPXY not version-bumped after R76 (S2), (b) positional split seeds (S2), (c) record ignores seed (S3), (d) no library/native version in the cache key (S3); nits: cached outputs carry the first dataset's `source_id`; `test_wrap.py`/`test_skeleton.py` deleted with their code (no tolerance loosened). Ran 253 tests, passed.
+- **silent-failure-hunter** (QA §8 infrastructure checklist): 1 boundaries/block contract **pass**; 2 typed errors → R103 (a) export skips unreadable folders and reports success (S2), (d), (f), (g); 3 resources → R103 (e), R104 restart waits on `close` (plausible); 4 DATA_MODEL/migrations **pass** (format v2 documented and migrated); 5 cross-platform **pass** (`freeze.py` routes both loky packages; R102 closed); 6 dependencies: `psutil`, `wsproto` listed; `nvidia-ml-py` listed but not declared → R103 (h).
+- **cpp-reviewer** (`packages/native` Phase 4 diff, 8 files): no *Must fix*. R76 landed (`-ffp-contract=off`, one tie rule, backend in history, near-tie tests). R75 (`sq >= 0`, `Threads::Threads`, process CPU count) and R78 (`importorskip`) did **not** land although the Phase 3 gate scheduled them → T5.00.
+- **ponytail-audit** (whole repo, deep on Phase 4): healthy, nothing blocks Phase 5. Should fix: export path inside the project folder can overwrite `project.json` (R103 b); abandoned imports stay in memory (R103 i). Lean: `app/renderer/src/canvas/glyphs/directions/` (about 1,700 lines of finished design prototypes, dev-only, cited by UI_GUIDE.md and TASKS.md T4.06r) can go; duplicate export failure branches, `_sha256` and UTC timestamp helpers (about −20 lines). R70 closed; R46 already closed.
+- **ponytail-debt** (`shortcut:` ledger): 11 markers (5 at Phase 3, all kept, re-worded where the trigger moved; 6 new: cache hits read from disk, §4.4 conversions refused, no interpolation, import under the lock, blank pipelines only, whole result loaded for a summary), 0 without a trigger, none due. `scripts/check_doc_refs.py:34` still waits for Quan's A5 patch. R71 (b) still cites `runners/__init__.py:255` and T2.11 (housekeeping).
+- **UI review** (`/audit-ui full`, Impeccable `audit`, accessibility-review over the Phase 4 screens; real app + engine at gate commit `a2233e8`, 1280 px and some 1920 px, all four themes; evidence `.playwright-cli/audit-ui/261210-1255/`, not committed): **no S1/S2; 18 findings** → R106 (S3: failure reason never shown, grid-search progress stuck at 100 % and slow cancel, pill truncated at 1280 px, Inspector dock floats over the canvas, untranslated parameter labels, no "Run to here", Spectra y label without quantity/unit, no in-app language switch; S4: group box style, small port hit areas, keyboard popover delay, overlapping drop, duplicate Jobs rows, plural, drawer not resizable / no empty state) and R107 (WCAG fails: `<html lang>`, Spectra canvas name, state ring `role="img"` around a button; minor: edge labels with ids). Pass: selection bar, palette, quick insert, library, resource meter, Learn, themes (text contrast ≥ 4.5:1 in all four), focus order, reduced motion. Impeccable `detect`: sources clean, live app 2 hits (10 px React Flow attribution, flat type scale); audit score 14/20 (a11y 2, perf 3, theming 4, responsive 2, integrity 3). Not checked: screen reader, 200 % zoom, IME, Space-drag cursor, group breadcrumb, restart banner, export. Probe noise: two clipped-row C1 false positives, probe always reports theme "light"
+- **production-audit:** from Phase 5.
+
+**Harness feedback review** (`#harness-feedback`, 1 row in Phase 4)
+The one row (2026-12-10 `[SYNC]`) is already acted on (reviewer tiers R0–R2, phase-branch diffs, pruned skills). Seen while preparing this gate, not logged before: the step log lost data (T4.06g row truncated, no row for BUG #158), "Needs you" kept three lines after their PRs merged (#130, #148, #149) and the Phase 3 gate still read "pending" after its merge. Proposed tuning: `merge_step.py` (Quan-only) or the `scribe` helper checks after each merge that the step's PROGRESS row has all 8 cells and drops its "Needs you" line; logged as a row below.
+
+**Council go/no-go** (Architect, Skeptic, Pragmatist, Critic: all four "go with conditions")
+GO WITH CONDITIONS — no S1, no leakage, 3-OS installers run a pipeline, and holding leaves `main`'s nightly red on a test `phase-4` already fixes; `main` is not a release.
+1. Before `phase-4 → main`: QA §9.1 items 1–9 pass; `tsan (linux)` + `lint (native)` required (rulesets + `REQUIRED_CHECKS`); PRD header conflict resolved and CI green on the merge result.
+2. T5.00 blocks every other Phase 5 step (now `depends T5.00` in TASKS.md) and lands before anyone outside gets a build, so no project or `.vcz` made in the meantime carries stale splits or a silently incomplete export.
+Strongest dissent (Skeptic, Critic): gate conditions have slipped twice (R75/R78, R42), and the seed and version fixes change cache keys and split rows, so each day of delay adds results that will not reproduce afterwards; decide R105 (b) at this gate, not in Phase 6. Adopted in decision 3 and T5.00 (full-run vs run-from-block equality test).
+
+**QA.md §9.1 items for this phase (Quan, on his machine, about 30 min)**
+Install from installers run 48349929255 (`installers-windows` artifact) and check items 1 (starts within 5 s), 2–4 (reference pipeline, 1 vs all cores, leaky pipeline blocked), and the new Phase 4 items 5 (import the reference CSV, roles suggested), 6 (change one parameter, only downstream re-runs), 7 (cancel a long run, app stays responsive), 8 (close and reopen, everything restored), 9 (EN → JA → VI, no missing strings). Findings as issues labelled `qa-gate`; S1/S2 block the phase merge.
+
+**Next phase:** Phase 5 — Desktop hardening (Alpha), detailed in TASKS.md v1.3 by this PR: T5.00 engine/native gate fixes, T5.00b UI gate fixes, T5.01 shell + supervision, T5.02 size budget, T5.03 installers + first-launch guide, T5.04 update check + diagnostics, T5.05 core-flow e2e, T5.06 S5 usability 👤, T5.07 gate 👤.
+
 ### Phase 3 gate — Native kernels (prepared 2026-12-02, T3.05)
-**Quan's decision:** pending.
+**Quan's decision:** merged by Quan (#111, #106); recorded 2026-12-10. The required-checks condition was carried to the Phase 4 gate (R42).
 Recommendation (council, below): **go with conditions** — make the two new native CI jobs required (rulesets + `REQUIRED_CHECKS`) and see the 0.1.0 wheels green on #111 before `phase-3 → main`; everything else is recorded and scheduled.
 
 **Exit criteria and evidence**
