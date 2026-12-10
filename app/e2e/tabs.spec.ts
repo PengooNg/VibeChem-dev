@@ -48,17 +48,17 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
       timeout: 90_000,
     });
     const canvas = window.locator(".react-flow");
-    await expect(canvas.getByRole("group", { name: "Savitzky–Golay" })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
     await expect(canvas.locator('.react-flow__node[data-id="nd_snv"]')).toHaveCount(0);
 
     // Tab 1: its result is still there and the block of tab 2 is not.
     await tabs.getByRole("tab").nth(0).click();
     await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });
-    await expect(canvas.getByRole("group", { name: "Savitzky–Golay" })).toHaveCount(0);
+    await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toHaveCount(0);
 
     // Ctrl+Tab shows the next tab, where the block is.
     await window.keyboard.press("Control+Tab");
-    await expect(canvas.getByRole("group", { name: "Savitzky–Golay" })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
 
     // Ctrl+T opens a third tab; closing it keeps the pipeline in the closed list.
     await window.keyboard.press("Control+t");

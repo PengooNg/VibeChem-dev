@@ -4,7 +4,7 @@
 import { Cpu, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/api/errorText";
+import { errorText, nodeErrorText } from "@/api/errorText";
 import { useProject } from "@/state/project";
 import type { JobRun } from "@/state/run";
 import { useTabs } from "@/state/tabs";
@@ -119,6 +119,11 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
               : formatSeconds(job.durationS)}
           </span>
         </div>
+        {job.status === "failed" && job.failure !== null && (
+          <p className="text-state-error mt-1" data-testid="job-error">
+            {nodeErrorText(job.failure, t)}
+          </p>
+        )}
       </div>
       {active && (
         <Button

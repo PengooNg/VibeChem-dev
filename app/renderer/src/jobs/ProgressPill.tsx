@@ -72,7 +72,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const text = isDoneHidden ? null : pillText(hud, nodeTitle, elapsedS, t);
 
   return (
-    <div className="flex h-8 min-w-0 flex-1 items-center justify-center px-2">
+    <div className="flex h-8 shrink-0 items-center justify-center px-2">
       {text !== null && (
         <button
           type="button"

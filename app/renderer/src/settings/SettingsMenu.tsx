@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (UI_GUIDE.md §5): Theme and
+// Language in one small non-modal panel, so the progress pill keeps its room at 1280 px (R106 (3)).
+import { Settings } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { LanguageSelect } from "./LanguageSelect";
+import { ThemeSelect } from "./ThemeSelect";
+
+export function SettingsMenu() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (box.current !== null && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label={t("settings.title")}
+        title={t("settings.title")}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((o) => !o);
+        }}
+        className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <Settings aria-hidden size={16} />
+      </button>
+      {open && (
+        <div
+          role="group"
+          aria-label={t("settings.title")}
+          data-layer="float"
+          className="bg-surface border-border absolute right-0 z-(--z-popover) mt-1 flex w-64 flex-col gap-2 rounded-md border p-2 text-xs shadow-float"
+        >
+          <ThemeSelect />
+          <LanguageSelect />
+        </div>
+      )}
+    </div>
+  );
+}

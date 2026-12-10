@@ -119,7 +119,7 @@ Selected: border `--node-border-selected` (same hue, darker) and one pixel bolde
 
 **Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a `done` block (border `--node-border-done`, no red; revised by Quan, 2026-12-06), keeps the Run hover of a computing block, plus a small exclamation mark (`!` on `--state-warning`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
 
-**Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch.
+**Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch. The dot (and the check of the "Leakage-safe" badge, §6) is drawn as a small SVG in `--state-done`, never a Unicode glyph, so it looks the same in every font and language; the strings hold only the words (Quan, 2026-12-10, T5.00b).
 
 ### 2.4 Data visualisation
 - Continuous Y: sequential perceptually-uniform map (viridis-family). Classes: ≤ 8 colourblind-safe categorical colours.

@@ -77,7 +77,8 @@ describe("BlockWidget state ring", () => {
   it.each(Object.entries(LABELS))("%s: the ring carries the state's name", (state, label) => {
     render(<BlockWidget {...PLS} state={state as RunState} progress={0.5} zoom="middle" />);
     const ring = screen.getByRole("img", { name: label });
-    expect(ring.dataset.state).toBe(state);
+    expect(ring.parentElement?.dataset.state).toBe(state);
+    expect(ring.children).toHaveLength(0); // no control inside the img (R107 (c))
     expect(screen.getByRole("img", { name: /Fitted step/ })).toBeDefined();
   });
 

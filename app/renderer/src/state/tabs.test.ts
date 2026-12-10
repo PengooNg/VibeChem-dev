@@ -157,6 +157,7 @@ const job = (pipelineId: string, status: JobStatus): JobRun => ({
   durationS: null,
   cachedTasks: null,
   failedNodes: [],
+  failure: null,
 });
 
 describe("tabMark", () => {
