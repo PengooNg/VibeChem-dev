@@ -106,8 +106,9 @@ TEST_CASE("ks_order rejects inconsistent inputs", "[ks]") {
 }
 
 TEST_CASE("ks_order and ks_farthest reject a negative or NaN squared norm (R75)", "[ks]") {
-    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    for (const double bad : {-1.0, nan, inf}) {
         Data data = make_data({0.0, 1.0, 5.0}, 1);
         data.sq[1] = bad;
         std::vector<std::int64_t> order{0, -1, -1};
