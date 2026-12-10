@@ -781,12 +781,12 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 ## Phase 5 — Desktop hardening · Alpha
 *Proposed (T4.12, Phase 4 gate): Quan approves by merging the gate PR.* Outline was: T5.01 production Electron shell + supervision · T5.02 engine bundle size budget · T5.03 installers + first-launch guide (EN/JA/VI) · T5.04 update check + diagnostics · T5.05 e2e tests (Playwright) for core flows · T5.06 S5 usability test 👤 · T5.07 phase gate 👤. Added at the gate: T5.00 for the gate findings that must not wait for Phase 6.
 
-### T5.00 · Phase 4 gate fixes · Size S
-- **Read:** PROGRESS.md "Phase 4 gate" (gate audits); RISKS.md R103, R104, R75, R78; DATA_MODEL.md §7 (error codes)
+### T5.00 · Phase 4 gate fixes · Size M
+- **Read:** PROGRESS.md "Phase 4 gate" (gate audits); RISKS.md R103, R105, R75, R78; DATA_MODEL.md §7 (error codes)
 - **Reuse:** existing engine error helpers (`message_key`), Python `os.walk(onerror=…)`, `TemporaryDirectory(ignore_cleanup_errors=…)`
 - **Files:** `packages/engine/src/vibechem_engine/api/exports.py`, `api/runs.py`, `api/events.py`, `api/datasets.py`, `packages/native/src/ks.cpp`, `packages/native/CMakeLists.txt`, `packages/native/tests/`, their tests
-- **Do:** the R103 engine items (a)–(f) and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
-- **Done when:** a test per item fails before and passes after: a `.vcz` export of a project with an unreadable folder fails with a typed error (not `succeeded`); an export path inside the project folder is refused with `REQUEST_INVALID`; `include_cache: "false"` is refused; a run whose records cannot be stored ends `failed` with a `log` error and keeps other pipelines' records; a spill-folder cleanup error does not turn a succeeded run into `failed`; Catch2 rejects a negative `sq`. R75 and R78 closed, R103 updated.
+- **Do:** the R103 engine items (a)–(g), R105 (a) (Kennard–Stone and SPXY block versions → 1.1.0) and, if Quan agrees at the gate, R105 (c)–(d), and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
+- **Done when:** a test per item fails before and passes after: a `.vcz` export of a project with an unreadable folder fails with a typed error (not `succeeded`); an export path inside the project folder is refused with `REQUEST_INVALID`; `include_cache: "false"` is refused; a run whose records cannot be stored ends `failed` with a `log` error and keeps other pipelines' records; a spill-folder cleanup error does not turn a succeeded run into `failed`; Catch2 rejects a negative `sq`; a Kennard–Stone/SPXY result cached under 1.0.0 is not served after the bump. R75 and R78 closed, R103 and R105 updated.
 
 ### T5.01 · Production Electron shell + supervision 🔒 · Size M
 - **Read:** ARCHITECTURE.md §3.6 and line "Monitoring"; TECH_STACK.md §10; PRD F-84; RISKS.md R03, R100, R104; `app/main/`
