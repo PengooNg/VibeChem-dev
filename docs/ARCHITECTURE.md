@@ -104,6 +104,7 @@ Events carry run id + increasing sequence number. On a gap, the renderer calls `
 | Native kernel crash | Worker dies → task retried once with the Python reference; `native.fallback` event; logged (and a `docs/RISKS.md` row if it recurs) |
 | Out of memory | Concurrency lowered, retry; then error with advice |
 | Engine crash | Electron restarts engine, reopens project; cache and pipelines intact; banner in UI |
+| Engine hung (alive, not answering) | Electron main asks `GET /health` every 5 s; after 3 checks without an answer it kills the engine and handles it as a crash (T5.01). A single renderer request gives up after 10 min |
 | Cancel | Cooperative flag; stuck workers terminated and replaced after timeout |
 | Corrupt cache entry | Checksum mismatch → discard and recompute |
 | Reused library changes behaviour | Version pinned; reference tests (independent expected values) fail in CI before users see it |

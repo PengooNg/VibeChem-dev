@@ -6,7 +6,7 @@
 
 **Purpose:** the desktop app.
 
-- `main/`: Electron main process and preload (TypeScript). It starts and stops the engine and holds no business logic. `engine.ts` runs `python -m vibechem_engine.api` from the repository's `.venv` in development (dev mode, `VIBECHEM_DEV=1`), or the bundled PyInstaller engine `<resources>/engine/vibechem-engine` in the packaged app, and reads its port + token; `index.ts` hands them over IPC only to the app's own page; `preload.ts` (bundled as CommonJS because the renderer is sandboxed) exposes them as `window.vibechem.engine()`, and the project folder dialog as `window.vibechem.pickFolder(title)`. Outside the Vite dev server the built renderer is served from `app://vibechem` (`appOrigin.ts`), the origin the engine accepts.
+- `main/`: Electron main process and preload (TypeScript). It starts, watches and stops the engine and holds no business logic (`security.ts` hardening, TECH_STACK.md §10; `menu.ts` native menu). `engine.ts` runs `python -m vibechem_engine.api` from the repository's `.venv` in development (dev mode, `VIBECHEM_DEV=1`), or the bundled PyInstaller engine `<resources>/engine/vibechem-engine` in the packaged app, and reads its port + token; `index.ts` hands them over IPC only to the app's own page; `preload.ts` (bundled as CommonJS because the renderer is sandboxed) exposes them as `window.vibechem.engine()`, and the project folder dialog as `window.vibechem.pickFolder(title)`. Outside the Vite dev server the built renderer is served from `app://vibechem` (`appOrigin.ts`), the origin the engine accepts.
 - `renderer/src/`: React + TypeScript UI (canvas, inspector, plots, jobs, library, state, ui, i18n `en`/`ja`/`vi`).
 - `e2e/`: Playwright end-to-end tests.
 
