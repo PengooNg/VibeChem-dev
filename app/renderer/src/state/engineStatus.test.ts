@@ -61,6 +61,7 @@ describe("handleEngineStatus", () => {
           durationS: null,
           cachedTasks: null,
           failedNodes: [],
+          failure: null,
         },
       },
       hud: { ...EMPTY.hud, kind: "running", runId: "run_1" },

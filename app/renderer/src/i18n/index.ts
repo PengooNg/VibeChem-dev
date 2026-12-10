@@ -22,8 +22,9 @@ export const resources = {
 function savedLanguage(): string | null {
   try {
     return localStorage.getItem(KEY);
-  } catch {
-    return null; // no storage (tests, private contexts): start in EN
+  } catch (error) {
+    console.warn("[i18n] saved language not read", error);
+    return null; // no storage: start in EN
   }
 }
 

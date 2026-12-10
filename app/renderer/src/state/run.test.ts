@@ -267,4 +267,55 @@ describe("failure reason (R106 (1))", () => {
     });
     expect(snap.nodes["nd_cv"]?.error?.code).toBe("RUN_OUT_OF_MEMORY");
   });
+
+  it("keeps the reason with the failed job, also from a snapshot", () => {
+    let view = applyEvent(
+      EMPTY,
+      event("run.started", {
+        pipeline_id: "ppl_1",
+        revision: 1,
+        planned_tasks: 1,
+        cached_tasks: null,
+      }),
+      PROJECT,
+    );
+    view = applyEvent(
+      view,
+      event("node.state", {
+        node_id: "nd_snv",
+        state: "error",
+        code: "BLOCK_CONSTANT_SPECTRA",
+        message_key: "errors.block.constant_spectra",
+        params: {},
+      }),
+      PROJECT,
+    );
+    view = applyEvent(
+      view,
+      event("run.finished", {
+        status: "failed",
+        duration_s: 1,
+        cached_tasks: null,
+        failed_nodes: ["nd_snv"],
+      }),
+      PROJECT,
+    );
+    view = applyEvent(view, state("nd_snv", "queued"), PROJECT); // a later run clears the node
+    expect(view.jobs["run_1"]?.failure?.code).toBe("BLOCK_CONSTANT_SPECTRA");
+    const snap = applySnapshot(EMPTY, {
+      last_seq: 1,
+      run_id: "run_2",
+      status: "failed",
+      nodes: [
+        {
+          node_id: "nd_cv",
+          state: "error",
+          code: "RUN_OUT_OF_MEMORY",
+          message_key: "errors.run.out_of_memory",
+        },
+      ],
+    });
+    expect(snap.jobs["run_2"]?.failedNodes).toEqual(["nd_cv"]);
+    expect(snap.jobs["run_2"]?.failure?.code).toBe("RUN_OUT_OF_MEMORY");
+  });
 });

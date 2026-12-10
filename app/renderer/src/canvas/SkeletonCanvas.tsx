@@ -118,6 +118,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     setAutoRun,
   } = usePipeline();
   const project = useProject((s) => s.project);
+  const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
   const { entered, region } = useCanvasView();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
@@ -409,7 +410,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         setAutoRun(id, !effectiveAutoRun(id));
       }}
       onRunToHere={
-        project === null
+        project === null || manualRunId !== null
           ? undefined
           : (id) => {
               void startRun({ targets: [id], lane: "manual" });

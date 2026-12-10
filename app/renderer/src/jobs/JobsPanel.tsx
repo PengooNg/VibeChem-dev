@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorText, nodeErrorText } from "@/api/errorText";
 import { useProject } from "@/state/project";
-import { type JobRun, useRun } from "@/state/run";
+import type { JobRun } from "@/state/run";
 import { useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
@@ -69,8 +69,6 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
   const active = isActive(job.status);
   const pct = progressPercent(job.doneTasks, job.totalTasks);
   const cancelling = job.status === "cancelling" || cancellingId === job.runId;
-  const failedId = job.status === "failed" ? job.failedNodes[0] : undefined;
-  const failedNode = useRun((s) => (failedId === undefined ? undefined : s.nodes[failedId]));
   const barColor =
     job.status === "failed"
       ? "bg-state-error"
@@ -121,9 +119,9 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
               : formatSeconds(job.durationS)}
           </span>
         </div>
-        {failedNode?.state === "error" && (
+        {job.status === "failed" && job.failure !== null && (
           <p className="text-state-error mt-1" data-testid="job-error">
-            {nodeErrorText(failedNode.error, t)}
+            {nodeErrorText(job.failure, t)}
           </p>
         )}
       </div>

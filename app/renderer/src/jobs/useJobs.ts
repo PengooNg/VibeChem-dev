@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
-import { type JobRun, type JobStatus, markCancelling, useRun } from "@/state/run";
+import { failedOf, type JobRun, type JobStatus, markCancelling, useRun } from "@/state/run";
 
 const TERMINAL: ReadonlySet<JobStatus> = new Set(["succeeded", "failed", "cancelled"]);
 
@@ -24,7 +24,7 @@ function fromSnapshot(s: Schemas["RunSnapshot"]): JobRun {
         ? Math.max(0, (Date.parse(s.finished_at) - Date.parse(s.started_at)) / 1000)
         : null,
     cachedTasks: null,
-    failedNodes: s.nodes.filter((n) => n.state === "error").map((n) => n.node_id),
+    ...failedOf(s.nodes),
   };
 }
 
@@ -56,6 +56,7 @@ export function mergeRuns(
       pipelineId: job.pipelineId || base.pipelineId,
       status,
       coresUsed: job.coresUsed ?? base.coresUsed,
+      failure: job.failure ?? base.failure,
       startedAt: job.startedAt ?? base.startedAt,
       finishedAt: job.finishedAt ?? base.finishedAt,
       durationS: job.durationS ?? base.durationS,

@@ -105,7 +105,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | Phase 5 *(proposed, T4.12)* |
 |---|
 | [x] T5.00 Phase 4 gate fixes |
-| [ ] T5.00b Phase 4 UI gate fixes 👁 |
+| [x] T5.00b Phase 4 UI gate fixes 👁 |
 | [ ] T5.00c Grid search progress + cancel |
 | [ ] T5.01 Production Electron shell + supervision |
 | [ ] T5.02 Engine bundle size budget |

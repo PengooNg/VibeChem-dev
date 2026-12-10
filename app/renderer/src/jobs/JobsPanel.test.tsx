@@ -115,6 +115,7 @@ describe("JobsPanel", () => {
           durationS: null,
           cachedTasks: null,
           failedNodes: [],
+          failure: null,
         },
       },
     });

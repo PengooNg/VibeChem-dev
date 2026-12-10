@@ -54,6 +54,8 @@ export interface JobRun {
   durationS: number | null;
   cachedTasks: number | null;
   failedNodes: readonly string[];
+  /** Why the run failed: the first failed node's error, kept with the job (R106 (1)). */
+  failure: NodeError | null;
 }
 
 export interface HudState {
@@ -110,6 +112,7 @@ function emptyJob(runId: string): JobRun {
     durationS: null,
     cachedTasks: null,
     failedNodes: [],
+    failure: null,
   };
 }
 
@@ -126,7 +129,7 @@ function setNode(view: RunView, id: string, change: Partial<NodeRun>): RunView {
   return { ...view, nodes: { ...view.nodes, [id]: node } };
 }
 
-function nodeError(data: {
+export function nodeError(data: {
   code?: string | null;
   message_key?: string | null;
   params?: Readonly<Record<string, unknown>> | null;
@@ -135,6 +138,17 @@ function nodeError(data: {
     code: data.code ?? null,
     messageKey: data.message_key ?? null,
     params: data.params ?? {},
+  };
+}
+
+/** The failed nodes of a run snapshot and the first one's error (missed `run.finished`). */
+export function failedOf(
+  nodes: Schemas["RunSnapshot"]["nodes"],
+): Pick<JobRun, "failedNodes" | "failure"> {
+  const failed = nodes.filter((n) => n.state === "error");
+  return {
+    failedNodes: failed.map((n) => n.node_id),
+    failure: failed[0] === undefined ? null : nodeError(failed[0]),
   };
 }
 
@@ -171,6 +185,7 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
         durationS: null,
         cachedTasks: event.data.cached_tasks,
         failedNodes: [],
+        failure: null,
       });
     }
     case "run.progress": {
@@ -224,6 +239,10 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
         durationS: event.data.duration_s,
         cachedTasks: event.data.cached_tasks,
         failedNodes: event.data.failed_nodes,
+        failure:
+          event.data.status === "failed"
+            ? (withHud.nodes[event.data.failed_nodes[0] ?? ""]?.error ?? null)
+            : null,
       });
     }
     case "node.state": {
@@ -311,6 +330,7 @@ export function applySnapshot(
       coresUsed: snapshot.cores_used ?? prev?.coresUsed ?? null,
       startedAt: snapshot.started_at ?? prev?.startedAt ?? null,
       finishedAt: snapshot.finished_at ?? prev?.finishedAt ?? null,
+      ...(snapshot.status === "failed" ? failedOf(snapshot.nodes) : {}),
     });
   }
   for (const n of snapshot.nodes) {
