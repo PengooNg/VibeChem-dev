@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineEvent } from "@/api/client";
 import i18n from "@/i18n";
-import { applyEvent, EMPTY, type RunView, useRun } from "@/state/run";
+import { usePipeline } from "@/state/pipeline";
+import { applyEvent, EMPTY, EMPTY_HUD, type RunView, useRun } from "@/state/run";
 
 import { pillText } from "./format";
 import { ProgressPill } from "./ProgressPill";
@@ -99,6 +100,41 @@ describe("pillText against recorded event stream", () => {
 });
 
 describe("ProgressPill component", () => {
+  it("names the running search node, and shows no full bar or zero ETA while running", () => {
+    usePipeline.setState({
+      nodes: [
+        {
+          id: "nd_search",
+          type: "block",
+          position: { x: 0, y: 0 },
+          data: { blockId: "validate.grid_search", label: "My search", params: {} },
+        },
+      ] as unknown as ReturnType<typeof usePipeline.getState>["nodes"],
+    });
+    useRun.setState({
+      ...EMPTY,
+      nodes: { nd_search: { state: "running", warning: false, stored: false } },
+      hud: {
+        ...EMPTY_HUD,
+        kind: "running",
+        runId: "run_1",
+        activeNodeId: "nd_pls",
+        activeNodeProgress: 1,
+        etaS: 0,
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const pill = screen.getByTestId("progress-pill");
+    expect(pill.textContent).toContain("My search");
+    expect(pill.textContent).not.toContain("ETA");
+    expect(pill.querySelector('[style*="width"]')).toBeNull(); // indeterminate bar
+    usePipeline.setState({ nodes: [] });
+  });
+
   it("focuses the running node on first click, opens Jobs on second click, and hides Done after 4 s", () => {
     vi.useFakeTimers();
     const onFocusNode = vi.fn();

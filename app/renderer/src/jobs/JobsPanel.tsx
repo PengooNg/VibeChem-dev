@@ -68,6 +68,8 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
   const { t } = useTranslation();
   const active = isActive(job.status);
   const pct = progressPercent(job.doneTasks, job.totalTasks);
+  // Every counted task is done but the run is not: more tasks follow, or it is saving (C16).
+  const finishing = active && job.totalTasks > 0 && job.doneTasks >= job.totalTasks;
   const cancelling = job.status === "cancelling" || cancellingId === job.runId;
   const barColor =
     job.status === "failed"
@@ -100,22 +102,30 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
             aria-label={t("jobs.progress_label", { name: pipelineName })}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={pct}
+            aria-valuenow={finishing ? undefined : pct}
             className="bg-surface-2 h-1.5 min-w-28 flex-1 overflow-hidden rounded-full"
           >
-            <div
-              className={`${barColor} h-full transition-[width] duration-150 motion-reduce:transition-none`}
-              style={{ width: `${String(pct)}%` }}
-            />
+            {finishing ? (
+              <div className="bg-primary/70 h-full w-1/3 motion-safe:animate-pulse" />
+            ) : (
+              <div
+                className={`${barColor} h-full transition-[width] duration-150 motion-reduce:transition-none`}
+                style={{ width: `${String(pct)}%` }}
+              />
+            )}
           </div>
           <span className="text-muted-foreground w-24 shrink-0 text-right tabular-nums">
-            {job.totalTasks > 0
-              ? `${String(job.doneTasks)} / ${String(job.totalTasks)}`
-              : `${String(pct)} %`}
+            {finishing
+              ? "—"
+              : job.totalTasks > 0
+                ? `${String(job.doneTasks)} / ${String(job.totalTasks)}`
+                : `${String(pct)} %`}
           </span>
           <span className="text-muted-foreground w-24 shrink-0 text-right tabular-nums">
             {active
-              ? t("jobs.eta", { time: formatSeconds(job.etaS) })
+              ? t("jobs.eta", {
+                  time: formatSeconds(finishing || job.etaS === 0 ? null : job.etaS),
+                })
               : formatSeconds(job.durationS)}
           </span>
         </div>
