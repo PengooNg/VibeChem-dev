@@ -98,6 +98,8 @@ def prune(bundle: Path) -> int:
     files whether or not the module is imported.
     """
     internal = bundle / "_internal"
+    if not internal.is_dir():
+        raise SystemExit(f"{internal} is missing; PyInstaller's bundle layout changed")
     removed = 0
     for path in list(internal.rglob("*")):
         if path.is_dir() and not path.is_symlink():

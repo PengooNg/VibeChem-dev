@@ -148,7 +148,8 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           over=0
           for f in "${files[@]}"; do
-            if [ "$(wc -c < "$f")" -gt $(( INSTALLER_BUDGET_MB * 1048576 )) ]; then
+            bytes=$(wc -c < "$f") # assigned first so a failed read stops the step
+            if [ "$bytes" -gt $(( INSTALLER_BUDGET_MB * 1048576 )) ]; then
               echo "::error::$(basename "$f") is over the ${INSTALLER_BUDGET_MB} MB installer budget"
               over=1
             fi
