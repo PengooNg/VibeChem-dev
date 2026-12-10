@@ -255,7 +255,9 @@ Merge methods: squash for step PRs, merge commit for `phase-N → main`. `main` 
 - Dependabot opens one grouped PR per ecosystem per month against `main`; Quan merges it when CI is green; it reaches the phase branch through `[SYNC]`.
 
 ## 10. Electron security checklist
-`contextIsolation: true` · `sandbox: true` · `nodeIntegration: false` · no `remote` module · Content-Security-Policy restricting to `self` · no loading of remote URLs · preload exposes only a typed minimal API (engine port + token, file dialogs, print-to-PDF) · engine bound to 127.0.0.1 with token (DATA_MODEL.md §1).
+`contextIsolation: true` · `sandbox: true` · `nodeIntegration: false` · no `remote` module · Content-Security-Policy restricting to `self` · no loading of remote URLs · preload exposes only a typed minimal API (engine port + token, file dialogs, print-to-PDF) · engine bound to 127.0.0.1 with token (DATA_MODEL.md §1) · every web permission request denied · one app instance per user (packaged).
+
+The settings live in `app/main/security.ts`; `app/e2e/security.spec.ts` asserts the list item by item on the `app://` page, also in the packaged app (`VIBECHEM_PACKAGED_APP`) (T5.01).
 
 ## 11. Reuse register — check before building anything
 Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reuse-first-and-estimate-before-committing) · **approved** (in §1) · **rejected** (reason recorded).

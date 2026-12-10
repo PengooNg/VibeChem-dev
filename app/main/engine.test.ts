@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/engine.test.ts
 // @vitest-environment node
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -9,8 +11,11 @@ import {
   devEngineCommand,
   type Engine,
   type EngineStatus,
+  type HealthCheck,
   packagedEngineCommand,
   parseListeningLine,
+  pingEngine,
+  startEngine,
   superviseEngine,
 } from "./engine";
 
@@ -79,17 +84,20 @@ function fakeEngine(port: number) {
   const stop = vi.fn(() => {
     die();
   });
-  const engine: Engine = { connection, exited, stop };
+  const kill = vi.fn(() => {
+    die();
+  });
+  const engine: Engine = { pid: port, connection, exited, stop, kill };
   const crash = () => {
     fail();
     die();
   };
-  return { engine, up, die: crash, stop };
+  return { engine, up, die: crash, stop, kill };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setup(maxRestarts?: number, stableMs?: number) {
+function setup(maxRestarts?: number, stableMs?: number, health?: HealthCheck) {
   const made: ReturnType<typeof fakeEngine>[] = [];
   const seen: EngineStatus[] = [];
   const supervised = superviseEngine(
@@ -101,6 +109,7 @@ function setup(maxRestarts?: number, stableMs?: number) {
     (status) => seen.push(status),
     maxRestarts,
     stableMs,
+    health,
   );
   return { made, seen, supervised };
 }
@@ -161,5 +170,96 @@ describe("superviseEngine", () => {
     await tick();
     expect(seen).toEqual([]);
     expect(made).toHaveLength(1);
+  });
+});
+
+describe("a hung engine (alive, not answering; R100 b)", () => {
+  const checking = (answers: boolean[]): HealthCheck => ({
+    ping: () => Promise.resolve(answers.shift() ?? true),
+    intervalMs: 1,
+    failures: 3,
+  });
+
+  it("is killed after that many missed health checks and started again", async () => {
+    const { made, seen, supervised } = setup(undefined, undefined, checking([false, false, false]));
+    made[0]?.up();
+    await vi.waitFor(() => expect(made).toHaveLength(2));
+    expect(made[0]?.kill).toHaveBeenCalledOnce();
+    expect(seen).toEqual(["restarting"]);
+    supervised.stop();
+  });
+
+  it("is left alone when it misses a check now and then", async () => {
+    const answers = [false, false, true, false, false, true];
+    const { made, supervised } = setup(undefined, undefined, checking(answers));
+    made[0]?.up();
+    await vi.waitFor(() => expect(answers).toHaveLength(0));
+    expect(made[0]?.kill).not.toHaveBeenCalled();
+    supervised.stop();
+  });
+});
+
+describe("pingEngine", () => {
+  const listen = async (server: Server) => {
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    return { port: (server.address() as AddressInfo).port, token: "t" };
+  };
+
+  it("is true when the engine answers and false when it stays silent", async () => {
+    let silent = false;
+    let asked = "";
+    const server = createServer((request, response) => {
+      asked = `${request.url ?? ""} ${request.headers.authorization ?? ""}`;
+      if (!silent) response.end("{}");
+    });
+    const connection = await listen(server);
+    try {
+      await expect(pingEngine(connection, 1000)).resolves.toBe(true);
+      expect(asked).toBe("/api/v1/health Bearer t");
+      silent = true;
+      await expect(pingEngine(connection, 50)).resolves.toBe(false);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
+
+describe("startEngine", () => {
+  // R104: a loky worker that survives an engine crash keeps the stdout pipe open.
+  it("reports the exit although a child of the engine still holds its stdout", async () => {
+    const orphan = "setTimeout(() => {}, 20000)";
+    const parent = [
+      'const { spawn } = require("node:child_process");',
+      `const c = spawn(process.execPath, ["-e", ${JSON.stringify(orphan)}], { stdio: ["ignore", "inherit", "ignore"], detached: true });`,
+      "console.log(JSON.stringify({ event: 'engine.listening', port: c.pid, token: 't' }));",
+      "c.unref();",
+      "setTimeout(() => process.exit(1), 200);",
+    ].join(" ");
+    const engine = startEngine({
+      file: process.execPath,
+      args: ["-e", parent],
+      cwd: process.cwd(),
+      env: process.env,
+    });
+    const { port: orphanPid } = await engine.connection;
+    try {
+      await engine.exited;
+    } finally {
+      process.kill(orphanPid);
+    }
+  }, 10_000);
+});
+
+describe("an engine that hangs every time it starts", () => {
+  // The hang is noticed after longer than `stableMs`, but the engine was not working that long.
+  it("is given up on like one that keeps crashing", async () => {
+    const health: HealthCheck = { ping: () => Promise.resolve(false), intervalMs: 50, failures: 4 };
+    const { made, seen } = setup(1, 150, health);
+    made[0]?.up();
+    await vi.waitFor(() => expect(made).toHaveLength(2), { timeout: 2000 });
+    made[1]?.up();
+    await vi.waitFor(() => expect(seen).toContain("failed"), { timeout: 2000 });
+    expect(made).toHaveLength(2);
   });
 });

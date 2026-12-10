@@ -94,6 +94,14 @@ export class EngineRequestError extends Error {
   }
 }
 
+/**
+ * No request waits longer than this (R100 b). An engine that hangs is restarted much sooner by
+ * the main process; this only ends a single request that never gets its answer. Starting a very
+ * large grid search compiles inside the request for minutes (R108), so the limit is generous: a
+ * request given up here is still carried out by the engine.
+ */
+export const REQUEST_TIMEOUT_MS = 600_000;
+
 /** Ask the preload for the engine connection. */
 export function getEngineConnection(): Promise<EngineConnection> {
   if (window.vibechem === undefined) return Promise.reject(new EngineRequestError(0));
@@ -147,6 +155,7 @@ async function send(
         ...(json === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(json === undefined ? {} : { body: json }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (cause) {
     throw new EngineRequestError(0, undefined, { cause });
