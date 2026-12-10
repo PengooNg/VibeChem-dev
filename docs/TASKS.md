@@ -106,7 +106,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 |---|
 | [x] T5.00 Phase 4 gate fixes |
 | [x] T5.00b Phase 4 UI gate fixes 👁 |
-| [ ] T5.00c Grid search progress + cancel |
+| [x] T5.00c Grid search progress + cancel |
 | [ ] T5.01 Production Electron shell + supervision |
 | [ ] T5.02 Engine bundle size budget |
 | [ ] T5.03 Installers + first-launch guide (EN/JA/VI) |
@@ -800,6 +800,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 
 ### T5.00c · Grid search progress + cancel · Size S · depends T5.00b
 *Split from T5.00b (estimate L with the engine cancel work; same scope).*
+- **Approved by Quan 2026-12-10:** this step may edit `runners/__init__.py` for the cancel check and the progress counting.
 - **Read:** RISKS.md R106 (2); UI_GUIDE.md §0 C16, §8 "Progress pill"; DATA_MODEL.md §3 (`run.progress`, `node.progress`); `packages/engine/src/vibechem_engine/runners/__init__.py` stage 3
 - **Reuse:** the scheduler's `cancel` / `cancel_timeout_s` path; `progressPercent`
 - **Files:** `app/renderer/src/` (state, jobs); engine `api/runs.py` only if the grid-search totals come from it. *Needs Quan's approval before it starts:* `packages/engine/src/vibechem_engine/runners/__init__.py` — the search/validation node's stage-3 work runs in the run thread and never checks `cancel`, and `run.progress` counts only scheduler jobs, so the run shows 100 % and ignores Cancel while that node computes (found in T5.00b).
