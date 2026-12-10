@@ -102,9 +102,11 @@ void app.whenReady().then(() => {
 
   // Step 2: start the engine — the bundled one in the packaged app, else the repository's
   // uv environment (the app folder is `app/` inside the repository).
+  // The engine writes its log file in the user's log folder (DATA_MODEL.md §1 "Logs").
+  const env = { VIBECHEM_LOG_DIR: app.getPath("logs"), ...process.env };
   const command = app.isPackaged
-    ? packagedEngineCommand(process.resourcesPath, process.platform, process.env)
-    : devEngineCommand(dirname(app.getAppPath()), process.platform, process.env);
+    ? packagedEngineCommand(process.resourcesPath, process.platform, env)
+    : devEngineCommand(dirname(app.getAppPath()), process.platform, env);
   // A crashed or hung engine is started again; the windows are told so they can reopen the project
   // (F-84).
   engine = superviseEngine(
