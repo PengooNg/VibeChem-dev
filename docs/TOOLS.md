@@ -121,6 +121,7 @@ Every step that writes code: **ponytail** (failing test first for non-trivial lo
 | Glyph set (Phase 4, 👤) 👁 | prototype + Impeccable `critique` + Playwright CLI contact sheet |
 | T4.03–T4.13b (UI) 👁 | Context7 + Impeccable (read `reference/craft-floor.md` first) + `/audit-ui` + ui-ux-pro-max + break-ui + ux-copy (+ review-animations where motion changes) |
 | T4.06r design direction review 👤 👁 | Impeccable `detect` + `critique` + `audit` + `shape`, `prototype` for 2–3 directions on the contact sheet and one app mock each, `/audit-ui full` baseline |
+| T5.00 (Phase 4 gate fixes) | silent-failure-hunter + cpp-reviewer (native part) + Context7 (FastAPI) |
 | T5.01, T5.04 (shell, update check) 🔒 | Context7 (Electron) + production-audit |
 | T5.03 (installers + first-launch guide) 👁 | production-audit + ux-copy + documentation + Humanizer |
 | T5.05 (e2e) | testing-strategy + Playwright Test + Context7 |
