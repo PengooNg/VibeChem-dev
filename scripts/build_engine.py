@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -31,6 +32,14 @@ ENTRY = REPO / "packages" / "engine" / "src" / "vibechem_engine" / "api" / "__ma
 BUILD = REPO / "build"
 NAME = "vibechem-engine"
 DIST = BUILD / "engine"
+# pyarrow parts the engine never loads (it only writes Arrow IPC streams): Flight, Substrait,
+# S3/cloud/HDFS filesystems, datasets, Parquet and ORC. Windows, Linux and macOS spellings.
+UNUSED_ARROW = re.compile(
+    r"(lib)?(arrow_(python_)?(flight|substrait|s3|dataset|parquet_encryption)|parquet)\."
+    r"|_(flight|substrait|s3fs|azurefs|gcsfs|hdfs|orc|dataset\w*|parquet\w*)\."
+)
+# Sources and import libraries for compiling against a package; never read at run time.
+BUILD_ONLY_SUFFIXES = {".lib", ".pyx", ".pxd", ".pxi"}
 
 
 def native_extension() -> Path:
@@ -80,6 +89,32 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
     ]
 
 
+def prune(bundle: Path) -> int:
+    """Delete bundle files the frozen engine never uses; return how many were deleted.
+
+    PyInstaller's ``--exclude-module`` cannot do this: its hooks collect libraries and data
+    files whether or not the module is imported.
+    """
+    internal = bundle / "_internal"
+    removed = 0
+    for path in list(internal.rglob("*")):
+        if path.is_dir() and not path.is_symlink():
+            continue
+        parts = path.relative_to(internal).parts
+        if any(part.endswith(".dist-info") for part in parts):
+            continue  # licence files must ship
+        in_arrow = parts[0] == "pyarrow" or len(parts) == 1  # Linux/macOS also link at the top
+        if (
+            "tests" in parts[:-1]
+            or path.suffix in BUILD_ONLY_SUFFIXES
+            or (parts[0] == "pyarrow" and parts[1] in ("include", "src"))
+            or (in_arrow and UNUSED_ARROW.match(path.name))
+        ):
+            path.unlink()
+            removed += 1
+    return removed
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python scripts/build_engine.py")
     parser.add_argument("--entry", type=Path, default=ENTRY, help="entry script to freeze")
@@ -88,6 +123,7 @@ def main(argv: list[str]) -> int:
     if not args.entry.is_file():
         parser.error(f"{args.entry} is not a file")
     PyInstaller.__main__.run(pyinstaller_args(args.entry.resolve(), args.name))
+    print(f"pruned {prune(DIST / args.name)} unused files")
     print(f"bundle: {DIST / args.name}")
     return 0
 
