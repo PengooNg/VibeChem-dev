@@ -345,7 +345,10 @@ def _work(
             keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
             budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
             cache = runs.cache(path, settings.cache_cap_bytes)
-            with tempfile.TemporaryDirectory(prefix="vibechem_run_") as spill:
+            # R103 (e): a spill file a worker still holds (Windows) must not fail the run
+            with tempfile.TemporaryDirectory(
+                prefix="vibechem_run_", ignore_cleanup_errors=True
+            ) as spill:
                 pool: Executor = make_executor(run.cores, Path(spill))
                 try:
                     out = run_pipeline(
@@ -367,15 +370,21 @@ def _work(
         for node_id in unfinished:  # R58 a: no spinner left behind
             runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
     finally:  # always: an active run that never ends would block the project (409)
+        recorded = True
         with runs.lock:  # results are listed from the moment the run is no longer active
             try:
                 states = {n: str(s["state"]) for n, s in run.nodes.items()}
                 runs.records.add(run.pipeline_id, doc, runs.registry, states, out, produced)
             except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
                 _log.exception("run %s: its results were not recorded", run.run_id)
-                runs.records.clear()  # a half-made record must not read as done
+                runs.records.drop(run.pipeline_id)  # a half-made record must not read as done
+                recorded, status = False, "failed"
             run.status, run.finished_at = status, _now()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
+        if not recorded:  # emit takes the lock
+            runs.emit(
+                run, "log", {"level": "error", "message": "The run's results were not recorded"}
+            )
         cached = None if out is None else len(out.cached)
         duration = round(time.monotonic() - started, 3)
         runs.emit(run, "run.finished", {"status": status, "duration_s": duration,

@@ -174,6 +174,11 @@ class Records:
                 return False
         return True
 
+    def drop(self, pipeline_id: str) -> None:
+        """Forget ``pipeline_id``'s node records (its nodes read ``idle``)."""
+        for key in [k for k in self.nodes if k[0] == pipeline_id]:
+            del self.nodes[key]
+
     def clear(self) -> None:
         self.nodes.clear()
         self.producers.clear()

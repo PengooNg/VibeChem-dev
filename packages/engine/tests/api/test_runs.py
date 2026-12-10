@@ -7,6 +7,7 @@ dataset keys and memory budget reach the run (R70); cancel and close leave no
 from __future__ import annotations
 
 import contextlib
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -18,6 +19,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+import vibechem_engine.api.records as records_module
 import vibechem_engine.api.runs as runs_module
 from vibechem_engine.executor import MappedArray
 from vibechem_engine.runners import run_pipeline
@@ -376,3 +378,56 @@ def test_manual_run_preempts_auto_run_without_409(
     assert {n["node_id"]: n["state"] for n in manual_snap["nodes"]} == dict.fromkeys(
         ("nd_src", "nd_snv", "nd_kfold", "nd_pls", "nd_cv"), "done"
     )
+
+
+def _outputs(project: Project, doc: dict[str, Any], node_id: str) -> dict[str, Any]:
+    url = f"{project.url}/pipelines/{doc['pipeline_id']}/nodes/{node_id}/outputs"
+    response = project.client.get(url, headers=project.auth)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_a_run_whose_records_cannot_be_stored_fails_and_keeps_other_pipelines(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R103 (d): a failing records.add used to clear every pipeline and keep "succeeded"
+    assert finished(project, started(project, pipeline))["status"] == "succeeded"
+    other_id = _set(Pipelines(project), pipeline["nodes"], pipeline["edges"])
+    other = project.client.get(f"{project.url}/pipelines/{other_id}", headers=project.auth).json()
+    real_add = records_module.Records.add
+    logs: list[dict[str, Any]] = []
+
+    def add(self: Any, pipeline_id: str, *args: Any) -> None:
+        if pipeline_id == other_id:
+            real_add(self, pipeline_id, *args)  # half-made, then the bug
+            raise RuntimeError("record bug")
+        real_add(self, pipeline_id, *args)
+
+    real_emit = runs_module.Runs.emit
+
+    def emit(self: Any, run: Any, kind: str, data: dict[str, Any]) -> int:
+        if kind == "log":
+            logs.append(data)
+        return real_emit(self, run, kind, data)
+
+    monkeypatch.setattr(records_module.Records, "add", add)
+    monkeypatch.setattr(runs_module.Runs, "emit", emit)
+    assert finished(project, started(project, other))["status"] == "failed"
+    assert [entry["level"] for entry in logs] == ["error"]
+    assert _outputs(project, other, "nd_cv")["state"] == "idle"
+    kept = _outputs(project, pipeline, "nd_cv")
+    assert kept["state"] == "done"
+    assert kept["outputs"]
+
+
+def test_a_spill_folder_cleanup_error_keeps_the_run_succeeded(
+    project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R103 (e): Windows may refuse to delete a file a worker still holds open
+    def rmtree(_cls: Any, name: str, ignore_errors: bool = False, **_: Any) -> None:
+        if not ignore_errors:
+            raise PermissionError(13, "in use", name)
+
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "_rmtree", classmethod(rmtree))
+    assert finished(project, started(project, pipeline))["status"] == "succeeded"
