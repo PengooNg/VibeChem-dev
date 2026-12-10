@@ -123,6 +123,9 @@ jobs:
       - name: Freeze the engine (PyInstaller one-folder)
         run: uv run python scripts/build_engine.py
       - name: Build installers (electron-builder)
+        env:
+          # Without this electron-builder signs nothing on PRs. macOS signing here is ad-hoc: no secrets.
+          CSC_FOR_PULL_REQUEST: "true"
         run: pnpm --dir app dist
       - name: macOS signature is complete (else a download is "damaged")
         if: runner.os == 'macOS'
