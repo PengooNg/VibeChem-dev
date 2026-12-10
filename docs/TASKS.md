@@ -786,14 +786,14 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Read:** PROGRESS.md "Phase 4 gate" (gate audits); RISKS.md R103, R105, R75, R78; DATA_MODEL.md §7 (error codes)
 - **Reuse:** existing engine error helpers (`message_key`), Python `os.walk(onerror=…)`, `TemporaryDirectory(ignore_cleanup_errors=…)`
 - **Files:** `packages/engine/src/vibechem_engine/api/exports.py`, `api/runs.py`, `api/events.py`, `api/datasets.py`, `packages/native/src/ks.cpp`, `packages/native/CMakeLists.txt`, `packages/native/tests/`, their tests
-- **Do:** the R103 engine items (a)–(g), R105 (a) (Kennard–Stone and SPXY block versions → 1.1.0) and, if Quan agrees at the gate, R105 (b) (seeds from node identity; golden files change, said in the PR) and (c)–(d), a test that a full Run and run-from-block / the auto-run lane give the same split rows for the same seed, and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
+- **Do:** the R103 engine items (a)–(g), R105 (a) (Kennard–Stone and SPXY block versions → 1.1.0) R105 (b) (approved by Quan 2026-12-10: seeds from node identity so results reproduce; golden files change, said in the PR) and (c)–(d) (approved), a test that a full Run and run-from-block / the auto-run lane give the same split rows for the same seed, and the R75/R78 native hardening that the Phase 3 gate scheduled and that did not land (`sq >= 0` in `validate` + Catch2 case, `Threads::Threads`, drop `importorskip("vibechem_core")` in `test_ks.py`).
 - **Done when:** a test per item fails before and passes after: a `.vcz` export of a project with an unreadable folder fails with a typed error (not `succeeded`); an export path inside the project folder is refused with `REQUEST_INVALID`; `include_cache: "false"` is refused; a run whose records cannot be stored ends `failed` with a `log` error and keeps other pipelines' records; a spill-folder cleanup error does not turn a succeeded run into `failed`; Catch2 rejects a negative `sq`; a Kennard–Stone/SPXY result cached under 1.0.0 is not served after the bump. R75 and R78 closed, R103 and R105 updated.
 
 ### T5.00b · Phase 4 UI gate fixes 👁 · Size M
 - **Read:** RISKS.md R106, R107; UI_GUIDE.md §0, §2.3, §5, §8; screenshots in `.playwright-cli/audit-ui/261210-1255/` (local, laptop)
 - **Reuse:** existing `errorText`, i18n keys (`blocks.*.params.*`), Radix components, React Flow `nodeTypes` / `ariaLabelConfig`
 - **Files:** `app/renderer/src/` (inspector, jobs, state, canvas, plots, i18n), `app/renderer/index.html`; engine `api/runs.py` only if the grid-search totals come from it
-- **Do:** the R106 S3 items (1)–(5), (7)–(9) and R107 (a)–(c); R106 S4 items only where a fix touches the same lines.
+- **Do:** the R106 S3 items (1)–(5), (7)–(9) and R107 (a)–(c); R106 S4 items only where a fix touches the same lines. Also (approved by Quan 2026-12-10): draw the “Data here” dot and check marks instead of Unicode glyphs (`canvas/NodeMarkers.tsx`, `common.json` EN/JA/VI) and update UI_GUIDE §2.3.
 - **Done when:** e2e: a failing block shows its error reason in the Inspector and the Jobs row; a grid search never shows 100 % before it ends and Cancel reaches "Cancelled" within 5 s; the pill text fits at 1280 × 800; the Inspector dock no longer covers the minimap/zoom buttons (click test); every parameter label and option value of the 23 blocks has an EN/JA/VI key (i18n check extended); `<html lang>` follows the language; the Spectra canvas has an accessible name and a text summary; `/audit-ui full` on the changed screens shows no `fail`. R106 S3 items and R107 (a)–(c) closed.
 
 ### T5.01 · Production Electron shell + supervision 🔒 · Size M · depends T5.00
@@ -838,7 +838,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 
 ### T5.07 · Phase 5 gate (= Alpha) 👤 · Size S
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md
-- **Do:** gate report; `production-audit` (first time, from Phase 5); `/audit-ui full` over every changed screen; detail Phase 6 in TASKS.md.
+- **Do:** remind Quan of the deferred Phase 4 manual checks (QA §9.1 items 1–9), earlier if Quan is back at the machine; gate report; `production-audit` (first time, from Phase 5); `/audit-ui full` over every changed screen; detail Phase 6 in TASKS.md.
 - **Done when:** phase PR ready. 👤 Quan: QA §9.1 items 1–9 on the installed Alpha build, approve the Phase 6 detail, merge `phase-5 → main`.
 
 ## Phase 6 — P0 breadth · Beta = demo v0 (outline; detailed at the Phase 5 gate)

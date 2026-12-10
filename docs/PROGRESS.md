@@ -11,7 +11,8 @@
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
 - ~~2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156~~ resolved: Decision by Quan, BUG PR #158 merged (Antigravity review: merge as is; follow-ups in R03), redraw bound 250 ms on CI only
-- 2026-12-10 · T4.12 · HUMAN_STEP · Phase 4 gate review ("Phase gates" below, decisions 1–8); QA §9.1 items 1–9; merge gate PR #162 into `phase-4`, then `phase-4 → main` (#113, merge commit) · #162
+- 2026-12-10 · T4.12 · HUMAN_STEP · add `tsan (linux)` and `lint (native)` to both rulesets and `REQUIRED_CHECKS` (R42); decide R76; merge gate PR #162 into `phase-4`, then `phase-4 → main` (#113, merge commit; `docs/PRD.md` header conflict) · #162
+- 2026-12-10 · T4.12 · noted · **remind Quan during Phase 5:** run the deferred Phase 4 manual checks (QA §9.1 items 1–9; deferred while working remotely) · #162
 - 2026-12-05 · T4.06a · noted · still open from T4.04g: UI_GUIDE §4.0 preferences, glyph redraws, S3 results and the §4 *draft* mark (widget variant, stroke and `Transform` shape now recorded) · R88
 - 2026-12-02 · T3.05 · HUMAN_STEP · Phase 3 gate review ("Phase gates" below, decisions 1–6); add `tsan (linux)` and `lint (native)` to the `main` and `phase` rulesets' required checks and to `REQUIRED_CHECKS` in `scripts/merge_step.py` (neither has them, R42); merge gate PR #111 into `phase-3`, then `phase-3 → main` (#106, merge commit) · #111
 - 2026-11-27 · T2.01 · noted · DATA_MODEL §4.7 open points still undecided; T2.01 used the §4.1 proposal `Transform` → `diamond_outline` (add to UI_GUIDE §6 or pick another shape); §4.7.3 (`transfer_samples` as Table vs Spectra) still open. §4.7.2 decided 2026-11-27 (`refit_per_fold`) · #67
@@ -176,7 +177,7 @@
 <!-- Gate report per docs/rules/WORKFLOW.md#phase-end: exit criteria + evidence, health summary, estimate accuracy, reuse ratio, ADR recommendations, QA §9.1 items, open issues, Quan's decision. -->
 
 ### Phase 4 gate — Engine API + UI (prepared 2026-12-10, T4.12)
-**Quan's decision:** pending.
+**Quan's decision (2026-12-10):** decisions 1 (a), 2, 3 (seeds from node identity, fix it), 4 (all), 7 and 8 (both UI_GUIDE changes) accepted. 5 (close R76): open, Quan asked what the remaining limits are. 6: close only issues that are already resolved (#157 closed; #128 and #137 stay open until `phase-4` is on `main` and a nightly is green). QA §9.1 items 1–9 deferred to Phase 5 (Quan is working remotely); they no longer block `phase-4 → main`, and Claude Code reminds Quan during Phase 5 (T5.07).
 Recommendation (council, below): **go with conditions** — QA §9.1 items pass on Quan's machine, `tsan (linux)` and `lint (native)` made required (R42, overdue from Phase 3), the PRD header conflict resolved with CI green on the merge result; T5.00 (both ML S2s, the silent `.vcz` export, the missed native hardening) and T5.00b (UI S3 and WCAG fails) run first and block the rest of Phase 5.
 
 **Exit criteria and evidence** (Run order: "Dev build of the app")
@@ -278,7 +279,7 @@ Install from installers run 48349929255 (`installers-windows` artifact) and chec
 **Next phase:** Phase 5 — Desktop hardening (Alpha), detailed in TASKS.md v1.3 by this PR: T5.00 engine/native gate fixes, T5.00b UI gate fixes, T5.01 shell + supervision, T5.02 size budget, T5.03 installers + first-launch guide, T5.04 update check + diagnostics, T5.05 core-flow e2e, T5.06 S5 usability 👤, T5.07 gate 👤.
 
 ### Phase 3 gate — Native kernels (prepared 2026-12-02, T3.05)
-**Quan's decision:** pending.
+**Quan's decision:** merged by Quan (#111, #106); recorded 2026-12-10. The required-checks condition was carried to the Phase 4 gate (R42).
 Recommendation (council, below): **go with conditions** — make the two new native CI jobs required (rulesets + `REQUIRED_CHECKS`) and see the 0.1.0 wheels green on #111 before `phase-3 → main`; everything else is recorded and scheduled.
 
 **Exit criteria and evidence**
