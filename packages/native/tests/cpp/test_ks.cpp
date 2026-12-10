@@ -105,6 +105,16 @@ TEST_CASE("ks_order rejects inconsistent inputs", "[ks]") {
     REQUIRE_THROWS_AS(vibechem::ks_order(d, order, 1), std::invalid_argument);
 }
 
+TEST_CASE("ks_order and ks_farthest reject a negative or NaN squared norm (R75)", "[ks]") {
+    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        Data data = make_data({0.0, 1.0, 5.0}, 1);
+        data.sq[1] = bad;
+        std::vector<std::int64_t> order{0, -1, -1};
+        REQUIRE_THROWS_AS(vibechem::ks_order(distance_of(data), order, 1), std::invalid_argument);
+        REQUIRE_THROWS_AS(vibechem::ks_farthest(distance_of(data), 1), std::invalid_argument);
+    }
+}
+
 TEST_CASE("ks_farthest on hand-worked points, ties to the lowest pair", "[ks]") {
     // 1-D points 3, 0, 10, 7: farthest pair rows 1 and 2 (distance 10)
     const Data data = make_data({3.0, 0.0, 10.0, 7.0}, 1);

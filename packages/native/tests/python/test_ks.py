@@ -13,10 +13,8 @@ from numpy.typing import NDArray
 
 import vibechem_native
 
-# The reference lives in vibechem_core, which the cibuildwheel test environment does not
-# install; the `check` jobs (3 OS, extension built from the same sources) run these tests.
-pytest.importorskip("vibechem_core")
-
+# The reference lives in vibechem_core: the `check` jobs (3 OS, extension built from the
+# same sources) run these tests; cibuildwheel, without core, ignores this file by name (R78).
 from vibechem_core.blocks.split.kennard_stone import (
     _farthest_numpy,  # pyright: ignore[reportPrivateUsage]
     direct_rows,
