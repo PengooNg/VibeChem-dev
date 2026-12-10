@@ -113,12 +113,12 @@ def _validation(pipeline: PipelineFile) -> dict[str, Any]:
     }
 
 
-type StaleNodes = Callable[[Path, ProjectFile, PipelineFile, int], list[str]]
+type StaleNodes = Callable[[Path, ProjectFile, PipelineFile, int, int], list[str]]
 
 
 def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRouter:
     """Router for the §2.6 pipeline routes of the open project in ``session``;
-    ``stale_nodes(path, project, pipeline, cache_cap_bytes)`` lists the nodes whose run
+    ``stale_nodes(path, project, pipeline, cache_cap_bytes, default_seed)`` lists the nodes whose run
     results are out of date."""
     router = APIRouter()
 
@@ -227,10 +227,10 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             project = session.opened(project_id)[1]
             pipeline = load_pipeline(_file(path, pipeline_id))
             found = _validation(pipeline)
-            cap = session.settings.cache_cap_bytes
+            cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed
             return {
                 **found,
-                "stale_nodes": stale_nodes(path, project, pipeline, cap),
+                "stale_nodes": stale_nodes(path, project, pipeline, cap, seed),
                 "est_s": estimate_pipeline(path, project, pipeline, default_registry()),
             }
 

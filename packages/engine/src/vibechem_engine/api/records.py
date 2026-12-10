@@ -13,6 +13,7 @@ Not thread-safe: the run routes' lock guards it.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
@@ -23,6 +24,8 @@ from vibechem_engine.api.projects import invalid
 from vibechem_engine.compiler import STATE
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.runners import PipelineRun
+from vibechem_engine.runners.nested import NESTED_CV
+from vibechem_engine.runners.search import GRID_SEARCH
 
 __all__ = ["NodeRecord", "Port", "Producer", "Records", "cut", "fingerprint"]
 
@@ -52,17 +55,29 @@ def cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
     }
 
 
-def fingerprint(doc: dict[str, Any], node_id: str) -> str:
+def fingerprint(doc: dict[str, Any], node_id: str, registry: Registry, seed: int) -> str:
     """Hash of what decides ``node_id``'s results in ``doc``: the blocks, versions and
-    params of the node and its ancestors, and the edges between them in file order (the
-    order of a ``multiple`` input). Positions, labels and edge ids do not count."""
+    params of the node and its ancestors, the edges between them in file order (the
+    order of a ``multiple`` input), and the run ``seed`` when one of them takes ``rng`` or
+    is a search or nested CV node (R105 c; the cache key's rule). Positions, labels and edge ids do not count."""
     part = cut(doc, [node_id])
     nodes = sorted(
         [n["node_id"], n["block_id"], n.get("block_version"), n.get("params", {})]
         for n in part["nodes"]
     )
     wires = [[e["from_node"], e["from_port"], e["to_node"], e["to_port"]] for e in part["edges"]]
-    return hashlib.sha256(json.dumps([nodes, wires], sort_keys=True).encode()).hexdigest()
+    random = any(_takes_rng(n["block_id"], registry) for n in part["nodes"])
+    mark = [nodes, wires, seed if random else None]
+    return hashlib.sha256(json.dumps(mark, sort_keys=True).encode()).hexdigest()
+
+
+def _takes_rng(block_id: str, registry: Registry) -> bool:
+    if block_id in (GRID_SEARCH, NESTED_CV):  # seeded through params too (the cache's always_seed)
+        return True
+    if block_id not in registry:
+        return False
+    block = registry.get(block_id)
+    return any("rng" in inspect.signature(m).parameters for m in (block.fit, block.apply))
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,9 +129,10 @@ class Records:
         states: Mapping[str, str],
         run: PipelineRun | None,
         datasets: Mapping[str, tuple[str, str]],
+        seed: int,
     ) -> None:
-        """Record a finished run of ``doc``: ``states`` are its final node states, ``run``
-        is ``None`` if it died outside its nodes, ``datasets[node_id]`` is
+        """Record a finished run of ``doc`` with root ``seed``: ``states`` are its final node
+        states, ``run`` is ``None`` if it died outside its nodes, ``datasets[node_id]`` is
         ``(dataset_id, result_key)``."""
         made: list[str] = []
         for node in doc["nodes"]:
@@ -141,7 +157,7 @@ class Records:
             old = self.nodes.get((pipeline_id, node_id))
             if state not in ("done", "error") and old is not None and old.ports:
                 continue  # not computed this time: the earlier results stay
-            mark = fingerprint(doc, node_id)
+            mark = fingerprint(doc, node_id, registry, seed)
             self.nodes[pipeline_id, node_id] = NodeRecord(mark, state, ports, dataset_id)
             made.append(node_id)
             for port in ports:
@@ -173,6 +189,11 @@ class Records:
             if found is not None and found.dataset_id not in (None, *datasets):
                 return False
         return True
+
+    def drop(self, pipeline_id: str) -> None:
+        """Forget ``pipeline_id``'s node records (its nodes read ``idle``)."""
+        for key in [k for k in self.nodes if k[0] == pipeline_id]:
+            del self.nodes[key]
 
     def clear(self) -> None:
         self.nodes.clear()

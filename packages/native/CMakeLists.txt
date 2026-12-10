@@ -20,6 +20,9 @@ endif()
 # Kernels: plain C++ library, shared by the extension and the Catch2 tests
 add_library(vibechem_kernels STATIC src/ks.cpp src/row_mean.cpp)
 target_include_directories(vibechem_kernels PUBLIC include)
+# std::jthread (parallel.hpp): explicit for standalone consumers on glibc < 2.34 (R75)
+find_package(Threads REQUIRED)
+target_link_libraries(vibechem_kernels PUBLIC Threads::Threads)
 target_compile_options(vibechem_kernels PRIVATE ${VIBECHEM_WARNINGS})
 # No fused multiply-add contraction (clang on arm64 contracts by default): the kernel
 # rounds like the plain expressions it is written as (R76)

@@ -49,7 +49,7 @@ from vibechem_core.errors import BlockInputError
 
 class SPXY(Block):
     block_id = "split.spxy"
-    version = "1.0.0"
+    version = "1.1.0"  # R76 tie rule can change the selection (R105 a)
     icon = "glyph-spxy"
     references = ("galvao2005spxy", "kennard1969", "esbensen2010validation")
     fitted = False

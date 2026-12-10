@@ -23,10 +23,11 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_core.errors import message_key
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, documented
-from vibechem_engine.api.projects import Session, absolute
+from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
 from vibechem_engine.ids import new_id
 
@@ -66,6 +67,21 @@ class _ExportJob:
         }
 
 
+def _raise(err: OSError) -> None:
+    raise err
+
+
+def _problem(status: int, code: str, title: str, params: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": f"https://vibechem.org/errors/{code.lower().replace('_', '-')}",
+        "title": title,
+        "status": status,
+        "code": code,
+        "message_key": message_key(code),
+        "params": params,
+    }
+
+
 def _write_project_vcz(project_dir: Path, output_path: Path, *, include_cache: bool) -> None:
     """Archive ``project_dir`` into ``output_path`` atomically, never following symlinks."""
     project_root = project_dir.resolve()
@@ -81,7 +97,10 @@ def _write_project_vcz(project_dir: Path, output_path: Path, *, include_cache: b
     tmp_path = Path(tmp_name)
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for dirpath, dirnames, filenames in os.walk(project_root, followlinks=False):
+            # onerror: a folder that cannot be listed fails the export (R103 a), never skipped
+            for dirpath, dirnames, filenames in os.walk(
+                project_root, onerror=_raise, followlinks=False
+            ):
                 current = Path(dirpath)
                 rel_dir = current.relative_to(project_root)
                 # Exclude cache/ at project root unless include_cache=True; skip symlinks.
@@ -98,9 +117,6 @@ def _write_project_vcz(project_dir: Path, output_path: Path, *, include_cache: b
                 for fname in sorted(filenames):
                     fpath = current / fname
                     if fpath.is_symlink():
-                        continue
-                    resolved = fpath.resolve()
-                    if resolved == target or resolved == tmp_path.resolve():
                         continue
                     arcname = fpath.relative_to(project_root).as_posix()
                     zf.write(fpath, arcname)
@@ -140,54 +156,29 @@ class Exports:
         def worker() -> None:
             with self._lock:
                 job.status = "running"
+            error: dict[str, Any] | None = None
             try:
                 _write_project_vcz(project_dir, output_path, include_cache=include_cache)
-            except OSError as err:
+            except OSError as err:  # unreadable project file/folder or unwritable target
                 _log.warning("project .vcz export %s failed: %s", export_id, err)
-                with self._lock:
-                    job.status = "failed"
-                    job.error = {
-                        "type": f"https://vibechem.org/errors/{PROJECT_PATH_NOT_WRITABLE.lower().replace('_', '-')}",
-                        "title": "Cannot write export archive",
-                        "status": 422,
-                        "code": PROJECT_PATH_NOT_WRITABLE,
-                        "message_key": "errors.project.path_not_writable",
-                        "params": {"path": str(output_path), "detail": str(err)},
-                    }
-                self._hub.publish(
-                    "export.finished",
-                    {"export_id": export_id, "status": "failed", "output_path": None},
-                    project_id=project_id,
-                )
+                # os.replace names the target second; a missing name means the target
+                failed = err.filename2 or err.filename
+                path = str(failed) if failed is not None else str(output_path)
+                error = _problem(422, PROJECT_PATH_NOT_WRITABLE, "Cannot write the export archive",
+                                 {"path": path, "detail": str(err)})  # fmt: skip
             except Exception as err:  # noqa: BLE001 — worker thread boundary; never leave job stuck running
                 _log.exception("project .vcz export %s crashed", export_id)
-                with self._lock:
-                    job.status = "failed"
-                    job.error = {
-                        "type": f"https://vibechem.org/errors/{ENGINE_INTERNAL_ERROR.lower().replace('_', '-')}",
-                        "title": "Export failed unexpectedly",
-                        "status": 500,
-                        "code": ENGINE_INTERNAL_ERROR,
-                        "message_key": "errors.engine.internal",
-                        "params": {"detail": str(err)},
-                    }
-                self._hub.publish(
-                    "export.finished",
-                    {"export_id": export_id, "status": "failed", "output_path": None},
-                    project_id=project_id,
-                )
-            else:
-                with self._lock:
-                    job.status = "succeeded"
-                self._hub.publish(
-                    "export.finished",
-                    {
-                        "export_id": export_id,
-                        "status": "succeeded",
-                        "output_path": str(output_path),
-                    },
-                    project_id=project_id,
-                )
+                error = _problem(500, ENGINE_INTERNAL_ERROR, "Export failed unexpectedly",
+                                 {"detail": str(err)})  # fmt: skip
+            status: Literal["succeeded", "failed"] = "failed" if error else "succeeded"
+            with self._lock:
+                job.status, job.error = status, error
+            self._hub.publish(
+                "export.finished",
+                {"export_id": export_id, "status": status,
+                 "output_path": None if error else str(output_path)},
+                project_id=project_id,
+            )  # fmt: skip
 
         threading.Thread(target=worker, name=f"vibechem-export-{export_id}", daemon=True).start()
         return initial
@@ -233,6 +224,9 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
                 {"detail": "output_path must not be empty"},
             )
         out_path = absolute(raw_out, "output_path")
+        # R103 (b): an archive inside the project could replace project.json
+        if out_path.resolve().is_relative_to(project_dir.resolve()):
+            raise invalid(("body", "output_path"), "Must be outside the project folder")
         if out_path.exists() and out_path.is_dir():
             raise ApiError(
                 422,
@@ -240,7 +234,9 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
                 "Output path is a directory",
                 {"path": str(out_path)},
             )
-        include_cache = bool(body.options.get("include_cache", False))
+        include_cache = body.options.get("include_cache", False)
+        if not isinstance(include_cache, bool):  # R103 (c): bool("false") is True
+            raise invalid(("body", "options", "include_cache"), "Must be true or false")
         return exports.start_project_vcz(
             project_id, project_dir, out_path, include_cache=include_cache
         )

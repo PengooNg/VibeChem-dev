@@ -374,7 +374,7 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
 `state` ∈ `idle | queued | running | done | stale | error`. The UI's "data here" marker uses these states.
 *(Proposed T4.02c; session-only results decided by Quan, 2026-12-03.)* The engine keeps each node's run results in memory until the project closes: after a restart or reopen every node is `idle` until a run (then served from the cache).
 - `idle`: no run of this session reached the node. During a run of the node: the live §3 state and `outputs: []` (keys arrive when the run ends, before `run.finished`).
-- After a run: `done` or `error` as the run left it. `stale`: the node or an ancestor was edited (block, version, params, edges; not position or label), an ancestor's result keys changed since the node was computed (e.g. a run of other targets or another seed that changed a random block's key), a result or a dataset it depends on is gone, or the run could not compute it. A run that does not compute a node (cancelled, upstream failure, not a target) keeps its earlier results.
+- After a run: `done` or `error` as the run left it. `stale`: the node or an ancestor was edited (block, version, params, edges; not position or label), the node or an ancestor takes a random Generator and was run with another seed than the settings' `default_seed` *(T5.00, R105 c)*, an ancestor's result keys changed since the node was computed (e.g. a run of other targets or another seed that changed a random block's key), a result or a dataset it depends on is gone, or the run could not compute it. A run that does not compute a node (cancelled, upstream failure, not a target) keeps its earlier results.
 - `outputs`: the ports that returned a value and can still be read, in the block's port order; `summary` is the §4.2 summary `content`. Unknown `node_id` → `422 REQUEST_INVALID` (`location` `path.node_id`).
 
 ### 2.7 Runs
@@ -492,7 +492,7 @@ Behaviour for `view=spectra`:
 | `report` | `html` | Report with methods paragraph + references (F-72, F-75). **PDF:** the desktop app converts the HTML with print-to-PDF; requesting `pdf` from the engine directly → `422 EXPORT_FORMAT_UNAVAILABLE` |
 | `model` | `vcm` | Model package (F-70) |
 | `python` | `py` | Runnable script (F-73) |
-| `project` | `vcz` | Zipped project; option `include_cache: false` |
+| `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
 | `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
 
 **`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
@@ -874,7 +874,7 @@ Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated 
 ### 6.6 `.vcz` project archive and cache index
 `.vcz` = zip of the project folder (`cache/` left out unless `include_cache`), to be read with entry checks like §6.4; built and specified in detail by the export step.
 
-**Cache folder `cache/` (T2.06, `vibechem_engine.cache`).** Key: `result_key` = `res_` + SHA-256 of the canonical JSON (sorted keys, `","`/`":"` separators, ASCII, no NaN) of `{key_version: 1, kind, block_id, block_version, params, inputs: [[port_id, input result key, rule], …] (sorted by port, edge order kept within a port), seed, fold, part, output}`, one key per task output. Task and node ids are not hashed.
+**Cache folder `cache/` (T2.06, `vibechem_engine.cache`).** Key: `result_key` = `res_` + SHA-256 of the canonical JSON (sorted keys, `","`/`":"` separators, ASCII, no NaN) of `{key_version: 2, kind, block_id, block_version, params, inputs: [[port_id, input result key, rule], …] (sorted by port, edge order kept within a port), seed, fold, part, output, versions}`, one key per task output; `versions` = `{"vibechem-core", "vibechem-engine", "vibechem-native"}` installed package versions (`null` when native is not installed), so an upgrade never serves the old build's results *(T5.00, R105 d; `key_version` 1 entries miss once)*. Task and node ids are not hashed.
 ```
 cache/entries/<64 hex>/state.json       one State, layout of save_state (§6.4)
 cache/entries/<64 hex>/arrays/<j>.npy

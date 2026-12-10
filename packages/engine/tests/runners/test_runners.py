@@ -37,6 +37,7 @@ from vibechem_core.reference_datasets import load_expected, load_reference_datas
 from vibechem_core.registry import Registry
 from vibechem_core.testing import assert_reference
 from vibechem_engine import runners
+from vibechem_engine.api.records import cut
 from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.executor import MappedArray, ProcessExecutor
 from vibechem_engine.runners import PipelineRun, run_pipeline
@@ -472,3 +473,20 @@ def test_each_validation_node_gets_its_own_seed(gasoline: SpectralDataset) -> No
         cast(Results, out.output(n, "results")).details["randomisation_seed"] for n in ("cv", "cv2")
     )
     assert first != second
+    # R105 (b): without cv, cv2 keeps its seed (it used to follow its place in stage 3)
+    alone = run(cut(doc, ["cv2"]), gasoline, ThreadExecutor())
+    assert cast(Results, alone.output("cv2", "results")).details["randomisation_seed"] == second
+
+
+def test_a_full_run_and_a_cut_run_draw_the_same_folds(gasoline: SpectralDataset) -> None:
+    # R105 (b): run-from-block and the auto lane drop nodes; seeds used to follow the task list
+    doc = pipeline("validate.kfold", {"k": 5, "shuffle": True}, pre="preprocess.snv")
+    doc["nodes"].append(doc["nodes"].pop(1))  # the folds node after PLS and SNV in stage 1
+    full = run(doc, gasoline, ThreadExecutor())
+    from_block = run(cut(doc, ["folds"]), gasoline, ThreadExecutor())
+    auto = run(cut(doc, ["folds", "pre"]), gasoline, ThreadExecutor())  # heavy PLS/CV dropped
+    rows = [
+        [f.validation.tolist() for f in cast(FoldSet, out.output("folds", "folds")).folds]
+        for out in (full, from_block, auto)
+    ]
+    assert rows[0] == rows[1] == rows[2]

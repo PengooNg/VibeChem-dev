@@ -4,10 +4,16 @@
 
 from __future__ import annotations
 
+import os
 import time
 import zipfile
 from pathlib import Path
 from typing import Any
+
+import pytest
+
+import vibechem_engine.api.exports as exports_module
+from vibechem_core.errors import message_key
 
 from .test_datasets import Project, check_error
 
@@ -74,21 +80,72 @@ def test_export_project_vcz_excludes_cache_by_default_and_includes_when_asked(
         assert "cache/entry.bin" in set(zf.namelist())
 
 
-def test_export_project_vcz_inside_project_dir_does_not_include_itself(
+def _export(proj: Project, output_path: Path, **options: Any) -> Any:
+    body = {"kind": "project", "format": "vcz", "output_path": str(output_path), "options": options}
+    return proj.client.post(f"{proj.url}/exports", json=body, headers=proj.auth)
+
+
+def test_export_path_inside_the_project_folder_is_refused(
     client: Any, auth: dict[str, str], tmp_path: Path
 ) -> None:
+    # R103 (b): an archive written into the project could replace project.json
     proj = Project(client, auth, tmp_path / "self.vibechem")
-    out_inside = proj.folder / "backup.vcz"
-    res = client.post(
-        f"{proj.url}/exports",
-        json={"kind": "project", "format": "vcz", "output_path": str(out_inside)},
-        headers=auth,
+    for inside in (proj.folder / "backup.vcz", proj.folder / "project.json", proj.folder):
+        body = check_error(_export(proj, inside), 422, "REQUEST_INVALID")
+        assert body["params"]["errors"][0]["location"] == "body.output_path"
+    assert not (proj.folder / "backup.vcz").exists()
+
+
+@pytest.mark.parametrize("value", ["false", 0, None, "yes"])
+def test_include_cache_must_be_a_boolean(
+    client: Any, auth: dict[str, str], tmp_path: Path, value: object
+) -> None:
+    # R103 (c): bool("false") is True, so a string used to include the cache
+    proj = Project(client, auth, tmp_path / "opt.vibechem")
+    body = check_error(
+        _export(proj, tmp_path / "o.vcz", include_cache=value), 422, "REQUEST_INVALID"
     )
+    assert body["params"]["errors"][0]["location"] == "body.options.include_cache"
+
+
+def test_an_unreadable_folder_fails_the_export(
+    client: Any, auth: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R103 (a): os.walk used to skip a folder it could not list and report success
+    proj = Project(client, auth, tmp_path / "locked.vibechem")
+    locked = proj.folder / "data" / "locked"
+    locked.mkdir(parents=True)
+    real_scandir = os.scandir
+
+    def scandir(path: Any = ".") -> Any:
+        if Path(path) == locked:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    out = tmp_path / "locked.vcz"
+    res = _export(proj, out)
     assert res.status_code == 202
     done = _wait_export(proj, res.json()["export_id"])
-    assert done["status"] == "succeeded"
-    with zipfile.ZipFile(out_inside, "r") as zf:
-        assert "backup.vcz" not in set(zf.namelist())
+    assert done["status"] == "failed"
+    assert done["error"]["code"] == "PROJECT_PATH_NOT_WRITABLE"
+    assert Path(done["error"]["params"]["path"]) == locked.resolve()
+    assert not out.exists()
+
+
+def test_an_unexpected_export_error_has_the_internal_message_key(
+    client: Any, auth: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R103 (g): the key comes from message_key(code), not a hand-written string
+    def boom(*_: object, **__: object) -> None:
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(exports_module, "_write_project_vcz", boom)
+    proj = Project(client, auth, tmp_path / "bug.vibechem")
+    done = _wait_export(proj, _export(proj, tmp_path / "bug.vcz").json()["export_id"])
+    assert done["status"] == "failed"
+    assert done["error"]["code"] == "ENGINE_INTERNAL_ERROR"
+    assert done["error"]["message_key"] == message_key("ENGINE_INTERNAL_ERROR")
 
 
 def test_export_refuses_unavailable_format_and_unknown_export_id(

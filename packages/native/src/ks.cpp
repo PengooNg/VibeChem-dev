@@ -69,7 +69,11 @@ void validate(const KsDistance& d, int n_threads) {
     const std::size_t n = d.sq.size();
     const bool sizes = d.Zc.size() == n * d.p && d.same.size() == n && d.Y.size() == n * d.k;
     const bool tie = d.tie >= 0.0 && std::isfinite(d.tie);
-    if (!sizes || !(d.max_x > 0.0) || !(d.max_y > 0.0) || !tie || n_threads < 1) {
+    // A negative or NaN norm gives NaN distances: the sort comparator would no longer be a
+    // strict weak order (R75)
+    const bool norms =
+        std::ranges::all_of(d.sq, [](double v) { return v >= 0.0 && std::isfinite(v); });
+    if (!sizes || !norms || !(d.max_x > 0.0) || !(d.max_y > 0.0) || !tie || n_threads < 1) {
         throw std::invalid_argument("ks: inconsistent inputs");
     }
 }

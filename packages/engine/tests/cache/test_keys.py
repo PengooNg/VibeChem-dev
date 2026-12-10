@@ -4,12 +4,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+import json
 import re
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
+import vibechem_engine.cache as cache_module
+from vibechem_core.block import Block, parse_params
+from vibechem_core.blocks.split.kennard_stone import KennardStone
+from vibechem_core.blocks.split.spxy import SPXY
 from vibechem_engine.cache import result_key
 from vibechem_engine.compiler import Task, TaskInput
 
@@ -33,8 +39,11 @@ def _key(task: Task = TASK, output: str = "spectra", **kw: Any) -> str:
 def test_pinned_value_from_hand_written_canonical_json() -> None:
     doc = (
         '{"block_id":"preprocess.msc","block_version":"1.0.0","fold":null,'
-        '"inputs":[["spectra","' + UP + '",null]],"key_version":1,"kind":"apply",'
-        '"output":"spectra","params":{"reference":"mean","window":3},"part":null,"seed":null}'
+        '"inputs":[["spectra","' + UP + '",null]],"key_version":2,"kind":"apply",'
+        '"output":"spectra","params":{"reference":"mean","window":3},"part":null,"seed":null,'
+        '"versions":'
+        + json.dumps(cache_module.VERSIONS, sort_keys=True, separators=(",", ":"))
+        + "}"
     )
     assert _key() == "res_" + hashlib.sha256(doc.encode()).hexdigest()
     assert re.fullmatch(r"res_[0-9a-f]{64}", _key())
@@ -88,3 +97,22 @@ def test_rejects_non_json_params_and_bad_input_keys() -> None:
         _key(input_keys=[])
     with pytest.raises(ValueError, match="result key"):
         _key(input_keys=["res_xyz"])
+
+
+@pytest.mark.parametrize("package", ["vibechem-core", "vibechem-engine", "vibechem-native"])
+def test_an_upgrade_of_a_package_changes_the_key(
+    package: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R105 (d): results of the old build must not be served after an upgrade
+    before = _key()
+    monkeypatch.setitem(cache_module.VERSIONS, package, "99.0.0")
+    assert _key() != before
+
+
+@pytest.mark.parametrize("block", [KennardStone, SPXY])
+def test_a_split_cached_before_the_r76_tie_rule_is_not_served(block: type[Block]) -> None:
+    # R105 (a): R76 can change the selection, so 1.0.0 entries must miss
+    assert block.version == "1.1.0"
+    params = dataclasses.asdict(cast(Any, parse_params(block.params_type, {})))
+    old = _key(block_id=block.block_id, block_version="1.0.0", params=params)
+    assert old != _key(block_id=block.block_id, block_version=block.version, params=params)

@@ -97,13 +97,13 @@ Legend: 👤 = Claude Code prepares, Quan acts and merges (stop `HUMAN_STEP`). Q
 | | [x] T4.10 i18n completeness |
 | | [x] T4.11 Engine restart handling |
 | | [x] T4.11b App dependency major upgrades |
-| | [ ] T4.12 Phase gate 👤 |
+| | [x] T4.12 Phase gate 👤 |
 
 Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 (Q1); T4.08a, T4.08b, T4.10, T4.11 and T4.11b follow it, before the gate.
 
 | Phase 5 *(proposed, T4.12)* |
 |---|
-| [ ] T5.00 Phase 4 gate fixes |
+| [x] T5.00 Phase 4 gate fixes |
 | [ ] T5.00b Phase 4 UI gate fixes 👁 |
 | [ ] T5.01 Production Electron shell + supervision |
 | [ ] T5.02 Engine bundle size budget |
