@@ -550,7 +550,7 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 | `run.started` | `pipeline_id`, `revision`, `planned_tasks`, `cached_tasks` | Run begins |
 | `node.state` | `node_id`, `state`, `code?`, `message_key?`, `params?` | Any node state change |
 | `node.progress` | `node_id`, `done`, `total`, `eta_s` | Long node (CV, search) |
-| `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run |
+| `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run. `total_tasks` also counts the validation nodes and their dependants still to come, and may grow as fold tasks become known; `eta_s` is `null` while their time is unknown |
 | `run.finished` | `status`, `duration_s`, `failed_nodes[]`, `cached_tasks` *(proposed T4.02b: top-level tasks loaded from the cache)* | Run ends |
 | `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?`, `code?`, `message_key?`, `params?` *(proposed T4.02b, for coded warnings)* | Engine/block logs |
 | `native.fallback` | `block_id`, `kernel`, `reason` | C++ kernel failed → Python reference used (`reason`: `worker_crashed` *(proposed T2.09)*) |
