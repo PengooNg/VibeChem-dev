@@ -1,6 +1,6 @@
 # VibeChem — Product Requirements (PRD)
 
-> Status: v0.7 · Owner: Quan (personal project) · Last updated: 2026-12-08
+> Status: v0.7 · Owner: Quan (personal project) · Last updated: 2026-12-09
 > v0.7 (2026-12-08): added F-76 (publication figure composer & multi-format export) and clarified P2 out-of-core HSI cubes in §6.
 > v0.6 (revise 261206): F-08 Learn popover and panel; new F-09 canvas productivity, F-10 run HUD and hybrid auto-run, F-11 groups/frames/notes.
 > Feature IDs (F-xx) are stable references for Claude Code, issues and commits. Do not renumber; add new IDs.
@@ -68,7 +68,7 @@ First cohort: researchers and students in Japan and Vietnam (EN/JA/VI). Personas
 - **F-84 Crash resilience.** Failing block or native kernel never closes the app or loses work; engine restarts and reopens the project.
 
 ## 5. Out of scope (all versions unless revisited)
-User accounts, cloud sync, multi-user collaboration · instrument control / live acquisition · commercial licensing or paid tiers · telemetry in v1 (any future telemetry opt-in only).
+Online user accounts, cloud sync, multi-user collaboration (optional offline local profiles for shared PCs are tracked in §10) · instrument control / live acquisition · commercial licensing or paid tiers · telemetry in v1 (any future telemetry opt-in only).
 
 ## 6. Releases
 | Release | Content |
@@ -104,6 +104,12 @@ Performance, scale, robustness, security: ARCHITECTURE.md §1.2 and §3. Quality
 | D-002 | 2026-11-16 | Vibrational spectroscopy first; general chemistry data later |
 | D-001 | 2026-11-16 | Free and open source, by and for researchers |
 Technical decisions: ARCHITECTURE.md §7–8.
+
+## 10. Future features (backlog, post-v1.0)
+Planned ideas to be scheduled and assigned `F-xx` IDs when prioritised (not part of v1.0 scope):
+
+- **Optional local profiles for shared PCs.** During setup or in settings, allow users to create multiple local profiles protected by a local password (for multi-user lab computers) or skip profile setup entirely for single-user use. Remains fully offline with no online accounts or cloud sync.
+- **Guided tour tracks across all functions.** Provide a designated guided tour introducing all application functions, with tailored tracks for both non-experienced researchers (P1) and experienced chemometricians (P2). Complements `F-06` (step-by-step pipeline wizard) and `F-08` (student tooltips).
 
 ---
 
