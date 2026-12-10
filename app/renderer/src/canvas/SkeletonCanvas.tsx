@@ -400,6 +400,13 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       onToggleAutoRun={(id) => {
         setAutoRun(id, !effectiveAutoRun(id));
       }}
+      onRunToHere={
+        project === null
+          ? undefined
+          : (id) => {
+              void startRun({ targets: [id], lane: "manual" });
+            }
+      }
       onLearn={(id) => {
         const found = nodes.find((n) => n.id === id);
         if (found !== undefined) useLearn.getState().openLearn(found.data.blockId);

@@ -5,7 +5,7 @@ import i18next from "@/i18n";
 import { describe, expect, it } from "vitest";
 
 import { EngineRequestError, type Problem } from "./client";
-import { errorText } from "./errorText";
+import { errorText, nodeErrorText } from "./errorText";
 
 const t = i18next.t.bind(i18next);
 const problem = (code: string, message_key: string): Problem => ({
@@ -34,5 +34,24 @@ describe("errorText", () => {
     expect(errorText(new EngineRequestError(0), t)).toBe(
       "Cannot reach the engine. Check that it is running.",
     );
+  });
+});
+
+describe("nodeErrorText", () => {
+  it("translates a coded block error, else names the code, else says it was unexpected", () => {
+    expect(
+      nodeErrorText(
+        { code: "BLOCK_CONSTANT_SPECTRA", messageKey: "errors.block.constant_spectra", params: {} },
+        t,
+      ),
+    ).toBe("Some spectra are flat (zero variance), so they cannot be scaled.");
+    expect(
+      nodeErrorText(
+        { code: "BLOCK_NEW_THING", messageKey: "errors.block.new_thing", params: {} },
+        t,
+      ),
+    ).toBe("This block failed (BLOCK_NEW_THING).");
+    expect(nodeErrorText({ code: null, messageKey: null, params: {} }, t)).toMatch(/unexpected/);
+    expect(nodeErrorText(undefined, t)).toMatch(/unexpected/);
   });
 });

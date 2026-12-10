@@ -40,7 +40,7 @@
     "data_here": "Data here · {{rows, number}} × {{cols, number}}",
     "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold",
     "check_result": "Check this result",
-    "leakage_safe": "Leakage-safe ✓",
+    "leakage_safe": "Leakage-safe",
     "leakage_safe_tip": "Every fitted step learns from the training rows of each fold only; no validation data reaches the model.",
     "minimap": "Minimap",
     "controls": "Zoom controls",
@@ -429,7 +429,20 @@
         "too_many_lv": "Latent variable count exceeds the limit.",
         "search_too_large": "Total search iterations exceed the limit.",
         "serial_too_large": "Search is too large for a single worker; increase n_jobs."
-      }
+      },
+      "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled.",
+      "msc_slope_invalid": "MSC: some spectra do not rise with the reference (slope ≤ 0).",
+      "missing_values": "The input has missing values (input {{port_id}}).",
+      "constant_response": "All reference values (y) are equal, so they cannot be modelled.",
+      "input_requirement_missing": "The input lacks what this block needs ({{requirement}}).",
+      "input_rows_mismatch": "The inputs share too few samples.",
+      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects."
+    },
+    "run": {
+      "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data."
+    },
+    "validation": {
+      "folds_invalid": "The folds do not cover every row exactly once (repeat {{repeat}})."
     }
   },
   "library": {
@@ -574,7 +587,8 @@
     "duplicate": "Duplicate",
     "delete": "Delete",
     "auto_run_enable": "Auto-run this block",
-    "auto_run_wait": "Wait for Run"
+    "auto_run_wait": "Wait for Run",
+    "run_to_here": "Run to here"
   },
   "selection": {
     "label": "Arrange selected blocks",
@@ -702,5 +716,10 @@
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
     "aria_value": "{{label}} {{percent}}%",
     "aria_waiting": "{{label}}: waiting for data"
+  },
+  "run_error": {
+    "unknown": "This block failed with an unexpected error. The engine log has the details.",
+    "code": "This block failed ({{code}}).",
+    "title": "Why it failed"
   }
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/CanvasMenu.tsx — right-click menus of the canvas (UI_GUIDE.md §8).
 //
-// On a block of the drawn pipeline: Duplicate, Delete. On the empty canvas: Add block…, Fit.
-// Elsewhere (edges, minimap, controls) no menu opens. "Run to here" comes with
-// T4.09b and "Learn" with T4.10b. Non-modal (§0 C11), on the menu layer (§0 C10).
+// On a block of the drawn pipeline: Run to here, auto-run, Duplicate, Learn, Delete. On the empty
+// canvas: Add block…, Fit. Elsewhere (edges, minimap, controls) no menu opens. Non-modal (§0 C11),
+// on the menu layer (§0 C10).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { XYPosition } from "@xyflow/react";
 import { type ReactNode, useState } from "react";
@@ -18,6 +18,8 @@ interface CanvasMenuProps {
   /** Whether a drawn block is currently set to auto-run (for right-click toggle, T4.09b). */
   autoRunFor?: (id: string) => boolean;
   onToggleAutoRun?: (id: string) => void;
+  /** Run the block with what it needs upstream (R106 (7)). */
+  onRunToHere?: (id: string) => void;
   onLearn?: (id: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
@@ -34,6 +36,7 @@ export function CanvasMenu({
   isDrawn,
   autoRunFor,
   onToggleAutoRun,
+  onRunToHere,
   onLearn,
   onDuplicate,
   onDelete,
@@ -71,6 +74,16 @@ export function CanvasMenu({
         >
           {target?.kind === "block" && (
             <>
+              {onRunToHere !== undefined && (
+                <ContextMenu.Item
+                  className={ITEM}
+                  onSelect={() => {
+                    onRunToHere(target.id);
+                  }}
+                >
+                  {t("menu.run_to_here")}
+                </ContextMenu.Item>
+              )}
               {onToggleAutoRun !== undefined && autoRunFor !== undefined && (
                 <>
                   <ContextMenu.Item

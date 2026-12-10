@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/NodeMarkers.tsx — pills under a pipeline block: "Data here" under the
-// furthest `done` block of each branch (UI_GUIDE.md §2.3) and the F-42 "Leakage-safe ✓" badge on
-// validation blocks (UI_GUIDE.md §6).
+// furthest `done` block of each branch (UI_GUIDE.md §2.3) and the F-42 "Leakage-safe" badge on
+// validation blocks (UI_GUIDE.md §6). Dot and check are drawn, not font glyphs (Quan, 2026-12-10).
+import { Check } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -14,7 +15,7 @@ import { cn } from "@/ui/utils";
 import type { RunState } from "./BlockWidget";
 
 const PILL =
-  "bg-surface rounded-full border px-2 py-0.5 text-xs whitespace-nowrap tabular-nums text-muted-foreground";
+  "bg-surface inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap tabular-nums text-muted-foreground";
 
 interface NodeMarkersProps {
   id: string;
@@ -62,13 +63,20 @@ export function NodeMarkers({ id, state, validates }: NodeMarkersProps) {
       {safe && (
         <span title={t("canvas.leakage_safe_tip")} className={cn(PILL, "border-state-done")}>
           {t("canvas.leakage_safe")}
+          <Check aria-hidden size={12} strokeWidth={2.5} className="text-state-done shrink-0" />
         </span>
       )}
       {shape !== undefined && (
         <span className={PILL}>
-          <span aria-hidden className="text-state-done">
-            ●{" "}
-          </span>
+          <svg
+            aria-hidden
+            width={8}
+            height={8}
+            viewBox="0 0 8 8"
+            className="text-state-done shrink-0"
+          >
+            <circle cx={4} cy={4} r={3.5} fill="currentColor" />
+          </svg>
           {t("canvas.data_here", shape)}
         </span>
       )}

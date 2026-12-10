@@ -20,8 +20,17 @@ import {
 import { useEngineStatus } from "./engineStatus";
 import { useProject, validate } from "./project";
 
+/** Why a node failed: the coded error of its `node.state` `error` event; `code` null when uncoded. */
+export interface NodeError {
+  code: string | null;
+  messageKey: string | null;
+  params: Readonly<Record<string, unknown>>;
+}
+
 export interface NodeRun {
   state: RunState;
+  /** Set while `state` is `error` (DATA_MODEL.md §3 `node.state`). */
+  error?: NodeError;
   /** Share of the node's tasks done while it runs, 0–1. */
   progress?: number;
   /** A warning to verify since the last run started ("check this result", display only). */
@@ -112,8 +121,21 @@ function setJob(view: RunView, runId: string, change: Partial<JobRun>): RunView 
 function setNode(view: RunView, id: string, change: Partial<NodeRun>): RunView {
   const node = { ...(view.nodes[id] ?? IDLE), ...change };
   if (change.state !== undefined && change.state !== "running") node.progress = undefined;
+  if (change.state !== undefined && change.state !== "error") node.error = undefined;
   if (node.state === "done") node.stored = true;
   return { ...view, nodes: { ...view.nodes, [id]: node } };
+}
+
+function nodeError(data: {
+  code?: string | null;
+  message_key?: string | null;
+  params?: Readonly<Record<string, unknown>> | null;
+}): NodeError {
+  return {
+    code: data.code ?? null,
+    messageKey: data.message_key ?? null,
+    params: data.params ?? {},
+  };
 }
 
 /** The view after one event; events of other projects only advance `seq`. */
@@ -205,7 +227,10 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       });
     }
     case "node.state": {
-      const updated = setNode(next, event.data.node_id, { state: event.data.state });
+      const updated = setNode(next, event.data.node_id, {
+        state: event.data.state,
+        ...(event.data.state === "error" ? { error: nodeError(event.data) } : {}),
+      });
       if (updated.hud.kind !== "running") return updated;
       const nid = event.data.node_id;
       const runNodes = updated.hud.runNodes.includes(nid)
@@ -289,7 +314,10 @@ export function applySnapshot(
     });
   }
   for (const n of snapshot.nodes) {
-    next = setNode(next, n.node_id, { state: n.state });
+    next = setNode(next, n.node_id, {
+      state: n.state,
+      ...(n.state === "error" ? { error: nodeError(n) } : {}),
+    });
     if (n.progress != null && n.state === "running") {
       next = setNode(next, n.node_id, {
         progress: n.progress.total > 0 ? n.progress.done / n.progress.total : 0,

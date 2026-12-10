@@ -228,3 +228,43 @@ describe("applySnapshot", () => {
     expect(view.seq).toBe(500);
   });
 });
+
+describe("failure reason (R106 (1))", () => {
+  it("keeps the coded error of a failed node until its next state", () => {
+    let view = applyEvent(
+      EMPTY,
+      event("node.state", {
+        node_id: "nd_snv",
+        state: "error",
+        code: "BLOCK_CONSTANT_SPECTRA",
+        message_key: "errors.block.constant_spectra",
+        params: { rows: [3] },
+      }),
+      PROJECT,
+    );
+    expect(view.nodes["nd_snv"]?.error).toEqual({
+      code: "BLOCK_CONSTANT_SPECTRA",
+      messageKey: "errors.block.constant_spectra",
+      params: { rows: [3] },
+    });
+    view = applyEvent(view, state("nd_snv", "queued"), PROJECT);
+    expect(view.nodes["nd_snv"]?.error).toBeUndefined();
+  });
+
+  it("records an uncoded failure and the error of a snapshot", () => {
+    const uncoded = applyEvent(EMPTY, state("nd_pls", "error"), PROJECT);
+    expect(uncoded.nodes["nd_pls"]?.error).toEqual({ code: null, messageKey: null, params: {} });
+    const snap = applySnapshot(EMPTY, {
+      last_seq: 1,
+      nodes: [
+        {
+          node_id: "nd_cv",
+          state: "error",
+          code: "RUN_OUT_OF_MEMORY",
+          message_key: "errors.run.out_of_memory",
+        },
+      ],
+    });
+    expect(snap.nodes["nd_cv"]?.error?.code).toBe("RUN_OUT_OF_MEMORY");
+  });
+});

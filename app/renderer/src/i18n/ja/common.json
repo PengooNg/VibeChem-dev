@@ -40,7 +40,7 @@
     "data_here": "データ位置 · {{rows, number}} × {{cols, number}}",
     "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます",
     "check_result": "この結果を確認してください",
-    "leakage_safe": "リークなし ✓",
+    "leakage_safe": "リークなし",
     "leakage_safe_tip": "学習するステップは各分割の学習データだけから学習します。検証データはモデルに届きません。",
     "minimap": "ミニマップ",
     "controls": "ズーム操作",
@@ -429,7 +429,20 @@
         "too_many_lv": "潜在変数数が上限を超えています。",
         "search_too_large": "探索の総反復数が上限を超えています。",
         "serial_too_large": "1 ワーカーでは探索が大きすぎます。n_jobs を増やしてください。"
-      }
+      },
+      "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。",
+      "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。",
+      "missing_values": "入力に欠損値があります (入力 {{port_id}})。",
+      "constant_response": "参照値 (y) がすべて同じため、モデル化できません。",
+      "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。",
+      "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。",
+      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。"
+    },
+    "run": {
+      "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。"
+    },
+    "validation": {
+      "folds_invalid": "フォールドが各行をちょうど 1 回ずつ含んでいません (繰り返し {{repeat}})。"
     }
   },
   "library": {
@@ -574,7 +587,8 @@
     "duplicate": "複製",
     "delete": "削除",
     "auto_run_enable": "このブロックを自動実行",
-    "auto_run_wait": "実行ボタンまで待機"
+    "auto_run_wait": "実行ボタンまで待機",
+    "run_to_here": "ここまで実行"
   },
   "selection": {
     "label": "選択したブロックを整列",
@@ -702,5 +716,10 @@
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
     "aria_value": "{{label}} {{percent}}%",
     "aria_waiting": "{{label}}: データ待機中"
+  },
+  "run_error": {
+    "unknown": "予期しないエラーでこのブロックが失敗しました。詳細はエンジンのログにあります。",
+    "code": "このブロックは失敗しました ({{code}})。",
+    "title": "失敗の理由"
   }
 }

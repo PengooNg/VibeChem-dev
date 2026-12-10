@@ -5,14 +5,14 @@ import { ArrowUpRight, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/api/errorText";
+import { errorText, nodeErrorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
 import { useCanvasView } from "@/state/canvasView";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
-import { markStale } from "@/state/run";
+import { markStale, useRun } from "@/state/run";
 
 import { OutputPreview } from "./OutputPreview";
 import { ParamForm } from "./ParamForm";
@@ -86,6 +86,7 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
   const detail = useBlockDetail(
     open && dockTab === "inspector" ? (node?.data.blockId ?? null) : null,
   );
+  const failed = useRun((s) => (node === undefined ? undefined : s.nodes[node.id]));
   const owner = groups.find((g) => node !== undefined && g.node_ids.includes(node.id));
   const activeLearnBlock = learnBlockId ?? node?.data.blockId ?? null;
 
@@ -246,6 +247,16 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
                 </button>
               )}
             </header>
+
+            {failed?.state === "error" && (
+              <section
+                role="alert"
+                aria-label={t("run_error.title")}
+                className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
+              >
+                {nodeErrorText(failed.error, t)}
+              </section>
+            )}
 
             <ParamForm
               nodeId={node.id}

@@ -40,7 +40,7 @@
     "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
     "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
     "check_result": "Hãy kiểm tra kết quả này",
-    "leakage_safe": "Không rò rỉ ✓",
+    "leakage_safe": "Không rò rỉ",
     "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình.",
     "minimap": "Bản đồ thu nhỏ",
     "controls": "Điều khiển thu phóng",
@@ -429,7 +429,20 @@
         "too_many_lv": "Số biến tiềm ẩn vượt quá giới hạn.",
         "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
         "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
-      }
+      },
+      "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá.",
+      "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0.",
+      "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}).",
+      "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không thể lập mô hình.",
+      "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}).",
+      "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung.",
+      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần."
+    },
+    "run": {
+      "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu."
+    },
+    "validation": {
+      "folds_invalid": "Các fold không chứa mỗi hàng đúng một lần (lần lặp {{repeat}})."
     }
   },
   "library": {
@@ -574,7 +587,8 @@
     "duplicate": "Nhân bản",
     "delete": "Xóa",
     "auto_run_enable": "Tự động chạy khối này",
-    "auto_run_wait": "Chờ nhấn Chạy"
+    "auto_run_wait": "Chờ nhấn Chạy",
+    "run_to_here": "Chạy đến đây"
   },
   "selection": {
     "label": "Sắp xếp các khối đã chọn",
@@ -702,5 +716,10 @@
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
     "aria_value": "{{label}} {{percent}}%",
     "aria_waiting": "{{label}}: đang chờ dữ liệu"
+  },
+  "run_error": {
+    "unknown": "Khối này lỗi do một sự cố không lường trước. Chi tiết có trong nhật ký của engine.",
+    "code": "Khối này bị lỗi ({{code}}).",
+    "title": "Lý do lỗi"
   }
 }
