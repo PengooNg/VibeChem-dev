@@ -10,6 +10,7 @@
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-10 · T5.03 · MISSING_INPUT · answer two points: (1) merge without screenshots of the Windows and macOS warning dialogs and take them at the T5.07 install (recommended), or supply them now; (2) allow a CSS change in `app/renderer/src/index.css` that gives React Flow's attribution link a 32 px hit area, so `/audit-ui quick` has no fail (recommended) · #170
 - ~~2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156~~ resolved: Decision by Quan, BUG PR #158 merged (Antigravity review: merge as is; follow-ups in R03), redraw bound 250 ms on CI only
 - 2026-12-10 · T4.12 · noted · **remind Quan during Phase 5:** run the deferred Phase 4 manual checks (QA §9.1 items 1–9; deferred while working remotely) · #162
 - 2026-12-05 · T4.06a · noted · still open from T4.04g: UI_GUIDE §4.0 preferences, glyph redraws, S3 results and the §4 *draft* mark (widget variant, stroke and `Transform` shape now recorded) · R88
@@ -141,6 +142,7 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
+| 2026-12-10 | T5.03 | MISSING_INPUT | Screenshots of the OS warning dialogs (no Mac, no clean Windows VM); decision on the R93 attribution link, which fails `/audit-ui` C1 | open |
 | 2026-12-10 | T4.12 | HUMAN_STEP | Phase 4 gate review and decisions; merge #162 and #113 | resolved 2026-12-10: Quan merged #162 and #113 (approves the Phase 5 detail and R105 b–d) |
 | 2026-12-09 | T4.13a | HUMAN_STEP | Review ADR-012, format v2 and `flatten_pipeline`; merge #149 | resolved 2026-12-09: Quan merged #149 |
 | 2026-12-09 | T4.10c | HUMAN_STEP | Review maths and JA/VI Learn text; merge #148 | resolved 2026-12-09: Quan merged #148 |
@@ -174,6 +176,7 @@
 <!-- Log hidden resource signals on any stop, retry loop (>1 attempt on same cause), compaction, quota switch, false gate deny, empty reviewer diff, or tool miss (docs/rules/WORKFLOW.md#stop-safely-never-mid-section). Reviewed at every phase gate (docs/QA.md#11-health-metrics-tracked-per-phase-in-the-gate-report). -->
 | Date | Step / PR | Platform & Model | Signal | Symptom & cost | Fix / follow-up |
 |---|---|---|---|---|---|
+| 2026-12-10 | T5.03 / #170 | Claude (`sonnet`) | `false-deny`, `tool-miss` | The gate read `..` inside a heredoc-edited workflow line as a path outside the project (used Edit instead). The `macos-latest` installers job was cancelled once: GitHub had no arm64 runner for 19 min. | Re-run the job; no change needed. |
 | 2026-12-10 | T4.12 gate | Claude (`opus`) | `review-noise` | PROGRESS.md drifted without anyone noticing: T4.06g step-log row truncated (no PR, estimate, model), no row for BUG #158, three "Needs you" lines left after #130/#148/#149 merged, Phase 3 gate decision still "pending" after #111/#106 merged; cost: gate metrics partly rebuilt from `gh` | Proposed: after each merge, check the step row has all 8 cells and drop its "Needs you" line (`merge_step.py`, Quan-only, or `scribe`) |
 | 2026-12-10 | `[SYNC]` prompt-harness-cleanup | Claude + Antigravity (`sonnet` / `neon`) | `review-noise`, `tool-miss`, `context` | Repeated `--label` in `/resume` & `/status` hid 3 open `S2` bugs; `cpp-reviewer`/`mle-reviewer` ran plain `git diff` after commits; 12 step-specific skills auto-loaded every turn; `superpowers` & arbitrary `≈ 3 cp` / `1.5×` stops added friction; cheap steps ran full multi-reviewer stack | Fixed `gh --search`, phase-branch diffs, C++20 paths, `ui-ux-pro-max` paths; dropped `superpowers`; added `R0/R1/R2` reviewer tiers; pruned auto-loaded skills; replaced arbitrary stop thresholds with signal triggers |
 | 2026-12-10 | T5.00b / #166 | Claude (`opus`) | `tool-miss` | On the laptop, Bash calls without `eval "$(fnm env --shell bash)"` fail `node`/`pnpm` ("can't find the necessary environment variables"); `cd app` triggers the same error. Commands with parent-relative paths, and even a tilde in text, are denied by the gate as "outside the project". About 6 retried calls | Put `fnm env` in the Git Bash profile on the laptop, or let `check.py` find node itself; use absolute paths |
