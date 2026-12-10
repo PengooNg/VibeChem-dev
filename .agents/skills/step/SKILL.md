@@ -15,12 +15,12 @@ Run one VibeChem step in a **Gemini 4 Neon** T3 thread (sequentially; do not fan
 
 ## Procedure
 1. **Quota Preflight (Step 0):** Check weekly usage % for both Claude Code and Antigravity (T3 `/usage-limits` or CLI `/usage`).
-   - Both `< 90%`: normally Claude executes steps; proceed only if Quan explicitly requested Antigravity execution.
+   - Both `< 90%` (**70/30 Parallel Normal mode**): Antigravity runs Lane B standalone UI/plots/jobs/learn/i18n steps in `c:\dev\vibechem-agy` alongside Claude in `c:\dev\vibechem`, and reviews Claude `HARD_PATHS`/👁/🔒 PRs. Keep `VIBECHEM_AGY_MODE=readonly` during review-only threads.
    - Claude `≥ 90%`, Antigravity `< 90%` (**Contingency A**): proceed on Gemini 4 Neon.
    - Both `≥ 90%` or unreadable: **HARD STOP** immediately and query Quan without touching files.
-2. **Session preflight & step lookup:** Follow docs/rules/WORKFLOW.md#session-preflight. Run `uv run python scripts/pick_model.py <step-id> --platform antigravity`. Read the step in `docs/TASKS.md`, its row in docs/TOOLS.md#3-step-map, and only the files listed there. Check open PRs (`gh pr list --search "[T<x>]" --state open`); if one exists, switch to the `vibechem-resume` procedure.
+2. **Workspace, preflight & step lookup:** Immediately run `uv run python scripts/pick_model.py --check-workspace --platform antigravity --phase <N>` (add `--contingency-a` if Claude `≥ 90%`). If it exits `4`, **stop immediately and notify Quan** with the exact wrong-worktree or wrong-branch error. Follow docs/rules/WORKFLOW.md#session-preflight. Run `uv run python scripts/pick_model.py <step-id> --info --platform antigravity`. Read the step in `docs/TASKS.md`, its row in docs/TOOLS.md#3-step-map, and only the files listed there. Check open PRs (`gh pr list --search "[T<x>]" --state open`); if one exists, switch to the `vibechem-resume` procedure.
 3. **Plan:** Load `.claude/skills/ponytail/SKILL.md` (level `full`). Write the plan (assumptions, reuse ladder, estimate table for M/L steps, tools/review checklists, files, checkpoints) to `docs/handoff/<step-id>.md`. If "Done when" is vague, read `.claude/skills/intent-driven-development/SKILL.md` and rewrite it into checkable AC lines. Check every stop condition before writing code. If Quan asked to wait for approval, pause after writing the plan.
-4. **Branch & checkpoints:** Branch from `phase-<N>` (`git switch phase-<N> && git pull && git switch -c t<step>-<short-name>`). Implement one checkpoint at a time:
+4. **Branch & checkpoints:** Branch from `origin/phase-<N>` (`git fetch origin phase-<N> && git switch -c t<step>-<short-name> origin/phase-<N>`, avoiding Git's worktree branch-lock error on `phase-<N>`). Implement one checkpoint at a time:
    - Run `uv run python scripts/check.py --fast --only <area>`.
    - Commit (`T<x> cp<k>: <summary>`) and push.
    - After cp1, open a draft PR targeting `phase-<N>` titled `[T<x>] <title>`, label `in-progress`, starting with the Status line.
@@ -34,5 +34,6 @@ Run one VibeChem step in a **Gemini 4 Neon** T3 thread (sequentially; do not fan
    - On `app/` steps, run `.claude/skills/audit-ui/SKILL.md` (`quick`, or `full` + `break-ui` on 👁 steps) and attach screenshots to the PR (never commit `.playwright-cli/`).
 6. **Ready & merge policy:**
    - Mark PR ready and run `gh pr checks <n> --watch` (at most 2 CI fix attempts, then stop `CI_RED`).
-   - **HARD_PATHS / 👤 guard:** If the step is marked 👤 OR `pick_model.py` returned `rule 2` (`HARD_PATHS`: `packages/native/`, scheduler/executor/compiler/cache, validate/split/select/transfer, `metrics.py`, `METHODS.md`) while running in Contingency A, **do NOT merge** — mark ready and stop `HUMAN_STEP` so Quan reviews and merges.
+   - **Cross-review & HARD_PATHS / 👤 guard:** Lane B PRs require a Claude `Sonnet` cross-review (`ponytail-review` + `silent-failure-hunter`) before merge. If the step is marked 👤 OR `pick_model.py` returned `rule 2` (`HARD_PATHS`: `packages/native/`, scheduler/executor/compiler/cache, validate/split/select/transfer, `metrics.py`, `METHODS.md`) while running on Antigravity, **do NOT merge** — mark ready and stop `HUMAN_STEP` so Quan reviews and merges.
    - Otherwise merge only via `uv run python scripts/merge_step.py <n>`.
+   - **Notify Quan:** Always finish with a clear `COMPLETED T<x>` (PR number, merged/ready status, cross-review status) or `STOP T<x>` banner so T3 notifies Quan immediately.

@@ -62,9 +62,10 @@ _(work PC on weekdays, laptop on weekends)_
 - If an open step PR is labelled `in-progress` (not `paused`) when a session starts, it may be running on the other machine or was cut off: ask Quan before touching it.
 
 ### Cross-platform handoff (T3 Code)
-- **Single checkout, one writer at a time:** point T3 Code at the existing repo checkout (`c:\dev\vibechem` / clone path), not T3 auto-worktrees, so `.venv`, `app/node_modules`, and `merge_step.py` branch mechanics stay intact. Never run two writing threads at once.
+- **Two persistent workspaces (one writer per folder):** point Claude (Lane A) at `c:\dev\vibechem` and Antigravity (Lane B) at `c:\dev\vibechem-agy` (`git worktree add --detach C:\dev\vibechem-agy origin/phase-<N>`, with its own `.venv` and `app/node_modules`). Lane B branches directly from `origin/phase-<N>` because Git does not allow checking out `phase-<N>` in two worktrees at once. Never use T3 ephemeral auto-worktrees, and never run two writers in the same folder. Run `uv run python scripts/pick_model.py --check-workspace` at start to catch wrong worktrees/branches immediately.
+- **Four parallel guardrails:** (1) disjoint `Files:` scopes (for example `packages/` on Lane A while `app/` plots/jobs/learn/i18n runs on Lane B), (2) independent `depends` in `docs/TASKS.md`, (3) set `VIBECHEM_E2E_PORT` on Lane B so Playwright tests do not collide, (4) update `docs/PROGRESS.md` and `docs/TASKS.md` ticks right before merge after pulling the latest `phase-<N>`.
 - **T3 permissions & settings:** set new threads to **`Auto-accept edits`** (composer modes: `Supervised`, `Auto-accept edits`, `Auto`, `Full access` — never `Full access`). Approve `.claude/settings.json` hooks on first run and smoke-test a denied command (`git push --force`). Enable `Settings → Providers → Usage access` for Antigravity, set `Settings → Providers → Text generators` to a light model (`haiku` or `hydrogen`), and set quota alerts at 75% and 90%.
-- **Shared state:** cross-platform handoffs (Claude ↔ Antigravity in Contingency A, or T3 `delegate_task` for read-only review) communicate through the git branch, `docs/handoff/<step-id>.md`, and the PR Status line — never chat memory alone.
+- **Shared state:** cross-platform handoffs (70/30 parallel cross-reviews, Claude ↔ Antigravity in Contingency A, or T3 `delegate_task` for read-only review) communicate through the git branch, `docs/handoff/<step-id>.md`, and the PR Status line — never chat memory alone.
 
 ### Status request
 _(`/status`, or "where are we?")_
