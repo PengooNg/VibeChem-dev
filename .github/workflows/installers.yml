@@ -4,7 +4,8 @@
 # (app/electron-builder.yml), then smoke-test the packaged output:
 #   1. the bundled engine announces port + token and `/health` is ready (scripts/smoke_engine.py);
 #   2. the packaged app runs a Dataset -> SNV pipeline from app://vibechem (app/e2e/packaged.spec.ts).
-# Installer sizes go to the job summary. Unsigned builds (D-015).
+# Installer sizes go to the job summary; a file over INSTALLER_BUDGET_MB fails the job (T5.02).
+# Unsigned builds (D-015).
 # Runs on PRs that touch packaging paths or carry the `build-installers` label,
 # and on pushes to `phase-*` that touch those paths.
 name: installers
@@ -36,6 +37,7 @@ concurrency:
 env:
   FORCE_COLOR: "1"
   PYTHONIOENCODING: utf-8
+  INSTALLER_BUDGET_MB: "400" # per installer file (TECH_STACK.md §12)
 
 jobs:
   gate:
@@ -129,19 +131,29 @@ jobs:
           else
             pnpm exec playwright test e2e/packaged.spec.ts
           fi
-      - name: Installer sizes
+      - name: Installer sizes (fails over the budget)
         run: |
+          shopt -s nullglob
+          files=(app/dist/*.exe app/dist/*.dmg app/dist/*.AppImage app/dist/*.deb)
+          [ ${#files[@]} -gt 0 ] || { echo "::error::no installer files in app/dist"; exit 1; }
           {
             echo "### Installer sizes (${{ matrix.name }})"
             echo '| File | MB |'
             echo '|---|---|'
-            for f in app/dist/*.exe app/dist/*.dmg app/dist/*.AppImage app/dist/*.deb; do
-              [ -f "$f" ] || continue
+            for f in "${files[@]}"; do
               bytes=$(wc -c < "$f")
               echo "| $(basename "$f") | $(( (bytes + 524288) / 1048576 )) |"
             done
             echo "| engine bundle (unpacked) | $(du -sm "${{ matrix.resources }}/engine" | cut -f1) |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          over=0
+          for f in "${files[@]}"; do
+            if [ "$(wc -c < "$f")" -gt $(( INSTALLER_BUDGET_MB * 1048576 )) ]; then
+              echo "::error::$(basename "$f") is over the ${INSTALLER_BUDGET_MB} MB installer budget"
+              over=1
+            fi
+          done
+          exit "$over"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installers-${{ matrix.name }}
