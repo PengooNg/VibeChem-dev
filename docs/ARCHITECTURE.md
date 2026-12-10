@@ -178,7 +178,7 @@ Format: Status · Date · Context · Options · Decision · Consequences · Acti
 **Actions:** parallel spike (T0.13) incl. Windows spawn — done: 2.1–2.2× at 4 workers, bit-identical to serial on 3 OS and frozen (`docs/spikes/parallel.md`). Executor step: `loky_freeze_support()` in the engine entry (frozen loky fails without it), loky `>=3.7,<3.8`, frozen executor test in `installers.yml`, fixed BLAS width per task, memmap above a size threshold, `VECLIB_MAXIMUM_THREADS=1` on macOS, cross-machine checks by tolerance. Determinism test in nightly CI.
 
 ### ADR-005 Blocks define the UI (schema-driven, optional custom panels)
-**Status:** Accepted · 2026-11-24 (proposed 2026-11-17); review again at the Phase 4 gate
+**Status:** Accepted · 2026-11-24 (proposed 2026-11-17); reviewed at the Phase 4 gate (T4.12, *proposed*: 23 blocks, 0 custom panels, keep as is); review again at the Phase 6 gate (first ROI / range-brushing blocks)
 **Context:** ~90 P0 blocks, mostly AI-generated; hand-built UI per block would not scale.
 **Options:** fully schema-driven · hand-built panel per block · hybrid.
 **Decision:** Hybrid — inspector generated from block metadata; custom React panel only for interactions forms can't express (ROI drawing, peak picking, range brushing).
