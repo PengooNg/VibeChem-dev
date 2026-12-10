@@ -32,10 +32,12 @@ ENTRY = REPO / "packages" / "engine" / "src" / "vibechem_engine" / "api" / "__ma
 BUILD = REPO / "build"
 NAME = "vibechem-engine"
 DIST = BUILD / "engine"
-# pyarrow parts the engine never loads (it only writes Arrow IPC streams): Flight, Substrait,
-# S3/cloud/HDFS filesystems, datasets, Parquet and ORC. Windows, Linux and macOS spellings.
+# pyarrow parts the engine never loads (it only writes Arrow IPC streams). The Substrait,
+# dataset and Parquet libraries go on Windows only: on Linux and macOS ``pyarrow.lib`` links
+# against them, so ``import pyarrow`` fails without them.
 UNUSED_ARROW = re.compile(
-    r"(lib)?(arrow_(python_)?(flight|substrait|s3|dataset|parquet_encryption)|parquet)\."
+    r"(lib)?arrow_(python_)?(flight|s3|parquet_encryption)\."
+    r"|(arrow_substrait|arrow_dataset|parquet)\.dll$"
     r"|_(flight|substrait|s3fs|azurefs|gcsfs|hdfs|orc|dataset\w*|parquet\w*)\."
 )
 # Sources and import libraries for compiling against a package; never read at run time.
