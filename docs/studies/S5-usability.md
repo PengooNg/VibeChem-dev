@@ -35,9 +35,16 @@ The path works: new project, import (all column roles suggested correctly), 3 bl
 Not tried: the installed app (CI runs the core flows against it), Japanese and Vietnamese screens, macOS and Linux.
 
 ## Alpha build
-Installers of `phase-5` at `258b070` (includes the import screen). Download needs a GitHub login and the files expire 14 days after the build, so download them once and hand them to participants yourself. Install notes: [docs/install/](../install/first-launch.en.md). The "releases page" those notes mention has no release yet.
+Installers of `phase-5` at `258b070` (includes the import screen). Download needs a GitHub login, so download the files once and hand them to participants yourself. Install notes: [docs/install/](../install/first-launch.en.md). The "releases page" those notes mention has no release yet.
 
-BUILD_LINKS
+| For | Download | Size |
+|---|---|---|
+| Windows | [installers-windows](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16487916452) | 216 MB |
+| macOS, Apple chip | [installers-macos](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16488265727) | 232 MB |
+| macOS, Intel | [installers-macos-intel](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16487942064) | 249 MB |
+| Linux (`.deb` and AppImage) | [installers-linux](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16487012715) | 480 MB |
+
+[Run 48714763742](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742), all four builds passed. The files expire on 2026-12-25; after that, use the artifacts of the newest `installers` run on `phase-5`.
 
 ## Before each session
 1. Install the build on the session computer (not part of the participant's task). Start it once.
