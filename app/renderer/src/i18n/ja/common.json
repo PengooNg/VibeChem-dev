@@ -510,7 +510,9 @@
     },
     "title": "設定",
     "update_check": "更新を毎日確認する",
-    "update_not_saved": "この設定は保存できませんでした。"
+    "update_not_saved": "この設定は保存できませんでした。",
+    "on": "オン",
+    "off": "オフ"
   },
   "shortcuts": {
     "title": "キーボードショートカット",

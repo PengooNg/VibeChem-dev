@@ -11,16 +11,18 @@ export function UpdateCheckSetting() {
   if (status === null) return null;
   return (
     <>
-      <label className="text-muted-foreground flex min-h-8 items-center justify-between gap-2">
+      <label className="text-muted-foreground flex items-center justify-between gap-2">
         {t("settings.update_check")}
-        <input
-          type="checkbox"
-          checked={status.enabled}
+        <select
+          value={status.enabled ? "on" : "off"}
           onChange={(event) => {
-            void setUpdateCheck(event.target.checked);
+            void setUpdateCheck(event.target.value === "on");
           }}
-          className="accent-primary focus-visible:outline-focus size-4 shrink-0 cursor-default focus-visible:outline-2 focus-visible:outline-offset-2"
-        />
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-36 shrink-0 cursor-default rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          <option value="on">{t("settings.on")}</option>
+          <option value="off">{t("settings.off")}</option>
+        </select>
       </label>
       {failed === "save" && (
         <p role="alert" className="text-state-error">

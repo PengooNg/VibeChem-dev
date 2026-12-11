@@ -39,10 +39,10 @@ test("shows a newer version, switches the check off and copies diagnostics", asy
     const page = await app.firstWindow();
     await expect(page.getByText("VibeChem 99.0.0 is available.")).toBeVisible();
     await page.getByRole("button", { name: "Settings" }).click();
-    const box = page.getByRole("checkbox", { name: "Check for updates daily" });
-    await expect(box).toBeChecked();
-    await box.click();
-    await expect(box).not.toBeChecked();
+    const box = page.getByRole("combobox", { name: "Check for updates daily" });
+    await expect(box).toHaveValue("on");
+    await box.selectOption("off");
+    await expect(box).toHaveValue("off");
     await expect(page.getByText("VibeChem 99.0.0 is available.")).toBeHidden();
     expect(JSON.parse(readFileSync(settings, "utf8"))).toMatchObject({ enabled: false });
 

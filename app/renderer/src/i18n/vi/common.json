@@ -510,7 +510,9 @@
     },
     "title": "Cài đặt",
     "update_check": "Kiểm tra bản cập nhật hằng ngày",
-    "update_not_saved": "Không lưu được cài đặt này."
+    "update_not_saved": "Không lưu được cài đặt này.",
+    "on": "Bật",
+    "off": "Tắt"
   },
   "shortcuts": {
     "title": "Phím tắt",

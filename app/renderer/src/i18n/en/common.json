@@ -510,7 +510,9 @@
     },
     "title": "Settings",
     "update_check": "Check for updates daily",
-    "update_not_saved": "This setting could not be saved."
+    "update_not_saved": "This setting could not be saved.",
+    "on": "On",
+    "off": "Off"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

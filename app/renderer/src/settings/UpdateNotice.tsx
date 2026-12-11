@@ -21,7 +21,7 @@ export function UpdateNotice() {
       role="status"
       className="bg-surface flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
     >
-      <span>{t("update.available", { version })}</span>
+      <span className="tabular-nums">{t("update.available", { version })}</span>
       <div className="flex items-center gap-2">
         {failed === "open" && (
           <span role="alert" className="text-state-error">

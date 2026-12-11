@@ -51,14 +51,16 @@ describe("update notice", () => {
     bridge({ setUpdateCheck });
     useUpdate.setState({ status: { enabled: true, newVersion: null } });
     render(<UpdateCheckSetting />);
-    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Check for updates daily" });
-    fireEvent.click(box);
+    const box = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: /Check for updates daily/,
+    });
+    fireEvent.change(box, { target: { value: "off" } });
     expect(setUpdateCheck).toHaveBeenCalledWith(false);
-    await vi.waitFor(() => expect(box.checked).toBe(false));
+    await vi.waitFor(() => expect(box.value).toBe("off"));
 
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     bridge({ setUpdateCheck: () => Promise.reject(new Error("read-only disk")) });
-    fireEvent.click(box);
+    fireEvent.change(box, { target: { value: "on" } });
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });
