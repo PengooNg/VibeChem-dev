@@ -278,6 +278,7 @@ describe("decodePredictions", () => {
   const table = () =>
     tableFromArrays({
       sample_id: ["a", "b"],
+      repeat: new BigInt64Array([0n, 1n]),
       y_true_octane: new Float64Array([85, 86]),
       y_pred_octane: new Float64Array([85.5, 85]),
       residual_octane: new Float64Array([0.5, -1]),
@@ -286,8 +287,9 @@ describe("decodePredictions", () => {
   it("reads sample IDs and one set of values per Y column", () => {
     const sent = table();
     sent.schema.metadata.set("y_columns", '["octane"]');
-    const { sampleIds, columns } = decodePredictions(tableToIPC(sent, "stream"));
+    const { sampleIds, repeats, columns } = decodePredictions(tableToIPC(sent, "stream"));
     expect(sampleIds).toEqual(["a", "b"]);
+    expect(repeats).toEqual([0, 1]);
     expect(columns.map((c) => c.name)).toEqual(["octane"]);
     expect(Array.from(columns[0]?.measured ?? [])).toEqual([85, 86]);
     expect(Array.from(columns[0]?.predicted ?? [])).toEqual([85.5, 85]);

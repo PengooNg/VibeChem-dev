@@ -302,6 +302,8 @@ export function decodePreview(bytes: Uint8Array): SpectraPreview {
  *  result; `residual` = predicted − measured. */
 export interface Predictions {
   sampleIds: string[];
+  /** The CV repeat of each row: with repeated CV a sample ID appears once per repeat. */
+  repeats: number[];
   columns: {
     name: string;
     measured: Float64Array;
@@ -319,10 +321,14 @@ export function decodePredictions(bytes: Uint8Array): Predictions {
   };
   const names = table.schema.metadata.get("y_columns");
   if (names === undefined) throw new Error("Arrow metadata y_columns is missing");
-  const ids = table.getChild("sample_id");
-  if (ids === null) throw new Error("Arrow column sample_id is missing");
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
   return {
-    sampleIds: Array.from({ length: table.numRows }, (_, i) => String(ids.get(i))),
+    sampleIds: cells("sample_id").map(String),
+    repeats: cells("repeat").map(Number),
     columns: (JSON.parse(names) as string[]).map((name) => ({
       name,
       measured: floats(`y_true_${name}`),
