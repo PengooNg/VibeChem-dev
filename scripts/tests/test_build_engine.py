@@ -140,3 +140,10 @@ def test_python_dists_is_the_engine_runtime_closure() -> None:
     assert {"scipy", "numpy", "fastapi", "uvicorn", "pyarrow", "starlette"} <= names
     assert not {n for n in names if n.startswith("vibechem-")}
     assert not {"pytest", "pyinstaller", "ruff"} & names  # dev tools are not bundled
+
+
+def test_python_licence_files_keep_every_file_of_the_licenses_folder() -> None:
+    # PEP 639: numpy lists bundled-code licences such as dragon4_LICENSE.txt there
+    numpy = next(d for d in build_engine.python_dists() if d.metadata["Name"] == "numpy")
+    names = {rel.name for _, rel in build_engine.python_licence_files(numpy)}
+    assert "dragon4_LICENSE.txt" in names

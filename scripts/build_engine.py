@@ -164,11 +164,13 @@ def python_dists(root: str = "vibechem-engine") -> list[importlib.metadata.Distr
 
 
 def python_licence_files(dist: importlib.metadata.Distribution) -> list[tuple[Path, Path]]:
-    """``(source, path inside the dist-info)`` of each licence file of ``dist``."""
+    """``(source, path inside the dist-info)`` of each licence file of ``dist``: all of its
+    ``licenses/`` folder (PEP 639) and licence-named files elsewhere in the dist-info."""
     return [
         (Path(str(dist.locate_file(f))), Path(*f.parts[1:]))
         for f in dist.files or []
-        if f.parts[0].endswith(".dist-info") and LICENCE_NAME.match(f.name)
+        if f.parts[0].endswith(".dist-info")
+        and (f.parts[1] == "licenses" or LICENCE_NAME.match(f.name))
     ]
 
 
