@@ -37,7 +37,7 @@ from vibechem_engine.runners import PipelineRun
 from . import test_results, test_runs
 from .test_datasets import Project, check_error
 from .test_pipelines import Pipelines, _set, node  # pyright: ignore[reportPrivateUsage]
-from .test_results import get, key_of, ran
+from .test_results import get, key_of, ran, read_summary
 
 
 def read(content: bytes) -> Any:
@@ -267,6 +267,34 @@ def test_previews_per_port_type_match_the_runs_outputs(
                  rtol=0, atol=0)  # fmt: skip
 
 
+def residuals_of(found: Any, name: str) -> Any:
+    measured, predicted, residual = (
+        found.column(f"{kind}_{name}").to_numpy() for kind in ("y_true", "y_pred", "residual")
+    )
+    assert np.array_equal(residual, predicted - measured)  # METHODS.md §8: e = ŷ - y
+    return residual
+
+
+def test_scatter_of_a_regression_result_gives_predictions_and_residuals(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    cv = produced[0].output("nd_cv", "results")
+    assert isinstance(cv, Results)
+    assert cv.predictions is not None
+    key = key_of(project, pipeline, "nd_cv", "results")
+    found = preview_of(project, key, "scatter", view="scatter")
+    assert found.column_names == ["row_index", "sample_id", "fold", "repeat", "y_true_octane",
+                                  "y_pred_octane", "residual_octane"]  # fmt: skip
+    assert json.loads(found.schema.metadata[b"y_columns"]) == ["octane"]
+    assert found.column("sample_id").to_pylist() == cv.predictions["sample_id"].tolist()
+    assert np.array_equal(found.column("y_pred_octane").to_numpy(), cv.predictions["y_pred_octane"])
+    # One repeat, pooled aggregation: the RMSE of what is sent is the reported RMSECV.
+    rmse = np.sqrt(np.mean(residuals_of(found, "octane") ** 2))
+    reported = read_summary(project, key)["content"]["metrics"]["rmsecv"]
+    assert_close(rmse, reported, rtol=1e-12, atol=0)
+
+
 def test_preview_refusals(project: Project, pipeline: dict[str, Any]) -> None:
     ran(project, pipeline)
     spectra_key = key_of(project, pipeline, "nd_snv", "spectra")
@@ -280,6 +308,10 @@ def test_preview_refusals(project: Project, pipeline: dict[str, Any]) -> None:
     check_error(get(project, f"results/{spectra_key}/preview", max_lines=0), 422, "REQUEST_INVALID")
     check_error(get(project, f"results/{spectra_key}/preview", rows="999"), 422, "REQUEST_INVALID")
     check_error(get(project, "results/res_unknown/preview"), 404, "RESULT_NOT_FOUND")
+    # scatter is for regression results only
+    check_error(
+        get(project, f"results/{spectra_key}/preview", view="scatter"), 422, "REQUEST_INVALID"
+    )
 
 
 @pytest.mark.slow

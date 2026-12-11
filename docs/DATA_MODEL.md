@@ -498,12 +498,19 @@ Behaviour for `view=spectra`:
 - Response header `X-VibeChem-Preview-Mode: lines | density`.
 
 *(Proposed T4.04.)*
-- Views in v1: `spectra` (default for `Spectra`) and `table` (default for `Table`, `Folds`, `Results`; also `Spectra`). `scatter`, `image`, `curve`, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
+- Views in v1: `spectra` (default for `Spectra`), `table` (default for `Table`, `Folds`, `Results`; also `Spectra`) and `scatter` (regression `Results` only, below). `image`, `curve`, `scatter` of anything else, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
 - `rows`: comma list of 0-based row indices and inclusive ranges, e.g. `0,3,10-19`; used sorted, each row once; malformed or out of range → `422 REQUEST_INVALID` (`query.rows`). `n` above = the number of picked rows. Caps: `width` 64–4096, `max_lines` 1–2000 (default 500); otherwise `422`.
 - `x_range` keeps the axis points with `min ≤ x ≤ max`; malformed or no point inside → `422` (`query.x_range`).
 - Lines: `y_{i}` is named by the sample's 0-based row `i` in the result; decimation = min/max per bucket of two pixels, both kept in order of occurrence at the bucket's first and last `x`; NaN only where the whole bucket is NaN. `color_by` names a Y, class or metadata column (else `422`, `query.color_by`, in both modes); its values go to the schema metadata `color_by` and `color` (JSON list in `y_{i}` column order, non-finite → `null`). `color_by` and `x_range` do not apply to the table view.
 - Density: over the picked rows; **no selected-row lines** in this response (with `n > max_lines` they cannot all be lines): the UI overlays a selection with a second request `rows=<selection>` (lines mode). One row per pixel column (`min(width, points)` rows; point `j` of `p` goes to column `j·width // p`): `x`, `mean`, `sd_lo`, `sd_hi` (float32, averaged per column; `sd` with `ddof=1`), `density` = fixed-size list of 256 uint16 counts (bin 0 = lowest y, equal bins over the finite min..max, saturating at 65535). Non-finite values are left out of counts, mean and SD (NaN where a column has none). Schema metadata `y_min`, `y_max` (`nan` when no value is finite), `n_spectra`.
 - Table: the `…/data` columns (§2.8 data) of the picked rows, first 1,000 rows; schema metadata `n_rows` = rows picked before the cut. `Results`: its metrics as columns `metric` (string), `value` (float64; non-finite stays NaN); `rows` does not apply.
+
+*(Proposed T6.00a.)* `view=scatter` of a regression `Results` (header value `scatter`): the data of the predicted-vs-measured and residual plots.
+- One row per cross-validated prediction, in the order of `predictions` (with repeated CV a sample has one row per repeat): `row_index` (int64), `sample_id` (string), `fold`, `repeat` (int64), then for every Y column `y_true_<col>` (measured), `y_pred_<col>` (predicted) and `residual_<col>` = predicted − measured (METHODS.md §8), float64, in original Y units.
+- Schema metadata `y_columns` = JSON list of the Y column names, in that order.
+- All rows are sent; `rows`, `width`, `color_by`, `max_lines` and `x_range` do not apply.
+- A `Results` without `y_true_<col>` columns (classification, or no predictions) → `422 REQUEST_INVALID` (`query.view`).
+- With one repeat and `aggregation = pooled`, √mean(residual²) of a column equals its RMSECV. With repeats or `fold_mean` the reported RMSECV is a mean of RMSEs (METHODS.md §8), so it differs.
 
 **`GET …/results/{result_key}/data`** → `200` full data as Arrow IPC (used by table view, export, Python bridge). Above 512 MB → `413 RESULT_TOO_LARGE_USE_EXPORT`.
 *(Proposed T4.02c.)*

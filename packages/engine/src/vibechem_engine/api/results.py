@@ -270,6 +270,8 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 content, mode = preview.spectra(value, width=width, rows=rows,
                                                 max_lines=max_lines, color_by=color_by,
                                                 x_range=x_range)  # fmt: skip
+            elif view == "scatter" and isinstance(value, Results):
+                content, mode = preview.scatter(value), "scatter"
             elif view == "table" and isinstance(value, Results):
                 names = list(value.metrics)
                 metrics = [("metric", np.array(names, dtype=np.str_)),
