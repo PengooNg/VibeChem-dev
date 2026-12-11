@@ -17,6 +17,7 @@ Do them in order. Tell us when you think a task is done.
 2. Bring the data of `gasoline_nir.csv` into the project. Make sure the app knows that `octane` is the value to predict.
 3. Build a PLS regression model that is checked with nested cross-validation.
 4. Run it, and tell us how you know that it has finished.
+5. How large is the prediction error of your model? Tell us the number and where you found it.
 
 ## Questionnaire (SUS)
 Circle one number per line. 1 = strongly disagree, 5 = strongly agree. If you are unsure, choose 3.

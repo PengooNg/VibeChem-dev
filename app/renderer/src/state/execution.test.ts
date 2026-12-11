@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineEvent } from "@/api/client";
 
-import { formatClock, nextStaleNode } from "./execution";
+import { formatClock, nextStaleNode, useExecution } from "./execution";
 import { type PipelineNode, toDocument, usePipeline } from "./pipeline";
 import { applyEvent, EMPTY, type RunView } from "./run";
 
@@ -192,5 +192,22 @@ describe("pipeline autoRun pin", () => {
     usePipeline.getState().setAutoRun("nd_1", false);
     const doc = toDocument(usePipeline.getState(), {});
     expect(doc?.nodes[0]?.auto_run).toBe(false);
+  });
+});
+
+describe("a refused run's message", () => {
+  it("goes away when another pipeline is shown", () => {
+    useExecution.setState({ error: new Error("refused") });
+    usePipeline.getState().load({
+      format_version: 2,
+      pipeline_id: "pl_other",
+      name: "Other",
+      revision: 1,
+      nodes: [],
+      edges: [],
+      created_at: "2026-12-11T00:00:00Z",
+      updated_at: "2026-12-11T00:00:00Z",
+    });
+    expect(useExecution.getState().error).toBeNull();
   });
 });

@@ -412,7 +412,13 @@
       "input_multiple_edges": "入力“{{to_port}}”に接続できるのは 1 本だけです。先に既存の接続を外してください。",
       "cycle": "この接続はループになります。パイプラインのデータは一方向に流れる必要があります。",
       "port_unknown": "このブロックにそのポートはありません。",
-      "revision_conflict": "パイプラインが別の場所で変更されました。作業を続けるにはプロジェクトを開き直してください。"
+      "revision_conflict": "パイプラインが別の場所で変更されました。作業を続けるにはプロジェクトを開き直してください。",
+      "required_input_missing": "入力“{{port}}”が接続されていません。",
+      "block_unknown": "このブロックは、この版の VibeChem では使えません。",
+      "conversion_unsupported": "{{from_type}} の出力を {{to_type}} の入力に変換することはまだできません。",
+      "block_version_mismatch": "このブロックは、インストールされている版と合わない版で保存されています。削除して追加し直してください。",
+      "folds_source_mismatch": "分割（folds）とモデルは同じデータセットから作る必要があります。",
+      "leakage": "学習するステップが検証データやテストデータを使ってしまいます。このステップの前でデータを分割してください。"
     },
     "project": {
       "path_not_empty": "このフォルダーは空ではありません。新しいプロジェクトには空のフォルダーを選んでください。",
@@ -447,7 +453,10 @@
       "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。"
     },
     "run": {
-      "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。"
+      "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。",
+      "pipeline_invalid": "実行できません。{{block}}：{{reason}}",
+      "more_problems": "ほかの問題：{{count}} 件。",
+      "issue_code": "この構成は実行できません（{{code}}）。"
     },
     "validation": {
       "folds_invalid": "フォールドが各行をちょうど 1 回ずつ含んでいません (繰り返し {{repeat}})。"
@@ -833,5 +842,33 @@
     "cancel": "キャンセル",
     "submit": "読み込む",
     "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。"
+  },
+  "metrics": {
+    "title": "検証指標",
+    "undefined": "計算できません",
+    "outdated": "この値は最新でない可能性があります。更新するにはパイプラインを実行してください。",
+    "names": {
+      "rmsecv": "予測誤差（RMSECV）",
+      "r2cv": "R²（交差検証）",
+      "bias_cv": "バイアス",
+      "secv": "標準誤差（SECV）",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "傾き",
+      "intercept_cv": "切片",
+      "press": "PRESS（誤差の二乗和）",
+      "n_lv": "潜在変数の数",
+      "accuracy_cv": "正解率",
+      "sensitivity_cv": "感度（クラス平均）",
+      "specificity_cv": "特異度（クラス平均）",
+      "auc_cv": "ROC AUC（クラス平均）",
+      "sensitivity_w_cv": "感度（加重平均）",
+      "specificity_w_cv": "特異度（加重平均）",
+      "auc_w_cv": "ROC AUC（加重平均）",
+      "sensitivity_micro_cv": "感度（マイクロ平均）",
+      "specificity_micro_cv": "特異度（マイクロ平均）",
+      "auc_micro_cv": "ROC AUC（マイクロ平均）",
+      "class_ratio_cv": "最大クラス／最小クラス"
+    }
   }
 }

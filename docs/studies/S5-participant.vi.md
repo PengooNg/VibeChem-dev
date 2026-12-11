@@ -17,6 +17,7 @@ Làm theo thứ tự. Hãy báo cho chúng tôi khi bạn nghĩ một nhiệm v�
 2. Đưa dữ liệu của `gasoline_nir.csv` vào dự án. Hãy chắc chắn phần mềm hiểu rằng `octane` là giá trị cần dự đoán.
 3. Xây dựng một mô hình hồi quy PLS được kiểm định bằng kiểm định chéo lồng nhau.
 4. Chạy mô hình, và cho chúng tôi biết làm sao bạn biết nó đã chạy xong.
+5. Sai số dự đoán của mô hình của bạn là bao nhiêu? Hãy cho chúng tôi biết con số đó và bạn tìm thấy nó ở đâu.
 
 ## Bảng câu hỏi (SUS)
 Khoanh một số ở mỗi dòng. 1 = hoàn toàn không đồng ý, 5 = hoàn toàn đồng ý. Nếu không chắc, hãy chọn 3.

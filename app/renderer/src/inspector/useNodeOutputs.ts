@@ -26,5 +26,7 @@ export function useNodeOutputs(nodeId: string) {
   return {
     ready: projectId !== undefined && pipelineId !== undefined,
     list: outputs.data?.outputs ?? [],
+    error: outputs.error,
+    fetching: outputs.isFetching,
   };
 }
