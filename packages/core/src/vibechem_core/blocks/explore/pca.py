@@ -85,7 +85,9 @@ class PCA(Block):
         pca: Any = SklearnPCA(svd_solver="full")
         pca.fit(X)
         singular = np.asarray(pca.singular_values_, dtype=np.float64)
-        rank = int((singular > singular[0] * max(n, p) * np.finfo(np.float64).eps).sum())
+        # Centring leaves rounding noise relative to the raw X (a baseline offset), not to s_1
+        noise = float(np.linalg.norm(X)) * max(n, p) * np.finfo(np.float64).eps
+        rank = int((singular > noise).sum())
         n_pc = min(params.n_components, n_max)
         if n_pc >= rank:
             raise _param_invalid(f"n_components < {rank}")
@@ -157,15 +159,16 @@ class PCA(Block):
 
 def _q_limit(residual: NDArray[np.float64], confidence: float) -> float:
     """Jackson & Mudholkar (1979); Box's g chi-square with a warning when h0 <= 0 (N34)."""
-    theta1, theta2, theta3 = (float((residual**i).sum()) for i in (1, 2, 3))
+    unit = float(residual.max())  # the limit scales with the eigenvalues: no under/overflow
+    theta1, theta2, theta3 = (float(((residual / unit) ** i).sum()) for i in (1, 2, 3))
     h0 = 1 - 2 * theta1 * theta3 / (3 * theta2**2)
     if h0 > 0:
         z = float(stats.norm.ppf(confidence))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
         inner = z * math.sqrt(2 * theta2 * h0**2) / theta1 + 1 + theta2 * h0 * (h0 - 1) / theta1**2
-        return theta1 * inner ** (1 / h0)
+        return unit * theta1 * inner ** (1 / h0)
     warnings.warn(VibeChemWarning(BLOCK_PCA_Q_LIMIT_APPROXIMATED, {"h0": h0}), stacklevel=3)
     chi2 = float(stats.chi2.ppf(confidence, theta1**2 / theta2))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-    return theta2 / theta1 * chi2
+    return unit * theta2 / theta1 * chi2
 
 
 def _param_invalid(constraint: str) -> ParamError:

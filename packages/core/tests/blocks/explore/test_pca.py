@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 import warnings
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -68,6 +68,12 @@ def with_eigenvalues(n: int, eigenvalues: list[float], seed: int) -> np.ndarray[
     V, _ = np.linalg.qr(rng.normal(size=(p, p)))
     s = np.sqrt(np.asarray(eigenvalues) * (n - 1))
     return (U * s) @ V.T + rng.normal(size=p)
+
+
+def weighted_chi2_quantile(eigenvalues: Any) -> float:
+    """95 % quantile of sum(lambda_j z_j^2), z standard normal: the Q of a new row (no formula)."""
+    z = np.random.default_rng(10).standard_normal((200_000, len(eigenvalues)))
+    return float(np.quantile(z**2 @ np.asarray(eigenvalues), 0.95))
 
 
 def jackson_mudholkar(theta1: float, theta2: float, theta3: float) -> float:
@@ -134,6 +140,9 @@ def test_q_limit_matches_jackson_mudholkar_over_all_residual_eigenvalues() -> No
     assert_reference(method="PCA Q limit (Jackson-Mudholkar)", dataset="hand calculation, constructed eigenvalues",
                      actual=state.values["q_limit"], expected=expected, rtol=1e-10, atol=1e-12,
                      source="Jackson & Mudholkar 1979 with z0.95 = 1.644854, METHODS.md#pca")  # fmt: skip
+    assert_reference(method="PCA Q limit (Jackson-Mudholkar)", dataset="Monte Carlo, constructed eigenvalues",
+                     actual=state.values["q_limit"], expected=weighted_chi2_quantile(rest), rtol=0.05, atol=0,
+                     source="95 % quantile of sum(lambda z^2), 200000 seeded draws; JM is an approximation")  # fmt: skip
 
 
 def test_q_limit_falls_back_to_box_with_a_warning_when_h0_is_not_positive() -> None:
@@ -150,6 +159,9 @@ def test_q_limit_falls_back_to_box_with_a_warning_when_h0_is_not_positive() -> N
     g, h = theta2 / theta1, theta1**2 / theta2
     box = g * float(stats.chi2.ppf(0.95, h))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     assert state.values["q_limit"] == pytest.approx(box, rel=1e-10)
+    assert_reference(method="PCA Q limit (Box)", dataset="Monte Carlo, constructed eigenvalues",
+                     actual=cast(float, state.values["q_limit"]), expected=weighted_chi2_quantile(rest), rtol=0.02, atol=0,
+                     source="95 % quantile of sum(lambda z^2), 200000 seeded draws; Box is an approximation")  # fmt: skip
 
 
 def test_apply_gives_t2_q_and_leverage_of_new_rows_from_the_training_fit() -> None:
@@ -172,9 +184,13 @@ def test_mean_training_t2_is_a_and_the_state_round_trips(tmp_path: Path) -> None
     X = np.random.default_rng(6).normal(size=(30, 9))
     state = fit(X, n_components=4)
     table = PCA().apply(make_dataset(X), params(), state)
-    assert float(np.mean(table["t2"])) == pytest.approx(
-        4 * 29 / 30, rel=1e-10
-    )  # sum t^2/lambda = A (n-1)
+    # sum over rows of t^2 / lambda = A (n - 1), so the mean is A (n - 1) / n
+    assert float(np.mean(table["t2"])) == pytest.approx(4 * 29 / 30, rel=1e-10)
+    T = np.column_stack([table[f"pc_{a}"] for a in range(1, 5)])
+    hat = np.diag(T @ np.linalg.inv(T.T @ T) @ T.T) + 1 / 30
+    assert_close(
+        table["leverage"], hat, rtol=1e-10, atol=1e-12, name="leverage = hat matrix diagonal"
+    )
     save_state(state, tmp_path)
     again = PCA().apply(make_dataset(X), params(), load_state(tmp_path))
     assert_close(again["q"], table["q"], rtol=0, atol=0, name="q after round trip")
@@ -216,3 +232,20 @@ def test_other_axis_and_nan_are_rejected() -> None:
     with pytest.raises(BlockInputError) as raised:
         PCA().fit(make_dataset(X), params(n_components=2))
     assert raised.value.code == BLOCK_MISSING_VALUES
+
+
+@pytest.mark.parametrize("offset", [0.0, 1000.0, 1e6])
+def test_rank_ignores_the_rounding_noise_of_a_baseline_offset(offset: float) -> None:
+    rng = np.random.default_rng(11)
+    X = rng.normal(size=(20, 2)) @ rng.normal(size=(2, 50)) + offset  # rank 2 after centring
+    with pytest.raises(ParamError) as raised:
+        PCA().fit(make_dataset(X), params(n_components=2))
+    assert raised.value.params["constraint"] == "n_components < 2"
+
+
+@pytest.mark.parametrize("scale", [1e-90, 1e60])
+def test_limits_scale_with_the_data(scale: float) -> None:
+    X = np.random.default_rng(12).normal(size=(10, 5))
+    state, scaled = fit(X, n_components=2), fit(X * scale, n_components=2)
+    assert scaled.values["q_limit"] == pytest.approx(state.values["q_limit"] * scale**2, rel=1e-9)
+    assert scaled.values["t2_limit_new"] == pytest.approx(state.values["t2_limit_new"], rel=1e-12)
