@@ -25,6 +25,17 @@ contextBridge.exposeInMainWorld("vibechem", {
     ipcRenderer.invoke("project:save-file", title, defaultName),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
+  /** Whether the update check is on, and the newer version it found (checks if a day passed). */
+  updateStatus: (): Promise<unknown> => ipcRenderer.invoke("update:status"),
+  /** Turns the daily update check on or off. */
+  setUpdateCheck: (enabled: boolean): Promise<unknown> =>
+    ipcRenderer.invoke("update:set-enabled", enabled),
+  /** Opens the release page in the browser. */
+  openDownloadPage: (): Promise<unknown> => ipcRenderer.invoke("update:open-page"),
+  /** The run and node ids now on screen, for Help → Copy diagnostics. */
+  setRunContext: (context: unknown): void => {
+    ipcRenderer.send("diagnostics:context", context);
+  },
 });
 
 // The native menu is in the main process; tell it the page's language, now and on every change.

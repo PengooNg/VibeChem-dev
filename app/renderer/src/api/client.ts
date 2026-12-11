@@ -24,6 +24,12 @@ declare global {
       saveFile(title: string, defaultName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
+      /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */
+      updateStatus?(): Promise<{ enabled: boolean; newVersion: string | null }>;
+      setUpdateCheck?(enabled: boolean): Promise<{ enabled: boolean; newVersion: string | null }>;
+      openDownloadPage?(): Promise<void>;
+      /** Run and node ids for Help → Copy diagnostics. */
+      setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
     };
   }
 }

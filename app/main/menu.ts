@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/menu.ts — the native application menu, in the language of the page (TASKS.md T5.01).
-// The strings are the `app_menu.*` keys of the renderer's i18n files.
+// The strings are the `app_menu.*` and `diagnostics.*` keys of the renderer's i18n files.
 import type { MenuItemConstructorOptions } from "electron";
 
 import en from "../renderer/src/i18n/en/common.json";
@@ -14,11 +14,27 @@ export function isMenuLanguage(value: unknown): value is MenuLanguage {
   return typeof value === "string" && Object.hasOwn(STRINGS, value);
 }
 
+const DIALOG = { en: en.diagnostics, ja: ja.diagnostics, vi: vi.diagnostics };
+
+/** The text of the box that says whether "Copy diagnostics" worked. */
+export function diagnosticsMessage(
+  language: MenuLanguage,
+  copied: boolean,
+): { message: string; detail: string } {
+  const strings: Record<string, string> = DIALOG[language];
+  const t = (key: string): string => strings[key.slice("diagnostics.".length)] ?? key;
+  return {
+    message: t(copied ? "diagnostics.copied" : "diagnostics.failed"),
+    detail: t(copied ? "diagnostics.copied_detail" : "diagnostics.failed_detail"),
+  };
+}
+
 /** Roles give each entry its platform behaviour and shortcut; `development` adds reload and dev tools. */
 export function menuTemplate(
   language: MenuLanguage,
   platform: NodeJS.Platform,
   development: boolean,
+  copyDiagnostics: () => void,
 ): MenuItemConstructorOptions[] {
   const strings: Record<string, string> = STRINGS[language];
   const t = (key: string): string => strings[key.slice("app_menu.".length)] ?? key;
@@ -81,6 +97,11 @@ export function menuTemplate(
         { role: "minimize", label: t("app_menu.minimize") },
         { role: "close", label: t("app_menu.close_window") },
       ],
+    },
+    {
+      role: "help",
+      label: t("app_menu.help"),
+      submenu: [{ label: t("app_menu.copy_diagnostics"), click: copyDiagnostics }],
     },
   ];
 }

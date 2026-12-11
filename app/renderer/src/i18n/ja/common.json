@@ -508,7 +508,11 @@
       "ja": "日本語",
       "vi": "Tiếng Việt"
     },
-    "title": "設定"
+    "title": "設定",
+    "update_check": "更新を毎日確認する",
+    "update_not_saved": "この設定は保存できませんでした。",
+    "on": "オン",
+    "off": "オフ"
   },
   "shortcuts": {
     "title": "キーボードショートカット",
@@ -754,6 +758,20 @@
     "full_screen": "全画面表示",
     "minimize": "最小化",
     "reload": "再読み込み",
-    "dev_tools": "開発者ツール"
+    "dev_tools": "開発者ツール",
+    "help": "ヘルプ",
+    "copy_diagnostics": "診断情報をコピー"
+  },
+  "diagnostics": {
+    "copied": "診断情報をコピーしました",
+    "copied_detail": "不具合報告に貼り付けてください。バージョン、エラーの種類、実行 ID が含まれます。ファイル名やデータは含まれません。",
+    "failed": "診断情報をコピーできませんでした",
+    "failed_detail": "もう一度お試しください。繰り返し失敗する場合は VibeChem を再起動してください。"
+  },
+  "update": {
+    "available": "VibeChem {{version}} を利用できます。",
+    "open": "ダウンロードページを開く",
+    "open_failed": "ダウンロードページを開けませんでした。",
+    "dismiss": "閉じる"
   }
 }

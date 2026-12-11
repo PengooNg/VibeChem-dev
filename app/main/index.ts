@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
+import { availableParallelism, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   type IpcMainInvokeEvent,
@@ -16,9 +18,11 @@ import {
   protocol,
   type SaveDialogOptions,
   session,
+  shell,
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
+import { buildDiagnostics, engineVersions, readErrors, runContext } from "./diagnostics";
 import {
   devEngineCommand,
   ENGINE_HEALTH,
@@ -29,8 +33,9 @@ import {
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
-import { isMenuLanguage, type MenuLanguage, menuTemplate } from "./menu";
+import { diagnosticsMessage, isMenuLanguage, type MenuLanguage, menuTemplate } from "./menu";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
+import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
 let engine: SupervisedEngine | null = null;
 
@@ -55,8 +60,44 @@ app.on("web-contents-created", (_event, contents) => {
   lockNavigation(contents);
 });
 
+/** The run and node ids the page reported last, for "Copy diagnostics". */
+let pageContext = runContext(null);
+
+/** Help → Copy diagnostics (DATA_MODEL.md §1). In the main process, so it works when the page does not. */
+async function copyDiagnostics(language: MenuLanguage): Promise<void> {
+  let copied = false;
+  try {
+    const [versions, log] = await Promise.all([
+      engineVersions(() =>
+        engine === null ? Promise.reject(new Error("engine not started")) : engine.connection(),
+      ),
+      readErrors(process.env["VIBECHEM_LOG_DIR"] ?? app.getPath("logs")),
+    ]);
+    clipboard.writeText(
+      buildDiagnostics({
+        now: new Date(),
+        appVersion: app.getVersion(),
+        versions,
+        os: { platform: process.platform, release: release(), arch: process.arch },
+        cpuCount: availableParallelism(),
+        context: pageContext,
+        log,
+      }),
+    );
+    copied = true;
+  } catch (error) {
+    console.error("[diagnostics] not copied", error);
+  }
+  await dialog.showMessageBox({
+    type: copied ? "info" : "error",
+    ...diagnosticsMessage(language, copied),
+  });
+}
+
 function showMenu(language: MenuLanguage): void {
-  const template = menuTemplate(language, process.platform, !app.isPackaged);
+  const template = menuTemplate(language, process.platform, !app.isPackaged, () => {
+    void copyDiagnostics(language);
+  });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -181,6 +222,33 @@ void app.whenReady().then(() => {
     if (!trusted(event)) throw new Error("theme:set refused for an untrusted page");
     if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
     nativeTheme.themeSource = mode;
+  });
+
+  // The page reports what it is running; only engine ids are kept.
+  ipcMain.on("diagnostics:context", (event, context: unknown) => {
+    if (trusted(event)) pageContext = runContext(context);
+    else console.warn("[diagnostics] ignored context from an untrusted page");
+  });
+  // The update check (ARCHITECTURE.md §3.9): the only request that leaves this computer.
+  const updates = createUpdateCheck({
+    file: join(app.getPath("userData"), "update-check.json"),
+    currentVersion: app.getVersion(),
+    fetch: (input, init) => net.fetch(input as string, init),
+    allowed: app.isPackaged && process.env["VIBECHEM_E2E"] !== "1",
+  });
+  ipcMain.handle("update:status", (event) => {
+    if (!trusted(event)) throw new Error("update:status refused for an untrusted page");
+    return updates.status();
+  });
+  ipcMain.handle("update:set-enabled", (event, enabled: unknown) => {
+    if (!trusted(event)) throw new Error("update:set-enabled refused for an untrusted page");
+    if (typeof enabled !== "boolean") throw new Error("update:set-enabled: not a boolean");
+    return updates.setEnabled(enabled);
+  });
+  // Takes no address from the page: it opens the release page and nothing else.
+  ipcMain.handle("update:open-page", (event) => {
+    if (!trusted(event)) throw new Error("update:open-page refused for an untrusted page");
+    return shell.openExternal(RELEASE_PAGE);
   });
 
   createWindow();

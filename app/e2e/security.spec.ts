@@ -94,9 +94,13 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
       expect(api.sort()).toEqual([
         "engine",
         "onEngineStatus",
+        "openDownloadPage",
         "pickFolder",
         "saveFile",
+        "setRunContext",
         "setTheme",
+        "setUpdateCheck",
+        "updateStatus",
       ]);
     });
     await test.step("engine on 127.0.0.1 answers only with the session token", async () => {

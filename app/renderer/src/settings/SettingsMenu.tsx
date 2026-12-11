@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (UI_GUIDE.md §5): Theme and
-// Language in one small non-modal panel, so the progress pill keeps its room at 1280 px (R106 (3)).
+// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (UI_GUIDE.md §5): Theme,
+// Language and the update check in one small non-modal panel, so the progress pill keeps its room
+// at 1280 px (R106 (3)).
 import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
+import { UpdateCheckSetting } from "./UpdateCheckSetting";
 
 export function SettingsMenu() {
   const { t } = useTranslation();
@@ -52,6 +54,7 @@ export function SettingsMenu() {
         >
           <ThemeSelect />
           <LanguageSelect />
+          <UpdateCheckSetting />
         </div>
       )}
     </div>

@@ -17,7 +17,9 @@ import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraTab } from "./plots/SpectraTab";
+import { useDiagnosticsContext } from "./settings/diagnosticsContext";
 import { SettingsMenu } from "./settings/SettingsMenu";
+import { UpdateNotice } from "./settings/UpdateNotice";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
@@ -114,6 +116,7 @@ export function App() {
   const [drawerTab, setDrawerTab] = useState<"spectra" | "jobs">("spectra");
   useEngineEvents();
   useEngineRecovery();
+  useDiagnosticsContext();
   const activeJobs = useRun(
     (s) =>
       Object.values(s.jobs).filter(
@@ -148,6 +151,7 @@ export function App() {
         </div>
       </header>
       <EngineNotice />
+      <UpdateNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <BlockLibrary
           onAdd={(blockId) => {
