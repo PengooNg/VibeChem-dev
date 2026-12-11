@@ -842,5 +842,33 @@
     "cancel": "Cancel",
     "submit": "Import",
     "range_changed": "Spectral columns outside the first and last column are not imported."
+  },
+  "metrics": {
+    "title": "Validation metrics",
+    "undefined": "Cannot be computed",
+    "outdated": "These numbers are from an earlier run. Press Run to update them.",
+    "names": {
+      "rmsecv": "Prediction error (RMSECV)",
+      "r2cv": "R² (cross-validation)",
+      "bias_cv": "Bias",
+      "secv": "Standard error (SECV)",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "Slope",
+      "intercept_cv": "Intercept",
+      "press": "PRESS (sum of squared errors)",
+      "n_lv": "Latent variables",
+      "accuracy_cv": "Accuracy",
+      "sensitivity_cv": "Sensitivity (class mean)",
+      "specificity_cv": "Specificity (class mean)",
+      "auc_cv": "ROC AUC (class mean)",
+      "sensitivity_w_cv": "Sensitivity (weighted)",
+      "specificity_w_cv": "Specificity (weighted)",
+      "auc_w_cv": "ROC AUC (weighted)",
+      "sensitivity_micro_cv": "Sensitivity (micro average)",
+      "specificity_micro_cv": "Specificity (micro average)",
+      "auc_micro_cv": "ROC AUC (micro average)",
+      "class_ratio_cv": "Largest / smallest class"
+    }
   }
 }

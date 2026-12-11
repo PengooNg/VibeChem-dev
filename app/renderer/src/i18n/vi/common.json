@@ -842,5 +842,33 @@
     "cancel": "Hủy",
     "submit": "Nhập",
     "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập."
+  },
+  "metrics": {
+    "title": "Chỉ số kiểm định",
+    "undefined": "Không tính được",
+    "outdated": "Các số này là của lần chạy trước. Nhấn Chạy để cập nhật.",
+    "names": {
+      "rmsecv": "Sai số dự đoán (RMSECV)",
+      "r2cv": "R² (kiểm định chéo)",
+      "bias_cv": "Độ chệch",
+      "secv": "Sai số chuẩn (SECV)",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "Hệ số góc",
+      "intercept_cv": "Hệ số chặn",
+      "press": "PRESS (tổng bình phương sai số)",
+      "n_lv": "Số biến ẩn",
+      "accuracy_cv": "Độ chính xác",
+      "sensitivity_cv": "Độ nhạy (trung bình lớp)",
+      "specificity_cv": "Độ đặc hiệu (trung bình lớp)",
+      "auc_cv": "ROC AUC (trung bình lớp)",
+      "sensitivity_w_cv": "Độ nhạy (có trọng số)",
+      "specificity_w_cv": "Độ đặc hiệu (có trọng số)",
+      "auc_w_cv": "ROC AUC (có trọng số)",
+      "sensitivity_micro_cv": "Độ nhạy (trung bình vi mô)",
+      "specificity_micro_cv": "Độ đặc hiệu (trung bình vi mô)",
+      "auc_micro_cv": "ROC AUC (trung bình vi mô)",
+      "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất"
+    }
   }
 }

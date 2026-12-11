@@ -842,5 +842,33 @@
     "cancel": "キャンセル",
     "submit": "読み込む",
     "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。"
+  },
+  "metrics": {
+    "title": "検証指標",
+    "undefined": "計算できません",
+    "outdated": "これは前回の実行の値です。更新するには「実行」を押してください。",
+    "names": {
+      "rmsecv": "予測誤差（RMSECV）",
+      "r2cv": "R²（交差検証）",
+      "bias_cv": "バイアス",
+      "secv": "標準誤差（SECV）",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "傾き",
+      "intercept_cv": "切片",
+      "press": "PRESS（誤差の二乗和）",
+      "n_lv": "潜在変数の数",
+      "accuracy_cv": "正解率",
+      "sensitivity_cv": "感度（クラス平均）",
+      "specificity_cv": "特異度（クラス平均）",
+      "auc_cv": "ROC AUC（クラス平均）",
+      "sensitivity_w_cv": "感度（加重平均）",
+      "specificity_w_cv": "特異度（加重平均）",
+      "auc_w_cv": "ROC AUC（加重平均）",
+      "sensitivity_micro_cv": "感度（マイクロ平均）",
+      "specificity_micro_cv": "特異度（マイクロ平均）",
+      "auc_micro_cv": "ROC AUC（マイクロ平均）",
+      "class_ratio_cv": "最大クラス／最小クラス"
+    }
   }
 }
