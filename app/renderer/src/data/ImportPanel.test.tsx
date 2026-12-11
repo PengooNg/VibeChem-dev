@@ -76,7 +76,7 @@ describe("import panel", () => {
     expect(select("sample").value).toBe("sample_id");
     expect(select("octane").value).toBe("y");
     expect(select("origin").value).toBe("metadata");
-    expect(screen.getByText(/3 sample IDs occur more than once/)).toBeTruthy();
+    expect(screen.getByText(/Repeated sample IDs: 3\./)).toBeTruthy();
 
     choose("year", "ignore");
     choose("origin", "sample_id"); // one sample ID column: "sample" gives it up

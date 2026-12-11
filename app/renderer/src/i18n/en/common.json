@@ -827,8 +827,8 @@
     "signal_unit": "Signal",
     "no_spectra": "No spectral columns found. The column headers of the spectra must be numbers, such as wavelengths in order.",
     "warnings": {
-      "IMPORT_DUPLICATE_SAMPLE_IDS": "{{count}} sample IDs occur more than once. Give that column another role, or fix the file.",
-      "IMPORT_NON_NUMERIC_VALUES": "{{count}} spectral cells are empty or not numbers, the first in column {{column}}. Fix the file before importing."
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "Repeated sample IDs: {{count}}. Give that column another role, or fix the file.",
+      "IMPORT_NON_NUMERIC_VALUES": "Empty or non-numeric spectral cells: {{count}}, the first in column {{column}}. Fix the file before importing."
     },
     "cancel": "Cancel",
     "submit": "Import"

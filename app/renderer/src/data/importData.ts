@@ -30,6 +30,7 @@ export async function importFile(projectId: string, title: string, filter: strin
   if (window.vibechem === undefined) throw new EngineRequestError(0);
   const path = await window.vibechem.pickDataFile(title, filter);
   if (path === null) return;
+  closeImport(); // if the new file cannot be read, the old one must not look like it
   const c = await getEngineConnection();
   const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
     path: { project_id: projectId },

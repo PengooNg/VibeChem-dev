@@ -50,6 +50,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
     <label className="flex min-w-0 flex-col gap-1 text-xs font-medium">
       {label}
       <input
+        autoFocus={field === "name"} // the panel opens on a button press: move the keyboard into it
         className={field === "name" ? FIELD : `${FIELD} font-mono tabular-nums`}
         value={settings[field]}
         onChange={(event) => {
@@ -81,7 +82,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
       >
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
           {preview.warnings.map((w) => (
-            <p key={w.code} role="status" className="text-state-warning text-xs">
+            <p key={w.code} role="status" className="text-state-warning text-xs tabular-nums">
               {t(`import.warnings.${w.code}`, { ...w.params, defaultValue: w.code })}
             </p>
           ))}
@@ -95,7 +96,10 @@ export function ImportPanel({ pending }: { pending: Pending }) {
             <fieldset className="flex flex-col gap-1.5">
               <legend className="mb-1.5 text-xs font-semibold">{t("import.columns")}</legend>
               {settings.columns.map((column) => (
-                <label key={column.name} className="grid grid-cols-2 items-center gap-2 text-xs">
+                <label
+                  key={column.name}
+                  className="grid grid-cols-[minmax(0,1fr)_12rem] items-center gap-2 text-xs"
+                >
                   <span className="truncate font-mono" title={column.name}>
                     {column.name}
                   </span>
@@ -169,7 +173,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
         </div>
         <div className="flex flex-col gap-2 border-t p-3">
           {commit.error !== null && (
-            <p role="alert" className="text-state-error text-xs">
+            <p role="alert" className="text-state-error text-xs tabular-nums">
               {importErrorText(commit.error, t)}
             </p>
           )}
