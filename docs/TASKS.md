@@ -110,7 +110,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.01 Production Electron shell + supervision |
 | [x] T5.02 Engine bundle size budget |
 | [x] T5.03 Installers + first-launch guide (EN/JA/VI) |
-| [ ] T5.04 Update check + diagnostics |
+| [x] T5.04 Update check + diagnostics |
 | [ ] T5.05 e2e tests for the core flows |
 | [ ] T5.06 S5 usability test 👤 |
 | [ ] T5.07 Phase gate 👤 |

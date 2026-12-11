@@ -46,12 +46,19 @@ test("shows a newer version, switches the check off and copies diagnostics", asy
     await expect(page.getByText("VibeChem 99.0.0 is available.")).toBeHidden();
     expect(JSON.parse(readFileSync(settings, "utf8"))).toMatchObject({ enabled: false });
 
-    // The engine is up once it answers, so its version is in the text.
-    await page.evaluate(async () => {
-      await (
-        globalThis as unknown as { vibechem: { engine(): Promise<unknown> } }
-      ).vibechem.engine();
-    });
+    // Wait until the engine serves, so its version is in the text (it announces its port first).
+    const health = () =>
+      page.evaluate(async () => {
+        const bridge = globalThis as unknown as {
+          vibechem: { engine(): Promise<{ port: number; token: string }> };
+        };
+        const { port, token } = await bridge.vibechem.engine();
+        const response = await fetch(`http://127.0.0.1:${String(port)}/api/v1/health`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return response.status;
+      });
+    await expect.poll(health, { timeout: 90_000 }).toBe(200);
     await app.evaluate(({ dialog, Menu }) => {
       // The box that confirms the copy would wait for a click.
       dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });

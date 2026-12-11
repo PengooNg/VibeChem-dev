@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- VibeChem tells you when a newer version is available, with a button that opens the download page. It checks GitHub at most once a day, downloads nothing, and can be switched off in the Settings panel. "Help → Copy diagnostics" puts versions, system details, recent error types and run IDs on the clipboard for a bug report, with no file names or data (T5.04).
 - An installer for Macs with an Intel processor, and a guide to installing and first opening VibeChem on Windows, macOS and Linux in English, Japanese and Vietnamese (`docs/install/`). Installer file names carry the version, now 0.1.0 (T5.03).
 - Installers are 11 to 20 MB smaller: parts of the bundled engine that the app never uses are left out (T5.02).
 - An engine that stops responding is now restarted and the project reopened, as after a crash. Starting the app a second time shows the window that is already open. The application menu is in English, Japanese or Vietnamese with the rest of the app, and the engine keeps a log file in the system's log folder (T5.01).
