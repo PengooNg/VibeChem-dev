@@ -27,6 +27,7 @@ beforeEach(() => {
     engine: vi.fn().mockResolvedValue({ port: 5000, token: "tok" }),
     pickFolder: vi.fn(),
     saveFile: vi.fn(),
+    pickDataFile: vi.fn(),
     setTheme: vi.fn(),
   };
 });

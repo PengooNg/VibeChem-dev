@@ -184,18 +184,33 @@ void app.whenReady().then(() => {
     }
     return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection();
   });
-  // The chosen folder, or null when cancelled; the engine checks what is in it.
-  ipcMain.handle("project:pick-folder", async (event, title: unknown) => {
-    if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
-    const options: OpenDialogOptions = {
-      ...(typeof title === "string" ? { title } : {}),
-      properties: ["openDirectory", "createDirectory", "promptToCreate"],
-    };
+  // The chosen path, or null when cancelled; the engine checks what is in it.
+  const pickPath = async (event: IpcMainInvokeEvent, options: OpenDialogOptions) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     const result = await (window === null
       ? dialog.showOpenDialog(options)
       : dialog.showOpenDialog(window, options));
     return result.canceled ? null : (result.filePaths[0] ?? null);
+  };
+  ipcMain.handle("project:pick-folder", (event, title: unknown) => {
+    if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
+    return pickPath(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openDirectory", "createDirectory", "promptToCreate"],
+    });
+  });
+  ipcMain.handle("data:pick-file", (event, title: unknown, filterName: unknown) => {
+    if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
+    return pickPath(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openFile"],
+      filters: [
+        {
+          name: typeof filterName === "string" ? filterName : "CSV",
+          extensions: ["csv", "tsv", "txt"],
+        },
+      ],
+    });
   });
   // Save dialog for project `.vcz` export (TASKS.md T4.09b; TECH_STACK.md §10 trusted page only).
   ipcMain.handle("project:save-file", async (event, title: unknown, defaultName: unknown) => {

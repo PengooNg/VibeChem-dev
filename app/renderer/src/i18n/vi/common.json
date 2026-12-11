@@ -451,6 +451,28 @@
     },
     "validation": {
       "folds_invalid": "Các fold không chứa mỗi hàng đúng một lần (lần lặp {{repeat}})."
+    },
+    "import": {
+      "file_invalid": "Không đọc được tệp này dưới dạng bảng.",
+      "file_invalid_reason": {
+        "encoding": "Tệp không phải văn bản UTF-8. Hãy lưu thành CSV UTF-8 rồi thử lại.",
+        "empty": "Tệp không có dữ liệu.",
+        "no_spectra": "Tệp có trục nhưng không có phổ.",
+        "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}.",
+        "duplicate_column": "Có hai cột tên {{column}}. Hãy đổi tên một cột.",
+        "corrupt": "Tệp bị hỏng nên không đọc được."
+      },
+      "format_unknown": "VibeChem không đọc được tệp {{format}}.",
+      "not_found": "Hãy chọn lại tệp.",
+      "refused": {
+        "y": "Cột giá trị tham chiếu có chứa chữ. Hãy đổi vai trò của cột đó.",
+        "spectral_columns": "Cột đầu và cột cuối phải là cột phổ của tệp này, đúng thứ tự trong tệp.",
+        "roles": "Vai trò đã chọn không khớp với tệp: hãy kiểm tra mã mẫu bị lặp, giá trị trục sai thứ tự, hoặc một cột được dùng hai lần.",
+        "paths": "Không mở được tệp."
+      }
+    },
+    "dataset": {
+      "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó."
     }
   },
   "library": {
@@ -773,5 +795,43 @@
     "open": "Mở trang tải xuống",
     "open_failed": "Không mở được trang tải xuống.",
     "dismiss": "Đóng"
+  },
+  "import": {
+    "button": "Nhập dữ liệu",
+    "button_disabled": "Nhập dữ liệu (hãy mở hoặc tạo dự án trước)",
+    "pick_title": "Chọn tệp dữ liệu",
+    "pick_filter": "Bảng dữ liệu (CSV, TSV, văn bản)",
+    "title": "Nhập dữ liệu",
+    "shape": "{{rows, number}} hàng × {{columns, number}} cột",
+    "name": "Tên bộ dữ liệu",
+    "columns": "Vai trò của cột",
+    "role": {
+      "sample_id": "Mã mẫu",
+      "group_id": "Nhóm",
+      "y": "Giá trị tham chiếu (y)",
+      "class_label": "Lớp",
+      "metadata": "Thông tin thêm",
+      "ignore": "Bỏ qua"
+    },
+    "spectra": "Phổ",
+    "spectra_found": "Tìm thấy {{total, number}} cột phổ, từ {{from}} đến {{to}}.",
+    "from": "Cột đầu",
+    "to": "Cột cuối",
+    "axis_unit": "Đơn vị trục",
+    "axis": {
+      "nm": "Bước sóng (nm)",
+      "cm-1": "Số sóng (cm⁻¹)",
+      "um": "Bước sóng (µm)",
+      "index": "Thứ tự điểm"
+    },
+    "signal_unit": "Loại tín hiệu",
+    "no_spectra": "Không tìm thấy cột phổ. Tiêu đề các cột phổ phải là số theo thứ tự, ví dụ bước sóng.",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "Có {{count}} mã mẫu bị lặp. Hãy đổi vai trò của cột đó hoặc sửa tệp.",
+      "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ trống hoặc không phải số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp trước khi nhập."
+    },
+    "cancel": "Hủy",
+    "submit": "Nhập",
+    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập."
   }
 }

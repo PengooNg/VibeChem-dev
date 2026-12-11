@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- "Import data" in the top bar reads a CSV or TSV file into the open project. A panel shows the role VibeChem suggests for each column (sample ID, group, reference value, class and so on), which you can change before importing. The data then appears on the canvas as a Dataset block (T5.05b).
 - VibeChem tells you when a newer version is available, with a button that opens the download page. It checks GitHub at most once a day, downloads nothing, and can be switched off in the Settings panel. "Help → Copy diagnostics" puts versions, system details, recent error types and run IDs on the clipboard for a bug report, with no file names or data (T5.04).
 - An installer for Macs with an Intel processor, and a guide to installing and first opening VibeChem on Windows, macOS and Linux in English, Japanese and Vietnamese (`docs/install/`). Installer file names carry the version, now 0.1.0 (T5.03).
 - Installers are 11 to 20 MB smaller: parts of the bundled engine that the app never uses are left out (T5.02).
