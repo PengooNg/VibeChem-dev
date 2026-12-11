@@ -37,17 +37,17 @@ export async function withApp(
   const launch = async (): Promise<App> => {
     const packaged = process.env["VIBECHEM_PACKAGED_APP"];
     const userData = `--user-data-dir=${profile}`;
+    // The flag also keeps a packaged app from asking for updates over the network.
+    const env = {
+      ...(process.env as Record<string, string>),
+      VIBECHEM_E2E: "1",
+      ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}`,
+    };
+    if (packaged !== undefined) delete (env as Partial<typeof env>).ELECTRON_RENDERER_URL;
     const app = await electron.launch(
       packaged === undefined
-        ? {
-            args: [".", userData],
-            cwd: APP_DIR,
-            env: {
-              ...process.env,
-              ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}`,
-            },
-          }
-        : { executablePath: packaged, args: [userData] },
+        ? { args: [".", userData], cwd: APP_DIR, env }
+        : { executablePath: packaged, args: [userData], env },
     );
     started.push(app);
     await app.evaluate(({ dialog }, chosen) => {

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/// <reference lib="dom" />
+// app/e2e/qa-9-language.spec.ts — QA.md §9.1 item 9: the language is switched EN → JA → VI → EN;
+// each time the screens show that language's strings and no raw i18n key. (That every key exists in
+// all three languages is `pnpm check:i18n`.)
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import { expect, type Page, test } from "@playwright/test";
+
+import { inspect } from "./pointer";
+import { nodeOnCanvas, openProject, withApp } from "./qa";
+import { seedSnvProject } from "./seed";
+
+const I18N = resolve(import.meta.dirname, "..", "renderer", "src", "i18n");
+const strings = (lang: string) =>
+  JSON.parse(readFileSync(join(I18N, lang, "common.json"), "utf8")) as Record<
+    string,
+    Record<string, unknown>
+  >;
+
+// A raw key is a top-level group of the string files, a dot and a name: `project.open`.
+const GROUPS = [...Object.keys(strings("en")), "learn"].join("|");
+const RAW_KEY = new RegExp(`(?<![\\w./])(?:${GROUPS})(?:\\.[a-z0-9_]+)+(?![\\w/])`, "g");
+
+/** Every raw key in the page's text, including what only a tooltip or a screen reader shows. */
+async function rawKeys(window: Page): Promise<string[]> {
+  const text = await window.evaluate(() => {
+    const names = ["aria-label", "aria-description", "title", "placeholder", "alt"];
+    const attributes = [...document.querySelectorAll("*")].flatMap((el) =>
+      names.map((name) => el.getAttribute(name) ?? ""),
+    );
+    return [document.body.textContent ?? "", ...attributes].join("\n");
+  });
+  return [...new Set(text.match(RAW_KEY) ?? [])];
+}
+
+test("EN, JA and VI show translated strings and no raw keys", async () => {
+  // The check itself finds a key and leaves file names and sentences alone.
+  expect("Open project.open now".match(RAW_KEY)).toEqual(["project.open"]);
+  expect("my.project.json of this project. Done".match(RAW_KEY)).toBeNull();
+
+  await withApp(async (folder, launch) => {
+    const { window } = await launch();
+    await seedSnvProject(window, folder);
+    await openProject(window);
+    await window.getByRole("button", { name: "Run", exact: true }).click();
+    const snv = nodeOnCanvas(window, "nd_snv");
+    await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
+    await inspect(
+      window,
+      snv.getByText("SNV", { exact: true }),
+      window.getByRole("button", { name: "Collapse inspector" }),
+    );
+
+    const language = window.locator('select:has(option[value="ja"])');
+    let current = "en";
+    for (const lang of ["ja", "vi", "en"]) {
+      const text = strings(lang);
+      const label = (group: string, key: string) => String(text[group]?.[key]);
+      const settings = String(strings(current)["settings"]?.["title"]);
+      await window.getByRole("button", { name: settings, exact: true }).click();
+      current = lang;
+      await language.selectOption(lang);
+      await expect(window.locator("html")).toHaveAttribute("lang", lang);
+      await expect(
+        window.getByRole("button", { name: label("project", "open"), exact: true }),
+      ).toBeVisible();
+      expect(await rawKeys(window), `${lang}: canvas, inspector, settings`).toEqual([]);
+      await window.keyboard.press("Escape"); // the settings panel covers the dock's tabs
+
+      const dock = window.locator("aside").filter({ has: window.locator('[role="tabpanel"]') });
+      for (const index of [1, 0]) {
+        await dock.getByRole("tab").nth(index).click();
+        expect(await rawKeys(window), `${lang}: dock tab ${String(index)}`).toEqual([]);
+      }
+      // The bottom drawer's tabs, by position: Spectra and Jobs.
+      const drawer = window.getByRole("tablist", { name: label("drawer", "title"), exact: true });
+      await expect(drawer.getByRole("tab")).toHaveCount(2);
+      for (const index of [0, 1]) {
+        await drawer.getByRole("tab").nth(index).click();
+        expect(await rawKeys(window), `${lang}: drawer tab ${String(index)}`).toEqual([]);
+      }
+    }
+  });
+});
