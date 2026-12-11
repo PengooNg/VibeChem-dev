@@ -33,16 +33,16 @@ The first dry run found that no result number was shown at all and that a missin
 Not tried: the installed app (CI runs the core flows against it), Japanese and Vietnamese screens, a window smaller than 1440 × 900, macOS and Linux.
 
 ## Alpha build
-Installers of `phase-5` at `258b070` (includes the import screen). Download needs a GitHub login, so download the files once and hand them to participants yourself. Install notes: [docs/install/](../install/first-launch.en.md). The "releases page" those notes mention has no release yet.
+Installers of `phase-5` at `841db92` (includes the import screen and the validation metrics). Download needs a GitHub login, so download the files once and hand them to participants yourself. Install notes: [docs/install/](../install/first-launch.en.md). The "releases page" those notes mention has no release yet.
 
 | For | Download | Size |
 |---|---|---|
-| Windows | [installers-windows](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16487916452) | 216 MB |
-| macOS, Apple chip | [installers-macos](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16488265727) | 232 MB |
-| macOS, Intel | [installers-macos-intel](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16487942064) | 249 MB |
-| Linux (`.deb` and AppImage) | [installers-linux](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742/artifacts/16487012715) | 480 MB |
+| Windows | [installers-windows](https://github.com/PengooNg/VibeChem-dev/actions/runs/48724455257/artifacts/16491223225) | 216 MB |
+| macOS, Apple chip | [installers-macos](https://github.com/PengooNg/VibeChem-dev/actions/runs/48724455257/artifacts/16492168785) | 232 MB |
+| macOS, Intel | [installers-macos-intel](https://github.com/PengooNg/VibeChem-dev/actions/runs/48724455257/artifacts/16492447052) | 249 MB |
+| Linux (`.deb` and AppImage) | [installers-linux](https://github.com/PengooNg/VibeChem-dev/actions/runs/48724455257/artifacts/16491922104) | 480 MB |
 
-[Run 48714763742](https://github.com/PengooNg/VibeChem-dev/actions/runs/48714763742), all four builds passed. The files expire on 2026-12-25; after that, use the artifacts of the newest `installers` run on `phase-5`.
+[Run 48724455257](https://github.com/PengooNg/VibeChem-dev/actions/runs/48724455257), all four builds passed. The files expire on 2026-12-25; after that, use the artifacts of the newest `installers` run on `phase-5`.
 
 ## Before each session
 1. Install the build on the session computer (not part of the participant's task). Start it once.
