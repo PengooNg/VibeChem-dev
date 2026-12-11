@@ -16,6 +16,7 @@ describe("theme", () => {
       engine: () => Promise.reject(new Error("unused")),
       pickFolder: () => Promise.resolve(null),
       saveFile: () => Promise.resolve(null),
+      pickDataFile: () => Promise.resolve(null),
       setTheme: setChrome,
     };
   });

@@ -112,6 +112,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.03 Installers + first-launch guide (EN/JA/VI) |
 | [x] T5.04 Update check + diagnostics |
 | [x] T5.05 e2e tests for the core flows |
+| [ ] T5.05b Minimal CSV import screen 👁 |
 | [ ] T5.06 S5 usability test 👤 |
 | [ ] T5.07 Phase gate 👤 |
 
@@ -842,10 +843,19 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** one spec per QA §9.1 item 5–9 against the packaged app where the item needs it (import the reference CSV and check suggested roles; change one parameter and assert only downstream nodes re-run; cancel a long run and assert the UI answers within 1 s; close and reopen a project and compare pipeline + results; switch EN → JA → VI and assert no raw keys); fix the Linux flake in `execution.spec.ts`.
 - **Done when:** the five specs pass on 3 OS in CI; the nightly e2e job is green on `phase-5` 3 nights in a row; QA §9.1 items 5–9 each name their spec in QA.md.
 
-### T5.06 · S5 usability test 👤 · Size S · depends T5.00, T5.00b
+### T5.05b · Minimal CSV import screen 👁 · Size M · depends T5.05
+*Added by Quan 2026-12-11 (R113 b): without an import screen testers cannot do the first T5.06 task.*
+- **Read:** RISKS.md R113; DATA_MODEL.md §2.5; FUNCTION_CATALOG.md §1; UI_GUIDE.md §0, §5; `app/e2e/qa-5-import.spec.ts`
+- **Reuse:** the engine's two-step import API (`api/datasets.py`, unchanged); `request` / `errorText`; the folder dialog bridge (`app/main/`); `Button`; the `plots.signal_*` texts
+- **Files:** `app/renderer/src/` (import panel, `App.tsx`, `api/client.ts`, i18n), `app/main/` (file dialog), `app/e2e/qa-5-import.spec.ts`, `app/e2e/packaged.spec.ts`, QA.md §9.1, UI_GUIDE.md §5
+- **Do:** "Import data" in the top bar opens the system file dialog (CSV/TSV); a docked panel (not a modal, UI_GUIDE §0 C11) shows the suggested role of every non-spectral column, the spectral column range, the axis and signal units and the import warnings; the user can correct them and import; the new dataset arrives on the canvas as a Dataset block. EN/JA/VI. Also (approved by Quan 2026-12-11): `packaged.spec.ts` sets `VIBECHEM_E2E`, so installers CI makes no update-check request.
+- **Done when:** e2e: in the app, the reference CSV is picked, the panel shows `sample` as sample ID, `octane` as Y and 900 – 1700 nm, Import adds a Dataset block, and Run shows 60 × 401 at it; unit tests: a corrected role reaches the commit request, an engine refusal is shown and the panel stays; `pnpm check:i18n` passes; `/audit-ui full` on the panel has no new `fail`; QA §9.1 item 5 and R113 (b) updated.
+
+### T5.06 · S5 usability test 👤 · Size S · depends T5.00, T5.00b, T5.05b
 - **Read:** PRD §7 items 5 and 7; QA.md §9.1
-- **Do:** Claude Code prepares the test kit: task script (CSV → nested-CV PLS model; PRD §7 item 1), SUS questionnaire EN/JA/VI, an observation sheet, and the Alpha build links; Quan runs the sessions and records the results in a new S5 study note under `docs/studies/` (created by this step).
-- **Done when:** Quan has run the sessions; SUS score and task success rate recorded; findings → issues or RISKS.md rows. Open point for Quan: the S5 protocol (participants, number of sessions) is not written anywhere yet (PRD §7 cites a missing `PROJECT.md §4`).
+- **Protocol (decided by Quan, 2026-12-11):** 5 participants, one session of about 45 minutes each. The task goes from a CSV file to a nested-CV PLS model; the report and template part of PRD §7 item 1 is left out (both are Phase 6).
+- **Do:** Claude Code prepares the test kit: task script (CSV → nested-CV PLS model; PRD §7 item 1 without report and template), SUS questionnaire EN/JA/VI, an observation sheet, and the Alpha build links; Quan runs the sessions and records the results in a new S5 study note under `docs/studies/` (created by this step).
+- **Done when:** Quan has run the sessions; SUS score and task success rate recorded; findings → issues or RISKS.md rows.
 
 ### T5.07 · Phase 5 gate (= Alpha) 👤 · Size S
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md

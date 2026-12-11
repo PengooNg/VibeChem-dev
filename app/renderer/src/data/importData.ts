@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/data/importData.ts — the two-step import (DATA_MODEL.md §2.5): pick a file,
+// let the engine read it, keep it until the user confirms the column roles, then add the new
+// dataset to the canvas as a Dataset block.
+import type { TFunction } from "i18next";
+import { create } from "zustand";
+
+import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
+import { errorText } from "@/api/errorText";
+import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
+
+export type Preview = Schemas["ImportPreview"];
+
+/** A file the engine has read and not yet imported; only one at a time. */
+export interface Pending {
+  projectId: string;
+  /** File name without folder and extension: the suggested dataset name. */
+  name: string;
+  preview: Preview;
+}
+
+export const useImport = create<{ pending: Pending | null }>()(() => ({ pending: null }));
+
+export const closeImport = (): void => {
+  useImport.setState({ pending: null });
+};
+
+/** Ask for a file and have the engine read it; nothing happens when the dialog is cancelled. */
+export async function importFile(projectId: string, title: string, filter: string): Promise<void> {
+  if (window.vibechem === undefined) throw new EngineRequestError(0);
+  const path = await window.vibechem.pickDataFile(title, filter);
+  if (path === null) return;
+  const c = await getEngineConnection();
+  const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
+    path: { project_id: projectId },
+    body: { paths: [path], format_hint: "auto" },
+  });
+  const file = path.split(/[\\/]/).pop() ?? path;
+  useImport.setState({
+    pending: { projectId, name: file.replace(/\.[^.]+$/, "") || file, preview },
+  });
+}
+
+export const COLUMN_ROLES = [
+  "sample_id",
+  "group_id",
+  "y",
+  "class_label",
+  "metadata",
+  "ignore",
+] as const;
+export type ColumnRole = (typeof COLUMN_ROLES)[number];
+/** A column outside the spectral run and the role the user gives it. */
+export interface Column {
+  name: string;
+  role: ColumnRole;
+}
+/** Roles that one column at most can have. */
+const SINGLE: readonly ColumnRole[] = ["sample_id", "group_id", "class_label"];
+
+/** Every column the engine named outside the spectral run, with its suggested role. */
+export function suggestedColumns(roles: Preview["suggested_roles"]): Column[] {
+  const one = (name: string | null, role: ColumnRole): Column[] =>
+    name === null ? [] : [{ name, role }];
+  return [
+    ...one(roles.sample_id, "sample_id"),
+    ...one(roles.group_id, "group_id"),
+    ...one(roles.class_label, "class_label"),
+    ...roles.y.map((name) => ({ name, role: "y" as const })),
+    ...roles.metadata.map((name) => ({ name, role: "metadata" as const })),
+  ];
+}
+
+/** Give `name` the role; a single-column role is taken from its holder, who becomes metadata. */
+export function setRole(columns: readonly Column[], name: string, role: ColumnRole): Column[] {
+  return columns.map((c) => {
+    if (c.name === name) return { name, role };
+    return c.role === role && SINGLE.includes(role) ? { name: c.name, role: "metadata" } : c;
+  });
+}
+
+export interface Settings {
+  name: string;
+  columns: readonly Column[];
+  from: string;
+  to: string;
+  axisUnit: Schemas["Roles"]["axis_unit"];
+  signalUnit: string;
+}
+
+/** Step 2: create the dataset, then put it on the canvas. */
+export async function commitImport(pending: Pending, s: Settings): Promise<void> {
+  const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
+  const c = await getEngineConnection();
+  const dataset = await request(
+    c,
+    "post",
+    "/api/v1/projects/{project_id}/imports/{import_id}/commit",
+    {
+      path: { project_id: pending.projectId, import_id: pending.preview.import_id },
+      body: {
+        name: s.name.trim(),
+        roles: {
+          sample_id: of("sample_id")[0] ?? null,
+          group_id: of("group_id")[0] ?? null,
+          y: of("y"),
+          class_label: of("class_label")[0] ?? null,
+          metadata: of("metadata"),
+          spectral_columns: { from: s.from.trim(), to: s.to.trim() },
+          axis_unit: s.axisUnit,
+          signal_unit: s.signalUnit,
+        },
+        interpolate_to: null,
+      },
+    },
+  );
+  startBatch(); // the block and its dataset are one undo step
+  const id = usePipeline.getState().add("data.dataset");
+  usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
+  endBatch();
+  closeImport();
+}
+
+/** Why reading or importing a file failed, in the user's language (codes: DATA_MODEL.md §7). */
+export function importErrorText(error: Error, t: TFunction): string {
+  const problem = error instanceof EngineRequestError ? error.problem : undefined;
+  if (problem?.code === "IMPORT_FILE_INVALID") {
+    return t(`errors.import.file_invalid_reason.${String(problem.params["reason"])}`, {
+      ...problem.params,
+      defaultValue: t("errors.import.file_invalid"),
+    });
+  }
+  if (problem?.code === "REQUEST_INVALID") {
+    // `location` names the refused field (§2.5 commit rules); the engine's detail is English only.
+    const first = (problem.params["errors"] as { location?: string }[] | undefined)?.[0];
+    const field = first?.location?.split(".").findLast((part) => !/^\d+$/.test(part));
+    return t(`errors.import.refused.${String(field)}`, { defaultValue: errorText(error, t) });
+  }
+  return errorText(error, t);
+}

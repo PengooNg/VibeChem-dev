@@ -95,6 +95,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "engine",
         "onEngineStatus",
         "openDownloadPage",
+        "pickDataFile",
         "pickFolder",
         "saveFile",
         "setRunContext",

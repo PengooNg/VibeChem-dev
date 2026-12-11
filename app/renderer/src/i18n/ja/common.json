@@ -451,6 +451,28 @@
     },
     "validation": {
       "folds_invalid": "フォールドが各行をちょうど 1 回ずつ含んでいません (繰り返し {{repeat}})。"
+    },
+    "import": {
+      "file_invalid": "このファイルは表として読み込めません。",
+      "file_invalid_reason": {
+        "encoding": "ファイルが UTF-8 ではありません。「CSV UTF-8」形式で保存し直してください。",
+        "empty": "ファイルにデータがありません。",
+        "no_spectra": "ファイルに軸はありますが、スペクトルがありません。",
+        "row_length": "{{row}} 行目の値は {{found}} 個です（{{expected}} 個必要です）。",
+        "duplicate_column": "{{column}} という名前の列が 2 つあります。一方の名前を変えてください。",
+        "corrupt": "ファイルが壊れているため読み込めません。"
+      },
+      "format_unknown": "VibeChem は {{format}} ファイルを読み込めません。",
+      "not_found": "ファイルをもう一度選んでください。",
+      "refused": {
+        "y": "参照値の列に文字が含まれています。役割を変えてください。",
+        "spectral_columns": "最初の列と最後の列には、このファイルのスペクトル列をファイル内の順に指定してください。",
+        "roles": "この役割の指定はファイルに合いません。サンプル ID の重複、軸の値の順序、同じ列の二重指定を確認してください。",
+        "paths": "ファイルを開けません。"
+      }
+    },
+    "dataset": {
+      "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。"
     }
   },
   "library": {
@@ -773,5 +795,42 @@
     "open": "ダウンロードページを開く",
     "open_failed": "ダウンロードページを開けませんでした。",
     "dismiss": "閉じる"
+  },
+  "import": {
+    "button": "データを読み込む",
+    "button_disabled": "データを読み込む（先にプロジェクトを開くか作成してください）",
+    "pick_title": "データファイルを選択",
+    "pick_filter": "表データ（CSV、TSV、テキスト）",
+    "title": "データの読み込み",
+    "shape": "{{rows, number}} 行 × {{columns, number}} 列",
+    "name": "データセット名",
+    "columns": "列の役割",
+    "role": {
+      "sample_id": "サンプル ID",
+      "group_id": "グループ",
+      "y": "参照値（y）",
+      "class_label": "クラス",
+      "metadata": "付加情報",
+      "ignore": "使わない"
+    },
+    "spectra": "スペクトル",
+    "spectra_found": "スペクトル列が {{total, number}} 列見つかりました（{{from}}～{{to}}）。",
+    "from": "最初の列",
+    "to": "最後の列",
+    "axis_unit": "軸の単位",
+    "axis": {
+      "nm": "波長（nm）",
+      "cm-1": "波数（cm⁻¹）",
+      "um": "波長（µm）",
+      "index": "データ点番号"
+    },
+    "signal_unit": "信号の種類",
+    "no_spectra": "スペクトル列が見つかりません。スペクトルの列見出しは、順に並んだ波長などの数値にしてください。",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "重複しているサンプル ID が {{count}} 件あります。その列の役割を変えるか、ファイルを修正してください。",
+      "IMPORT_NON_NUMERIC_VALUES": "空または数値でないスペクトルのセルが {{count}} 個あります（最初は列 {{column}}）。読み込む前にファイルを修正してください。"
+    },
+    "cancel": "キャンセル",
+    "submit": "読み込む"
   }
 }

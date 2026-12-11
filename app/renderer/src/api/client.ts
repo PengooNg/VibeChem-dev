@@ -22,6 +22,8 @@ declare global {
       onEngineStatus?(listener: (status: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
       saveFile(title: string, defaultName: string): Promise<string | null>;
+      /** File dialog for the data file to import: its path, or null when cancelled. */
+      pickDataFile(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
       /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */

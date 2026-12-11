@@ -451,6 +451,28 @@
     },
     "validation": {
       "folds_invalid": "The folds do not cover every row exactly once (repeat {{repeat}})."
+    },
+    "import": {
+      "file_invalid": "This file cannot be read as a table.",
+      "file_invalid_reason": {
+        "encoding": "The file is not UTF-8 text. Save it as CSV UTF-8 and try again.",
+        "empty": "The file holds no data.",
+        "no_spectra": "The file holds an axis but no spectra.",
+        "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected.",
+        "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
+        "corrupt": "The file is damaged and cannot be read."
+      },
+      "format_unknown": "VibeChem cannot read {{format}} files.",
+      "not_found": "Pick the file again.",
+      "refused": {
+        "y": "A reference value column holds text. Give it another role.",
+        "spectral_columns": "The first and last column must be spectral columns of this file, in file order.",
+        "roles": "These roles do not fit the file: check for repeated sample IDs, axis values out of order, or a column used twice.",
+        "paths": "The file cannot be opened."
+      }
+    },
+    "dataset": {
+      "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column."
     }
   },
   "library": {
@@ -773,5 +795,42 @@
     "open": "Open download page",
     "open_failed": "The download page could not be opened.",
     "dismiss": "Dismiss"
+  },
+  "import": {
+    "button": "Import data",
+    "button_disabled": "Import data (open or create a project first)",
+    "pick_title": "Choose a data file",
+    "pick_filter": "Tables (CSV, TSV, text)",
+    "title": "Import data",
+    "shape": "{{rows, number}} rows × {{columns, number}} columns",
+    "name": "Dataset name",
+    "columns": "Column roles",
+    "role": {
+      "sample_id": "Sample ID",
+      "group_id": "Group",
+      "y": "Reference value (y)",
+      "class_label": "Class",
+      "metadata": "Extra information",
+      "ignore": "Leave out"
+    },
+    "spectra": "Spectra",
+    "spectra_found": "Found {{total, number}} spectral columns, {{from}} to {{to}}.",
+    "from": "First column",
+    "to": "Last column",
+    "axis_unit": "Axis unit",
+    "axis": {
+      "nm": "Wavelength (nm)",
+      "cm-1": "Wavenumber (cm⁻¹)",
+      "um": "Wavelength (µm)",
+      "index": "Point index"
+    },
+    "signal_unit": "Signal",
+    "no_spectra": "No spectral columns found. The column headers of the spectra must be numbers, such as wavelengths in order.",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "{{count}} sample IDs occur more than once. Give that column another role, or fix the file.",
+      "IMPORT_NON_NUMERIC_VALUES": "{{count}} spectral cells are empty or not numbers, the first in column {{column}}. Fix the file before importing."
+    },
+    "cancel": "Cancel",
+    "submit": "Import"
   }
 }
