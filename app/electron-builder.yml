@@ -16,6 +16,9 @@ extraResources:
   # One-folder PyInstaller engine, started by main/engine.ts packagedEngineCommand().
   - from: ../build/engine/vibechem-engine
     to: engine
+  # LICENSE, THIRD_PARTY.md and every bundled package's licence (scripts/build_engine.py, R117).
+  - from: ../build/licenses
+    to: licenses
 publish: null
 win:
   target:

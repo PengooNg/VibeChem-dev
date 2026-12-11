@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # scripts/tests/test_build_engine.py
-"""Tests for the bundle pruning in scripts/build_engine.py (T5.02)."""
+"""Tests for scripts/build_engine.py: bundle pruning (T5.02), licence folder (T5.05d)."""
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+
+import pytest
+from packaging.utils import canonicalize_name
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -62,3 +66,77 @@ def test_prune_drops_unused_parts_and_keeps_the_rest(tmp_path: Path) -> None:
         p.relative_to(tmp_path / "_internal").as_posix() for p in tmp_path.rglob("*") if p.is_file()
     }
     assert left == set(KEPT)
+
+
+def _npm(root: Path, name: str, deps: dict[str, str] | None = None, **extra: object) -> Path:
+    folder = root / "node_modules" / name
+    folder.mkdir(parents=True)
+    manifest = {"name": name, "version": "1.0.0", "dependencies": deps or {}, **extra}
+    (folder / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return folder
+
+
+def test_npm_roots_reads_imports_but_not_tests_aliases_or_builtins(tmp_path: Path) -> None:
+    (tmp_path / "a.tsx").write_text(
+        'import x from "react";\nimport { y } from "@xyflow/react/dist/z";\n'
+        'import "./local";\nimport b from "@/alias";\nimport fs from "node:fs";\n'
+        'import { app } from "electron";\nconst m = await import("katex");\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "s.css").write_text('@import "@fontsource/ibm-plex-sans/400.css";', "utf-8")
+    (tmp_path / "a.test.ts").write_text('import { it } from "vitest";', encoding="utf-8")
+    assert build_engine.npm_roots([tmp_path]) == {
+        "react",
+        "@xyflow/react",
+        "katex",
+        "@fontsource/ibm-plex-sans",
+    }
+
+
+def test_npm_packages_follows_dependencies_like_node(tmp_path: Path) -> None:
+    app = tmp_path / "app"
+    # pnpm layout: a dependency sits next to the package in .pnpm/<id>/node_modules
+    store = app / "node_modules" / ".pnpm" / "a@1"
+    _npm(store, "a", {"b": "1"})
+    _npm(store, "b", {"c": "1"}, optionalDependencies={"not-installed": "1"})
+    _npm(app, "c")  # found further up, as Node does
+    _npm(app, "unused")
+    found = build_engine.npm_packages({"a"}, store)
+    assert sorted(m["name"] for m in found.values()) == ["a", "b", "c"]
+
+
+def test_collect_licenses_copies_texts_and_notices_and_refuses_missing(
+    tmp_path: Path,
+) -> None:
+    app = tmp_path / "app"
+    (app / "main").mkdir(parents=True)
+    (app / "renderer" / "src").mkdir(parents=True)
+    (app / "main" / "index.ts").write_text('import a from "a";\nimport b from "b";', "utf-8")
+    (_npm(app, "a") / "LICENSE.md").write_text("MIT text", encoding="utf-8")
+    _npm(app, "b", license="ISC", author={"name": "Ann"})
+    dest = tmp_path / "out"
+
+    build_engine.collect_licenses(dest, app)
+
+    assert (dest / "LICENSE").read_text("utf-8").startswith("                    GNU GENERAL")
+    assert (dest / "THIRD_PARTY.md").is_file()
+    assert (dest / "native" / "nanobind" / "LICENSE").is_file()
+    assert (dest / "npm" / "a-1.0.0" / "LICENSE.md").read_text("utf-8") == "MIT text"
+    notice = (dest / "npm" / "b-1.0.0" / "LICENSE-NOTICE.txt").read_text("utf-8")
+    assert "licensed under ISC" in notice
+    assert "Author: Ann" in notice
+    assert list((dest / "python").glob("scipy-*/LICENSE*"))
+    assert list((dest / "python").glob("CPython-*/LICENSE.txt"))
+
+    (app / "main" / "index.ts").write_text('import c from "c";', "utf-8")
+    _npm(app, "c")  # no licence file and no `license` field
+    with pytest.raises(SystemExit, match=r"npm c-1\.0\.0"):
+        build_engine.collect_licenses(dest, app)
+    assert (dest / "LICENSE").is_file()  # a refused run leaves the earlier folder alone
+
+
+def test_python_dists_is_the_engine_runtime_closure() -> None:
+    names = {canonicalize_name(d.metadata["Name"]) for d in build_engine.python_dists()}
+    assert {"scipy", "numpy", "fastapi", "uvicorn", "pyarrow", "starlette"} <= names
+    assert not {n for n in names if n.startswith("vibechem-")}
+    assert not {"pytest", "pyinstaller", "ruff"} & names  # dev tools are not bundled
