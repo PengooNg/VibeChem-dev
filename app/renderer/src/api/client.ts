@@ -297,3 +297,43 @@ export function decodePreview(bytes: Uint8Array): SpectraPreview {
     nSpectra: meta("n_spectra"),
   };
 }
+
+/** A `view=scatter` preview (DATA_MODEL.md §2.8): the cross-validated predictions of a regression
+ *  result; `residual` = predicted − measured. */
+export interface Predictions {
+  sampleIds: string[];
+  /** The CV repeat of each row: with repeated CV a sample ID appears once per repeat. */
+  repeats: number[];
+  columns: {
+    name: string;
+    measured: Float64Array;
+    predicted: Float64Array;
+    residual: Float64Array;
+  }[];
+}
+
+export function decodePredictions(bytes: Uint8Array): Predictions {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const names = table.schema.metadata.get("y_columns");
+  if (names === undefined) throw new Error("Arrow metadata y_columns is missing");
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  return {
+    sampleIds: cells("sample_id").map(String),
+    repeats: cells("repeat").map(Number),
+    columns: (JSON.parse(names) as string[]).map((name) => ({
+      name,
+      measured: floats(`y_true_${name}`),
+      predicted: floats(`y_pred_${name}`),
+      residual: floats(`residual_${name}`),
+    })),
+  };
+}

@@ -4,7 +4,8 @@
 
 ``view=spectra`` sends at most ``max_lines`` spectra as min/max-decimated lines, or else a
 density raster of all of them (ARCHITECTURE.md §1.2: preview < 300 ms for 2,000 x 2,000);
-``view=table`` sends the first rows of a table (a ``Results`` gives its metrics).
+``view=table`` sends the first rows of a table (a ``Results`` gives its metrics);
+``view=scatter`` sends measured, predicted and residual values of a regression ``Results``.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from vibechem_core.data import SpectralDataset
+from vibechem_core.data import Results, SpectralDataset
 from vibechem_engine.api.arrow import columns_to_arrow, density_to_arrow, spectra_to_arrow
 from vibechem_engine.api.projects import invalid
 
@@ -28,6 +29,7 @@ __all__ = [
     "decimate_minmax",
     "density",
     "pick_rows",
+    "scatter",
     "spectra",
     "table",
 ]
@@ -204,3 +206,20 @@ def table(columns: _Columns, rows: str | None) -> bytes:
     picked = pick_rows(rows, n)
     sent = picked[:MAX_TABLE_ROWS]
     return columns_to_arrow([(name, c[sent]) for name, c in columns], {"n_rows": str(picked.size)})
+
+
+def scatter(value: Results) -> bytes:
+    """``view=scatter``: every cross-validated prediction of a regression result, with
+    its residual (predicted - measured, METHODS.md §8) per Y column; schema metadata
+    ``y_columns``. ``REQUEST_INVALID`` (``query.view``) for any other result."""
+    found = value.predictions or {}
+    names = [c.removeprefix("y_true_") for c in found if c.startswith("y_true_")]
+    if not names:
+        raise invalid(("query", "view"), "Only regression results have a scatter preview")
+    columns: _Columns = [(c, found[c]) for c in ("row_index", "sample_id", "fold", "repeat")]
+    for name in names:
+        measured, predicted = found[f"y_true_{name}"], found[f"y_pred_{name}"]
+        columns += [(f"y_true_{name}", measured), (f"y_pred_{name}", predicted),
+                    (f"residual_{name}", predicted - measured)]  # fmt: skip
+    # shortcut: sends every row (a cut would distort the plot); decimate if large sets are slow
+    return columns_to_arrow(columns, {"y_columns": json.dumps(names)})

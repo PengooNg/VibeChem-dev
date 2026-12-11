@@ -1458,6 +1458,12 @@ export interface components {
             metrics: {
                 [key: string]: number | null;
             };
+            /** Per Column */
+            per_column?: {
+                [key: string]: {
+                    [key: string]: number | null;
+                };
+            } | null;
             /** Y Unit */
             y_unit: string | null;
         };
