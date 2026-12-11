@@ -508,7 +508,9 @@
       "ja": "日本語",
       "vi": "Tiếng Việt"
     },
-    "title": "Settings"
+    "title": "Settings",
+    "update_check": "Check for updates daily",
+    "update_not_saved": "This setting could not be saved."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -754,6 +756,20 @@
     "full_screen": "Full screen",
     "minimize": "Minimize",
     "reload": "Reload",
-    "dev_tools": "Developer tools"
+    "dev_tools": "Developer tools",
+    "help": "Help",
+    "copy_diagnostics": "Copy diagnostics"
+  },
+  "diagnostics": {
+    "copied": "Diagnostics copied",
+    "copied_detail": "Paste them into your bug report. They list versions, error types and run IDs, with no file names or data.",
+    "failed": "Diagnostics were not copied",
+    "failed_detail": "Try again. If it fails again, restart VibeChem."
+  },
+  "update": {
+    "available": "VibeChem {{version}} is available.",
+    "open": "Open download page",
+    "open_failed": "The download page could not be opened.",
+    "dismiss": "Dismiss"
   }
 }

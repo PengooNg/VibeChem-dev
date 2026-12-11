@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/update.ts — the daily update check (F-82, ARCHITECTURE.md §3.9): the app's only network
 // call. It says that a newer release exists; it never downloads anything.
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 export const LATEST_RELEASE_API = "https://api.github.com/repos/PengooNg/VibeChem/releases/latest";
 /** The only page the notice opens: fixed here, so nothing from the network is ever opened. */
@@ -72,6 +73,7 @@ export function createUpdateCheck(options: {
     }
   };
   const write = (stored: Stored): void => {
+    mkdirSync(dirname(file), { recursive: true }); // a first start may be ahead of Electron
     writeFileSync(`${file}.tmp`, JSON.stringify(stored));
     renameSync(`${file}.tmp`, file);
   };

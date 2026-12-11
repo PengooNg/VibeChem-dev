@@ -126,7 +126,8 @@ describe("update check", () => {
   );
 
   it("makes no request when the time of the try cannot be saved", async () => {
-    file = join(folder, "no-such-folder", "update-check.json");
+    writeFileSync(join(folder, "a-file"), "");
+    file = join(folder, "a-file", "update-check.json"); // its folder cannot exist
     const fetchFn = release("v0.2.0");
     expect(await check(fetchFn).status()).toEqual({ enabled: true, newVersion: null });
     expect(fetchFn).not.toHaveBeenCalled();

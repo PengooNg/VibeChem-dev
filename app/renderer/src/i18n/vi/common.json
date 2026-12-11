@@ -508,7 +508,9 @@
       "ja": "日本語",
       "vi": "Tiếng Việt"
     },
-    "title": "Cài đặt"
+    "title": "Cài đặt",
+    "update_check": "Kiểm tra bản cập nhật hằng ngày",
+    "update_not_saved": "Không lưu được cài đặt này."
   },
   "shortcuts": {
     "title": "Phím tắt",
@@ -754,6 +756,20 @@
     "full_screen": "Toàn màn hình",
     "minimize": "Thu xuống",
     "reload": "Tải lại",
-    "dev_tools": "Công cụ nhà phát triển"
+    "dev_tools": "Công cụ nhà phát triển",
+    "help": "Trợ giúp",
+    "copy_diagnostics": "Sao chép thông tin chẩn đoán"
+  },
+  "diagnostics": {
+    "copied": "Đã sao chép thông tin chẩn đoán",
+    "copied_detail": "Hãy dán vào báo cáo lỗi. Thông tin gồm phiên bản, loại lỗi và mã lần chạy, không có tên tệp hay dữ liệu.",
+    "failed": "Chưa sao chép được thông tin chẩn đoán",
+    "failed_detail": "Hãy thử lại. Nếu vẫn lỗi, hãy khởi động lại VibeChem."
+  },
+  "update": {
+    "available": "Đã có VibeChem {{version}}.",
+    "open": "Mở trang tải xuống",
+    "open_failed": "Không mở được trang tải xuống.",
+    "dismiss": "Đóng"
   }
 }
