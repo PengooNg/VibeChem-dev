@@ -36,6 +36,8 @@
 | Authentication | Header `Authorization: Bearer {session_token}` on every request; token generated per launch, never written to disk |
 | Start-up | `python -m vibechem_engine.api` binds `127.0.0.1` on a random free port, then writes **one JSON line** to stdout before serving: `{"event": "engine.listening", "port": 52114, "token": "…"}`. Electron main reads port + token from it and hands them to the renderer over IPC, only to its own page (dev mode since T0.10). The packaged app runs the same entry point frozen with PyInstaller (`<resources>/engine/vibechem-engine[.exe]`, T0.11) |
 | Logs *(proposed T5.01)* | The app names a folder in `VIBECHEM_LOG_DIR` (Electron's user log folder, `app.getPath("logs")`). The engine writes `engine.log` there, one JSON object per line: `time` (ISO 8601 UTC with milliseconds), `level` (`debug\|info\|warning\|error`), `logger`, `message` and, for an exception, `traceback`. It rotates at 5 MiB and keeps 3 old files (`engine.log.1`–`.3`). Without the variable nothing is written to disk |
+| Update check *(proposed T5.04)* | The Electron main process keeps `update-check.json` in the user data folder: `{"enabled": bool, "last_check": ISO 8601 or null, "latest_version": "x.y.z" or null}`. A missing file means enabled; a file that cannot be read or does not have this shape means disabled. `last_check` is written before each request, so there is at most one request per 24 h, failed ones included (ARCHITECTURE.md §3.9) |
+| Diagnostics *(proposed T5.04)* | "Help → Copy diagnostics" puts one JSON object on the clipboard (below). It holds no file paths, file names or data values: it is built from an allow-list, and log message text is never copied |
 | Origin check | Production: requests must come from the app origin `app://vibechem` (Electron main serves the built renderer from this custom scheme, T0.11) or have no Origin. Dev mode only (`VIBECHEM_DEV=1`): the Vite dev server origin (`http://localhost:<vite-port>`) is also allowed. All others → `403` |
 | Field naming | `snake_case` everywhere (JSON, files, Python). Generated TypeScript types keep `snake_case` — no renaming layer |
 | IDs | Prefixed ULIDs: `prj_…` project, `ds_…` dataset, `imp_…` import, `ppl_…` pipeline, `nd_…` node, `run_…` run, `exp_…` export, `prd_…` prediction |
@@ -47,6 +49,39 @@
 | Errors | RFC 9457 problem details, `Content-Type: application/problem+json` (see below) |
 | Versioning | Breaking changes → `/api/v2`. Additive fields allowed in v1; clients must ignore unknown fields |
 | Projects | One open project per engine process in v1; paths still include `{project_id}` so the web Lite edition can reuse them |
+
+### Diagnostics block *(proposed T5.04)*
+```json
+{
+  "diagnostics_version": 1,
+  "generated_at": "2026-12-11T01:02:03.456Z",
+  "app_version": "0.1.0",
+  "engine_version": "0.1.0",
+  "native_version": "0.1.0",
+  "os": { "platform": "win32", "release": "10.0.26300", "arch": "x64" },
+  "cpu_count": 16,
+  "run_ids": ["run_01JD8R5V9Q2W3E4R5T6Y7V8H9J"],
+  "node_ids": ["nd_3"],
+  "log": "ok",
+  "errors": [
+    {
+      "time": "2026-12-11T01:02:00.000Z",
+      "logger": "vibechem_engine.api.runs",
+      "exception": "ValueError",
+      "frames": ["vibechem_engine.api.runs:369 _work"],
+      "ids": ["run_01JD8R5V9Q2W3E4R5T6Y7V8H9J"]
+    }
+  ]
+}
+```
+| Field | Notes |
+|---|---|
+| `engine_version`, `native_version` | From `GET /system` (§2.2); `null` when the engine does not answer within 3 s or has no native package |
+| `os.platform`, `os.release`, `os.arch` | Node.js `process.platform`, `os.release()`, `process.arch` |
+| `cpu_count` | Logical CPUs available to the app |
+| `run_ids`, `node_ids` | The run shown in the progress pill and active runs; the running, failed and selected nodes. Only engine ids (`run_` + ULID, `nd_` + number or ULID) pass |
+| `log` | `ok`, `missing` (no `engine.log` yet) or `unreadable` |
+| `errors` | The last 20 `error` lines of `engine.log` and its rotated files, oldest first. `exception`: the type names found in the traceback, comma-separated, or `null`. `frames`: at most 10 innermost frames inside `vibechem_*` packages, as `module:line function`. `ids`: engine ids found in the message |
 
 ### Error body
 ```json

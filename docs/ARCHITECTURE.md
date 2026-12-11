@@ -115,6 +115,9 @@ Engine on 127.0.0.1 only, random port, per-launch token, Origin check (dev serve
 ### 3.8 Versioning and extensibility
 Blocks carry semantic versions; pipelines record them; migrations upgrade old files · project/pipeline formats versioned · registry can later load third-party blocks via Python entry points · scheduler talks to an executor interface (remote/HPC executors possible later) · same Engine API for the future web Lite edition (PDF export there would need a server-side renderer).
 
+### 3.9 Update check (F-82, T5.04)
+The only network call VibeChem makes. The Electron **main process** asks `GET https://api.github.com/repos/PengooNg/VibeChem/releases/latest` (`net.fetch`, no cookies, no data about the user or the machine beyond what any HTTP request carries, 10 s timeout) at most once a day, only in the packaged app and only while the setting is on (default). It reads `tag_name` and nothing else. A newer version shows a notice whose button opens the fixed page `https://github.com/PengooNg/VibeChem/releases/latest` in the browser; the app never downloads or installs anything. Offline, a timeout, an error status or an unexpected answer: no notice and no dialog. The renderer cannot reach the network (CSP `connect-src` allows only itself and `127.0.0.1`).
+
 ## 4. Scale estimates
 | Workload | Estimate | Design response |
 |---|---|---|
