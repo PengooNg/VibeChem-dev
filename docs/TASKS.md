@@ -113,6 +113,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.04 Update check + diagnostics |
 | [x] T5.05 e2e tests for the core flows |
 | [x] T5.05b Minimal CSV import screen 👁 |
+| [ ] T5.05c Show validation metrics in the Inspector 👁 |
 | [ ] T5.06 S5 usability test 👤 |
 | [ ] T5.07 Phase gate 👤 |
 
@@ -851,7 +852,15 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** "Import data" in the top bar opens the system file dialog (CSV/TSV); a docked panel (not a modal, UI_GUIDE §0 C11) shows the suggested role of every non-spectral column, the spectral column range, the axis and signal units and the import warnings; the user can correct them and import; the new dataset arrives on the canvas as a Dataset block. EN/JA/VI. Also (approved by Quan 2026-12-11): `packaged.spec.ts` sets `VIBECHEM_E2E`, so installers CI makes no update-check request.
 - **Done when:** e2e: in the app, the reference CSV is picked, the panel shows `sample` as sample ID, `octane` as Y and 900 – 1700 nm, Import adds a Dataset block, and Run shows 60 × 401 at it; unit tests: a corrected role reaches the commit request, an engine refusal is shown and the panel stays; `pnpm check:i18n` passes; `/audit-ui full` on the panel has no new `fail`; QA §9.1 item 5 and R113 (b) updated.
 
-### T5.06 · S5 usability test 👤 · Size S · depends T5.00, T5.00b, T5.05b
+### T5.05c · Show validation metrics in the Inspector 👁 · Size M · depends T5.05b
+*Added by Quan 2026-12-11: a user could build and run a model but could not learn how good it is (R115, found in the T5.06 dry run). Includes BUG #174.*
+- **Read:** DATA_MODEL.md §2.8, §4.2 (`Results`), §7 (error codes); METHODS.md §8 (metric names); UI_GUIDE.md §0 C3, C15; issue #174; QA.md §6
+- **Reuse:** `useNodeOutputs` (the engine already sends `kind`, `metrics`, `y_unit`); `formatValue`; `errorText` and the engine's `issues` message keys
+- **Files:** `app/renderer/src/` (inspector, `api/errorText.ts`, `App.tsx`, i18n), `app/e2e/`. No engine or API change.
+- **Do:** the output preview of a block with a `Results` output lists its metrics with labels, three significant figures and the Y unit where the value has one; numbers from an earlier run are marked as such. A refused run (`RUN_PIPELINE_INVALID`) says which block has which problem, in full (#174). EN/JA/VI.
+- **Done when:** e2e: after a nested-CV PLS run on the reference CSV the Inspector of the Nested cross-validation block shows the prediction error (RMSECV) and R² the engine returned; with the folds input left unconnected, Run names the block and the input; unit tests cover both; `pnpm check:i18n` passes; the audit probe on the changed screens has no new `fail`.
+
+### T5.06 · S5 usability test 👤 · Size S · depends T5.00, T5.00b, T5.05b, T5.05c
 - **Read:** PRD §7 items 5 and 7; QA.md §9.1
 - **Protocol (decided by Quan, 2026-12-11):** 5 participants, one session of about 45 minutes each. The task goes from a CSV file to a nested-CV PLS model; the report and template part of PRD §7 item 1 is left out (both are Phase 6).
 - **Do:** Claude Code prepares the test kit: task script (CSV → nested-CV PLS model; PRD §7 item 1 without report and template), SUS questionnaire EN/JA/VI, an observation sheet, and the Alpha build links; Quan runs the sessions and records the results in a new S5 study note under `docs/studies/` (created by this step).

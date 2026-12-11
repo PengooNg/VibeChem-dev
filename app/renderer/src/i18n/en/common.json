@@ -412,7 +412,13 @@
       "input_multiple_edges": "Input “{{to_port}}” takes one connection only. Remove the existing one first.",
       "cycle": "This connection would make a loop. Data must flow one way through a pipeline.",
       "port_unknown": "This block has no such port.",
-      "revision_conflict": "The pipeline was changed elsewhere. Open the project again to keep working."
+      "revision_conflict": "The pipeline was changed elsewhere. Open the project again to keep working.",
+      "required_input_missing": "the input “{{port}}” is not connected.",
+      "block_unknown": "this block is not available in this version of VibeChem.",
+      "conversion_unsupported": "a {{from_type}} output cannot be turned into a {{to_type}} input yet.",
+      "block_version_mismatch": "this block was saved with a version that does not match the installed one. Delete it and add it again.",
+      "folds_source_mismatch": "the folds and the model must come from the same dataset.",
+      "leakage": "a fitted step would learn from validation or test data. Split the data before this step."
     },
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
@@ -447,7 +453,10 @@
       "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range."
     },
     "run": {
-      "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data."
+      "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
+      "pipeline_invalid": "Cannot run. {{block}}: {{reason}}",
+      "more_problems": "More problems: {{count}}.",
+      "issue_code": "This setup cannot run ({{code}})."
     },
     "validation": {
       "folds_invalid": "The folds do not cover every row exactly once (repeat {{repeat}})."
