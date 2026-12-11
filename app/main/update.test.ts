@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/update.test.ts
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -126,8 +126,7 @@ describe("update check", () => {
   );
 
   it("makes no request when the time of the try cannot be saved", async () => {
-    writeFileSync(join(folder, "a-file"), "");
-    file = join(folder, "a-file", "update-check.json"); // its folder cannot exist
+    mkdirSync(`${file}.tmp`); // a folder where the new content would be written
     const fetchFn = release("v0.2.0");
     expect(await check(fetchFn).status()).toEqual({ enabled: true, newVersion: null });
     expect(fetchFn).not.toHaveBeenCalled();
