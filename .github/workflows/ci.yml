@@ -88,7 +88,8 @@ jobs:
           CIBW_SKIP: "*-musllinux_*"
           CIBW_ARCHS: auto64
           CIBW_TEST_REQUIRES: pytest
-          CIBW_TEST_COMMAND: pytest {package}/tests/python -p no:cacheprovider
+          # test_ks.py needs vibechem_core (not in this env); the check jobs run it (R78)
+          CIBW_TEST_COMMAND: pytest {package}/tests/python --ignore={package}/tests/python/test_ks.py -p no:cacheprovider
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build and smoke-test the vibechem-core wheel
         shell: bash

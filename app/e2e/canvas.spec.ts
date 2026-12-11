@@ -28,7 +28,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
     const canvas = window.locator(".react-flow");
     const port = (block: string, side: "source" | "target", id: string) =>
       canvas
-        .getByRole("group", { name: block })
+        .getByRole("group", { name: block, exact: true })
         .locator(`.react-flow__handle.${side}[data-handleid="${id}"]`);
     const edges = canvas.locator(".react-flow__edge");
     await expect(edges).toHaveCount(0);
@@ -75,7 +75,7 @@ test("blocks are connected from beside a port, selected together, moved and dele
     const edges = canvas.locator(".react-flow__edge");
     const selected = canvas.locator(".react-flow__node.selected");
     const blocks = ["Savitzky–Golay", "PLS regression"].map((name) =>
-      canvas.getByRole("group", { name }),
+      canvas.getByRole("group", { name, exact: true }),
     ) as [Locator, Locator];
     const handle = (block: Locator, side: "source" | "target") =>
       block.locator(`.react-flow__handle.${side}[data-handleid="spectra"]`);
@@ -158,7 +158,7 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
       timeout: 90_000,
     });
     const canvas = window.locator(".react-flow");
-    const block = canvas.getByRole("group", { name: "Savitzky–Golay" });
+    const block = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     const viewport = canvas.locator(".react-flow__viewport");
     const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
     await expect(block).toBeVisible();
@@ -245,7 +245,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     });
     const canvas = window.locator(".react-flow");
     const edges = canvas.locator(".react-flow__edge");
-    const savgol = canvas.getByRole("group", { name: "Savitzky–Golay" });
+    const savgol = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     const output = savgol.locator('.react-flow__handle.source[data-handleid="spectra"]');
     await expect(output).toBeVisible();
     await expect(edges).toHaveCount(0);
@@ -272,7 +272,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.keyboard.type("pls regr");
     await window.keyboard.press("Enter");
     await expect(picker).toHaveCount(0);
-    const pls = canvas.getByRole("group", { name: "PLS regression" });
+    const pls = canvas.getByRole("group", { name: "PLS regression", exact: true });
     await expect(pls).toBeVisible();
     await expect(edges).toHaveCount(1); // the new block came connected
 
@@ -319,7 +319,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     // Right-click a block → Duplicate.
     await pls.click({ button: "right" });
     await window.getByRole("menuitem", { name: "Duplicate" }).click();
-    await expect(canvas.getByRole("group", { name: "PLS regression" })).toHaveCount(2);
+    await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toHaveCount(2);
   } finally {
     await app.close();
   }

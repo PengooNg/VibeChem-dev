@@ -162,11 +162,11 @@ Use the items that exist at that phase:
 | 2. Run the skeleton/reference pipeline; result matches the reference report | 0 (skeleton), 2 (CLI) |
 | 3. Run with 1 core and with all cores; same metrics | 2 |
 | 4. Try a leaky pipeline; it is blocked with a clear message | 2 |
-| 5. Import the reference CSV; roles suggested correctly | 4 |
-| 6. Change one parameter; only downstream blocks re-run | 4 |
-| 7. Cancel a long run; app stays responsive | 4 |
-| 8. Close and reopen the project; everything is restored | 4 |
-| 9. Switch language EN → JA → VI; no missing strings | 4 |
+| 5. Import the reference CSV; roles suggested correctly ("Import data" in the top bar; e2e: `app/e2e/qa-5-import.spec.ts`, through that screen) | 4 |
+| 6. Change one parameter; only downstream blocks re-run (e2e: `app/e2e/qa-6-rerun.spec.ts`) | 4 |
+| 7. Cancel a long run; app stays responsive (e2e: `app/e2e/qa-7-cancel.spec.ts`) | 4 |
+| 8. Close and reopen the project; everything is restored (e2e: `app/e2e/qa-8-reopen.spec.ts`; results come back from the cache on the next Run) | 4 |
+| 9. Switch language EN → JA → VI; no missing strings (e2e: `app/e2e/qa-9-language.spec.ts`; missing keys: `pnpm check:i18n`) | 4 |
 | 10. Export a report; numbers and references are correct | 6 |
 UI review at the gate (every phase that changed `app/`): one Impeccable `audit` + `accessibility-review` over every screen changed in the phase; findings → `docs/RISKS.md` or new steps (docs/TOOLS.md#51-visual-check-by-step-type).
 Write findings as GitHub issues labelled `qa-gate`. S1/S2 findings block the phase merge. `docs/RISKS.md` updated (new rows from the gate audits; reviewed rows get a new "Last reviewed" date).

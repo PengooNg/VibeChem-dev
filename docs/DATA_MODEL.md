@@ -35,6 +35,9 @@
 | Base URL | `http://127.0.0.1:{port}/api/v1` — port chosen at random by the engine on start-up and passed to Electron |
 | Authentication | Header `Authorization: Bearer {session_token}` on every request; token generated per launch, never written to disk |
 | Start-up | `python -m vibechem_engine.api` binds `127.0.0.1` on a random free port, then writes **one JSON line** to stdout before serving: `{"event": "engine.listening", "port": 52114, "token": "…"}`. Electron main reads port + token from it and hands them to the renderer over IPC, only to its own page (dev mode since T0.10). The packaged app runs the same entry point frozen with PyInstaller (`<resources>/engine/vibechem-engine[.exe]`, T0.11) |
+| Logs *(proposed T5.01)* | The app names a folder in `VIBECHEM_LOG_DIR` (Electron's user log folder, `app.getPath("logs")`). The engine writes `engine.log` there, one JSON object per line: `time` (ISO 8601 UTC with milliseconds), `level` (`debug\|info\|warning\|error`), `logger`, `message` and, for an exception, `traceback`. It rotates at 5 MiB and keeps 3 old files (`engine.log.1`–`.3`). Without the variable nothing is written to disk |
+| Update check *(proposed T5.04)* | The Electron main process keeps `update-check.json` in the user data folder: `{"enabled": bool, "last_check": ISO 8601 or null, "latest_version": "x.y.z" or null}`. A missing file means enabled; a file that cannot be read or does not have this shape means disabled. `last_check` is written before each request, so there is at most one request per 24 h, failed ones included (ARCHITECTURE.md §3.9) |
+| Diagnostics *(proposed T5.04)* | "Help → Copy diagnostics" puts one JSON object on the clipboard (below). It holds no file paths, file names or data values: it is built from an allow-list, and log message text is never copied |
 | Origin check | Production: requests must come from the app origin `app://vibechem` (Electron main serves the built renderer from this custom scheme, T0.11) or have no Origin. Dev mode only (`VIBECHEM_DEV=1`): the Vite dev server origin (`http://localhost:<vite-port>`) is also allowed. All others → `403` |
 | Field naming | `snake_case` everywhere (JSON, files, Python). Generated TypeScript types keep `snake_case` — no renaming layer |
 | IDs | Prefixed ULIDs: `prj_…` project, `ds_…` dataset, `imp_…` import, `ppl_…` pipeline, `nd_…` node, `run_…` run, `exp_…` export, `prd_…` prediction |
@@ -46,6 +49,39 @@
 | Errors | RFC 9457 problem details, `Content-Type: application/problem+json` (see below) |
 | Versioning | Breaking changes → `/api/v2`. Additive fields allowed in v1; clients must ignore unknown fields |
 | Projects | One open project per engine process in v1; paths still include `{project_id}` so the web Lite edition can reuse them |
+
+### Diagnostics block *(proposed T5.04)*
+```json
+{
+  "diagnostics_version": 1,
+  "generated_at": "2026-12-11T01:02:03.456Z",
+  "app_version": "0.1.0",
+  "engine_version": "0.1.0",
+  "native_version": "0.1.0",
+  "os": { "platform": "win32", "release": "10.0.26300", "arch": "x64" },
+  "cpu_count": 16,
+  "run_ids": ["run_01JD8R5V9Q2W3E4R5T6Y7V8H9J"],
+  "node_ids": ["nd_3"],
+  "log": "ok",
+  "errors": [
+    {
+      "time": "2026-12-11T01:02:00.000Z",
+      "logger": "vibechem_engine.api.runs",
+      "exception": "ValueError",
+      "frames": ["vibechem_engine.api.runs:369 _work"],
+      "ids": ["run_01JD8R5V9Q2W3E4R5T6Y7V8H9J"]
+    }
+  ]
+}
+```
+| Field | Notes |
+|---|---|
+| `engine_version`, `native_version` | From `GET /system` (§2.2); `null` when the engine does not answer within 3 s or has no native package |
+| `os.platform`, `os.release`, `os.arch` | Node.js `process.platform`, `os.release()`, `process.arch` |
+| `cpu_count` | Logical CPUs available to the app |
+| `run_ids`, `node_ids` | The run shown in the progress pill and active runs; the running, failed and selected nodes. Only engine ids (`run_` + ULID, `nd_` + number or ULID) pass |
+| `log` | `ok`, `missing` (no `engine.log` yet) or `unreadable` |
+| `errors` | The last 20 `error` lines of `engine.log` and its rotated files, oldest first. `exception`: the type names found in the traceback, comma-separated, or `null`. `frames`: at most 10 innermost frames inside `vibechem_*` packages, as `module:line function`. `ids`: engine ids found in the message (a numbered `nd_<n>` only where it follows the word "node", so part of a file name is never taken for one) |
 
 ### Error body
 ```json
@@ -374,7 +410,7 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
 `state` ∈ `idle | queued | running | done | stale | error`. The UI's "data here" marker uses these states.
 *(Proposed T4.02c; session-only results decided by Quan, 2026-12-03.)* The engine keeps each node's run results in memory until the project closes: after a restart or reopen every node is `idle` until a run (then served from the cache).
 - `idle`: no run of this session reached the node. During a run of the node: the live §3 state and `outputs: []` (keys arrive when the run ends, before `run.finished`).
-- After a run: `done` or `error` as the run left it. `stale`: the node or an ancestor was edited (block, version, params, edges; not position or label), an ancestor's result keys changed since the node was computed (e.g. a run of other targets or another seed that changed a random block's key), a result or a dataset it depends on is gone, or the run could not compute it. A run that does not compute a node (cancelled, upstream failure, not a target) keeps its earlier results.
+- After a run: `done` or `error` as the run left it. `stale`: the node or an ancestor was edited (block, version, params, edges; not position or label), the node or an ancestor takes a random Generator and was run with another seed than the settings' `default_seed` *(T5.00, R105 c)*, an ancestor's result keys changed since the node was computed (e.g. a run of other targets or another seed that changed a random block's key), a result or a dataset it depends on is gone, or the run could not compute it. A run that does not compute a node (cancelled, upstream failure, not a target) keeps its earlier results.
 - `outputs`: the ports that returned a value and can still be read, in the block's port order; `summary` is the §4.2 summary `content`. Unknown `node_id` → `422 REQUEST_INVALID` (`location` `path.node_id`).
 
 ### 2.7 Runs
@@ -492,7 +528,7 @@ Behaviour for `view=spectra`:
 | `report` | `html` | Report with methods paragraph + references (F-72, F-75). **PDF:** the desktop app converts the HTML with print-to-PDF; requesting `pdf` from the engine directly → `422 EXPORT_FORMAT_UNAVAILABLE` |
 | `model` | `vcm` | Model package (F-70) |
 | `python` | `py` | Runnable script (F-73) |
-| `project` | `vcz` | Zipped project; option `include_cache: false` |
+| `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
 | `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
 
 **`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
@@ -550,7 +586,7 @@ Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.
 | `run.started` | `pipeline_id`, `revision`, `planned_tasks`, `cached_tasks` | Run begins |
 | `node.state` | `node_id`, `state`, `code?`, `message_key?`, `params?` | Any node state change |
 | `node.progress` | `node_id`, `done`, `total`, `eta_s` | Long node (CV, search) |
-| `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run |
+| `run.progress` | `done_tasks`, `total_tasks`, `eta_s` | Whole run. `total_tasks` also counts the validation nodes and their dependants still to come, and may grow as fold tasks become known; `eta_s` is `null` while their time is unknown |
 | `run.finished` | `status`, `duration_s`, `failed_nodes[]`, `cached_tasks` *(proposed T4.02b: top-level tasks loaded from the cache)* | Run ends |
 | `log` | `level` (`debug\|info\|warning\|error`), `message`, `node_id?`, `block_id?`, `trace_id?`, `code?`, `message_key?`, `params?` *(proposed T4.02b, for coded warnings)* | Engine/block logs |
 | `native.fallback` | `block_id`, `kernel`, `reason` | C++ kernel failed → Python reference used (`reason`: `worker_crashed` *(proposed T2.09)*) |
@@ -741,6 +777,8 @@ Fields present for every type:
 | `tooltip_key` | str | Default `blocks.<block_id>.params.<param_id>.tip` |
 | `advanced` | bool | `true` = shown under "Advanced" in the inspector |
 
+String files (app only, no API field; T5.00b): an `enum` value's text is the key `<label_key>.options.<value>`, the raw value when the key is missing. A label key and its `.tip` / `.options.*` keys sit as flat dotted keys under `params` in the string files, because one JSON node cannot be both a string and an object.
+
 Optional fields, present only when set:
 | Field | Types | Meaning |
 |---|---|---|
@@ -874,7 +912,7 @@ Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated 
 ### 6.6 `.vcz` project archive and cache index
 `.vcz` = zip of the project folder (`cache/` left out unless `include_cache`), to be read with entry checks like §6.4; built and specified in detail by the export step.
 
-**Cache folder `cache/` (T2.06, `vibechem_engine.cache`).** Key: `result_key` = `res_` + SHA-256 of the canonical JSON (sorted keys, `","`/`":"` separators, ASCII, no NaN) of `{key_version: 1, kind, block_id, block_version, params, inputs: [[port_id, input result key, rule], …] (sorted by port, edge order kept within a port), seed, fold, part, output}`, one key per task output. Task and node ids are not hashed.
+**Cache folder `cache/` (T2.06, `vibechem_engine.cache`).** Key: `result_key` = `res_` + SHA-256 of the canonical JSON (sorted keys, `","`/`":"` separators, ASCII, no NaN) of `{key_version: 2, kind, block_id, block_version, params, inputs: [[port_id, input result key, rule], …] (sorted by port, edge order kept within a port), seed, fold, part, output, versions}`, one key per task output; `versions` = `{"vibechem-core", "vibechem-engine", "vibechem-native"}` installed package versions (`null` when native is not installed), so an upgrade never serves the old build's results *(T5.00, R105 d; `key_version` 1 entries miss once)*. Task and node ids are not hashed.
 ```
 cache/entries/<64 hex>/state.json       one State, layout of save_state (§6.4)
 cache/entries/<64 hex>/arrays/<j>.npy

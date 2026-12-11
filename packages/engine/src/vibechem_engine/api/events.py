@@ -240,10 +240,11 @@ def make_events_router(hub: EventHub, token: str) -> APIRouter:
             hub.unsubscribe(queue)
             connected -= 1
             if connected == 0:
-                sampler.cancel()
+                # cleared before the await: a client connecting meanwhile starts a new one (R103 f)
+                stopping, sampler = sampler, None
+                stopping.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
-                    await sampler
-                sampler = None
+                    await stopping
             if getter is not None:
                 getter.cancel()
             reader.cancel()

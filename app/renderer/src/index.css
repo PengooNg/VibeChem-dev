@@ -138,7 +138,7 @@
 .react-flow .react-flow__minimap,
 .react-flow .react-flow__controls {
   z-index: var(--z-overlay);
-  margin-bottom: 24px; /* clear of the attribution link below */
+  margin-bottom: 32px; /* clear of the attribution link below */
 }
 .react-flow .react-flow__minimap {
   pointer-events: none; /* an overview only: on a small canvas it lies over blocks, which stay usable */
@@ -176,7 +176,11 @@
 }
 .react-flow .react-flow__attribution {
   background: transparent;
+  padding-block: 0;
 }
 .react-flow .react-flow__attribution a {
+  display: flex;
+  align-items: center;
+  min-height: 32px; /* C1 hit area */
   color: var(--text-muted);
 }

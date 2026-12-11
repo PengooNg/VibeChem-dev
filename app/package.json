@@ -1,7 +1,7 @@
 {
   "name": "vibechem-app",
   "productName": "VibeChem",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "VibeChem desktop app (Electron + React)",
   "homepage": "https://github.com/PengooNg/VibeChem",

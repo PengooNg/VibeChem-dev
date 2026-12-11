@@ -22,7 +22,8 @@ export function pillText(
       total: Math.max(hud.runNodes.length, hud.doneNodes.length),
       clock: formatClock(elapsedS),
     });
-    return hud.etaS !== null
+    // 0 s is the end of one engine stage, not of the run
+    return hud.etaS !== null && hud.etaS > 0
       ? `${base} · ${t("jobs.eta", { time: formatSeconds(hud.etaS) })}`
       : base;
   }
@@ -42,10 +43,10 @@ export function defaultCores(physicalCores: number): number {
   return p > 10 ? p - 10 : Math.max(1, Math.min(3, p));
 }
 
-/** Progress percentage clamped to [0, 100]; 0 when total is 0. */
+/** Progress percentage clamped to [0, 100], rounded down; 0 when total is 0. */
 export function progressPercent(done: number, total: number): number {
   if (total <= 0) return 0;
-  return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+  return Math.max(0, Math.min(100, Math.floor((done / total) * 100)));
 }
 
 /** Compact seconds formatter for ETA and elapsed duration (e.g. "< 1 s", "41 s", "2m 15s"). */

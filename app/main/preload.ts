@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+/// <reference lib="dom" />
 // app/main/preload.ts — the renderer's only bridge to the main process (TECH_STACK.md §10).
 //
 // Sandboxed preload: bundled as CommonJS and limited to Electron's renderer modules.
@@ -19,9 +20,32 @@ contextBridge.exposeInMainWorld("vibechem", {
   },
   /** Folder dialog for a new or existing project: the path, or null when cancelled. */
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
+  /** File dialog for the data file to import (CSV/TSV): the path, or null when cancelled. */
+  pickDataFile: (title: string, filterName: string): Promise<unknown> =>
+    ipcRenderer.invoke("data:pick-file", title, filterName),
   /** Save-file dialog for project `.vcz` archive: the chosen path, or null when cancelled. */
   saveFile: (title: string, defaultName: string): Promise<unknown> =>
     ipcRenderer.invoke("project:save-file", title, defaultName),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
+  /** Whether the update check is on, and the newer version it found (checks if a day passed). */
+  updateStatus: (): Promise<unknown> => ipcRenderer.invoke("update:status"),
+  /** Turns the daily update check on or off. */
+  setUpdateCheck: (enabled: boolean): Promise<unknown> =>
+    ipcRenderer.invoke("update:set-enabled", enabled),
+  /** Opens the release page in the browser. */
+  openDownloadPage: (): Promise<unknown> => ipcRenderer.invoke("update:open-page"),
+  /** The run and node ids now on screen, for Help → Copy diagnostics. */
+  setRunContext: (context: unknown): void => {
+    ipcRenderer.send("diagnostics:context", context);
+  },
+});
+
+// The native menu is in the main process; tell it the page's language, now and on every change.
+window.addEventListener("DOMContentLoaded", () => {
+  const send = (): void => {
+    ipcRenderer.send("menu:language", document.documentElement.lang);
+  };
+  new MutationObserver(send).observe(document.documentElement, { attributeFilter: ["lang"] });
+  send();
 });

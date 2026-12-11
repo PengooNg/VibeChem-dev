@@ -10,7 +10,9 @@
 namespace vibechem {
 
 /// Inputs of the Kennard-Stone / SPXY distance, prepared by the Python reference.
-/// Precondition: all values finite (checked by the Python wrapper).
+/// Precondition: all values finite (checked by the Python wrapper); sq holds the squared row
+/// norms of Zc (only sign and finiteness are checked). The spans are read while the GIL is
+/// released, so the caller must not change the arrays during the call.
 ///
 /// d(i, j) = d_x(i, j) / max_x + d_y(i, j) / max_y with
 /// d_x = sqrt(max(sq_i + sq_j - 2 Zc_i . Zc_j, 0)), and d_x = 0 when same_i == same_j;
@@ -61,7 +63,7 @@ Farthest ks_farthest(const KsDistance& d, int n_threads = 1);
 /// Python reference: vibechem_core.blocks.split.kennard_stone.ks_order
 /// METHODS.md section: Kennard-Stone (Steps 3-4), SPXY (Step 5).
 ///
-/// @param d         distance inputs (validated: consistent sizes, max_x, max_y > 0)
+/// @param d         distance inputs (validated: consistent sizes, finite sq >= 0, max_x, max_y > 0)
 /// @param order     n_first <= order.size() <= n entries; the first n_first are read
 /// @param n_first   1 or 2 distinct start rows, each < n
 /// @param n_threads worker threads (>= 1)

@@ -18,7 +18,7 @@ import vibechem_engine.api.results as results_module
 import vibechem_engine.api.runs as runs_module
 import vibechem_engine.cache as cache_module
 from vibechem_core.data import FoldSet, Results, SpectralDataset
-from vibechem_engine.api.records import Records
+from vibechem_engine.api.records import Records, fingerprint
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
@@ -48,6 +48,13 @@ def ran(project: Project, doc: dict[str, Any], **body: Any) -> str:
     run_id = started(project, doc, **body)
     assert finished(project, run_id)["status"] == "succeeded"
     return run_id
+
+
+def new_default_seed(project: Project) -> None:
+    url = project.url.split("/projects/")[0] + "/settings"
+    settings = project.client.get(url, headers=project.auth).json()
+    body = {**settings, "default_seed": settings["default_seed"] + 1}
+    assert project.client.put(url, json=body, headers=project.auth).status_code == 200
 
 
 def edited(project: Project, doc: dict[str, Any], node_id: str, **params: Any) -> dict[str, Any]:
@@ -378,9 +385,10 @@ def test_a_node_whose_upstream_was_recomputed_differently_is_stale(
     mc[2] = {**mc[2], "block_id": "validate.repeated_kfold", "params": {}}
     mc[2]["block_version"] = REGISTRY.meta("validate.repeated_kfold").version
     doc = Pipelines(project).put(pipeline, pipeline["revision"], nodes=mc).json()
-    ran(project, doc, seed=1)
+    ran(project, doc)
     assert outputs(project, doc, "nd_cv")["state"] == "done"
-    ran(project, doc, seed=2, targets=["nd_kfold"])  # new folds; nd_cv was not computed
+    new_default_seed(project)  # node states follow the next run's seed (R105 c)
+    ran(project, doc, targets=["nd_kfold"])  # new folds; nd_cv was not computed
     assert outputs(project, doc, "nd_kfold")["state"] == "done"
     assert outputs(project, doc, "nd_cv")["state"] == "stale"
     assert outputs(project, doc, "nd_snv")["state"] == "done"
@@ -400,9 +408,9 @@ def test_a_fitted_node_whose_apply_never_ran_keeps_its_earlier_results(
     )
     states: dict[str, str] = dict.fromkeys(NODES, "done")
     datasets = {"nd_src": ("ds_x", "res_" + "1" * 64)}
-    records.add("ppl", doc, REGISTRY, states, full, datasets)
+    records.add("ppl", doc, REGISTRY, states, full, datasets, 1)
     before = records.nodes["ppl", "nd_pls"]
-    records.add("ppl", doc, REGISTRY, states, partial, datasets)
+    records.add("ppl", doc, REGISTRY, states, partial, datasets, 1)
     assert records.nodes["ppl", "nd_pls"] == before
 
 
@@ -415,3 +423,27 @@ def test_a_force_deleted_dataset_makes_its_descendants_stale(
     response = project.client.delete(url, headers=project.auth, params={"force": True})
     assert response.status_code == 204, response.text
     assert {outputs(project, pipeline, n)["state"] for n in NODES} == {"stale"}
+
+
+def test_a_seed_change_makes_the_random_nodes_stale(
+    project: Project, pipeline: dict[str, Any]
+) -> None:
+    # R105 (c): the record ignored the seed, so a random split kept reading "done"
+    ran(project, pipeline)
+    new_default_seed(project)
+    states = {n: outputs(project, pipeline, n)["state"] for n in NODES}
+    assert states == {"nd_src": "done", "nd_snv": "done", "nd_kfold": "stale",
+                      "nd_pls": "done", "nd_cv": "stale"}  # fmt: skip
+    response = Pipelines(project).validate(pipeline["pipeline_id"])
+    assert sorted(response.json()["stale_nodes"]) == ["nd_cv", "nd_kfold"]
+    ran(project, pipeline)  # with the new default seed
+    assert outputs(project, pipeline, "nd_cv")["state"] == "done"
+
+
+def test_a_nested_cv_node_fingerprint_follows_the_seed() -> None:
+    # R105 (c): its inner folds are a param, not an ancestor node that takes rng
+    doc: dict[str, Any] = {"nodes": [{"node_id": "nd_n", "block_id": "validate.nested_cv", "params": {}},
+                     {"node_id": "nd_s", "block_id": "preprocess.snv", "params": {}}],
+           "edges": []}  # fmt: skip
+    assert fingerprint(doc, "nd_n", REGISTRY, 1) != fingerprint(doc, "nd_n", REGISTRY, 2)
+    assert fingerprint(doc, "nd_s", REGISTRY, 1) == fingerprint(doc, "nd_s", REGISTRY, 2)

@@ -7,6 +7,7 @@ import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { usePipeline } from "@/state/pipeline";
 
 import { SpectraOutput } from "./SpectraOutput";
+import { signalLabel } from "./units";
 
 const TAB_WIDTH = 1200;
 
@@ -20,7 +21,7 @@ function Viewer({ nodeId }: { nodeId: string }) {
       resultKey={out.result_key}
       width={TAB_WIDTH}
       xUnit={"axis" in out.summary ? out.summary.axis.unit : "index"}
-      yLabel={out.port_id}
+      yLabel={signalLabel("signal_unit" in out.summary ? out.summary.signal_unit : "", t)}
       yUnit={"signal_unit" in out.summary ? out.summary.signal_unit : ""}
     />
   );

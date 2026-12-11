@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/pointer.ts — pointer helpers shared by the canvas e2e tests.
-import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 
 export async function box(target: Locator) {
   const found = await target.boundingBox();
@@ -63,4 +63,17 @@ export async function roomy(app: ElectronApplication): Promise<Page> {
     .waitForFunction(() => window.innerHeight >= 1000, null, { timeout: 2000 })
     .catch(() => undefined);
   return page;
+}
+
+/**
+ * Double-click a block's title until `field` of its Inspector shows. A project that has just opened
+ * fits its blocks a frame after they appear, so a first double-click can land on the empty canvas,
+ * which opens quick insert instead (`Escape` closes it).
+ */
+export async function inspect(window: Page, title: Locator, field: Locator) {
+  await expect(async () => {
+    await window.keyboard.press("Escape");
+    await title.dblclick({ timeout: 2000 });
+    await expect(field).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
 }

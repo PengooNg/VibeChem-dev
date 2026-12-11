@@ -236,12 +236,13 @@ class Runs:
             return any(r.active() and r.project_id == project_id for r in self.runs.values())
 
     def node_view(
-        self, path: Path, project: ProjectFile, doc: dict[str, Any], node_id: str, cap_bytes: int
-    ) -> tuple[str, NodeRecord | None]:
+        self, path: Path, project: ProjectFile, doc: dict[str, Any], node_id: str,
+        cap_bytes: int, seed: int,
+    ) -> tuple[str, NodeRecord | None]:  # fmt: skip
         """State of ``node_id`` in the stored pipeline ``doc`` (§2.6) and the record whose
         results it may show: during a run of the node the live state and no record; else
-        ``idle`` (never run), ``stale`` (edited since, or a result is gone) or the state
-        the last run left."""
+        ``idle`` (never run), ``stale`` (edited since, run with another ``seed`` than the
+        next run's, or a result is gone) or the state the last run left."""
         pipeline_id = str(doc["pipeline_id"])
         with self.lock:
             for run in reversed(list(self.runs.values())):
@@ -252,7 +253,7 @@ class Runs:
             if record is None:
                 return "idle", None
             current = self.records.current(pipeline_id, record, project.datasets)
-        if not current or record.fingerprint != fingerprint(doc, node_id):
+        if not current or record.fingerprint != fingerprint(doc, node_id, self.registry, seed):
             return "stale", record
         if record.state != "done" or not record.ports:
             return record.state, record
@@ -266,14 +267,14 @@ class Runs:
         return ("done" if present else "stale"), record
 
     def stale_nodes(
-        self, path: Path, project: ProjectFile, pipeline: PipelineFile, cap_bytes: int
+        self, path: Path, project: ProjectFile, pipeline: PipelineFile, cap_bytes: int, seed: int
     ) -> list[str]:
         """The ``stale`` nodes of ``pipeline``, in node order."""
         doc = pipeline.model_dump(mode="json")
         return [
             n["node_id"]
             for n in doc["nodes"]
-            if self.node_view(path, project, doc, n["node_id"], cap_bytes)[0] == "stale"
+            if self.node_view(path, project, doc, n["node_id"], cap_bytes, seed)[0] == "stale"
         ]
 
     def stop_all(self) -> None:
@@ -345,7 +346,10 @@ def _work(
             keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
             budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
             cache = runs.cache(path, settings.cache_cap_bytes)
-            with tempfile.TemporaryDirectory(prefix="vibechem_run_") as spill:
+            # R103 (e): a spill file a worker still holds (Windows) must not fail the run
+            with tempfile.TemporaryDirectory(
+                prefix="vibechem_run_", ignore_cleanup_errors=True
+            ) as spill:
                 pool: Executor = make_executor(run.cores, Path(spill))
                 try:
                     out = run_pipeline(
@@ -356,6 +360,8 @@ def _work(
                     )  # fmt: skip
                 finally:
                     pool.shutdown()
+            if Path(spill).exists():
+                _log.warning("run %s: spill folder %s not removed", run.run_id, spill)
             status = (
                 "cancelled" if run.cancel.is_set() and out.status == "succeeded" else out.status
             )
@@ -367,15 +373,26 @@ def _work(
         for node_id in unfinished:  # R58 a: no spinner left behind
             runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
     finally:  # always: an active run that never ends would block the project (409)
+        recorded = True
         with runs.lock:  # results are listed from the moment the run is no longer active
             try:
                 states = {n: str(s["state"]) for n, s in run.nodes.items()}
-                runs.records.add(run.pipeline_id, doc, runs.registry, states, out, produced)
+                runs.records.add(
+                    run.pipeline_id, doc, runs.registry, states, out, produced, run.seed
+                )
             except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
                 _log.exception("run %s: its results were not recorded", run.run_id)
-                runs.records.clear()  # a half-made record must not read as done
+                runs.records.drop(run.pipeline_id)  # a half-made record must not read as done
+                recorded, status = False, "failed"
             run.status, run.finished_at = status, _now()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
+            done = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "done"]
+        if not recorded:  # emit takes the lock
+            runs.emit(
+                run, "log", {"level": "error", "message": "The run's results were not recorded"}
+            )
+            for node_id in done:  # their results are gone with the records
+                runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
         cached = None if out is None else len(out.cached)
         duration = round(time.monotonic() - started, 3)
         runs.emit(run, "run.finished", {"status": status, "duration_s": duration,

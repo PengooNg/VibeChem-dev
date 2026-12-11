@@ -118,6 +118,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     setAutoRun,
   } = usePipeline();
   const project = useProject((s) => s.project);
+  const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
   const { entered, region } = useCanvasView();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
@@ -294,10 +295,18 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       }),
     [nodes, blocks, t],
   );
-  const view = useMemo(
-    () => groupView(labelled, edges, groups, frames, inGroup, sizes),
-    [labelled, edges, groups, frames, inGroup, sizes],
-  );
+  const view = useMemo(() => {
+    const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
+    // Edges are announced by block names, not internal node ids (R107 (d)).
+    const name = (id: string) => labelled.find((n) => n.id === id)?.ariaLabel ?? id;
+    return {
+      ...shown,
+      edges: shown.edges.map((e) => ({
+        ...e,
+        ariaLabel: t("canvas.edge_label", { from: name(e.source), to: name(e.target) }),
+      })),
+    };
+  }, [labelled, edges, groups, frames, inGroup, sizes, t]);
   // Until the block list and the port types are loaded nothing may connect (unknown port).
   // Read from the store, not the render: quick insert checks an edge to a block added just before.
   const why = (c: Parameters<typeof refusal>[0]) => {
@@ -400,6 +409,13 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       onToggleAutoRun={(id) => {
         setAutoRun(id, !effectiveAutoRun(id));
       }}
+      onRunToHere={
+        project === null || manualRunId !== null
+          ? undefined
+          : (id) => {
+              void startRun({ targets: [id], lane: "manual" });
+            }
+      }
       onLearn={(id) => {
         const found = nodes.find((n) => n.id === id);
         if (found !== undefined) useLearn.getState().openLearn(found.data.blockId);

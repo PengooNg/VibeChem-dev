@@ -40,7 +40,7 @@
     "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
     "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
     "check_result": "Hãy kiểm tra kết quả này",
-    "leakage_safe": "Không rò rỉ ✓",
+    "leakage_safe": "Không rò rỉ",
     "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình.",
     "minimap": "Bản đồ thu nhỏ",
     "controls": "Điều khiển thu phóng",
@@ -49,7 +49,8 @@
     "fit_view": "Hiện tất cả khối",
     "run_block": "Chạy {{name}}",
     "run_block_est": "Chạy {{name}} · ~{{est}}",
-    "stop_block": "Dừng {{name}}"
+    "stop_block": "Dừng {{name}}",
+    "edge_label": "Kết nối từ {{from}} đến {{to}}"
   },
   "state": {
     "idle": "Chưa chạy",
@@ -64,7 +65,10 @@
       "dataset": {
         "title": "Bộ dữ liệu",
         "tip": "Đưa phổ và giá trị tham chiếu vào quy trình. Mọi quy trình đều bắt đầu từ khối này.",
-        "search": "dữ liệu, phổ, nhập, bảng, mẫu"
+        "search": "dữ liệu, phổ, nhập, bảng, mẫu",
+        "params": {
+          "dataset_id": "Bộ dữ liệu"
+        }
       }
     },
     "preprocess": {
@@ -72,12 +76,28 @@
         "title": "SNV",
         "summary": "từng phổ",
         "tip": "Biến chuẩn hóa chuẩn tắc: trừ trung bình và chia cho độ lệch chuẩn của từng phổ. Dùng để loại bỏ tán xạ và độ lệch đường nền trong phổ NIR.",
-        "search": "biến chuẩn hóa, tán xạ, chuẩn hóa, đường nền"
+        "search": "biến chuẩn hóa, tán xạ, chuẩn hóa, đường nền",
+        "params": {
+          "ddof": "Bậc tự do (ddof)",
+          "ddof.options.0": "0 (tổng thể)",
+          "ddof.options.1": "1 (mẫu)"
+        }
       },
       "savgol": {
         "title": "Savitzky–Golay",
         "tip": "Làm trơn phổ hoặc lấy đạo hàm bằng cách khớp đa thức trong cửa sổ trượt. Đạo hàm làm giảm độ lệch và độ dốc đường nền; với NIR, cửa sổ 11–21 điểm là phổ biến.",
-        "search": "SG, Savitzky-Golay, làm mượt, đạo hàm, lọc"
+        "search": "SG, Savitzky-Golay, làm mượt, đạo hàm, lọc",
+        "params": {
+          "window": "Cửa sổ (điểm)",
+          "polyorder": "Bậc đa thức",
+          "deriv": "Bậc đạo hàm",
+          "mode": "Xử lý ở hai đầu",
+          "mode.options.interp": "Khớp đa thức ở hai đầu",
+          "mode.options.nearest": "Lặp giá trị ở mép",
+          "mode.options.mirror": "Đối xứng gương",
+          "mode.options.constant": "Đệm bằng số 0",
+          "mode.options.wrap": "Quấn vòng"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -87,61 +107,129 @@
       "detrend": {
         "title": "Khử xu hướng",
         "tip": "Khớp một đa thức (mặc định bậc 2) cho mỗi phổ rồi trừ đi. Dùng để loại đường nền dốc hoặc cong, thường sau SNV.",
-        "search": "đường nền, đa thức, xu hướng"
+        "search": "đường nền, đa thức, xu hướng",
+        "params": {
+          "degree": "Bậc đa thức"
+        }
       },
       "cut": {
         "title": "Cắt vùng phổ",
         "tip": "Chỉ giữ lại các khoảng đã chọn trên trục phổ. Dùng để bỏ những vùng nhiễu hoặc không mang thông tin.",
-        "search": "vùng, cắt, bước sóng, khoảng"
+        "search": "vùng, cắt, bước sóng, khoảng",
+        "params": {
+          "ranges": "Các khoảng giữ lại"
+        }
       },
       "mean_centre": {
         "title": "Trừ trung bình",
         "tip": "Trừ phổ trung bình của tập huấn luyện khỏi mọi phổ. Đây là bước thường làm trước PCA hoặc PLS.",
-        "search": "trừ trung bình, căn giữa, MC"
+        "search": "trừ trung bình, căn giữa, MC",
+        "params": {
+          "target": "Áp dụng cho",
+          "target.options.X": "Phổ (X)",
+          "target.options.y": "Giá trị tham chiếu (y)"
+        }
       },
       "autoscale": {
         "title": "Chuẩn hóa thang đo",
         "tip": "Trừ trung bình rồi chia cho độ lệch chuẩn của từng biến, cả hai tính từ tập huấn luyện. Dùng khi tín hiệu nhỏ cần có trọng số như tín hiệu lớn; cách này cũng khuếch đại nhiễu.",
-        "search": "chuẩn hóa, phương sai đơn vị, z-score"
+        "search": "chuẩn hóa, phương sai đơn vị, z-score",
+        "params": {
+          "target": "Áp dụng cho",
+          "target.options.X": "Phổ (X)",
+          "target.options.y": "Giá trị tham chiếu (y)"
+        }
       },
       "pareto": {
         "title": "Chuẩn hóa Pareto",
         "tip": "Trừ trung bình rồi chia từng biến cho căn bậc hai của độ lệch chuẩn. Đây là cách trung gian giữa trừ trung bình và chuẩn hóa thang đo.",
-        "search": "Pareto, chuẩn hóa, căn bậc hai, độ lệch chuẩn"
+        "search": "Pareto, chuẩn hóa, căn bậc hai, độ lệch chuẩn",
+        "params": {
+          "target": "Áp dụng cho",
+          "target.options.X": "Phổ (X)",
+          "target.options.y": "Giá trị tham chiếu (y)"
+        }
       }
     },
     "model": {
       "pls": {
         "title": "Hồi quy PLS",
         "tip": "Dự đoán giá trị tham chiếu từ phổ thông qua một vài biến ẩn. Đây là mô hình hiệu chuẩn thông dụng cho nồng độ và các tính chất khác.",
-        "search": "PLS, PLSR, bình phương tối thiểu riêng phần, hồi quy, hiệu chuẩn"
+        "search": "PLS, PLSR, bình phương tối thiểu riêng phần, hồi quy, hiệu chuẩn",
+        "params": {
+          "n_components": "Số biến ẩn (LV)",
+          "n_components_mode": "Cách chọn số LV",
+          "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "scale": "Chuẩn hoá về phương sai đơn vị",
+          "algorithm": "Thuật toán",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS"
+        }
       },
       "plsda": {
         "title": "PLS-DA",
         "tip": "Phân mẫu vào các lớp bằng mô hình PLS. Dùng để phân biệt các nhóm, ví dụ vật liệu hoặc nguồn gốc.",
-        "search": "PLS-DA, phân tích phân biệt, phân loại"
+        "search": "PLS-DA, phân tích phân biệt, phân loại",
+        "params": {
+          "n_components": "Số biến ẩn (LV)",
+          "n_components_mode": "Cách chọn số LV",
+          "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này"
+        }
       }
     },
     "validate": {
       "kfold": {
         "title": "Kiểm định chéo k-fold",
         "tip": "Chia mẫu thành k phần và lần lượt để riêng từng phần. Thường dùng 5 hoặc 10 phần; nếu có mẫu lặp, hãy dùng k phần theo nhóm.",
-        "search": "CV, k-fold, kiểm định chéo, phần"
+        "search": "CV, k-fold, kiểm định chéo, phần",
+        "params": {
+          "k": "Số fold (k)",
+          "shuffle": "Xáo trộn hàng",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
       },
       "cv": {
         "title": "Kiểm định chéo",
         "tip": "Khớp lại mô hình PLS hoặc PLS-DA trên từng phần và gợi ý số biến ẩn. Nối khối này với một mô hình và một khối chia phần.",
-        "search": "CV, kiểm định chéo, thẩm định, RMSECV"
+        "search": "CV, kiểm định chéo, thẩm định, RMSECV",
+        "params": {
+          "aggregation": "Gộp các fold",
+          "aggregation.options.pooled": "Gộp chung",
+          "aggregation.options.fold_mean": "Trung bình các fold",
+          "lv_rule": "Quy tắc chọn số LV",
+          "lv_rule.options.global_min": "Cực tiểu toàn cục",
+          "lv_rule.options.one_se": "Quy tắc một sai số chuẩn",
+          "lv_rule.options.ttest": "Kiểm định t ghép cặp",
+          "lv_rule.options.wold": "Tiêu chí R của Wold",
+          "lv_rule.options.haaland_thomas": "Kiểm định F Haaland–Thomas",
+          "lv_rule.options.van_der_voet": "Kiểm định ngẫu nhiên hoá van der Voet",
+          "alpha": "Mức ý nghĩa (kiểm định t)",
+          "wold_threshold": "Ngưỡng R của Wold",
+          "f_alpha": "Mức ý nghĩa (kiểm định F)",
+          "randomisation_alpha": "Mức ý nghĩa (kiểm định ngẫu nhiên hoá)",
+          "n_randomisations": "Số lần ngẫu nhiên hoá",
+          "micro_metrics": "Chỉ số trung bình vi mô",
+          "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng",
+          "y_variance_ratio": "Ngưỡng cảnh báo tỉ lệ phương sai y"
+        }
       },
       "venetian_blinds": {
         "title": "CV kiểu rèm sáo",
         "tip": "Cứ cách k hàng lại xếp vào cùng một phần, theo thứ tự hàng. Dùng khi các hàng được sắp theo giá trị tham chiếu và hàng liền kề không phải mẫu lặp.",
-        "search": "CV, rèm sáo, xen kẽ, kiểm định chéo"
+        "search": "CV, rèm sáo, xen kẽ, kiểm định chéo",
+        "params": {
+          "k": "Số fold (k)"
+        }
       },
       "contiguous_blocks": {
         "title": "CV khối liên tiếp",
         "tip": "Cắt các hàng theo thứ tự thành k khối liền nhau. Dùng khi các hàng kề nhau có liên quan, như chuỗi thời gian.",
-        "search": "CV, khối liên tiếp, kiểm định chéo"
+        "search": "CV, khối liên tiếp, kiểm định chéo",
+        "params": {
+          "k": "Số fold (k)"
+        }
       },
       "loo": {
         "title": "CV bỏ từng mẫu",
@@ -151,39 +239,138 @@
       "repeated_kfold": {
         "title": "CV k phần lặp lại",
         "tip": "Chạy kiểm định chéo k phần nhiều lần, mỗi lần chia ngẫu nhiên lại. Dùng để xem sai số phụ thuộc vào cách chia đến mức nào.",
-        "search": "CV, lặp lại, k-fold, kiểm định chéo"
+        "search": "CV, lặp lại, k-fold, kiểm định chéo",
+        "params": {
+          "k": "Số fold (k)",
+          "repeats": "Số lần lặp",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
       },
       "group_kfold": {
         "title": "CV k phần theo nhóm",
         "tip": "Giữ mọi hàng của một nhóm trong cùng một phần. Dùng cho mẫu lặp hoặc lô không được xuất hiện ở cả tập huấn luyện lẫn tập đánh giá.",
-        "search": "CV, nhóm, k-fold, lặp, kiểm định chéo"
+        "search": "CV, nhóm, k-fold, lặp, kiểm định chéo",
+        "params": {
+          "k": "Số fold (k)",
+          "shuffle": "Xáo trộn hàng",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
       },
       "grid_search": {
         "title": "Tìm lưới tiền xử lý",
         "tip": "Kiểm định chéo mọi chuỗi tiền xử lý ứng viên và xếp hạng chúng. Điểm tốt nhất thường lạc quan; hãy dùng kiểm định chéo lồng nhau khi báo cáo sai số.",
-        "search": "tìm lưới, tinh chỉnh, tối ưu, tiền xử lý, so sánh"
+        "search": "tìm lưới, tinh chỉnh, tối ưu, tiền xử lý, so sánh",
+        "params": {
+          "aggregation": "Gộp các fold",
+          "aggregation.options.pooled": "Gộp chung",
+          "aggregation.options.fold_mean": "Trung bình các fold",
+          "lv_rule": "Quy tắc chọn số LV",
+          "lv_rule.options.global_min": "Cực tiểu toàn cục",
+          "lv_rule.options.one_se": "Quy tắc một sai số chuẩn",
+          "lv_rule.options.ttest": "Kiểm định t ghép cặp",
+          "lv_rule.options.wold": "Tiêu chí R của Wold",
+          "lv_rule.options.haaland_thomas": "Kiểm định F Haaland–Thomas",
+          "lv_rule.options.van_der_voet": "Kiểm định ngẫu nhiên hoá van der Voet",
+          "alpha": "Mức ý nghĩa (kiểm định t)",
+          "wold_threshold": "Ngưỡng R của Wold",
+          "f_alpha": "Mức ý nghĩa (kiểm định F)",
+          "randomisation_alpha": "Mức ý nghĩa (kiểm định ngẫu nhiên hoá)",
+          "n_randomisations": "Số lần ngẫu nhiên hoá",
+          "micro_metrics": "Chỉ số trung bình vi mô",
+          "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng",
+          "y_variance_ratio": "Ngưỡng cảnh báo tỉ lệ phương sai y",
+          "search_space": "Không gian tìm kiếm",
+          "n_jobs": "Số tiến trình song song"
+        }
       },
       "nested_cv": {
         "title": "Kiểm định chéo lồng nhau",
         "tip": "Chọn tiền xử lý và số biến ẩn bên trong từng phần ngoài, rồi kiểm tra lựa chọn đó trên phần để riêng. Dùng để báo cáo sai số trung thực sau khi tinh chỉnh.",
-        "search": "CV, lồng nhau, kiểm định chéo kép, tinh chỉnh"
+        "search": "CV, lồng nhau, kiểm định chéo kép, tinh chỉnh",
+        "params": {
+          "aggregation": "Gộp các fold",
+          "aggregation.options.pooled": "Gộp chung",
+          "aggregation.options.fold_mean": "Trung bình các fold",
+          "lv_rule": "Quy tắc chọn số LV",
+          "lv_rule.options.global_min": "Cực tiểu toàn cục",
+          "lv_rule.options.one_se": "Quy tắc một sai số chuẩn",
+          "lv_rule.options.ttest": "Kiểm định t ghép cặp",
+          "lv_rule.options.wold": "Tiêu chí R của Wold",
+          "lv_rule.options.haaland_thomas": "Kiểm định F Haaland–Thomas",
+          "lv_rule.options.van_der_voet": "Kiểm định ngẫu nhiên hoá van der Voet",
+          "alpha": "Mức ý nghĩa (kiểm định t)",
+          "wold_threshold": "Ngưỡng R của Wold",
+          "f_alpha": "Mức ý nghĩa (kiểm định F)",
+          "randomisation_alpha": "Mức ý nghĩa (kiểm định ngẫu nhiên hoá)",
+          "n_randomisations": "Số lần ngẫu nhiên hoá",
+          "micro_metrics": "Chỉ số trung bình vi mô",
+          "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng",
+          "y_variance_ratio": "Ngưỡng cảnh báo tỉ lệ phương sai y",
+          "search_space": "Không gian tìm kiếm",
+          "n_jobs": "Số tiến trình song song",
+          "inner_folds": "Fold bên trong"
+        }
       }
     },
     "split": {
       "kennard_stone": {
         "title": "Chia Kennard–Stone",
         "tip": "Chọn mẫu huấn luyện trải đều trong không gian phổ, phần còn lại làm tập kiểm tra. Dùng khi cần tập hiệu chuẩn phủ toàn dải; tập kiểm tra thường dễ dự đoán hơn mẫu mới.",
-        "search": "KS, Kennard-Stone, huấn luyện, kiểm tra, chia"
+        "search": "KS, Kennard-Stone, huấn luyện, kiểm tra, chia",
+        "params": {
+          "size_by": "Kích thước tập kiểm tra theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm tra",
+          "n_test": "Số mẫu kiểm tra",
+          "group_aware": "Giữ nguyên nhóm",
+          "start": "Bắt đầu từ",
+          "start.options.most_distant": "Hai mẫu xa nhau nhất",
+          "start.options.nearest_mean": "Mẫu gần trung bình nhất",
+          "space": "Không gian khoảng cách",
+          "space.options.x": "Phổ (X)",
+          "space.options.pca": "Điểm PCA",
+          "variance": "Phương sai PCA giữ lại"
+        }
       },
       "spxy": {
         "title": "Chia SPXY",
         "tip": "Giống Kennard–Stone nhưng trải mẫu huấn luyện theo cả phổ và giá trị tham chiếu. Dùng cho hồi quy khi cần phủ cả hai dải.",
-        "search": "SPXY, huấn luyện, kiểm tra, chia"
+        "search": "SPXY, huấn luyện, kiểm tra, chia",
+        "params": {
+          "size_by": "Kích thước tập kiểm tra theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm tra",
+          "n_test": "Số mẫu kiểm tra",
+          "group_aware": "Giữ nguyên nhóm",
+          "start": "Bắt đầu từ",
+          "start.options.most_distant": "Hai mẫu xa nhau nhất",
+          "start.options.nearest_mean": "Mẫu gần trung bình nhất",
+          "space": "Không gian khoảng cách",
+          "space.options.x": "Phổ (X)",
+          "space.options.pca": "Điểm PCA",
+          "variance": "Phương sai PCA giữ lại"
+        }
       },
       "random": {
         "title": "Chia ngẫu nhiên",
         "tip": "Chia mẫu ngẫu nhiên thành tập huấn luyện và tập kiểm tra, có thể phân tầng. Dùng như một phép kiểm tra giữ lại đơn giản.",
-        "search": "ngẫu nhiên, xáo trộn, huấn luyện, kiểm tra, chia"
+        "search": "ngẫu nhiên, xáo trộn, huấn luyện, kiểm tra, chia",
+        "params": {
+          "size_by": "Kích thước tập kiểm tra theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm tra",
+          "n_test": "Số mẫu kiểm tra",
+          "group_aware": "Giữ nguyên nhóm",
+          "stratify": "Phân tầng theo",
+          "stratify.options.none": "Không",
+          "stratify.options.classes": "Lớp",
+          "stratify.options.y": "Khoảng của y",
+          "n_bins": "Số khoảng của y",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
       }
     }
   },
@@ -205,8 +392,15 @@
       "mean": "trung bình {{mean}}",
       "no_spectra": "Chọn khối có đầu ra Spectra và chạy pipeline để xem phổ.",
       "loading": "Đang tải phổ…",
-      "failed": "Không tải được bản xem trước phổ."
-    }
+      "failed": "Không tải được bản xem trước phổ.",
+      "label": "Đồ thị phổ: {{y}} theo {{x}}",
+      "summary": "{{count}} phổ, {{x}} từ {{from}} đến {{to}}; {{y}} từ {{min}} đến {{max}}."
+    },
+    "signal_absorbance": "Độ hấp thụ",
+    "signal_reflectance": "Độ phản xạ",
+    "signal_transmittance": "Độ truyền qua",
+    "signal_counts": "Cường độ (số đếm)",
+    "signal_arbitrary": "Cường độ (đơn vị tuỳ ý)"
   },
   "errors": {
     "engine": {
@@ -218,7 +412,13 @@
       "input_multiple_edges": "Đầu vào “{{to_port}}” chỉ nhận một kết nối. Hãy gỡ kết nối hiện có trước.",
       "cycle": "Kết nối này sẽ tạo thành vòng lặp. Dữ liệu trong pipeline phải chảy theo một chiều.",
       "port_unknown": "Khối này không có cổng đó.",
-      "revision_conflict": "Pipeline đã bị thay đổi ở nơi khác. Hãy mở lại dự án để tiếp tục."
+      "revision_conflict": "Pipeline đã bị thay đổi ở nơi khác. Hãy mở lại dự án để tiếp tục.",
+      "required_input_missing": "đầu vào “{{port}}” chưa được nối.",
+      "block_unknown": "khối này không có trong phiên bản VibeChem này.",
+      "conversion_unsupported": "chưa thể chuyển đầu ra {{from_type}} thành đầu vào {{to_type}}.",
+      "block_version_mismatch": "khối này được lưu bằng phiên bản không khớp với phiên bản đã cài. Hãy xóa khối rồi thêm lại.",
+      "folds_source_mismatch": "các phần chia (folds) và mô hình phải đến từ cùng một tập dữ liệu.",
+      "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này."
     },
     "project": {
       "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
@@ -243,7 +443,45 @@
         "too_many_lv": "Số biến tiềm ẩn vượt quá giới hạn.",
         "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
         "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
+      },
+      "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
+      "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu.",
+      "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
+      "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
+      "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
+      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng."
+    },
+    "run": {
+      "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
+      "pipeline_invalid": "Không thể chạy. {{block}}: {{reason}}",
+      "more_problems": "Số vấn đề khác: {{count}}.",
+      "issue_code": "Không thể chạy cấu hình này ({{code}})."
+    },
+    "validation": {
+      "folds_invalid": "Các fold không chứa mỗi hàng đúng một lần (lần lặp {{repeat}})."
+    },
+    "import": {
+      "file_invalid": "Không đọc được tệp này dưới dạng bảng.",
+      "file_invalid_reason": {
+        "encoding": "Tệp không phải văn bản UTF-8. Hãy lưu thành CSV UTF-8 rồi thử lại.",
+        "empty": "Tệp không có dữ liệu.",
+        "no_spectra": "Tệp có trục nhưng không có phổ.",
+        "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}.",
+        "duplicate_column": "Có hai cột tên {{column}}. Hãy đổi tên một cột.",
+        "corrupt": "Tệp bị hỏng nên không đọc được."
+      },
+      "format_unknown": "VibeChem không đọc được tệp {{format}}.",
+      "not_found": "Hãy chọn lại tệp.",
+      "refused": {
+        "y": "Cột giá trị tham chiếu có chứa chữ. Hãy đổi vai trò của cột đó.",
+        "spectral_columns": "Cột đầu và cột cuối phải là cột phổ của tệp này, đúng thứ tự trong tệp.",
+        "roles": "Vai trò đã chọn không khớp với tệp: hãy kiểm tra mã mẫu bị lặp, giá trị trục sai thứ tự, hoặc một cột được dùng hai lần.",
+        "paths": "Không mở được tệp."
       }
+    },
+    "dataset": {
+      "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó."
     }
   },
   "library": {
@@ -294,7 +532,18 @@
       "golden-hour": "Giờ vàng",
       "moonlight": "Ánh trăng",
       "campfire": "Lửa trại"
-    }
+    },
+    "language": "Ngôn ngữ",
+    "languages": {
+      "en": "English",
+      "ja": "日本語",
+      "vi": "Tiếng Việt"
+    },
+    "title": "Cài đặt",
+    "update_check": "Kiểm tra bản cập nhật hằng ngày",
+    "update_not_saved": "Không lưu được cài đặt này.",
+    "on": "Bật",
+    "off": "Tắt"
   },
   "shortcuts": {
     "title": "Phím tắt",
@@ -382,7 +631,8 @@
     "duplicate": "Nhân bản",
     "delete": "Xóa",
     "auto_run_enable": "Tự động chạy khối này",
-    "auto_run_wait": "Chờ nhấn Chạy"
+    "auto_run_wait": "Chờ nhấn Chạy",
+    "run_to_here": "Chạy đến đây"
   },
   "selection": {
     "label": "Sắp xếp các khối đã chọn",
@@ -510,5 +760,115 @@
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
     "aria_value": "{{label}} {{percent}}%",
     "aria_waiting": "{{label}}: đang chờ dữ liệu"
+  },
+  "run_error": {
+    "unknown": "Khối này lỗi do một sự cố không lường trước. Chi tiết có trong nhật ký của engine.",
+    "code": "Khối này bị lỗi ({{code}}).",
+    "title": "Lý do lỗi"
+  },
+  "app_menu": {
+    "file": "Tệp",
+    "edit": "Chỉnh sửa",
+    "view": "Xem",
+    "window": "Cửa sổ",
+    "about": "Giới thiệu VibeChem",
+    "hide": "Ẩn VibeChem",
+    "hide_others": "Ẩn ứng dụng khác",
+    "show_all": "Hiện tất cả",
+    "quit": "Thoát VibeChem",
+    "close_window": "Đóng cửa sổ",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "cut": "Cắt",
+    "copy": "Sao chép",
+    "paste": "Dán",
+    "select_all": "Chọn tất cả",
+    "actual_size": "Kích thước thật",
+    "zoom_in": "Phóng to",
+    "zoom_out": "Thu nhỏ",
+    "full_screen": "Toàn màn hình",
+    "minimize": "Thu xuống",
+    "reload": "Tải lại",
+    "dev_tools": "Công cụ nhà phát triển",
+    "help": "Trợ giúp",
+    "copy_diagnostics": "Sao chép thông tin chẩn đoán"
+  },
+  "diagnostics": {
+    "copied": "Đã sao chép thông tin chẩn đoán",
+    "copied_detail": "Hãy dán vào báo cáo lỗi. Thông tin gồm phiên bản, loại lỗi và mã lần chạy, không có tên tệp hay dữ liệu.",
+    "failed": "Chưa sao chép được thông tin chẩn đoán",
+    "failed_detail": "Hãy thử lại. Nếu vẫn lỗi, hãy khởi động lại VibeChem."
+  },
+  "update": {
+    "available": "Đã có VibeChem {{version}}.",
+    "open": "Mở trang tải xuống",
+    "open_failed": "Không mở được trang tải xuống.",
+    "dismiss": "Đóng"
+  },
+  "import": {
+    "button": "Nhập dữ liệu",
+    "button_disabled": "Nhập dữ liệu (hãy mở hoặc tạo dự án trước)",
+    "pick_title": "Chọn tệp dữ liệu",
+    "pick_filter": "Bảng dữ liệu (CSV, TSV, văn bản)",
+    "title": "Nhập dữ liệu",
+    "shape": "{{rows, number}} hàng × {{columns, number}} cột",
+    "name": "Tên bộ dữ liệu",
+    "columns": "Vai trò của cột",
+    "role": {
+      "sample_id": "Mã mẫu",
+      "group_id": "Nhóm",
+      "y": "Giá trị tham chiếu (y)",
+      "class_label": "Lớp",
+      "metadata": "Thông tin thêm",
+      "ignore": "Bỏ qua"
+    },
+    "spectra": "Phổ",
+    "spectra_found": "Tìm thấy {{total, number}} cột phổ, từ {{from}} đến {{to}}.",
+    "from": "Cột đầu",
+    "to": "Cột cuối",
+    "axis_unit": "Đơn vị trục",
+    "axis": {
+      "nm": "Bước sóng (nm)",
+      "cm-1": "Số sóng (cm⁻¹)",
+      "um": "Bước sóng (µm)",
+      "index": "Thứ tự điểm"
+    },
+    "signal_unit": "Loại tín hiệu",
+    "no_spectra": "Không tìm thấy cột phổ. Tiêu đề các cột phổ phải là số theo thứ tự, ví dụ bước sóng.",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "Có {{count}} mã mẫu bị lặp. Hãy đổi vai trò của cột đó hoặc sửa tệp.",
+      "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ trống hoặc không phải số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp trước khi nhập."
+    },
+    "cancel": "Hủy",
+    "submit": "Nhập",
+    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập."
+  },
+  "metrics": {
+    "title": "Chỉ số kiểm định",
+    "undefined": "Không tính được",
+    "outdated": "Các số này có thể đã cũ. Hãy chạy pipeline để cập nhật.",
+    "names": {
+      "rmsecv": "Sai số dự đoán (RMSECV)",
+      "r2cv": "R² (kiểm định chéo)",
+      "bias_cv": "Độ chệch",
+      "secv": "Sai số chuẩn (SECV)",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "Hệ số góc",
+      "intercept_cv": "Hệ số chặn",
+      "press": "PRESS (tổng bình phương sai số)",
+      "n_lv": "Số biến ẩn",
+      "accuracy_cv": "Độ chính xác",
+      "sensitivity_cv": "Độ nhạy (trung bình lớp)",
+      "specificity_cv": "Độ đặc hiệu (trung bình lớp)",
+      "auc_cv": "ROC AUC (trung bình lớp)",
+      "sensitivity_w_cv": "Độ nhạy (có trọng số)",
+      "specificity_w_cv": "Độ đặc hiệu (có trọng số)",
+      "auc_w_cv": "ROC AUC (có trọng số)",
+      "sensitivity_micro_cv": "Độ nhạy (trung bình vi mô)",
+      "specificity_micro_cv": "Độ đặc hiệu (trung bình vi mô)",
+      "auc_micro_cv": "ROC AUC (trung bình vi mô)",
+      "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất"
+    }
   }
 }

@@ -3,8 +3,12 @@
 # PyInstaller (scripts/build_engine.py), build the installers with electron-builder
 # (app/electron-builder.yml), then smoke-test the packaged output:
 #   1. the bundled engine announces port + token and `/health` is ready (scripts/smoke_engine.py);
-#   2. the packaged app runs a Dataset -> SNV pipeline from app://vibechem (app/e2e/packaged.spec.ts).
-# Installer sizes go to the job summary. Unsigned builds (D-015).
+#   2. the packaged app runs a Dataset -> SNV pipeline from app://vibechem (app/e2e/packaged.spec.ts),
+#      then the QA.md §9.1 flows of items 5-9 (app/e2e/qa-*.spec.ts, T5.05).
+# macOS is built twice, on Apple Silicon and on Intel (the engine bundle cannot be cross-built).
+# Installer sizes go to the job summary; a file over INSTALLER_BUDGET_MB fails the job (T5.02),
+# as does a file name without the app version (app/package.json, T5.03).
+# Unsigned builds (D-015).
 # Runs on PRs that touch packaging paths or carry the `build-installers` label,
 # and on pushes to `phase-*` that touch those paths.
 name: installers
@@ -36,6 +40,7 @@ concurrency:
 env:
   FORCE_COLOR: "1"
   PYTHONIOENCODING: utf-8
+  INSTALLER_BUDGET_MB: "400" # per installer file (TECH_STACK.md §12)
 
 jobs:
   gate:
@@ -71,7 +76,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -91,6 +96,11 @@ jobs:
             os: macos-latest
             resources: app/dist/mac-arm64/VibeChem.app/Contents/Resources
             app: app/dist/mac-arm64/VibeChem.app/Contents/MacOS/VibeChem
+            engine: vibechem-engine
+          - name: macos-intel
+            os: macos-26-intel
+            resources: app/dist/mac/VibeChem.app/Contents/Resources
+            app: app/dist/mac/VibeChem.app/Contents/MacOS/VibeChem
             engine: vibechem-engine
     defaults:
       run:
@@ -114,34 +124,70 @@ jobs:
       - name: Freeze the engine (PyInstaller one-folder)
         run: uv run python scripts/build_engine.py
       - name: Build installers (electron-builder)
+        env:
+          # Without this electron-builder signs nothing on PRs. macOS signing here is ad-hoc: no secrets.
+          CSC_FOR_PULL_REQUEST: "true"
         run: pnpm --dir app dist
+      - name: macOS signature is complete (else a download is "damaged")
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 app/dist/mac*/VibeChem.app
+      - name: Smoke test — licence texts are shipped (R117)
+        run: |
+          licenses="${{ matrix.resources }}/licenses"
+          for f in LICENSE THIRD_PARTY.md native/nanobind/LICENSE; do
+            [ -s "$licenses/$f" ] || { echo "::error::$f missing from the packaged app"; exit 1; }
+          done
+          shopt -s nullglob
+          for pattern in "python/scipy-*/*" "python/CPython-*/LICENSE.txt" "npm/react-*/*" "npm/@fontsource+ibm-plex-sans-[0-9]*/LICENSE" "python/pyyaml-*/*" "python/packaging-*/*"; do
+            found=($licenses/$pattern)
+            [ ${#found[@]} -gt 0 ] || { echo "::error::no $pattern in the packaged app"; exit 1; }
+          done
+          echo "$(find "$licenses" -type f | wc -l) licence files shipped"
       - name: Smoke test — bundled engine /health is ready
         run: >-
           uv run python scripts/smoke_engine.py --bundle-dir "${{ matrix.resources }}/engine"
           -- "${{ matrix.resources }}/engine/${{ matrix.engine }}"
-      - name: Smoke test — packaged app runs a pipeline
+      - name: Smoke test — packaged app runs a pipeline and the QA.md §9.1 flows (items 5–9)
         env:
           VIBECHEM_PACKAGED_APP: ${{ github.workspace }}/${{ matrix.app }}
         run: |
           cd app
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run --auto-servernum pnpm exec playwright test e2e/packaged.spec.ts
+            xvfb-run --auto-servernum pnpm exec playwright test e2e/packaged.spec.ts e2e/qa-
           else
-            pnpm exec playwright test e2e/packaged.spec.ts
+            pnpm exec playwright test e2e/packaged.spec.ts e2e/qa-
           fi
-      - name: Installer sizes
+      - name: Installer sizes (fails over the budget)
         run: |
+          shopt -s nullglob
+          files=(app/dist/*.exe app/dist/*.dmg app/dist/*.AppImage app/dist/*.deb)
+          [ ${#files[@]} -gt 0 ] || { echo "::error::no installer files in app/dist"; exit 1; }
+          version=$(node -p "require('./app/package.json').version")
+          [ -n "$version" ] && [ "$version" != 0.0.0 ] ||
+            { echo "::error::app/package.json has no release version"; exit 1; }
+          for f in "${files[@]}"; do
+            [[ "$(basename "$f")" == *"-$version-"* ]] ||
+              { echo "::error::$(basename "$f") does not carry version $version"; exit 1; }
+          done
           {
             echo "### Installer sizes (${{ matrix.name }})"
             echo '| File | MB |'
             echo '|---|---|'
-            for f in app/dist/*.exe app/dist/*.dmg app/dist/*.AppImage app/dist/*.deb; do
-              [ -f "$f" ] || continue
+            for f in "${files[@]}"; do
               bytes=$(wc -c < "$f")
               echo "| $(basename "$f") | $(( (bytes + 524288) / 1048576 )) |"
             done
             echo "| engine bundle (unpacked) | $(du -sm "${{ matrix.resources }}/engine" | cut -f1) |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          over=0
+          for f in "${files[@]}"; do
+            bytes=$(wc -c < "$f") # assigned first so a failed read stops the step
+            if [ "$bytes" -gt $(( INSTALLER_BUDGET_MB * 1048576 )) ]; then
+              echo "::error::$(basename "$f") is over the ${INSTALLER_BUDGET_MB} MB installer budget"
+              over=1
+            fi
+          done
+          exit "$over"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installers-${{ matrix.name }}

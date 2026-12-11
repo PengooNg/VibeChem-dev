@@ -62,8 +62,15 @@ def row_mean(X: ArrayLike, n_threads: int = 1) -> NDArray[np.float64]:
     if _core is None:
         return row_mean_reference(X_c)
     out = np.empty(X_c.shape[0], dtype=np.float64)
-    _core.row_mean(X_c, out, min(n_threads, os.cpu_count() or 1))
+    _core.row_mean(X_c, out, min(n_threads, _cpus()))
     return out
+
+
+def _cpus() -> int:
+    """CPUs this process may use: affinity and cpusets count, CFS quotas do not (R75;
+    Python >= 3.13, else the machine's count)."""
+    count = getattr(os, "process_cpu_count", os.cpu_count)()
+    return count or 1
 
 
 def _ks_inputs(
@@ -80,7 +87,7 @@ def _ks_inputs(
     if not (np.isfinite(Zc_c).all() and np.isfinite(sq_c).all() and np.isfinite(Y_c).all()):
         raise ValueError("the Kennard-Stone kernel needs finite values")
     same_c = np.ascontiguousarray(same, dtype=np.int64)
-    return Zc_c, sq_c, same_c, Y_c, min(n_threads, os.cpu_count() or 1)
+    return Zc_c, sq_c, same_c, Y_c, min(n_threads, _cpus())
 
 
 def _tie(tie: float) -> float:

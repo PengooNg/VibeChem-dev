@@ -318,8 +318,9 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
             if all(n["node_id"] != node_id for n in doc["nodes"]):
                 raise invalid(("path", "node_id"), "Unknown node id")
+            settings = session.settings
             state, record = runs.node_view(
-                path, project, doc, node_id, session.settings.cache_cap_bytes
+                path, project, doc, node_id, settings.cache_cap_bytes, settings.default_seed
             )
             found: list[dict[str, Any]] = []
             ports: tuple[Port, ...] = () if record is None else record.ports

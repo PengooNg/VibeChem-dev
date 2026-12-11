@@ -50,7 +50,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
     const canvas = window.locator(".react-flow");
     const port = (block: string, side: "source" | "target") =>
       canvas
-        .getByRole("group", { name: block })
+        .getByRole("group", { name: block, exact: true })
         .locator(`.react-flow__handle.${side}[data-handleid="spectra"]`);
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(0);
     await drawEdge(window, port("Savitzky–Golay", "source"), port("PLS regression", "target"));
@@ -73,8 +73,8 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
     await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved");
     const canvas = window.locator(".react-flow");
-    await expect(canvas.getByRole("group", { name: "Savitzky–Golay" })).toBeVisible();
-    await expect(canvas.getByRole("group", { name: "PLS regression" })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toBeVisible();
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
     // Loading changed nothing, so nothing was written back (an autosave would bump the revision).
     await window.waitForTimeout(1500);

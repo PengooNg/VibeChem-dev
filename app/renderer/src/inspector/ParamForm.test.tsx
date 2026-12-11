@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import "@/i18n";
+import i18next, { LANGUAGES } from "@/i18n";
 
 import { ParamForm } from "./ParamForm";
 import { type BlockDetail, type Issue, isVisible, resolvedValues, validateParam } from "./schema";
@@ -60,6 +60,39 @@ describe("ParamForm — generated over every P0 block in the registry", () => {
       }
     },
   );
+});
+
+describe("parameter strings (R106 (5), DATA_MODEL.md §5.1)", () => {
+  // Labels and option values; tooltips stay optional until the Learn content (Phase 6).
+  const needed = REGISTRY_BLOCKS.flatMap((b) =>
+    b.params.flatMap((p) => [
+      p.label_key,
+      ...(p.type === "enum" ? p.choices.map((c) => `${p.label_key}.options.${String(c)}`) : []),
+    ]),
+  );
+
+  it.each(LANGUAGES)("has a %s key for every label and option value of every block", (lng) => {
+    expect(needed.length).toBeGreaterThan(80);
+    const missing = needed.filter((key) => !i18next.exists(key, { lng, fallbackLng: false }));
+    expect(missing).toEqual([]);
+  });
+
+  it("shows labels and option values in words", () => {
+    const savgol = REGISTRY_BLOCKS.find((b) => b.block_id === "preprocess.savgol");
+    if (savgol === undefined) throw new Error("savgol missing");
+    render(
+      <ParamForm
+        nodeId="nd_1"
+        detail={savgol}
+        storedParams={{}}
+        issues={[]}
+        onChange={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("option", { name: "Fit polynomial at edges" })).toBeDefined();
+    expect(screen.getByText("Window (points)")).toBeDefined();
+  });
 });
 
 describe("ParamForm — behaviour", () => {

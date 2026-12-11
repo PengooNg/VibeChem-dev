@@ -1,31 +1,105 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
+import { availableParallelism, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   type IpcMainInvokeEvent,
+  Menu,
   nativeTheme,
   net,
   type OpenDialogOptions,
   protocol,
   type SaveDialogOptions,
+  session,
+  shell,
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
+import { buildDiagnostics, engineVersions, readErrors, runContext } from "./diagnostics";
 import {
   devEngineCommand,
+  ENGINE_HEALTH,
+  MAX_RESTARTS,
   packagedEngineCommand,
+  STABLE_MS,
   startEngine,
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
+import { diagnosticsMessage, isMenuLanguage, type MenuLanguage, menuTemplate } from "./menu";
+import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
+import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
 let engine: SupervisedEngine | null = null;
+
+// One app per user: a second start shows the window that is already open, so two engines never
+// write the same project. Development runs stay independent (the e2e test asks for the lock).
+const singleInstance = app.isPackaged || process.env["VIBECHEM_SINGLE_INSTANCE"] === "1";
+const primary = !singleInstance || app.requestSingleInstanceLock();
+if (!primary) app.quit();
+
+function showFirstWindow(): void {
+  const [window] = BrowserWindow.getAllWindows();
+  if (window === undefined) {
+    createWindow(); // macOS: the app can run without a window
+    return;
+  }
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+app.on("second-instance", showFirstWindow);
+app.on("web-contents-created", (_event, contents) => {
+  lockNavigation(contents);
+});
+
+/** The run and node ids the page reported last, for "Copy diagnostics". */
+let pageContext = runContext(null);
+
+/** Help → Copy diagnostics (DATA_MODEL.md §1). In the main process, so it works when the page does not. */
+async function copyDiagnostics(language: MenuLanguage): Promise<void> {
+  let copied = false;
+  try {
+    const [versions, log] = await Promise.all([
+      engineVersions(() =>
+        engine === null ? Promise.reject(new Error("engine not started")) : engine.connection(),
+      ),
+      readErrors(process.env["VIBECHEM_LOG_DIR"] ?? app.getPath("logs")),
+    ]);
+    clipboard.writeText(
+      buildDiagnostics({
+        now: new Date(),
+        appVersion: app.getVersion(),
+        versions,
+        os: { platform: process.platform, release: release(), arch: process.arch },
+        cpuCount: availableParallelism(),
+        context: pageContext,
+        log,
+      }),
+    );
+    copied = true;
+  } catch (error) {
+    console.error("[diagnostics] not copied", error);
+  }
+  await dialog.showMessageBox({
+    type: copied ? "info" : "error",
+    ...diagnosticsMessage(language, copied),
+  });
+}
+
+function showMenu(language: MenuLanguage): void {
+  const template = menuTemplate(language, process.platform, !app.isPackaged, () => {
+    void copyDiagnostics(language);
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 // electron-vite sets ELECTRON_RENDERER_URL to the Vite dev server in `pnpm dev` (and the e2e
 // config sets it to its own Vite server). Never used by the packaged app.
@@ -43,17 +117,9 @@ function createWindow(): void {
     height: 800,
     show: false,
     webPreferences: {
-      // TECH_STACK.md §10: the renderer is sandboxed and has no Node.js access.
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
+      ...WEB_PREFERENCES,
       preload: join(import.meta.dirname, "../preload/index.cjs"),
     },
-  });
-  // TECH_STACK.md §10: never load remote URLs — no new windows, no navigation away from the app.
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event) => {
-    event.preventDefault();
   });
   window.once("ready-to-show", () => {
     window.show();
@@ -63,6 +129,10 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  if (!primary) return; // quitting: start no second engine
+  denyPermissions(session.defaultSession);
+  showMenu("en");
+
   // Step 1: serve the built renderer (out/renderer) from app://vibechem/.
   const rendererDir = join(import.meta.dirname, "../renderer");
   protocol.handle(APP_SCHEME, (request) => {
@@ -73,10 +143,13 @@ void app.whenReady().then(() => {
 
   // Step 2: start the engine — the bundled one in the packaged app, else the repository's
   // uv environment (the app folder is `app/` inside the repository).
+  // The engine writes its log file in the user's log folder (DATA_MODEL.md §1 "Logs").
+  const env = { VIBECHEM_LOG_DIR: app.getPath("logs"), ...process.env };
   const command = app.isPackaged
-    ? packagedEngineCommand(process.resourcesPath, process.platform, process.env)
-    : devEngineCommand(dirname(app.getAppPath()), process.platform, process.env);
-  // A crashed engine is started again; the windows are told so they can reopen the project (F-84).
+    ? packagedEngineCommand(process.resourcesPath, process.platform, env)
+    : devEngineCommand(dirname(app.getAppPath()), process.platform, env);
+  // A crashed or hung engine is started again; the windows are told so they can reopen the project
+  // (F-84).
   engine = superviseEngine(
     () => {
       const started = startEngine(command);
@@ -90,15 +163,20 @@ void app.whenReady().then(() => {
         window.webContents.send("engine:status", status);
       }
     },
+    MAX_RESTARTS,
+    STABLE_MS,
+    ENGINE_HEALTH,
   );
-  // End-to-end tests kill the engine through this; it does not exist in a normal run.
+  // End-to-end tests kill or suspend the engine through these; they do not exist in a normal run.
   if (process.env["VIBECHEM_E2E"] === "1") {
-    (globalThis as Record<string, unknown>)["vibechemCrashEngine"] = () => engine?.crash();
+    const hooks = globalThis as Record<string, unknown>;
+    hooks["vibechemCrashEngine"] = () => engine?.crash();
+    hooks["vibechemEnginePid"] = () => engine?.pid();
   }
 
   // Step 3: answer only our own page (TECH_STACK.md §10): port + token, the project folder dialog
   // and the theme of the window chrome.
-  const trusted = (event: IpcMainInvokeEvent) =>
+  const trusted = (event: Pick<IpcMainInvokeEvent, "senderFrame">) =>
     isTrustedSenderUrl(event.senderFrame?.url ?? "", devServerUrl);
   ipcMain.handle("engine:connection", (event) => {
     if (!trusted(event)) {
@@ -106,18 +184,33 @@ void app.whenReady().then(() => {
     }
     return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection();
   });
-  // The chosen folder, or null when cancelled; the engine checks what is in it.
-  ipcMain.handle("project:pick-folder", async (event, title: unknown) => {
-    if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
-    const options: OpenDialogOptions = {
-      ...(typeof title === "string" ? { title } : {}),
-      properties: ["openDirectory", "createDirectory", "promptToCreate"],
-    };
+  // The chosen path, or null when cancelled; the engine checks what is in it.
+  const pickPath = async (event: IpcMainInvokeEvent, options: OpenDialogOptions) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     const result = await (window === null
       ? dialog.showOpenDialog(options)
       : dialog.showOpenDialog(window, options));
     return result.canceled ? null : (result.filePaths[0] ?? null);
+  };
+  ipcMain.handle("project:pick-folder", (event, title: unknown) => {
+    if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
+    return pickPath(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openDirectory", "createDirectory", "promptToCreate"],
+    });
+  });
+  ipcMain.handle("data:pick-file", (event, title: unknown, filterName: unknown) => {
+    if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
+    return pickPath(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openFile"],
+      filters: [
+        {
+          name: typeof filterName === "string" ? filterName : "CSV",
+          extensions: ["csv", "tsv", "txt"],
+        },
+      ],
+    });
   });
   // Save dialog for project `.vcz` export (TASKS.md T4.09b; TECH_STACK.md §10 trusted page only).
   ipcMain.handle("project:save-file", async (event, title: unknown, defaultName: unknown) => {
@@ -134,11 +227,43 @@ void app.whenReady().then(() => {
       : dialog.showSaveDialog(window, options));
     return result.canceled ? null : (result.filePath ?? null);
   });
+  // The menu follows the language of the page (preload.ts watches `<html lang>`).
+  ipcMain.on("menu:language", (event, language: unknown) => {
+    if (trusted(event) && isMenuLanguage(language)) showMenu(language);
+    else console.warn(`[menu] ignored language ${String(language)}`);
+  });
   // Window chrome, menus and dialogs follow the theme picked in the app (UI_GUIDE §1.2).
   ipcMain.handle("theme:set", (event, mode: unknown) => {
     if (!trusted(event)) throw new Error("theme:set refused for an untrusted page");
     if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
     nativeTheme.themeSource = mode;
+  });
+
+  // The page reports what it is running; only engine ids are kept.
+  ipcMain.on("diagnostics:context", (event, context: unknown) => {
+    if (trusted(event)) pageContext = runContext(context);
+    else console.warn("[diagnostics] ignored context from an untrusted page");
+  });
+  // The update check (ARCHITECTURE.md §3.9): the only request that leaves this computer.
+  const updates = createUpdateCheck({
+    file: join(app.getPath("userData"), "update-check.json"),
+    currentVersion: app.getVersion(),
+    fetch: (input, init) => net.fetch(input as string, init),
+    allowed: app.isPackaged && process.env["VIBECHEM_E2E"] !== "1",
+  });
+  ipcMain.handle("update:status", (event) => {
+    if (!trusted(event)) throw new Error("update:status refused for an untrusted page");
+    return updates.status();
+  });
+  ipcMain.handle("update:set-enabled", (event, enabled: unknown) => {
+    if (!trusted(event)) throw new Error("update:set-enabled refused for an untrusted page");
+    if (typeof enabled !== "boolean") throw new Error("update:set-enabled: not a boolean");
+    return updates.setEnabled(enabled);
+  });
+  // Takes no address from the page: it opens the release page and nothing else.
+  ipcMain.handle("update:open-page", (event) => {
+    if (!trusted(event)) throw new Error("update:open-page refused for an untrusted page");
+    return shell.openExternal(RELEASE_PAGE);
   });
 
   createWindow();

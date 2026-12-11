@@ -65,7 +65,9 @@ afterEach(() => {
 describe("NodeMarkers", () => {
   it("puts 'Data here' with the output shape under the furthest done block only", async () => {
     show("nd_2");
-    expect(await screen.findByText("Data here · 120 × 1,557")).toBeDefined();
+    const pill = await screen.findByText("Data here · 120 × 1,557");
+    expect(pill.querySelector("svg circle")).not.toBeNull(); // drawn dot, no font glyph
+    expect(pill.textContent).not.toMatch(/[●✓]/);
     cleanup();
     show("nd_1"); // its child is done too
     expect(screen.queryByText(/Data here/)).toBeNull();
@@ -73,10 +75,10 @@ describe("NodeMarkers", () => {
 
   it("shows the leakage badge on validation blocks only while validate says it is safe", () => {
     show("nd_9", true);
-    expect(screen.getByText("Leakage-safe ✓")).toBeDefined();
+    expect(screen.getByText("Leakage-safe").querySelector("svg")).not.toBeNull(); // drawn check
     cleanup();
     useProject.setState({ checked: { leakageSafe: false, staleNodes: [], issues: [] } });
     show("nd_9", true);
-    expect(screen.queryByText("Leakage-safe ✓")).toBeNull();
+    expect(screen.queryByText("Leakage-safe")).toBeNull();
   });
 });

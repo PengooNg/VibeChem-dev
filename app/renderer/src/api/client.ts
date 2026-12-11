@@ -22,8 +22,16 @@ declare global {
       onEngineStatus?(listener: (status: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
       saveFile(title: string, defaultName: string): Promise<string | null>;
+      /** File dialog for the data file to import: its path, or null when cancelled. */
+      pickDataFile(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
+      /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */
+      updateStatus?(): Promise<{ enabled: boolean; newVersion: string | null }>;
+      setUpdateCheck?(enabled: boolean): Promise<{ enabled: boolean; newVersion: string | null }>;
+      openDownloadPage?(): Promise<void>;
+      /** Run and node ids for Help → Copy diagnostics. */
+      setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
     };
   }
 }
@@ -94,6 +102,14 @@ export class EngineRequestError extends Error {
   }
 }
 
+/**
+ * No request waits longer than this (R100 b). An engine that hangs is restarted much sooner by
+ * the main process; this only ends a single request that never gets its answer. Starting a very
+ * large grid search compiles inside the request for minutes (R108), so the limit is generous: a
+ * request given up here is still carried out by the engine.
+ */
+export const REQUEST_TIMEOUT_MS = 600_000;
+
 /** Ask the preload for the engine connection. */
 export function getEngineConnection(): Promise<EngineConnection> {
   if (window.vibechem === undefined) return Promise.reject(new EngineRequestError(0));
@@ -147,6 +163,7 @@ async function send(
         ...(json === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(json === undefined ? {} : { body: json }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (cause) {
     throw new EngineRequestError(0, undefined, { cause });

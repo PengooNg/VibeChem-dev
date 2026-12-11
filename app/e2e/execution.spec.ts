@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { _electron as electron, type ElectronApplication, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { roomy } from "./pointer";
+import { inspect, roomy } from "./pointer";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const REPO_DIR = resolve(APP_DIR, "..");
@@ -238,10 +238,9 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
 
     // 1. Select SG (clicking its title, never its state ring) and edit window in Inspector ->
     // auto-run updates SNV without pressing Run, while heavy PLS waits.
-    await sgNode.getByText("Savitzky–Golay").dblclick();
     const inspector = window.getByRole("complementary", { name: "Inspector" });
     const windowInput = inspector.locator('[data-param-id="window"] input');
-    await expect(windowInput).toBeVisible({ timeout: 15_000 });
+    await inspect(window, sgNode.getByText("Savitzky–Golay"), windowInput);
     await windowInput.fill("15");
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);

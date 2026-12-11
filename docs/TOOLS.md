@@ -55,7 +55,7 @@
 | Skills and agents the vendored files only mention: `autonomous-loops`, `continuous-agent-loop`, `search-first`, `e2e-runner`, `code-reviewer`, `santa-method` | "See also" links and routing hints in council / loop-design-check / mle-reviewer; not vendored, ignore them (code review = ponytail-review) |
 | Playwright MCP, GitHub MCP | Token cost; `playwright-cli` and `gh` cover them |
 | Impeccable plugin, knowledge-work plugins | Hooks / remote MCP servers; their skills are vendored instead |
-| frontend-design, Taste Skill | Impeccable is built on frontend-design; Taste Skill is a later candidate for the docs site (T7.02); revise 261206 kept it out (Impeccable + ui-ux-pro-max cover it) |
+| frontend-design, Taste Skill | Impeccable is built on frontend-design; Taste Skill is a later candidate for the docs site (T8.02); revise 261206 kept it out (Impeccable + ui-ux-pro-max cover it) |
 | Headroom | Optional owner-side trial outside the repo; Claude Code never runs it |
 
 Optional one-off (Quan): `! npx ecc-agentshield scan .` after the v0.5 merge.
@@ -127,7 +127,7 @@ Every step that writes code: **ponytail** (failing test first for non-trivial lo
 | T5.03 (installers + first-launch guide) 👁 | production-audit + ux-copy + documentation + Humanizer |
 | T5.05 (e2e) | testing-strategy + Playwright Test + Context7 |
 | Phase 6 tooltip content | ux-copy + Humanizer |
-| T7.01, T7.06 (release) | production-audit · T7.02 docs site: documentation + Humanizer · T7.04 paper: Humanizer |
+| T8.01, T8.06 (release) | production-audit · T8.02 docs site: documentation + Humanizer · T8.04 paper: Humanizer |
 
 ## 4. If a tool is missing
 Say so in the plan's *Tools* line and continue with the docs and official documentation. Don't block the step and don't guess APIs (docs/rules/CODING.md#a1-think-before-coding). A missing project command, the step-runner subagent, the ponytail/ponytail-review skills, or the Playwright CLI on a 👁 step → stop `MISSING_INPUT`.

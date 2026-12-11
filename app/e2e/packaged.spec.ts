@@ -19,7 +19,11 @@ const executablePath = process.env["VIBECHEM_PACKAGED_APP"];
 test("packaged app: bundled engine answers the app://vibechem page", async () => {
   test.skip(executablePath === undefined, "set VIBECHEM_PACKAGED_APP to a packaged executable");
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-packaged-"));
-  const app = await electron.launch({ executablePath: executablePath ?? "" });
+  const app = await electron.launch({
+    executablePath: executablePath ?? "",
+    // The flag keeps the packaged app from asking for updates over the network.
+    env: { ...(process.env as Record<string, string>), VIBECHEM_E2E: "1" },
+  });
   // The engine's stderr (its logs and tracebacks) reaches the main process's stderr.
   let stderr = "";
   app.process().stderr?.on("data", (chunk: Buffer) => {

@@ -40,7 +40,7 @@
     "data_here": "Data here · {{rows, number}} × {{cols, number}}",
     "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold",
     "check_result": "Check this result",
-    "leakage_safe": "Leakage-safe ✓",
+    "leakage_safe": "Leakage-safe",
     "leakage_safe_tip": "Every fitted step learns from the training rows of each fold only; no validation data reaches the model.",
     "minimap": "Minimap",
     "controls": "Zoom controls",
@@ -49,7 +49,8 @@
     "fit_view": "Fit all blocks",
     "run_block": "Run {{name}}",
     "run_block_est": "Run {{name}} · ~{{est}}",
-    "stop_block": "Stop {{name}}"
+    "stop_block": "Stop {{name}}",
+    "edge_label": "Connection from {{from}} to {{to}}"
   },
   "state": {
     "idle": "Not run yet",
@@ -64,7 +65,10 @@
       "dataset": {
         "title": "Dataset",
         "tip": "Brings spectra and their reference values into the pipeline. Start every pipeline with it.",
-        "search": "data, spectra, import, table, samples"
+        "search": "data, spectra, import, table, samples",
+        "params": {
+          "dataset_id": "Dataset"
+        }
       }
     },
     "preprocess": {
@@ -72,12 +76,28 @@
         "title": "SNV",
         "summary": "per spectrum",
         "tip": "Standard normal variate: centres each spectrum and scales it to unit standard deviation. Use it to remove scatter and baseline offsets in NIR spectra.",
-        "search": "standard normal variate, scatter, normalise, normalize, baseline"
+        "search": "standard normal variate, scatter, normalise, normalize, baseline",
+        "params": {
+          "ddof": "Degrees of freedom (ddof)",
+          "ddof.options.0": "0 (population)",
+          "ddof.options.1": "1 (sample)"
+        }
       },
       "savgol": {
         "title": "Savitzky–Golay",
         "tip": "Smooths spectra or takes derivatives by fitting a polynomial in a moving window. Derivatives suppress baseline offsets and slopes; windows of 11–21 points are common for NIR.",
-        "search": "SG, Savitzky-Golay, smoothing, derivative, filter"
+        "search": "SG, Savitzky-Golay, smoothing, derivative, filter",
+        "params": {
+          "window": "Window (points)",
+          "polyorder": "Polynomial order",
+          "deriv": "Derivative order",
+          "mode": "Edge handling",
+          "mode.options.interp": "Fit polynomial at edges",
+          "mode.options.nearest": "Repeat edge value",
+          "mode.options.mirror": "Mirror",
+          "mode.options.constant": "Pad with zeros",
+          "mode.options.wrap": "Wrap around"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -87,61 +107,129 @@
       "detrend": {
         "title": "Detrend",
         "tip": "Fits a polynomial to each spectrum (degree 2 by default) and subtracts it. Use it to remove sloping or curved baselines, often after SNV.",
-        "search": "baseline, polynomial, trend, offset"
+        "search": "baseline, polynomial, trend, offset",
+        "params": {
+          "degree": "Polynomial degree"
+        }
       },
       "cut": {
         "title": "Range cut",
         "tip": "Keeps only the chosen ranges of the spectral axis. Use it to drop noisy or uninformative regions.",
-        "search": "range, crop, trim, wavelength, region, select range"
+        "search": "range, crop, trim, wavelength, region, select range",
+        "params": {
+          "ranges": "Ranges to keep"
+        }
       },
       "mean_centre": {
         "title": "Mean centring",
         "tip": "Subtracts the mean spectrum of the training rows from every spectrum. It is the usual step before PCA or PLS.",
-        "search": "mean centre, mean center, centering, centring, MC"
+        "search": "mean centre, mean center, centering, centring, MC",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
       },
       "autoscale": {
         "title": "Autoscale",
         "tip": "Centres each variable and divides it by its standard deviation, both learned from the training rows. Use it when small signals should count as much as large ones; it also amplifies noise.",
-        "search": "standardise, standardize, unit variance, z-score, UV scaling"
+        "search": "standardise, standardize, unit variance, z-score, UV scaling",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
       },
       "pareto": {
         "title": "Pareto scaling",
         "tip": "Centres each variable and divides it by the square root of its standard deviation. It is a middle way between mean centring and autoscaling.",
-        "search": "Pareto, scaling, square root, standard deviation"
+        "search": "Pareto, scaling, square root, standard deviation",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
       }
     },
     "model": {
       "pls": {
         "title": "PLS regression",
         "tip": "Predicts reference values from spectra through a few latent variables. It is the usual calibration model for concentrations and other properties.",
-        "search": "PLS, PLSR, partial least squares, regression, calibration"
+        "search": "PLS, PLSR, partial least squares, regression, calibration",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "scale": "Scale to unit variance",
+          "algorithm": "Algorithm",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS"
+        }
       },
       "plsda": {
         "title": "PLS-DA",
         "tip": "Assigns samples to classes with a PLS model. Use it to tell groups apart, such as materials or origins.",
-        "search": "PLS-DA, discriminant analysis, classification, partial least squares"
+        "search": "PLS-DA, discriminant analysis, classification, partial least squares",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number"
+        }
       }
     },
     "validate": {
       "kfold": {
         "title": "k-fold CV",
         "tip": "Splits the samples into k folds and leaves each fold out once. 5 or 10 folds are common; use group k-fold when you have replicates.",
-        "search": "CV, k-fold, cross-validation, folds"
+        "search": "CV, k-fold, cross-validation, folds",
+        "params": {
+          "k": "Folds (k)",
+          "shuffle": "Shuffle rows",
+          "seed": "Random seed"
+        }
       },
       "cv": {
         "title": "Cross-validation",
         "tip": "Refits a PLS or PLS-DA model on each fold and suggests the number of latent variables. Connect it to a model and a fold block.",
-        "search": "CV, cross-validation, validation, RMSECV"
+        "search": "CV, cross-validation, validation, RMSECV",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning"
+        }
       },
       "venetian_blinds": {
         "title": "Venetian blinds CV",
         "tip": "Puts every k-th row into the same fold, following the row order. Use it when rows are sorted by reference value and neighbouring rows are not replicates.",
-        "search": "CV, venetian blinds, interleaved, cross-validation"
+        "search": "CV, venetian blinds, interleaved, cross-validation",
+        "params": {
+          "k": "Folds (k)"
+        }
       },
       "contiguous_blocks": {
         "title": "Contiguous blocks CV",
         "tip": "Cuts the rows, in their order, into k unbroken blocks. Use it when neighbouring rows are related, as in time series.",
-        "search": "CV, contiguous blocks, consecutive, cross-validation"
+        "search": "CV, contiguous blocks, consecutive, cross-validation",
+        "params": {
+          "k": "Folds (k)"
+        }
       },
       "loo": {
         "title": "Leave-one-out CV",
@@ -151,39 +239,138 @@
       "repeated_kfold": {
         "title": "Repeated k-fold CV",
         "tip": "Runs k-fold cross-validation several times with new random folds. Use it to see how much the error depends on the split.",
-        "search": "CV, repeated, k-fold, cross-validation"
+        "search": "CV, repeated, k-fold, cross-validation",
+        "params": {
+          "k": "Folds (k)",
+          "repeats": "Repeats",
+          "seed": "Random seed"
+        }
       },
       "group_kfold": {
         "title": "Group k-fold CV",
         "tip": "Keeps all rows of a group in the same fold. Use it for replicates or batches that must not appear in both training and validation.",
-        "search": "CV, group, k-fold, replicates, cross-validation"
+        "search": "CV, group, k-fold, replicates, cross-validation",
+        "params": {
+          "k": "Folds (k)",
+          "shuffle": "Shuffle rows",
+          "seed": "Random seed"
+        }
       },
       "grid_search": {
         "title": "Preprocessing grid search",
         "tip": "Cross-validates every candidate preprocessing chain and ranks them. Its best score is optimistic; use nested cross-validation to report an error.",
-        "search": "grid search, tuning, optimise, optimize, preprocessing, compare"
+        "search": "grid search, tuning, optimise, optimize, preprocessing, compare",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning",
+          "search_space": "Search space",
+          "n_jobs": "Parallel workers"
+        }
       },
       "nested_cv": {
         "title": "Nested cross-validation",
         "tip": "Chooses preprocessing and latent variables inside each outer fold, then tests that choice on the fold left out. Use it to report an honest error after tuning.",
-        "search": "CV, nested, double cross-validation, tuning"
+        "search": "CV, nested, double cross-validation, tuning",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning",
+          "search_space": "Search space",
+          "n_jobs": "Parallel workers",
+          "inner_folds": "Inner folds"
+        }
       }
     },
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone split",
         "tip": "Picks training samples spread evenly over the spectra; the rest form the test set. Use it for a calibration set that covers the whole range, and expect the test set to be easier than new samples.",
-        "search": "KS, Kennard-Stone, train test split, calibration set"
+        "search": "KS, Kennard-Stone, train test split, calibration set",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "start": "Start from",
+          "start.options.most_distant": "Two most distant samples",
+          "start.options.nearest_mean": "Sample nearest the mean",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
       },
       "spxy": {
         "title": "SPXY split",
         "tip": "Like Kennard–Stone, but spreads the training samples over spectra and reference values together. Use it for regression when both ranges should be covered.",
-        "search": "SPXY, train test split, x-y distance, calibration set"
+        "search": "SPXY, train test split, x-y distance, calibration set",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "start": "Start from",
+          "start.options.most_distant": "Two most distant samples",
+          "start.options.nearest_mean": "Sample nearest the mean",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
       },
       "random": {
         "title": "Random split",
         "tip": "Divides the samples at random into a training set and a test set, optionally stratified. Use it as a simple hold-out test.",
-        "search": "random, shuffle, train test split, holdout"
+        "search": "random, shuffle, train test split, holdout",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "stratify": "Stratify by",
+          "stratify.options.none": "None",
+          "stratify.options.classes": "Classes",
+          "stratify.options.y": "y bins",
+          "n_bins": "y bins",
+          "seed": "Random seed"
+        }
       }
     }
   },
@@ -205,8 +392,15 @@
       "mean": "mean {{mean}}",
       "no_spectra": "Select a block with a Spectra output and run the pipeline to see its spectra.",
       "loading": "Loading spectra…",
-      "failed": "Could not load the spectra preview."
-    }
+      "failed": "Could not load the spectra preview.",
+      "label": "Spectra plot: {{y}} against {{x}}",
+      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}."
+    },
+    "signal_absorbance": "Absorbance",
+    "signal_reflectance": "Reflectance",
+    "signal_transmittance": "Transmittance",
+    "signal_counts": "Intensity (counts)",
+    "signal_arbitrary": "Intensity (a.u.)"
   },
   "errors": {
     "engine": {
@@ -218,7 +412,13 @@
       "input_multiple_edges": "Input “{{to_port}}” takes one connection only. Remove the existing one first.",
       "cycle": "This connection would make a loop. Data must flow one way through a pipeline.",
       "port_unknown": "This block has no such port.",
-      "revision_conflict": "The pipeline was changed elsewhere. Open the project again to keep working."
+      "revision_conflict": "The pipeline was changed elsewhere. Open the project again to keep working.",
+      "required_input_missing": "the input “{{port}}” is not connected.",
+      "block_unknown": "this block is not available in this version of VibeChem.",
+      "conversion_unsupported": "a {{from_type}} output cannot be turned into a {{to_type}} input yet.",
+      "block_version_mismatch": "this block was saved with a version that does not match the installed one. Delete it and add it again.",
+      "folds_source_mismatch": "the folds and the model must come from the same dataset.",
+      "leakage": "a fitted step would learn from validation or test data. Split the data before this step."
     },
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
@@ -243,7 +443,45 @@
         "too_many_lv": "Latent variable count exceeds the limit.",
         "search_too_large": "Total search iterations exceed the limit.",
         "serial_too_large": "Search is too large for a single worker; increase n_jobs."
+      },
+      "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
+      "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
+      "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
+      "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
+      "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
+      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range."
+    },
+    "run": {
+      "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
+      "pipeline_invalid": "Cannot run. {{block}}: {{reason}}",
+      "more_problems": "More problems: {{count}}.",
+      "issue_code": "This setup cannot run ({{code}})."
+    },
+    "validation": {
+      "folds_invalid": "The folds do not cover every row exactly once (repeat {{repeat}})."
+    },
+    "import": {
+      "file_invalid": "This file cannot be read as a table.",
+      "file_invalid_reason": {
+        "encoding": "The file is not UTF-8 text. Save it as CSV UTF-8 and try again.",
+        "empty": "The file holds no data.",
+        "no_spectra": "The file holds an axis but no spectra.",
+        "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected.",
+        "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
+        "corrupt": "The file is damaged and cannot be read."
+      },
+      "format_unknown": "VibeChem cannot read {{format}} files.",
+      "not_found": "Pick the file again.",
+      "refused": {
+        "y": "A reference value column holds text. Give it another role.",
+        "spectral_columns": "The first and last column must be spectral columns of this file, in file order.",
+        "roles": "These roles do not fit the file: check for repeated sample IDs, axis values out of order, or a column used twice.",
+        "paths": "The file cannot be opened."
       }
+    },
+    "dataset": {
+      "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column."
     }
   },
   "library": {
@@ -294,7 +532,18 @@
       "golden-hour": "Golden hour",
       "moonlight": "Moonlight",
       "campfire": "Campfire"
-    }
+    },
+    "language": "Language",
+    "languages": {
+      "en": "English",
+      "ja": "日本語",
+      "vi": "Tiếng Việt"
+    },
+    "title": "Settings",
+    "update_check": "Check for updates daily",
+    "update_not_saved": "This setting could not be saved.",
+    "on": "On",
+    "off": "Off"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -382,7 +631,8 @@
     "duplicate": "Duplicate",
     "delete": "Delete",
     "auto_run_enable": "Auto-run this block",
-    "auto_run_wait": "Wait for Run"
+    "auto_run_wait": "Wait for Run",
+    "run_to_here": "Run to here"
   },
   "selection": {
     "label": "Arrange selected blocks",
@@ -510,5 +760,115 @@
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
     "aria_value": "{{label}} {{percent}}%",
     "aria_waiting": "{{label}}: waiting for data"
+  },
+  "run_error": {
+    "unknown": "This block failed with an unexpected error. The engine log has the details.",
+    "code": "This block failed ({{code}}).",
+    "title": "Why it failed"
+  },
+  "app_menu": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "window": "Window",
+    "about": "About VibeChem",
+    "hide": "Hide VibeChem",
+    "hide_others": "Hide others",
+    "show_all": "Show all",
+    "quit": "Quit VibeChem",
+    "close_window": "Close window",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "select_all": "Select all",
+    "actual_size": "Actual size",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
+    "full_screen": "Full screen",
+    "minimize": "Minimize",
+    "reload": "Reload",
+    "dev_tools": "Developer tools",
+    "help": "Help",
+    "copy_diagnostics": "Copy diagnostics"
+  },
+  "diagnostics": {
+    "copied": "Diagnostics copied",
+    "copied_detail": "Paste them into your bug report. They list versions, error types and run IDs, with no file names or data.",
+    "failed": "Diagnostics were not copied",
+    "failed_detail": "Try again. If it fails again, restart VibeChem."
+  },
+  "update": {
+    "available": "VibeChem {{version}} is available.",
+    "open": "Open download page",
+    "open_failed": "The download page could not be opened.",
+    "dismiss": "Dismiss"
+  },
+  "import": {
+    "button": "Import data",
+    "button_disabled": "Import data (open or create a project first)",
+    "pick_title": "Choose a data file",
+    "pick_filter": "Tables (CSV, TSV, text)",
+    "title": "Import data",
+    "shape": "{{rows, number}} rows × {{columns, number}} columns",
+    "name": "Dataset name",
+    "columns": "Column roles",
+    "role": {
+      "sample_id": "Sample ID",
+      "group_id": "Group",
+      "y": "Reference value (y)",
+      "class_label": "Class",
+      "metadata": "Extra information",
+      "ignore": "Leave out"
+    },
+    "spectra": "Spectra",
+    "spectra_found": "Found {{total, number}} spectral columns, {{from}} to {{to}}.",
+    "from": "First column",
+    "to": "Last column",
+    "axis_unit": "Axis unit",
+    "axis": {
+      "nm": "Wavelength (nm)",
+      "cm-1": "Wavenumber (cm⁻¹)",
+      "um": "Wavelength (µm)",
+      "index": "Point index"
+    },
+    "signal_unit": "Signal",
+    "no_spectra": "No spectral columns found. The column headers of the spectra must be numbers, such as wavelengths in order.",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "Repeated sample IDs: {{count}}. Give that column another role, or fix the file.",
+      "IMPORT_NON_NUMERIC_VALUES": "Empty or non-numeric spectral cells: {{count}}, the first in column {{column}}. Fix the file before importing."
+    },
+    "cancel": "Cancel",
+    "submit": "Import",
+    "range_changed": "Spectral columns outside the first and last column are not imported."
+  },
+  "metrics": {
+    "title": "Validation metrics",
+    "undefined": "Cannot be computed",
+    "outdated": "These numbers may be out of date. Run the pipeline to update them.",
+    "names": {
+      "rmsecv": "Prediction error (RMSECV)",
+      "r2cv": "R² (cross-validation)",
+      "bias_cv": "Bias",
+      "secv": "Standard error (SECV)",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "Slope",
+      "intercept_cv": "Intercept",
+      "press": "PRESS (sum of squared errors)",
+      "n_lv": "Latent variables",
+      "accuracy_cv": "Accuracy",
+      "sensitivity_cv": "Sensitivity (class mean)",
+      "specificity_cv": "Specificity (class mean)",
+      "auc_cv": "ROC AUC (class mean)",
+      "sensitivity_w_cv": "Sensitivity (weighted)",
+      "specificity_w_cv": "Specificity (weighted)",
+      "auc_w_cv": "ROC AUC (weighted)",
+      "sensitivity_micro_cv": "Sensitivity (micro average)",
+      "specificity_micro_cv": "Specificity (micro average)",
+      "auc_micro_cv": "ROC AUC (micro average)",
+      "class_ratio_cv": "Largest / smallest class"
+    }
   }
 }

@@ -98,8 +98,6 @@ function GlyphMark(props: {
   const len = 2 * Math.PI * r;
   return (
     <span
-      role="img"
-      aria-label={t(`state.${state}`)}
       title={runControl === undefined ? t(`state.${state}`) : undefined}
       data-state={state}
       className="group/ring relative grid shrink-0 place-items-center"
@@ -109,6 +107,8 @@ function GlyphMark(props: {
         color: `var(--block-${GLYPHS[props.name]?.cls ?? "data"})`,
       }}
     >
+      {/* The state's name; the Run control is a sibling, never inside an img (R107 (c)). */}
+      <span role="img" aria-label={t(`state.${state}`)} className="absolute inset-0" />
       {state !== "error" && (
         <svg
           aria-hidden

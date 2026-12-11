@@ -71,6 +71,7 @@ describe("ExecutionToolbar", () => {
     window.vibechem = {
       engine: vi.fn().mockResolvedValue({ port: 4321, token: "tok" }),
       pickFolder: vi.fn().mockResolvedValue(null),
+      pickDataFile: vi.fn().mockResolvedValue(null),
       saveFile,
       setTheme: vi.fn().mockResolvedValue(undefined),
     };
@@ -118,6 +119,7 @@ describe("ExecutionToolbar", () => {
     window.vibechem = {
       engine: vi.fn().mockResolvedValue({ port: 4321, token: "tok" }),
       pickFolder: vi.fn().mockResolvedValue(null),
+      pickDataFile: vi.fn().mockResolvedValue(null),
       saveFile: vi.fn().mockResolvedValue(null),
       setTheme: vi.fn().mockResolvedValue(undefined),
     };

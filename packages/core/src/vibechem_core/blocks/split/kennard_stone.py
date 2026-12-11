@@ -269,7 +269,7 @@ def ks_select(
 
 class KennardStone(Block):
     block_id = "split.kennard_stone"
-    version = "1.0.0"
+    version = "1.1.0"  # R76 tie rule can change the selection (R105 a)
     icon = "glyph-kennard-stone"
     references = ("kennard1969", "daszykowski2002", "esbensen2010validation")
     fitted = False

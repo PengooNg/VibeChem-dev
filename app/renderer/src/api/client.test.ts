@@ -12,6 +12,7 @@ import {
   EngineRequestError,
   getEngineConnection,
   request,
+  REQUEST_TIMEOUT_MS,
   requestArrow,
 } from "./client";
 
@@ -51,6 +52,21 @@ function answer(body: BodyInit | null, status = 200) {
 }
 
 describe("request", () => {
+  it("gives up on an engine that does not answer", async () => {
+    const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    // As `fetch` does with an aborted signal.
+    const fetchFn = vi.fn<typeof fetch>((_url, init) =>
+      init?.signal?.aborted
+        ? Promise.reject(new DOMException("timed out", "TimeoutError"))
+        : Promise.resolve(new Response("{}")),
+    );
+    await expect(request(connection, "get", "/api/v1/health", { fetchFn })).rejects.toMatchObject({
+      status: 0,
+    });
+    expect(limit).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
+    limit.mockRestore();
+  });
+
   it("fills path and query parameters and returns the JSON body", async () => {
     const fetchFn = answer('{"datasets":[]}');
     const body = await request(connection, "get", "/api/v1/projects/{project_id}/datasets", {
@@ -200,6 +216,7 @@ describe("getEngineConnection", () => {
       engine: () => Promise.resolve(connection),
       pickFolder: () => Promise.resolve(null),
       saveFile: () => Promise.resolve(null),
+      pickDataFile: () => Promise.resolve(null),
       setTheme: () => Promise.resolve(),
     };
     await expect(getEngineConnection()).resolves.toEqual(connection);

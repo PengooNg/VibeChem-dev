@@ -2,13 +2,15 @@
 // app/renderer/src/App.tsx — main window: top bar with New / Open project and the execution
 // toolbar, block library, canvas, bottom drawer (Spectra, Jobs), Inspector dock.
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, FilePlus2, FileUp, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
+import { closeImport, importErrorText, importFile, useImport } from "./data/importData";
+import { ImportPanel } from "./data/ImportPanel";
 import { InspectorDock } from "./inspector/InspectorDock";
 import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
 import { JobsPanel } from "./jobs/JobsPanel";
@@ -17,7 +19,9 @@ import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraTab } from "./plots/SpectraTab";
-import { ThemeSelect } from "./settings/ThemeSelect";
+import { useDiagnosticsContext } from "./settings/diagnosticsContext";
+import { SettingsMenu } from "./settings/SettingsMenu";
+import { UpdateNotice } from "./settings/UpdateNotice";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
@@ -26,7 +30,7 @@ import { useEngineEvents, useRun } from "./state/run";
 import { syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
-/** Project name, New / Open project and the autosave state (Decision by Quan, 2026-12-05: A). */
+/** Project name, New / Open project, Import data and the autosave state (Decision by Quan, 2026-12-05: A). */
 function ProjectBar() {
   const { t } = useTranslation();
   const { project, save, error } = useProject();
@@ -34,10 +38,21 @@ function ProjectBar() {
     mutationFn: (kind: "new" | "open") =>
       kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
   });
+  const read = useMutation({
+    mutationFn: (projectId: string) =>
+      importFile(projectId, t("import.pick_title"), t("import.pick_filter")),
+  });
   useAutosave();
   const failure = (save === "failed" ? error : null) ?? pick.error;
+  // The file just picked comes first: an older save error would hide why nothing opened.
+  const message =
+    read.error !== null
+      ? importErrorText(read.error, t)
+      : failure !== null
+        ? errorText(failure, t)
+        : null;
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       <span className="text-muted-foreground truncate">
         {project === null ? t("project.none") : project.name}
       </span>
@@ -52,17 +67,35 @@ function ProjectBar() {
       {(["new", "open"] as const).map((kind) => (
         <Button
           key={kind}
+          aria-label={t(`project.${kind}`)}
+          title={t(`project.${kind}`)}
           disabled={pick.isPending}
           onClick={() => {
             pick.mutate(kind);
           }}
+          className="w-8 justify-center px-0"
         >
-          {t(`project.${kind}`)}
+          {kind === "new" ? (
+            <FilePlus2 aria-hidden size={16} />
+          ) : (
+            <FolderOpen aria-hidden size={16} />
+          )}
         </Button>
       ))}
-      {failure !== null && (
-        <p role="alert" className="text-state-error truncate">
-          {errorText(failure, t)}
+      <Button
+        aria-label={t("import.button")}
+        title={t(project === null ? "import.button_disabled" : "import.button")}
+        disabled={project === null || read.isPending}
+        onClick={() => {
+          if (project !== null) read.mutate(project.project_id);
+        }}
+        className="w-8 justify-center px-0"
+      >
+        <FileUp aria-hidden size={16} />
+      </Button>
+      {message !== null && (
+        <p role="alert" title={message} className="text-state-error truncate">
+          {message}
         </p>
       )}
     </div>
@@ -100,13 +133,16 @@ export function App() {
   // The project's pipelines are the tabs; opening or creating a project loads them.
   useEffect(() => {
     void syncTabs();
+    closeImport(); // the engine drops an unfinished import when its project closes
   }, [projectId]);
   const add = usePipeline((s) => s.add);
+  const pending = useImport((s) => s.pending);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"spectra" | "jobs">("spectra");
   useEngineEvents();
   useEngineRecovery();
+  useDiagnosticsContext();
   const activeJobs = useRun(
     (s) =>
       Object.values(s.jobs).filter(
@@ -128,19 +164,32 @@ export function App() {
             setDrawerOpen(true);
           }}
         />
-        <div className="flex shrink-0 items-center gap-3">
-          <ThemeSelect />
-          {headerError !== null && (
-            <p role="alert" className="text-state-error max-w-56 truncate text-xs">
-              {errorText(headerError, t)}
-            </p>
-          )}
+        <div className="flex flex-1 shrink-0 items-center justify-end gap-3">
           <ExecutionToolbar />
           <span aria-hidden className="bg-border h-5 w-px" />
           <ResourceMeter />
+          <SettingsMenu />
         </div>
       </header>
       <EngineNotice />
+      {headerError !== null && (
+        <div
+          role="alert"
+          className="bg-surface text-state-error flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
+        >
+          <span>{errorText(headerError, t)}</span>
+          <Button
+            onClick={() => {
+              // Only the message shown; one hidden behind it comes next.
+              if (tabError === null) useExecution.getState().clearError();
+              else useTabs.setState({ error: null });
+            }}
+          >
+            {t("engine.dismiss")}
+          </Button>
+        </div>
+      )}
+      <UpdateNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <BlockLibrary
           onAdd={(blockId) => {
@@ -227,7 +276,12 @@ export function App() {
             )}
           </div>
         </main>
-        <InspectorDock focusSignal={focusInspector} />
+        {/* A file read for another project is not shown: its import id died with that project. */}
+        {pending !== null && pending.projectId === projectId ? (
+          <ImportPanel key={pending.preview.import_id} pending={pending} />
+        ) : (
+          <InspectorDock focusSignal={focusInspector} />
+        )}
       </div>
     </div>
   );

@@ -119,7 +119,7 @@ Selected: border `--node-border-selected` (same hue, darker) and one pixel bolde
 
 **Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a `done` block (border `--node-border-done`, no red; revised by Quan, 2026-12-06), keeps the Run hover of a computing block, plus a small exclamation mark (`!` on `--state-warning`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
 
-**Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch.
+**Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch. The dot (and the check of the "Leakage-safe" badge, §6) is drawn as a small SVG in `--state-done`, never a Unicode glyph, so it looks the same in every font and language; the strings hold only the words (Quan, 2026-12-10, T5.00b).
 
 ### 2.4 Data visualisation
 - Continuous Y: sequential perceptually-uniform map (viridis-family). Classes: ≤ 8 colourblind-safe categorical colours.
@@ -188,7 +188,10 @@ Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (
 - **Canvas tabs** above the canvas, one per pipeline of the project (T4.06g).
 - **Canvas mode** (default) and **Guided mode** (same pipeline as a vertical stepper).
 - Collapsible panels; zoom, pan, snap-to-grid; **minimap + zoom controls bottom-right** of the canvas (layer §0 C10). Auto-layout: Phase 6.
-- Empty state: "Start from a template" cards + "Import data".
+- Empty state: "Start from a template" cards + "Import data" (not built yet).
+- **Import data** (T5.05b): a top-bar button next to New / Open project opens the system file dialog; the import panel then takes the right dock's place (docked, not a modal, §0 C11): dataset name, one role per non-spectral column, the spectral column range, axis and signal units, warnings, Cancel / Import. Import adds a Dataset block to the canvas.
+- **Validation metrics** (T5.05c): the Inspector's output preview lists the metrics of a `Results` output, prediction error (RMSECV) first, three significant figures, the Y unit where the value has one, and a note when the numbers may be out of date.
+- **Refused action** (T5.05c): why Run (or a tab action) was refused is shown in full in a bar under the top bar, with Dismiss; for a pipeline problem it names the block and the input.
 - **Jobs tab:** running/queued parallel jobs with progress, ETA, cores used, cancel.
 
 ## 6. Components (libraries and versions: TECH_STACK.md §1.5)

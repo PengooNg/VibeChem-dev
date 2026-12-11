@@ -139,7 +139,7 @@ def _node_hashes(run: PipelineRun, pipeline: Pipeline) -> dict[str, str]:
         parts = [
             f"{task_id}/{name}/{label}:{_array_hash(arr, summary=node_id in SUMMARY_NODES)}"
             for task_id, out in sorted(run.outputs.items())  # completion order varies
-            if task_id.rsplit(":", 1)[0] == node_id  # skips the per-fold ``@`` tasks
+            if task_id.rsplit(":", 1)[0] == node_id  # also its per-fold ``select@`` tasks
             for name in sorted(out.values)
             for label, arr in _numbers(out.values[name])
             if arr.size  # an empty array adds nothing (e.g. no y)

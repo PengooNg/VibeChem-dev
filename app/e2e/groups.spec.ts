@@ -171,7 +171,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     // Collapsed, it is one block; its Run runs the three blocks and the group reaches Done.
     await canvas.getByRole("button", { name: "Collapse group Group 1" }).click();
     await expect(block("nd_sg")).toHaveCount(0);
-    const group = canvas.getByRole("group", { name: "Group 1" });
+    const group = canvas.getByRole("group", { name: "Group 1", exact: true });
     await expect(group).toBeVisible();
     await group.getByRole("button", { name: "Run group Group 1" }).click();
     await expect(group.getByRole("img", { name: "Done" })).toBeVisible({ timeout: 60_000 });

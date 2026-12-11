@@ -235,7 +235,7 @@ Claude Code commands: `/phase N`, `/step T<x> [wait]`, `/resume [answer]`, `/sta
 | Workflow | Trigger | Jobs | Target time |
 |---|---|---|---|
 | `ci.yml` | pull requests to `main` or `phase-*`; pushes to `phase-*` | `check --fast` + Electron e2e (`pnpm --dir app e2e`) on Windows, macOS (arm64), Linux; native wheels build; sanitizer job ASan/UBSan (Linux); `tsan (linux)` ThreadSanitizer job; `lint (native)` clang-format + clang-tidy, warnings as errors | < 15 min |
-| `installers.yml` | PRs touching `app/`, `packages/engine/`, `packages/native/`, `testdata/`, packaging config (`scripts/build_engine.py`, `scripts/smoke_engine.py`, `pyproject.toml`, `uv.lock`); or label `build-installers`; pushes to `phase-*` that touch those paths | Installers for 3 OS (PyInstaller engine + electron-builder) + smoke tests: bundled engine `/health` = ready (`scripts/smoke_engine.py`) and the packaged app runs the skeleton pipeline (`app/e2e/packaged.spec.ts`); sizes in the job summary; artifacts kept 14 days | < 30 min |
+| `installers.yml` | PRs touching `app/`, `packages/engine/`, `packages/native/`, `testdata/`, packaging config (`scripts/build_engine.py`, `scripts/smoke_engine.py`, `pyproject.toml`, `uv.lock`); or label `build-installers`; pushes to `phase-*` that touch those paths | Installers for 3 OS, macOS on arm64 and Intel runners (PyInstaller engine + electron-builder), file names checked for the version in `app/package.json` + smoke tests: bundled engine `/health` = ready (`scripts/smoke_engine.py`) and the packaged app runs the skeleton pipeline (`app/e2e/packaged.spec.ts`); sizes in the job summary; artifacts kept 14 days | < 30 min |
 | `nightly.yml` | daily on `main` and the newest `phase-*` branch | Full `check` incl. slow tests, benchmarks, determinism 1 vs N cores, e2e on 3 OS, installers incl. **macOS Intel**; opens an `S2` issue on failure | — |
 | `release.yml` | version tag | Installers (Windows x64, macOS arm64 + x64, Linux x64) + checksums → GitHub Release → Zenodo | — |
 
@@ -255,7 +255,9 @@ Merge methods: squash for step PRs, merge commit for `phase-N → main`. `main` 
 - Dependabot opens one grouped PR per ecosystem per month against `main`; Quan merges it when CI is green; it reaches the phase branch through `[SYNC]`.
 
 ## 10. Electron security checklist
-`contextIsolation: true` · `sandbox: true` · `nodeIntegration: false` · no `remote` module · Content-Security-Policy restricting to `self` · no loading of remote URLs · preload exposes only a typed minimal API (engine port + token, file dialogs, print-to-PDF) · engine bound to 127.0.0.1 with token (DATA_MODEL.md §1).
+`contextIsolation: true` · `sandbox: true` · `nodeIntegration: false` · no `remote` module · Content-Security-Policy restricting to `self` · no loading of remote URLs · preload exposes only a typed minimal API (engine port + token, file dialogs, print-to-PDF) · engine bound to 127.0.0.1 with token (DATA_MODEL.md §1) · every web permission request denied · one app instance per user (packaged).
+
+The settings live in `app/main/security.ts`; `app/e2e/security.spec.ts` asserts the list item by item on the `app://` page, also in the packaged app (`VIBECHEM_PACKAGED_APP`) (T5.01).
 
 ## 11. Reuse register — check before building anything
 Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reuse-first-and-estimate-before-committing) · **approved** (in §1) · **rejected** (reason recorded).
@@ -485,8 +487,15 @@ Decisions as in §11.1 (**port** / **wrap** / **skip**). **Fix** = a defect or c
 
 ## 12. Known packaging pitfalls (check in T0.11, T0.13)
 - **PyInstaller + process pools:** frozen apps must call `multiprocessing.freeze_support()` and use the spawn start method; loky workers inside a frozen bundle must be tested on Windows in the walking skeleton. T0.13: loky 3.7 workers do **not** start in a PyInstaller bundle with `freeze_support()` alone (workers die at start-up on all three OS); the entry script must first route loky's worker and resource-tracker command lines (`loky_freeze_support()` in `scripts/bench_parallel.py`, `docs/spikes/parallel.md`).
-- **Installer size:** Electron (~100 MB) + Python + NumPy/SciPy/scikit-learn + pyarrow can approach the 400 MB budget. Measure in T0.11; options: exclude tests/docs from wheels, drop pandas, use pyarrow's CSV reader.
-- **macOS:** build arm64 and x64 separately; unsigned apps need the first-launch guide (D-015).
+- **Installer size:** budget **400 MB per installer file** (MB = 1,048,576 bytes). The `installers` job fails above it (`INSTALLER_BUDGET_MB` in `.github/workflows/installers.yml`). `scripts/build_engine.py` prunes the PyInstaller bundle: tests, build-only files (`.lib`, `.pyx`, headers) and the pyarrow parts the engine never loads (Flight, S3 and the unused extension modules everywhere; Substrait, dataset and Parquet libraries on Windows only, because `pyarrow.lib` links against them on Linux and macOS). The engine only writes Arrow IPC streams; code that needs one of those parts must remove it from the prune list. SciPy and scikit-learn are not pruned by hand: a lazy import would fail only when a block runs.
+
+  | Installer file | Phase 4 baseline (run 48349929255) | After T5.02 (run 48555835406) |
+  |---|---|---|
+  | Windows `.exe` | 217 MB | 206 MB |
+  | macOS arm64 `.dmg` | 236 MB | 223 MB |
+  | Linux `.AppImage` | 272 MB | 252 MB |
+  | Linux `.deb` | 222 MB | 207 MB |
+- **macOS:** build arm64 and x64 separately, each on its own CPU; unsigned apps need the first-launch guide (D-015, `docs/install/`). The app is ad-hoc signed (`identity: "-"`, `hardenedRuntime: false`), which needs no Apple account: a downloaded arm64 app without a complete signature is reported as "damaged" and cannot be opened.
 - **Windows long paths:** keep install paths short; avoid deep cache paths (a problem already seen with numba caches).
 
 ## 13. Legal and citation files
@@ -494,7 +503,7 @@ Decisions as in §11.1 (**port** / **wrap** / **skip**). **Fix** = a defect or c
 |---|---|
 | `LICENSE` (GPL-3.0-or-later), `CITATION.cff`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md` | T0.02 |
 | `docs/references.bib` (every implemented method) | T1.04, then grows with each block |
-| README "How to cite", `codemeta.json` | T7.01 |
+| README "How to cite", `codemeta.json` | T8.01 |
 ```yaml
 cff-version: 1.2.0
 message: "If you use VibeChem, please cite it as below, and cite the methods listed in your VibeChem report."

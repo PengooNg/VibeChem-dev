@@ -5,11 +5,13 @@ recorded event sequence of one run."""
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import json
 import socket
 import threading
 import time
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 import pytest
@@ -281,3 +283,62 @@ def test_live_uvicorn_upgrades_events_websocket_with_wsproto(token: str) -> None
         server.should_exit = True
         thread.join(timeout=5.0)
         listen_sock.close()
+
+
+class _FakeSocket:
+    """A connected, authenticated client that leaves when ``leave`` is set."""
+
+    def __init__(self) -> None:
+        self.leave = asyncio.Event()
+        self.sent: list[dict[str, Any]] = []
+        self._authed = False
+
+    async def accept(self) -> None:
+        pass
+
+    async def receive_json(self) -> object:
+        if not self._authed:
+            self._authed = True
+            return {"type": "auth", "token": "t"}
+        await self.leave.wait()
+        raise WebSocketDisconnect(1000)
+
+    async def send_json(self, data: dict[str, Any]) -> None:
+        self.sent.append(data)
+
+    async def close(self, code: int = 1000) -> None:
+        pass
+
+
+def test_a_client_connecting_while_the_sampler_stops_still_gets_usage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R103 (f): B used to see the stopping sampler as alive; A then set it to None
+    async def slow_stop_loop(hub: EventHub) -> None:
+        try:
+            while True:
+                hub.publish("system.usage", events_module.sample_system_usage())
+                await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.05)  # widen the window in which B connects
+            raise
+
+    monkeypatch.setattr(events_module, "_usage_loop", slow_stop_loop)
+    route: Any = events_module.make_events_router(EventHub(), "t").routes[0]
+    endpoint: Callable[[_FakeSocket], Coroutine[Any, Any, None]] = route.endpoint
+
+    async def scenario() -> list[dict[str, Any]]:
+        a, b = _FakeSocket(), _FakeSocket()
+        task_a = asyncio.create_task(endpoint(a))
+        await asyncio.sleep(0.03)
+        a.leave.set()
+        await asyncio.sleep(0.01)  # A is now awaiting the cancelled sampler
+        task_b = asyncio.create_task(endpoint(b))
+        await task_a
+        b.sent.clear()
+        await asyncio.sleep(0.1)
+        b.leave.set()
+        await task_b  # used to raise AttributeError on None.cancel()
+        return b.sent
+
+    assert any(e["type"] == "system.usage" for e in asyncio.run(scenario()))

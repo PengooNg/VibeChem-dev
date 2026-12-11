@@ -44,13 +44,15 @@ task to task inside the worker, not through this process (they still come back a
 outputs). Datasets and folds from earlier stages go to
 workers by reference (:mod:`~vibechem_engine.runners.shared`, D-027): saved once per run
 and released when :func:`run_pipeline` returns. Every stage gets
-its own root seed from ``root_seed``, and each stage-3 node its own seed from that root, in
-node order. A block's Generator comes from its task seed and, when the block has a ``seed``
-parameter (fold and split blocks), that seed too (``SeedSequence([task_seed, seed])``), so
-changing ``seed`` changes the draw (issue #93). A stage with a failure ends the run.
-Stage 1 and 4 tasks keep the seed they have in their full stage list; the fold tasks of a
-validation node draw their seeds from that node's own root (its position in stage 3), so no
-node's seeds depend on another node or on which tasks were cached.
+its own root seed from ``root_seed``; a top-level task's seed comes from that root and its
+task id, a stage-3 node's seed and fold root from the root and its node id
+(``SeedSequence(root, spawn_key=(hash of the id,))``, R105 b). A block's Generator comes from
+its task seed and, when the block has a ``seed`` parameter (fold and split blocks), that seed
+too (``SeedSequence([task_seed, seed])``), so changing ``seed`` changes the draw (issue #93).
+A stage with a failure ends the run. The fold tasks of a validation node draw their seeds from
+that node's fold root and their task ids. So no seed depends on the other nodes:
+a full run, run-from-block and the auto lane give a node the same draw, and so does a run
+whose other tasks came from the cache.
 
 With a :class:`~vibechem_engine.cache.ResultCache` (T4.02a, :mod:`.cached`), every
 top-level task is keyed before its stage and loaded instead of run when all its outputs
@@ -61,18 +63,21 @@ run's source data (:func:`~vibechem_engine.scheduler.estimate_memory`) against
 
 With ``emit`` (T4.02b), the run sends the node and progress events of its pipeline's
 nodes (:class:`~vibechem_engine.runners.events.RunEvents`); setting ``cancel`` stops the
-run at the next job or stage (status ``cancelled``).
+run at the next job, stage or stage-3 node, and no further result is written to the cache
+(status ``cancelled``). A node's computation in this process is not interrupted.
+A search or nested node is ``running`` from the start of its candidates' tasks.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import inspect
 import logging
 import os
 import threading
 import warnings
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Collection, Generator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
@@ -343,7 +348,11 @@ def _steps(
         if any(_in_branch(t.task_id, _ids(searches[n])) for n in nested)
     }
 
+    unwritten: set[str] = set()  # nodes with a result kept out of the cache by a cancel
+
     def failed(status: RunStatus) -> PipelineRun:
+        for node_id in unwritten:  # their results cannot be shown: not "done"
+            node_state(node_id, "stale")
         for search_id, search in searches.items():  # a branch error is the search's too
             ids = [cv for _, cv in search.branches]  # generated node ids: <cv> and <cv>.<part>
             branch = next((e for t, e in errors.items() if _in_branch(t, ids)), None)
@@ -382,20 +391,24 @@ def _steps(
         )
 
     def run(tasks: list[Task], seed: int) -> _Steps[RunStatus]:
-        own = dict(zip((t.task_id for t in tasks), task_seeds(seed, len(tasks)), strict=True))
-        todo = [t for t in tasks if not hit(t, own[t.task_id])]
+        own = {t.task_id: _named_seed(seed, t.task_id) for t in tasks}
+        # once cancelled nothing is loaded: the scheduler gets the jobs and starts none
+        todo = [t for t in tasks if cancelled() or not hit(t, own[t.task_id])]
         if not todo:
             return "succeeded"
         stage = {t.task_id: t for t in todo}
+        announce(stage)
         jobs: list[Job] = []
         for t in todo:
             s, deps = spec(t, stage)
-            args = (own[t.task_id], execute_task, packed(s))  # its seed in the full stage list
+            args = (own[t.task_id], execute_task, packed(s))  # its own seed, not the job list's
             jobs.append(Job(t.task_id, t.node_id, _seeded, args, deps, job_bytes))
         result = yield (jobs, seed, budget(stage))
         for task_id, out in result.results.items():
             store(task_id, cast(TaskOutput, out))
         errors.update(result.errors)
+        if result.status == "succeeded" and cancelled():  # pressed while the results were stored
+            return "cancelled"
         return result.status
 
     def hit(task: Task, seed: int, **key: Any) -> bool:
@@ -415,12 +428,27 @@ def _steps(
         if events is not None:
             events.node(node_id, state, data)
 
+    def announce(task_ids: Collection[str]) -> None:
+        """A search node is running while its candidates are (its own task comes last)."""
+        for search_id, search in searches.items():
+            if any(_in_branch(t, _ids(search)) for t in task_ids):
+                node_state(search_id, "running")
+
     def cancelled() -> bool:
         return cancel is not None and cancel.is_set()
 
+    def waiting() -> int:
+        """Tasks of stages 3 and 4 still to do: progress is not complete while there are any."""
+        return len(held - skip - done.keys())
+
     def store(task_id: str, out: TaskOutput) -> None:
         done[task_id] = out
-        if rc is not None:
+        # writing a large search's results takes minutes: a cancelled run stops writing them
+        if rc is None:
+            return
+        if cancelled():
+            unwritten.add(task_id.split(":", 1)[0])
+        else:
             rc.store(task_id, out.values, out.warnings)
 
     def cached() -> frozenset[str]:
@@ -432,14 +460,14 @@ def _steps(
     def run_folds(
         by_node: Mapping[str, list[tuple[Fold, FoldTasks]]], seed: int
     ) -> _Steps[RunStatus]:
-        """One job per fold; a node's fold tasks draw their seeds from the node's own root."""
+        """One job per fold; a node's fold tasks draw their seeds from the node's own root and their ids."""
         tasks = [t for groups in by_node.values() for _, ft in groups for t in ft.tasks]
         if not tasks:
             return "succeeded"
         jobs: list[Job] = []
         for node_id, groups in by_node.items():
             mine = [t.task_id for _, ft in groups for t in ft.tasks]
-            seeds = dict(zip(mine, task_seeds(fold_roots[node_id], len(mine)), strict=True))
+            seeds = {t: _named_seed(fold_roots[node_id], t) for t in mine}
             for fold, ft in groups:
                 local = {t.task_id: t for t in ft.tasks}
                 chain: list[tuple[str, int, _Spec, tuple[str, ...]]] = []
@@ -449,6 +477,7 @@ def _steps(
                 state = local[ft.state.task_id]
                 job = Job(state.task_id, state.node_id, execute_fold, (tuple(chain),))
                 jobs.append(replace(job, memory_bytes=job_bytes))
+        announce([t.task_id for t in tasks])  # a list: it is read once per search
         result = yield (jobs, seed, budget({t.task_id: t for t in tasks}))
         for outs in result.results.values():
             done.update(cast(dict[str, TaskOutput], outs))
@@ -473,6 +502,8 @@ def _steps(
     for task in compiled.tasks:
         if any(i.task_id in held for i in task.inputs):
             held.add(task.task_id)
+    if events is not None:
+        events.later(waiting())
     first = [t for t in compiled.tasks if t.task_id not in held | skip and t.task_id not in done]
     if (status := (yield from run(first, seeds[0]))) != "succeeded":
         return failed(status)
@@ -480,11 +511,13 @@ def _steps(
     # Stage 3 order and seeds; validation, search and nested nodes loaded from the cache
     validation = [n for n in compiled.fold_plans if n not in searches and f"{n}:run" not in skip]
     stage3 = validation + list(searches)
-    node_seeds = dict(zip(stage3, task_seeds(seeds[2], len(stage3)), strict=True))
-    fold_roots = dict(zip(stage3, task_seeds(seeds[1], len(stage3)), strict=True))
-    inner_seeds = dict(zip(nested, task_seeds(seeds[4], len(nested)), strict=True))
+    node_seeds = {n: _named_seed(seeds[2], n) for n in stage3}
+    fold_roots = {n: _named_seed(seeds[1], n) for n in stage3}
+    inner_seeds = {n: _named_seed(seeds[4], n) for n in nested}
     by_id = {t.task_id: t for t in compiled.tasks}
     for node_id in stage3:  # validation nodes first: a search's key holds its branches' keys
+        if cancelled():
+            return failed("cancelled")
         extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
         if node_id in nested:
             # its branches never run as top-level tasks, so their block versions go in here
@@ -506,6 +539,7 @@ def _steps(
     inner_warnings: dict[str, list[Warning]] = {}
     for node_id in [n for n in nested if f"{n}:run" not in done]:
         seed = inner_seeds[node_id]
+        node_state(node_id, "running")
         try:
             choices[node_id], inner_warnings[node_id] = yield from _inner_runs(
                 node_id,
@@ -517,6 +551,7 @@ def _steps(
                 sharer,
                 seed,
                 searches[node_id].branches,
+                cancel,
             )
         except Exception as exc:  # noqa: BLE001  (a node error of the nested node)
             if cancelled():  # the inner runs stopped on the cancel: not a node error
@@ -546,6 +581,8 @@ def _steps(
         return failed(status)
 
     # Stage 3: validation nodes, here, with their fold runs; searches after their branches
+    if events is not None:
+        events.later(waiting())  # without the nodes loaded from the cache
     for node_id in stage3:
         task, node_seed = by_id[f"{node_id}:run"], node_seeds[node_id]
         if task.task_id in done:
@@ -577,11 +614,17 @@ def _steps(
             node_state(node_id, "error", error_state(node_id, exc))
             return failed("failed")
         node_state(node_id, "done")
+        if events is not None:
+            events.step()
 
     # Stage 4: what depends on validation nodes
     rest = [t for t in compiled.tasks if t.task_id in held - skip and t.task_id not in done]
+    if events is not None:
+        events.later(0)  # these are counted as the jobs of their stage
     if (status := (yield from run(rest, seeds[3]))) != "succeeded":
         return failed(status)
+    if cancelled():  # pressed during the last node
+        return failed("cancelled")
     return PipelineRun(status, done, errors, cached(), keys())
 
 
@@ -607,6 +650,7 @@ def _inner_runs(
     sharer: Sharer,
     seed: int,
     branches: list[tuple[Chain, str]],
+    cancel: threading.Event | None,
 ) -> _Steps[tuple[list[InnerChoice], list[Warning]]]:
     """Per outer fold: the inner search's choice, from a sub-run on the fold's training
     rows of the fold source stream (METHODS.md#nested-cv steps 1-2); and the inner
@@ -627,7 +671,7 @@ def _inner_runs(
     for fold, fold_seed in zip(folds.folds, task_seeds(seed, len(folds.folds)), strict=True):
         rows = fold_rows(data, fold, "train")  # a sub-run sees only its outer training rows
         sources = {**reused, source[0]: {**reused[source[0]], source[1]: rows}}
-        subs.append(_guarded(_steps(inner, doc, registry, sources, executor, sharer, root_seed=fold_seed)))  # fmt: skip
+        subs.append(_guarded(_steps(inner, doc, registry, sources, executor, sharer, root_seed=fold_seed, cancel=cancel)))  # fmt: skip
     runs = yield from _together(subs)
     position = {t.task_id: k for k, t in enumerate(inner.tasks)}
     for fold, sub in zip(folds.folds, runs, strict=True):  # the first failed fold in fold order
@@ -647,6 +691,14 @@ def _inner_runs(
         picked.append(choice)
         found += out.warnings
     return picked, found
+
+
+def _named_seed(root: int, name: str) -> int:
+    """Seed of the task or node ``name`` under ``root``: it follows the id, not a position in
+    a list (R105 b); a 53-bit ``int`` like :func:`~vibechem_engine.executor.task_seeds`."""
+    word = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "little")
+    child = np.random.SeedSequence(root, spawn_key=(word,))
+    return int(child.generate_state(1, np.uint64)[0] >> 11)
 
 
 def _seeded(_seed: int, seed: int, fn: Any, *args: object) -> object:

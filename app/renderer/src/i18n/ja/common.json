@@ -40,7 +40,7 @@
     "data_here": "データ位置 · {{rows, number}} × {{cols, number}}",
     "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます",
     "check_result": "この結果を確認してください",
-    "leakage_safe": "リークなし ✓",
+    "leakage_safe": "リークなし",
     "leakage_safe_tip": "学習するステップは各分割の学習データだけから学習します。検証データはモデルに届きません。",
     "minimap": "ミニマップ",
     "controls": "ズーム操作",
@@ -49,7 +49,8 @@
     "fit_view": "全ブロックを表示",
     "run_block": "{{name}} を実行",
     "run_block_est": "{{name}} を実行 · 約 {{est}}",
-    "stop_block": "{{name}} を停止"
+    "stop_block": "{{name}} を停止",
+    "edge_label": "{{from}} から {{to}} への接続"
   },
   "state": {
     "idle": "未実行",
@@ -64,7 +65,10 @@
       "dataset": {
         "title": "データセット",
         "tip": "スペクトルと基準値をパイプラインに取り込みます。どのパイプラインもこのブロックから始めます。",
-        "search": "データ, スペクトル, 読み込み, インポート, サンプル"
+        "search": "データ, スペクトル, 読み込み, インポート, サンプル",
+        "params": {
+          "dataset_id": "データセット"
+        }
       }
     },
     "preprocess": {
@@ -72,12 +76,28 @@
         "title": "SNV",
         "summary": "スペクトルごと",
         "tip": "標準正規変量変換：各スペクトルを中心化し、標準偏差が1になるようにスケーリングします。NIRスペクトルの散乱やベースラインのずれを除くときに使います。",
-        "search": "標準正規変量, 散乱補正, 正規化, ベースライン"
+        "search": "標準正規変量, 散乱補正, 正規化, ベースライン",
+        "params": {
+          "ddof": "自由度 (ddof)",
+          "ddof.options.0": "0 (母集団)",
+          "ddof.options.1": "1 (標本)"
+        }
       },
       "savgol": {
         "title": "Savitzky–Golay",
         "tip": "移動窓内で多項式を当てはめ、スペクトルの平滑化や微分を行います。微分はベースラインのオフセットや傾きを抑えます。NIRでは11～21点の窓がよく使われます。",
-        "search": "SG, Savitzky-Golay, 平滑化, スムージング, 微分, フィルタ"
+        "search": "SG, Savitzky-Golay, 平滑化, スムージング, 微分, フィルタ",
+        "params": {
+          "window": "窓幅 (点)",
+          "polyorder": "多項式の次数",
+          "deriv": "微分次数",
+          "mode": "端点の処理",
+          "mode.options.interp": "端で多項式を当てはめる",
+          "mode.options.nearest": "端の値を繰り返す",
+          "mode.options.mirror": "鏡映",
+          "mode.options.constant": "ゼロで埋める",
+          "mode.options.wrap": "循環させる"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -87,61 +107,129 @@
       "detrend": {
         "title": "デトレンド",
         "tip": "各スペクトルに多項式（既定は2次）を当てはめて差し引きます。傾いた、または湾曲したベースラインの除去に使い、SNVの後に行うことがよくあります。",
-        "search": "ベースライン, 多項式, トレンド除去"
+        "search": "ベースライン, 多項式, トレンド除去",
+        "params": {
+          "degree": "多項式の次数"
+        }
       },
       "cut": {
         "title": "波長範囲の切り出し",
         "tip": "スペクトル軸のうち、指定した範囲だけを残します。ノイズの多い領域や情報のない領域を除くときに使います。",
-        "search": "範囲, 切り取り, 波長, 領域"
+        "search": "範囲, 切り取り, 波長, 領域",
+        "params": {
+          "ranges": "残す範囲"
+        }
       },
       "mean_centre": {
         "title": "平均中心化",
         "tip": "訓練データの平均スペクトルを各スペクトルから引きます。PCAやPLSの前によく行う処理です。",
-        "search": "平均中心化, センタリング, MC"
+        "search": "平均中心化, センタリング, MC",
+        "params": {
+          "target": "適用先",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)"
+        }
       },
       "autoscale": {
         "title": "オートスケーリング",
         "tip": "各変数を中心化し、標準偏差で割ります（どちらも訓練データから求めます）。小さな信号も大きな信号と同じ重みにしたいときに使いますが、ノイズも強調されます。",
-        "search": "標準化, 単位分散, zスコア"
+        "search": "標準化, 単位分散, zスコア",
+        "params": {
+          "target": "適用先",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)"
+        }
       },
       "pareto": {
         "title": "パレートスケーリング",
         "tip": "各変数を中心化し、標準偏差の平方根で割ります。平均中心化とオートスケーリングの中間の方法です。",
-        "search": "パレート, スケーリング, 標準偏差"
+        "search": "パレート, スケーリング, 標準偏差",
+        "params": {
+          "target": "適用先",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)"
+        }
       }
     },
     "model": {
       "pls": {
         "title": "PLS 回帰",
         "tip": "少数の潜在変数を介して、スペクトルから基準値を予測します。濃度などの物性を求める校正で標準的なモデルです。",
-        "search": "PLS, PLSR, 部分最小二乗, 回帰, 検量線"
+        "search": "PLS, PLSR, 部分最小二乗, 回帰, 検量線",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV 数の決め方",
+          "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
+          "n_components_mode.options.fixed": "この数で固定",
+          "scale": "単位分散にスケーリング",
+          "algorithm": "アルゴリズム",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS"
+        }
       },
       "plsda": {
         "title": "PLS-DA",
         "tip": "PLSモデルでサンプルをクラスに分類します。材料や産地などのグループを見分けるときに使います。",
-        "search": "PLS-DA, 判別分析, 分類, 部分最小二乗"
+        "search": "PLS-DA, 判別分析, 分類, 部分最小二乗",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV 数の決め方",
+          "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
+          "n_components_mode.options.fixed": "この数で固定"
+        }
       }
     },
     "validate": {
       "kfold": {
         "title": "k 分割交差検証",
         "tip": "サンプルをk個の分割に分け、各分割を一度ずつ検証用にします。5または10分割がよく使われます。反復測定がある場合はグループk分割を使います。",
-        "search": "CV, k分割, 交差検証, フォールド"
+        "search": "CV, k分割, 交差検証, フォールド",
+        "params": {
+          "k": "分割数 (k)",
+          "shuffle": "行をシャッフル",
+          "seed": "乱数シード"
+        }
       },
       "cv": {
         "title": "交差検証",
         "tip": "分割ごとにPLSまたはPLS-DAモデルを再学習し、潜在変数の数を提案します。モデルと分割ブロックを接続して使います。",
-        "search": "CV, 交差検証, 検証, RMSECV"
+        "search": "CV, 交差検証, 検証, RMSECV",
+        "params": {
+          "aggregation": "フォールドの集計",
+          "aggregation.options.pooled": "全体で集計",
+          "aggregation.options.fold_mean": "フォールドの平均",
+          "lv_rule": "LV 数の選択規則",
+          "lv_rule.options.global_min": "全体の最小値",
+          "lv_rule.options.one_se": "1 標準誤差ルール",
+          "lv_rule.options.ttest": "対応のある t 検定",
+          "lv_rule.options.wold": "Wold の R 基準",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas の F 検定",
+          "lv_rule.options.van_der_voet": "van der Voet のランダム化検定",
+          "alpha": "有意水準 (t 検定)",
+          "wold_threshold": "Wold の R 閾値",
+          "f_alpha": "有意水準 (F 検定)",
+          "randomisation_alpha": "有意水準 (ランダム化検定)",
+          "n_randomisations": "ランダム化の回数",
+          "micro_metrics": "マイクロ平均の指標",
+          "severe_imbalance_ratio": "深刻なクラス不均衡の比",
+          "y_variance_ratio": "y 分散比の警告値"
+        }
       },
       "venetian_blinds": {
         "title": "ベネチアンブラインド交差検証",
         "tip": "行の順にk行おきの行を同じ分割に入れます。行が基準値順に並び、隣り合う行が反復測定でないときに使います。",
-        "search": "CV, ベネチアンブラインド, 交互, 交差検証"
+        "search": "CV, ベネチアンブラインド, 交互, 交差検証",
+        "params": {
+          "k": "分割数 (k)"
+        }
       },
       "contiguous_blocks": {
         "title": "連続ブロック交差検証",
         "tip": "行の順序を保ったまま、k個の連続したブロックに分けます。時系列のように隣り合う行が関連しているときに使います。",
-        "search": "CV, 連続ブロック, 交差検証"
+        "search": "CV, 連続ブロック, 交差検証",
+        "params": {
+          "k": "分割数 (k)"
+        }
       },
       "loo": {
         "title": "一個抜き交差検証",
@@ -151,39 +239,138 @@
       "repeated_kfold": {
         "title": "反復k分割交差検証",
         "tip": "分割を無作為に作り直しながら、k分割交差検証を繰り返します。誤差が分割にどれだけ左右されるかを調べるときに使います。",
-        "search": "CV, 反復, k分割, 交差検証"
+        "search": "CV, 反復, k分割, 交差検証",
+        "params": {
+          "k": "分割数 (k)",
+          "repeats": "繰り返し回数",
+          "seed": "乱数シード"
+        }
       },
       "group_kfold": {
         "title": "グループk分割交差検証",
         "tip": "同じグループの行をすべて同じ分割に入れます。訓練と検証の両方に現れてはいけない反復測定やバッチに使います。",
-        "search": "CV, グループ, k分割, 繰り返し測定, 交差検証"
+        "search": "CV, グループ, k分割, 繰り返し測定, 交差検証",
+        "params": {
+          "k": "分割数 (k)",
+          "shuffle": "行をシャッフル",
+          "seed": "乱数シード"
+        }
       },
       "grid_search": {
         "title": "前処理グリッドサーチ",
         "tip": "候補となる前処理の組み合わせをすべて交差検証し、順位を付けます。最良のスコアは楽観的なので、誤差の報告にはネスト交差検証を使います。",
-        "search": "グリッドサーチ, チューニング, 最適化, 前処理, 比較"
+        "search": "グリッドサーチ, チューニング, 最適化, 前処理, 比較",
+        "params": {
+          "aggregation": "フォールドの集計",
+          "aggregation.options.pooled": "全体で集計",
+          "aggregation.options.fold_mean": "フォールドの平均",
+          "lv_rule": "LV 数の選択規則",
+          "lv_rule.options.global_min": "全体の最小値",
+          "lv_rule.options.one_se": "1 標準誤差ルール",
+          "lv_rule.options.ttest": "対応のある t 検定",
+          "lv_rule.options.wold": "Wold の R 基準",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas の F 検定",
+          "lv_rule.options.van_der_voet": "van der Voet のランダム化検定",
+          "alpha": "有意水準 (t 検定)",
+          "wold_threshold": "Wold の R 閾値",
+          "f_alpha": "有意水準 (F 検定)",
+          "randomisation_alpha": "有意水準 (ランダム化検定)",
+          "n_randomisations": "ランダム化の回数",
+          "micro_metrics": "マイクロ平均の指標",
+          "severe_imbalance_ratio": "深刻なクラス不均衡の比",
+          "y_variance_ratio": "y 分散比の警告値",
+          "search_space": "探索範囲",
+          "n_jobs": "並列ワーカー数"
+        }
       },
       "nested_cv": {
         "title": "ネスト交差検証",
         "tip": "外側の各分割の内側で前処理と潜在変数を選び、除いておいた分割でその選択を検証します。調整後の偏りのない誤差を報告するときに使います。",
-        "search": "CV, ネスト, 二重交差検証, チューニング"
+        "search": "CV, ネスト, 二重交差検証, チューニング",
+        "params": {
+          "aggregation": "フォールドの集計",
+          "aggregation.options.pooled": "全体で集計",
+          "aggregation.options.fold_mean": "フォールドの平均",
+          "lv_rule": "LV 数の選択規則",
+          "lv_rule.options.global_min": "全体の最小値",
+          "lv_rule.options.one_se": "1 標準誤差ルール",
+          "lv_rule.options.ttest": "対応のある t 検定",
+          "lv_rule.options.wold": "Wold の R 基準",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas の F 検定",
+          "lv_rule.options.van_der_voet": "van der Voet のランダム化検定",
+          "alpha": "有意水準 (t 検定)",
+          "wold_threshold": "Wold の R 閾値",
+          "f_alpha": "有意水準 (F 検定)",
+          "randomisation_alpha": "有意水準 (ランダム化検定)",
+          "n_randomisations": "ランダム化の回数",
+          "micro_metrics": "マイクロ平均の指標",
+          "severe_imbalance_ratio": "深刻なクラス不均衡の比",
+          "y_variance_ratio": "y 分散比の警告値",
+          "search_space": "探索範囲",
+          "n_jobs": "並列ワーカー数",
+          "inner_folds": "内側のフォールド"
+        }
       }
     },
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone分割",
         "tip": "スペクトル空間に均等に広がるように訓練サンプルを選び、残りをテストセットにします。全範囲を覆る校正セットを作るときに使います。テストセットは新しいサンプルより予測しやすくなりがちです。",
-        "search": "KS, Kennard-Stone, 訓練, テスト, 分割"
+        "search": "KS, Kennard-Stone, 訓練, テスト, 分割",
+        "params": {
+          "size_by": "テストセットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "テストの割合",
+          "n_test": "テストのサンプル数",
+          "group_aware": "グループを分けない",
+          "start": "開始点",
+          "start.options.most_distant": "最も離れた 2 サンプル",
+          "start.options.nearest_mean": "平均に最も近いサンプル",
+          "space": "距離の空間",
+          "space.options.x": "スペクトル (X)",
+          "space.options.pca": "PCA スコア",
+          "variance": "PCA の累積寄与率"
+        }
       },
       "spxy": {
         "title": "SPXY分割",
         "tip": "Kennard–Stone法と似ていますが、スペクトルと基準値の両方に広がるように訓練サンプルを選びます。両方の範囲を覆いたい回帰に使います。",
-        "search": "SPXY, 訓練, テスト, 分割"
+        "search": "SPXY, 訓練, テスト, 分割",
+        "params": {
+          "size_by": "テストセットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "テストの割合",
+          "n_test": "テストのサンプル数",
+          "group_aware": "グループを分けない",
+          "start": "開始点",
+          "start.options.most_distant": "最も離れた 2 サンプル",
+          "start.options.nearest_mean": "平均に最も近いサンプル",
+          "space": "距離の空間",
+          "space.options.x": "スペクトル (X)",
+          "space.options.pca": "PCA スコア",
+          "variance": "PCA の累積寄与率"
+        }
       },
       "random": {
         "title": "ランダム分割",
         "tip": "サンプルを訓練セットとテストセットに無作為に分けます（層化も可能）。簡単なホールドアウト検証に使います。",
-        "search": "ランダム, シャッフル, 訓練, テスト, 分割"
+        "search": "ランダム, シャッフル, 訓練, テスト, 分割",
+        "params": {
+          "size_by": "テストセットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "テストの割合",
+          "n_test": "テストのサンプル数",
+          "group_aware": "グループを分けない",
+          "stratify": "層別化",
+          "stratify.options.none": "なし",
+          "stratify.options.classes": "クラス",
+          "stratify.options.y": "y の区間",
+          "n_bins": "y の区間数",
+          "seed": "乱数シード"
+        }
       }
     }
   },
@@ -205,8 +392,15 @@
       "mean": "平均 {{mean}}",
       "no_spectra": "スペクトル出力を持つブロックを選んでパイプラインを実行すると、ここに表示されます。",
       "loading": "スペクトルを読み込み中…",
-      "failed": "スペクトルのプレビューを読み込めませんでした。"
-    }
+      "failed": "スペクトルのプレビューを読み込めませんでした。",
+      "label": "スペクトルのグラフ: {{x}} に対する {{y}}",
+      "summary": "スペクトル {{count}} 本、{{x}} {{from}}〜{{to}}、{{y}} {{min}}〜{{max}}。"
+    },
+    "signal_absorbance": "吸光度",
+    "signal_reflectance": "反射率",
+    "signal_transmittance": "透過率",
+    "signal_counts": "強度 (カウント)",
+    "signal_arbitrary": "強度 (任意単位)"
   },
   "errors": {
     "engine": {
@@ -218,7 +412,13 @@
       "input_multiple_edges": "入力“{{to_port}}”に接続できるのは 1 本だけです。先に既存の接続を外してください。",
       "cycle": "この接続はループになります。パイプラインのデータは一方向に流れる必要があります。",
       "port_unknown": "このブロックにそのポートはありません。",
-      "revision_conflict": "パイプラインが別の場所で変更されました。作業を続けるにはプロジェクトを開き直してください。"
+      "revision_conflict": "パイプラインが別の場所で変更されました。作業を続けるにはプロジェクトを開き直してください。",
+      "required_input_missing": "入力“{{port}}”が接続されていません。",
+      "block_unknown": "このブロックは、この版の VibeChem では使えません。",
+      "conversion_unsupported": "{{from_type}} の出力を {{to_type}} の入力に変換することはまだできません。",
+      "block_version_mismatch": "このブロックは、インストールされている版と合わない版で保存されています。削除して追加し直してください。",
+      "folds_source_mismatch": "分割（folds）とモデルは同じデータセットから作る必要があります。",
+      "leakage": "学習するステップが検証データやテストデータを使ってしまいます。このステップの前でデータを分割してください。"
     },
     "project": {
       "path_not_empty": "このフォルダーは空ではありません。新しいプロジェクトには空のフォルダーを選んでください。",
@@ -243,7 +443,45 @@
         "too_many_lv": "潜在変数数が上限を超えています。",
         "search_too_large": "探索の総反復数が上限を超えています。",
         "serial_too_large": "1 ワーカーでは探索が大きすぎます。n_jobs を増やしてください。"
+      },
+      "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。その行を除くか、インポートを確認してください。",
+      "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "missing_values": "入力に欠損値があります (入力 {{port_id}})。欠損値のある行を除いてください。",
+      "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",
+      "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",
+      "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。同じデータセットから来る入力を接続してください。",
+      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。"
+    },
+    "run": {
+      "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。",
+      "pipeline_invalid": "実行できません。{{block}}：{{reason}}",
+      "more_problems": "ほかの問題：{{count}} 件。",
+      "issue_code": "この構成は実行できません（{{code}}）。"
+    },
+    "validation": {
+      "folds_invalid": "フォールドが各行をちょうど 1 回ずつ含んでいません (繰り返し {{repeat}})。"
+    },
+    "import": {
+      "file_invalid": "このファイルは表として読み込めません。",
+      "file_invalid_reason": {
+        "encoding": "ファイルが UTF-8 ではありません。「CSV UTF-8」形式で保存し直してください。",
+        "empty": "ファイルにデータがありません。",
+        "no_spectra": "ファイルに軸はありますが、スペクトルがありません。",
+        "row_length": "{{row}} 行目の値は {{found}} 個です（{{expected}} 個必要です）。",
+        "duplicate_column": "{{column}} という名前の列が 2 つあります。一方の名前を変えてください。",
+        "corrupt": "ファイルが壊れているため読み込めません。"
+      },
+      "format_unknown": "VibeChem は {{format}} ファイルを読み込めません。",
+      "not_found": "ファイルをもう一度選んでください。",
+      "refused": {
+        "y": "参照値の列に文字が含まれています。役割を変えてください。",
+        "spectral_columns": "最初の列と最後の列には、このファイルのスペクトル列をファイル内の順に指定してください。",
+        "roles": "この役割の指定はファイルに合いません。サンプル ID の重複、軸の値の順序、同じ列の二重指定を確認してください。",
+        "paths": "ファイルを開けません。"
       }
+    },
+    "dataset": {
+      "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。"
     }
   },
   "library": {
@@ -294,7 +532,18 @@
       "golden-hour": "ゴールデンアワー",
       "moonlight": "月明かり",
       "campfire": "たき火"
-    }
+    },
+    "language": "言語",
+    "languages": {
+      "en": "English",
+      "ja": "日本語",
+      "vi": "Tiếng Việt"
+    },
+    "title": "設定",
+    "update_check": "更新を毎日確認する",
+    "update_not_saved": "この設定は保存できませんでした。",
+    "on": "オン",
+    "off": "オフ"
   },
   "shortcuts": {
     "title": "キーボードショートカット",
@@ -382,7 +631,8 @@
     "duplicate": "複製",
     "delete": "削除",
     "auto_run_enable": "このブロックを自動実行",
-    "auto_run_wait": "実行ボタンまで待機"
+    "auto_run_wait": "実行ボタンまで待機",
+    "run_to_here": "ここまで実行"
   },
   "selection": {
     "label": "選択したブロックを整列",
@@ -510,5 +760,115 @@
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
     "aria_value": "{{label}} {{percent}}%",
     "aria_waiting": "{{label}}: データ待機中"
+  },
+  "run_error": {
+    "unknown": "予期しないエラーでこのブロックが失敗しました。詳細はエンジンのログにあります。",
+    "code": "このブロックは失敗しました ({{code}})。",
+    "title": "失敗の理由"
+  },
+  "app_menu": {
+    "file": "ファイル",
+    "edit": "編集",
+    "view": "表示",
+    "window": "ウィンドウ",
+    "about": "VibeChem について",
+    "hide": "VibeChem を隠す",
+    "hide_others": "ほかを隠す",
+    "show_all": "すべて表示",
+    "quit": "VibeChem を終了",
+    "close_window": "ウィンドウを閉じる",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "cut": "切り取り",
+    "copy": "コピー",
+    "paste": "貼り付け",
+    "select_all": "すべて選択",
+    "actual_size": "実際のサイズ",
+    "zoom_in": "拡大",
+    "zoom_out": "縮小",
+    "full_screen": "全画面表示",
+    "minimize": "最小化",
+    "reload": "再読み込み",
+    "dev_tools": "開発者ツール",
+    "help": "ヘルプ",
+    "copy_diagnostics": "診断情報をコピー"
+  },
+  "diagnostics": {
+    "copied": "診断情報をコピーしました",
+    "copied_detail": "不具合報告に貼り付けてください。バージョン、エラーの種類、実行 ID が含まれます。ファイル名やデータは含まれません。",
+    "failed": "診断情報をコピーできませんでした",
+    "failed_detail": "もう一度お試しください。繰り返し失敗する場合は VibeChem を再起動してください。"
+  },
+  "update": {
+    "available": "VibeChem {{version}} を利用できます。",
+    "open": "ダウンロードページを開く",
+    "open_failed": "ダウンロードページを開けませんでした。",
+    "dismiss": "閉じる"
+  },
+  "import": {
+    "button": "データを読み込む",
+    "button_disabled": "データを読み込む（先にプロジェクトを開くか作成してください）",
+    "pick_title": "データファイルを選択",
+    "pick_filter": "表データ（CSV、TSV、テキスト）",
+    "title": "データの読み込み",
+    "shape": "{{rows, number}} 行 × {{columns, number}} 列",
+    "name": "データセット名",
+    "columns": "列の役割",
+    "role": {
+      "sample_id": "サンプル ID",
+      "group_id": "グループ",
+      "y": "参照値（y）",
+      "class_label": "クラス",
+      "metadata": "付加情報",
+      "ignore": "使わない"
+    },
+    "spectra": "スペクトル",
+    "spectra_found": "スペクトル列が {{total, number}} 列見つかりました（{{from}}～{{to}}）。",
+    "from": "最初の列",
+    "to": "最後の列",
+    "axis_unit": "軸の単位",
+    "axis": {
+      "nm": "波長（nm）",
+      "cm-1": "波数（cm⁻¹）",
+      "um": "波長（µm）",
+      "index": "データ点番号"
+    },
+    "signal_unit": "信号の種類",
+    "no_spectra": "スペクトル列が見つかりません。スペクトルの列見出しは、順に並んだ波長などの数値にしてください。",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "重複しているサンプル ID が {{count}} 件あります。その列の役割を変えるか、ファイルを修正してください。",
+      "IMPORT_NON_NUMERIC_VALUES": "空または数値でないスペクトルのセルが {{count}} 個あります（最初は列 {{column}}）。読み込む前にファイルを修正してください。"
+    },
+    "cancel": "キャンセル",
+    "submit": "読み込む",
+    "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。"
+  },
+  "metrics": {
+    "title": "検証指標",
+    "undefined": "計算できません",
+    "outdated": "この値は最新でない可能性があります。更新するにはパイプラインを実行してください。",
+    "names": {
+      "rmsecv": "予測誤差（RMSECV）",
+      "r2cv": "R²（交差検証）",
+      "bias_cv": "バイアス",
+      "secv": "標準誤差（SECV）",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "傾き",
+      "intercept_cv": "切片",
+      "press": "PRESS（誤差の二乗和）",
+      "n_lv": "潜在変数の数",
+      "accuracy_cv": "正解率",
+      "sensitivity_cv": "感度（クラス平均）",
+      "specificity_cv": "特異度（クラス平均）",
+      "auc_cv": "ROC AUC（クラス平均）",
+      "sensitivity_w_cv": "感度（加重平均）",
+      "specificity_w_cv": "特異度（加重平均）",
+      "auc_w_cv": "ROC AUC（加重平均）",
+      "sensitivity_micro_cv": "感度（マイクロ平均）",
+      "specificity_micro_cv": "特異度（マイクロ平均）",
+      "auc_micro_cv": "ROC AUC（マイクロ平均）",
+      "class_ratio_cv": "最大クラス／最小クラス"
+    }
   }
 }

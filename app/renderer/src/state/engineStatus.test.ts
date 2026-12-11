@@ -27,6 +27,7 @@ beforeEach(() => {
     engine: vi.fn().mockResolvedValue({ port: 5000, token: "tok" }),
     pickFolder: vi.fn(),
     saveFile: vi.fn(),
+    pickDataFile: vi.fn(),
     setTheme: vi.fn(),
   };
 });
@@ -61,6 +62,7 @@ describe("handleEngineStatus", () => {
           durationS: null,
           cachedTasks: null,
           failedNodes: [],
+          failure: null,
         },
       },
       hud: { ...EMPTY.hud, kind: "running", runId: "run_1" },

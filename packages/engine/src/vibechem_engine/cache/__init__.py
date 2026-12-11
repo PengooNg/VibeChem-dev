@@ -29,20 +29,36 @@ import time
 import uuid
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import cast
 
 from vibechem_core.block import State, load_state, save_state
 from vibechem_engine.compiler import Task
 
-__all__ = ["ENTRY_VERSION", "KEY_VERSION", "ResultCache", "check_key", "result_key"]
+__all__ = ["ENTRY_VERSION", "KEY_VERSION", "VERSIONS", "ResultCache", "check_key", "result_key"]
 
 _log = logging.getLogger(__name__)
 ENTRY_VERSION = 1
 """Version of ``entry.json``; an entry with another version is discarded."""
 
-KEY_VERSION = 1
-"""Bumped when the key recipe changes, so old entries are never read as new ones."""
+KEY_VERSION = 2
+"""Bumped when the key recipe changes, so old entries are never read as new ones
+(2: ``versions`` added, R105 d)."""
+
+
+def _versions() -> dict[str, str | None]:
+    # Missing core/engine metadata raises: null in every key would hide an upgrade (R121).
+    found: dict[str, str | None] = {p: version(p) for p in ("vibechem-core", "vibechem-engine")}
+    try:
+        found["vibechem-native"] = version("vibechem-native")
+    except PackageNotFoundError:  # optional (NumPy fallback)
+        found["vibechem-native"] = None
+    return found
+
+
+VERSIONS = _versions()
+"""Installed package versions, part of every key: an upgrade never serves the old build's results."""
 _KEY = re.compile(r"res_[0-9a-f]{64}")
 _FILE = re.compile(r"state\.json|arrays/(0|[1-9][0-9]*)\.npy")  # the save_state layout
 
@@ -63,7 +79,7 @@ def result_key(
     ``input_keys[i]`` is the result key of ``task.inputs[i]``; ``params`` as parsed by
     the block (defaults filled). Hashed: kind, block id and version, params, inputs
     (port, key, conversion rule; sorted by port, edge order kept within a port), seed,
-    fold, part and output, and ``extra`` (JSON; what else decides the result, e.g. a search
+    fold, part and output, the package :data:`VERSIONS`, and ``extra`` (JSON; what else decides the result, e.g. a search
     node's branch keys) when given. Not hashed: ``task_id``/``node_id`` (a renamed node
     keeps its results). ``ValueError`` for non-JSON params or extra, or a bad input key.
 
@@ -87,8 +103,9 @@ def result_key(
         "fold": task.fold,
         "part": task.part,
         "output": output,
+        "versions": VERSIONS,
     }
-    if extra is not None:  # absent, not null: keys without extra keep the KEY_VERSION 1 recipe
+    if extra is not None:  # absent, not null
         doc["extra"] = extra
     try:
         _check_str_keys(doc)
