@@ -81,7 +81,7 @@
 | `cpu_count` | Logical CPUs available to the app |
 | `run_ids`, `node_ids` | The run shown in the progress pill and active runs; the running, failed and selected nodes. Only engine ids (`run_` + ULID, `nd_` + number or ULID) pass |
 | `log` | `ok`, `missing` (no `engine.log` yet) or `unreadable` |
-| `errors` | The last 20 `error` lines of `engine.log` and its rotated files, oldest first. `exception`: the type names found in the traceback, comma-separated, or `null`. `frames`: at most 10 innermost frames inside `vibechem_*` packages, as `module:line function`. `ids`: engine ids found in the message |
+| `errors` | The last 20 `error` lines of `engine.log` and its rotated files, oldest first. `exception`: the type names found in the traceback, comma-separated, or `null`. `frames`: at most 10 innermost frames inside `vibechem_*` packages, as `module:line function`. `ids`: engine ids found in the message (a numbered `nd_<n>` only where it follows the word "node", so part of a file name is never taken for one) |
 
 ### Error body
 ```json

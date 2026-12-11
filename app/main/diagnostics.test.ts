@@ -142,6 +142,41 @@ describe("diagnostics", () => {
     ]);
   });
 
+  it("does not take a file or folder name for a node id", async () => {
+    writeFileSync(
+      join(folder, "engine.log"),
+      [
+        line("cannot read C:\\data\\nd_20240101\\scan.csv"),
+        line("sample nd_4471 final.csv is empty"),
+        line("task t1 of node nd_3 failed"),
+      ].join("\n"),
+    );
+    expect((await readErrors(folder)).errors.map((e) => e.ids)).toEqual([[], [], ["nd_3"]]);
+  });
+
+  it("names the exception of the engine's own types and of a traceback sent as a message", async () => {
+    const failed = (last: string) =>
+      [
+        "Traceback (most recent call last):",
+        '  File "vibechem_engine\\pipeline.py", line 9, in load',
+        "    raise",
+        last,
+      ].join("\n");
+    writeFileSync(
+      join(folder, "engine.log"),
+      [
+        line("x", { traceback: failed("vibechem_engine.pipeline.PipelineInvalid: C:\\a.csv") }),
+        line(failed("vibechem_engine.pipeline.DataMismatch: x")),
+      ].join("\n"),
+    );
+    const { errors } = await readErrors(folder);
+    expect(errors.map((e) => e.exception)).toEqual([
+      "vibechem_engine.pipeline.PipelineInvalid",
+      "vibechem_engine.pipeline.DataMismatch",
+    ]);
+    expect(errors[1]?.frames).toEqual(["vibechem_engine.pipeline:9 load"]);
+  });
+
   it("accepts only engine ids from the page", () => {
     expect(
       runContext({

@@ -26,13 +26,15 @@ export async function loadUpdate(): Promise<void> {
 }
 
 export async function setUpdateCheck(enabled: boolean): Promise<void> {
-  useUpdate.setState({ failed: null });
+  const before = useUpdate.getState().status;
+  // Shown at once: switching on waits for the answer from GitHub, up to 10 s.
+  useUpdate.setState({ failed: null, status: before && { ...before, enabled } });
   try {
     const status = await window.vibechem?.setUpdateCheck?.(enabled);
     if (status !== undefined) useUpdate.setState({ status });
   } catch (error) {
     console.error("[update] setting not saved", error);
-    useUpdate.setState({ failed: "save" });
+    useUpdate.setState({ failed: "save", status: before });
   }
 }
 

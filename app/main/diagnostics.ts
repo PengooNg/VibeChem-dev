@@ -18,8 +18,10 @@ const LOG_FILES = ["engine.log", "engine.log.1", "engine.log.2", "engine.log.3"]
 const ULID = "[0-9A-HJKMNP-TV-Z]{26}";
 const RUN_ID = new RegExp(`^run_${ULID}$`);
 const NODE_ID = new RegExp(`^nd_(\\d{1,10}|${ULID})$`);
+// A short `nd_<n>` could be part of a file name, so it counts only where the engine writes
+// "node nd_3"; a ULID cannot be mistaken.
 const ID_IN_TEXT = new RegExp(
-  `(?<![\\w.-])(?:(?:run|tr|exp|ppl)_${ULID}|nd_(?:${ULID}|\\d{1,10}))(?![\\w-]|\\.\\w)`,
+  `(?<![\\w.-])(?:(?:run|tr|exp|ppl|nd)_${ULID}|(?<=\\bnode )nd_\\d{1,10})(?![\\w-]|\\.\\w)`,
   "g",
 );
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
@@ -28,7 +30,8 @@ const LOGGER = /^[A-Za-z_][\w.]{0,100}$/;
 const FRAME =
   /^ {2}File "(?:[^"]*[\\/])?(vibechem_(?:core|engine|native)(?:[\\/]\w+)+)\.py", line (\d+), in (<?\w+>?)\s*$/;
 /** The line that names the exception; the suffix keeps lines of a long message out. */
-const EXCEPTION = /^([A-Za-z_][\w.]{0,100}(?:Error|Exception|Warning|Interrupt|Exit|Pool))(?::|$)/;
+const EXCEPTION =
+  /^([A-Za-z_][\w.]{0,100}(?:Error|Exception|Warning|Interrupt|Exit|Pool|Invalid|Mismatch|Iteration))(?::|$)/;
 
 export interface DiagnosticsError {
   time: string | null;
@@ -56,7 +59,14 @@ function errorEntry(line: string): DiagnosticsError | null {
     return null; // a half-written line
   }
   if (record?.["level"] !== "error") return null;
-  const traceback = typeof record["traceback"] === "string" ? record["traceback"] : "";
+  const message = typeof record["message"] === "string" ? record["message"] : "";
+  // uvicorn reports a failed start with the traceback as the message.
+  const traceback =
+    typeof record["traceback"] === "string"
+      ? record["traceback"]
+      : message.startsWith("Traceback (most recent call last):")
+        ? message
+        : "";
   const frames: string[] = [];
   const exceptions: string[] = [];
   let inFrames = false;
@@ -73,7 +83,6 @@ function errorEntry(line: string): DiagnosticsError | null {
       if (name !== undefined) exceptions.push(name);
     }
   }
-  const message = typeof record["message"] === "string" ? record["message"] : "";
   return {
     time: allowed(record["time"], TIME),
     logger: allowed(record["logger"], LOGGER),

@@ -46,6 +46,15 @@ describe("update notice", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("shows the choice at once, while the main process is still asking GitHub", () => {
+    bridge({ setUpdateCheck: () => new Promise<never>(() => undefined) });
+    useUpdate.setState({ status: { enabled: false, newVersion: null } });
+    render(<UpdateCheckSetting />);
+    const box = screen.getByRole<HTMLSelectElement>("combobox");
+    fireEvent.change(box, { target: { value: "on" } });
+    expect(box.value).toBe("on");
+  });
+
   it("switches the check off, and says so when that cannot be saved", async () => {
     const setUpdateCheck = vi.fn(() => Promise.resolve({ enabled: false, newVersion: null }));
     bridge({ setUpdateCheck });
@@ -62,6 +71,7 @@ describe("update notice", () => {
     bridge({ setUpdateCheck: () => Promise.reject(new Error("read-only disk")) });
     fireEvent.change(box, { target: { value: "on" } });
     expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(box.value).toBe("off"); // back to what is saved
   });
 });
 
