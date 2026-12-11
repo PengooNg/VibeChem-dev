@@ -138,7 +138,7 @@ jobs:
             [ -s "$licenses/$f" ] || { echo "::error::$f missing from the packaged app"; exit 1; }
           done
           shopt -s nullglob
-          for pattern in "python/scipy-*/*" "python/CPython-*/LICENSE.txt" "npm/react-*/*" "npm/@fontsource+ibm-plex-sans-[0-9]*/LICENSE" "python/pyyaml-*/*"; do
+          for pattern in "python/scipy-*/*" "python/CPython-*/LICENSE.txt" "npm/react-*/*" "npm/@fontsource+ibm-plex-sans-[0-9]*/LICENSE" "python/pyyaml-*/*" "python/packaging-*/*"; do
             found=($licenses/$pattern)
             [ ${#found[@]} -gt 0 ] || { echo "::error::no $pattern in the packaged app"; exit 1; }
           done

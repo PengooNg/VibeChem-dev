@@ -149,12 +149,35 @@ def test_python_licence_files_keep_every_file_of_the_licenses_folder() -> None:
     assert "dragon4_LICENSE.txt" in names
 
 
-def test_python_dists_adds_what_pyinstaller_froze_beyond_the_requirements(
-    tmp_path: Path,
+def test_frozen_modules_reads_the_bundle_folder_and_the_pyz_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # PyInstaller hooks freeze optional imports too (PyYAML via uvicorn's config)
-    (tmp_path / "yaml").mkdir()
-    (tmp_path / "pytest").mkdir()
-    (tmp_path / "python314.dll").write_bytes(b"")
-    names = {canonicalize_name(d.metadata["Name"]) for d in build_engine.python_dists(tmp_path)}
-    assert {"pyyaml", "pytest", "scipy"} <= names
+    # pure-Python packages live only inside PYZ.pyz in the executable (Antigravity review #178)
+    bundle = tmp_path / "vibechem-engine"
+    (bundle / "_internal" / "yaml").mkdir(parents=True)
+    (bundle / "_internal" / "python314.dll").write_bytes(b"")
+    exe = bundle / build_engine.engine_executable_name()
+    exe.write_bytes(b"")
+
+    class Reader:
+        def __init__(self, path: str) -> None:
+            assert path == str(exe)
+
+        def open_embedded_archive(self, name: str) -> object:
+            assert name == "PYZ.pyz"
+            return type("Pyz", (), {"toc": {"rich.console": 0, "packaging": 0}})()
+
+    monkeypatch.setattr(build_engine, "CArchiveReader", Reader)
+    assert {"yaml", "python314", "rich", "packaging"} <= build_engine.frozen_modules(bundle)
+
+
+def test_python_dists_adds_what_pyinstaller_froze_beyond_the_requirements() -> None:
+    # PyInstaller hooks freeze optional imports too (PyYAML via uvicorn, rich via click)
+    modules = {"yaml", "rich", "packaging", "python314"}
+    names = {canonicalize_name(d.metadata["Name"]) for d in build_engine.python_dists(modules)}
+    assert {"pyyaml", "rich", "packaging", "scipy"} <= names
+
+
+def test_licence_names_may_carry_a_prefix() -> None:
+    assert build_engine.LICENCE_NAME.search("MIT-LICENSE")
+    assert not build_engine.LICENCE_NAME.search("package.json")

@@ -31,12 +31,16 @@ import re
 import shutil
 import sys
 import sysconfig
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
 
 import PyInstaller.__main__
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+from PyInstaller.archive.readers import (  # pyright: ignore[reportMissingTypeStubs]
+    CArchiveReader,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 ENTRY = REPO / "packages" / "engine" / "src" / "vibechem_engine" / "api" / "__main__.py"
@@ -99,6 +103,7 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         # Their versions go into every cache key, which refuses to be built without them (R121).
         *("--copy-metadata", "vibechem-core"),
         *("--copy-metadata", "vibechem-engine"),
+        *("--copy-metadata", "vibechem-native"),
         "--hidden-import",
         "vibechem_native",
         "--add-binary",
@@ -139,17 +144,30 @@ def prune(bundle: Path) -> int:
     return removed
 
 
-def python_dists(internal: Path | None = None) -> list[importlib.metadata.Distribution]:
+def engine_executable_name(name: str = NAME) -> str:
+    """File name of the frozen executable on this platform."""
+    return name + (".exe" if sys.platform == "win32" else "")
+
+
+def frozen_modules(bundle: Path) -> set[str]:
+    """Top-level module names PyInstaller froze into ``bundle``: the entries of ``_internal``
+    (extensions, data, collected packages) and the pure-Python modules inside the ``PYZ.pyz``
+    archive embedded in the executable."""
+    names = {p.name.split(".")[0] for p in (bundle / "_internal").iterdir()}
+    pyz = CArchiveReader(str(bundle / engine_executable_name(bundle.name)))
+    toc: dict[str, Any] = pyz.open_embedded_archive("PYZ.pyz").toc  # pyright: ignore[reportUnknownMemberType]
+    return names | {n.split(".")[0] for n in toc}
+
+
+def python_dists(modules: Iterable[str] = ()) -> list[importlib.metadata.Distribution]:
     """Installed distributions the engine needs at run time (the requirement closure of
-    ``vibechem-engine``, extras and markers evaluated for this machine), plus those owning a
-    top-level module PyInstaller froze into ``internal`` (its hooks also take optional imports),
-    sorted by name; our own packages are left out (``LICENSE`` covers them)."""
+    ``vibechem-engine``, extras and markers evaluated for this machine), plus those owning one
+    of the frozen top-level ``modules`` (PyInstaller hooks also take optional imports), sorted
+    by name; our own packages are left out (``LICENSE`` covers them)."""
     found: dict[str, importlib.metadata.Distribution] = {}
     seen: set[tuple[str, str]] = set()
-    todo = [("vibechem-engine", "")]
-    if internal is not None:
-        owners = importlib.metadata.packages_distributions()
-        todo += [(d, "") for p in internal.iterdir() for d in owners.get(p.name.split(".")[0], [])]
+    owners = importlib.metadata.packages_distributions()
+    todo = [("vibechem-engine", "")] + [(d, "") for m in modules for d in owners.get(m, [])]
     while todo:
         name, extra = todo.pop()
         key = canonicalize_name(name)
@@ -174,7 +192,7 @@ def python_licence_files(dist: importlib.metadata.Distribution) -> list[tuple[Pa
         (Path(str(dist.locate_file(f))), Path(*f.parts[1:]))
         for f in dist.files or []
         if f.parts[0].endswith(".dist-info")
-        and (f.parts[1] == "licenses" or LICENCE_NAME.match(f.name))
+        and (f.parts[1] == "licenses" or LICENCE_NAME.search(f.name))
     ]
 
 
@@ -247,11 +265,11 @@ def npm_notice(manifest: dict[str, Any]) -> str | None:
 
 
 def collect_licenses(
-    dest: Path = LICENSES, app: Path = REPO / "app", internal: Path | None = None
+    dest: Path = LICENSES, app: Path = REPO / "app", bundle: Path | None = None
 ) -> int:
     """Write the licence folder the installers ship (``extraResources`` → ``licenses/``):
     ``LICENSE``, ``THIRD_PARTY.md``, ``python/<name>-<version>/`` for every bundled Python
-    package (``internal``: the frozen bundle, see :func:`python_dists`) and CPython, ``npm/<name>-<version>/`` for every bundled npm package (fonts
+    package (``bundle``: the frozen engine, see :func:`frozen_modules`) and CPython, ``npm/<name>-<version>/`` for every bundled npm package (fonts
     included). Return the number of files. A package with no licence file stops the build,
     except an npm package whose ``package.json`` names its licence (a notice is written).
     """
@@ -265,7 +283,7 @@ def collect_licenses(
     ]
     notices: list[tuple[str, Path]] = []
     missing: list[str] = []
-    for dist in python_dists(internal):
+    for dist in python_dists(frozen_modules(bundle) if bundle is not None else ()):
         label = f"{canonicalize_name(dist.metadata['Name'])}-{dist.version}"
         files = python_licence_files(dist)
         missing += [] if files else [f"python {label}"]
@@ -273,7 +291,7 @@ def collect_licenses(
     roots = npm_roots([app / "main", app / "renderer" / "src"])
     for folder, manifest in npm_packages(roots, app).items():
         label = f"{manifest['name'].replace('/', '+')}-{manifest['version']}"
-        files = sorted(p for p in folder.iterdir() if p.is_file() and LICENCE_NAME.match(p.name))
+        files = sorted(p for p in folder.iterdir() if p.is_file() and LICENCE_NAME.search(p.name))
         copies += [(src, dest / "npm" / label / src.name) for src in files]
         notice = None if files else npm_notice(manifest)
         if notice is not None:
@@ -303,7 +321,7 @@ def main(argv: list[str]) -> int:
     PyInstaller.__main__.run(pyinstaller_args(args.entry.resolve(), args.name))
     print(f"pruned {prune(DIST / args.name)} unused files")
     if args.name == NAME:  # the spike bundles (--name) are never shipped
-        count = collect_licenses(internal=DIST / NAME / "_internal")
+        count = collect_licenses(bundle=DIST / NAME)
         print(f"licences: {count} files in {LICENSES}")
     print(f"bundle: {DIST / args.name}")
     return 0
