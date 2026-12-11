@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [project]
 name = "vibechem-engine"
-version = "0.0.0"
+version = "0.1.0"
 description = "VibeChem pipeline engine: graph, compiler, executor, API, CLI"
 readme = "README.md"
 license = "GPL-3.0-or-later"

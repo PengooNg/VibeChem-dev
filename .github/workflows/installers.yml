@@ -131,6 +131,18 @@ jobs:
       - name: macOS signature is complete (else a download is "damaged")
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict --verbose=2 app/dist/mac*/VibeChem.app
+      - name: Smoke test — licence texts are shipped (R117)
+        run: |
+          licenses="${{ matrix.resources }}/licenses"
+          for f in LICENSE THIRD_PARTY.md native/nanobind/LICENSE; do
+            [ -s "$licenses/$f" ] || { echo "::error::$f missing from the packaged app"; exit 1; }
+          done
+          shopt -s nullglob
+          for pattern in "python/scipy-*/*" "python/CPython-*/LICENSE.txt" "npm/react-*/*" "npm/@fontsource+ibm-plex-sans-[0-9]*/LICENSE" "python/pyyaml-*/*" "python/packaging-*/*"; do
+            found=($licenses/$pattern)
+            [ ${#found[@]} -gt 0 ] || { echo "::error::no $pattern in the packaged app"; exit 1; }
+          done
+          echo "$(find "$licenses" -type f | wc -l) licence files shipped"
       - name: Smoke test — bundled engine /health is ready
         run: >-
           uv run python scripts/smoke_engine.py --bundle-dir "${{ matrix.resources }}/engine"

@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
+The Alpha: first build handed to testers.
+
 ### Added
+- The installed app carries its licence texts in a `licenses` folder next to its resources: VibeChem's GPL `LICENSE`, `THIRD_PARTY.md`, and the licence of every bundled Python package (with CPython), npm package and font. The engine, core and native packages all carry the app version (0.1.0), so Copy diagnostics shows engine 0.1.0; an engine that cannot read its own package version now refuses to start instead of mixing cached results across versions (T5.05d).
 - The Inspector shows how good a model is: select a validation block after a run and the output preview lists the prediction error (RMSECV), R², bias and the other metrics, and says when they may be out of date. When Run is refused, for example because an input is not connected, a message under the top bar now names the block and the problem instead of "HTTP 422" (T5.05c, #174).
 - "Import data" in the top bar reads a CSV or TSV file into the open project. A panel shows the role VibeChem suggests for each column (sample ID, group, reference value, class and so on), which you can change before importing. The data then appears on the canvas as a Dataset block (T5.05b).
 - VibeChem tells you when a newer version is available, with a button that opens the download page. It checks GitHub at most once a day, downloads nothing, and can be switched off in the Settings panel. "Help → Copy diagnostics" puts versions, system details, recent error types and run IDs on the clipboard for a bug report, with no file names or data (T5.04).

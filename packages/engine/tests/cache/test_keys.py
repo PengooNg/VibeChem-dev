@@ -8,6 +8,7 @@ import dataclasses
 import hashlib
 import json
 import re
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any, cast
 
 import pytest
@@ -116,3 +117,29 @@ def test_a_split_cached_before_the_r76_tie_rule_is_not_served(block: type[Block]
     params = dataclasses.asdict(cast(Any, parse_params(block.params_type, {})))
     old = _key(block_id=block.block_id, block_version="1.0.0", params=params)
     assert old != _key(block_id=block.block_id, block_version=block.version, params=params)
+
+
+def _without(package: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``package`` look not installed to the cache module."""
+
+    def fake(name: str) -> str:
+        if name == package:
+            raise PackageNotFoundError(name)
+        return version(name)
+
+    monkeypatch.setattr(cache_module, "version", fake)
+
+
+@pytest.mark.parametrize("package", ["vibechem-core", "vibechem-engine"])
+def test_a_missing_core_or_engine_version_fails_instead_of_null(
+    package: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R121: a bundle without their metadata must not put null into every key
+    _without(package, monkeypatch)
+    with pytest.raises(PackageNotFoundError):
+        cache_module._versions()  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_missing_native_version_is_null(monkeypatch: pytest.MonkeyPatch) -> None:
+    _without("vibechem-native", monkeypatch)
+    assert cache_module._versions()["vibechem-native"] is None  # pyright: ignore[reportPrivateUsage]

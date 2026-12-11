@@ -117,7 +117,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.05 e2e tests for the core flows |
 | [x] T5.05b Minimal CSV import screen 👁 |
 | [x] T5.05c Show validation metrics in the Inspector 👁 |
-| [ ] T5.05d Ship licence texts and align versions *(proposed, T5.07)* |
+| [x] T5.05d Ship licence texts and align versions |
 | [ ] T5.07 Phase gate 👤 |
 
 | Phase 6 *(proposed, T5.07)* |

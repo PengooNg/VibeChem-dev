@@ -48,12 +48,12 @@ KEY_VERSION = 2
 
 
 def _versions() -> dict[str, str | None]:
-    found: dict[str, str | None] = {}
-    for package in ("vibechem-core", "vibechem-engine", "vibechem-native"):
-        try:
-            found[package] = version(package)
-        except PackageNotFoundError:  # vibechem-native is optional (NumPy fallback)
-            found[package] = None
+    # Missing core/engine metadata raises: null in every key would hide an upgrade (R121).
+    found: dict[str, str | None] = {p: version(p) for p in ("vibechem-core", "vibechem-engine")}
+    try:
+        found["vibechem-native"] = version("vibechem-native")
+    except PackageNotFoundError:  # optional (NumPy fallback)
+        found["vibechem-native"] = None
     return found
 
 
