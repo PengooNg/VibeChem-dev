@@ -132,6 +132,17 @@ LEAKY = {
         "pls",
         "y_transform",
     ),
+    # a PCA fitted on all rows judges the test rows with limits it learned from them (T6.04a)
+    "pca_fitted_on_all_rows_applied_to_test": (
+        [
+            "src.spectra -> pca.spectra",
+            "src.spectra -> split.spectra",
+            "pca.model -> pred.model",
+            "split.test -> pred.spectra",
+        ],
+        "pred",
+        "model",
+    ),
 }
 
 
@@ -164,6 +175,12 @@ SAFE = {
         "kfold.folds -> cv.folds",
     ],
     "msc_reference_from_train_in_holdout": [*_HOLDOUT, "split.train -> msc.reference"],
+    "pca_fitted_on_train_applied_to_test": [
+        "src.spectra -> split.spectra",
+        "split.train -> pca.spectra",
+        "pca.model -> pred.model",
+        "split.test -> pred.spectra",
+    ],
     "y_transform_inside_the_folds": [
         "src.spectra -> kfold.spectra",
         "src.spectra -> centre.spectra",
