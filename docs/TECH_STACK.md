@@ -503,7 +503,7 @@ Decisions as in §11.1 (**port** / **wrap** / **skip**). **Fix** = a defect or c
 |---|---|
 | `LICENSE` (GPL-3.0-or-later), `CITATION.cff`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md` | T0.02 |
 | `docs/references.bib` (every implemented method) | T1.04, then grows with each block |
-| README "How to cite", `codemeta.json` | T7.01 |
+| README "How to cite", `codemeta.json` | T8.01 |
 ```yaml
 cff-version: 1.2.0
 message: "If you use VibeChem, please cite it as below, and cite the methods listed in your VibeChem report."
