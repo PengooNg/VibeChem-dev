@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { EngineRequestError } from "@/api/client";
 import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
 
 import { importFile, useImport } from "./importData";
 import { ImportPanel } from "./ImportPanel";
@@ -58,6 +59,7 @@ async function open(preview: object = PREVIEW) {
 beforeEach(() => {
   mockRequest.mockReset();
   useImport.setState({ pending: null });
+  useProject.setState({ project: { project_id: "prj_1" } as never });
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
 });
 
@@ -124,6 +126,38 @@ describe("import panel", () => {
     );
     expect(useImport.getState().pending).not.toBeNull();
     expect(usePipeline.getState().nodes).toEqual([]);
+  });
+
+  it("says that a changed spectral range leaves columns out", async () => {
+    await open();
+    expect(screen.queryByText(/are not imported/)).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Last column" }), {
+      target: { value: "1498" },
+    });
+    expect(screen.getByText(/are not imported/)).toBeTruthy();
+  });
+
+  it("cannot be cancelled mid-import, and adds no block to another project", async () => {
+    await open();
+    let finish: (dataset: object) => void = () => undefined;
+    mockRequest.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
+    });
+    useProject.setState({ project: { project_id: "prj_2" } as never });
+    const newer = { ...useImport.getState().pending, projectId: "prj_2" } as never;
+    useImport.setState({ pending: newer });
+    finish({ dataset_id: "ds_9" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(false);
+    });
+    expect(usePipeline.getState().nodes).toEqual([]);
+    expect(useImport.getState().pending).toBe(newer);
   });
 
   it("cannot import a file without spectral columns", async () => {

@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
-import { importErrorText, importFile, useImport } from "./data/importData";
+import { closeImport, importErrorText, importFile, useImport } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
 import { InspectorDock } from "./inspector/InspectorDock";
 import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
@@ -44,11 +44,12 @@ function ProjectBar() {
   });
   useAutosave();
   const failure = (save === "failed" ? error : null) ?? pick.error;
+  // The file just picked comes first: an older save error would hide why nothing opened.
   const message =
-    failure !== null
-      ? errorText(failure, t)
-      : read.error !== null
-        ? importErrorText(read.error, t)
+    read.error !== null
+      ? importErrorText(read.error, t)
+      : failure !== null
+        ? errorText(failure, t)
         : null;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -132,6 +133,7 @@ export function App() {
   // The project's pipelines are the tabs; opening or creating a project loads them.
   useEffect(() => {
     void syncTabs();
+    closeImport(); // the engine drops an unfinished import when its project closes
   }, [projectId]);
   const add = usePipeline((s) => s.add);
   const pending = useImport((s) => s.pending);

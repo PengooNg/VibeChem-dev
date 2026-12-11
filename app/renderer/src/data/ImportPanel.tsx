@@ -136,6 +136,11 @@ export function ImportPanel({ pending }: { pending: Pending }) {
                 {text("from", t("import.from"))}
                 {text("to", t("import.to"))}
               </div>
+              {(settings.from.trim() !== spectral.from || settings.to.trim() !== spectral.to) && (
+                <p role="status" className="text-state-warning text-xs">
+                  {t("import.range_changed")}
+                </p>
+              )}
               <label className="flex flex-col gap-1 text-xs font-medium">
                 {t("import.axis_unit")}
                 <select
@@ -178,7 +183,9 @@ export function ImportPanel({ pending }: { pending: Pending }) {
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button onClick={closeImport}>{t("import.cancel")}</Button>
+            <Button onClick={closeImport} disabled={commit.isPending}>
+              {t("import.cancel")}
+            </Button>
             <Button
               type="submit"
               variant="primary"

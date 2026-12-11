@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
 
 export type Preview = Schemas["ImportPreview"];
 
@@ -115,11 +116,13 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
       },
     },
   );
+  if (useImport.getState().pending === pending) closeImport(); // not a file picked meanwhile
+  // Another project was opened meanwhile: its canvas must not get this project's dataset.
+  if (useProject.getState().project?.project_id !== pending.projectId) return;
   startBatch(); // the block and its dataset are one undo step
   const id = usePipeline.getState().add("data.dataset");
   usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
   endBatch();
-  closeImport();
 }
 
 /** Why reading or importing a file failed, in the user's language (codes: DATA_MODEL.md §7). */

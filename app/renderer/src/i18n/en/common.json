@@ -831,6 +831,7 @@
       "IMPORT_NON_NUMERIC_VALUES": "Empty or non-numeric spectral cells: {{count}}, the first in column {{column}}. Fix the file before importing."
     },
     "cancel": "Cancel",
-    "submit": "Import"
+    "submit": "Import",
+    "range_changed": "Spectral columns outside the first and last column are not imported."
   }
 }

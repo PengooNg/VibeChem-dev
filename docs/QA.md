@@ -162,7 +162,7 @@ Use the items that exist at that phase:
 | 2. Run the skeleton/reference pipeline; result matches the reference report | 0 (skeleton), 2 (CLI) |
 | 3. Run with 1 core and with all cores; same metrics | 2 |
 | 4. Try a leaky pipeline; it is blocked with a clear message | 2 |
-| 5. Import the reference CSV; roles suggested correctly (e2e: `app/e2e/qa-5-import.spec.ts`, through the engine API: the app has no import screen yet, R113) | 4 |
+| 5. Import the reference CSV; roles suggested correctly ("Import data" in the top bar; e2e: `app/e2e/qa-5-import.spec.ts`, through that screen) | 4 |
 | 6. Change one parameter; only downstream blocks re-run (e2e: `app/e2e/qa-6-rerun.spec.ts`) | 4 |
 | 7. Cancel a long run; app stays responsive (e2e: `app/e2e/qa-7-cancel.spec.ts`) | 4 |
 | 8. Close and reopen the project; everything is restored (e2e: `app/e2e/qa-8-reopen.spec.ts`; results come back from the cache on the next Run) | 4 |

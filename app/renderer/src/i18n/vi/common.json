@@ -831,6 +831,7 @@
       "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ trống hoặc không phải số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp trước khi nhập."
     },
     "cancel": "Hủy",
-    "submit": "Nhập"
+    "submit": "Nhập",
+    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập."
   }
 }

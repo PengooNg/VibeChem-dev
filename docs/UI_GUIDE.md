@@ -188,7 +188,8 @@ Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (
 - **Canvas tabs** above the canvas, one per pipeline of the project (T4.06g).
 - **Canvas mode** (default) and **Guided mode** (same pipeline as a vertical stepper).
 - Collapsible panels; zoom, pan, snap-to-grid; **minimap + zoom controls bottom-right** of the canvas (layer §0 C10). Auto-layout: Phase 6.
-- Empty state: "Start from a template" cards + "Import data".
+- Empty state: "Start from a template" cards + "Import data" (not built yet).
+- **Import data** (T5.05b): a top-bar button next to New / Open project opens the system file dialog; the import panel then takes the right dock's place (docked, not a modal, §0 C11): dataset name, one role per non-spectral column, the spectral column range, axis and signal units, warnings, Cancel / Import. Import adds a Dataset block to the canvas.
 - **Jobs tab:** running/queued parallel jobs with progress, ETA, cores used, cancel.
 
 ## 6. Components (libraries and versions: TECH_STACK.md §1.5)
