@@ -139,13 +139,17 @@ def prune(bundle: Path) -> int:
     return removed
 
 
-def python_dists(root: str = "vibechem-engine") -> list[importlib.metadata.Distribution]:
-    """Installed distributions ``root`` needs at run time (its requirement closure, with extras
-    and markers evaluated for this machine), sorted by name; our own packages are left out
-    (``LICENSE`` covers them)."""
+def python_dists(internal: Path | None = None) -> list[importlib.metadata.Distribution]:
+    """Installed distributions the engine needs at run time (the requirement closure of
+    ``vibechem-engine``, extras and markers evaluated for this machine), plus those owning a
+    top-level module PyInstaller froze into ``internal`` (its hooks also take optional imports),
+    sorted by name; our own packages are left out (``LICENSE`` covers them)."""
     found: dict[str, importlib.metadata.Distribution] = {}
     seen: set[tuple[str, str]] = set()
-    todo = [(root, "")]
+    todo = [("vibechem-engine", "")]
+    if internal is not None:
+        owners = importlib.metadata.packages_distributions()
+        todo += [(d, "") for p in internal.iterdir() for d in owners.get(p.name.split(".")[0], [])]
     while todo:
         name, extra = todo.pop()
         key = canonicalize_name(name)
@@ -242,10 +246,12 @@ def npm_notice(manifest: dict[str, Any]) -> str | None:
     return "\n".join(lines) + "\n"
 
 
-def collect_licenses(dest: Path = LICENSES, app: Path = REPO / "app") -> int:
+def collect_licenses(
+    dest: Path = LICENSES, app: Path = REPO / "app", internal: Path | None = None
+) -> int:
     """Write the licence folder the installers ship (``extraResources`` → ``licenses/``):
     ``LICENSE``, ``THIRD_PARTY.md``, ``python/<name>-<version>/`` for every bundled Python
-    package and CPython, ``npm/<name>-<version>/`` for every bundled npm package (fonts
+    package (``internal``: the frozen bundle, see :func:`python_dists`) and CPython, ``npm/<name>-<version>/`` for every bundled npm package (fonts
     included). Return the number of files. A package with no licence file stops the build,
     except an npm package whose ``package.json`` names its licence (a notice is written).
     """
@@ -259,7 +265,7 @@ def collect_licenses(dest: Path = LICENSES, app: Path = REPO / "app") -> int:
     ]
     notices: list[tuple[str, Path]] = []
     missing: list[str] = []
-    for dist in python_dists():
+    for dist in python_dists(internal):
         label = f"{canonicalize_name(dist.metadata['Name'])}-{dist.version}"
         files = python_licence_files(dist)
         missing += [] if files else [f"python {label}"]
@@ -297,7 +303,8 @@ def main(argv: list[str]) -> int:
     PyInstaller.__main__.run(pyinstaller_args(args.entry.resolve(), args.name))
     print(f"pruned {prune(DIST / args.name)} unused files")
     if args.name == NAME:  # the spike bundles (--name) are never shipped
-        print(f"licences: {collect_licenses()} files in {LICENSES}")
+        count = collect_licenses(internal=DIST / NAME / "_internal")
+        print(f"licences: {count} files in {LICENSES}")
     print(f"bundle: {DIST / args.name}")
     return 0
 

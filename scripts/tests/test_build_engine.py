@@ -147,3 +147,14 @@ def test_python_licence_files_keep_every_file_of_the_licenses_folder() -> None:
     numpy = next(d for d in build_engine.python_dists() if d.metadata["Name"] == "numpy")
     names = {rel.name for _, rel in build_engine.python_licence_files(numpy)}
     assert "dragon4_LICENSE.txt" in names
+
+
+def test_python_dists_adds_what_pyinstaller_froze_beyond_the_requirements(
+    tmp_path: Path,
+) -> None:
+    # PyInstaller hooks freeze optional imports too (PyYAML via uvicorn's config)
+    (tmp_path / "yaml").mkdir()
+    (tmp_path / "pytest").mkdir()
+    (tmp_path / "python314.dll").write_bytes(b"")
+    names = {canonicalize_name(d.metadata["Name"]) for d in build_engine.python_dists(tmp_path)}
+    assert {"pyyaml", "pytest", "scipy"} <= names
