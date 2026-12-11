@@ -82,6 +82,8 @@ class PCA(Block):
 
         # Step 1: Centre X with the training means. Step 2: Full SVD (scikit-learn), so the
         # eigenvalues lambda = s^2 / (n - 1) of every component are known for the Q limit
+        # shortcut: the full SVD also builds U (n x min(n, p)); millions of unfolded pixels need
+        # an eigh of the p x p covariance instead, when imaging blocks (P2) feed this block
         pca: Any = SklearnPCA(svd_solver="full")
         pca.fit(X)
         singular = np.asarray(pca.singular_values_, dtype=np.float64)
