@@ -3,7 +3,8 @@
 # PyInstaller (scripts/build_engine.py), build the installers with electron-builder
 # (app/electron-builder.yml), then smoke-test the packaged output:
 #   1. the bundled engine announces port + token and `/health` is ready (scripts/smoke_engine.py);
-#   2. the packaged app runs a Dataset -> SNV pipeline from app://vibechem (app/e2e/packaged.spec.ts).
+#   2. the packaged app runs a Dataset -> SNV pipeline from app://vibechem (app/e2e/packaged.spec.ts),
+#      then the QA.md §9.1 flows of items 5-9 (app/e2e/qa-*.spec.ts, T5.05).
 # macOS is built twice, on Apple Silicon and on Intel (the engine bundle cannot be cross-built).
 # Installer sizes go to the job summary; a file over INSTALLER_BUDGET_MB fails the job (T5.02),
 # as does a file name without the app version (app/package.json, T5.03).
@@ -134,15 +135,15 @@ jobs:
         run: >-
           uv run python scripts/smoke_engine.py --bundle-dir "${{ matrix.resources }}/engine"
           -- "${{ matrix.resources }}/engine/${{ matrix.engine }}"
-      - name: Smoke test — packaged app runs a pipeline
+      - name: Smoke test — packaged app runs a pipeline and the QA.md §9.1 flows (items 5–9)
         env:
           VIBECHEM_PACKAGED_APP: ${{ github.workspace }}/${{ matrix.app }}
         run: |
           cd app
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run --auto-servernum pnpm exec playwright test e2e/packaged.spec.ts
+            xvfb-run --auto-servernum pnpm exec playwright test e2e/packaged.spec.ts e2e/qa-
           else
-            pnpm exec playwright test e2e/packaged.spec.ts
+            pnpm exec playwright test e2e/packaged.spec.ts e2e/qa-
           fi
       - name: Installer sizes (fails over the budget)
         run: |

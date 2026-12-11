@@ -6,10 +6,11 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 5 | `phase-5` | #165 | T5.04 Update check + diagnostics (#171) | T5.05 e2e tests for the core flows | 2026-12-11 | laptop |
+| 5 | `phase-5` | #165 | T5.05 e2e tests for the core flows (#172) | T5.06 S5 usability test | 2026-12-11 | laptop |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-11 · T5.05 · noted · before the T5.07 gate: check that the nightly e2e job was green on `phase-5` 3 nights in a row; QA §9.1 item 5 cannot be done by hand (no import screen) · R113 · #172
 - ~~2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156~~ resolved: Decision by Quan, BUG PR #158 merged (Antigravity review: merge as is; follow-ups in R03), redraw bound 250 ms on CI only
 - 2026-12-10 · T4.12 · noted · **remind Quan during Phase 5:** run the deferred Phase 4 manual checks (QA §9.1 items 1–9; deferred while working remotely) · #162
 - 2026-12-05 · T4.06a · noted · still open from T4.04g: UI_GUIDE §4.0 preferences, glyph redraws, S3 results and the §4 *draft* mark (widget variant, stroke and `Transform` shape now recorded) · R88
@@ -23,6 +24,7 @@
 ## Step log
 | Date | Step | Result | PR | Size est → actual (cp) | Reuse decision | Notes | Model |
 |---|---|---|---|---|---|---|---|
+| 2026-12-11 | T5.05 | e2e tests for the core flows: one spec per QA §9.1 item 5–9 (`app/e2e/qa-*.spec.ts`), run from source in CI and nightly and against the packaged app in `installers`. Linux flake in `execution.spec.ts` fixed: the double-click could land on the empty canvas before the view had fitted the blocks. Not yet seen: 3 green nights on `phase-5` (R113) | #172 | M → 4 | reuse — Playwright Test, `seed.ts` split into parts, `pointer.ts` | No import screen exists, so item 5 goes through the engine API (R113 b). R112 (d) untouched | sonnet |
 | 2026-12-11 | T5.04 | Update check + diagnostics. The main process asks GitHub's "latest release" at most once a day (packaged app only, setting on by default) and shows a notice with a fixed download link. Help → Copy diagnostics copies an allow-listed JSON block (DATA_MODEL §1): no log message text, so no paths, file names or data. Review fixes: a file name could pass as a node id; two engine exception types and uvicorn start failures lost their names; the setting now changes at once. R109 (c) not part of the step. | #171 | M 3 → 3 | reuse: Electron `net.fetch`, `clipboard`, `shell` | R112 | sonnet |
 | 2026-12-11 | T5.03 | Installers + first-launch guide. App version 0.1.0 from `app/package.json`, macOS x64 `.dmg` job, ad-hoc signed macOS builds, guide in EN/JA/VI, root `README.md`. React Flow attribution link now 32 px high (`/audit-ui` start screen: 0 fail). Decision by Quan: merge without screenshots of the OS warning dialogs, take them at the T5.07 install. | #170 | M 3 → 3 | reuse: electron-builder targets, existing installers matrix | R111; R93 (a) C1 part fixed | sonnet |
 | 2026-12-10 | T5.02 | Engine bundle size budget. The `installers` job fails on an installer file over 400 MB (shown failing at a 100 MB throwaway limit, run 48553474608, reverted). `build_engine.py` prunes tests, build-only files and unused pyarrow parts: Windows `.exe` 217 → 206 MB, macOS `.dmg` 236 → 223, AppImage 272 → 252, `.deb` 222 → 207; packaged smoke tests green on 3 OS. | #169 | S: 2 → 2 | reuse: existing "Installer sizes" step; pruning built (PyInstaller `--exclude-module` cannot drop hook-collected files) | R110 | sonnet |
