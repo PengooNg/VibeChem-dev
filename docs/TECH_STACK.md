@@ -235,7 +235,7 @@ Claude Code commands: `/phase N`, `/step T<x> [wait]`, `/resume [answer]`, `/sta
 | Workflow | Trigger | Jobs | Target time |
 |---|---|---|---|
 | `ci.yml` | pull requests to `main` or `phase-*`; pushes to `phase-*` | `check --fast` + Electron e2e (`pnpm --dir app e2e`) on Windows, macOS (arm64), Linux; native wheels build; sanitizer job ASan/UBSan (Linux); `tsan (linux)` ThreadSanitizer job; `lint (native)` clang-format + clang-tidy, warnings as errors | < 15 min |
-| `installers.yml` | PRs touching `app/`, `packages/engine/`, `packages/native/`, `testdata/`, packaging config (`scripts/build_engine.py`, `scripts/smoke_engine.py`, `pyproject.toml`, `uv.lock`); or label `build-installers`; pushes to `phase-*` that touch those paths | Installers for 3 OS (PyInstaller engine + electron-builder) + smoke tests: bundled engine `/health` = ready (`scripts/smoke_engine.py`) and the packaged app runs the skeleton pipeline (`app/e2e/packaged.spec.ts`); sizes in the job summary; artifacts kept 14 days | < 30 min |
+| `installers.yml` | PRs touching `app/`, `packages/engine/`, `packages/native/`, `testdata/`, packaging config (`scripts/build_engine.py`, `scripts/smoke_engine.py`, `pyproject.toml`, `uv.lock`); or label `build-installers`; pushes to `phase-*` that touch those paths | Installers for 3 OS, macOS on arm64 and Intel runners (PyInstaller engine + electron-builder), file names checked for the version in `app/package.json` + smoke tests: bundled engine `/health` = ready (`scripts/smoke_engine.py`) and the packaged app runs the skeleton pipeline (`app/e2e/packaged.spec.ts`); sizes in the job summary; artifacts kept 14 days | < 30 min |
 | `nightly.yml` | daily on `main` and the newest `phase-*` branch | Full `check` incl. slow tests, benchmarks, determinism 1 vs N cores, e2e on 3 OS, installers incl. **macOS Intel**; opens an `S2` issue on failure | — |
 | `release.yml` | version tag | Installers (Windows x64, macOS arm64 + x64, Linux x64) + checksums → GitHub Release → Zenodo | — |
 
@@ -495,7 +495,7 @@ Decisions as in §11.1 (**port** / **wrap** / **skip**). **Fix** = a defect or c
   | macOS arm64 `.dmg` | 236 MB | 223 MB |
   | Linux `.AppImage` | 272 MB | 252 MB |
   | Linux `.deb` | 222 MB | 207 MB |
-- **macOS:** build arm64 and x64 separately; unsigned apps need the first-launch guide (D-015).
+- **macOS:** build arm64 and x64 separately, each on its own CPU; unsigned apps need the first-launch guide (D-015, `docs/install/`). The app is ad-hoc signed (`identity: "-"`, `hardenedRuntime: false`), which needs no Apple account: a downloaded arm64 app without a complete signature is reported as "damaged" and cannot be opened.
 - **Windows long paths:** keep install paths short; avoid deep cache paths (a problem already seen with numba caches).
 
 ## 13. Legal and citation files
