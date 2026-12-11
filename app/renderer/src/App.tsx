@@ -165,11 +165,6 @@ export function App() {
           }}
         />
         <div className="flex flex-1 shrink-0 items-center justify-end gap-3">
-          {headerError !== null && (
-            <p role="alert" className="text-state-error max-w-56 truncate text-xs">
-              {errorText(headerError, t)}
-            </p>
-          )}
           <ExecutionToolbar />
           <span aria-hidden className="bg-border h-5 w-px" />
           <ResourceMeter />
@@ -177,6 +172,23 @@ export function App() {
         </div>
       </header>
       <EngineNotice />
+      {headerError !== null && (
+        <div
+          role="alert"
+          className="bg-surface text-state-error flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
+        >
+          <span>{errorText(headerError, t)}</span>
+          <Button
+            onClick={() => {
+              // Only the message shown; one hidden behind it comes next.
+              if (tabError === null) useExecution.getState().clearError();
+              else useTabs.setState({ error: null });
+            }}
+          >
+            {t("engine.dismiss")}
+          </Button>
+        </div>
+      )}
       <UpdateNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <BlockLibrary

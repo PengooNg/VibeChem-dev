@@ -65,6 +65,11 @@ useProject.subscribe((s, before) => {
   }
 });
 
+// A refused run names a block of the pipeline it was started on.
+usePipeline.subscribe((s, before) => {
+  if (s.meta?.pipeline_id !== before.meta?.pipeline_id) useExecution.setState({ error: null });
+});
+
 /** Format elapsed seconds as fixed-width `MM:SS.d` (e.g. `00:04.2`, `00:12.8`). */
 export function formatClock(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
@@ -149,6 +154,8 @@ export async function startRun(options: {
         seed: null,
       },
     });
+    // An accepted run, of either lane, ends an earlier refusal.
+    useExecution.setState({ error: null });
     if (lane === "manual") {
       useExecution.setState({ manualRunId: res.run_id });
     }

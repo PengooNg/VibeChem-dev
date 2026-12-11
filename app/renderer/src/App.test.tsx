@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/App.test.tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "./api/client";
@@ -56,11 +56,14 @@ describe("App", () => {
     expect(screen.getByRole("tab", { name: "Spectra" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("shows a failed run start in the app bar", () => {
+  it("shows a failed run start under the app bar until it is dismissed", () => {
     useExecution.setState({ error: new EngineRequestError(500) });
     renderApp();
-    expect(screen.getByRole("alert").textContent).toBe("The engine returned an error (HTTP 500).");
-    useExecution.setState({ error: null });
+    expect(screen.getByRole("alert").querySelector("span")?.textContent).toBe(
+      "The engine returned an error (HTTP 500).",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
