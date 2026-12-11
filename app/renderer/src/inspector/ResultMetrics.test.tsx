@@ -45,10 +45,10 @@ describe("ResultMetrics", () => {
       "PRESS (sum of squared errors): 4.57",
       "new_metric: 2",
     ]);
-    expect(screen.queryByText(/earlier run/)).toBeNull();
+    expect(screen.queryByText(/out of date/)).toBeNull();
   });
 
-  it("says when the numbers are from an earlier run, and adds no unit the data lacks", () => {
+  it("says when the numbers are out of date, and adds no unit the data lacks", () => {
     render(
       <ResultMetrics
         outdated
@@ -56,6 +56,6 @@ describe("ResultMetrics", () => {
       />,
     );
     expect(rows()).toEqual(["Prediction error (RMSECV): 1.5", "Latent variables: 7"]);
-    expect(screen.getByText(/earlier run/)).toBeTruthy();
+    expect(screen.getByText(/out of date/)).toBeTruthy();
   });
 });

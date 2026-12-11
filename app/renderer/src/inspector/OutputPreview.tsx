@@ -1,8 +1,10 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
+import { errorText } from "@/api/errorText";
 import { SpectraOutput } from "@/plots/SpectraOutput";
 import { signalLabel } from "@/plots/units";
+import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
 import { ResultMetrics } from "./ResultMetrics";
@@ -16,15 +18,27 @@ interface OutputPreviewProps {
 
 export function OutputPreview({ nodeId }: OutputPreviewProps) {
   const { t } = useTranslation();
-  const { ready, list } = useNodeOutputs(nodeId);
-  const outdated = useRun((s) => s.nodes[nodeId]?.state !== "done");
+  const { ready, list, error, fetching } = useNodeOutputs(nodeId);
+  const done = useRun((s) => s.nodes[nodeId]?.state === "done");
+  const running = useRun((s) => s.hud.kind === "running");
+  // `validate` lists nodes a change on the canvas made out of date (e.g. a rewired input).
+  const listedStale = useProject((s) => s.checked?.staleNodes.includes(nodeId) === true);
+  // A node is `done` before its run ends, and its new outputs are fetched only after that.
+  const outdated = !done || listedStale || running || fetching || error !== null;
   const spectraOut = list.find((o) => o.port_type === "Spectra");
 
   return (
     <section aria-label={t("inspector.output_title")} className="border-t pt-3">
       <h3 className="text-foreground mb-2 text-xs font-semibold">{t("inspector.output_title")}</h3>
+      {error !== null && (
+        <p role="alert" className="text-state-error mb-2 text-xs">
+          {errorText(error, t)}
+        </p>
+      )}
       {!ready || list.length === 0 ? (
-        <p className="text-muted-foreground text-xs">{t("inspector.output_empty")}</p>
+        error === null && (
+          <p className="text-muted-foreground text-xs">{t("inspector.output_empty")}</p>
+        )
       ) : (
         <div className="flex flex-col gap-2">
           {list.map((out) => {

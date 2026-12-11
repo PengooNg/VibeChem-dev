@@ -846,7 +846,7 @@
   "metrics": {
     "title": "Validation metrics",
     "undefined": "Cannot be computed",
-    "outdated": "These numbers are from an earlier run. Press Run to update them.",
+    "outdated": "These numbers may be out of date. Run the pipeline to update them.",
     "names": {
       "rmsecv": "Prediction error (RMSECV)",
       "r2cv": "R² (cross-validation)",

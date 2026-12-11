@@ -113,7 +113,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.04 Update check + diagnostics |
 | [x] T5.05 e2e tests for the core flows |
 | [x] T5.05b Minimal CSV import screen 👁 |
-| [ ] T5.05c Show validation metrics in the Inspector 👁 |
+| [x] T5.05c Show validation metrics in the Inspector 👁 |
 | [ ] T5.06 S5 usability test 👤 |
 | [ ] T5.07 Phase gate 👤 |
 

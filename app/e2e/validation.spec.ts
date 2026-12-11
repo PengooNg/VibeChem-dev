@@ -62,7 +62,10 @@ test("a missing wire is named, then the validation metrics are shown", async () 
     const metrics = outputs[0]?.summary.metrics ?? {};
     const shown = async (label: string) =>
       Number(
-        (await dock.locator("dt", { hasText: label }).locator("+ dd").innerText()).replace("−", "-"),
+        (await dock.locator("dt", { hasText: label }).locator("+ dd").innerText()).replace(
+          "−",
+          "-",
+        ),
       );
     for (const [label, name] of [
       ["Prediction error (RMSECV)", "rmsecv"],

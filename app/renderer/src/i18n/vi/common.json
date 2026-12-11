@@ -846,7 +846,7 @@
   "metrics": {
     "title": "Chỉ số kiểm định",
     "undefined": "Không tính được",
-    "outdated": "Các số này là của lần chạy trước. Nhấn Chạy để cập nhật.",
+    "outdated": "Các số này có thể đã cũ. Hãy chạy pipeline để cập nhật.",
     "names": {
       "rmsecv": "Sai số dự đoán (RMSECV)",
       "r2cv": "R² (kiểm định chéo)",

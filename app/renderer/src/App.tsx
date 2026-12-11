@@ -180,8 +180,9 @@ export function App() {
           <span>{errorText(headerError, t)}</span>
           <Button
             onClick={() => {
-              useExecution.getState().clearError();
-              useTabs.setState({ error: null });
+              // Only the message shown; one hidden behind it comes next.
+              if (tabError === null) useExecution.getState().clearError();
+              else useTabs.setState({ error: null });
             }}
           >
             {t("engine.dismiss")}

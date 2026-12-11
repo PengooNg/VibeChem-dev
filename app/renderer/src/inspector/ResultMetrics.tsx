@@ -40,7 +40,7 @@ const rank = (name: string) => {
 
 interface ResultMetricsProps {
   results: Schemas["ResultsSummary"];
-  /** The block changed or failed since these numbers were computed. */
+  /** The numbers may not be those of the pipeline as it is now. */
   outdated: boolean;
 }
 
