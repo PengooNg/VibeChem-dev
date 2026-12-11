@@ -1,7 +1,8 @@
 # VibeChem — Tasks
 
-> Status: v1.5 · Last updated: 2026-12-11
-> v1.5: Phase 6 detailed at the T5.07 gate (*proposed* until Quan merges the gate PR): 38 steps, T6.01a–T6.21. T5.05d (licence texts + versions, R117/R121) *proposed* at the same gate.
+> Status: v1.6 · Last updated: 2026-12-11
+> v1.6: Quan's notes at the T5.07 review (2026-12-11): Phase 6 builds on the existing layout (no rebuild) and starts with result plots, save model and predict (new T6.00a, T6.00b; T6.04a, T6.13a, T6.13b moved up); Phase 7 is Quan's internal alpha, left blank; the v1.0 release is Phase 8. Folding T5.06 into Phase 7 is *proposed* (approved by merging the gate PR).
+> v1.5: Phase 6 detailed at the T5.07 gate (*proposed* until Quan merges the gate PR): T6.01a–T6.21. T5.05d (licence texts + versions, R117/R121) *proposed* at the same gate.
 > v1.4: T5.00b split (estimate L): grid search progress + cancel (R106 (2)) moved to the new step T5.00c, which needs Quan's approval of `runners/__init__.py`.
 > v1.3: Phase 4 gate (T4.12, *proposed* until Quan merges the gate PR) — Phase 5 detailed (T5.00 engine and T5.00b UI gate fixes added before T5.01).
 > v1.2: revise 261206 (Quan, 2026-12-06, Q1/Q2 approved) — new Phase 4 steps T4.06r (design direction, 👤), T4.06d, T4.06e, T4.06f, T4.06g, T4.02d, T4.09b, T4.09c, T4.10b, T4.10c (👤), T4.13a, T4.13b; T4.07 and T4.12 amended (`/audit-ui`); Phase 6 outline gains Learn content, per-type peeks, favourites, focus mode, auto-layout, Export `.py`. T4.08, T4.10, T4.11, T4.11b now run after T4.13b.
@@ -24,9 +25,10 @@
 | 3 | 2 Pipeline engine | `phase-2` | `vibechem-core` 0.2 + CLI |
 | 4 | 3 Native kernels | `phase-3` | `vibechem-native` 0.1 |
 | 5 | 4 Engine API + UI | `phase-4` | Dev build of the app |
-| 6 | 5 Desktop hardening | `phase-5` | **Alpha** (internal + S5 usability test) |
+| 6 | 5 Desktop hardening | `phase-5` | **Alpha** (internal) |
 | 7 | 6 P0 breadth | `phase-6` | **Beta = demo v0** |
-| 8 | 7 v1.0 release | `phase-7` | **v1.0** |
+| 8 | 7 Internal alpha (Quan) | `phase-7` | Quan's feedback fixed |
+| 9 | 8 v1.0 release | `phase-8` | **v1.0** |
 A phase starts only after the previous phase's PR is merged into `main`.
 
 ## How to run
@@ -116,18 +118,21 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.05b Minimal CSV import screen 👁 |
 | [x] T5.05c Show validation metrics in the Inspector 👁 |
 | [ ] T5.05d Ship licence texts and align versions *(proposed, T5.07)* |
-| [ ] T5.06 S5 usability test 👤 |
 | [ ] T5.07 Phase gate 👤 |
 
 | Phase 6 *(proposed, T5.07)* |
 |---|
+| [ ] T6.00a Predictions and residuals from a model run |
+| [ ] T6.00b Predicted-vs-measured and residual plots 👁 |
+| [ ] T6.04a PCA with T² and Q |
+| [ ] T6.13a Model package and prediction with applicability domain 🔒 |
+| [ ] T6.13b Predict mode screen 👁 |
 | [ ] T6.01a Smoothing, signal conversion and scaling blocks |
 | [ ] T6.01b Normalisations, EMSC, spike removal and PCA denoising |
 | [ ] T6.02 Baseline correction blocks |
 | [ ] T6.03a Data handling blocks |
 | [ ] T6.03b Metadata merge, multi-file import and data export (engine) |
 | [ ] T6.03c Import screen: all formats, preview and dataset picker 👁 |
-| [ ] T6.04a PCA with T² and Q |
 | [ ] T6.04b Clustering, correlation, SNR and band integration |
 | [ ] T6.05a Remaining splits and validation schemes |
 | [ ] T6.05b Permutation test |
@@ -146,8 +151,6 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [ ] T6.11b Spectra viewer: Quasar-level functions 👁 |
 | [ ] T6.12a Figure export: TIFF, EPS, PDF, SVG, PNG (engine) |
 | [ ] T6.12b Figure composer screen 👁 |
-| [ ] T6.13a Model package and prediction with applicability domain 🔒 |
-| [ ] T6.13b Predict mode screen 👁 |
 | [ ] T6.14a Report, methods paragraph and bibliography (engine) 🔒 |
 | [ ] T6.14b Python export and export buttons |
 | [ ] T6.15 Pipeline templates |
@@ -160,7 +163,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [ ] T6.20 S7 study 👤 |
 | [ ] T6.21 Phase 6 gate (= demo v0) 👤 |
 
-Phase 7: outline at the end of this file; its status rows are added when it is detailed.
+Phases 7 and 8: see the end of this file; their status rows are added when they are detailed.
 
 ---
 
@@ -911,22 +914,51 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** the installed app contains `LICENSE`, `THIRD_PARTY.md` and a licence file for every bundled Python and npm package and font (OFL texts), in a `licenses/` folder next to the app resources; `THIRD_PARTY.md` font rows name the shipped fonts; core, engine and native versions equal the app version (0.1.0) and a check fails when they differ; a missing core/engine package version fails the cache key instead of becoming `null`; a 0.1.0 section in `CHANGELOG.md`.
 - **Done when:** the installers run on 3 OS is green and its packaged smoke test asserts `LICENSE`, `THIRD_PARTY.md` and one dependency licence (e.g. SciPy) exist in the packaged app; `check.py --fast` fails on a version mismatch (shown once, then reverted) and passes; a unit test shows that changing the engine version changes the `result_key`; Copy diagnostics shows engine 0.1.0.
 
-### T5.06 · S5 usability test 👤 · Size S · depends T5.00, T5.00b, T5.05b, T5.05c
-- **Read:** PRD §7 items 5 and 7; QA.md §9.1
-- **Protocol (decided by Quan, 2026-12-11):** 5 participants, one session of about 45 minutes each. The task goes from a CSV file to a nested-CV PLS model; the report and template part of PRD §7 item 1 is left out (both are Phase 6).
-- **Do:** Claude Code prepares the test kit: task script (CSV → nested-CV PLS model; PRD §7 item 1 without report and template), SUS questionnaire EN/JA/VI, an observation sheet, and the Alpha build links; Quan runs the sessions and records the results in a new S5 study note under `docs/studies/` (created by this step).
-- **Done when:** Quan has run the sessions; SUS score and task success rate recorded; findings → issues or RISKS.md rows.
-
 ### T5.07 · Phase 5 gate (= Alpha) 👤 · Size S
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md
 - **Do:** remind Quan of the deferred Phase 4 manual checks (QA §9.1 items 1–9), earlier if Quan is back at the machine; gate report; `production-audit` (first time, from Phase 5); `/audit-ui full` over every changed screen; detail Phase 6 in TASKS.md.
 - **Done when:** phase PR ready. 👤 Quan: QA §9.1 items 1–9 on the installed Alpha build, approve the Phase 6 detail, merge `phase-5 → main`.
 
 ## Phase 6 — P0 breadth · Beta = demo v0
-*Detailed at the Phase 5 gate (T5.07); Quan approves this detail, including every item marked proposed, by merging the gate PR.* The steps follow the catalog P0 groups. T6.19–T6.21 (studies and the demo v0 gate) run last.
+*Detailed at the Phase 5 gate (T5.07); Quan approves this detail, including every item marked proposed, by merging the gate PR.* Phase 6 adds features and improves UI/UX on the existing layout; nothing is rebuilt. It starts with the path a user needs first (result plots, save a model, predict new data: T6.00a, T6.00b, T6.04a, T6.13a, T6.13b); the other steps follow the catalog P0 groups. T6.19–T6.21 (studies and the demo v0 gate) run last.
 **Exit:** every catalog P0 function and every PRD F-feature is in the app, each algorithm passes a reference test, and Quan has accepted the Beta build.
 
 **Every step that adds a block also delivers** (so the steps below do not repeat it): the block template (`block-template` skill), a METHODS.md entry, `references` entries (F-75), the glyph (rename the provisional one, UI_GUIDE.md §4.2), the title, parameter, port and student tooltip strings in EN/JA/VI (F-08, UI_GUIDE.md §7), and a reference test against a value that does not come from the code being wrapped or ported (paper, other software or hand calculation; TECH_STACK.md §11.1 rule 3, §11.2 rule 5). Fitted blocks join the leakage suite. A new port type, parameter type, field or error code is proposed in DATA_MODEL.md first. A step that ports pengoo code stops `MISSING_INPUT` if the local `pengoo/` folder is missing.
+
+### T6.00a · Predictions and residuals from a model run · Size M
+- **Read:** PRD F-45; RISKS.md R116; DATA_MODEL.md §2.8, §4.2
+- **Reuse:** the stored `Results` of the validation blocks; the T4.04 preview route
+- **Files:** `packages/engine/src/vibechem_engine/api/`, its tests, `docs/DATA_MODEL.md`, `app/renderer/src/api/`
+- **Do:** propose in DATA_MODEL.md §2.8 how the API sends measured values, cross-validated predictions, residuals, sample IDs and per-column metrics, then build it (R116 (b), (d)). Regression only.
+- **Done when:** an API test on the reference PLS pipeline returns predictions whose RMSE equals the reported RMSECV, and per-column metrics for PLS2.
+
+### T6.00b · Predicted-vs-measured and residual plots 👁 · Size M · depends T6.00a
+- **Read:** UI_GUIDE.md §0 C15, §2.4; RISKS.md R116
+- **Reuse:** uPlot and the T4.08a plot code; pengoo plot layouts as the specification only
+- **Files:** `app/renderer/src/plots/`, `app/renderer/src/inspector/`, `app/renderer/src/i18n/`, `app/e2e/`
+- **Do:** predicted against measured (with the 1:1 line) and residuals against predicted, opened from the validation block; hover shows the sample ID and values; metrics shown above the parameters (R116 (a)). Existing layout, no new screen structure.
+- **Done when:** e2e: after a nested-CV run both plots open, each with an accessible name and a text summary; the metrics are visible without scrolling at 1280 × 800; `/audit-ui full` on the changed screens has no `fail`.
+
+### T6.04a · PCA with T² and Q · Size M
+- **Read:** FUNCTION_CATALOG.md §3, §11; TECH_STACK.md §11.1 (`projection/pca.py`), §11.2 (`_fit_pca`, `_plot_outlier_diagnostics`); DATA_MODEL.md §4.2 (`Model`, kind `projection`)
+- **Reuse:** wrap scikit-learn `PCA`; port pengoo T², Q and leverage with the limit defects fixed
+- **Files:** `packages/core/src/vibechem_core/blocks/explore/`, `packages/core/tests/`, `docs/METHODS.md`, `docs/DATA_MODEL.md` (output columns), `app/renderer/src/` (glyphs, i18n)
+- **Do:** a fitted PCA block with scores, loadings, explained variance, T², Q and their limits (Beta limit for calibration samples, F limit for new samples, Jackson–Mudholkar for Q).
+- **Done when:** scores and loadings match an independent eigen-decomposition up to sign; T² and Q limits match published or hand-calculated values; no limit falls back to a percentile without a warning; the block works inside the leakage suite.
+
+### T6.13a · Model package and prediction with applicability domain 🔒 · Size M · depends T6.00a, T6.04a
+- **Read:** PRD F-70, F-71; DATA_MODEL.md §2.9, §2.10, §4.7, §6.4; RISKS.md R35
+- **Reuse:** the existing `.vcm` format code; `save_state`/`load_state`; the T6.04a limits
+- **Files:** `packages/engine/src/vibechem_engine/formats/`, `packages/engine/src/vibechem_engine/api/`, `packages/engine/src/vibechem_engine/cli/`, their tests, `docs/DATA_MODEL.md`
+- **Do:** define in DATA_MODEL.md §6.4 which nodes and applicability-domain values a package holds; export a PLS model (PCR and MLR join in T6.07a, DModX in T6.10a); the predictions endpoint of §2.10 with T², Q, axis and Y-range checks. No pickle.
+- **Done when:** a saved package predicts the same values as the pipeline that made it (to 1e-12) in a fresh process; an out-of-domain sample is flagged and a wrong axis gives `MODEL_AXIS_MISMATCH`; corrupted and hostile packages give `MODEL_PACKAGE_INVALID`.
+
+### T6.13b · Predict mode screen 👁 · Size M · depends T6.13a, T6.00b
+- **Read:** PRD F-71; UI_GUIDE.md §0, §5
+- **Reuse:** the existing CSV import panel (other formats arrive with T6.03c); the file dialog bridge; the table and plot components
+- **Files:** `app/renderer/src/` (predict panel, `App.tsx`), `app/renderer/src/i18n/`, `app/main/`, `app/e2e/`
+- **Do:** "Save model" on a model block; "Predict" loads a package and a dataset, shows predictions with applicability flags (not by colour alone) and exports them.
+- **Done when:** e2e: train, save, predict on a second file, see one flagged sample and export the CSV; `/audit-ui full` has no `fail`.
 
 ### T6.01a · Smoothing, signal conversion and scaling blocks · Size M
 - **Read:** FUNCTION_CATALOG.md §4; TECH_STACK.md §11, §11.1 (preprocessing), §11.2 (preprocessing); METHODS.md §2, §3
@@ -969,13 +1001,6 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Files:** `app/renderer/src/` (import panel, inspector, `App.tsx`), `app/renderer/src/i18n/`, `app/main/` (file dialog), `app/e2e/`
 - **Do:** preview of cell values; shows which columns a changed spectral range leaves out; Excel, spectral formats and several files at once; metadata merge; the Dataset block picks a project dataset from a list; an "Import data" button on the empty canvas; export data from the Inspector.
 - **Done when:** e2e: import two JCAMP files together, merge a metadata CSV, delete the Dataset block and pick the dataset again; `/audit-ui quick` has no `fail`; R114 closed.
-
-### T6.04a · PCA with T² and Q · Size M
-- **Read:** FUNCTION_CATALOG.md §3, §11; TECH_STACK.md §11.1 (`projection/pca.py`), §11.2 (`_fit_pca`, `_plot_outlier_diagnostics`); DATA_MODEL.md §4.2 (`Model`, kind `projection`)
-- **Reuse:** wrap scikit-learn `PCA`; port pengoo T², Q and leverage with the limit defects fixed
-- **Files:** `packages/core/src/vibechem_core/blocks/explore/`, `packages/core/tests/`, `docs/METHODS.md`, `docs/DATA_MODEL.md` (output columns), `app/renderer/src/` (glyphs, i18n)
-- **Do:** a fitted PCA block with scores, loadings, explained variance, T², Q and their limits (Beta limit for calibration samples, F limit for new samples, Jackson–Mudholkar for Q).
-- **Done when:** scores and loadings match an independent eigen-decomposition up to sign; T² and Q limits match published or hand-calculated values; no limit falls back to a percentile without a warning; the block works inside the leakage suite.
 
 ### T6.04b · Clustering, correlation, SNR and band integration · Size M · depends T6.04a
 - **Read:** FUNCTION_CATALOG.md §3, §4; TECH_STACK.md §11.1 (`hierarchical.py`, `kmeans.py`, `owsnr`, `integrate.py`), §11.2 (`_pearson_profile`)
@@ -1024,7 +1049,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Reuse:** scikit-learn `PCA` + `LinearRegression` pipeline; the existing CV, grid-search and nested-CV runners
 - **Files:** `packages/core/src/vibechem_core/blocks/model/`, `packages/core/src/vibechem_core/blocks/validate/`, `packages/engine/src/vibechem_engine/runners/`, their tests, `docs/METHODS.md`, `app/renderer/src/` (glyphs, i18n)
 - **Do:** PCR and MLR blocks; remove the PLS-only assumptions in the runners so a model declares its own tuning parameter (or none).
-- **Done when:** PCR and MLR match an independent least-squares solution; MLR with more variables than samples gives a typed error; CV and nested CV run with both; the PLS golden files do not change.
+- **Done when:** PCR and MLR match an independent least-squares solution; MLR with more variables than samples gives a typed error; CV and nested CV run with both; the PLS golden files do not change. A saved PCR and a saved MLR model package predict the same values as their pipeline.
 
 ### T6.07b · Ridge, Lasso and Elastic Net · Size S · depends T6.07a
 - **Read:** FUNCTION_CATALOG.md §9; METHODS.md §1
@@ -1061,19 +1086,19 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** a block that compares two or more `Results` on the same samples (a `multiple` input), with paired tests on CV errors; a bias and slope test on a test set. The `n_perm` default is settled in METHODS.md.
 - **Done when:** the bias t-test and slope test match a hand calculation; the randomisation test matches an exact enumeration on a small example; results over different samples are paired by sample ID or refused.
 
-### T6.10a · Diagnostics data: residuals, leverage, influence, confusion matrix, ROC · Size M · depends T6.04a, T6.08a
+### T6.10a · Diagnostics data: residuals, leverage, influence, confusion matrix, ROC · Size M · depends T6.00a, T6.04a, T6.08a
 - **Read:** FUNCTION_CATALOG.md §14; PRD F-45; TECH_STACK.md §11.1 (`regression/pls.py`); RISKS.md R116; DATA_MODEL.md §2.8, §4.2
 - **Reuse:** port o3 DModX and residual SSX; scikit-learn `confusion_matrix`, `roc_curve`, `roc_auc_score`
 - **Files:** `packages/core/src/vibechem_core/blocks/model/`, `packages/core/src/vibechem_core/metrics.py`, `packages/engine/src/vibechem_engine/api/`, their tests, `docs/METHODS.md`, `docs/DATA_MODEL.md`, `THIRD_PARTY.md`
-- **Do:** propose in DATA_MODEL.md §2.8 how the API sends `Results.details`, predictions and per-column metrics, then build it (R116 (b), (d)); compute residuals, leverage, T²/Q, DModX, confusion matrix and ROC curves.
-- **Done when:** leverage and DModX match an independent matrix calculation; the confusion matrix and AUC match a hand count; an API test returns per-column PLS2 metrics.
+- **Do:** extend the T6.00a API with the rest of `Results.details`; compute leverage, T²/Q, DModX, confusion matrix and ROC curves.
+- **Done when:** leverage and DModX match an independent matrix calculation; the confusion matrix and AUC match a hand count.
 
-### T6.10b · Diagnostic plots and peeks 👁 · Size M · depends T6.10a, T6.05b, T6.06c
+### T6.10b · Diagnostic plots and peeks 👁 · Size M · depends T6.00b, T6.10a, T6.05b, T6.06c
 - **Read:** FUNCTION_CATALOG.md §14; UI_GUIDE.md §0 C15, §2.4; RISKS.md R116
 - **Reuse:** uPlot and the T4.08a plot code; pengoo plot layouts as the specification only
 - **Files:** `app/renderer/src/plots/`, `app/renderer/src/inspector/`, `app/renderer/src/canvas/` (peek sparklines), `app/renderer/src/i18n/`, `app/e2e/`
-- **Do:** RMSECV against latent variables, predicted against reference, residuals, leverage and T²/Q influence, coefficients, VIP and loadings over the spectrum, confusion matrix, ROC, permutation distribution, selection stability map; metrics shown above the parameters (R116 (a)); per-type peek sparklines.
-- **Done when:** e2e: after a nested-CV run each plot opens and has an accessible name and text summary; the metrics are visible without scrolling at 1280 × 800; `/audit-ui full` on the changed screens has no `fail`; R116 updated.
+- **Do:** RMSECV against latent variables, leverage and T²/Q influence, coefficients, VIP and loadings over the spectrum, confusion matrix, ROC, permutation distribution, selection stability map; per-type peek sparklines.
+- **Done when:** e2e: after a nested-CV run each plot opens and has an accessible name and text summary; `/audit-ui full` on the changed screens has no `fail`; R116 updated.
 
 ### T6.11a · Exploration plots 👁 · Size M · depends T6.04b
 - **Read:** FUNCTION_CATALOG.md §3; UI_GUIDE.md §0, §2.4
@@ -1102,20 +1127,6 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Files:** `app/renderer/src/plots/`, `app/renderer/src/i18n/`, `app/main/` (save dialog, print-to-PDF), `app/e2e/`
 - **Do:** place one or more plots in journal or custom templates with panel labels; live preflight (size, pixels, DPI, file size after export, warnings); batch export.
 - **Done when:** e2e: a two-panel single-column figure exports to TIFF and PDF; a font below 6 pt and a DPI below 300 show a warning; `/audit-ui full` has no `fail`.
-
-### T6.13a · Model package and prediction with applicability domain 🔒 · Size M · depends T6.07a, T6.10a
-- **Read:** PRD F-70, F-71; DATA_MODEL.md §2.9, §2.10, §4.7, §6.4; RISKS.md R35
-- **Reuse:** the existing `.vcm` format code; `save_state`/`load_state`; the T6.04a limits and T6.10a DModX
-- **Files:** `packages/engine/src/vibechem_engine/formats/`, `packages/engine/src/vibechem_engine/api/`, `packages/engine/src/vibechem_engine/cli/`, their tests, `docs/DATA_MODEL.md`
-- **Do:** define in DATA_MODEL.md §6.4 which nodes and applicability-domain values a package holds; export a model; the predictions endpoint of §2.10 with T², Q, axis and Y-range checks. No pickle.
-- **Done when:** a saved package predicts the same values as the pipeline that made it (to 1e-12) in a fresh process; an out-of-domain sample is flagged and a wrong axis gives `MODEL_AXIS_MISMATCH`; corrupted and hostile packages give `MODEL_PACKAGE_INVALID`.
-
-### T6.13b · Predict mode screen 👁 · Size M · depends T6.13a, T6.03c
-- **Read:** PRD F-71; UI_GUIDE.md §0, §5
-- **Reuse:** the import panel; the file dialog bridge; the table and plot components
-- **Files:** `app/renderer/src/` (predict panel, `App.tsx`), `app/renderer/src/i18n/`, `app/main/`, `app/e2e/`
-- **Do:** "Save model" on a model block; "Predict" loads a package and a dataset, shows predictions with applicability flags (not by colour alone) and exports them.
-- **Done when:** e2e: train, save, predict on a second file, see one flagged sample and export the CSV; `/audit-ui full` has no `fail`.
 
 ### T6.14a · Report, methods paragraph and bibliography (engine) 🔒 · Size M · depends T6.10a, T6.05b
 - **Read:** PRD F-72, F-74, F-75; DATA_MODEL.md §2.9; `docs/references.bib`; TECH_STACK.md §11.2 (`_export_report`, specification only)
@@ -1156,8 +1167,8 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Read:** UI_GUIDE.md §7, §9; RISKS.md R88, R93, R94, R112; DATA_MODEL.md §2.2
 - **Reuse:** the existing settings panel and `/settings` route
 - **Files:** `app/renderer/src/` (settings, library, theme tokens), `packages/engine/src/vibechem_engine/api/`, `app/main/` (update check), `docs/DATA_MODEL.md`, `app/e2e/`
-- **Do:** propose a `theme` field and a "Show tips for students" field in DATA_MODEL.md §2.2 and move the theme there; announce an added block to screen readers; dark scrollbars (`color-scheme`); apply Quan's decision on the React Flow attribution (R93 (a)); make the update check see a pre-release Beta (R112 (a)).
-- **Done when:** tests: theme and tips setting survive a restart; tips off hides tooltips; a mocked pre-release shows the update notice; R88 (b), (e), (f), R94 (a) and R112 (a) closed, R93 (a) updated.
+- **Do:** propose a `theme` field and a "Show tips for students" field in DATA_MODEL.md §2.2 and move the theme there; announce an added block to screen readers; dark scrollbars (`color-scheme`); apply Quan's decision on the React Flow attribution (R93 (a)); make the update check see a pre-release Beta (R112 (a)); fix the four S3 UI findings of the Phase 5 gate (R127 (a)–(d)).
+- **Done when:** tests: theme and tips setting survive a restart; tips off hides tooltips; a mocked pre-release shows the update notice; R88 (b), (e), (f), R94 (a), R112 (a) and R127 (a)–(d) closed, R93 (a) updated.
 
 ### T6.18a · Learn content: data, preprocessing and exploration blocks · Size M · depends T6.01b, T6.02, T6.03a, T6.04b
 - **Read:** UI_GUIDE.md §7, §7.1; PRD F-08; METHODS.md entries of these blocks
@@ -1175,14 +1186,14 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 
 ### T6.19 · S6 study 👤 · Size S · depends T6.15, T6.16, T6.13b, T6.14b
 - **Read:** PRD §7; the S6 protocol from Quan (it lives in his project notes, not in this repository)
-- **Reuse:** the T5.06 test kit
+- **Reuse:** —
 - **Files:** `docs/research/`
 - **Do:** Claude Code prepares the study kit from Quan's protocol (stop `MISSING_INPUT` if it is not given); Quan runs the study and records the results.
 - **Done when:** the results are recorded in `docs/research/` and each finding is an issue or a RISKS.md row.
 
 ### T6.20 · S7 study 👤 · Size S · depends T6.15, T6.16, T6.13b, T6.14b
 - **Read:** PRD §7; the S7 protocol from Quan (not in this repository)
-- **Reuse:** the T5.06 and T6.19 test kits
+- **Reuse:** the T6.19 test kit
 - **Files:** `docs/research/`
 - **Do:** as T6.19, for S7.
 - **Done when:** the results are recorded in `docs/research/` and each finding is an issue or a RISKS.md row.
@@ -1190,8 +1201,15 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 ### T6.21 · Phase 6 gate (= demo v0) 👤 · Size M · depends T6.11b, T6.12b, T6.17a, T6.17b, T6.18b, T6.19, T6.20
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md; RISKS.md; ARCHITECTURE.md §7 (ADRs); PRD §7 and Appendix A
 - **Reuse:** `production-audit`, `/audit-ui full`, `council`; the installers workflow
-- **Do:** gate report; check every P0 catalog row and every Appendix A parity task against a block or screen, and list the blocks without a reference test (target none); **risk review** (RISKS.md grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3); **ADR-005 review** (custom panels, now that range-brushing candidates exist); build the Beta installers; detail Phase 7 in TASKS.md.
-- **Done when:** the phase PR is ready and the installers run is green on 3 OS. 👤 Quan: QA §9.1 items 1–10 on the installed Beta build, publishes the Beta release, approves the Phase 7 detail and merges `phase-6 → main`.
+- **Do:** gate report; check every P0 catalog row and every Appendix A parity task against a block or screen, and list the blocks without a reference test (target none); **risk review** (RISKS.md grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3); **ADR-005 review** (custom panels, now that range-brushing candidates exist); build the Beta installers.
+- **Done when:** the phase PR is ready and the installers run is green on 3 OS. 👤 Quan: QA §9.1 items 1–10 on the installed Beta build, publishes the Beta release, and merges `phase-6 → main`.
 
-## Phase 7 — v1.0 release (outline)
-T7.01 release workflow + Zenodo · T7.02 docs site · T7.03 feedback channels · T7.04 JOSS paper draft 👤 · T7.05 SignPath application 👤 · T7.06 release checklist (QA §9.2) 👤 · S8 analysis.
+## Phase 7 — Internal alpha (Quan)
+*Decided by Quan, 2026-12-11.* Quan tests the app, breaks it, improves details and runs feedback sessions in their own way; no test kit, participant sheets or questionnaire are prepared. Findings go in the table below; steps are written from it when Quan hands it over. The table is left blank on purpose.
+
+| # | What I saw | What I want | Priority | Status |
+|---|---|---|---|---|
+| | | | | |
+
+## Phase 8 — v1.0 release (outline)
+T8.01 release workflow + Zenodo · T8.02 docs site · T8.03 feedback channels · T8.04 JOSS paper draft 👤 · T8.05 SignPath application 👤 · T8.06 release checklist (QA §9.2) 👤 · S8 analysis.
