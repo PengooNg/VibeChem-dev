@@ -117,7 +117,8 @@ def summary(value: object, producer: Producer) -> dict[str, Any]:
         }
     if isinstance(value, Results):
         return {"kind": value.kind, "metrics": _finite(value.metrics), "y_unit": value.y_unit,
-                "leakage_safe": value.leakage_safe}  # fmt: skip
+                "leakage_safe": value.leakage_safe,
+                "per_column": _finite(value.details.get("per_column"))}  # fmt: skip
     table = cast(Mapping[str, Any], value)  # a Table: column -> array
     columns = [(name, np.asarray(column)) for name, column in table.items()]
     return {

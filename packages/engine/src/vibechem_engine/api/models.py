@@ -283,6 +283,7 @@ class ResultsSummary(_Out):
     metrics: dict[str, float | None]
     y_unit: str | None
     leakage_safe: bool
+    per_column: dict[str, dict[str, float | None]] | None = None
 
 
 class TableColumn(_Out):

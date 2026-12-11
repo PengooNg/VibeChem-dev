@@ -35,8 +35,8 @@ from vibechem_engine.api.preview import (
 from vibechem_engine.runners import PipelineRun
 
 from . import test_results, test_runs
-from .test_datasets import Project, check_error
-from .test_pipelines import Pipelines, _set, node  # pyright: ignore[reportPrivateUsage]
+from .test_datasets import CSV, Project, check_error
+from .test_pipelines import Pipelines, _set, edges, node  # pyright: ignore[reportPrivateUsage]
 from .test_results import get, key_of, ran, read_summary
 
 
@@ -291,8 +291,42 @@ def test_scatter_of_a_regression_result_gives_predictions_and_residuals(
     assert np.array_equal(found.column("y_pred_octane").to_numpy(), cv.predictions["y_pred_octane"])
     # One repeat, pooled aggregation: the RMSE of what is sent is the reported RMSECV.
     rmse = np.sqrt(np.mean(residuals_of(found, "octane") ** 2))
-    reported = read_summary(project, key)["content"]["metrics"]["rmsecv"]
-    assert_close(rmse, reported, rtol=1e-12, atol=0)
+    content = read_summary(project, key)["content"]
+    assert_close(rmse, content["metrics"]["rmsecv"], rtol=1e-12, atol=0)
+    assert content["per_column"] is None  # PLS1: the metrics are the column's
+
+
+def test_pls2_gets_metrics_per_column(project: Project, tmp_path: Path) -> None:
+    # The gasoline CSV with a second Y column that is not a multiple of the first.
+    header, *lines = CSV.read_text(encoding="utf-8").splitlines()
+    rows = [line.split(",", 2) for line in lines]
+    two = [f"{s},{y},{(float(y) - 85) ** 2 + i % 3:.4f},{x}" for i, (s, y, x) in enumerate(rows)]
+    path = tmp_path / "two.csv"
+    text = "\n".join([header.replace("octane,", "octane,other,"), *two])
+    path.write_text(text, encoding="utf-8")
+    imported = project.import_csv(path, y=["octane", "other"])
+    assert imported.status_code == 201, imported.text
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": imported.json()["dataset_id"]}),
+        node("nd_kfold", "validate.kfold", {"k": 4}),
+        node("nd_pls", "model.pls", {"n_components": 3}),
+        node("nd_cv", "validate.cv"),
+    ]
+    wires = edges("src.spectra -> kfold.spectra", "src.spectra -> pls.spectra",
+                  "pls.model -> cv.model", "kfold.folds -> cv.folds")  # fmt: skip
+    pipelines = Pipelines(project)
+    pipeline_id = _set(pipelines, nodes, wires)
+    doc = project.client.get(f"{pipelines.url}/{pipeline_id}", headers=project.auth).json()
+    ran(project, doc)
+
+    key = key_of(project, doc, "nd_cv", "results")
+    per_column = read_summary(project, key)["content"]["per_column"]
+    assert list(per_column) == ["octane", "other"]
+    found = preview_of(project, key, "scatter", view="scatter")
+    for name, metrics in per_column.items():
+        rmse = np.sqrt(np.mean(residuals_of(found, name) ** 2))
+        assert_close(rmse, metrics["rmsecv"], rtol=1e-12, atol=0)
+        assert_close(np.mean(residuals_of(found, name)), metrics["bias_cv"], rtol=0, atol=1e-12)
 
 
 def test_preview_refusals(project: Project, pipeline: dict[str, Any]) -> None:

@@ -481,6 +481,8 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
 }
 ```
 
+*(Proposed T6.00a.)* `content` of a `Results` also has `per_column`: `{ "<Y column>": { "<metric>": number | null } }`, the METHODS.md §8 CV metrics of every Y column in its original units, for a multi-column regression (PLS2) from `validate.cv` or `validate.nested_cv`; otherwise `null` (one Y column: `metrics` already are that column's; classification; `validate.grid_search`, which does not store them). With PLS2, `metrics.rmsecv` is in fitted units when Y was scaled (METHODS.md N28).
+
 **`GET …/results/{result_key}/preview`** → `200` Arrow IPC
 Query parameters:
 | Param | Values | Default |
@@ -693,7 +695,7 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 | `leakage_safe` | bool | Copied from validation (§2.6) |
 | `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution) |
 
-Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind`.
+Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind` and `per_column` (§2.8, proposed T6.00a).
 Core: `vibechem_core.data.Results` (same fields; `predictions` and `candidates` are column name → NumPy array mappings like every core table) *(proposed T2.10a)*. Classification metric names: METHODS.md §8 (N22, proposed T2.10a).
 
 **`ImageCube`** (P2; the type is fixed now so imaging blocks need no format change)
