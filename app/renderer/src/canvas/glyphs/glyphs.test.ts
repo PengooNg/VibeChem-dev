@@ -10,6 +10,7 @@ import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
 // has no engine); e2e/library.spec.ts fails on a live block without a glyph or strings.
 const REGISTERED = [
   "data.dataset",
+  "explore.pca",
   "preprocess.autoscale",
   "preprocess.cut",
   "preprocess.detrend",

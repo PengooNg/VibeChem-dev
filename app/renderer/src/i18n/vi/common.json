@@ -151,6 +151,17 @@
         }
       }
     },
+    "explore": {
+      "pca": {
+        "title": "PCA",
+        "tip": "Tìm vài hướng giải thích phần lớn sự khác biệt giữa các phổ. Dùng để xem nhóm, xu hướng và mẫu bất thường (T² và Q).",
+        "search": "PCA, phân tích thành phần chính, điểm, hệ số tải, T², Hotelling, phần dư Q, mẫu ngoại lai",
+        "params": {
+          "n_components": "Số thành phần chính (PC)",
+          "confidence": "Mức tin cậy của giới hạn"
+        }
+      }
+    },
     "model": {
       "pls": {
         "title": "Hồi quy PLS",
