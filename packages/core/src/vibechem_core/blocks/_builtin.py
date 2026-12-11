@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from vibechem_core.blocks.data.dataset import Dataset
+from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.preprocess.cut import Cut
@@ -35,7 +36,7 @@ def build_registry() -> Registry:
     for block in (
         Dataset, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, CrossValidation, ContiguousBlocks, GroupKFold,
-        KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV,
+        KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PCA,
     ):  # fmt: skip
         registry.register(block)
     return registry
