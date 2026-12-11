@@ -7,6 +7,7 @@ import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  decodePredictions,
   decodePreview,
   decodeSpectra,
   EngineRequestError,
@@ -270,5 +271,30 @@ describe("decodePreview", () => {
     expect(Array.from(preview.x)).toEqual([900, 902, 904]);
     expect(Array.from(preview.y[0] ?? [])).toEqual([1, 2, 3]);
     expect(preview.rows).toEqual([4]);
+  });
+});
+
+describe("decodePredictions", () => {
+  const table = () =>
+    tableFromArrays({
+      sample_id: ["a", "b"],
+      y_true_octane: new Float64Array([85, 86]),
+      y_pred_octane: new Float64Array([85.5, 85]),
+      residual_octane: new Float64Array([0.5, -1]),
+    });
+
+  it("reads sample IDs and one set of values per Y column", () => {
+    const sent = table();
+    sent.schema.metadata.set("y_columns", '["octane"]');
+    const { sampleIds, columns } = decodePredictions(tableToIPC(sent, "stream"));
+    expect(sampleIds).toEqual(["a", "b"]);
+    expect(columns.map((c) => c.name)).toEqual(["octane"]);
+    expect(Array.from(columns[0]?.measured ?? [])).toEqual([85, 86]);
+    expect(Array.from(columns[0]?.predicted ?? [])).toEqual([85.5, 85]);
+    expect(Array.from(columns[0]?.residual ?? [])).toEqual([0.5, -1]);
+  });
+
+  it("fails on an answer without the Y column names", () => {
+    expect(() => decodePredictions(tableToIPC(table(), "stream"))).toThrow(/y_columns/);
   });
 });
