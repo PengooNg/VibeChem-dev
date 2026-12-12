@@ -540,6 +540,8 @@ Behaviour for `view=spectra`:
 | `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
 | `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
 
+`kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the `default_seed` setting). The export is `failed` with the error as `error` when the run fails.
+
 **`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
 
 ### 2.10 Predictions (Predict mode, F-71)
@@ -563,7 +565,8 @@ Behaviour for `view=spectra`:
   }
 }
 ```
-Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found`. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
+`applicability` fields *(T6.13a)*: `n_samples`; `n_outside_t2` and `n_outside_q` count the rows above the T² and Q limits of §6.4; `axis_check` is `"ok"` (an axis mismatch is an error, below); `y_range_warning` as §6.4. The result `result_key` is a `Table` (§4.2) with the columns `row_index`, `sample_id`, `y_pred_<column>`, `t2`, `q`, `outside_t2`, `outside_q`, `outside_y_range` (booleans per row). `dataset_id` must be a dataset of the project (`404 DATASET_NOT_FOUND`); a `model_path` that is not an absolute path to a file → `422 REQUEST_INVALID` (`body.model_path`). The prediction runs inside the POST (a package and one dataset are small next to a run), which returns `202`; the first GET already shows `succeeded`. A package or axis error is returned by the POST itself.
+Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
 
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
@@ -912,9 +915,28 @@ State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {
 | `name` | str, non-empty | §2.10 `model.name` |
 | `vibechem_version` | str | App version that wrote it |
 | `trained_at` | timestamp | |
-| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model; which nodes, and the applicability-domain content, are defined by the export / predict steps (F-70, F-71) |
+| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model (*T6.13a*, below) |
 | `states` | `[{node_id, block_id, block_version}]` | One per fitted node; `states[i]` is stored in `states/<i>/`. Each must match a pipeline node's `block_id` and `block_version`, `node_id` unique — so a state can never be given to another block (RISKS R35) |
-Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
+| `applicability` | object or `null` | *(T6.13a)* The applicability domain of the model (below). Optional in the file; `predict` refuses a package without it (`reason: applicability`) |
+
+**What a package holds (T6.13a, `kind: model`, PLS).** The exported node (`model.pls`; PCR and MLR join in T6.07a, DModX in T6.10a) and every node upstream of it. Allowed upstream blocks: one `data.dataset` node, `preprocess.*` blocks and `split.*` blocks. A split block is not stored: the edge from its `train` output is wired to the split's own input, so new data replaces the whole front of the pipeline (`folds` and `test` outputs cannot feed the model). Any other upstream block, a second data source, another model block, a block that scales Y (`target = y`; it needs Y at prediction and moves the Y range into scaled units), or a block that draws random numbers (the package would not repeat its draw) → the export is refused (`422 REQUEST_INVALID`, `body.node_id`). `states` holds one state per fitted node of the package (the fit on the training rows of the pipeline run); every node's `block_version` is the installed block's version. Prediction refuses a package whose nodes are not exactly the model and its data and preprocess ancestors (`reason: pipeline`), whose state arrays are not finite or have `x_std` ≤ 0 (`reason: state`), and data with NaN cells (`BLOCK_MISSING_VALUES`); a NaN or infinite T², Q or prediction counts as outside. At prediction the data source node is replaced by the new dataset and the nodes run in graph order with their stored states.
+
+`applicability` (strict JSON, no NaN):
+| Field | Type | Notes |
+|---|---|---|
+| `model_node` | `NodeId` | The PLS node; its `predictions` output is the prediction |
+| `input_node` | `NodeId` | The data source node the new dataset replaces |
+| `n_train` | int ≥ 3 | Rows the PLS was fitted on |
+| `n_components` | int ≥ 1 | Latent variables of the PLS state |
+| `confidence` | float in (0.5, 1) | Confidence of both limits (default 0.95, export option `confidence`) |
+| `axis` | `{unit, values}` | Axis of the data source dataset the model was trained on; `unit` ∈ §4.1 axis units, `values` finite, strictly monotonic |
+| `y_columns`, `y_min`, `y_max` | `str[]`, `float[]`, `float[]` | Training Y range per column, original units, equal lengths |
+| `t2_limit` | float > 0 | Hotelling T² limit for new rows in PLS score space: A(n−1)(n+1)/(n(n−A))·F(confidence; A, n−A) (METHODS.md N33 limit of `explore.pca`) |
+| `q_limit` | float > 0 | Jackson–Mudholkar limit of Q on the residual eigenvalues of the training X (the `explore.pca` rule, N34) |
+| `q_limit_approximated` | bool | `true` when Jackson–Mudholkar was undefined and Box's χ² limit was used (N34) |
+T² uses the training score variances (`scores` of the PLS state, ddof 1); Q is the squared residual of the scaled, centred X after the scores, `‖x₀ − t Pᵀ‖²`. A sample is *outside T²* / *outside Q* when its value is above the limit. `y_range_warning` is true when any predicted value is below `y_min` or above `y_max`.
+
+Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. When a package is *used* to predict, also `reason: pipeline` (the embedded pipeline has error issues, a block is not installed or has another MAJOR version: `detail`), `reason: applicability` (missing, or not consistent with the states: axis length, Y columns, `model_node` or `input_node` not in the pipeline) and `reason: state` (a state lacks an array a block needs, or its arrays do not fit: `index`, `detail`). The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
 
 ### 6.5 Versions and migrations
 `vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`: 2, `project`: 1, `model`: 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Pipeline v1 → v2 adds `groups: []`, `frames: []`, and `notes: null` on each node (rejecting v1 documents that already contain those keys). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
@@ -975,7 +997,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `RESULT_NOT_FOUND` | 404 | `engine/api` | No readable result with this key from a run of this engine session (`params.result_key`) *(proposed T4.02c)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
-| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4) |
+| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4; `pipeline`, `applicability` and `state` also when predicting, T6.13a) |
 | `PIPELINE_FILE_INVALID` | 422 | `engine/formats` | A pipeline file breaks §6.3 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `PROJECT_FILE_INVALID` | 422 | `engine/formats` | `project.json` breaks §6.2 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `MODEL_AXIS_MISMATCH` | 422 | `engine/formats` | New data's axis doesn't match the model |

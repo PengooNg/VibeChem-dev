@@ -50,6 +50,8 @@ from vibechem_engine.formats.pipeline import NodeId, PipelineFile
 
 __all__ = [
     "MODEL_PACKAGE_INVALID",
+    "Applicability",
+    "AxisSpec",
     "ModelManifest",
     "ModelPackage",
     "StateEntry",
@@ -77,6 +79,44 @@ class StateEntry(StrictModel):
     block_version: Annotated[str, Field(pattern=SEMVER_PATTERN)]
 
 
+class AxisSpec(StrictModel):
+    unit: Literal["nm", "cm-1", "um", "index"]
+    values: Annotated[tuple[float, ...], Field(min_length=1, max_length=10_000_000)]
+
+    @model_validator(mode="after")
+    def _monotonic(self) -> AxisSpec:
+        steps = np.diff(np.asarray(self.values))
+        if not ((steps > 0).all() or (steps < 0).all()):
+            raise ValueError("axis values must be strictly monotonic")
+        return self
+
+
+class Applicability(StrictModel):
+    """Applicability domain of the exported model (DATA_MODEL.md §6.4, T6.13a)."""
+
+    model_node: NodeId
+    input_node: NodeId
+    n_train: Annotated[int, Field(ge=3)]
+    n_components: Annotated[int, Field(ge=1)]
+    confidence: Annotated[float, Field(gt=0.5, lt=1)]
+    axis: AxisSpec
+    y_columns: Annotated[tuple[str, ...], Field(min_length=1)]
+    y_min: tuple[float, ...]
+    y_max: tuple[float, ...]
+    t2_limit: Annotated[float, Field(gt=0)]
+    q_limit: Annotated[float, Field(gt=0)]
+    q_limit_approximated: bool
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Applicability:
+        k = len(self.y_columns)
+        if len(self.y_min) != k or len(self.y_max) != k:
+            raise ValueError("y_min and y_max need one value per y column")
+        if any(lo > hi for lo, hi in zip(self.y_min, self.y_max, strict=True)):
+            raise ValueError("y_min is above y_max")
+        return self
+
+
 class ModelManifest(StrictModel):
     format_version: Literal[1]
     name: Annotated[str, Field(min_length=1)]
@@ -84,6 +124,7 @@ class ModelManifest(StrictModel):
     trained_at: Timestamp
     pipeline: PipelineFile
     states: tuple[StateEntry, ...]
+    applicability: Applicability | None = None
 
     @model_validator(mode="after")
     def _states_match_nodes(self) -> ModelManifest:
@@ -114,17 +155,21 @@ def write_model(package: ModelPackage, path: str | os.PathLike[str]) -> None:
     """Write ``package`` as a ``.vcm`` zip to ``path`` (replaced atomically)."""
     target = Path(path)
     tmp = target.with_name(target.name + ".tmp")
-    with (
-        tempfile.TemporaryDirectory() as folder,
-        zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf,
-    ):
-        zf.writestr("manifest.json", dump(package.manifest))
-        for i, state in enumerate(package.states):
-            root = Path(folder) / str(i)
-            save_state(state, root)
-            zf.write(root / "state.json", f"states/{i}/state.json")
-            for j in range(len(state.arrays)):
-                zf.write(root / "arrays" / f"{j}.npy", f"states/{i}/arrays/{j}.npy")
+    try:
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf,
+        ):
+            zf.writestr("manifest.json", dump(package.manifest))
+            for i, state in enumerate(package.states):
+                root = Path(folder) / str(i)
+                save_state(state, root)
+                zf.write(root / "state.json", f"states/{i}/state.json")
+                for j in range(len(state.arrays)):
+                    zf.write(root / "arrays" / f"{j}.npy", f"states/{i}/arrays/{j}.npy")
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     tmp.replace(target)
 
 

@@ -1,5 +1,122 @@
 {
  "$defs": {
+  "Applicability": {
+   "additionalProperties": false,
+   "description": "Applicability domain of the exported model (DATA_MODEL.md §6.4, T6.13a).",
+   "properties": {
+    "model_node": {
+     "pattern": "^nd_[0-9A-Za-z]+$",
+     "title": "Model Node",
+     "type": "string"
+    },
+    "input_node": {
+     "pattern": "^nd_[0-9A-Za-z]+$",
+     "title": "Input Node",
+     "type": "string"
+    },
+    "n_train": {
+     "minimum": 3,
+     "title": "N Train",
+     "type": "integer"
+    },
+    "n_components": {
+     "minimum": 1,
+     "title": "N Components",
+     "type": "integer"
+    },
+    "confidence": {
+     "exclusiveMaximum": 1,
+     "exclusiveMinimum": 0.5,
+     "title": "Confidence",
+     "type": "number"
+    },
+    "axis": {
+     "$ref": "#/$defs/AxisSpec"
+    },
+    "y_columns": {
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "title": "Y Columns",
+     "type": "array"
+    },
+    "y_min": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Y Min",
+     "type": "array"
+    },
+    "y_max": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Y Max",
+     "type": "array"
+    },
+    "t2_limit": {
+     "exclusiveMinimum": 0,
+     "title": "T2 Limit",
+     "type": "number"
+    },
+    "q_limit": {
+     "exclusiveMinimum": 0,
+     "title": "Q Limit",
+     "type": "number"
+    },
+    "q_limit_approximated": {
+     "title": "Q Limit Approximated",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "model_node",
+    "input_node",
+    "n_train",
+    "n_components",
+    "confidence",
+    "axis",
+    "y_columns",
+    "y_min",
+    "y_max",
+    "t2_limit",
+    "q_limit",
+    "q_limit_approximated"
+   ],
+   "title": "Applicability",
+   "type": "object"
+  },
+  "AxisSpec": {
+   "additionalProperties": false,
+   "properties": {
+    "unit": {
+     "enum": [
+      "nm",
+      "cm-1",
+      "um",
+      "index"
+     ],
+     "title": "Unit",
+     "type": "string"
+    },
+    "values": {
+     "items": {
+      "type": "number"
+     },
+     "maxItems": 10000000,
+     "minItems": 1,
+     "title": "Values",
+     "type": "array"
+    }
+   },
+   "required": [
+    "unit",
+    "values"
+   ],
+   "title": "AxisSpec",
+   "type": "object"
+  },
   "Edge": {
    "additionalProperties": false,
    "properties": {
@@ -402,6 +519,17 @@
    },
    "title": "States",
    "type": "array"
+  },
+  "applicability": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Applicability"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null
   }
  },
  "required": [

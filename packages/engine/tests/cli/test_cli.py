@@ -8,9 +8,12 @@ value (Mevik & Wehrens 2007, testdata/expected/gasoline_nir_pls.json).
 
 from __future__ import annotations
 
+import csv
 import json
+import subprocess
+import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -179,3 +182,64 @@ def test_ctrl_c_exits_130_without_a_traceback(
     code = main(["run", str(_write(tmp_path, _document())), "--data", f"gas={table}"])
     assert code == 130
     assert capsys.readouterr().err == "vibechem: interrupted\n"
+
+
+def _snv_pls(tmp_path: Path) -> Path:
+    doc = _document(edges=[("nd_a", "spectra", "nd_f", "spectra")])
+    doc["nodes"] = [
+        _node("nd_a", "data.dataset", {"dataset_id": "gas"}),
+        _node("nd_s", "preprocess.snv", {}),
+        _node("nd_p", "model.pls", {"n_components": 3}),
+    ]
+    doc["edges"] = [
+        {
+            "edge_id": "eg_0",
+            "from_node": "nd_a",
+            "from_port": "spectra",
+            "to_node": "nd_s",
+            "to_port": "spectra",
+        },
+        {
+            "edge_id": "eg_1",
+            "from_node": "nd_s",
+            "from_port": "spectra",
+            "to_node": "nd_p",
+            "to_port": "spectra",
+        },
+    ]
+    return _write(tmp_path, doc)
+
+
+def test_a_saved_package_predicts_the_pipeline_values_in_a_fresh_process(
+    tmp_path: Path, table: Path
+) -> None:
+
+    file, model = _snv_pls(tmp_path), tmp_path / "gas.vcm"
+    code = main(["export-model", str(file), "nd_p", "--data", f"gas={table}", "-o", str(model), "--seed", "4"])  # fmt: skip
+    assert code == 0
+    want_run = Pipeline.load(file).run({"gas": dataset_from_file(table, "gas")}, seed=4, max_workers=1)  # fmt: skip
+    want: Any = cast(Any, want_run.output("nd_p", "predictions"))["y_pred_octane"]
+    out = tmp_path / "pred.csv"
+    script = "import sys; from vibechem_engine.cli import main; sys.exit(main())"
+    done = subprocess.run(
+        [sys.executable, "-c", script, "predict", str(model), str(table), "-o", str(out)],
+        capture_output=True, text=True, check=False, cwd=tmp_path,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["axis_check"] == "ok"
+    with out.open(encoding="utf-8") as handle:
+        got = [float(row["y_pred_octane"]) for row in csv.DictReader(handle)]
+    assert max(abs(a - float(b)) for a, b in zip(got, want, strict=True)) <= 1e-12
+
+
+def test_predict_exit_codes(
+    tmp_path: Path, table: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file, model = _snv_pls(tmp_path), tmp_path / "gas.vcm"
+    assert main(["export-model", str(file), "nd_s", "--data", f"gas={table}", "-o", str(model)]) == 1  # fmt: skip
+    assert main(["export-model", str(file), "nd_p", "-o", str(model)]) == 2  # no --data
+    assert main(["predict", str(tmp_path / "none.vcm"), str(table)]) == 2
+    bad = tmp_path / "bad.vcm"
+    bad.write_bytes(b"not a zip")
+    assert main(["predict", str(bad), str(table)]) == 1
+    assert "MODEL_PACKAGE_INVALID" in capsys.readouterr().err
