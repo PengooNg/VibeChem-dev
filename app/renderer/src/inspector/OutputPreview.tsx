@@ -66,7 +66,7 @@ export function OutputPreview({ nodeId, position = "bottom" }: OutputPreviewProp
                     <ResultMetrics results={out.summary} outdated={outdated} />
                     {"rmsecv" in out.summary.metrics && (
                       <ValidationPlots
-                        key={out.result_key}
+                        key={`${nodeId}:${out.port_id}`}
                         resultKey={out.result_key}
                         yUnit={out.summary.y_unit}
                       />

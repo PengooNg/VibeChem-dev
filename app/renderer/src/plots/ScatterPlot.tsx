@@ -33,6 +33,7 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ScatterChart | null>(null);
   const [readout, setReadout] = useState<ScatterPoint | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const theme = useTheme((s) => s.theme);
   const summaryId = useId();
   const unit = yUnit ?? "";
@@ -56,28 +57,33 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
     const element = container.current;
     if (element === null || series.points.length === 0) return;
     setReadout(null);
+    setLoadFailed(false);
     let cancelled = false;
     let built: ScatterChart | null = null;
     let observer: ResizeObserver | null = null;
-    void import("./scatterChart").then(({ createScatterChart }) => {
-      if (cancelled) return;
-      built = createScatterChart(element, {
-        kind,
-        series,
-        xLabel,
-        yLabel,
-        width: element.clientWidth,
-        height: HEIGHT,
-        onReadout: setReadout,
+    void import("./scatterChart")
+      .then(({ createScatterChart }) => {
+        if (cancelled) return;
+        built = createScatterChart(element, {
+          kind,
+          series,
+          xLabel,
+          yLabel,
+          width: element.clientWidth,
+          height: HEIGHT,
+          onReadout: setReadout,
+        });
+        chart.current = built;
+        observer = new ResizeObserver(() => {
+          if (element.clientWidth > 0) {
+            built?.plot.setSize({ width: element.clientWidth, height: HEIGHT });
+          }
+        });
+        observer.observe(element);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
       });
-      chart.current = built;
-      observer = new ResizeObserver(() => {
-        if (element.clientWidth > 0) {
-          built?.plot.setSize({ width: element.clientWidth, height: HEIGHT });
-        }
-      });
-      observer.observe(element);
-    });
     return () => {
       cancelled = true;
       observer?.disconnect();
@@ -86,6 +92,13 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
     };
   }, [kind, series, xLabel, yLabel, theme]);
 
+  if (loadFailed) {
+    return (
+      <p role="alert" className="text-state-error text-xs">
+        {t("plots.validation.failed")}
+      </p>
+    );
+  }
   if (series.points.length === 0) {
     return <p className="text-muted-foreground text-xs">{t("plots.validation.empty")}</p>;
   }
