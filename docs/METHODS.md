@@ -482,7 +482,7 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 
 <a id="pca"></a>
 ### PCA with T² and Q (`explore.pca`) · T6.04a
-*DRAFT (T6.04a): new entry, Quan corrects and approves; choices in N33, N34 (§0).*
+*DRAFT (T6.04a): new entry, Quan corrects and approves; choices in N33, N34 (§0); N33, N34 accepted by Quan 2026-12-12.*
 - **Definition.** Principal component analysis of the centred training spectra: A orthogonal directions of largest variance (loadings), the coordinates of each spectrum on them (scores), and two distances that say how unusual a spectrum is: Hotelling's T² inside the model plane and Q (squared prediction error, SPE) off it.
 - **Formula.** X₀ = X − x̄ (training means, no scaling, N33). SVD X₀ = U S Vᵀ; eigenvalues of the covariance λⱼ = sⱼ²/(n − 1), j = 1 … r, r = min(n, p); loadings P = V₍:,1..A₎ (p × A); explained variance ratio λⱼ / Σλ. For a row x (training or new): t = (x − x̄)P · T² = Σₐ tₐ²/λₐ · e = (x − x̄) − tPᵀ, Q = eeᵀ · leverage h = 1/n + T²/(n − 1).
   Limits at confidence 1 − α (n = training rows):
