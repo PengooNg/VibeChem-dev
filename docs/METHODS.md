@@ -195,6 +195,43 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Tolerance.** `T-exact`.
 - **Implementation.** Port of Quasar `ShiftAndScale` (one line).
 
+<a id="normalise"></a>
+### Normalisation (`preprocess.normalise`) · T6.01b
+- **Definition.** Divide every spectrum by a number computed from the spectrum itself (its length, range or area) or read from a metadata column, so spectra of different size or amount become comparable. Row-wise, not fitted: nothing is learned from the training rows, so it is safe inside cross-validation without refitting.
+- **Formula.** Vector: zᵢⱼ = xᵢⱼ / ‖xᵢ‖₂ with ‖xᵢ‖₂ = √(Σⱼ xᵢⱼ²). Min-max: zᵢⱼ = (xᵢⱼ − minⱼ xᵢⱼ) / (maxⱼ xᵢⱼ − minⱼ xᵢⱼ). Area: zᵢⱼ = xᵢⱼ / Aᵢ with Aᵢ = Σⱼ ½ (xᵢⱼ + xᵢ,ⱼ₊₁) |λⱼ₊₁ − λⱼ| (trapezoid rule on the real axis). Attribute: zᵢⱼ = xᵢⱼ / aᵢ with aᵢ the value of a numeric metadata column in row i.
+- **Steps.** 1 compute the offset (min-max only: the row minimum) and the divisor of every row; reject rows whose divisor cannot be used · 2 (x − offset) / divisor.
+- **Parameters.** `method` ∈ {`vector` (default), `min_max`, `area`, `attribute`}; `attribute`: name of the metadata column, used only with `method = attribute`.
+- **Edge cases.** Vector and min-max: a row with divisor 0 (all values 0, or all values equal for min-max) → `BLOCK_CONSTANT_SPECTRA` with the row list; no `+1e-10` guard and no NaN. Area: Aᵢ ≤ 0 or not finite (negative or zero area, a single-point spectrum) → `BLOCK_DIVISOR_INVALID` (`params.rows`); a descending axis gives the same area as an ascending one (|Δλ|). Attribute: the column is missing or not numeric (text, boolean) → `BLOCK_INPUT_REQUIREMENT_MISSING` (`requirement` = `metadata:<name>`); a value ≤ 0 or not finite (zero, negative, NaN, ∞) → `BLOCK_DIVISOR_INVALID` (`params.rows`). The signal unit is not changed. The area covers the whole spectrum; use the range cut block first for a part of it.
+- **Reference values.** Hand calculation: row [3, 4, 0, 0] → [0.6, 0.8, 0, 0] (norm 5); row [−1, 0, 3] → [0, 0.25, 1]; axis 0, 1, 3, 4 and row [1, 3, 3, 1] → area 10 → [0.1, 0.3, 0.3, 0.1] (`T-exact`). Properties: Normalise(c·X) = Normalise(X) for c > 0 (vector, min-max, area); the trapezoid area of an area-normalised spectrum is 1.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Orange-Spectroscopy `Normalize` (vector, area, attribute, min-max; the `Integrate` call and `sklearn.preprocessing.normalize` are replaced by one NumPy expression each). Our own NumPy, as the arithmetic is one line per method.
+- **Library differences.** osp `MinMax` divides by the range without subtracting the minimum (x / (max − min)); here min-max is the usual (x − min) / (max − min), as pengoo `perform_scaling('Normalization')`. osp `Area` integrates with a method and limits chosen by the user and may divide by a negative area; here the whole spectrum is integrated and a non-positive area is an error. osp replaces the infinities of a zero divisor by NaN and interpolates NaN before the vector norm (NaN never reaches a block here, N1). osp's `SNV` option is the SNV block (T1.07).
+
+<a id="normalise-reference"></a>
+### Normalisation by reference (`preprocess.normalise_reference`) · T6.01b
+- **Definition.** Divide every spectrum point by point by a reference spectrum, for example to remove the source profile of an instrument. The reference is a second input port. Not fitted.
+- **Formula.** zᵢⱼ = xᵢⱼ / rⱼ with r the reference spectrum; when the reference input has more than one row, r is the mean of its rows (as for MSC and EMSC).
+- **Steps.** 1 r = column mean of the reference rows · 2 reject points where rⱼ = 0 or not finite · 3 x / r.
+- **Parameters.** none. Input `reference` (required, `axis_match: spectra`).
+- **Edge cases.** The reference must be on the axis of the spectra (equal unit and values, relative tolerance 1e-9), otherwise `BLOCK_INPUT_AXIS_MISMATCH` (port `reference`); the fix is an interpolation block. A zero or non-finite reference point → `BLOCK_DIVISOR_INVALID` with the point positions (`params.points`). A negative reference value is allowed (a difference spectrum as reference).
+- **Reference values.** Hand calculation: x = [2, 4, 6], r = [2, 2, 3] → [1, 2, 2]; reference rows [1, 2, 3] and [3, 2, 3] give r = [2, 2, 3] (`T-exact`).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Orange-Spectroscopy `NormalizeReference` (`X / ref_X`, without its interpolation of the reference to the data axis and its exactly-one-row rule: the engine never interpolates silently, DATA_MODEL.md §4.5, and several rows are averaged).
+- **Library differences.** osp `NormalizePhaseReference` (phase spectra) is not ported.
+
+<a id="emsc"></a>
+### Extended multiplicative scatter correction, basic (`preprocess.emsc`) · T6.01b
+- **Definition.** Fit every spectrum as a polynomial baseline in the axis plus a multiple of a reference spectrum m, and remove the baseline and the multiple. MSC is the polynomial-of-order-0 case. Fitted: m is learned in `fit`.
+- **Formula.** xᵢ = Σ_{d=0..D} c_{id} uᵈ + bᵢ·m + eᵢ, with u the real axis mapped linearly to [−1, 1] (as in detrend), all coefficients by ordinary least squares over the p points. Corrected x̃ᵢ = (xᵢ − Σ_d c_{id} uᵈ) / bᵢ, or without scaling x̃ᵢ = xᵢ − Σ_d c_{id} uᵈ.
+- **Steps.** `fit`: 1 m = column mean of the training X (or of the user reference rows) · check that [1, u, …, u^D, m] has full column rank. `apply`: 2 one least-squares solve for all spectra on that matrix · 3 subtract the polynomial; with `scaling`, reject bᵢ ≤ 0 or a constant spectrum and divide by bᵢ. `apply` on another axis → `BLOCK_INPUT_AXIS_MISMATCH`.
+- **Parameters.** `order` D ≥ 0, default 2 (osp's default); `scaling` (bool), default true (osp's default); reference as for MSC (`mean` of the training rows, or the second input port; several rows are averaged). `order` and `scaling` are stored in the fitted state and `apply` uses those.
+- **Edge cases.** D + 2 > p → `BLOCK_PARAM_INVALID` (param `order`, reason `constraint`). A reference that is constant, or a polynomial of degree ≤ D in the axis (it lies in the span of the baseline terms, so bᵢ is not identifiable) → `BLOCK_CONSTANT_SPECTRA` with `params.reference` (`mean`/`input`). With `scaling`: bᵢ ≤ 0 or a constant spectrum → `BLOCK_MSC_SLOPE_INVALID` with the rows. Without `scaling` no division happens and the sign of bᵢ is not checked. D1: all coefficients come from one `lstsq`, never from covariances.
+- **Reference values.** A spectrum built as a known polynomial of degree ≤ D plus b times the reference is returned as the reference (`scaling`) or as b times the reference (no `scaling`), 60 points, descending axis (`T-exact`); order 0 equals MSC with the same reference (`T-lib`, cross-check); the training-mean reference gives the same result as a hand-built least-squares solve.
+- **Tolerance.** `T-exact` is written for hand arithmetic; for a solve with p = 60, order 2 the tests use `rtol=1e-9, atol=1e-10`.
+- **Implementation.** Port of Orange-Spectroscopy `EMSC` (basic model). Not ported: weights and `ranges`, interferent (bad) spectra, `output_model` (extended EMSC, P1), and osp's interpolation of the reference to the data axis (axis mismatch is an error here). osp builds its polynomial columns from m₀(λ − c) which spans the same space as u; the corrected spectra are identical.
+- **Library differences.** osp requires a reference spectrum; here the default is the training mean, as for MSC. osp turns the infinities of zero weights into NaN (no weights here). osp's tests carry "TODO find test values": its own values are not used as references.
+- **Reference.** `martens1991emsc`, `afseth2012emsc`.
+
 ---
 
 ## 3. Scaling

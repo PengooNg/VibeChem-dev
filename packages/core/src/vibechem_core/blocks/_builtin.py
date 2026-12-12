@@ -10,8 +10,12 @@ from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.preprocess.convert import Convert
 from vibechem_core.blocks.preprocess.cut import Cut
+from vibechem_core.blocks.preprocess.despike import Despike
 from vibechem_core.blocks.preprocess.detrend import Detrend
+from vibechem_core.blocks.preprocess.emsc import EMSC
 from vibechem_core.blocks.preprocess.msc import MSC
+from vibechem_core.blocks.preprocess.normalise import Normalise, NormaliseReference
+from vibechem_core.blocks.preprocess.pca_denoise import PCADenoise
 from vibechem_core.blocks.preprocess.savgol import SavitzkyGolay
 from vibechem_core.blocks.preprocess.scaling import Autoscale, MeanCentre, Pareto, RangeScale
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale
@@ -40,7 +44,7 @@ def build_registry() -> Registry:
         Dataset, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, CrossValidation, ContiguousBlocks, GroupKFold,
         KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PCA, Smooth, Convert,
-        ShiftScale, RangeScale,
+        ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
     ):  # fmt: skip
         registry.register(block)
     return registry

@@ -15,6 +15,9 @@ BLOCK_MSC_SLOPE_INVALID = "BLOCK_MSC_SLOPE_INVALID"
 # Signal conversion: a value <= 0 where the formula takes a logarithm or divides by it
 # (METHODS.md#convert).
 BLOCK_VALUES_NOT_POSITIVE = "BLOCK_VALUES_NOT_POSITIVE"
+# Normalisation: the number a spectrum is divided by (its area, a metadata value, a point of the
+# reference spectrum) is 0, not finite, or not positive where it must be (METHODS.md#normalise).
+BLOCK_DIVISOR_INVALID = "BLOCK_DIVISOR_INVALID"
 # Warning: the axis spacing deviates by more than 1 % from its mean step, so
 # Savitzky-Golay works per point (METHODS.md N4).
 BLOCK_AXIS_NOT_UNIFORM = "BLOCK_AXIS_NOT_UNIFORM"

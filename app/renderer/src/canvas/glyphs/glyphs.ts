@@ -225,7 +225,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.emsc": {
     cls: "preprocess",
-    provisional: true,
     d: [
       "M3 16c1.5 0 2-10 3.5-10S8 16 10 16",
       "M3 16c1.5 0 2-5 3.5-5S8 16 10 16",
@@ -250,8 +249,11 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.normalise": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 18c3 0 4-12 6-12s3 12 6 12", "M19 6v12", "M17.5 6h3M17.5 18h3"],
+  },
+  "preprocess.normalise_reference": {
+    cls: "preprocess",
+    d: ["M3 18c3 0 4-12 6-12s3 12 6 12", "M19 6v12", "M17.5 6h3M17.5 18h3", "M3 12h4M17 12h4"],
   },
   "preprocess.integrate": {
     cls: "preprocess",
@@ -260,7 +262,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.despike": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 16c3 0 4-5 7-5 1 0 1.5-.5 2-7 .5 6.5 1 7 2 7 3 0 4 5 7 5", "m15.5 3 3 3m0-3-3 3"],
   },
   "preprocess.mean_centre": {
@@ -295,7 +296,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.pca_denoise": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 8l2-2.5 2 3 2-3 2 3 2-3 2 3 2-3 2 3 2-2", "M3 17c3 0 3-3 6-3s3 3 6 3 3-3 6-3"],
     dots: [[12, 11.5, 1]],
   },
