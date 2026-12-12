@@ -12,18 +12,28 @@ import { OutputPreview } from "./OutputPreview";
 
 // uPlot needs a real canvas; the e2e tests cover drawing.
 vi.mock("@/plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
+vi.mock("@/plots/ValidationPlots", () => ({
+  ValidationPlots: ({ resultKey }: { resultKey: string }) => (
+    <div data-testid="validation-plots">{resultKey}</div>
+  ),
+}));
 
-const outputs = vi.hoisted(() => ({ error: null as Error | null, fetching: false }));
+const outputs = vi.hoisted(() => ({
+  error: null as Error | null,
+  fetching: false,
+  metrics: { rmsecv: 1 } as Record<string, number>,
+}));
 vi.mock("./useNodeOutputs", () => ({
   useNodeOutputs: () => ({
     ready: true,
-    ...outputs,
+    error: outputs.error,
+    fetching: outputs.fetching,
     list: [
       {
         port_id: "results",
         port_type: "Results",
         result_key: "res_1",
-        summary: { kind: "nested_cv", y_unit: null, leakage_safe: true, metrics: { rmsecv: 1 } },
+        summary: { kind: "nested_cv", y_unit: null, leakage_safe: true, metrics: outputs.metrics },
       },
     ],
   }),
@@ -38,6 +48,7 @@ afterEach(() => {
   useProject.setState({ checked: null });
   outputs.error = null;
   outputs.fetching = false;
+  outputs.metrics = { rmsecv: 1 };
 });
 
 describe("OutputPreview", () => {
@@ -72,5 +83,15 @@ describe("OutputPreview", () => {
       "Cannot reach the engine. Check that it is running.",
     );
     expect(note()).not.toBeNull();
+  });
+
+  it("mounts validation plots for regression results and hides them for classification results", () => {
+    useRun.setState({ nodes: done });
+    render(<OutputPreview nodeId="nd_1" />);
+    expect(screen.getByTestId("validation-plots").textContent).toBe("res_1");
+    cleanup();
+    outputs.metrics = { accuracy_cv: 0.92 };
+    render(<OutputPreview nodeId="nd_1" />);
+    expect(screen.queryByTestId("validation-plots")).toBeNull();
   });
 });

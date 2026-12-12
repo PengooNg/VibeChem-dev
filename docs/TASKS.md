@@ -123,7 +123,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | Phase 6 *(proposed, T5.07)* |
 |---|
 | [x] T6.00a Predictions and residuals from a model run |
-| [ ] T6.00b Predicted-vs-measured and residual plots 👁 |
+| [x] T6.00b Predicted-vs-measured and residual plots 👁 |
 | [x] T6.04a PCA with T² and Q |
 | [x] T6.13a Model package and prediction with applicability domain 🔒 |
 | [ ] T6.13b Predict mode screen 👁 |
