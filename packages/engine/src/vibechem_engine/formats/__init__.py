@@ -14,6 +14,8 @@ from typing import Any
 from vibechem_engine.formats._files import FormatError
 from vibechem_engine.formats.model import (
     MODEL_PACKAGE_INVALID,
+    Applicability,
+    AxisSpec,
     ModelManifest,
     ModelPackage,
     read_model,
@@ -39,6 +41,8 @@ __all__ = [
     "MODEL_PACKAGE_INVALID",
     "PIPELINE_FILE_INVALID",
     "PROJECT_FILE_INVALID",
+    "Applicability",
+    "AxisSpec",
     "FormatError",
     "Frame",
     "Group",
