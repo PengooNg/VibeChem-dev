@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/tests/blocks/preprocess/test_scaling.py
-"""Tests for ``preprocess.mean_centre``, ``preprocess.autoscale`` and ``preprocess.pareto``
-(docs/METHODS.md §3, incl. Y scaling)."""
+"""Tests for ``preprocess.mean_centre``, ``preprocess.autoscale``, ``preprocess.pareto`` and
+``preprocess.range_scale`` (docs/METHODS.md §3, incl. Y scaling)."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from vibechem_core.blocks.preprocess.scaling import (
     Autoscale,
     MeanCentre,
     Pareto,
+    RangeScale,
     ScalingParams,
     inverse_y,
 )
@@ -31,7 +32,7 @@ from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.testing import assert_close, assert_reference
 
 # Hand calculation: training columns [1, 3, 5] and [1, 5, 9] have means 3 and 5 and
-# SDs (ddof 1) sqrt(8/2) = 2 and sqrt(32/2) = 4. New row [7, 1] must use these.
+# SDs (ddof 1) sqrt(8/2) = 2 and sqrt(32/2) = 4, ranges 4 and 8. New row [7, 1] must use these.
 TRAIN = [[1.0, 1.0], [3.0, 5.0], [5.0, 9.0]]
 NEW = [[7.0, 1.0]]
 R2 = math.sqrt(2.0)
@@ -39,8 +40,9 @@ EXPECTED = {
     MeanCentre: ([[-2.0, -4.0], [0.0, 0.0], [2.0, 4.0]], [[4.0, -4.0]]),
     Autoscale: ([[-1.0, -1.0], [0.0, 0.0], [1.0, 1.0]], [[2.0, -1.0]]),
     Pareto: ([[-R2, -2.0], [0.0, 0.0], [R2, 2.0]], [[2.0 * R2, -2.0]]),
+    RangeScale: ([[-0.5, -0.5], [0.0, 0.0], [0.5, 0.5]], [[1.0, -0.5]]),
 }
-BLOCKS = (MeanCentre, Autoscale, Pareto)
+BLOCKS = (MeanCentre, Autoscale, Pareto, RangeScale)
 X_PARAMS = ScalingParams()
 Y_PARAMS = parse_params(ScalingParams, {"target": "y"})
 
@@ -136,3 +138,11 @@ def test_state_save_load_round_trip(tmp_path: Path) -> None:
     save_state(state, tmp_path / "pareto")
     out = Pareto().apply(make_dataset(NEW), X_PARAMS, load_state(tmp_path / "pareto"))
     assert_exact(out.X, EXPECTED[Pareto][1], "Pareto after load")
+
+
+def test_range_scale_flat_column_warns_and_training_span_is_one() -> None:
+    with pytest.warns(VibeChemWarning):
+        state = RangeScale().fit(make_dataset([[1.0, 2.0], [3.0, 2.0], [2.0, 2.0]]), X_PARAMS)
+    out = RangeScale().apply(make_dataset([[1.0, 2.0], [3.0, 2.0], [2.0, 2.0]]), X_PARAMS, state)
+    assert_exact(np.ptp(out.X[:, 0]), 1.0, "span of the scaled training column")
+    assert_exact(out.X[:, 1], [0.0, 0.0, 0.0], "flat column centred, unscaled")

@@ -127,7 +127,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.04a PCA with T² and Q |
 | [x] T6.13a Model package and prediction with applicability domain 🔒 |
 | [ ] T6.13b Predict mode screen 👁 |
-| [ ] T6.01a Smoothing, signal conversion and scaling blocks |
+| [x] T6.01a Smoothing, signal conversion and scaling blocks |
 | [ ] T6.01b Normalisations, EMSC, spike removal and PCA denoising |
 | [ ] T6.02 Baseline correction blocks |
 | [ ] T6.03a Data handling blocks |

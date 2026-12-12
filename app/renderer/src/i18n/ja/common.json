@@ -149,6 +149,50 @@
           "target.options.X": "スペクトル (X)",
           "target.options.y": "参照値 (y)"
         }
+      },
+      "smooth": {
+        "title": "平滑化",
+        "tip": "各点をガウス重み付き平均、移動平均、または近傍の中央値で置き換えてノイズを減らします。中央値は鋭いバンドを保ち、孤立したスパイクの除去に最も向いています。",
+        "search": "平滑化, スムージング, ガウス, 移動平均, 平均フィルタ, メディアンフィルタ, 中央値, ノイズ除去",
+        "params": {
+          "method": "方法",
+          "method.options.gaussian": "ガウス",
+          "method.options.moving_average": "移動平均",
+          "method.options.median": "中央値",
+          "sigma": "幅 σ (点)",
+          "window": "窓幅 (点)"
+        }
+      },
+      "convert": {
+        "title": "信号の変換",
+        "tip": "透過率を吸光度 (−log T) に、またはその逆に変換します。反射率は log(1/R) または Kubelka–Munk に変換します。値は割合で与えてください。パーセントのデータは先に「シフトとスケール」で 0.01 倍してください。",
+        "search": "吸光度, 透過率, 反射率, log(1/R), Kubelka-Munk, KM, 変換, 単位",
+        "params": {
+          "conversion": "変換",
+          "conversion.options.transmittance_to_absorbance": "透過率 → 吸光度",
+          "conversion.options.absorbance_to_transmittance": "吸光度 → 透過率",
+          "conversion.options.reflectance_to_log_inverse": "反射率 → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "反射率 → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "シフトとスケール",
+        "tip": "すべての値に係数を掛け、オフセットを加えます。単位の変更に使います (例: パーセントを割合にするには係数 0.01)。",
+        "search": "シフト, スケール, オフセット, 係数, パーセント, 単位",
+        "params": {
+          "offset": "オフセット",
+          "scale": "係数"
+        }
+      },
+      "range_scale": {
+        "title": "レンジスケーリング",
+        "tip": "各変数を中心化し、範囲 (最大値 − 最小値) で割ります。どちらも学習用の行から求めます。オートスケーリングと同様に、小さな信号と大きな信号を同程度に扱います。",
+        "search": "レンジスケーリング, 範囲, スケーリング, 最大最小",
+        "params": {
+          "target": "適用先",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)"
+        }
       }
     },
     "explore": {
@@ -457,6 +501,7 @@
       },
       "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。その行を除くか、インポートを確認してください。",
       "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "values_not_positive": "値が 0 以下のスペクトルがあるため、変換すると無限大になります。その行を確認するか、パーセントのデータは先に「シフトとスケール」で変換してください。",
       "missing_values": "入力に欠損値があります (入力 {{port_id}})。欠損値のある行を除いてください。",
       "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",
       "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",

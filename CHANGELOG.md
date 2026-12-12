@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Four preprocessing blocks: Smoothing (Gaussian, moving average or median), Signal conversion (transmittance to absorbance and back, reflectance to log(1/R) or Kubelka–Munk; a value of 0 or below stops the block with a message instead of giving infinite values), Shift and scale (multiply by a factor and add an offset, for example to turn percent into fractions) and Range scaling (centre each variable and divide it by its range in the training rows) (T6.01a).
 - Save a PLS model as a model package (`.vcm`) and predict new spectra with it, from the command line (`vibechem export-model`, `vibechem predict`) or the engine API. The prediction says for each spectrum whether it lies outside the model's T² or Q limit, and whether a predicted value is outside the Y range the model was trained on; spectra on a different axis are refused.
 - A PCA block (Explore & plot): principal component scores and loadings, the variance each component explains, and for every spectrum Hotelling's T², the Q residual and the leverage, with their 95 % limits stored in the model so unusual samples can be flagged. It centres the spectra but does not scale them; put an autoscaling block before it if you want that (T6.04a).
 

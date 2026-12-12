@@ -149,6 +149,50 @@
           "target.options.X": "Phổ (X)",
           "target.options.y": "Giá trị tham chiếu (y)"
         }
+      },
+      "smooth": {
+        "title": "Làm trơn",
+        "tip": "Giảm nhiễu bằng cách thay mỗi điểm bằng trung bình có trọng số Gauss, trung bình trượt hoặc trung vị của các điểm lân cận. Trung vị giữ được các dải hẹp và loại bỏ gai đơn lẻ tốt nhất.",
+        "search": "làm trơn, làm mượt, Gauss, trung bình trượt, lọc trung bình, lọc trung vị, nhiễu, khử nhiễu",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.gaussian": "Gauss",
+          "method.options.moving_average": "Trung bình trượt",
+          "method.options.median": "Trung vị",
+          "sigma": "Độ rộng σ (điểm)",
+          "window": "Cửa sổ (điểm)"
+        }
+      },
+      "convert": {
+        "title": "Chuyển đổi tín hiệu",
+        "tip": "Chuyển độ truyền qua thành độ hấp thụ (−log T) và ngược lại, hoặc độ phản xạ thành log(1/R) hay Kubelka–Munk. Giá trị phải là phân số; dữ liệu phần trăm cần nhân 0,01 trước bằng khối Dịch và nhân.",
+        "search": "độ hấp thụ, độ truyền qua, độ phản xạ, log(1/R), Kubelka-Munk, KM, chuyển đổi, đơn vị",
+        "params": {
+          "conversion": "Chuyển đổi",
+          "conversion.options.transmittance_to_absorbance": "Truyền qua → hấp thụ",
+          "conversion.options.absorbance_to_transmittance": "Hấp thụ → truyền qua",
+          "conversion.options.reflectance_to_log_inverse": "Phản xạ → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "Phản xạ → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "Dịch và nhân",
+        "tip": "Nhân mọi giá trị với một hệ số rồi cộng thêm một độ lệch. Dùng để đổi đơn vị, ví dụ từ phần trăm sang phân số với hệ số 0,01.",
+        "search": "dịch, nhân, độ lệch, hệ số, phần trăm, đơn vị",
+        "params": {
+          "offset": "Độ lệch",
+          "scale": "Hệ số"
+        }
+      },
+      "range_scale": {
+        "title": "Chuẩn hóa theo khoảng",
+        "tip": "Trừ trung bình rồi chia từng biến cho khoảng biến thiên (lớn nhất − nhỏ nhất), cả hai học từ các hàng huấn luyện. Giống chuẩn hóa thang đo, tín hiệu nhỏ và lớn có trọng số tương đương.",
+        "search": "chuẩn hóa theo khoảng, khoảng, chuẩn hóa, lớn nhất nhỏ nhất",
+        "params": {
+          "target": "Áp dụng cho",
+          "target.options.X": "Phổ (X)",
+          "target.options.y": "Giá trị tham chiếu (y)"
+        }
       }
     },
     "explore": {
@@ -457,6 +501,7 @@
       },
       "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
       "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm, nên phép chuyển đổi sẽ cho giá trị vô hạn. Hãy kiểm tra các hàng đó, hoặc đổi từ phần trăm bằng khối Dịch và nhân trước.",
       "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu.",
       "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
       "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",

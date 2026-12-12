@@ -21,11 +21,17 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     const entries = library.getByRole("listitem");
     await expect(entries.first()).toBeVisible({ timeout: 90_000 });
     // The live registry: every block has a drawn glyph and translated strings.
-    expect(await entries.count()).toBeGreaterThanOrEqual(23);
+    expect(await entries.count()).toBeGreaterThanOrEqual(28);
     await expect(library.locator('[data-glyph="missing"]')).toHaveCount(0);
     await expect(library).not.toContainText("blocks.");
+    // T6.01a blocks, found by title.
+    const search = library.getByRole("searchbox", { name: "Search blocks" });
+    for (const title of ["Smoothing", "Signal conversion", "Shift and scale", "Range scaling"]) {
+      await search.fill(title);
+      await expect(library.getByRole("button", { name: title, exact: true })).toBeVisible();
+    }
 
-    await library.getByRole("searchbox", { name: "Search blocks" }).fill("savitzky");
+    await search.fill("savitzky");
     await expect(entries).toHaveCount(1);
     const savgol = library.getByRole("button", { name: "Savitzky–Golay" });
     await savgol.hover();

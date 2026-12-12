@@ -149,6 +149,50 @@
           "target.options.X": "Spectra (X)",
           "target.options.y": "Reference values (y)"
         }
+      },
+      "smooth": {
+        "title": "Smoothing",
+        "tip": "Reduces noise by replacing each point with a Gaussian-weighted mean, a moving average or the median of its neighbours. The median keeps sharp bands and removes isolated spikes best.",
+        "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
+        "params": {
+          "method": "Method",
+          "method.options.gaussian": "Gaussian",
+          "method.options.moving_average": "Moving average",
+          "method.options.median": "Median",
+          "sigma": "Width σ (points)",
+          "window": "Window (points)"
+        }
+      },
+      "convert": {
+        "title": "Signal conversion",
+        "tip": "Converts transmittance to absorbance (−log T) and back, or reflectance to log(1/R) or Kubelka–Munk. Values must be fractions; scale percent data by 0.01 first with Shift and scale.",
+        "search": "absorbance, transmittance, reflectance, log(1/R), Kubelka-Munk, KM, convert, units",
+        "params": {
+          "conversion": "Conversion",
+          "conversion.options.transmittance_to_absorbance": "Transmittance → absorbance",
+          "conversion.options.absorbance_to_transmittance": "Absorbance → transmittance",
+          "conversion.options.reflectance_to_log_inverse": "Reflectance → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "Reflectance → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "Shift and scale",
+        "tip": "Multiplies every value by a factor and adds an offset. Use it to change units, for example percent to fraction with factor 0.01.",
+        "search": "shift, scale, offset, multiply, factor, percent, units",
+        "params": {
+          "offset": "Offset",
+          "scale": "Factor"
+        }
+      },
+      "range_scale": {
+        "title": "Range scaling",
+        "tip": "Centres each variable and divides it by its range (maximum − minimum), both learned from the training rows. Like autoscaling, it gives small and large signals similar weight.",
+        "search": "range scaling, range, scaling, max-min, span",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
       }
     },
     "explore": {
@@ -457,6 +501,7 @@
       },
       "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
       "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or convert from percent with Shift and scale first.",
       "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
       "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
