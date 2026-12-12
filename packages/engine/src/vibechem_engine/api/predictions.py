@@ -60,23 +60,28 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
             model_path = absolute(body.model_path.strip(), "model_path")
             if not model_path.is_file():
                 raise invalid(("body", "model_path"), "Not a file")
+            cap = session.settings.cache_cap_bytes
+        # the session lock is not held while the package is read and applied (other requests wait on it)
+        try:
             package = read_model(model_path)
-            data = load_dataset(path, body.dataset_id)
-            result = predict(package, data)
-            result_key = _store(runs, session, path, package, model_path, body.dataset_id, result.table)  # fmt: skip
-            m, ad = package.manifest, package.manifest.applicability
-            assert ad is not None  # predict refuses a package without it
-            out: dict[str, Any] = {
-                "prediction_id": new_id("prd"),
-                "status": "succeeded",
-                "model": {"name": m.name, "vibechem_version": m.vibechem_version,
-                          "trained_at": m.trained_at},
-                "result_key": result_key,
-                "applicability": result.summary,
-            }  # fmt: skip
-            with lock:
-                done[out["prediction_id"]] = (project_id, out)
-            return out
+        except OSError as exc:
+            raise invalid(
+                ("body", "model_path"), f"Cannot read the file: {exc.strerror or exc}"
+            ) from None
+        result = predict(package, load_dataset(path, body.dataset_id))
+        result_key = _store(runs, cap, path, package, model_path, body.dataset_id, result.table)
+        m = package.manifest
+        out: dict[str, Any] = {
+            "prediction_id": new_id("prd"),
+            "status": "succeeded",
+            "model": {"name": m.name, "vibechem_version": m.vibechem_version,
+                      "trained_at": m.trained_at},
+            "result_key": result_key,
+            "applicability": result.summary,
+        }  # fmt: skip
+        with lock:
+            done[out["prediction_id"]] = (project_id, out)
+        return out
 
     @router.get(
         "/projects/{project_id}/predictions/{prediction_id}", **documented(PredictionResult)
@@ -95,19 +100,26 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
 
 
 def _store(
-    runs: Runs, session: Session, path: Path, package: Any, model_path: Path, dataset_id: str,
+    runs: Runs, cap_bytes: int, path: Path, package: Any, model_path: Path, dataset_id: str,
     table: dict[str, Any],
 ) -> str:  # fmt: skip
     """Write ``table`` to the project cache and register it as a ``Table`` result."""
-    model_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
+    seen = (
+        model_path.stat()
+    )  # size and mtime name the file without reading a package of up to 2 GiB
     data_key = str(dataset_info(path, dataset_id)["result_key"])
-    mark = json.dumps(["prediction", model_hash, data_key]).encode()
+    mark = json.dumps(
+        ["prediction", str(model_path), seen.st_size, seen.st_mtime_ns, data_key]
+    ).encode()
     key = "res_" + hashlib.sha256(mark).hexdigest()
     try:
-        runs.open_cache(path, session.settings.cache_cap_bytes).put(key, encode(table))
+        runs.open_cache(path, cap_bytes).put(key, encode(table))
     except OSError as exc:
         raise not_writable(path, exc) from exc
     ad = package.manifest.applicability
+    entry = next(e for e in package.manifest.states if e.node_id == ad.model_node)
     with runs.lock:
-        runs.records.producers[key] = Producer(ad.model_node, "model.pls", "1.1.0", "Table", {})
+        runs.records.producers[key] = Producer(
+            ad.model_node, entry.block_id, entry.block_version, "Table", {}
+        )
     return str(key)

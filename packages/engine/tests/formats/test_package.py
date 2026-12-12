@@ -15,7 +15,9 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
+from vibechem_core.block import State
 from vibechem_core.data import Axis, SpectralDataset
+from vibechem_core.errors import VibeChemError
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_engine.executor import Executor
 from vibechem_engine.formats import (
@@ -261,8 +263,6 @@ def test_a_state_missing_an_array_is_model_package_invalid(
     built: tuple[ModelPackage, dict[str, Any]],
 ) -> None:
     package, _ = built
-    from vibechem_core.block import State  # noqa: PLC0415
-
     state = package.states[0]
     arrays = {k: v for k, v in state.arrays.items() if k != "coefficients"}
     broken = ModelPackage(copy.copy(package.manifest), [State(dict(state.values), arrays)])
@@ -291,3 +291,55 @@ def test_training_rows_have_the_t2_of_their_stored_scores_and_the_f_limit() -> N
     assert ad is not None
     want = a * (n - 1) * (n + 1) / (n * (n - a)) * float(stats.f.ppf(0.95, a, n - a))  # pyright: ignore[reportUnknownMemberType]
     assert ad.t2_limit == pytest.approx(want, rel=1e-12)
+
+
+def test_a_y_scaler_upstream_or_a_bad_confidence_is_refused() -> None:
+    doc = _doc(("nd_ys", "preprocess.autoscale", {"target": "y"}), split=False)
+    doc["edges"].append({"edge_id": "eg_9", "from_node": "nd_src", "from_port": "spectra",
+                         "to_node": "nd_ys", "to_port": "spectra"})  # fmt: skip
+    doc["edges"][1] = {**doc["edges"][1], "from_node": "nd_ys"}
+    with pytest.raises(PackageError, match="scales Y"):
+        check_exportable(doc, "nd_pls")
+    with pytest.raises(PackageError, match="confidence"):
+        build_package(_doc(split=False), "nd_pls", _gasoline(), name="x", confidence=1.0)
+
+
+def test_non_finite_data_and_a_hostile_x_std_never_read_as_inside(
+    built: tuple[ModelPackage, dict[str, Any]],
+) -> None:
+    package, _ = built
+    new = _gasoline(4, 0)
+    bad = SpectralDataset(
+        np.where(np.arange(new.X.size).reshape(new.X.shape) == 3, np.nan, new.X), new.axis,
+        signal_unit=new.signal_unit, sample_ids=new.sample_ids, row_index=new.row_index,
+        source_id="g",
+    )  # fmt: skip
+    with pytest.raises(VibeChemError) as raised:
+        predict(package, bad)
+    assert raised.value.code == "BLOCK_MISSING_VALUES"
+    state = package.states[0]
+    arrays = {**state.arrays, "x_std": np.zeros_like(state.arrays["x_std"])}
+    broken = ModelPackage(package.manifest, [State(dict(state.values), arrays)])
+    with pytest.raises(FormatError) as invalid:
+        predict(broken, new)
+    assert invalid.value.params["reason"] == "state"
+
+
+def test_extra_nodes_in_a_package_are_refused(
+    built: tuple[ModelPackage, dict[str, Any]], tmp_path: Path
+) -> None:
+    package, _ = built
+    write_model(package, tmp_path / "m.vcm")
+
+    def add_split(doc: dict[str, Any]) -> None:
+        node: dict[str, Any] = {**doc["pipeline"]["nodes"][1], "node_id": "nd_x", "block_id": "split.random",
+                "block_version": "1.0.0", "params": {}}  # fmt: skip
+        doc["pipeline"]["nodes"].append(node)
+
+    try:
+        bad = read_model(_rewrite(tmp_path / "m.vcm", add_split))
+    except FormatError:
+        return
+    with pytest.raises(FormatError) as raised:
+        predict(bad, _gasoline(3, 0))
+    assert raised.value.params["reason"] == "pipeline"

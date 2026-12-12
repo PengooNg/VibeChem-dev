@@ -16,6 +16,7 @@ from __future__ import annotations
 import graphlib
 import inspect
 import json
+import logging
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -24,13 +25,15 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import ValidationError
 from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
-from vibechem_core.block import State, parse_params
+from vibechem_core.block import Block, State, parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.explore.pca import _q_limit  # pyright: ignore[reportPrivateUsage]
+from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import VibeChemError, VibeChemWarning
+from vibechem_core.errors import BlockInputError, VibeChemError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import __version__
 from vibechem_engine.compiler import Task
@@ -57,6 +60,8 @@ __all__ = [
     "check_exportable",
     "predict",
 ]
+
+_log = logging.getLogger(__name__)
 
 MODEL_AXIS_MISMATCH = "MODEL_AXIS_MISMATCH"
 EXPORTABLE_MODELS = frozenset({"model.pls"})
@@ -106,6 +111,11 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
             raise PackageError(f"{block_id} upstream of the model cannot be packaged", "node_id")
         if block_id == DATASET_BLOCK:
             sources.append(nid)
+        elif nodes[nid].get("params", {}).get("target") == "y":
+            # a y-scaler needs Y at prediction and moves the Y range into scaled units
+            raise PackageError("A block that scales Y upstream of the model cannot be packaged", "node_id")  # fmt: skip
+        elif block_class != "split" and _takes_rng(registry.get(block_id)):
+            raise PackageError(f"{block_id} is random: the package would not repeat its draw", "node_id")  # fmt: skip
     if len(sources) != 1:
         raise PackageError("The model needs exactly one data source node upstream", "node_id")
     cut: dict[str, Any] = {
@@ -129,9 +139,16 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
         "nodes": [n for n in cut["nodes"] if registry.meta(n["block_id"]).block_class != "split"],
         "edges": edges,
     }
-    (train_edge,) = [e for e in cut["edges"] if e["to_node"] == node_id and e["to_port"] == "spectra"]  # fmt: skip
-    dataset_id = str(nodes[sources[0]].get("params", {}).get("dataset_id", "dataset"))
+    fed = [e for e in cut["edges"] if e["to_node"] == node_id and e["to_port"] == "spectra"]
+    dataset_id = nodes[sources[0]].get("params", {}).get("dataset_id")
+    if len(fed) != 1 or not isinstance(dataset_id, str) or not dataset_id:
+        raise PackageError("The model needs one spectra input and a data source with a dataset", "node_id")  # fmt: skip
+    train_edge = fed[0]
     return _Plan(cut, package_doc, sources[0], dataset_id, train_edge)
+
+
+def _takes_rng(block: type[Block]) -> bool:
+    return any("rng" in inspect.signature(m).parameters for m in (block.fit, block.apply))
 
 
 def check_exportable(doc: Mapping[str, Any], node_id: str, registry: Registry | None = None) -> str:
@@ -155,6 +172,8 @@ def build_package(
     Raises ``PackageError`` when the node cannot be exported or the run fails.
     """
     registry = registry or default_registry()
+    if not 0.5 < confidence < 1:
+        raise PackageError("confidence must be above 0.5 and below 1")
     plan = _plan(doc, node_id, registry)
     run = Pipeline(plan.doc, registry).run({plan.dataset_id: data}, seed=seed, executor=executor)
     if run.status != "succeeded":
@@ -169,28 +188,29 @@ def build_package(
         if meta.fitted:
             entries.append(StateEntry(node_id=node["node_id"], block_id=meta.block_id, block_version=meta.version))  # fmt: skip
             states.append(run.state(node["node_id"]))
-    train = (
-        cast(
-            SpectralDataset, run.output(plan.train_edge["from_node"], plan.train_edge["from_port"])
-        )
-        if plan.train_edge["from_node"] != plan.input_node
-        else data
+    train = cast(
+        SpectralDataset, run.output(plan.train_edge["from_node"], plan.train_edge["from_port"])
     )
     state = run.state(node_id)
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    # canvas groups and frames name nodes of the whole pipeline: the package keeps none (ADR-012)
-    pipeline = PipelineFile.model_validate_json(
-        json.dumps({**plan.package_doc, "nodes": nodes, "groups": [], "frames": []})
-    )
-    manifest = ModelManifest(
-        format_version=1,
-        name=name,
-        vibechem_version=__version__,
-        trained_at=now,
-        pipeline=pipeline,
-        states=tuple(entries),
-        applicability=_applicability(state, train, data.axis, node_id, plan.input_node, confidence),
-    )
+    try:
+        # canvas groups and frames name nodes of the whole pipeline: the package keeps none (ADR-012)
+        pipeline = PipelineFile.model_validate_json(
+            json.dumps({**plan.package_doc, "nodes": nodes, "groups": [], "frames": []})
+        )
+        manifest = ModelManifest(
+            format_version=1,
+            name=name,
+            vibechem_version=__version__,
+            trained_at=now,
+            pipeline=pipeline,
+            states=tuple(entries),
+            applicability=_applicability(
+                state, train, data.axis, node_id, plan.input_node, confidence
+            ),
+        )
+    except ValidationError as exc:
+        raise PackageError(f"The package is not valid: {exc.errors()[0]['msg']}") from None
     return ModelPackage(manifest, states)
 
 
@@ -206,6 +226,10 @@ def _applicability(
     # Step 1: T² limit for new rows, as explore.pca t2_limit_new, on the PLS scores
     variance = (a["scores"] ** 2).sum(axis=0) / (n - 1)
     used = int((variance > 0).sum())
+    if used == 0 or n <= used:
+        raise PackageError("Too few training rows for a T² limit")
+    if train.n_samples != n:
+        raise PackageError("The stored scores do not belong to the training rows")
     f = float(stats.f.ppf(confidence, used, n - used))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     t2_limit = used * (n - 1) * (n + 1) / (n * (n - used)) * f
     # Step 2: Q limit from the eigenvalues of the residual covariance of the training X
@@ -253,6 +277,14 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     nodes = {n["node_id"]: n["block_id"] for n in doc["nodes"]}
     if nodes.get(ad.input_node) != DATASET_BLOCK or nodes.get(ad.model_node) not in EXPORTABLE_MODELS:  # fmt: skip
         raise _invalid("applicability", detail="model_node or input_node is not in the pipeline")
+    allowed = _UPSTREAM_CLASSES - {"split"}  # a package holds no split block
+    if set(nodes) != ancestors(doc["edges"], ad.model_node) or any(
+        registry.meta(b).block_class not in allowed and nid != ad.model_node
+        for nid, b in nodes.items()
+    ):
+        raise _invalid("pipeline", detail="the nodes are not the model and its data/preprocess inputs")  # fmt: skip
+    if sum(e["to_node"] == ad.model_node and e["to_port"] == "spectra" for e in doc["edges"]) != 1:
+        raise _invalid("pipeline", detail="the model needs exactly one spectra input")
     fitted = {nid for nid, b in nodes.items() if registry.meta(b).fitted}
     if fitted != {s.node_id for s in m.states}:
         raise _invalid("state", index=0, detail="the states do not match the fitted nodes")
@@ -268,8 +300,10 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     if bad or state.values.get("y_columns") != list(ad.y_columns):
         detail = f"arrays {bad} do not fit the applicability domain" if bad else "y_columns differ"
         raise _invalid("state", index=index, detail=detail)
-    if not (np.isfinite(state.arrays["scores"]).all() and (state.arrays["scores"] ** 2).sum() > 0):
-        raise _invalid("state", index=index, detail="scores are not finite or all zero")
+    arrays = state.arrays
+    finite = all(np.isfinite(arrays[name]).all() for name in _PLS_ARRAYS)
+    if not (finite and (arrays["x_std"] > 0).all() and (arrays["scores"] ** 2).sum() > 0):
+        raise _invalid("state", index=index, detail="arrays are not finite, x_std is not above 0, or the scores are zero")  # fmt: skip
     return ad
 
 
@@ -293,35 +327,46 @@ def predict(
         raise FormatError(
             MODEL_AXIS_MISMATCH, {"expected": _describe(expected), "found": _describe(data.axis)}
         )
-    doc = package.manifest.pipeline.model_dump(mode="json")
-    states = {s.node_id: st for s, st in zip(package.manifest.states, package.states, strict=True)}
-    outputs = _apply_nodes(doc, states, data, registry)
-    model_in = next(
-        e for e in doc["edges"] if e["to_node"] == ad.model_node and e["to_port"] == "spectra"
-    )
-    x = cast(SpectralDataset, outputs[model_in["from_node"], model_in["from_port"]])
-    table = dict(cast(Mapping[str, NDArray[Any]], outputs[ad.model_node, "predictions"]))
-    pls = states[ad.model_node].arrays
+    if not np.isfinite(data.X).all():
+        raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+    try:
+        doc = package.manifest.pipeline.model_dump(mode="json")
+        states = {
+            s.node_id: st for s, st in zip(package.manifest.states, package.states, strict=True)
+        }
+        outputs = _apply_nodes(doc, states, data, registry)
+        model_in = next(
+            e for e in doc["edges"] if e["to_node"] == ad.model_node and e["to_port"] == "spectra"
+        )
+        x = cast(SpectralDataset, outputs[model_in["from_node"], model_in["from_port"]])
+        table = dict(cast(Mapping[str, NDArray[Any]], outputs[ad.model_node, "predictions"]))
+        pls = states[ad.model_node].arrays
 
-    # Step 3: T² and Q of the new rows in PLS score space
-    x0 = (x.X - pls["x_mean"]) / pls["x_std"]
-    scores = x0 @ pls["rotations"]
-    variance = (pls["scores"] ** 2).sum(axis=0) / (ad.n_train - 1)
-    live = variance > 0
-    t2 = (scores[:, live] ** 2 / variance[live]).sum(axis=1)
-    q = ((x0 - scores @ pls["loadings"].T) ** 2).sum(axis=1)
-    pred = np.column_stack([table[f"y_pred_{c}"] for c in ad.y_columns])
-    outside_y = ((pred < np.array(ad.y_min)) | (pred > np.array(ad.y_max))).any(axis=1)
-    table |= {"t2": t2, "q": q, "outside_t2": t2 > ad.t2_limit, "outside_q": q > ad.q_limit,
-              "outside_y_range": outside_y}  # fmt: skip
-    summary = {
-        "n_samples": data.n_samples,
-        "n_outside_t2": int(table["outside_t2"].sum()),
-        "n_outside_q": int(table["outside_q"].sum()),
-        "axis_check": "ok",
-        "y_range_warning": bool(outside_y.any()),
-    }
-    return Prediction(table, summary)
+        # Step 3: T² and Q of the new rows in PLS score space
+        x0 = (x.X - pls["x_mean"]) / pls["x_std"]
+        scores = x0 @ pls["rotations"]
+        variance = (pls["scores"] ** 2).sum(axis=0) / (ad.n_train - 1)
+        live = variance > 0
+        t2 = (scores[:, live] ** 2 / variance[live]).sum(axis=1)
+        q = ((x0 - scores @ pls["loadings"].T) ** 2).sum(axis=1)
+        pred = np.column_stack([table[f"y_pred_{c}"] for c in ad.y_columns])
+        inside = (pred >= np.array(ad.y_min)) & (pred <= np.array(ad.y_max))  # NaN is outside
+        outside_y = np.logical_not(inside.all(axis=1))
+        table |= {"t2": t2, "q": q, "outside_t2": np.logical_not(t2 <= ad.t2_limit), "outside_q": np.logical_not(q <= ad.q_limit),
+                  "outside_y_range": outside_y}  # fmt: skip
+        summary = {
+            "n_samples": data.n_samples,
+            "n_outside_t2": int(table["outside_t2"].sum()),
+            "n_outside_q": int(table["outside_q"].sum()),
+            "axis_check": "ok",
+            "y_range_warning": bool(outside_y.any()),
+        }
+        return Prediction(table, summary)
+    except VibeChemError:
+        raise
+    except Exception as exc:  # noqa: BLE001  (a hostile state can make any block fail; this is the package boundary)
+        _log.warning("package prediction failed", exc_info=True)
+        raise _invalid("state", index=0, detail=repr(exc)[:200]) from None
 
 
 def _apply_nodes(

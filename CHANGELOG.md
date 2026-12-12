@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Save a PLS model as a model package (`.vcm`) and predict new spectra with it, from the command line (`vibechem export-model`, `vibechem predict`) or the engine API. The prediction says for each spectrum whether it lies outside the model's T² or Q limit, and whether a predicted value is outside the Y range the model was trained on; spectra on a different axis are refused.
 - A PCA block (Explore & plot): principal component scores and loadings, the variance each component explains, and for every spectrum Hotelling's T², the Q residual and the leverage, with their 95 % limits stored in the model so unusual samples can be flagged. It centres the spectra but does not scale them; put an autoscaling block before it if you want that (T6.04a).
 
 ## [0.1.0] - 2026-12-11

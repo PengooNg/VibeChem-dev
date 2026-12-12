@@ -155,17 +155,21 @@ def write_model(package: ModelPackage, path: str | os.PathLike[str]) -> None:
     """Write ``package`` as a ``.vcm`` zip to ``path`` (replaced atomically)."""
     target = Path(path)
     tmp = target.with_name(target.name + ".tmp")
-    with (
-        tempfile.TemporaryDirectory() as folder,
-        zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf,
-    ):
-        zf.writestr("manifest.json", dump(package.manifest))
-        for i, state in enumerate(package.states):
-            root = Path(folder) / str(i)
-            save_state(state, root)
-            zf.write(root / "state.json", f"states/{i}/state.json")
-            for j in range(len(state.arrays)):
-                zf.write(root / "arrays" / f"{j}.npy", f"states/{i}/arrays/{j}.npy")
+    try:
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf,
+        ):
+            zf.writestr("manifest.json", dump(package.manifest))
+            for i, state in enumerate(package.states):
+                root = Path(folder) / str(i)
+                save_state(state, root)
+                zf.write(root / "state.json", f"states/{i}/state.json")
+                for j in range(len(state.arrays)):
+                    zf.write(root / "arrays" / f"{j}.npy", f"states/{i}/arrays/{j}.npy")
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     tmp.replace(target)
 
 
