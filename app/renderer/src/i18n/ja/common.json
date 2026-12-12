@@ -193,6 +193,55 @@
           "target.options.X": "スペクトル (X)",
           "target.options.y": "参照値 (y)"
         }
+      },
+      "normalise": {
+        "title": "正規化",
+        "tip": "各スペクトルを 1 つの数 (和、最大値、最小値、メタデータ値) で割ります。サンプル間で総信号量を比較可能にしたいときに使います。",
+        "search": "正規化, normalize, 面積, 和, 最大値, 最小値, メタデータ, スケール",
+        "params": {
+          "method": "手法",
+          "method.options.vector": "ベクトル (単位長)",
+          "method.options.min_max": "最小–最大",
+          "method.options.area": "面積 (和)",
+          "method.options.attribute": "メタデータ値",
+          "attribute": "メタデータキー"
+        }
+      },
+      "normalise_reference": {
+        "title": "基準スペクトルで正規化",
+        "tip": "各スペクトルを基準スペクトル (既定では学習用平均) で点ごとに割ります。相対的な形状が重要で、絶対レベルが変動するときに使います。",
+        "search": "基準スペクトルで正規化, normalize, 点ごと, ベクトル正規化"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "拡張乗算散乱補正: 各スペクトルを基準スペクトルと多項式基準線、および任意の干渉項にフィットさせます。散乱、基準線、既知の干渉を同時に補正したいときに使います。",
+        "search": "EMSC, 拡張乗算散乱補正, 散乱, 基準線, 多項式, 干渉",
+        "params": {
+          "order": "多項式の次数",
+          "scaling": "基準を各スペクトルにスケーリング"
+        }
+      },
+      "despike": {
+        "title": "スパイク除去",
+        "tip": "ラマンや LIBS スペクトルのコズミックスパイクを検出して置き換えます。2 つの手法: Whitaker & Hayes (2018) は一次差分の修正 z スコアを用い、Coca-López (2024) は狭いピークを見つけます。いずれもスパイク以外の点は元のまま保ちます。",
+        "search": "スパイク, コズミックレイ, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, アーチファクト",
+        "params": {
+          "method": "手法",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (差分の z スコア)",
+          "method.options.coca_lopez": "Coca-López (ピーク幅)",
+          "threshold": "修正 z スコア閾値",
+          "window": "置換窓幅 (点数)",
+          "width": "スパイクの最大幅 (軸単位)",
+          "prominence": "最小ピーク prominences"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA ノイズ除去",
+        "tip": "学習データの最初の N 主成分から各スペクトルを再構成し、主にノイズを含む高次の成分を捨てます。学習用行でフィットし、すべてに適用します。信号が低ランクでノイズが多くの小さな成分に分散しているときに使います。",
+        "search": "PCA, ノイズ除去, 主成分, ノイズ, 再構成, 次元削減",
+        "params": {
+          "n_components": "主成分の数"
+        }
       }
     },
     "explore": {

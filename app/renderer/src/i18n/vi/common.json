@@ -193,6 +193,55 @@
           "target.options.X": "Phổ (X)",
           "target.options.y": "Giá trị tham chiếu (y)"
         }
+      },
+      "normalise": {
+        "title": "Chuẩn hóa",
+        "tip": "Chia từng phổ cho một số: tổng, giá trị lớn nhất, nhỏ nhất hoặc một giá trị metadata. Dùng khi muốn tổng tín hiệu so sánh được giữa các mẫu.",
+        "search": "chuẩn hóa, normalize, diện tích, tổng, lớn nhất, nhỏ nhất, metadata, tỷ lệ",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.vector": "Vector (độ dài đơn vị)",
+          "method.options.min_max": "Tối thiểu–tối đa",
+          "method.options.area": "Diện tích (tổng)",
+          "method.options.attribute": "Giá trị metadata",
+          "attribute": "Khóa metadata"
+        }
+      },
+      "normalise_reference": {
+        "title": "Chuẩn hóa theo phổ tham chiếu",
+        "tip": "Chia từng điểm của phổ cho phổ tham chiếu (mặc định là trung bình huấn luyện, hoặc một phổ tùy chỉnh). Dùng khi hình dạng tương đối quan trọng nhưng mức độ tuyệt đối biến thiên.",
+        "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, chuẩn hóa vector"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: khớp từng phổ với phổ tham chiếu cộng thêm đường cơ sở đa thức và các hạng nhiễu tùy chọn. Dùng khi cần hiệu chỉnh cùng lúc 산란, đường cơ sở và nhiễu đã biết.",
+        "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, 산란, đường cơ sở, đa thức, nhiễu",
+        "params": {
+          "order": "Bậc đa thức",
+          "scaling": "Tỷ lệ phổ tham chiếu theo từng phổ"
+        }
+      },
+      "despike": {
+        "title": "Loại bỏ spike",
+        "tip": "Phát hiện và thay thế spike nhiễu cosmic-ray trong phổ Raman hoặc LIBS. Hai phương pháp: Whitaker & Hayes (2018) dùng z-score sửa đổi của sai phân bậc nhất; Coca-López (2024) tìm các đỉnh hẹp. Cả hai đều giữ nguyên các điểm không phải spike.",
+        "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, nhiễu",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (z-score sai phân)",
+          "method.options.coca_lopez": "Coca-López (độ rộng đỉnh)",
+          "threshold": "Ngưỡng z-score sửa đổi",
+          "window": "Cửa sổ thay thế (điểm)",
+          "width": "Độ rộng spike tối đa (đơn vị trục)",
+          "prominence": "Độ nổi bật đỉnh tối thiểu"
+        }
+      },
+      "pca_denoise": {
+        "title": "Khử nhiễu PCA",
+        "tip": "Tái tạo từng phổ từ N thành phần chính đầu tiên của dữ liệu huấn luyện, loại bỏ các thành phần cao hơn chủ yếu là nhiễu. Fit trên hàng huấn luyện, áp dụng cho tất cả. Dùng khi tín hiệu có rank thấp và nhiễu phân tán trên nhiều thành phần nhỏ.",
+        "search": "PCA, khử nhiễu, thành phần chính, nhiễu, tái tạo, giảm chiều",
+        "params": {
+          "n_components": "Thành phần chính"
+        }
       }
     },
     "explore": {

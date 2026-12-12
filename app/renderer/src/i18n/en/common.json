@@ -193,6 +193,55 @@
           "target.options.X": "Spectra (X)",
           "target.options.y": "Reference values (y)"
         }
+      },
+      "normalise": {
+        "title": "Normalise",
+        "tip": "Divides every spectrum by a single number: its sum, its maximum, its minimum or a metadata value. Use it when the total signal should be comparable across samples.",
+        "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
+        "params": {
+          "method": "Method",
+          "method.options.vector": "Vector (unit length)",
+          "method.options.min_max": "Min–max",
+          "method.options.area": "Area (sum)",
+          "method.options.attribute": "Metadata value",
+          "attribute": "Metadata key"
+        }
+      },
+      "normalise_reference": {
+        "title": "Normalise by reference",
+        "tip": "Divides every spectrum point-by-point by a reference spectrum (the training mean by default, or a supplied reference). Use it when the same relative shape matters but absolute levels vary.",
+        "search": "normalise by reference, normalize, pointwise, vector normalisation"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
+        "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
+        "params": {
+          "order": "Polynomial order",
+          "scaling": "Scale reference to each spectrum"
+        }
+      },
+      "despike": {
+        "title": "Spike removal",
+        "tip": "Detects and replaces cosmic-ray spikes in Raman or LIBS spectra. Two methods: Whitaker & Hayes (2018) uses modified z-scores of the first differences; Coca-López (2024) finds narrow peaks. Both leave non-spike points exactly as they were.",
+        "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, artifact",
+        "params": {
+          "method": "Method",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (z-score of differences)",
+          "method.options.coca_lopez": "Coca-López (peak width)",
+          "threshold": "Modified z-score threshold",
+          "window": "Replacement window (points)",
+          "width": "Maximum spike width (axis units)",
+          "prominence": "Minimum peak prominence"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA denoise",
+        "tip": "Reconstructs each spectrum from the first N principal components of the training data, discarding higher components that are mostly noise. Fitted on the training rows, applied to all. Use it when the signal is low-rank and noise is spread over many small components.",
+        "search": "PCA, denoise, principal component, noise, reconstruction, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components"
+        }
       }
     },
     "explore": {
