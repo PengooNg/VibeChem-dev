@@ -12,6 +12,8 @@ from vibechem_core.errors import BlockInputError
 BLOCK_CONSTANT_SPECTRA = "BLOCK_CONSTANT_SPECTRA"
 # MSC: the fitted slope b of a spectrum on the reference is <= 0 (METHODS.md#msc).
 BLOCK_MSC_SLOPE_INVALID = "BLOCK_MSC_SLOPE_INVALID"
+# EMSC: the fitted slope b of a spectrum on the reference is <= 0 (METHODS.md#emsc).
+BLOCK_EMSC_SLOPE_INVALID = "BLOCK_EMSC_SLOPE_INVALID"
 # Signal conversion: a value <= 0 where the formula takes a logarithm or divides by it
 # (METHODS.md#convert).
 BLOCK_VALUES_NOT_POSITIVE = "BLOCK_VALUES_NOT_POSITIVE"
