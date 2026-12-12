@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A PCA block (Explore & plot): principal component scores and loadings, the variance each component explains, and for every spectrum Hotelling's T², the Q residual and the leverage, with their 95 % limits stored in the model so unusual samples can be flagged. It centres the spectra but does not scale them; put an autoscaling block before it if you want that (T6.04a).
+
 ## [0.1.0] - 2026-12-11
 
 The Alpha: first build handed to testers.

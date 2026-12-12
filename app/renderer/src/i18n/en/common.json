@@ -151,6 +151,17 @@
         }
       }
     },
+    "explore": {
+      "pca": {
+        "title": "PCA",
+        "tip": "Finds the few directions that explain most of the variation between spectra. Use it to see groups, trends and unusual samples (T² and Q).",
+        "search": "PCA, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "confidence": "Confidence level of the limits"
+        }
+      }
+    },
     "model": {
       "pls": {
         "title": "PLS regression",

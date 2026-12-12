@@ -4,13 +4,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
 from vibechem import Pipeline, results_of
+from vibechem_core.block import parse_params
+from vibechem_core.blocks.explore.pca import PCA, PCAParams
 from vibechem_core.data import Axis, Results, SpectralDataset
 from vibechem_core.reference_datasets import load_reference_dataset
+from vibechem_core.testing import assert_close
 
 SNV: dict[str, Any] = {"block_id": "preprocess.snv", "params": {}}
 MSC: dict[str, Any] = {"block_id": "preprocess.msc", "params": {}}
@@ -64,3 +67,24 @@ def test_one_and_four_workers_give_identical_nested_cv_and_grid_search_results()
     runs = [results_of(pipeline.run(data, seed=9, max_workers=w), pipeline) for w in (1, 4)]
     for node in ("nest", "grid"):
         assert _arrays(runs[0][node]) == _arrays(runs[1][node]), node  # bit for bit
+
+
+def test_pca_node_fits_once_and_scores_every_row_with_its_state() -> None:
+    nodes = [
+        {"node_id": "src", "block_id": "data.dataset", "params": {"dataset_id": "gas"}},
+        {"node_id": "pca", "block_id": "explore.pca", "params": {"n_components": 3}},
+    ]
+    edge = {"edge_id": "e0", "from_node": "src", "from_port": "spectra", "to_node": "pca", "to_port": "spectra"}  # fmt: skip
+    data = _gasoline()
+    run = Pipeline({"nodes": nodes, "edges": [edge]}).run({"gas": data})
+    params = parse_params(PCAParams, {"n_components": 3})
+    expected = PCA().apply(data, params, PCA().fit(data, params))
+    scores = cast(dict[str, Any], run.outputs["pca:apply"].values["scores"])
+    assert list(scores) == list(expected)
+    for name in (
+        "pc_1",
+        "t2",
+        "q",
+        "leverage",
+    ):  # BLAS may differ in the last bit between processes
+        assert_close(scores[name], expected[name], rtol=1e-10, atol=1e-12, name=name)

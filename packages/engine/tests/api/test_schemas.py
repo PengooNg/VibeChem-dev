@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from vibechem_core.block import Block
+from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.preprocess.cut import Cut
@@ -47,6 +48,7 @@ from vibechem_engine.api.schemas import BlockDetail, EnumParam, IntParam, Wavele
         *(KFold, VenetianBlinds, ContiguousBlocks, LeaveOneOut, RepeatedKFold, GroupKFold),
         PLS,
         PLSDA,
+        PCA,
         CrossValidation,
         GridSearch,  # search_space parameter (T2.10c)
         NestedCV,  # block_ref parameter (T2.10d)

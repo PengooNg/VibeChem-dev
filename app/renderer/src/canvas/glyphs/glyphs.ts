@@ -109,7 +109,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   // §3, §14 Exploration, plotting, diagnostics — violet
   "explore.pca": {
     cls: "explore",
-    provisional: true,
     d: ["M4 20 20 4", "m9 9 6 6"],
     dots: [
       [7, 15],
