@@ -7,6 +7,8 @@ import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  decodePredictions,
+  decodePredictionTable,
   decodePreview,
   decodeSpectra,
   EngineRequestError,
@@ -270,5 +272,69 @@ describe("decodePreview", () => {
     expect(Array.from(preview.x)).toEqual([900, 902, 904]);
     expect(Array.from(preview.y[0] ?? [])).toEqual([1, 2, 3]);
     expect(preview.rows).toEqual([4]);
+  });
+});
+
+describe("decodePredictions", () => {
+  const table = () =>
+    tableFromArrays({
+      sample_id: ["a", "b"],
+      repeat: new BigInt64Array([0n, 1n]),
+      y_true_octane: new Float64Array([85, 86]),
+      y_pred_octane: new Float64Array([85.5, 85]),
+      residual_octane: new Float64Array([0.5, -1]),
+    });
+
+  it("reads sample IDs and one set of values per Y column", () => {
+    const sent = table();
+    sent.schema.metadata.set("y_columns", '["octane"]');
+    const { sampleIds, repeats, columns } = decodePredictions(tableToIPC(sent, "stream"));
+    expect(sampleIds).toEqual(["a", "b"]);
+    expect(repeats).toEqual([0, 1]);
+    expect(columns.map((c) => c.name)).toEqual(["octane"]);
+    expect(Array.from(columns[0]?.measured ?? [])).toEqual([85, 86]);
+    expect(Array.from(columns[0]?.predicted ?? [])).toEqual([85.5, 85]);
+    expect(Array.from(columns[0]?.residual ?? [])).toEqual([0.5, -1]);
+  });
+
+  it("fails on an answer without the Y column names", () => {
+    expect(() => decodePredictions(tableToIPC(table(), "stream"))).toThrow(/y_columns/);
+  });
+});
+
+describe("decodePredictionTable", () => {
+  it("reads sample IDs, multiple y_pred_ columns, T2, Q and applicability booleans", () => {
+    const sent = tableFromArrays({
+      row_index: new BigInt64Array([0n, 1n]),
+      sample_id: ["u1", "u2"],
+      y_pred_octane: new Float64Array([88.1, 91.4]),
+      y_pred_cetane: new Float64Array([42.0, 45.5]),
+      t2: new Float64Array([1.1, 22.3]),
+      q: new Float64Array([0.005, 0.8]),
+      outside_t2: [false, true],
+      outside_q: [false, true],
+      outside_y_range: [false, true],
+    });
+    const decoded = decodePredictionTable(tableToIPC(sent, "stream"));
+    expect(decoded.sampleIds).toEqual(["u1", "u2"]);
+    expect(decoded.columns.map((c) => c.name)).toEqual(["octane", "cetane"]);
+    expect(Array.from(decoded.columns[0]?.values ?? [])).toEqual([88.1, 91.4]);
+    expect(Array.from(decoded.t2)).toEqual([1.1, 22.3]);
+    expect(Array.from(decoded.q)).toEqual([0.005, 0.8]);
+    expect(decoded.outsideT2).toEqual([false, true]);
+    expect(decoded.outsideQ).toEqual([false, true]);
+    expect(decoded.outsideYRange).toEqual([false, true]);
+  });
+
+  it("throws when no y_pred_ column is present", () => {
+    const sent = tableFromArrays({
+      sample_id: ["u1"],
+      t2: new Float64Array([1.0]),
+      q: new Float64Array([0.1]),
+      outside_t2: [false],
+      outside_q: [false],
+      outside_y_range: [false],
+    });
+    expect(() => decodePredictionTable(tableToIPC(sent, "stream"))).toThrow(/y_pred_/);
   });
 });

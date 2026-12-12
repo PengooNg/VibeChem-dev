@@ -212,21 +212,42 @@ void app.whenReady().then(() => {
       ],
     });
   });
-  // Save dialog for project `.vcz` export (TASKS.md T4.09b; TECH_STACK.md §10 trusted page only).
-  ipcMain.handle("project:save-file", async (event, title: unknown, defaultName: unknown) => {
-    if (!trusted(event)) throw new Error("project:save-file refused for an untrusted page");
-    const safeDefault = typeof defaultName === "string" ? basename(defaultName) : "";
-    const options: SaveDialogOptions = {
+  ipcMain.handle("model:pick-file", (event, title: unknown, filterName: unknown) => {
+    if (!trusted(event)) throw new Error("model:pick-file refused for an untrusted page");
+    return pickPath(event, {
       ...(typeof title === "string" ? { title } : {}),
-      ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
-      filters: [{ name: "VibeChem project archive", extensions: ["vcz"] }],
-    };
-    const window = BrowserWindow.fromWebContents(event.sender);
-    const result = await (window === null
-      ? dialog.showSaveDialog(options)
-      : dialog.showSaveDialog(window, options));
-    return result.canceled ? null : (result.filePath ?? null);
+      properties: ["openFile"],
+      filters: [
+        {
+          name: typeof filterName === "string" ? filterName : "VibeChem model package",
+          extensions: ["vcm"],
+        },
+      ],
+    });
   });
+  // Save dialog for project `.vcz` archive or model package `.vcm` (TASKS.md T4.09b, T6.13b;
+  // TECH_STACK.md §10 trusted page only). Allowed extensions come from a fixed allowlist.
+  ipcMain.handle(
+    "project:save-file",
+    async (event, title: unknown, defaultName: unknown, kind: unknown) => {
+      if (!trusted(event)) throw new Error("project:save-file refused for an untrusted page");
+      const safeDefault = typeof defaultName === "string" ? basename(defaultName) : "";
+      const filter =
+        kind === "vcm"
+          ? { name: "VibeChem model package", extensions: ["vcm"] }
+          : { name: "VibeChem project archive", extensions: ["vcz"] };
+      const options: SaveDialogOptions = {
+        ...(typeof title === "string" ? { title } : {}),
+        ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
+        filters: [filter],
+      };
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const result = await (window === null
+        ? dialog.showSaveDialog(options)
+        : dialog.showSaveDialog(window, options));
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+  );
   // The menu follows the language of the page (preload.ts watches `<html lang>`).
   ipcMain.on("menu:language", (event, language: unknown) => {
     if (trusted(event) && isMenuLanguage(language)) showMenu(language);

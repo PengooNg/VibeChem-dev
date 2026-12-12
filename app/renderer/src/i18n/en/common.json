@@ -149,6 +149,110 @@
           "target.options.X": "Spectra (X)",
           "target.options.y": "Reference values (y)"
         }
+      },
+      "smooth": {
+        "title": "Smoothing",
+        "tip": "Reduces noise by replacing each point with a Gaussian-weighted mean, a moving average or the median of its neighbours. The median keeps sharp bands and removes isolated spikes best.",
+        "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
+        "params": {
+          "method": "Method",
+          "method.options.gaussian": "Gaussian",
+          "method.options.moving_average": "Moving average",
+          "method.options.median": "Median",
+          "sigma": "Width σ (points)",
+          "window": "Window (points)"
+        }
+      },
+      "convert": {
+        "title": "Signal conversion",
+        "tip": "Converts transmittance to absorbance (−log T) and back, or reflectance to log(1/R) or Kubelka–Munk. Values must be fractions; scale percent data by 0.01 first with Shift and scale.",
+        "search": "absorbance, transmittance, reflectance, log(1/R), Kubelka-Munk, KM, convert, units",
+        "params": {
+          "conversion": "Conversion",
+          "conversion.options.transmittance_to_absorbance": "Transmittance → absorbance",
+          "conversion.options.absorbance_to_transmittance": "Absorbance → transmittance",
+          "conversion.options.reflectance_to_log_inverse": "Reflectance → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "Reflectance → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "Shift and scale",
+        "tip": "Multiplies every value by a factor and adds an offset. Use it to change units, for example percent to fraction with factor 0.01.",
+        "search": "shift, scale, offset, multiply, factor, percent, units",
+        "params": {
+          "offset": "Offset",
+          "scale": "Factor"
+        }
+      },
+      "range_scale": {
+        "title": "Range scaling",
+        "tip": "Centres each variable and divides it by its range (maximum − minimum), both learned from the training rows. Like autoscaling, it gives small and large signals similar weight.",
+        "search": "range scaling, range, scaling, max-min, span",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
+      },
+      "normalise": {
+        "title": "Normalise",
+        "tip": "Divides every spectrum by a single number: its sum, its maximum, its minimum or a metadata value. Use it when the total signal should be comparable across samples.",
+        "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
+        "params": {
+          "method": "Method",
+          "method.options.vector": "Vector (unit length)",
+          "method.options.min_max": "Min–max",
+          "method.options.area": "Area (sum)",
+          "method.options.attribute": "Metadata value",
+          "attribute": "Metadata key"
+        }
+      },
+      "normalise_reference": {
+        "title": "Normalise by reference",
+        "tip": "Divides every spectrum point-by-point by a reference spectrum (the training mean by default, or a supplied reference). Use it when the same relative shape matters but absolute levels vary.",
+        "search": "normalise by reference, normalize, pointwise, vector normalisation"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
+        "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
+        "params": {
+          "order": "Polynomial order",
+          "scaling": "Scale reference to each spectrum"
+        }
+      },
+      "despike": {
+        "title": "Spike removal",
+        "tip": "Detects and replaces cosmic-ray spikes in Raman or LIBS spectra. Two methods: Whitaker & Hayes (2018) uses modified z-scores of the first differences; Coca-López (2024) finds narrow peaks. Both leave non-spike points exactly as they were.",
+        "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, artifact",
+        "params": {
+          "method": "Method",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (z-score of differences)",
+          "method.options.coca_lopez": "Coca-López (peak width)",
+          "threshold": "Modified z-score threshold",
+          "window": "Replacement window (points)",
+          "width": "Maximum spike width (axis units)",
+          "prominence": "Minimum peak prominence"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA denoise",
+        "tip": "Reconstructs each spectrum from the first N principal components of the training data, discarding higher components that are mostly noise. Fitted on the training rows, applied to all. Use it when the signal is low-rank and noise is spread over many small components.",
+        "search": "PCA, denoise, principal component, noise, reconstruction, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components"
+        }
+      }
+    },
+    "explore": {
+      "pca": {
+        "title": "PCA",
+        "tip": "Finds the few directions that explain most of the variation between spectra. Use it to see groups, trends and unusual samples (T² and Q).",
+        "search": "PCA, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "confidence": "Confidence level of the limits"
+        }
       }
     },
     "model": {
@@ -396,6 +500,26 @@
       "label": "Spectra plot: {{y}} against {{x}}",
       "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}."
     },
+    "validation": {
+      "pred_vs_meas": "Predicted vs measured",
+      "residuals": "Residuals",
+      "measured": "Measured",
+      "predicted": "Predicted",
+      "residual": "Residual",
+      "measured_short": "Measured",
+      "predicted_short": "Predicted",
+      "residual_short": "Residual",
+      "repeat": "repeat {{repeat}}",
+      "y_column": "Response (y)",
+      "loading": "Loading prediction plots…",
+      "failed": "Could not load the prediction plots.",
+      "empty": "No cross-validated predictions to plot.",
+      "hover_hint": "Move over a point to read its sample ID and values. Drag to zoom, double-click to reset.",
+      "pred_vs_meas_label": "Predicted against measured ({{column}})",
+      "residuals_label": "Residuals against predicted ({{column}})",
+      "pred_vs_meas_summary": "{{count}} cross-validated predictions for {{column}}: measured {{xMin}} to {{xMax}}, predicted {{yMin}} to {{yMax}}, with the 1:1 reference line.",
+      "residuals_summary": "{{count}} cross-validated residuals for {{column}}: predicted {{xMin}} to {{xMax}}, residual {{yMin}} to {{yMax}}, with the zero-error line."
+    },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
     "signal_transmittance": "Transmittance",
@@ -446,6 +570,7 @@
       },
       "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
       "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or convert from percent with Shift and scale first.",
       "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
       "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
@@ -481,7 +606,12 @@
       }
     },
     "dataset": {
+      "not_found": "This dataset is not in the open project.",
       "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column."
+    },
+    "model": {
+      "axis_mismatch": "The dataset's spectral axis does not match the model. Expected {{expected}}; found {{found}}.",
+      "package_invalid": "This model package cannot be loaded. Check that it is a valid VibeChem .vcm file."
     }
   },
   "library": {
@@ -847,6 +977,8 @@
     "title": "Validation metrics",
     "undefined": "Cannot be computed",
     "outdated": "These numbers may be out of date. Run the pipeline to update them.",
+    "column_select": "Response (y)",
+    "overall": "Overall",
     "names": {
       "rmsecv": "Prediction error (RMSECV)",
       "r2cv": "R² (cross-validation)",
@@ -870,5 +1002,46 @@
       "auc_micro_cv": "ROC AUC (micro average)",
       "class_ratio_cv": "Largest / smallest class"
     }
+  },
+  "predict": {
+    "button": "Predict",
+    "button_disabled": "Predict (open or create a project first)",
+    "title": "Predict",
+    "close": "Close predict panel",
+    "setup_label": "Model and dataset",
+    "results_label": "Prediction results",
+    "save_model": "Save model",
+    "saving_model": "Saving model…",
+    "save_title": "Save model package (.vcm)",
+    "saved_model": "Saved to {{file}}",
+    "model_label": "Model package (.vcm)",
+    "choose_model": "Choose model…",
+    "no_model": "No model selected",
+    "pick_model_title": "Choose a model package",
+    "pick_model_filter": "VibeChem model package (.vcm)",
+    "dataset_label": "Dataset",
+    "datasets_loading": "Loading datasets…",
+    "no_datasets": "No datasets in this project yet",
+    "dataset_option": "{{name}} ({{rows, number}} × {{cols, number}})",
+    "import_csv": "Import CSV…",
+    "run": "Predict",
+    "running": "Predicting…",
+    "empty_hint": "Choose a saved model package and a dataset, then select Predict to calculate values and check applicability.",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "All {{total, number}} samples within applicability domain",
+    "flagged_summary": "{{flagged, number}} of {{total, number}} samples flagged",
+    "flagged_counts": "Outside T²: {{t2, number}} · Outside Q: {{q, number}}",
+    "y_range_warning": "Outside training Y range",
+    "flagged_only": "Flagged only ({{count, number}})",
+    "export_csv": "Export CSV",
+    "table_label": "Predictions",
+    "col_sample": "Sample",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "Applicability",
+    "in_domain": "In domain",
+    "flag_t2": "Outside T²",
+    "flag_q": "Outside Q",
+    "flag_y_range": "Outside Y range"
   }
 }

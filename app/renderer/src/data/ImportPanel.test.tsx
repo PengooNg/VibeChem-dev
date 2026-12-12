@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import { EngineRequestError } from "@/api/client";
+import { resetPredict, usePredict } from "@/predict/predictData";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
@@ -59,6 +60,7 @@ async function open(preview: object = PREVIEW) {
 beforeEach(() => {
   mockRequest.mockReset();
   useImport.setState({ pending: null });
+  resetPredict();
   useProject.setState({ project: { project_id: "prj_1" } as never });
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
 });
@@ -167,5 +169,27 @@ describe("import panel", () => {
     });
     expect(screen.getByRole("alert").textContent).toContain("No spectral columns");
     expect(screen.getByRole("button", { name: "Import" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("selects the dataset in Predict mode without adding a canvas block when purpose is predict", async () => {
+    window.vibechem = {
+      pickDataFile: () => Promise.resolve("C:\\data\\unknowns.csv"),
+    } as unknown as NonNullable<Window["vibechem"]>;
+    mockRequest.mockResolvedValueOnce(PREVIEW);
+    await importFile("prj_1", "title", "CSV", "predict");
+    const pending = useImport.getState().pending;
+    if (pending === null) throw new Error("no pending import");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ImportPanel pending={pending} />
+      </QueryClientProvider>,
+    );
+    mockRequest.mockResolvedValueOnce({ dataset_id: "ds_pred" });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => {
+      expect(useImport.getState().pending).toBeNull();
+    });
+    expect(usePredict.getState().datasetId).toBe("ds_pred");
+    expect(usePipeline.getState().nodes).toEqual([]);
   });
 });

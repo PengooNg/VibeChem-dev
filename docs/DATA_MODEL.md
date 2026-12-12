@@ -481,6 +481,8 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
 }
 ```
 
+*(Proposed T6.00a.)* `content` of a `Results` also has `per_column`: `{ "<Y column>": { "<metric>": number | null } }`, the METHODS.md §8 CV metrics of every Y column in its original units, for a multi-column regression (PLS2) from `validate.cv` or `validate.nested_cv`; otherwise `null` (one Y column: `metrics` already are that column's; classification; `validate.grid_search`, which does not store them). With PLS2, `metrics.rmsecv` is in fitted units when Y was scaled (METHODS.md N28).
+
 **`GET …/results/{result_key}/preview`** → `200` Arrow IPC
 Query parameters:
 | Param | Values | Default |
@@ -498,12 +500,19 @@ Behaviour for `view=spectra`:
 - Response header `X-VibeChem-Preview-Mode: lines | density`.
 
 *(Proposed T4.04.)*
-- Views in v1: `spectra` (default for `Spectra`) and `table` (default for `Table`, `Folds`, `Results`; also `Spectra`). `scatter`, `image`, `curve`, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
+- Views in v1: `spectra` (default for `Spectra`), `table` (default for `Table`, `Folds`, `Results`; also `Spectra`) and `scatter` (regression `Results` only, below). `image`, `curve`, `scatter` of anything else, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
 - `rows`: comma list of 0-based row indices and inclusive ranges, e.g. `0,3,10-19`; used sorted, each row once; malformed or out of range → `422 REQUEST_INVALID` (`query.rows`). `n` above = the number of picked rows. Caps: `width` 64–4096, `max_lines` 1–2000 (default 500); otherwise `422`.
 - `x_range` keeps the axis points with `min ≤ x ≤ max`; malformed or no point inside → `422` (`query.x_range`).
 - Lines: `y_{i}` is named by the sample's 0-based row `i` in the result; decimation = min/max per bucket of two pixels, both kept in order of occurrence at the bucket's first and last `x`; NaN only where the whole bucket is NaN. `color_by` names a Y, class or metadata column (else `422`, `query.color_by`, in both modes); its values go to the schema metadata `color_by` and `color` (JSON list in `y_{i}` column order, non-finite → `null`). `color_by` and `x_range` do not apply to the table view.
 - Density: over the picked rows; **no selected-row lines** in this response (with `n > max_lines` they cannot all be lines): the UI overlays a selection with a second request `rows=<selection>` (lines mode). One row per pixel column (`min(width, points)` rows; point `j` of `p` goes to column `j·width // p`): `x`, `mean`, `sd_lo`, `sd_hi` (float32, averaged per column; `sd` with `ddof=1`), `density` = fixed-size list of 256 uint16 counts (bin 0 = lowest y, equal bins over the finite min..max, saturating at 65535). Non-finite values are left out of counts, mean and SD (NaN where a column has none). Schema metadata `y_min`, `y_max` (`nan` when no value is finite), `n_spectra`.
 - Table: the `…/data` columns (§2.8 data) of the picked rows, first 1,000 rows; schema metadata `n_rows` = rows picked before the cut. `Results`: its metrics as columns `metric` (string), `value` (float64; non-finite stays NaN); `rows` does not apply.
+
+*(Proposed T6.00a.)* `view=scatter` of a regression `Results` (header value `scatter`): the data of the predicted-vs-measured and residual plots.
+- One row per cross-validated prediction, in the order of `predictions` (with repeated CV a sample has one row per repeat): `row_index` (int64), `sample_id` (string), `fold`, `repeat` (int64), then for every Y column `y_true_<col>` (measured), `y_pred_<col>` (predicted) and `residual_<col>` = predicted − measured (METHODS.md §8), float64, in original Y units.
+- Schema metadata `y_columns` = JSON list of the Y column names, in that order.
+- All rows are sent; `rows`, `width`, `color_by`, `max_lines` and `x_range` do not apply.
+- A `Results` without `y_true_<col>` columns (classification, or no predictions) → `422 REQUEST_INVALID` (`query.view`).
+- With one repeat and `aggregation = pooled`, √mean(residual²) of a column equals its RMSECV. With repeats or `fold_mean` the reported RMSECV is a mean of RMSEs (METHODS.md §8), so it differs.
 
 **`GET …/results/{result_key}/data`** → `200` full data as Arrow IPC (used by table view, export, Python bridge). Above 512 MB → `413 RESULT_TOO_LARGE_USE_EXPORT`.
 *(Proposed T4.02c.)*
@@ -531,6 +540,8 @@ Behaviour for `view=spectra`:
 | `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
 | `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
 
+`kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the `default_seed` setting). The export is `failed` with the error as `error` when the run fails.
+
 **`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
 
 ### 2.10 Predictions (Predict mode, F-71)
@@ -554,7 +565,8 @@ Behaviour for `view=spectra`:
   }
 }
 ```
-Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found`. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
+`applicability` fields *(T6.13a)*: `n_samples`; `n_outside_t2` and `n_outside_q` count the rows above the T² and Q limits of §6.4; `axis_check` is `"ok"` (an axis mismatch is an error, below); `y_range_warning` as §6.4. The result `result_key` is a `Table` (§4.2) with the columns `row_index`, `sample_id`, `y_pred_<column>`, `t2`, `q`, `outside_t2`, `outside_q`, `outside_y_range` (booleans per row). `dataset_id` must be a dataset of the project (`404 DATASET_NOT_FOUND`); a `model_path` that is not an absolute path to a file → `422 REQUEST_INVALID` (`body.model_path`). The prediction runs inside the POST (a package and one dataset are small next to a run), which returns `202`; the first GET already shows `succeeded`. A package or axis error is returned by the POST itself.
+Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
 
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
@@ -686,7 +698,7 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 | `leakage_safe` | bool | Copied from validation (§2.6) |
 | `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution) |
 
-Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind`.
+Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind` and `per_column` (§2.8, proposed T6.00a).
 Core: `vibechem_core.data.Results` (same fields; `predictions` and `candidates` are column name → NumPy array mappings like every core table) *(proposed T2.10a)*. Classification metric names: METHODS.md §8 (N22, proposed T2.10a).
 
 **`ImageCube`** (P2; the type is fixed now so imaging blocks need no format change)
@@ -744,6 +756,7 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 | PLS regression (`model.pls`) *(accepted, Quan 2026-11-26)* | `spectra: Spectra` (`requires: ["y"]`) · `y_transform: Transform` (optional; a y scaling fitted with `target = y`, kept in the model state so every prediction is mapped back to original Y units, METHODS.md §1) | `predictions: Table` (`row_index`, `sample_id`, `y_pred_<col>` with all fitted LVs) · `model: Model` (`kind: regression`; state holds means, W, P, Q, R, T, B, explained variance and the `algorithm` (`nipals` / `simpls`; for SIMPLS, W = R with unit columns, METHODS.md#simpls); LV sweep and VIP from the state (VIP, algorithm: decided, Quan 2026-11-26)) |
 | Cross-validation (`validate.cv`) *(proposed T2.10a)* | `model: Model` (`refit_per_fold: true`; PLS1, PLS2, PLS-DA from T2.10b, METHODS.md N28, N29) · `folds: Folds` | `results: Results` (`kind: cv`, METHODS.md#cv; LV curve in `details`) · `model: Model` (the input model cut to the chosen LV count = a refit at n_lv, METHODS.md#cv step 7; T2.10b). Params: `aggregation`, `lv_rule` (`global_min`, `one_se`, `ttest`, `wold`, `haaland_thomas`, `van_der_voet`), `alpha`, `wold_threshold`, `f_alpha`, `randomisation_alpha`, `n_randomisations`, `micro_metrics`, `severe_imbalance_ratio`, `y_variance_ratio` (METHODS.md#cv). The engine runner hands the block the per-fold states and validation spectra |
 | Preprocessing grid search (`validate.grid_search`) *(proposed T2.10c)* | `model: Model` (`refit_per_fold: true`; the model block every candidate copies) · `folds: Folds` (shared by every candidate) | `results: Results` (`kind: search`, METHODS.md#grid-search: `candidates` table with `candidate`, `chain`, the CV metric names, `rmsecv_at_n_lv`; `metrics`/`predictions` of the best candidate; `details.best`, `best_chain`, `n_candidates`, `criterion`). No `model` output (§4.7 point 4). Params: `search_space` (§5.2), `n_jobs` (§5.3 note) and the `validate.cv` params. Size caps N ≤ 1000 candidates, M ≤ 1000 LV counts, N·M ≤ 50000 (METHODS.md N31). The engine runner runs each candidate as a `validate.cv` branch (chain between the node feeding the model block's first input and a copy of the model block; generated node ids `<search>.c<i>`, `.s<j>`, `.model`) and hands the branches' `Results` to the block |
+| PCA (`explore.pca`) *(proposed T6.04a)* | `spectra: Spectra` | `scores: Table` (`row_index`, `sample_id`, `pc_1` … `pc_<A>`, `t2`, `q`, `leverage`; one row per input row, training or new) · `model: Model` (`kind: projection`; state holds `mean`, `loadings` (p × A), `eigenvalues` and `explained_variance_ratio` of all min(n, p) components, `n_train`, `confidence` and the limits `t2_limit_calibration` (Beta), `t2_limit_new` (F), `q_limit` (Jackson–Mudholkar or Box), METHODS.md#pca, N33, N34) |
 | Refold (`imaging.refold`) | `spectra: Spectra` (`requires: ["spatial"]`) | `cube: ImageCube` |
 | ROI / mask (`imaging.roi`) | `cube: ImageCube` | `cube: ImageCube` (with `mask`) · `mean_spectra: Spectra` (one row per ROI) |
 
@@ -902,9 +915,28 @@ State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {
 | `name` | str, non-empty | §2.10 `model.name` |
 | `vibechem_version` | str | App version that wrote it |
 | `trained_at` | timestamp | |
-| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model; which nodes, and the applicability-domain content, are defined by the export / predict steps (F-70, F-71) |
+| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model (*T6.13a*, below) |
 | `states` | `[{node_id, block_id, block_version}]` | One per fitted node; `states[i]` is stored in `states/<i>/`. Each must match a pipeline node's `block_id` and `block_version`, `node_id` unique — so a state can never be given to another block (RISKS R35) |
-Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
+| `applicability` | object or `null` | *(T6.13a)* The applicability domain of the model (below). Optional in the file; `predict` refuses a package without it (`reason: applicability`) |
+
+**What a package holds (T6.13a, `kind: model`, PLS).** The exported node (`model.pls`; PCR and MLR join in T6.07a, DModX in T6.10a) and every node upstream of it. Allowed upstream blocks: one `data.dataset` node, `preprocess.*` blocks and `split.*` blocks. A split block is not stored: the edge from its `train` output is wired to the split's own input, so new data replaces the whole front of the pipeline (`folds` and `test` outputs cannot feed the model). Any other upstream block, a second data source, another model block, a block that scales Y (`target = y`; it needs Y at prediction and moves the Y range into scaled units), or a block that draws random numbers (the package would not repeat its draw) → the export is refused (`422 REQUEST_INVALID`, `body.node_id`). `states` holds one state per fitted node of the package (the fit on the training rows of the pipeline run); every node's `block_version` is the installed block's version. Prediction refuses a package whose nodes are not exactly the model and its data and preprocess ancestors (`reason: pipeline`), whose state arrays are not finite or have `x_std` ≤ 0 (`reason: state`), and data with NaN cells (`BLOCK_MISSING_VALUES`); a NaN or infinite T², Q or prediction counts as outside. At prediction the data source node is replaced by the new dataset and the nodes run in graph order with their stored states.
+
+`applicability` (strict JSON, no NaN):
+| Field | Type | Notes |
+|---|---|---|
+| `model_node` | `NodeId` | The PLS node; its `predictions` output is the prediction |
+| `input_node` | `NodeId` | The data source node the new dataset replaces |
+| `n_train` | int ≥ 3 | Rows the PLS was fitted on |
+| `n_components` | int ≥ 1 | Latent variables of the PLS state |
+| `confidence` | float in (0.5, 1) | Confidence of both limits (default 0.95, export option `confidence`) |
+| `axis` | `{unit, values}` | Axis of the data source dataset the model was trained on; `unit` ∈ §4.1 axis units, `values` finite, strictly monotonic |
+| `y_columns`, `y_min`, `y_max` | `str[]`, `float[]`, `float[]` | Training Y range per column, original units, equal lengths |
+| `t2_limit` | float > 0 | Hotelling T² limit for new rows in PLS score space: A(n−1)(n+1)/(n(n−A))·F(confidence; A, n−A) (METHODS.md N33 limit of `explore.pca`) |
+| `q_limit` | float > 0 | Jackson–Mudholkar limit of Q on the residual eigenvalues of the training X (the `explore.pca` rule, N34) |
+| `q_limit_approximated` | bool | `true` when Jackson–Mudholkar was undefined and Box's χ² limit was used (N34) |
+T² uses the training score variances (`scores` of the PLS state, ddof 1); Q is the squared residual of the scaled, centred X after the scores, `‖x₀ − t Pᵀ‖²`. A sample is *outside T²* / *outside Q* when its value is above the limit. `y_range_warning` is true when any predicted value is below `y_min` or above `y_max`.
+
+Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. When a package is *used* to predict, also `reason: pipeline` (the embedded pipeline has error issues, a block is not installed or has another MAJOR version: `detail`), `reason: applicability` (missing, or not consistent with the states: axis length, Y columns, `model_node` or `input_node` not in the pipeline) and `reason: state` (a state lacks an array a block needs, or its arrays do not fit: `index`, `detail`). The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
 
 ### 6.5 Versions and migrations
 `vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`: 2, `project`: 1, `model`: 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Pipeline v1 → v2 adds `groups: []`, `frames: []`, and `notes: null` on each node (rejecting v1 documents that already contain those keys). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
@@ -965,7 +997,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `RESULT_NOT_FOUND` | 404 | `engine/api` | No readable result with this key from a run of this engine session (`params.result_key`) *(proposed T4.02c)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
-| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4) |
+| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4; `pipeline`, `applicability` and `state` also when predicting, T6.13a) |
 | `PIPELINE_FILE_INVALID` | 422 | `engine/formats` | A pipeline file breaks §6.3 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `PROJECT_FILE_INVALID` | 422 | `engine/formats` | `project.json` breaks §6.2 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `MODEL_AXIS_MISMATCH` | 422 | `engine/formats` | New data's axis doesn't match the model |
@@ -977,13 +1009,17 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `BLOCK_CONSTANT_SPECTRA` | node error | `core/blocks/preprocess` | A spectrum has zero variance (e.g. SNV cannot scale it): `params.rows` (row positions), or `params.reference` (`mean`/`input`) when the MSC reference is constant *(params proposed T1.07)* |
 | `BLOCK_MSC_SLOPE_INVALID` | node error | `core/blocks/preprocess` | MSC: a spectrum's fitted slope on the reference is ≤ 0 (anti-correlated or constant spectrum); `params.rows` *(proposed T1.07)* |
 | `BLOCK_AXIS_NOT_UNIFORM` | warning (node) | `core/blocks/preprocess` | Savitzky–Golay: the axis steps deviate by more than 1 % from the mean step, so derivatives are taken per point (`params.max_deviation`: largest relative deviation, e.g. `0.46`) *(proposed T1.08)* |
-| `BLOCK_CONSTANT_COLUMNS` | warning (node) | `core/blocks/preprocess` | Autoscaling/Pareto: training columns with zero variance are centred and left unscaled (scale 1) (`params.columns`: column positions in X, or in y with `target = y`) *(proposed T1.09)* |
+| `BLOCK_DIVISOR_INVALID` | node error | `core/blocks/preprocess` | Normalisation: the number a spectrum would be divided by is 0, not finite, or not positive where it must be: a spectrum's area (≤ 0), the value of the attribute column (≤ 0), or a point of the reference spectrum (0 or not finite); `params.rows` (row positions) for the first two, `params.points` (axis positions) for the reference *(proposed T6.01b)* |
+| `BLOCK_CONSTANT_COLUMNS` | warning (node) | `core/blocks/preprocess` | Autoscaling/Pareto/range scaling: training columns with zero variance are centred and left unscaled (scale 1) (`params.columns`: column positions in X, or in y with `target = y`) *(proposed T1.09)* |
+| `BLOCK_VALUES_NOT_POSITIVE` | node error | `core/blocks/preprocess` | Signal conversion: a spectrum has a value ≤ 0 where the formula takes a logarithm or divides by it (transmittance → absorbance, log(1/R), Kubelka–Munk), so the result would be infinite or undefined; `params.rows` (row positions) (METHODS.md#convert) *(proposed T6.01a)* |
 | `BLOCK_MISSING_VALUES` | node error | `core/blocks/split` | Guard error (METHODS.md N1, N14): a block received NaN in X or in a used y, which only direct Python API calls can cause (the engine removes such rows at entry); `params.port_id`. Raised by the split blocks and `model.pls` (T1.12a); other blocks do not check yet *(proposed T1.10)* |
 | `BLOCK_CONSTANT_RESPONSE` | node error | `core/blocks/split` | SPXY: every response value is equal (with `group_aware`: every group-mean value, BUG #58), so the y term of the joint distance is undefined (METHODS.md N13; no fall-back to Kennard–Stone); `params.port_id` *(proposed T1.10)*. PLS (`model.pls`): every training y column is constant *(proposed T1.12a)* |
 | `BLOCK_PLS_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | PLS with `n_components_mode = search_max`: the searched maximum LV count is above n_min = min(n_train − 1, p) and was capped (`params.from`, `params.to`) (Quan 2026-11-26) *(proposed T1.12a)* |
 | `BLOCK_PLS_EQUIVALENT_MLR` | warning (node) | `core/blocks/model` | PLS fitted with n_min = min(n_train − 1, p) components: equivalent to multiple linear regression (least squares, no latent-variable regularisation; with p ≥ n the training rows are fitted exactly) (`params.n_components`) (Quan 2026-11-26) *(proposed T1.12a)* |
 | `BLOCK_SPLIT_STRATUM_TOO_SMALL` | warning (node) | `core/blocks/split` | Stratified random split: strata with fewer than 2 sampling units are put in training (`params.strata`: stratum labels — class names, or y-bin numbers from 0) *(proposed T1.10)* |
 | `BLOCK_PLS_PRECISION_LOST` | warning (node) | `core/blocks/model` | PLS with `algorithm = simpls`: the scores of the first `params.n_components` components deviate from orthonormal by more than 1e-6 (`params.max_deviation`: largest deviation), so the components from that LV count on are dropped (set to 0; predictions for more LVs equal those for one LV fewer); NIPALS keeps them (METHODS.md#simpls) (decided, Quan 2026-11-26) |
+| `BLOCK_PCA_COMPONENTS_CAPPED` | warning (node) | `core/blocks/explore` | PCA: `n_components` is above n_max = min(n_train − 2, p − 1) and was capped (`params.from`, `params.to`) (METHODS.md N33) *(proposed T6.04a)* |
+| `BLOCK_PCA_Q_LIMIT_APPROXIMATED` | warning (node) | `core/blocks/explore` | PCA: the Jackson–Mudholkar Q limit is undefined (h₀ ≤ 0, `params.h0`), so the limit is Box's g·χ² approximation (METHODS.md N34) *(proposed T6.04a)* |
 | `METRIC_UNDEFINED` | warning | `core/metrics` | A metric cannot be computed for the set and is NaN (METHODS.md §8): `params.metric` (result name, e.g. `secv`, or `sensitivity`/`specificity`/`auc` with `params.class`), `params.reason` ∈ `n_lt_2`, `constant_y`, `constant_prediction` (slope/intercept), `zero_rmse` (RPD/RPIQ of a perfect fit), `class_absent`, `only_class` |
 | `METRIC_FEW_SAMPLES` | warning | `core/metrics` | CV or test set smaller than ISO 12099:2010 asks for: `params.metric` (`secv`/`sep` with `params.minimum` 20, `bias_cv`/`bias_p` with 10), `params.n` |
 | `METRIC_CLASSES_SEVERELY_UNBALANCED` | warning | `core/metrics` | The true classes of a classification set are severely unbalanced: class ratio (largest / smallest class count, metric `class_ratio_*`) `params.ratio` > `params.threshold` (parameter `severe_imbalance_ratio`, default 20); `params.set` ∈ `c`, `cv`, `p`. Macro and weighted means are always reported, the warning only flags the ratio (METHODS.md N22, N27) *(proposed T2.10a, for Quan; raised from T2.10b)* |

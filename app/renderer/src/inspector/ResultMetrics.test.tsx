@@ -2,7 +2,7 @@
 // The validation metrics of a `Results` output (T5.05c).
 import "@/i18n";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ResultMetrics } from "./ResultMetrics";
@@ -57,5 +57,29 @@ describe("ResultMetrics", () => {
     );
     expect(rows()).toEqual(["Prediction error (RMSECV): 1.5", "Latent variables: 7"]);
     expect(screen.getByText(/out of date/)).toBeTruthy();
+  });
+
+  it("lets the user inspect per-column metrics for PLS2 results", () => {
+    render(
+      <ResultMetrics
+        outdated={false}
+        results={{
+          kind: "cv",
+          y_unit: "%",
+          leakage_safe: true,
+          metrics: { rmsecv: 0.5, r2cv: 0.9 },
+          per_column: {
+            octane: { rmsecv: 0.25, r2cv: 0.98 },
+            moisture: { rmsecv: 0.75, r2cv: 0.82 },
+          },
+        }}
+      />,
+    );
+    expect(rows()).toEqual(["Prediction error (RMSECV): 0.5\u2009%", "R² (cross-validation): 0.9"]);
+    fireEvent.change(screen.getByLabelText("Response (y)"), { target: { value: "octane" } });
+    expect(rows()).toEqual([
+      "Prediction error (RMSECV): 0.25\u2009%",
+      "R² (cross-validation): 0.98",
+    ]);
   });
 });

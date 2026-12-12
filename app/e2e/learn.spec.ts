@@ -52,6 +52,7 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
     await expect(viewport).toBeVisible();
     const initialTransform = await viewport.getAttribute("style");
 
+    await snvButton.scrollIntoViewIfNeeded();
     const snvBox = await snvButton.boundingBox();
     expect(snvBox).not.toBeNull();
     const cx = (snvBox?.x ?? 0) + (snvBox?.width ?? 0) / 2;

@@ -21,9 +21,11 @@ declare global {
       /** Calls `listener` on an engine restart (`restarting`, `restarted`, `failed`); returns the unsubscribe. */
       onEngineStatus?(listener: (status: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
-      saveFile(title: string, defaultName: string): Promise<string | null>;
+      saveFile(title: string, defaultName: string, kind?: "vcz" | "vcm"): Promise<string | null>;
       /** File dialog for the data file to import: its path, or null when cancelled. */
       pickDataFile(title: string, filterName: string): Promise<string | null>;
+      /** File dialog for a saved model package (.vcm): its path, or null when cancelled. */
+      pickModelFile?(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
       /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */
@@ -295,5 +297,86 @@ export function decodePreview(bytes: Uint8Array): SpectraPreview {
     yMin: meta("y_min"),
     yMax: meta("y_max"),
     nSpectra: meta("n_spectra"),
+  };
+}
+
+/** A `view=scatter` preview (DATA_MODEL.md §2.8): the cross-validated predictions of a regression
+ *  result; `residual` = predicted − measured. */
+export interface Predictions {
+  sampleIds: string[];
+  /** The CV repeat of each row: with repeated CV a sample ID appears once per repeat. */
+  repeats: number[];
+  columns: {
+    name: string;
+    measured: Float64Array;
+    predicted: Float64Array;
+    residual: Float64Array;
+  }[];
+}
+
+export function decodePredictions(bytes: Uint8Array): Predictions {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const names = table.schema.metadata.get("y_columns");
+  if (names === undefined) throw new Error("Arrow metadata y_columns is missing");
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  return {
+    sampleIds: cells("sample_id").map(String),
+    repeats: cells("repeat").map(Number),
+    columns: (JSON.parse(names) as string[]).map((name) => ({
+      name,
+      measured: floats(`y_true_${name}`),
+      predicted: floats(`y_pred_${name}`),
+      residual: floats(`residual_${name}`),
+    })),
+  };
+}
+
+/** A Predict mode result table (DATA_MODEL.md §2.10, `GET …/results/{key}/data`). */
+export interface PredictionTable {
+  sampleIds: string[];
+  columns: { name: string; values: Float64Array }[];
+  t2: Float64Array;
+  q: Float64Array;
+  outsideT2: boolean[];
+  outsideQ: boolean[];
+  outsideYRange: boolean[];
+}
+
+export function decodePredictionTable(bytes: Uint8Array): PredictionTable {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  const yFields = table.schema.fields
+    .map((field) => field.name)
+    .filter((name) => name.startsWith("y_pred_"));
+  if (yFields.length === 0) throw new Error("Arrow table has no y_pred_ columns");
+  return {
+    sampleIds: cells("sample_id").map(String),
+    columns: yFields.map((field) => ({
+      name: field.slice("y_pred_".length),
+      values: floats(field),
+    })),
+    t2: floats("t2"),
+    q: floats("q"),
+    outsideT2: cells("outside_t2").map(Boolean),
+    outsideQ: cells("outside_q").map(Boolean),
+    outsideYRange: cells("outside_y_range").map(Boolean),
   };
 }

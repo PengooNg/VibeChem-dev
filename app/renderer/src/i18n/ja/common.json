@@ -149,6 +149,110 @@
           "target.options.X": "スペクトル (X)",
           "target.options.y": "参照値 (y)"
         }
+      },
+      "smooth": {
+        "title": "平滑化",
+        "tip": "各点をガウス重み付き平均、移動平均、または近傍の中央値で置き換えてノイズを減らします。中央値は鋭いバンドを保ち、孤立したスパイクの除去に最も向いています。",
+        "search": "平滑化, スムージング, ガウス, 移動平均, 平均フィルタ, メディアンフィルタ, 中央値, ノイズ除去",
+        "params": {
+          "method": "方法",
+          "method.options.gaussian": "ガウス",
+          "method.options.moving_average": "移動平均",
+          "method.options.median": "中央値",
+          "sigma": "幅 σ (点)",
+          "window": "窓幅 (点)"
+        }
+      },
+      "convert": {
+        "title": "信号の変換",
+        "tip": "透過率を吸光度 (−log T) に、またはその逆に変換します。反射率は log(1/R) または Kubelka–Munk に変換します。値は割合で与えてください。パーセントのデータは先に「シフトとスケール」で 0.01 倍してください。",
+        "search": "吸光度, 透過率, 反射率, log(1/R), Kubelka-Munk, KM, 変換, 単位",
+        "params": {
+          "conversion": "変換",
+          "conversion.options.transmittance_to_absorbance": "透過率 → 吸光度",
+          "conversion.options.absorbance_to_transmittance": "吸光度 → 透過率",
+          "conversion.options.reflectance_to_log_inverse": "反射率 → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "反射率 → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "シフトとスケール",
+        "tip": "すべての値に係数を掛け、オフセットを加えます。単位の変更に使います (例: パーセントを割合にするには係数 0.01)。",
+        "search": "シフト, スケール, オフセット, 係数, パーセント, 単位",
+        "params": {
+          "offset": "オフセット",
+          "scale": "係数"
+        }
+      },
+      "range_scale": {
+        "title": "レンジスケーリング",
+        "tip": "各変数を中心化し、範囲 (最大値 − 最小値) で割ります。どちらも学習用の行から求めます。オートスケーリングと同様に、小さな信号と大きな信号を同程度に扱います。",
+        "search": "レンジスケーリング, 範囲, スケーリング, 最大最小",
+        "params": {
+          "target": "適用先",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)"
+        }
+      },
+      "normalise": {
+        "title": "正規化",
+        "tip": "各スペクトルを 1 つの数 (和、最大値、最小値、メタデータ値) で割ります。サンプル間で総信号量を比較可能にしたいときに使います。",
+        "search": "正規化, normalize, 面積, 和, 最大値, 最小値, メタデータ, スケール",
+        "params": {
+          "method": "手法",
+          "method.options.vector": "ベクトル (単位長)",
+          "method.options.min_max": "最小–最大",
+          "method.options.area": "面積 (和)",
+          "method.options.attribute": "メタデータ値",
+          "attribute": "メタデータキー"
+        }
+      },
+      "normalise_reference": {
+        "title": "基準スペクトルで正規化",
+        "tip": "各スペクトルを基準スペクトル (既定では学習用平均) で点ごとに割ります。相対的な形状が重要で、絶対レベルが変動するときに使います。",
+        "search": "基準スペクトルで正規化, normalize, 点ごと, ベクトル正規化"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "拡張乗算散乱補正: 各スペクトルを基準スペクトルと多項式基準線、および任意の干渉項にフィットさせます。散乱、基準線、既知の干渉を同時に補正したいときに使います。",
+        "search": "EMSC, 拡張乗算散乱補正, 散乱, 基準線, 多項式, 干渉",
+        "params": {
+          "order": "多項式の次数",
+          "scaling": "基準を各スペクトルにスケーリング"
+        }
+      },
+      "despike": {
+        "title": "スパイク除去",
+        "tip": "ラマンや LIBS スペクトルのコズミックスパイクを検出して置き換えます。2 つの手法: Whitaker & Hayes (2018) は一次差分の修正 z スコアを用い、Coca-López (2024) は狭いピークを見つけます。いずれもスパイク以外の点は元のまま保ちます。",
+        "search": "スパイク, コズミックレイ, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, アーチファクト",
+        "params": {
+          "method": "手法",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (差分の z スコア)",
+          "method.options.coca_lopez": "Coca-López (ピーク幅)",
+          "threshold": "修正 z スコア閾値",
+          "window": "置換窓幅 (点数)",
+          "width": "スパイクの最大幅 (軸単位)",
+          "prominence": "最小ピーク prominences"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA ノイズ除去",
+        "tip": "学習データの最初の N 主成分から各スペクトルを再構成し、主にノイズを含む高次の成分を捨てます。学習用行でフィットし、すべてに適用します。信号が低ランクでノイズが多くの小さな成分に分散しているときに使います。",
+        "search": "PCA, ノイズ除去, 主成分, ノイズ, 再構成, 次元削減",
+        "params": {
+          "n_components": "主成分の数"
+        }
+      }
+    },
+    "explore": {
+      "pca": {
+        "title": "PCA（主成分分析）",
+        "tip": "スペクトル間の変動の大部分を説明する少数の方向を求めます。グループ、傾向、外れたサンプル（T² と Q）の確認に使います。",
+        "search": "PCA, 主成分分析, スコア, ローディング, T², ホテリング, Q 残差, 外れ値",
+        "params": {
+          "n_components": "主成分の数（PC）",
+          "confidence": "管理限界の信頼水準"
+        }
       }
     },
     "model": {
@@ -396,6 +500,26 @@
       "label": "スペクトルのグラフ: {{x}} に対する {{y}}",
       "summary": "スペクトル {{count}} 本、{{x}} {{from}}〜{{to}}、{{y}} {{min}}〜{{max}}。"
     },
+    "validation": {
+      "pred_vs_meas": "予測値 vs 実測値",
+      "residuals": "残差",
+      "measured": "実測値",
+      "predicted": "予測値",
+      "residual": "残差",
+      "measured_short": "実測",
+      "predicted_short": "予測",
+      "residual_short": "残差",
+      "repeat": "反復 {{repeat}}",
+      "y_column": "応答変数 (y)",
+      "loading": "予測プロットを読み込み中…",
+      "failed": "予測プロットを読み込めませんでした。",
+      "empty": "プロットする交差検証の予測値がありません。",
+      "hover_hint": "点にポインターを置くとサンプル ID と値を表示します。ドラッグで拡大、ダブルクリックでリセット。",
+      "pred_vs_meas_label": "予測値と実測値 ({{column}})",
+      "residuals_label": "予測値に対する残差 ({{column}})",
+      "pred_vs_meas_summary": "{{column}} の交差検証予測 {{count}} 点。実測値 {{xMin}}〜{{xMax}}、予測値 {{yMin}}〜{{yMax}}、1:1 基準線あり。",
+      "residuals_summary": "{{column}} の交差検証残差 {{count}} 点。予測値 {{xMin}}〜{{xMax}}、残差 {{yMin}}〜{{yMax}}、ゼロ基準線あり。"
+    },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
     "signal_transmittance": "透過率",
@@ -446,6 +570,7 @@
       },
       "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。その行を除くか、インポートを確認してください。",
       "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "values_not_positive": "値が 0 以下のスペクトルがあるため、変換すると無限大になります。その行を確認するか、パーセントのデータは先に「シフトとスケール」で変換してください。",
       "missing_values": "入力に欠損値があります (入力 {{port_id}})。欠損値のある行を除いてください。",
       "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",
       "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",
@@ -481,7 +606,12 @@
       }
     },
     "dataset": {
+      "not_found": "このデータセットは開いているプロジェクトにありません。",
       "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。"
+    },
+    "model": {
+      "axis_mismatch": "データセットのスペクトル軸がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。",
+      "package_invalid": "このモデルパッケージは読み込めません。有効な VibeChem の .vcm ファイルか確認してください。"
     }
   },
   "library": {
@@ -847,6 +977,8 @@
     "title": "検証指標",
     "undefined": "計算できません",
     "outdated": "この値は最新でない可能性があります。更新するにはパイプラインを実行してください。",
+    "column_select": "応答変数 (y)",
+    "overall": "全体",
     "names": {
       "rmsecv": "予測誤差（RMSECV）",
       "r2cv": "R²（交差検証）",
@@ -870,5 +1002,46 @@
       "auc_micro_cv": "ROC AUC（マイクロ平均）",
       "class_ratio_cv": "最大クラス／最小クラス"
     }
+  },
+  "predict": {
+    "button": "予測",
+    "button_disabled": "予測（先にプロジェクトを開くか作成してください）",
+    "title": "予測",
+    "close": "予測パネルを閉じる",
+    "setup_label": "モデルとデータセット",
+    "results_label": "予測結果",
+    "save_model": "モデルを保存",
+    "saving_model": "モデルを保存しています…",
+    "save_title": "モデルパッケージを保存（.vcm）",
+    "saved_model": "{{file}} に保存しました",
+    "model_label": "モデルパッケージ（.vcm）",
+    "choose_model": "モデルを選択…",
+    "no_model": "モデルが選択されていません",
+    "pick_model_title": "モデルパッケージを選択",
+    "pick_model_filter": "VibeChem モデルパッケージ（.vcm）",
+    "dataset_label": "データセット",
+    "datasets_loading": "データセットを読み込んでいます…",
+    "no_datasets": "このプロジェクトにデータセットがありません",
+    "dataset_option": "{{name}}（{{rows, number}} × {{cols, number}}）",
+    "import_csv": "CSV を読み込む…",
+    "run": "予測を実行",
+    "running": "予測しています…",
+    "empty_hint": "保存したモデルパッケージとデータセットを選び、「予測を実行」を押すと予測値と適用範囲を確認できます。",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "{{total, number}} 件すべてのサンプルが適用範囲内です",
+    "flagged_summary": "{{total, number}} 件中 {{flagged, number}} 件のサンプルに警告があります",
+    "flagged_counts": "T² 超過: {{t2, number}} · Q 超過: {{q, number}}",
+    "y_range_warning": "学習 Y の範囲外",
+    "flagged_only": "警告のみ表示（{{count, number}}）",
+    "export_csv": "CSV を書き出す",
+    "table_label": "予測結果の一覧",
+    "col_sample": "サンプル",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "適用範囲",
+    "in_domain": "範囲内",
+    "flag_t2": "T² 超過",
+    "flag_q": "Q 超過",
+    "flag_y_range": "Y 範囲外"
   }
 }

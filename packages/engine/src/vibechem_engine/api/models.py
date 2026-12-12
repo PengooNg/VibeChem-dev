@@ -36,6 +36,7 @@ __all__ = [
     "NodeOutputs",
     "PipelineList",
     "PortTypes",
+    "PredictionResult",
     "Problem",
     "ProjectManifest",
     "ResultSummary",
@@ -283,6 +284,7 @@ class ResultsSummary(_Out):
     metrics: dict[str, float | None]
     y_unit: str | None
     leakage_safe: bool
+    per_column: dict[str, dict[str, float | None]] | None = None
 
 
 class TableColumn(_Out):
@@ -502,6 +504,28 @@ class ExportStatus(_Out):
     status: Literal["queued", "running", "succeeded", "failed"]
     output_path: str
     error: dict[str, Any] | None = None
+
+
+class PredictionModel(_Out):
+    name: str
+    vibechem_version: str
+    trained_at: str
+
+
+class PredictionApplicability(_Out):
+    n_samples: int
+    n_outside_t2: int
+    n_outside_q: int
+    axis_check: Literal["ok"]
+    y_range_warning: bool
+
+
+class PredictionResult(_Out):
+    prediction_id: str
+    status: Literal["succeeded"]
+    model: PredictionModel
+    result_key: str
+    applicability: PredictionApplicability
 
 
 class ExportFinishedData(_Out):

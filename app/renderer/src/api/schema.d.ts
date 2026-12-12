@@ -348,6 +348,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_projects__project_id__predictions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/predictions/{prediction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__predictions__prediction_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/results/{result_key}": {
         parameters: {
             query?: never;
@@ -1365,6 +1399,45 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** PredictionApplicability */
+        PredictionApplicability: {
+            /**
+             * Axis Check
+             * @constant
+             */
+            axis_check: "ok";
+            /** N Outside Q */
+            n_outside_q: number;
+            /** N Outside T2 */
+            n_outside_t2: number;
+            /** N Samples */
+            n_samples: number;
+            /** Y Range Warning */
+            y_range_warning: boolean;
+        };
+        /** PredictionModel */
+        PredictionModel: {
+            /** Name */
+            name: string;
+            /** Trained At */
+            trained_at: string;
+            /** Vibechem Version */
+            vibechem_version: string;
+        };
+        /** PredictionResult */
+        PredictionResult: {
+            applicability: components["schemas"]["PredictionApplicability"];
+            model: components["schemas"]["PredictionModel"];
+            /** Prediction Id */
+            prediction_id: string;
+            /** Result Key */
+            result_key: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "succeeded";
+        };
         /**
          * Problem
          * @description Every error response (``application/problem+json``).
@@ -1458,6 +1531,12 @@ export interface components {
             metrics: {
                 [key: string]: number | null;
             };
+            /** Per Column */
+            per_column?: {
+                [key: string]: {
+                    [key: string]: number | null;
+                };
+            } | null;
             /** Y Unit */
             y_unit: string | null;
         };
@@ -1706,6 +1785,13 @@ export interface components {
             from: string;
             /** To */
             to: string;
+        };
+        /** StartPrediction */
+        StartPrediction: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Model Path */
+            model_path: string;
         };
         /**
          * StartRun
@@ -2704,6 +2790,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Validation"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_api_v1_projects__project_id__predictions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartPrediction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictionResult"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_api_v1_projects__project_id__predictions__prediction_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                prediction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictionResult"];
                 };
             };
             /** @description Error (problem details) */

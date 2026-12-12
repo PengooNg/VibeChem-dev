@@ -217,3 +217,38 @@ def test_embedded_v1_pipeline_migrates_to_v2(tmp_path: Path) -> None:
     assert pkg.manifest.pipeline.format_version == 2
     assert pkg.manifest.pipeline.groups == ()
     assert pkg.manifest.pipeline.frames == ()
+
+
+APPLICABILITY: dict[str, Any] = {
+    "model_node": "nd_b", "input_node": "nd_b", "n_train": 20, "n_components": 3,
+    "confidence": 0.95, "axis": {"unit": "nm", "values": [1100.0, 1102.0, 1104.0]},
+    "y_columns": ["octane"], "y_min": [85.0], "y_max": [89.5],
+    "t2_limit": 9.1, "q_limit": 0.4, "q_limit_approximated": False,
+}  # fmt: skip
+
+
+def test_applicability_round_trips_in_the_manifest(tmp_path: Path) -> None:
+    manifest = ModelManifest.model_validate_json(
+        json.dumps({**MANIFEST, "applicability": APPLICABILITY})
+    )
+    path = tmp_path / "m.vcm"
+    write_model(ModelPackage(manifest, [STATE]), path)
+    assert read_model(path).manifest.applicability == manifest.applicability
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"y_min": [1.0, 2.0]},  # one value per column
+        {"y_min": [90.0]},  # above y_max
+        {"axis": {"unit": "nm", "values": [1.0, 3.0, 2.0]}},  # not monotonic
+        {"t2_limit": 0.0},
+        {"q_limit": float("nan")},
+        {"confidence": 1.0},
+        {"extra": 1},
+    ],
+)
+def test_bad_applicability_is_a_schema_error(change: dict[str, Any]) -> None:
+    doc = {**MANIFEST, "applicability": {**APPLICABILITY, **change}}
+    with pytest.raises(ValueError):  # noqa: PT011  (pydantic ValidationError)
+        ModelManifest.model_validate(doc)

@@ -5,8 +5,11 @@
 Implements ``POST /projects/{project_id}/exports`` and
 ``GET /projects/{project_id}/exports/{export_id}`` for ``kind="project"`` /
 ``format="vcz"`` (zipped project archive; ``options.include_cache`` defaults to
-``False``). Other export kinds (``report``, ``model``, ``python``, ``figure``)
-return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their Phase 6 steps land.
+``False``) and ``kind="model"`` / ``format="vcm"`` (model package, T6.13a: the pipeline
+is run on the project's dataset up to ``node_id`` and packaged by
+:func:`~vibechem_engine.formats.package.build_package`). Other export kinds (``report``,
+``python``, ``figure``) return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their Phase 6
+steps land.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import os
 import tempfile
 import threading
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -23,13 +27,17 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
-from vibechem_core.errors import message_key
+from vibechem_core.errors import VibeChemError, message_key
+from vibechem_engine.api import runs as runs_module
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, documented
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
+from vibechem_engine.formats import load_pipeline, write_model
+from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
+from vibechem_engine.project.datasets import DATASET_NOT_FOUND, load_dataset
 
 __all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router"]
 
@@ -142,6 +150,15 @@ class Exports:
         *,
         include_cache: bool,
     ) -> dict[str, Any]:
+        def write() -> None:
+            _write_project_vcz(project_dir, output_path, include_cache=include_cache)
+
+        return self.start(project_id, output_path, write)
+
+    def start(
+        self, project_id: str, output_path: Path, write: Callable[[], None]
+    ) -> dict[str, Any]:
+        """Run ``write`` in a thread as export ``exp_…``; its errors become the job's problem."""
         export_id = new_id("exp")
         job = _ExportJob(
             export_id=export_id,
@@ -158,16 +175,21 @@ class Exports:
                 job.status = "running"
             error: dict[str, Any] | None = None
             try:
-                _write_project_vcz(project_dir, output_path, include_cache=include_cache)
+                write()
             except OSError as err:  # unreadable project file/folder or unwritable target
-                _log.warning("project .vcz export %s failed: %s", export_id, err)
+                _log.warning("export %s failed: %s", export_id, err)
                 # os.replace names the target second; a missing name means the target
                 failed = err.filename2 or err.filename
                 path = str(failed) if failed is not None else str(output_path)
-                error = _problem(422, PROJECT_PATH_NOT_WRITABLE, "Cannot write the export archive",
+                error = _problem(422, PROJECT_PATH_NOT_WRITABLE, "Cannot write the export file",
                                  {"path": path, "detail": str(err)})  # fmt: skip
+            except PackageError as err:  # the model cannot be packaged (T6.13a)
+                error = _problem(422, REQUEST_INVALID, "The model cannot be exported",
+                                 {"detail": str(err)})  # fmt: skip
+            except VibeChemError as err:
+                error = _problem(422, err.code, err.code, dict(err.params))
             except Exception as err:  # noqa: BLE001 — worker thread boundary; never leave job stuck running
-                _log.exception("project .vcz export %s crashed", export_id)
+                _log.exception("export %s crashed", export_id)
                 error = _problem(500, ENGINE_INTERNAL_ERROR, "Export failed unexpectedly",
                                  {"detail": str(err)})  # fmt: skip
             status: Literal["succeeded", "failed"] = "failed" if error else "succeeded"
@@ -200,6 +222,47 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
     """Create the ``/projects/{project_id}/exports`` router (DATA_MODEL.md §2.9)."""
     router = APIRouter()
 
+    def _start_model(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
+        """Check a model export now (``422`` at the request field), run it in a thread."""
+        with session.lock:
+            path, project = session.opened(project_id)
+            if body.pipeline_id is None or body.pipeline_id not in project.pipelines:
+                raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
+            if body.node_id is None:
+                raise invalid(("body", "node_id"), "Required for a model export")
+            doc = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
+            try:
+                dataset_id = check_exportable(doc, body.node_id)
+            except PackageError as err:
+                raise invalid(("body", err.location or "node_id"), str(err)) from None
+            if dataset_id not in project.datasets:
+                raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
+            options = body.options
+            confidence = options.get("confidence", 0.95)
+            if isinstance(confidence, bool) or not isinstance(confidence, int | float) or not 0.5 < confidence < 1:  # fmt: skip
+                raise invalid(("body", "options", "confidence"), "Must be a number above 0.5 and below 1")  # fmt: skip
+            seed = options.get("seed", session.settings.default_seed)
+            if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+                raise invalid(("body", "options", "seed"), "Must be an integer, 0 or more")
+            name = options.get("name", out_path.stem)
+            if not isinstance(name, str) or not name:
+                raise invalid(("body", "options", "name"), "Must be a non-empty string")
+            cores = session.settings.cores_to_use
+        spill_root = Path(tempfile.gettempdir())
+
+        def write() -> None:
+            data = load_dataset(path, dataset_id)
+            with tempfile.TemporaryDirectory(prefix="vibechem_export_", dir=spill_root, ignore_cleanup_errors=True) as spill:  # fmt: skip
+                pool = runs_module.make_executor(cores, Path(spill))
+                try:
+                    package = build_package(doc, str(body.node_id), data, name=name,
+                                            confidence=float(confidence), seed=seed, executor=pool)  # fmt: skip
+                finally:
+                    pool.shutdown()
+            write_model(package, out_path)
+
+        return exports.start(project_id, out_path, write)
+
     @router.post(
         "/projects/{project_id}/exports",
         status_code=202,
@@ -208,7 +271,8 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
     def create_export(project_id: str, body: ExportRequest) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             project_dir, _ = session.opened(project_id)
-        if body.kind != "project" or body.format != "vcz":
+        model = (body.kind, body.format) == ("model", "vcm")
+        if not model and (body.kind, body.format) != ("project", "vcz"):
             raise ApiError(
                 422,
                 EXPORT_FORMAT_UNAVAILABLE,
@@ -224,8 +288,12 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
                 {"detail": "output_path must not be empty"},
             )
         out_path = absolute(raw_out, "output_path")
+        if (
+            model and out_path.suffix != ".vcm"
+        ):  # a package may sit in models/, never over a project file
+            raise invalid(("body", "output_path"), "A model package file ends in .vcm")
         # R103 (b): an archive inside the project could replace project.json
-        if out_path.resolve().is_relative_to(project_dir.resolve()):
+        if not model and out_path.resolve().is_relative_to(project_dir.resolve()):
             raise invalid(("body", "output_path"), "Must be outside the project folder")
         if out_path.exists() and out_path.is_dir():
             raise ApiError(
@@ -234,6 +302,8 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
                 "Output path is a directory",
                 {"path": str(out_path)},
             )
+        if model:
+            return _start_model(project_id, body, out_path)
         include_cache = body.options.get("include_cache", False)
         if not isinstance(include_cache, bool):  # R103 (c): bool("false") is True
             raise invalid(("body", "options", "include_cache"), "Must be true or false")

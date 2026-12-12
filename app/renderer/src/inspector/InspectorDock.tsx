@@ -10,6 +10,8 @@ import { errorText, nodeErrorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
+import { EXPORTABLE_MODEL_BLOCKS } from "@/predict/predictData";
+import { SaveModelButton } from "@/predict/SaveModelButton";
 import { useCanvasView } from "@/state/canvasView";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -227,77 +229,95 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
             {errorText(detail.error, t)}
           </p>
         ) : detail.data !== undefined ? (
-          <>
-            <header className="flex items-center gap-2 border-b pb-2">
-              <Glyph name={detail.data.block_id} size={20} />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-foreground truncate text-sm font-semibold">
-                  {t(detail.data.title_key, { defaultValue: detail.data.block_id })}
-                </h2>
-              </div>
-              {hasLearnContent(detail.data.block_id) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    openLearn(detail.data.block_id);
-                  }}
-                  className="text-primary hover:bg-surface-2 focus-visible:outline-focus inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
-                >
-                  <span>{t("inspector.learn_more")}</span>
-                  <ArrowUpRight aria-hidden size={13} />
-                </button>
-              )}
-            </header>
+          (() => {
+            const resultsFirst = detail.data.outputs.some((o) => o.port_type === "Results");
+            return (
+              <>
+                <header className="flex items-center gap-2 border-b pb-2">
+                  <Glyph name={detail.data.block_id} size={20} />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-foreground truncate text-sm font-semibold">
+                      {t(detail.data.title_key, { defaultValue: detail.data.block_id })}
+                    </h2>
+                  </div>
+                  {hasLearnContent(detail.data.block_id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openLearn(detail.data.block_id);
+                      }}
+                      className="text-primary hover:bg-surface-2 focus-visible:outline-focus inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      <span>{t("inspector.learn_more")}</span>
+                      <ArrowUpRight aria-hidden size={13} />
+                    </button>
+                  )}
+                </header>
 
-            {failed?.state === "error" && (
-              <section
-                role="alert"
-                aria-label={t("run_error.title")}
-                className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
-              >
-                {nodeErrorText(failed.error, t)}
-              </section>
-            )}
+                {failed?.state === "error" && (
+                  <section
+                    role="alert"
+                    aria-label={t("run_error.title")}
+                    className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
+                  >
+                    {nodeErrorText(failed.error, t)}
+                  </section>
+                )}
 
-            <ParamForm
-              nodeId={node.id}
-              detail={detail.data}
-              storedParams={node.data.params}
-              issues={issues}
-              focusSignal={focusSignal}
-              promote={
-                owner === undefined
-                  ? undefined
-                  : {
-                      isPromoted: (paramId) =>
-                        (owner.promoted_params ?? []).some(
-                          (p) => p.node_id === node.id && p.param === paramId,
-                        ),
-                      toggle: (paramId) => {
-                        togglePromoted(owner.group_id, node.id, paramId);
-                      },
+                {EXPORTABLE_MODEL_BLOCKS.has(detail.data.block_id) && (
+                  <SaveModelButton
+                    key={node.id}
+                    nodeId={node.id}
+                    suggestedName={
+                      node.data.label ??
+                      t(detail.data.title_key, { defaultValue: detail.data.block_id })
                     }
-              }
-              onChange={(paramId, next) => {
-                setParam(node.id, paramId, next);
-                markStale(downstreamNodeIds(node.id, edges));
-              }}
-              onReset={(paramId) => {
-                resetParam(node.id, paramId);
-                markStale(downstreamNodeIds(node.id, edges));
-              }}
-            />
+                  />
+                )}
 
-            <NoteField
-              label={t("inspector.note")}
-              value={node.data.notes ?? ""}
-              onChange={(text) => {
-                setNote(node.id, text);
-              }}
-            />
+                {resultsFirst && <OutputPreview nodeId={node.id} position="top" />}
 
-            <OutputPreview nodeId={node.id} />
-          </>
+                <ParamForm
+                  nodeId={node.id}
+                  detail={detail.data}
+                  storedParams={node.data.params}
+                  issues={issues}
+                  focusSignal={focusSignal}
+                  promote={
+                    owner === undefined
+                      ? undefined
+                      : {
+                          isPromoted: (paramId) =>
+                            (owner.promoted_params ?? []).some(
+                              (p) => p.node_id === node.id && p.param === paramId,
+                            ),
+                          toggle: (paramId) => {
+                            togglePromoted(owner.group_id, node.id, paramId);
+                          },
+                        }
+                  }
+                  onChange={(paramId, next) => {
+                    setParam(node.id, paramId, next);
+                    markStale(downstreamNodeIds(node.id, edges));
+                  }}
+                  onReset={(paramId) => {
+                    resetParam(node.id, paramId);
+                    markStale(downstreamNodeIds(node.id, edges));
+                  }}
+                />
+
+                <NoteField
+                  label={t("inspector.note")}
+                  value={node.data.notes ?? ""}
+                  onChange={(text) => {
+                    setNote(node.id, text);
+                  }}
+                />
+
+                {!resultsFirst && <OutputPreview nodeId={node.id} />}
+              </>
+            );
+          })()
         ) : null}
       </div>
     </aside>

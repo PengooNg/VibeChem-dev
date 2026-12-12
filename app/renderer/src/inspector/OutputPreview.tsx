@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/api/errorText";
 import { SpectraOutput } from "@/plots/SpectraOutput";
 import { signalLabel } from "@/plots/units";
+import { ValidationPlots } from "@/plots/ValidationPlots";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
@@ -14,9 +15,11 @@ const PREVIEW_WIDTH = 320;
 
 interface OutputPreviewProps {
   nodeId: string;
+  /** `"top"` puts results above the parameter form (R116 a: validation metrics visible without scrolling). */
+  position?: "top" | "bottom";
 }
 
-export function OutputPreview({ nodeId }: OutputPreviewProps) {
+export function OutputPreview({ nodeId, position = "bottom" }: OutputPreviewProps) {
   const { t } = useTranslation();
   const { ready, list, error, fetching } = useNodeOutputs(nodeId);
   const done = useRun((s) => s.nodes[nodeId]?.state === "done");
@@ -28,7 +31,10 @@ export function OutputPreview({ nodeId }: OutputPreviewProps) {
   const spectraOut = list.find((o) => o.port_type === "Spectra");
 
   return (
-    <section aria-label={t("inspector.output_title")} className="border-t pt-3">
+    <section
+      aria-label={t("inspector.output_title")}
+      className={position === "top" ? "border-b pb-3" : "border-t pt-3"}
+    >
       <h3 className="text-foreground mb-2 text-xs font-semibold">{t("inspector.output_title")}</h3>
       {error !== null && (
         <p role="alert" className="text-state-error mb-2 text-xs">
@@ -56,7 +62,16 @@ export function OutputPreview({ nodeId }: OutputPreviewProps) {
                   )}
                 </div>
                 {"metrics" in out.summary && (
-                  <ResultMetrics results={out.summary} outdated={outdated} />
+                  <>
+                    <ResultMetrics results={out.summary} outdated={outdated} />
+                    {"rmsecv" in out.summary.metrics && (
+                      <ValidationPlots
+                        key={`${nodeId}:${out.port_id}`}
+                        resultKey={out.result_key}
+                        yUnit={out.summary.y_unit}
+                      />
+                    )}
+                  </>
                 )}
               </Fragment>
             );

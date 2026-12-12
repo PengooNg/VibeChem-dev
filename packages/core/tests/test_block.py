@@ -471,6 +471,7 @@ def test_valid_block_and_block_class_override() -> None:
 
 def test_default_registry_block_costs() -> None:
     expected_heavy = {
+        "explore.pca",
         "model.pls",
         "model.plsda",
         "validate.cv",
