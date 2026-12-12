@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { Predictions } from "@/api/client";
 import { useTheme } from "@/settings/theme";
 
-import { createScatterChart, type ScatterChart } from "./scatterChart";
+import type { ScatterChart } from "./scatterChart";
 import { buildScatterSeries, type ScatterKind, type ScatterPoint } from "./scatterData";
 import { formatValue } from "./units";
 
@@ -56,26 +56,33 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
     const element = container.current;
     if (element === null || series.points.length === 0) return;
     setReadout(null);
-    const built = createScatterChart(element, {
-      kind,
-      series,
-      xLabel,
-      yLabel,
-      width: element.clientWidth,
-      height: HEIGHT,
-      onReadout: setReadout,
+    let cancelled = false;
+    let built: ScatterChart | null = null;
+    let observer: ResizeObserver | null = null;
+    void import("./scatterChart").then(({ createScatterChart }) => {
+      if (cancelled) return;
+      built = createScatterChart(element, {
+        kind,
+        series,
+        xLabel,
+        yLabel,
+        width: element.clientWidth,
+        height: HEIGHT,
+        onReadout: setReadout,
+      });
+      chart.current = built;
+      observer = new ResizeObserver(() => {
+        if (element.clientWidth > 0) {
+          built?.plot.setSize({ width: element.clientWidth, height: HEIGHT });
+        }
+      });
+      observer.observe(element);
     });
-    chart.current = built;
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth > 0) {
-        built.plot.setSize({ width: element.clientWidth, height: HEIGHT });
-      }
-    });
-    observer.observe(element);
     return () => {
-      observer.disconnect();
+      cancelled = true;
+      observer?.disconnect();
       chart.current = null;
-      built.destroy();
+      built?.destroy();
     };
   }, [kind, series, xLabel, yLabel, theme]);
 

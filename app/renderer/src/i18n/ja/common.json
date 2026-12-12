@@ -923,6 +923,8 @@
     "title": "検証指標",
     "undefined": "計算できません",
     "outdated": "この値は最新でない可能性があります。更新するにはパイプラインを実行してください。",
+    "column_select": "応答変数 (y)",
+    "overall": "全体",
     "names": {
       "rmsecv": "予測誤差（RMSECV）",
       "r2cv": "R²（交差検証）",

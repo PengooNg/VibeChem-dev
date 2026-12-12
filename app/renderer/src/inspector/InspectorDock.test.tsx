@@ -26,6 +26,12 @@ vi.mock("@/plots/SpectraOutput", () => ({
   ),
 }));
 
+vi.mock("@/plots/ValidationPlots", () => ({
+  ValidationPlots: ({ resultKey }: { resultKey: string }) => (
+    <div data-testid="validation-plots">{resultKey}</div>
+  ),
+}));
+
 const SAVGOL_DETAIL: BlockDetail = {
   block_id: "preprocess.savgol",
   block_class: "preprocess",
@@ -257,5 +263,63 @@ describe("InspectorDock", () => {
     expect(screen.getByRole("tab", { name: "Learn" }).getAttribute("aria-selected")).toBe("true");
     // Selection on the canvas stays untouched.
     expect(usePipeline.getState().nodes[0]?.selected).toBe(true);
+  });
+
+  it("shows validation metrics above the parameter form on Results-producing blocks (R116 a)", async () => {
+    const NCV_DETAIL: BlockDetail = {
+      ...SAVGOL_DETAIL,
+      block_id: "validate.nested_cv",
+      block_class: "validate",
+      title_key: "blocks.validate.nested_cv.title",
+      outputs: [{ port_id: "results", port_type: "Results" }],
+    };
+    mockRequest.mockImplementation((_c: unknown, _m: unknown, route: string) => {
+      if (route === "/api/v1/blocks/{block_id}") return Promise.resolve(NCV_DETAIL);
+      return Promise.resolve({
+        node_id: "nd_1",
+        state: "done",
+        outputs: [
+          {
+            port_id: "results",
+            port_type: "Results",
+            result_key: "res_ncv",
+            summary: {
+              kind: "nested_cv",
+              y_unit: "%",
+              leakage_safe: true,
+              metrics: { rmsecv: 0.25, r2cv: 0.98 },
+            },
+          },
+        ],
+      });
+    });
+
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    useRun.setState({
+      seq: 1,
+      nodes: { nd_1: { state: "done", warning: false, stored: true } },
+    });
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl_1" } as never,
+      nodes: [
+        {
+          id: "nd_1",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "validate.nested_cv" },
+          selected: true,
+        },
+      ],
+    });
+
+    const { container } = renderDock();
+    const metricsEl = await screen.findByText("Prediction error (RMSECV)");
+    const paramEl = container.querySelector('[data-param-id="window"]');
+    expect(paramEl).not.toBeNull();
+    // Metrics appear before the parameter form in DOM order.
+    expect(
+      metricsEl.compareDocumentPosition(paramEl as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByTestId("validation-plots").textContent).toBe("res_ncv");
   });
 });
