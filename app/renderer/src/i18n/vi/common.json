@@ -557,7 +557,12 @@
       }
     },
     "dataset": {
+      "not_found": "Bộ dữ liệu này không có trong dự án đang mở.",
       "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó."
+    },
+    "model": {
+      "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}.",
+      "package_invalid": "Không tải được gói mô hình này. Hãy kiểm tra tệp .vcm của VibeChem."
     }
   },
   "library": {
@@ -948,5 +953,11 @@
       "auc_micro_cv": "ROC AUC (trung bình vi mô)",
       "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất"
     }
+  },
+  "predict": {
+    "save_model": "Lưu mô hình",
+    "saving_model": "Đang lưu mô hình…",
+    "save_title": "Lưu gói mô hình (.vcm)",
+    "saved_model": "Đã lưu vào {{file}}"
   }
 }

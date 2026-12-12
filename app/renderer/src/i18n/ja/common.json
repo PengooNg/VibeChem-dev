@@ -557,7 +557,12 @@
       }
     },
     "dataset": {
+      "not_found": "このデータセットは開いているプロジェクトにありません。",
       "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。"
+    },
+    "model": {
+      "axis_mismatch": "データセットのスペクトル軸がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。",
+      "package_invalid": "このモデルパッケージは読み込めません。有効な VibeChem の .vcm ファイルか確認してください。"
     }
   },
   "library": {
@@ -948,5 +953,11 @@
       "auc_micro_cv": "ROC AUC（マイクロ平均）",
       "class_ratio_cv": "最大クラス／最小クラス"
     }
+  },
+  "predict": {
+    "save_model": "モデルを保存",
+    "saving_model": "モデルを保存しています…",
+    "save_title": "モデルパッケージを保存（.vcm）",
+    "saved_model": "{{file}} に保存しました"
   }
 }

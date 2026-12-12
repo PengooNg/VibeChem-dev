@@ -557,7 +557,12 @@
       }
     },
     "dataset": {
+      "not_found": "This dataset is not in the open project.",
       "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column."
+    },
+    "model": {
+      "axis_mismatch": "The dataset's spectral axis does not match the model. Expected {{expected}}; found {{found}}.",
+      "package_invalid": "This model package cannot be loaded. Check that it is a valid VibeChem .vcm file."
     }
   },
   "library": {
@@ -948,5 +953,11 @@
       "auc_micro_cv": "ROC AUC (micro average)",
       "class_ratio_cv": "Largest / smallest class"
     }
+  },
+  "predict": {
+    "save_model": "Save model",
+    "saving_model": "Saving model…",
+    "save_title": "Save model package (.vcm)",
+    "saved_model": "Saved to {{file}}"
   }
 }

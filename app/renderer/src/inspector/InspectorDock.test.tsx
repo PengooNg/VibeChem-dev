@@ -13,11 +13,17 @@ import { InspectorDock } from "./InspectorDock";
 import type { BlockDetail } from "./schema";
 
 const mockRequest = vi.hoisted(() => vi.fn());
+const mockSaveModel = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: mockRequest,
+}));
+
+vi.mock("@/predict/predictData", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  saveModelPackage: mockSaveModel,
 }));
 
 vi.mock("@/plots/SpectraOutput", () => ({
@@ -84,6 +90,7 @@ function renderDock(focusSignal = 0) {
 
 beforeEach(() => {
   mockRequest.mockReset();
+  mockSaveModel.mockReset();
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
   useProject.setState({ project: null, save: null, error: null, checked: null });
   useRun.setState(EMPTY);
@@ -321,5 +328,47 @@ describe("InspectorDock", () => {
       metricsEl.compareDocumentPosition(paramEl as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByTestId("validation-plots").textContent).toBe("res_ncv");
+  });
+
+  it("shows Save model on model.pls and reports the saved filename", async () => {
+    const PLS_DETAIL: BlockDetail = {
+      ...SAVGOL_DETAIL,
+      block_id: "model.pls",
+      block_class: "model",
+      title_key: "blocks.model.pls.title",
+      outputs: [{ port_id: "model", port_type: "Model" }],
+      params: [],
+    };
+    mockRequest.mockImplementation((_c: unknown, _m: unknown, route: string) => {
+      if (route === "/api/v1/blocks/{block_id}") return Promise.resolve(PLS_DETAIL);
+      return Promise.resolve({ node_id: "nd_pls", state: "done", outputs: [] });
+    });
+    mockSaveModel.mockResolvedValue("C:\\models\\gasoline.vcm");
+
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl_1" } as never,
+      nodes: [
+        {
+          id: "nd_pls",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "model.pls" },
+          selected: true,
+        },
+      ],
+    });
+
+    renderDock();
+    const button = await screen.findByRole("button", { name: "Save model" });
+    fireEvent.click(button);
+    expect((await screen.findByRole("status")).textContent).toBe("Saved to gasoline.vcm");
+    expect(mockSaveModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "prj_1",
+        pipelineId: "ppl_1",
+        nodeId: "nd_pls",
+      }),
+    );
   });
 });
