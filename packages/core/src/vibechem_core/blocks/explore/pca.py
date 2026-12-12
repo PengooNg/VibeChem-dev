@@ -68,6 +68,7 @@ class PCA(Block):
         "pedregosa2011sklearn",
     )
     fitted = True
+    cost = "heavy"
     inputs = (port("spectra", "Spectra"),)
     outputs = (port("scores", "Table"), port("model", "Model"))
     params_type = PCAParams
@@ -166,8 +167,9 @@ def _q_limit(residual: NDArray[np.float64], confidence: float) -> float:
     h0 = 1 - 2 * theta1 * theta3 / (3 * theta2**2)
     if h0 > 0:
         z = float(stats.norm.ppf(confidence))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-        inner = z * math.sqrt(2 * theta2 * h0**2) / theta1 + 1 + theta2 * h0 * (h0 - 1) / theta1**2
-        return unit * theta1 * inner ** (1 / h0)
+        # (1 + delta)^(1/h0) through log1p: exact as h0 -> 0, where 1 + delta rounds to 1
+        delta = h0 * (z * math.sqrt(2 * theta2) / theta1 + theta2 * (h0 - 1) / theta1**2)
+        return unit * theta1 * math.exp(math.log1p(delta) / h0)
     warnings.warn(VibeChemWarning(BLOCK_PCA_Q_LIMIT_APPROXIMATED, {"h0": h0}), stacklevel=3)
     chi2 = float(stats.chi2.ppf(confidence, theta1**2 / theta2))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     return unit * theta2 / theta1 * chi2

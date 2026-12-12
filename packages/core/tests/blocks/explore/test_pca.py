@@ -25,6 +25,7 @@ from vibechem_core.blocks.explore.pca import (
     BLOCK_PCA_Q_LIMIT_APPROXIMATED,
     PCA,
     PCAParams,
+    _q_limit,  # pyright: ignore[reportPrivateUsage]
 )
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
@@ -162,6 +163,23 @@ def test_q_limit_falls_back_to_box_with_a_warning_when_h0_is_not_positive() -> N
     assert_reference(method="PCA Q limit (Box)", dataset="Monte Carlo, constructed eigenvalues",
                      actual=cast(float, state.values["q_limit"]), expected=weighted_chi2_quantile(rest), rtol=0.02, atol=0,
                      source="95 % quantile of sum(lambda z^2), 200000 seeded draws; Box is an approximation")  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("m", "a"), [(10, 0.061008192647555505), (50, 0.010318605622465893)]
+)  # a puts h0 one or a few float steps above 0
+def test_q_limit_stays_exact_when_h0_is_just_above_zero(m: int, a: float) -> None:
+    rest = np.array([1.0] + [a] * m)
+    theta1, theta2, theta3 = (float((rest**i).sum()) for i in (1, 2, 3))
+    assert 0 < 1 - 2 * theta1 * theta3 / (3 * theta2**2) < 1e-14
+    # As h0 -> 0, (1 + h0 d)^(1/h0) -> exp(d) with d = z sqrt(2 theta2)/theta1 - theta2/theta1^2
+    limit = theta1 * math.exp(Z95 * math.sqrt(2 * theta2) / theta1 - theta2 / theta1**2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", VibeChemWarning)
+        actual = _q_limit(rest, 0.95)
+    assert_reference(method="PCA Q limit (Jackson-Mudholkar), h0 -> 0", dataset=f"[1] + [{a}] * {m}",
+                     actual=actual, expected=limit, rtol=1e-9, atol=0,
+                     source="analytic limit exp(d) of (1 + h0 d)^(1/h0), METHODS.md#pca")  # fmt: skip
 
 
 def test_apply_gives_t2_q_and_leverage_of_new_rows_from_the_training_fit() -> None:
