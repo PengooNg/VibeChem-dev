@@ -195,7 +195,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.smooth": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 9l2-2 2 3 2-4 2 4 2-3 2 3 2-2 2 2 2-1", "M6 20c3 0 4-6 6-6s3 6 6 6"],
   },
   "preprocess.median": {
@@ -282,10 +281,17 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     cls: "preprocess",
     d: [CROSS, oval(12, 12, 7.5, 4)],
   },
-  "preprocess.absorbance": {
+  "preprocess.range_scale": {
     cls: "preprocess",
-    provisional: true,
+    d: [CROSS, "M6 6h12v12H6z"],
+  },
+  "preprocess.convert": {
+    cls: "preprocess",
     d: ["M3 7c1.5 0 2 9 3.5 9S8 7 10 7", ARROW_R, "M15 17c1.5 0 2-9 3-9s1.5 9 3 9"],
+  },
+  "preprocess.shift_scale": {
+    cls: "preprocess",
+    d: ["M3 19c1.5 0 2-4 3.5-4S8 19 10 19", ARROW_R, "M15 14c1.5 0 2-9 3-9s1.5 9 3 9", "M15 19h6"],
   },
   "preprocess.pca_denoise": {
     cls: "preprocess",

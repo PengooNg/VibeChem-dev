@@ -6,8 +6,8 @@
 ## Contents
 - [0. Choices for Quan to confirm](#0-choices-for-quan-to-confirm)
 - [1. Conventions](#1-conventions)
-- [2. Preprocessing](#2-preprocessing): [cut](#cut) · [SNV](#snv) · [MSC](#msc) · [detrend](#detrend) · [Savitzky–Golay](#savgol)
-- [3. Scaling](#3-scaling): [mean-centre](#mean-centre) · [autoscale](#autoscale) · [Pareto](#pareto) · [Y scaling](#y-scaling)
+- [2. Preprocessing](#2-preprocessing): [cut](#cut) · [SNV](#snv) · [MSC](#msc) · [detrend](#detrend) · [Savitzky–Golay](#savgol) · [smoothing](#smooth) · [signal conversion](#convert) · [shift and scale](#shift-scale)
+- [3. Scaling](#3-scaling): [mean-centre](#mean-centre) · [autoscale](#autoscale) · [Pareto](#pareto) · [range scaling](#range-scale) · [Y scaling](#y-scaling)
 - [4. Splits](#4-splits): [random](#random-split) · [Kennard–Stone](#kennard-stone) · [SPXY](#spxy) · [Duplex](#duplex) · [group-aware selection](#group-aware-split)
 - [5. Cross-validation folds](#5-cross-validation-folds): [k-fold](#k-fold) · [venetian blinds](#venetian-blinds) · [contiguous blocks](#contiguous-blocks) · [LOO](#loo) · [repeated k-fold](#repeated-k-fold) · [group k-fold](#group-k-fold)
 - [6. PLS regression](#6-pls-regression): [PLS (NIPALS)](#pls) · [LV sweep](#pls-lv-sweep) · [SIMPLS](#simpls) · [VIP](#vip)
@@ -159,6 +159,42 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Library differences.** pengoo: `mode='nearest'`, `delta=1`, one call per spectrum. Quasar: same SciPy call (its NaN and unsorted-axis handling is the behaviour reference, T1.08).
 - **Reference.** `savitzky1964`, `steinier1972`.
 
+<a id="smooth"></a>
+### Gaussian, moving-average and median smoothing (`preprocess.smooth`) · T6.01a
+- **Definition.** Replace each point of a spectrum by a weighted mean (Gaussian), the plain mean (moving average) or the median of its neighbours along the axis. Row-wise, not fitted.
+- **Formula.** Gaussian: zᵢⱼ = Σ_{k=−r..r} g_k xᵢ,ⱼ₋ₖ with g_k = exp(−k²/(2σ²)) / Σ_l exp(−l²/(2σ²)) and radius r = ⌊4σ + ½⌋. Moving average: zᵢⱼ = (1/w) Σ over the w points of the centred window. Median: zᵢⱼ = median of the w points of the centred window. Points beyond an edge repeat the edge value (xᵢ,₋ₖ = xᵢ,₀).
+- **Steps.** 1 pad each spectrum by repeating its edge values (`nearest`) · 2 filter along the axis with the chosen kernel · 3 return the filtered matrix (same axis, same signal unit).
+- **Parameters.** `method` ∈ {`gaussian` (default), `moving_average`, `median`}; `sigma` σ in points, ≥ 0.1, default 10 (Quasar's default); `window` w in points, odd, ≥ 3, default 5 (pengoo `median_denoise` default; same for the moving average). σ and w are in points, like the Savitzky–Golay window *(proposed T6.01a)*.
+- **Edge cases.** Edges by `nearest`, as Quasar's Gaussian smoothing (no `mode` parameter). A window longer than the spectrum is allowed (the padding repeats the edge values). NaN never reaches the block (N1), so Quasar's NaN interpolation is not needed.
+- **Reference values.** Independent direct convolution in NumPy (edge-padded spectrum, kernel written out from the formula, one dot product per point) for all three methods (`T-exact`); a constant spectrum is unchanged.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Wrap `scipy.ndimage.gaussian_filter1d` (`truncate` 4, so r = ⌊4σ + ½⌋), `uniform_filter1d` and `median_filter` (`size` (1, w)), each one call on the whole matrix, `mode="nearest"`.
+- **Library differences.** Quasar `GaussianSmoothing`: same SciPy call and edge mode, interpolates NaN first. pengoo `median_denoise`: `scipy.signal.medfilt`, which pads with zeros, so its edge points are pulled to 0.
+- **Reference.** `virtanen2020scipy`.
+
+<a id="convert"></a>
+### Signal conversion (`preprocess.convert`) · T6.01a
+- **Definition.** Convert the signal between transmittance T and absorbance A, or turn diffuse reflectance R into log(1/R) or the Kubelka–Munk function. Point-wise, not fitted. T and R are fractions (1 = all light); data in percent are first scaled by 0.01 with [shift and scale](#shift-scale).
+- **Formula.** A = −log₁₀ T · T = 10^(−A) · log(1/R) = −log₁₀ R · f(R) = (1 − R)² / (2R).
+- **Steps.** 1 for the conversions that take a logarithm or divide by the value (T → A, R → log(1/R), R → Kubelka–Munk), reject spectra with a value ≤ 0 · 2 apply the formula to every point · 3 set the output signal unit (`absorbance`, `transmittance`, `log(1/R)`, `kubelka_munk`).
+- **Parameters.** `conversion` ∈ {`transmittance_to_absorbance` (default), `absorbance_to_transmittance`, `reflectance_to_log_inverse`, `reflectance_to_kubelka_munk`}.
+- **Edge cases.** A value ≤ 0 where the formula needs a positive one → node error `BLOCK_VALUES_NOT_POSITIVE` with the row positions (`params.rows`), never `inf` or NaN (Quasar replaces the `inf` with NaN). T or R above 1 (noise, a reference darker than the sample) is converted as it is (A < 0). The input `signal_unit` is not checked.
+- **Reference values.** Hand calculation: T = 0.1, 0.5, 1, 2 → A = 1, 0.30103, 0, −0.30103; A → T is its inverse (round trip); R = 0.5 → f(R) = 0.25, R = 0.25 → 1.125, R = 1 → 0 (`T-exact`).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Quasar `Absorbance`/`Transmittance` (`preprocess/transform.py`, transmittance branch only: the optional single-channel reference spectrum is not ported); log(1/R) and Kubelka–Munk are ours (one NumPy line each).
+- **Reference.** `kubelka1931`.
+
+<a id="shift-scale"></a>
+### Shift and scale (`preprocess.shift_scale`) · T6.01a
+- **Definition.** Multiply every signal value by a constant and add an offset. Point-wise, not fitted. Use it for unit changes (percent → fraction: scale 0.01) and fixed offsets.
+- **Formula.** zᵢⱼ = scale · xᵢⱼ + offset.
+- **Steps.** 1 scale · xᵢⱼ + offset on the whole matrix.
+- **Parameters.** `offset`, default 0; `scale`, default 1 (Quasar's defaults).
+- **Edge cases.** scale = 0 is allowed (every value becomes `offset`). The signal unit is not changed.
+- **Reference values.** Hand calculation (`T-exact`).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Quasar `ShiftAndScale` (one line).
+
 ---
 
 ## 3. Scaling
@@ -189,6 +225,17 @@ All column scalings are **fitted**: x̄ⱼ and sⱼ come from the training rows 
 - **Reference values.** Hand calculation; property: Pareto(X) column SDs = √sⱼ.
 - **Tolerance.** `T-exact`.
 - **Implementation.** Own NumPy (two lines), or chemotools if T1.09 shows it is a better fit.
+- **Reference.** `vandenberg2006scaling`.
+
+<a id="range-scale"></a>
+### Range scaling (`preprocess.range_scale`) · T6.01a
+- **Formula.** x̃ᵢⱼ = (xᵢⱼ − x̄ⱼ) / (maxⱼ − minⱼ), training mean, maximum and minimum of column j (van den Berg et al. 2006, Table 1).
+- **Steps.** `fit`: 1 column means · 2 column ranges maxⱼ − minⱼ · 3 range 0 → scale 1 + warning `BLOCK_CONSTANT_COLUMNS` (as N3). `apply`: 4 (X − mean)/range.
+- **Parameters.** `target` ∈ {`X`, `y`}, as the other column scalings.
+- **Edge cases.** As autoscaling (N3). New rows outside the training range give values outside [−1, 1]; nothing is clipped.
+- **Reference values.** Hand calculation; property: the training output of each column spans exactly 1 (max − min = 1) and has mean 0.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Own NumPy in the shared column-scaling block (`scaling.py`). Not the same as min-max normalisation to [0, 1] per spectrum (T6.01b).
 - **Reference.** `vandenberg2006scaling`.
 
 <a id="y-scaling"></a>
