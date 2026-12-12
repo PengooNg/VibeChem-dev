@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/tests/formats/test_package.py
+"""Model package build and predict (DATA_MODEL.md §6.4, §2.10; T6.13a)."""
+
+from __future__ import annotations
+
+import copy
+import json
+import zipfile
+from collections.abc import Callable
+from concurrent.futures import Future
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+import pytest
+
+from vibechem_core.data import Axis, SpectralDataset
+from vibechem_core.reference_datasets import load_reference_dataset
+from vibechem_engine.executor import Executor
+from vibechem_engine.formats import (
+    FormatError,
+    ModelManifest,
+    ModelPackage,
+    read_model,
+    write_model,
+)
+from vibechem_engine.formats.package import PackageError, build_package, check_exportable, predict
+from vibechem_engine.pipeline import Pipeline
+
+
+class _InProcessExecutor:
+    """Runs every task in this process (no worker pool)."""
+
+    max_workers = 1
+
+    def submit(self, fn: Any, *args: Any) -> Future[Any]:
+        fut: Future[Any] = Future()
+        try:
+            fut.set_result(fn(*args))
+        except BaseException as exc:  # noqa: BLE001
+            fut.set_exception(exc)
+        return fut
+
+    def share(self, array: Any, *, min_bytes: int = 0) -> Any:  # noqa: ARG002
+        return array
+
+    def release(self, shared: Any) -> None:
+        pass
+
+    def restart(self) -> None:
+        pass
+
+    def shutdown(self, *, kill: bool = False) -> None:
+        pass
+
+
+def _gasoline(n: int = 40, start: int = 0) -> SpectralDataset:
+    data = load_reference_dataset("gasoline_nir")
+    rows = slice(start, start + n)
+    return SpectralDataset(
+        data.spectra[rows],
+        Axis(data.axis, "nm"),
+        signal_unit="absorbance",
+        sample_ids=[f"s{i}" for i in range(start, start + n)],
+        row_index=np.arange(n),
+        source_id="gasoline",
+        y=data.target.astype(np.float64)[rows, None],
+        y_columns=["octane"],
+        y_units=["octane"],
+    )
+
+
+def _inline() -> Executor:
+    return cast(Executor, _InProcessExecutor())
+
+
+STAMP = "2026-12-12T00:00:00Z"
+
+
+def _node(node_id: str, block_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    return {"node_id": node_id, "block_id": block_id, "block_version": None, "params": params,
+            "position": {"x": 0.0, "y": 0.0}, "label": None}  # fmt: skip
+
+
+def _doc(*extra: tuple[str, str, dict[str, Any]], split: bool = True) -> dict[str, Any]:
+    nodes: list[dict[str, Any]] = [
+        _node("nd_src", "data.dataset", {"dataset_id": "gas"}),
+        _node("nd_snv", "preprocess.snv", {}),
+        _node("nd_pls", "model.pls", {"n_components": 4}),
+    ]
+    wires = [("nd_src", "spectra", "nd_snv", "spectra"), ("nd_snv", "spectra", "nd_pls", "spectra")]
+    if split:
+        nodes.append(_node("nd_spl", "split.random", {"test_fraction": 0.25, "seed": 3}))
+        wires = [("nd_src", "spectra", "nd_spl", "spectra"), ("nd_spl", "train", "nd_snv", "spectra"),
+                 ("nd_snv", "spectra", "nd_pls", "spectra")]  # fmt: skip
+    for node_id, block_id, params in extra:
+        nodes.append(_node(node_id, block_id, params))
+    edges = [
+        {"edge_id": f"eg_{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate(wires)
+    ]
+    return {"format_version": 2, "pipeline_id": "ppl_01", "name": "gas", "revision": 0, "nodes": nodes, "edges": edges, "groups": [], "frames": [], "created_at": STAMP, "updated_at": STAMP}  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def built() -> tuple[ModelPackage, dict[str, Any]]:
+    doc = _doc()
+    package = build_package(doc, "nd_pls", _gasoline(), name="gas", executor=_inline())
+    return package, doc
+
+
+def test_package_holds_the_model_and_its_ancestors_without_the_split(
+    built: tuple[ModelPackage, dict[str, Any]],
+) -> None:
+    package, _ = built
+    m = package.manifest
+    assert {n.node_id for n in m.pipeline.nodes} == {"nd_src", "nd_snv", "nd_pls"}
+    assert [s.node_id for s in m.states] == ["nd_pls"]
+    assert {(e.from_node, e.to_node) for e in m.pipeline.edges} == {
+        ("nd_src", "nd_snv"),
+        ("nd_snv", "nd_pls"),
+    }
+    ad = m.applicability
+    assert ad is not None
+    assert (ad.model_node, ad.input_node) == ("nd_pls", "nd_src")
+    assert ad.n_train < 40
+    assert ad.n_components == 4
+    assert ad.t2_limit > 0
+    assert ad.q_limit > 0
+
+
+def test_prediction_equals_the_pipeline_that_made_the_model(tmp_path: Path) -> None:
+    flat, data = _doc(split=False), _gasoline()
+    package = build_package(flat, "nd_pls", data, name="gas", executor=_inline())
+    write_model(package, tmp_path / "gas.vcm")
+    run = Pipeline(flat).run({"gas": data}, executor=_inline())
+    want = results_table(run)
+    got = predict(read_model(tmp_path / "gas.vcm"), data).table
+    np.testing.assert_allclose(got["y_pred_octane"], want["y_pred_octane"], rtol=0, atol=1e-12)
+    assert list(got["sample_id"]) == list(want["sample_id"])
+
+
+def results_table(run: Any) -> dict[str, Any]:
+    return dict(run.output("nd_pls", "predictions"))
+
+
+def test_out_of_domain_rows_are_flagged(built: tuple[ModelPackage, dict[str, Any]]) -> None:
+    package, _ = built
+    new = _gasoline(10, 30)
+    spiked = SpectralDataset(
+        np.vstack([new.X, new.X[:1] + np.sin(np.arange(new.X.shape[1]) / 3.0) * 0.4]),  # pyright: ignore[reportUnknownArgumentType]
+        new.axis, signal_unit=new.signal_unit, sample_ids=[*new.sample_ids, "odd"],
+        row_index=np.arange(11), source_id="gasoline",
+    )  # fmt: skip
+    result = predict(package, spiked)
+    assert bool(result.table["outside_q"][-1])
+    assert result.summary["n_outside_q"] >= 1
+    assert result.summary["axis_check"] == "ok"
+    assert result.table["q"][-1] > 3 * result.table["q"][:10].max()  # far beyond any real row
+
+
+def test_wrong_axis_is_model_axis_mismatch(built: tuple[ModelPackage, dict[str, Any]]) -> None:
+    package, _ = built
+    new = _gasoline(5, 0)
+    shifted = SpectralDataset(
+        new.X, Axis(new.axis.values + 1.0, "nm"), signal_unit=new.signal_unit,
+        sample_ids=new.sample_ids, row_index=new.row_index, source_id="g",
+    )  # fmt: skip
+    with pytest.raises(FormatError) as raised:
+        predict(package, shifted)
+    assert raised.value.code == "MODEL_AXIS_MISMATCH"
+    assert set(raised.value.params) == {"expected", "found"}
+
+
+@pytest.mark.parametrize(
+    ("doc", "where"),
+    [
+        (_doc(("nd_cv", "validate.kfold", {})), None),
+        (_doc(), "nope"),
+    ],
+)
+def test_only_pls_with_packageable_ancestors_is_exportable(
+    doc: dict[str, Any], where: str | None
+) -> None:
+    node = where or "nd_snv"  # snv is not a model
+    with pytest.raises(PackageError) as raised:
+        check_exportable(doc, node)
+    assert raised.value.location == "node_id"
+
+
+def test_a_model_fed_by_the_test_rows_is_refused() -> None:
+    doc = _doc()
+    doc["edges"][1]["from_port"] = "test"
+    with pytest.raises(PackageError):
+        check_exportable(doc, "nd_pls")
+
+
+def _rewrite(path: Path, edit: Callable[[dict[str, Any]], None]) -> Path:
+    out = path.with_suffix(".bad.vcm")
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(out, "w") as dst:
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename == "manifest.json":
+                doc = json.loads(data)
+                edit(doc)
+                data = json.dumps(doc).encode()
+            dst.writestr(info.filename, data)
+    return out
+
+
+def _no_applicability(d: dict[str, Any]) -> None:
+    d.pop("applicability")
+
+
+def _wrong_input_node(d: dict[str, Any]) -> None:
+    d["applicability"]["input_node"] = "nd_snv"
+
+
+def _unknown_block(d: dict[str, Any]) -> None:
+    d["pipeline"]["nodes"][0]["block_id"] = "no.such"
+
+
+def _short_axis(d: dict[str, Any]) -> None:
+    d["applicability"]["axis"]["values"] = [1.0, 2.0]
+
+
+def _other_y(d: dict[str, Any]) -> None:
+    d["applicability"]["y_columns"] = ["other"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "reason"),
+    [
+        (_no_applicability, "applicability"),
+        (_wrong_input_node, "applicability"),
+        (_unknown_block, "pipeline"),
+        (_short_axis, "state"),
+        (_other_y, "state"),
+    ],
+)
+def test_hostile_manifests_are_model_package_invalid(
+    built: tuple[ModelPackage, dict[str, Any]],
+    tmp_path: Path,
+    edit: Callable[[dict[str, Any]], None],
+    reason: str,
+) -> None:
+    package, _ = built
+    write_model(package, tmp_path / "m.vcm")
+    try:
+        bad = read_model(_rewrite(tmp_path / "m.vcm", edit))
+    except FormatError:
+        return  # refused already when read: also MODEL_PACKAGE_INVALID
+    with pytest.raises(FormatError) as raised:
+        predict(bad, _gasoline(3, 0))
+    assert raised.value.code == "MODEL_PACKAGE_INVALID"
+    assert raised.value.params["reason"] == reason
+
+
+def test_a_state_missing_an_array_is_model_package_invalid(
+    built: tuple[ModelPackage, dict[str, Any]],
+) -> None:
+    package, _ = built
+    from vibechem_core.block import State  # noqa: PLC0415
+
+    state = package.states[0]
+    arrays = {k: v for k, v in state.arrays.items() if k != "coefficients"}
+    broken = ModelPackage(copy.copy(package.manifest), [State(dict(state.values), arrays)])
+    with pytest.raises(FormatError) as raised:
+        predict(broken, _gasoline(3, 0))
+    assert raised.value.params["reason"] == "state"
+
+
+def test_manifest_round_trips(built: tuple[ModelPackage, dict[str, Any]]) -> None:
+    package, _ = built
+    again = ModelManifest.model_validate_json(package.manifest.model_dump_json())
+    assert again == package.manifest
+
+
+def test_training_rows_have_the_t2_of_their_stored_scores_and_the_f_limit() -> None:
+    from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
+    flat, data = _doc(split=False), _gasoline()
+    package = build_package(flat, "nd_pls", data, name="gas", executor=_inline())
+    scores = package.states[0].arrays["scores"]
+    n, a = scores.shape
+    variance = (scores**2).sum(axis=0) / (n - 1)
+    got = predict(package, data).table["t2"]
+    np.testing.assert_allclose(got, (scores**2 / variance).sum(axis=1), rtol=1e-9)
+    ad = package.manifest.applicability
+    assert ad is not None
+    want = a * (n - 1) * (n + 1) / (n * (n - a)) * float(stats.f.ppf(0.95, a, n - a))  # pyright: ignore[reportUnknownMemberType]
+    assert ad.t2_limit == pytest.approx(want, rel=1e-12)
