@@ -8,7 +8,10 @@ value (Mevik & Wehrens 2007, testdata/expected/gasoline_nir_pls.json).
 
 from __future__ import annotations
 
+import csv
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, cast
 
@@ -195,14 +198,14 @@ def _snv_pls(tmp_path: Path) -> Path:
             "from_port": "spectra",
             "to_node": "nd_s",
             "to_port": "spectra",
-        },  # fmt: skip
+        },
         {
             "edge_id": "eg_1",
             "from_node": "nd_s",
             "from_port": "spectra",
             "to_node": "nd_p",
             "to_port": "spectra",
-        },  # fmt: skip
+        },
     ]
     return _write(tmp_path, doc)
 
@@ -210,9 +213,6 @@ def _snv_pls(tmp_path: Path) -> Path:
 def test_a_saved_package_predicts_the_pipeline_values_in_a_fresh_process(
     tmp_path: Path, table: Path
 ) -> None:
-    import csv
-    import subprocess
-    import sys
 
     file, model = _snv_pls(tmp_path), tmp_path / "gas.vcm"
     code = main(["export-model", str(file), "nd_p", "--data", f"gas={table}", "-o", str(model), "--seed", "4"])  # fmt: skip
