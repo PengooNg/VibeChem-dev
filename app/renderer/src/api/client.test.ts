@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   decodePredictions,
+  decodePredictionTable,
   decodePreview,
   decodeSpectra,
   EngineRequestError,
@@ -298,5 +299,42 @@ describe("decodePredictions", () => {
 
   it("fails on an answer without the Y column names", () => {
     expect(() => decodePredictions(tableToIPC(table(), "stream"))).toThrow(/y_columns/);
+  });
+});
+
+describe("decodePredictionTable", () => {
+  it("reads sample IDs, multiple y_pred_ columns, T2, Q and applicability booleans", () => {
+    const sent = tableFromArrays({
+      row_index: new BigInt64Array([0n, 1n]),
+      sample_id: ["u1", "u2"],
+      y_pred_octane: new Float64Array([88.1, 91.4]),
+      y_pred_cetane: new Float64Array([42.0, 45.5]),
+      t2: new Float64Array([1.1, 22.3]),
+      q: new Float64Array([0.005, 0.8]),
+      outside_t2: [false, true],
+      outside_q: [false, true],
+      outside_y_range: [false, true],
+    });
+    const decoded = decodePredictionTable(tableToIPC(sent, "stream"));
+    expect(decoded.sampleIds).toEqual(["u1", "u2"]);
+    expect(decoded.columns.map((c) => c.name)).toEqual(["octane", "cetane"]);
+    expect(Array.from(decoded.columns[0]?.values ?? [])).toEqual([88.1, 91.4]);
+    expect(Array.from(decoded.t2)).toEqual([1.1, 22.3]);
+    expect(Array.from(decoded.q)).toEqual([0.005, 0.8]);
+    expect(decoded.outsideT2).toEqual([false, true]);
+    expect(decoded.outsideQ).toEqual([false, true]);
+    expect(decoded.outsideYRange).toEqual([false, true]);
+  });
+
+  it("throws when no y_pred_ column is present", () => {
+    const sent = tableFromArrays({
+      sample_id: ["u1"],
+      t2: new Float64Array([1.0]),
+      q: new Float64Array([0.1]),
+      outside_t2: [false],
+      outside_q: [false],
+      outside_y_range: [false],
+    });
+    expect(() => decodePredictionTable(tableToIPC(sent, "stream"))).toThrow(/y_pred_/);
   });
 });

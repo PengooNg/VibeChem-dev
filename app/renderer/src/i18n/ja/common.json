@@ -557,7 +557,12 @@
       }
     },
     "dataset": {
+      "not_found": "このデータセットは開いているプロジェクトにありません。",
       "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。"
+    },
+    "model": {
+      "axis_mismatch": "データセットのスペクトル軸がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。",
+      "package_invalid": "このモデルパッケージは読み込めません。有効な VibeChem の .vcm ファイルか確認してください。"
     }
   },
   "library": {
@@ -948,5 +953,46 @@
       "auc_micro_cv": "ROC AUC（マイクロ平均）",
       "class_ratio_cv": "最大クラス／最小クラス"
     }
+  },
+  "predict": {
+    "button": "予測",
+    "button_disabled": "予測（先にプロジェクトを開くか作成してください）",
+    "title": "予測",
+    "close": "予測パネルを閉じる",
+    "setup_label": "モデルとデータセット",
+    "results_label": "予測結果",
+    "save_model": "モデルを保存",
+    "saving_model": "モデルを保存しています…",
+    "save_title": "モデルパッケージを保存（.vcm）",
+    "saved_model": "{{file}} に保存しました",
+    "model_label": "モデルパッケージ（.vcm）",
+    "choose_model": "モデルを選択…",
+    "no_model": "モデルが選択されていません",
+    "pick_model_title": "モデルパッケージを選択",
+    "pick_model_filter": "VibeChem モデルパッケージ（.vcm）",
+    "dataset_label": "データセット",
+    "datasets_loading": "データセットを読み込んでいます…",
+    "no_datasets": "このプロジェクトにデータセットがありません",
+    "dataset_option": "{{name}}（{{rows, number}} × {{cols, number}}）",
+    "import_csv": "CSV を読み込む…",
+    "run": "予測を実行",
+    "running": "予測しています…",
+    "empty_hint": "保存したモデルパッケージとデータセットを選び、「予測を実行」を押すと予測値と適用範囲を確認できます。",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "{{total, number}} 件すべてのサンプルが適用範囲内です",
+    "flagged_summary": "{{total, number}} 件中 {{flagged, number}} 件のサンプルに警告があります",
+    "flagged_counts": "T² 超過: {{t2, number}} · Q 超過: {{q, number}}",
+    "y_range_warning": "学習 Y の範囲外",
+    "flagged_only": "警告のみ表示（{{count, number}}）",
+    "export_csv": "CSV を書き出す",
+    "table_label": "予測結果の一覧",
+    "col_sample": "サンプル",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "適用範囲",
+    "in_domain": "範囲内",
+    "flag_t2": "T² 超過",
+    "flag_q": "Q 超過",
+    "flag_y_range": "Y 範囲外"
   }
 }

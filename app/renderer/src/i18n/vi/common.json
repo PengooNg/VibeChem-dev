@@ -557,7 +557,12 @@
       }
     },
     "dataset": {
+      "not_found": "Bộ dữ liệu này không có trong dự án đang mở.",
       "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó."
+    },
+    "model": {
+      "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}.",
+      "package_invalid": "Không tải được gói mô hình này. Hãy kiểm tra tệp .vcm của VibeChem."
     }
   },
   "library": {
@@ -948,5 +953,46 @@
       "auc_micro_cv": "ROC AUC (trung bình vi mô)",
       "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất"
     }
+  },
+  "predict": {
+    "button": "Dự đoán",
+    "button_disabled": "Dự đoán (hãy mở hoặc tạo dự án trước)",
+    "title": "Dự đoán",
+    "close": "Đóng bảng dự đoán",
+    "setup_label": "Mô hình và bộ dữ liệu",
+    "results_label": "Kết quả dự đoán",
+    "save_model": "Lưu mô hình",
+    "saving_model": "Đang lưu mô hình…",
+    "save_title": "Lưu gói mô hình (.vcm)",
+    "saved_model": "Đã lưu vào {{file}}",
+    "model_label": "Gói mô hình (.vcm)",
+    "choose_model": "Chọn mô hình…",
+    "no_model": "Chưa chọn mô hình",
+    "pick_model_title": "Chọn gói mô hình",
+    "pick_model_filter": "Gói mô hình VibeChem (.vcm)",
+    "dataset_label": "Bộ dữ liệu",
+    "datasets_loading": "Đang tải danh sách bộ dữ liệu…",
+    "no_datasets": "Chưa có bộ dữ liệu nào trong dự án này",
+    "dataset_option": "{{name}} ({{rows, number}} × {{cols, number}})",
+    "import_csv": "Nhập CSV…",
+    "run": "Dự đoán",
+    "running": "Đang dự đoán…",
+    "empty_hint": "Chọn gói mô hình đã lưu và một bộ dữ liệu, rồi bấm Dự đoán để tính giá trị và kiểm tra miền áp dụng.",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "Cả {{total, number}} mẫu đều nằm trong miền áp dụng",
+    "flagged_summary": "{{flagged, number}} trên {{total, number}} mẫu bị cảnh báo",
+    "flagged_counts": "Vượt T²: {{t2, number}} · Vượt Q: {{q, number}}",
+    "y_range_warning": "Ngoài khoảng Y huấn luyện",
+    "flagged_only": "Chỉ mẫu cảnh báo ({{count, number}})",
+    "export_csv": "Xuất CSV",
+    "table_label": "Bảng dự đoán",
+    "col_sample": "Mẫu",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "Miền áp dụng",
+    "in_domain": "Trong miền",
+    "flag_t2": "Vượt T²",
+    "flag_q": "Vượt Q",
+    "flag_y_range": "Ngoài khoảng Y"
   }
 }

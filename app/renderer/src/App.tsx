@@ -2,7 +2,7 @@
 // app/renderer/src/App.tsx — main window: top bar with New / Open project and the execution
 // toolbar, block library, canvas, bottom drawer (Spectra, Jobs), Inspector dock.
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, FilePlus2, FileUp, FolderOpen } from "lucide-react";
+import { ChevronDown, ChevronUp, FilePlus2, FileUp, FlaskConical, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,6 +19,8 @@ import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { SpectraTab } from "./plots/SpectraTab";
+import { resetPredict, togglePredict, usePredict } from "./predict/predictData";
+import { PredictPanel } from "./predict/PredictPanel";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
 import { SettingsMenu } from "./settings/SettingsMenu";
 import { UpdateNotice } from "./settings/UpdateNotice";
@@ -34,6 +36,7 @@ import { Button } from "./ui/Button";
 function ProjectBar() {
   const { t } = useTranslation();
   const { project, save, error } = useProject();
+  const predictOpen = usePredict((s) => s.open);
   const pick = useMutation({
     mutationFn: (kind: "new" | "open") =>
       kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
@@ -93,6 +96,18 @@ function ProjectBar() {
       >
         <FileUp aria-hidden size={16} />
       </Button>
+      <Button
+        aria-label={t("predict.button")}
+        aria-pressed={predictOpen}
+        title={t(project === null ? "predict.button_disabled" : "predict.button")}
+        disabled={project === null}
+        onClick={togglePredict}
+        className={`w-8 justify-center px-0 ${
+          predictOpen ? "border-primary bg-surface-2 text-foreground" : ""
+        }`}
+      >
+        <FlaskConical aria-hidden size={16} />
+      </Button>
       {message !== null && (
         <p role="alert" title={message} className="text-state-error truncate">
           {message}
@@ -134,9 +149,11 @@ export function App() {
   useEffect(() => {
     void syncTabs();
     closeImport(); // the engine drops an unfinished import when its project closes
+    resetPredict(); // predictions belong to the project that ran them
   }, [projectId]);
   const add = usePipeline((s) => s.add);
   const pending = useImport((s) => s.pending);
+  const predictOpen = usePredict((s) => s.open);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"spectra" | "jobs">("spectra");
@@ -279,6 +296,8 @@ export function App() {
         {/* A file read for another project is not shown: its import id died with that project. */}
         {pending !== null && pending.projectId === projectId ? (
           <ImportPanel key={pending.preview.import_id} pending={pending} />
+        ) : predictOpen && projectId !== undefined ? (
+          <PredictPanel projectId={projectId} />
         ) : (
           <InspectorDock focusSignal={focusInspector} />
         )}

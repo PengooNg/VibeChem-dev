@@ -2,7 +2,7 @@
 // app/renderer/src/data/ImportPanel.tsx — the import screen: the suggested column roles of a
 // picked file, correctable before the import. A docked panel in the Inspector's place, never a
 // modal (UI_GUIDE.md §0 C11).
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -44,7 +44,13 @@ export function ImportPanel({ pending }: { pending: Pending }) {
   const change = (patch: Partial<Settings>) => {
     setSettings((s) => ({ ...s, ...patch }));
   };
-  const commit = useMutation({ mutationFn: () => commitImport(pending, settings) });
+  const queryClient = useQueryClient();
+  const commit = useMutation({
+    mutationFn: () => commitImport(pending, settings),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["datasets", pending.projectId] });
+    },
+  });
 
   const text = (field: "name" | "from" | "to", label: string) => (
     <label className="flex min-w-0 flex-col gap-1 text-xs font-medium">

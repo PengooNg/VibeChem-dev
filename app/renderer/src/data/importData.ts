@@ -7,10 +7,12 @@ import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
+import { setPredictDatasetId } from "@/predict/predictData";
 import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 export type Preview = Schemas["ImportPreview"];
+export type ImportPurpose = "canvas" | "predict";
 
 /** A file the engine has read and not yet imported; only one at a time. */
 export interface Pending {
@@ -18,6 +20,8 @@ export interface Pending {
   /** File name without folder and extension: the suggested dataset name. */
   name: string;
   preview: Preview;
+  /** Where the imported dataset goes: canvas (default) adds a Dataset block; predict selects it. */
+  purpose?: ImportPurpose;
 }
 
 export const useImport = create<{ pending: Pending | null }>()(() => ({ pending: null }));
@@ -27,7 +31,12 @@ export const closeImport = (): void => {
 };
 
 /** Ask for a file and have the engine read it; nothing happens when the dialog is cancelled. */
-export async function importFile(projectId: string, title: string, filter: string): Promise<void> {
+export async function importFile(
+  projectId: string,
+  title: string,
+  filter: string,
+  purpose: ImportPurpose = "canvas",
+): Promise<void> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
   const path = await window.vibechem.pickDataFile(title, filter);
   if (path === null) return;
@@ -39,7 +48,7 @@ export async function importFile(projectId: string, title: string, filter: strin
   });
   const file = path.split(/[\\/]/).pop() ?? path;
   useImport.setState({
-    pending: { projectId, name: file.replace(/\.[^.]+$/, "") || file, preview },
+    pending: { projectId, name: file.replace(/\.[^.]+$/, "") || file, preview, purpose },
   });
 }
 
@@ -119,6 +128,10 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
   if (useImport.getState().pending === pending) closeImport(); // not a file picked meanwhile
   // Another project was opened meanwhile: its canvas must not get this project's dataset.
   if (useProject.getState().project?.project_id !== pending.projectId) return;
+  if (pending.purpose === "predict") {
+    setPredictDatasetId(dataset.dataset_id);
+    return;
+  }
   startBatch(); // the block and its dataset are one undo step
   const id = usePipeline.getState().add("data.dataset");
   usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
