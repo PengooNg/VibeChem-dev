@@ -45,6 +45,7 @@ function predictionArrow(): Uint8Array {
 beforeEach(() => {
   resetPredict();
   setBridge();
+  projectState.useProject.setState({ project: null, save: null, error: null, checked: null });
   vi.spyOn(projectState, "flush").mockResolvedValue(undefined);
 });
 
@@ -78,6 +79,7 @@ describe("predictionsToCsv", () => {
   });
 
   it("downloads a sanitised .csv filename", () => {
+    vi.useFakeTimers();
     const createUrl = vi.fn(() => "blob:test");
     const revokeUrl = vi.fn();
     vi.stubGlobal("URL", { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
@@ -95,7 +97,9 @@ describe("predictionsToCsv", () => {
     };
     downloadPredictionsCsv(table, "My PLS / v1");
     expect(click).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
     expect(revokeUrl).toHaveBeenCalledWith("blob:test");
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 });
@@ -113,6 +117,24 @@ describe("saveModelPackage", () => {
         dialogTitle: "Save model package",
       }),
     ).resolves.toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refuses to export a stale pipeline if flushing the latest edits failed", async () => {
+    vi.spyOn(projectState, "flush").mockImplementation(() => {
+      projectState.useProject.setState({ save: "failed", error: new EngineRequestError(500) });
+      return Promise.resolve();
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    await expect(
+      saveModelPackage({
+        projectId: "prj_1",
+        pipelineId: "ppl_1",
+        nodeId: "nd_pls",
+        suggestedName: "PLS",
+        dialogTitle: "Save model package",
+      }),
+    ).rejects.toMatchObject({ name: "EngineRequestError", status: 500 });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

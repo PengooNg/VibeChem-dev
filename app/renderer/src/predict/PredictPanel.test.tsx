@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import { EngineRequestError, type PredictionTable } from "@/api/client";
+import { useProject } from "@/state/project";
 
 import * as predictData from "./predictData";
 import { PredictPanel } from "./PredictPanel";
@@ -62,6 +63,12 @@ function renderPanel() {
 beforeEach(() => {
   predictData.resetPredict();
   predictData.openPredict();
+  useProject.setState({
+    project: { project_id: "prj_1" } as never,
+    save: null,
+    error: null,
+    checked: null,
+  });
   mockRequest.mockReset().mockResolvedValue(DATASETS);
   mockPickModel.mockReset().mockResolvedValue("C:\\models\\gasoline.vcm");
   mockRunPrediction.mockReset().mockResolvedValue({

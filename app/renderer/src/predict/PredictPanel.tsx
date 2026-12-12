@@ -12,6 +12,7 @@ import { getEngineConnection, request } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { importErrorText, importFile } from "@/data/importData";
 import { formatValue } from "@/plots/units";
+import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 
 import {
@@ -61,7 +62,10 @@ export function PredictPanel({ projectId }: { projectId: string }) {
     mutationFn: () =>
       pickModelPackage(t("predict.pick_model_title"), t("predict.pick_model_filter")),
     onSuccess: (chosen) => {
-      if (chosen !== null) setPredictModelPath(chosen);
+      if (chosen !== null) {
+        predict.reset();
+        setPredictModelPath(chosen);
+      }
     },
   });
 
@@ -78,6 +82,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
       return runPrediction(projectId, modelPath, selectedDatasetId);
     },
     onSuccess: (next) => {
+      if (useProject.getState().project?.project_id !== projectId) return;
       setFlaggedOnly(false);
       setPredictOutcome(next);
     },
@@ -171,6 +176,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
                 value={selectedDatasetId}
                 disabled={datasets.isLoading || datasetList.length === 0}
                 onChange={(event) => {
+                  predict.reset();
                   setPredictDatasetId(event.target.value);
                 }}
               >
@@ -297,7 +303,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+            <div className="min-h-0 overflow-auto rounded-md border">
               <table
                 aria-label={t("predict.table_label")}
                 className="w-full border-collapse text-left text-xs"
@@ -354,18 +360,18 @@ export function PredictPanel({ projectId }: { projectId: string }) {
                         <td className="px-2 py-1.5 text-right font-mono tabular-nums">
                           {formatNum(table.q[rowIndex], 3)}
                         </td>
-                        <td className="px-2 py-1.5 whitespace-nowrap">
+                        <td className="px-2 py-1.5">
                           {isFlagged ? (
-                            <span className="inline-flex items-center gap-1 font-medium">
+                            <span className="inline-flex items-start gap-1 leading-snug font-medium">
                               <AlertTriangle
                                 aria-hidden
                                 size={13}
-                                className="text-state-warning shrink-0"
+                                className="text-state-warning mt-0.5 shrink-0"
                               />
                               <span>{flags.join(", ")}</span>
                             </span>
                           ) : (
-                            <span className="text-muted-foreground inline-flex items-center gap-1">
+                            <span className="text-muted-foreground inline-flex items-center gap-1 whitespace-nowrap">
                               <Check aria-hidden size={13} className="text-state-done shrink-0" />
                               <span>{t("predict.in_domain")}</span>
                             </span>
@@ -378,9 +384,9 @@ export function PredictPanel({ projectId }: { projectId: string }) {
               </table>
             </div>
           </section>
-        ) : (
+        ) : actionError === null ? (
           <p className="text-muted-foreground text-xs">{t("predict.empty_hint")}</p>
-        )}
+        ) : null}
       </div>
     </aside>
   );

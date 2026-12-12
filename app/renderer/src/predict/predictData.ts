@@ -13,7 +13,7 @@ import {
   requestArrow,
   type Schemas,
 } from "@/api/client";
-import { flush } from "@/state/project";
+import { flush, useProject } from "@/state/project";
 
 /** Block IDs the engine can export as a `.vcm` package (engine `EXPORTABLE_MODELS`). */
 export const EXPORTABLE_MODEL_BLOCKS = new Set(["model.pls"]);
@@ -111,6 +111,9 @@ export async function saveModelPackage(options: SaveModelOptions): Promise<strin
   const outputPath = await window.vibechem.saveFile(options.dialogTitle, `${safeName}.vcm`, "vcm");
   if (outputPath === null) return null;
   await flush();
+  // Never export a stale pipeline from disk if saving the latest edits failed.
+  const { save, error: saveError } = useProject.getState();
+  if (save === "failed") throw saveError ?? new EngineRequestError(0);
   const c = await getEngineConnection();
   let job = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
     path: { project_id: options.projectId },
@@ -202,7 +205,10 @@ export function downloadPredictionsCsv(table: PredictionTable, modelName: string
   link.href = url;
   link.download = `${safeName}_predictions.csv`;
   link.click();
-  URL.revokeObjectURL(url);
+  // Defer revocation so Electron's async download fetcher reads the blob before it is freed.
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 /** File name without its parent folders, for compact UI display. */
