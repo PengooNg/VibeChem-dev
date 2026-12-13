@@ -569,7 +569,7 @@
         "serial_too_large": "Search is too large for a single worker; increase n_jobs."
       },
       "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
-      "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "msc_slope_invalid": "MSC/EMSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
       "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or convert from percent with Shift and scale first.",
       "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
       "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
