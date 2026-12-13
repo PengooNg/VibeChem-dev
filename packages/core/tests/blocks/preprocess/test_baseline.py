@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/core/tests/blocks/preprocess/test_baseline.py
+"""Tests for ``preprocess.baseline`` (docs/METHODS.md#baseline)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from numpy.typing import ArrayLike, NDArray
+
+from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
+from vibechem_core.blocks.preprocess.baseline import BaselineCorrection, BaselineParams
+from vibechem_core.data import Axis, SpectralDataset
+from vibechem_core.errors import ParamError
+from vibechem_core.testing import assert_close, assert_reference
+
+LAM = np.linspace(400.0, 2500.0, 600)
+U = 2.0 * (LAM - LAM.min()) / (LAM.max() - LAM.min()) - 1.0
+# A smooth known baseline and two positive Gaussian peaks (height 1.0 and 0.8).
+BASELINE = 0.20 + 0.30 * U + 0.15 * U**2
+PEAKS = 1.0 * np.exp(-0.5 * ((LAM - 1200.0) / 18.0) ** 2) + 0.8 * np.exp(
+    -0.5 * ((LAM - 1700.0) / 25.0) ** 2
+)
+PEAK_HEIGHT = float(PEAKS.max())
+
+
+def make_dataset(X: ArrayLike, axis: ArrayLike) -> SpectralDataset:
+    x: NDArray[np.float64] = np.asarray(X, dtype=np.float64)
+    n = int(x.shape[0])
+    return SpectralDataset(
+        x,
+        Axis(axis, "nm"),
+        signal_unit="absorbance",
+        sample_ids=[f"s{i}" for i in range(n)],
+        row_index=np.arange(n),
+        source_id="ds_test",
+    )
+
+
+def run(X: ArrayLike, axis: ArrayLike, **params: object) -> NDArray[np.float64]:
+    return BaselineCorrection().apply(make_dataset(X, axis), parse_params(BaselineParams, params)).X
+
+
+def recovered_baseline(method: str, **params: object) -> NDArray[np.float64]:
+    y = BASELINE + PEAKS
+    return y - run(y[None, :], LAM, method=method, **params)[0]
+
+
+def test_metadata_and_history() -> None:
+    meta = BaselineCorrection.metadata()
+    assert meta.fitted is False
+    assert meta.to_detail_dict()["implementation"] == {
+        "library": "vibechem",
+        "function": "vibechem_core.blocks.preprocess.baseline.BaselineCorrection",
+    }
+    out = (
+        BaselineCorrection()
+        .apply(
+            make_dataset([[1.0, 3.0, 2.0, 5.0, 4.0]], [1.0, 2.0, 3.0, 4.0, 5.0]),
+            parse_params(BaselineParams, {"method": "polynomial", "poly_order": 2}),
+        )
+        .history
+    )
+    assert out == ("Baseline(method=polynomial)",)
+
+
+def test_polynomial_recovers_a_polynomial_of_its_order_exactly() -> None:
+    coefs = [0.5, 2e-3, -1e-6, 3e-10]  # degree 3 in lambda
+    y = sum((c * LAM**d for d, c in enumerate(coefs)), np.zeros_like(LAM))
+    out = run(y[None, :], LAM, method="polynomial", poly_order=3)[0]
+    assert_close(out, np.zeros_like(y), rtol=0.0, atol=1e-10, name="polynomial baseline")
+
+
+def test_polynomial_known_baseline_and_peaks() -> None:
+    err = float(np.abs(recovered_baseline("polynomial", poly_order=5) - BASELINE).max())
+    # one least-squares fit: the peaks pull it up by a few percent of their height
+    assert err <= 0.15 * PEAK_HEIGHT
+    assert_reference(
+        method="Baseline polynomial (max abs baseline error)",
+        dataset="600-point quadratic baseline + 2 Gaussian peaks",
+        actual=err,
+        expected=0.0,
+        rtol=0.0,
+        atol=0.15 * PEAK_HEIGHT,
+        source="known synthetic baseline (METHODS.md#baseline)",
+    )
+
+
+@pytest.mark.parametrize(("method", "tolerance"), [("als", 0.05), ("airpls", 0.10), ("snip", 0.01)])
+def test_known_baseline_and_peaks(method: str, tolerance: float) -> None:
+    err = float(np.abs(recovered_baseline(method) - BASELINE).max())
+    assert err <= tolerance * PEAK_HEIGHT
+    assert_reference(
+        method=f"Baseline {method} (max abs baseline error)",
+        dataset="600-point quadratic baseline + 2 Gaussian peaks",
+        actual=err,
+        expected=0.0,
+        rtol=0.0,
+        atol=tolerance * PEAK_HEIGHT,
+        source="known synthetic baseline (METHODS.md#baseline)",
+    )
+
+
+@pytest.mark.parametrize("method", ["polynomial", "als", "airpls", "snip"])
+def test_axis_direction_gives_the_same_result(method: str) -> None:
+    y = BASELINE + PEAKS
+    forward = run(y[None, :], LAM, method=method)
+    backward = run(y[None, ::-1], LAM[::-1], method=method)
+    assert_close(backward[:, ::-1], forward, rtol=1e-9, atol=1e-11, name=f"{method} reversed axis")
+
+
+def test_poly_order_must_be_below_the_point_count() -> None:
+    with pytest.raises(ParamError) as info:
+        run([[1.0, 2.0, 4.0, 8.0]], [1.0, 2.0, 3.0, 4.0], method="polynomial", poly_order=4)
+    assert info.value.code == BLOCK_PARAM_INVALID
+    assert dict(info.value.params) == {"param_id": "poly_order", "reason": "constraint", "value": 4}
+
+
+def test_snip_window_must_fit_the_spectrum() -> None:
+    with pytest.raises(ParamError) as info:
+        run([[1.0, 2.0, 4.0, 8.0, 4.0]], [1.0, 2.0, 3.0, 4.0, 5.0], method="snip", window=3)
+    assert dict(info.value.params) == {"param_id": "window", "reason": "constraint", "value": 3}
+
+
+def test_als_needs_three_points() -> None:
+    with pytest.raises(ParamError) as info:
+        run([[1.0, 2.0]], [1.0, 2.0], method="als")
+    assert dict(info.value.params) == {"param_id": "method", "reason": "constraint", "value": "als"}
