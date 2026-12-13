@@ -260,6 +260,57 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Library differences.** osp requires a reference spectrum; here the default is the training mean, as for MSC. osp turns the infinities of zero weights into NaN (no weights here). osp's tests carry "TODO find test values": its own values are not used as references.
 - **Reference.** `martens1991emsc`, `afseth2012emsc`.
 
+<a id="select"></a>
+### Select / exclude rows and columns (`data.select`) · T6.03a
+- **Definition.** Keep (or drop) rows by sample_id and axis points by ranges. Not fitted. The optional reason is logged in the output history, next to the kept counts.
+- **Formula.** Row kept ⇔ (`sample_id` ∈ listed) = (`row_mode` = `include`); an empty list keeps everything (no restriction). Column kept ⇔ (λⱼ inside a range) = (`column_mode` = `include`).
+- **Steps.** 1 resolve the listed sample_ids (comma-separated, input order kept) · 2 union of the range marks (as in [cut](#cut)) · 3 reject an empty row or column result · 4 subset the rows (every annotation travels with its row, `row_index` unchanged) and cut the columns in axis order; history `Select(rows=…, cols=…, reason=…)`.
+- **Parameters.** `row_mode` ∈ {`include` (default), `exclude`}; `row_sample_ids`: string, default `""` (no restriction); `column_mode` ∈ {`include` (default), `exclude`}; `column_ranges`: `wavelength_ranges`, default `[[-1e9, 1e9]]` (no-op as `include`); `reason`: string, default `""` *(proposed T6.03a)*.
+- **Edge cases.** Unknown sample_id → `BLOCK_PARAM_INVALID` (`param_id` = `row_sample_ids`, reason `constraint`, `value` = the id). Kept rows stay in input order whatever the list order; duplicates in the list are harmless. Include and exclude are complements for every non-empty list; excluding every row (or every column) is rejected, not silently empty.
+- **Reference values.** Hand-made 4 × 4 dataset: include/exclude by id and by ranges, annotations (y, groups, metadata) checked row by row; all 15 non-empty id subsets checked for complementarity.
+- **Tolerance.** Exact (index sets and values equal).
+- **Implementation.** Own NumPy; rows via `SpectralDataset.subset`, columns as in `preprocess.cut`.
+- **Library differences.** Orange core has select-rows/columns widgets over Table columns; here rows are named by sample_id and columns by axis ranges, the two keys a `Spectra` object offers.
+
+<a id="interpolate"></a>
+### Interpolate / resample to a common axis (`data.interpolate`) · T6.03a
+- **Definition.** Evaluate every spectrum on a new axis — the axis of a second input, or a linspace. NaN source points split a spectrum into valid segments; only inside a segment is interpolated (the osp behaviour), never across a gap. Not fitted.
+- **Formula.** For segment s = contiguous non-NaN knots (x, y): ỹ(λ) = interp1d_s(λ) for λ inside s; a one-point segment contributes its exact point only. Outside every segment, `fill_mode` decides: `nan` → NaN; `edge` → the nearest segment's edge value; `extrapolate` → the nearest segment's interpolant extended (a lone point extrapolates as a constant).
+- **Steps.** 1 resolve the target axis (second input: unit must equal the spectra unit, else `BLOCK_INPUT_AXIS_MISMATCH`; linspace: start ≠ stop) · 2 sort input and target axes ascending · 3 per row, interpolate each valid segment with SciPy `interp1d` (`cubic` falls back to `linear` on segments of < 4 points) and fill the rest per `fill_mode` · 4 restore the target order; the output axis is the target axis with the input unit.
+- **Parameters.** `target` ∈ {`second_input` (default), `linspace`}; `start`/`stop` (floats, defaults 0/1) and `n_points` (int ≥ 2, default 2) only for `linspace`; `kind` ∈ {`linear` (default), `nearest`, `cubic`}; `fill_mode` ∈ {`nan` (default), `extrapolate`, `edge`} *(proposed T6.03a)*.
+- **Edge cases.** Fewer than 2 input points → `BLOCK_PARAM_INVALID`. Missing second input or a non-monotonic linspace (start = stop) → `BLOCK_PARAM_INVALID` (`param_id` = `target`). An all-NaN row stays NaN. Descending input or target axes give the same values (target order kept). In engine runs NaN reaches this block only when an imputation block is upstream (N1); the segment rules define the direct-API behaviour.
+- **Reference values.** `linear` against `numpy.interp` (`T-lib`); hand calculations for the three fill modes outside the axis and for a NaN gap (fill `nan` → NaN inside the gap, `edge` → nearest segment edge value); `cubic` passes through every knot.
+- **Tolerance.** `T-lib` for the linear cross-check; `T-exact` for the hand cases.
+- **Implementation.** Port of Orange-Spectroscopy `Interpolate`/`InterpolateToDomain` and the `interp1d_with_unknowns_*` helpers on SciPy `interp1d` (THIRD_PARTY.md); Orange Table plumbing replaced by `SpectralDataset`.
+- **Library differences.** The `spline` kind of osp is not offered; `cubic` is `interp1d`'s cubic (a cubic spline through the knots), with the linear fall-back on short segments noted above.
+
+
+
+<a id="average"></a>
+### Average replicates by group (`data.average`) · T6.03a
+- **Definition.** Collapse replicate rows into one row per group. Not fitted. Aggregation is NaN-aware (over the non-NaN values; an all-NaN group column stays NaN).
+- **Formula.** For group g, column j: x̄_gj = mean or median of {x_ij : i ∈ g, x_ij not NaN}. The same aggregation applies to `y` and to numeric metadata; non-numeric metadata takes the first member's value; `classes` are kept only when every group is unanimous, else dropped (never guessed).
+- **Steps.** 1 groups in first-appearance order (`group_ids` required; an empty label is also `BLOCK_INPUT_REQUIREMENT_MISSING` with `requirement` = `groups`) · 2 aggregate X and y · 3 metadata as above · 4 build the output rows: `sample_id` = group label, `row_index` = first member's `row_index`, `group_ids` = group label, `spatial` dropped (DATA_MODEL.md §4.2); the history entry notes dropped classes.
+- **Parameters.** `method` ∈ {`mean` (default), `median`} *(proposed T6.03a)*.
+- **Edge cases.** A single-member group passes its values through (aggregation of one row). Groups need not be contiguous or sorted. Averaging followed by group-aware CV cannot split a group: the averaged row carries the group label and one member's `row_index`, and no other row carries that group (tested with `validate.group_kfold`).
+- **Reference values.** Hand calculations on a 5-row, 2-group dataset (mean and median, y, metadata, unanimous and mixed classes, NaN member, all-NaN group) — `T-exact`.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of osp `owaverage.average_table` logic (~20 lines) on `SpectralDataset` (THIRD_PARTY.md).
+- **Library differences.** osp averages Orange Table data columns and keeps metas per widget settings; here `y` is always aggregated like X, mixed classes are dropped with a history note, and the spatial layout is dropped (averaged pixels have no position).
+
+<a id="impute"></a>
+### Missing values: detect, remove, impute (`data.impute`) · T6.03a
+- **Definition.** Handle NaN in X: fill with a per-column statistic fitted on the training rows, drop the rows/columns holding NaN, or reject the data. `y` and metadata are untouched. Fitted (only the `impute` action learns statistics).
+- **Formula.** Imputed: x̃_ij = s_j where x_ij is NaN, with s_j the training statistic of column j (mean/median/most-frequent over the non-NaN training values, or the constant fill value).
+- **Steps.** `fit`: 1 `SimpleImputer` (with `keep_empty_features`) on the training X · 2 its `statistics_` go into the state (JSON + named arrays, ADR-007); a column that is all-NaN in training keeps a NaN statistic, except `constant`, which fills it. `apply`: 3 `impute` — axis must equal the fitted axis (`BLOCK_INPUT_AXIS_MISMATCH`), fill NaN with s_j · `remove_rows`/`remove_columns` — drop every row/column holding NaN (an empty result → `BLOCK_PARAM_INVALID`) · `error` — any NaN → `BLOCK_MISSING_VALUES` (`port_id` = `spectra`).
+- **Parameters.** `action` ∈ {`impute` (default), `remove_rows`, `remove_columns`, `error`}; `strategy` ∈ {`mean` (default), `median`, `most_frequent`, `constant`} (`impute` only); `fill_value` float, default 0 (`constant` only) *(proposed T6.03a)*.
+- **Edge cases.** No NaN → values unchanged, history counts 0. An all-NaN training column is not filled with 0 (scikit-learn's `statistics_` for empty features is overridden to NaN; `constant` still fills). With no imputation block upstream the engine removes NaN rows at entry instead (N1) — an impute block upstream is what lets NaN reach a pipeline at all.
+- **Reference values.** Hand calculations (mean/median/mode/constant on a 3 × 3 matrix with NaNs); train-only statistics: fitted on rows 1-2, applied to all rows, the fill is the training mean (1), not the global mean (34).
+- **Tolerance.** `T-exact` for the hand cases; `T-lib` against `SimpleImputer.statistics_`.
+- **Implementation.** Wrap scikit-learn `SimpleImputer` in `fit`; only its statistics are stored in the state (never the estimator object).
+- **Library differences.** scikit-learn drops all-NaN columns by default and reports statistic 0 for them with `keep_empty_features=True`; here the shape is kept and the statistic is NaN (above). Orange's `preprocess/impute.py` (Average/Model/Random/DropInstances) is not ported; `SimpleImputer` covers the catalog row.
+- **Reference.** `pedregosa2011sklearn`.
+
 ---
 
 ## 3. Scaling
