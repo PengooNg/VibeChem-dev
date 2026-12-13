@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/baseline.py
+# Ported from quasars/orange-spectroscopy orangecontrib/spectroscopy/preprocess/__init__.py
+# (RubberbandBaseline, LinearBaseline) and .../preprocess/utils.py (linear_baseline,
+# edge_baseline) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c (GPL-3.0-or-later).
+# Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
+# Changes: Orange Table plumbing replaced by SpectralDataset; NaNs never reach the block
+# (METHODS.md N1) so bottleneck/NaN masking is gone; the lower hull only (peak_dir
+# PeakNegative, `sub` = View and the `zero_points` option are not ported); a spectrum
+# ConvexHull cannot triangulate uses the edge line (osp returns it unchanged);
+# `interp1d` replaced by `np.interp`.
 """
 Block:          Baseline correction (polynomial, ALS, airPLS, SNIP, rubber-band, linear)
 Class:          preprocess
 Ports:          in  -> spectra : Spectra
                 out -> spectra : Spectra
-Reference:      Eilers & Boelens (2005), Anal. Chem. 77, 573-577 (AsLS);
-                Zhang, Chen & Liang (2010), Sci. China Chem. 53, 1572-1578 (airPLS);
-                Ryan et al. (1988), Nucl. Instrum. Methods B 34, 396-402 (SNIP);
-                Morhac et al. (2008), Appl. Spectrosc. 62, 91-106 (SNIP clipping)
+Reference:      Eilers & Boelens (2005) (AsLS); Zhang, Chen & Liang (2010), Analyst 135,
+                1138-1146 (airPLS); Ryan et al. (1988), Nucl. Instrum. Methods B 34,
+                396-402 (SNIP); Morhac et al. (2008), Appl. Spectrosc. 62, 91-106 (SNIP clipping)
 METHODS:        docs/METHODS.md#baseline
 Implementation: wraps pybaselines 1.2.1 (BSD-3) ``Baseline.poly``/``asls``/``airpls``/``snip``
                 for four methods; ``rubberband`` and ``linear`` are ports of
@@ -30,6 +38,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 from pybaselines import Baseline as PyBaseline  # pyright: ignore[reportMissingTypeStubs]
+from scipy.spatial import ConvexHull, QhullError  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.data import SpectralDataset
@@ -84,6 +93,30 @@ def _pybaselines_baseline(
     return baseline  # pyright: ignore[reportUnknownVariableType]
 
 
+def _edge_line(y: NDArray[np.float64], x: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Straight line through the first and the last point (osp ``edge_baseline``)."""
+    if x.size < 2:
+        return y.copy()
+    fraction = (x - x[0]) / (x[-1] - x[0])
+    return y[0] + (y[-1] - y[0]) * fraction
+
+
+def _lower_hull_baseline(y: NDArray[np.float64], x: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Lower convex hull of the spectrum, linearly interpolated (osp ``RubberbandBaseline``).
+
+    Qhull lists a 2-D hull counter-clockwise: rolled to start at the leftmost vertex and cut
+    at the rightmost, the vertices are the lower chain, ascending in x.
+    """
+    try:
+        vertices = ConvexHull(np.column_stack((x, y))).vertices
+    except (QhullError, ValueError):
+        # Fewer than three points, or every point on one line: the hull is the edge line
+        return _edge_line(y, x)
+    chain = np.roll(vertices, -vertices.argmin())
+    chain = chain[: chain.argmax() + 1]
+    return np.interp(x, x[chain], y[chain])
+
+
 class BaselineCorrection(Block):
     block_id = "preprocess.baseline"
     version = "1.0.0"
@@ -112,9 +145,15 @@ class BaselineCorrection(Block):
         X_sorted = X[:, order]
 
         # Step 3: Estimate every spectrum's baseline with the chosen method
+        x = spectra.axis.values[order]
         baseline = np.empty_like(X)
         for row in range(X.shape[0]):
-            baseline[row] = _pybaselines_baseline(X_sorted[row], spectra.axis.values[order], params)
+            if method == "rubberband":
+                baseline[row] = _lower_hull_baseline(X_sorted[row], x)
+            elif method == "linear":
+                baseline[row] = _edge_line(X_sorted[row], x)
+            else:
+                baseline[row] = _pybaselines_baseline(X_sorted[row], x, params)
 
         # Step 4: Subtract the baseline and restore the input column order
         corrected = np.empty_like(X)

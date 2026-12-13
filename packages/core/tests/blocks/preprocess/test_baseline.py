@@ -4,9 +4,12 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 import pytest
 from numpy.typing import ArrayLike, NDArray
+from pybaselines import Baseline as PyBaseline  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection, BaselineParams
@@ -86,7 +89,10 @@ def test_polynomial_known_baseline_and_peaks() -> None:
     )
 
 
-@pytest.mark.parametrize(("method", "tolerance"), [("als", 0.05), ("airpls", 0.10), ("snip", 0.01)])
+@pytest.mark.parametrize(
+    ("method", "tolerance"),
+    [("als", 0.05), ("airpls", 0.10), ("snip", 0.01), ("rubberband", 0.01), ("linear", 0.20)],
+)
 def test_known_baseline_and_peaks(method: str, tolerance: float) -> None:
     err = float(np.abs(recovered_baseline(method) - BASELINE).max())
     assert err <= tolerance * PEAK_HEIGHT
@@ -101,7 +107,58 @@ def test_known_baseline_and_peaks(method: str, tolerance: float) -> None:
     )
 
 
-@pytest.mark.parametrize("method", ["polynomial", "als", "airpls", "snip"])
+def test_linear_goes_through_the_first_and_last_point() -> None:
+    x = np.array([0.0, 1.0, 2.0, 3.0])
+    y = np.array([1.0, 5.0, 2.0, 3.0])
+    out = run(y[None, :], x, method="linear")[0]
+    # baseline = 1 + 2x/3 (osp edge_baseline through x[0] and x[-1])
+    assert_close(
+        out, np.array([0.0, 10.0 / 3.0, -1.0 / 3.0, 0.0]), rtol=0.0, atol=1e-12, name="linear"
+    )
+
+
+def test_rubberband_is_the_lower_convex_hull() -> None:
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = np.array([2.0, 3.0, 0.0, 3.0, 2.0])
+    # hull vertices (0, 2), (2, 0), (4, 2): baseline [2, 1, 0, 1, 2]
+    assert_close(
+        run(y[None, :], x, method="rubberband")[0],
+        np.array([0.0, 2.0, 0.0, 2.0, 0.0]),
+        rtol=0.0,
+        atol=1e-12,
+        name="rubber-band",
+    )
+
+
+def test_rubberband_agrees_with_pybaselines_hull() -> None:
+    y = BASELINE + PEAKS
+    ours = y - run(y[None, :], LAM, method="rubberband")[0]
+    fitter = PyBaseline(x_data=LAM)  # pyright: ignore[reportUnknownVariableType]
+    theirs = cast(  # pyright: ignore[reportUnknownArgumentType]
+        NDArray[np.float64],
+        fitter.rubberband(y)[0],  # pyright: ignore[reportUnknownMemberType]
+    )
+    assert_close(ours, theirs, rtol=1e-10, atol=1e-12, name="rubber-band vs pybaselines")
+
+
+def test_rubberband_leaves_a_convex_spectrum_flat() -> None:
+    y = (LAM - LAM.mean()) ** 2  # every point is a hull vertex
+    assert_close(
+        run(y[None, :], LAM, method="rubberband")[0],
+        np.zeros_like(y),
+        rtol=0.0,
+        atol=1e-12,
+        name="rubber-band of a convex spectrum",
+    )
+
+
+def test_rubberband_uses_the_edge_line_when_the_hull_is_flat() -> None:
+    # three collinear points: ConvexHull raises QhullError; the hull is the edge line
+    out = run([[1.0, 2.0, 3.0]], [0.0, 1.0, 2.0], method="rubberband")[0]
+    assert_close(out, np.zeros(3), rtol=0.0, atol=1e-12, name="flat hull")
+
+
+@pytest.mark.parametrize("method", ["polynomial", "als", "airpls", "snip", "rubberband", "linear"])
 def test_axis_direction_gives_the_same_result(method: str) -> None:
     y = BASELINE + PEAKS
     forward = run(y[None, :], LAM, method=method)
