@@ -69,6 +69,71 @@
         "params": {
           "dataset_id": "Bộ dữ liệu"
         }
+      },
+      "select": {
+        "title": "Chọn / loại trừ hàng và cột",
+        "tip": "Giữ hoặc loại bỏ hàng theo ID mẫu và các điểm trục theo khoảng bước sóng. Lý do bạn nhập được ghi vào lịch sử dữ liệu, nên các mẫu bị loại trừ vẫn được giải thích.",
+        "search": "select, exclude, rows, columns, chọn, loại trừ, hàng, cột, ID mẫu",
+        "params": {
+          "row_mode": "Chọn hàng",
+          "row_mode.options.include": "Giữ các hàng đã liệt kê",
+          "row_mode.options.exclude": "Loại bỏ các hàng đã liệt kê",
+          "row_sample_ids": "ID mẫu (phân cách bằng dấu phẩy)",
+          "column_mode": "Chọn cột",
+          "column_mode.options.include": "Giữ các khoảng",
+          "column_mode.options.exclude": "Loại bỏ các khoảng",
+          "column_ranges": "Khoảng bước sóng",
+          "reason": "Lý do (ghi vào lịch sử)"
+        }
+      },
+      "interpolate": {
+        "title": "Nội suy / lấy mẫu lại",
+        "tip": "Đánh giá lại mỗi phổ trên một trục mới — trục của tập dữ liệu được kết nối hoặc một linspace đều. Các điểm trong khoảng thiếu dữ liệu không được bắc cầu; ngoài phạm vi dữ liệu, cách điền sẽ quyết định.",
+        "search": "interpolate, resample, axis, linspace, nội suy, trục, lấy mẫu lại",
+        "params": {
+          "target": "Trục đích",
+          "target.options.second_input": "Trục của tập dữ liệu đã kết nối",
+          "target.options.linspace": "Đều nhau (linspace)",
+          "start": "Bắt đầu",
+          "stop": "Kết thúc",
+          "n_points": "Số điểm",
+          "kind": "Nội suy",
+          "kind.options.linear": "Tuyến tính",
+          "kind.options.nearest": "Gần nhất",
+          "kind.options.cubic": "Bậc ba",
+          "fill_mode": "Ngoài phạm vi dữ liệu",
+          "fill_mode.options.extrapolate": "Ngoại suy",
+          "fill_mode.options.nan": "Để trống (NaN)",
+          "fill_mode.options.edge": "Giá trị mép gần nhất"
+        }
+      },
+      "average": {
+        "title": "Trung bình các lặp lại",
+        "tip": "Trung bình các phổ lặp lại của mỗi nhóm thành một hàng cho mỗi nhóm (trung bình hoặc trung vị). Nhãn nhóm trở thành ID mẫu; lớp chỉ giữ lại khi cả nhóm đồng nhất.",
+        "search": "average, replicates, group, mean, median, trung bình, trung vị, nhóm",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.mean": "Trung bình",
+          "method.options.median": "Trung vị"
+        }
+      },
+      "impute": {
+        "title": "Giá trị thiếu",
+        "tip": "Xử lý các giá trị thiếu (NaN) trong phổ: điền từ các hàng huấn luyện, loại bỏ hàng hoặc cột bị ảnh hưởng, hoặc dừng với lỗi. Chỉ khớp trên các hàng huấn luyện, nên dữ liệu kiểm định không bao giờ rò rỉ vào.",
+        "search": "missing, NaN, impute, giá trị thiếu, điền, loại bỏ",
+        "params": {
+          "action": "Hành động",
+          "action.options.impute": "Điền bằng thống kê",
+          "action.options.remove_rows": "Loại bỏ hàng",
+          "action.options.remove_columns": "Loại bỏ cột",
+          "action.options.error": "Dừng với lỗi",
+          "strategy": "Thống kê điền",
+          "strategy.options.mean": "Trung bình",
+          "strategy.options.median": "Trung vị",
+          "strategy.options.most_frequent": "Thường gặp nhất",
+          "strategy.options.constant": "Hằng số",
+          "fill_value": "Giá trị điền"
+        }
       }
     },
     "preprocess": {

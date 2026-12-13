@@ -122,6 +122,13 @@ def test_nan_gap_edge_fill_uses_nearest_segment_edge() -> None:
     np.testing.assert_allclose(out.X[0], [10.0, 30.0])
 
 
+def test_cubic_falls_back_to_linear_on_a_short_segment() -> None:
+    # Segments of 2-3 points cannot carry a cubic: linear inside them (METHODS.md#interpolate).
+    data = make_dataset([0.0, 1.0, 2.0, 3.0], [[0.0, 10.0, np.nan, 30.0]])
+    out = interp(data, axis_dataset([0.5]), kind="cubic")
+    np.testing.assert_allclose(out.X[0], [5.0])
+
+
 def test_cubic_passes_through_every_knot() -> None:
     data = make_dataset([0.0, 1.0, 2.0, 3.0, 4.0], [[0.0, 1.0, 8.0, 27.0, 64.0]])
     out = interp(data, axis_dataset([0.0, 1.0, 2.0, 3.0, 4.0]), kind="cubic")

@@ -132,6 +132,18 @@ LEAKY = {
         "pls",
         "y_transform",
     ),
+    # an imputer fitted once on all rows before the hold-out split saw the test rows (T6.03a)
+    "imputer_fitted_before_holdout_split": (
+        [
+            "src.spectra -> impute.spectra",
+            "impute.spectra -> split.spectra",
+            "split.train -> pls.spectra",
+            "pls.model -> pred.model",
+            "split.test -> pred.spectra",
+        ],
+        "impute",
+        None,
+    ),
     # a PCA fitted on all rows judges the test rows with limits it learned from them (T6.04a)
     "pca_fitted_on_all_rows_applied_to_test": (
         [
@@ -180,6 +192,13 @@ SAFE = {
         "split.train -> pca.spectra",
         "pca.model -> pred.model",
         "split.test -> pred.spectra",
+    ],
+    "imputer_inside_the_folds": [
+        "src.spectra -> kfold.spectra",
+        "src.spectra -> impute.spectra",
+        "impute.spectra -> pls.spectra",
+        "pls.model -> cv.model",
+        "kfold.folds -> cv.folds",
     ],
     "y_transform_inside_the_folds": [
         "src.spectra -> kfold.spectra",
