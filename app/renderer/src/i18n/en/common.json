@@ -112,6 +112,25 @@
           "degree": "Polynomial degree"
         }
       },
+      "baseline": {
+        "title": "Baseline correction",
+        "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
+        "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
+        "params": {
+          "method": "Method",
+          "method.options.polynomial": "Polynomial",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "Rubber band",
+          "method.options.linear": "Linear",
+          "poly_order": "Polynomial order",
+          "lam": "Smoothness λ",
+          "p": "Asymmetry p",
+          "iterations": "Iterations",
+          "window": "Half-window (points)"
+        }
+      },
       "cut": {
         "title": "Range cut",
         "tip": "Keeps only the chosen ranges of the spectral axis. Use it to drop noisy or uninformative regions.",

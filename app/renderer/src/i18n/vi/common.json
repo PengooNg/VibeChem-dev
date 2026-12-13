@@ -112,6 +112,25 @@
           "degree": "Bậc đa thức"
         }
       },
+      "baseline": {
+        "title": "Hiệu chỉnh đường nền",
+        "tip": "Ước lượng nền trơn dưới mỗi phổ rồi trừ đi. Đa thức, AsLS và airPLS khớp một đường cong trơn; SNIP cắt đỉnh lặp lại; rubber band lấy bao lồi dưới và linear dùng đường thẳng qua hai điểm đầu cuối.",
+        "search": "đường nền, nền, đa thức, ALS, AsLS, airPLS, SNIP, rubber band, bao lồi, tuyến tính, hiệu chỉnh",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.polynomial": "Đa thức",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "Rubber band",
+          "method.options.linear": "Tuyến tính",
+          "poly_order": "Bậc đa thức",
+          "lam": "Độ trơn λ",
+          "p": "Độ bất đối xứng p",
+          "iterations": "Số lần lặp",
+          "window": "Nửa cửa sổ (điểm)"
+        }
+      },
       "cut": {
         "title": "Cắt vùng phổ",
         "tip": "Chỉ giữ lại các khoảng đã chọn trên trục phổ. Dùng để bỏ những vùng nhiễu hoặc không mang thông tin.",

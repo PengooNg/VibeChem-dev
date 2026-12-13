@@ -239,7 +239,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.baseline": {
     cls: "preprocess",
-    provisional: true,
     d: [FLOOR_PEAKS, "M3 18c6 0 12-1 18-4"],
   },
   "preprocess.snip": {

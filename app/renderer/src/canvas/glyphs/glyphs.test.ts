@@ -12,6 +12,7 @@ const REGISTERED = [
   "data.dataset",
   "explore.pca",
   "preprocess.autoscale",
+  "preprocess.baseline",
   "preprocess.convert",
   "preprocess.cut",
   "preprocess.detrend",

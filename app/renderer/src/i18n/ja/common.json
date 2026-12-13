@@ -112,6 +112,25 @@
           "degree": "多項式の次数"
         }
       },
+      "baseline": {
+        "title": "ベースライン補正",
+        "tip": "各スペクトルの滑らかなバックグラウンドを見積もって差し引きます。多項式・AsLS・airPLS は滑らかな曲線を当てはめ、SNIP はピークを反復的に切り落とし、ラバーバンドは下側の凸包を、リニアは両端点を通る直線を使います。",
+        "search": "ベースライン, バックグラウンド, 多項式, ALS, AsLS, airPLS, SNIP, ラバーバンド, 凸包, リニア, 補正",
+        "params": {
+          "method": "方法",
+          "method.options.polynomial": "多項式",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "ラバーバンド",
+          "method.options.linear": "リニア",
+          "poly_order": "多項式の次数",
+          "lam": "滑らかさ λ",
+          "p": "非対称性 p",
+          "iterations": "反復回数",
+          "window": "半窓幅 (点)"
+        }
+      },
       "cut": {
         "title": "波長範囲の切り出し",
         "tip": "スペクトル軸のうち、指定した範囲だけを残します。ノイズの多い領域や情報のない領域を除くときに使います。",

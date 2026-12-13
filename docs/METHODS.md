@@ -6,7 +6,7 @@
 ## Contents
 - [0. Choices for Quan to confirm](#0-choices-for-quan-to-confirm)
 - [1. Conventions](#1-conventions)
-- [2. Preprocessing](#2-preprocessing): [cut](#cut) · [SNV](#snv) · [MSC](#msc) · [detrend](#detrend) · [Savitzky–Golay](#savgol) · [smoothing](#smooth) · [signal conversion](#convert) · [shift and scale](#shift-scale)
+- [2. Preprocessing](#2-preprocessing): [cut](#cut) · [SNV](#snv) · [MSC](#msc) · [detrend](#detrend) · [Savitzky–Golay](#savgol) · [smoothing](#smooth) · [signal conversion](#convert) · [shift and scale](#shift-scale) · [baseline](#baseline)
 - [3. Scaling](#3-scaling): [mean-centre](#mean-centre) · [autoscale](#autoscale) · [Pareto](#pareto) · [range scaling](#range-scale) · [Y scaling](#y-scaling)
 - [4. Splits](#4-splits): [random](#random-split) · [Kennard–Stone](#kennard-stone) · [SPXY](#spxy) · [Duplex](#duplex) · [group-aware selection](#group-aware-split)
 - [5. Cross-validation folds](#5-cross-validation-folds): [k-fold](#k-fold) · [venetian blinds](#venetian-blinds) · [contiguous blocks](#contiguous-blocks) · [LOO](#loo) · [repeated k-fold](#repeated-k-fold) · [group k-fold](#group-k-fold)
@@ -219,7 +219,35 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Implementation.** Port of Orange-Spectroscopy `NormalizeReference` (`X / ref_X`, without its interpolation of the reference to the data axis and its exactly-one-row rule: the engine never interpolates silently, DATA_MODEL.md §4.5, and several rows are averaged).
 - **Library differences.** osp `NormalizePhaseReference` (phase spectra) is not ported.
 
-<a id="emsc"></a>
+<a id="baseline"></a>
+### Baseline correction (`preprocess.baseline`) · T6.02
+- **Definition.** Estimate the smooth background under each spectrum and subtract it, so the peaks sit on zero. Six methods with different assumptions about the background: a polynomial, a penalised least-squares fit (AsLS), its adaptive-weights variant (airPLS), iterative clipping (SNIP), the lower convex hull (rubber-band) and a straight line through the two end points (linear). Row-wise, not fitted: every baseline comes from its own spectrum, so the block is safe inside cross-validation without refitting.
+- **Formula.** With u the axis mapped linearly to [−1, 1] (as in [detrend](#detrend)), y the spectrum and b the baseline:
+  polynomial: b = Σ_{d=0..D} c_d uᵈ, c = argmin Σⱼ (yⱼ − Σ_d c_d uⱼᵈ)².
+  AsLS: b = argmin Σⱼ wⱼ (yⱼ − bⱼ)² + λ Σⱼ (Δ²b)ⱼ², with wⱼ = p where yⱼ > bⱼ and 1 − p otherwise, iterated (weights recomputed from the previous b) until the baseline stops moving (relative change < 10⁻³ or `iterations` reached).
+  airPLS: the same penalty with adaptive weights wⱼ = 0 where yⱼ ≥ bⱼ and wⱼ = t·exp(t·|dⱼ| / Σ|d|) otherwise, d = y − b, t = 1, 2, … the iteration; the end points are forced baseline points; stop when the weighted residual norm < 0.001·Σ|y|.
+  SNIP: start from z = y, then for m = 1 … M replace zⱼ by min(zⱼ, ½(zⱼ₋ₘ + zⱼ₊ₘ)) at every interior point (the statistics-sensitive clipping operator); b = z after the last pass.
+  rubber-band: b is the linear interpolation of the vertices of the **lower** convex hull of the points (λⱼ, yⱼ).
+  linear: b is the straight line through (λ₁, y₁) and (λ_p, y_p).
+- **Steps.** 1 reject parameters the method cannot use on this axis · 2 sort the axis ascending (a descending wavenumber axis is common) · 3 estimate the baseline of every row with the chosen method · 4 subtract it and restore the input column order. The output keeps the axis and the signal unit.
+- **Parameters.** `method` ∈ {`polynomial` (default), `als`, `airpls`, `snip`, `rubberband`, `linear`}; `poly_order` D ≥ 1, default 5, constraint D < p (polynomial); `lam` λ ≥ 1e-8, default 10⁶ (AsLS, airPLS); `p` ∈ [10⁻⁴, 0.5], default 0.01 (AsLS); `iterations` ≥ 1, default 50 (AsLS, airPLS); `window` M ≥ 1, default 40, constraint M ≤ (p − 1)/2 (SNIP). `window` is in points, like the smoothing and Savitzky–Golay windows; λ is pybaselines' penalty on the second difference and grows with the point count.
+- **Edge cases.** A descending axis gives the same corrected spectrum as an ascending one (the axis is sorted internally; the output keeps the input order). A constant spectrum has a constant baseline, so the output is zero — no error (AsLS and airPLS reach it to their iteration tolerance, ~10⁻⁷ of the level). Polynomial D ≥ p → `BLOCK_PARAM_INVALID` (`param_id` = `poly_order`, reason `constraint`); SNIP M > (p − 1)/2 → `BLOCK_PARAM_INVALID` (`window`); AsLS/airPLS on fewer than 3 points (the second difference needs three) → `BLOCK_PARAM_INVALID` (`method`). A very large λ or a very small p gives a flatter baseline, a very small λ follows the peaks — a property of the method, not an error. Rubber-band: when fewer than three points are free of duplicates or every point lies on one line, `ConvexHull` cannot triangulate and the hull is the edge line (osp returned the spectrum unchanged, leaving the baseline in). Linear with one point returns zero. No new error code: invalid parameters are `BLOCK_PARAM_INVALID`; NaN never reaches a block (N1).
+- **Reference values.** Synthetic spectrum of 600 points on 400–2500 nm: baseline 0.20 + 0.30u + 0.15u² plus two positive Gaussians of height 1.0 (1200 nm, σ 18 nm) and 0.8 (1700 nm, σ 25 nm). Maximum absolute error of the recovered baseline, as a fraction of the higher peak (1.0):
+  | Method | Parameters | Tolerance |
+  |---|---|---|
+  | polynomial | D = 5 | ≤ 0.15 |
+  | AsLS | λ = 10⁶, p = 0.01 | ≤ 0.05 |
+  | airPLS | λ = 10⁶ | ≤ 0.10 |
+  | SNIP | M = 40 | ≤ 0.01 |
+  | rubber-band | — | ≤ 0.01 |
+  | linear | — | ≤ 0.20 |
+  Hand calculations (`T-exact`): rubber-band of y = [2, 3, 0, 3, 2] → baseline [2, 1, 0, 1, 2]; linear through x = [0, 1, 2, 3], y = [1, 5, 2, 3] → baseline 1 + 2x/3; a spectrum that is exactly a degree-D polynomial in λ → output 0 (D = 3). A convex spectrum is its own hull, so rubber-band returns zero. The ported hull equals `pybaselines.rubberband` with `lam=None` to 10⁻¹⁰ (`T-lib`, same algorithm).
+- **Tolerance.** `T-exact` for the hand calculations and the polynomial recovery; the table above for the synthetic baseline (the methods are iterative or hull-based, so an exact recovery is not expected); `T-lib` for the hull cross-check.
+- **Implementation.** Wrap `pybaselines` 1.2.1 (BSD-3): `Baseline.poly`, `asls`, `airpls` and `snip`, one row at a time because the library is one-dimensional. `rubberband` and `linear` are ports of Orange-Spectroscopy `RubberbandBaseline` and `LinearBaseline` (convex hull with `scipy.spatial.ConvexHull`, then `np.interp`; the edge line is `linear_baseline(x, y, [x[0], x[-1]])`).
+- **Library differences.** osp's rubber-band options `PeakNegative` (upper hull), `View` (return the baseline instead of the corrected spectrum) and `zero_points` are not ported; the block always subtracts. osp removes NaN rows before `ConvexHull` and returns the spectrum unchanged on `QhullError` (its FIXME); NaN never reaches a block here (N1), and a flat hull falls back to the edge line. osp interpolates with `scipy.interpolate.interp1d` (same linear result). Quasar's own ALS/airPLS (LGPL) is not ported; `pybaselines` implements the same algorithms.
+- **Reference.** `eilers2005asls`, `zhang2010airpls`, `ryan1988snip`, `morhac2008snip`.
+
+
 ### Extended multiplicative scatter correction, basic (`preprocess.emsc`) · T6.01b
 - **Definition.** Fit every spectrum as a polynomial baseline in the axis plus a multiple of a reference spectrum m, and remove the baseline and the multiple. MSC is the polynomial-of-order-0 case. Fitted: m is learned in `fit`.
 - **Formula.** xᵢ = Σ_{d=0..D} c_{id} uᵈ + bᵢ·m + eᵢ, with u the real axis mapped linearly to [−1, 1] (as in detrend), all coefficients by ordinary least squares over the p points. Corrected x̃ᵢ = (xᵢ − Σ_d c_{id} uᵈ) / bᵢ, or without scaling x̃ᵢ = xᵢ − Σ_d c_{id} uᵈ.
