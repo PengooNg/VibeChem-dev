@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 from vibechem_core.blocks.data.dataset import Dataset
+from vibechem_core.blocks.data.interpolate import Interpolate
+from vibechem_core.blocks.data.select import Select
 from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
@@ -42,7 +44,7 @@ from vibechem_core.registry import Registry
 def build_registry() -> Registry:
     registry = Registry()
     for block in (
-        Dataset, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
+        Dataset, Select, Interpolate, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, CrossValidation, ContiguousBlocks, GroupKFold,
         KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PCA, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
