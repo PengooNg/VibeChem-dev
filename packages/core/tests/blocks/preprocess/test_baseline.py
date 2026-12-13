@@ -166,6 +166,36 @@ def test_axis_direction_gives_the_same_result(method: str) -> None:
     assert_close(backward[:, ::-1], forward, rtol=1e-9, atol=1e-11, name=f"{method} reversed axis")
 
 
+@pytest.mark.parametrize("method", ["polynomial", "als", "airpls", "snip", "rubberband", "linear"])
+def test_a_constant_spectrum_gives_zero(method: str) -> None:
+    y = np.full(120, 5.0)
+    assert_close(
+        run(y[None, :], np.linspace(0.0, 1.0, 120), method=method)[0],
+        np.zeros_like(y),
+        rtol=0.0,
+        atol=1e-6,  # AsLS/airPLS stop at their iteration tolerance, ~1e-7 of the level
+        name=f"{method} constant spectrum",
+    )
+
+
+@pytest.mark.parametrize(("method", "tolerance"), [("linear", 1e-12), ("rubberband", 1e-12)])
+def test_a_straight_background_is_recovered_exactly(method: str, tolerance: float) -> None:
+    # the edge line and the lower hull of a line plus peaks are that line, so the peaks come back
+    line = 0.20 + 0.30 * U
+    corrected = run((line + PEAKS)[None, :], LAM, method=method)[0]
+    assert_close(corrected, PEAKS, rtol=0.0, atol=tolerance, name=f"{method} straight background")
+
+
+def test_rows_are_corrected_independently() -> None:
+    X = np.vstack((BASELINE + PEAKS, 3.0 * BASELINE + 0.5 * PEAKS))
+    together = run(X, LAM, method="als")
+    for row in range(X.shape[0]):
+        assert_close(
+            together[row], run(X[row : row + 1], LAM, method="als")[0], rtol=0.0, atol=0.0,
+            name=f"row {row}",
+        )  # fmt: skip
+
+
 def test_poly_order_must_be_below_the_point_count() -> None:
     with pytest.raises(ParamError) as info:
         run([[1.0, 2.0, 4.0, 8.0]], [1.0, 2.0, 3.0, 4.0], method="polynomial", poly_order=4)
