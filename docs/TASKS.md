@@ -118,9 +118,9 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.05b Minimal CSV import screen 👁 |
 | [x] T5.05c Show validation metrics in the Inspector 👁 |
 | [x] T5.05d Ship licence texts and align versions |
-| [ ] T5.07 Phase gate 👤 |
+| [x] T5.07 Phase gate 👤 (Quan: merged #177, 2026-12-11) |
 
-| Phase 6 *(proposed, T5.07)* |
+| Phase 6 *(approved at T5.07, #177)* |
 |---|
 | [x] T6.00a Predictions and residuals from a model run |
 | [x] T6.00b Predicted-vs-measured and residual plots 👁 |

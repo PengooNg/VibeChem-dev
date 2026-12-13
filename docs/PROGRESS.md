@@ -10,7 +10,7 @@
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
-- 2026-12-11 · T5.07 · HUMAN_STEP · Phase 5 gate review ("Phase gates" below, decisions 1–8): approve or reject the proposed T5.05d (licences + versions, R117/R121), the Phase 6 detail and folding T5.06 into Phase 7 (then close #175 unmerged), merge the gate PR into `phase-5`; download the Alpha installers before 2026-12-25 (R120); QA §9.1 items 1–9 + OS warning screenshots on the installed build; `phase-5 → main` (#165) only after T5.05d and 3 green nightlies · #177
+- 2026-12-11 · T5.07 · noted · **post-gate actions only** (the gate itself merged 2026-12-11, #177): download the Alpha installers before 2026-12-25 (R120); QA §9.1 items 1–9 + OS warning screenshots on the installed build; `phase-5 → main` (#165) only after T5.05d and 3 green nightlies · #177
 - 2026-12-11 · T5.05 · noted · nightly e2e green on `phase-5` 3 nights in a row: checked at T5.07, 1 of 3 so far (2026-12-10); recheck from 2026-12-13 · R113 · #172
 - ~~2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156~~ resolved: Decision by Quan, BUG PR #158 merged (Antigravity review: merge as is; follow-ups in R03), redraw bound 250 ms on CI only
 - 2026-12-10 · T4.12 · noted · **remind Quan during Phase 5:** run the deferred Phase 4 manual checks (QA §9.1 items 1–9; deferred while working remotely) · #162
@@ -157,7 +157,7 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
-| 2026-12-11 | T5.07 | HUMAN_STEP | Phase 5 gate review and decisions 1–7; merge the gate PR; QA §9.1 items 1–9 on the installed Alpha | open |
+| 2026-12-11 | T5.07 | HUMAN_STEP | Phase 5 gate review and decisions 1–7; merge the gate PR; QA §9.1 items 1–9 on the installed Alpha | gate resolved 2026-12-11: Quan merged #177 (approves T5.05d, the Phase 6 detail and folding T5.06 into Phase 7); the manual QA items on the installed Alpha stay open in **Needs you** |
 | 2026-12-10 | T5.03 | MISSING_INPUT | Screenshots of the OS warning dialogs (no Mac, no clean Windows VM); decision on the R93 attribution link, which fails `/audit-ui` C1 | resolved 2026-12-11: merge without screenshots (taken at T5.07); hit area enlarged |
 | 2026-12-10 | T4.12 | HUMAN_STEP | Phase 4 gate review and decisions; merge #162 and #113 | resolved 2026-12-10: Quan merged #162 and #113 (approves the Phase 5 detail and R105 b–d) |
 | 2026-12-09 | T4.13a | HUMAN_STEP | Review ADR-012, format v2 and `flatten_pipeline`; merge #149 | resolved 2026-12-09: Quan merged #149 |
