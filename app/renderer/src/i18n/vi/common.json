@@ -569,7 +569,7 @@
         "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
       },
       "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
-      "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "msc_slope_invalid": "MSC/EMSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
       "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm, nên phép chuyển đổi sẽ cho giá trị vô hạn. Hãy kiểm tra các hàng đó, hoặc đổi từ phần trăm bằng khối Dịch và nhân trước.",
       "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu.",
       "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
