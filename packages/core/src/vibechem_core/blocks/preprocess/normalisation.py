@@ -13,7 +13,7 @@ Ports:          in  -> spectra   : Spectra
                 in  -> reference : Spectra (optional, axis_match: spectra, for method=reference)
                 out -> spectra   : Spectra
 Reference:      Rinnan, van den Berg & Engelsen (2009), TrAC 28(10), 1201-1222
-METHODS:        docs/METHODS.md#normalisation (to be added)
+METHODS:        docs/METHODS.md#normalisation
 Implementation: port of orange-spectroscopy Normalize (Vector, Area, Attribute, MinMax, Reference)
 Fitted:         No (row-wise transform; reference method uses fitted reference mean)
 Reviewer:       Quan
@@ -85,12 +85,13 @@ class Normalisation(Block):
         elif params.method == "area":
             # Step 1: Trapezoidal integration over the spectral axis
             lam = spectra.axis.values
+            x_area = X
             if not np.all(np.diff(lam) > 0):
-                # If axis is descending, flip for integration
+                # If axis is descending, flip for integration only;
+                # X_norm below keeps the original column order.
                 lam = lam[::-1]
-                X = X[:, ::-1]
-            areas = np.trapezoid(X, x=lam, axis=1)
-            areas = areas[:, np.newaxis]
+                x_area = X[:, ::-1]
+            areas = np.trapezoid(x_area, x=lam, axis=1).reshape(-1, 1)
             # Step 2: Reject zero-area spectra
             zero_area = np.flatnonzero(areas.ravel() == 0)
             if zero_area.size > 0:
@@ -195,7 +196,11 @@ class NormalisationReference(Block):
             raise BlockInputError("BLOCK_VALUES_NOT_POSITIVE", {"reference": kind})
 
         return State(
-            {"reference": kind, "n_reference_rows": source.n_samples, "axis_unit": spectra.axis.unit},
+            {
+                "reference": kind,
+                "n_reference_rows": source.n_samples,
+                "axis_unit": spectra.axis.unit,
+            },
             {"m": m, "axis": spectra.axis.values},
         )
 

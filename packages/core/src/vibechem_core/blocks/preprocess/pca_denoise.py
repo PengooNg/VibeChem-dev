@@ -12,7 +12,7 @@ Ports:          in  -> spectra : Spectra
                 out -> spectra : Spectra
                 out -> transform : Transform
 Reference:      Wold et al. (1987), Proc. NATO ASI, 147-167
-METHODS:        docs/METHODS.md#pca_denoise (to be added)
+METHODS:        docs/METHODS.md#pca_denoise
 Implementation: port of orange-spectroscopy PCADenoising (sklearn PCA wrapper)
 Fitted:         Yes (PCA fitted on training rows)
 Reviewer:       Quan
@@ -24,15 +24,15 @@ N can be fixed or chosen by cross-validation (not implemented in v1).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
-from sklearn.decomposition import PCA
+from sklearn.decomposition import PCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_SPECTRA, check_axis
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ErrorParam, ParamError
 
 
 @dataclass(frozen=True)
@@ -71,11 +71,11 @@ class PCADenoise(Block):
         X_centred = X - X.mean(axis=0)
         col_var = X_centred.var(axis=0, ddof=1)
         if np.any(col_var == 0):
-            const_cols = np.flatnonzero(col_var == 0).tolist()
+            const_cols: list[ErrorParam] = [int(c) for c in np.flatnonzero(col_var == 0)]
             raise BlockInputError(BLOCK_CONSTANT_SPECTRA, {"columns": const_cols})
 
         # Step 3: Fit PCA on training data (centred)
-        pca = PCA(n_components=n_components, svd_solver=params.svd_solver)
+        pca: Any = PCA(n_components=n_components, svd_solver=params.svd_solver)
         pca.fit(X_centred)
 
         # Step 3: Store fitted state
@@ -86,9 +86,9 @@ class PCADenoise(Block):
         }
         arrays = {
             "mean": X.mean(axis=0),
-            "components": pca.components_,  # (n_components, p)
-            "explained_variance": pca.explained_variance_,
-            "explained_variance_ratio": pca.explained_variance_ratio_,
+            "components": np.asarray(pca.components_, dtype=np.float64),
+            "explained_variance": np.asarray(pca.explained_variance_, dtype=np.float64),
+            "explained_variance_ratio": np.asarray(pca.explained_variance_ratio_, dtype=np.float64),
             "axis": spectra.axis.values,
         }
         return State(values, arrays)
@@ -122,5 +122,6 @@ class PCADenoise(Block):
 
 class PCADenoiseFixed(PCADenoise):
     """Alias for fixed n_components (default)."""
+
     block_id = "preprocess.pca_denoise_fixed"
     icon = "glyph-pca-denoise-fixed"

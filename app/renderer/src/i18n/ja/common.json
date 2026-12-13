@@ -193,6 +193,78 @@
           "target.options.X": "スペクトル (X)",
           "target.options.y": "参照値 (y)"
         }
+      },
+      "normalisation": {
+        "title": "正規化",
+        "tip": "各スペクトルをベクトルノルム、面積、範囲 ([0, 1] へ)、メタデータの属性、または参照スペクトルでスケーリングします。行ごとの処理のため、再学習なしで交差検証の内側でも使えます。",
+        "search": "正規化, ノルム, ベクトルノルム, 面積, 最小最大, 属性, 参照",
+        "params": {
+          "method": "方法",
+          "method.options.vector": "ベクトルノルム",
+          "method.options.area": "面積",
+          "method.options.minmax": "最小–最大",
+          "method.options.attribute": "属性による",
+          "method.options.reference": "参照による",
+          "attribute_column": "属性列"
+        }
+      },
+      "normalisation_reference": {
+        "title": "参照による正規化",
+        "tip": "学習済み変種です。学習用の行 (または参照入力) から参照スペクトルを学習し、すべてのスペクトルをそれで割ります (オフセットなしの MSC のようなもの)。乗法的な影響の除去に使います。",
+        "search": "正規化, 参照, MSC, 学習済み, 除算"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "拡張乗法散乱補正: 各スペクトルを参照スペクトルに回帰し (次数 0 は MSC)、必要に応じて参照変動項と多項式ベースラインを加えて、フィットした項を取り除きます。学習用の行で学習します。",
+        "search": "EMSC, 拡張乗法散乱補正, MSC, 散乱, ベースライン, 多項式",
+        "params": {
+          "order": "次数",
+          "order.options.0": "0 (MSC)",
+          "order.options.1": "1 (EMSC)",
+          "order.options.2": "2 (EMSC + 多項式)",
+          "polynomial_degree": "多項式の次数"
+        }
+      },
+      "spike_removal": {
+        "title": "スパイク除去",
+        "tip": "孤立したスパイク (宇宙線) を検出し、補間で置き換えます。despike 法は一次差分の修正 z スコアを使い、ピーク検出法はピークの突出度を使います。行ごとの処理で、学習はしません。",
+        "search": "スパイク, despike, 宇宙線, 外れ値, グリッチ, 補間",
+        "params": {
+          "method": "方法",
+          "method.options.despike": "Despike (z スコア)",
+          "method.options.find_peaks": "ピーク検出",
+          "window": "窓幅 (点)",
+          "threshold": "しきい値 (MAD)",
+          "prominence": "突出度",
+          "distance": "最小距離 (点)",
+          "interpolation": "補間",
+          "interpolation.options.linear": "線形",
+          "interpolation.options.cubic": "3 次"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA ノイズ除去",
+        "tip": "各スペクトルを最初の主成分から再構成し、残り (主にノイズ) を捨てます。学習用の行で学習します。成分が多いほど詳細が残ります。",
+        "search": "PCA, ノイズ除去, デノイズ, 主成分, 再構成",
+        "params": {
+          "n_components": "成分数",
+          "svd_solver": "ソルバー",
+          "svd_solver.options.full": "完全",
+          "svd_solver.options.randomized": "ランダム",
+          "svd_solver.options.arpack": "ARPACK"
+        }
+      },
+      "pca_denoise_fixed": {
+        "title": "PCA ノイズ除去 (固定)",
+        "tip": "成分数を固定した PCA ノイズ除去で、再構成の内容は PCA ノイズ除去と同じです。交差検証による成分数の選択はこの版では使えません。",
+        "search": "PCA, ノイズ除去, デノイズ, 固定成分数, 主成分",
+        "params": {
+          "n_components": "成分数",
+          "svd_solver": "ソルバー",
+          "svd_solver.options.full": "完全",
+          "svd_solver.options.randomized": "ランダム",
+          "svd_solver.options.arpack": "ARPACK"
+        }
       }
     },
     "explore": {
@@ -521,6 +593,7 @@
       },
       "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。その行を除くか、インポートを確認してください。",
       "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "emsc_slope_invalid": "EMSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV または MSC を使ってください。",
       "values_not_positive": "値が 0 以下のスペクトルがあるため、変換すると無限大になります。その行を確認するか、パーセントのデータは先に「シフトとスケール」で変換してください。",
       "missing_values": "入力に欠損値があります (入力 {{port_id}})。欠損値のある行を除いてください。",
       "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",

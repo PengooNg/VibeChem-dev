@@ -13,7 +13,7 @@ Ports:          in  -> spectra : Spectra
                 out -> spectra : Spectra
 Reference:      Whitaker & Hayes (2018), Anal. Chem. 90(1), 549-555
                 Coca-Lopez et al. (2024), Talanta 268, 125150
-METHODS:        docs/METHODS.md#spike_removal (to be added)
+METHODS:        docs/METHODS.md#spike_removal
 Implementation: port of orange-spectroscopy Despike + wrap scipy.signal.find_peaks
 Fitted:         No (row-wise transform; safe inside CV without refitting)
 Reviewer:       Quan
@@ -30,8 +30,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.interpolate import interp1d
-from scipy.signal import find_peaks
+from scipy.interpolate import interp1d  # type: ignore[import-untyped]
+from scipy.signal import find_peaks  # type: ignore[import-untyped]
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.data import SpectralDataset
@@ -64,37 +64,43 @@ class SpikeRemoval(Block):
 
     def apply(self, spectra: SpectralDataset, params: SpikeRemovalParams) -> SpectralDataset:
         X = spectra.X
-        n, p = X.shape
+        n, _p = X.shape
         lam = spectra.axis.values
 
         if params.method == "despike":
             # Step 1: Compute first differences
             diff = np.diff(X, axis=1)
             # Step 2: Modified z-score using MAD (median absolute deviation)
-            mad = np.median(np.abs(diff - np.median(diff, axis=1, keepdims=True)), axis=1, keepdims=True)
+            mad = np.median(
+                np.abs(diff - np.median(diff, axis=1, keepdims=True)), axis=1, keepdims=True
+            )
             # Avoid division by zero
             mad = np.where(mad == 0, 1e-10, mad)
             z_scores = 0.6745 * (diff - np.median(diff, axis=1, keepdims=True)) / mad
             # Step 3: Detect spikes where |z| > threshold
             spike_mask = np.abs(z_scores) > params.threshold
             # Pad to match X shape (diff has p-1 columns)
-            spike_mask = np.pad(spike_mask, ((0, 0), (1, 0)), mode="constant", constant_values=False)
+            spike_mask = np.pad(
+                spike_mask, ((0, 0), (1, 0)), mode="constant", constant_values=False
+            )
         else:  # find_peaks
             # Step 1: Compute first differences
             diff = np.diff(X, axis=1)
             # Step 2: Find peaks in absolute differences for each spectrum
             spike_mask = np.zeros_like(X, dtype=bool)
             for i in range(n):
-                peaks, _ = find_peaks(
+                peaks, _ = find_peaks(  # type: ignore[assignment, call-overload]
                     np.abs(diff[i]),
                     prominence=params.prominence,
                     distance=params.distance,
                 )
-                if len(peaks) > 0:
+                if len(peaks) > 0:  # type: ignore[arg-type]
                     spike_mask[i, peaks] = True
             # Also check the first point (diff[0] corresponds to X[1] - X[0])
             # Pad to match X shape
-            spike_mask = np.pad(spike_mask[:, :-1], ((0, 0), (1, 0)), mode="constant", constant_values=False)
+            spike_mask = np.pad(
+                spike_mask[:, :-1], ((0, 0), (1, 0)), mode="constant", constant_values=False
+            )
 
         # Step 4: Interpolate spikes
         X_corrected = X.copy()
@@ -110,13 +116,19 @@ class SpikeRemoval(Block):
             # Interpolate
             if params.interpolation == "linear":
                 interp = interp1d(
-                    lam[good_indices], X[i, good_indices],
-                    kind="linear", bounds_error=False, fill_value="extrapolate"
+                    lam[good_indices],
+                    X[i, good_indices],
+                    kind="linear",
+                    bounds_error=False,
+                    fill_value="extrapolate",  # type: ignore[arg-type]
                 )
             else:  # cubic
                 interp = interp1d(
-                    lam[good_indices], X[i, good_indices],
-                    kind="cubic", bounds_error=False, fill_value="extrapolate"
+                    lam[good_indices],
+                    X[i, good_indices],
+                    kind="cubic",
+                    bounds_error=False,
+                    fill_value="extrapolate",  # type: ignore[arg-type]
                 )
             X_corrected[i, spike_indices] = interp(lam[spike_indices])
 

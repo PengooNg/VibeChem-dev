@@ -193,6 +193,78 @@
           "target.options.X": "Phổ (X)",
           "target.options.y": "Giá trị tham chiếu (y)"
         }
+      },
+      "normalisation": {
+        "title": "Chuẩn hóa",
+        "tip": "Chia mỗi phổ theo chuẩn vectơ, diện tích, khoảng biến thiên (về [0, 1]), một thuộc tính metadata hoặc một phổ tham chiếu. Tính theo từng hàng nên an toàn trong kiểm chứng chéo mà không cần học lại.",
+        "search": "chuẩn hóa, chuẩn vectơ, diện tích, min-max, thuộc tính, tham chiếu",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.vector": "Chuẩn vectơ",
+          "method.options.area": "Diện tích",
+          "method.options.minmax": "Min–max",
+          "method.options.attribute": "Theo thuộc tính",
+          "method.options.reference": "Theo tham chiếu",
+          "attribute_column": "Cột thuộc tính"
+        }
+      },
+      "normalisation_reference": {
+        "title": "Chuẩn hóa theo phổ tham chiếu",
+        "tip": "Biến thể đã học: học phổ tham chiếu từ các hàng huấn luyện (hoặc đầu vào tham chiếu) rồi chia mọi phổ cho phổ đó, giống MSC không có số hạng bù. Dùng để loại bỏ hiệu ứng nhân.",
+        "search": "chuẩn hóa, tham chiếu, MSC, đã học, chia"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Hiệu chỉnh tán xạ nhân mở rộng: hồi quy mỗi phổ về một phổ tham chiếu (bậc 0 là MSC), tùy chọn thêm số hạng biến thiên của phổ tham chiếu và đường nền đa thức, rồi loại bỏ các số hạng đã khớp. Học trên các hàng huấn luyện.",
+        "search": "EMSC, tán xạ nhân mở rộng, MSC, tán xạ, đường nền, đa thức",
+        "params": {
+          "order": "Bậc",
+          "order.options.0": "0 (MSC)",
+          "order.options.1": "1 (EMSC)",
+          "order.options.2": "2 (EMSC + đa thức)",
+          "polynomial_degree": "Bậc đa thức"
+        }
+      },
+      "spike_removal": {
+        "title": "Loại bỏ gai",
+        "tip": "Phát hiện các gai đơn lẻ (tia vũ trụ) và thay bằng nội suy. Phương pháp despike dùng điểm z hiệu chỉnh của hiệu phân tử thứ nhất; phương pháp tìm đỉnh dùng độ nhô của đỉnh. Tính theo từng hàng, không học.",
+        "search": "gai, despike, tia vũ trụ, giá trị ngoại lệ, nội suy",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.despike": "Despike (điểm z)",
+          "method.options.find_peaks": "Tìm đỉnh",
+          "window": "Cửa sổ (điểm)",
+          "threshold": "Ngưỡng (MAD)",
+          "prominence": "Độ nhô",
+          "distance": "Khoảng cách tối thiểu (điểm)",
+          "interpolation": "Nội suy",
+          "interpolation.options.linear": "Tuyến tính",
+          "interpolation.options.cubic": "Bậc ba"
+        }
+      },
+      "pca_denoise": {
+        "title": "Khử nhiễu bằng PCA",
+        "tip": "Tái tạo mỗi phổ từ các thành phần chính đầu tiên và bỏ phần còn lại (chủ yếu là nhiễu). Học trên các hàng huấn luyện; càng nhiều thành phần càng giữ được chi tiết.",
+        "search": "PCA, khử nhiễu, thành phần chính, tái tạo",
+        "params": {
+          "n_components": "Số thành phần",
+          "svd_solver": "Bộ giải",
+          "svd_solver.options.full": "Đầy đủ",
+          "svd_solver.options.randomized": "Ngẫu nhiên",
+          "svd_solver.options.arpack": "ARPACK"
+        }
+      },
+      "pca_denoise_fixed": {
+        "title": "Khử nhiễu bằng PCA (cố định)",
+        "tip": "Khử nhiễu PCA với số thành phần cố định: cùng phép tái tạo như khử nhiễu bằng PCA. Chọn số thành phần bằng kiểm chứng chéo chưa có trong phiên bản này.",
+        "search": "PCA, khử nhiễu, cố định thành phần, thành phần chính",
+        "params": {
+          "n_components": "Số thành phần",
+          "svd_solver": "Bộ giải",
+          "svd_solver.options.full": "Đầy đủ",
+          "svd_solver.options.randomized": "Ngẫu nhiên",
+          "svd_solver.options.arpack": "ARPACK"
+        }
       }
     },
     "explore": {
@@ -521,6 +593,7 @@
       },
       "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
       "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "emsc_slope_invalid": "EMSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó, hoặc dùng SNV hay MSC thay thế.",
       "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm, nên phép chuyển đổi sẽ cho giá trị vô hạn. Hãy kiểm tra các hàng đó, hoặc đổi từ phần trăm bằng khối Dịch và nhân trước.",
       "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu.",
       "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",

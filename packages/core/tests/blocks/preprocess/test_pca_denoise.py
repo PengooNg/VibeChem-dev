@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -51,7 +52,7 @@ def test_metadata() -> None:
     assert meta.block_id == "preprocess.pca_denoise"
     assert meta.fitted is True
     detail = meta.to_detail_dict()
-    params = detail["params"]
+    params = cast(list[dict[str, Any]], detail["params"])
     assert len(params) == 2  # n_components, svd_solver
     assert params[0]["param_id"] == "n_components"
     assert params[0]["min"] == 1

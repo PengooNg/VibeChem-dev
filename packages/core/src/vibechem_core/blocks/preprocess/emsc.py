@@ -14,7 +14,7 @@ Ports:          in  -> spectra   : Spectra
                 out -> spectra   : Spectra
                 out -> transform : Transform
 Reference:      Martens, Stark & Martens (2003), J. Pharm. Biomed. Anal. 30(1), 95-109
-METHODS:        docs/METHODS.md#emsc (to be added)
+METHODS:        docs/METHODS.md#emsc
 Implementation: port of orange-spectroscopy EMSC + pengoo emsc (D1 fix)
 Fitted:         Yes (reference spectrum and polynomial coefficients learned in ``fit``)
 Reviewer:       Quan
@@ -42,8 +42,6 @@ from vibechem_core.errors import BlockInputError, ErrorParam
 class EMSCParams:
     order: int = Param(1, choices=(0, 1, 2))
     polynomial_degree: int = Param(2, min=1, max=5, visible_if=("order", (2,)))
-
-
 
 
 class EMSC(Block):
@@ -87,7 +85,9 @@ class EMSC(Block):
         else:  # order == 2
             # Map axis to [-1, 1] for better conditioning (like detrend)
             u = 2.0 * (lam - lam.min()) / (lam.max() - lam.min()) - 1.0
-            poly = np.vander(u, params.polynomial_degree + 1, increasing=True)[:, 1:]  # drop constant (already have 1)
+            poly = np.vander(u, params.polynomial_degree + 1, increasing=True)[
+                :, 1:
+            ]  # drop constant (already have 1)
             design = np.column_stack([np.ones_like(m), m, poly])
 
         # Step 3: Fit coefficients for all training spectra at once
@@ -143,7 +143,9 @@ class EMSC(Block):
             # EMSC: (x - a - c*(m - mean(m))) / b
             c = coef_new[2, :]
             m = state.arrays["m"]
-            X_corrected = (X - a[:, np.newaxis] - c[:, np.newaxis] * (m - m.mean())[np.newaxis, :]) / b[:, np.newaxis]
+            X_corrected = (
+                X - a[:, np.newaxis] - c[:, np.newaxis] * (m - m.mean())[np.newaxis, :]
+            ) / b[:, np.newaxis]
         else:  # order == 2
             a = coef_new[0, :]
             b = coef_new[1, :]

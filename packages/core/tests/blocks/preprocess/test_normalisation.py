@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -68,13 +68,14 @@ def test_metadata() -> None:
     assert meta.block_id == "preprocess.normalisation"
     assert meta.fitted is False
     detail = meta.to_detail_dict()
-    params: list[dict[str, Any]] = detail["params"]
+    params = cast(list[dict[str, Any]], detail["params"])
     assert len(params) == 2  # method, attribute_column
     assert params[0]["param_id"] == "method"
     assert set(params[0]["choices"]) == {"vector", "area", "minmax", "attribute", "reference"}
 
 
 # ---- Vector norm ----
+
 
 def test_vector_norm_hand_calculation() -> None:
     # Row 0: [3, 4] -> norm 5 -> [0.6, 0.8]
@@ -95,6 +96,7 @@ def test_vector_zero_norm_is_rejected() -> None:
 
 # ---- Area normalisation (trapezoidal) ----
 
+
 def test_area_norm_hand_calculation() -> None:
     # Axis: [0, 1, 2], X = [[1, 1, 1]] -> area = trapz = 2.0 -> [0.5, 0.5, 0.5]
     axis = np.array([0.0, 1.0, 2.0])
@@ -112,15 +114,17 @@ def test_area_zero_area_is_rejected() -> None:
 
 
 def test_area_works_with_descending_axis() -> None:
-    # Axis descending: [2, 1, 0], X = [[1, 1, 1]] -> same area
+    # Axis descending: [2, 1, 0], X = [[1, 2, 3]] -> area 4 (trapezoid on the
+    # ascending flip [3, 2, 1] over [0, 1, 2]); columns keep original order.
     axis = np.array([2.0, 1.0, 0.0])
-    X = [[1.0, 1.0, 1.0]]
+    X = [[1.0, 2.0, 3.0]]
     out = normalise(X, "area", axis=axis)
-    expected = [[0.5, 0.5, 0.5]]
+    expected = [[0.25, 0.5, 0.75]]
     assert_close(out.X, expected, rtol=1e-10, atol=1e-12, name="area_descending")
 
 
 # ---- MinMax normalisation ----
+
 
 def test_minmax_hand_calculation() -> None:
     # Row 0: [1, 3, 5] -> min=1, max=5 -> [0, 0.5, 1]
@@ -149,6 +153,7 @@ def test_minmax_output_in_zero_one() -> None:
 
 # ---- Attribute normalisation ----
 
+
 def test_attribute_norm_hand_calculation() -> None:
     X = [[2.0, 4.0, 6.0], [3.0, 6.0, 9.0]]
     metadata = {"concentration": [2.0, 3.0]}
@@ -172,12 +177,15 @@ def test_attribute_missing_column_is_error() -> None:
 
 def test_attribute_zero_or_negative_is_error() -> None:
     with pytest.raises(BlockInputError) as info:
-        normalise([[1.0, 2.0], [3.0, 4.0]], "attribute", attribute_column="c", metadata={"c": [1.0, 0.0]})
+        normalise(
+            [[1.0, 2.0], [3.0, 4.0]], "attribute", attribute_column="c", metadata={"c": [1.0, 0.0]}
+        )
     assert info.value.code == BLOCK_VALUES_NOT_POSITIVE
     assert info.value.params["rows"] == [1]
 
 
 # ---- Reference normalisation (fitted) ----
+
 
 def test_reference_norm_uses_training_mean() -> None:
     # Training: mean = [2, 2], spectra to normalise: [4, 4] -> [2, 2]
@@ -214,8 +222,7 @@ def test_reference_zero_reference_is_rejected() -> None:
     # User reference with zero
     with pytest.raises(BlockInputError) as info:
         NormalisationReference().fit(
-            make_dataset([[1.0, 2.0], [3.0, 4.0]]), NoParams(),
-            reference=make_dataset([[1.0, 0.0]])
+            make_dataset([[1.0, 2.0], [3.0, 4.0]]), NoParams(), reference=make_dataset([[1.0, 0.0]])
         )
     assert info.value.code == "BLOCK_VALUES_NOT_POSITIVE"
     assert info.value.params["reference"] == "input"
@@ -253,6 +260,7 @@ def test_reference_axis_mismatch_is_rejected() -> None:
 
 
 # ---- Invalid method ----
+
 
 def test_invalid_method_is_rejected() -> None:
     with pytest.raises(ParamError) as info:

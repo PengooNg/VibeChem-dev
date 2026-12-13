@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -50,7 +51,7 @@ def test_metadata() -> None:
     assert meta.block_id == "preprocess.emsc"
     assert meta.fitted is True
     detail = meta.to_detail_dict()
-    params = detail["params"]
+    params = cast(list[dict[str, Any]], detail["params"])
     assert len(params) == 2  # order, polynomial_degree
     assert params[0]["param_id"] == "order"
     assert set(params[0]["choices"]) == {0, 1, 2}
@@ -59,6 +60,7 @@ def test_metadata() -> None:
 
 
 # ---- Order 0 (MSC equivalent) ----
+
 
 def test_order0_msc_equivalence() -> None:
     # EMSC order 0 should be equivalent to MSC (a + b*m)
@@ -110,6 +112,7 @@ def test_order0_exact_affine_returns_reference() -> None:
 
 # ---- Order 1 (EMSC) ----
 
+
 def test_order1_adds_reference_variation() -> None:
     # Order 1 adds a term c*(m - mean(m))
     rng = np.random.default_rng(11)
@@ -131,6 +134,7 @@ def test_order1_adds_reference_variation() -> None:
 
 
 # ---- Order 2 (EMSC + polynomial) ----
+
 
 def test_order2_polynomial_correction() -> None:
     # Order 2 adds polynomial in axis
@@ -174,10 +178,13 @@ def test_order2_higher_degree() -> None:
 
     # Should correct the polynomial baseline - output close to fitted reference
     fitted_m = state.arrays["m"]
-    assert_close(out.X.mean(axis=0), fitted_m, rtol=0.15, atol=0.15, name="EMSC order 2 degree 3 mean")
+    assert_close(
+        out.X.mean(axis=0), fitted_m, rtol=0.15, atol=0.15, name="EMSC order 2 degree 3 mean"
+    )
 
 
 # ---- Reference input ----
+
 
 def test_user_reference() -> None:
     train = np.array([[10.0, 10.0], [10.0, 10.0]])
@@ -199,6 +206,7 @@ def test_user_reference() -> None:
 
 # ---- Apply uses fitted reference only ----
 
+
 def test_apply_uses_fitted_reference_only() -> None:
     train = np.array([[1.0, 2.0], [2.0, 3.0]])  # mean [1.5, 2.5]
     # spec = a + b*m with a=1, b=1 -> [1*1.5+1, 1*2.5+1] = [2.5, 3.5]
@@ -218,6 +226,7 @@ def test_apply_uses_fitted_reference_only() -> None:
 
 # ---- Constant reference rejected ----
 
+
 def test_constant_reference_rejected() -> None:
     with pytest.raises(BlockInputError) as info:
         EMSC().fit(make_dataset([[1.0, 1.0], [2.0, 2.0]]), parse_params(EMSCParams, {"order": 0}))
@@ -229,12 +238,13 @@ def test_user_constant_reference_rejected() -> None:
         EMSC().fit(
             make_dataset([[1.0, 2.0], [3.0, 4.0]]),
             parse_params(EMSCParams, {"order": 0}),
-            reference=make_dataset([[4.0, 4.0]])
+            reference=make_dataset([[4.0, 4.0]]),
         )
     assert info.value.code == BLOCK_CONSTANT_SPECTRA
 
 
 # ---- Invalid slope rejected ----
+
 
 def test_non_positive_slope_rejected() -> None:
     # Anti-correlated spectrum should be rejected
@@ -268,6 +278,7 @@ def test_constant_spectrum_rejected() -> None:
 
 # ---- State save/load ----
 
+
 def test_state_save_load_round_trip(tmp_path: Path) -> None:
     train = np.array([[1.0, 2.0], [2.0, 3.0]])  # mean [1.5, 2.5]
     ds = make_dataset(train)
@@ -286,6 +297,7 @@ def test_state_save_load_round_trip(tmp_path: Path) -> None:
 
 # ---- Axis mismatch ----
 
+
 def test_axis_mismatch_rejected() -> None:
     train = make_dataset([[1.0, 2.0]], axis=[1000.0, 2000.0])
     spec = make_dataset([[1.0, 2.0]], axis=[1000.0, 1500.0])
@@ -296,6 +308,7 @@ def test_axis_mismatch_rejected() -> None:
 
 
 # ---- Invalid parameters ----
+
 
 def test_invalid_order_rejected() -> None:
     with pytest.raises(ParamError) as info:
@@ -315,5 +328,6 @@ def test_polynomial_degree_only_visible_for_order2() -> None:
     # polynomial_degree should be visible only when order=2
     meta = EMSC.metadata()
     detail = meta.to_detail_dict()
-    poly_param = next(p for p in detail["params"] if p["param_id"] == "polynomial_degree")
+    params_list = cast(list[dict[str, Any]], detail["params"])
+    poly_param = next(p for p in params_list if p["param_id"] == "polynomial_degree")
     assert poly_param["visible_if"] == {"param_id": "order", "values": [2]}

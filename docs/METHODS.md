@@ -195,6 +195,54 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Tolerance.** `T-exact`.
 - **Implementation.** Port of Quasar `ShiftAndScale` (one line).
 
+<a id="normalisation"></a>
+### Normalisation (`preprocess.normalisation`, `preprocess.normalisation_reference`) · T6.01b
+- **Definition.** Scale each spectrum by one of five row-wise rules. `preprocess.normalisation` is not fitted; the fitted variant `preprocess.normalisation_reference` learns the reference spectrum in `fit` and divides by it in `apply` (no parameters).
+- **Formula.** `vector`: xᵢ/‖xᵢ‖₂ · `area`: xᵢ/∫xᵢ dλ (trapezoidal over the axis) · `minmax`: (xᵢ − min xᵢ)/(max xᵢ − min xᵢ) → [0, 1] · `attribute`: xᵢ/aᵢ with aᵢ from a metadata column · `reference`: xᵢ/m, m the column mean of the reference input (or of the current spectra), or the fitted reference in the fitted variant.
+- **Steps.** 1 compute the per-spectrum (or reference) divisor · 2 reject a zero divisor (see edge cases) · 3 divide (for `minmax`, subtract the row minimum first).
+- **Parameters.** `method` ∈ {`vector` (default), `area`, `minmax`, `attribute`, `reference`}; `attribute_column` (visible only for `attribute`).
+- **Edge cases.** Zero vector norm, zero area or a constant spectrum (`minmax`) → `BLOCK_CONSTANT_SPECTRA` with `params.rows`; a non-positive attribute value → `BLOCK_VALUES_NOT_POSITIVE` with `params.rows`; a missing metadata column → `BLOCK_PARAM_INVALID`; a constant reference → `BLOCK_CONSTANT_SPECTRA` (`params.reference`). A descending axis is flipped for the `area` integral only; the output keeps the original column order. In the fitted variant a non-positive reference value → `BLOCK_VALUES_NOT_POSITIVE`.
+- **Reference values.** Hand calculation for every method (e.g. vector [3, 4] → [0.6, 0.8]; area on a descending axis keeps column order); the fitted reference variant uses the training mean only (leakage suite).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Quasar `Normalize`/`NormalizeReference` (SNV is the separate `preprocess.snv` block).
+- **Reference.** `rinnan2009review`.
+
+<a id="emsc"></a>
+### Extended Multiplicative Scatter Correction (`preprocess.emsc`) · T6.01b
+- **Definition.** Extend MSC by regressing each spectrum on a reference spectrum, optionally a reference-variation term and a polynomial baseline term, and removing the fitted terms. Fitted: the reference m is learned in `fit`. Order 0 is exactly MSC.
+- **Formula.** Order 0: xᵢ = aᵢ + bᵢ·m. Order 1: xᵢ = aᵢ + bᵢ·m + cᵢ·(m − m̄). Order 2: plus Σd₌₁..D cᵢd·u^d with u the axis mapped to [−1, 1]. Corrected: (xᵢ − aᵢ − polynomial terms)/bᵢ.
+- **Steps.** `fit`: 1 m = column mean of the training rows (or of the `reference` input). `apply`: 2 one least-squares solve per spectrum on [1, m, …] (the pengoo D1 fix: never `cov`/`var`) · 3 reject bᵢ ≤ 0 → `BLOCK_EMSC_SLOPE_INVALID` with `params.rows` · 4 subtract aᵢ and the polynomial terms, divide by bᵢ.
+- **Parameters.** `order` ∈ {0, 1, 2}, default 1; `polynomial_degree` D ∈ [1, 5], default 2 (visible only for order 2).
+- **Edge cases.** Constant reference → `BLOCK_CONSTANT_SPECTRA`. A spectrum anti-correlated with m (bᵢ ≤ 0) → `BLOCK_EMSC_SLOPE_INVALID` (DATA_MODEL.md §7, proposed T6.01b), the EMSC analogue of `BLOCK_MSC_SLOPE_INVALID`. New data use the fitted m only.
+- **Reference values.** A spectrum built as a known polynomial plus a scaled reference is recovered (order 2); order 0 matches `preprocess.msc` on the same data; an exact affine spectrum returns m (`T-exact`).
+- **Tolerance.** `T-exact` (exact cases); the recovery test within its stated tolerance.
+- **Implementation.** Port of Quasar `EMSC` with the pengoo one-solve D1 fix; own NumPy least squares.
+- **Reference.** `martens2003emsc`; review `rinnan2009review`.
+
+<a id="spike_removal"></a>
+### Spike / cosmic-ray removal (`preprocess.spike_removal`) · T6.01b
+- **Definition.** Detect isolated spikes in each spectrum and replace them by interpolation between the neighbouring good points. Row-wise, not fitted.
+- **Formula.** `despike`: modified z-score of the first differences, z = 0.6745·(Δx − median Δx)/MAD(Δx) (Whitaker–Hayes); points with |z| > threshold are spikes. `find_peaks`: `scipy.signal.find_peaks` on |Δx| with the given prominence and minimum distance. Detected points are interpolated linearly or cubically (`scipy.interpolate.interp1d`, extrapolated at the edges).
+- **Steps.** 1 first differences · 2 detect spikes by the chosen method · 3 interpolate over the detected points per spectrum.
+- **Parameters.** `method` ∈ {`despike` (default), `find_peaks`}; `window` (points, odd, ≥ 3, default 5; visible for `despike`); `threshold` (default 3.0, despike only); `prominence` (default 0.1) and `distance` (points, default 3) for `find_peaks`; `interpolation` ∈ {`linear` (default), `cubic`}.
+- **Edge cases.** The first point has no first difference, so the despike mask never flags it. Clean points are unchanged. A window above the spectrum length does not error.
+- **Reference values.** An inserted spike in a clean ramp is removed and the clean points are unchanged, for both methods (`T-exact` on the untouched points); `distance`/`threshold` change which spikes are found as documented.
+- **Tolerance.** `T-exact` (clean points); interpolated points within the test tolerance.
+- **Implementation.** Port of Quasar `Despike` (Whitaker–Hayes); the `find_peaks` method wraps `scipy.signal.find_peaks` (pengoo `spike_removal` approach, Coca-López et al. 2024).
+- **Reference.** `whitaker2018despike`; `cocalopez2024spike`.
+
+<a id="pca-denoise"></a>
+### PCA denoising (`preprocess.pca_denoise`, `preprocess.pca_denoise_fixed`) · T6.01b
+- **Definition.** Reconstruct each spectrum from its first N principal components, dropping the rest (mostly noise). Fitted: the PCA is learned on the centred training rows. `preprocess.pca_denoise_fixed` is the same block under a second id (fixed N is the only mode in v1; choosing N by cross-validation is not implemented).
+- **Formula.** x̃ᵢ = x̄ + (xᵢ − x̄) V_N V_Nᵀ, V_N the first N loadings (rows of the fitted components matrix).
+- **Steps.** `fit`: 1 centre by the training column means · 2 reject constant columns (zero variance) → `BLOCK_CONSTANT_SPECTRA` with `params.columns` · 3 cap N at min(n − 1, p − 1) and fit scikit-learn `PCA` · 4 store mean, components and explained variances. `apply`: 5 centre with the training mean, project, reconstruct, add the mean back.
+- **Parameters.** `n_components` N ≥ 1, default 10 (capped in `fit`); `svd_solver` ∈ {`full` (default), `randomized`, `arpack`}.
+- **Edge cases.** N < 1 after capping → `BLOCK_PARAM_INVALID`. New rows are reconstructed with the training mean and components only (leakage suite). More components never worsen the reconstruction of the training rows.
+- **Reference values.** An independent SVD reconstruction in the test matches the block (`T-lib`-style, within tolerance); a rank-N spectrum is reconstructed exactly with N components.
+- **Tolerance.** Within the test tolerance against the independent SVD.
+- **Implementation.** Port of Quasar `PCADenoising`, wrapping scikit-learn `PCA`.
+- **Reference.** `wold1987pca`.
+
 ---
 
 ## 3. Scaling

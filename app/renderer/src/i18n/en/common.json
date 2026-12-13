@@ -193,6 +193,78 @@
           "target.options.X": "Spectra (X)",
           "target.options.y": "Reference values (y)"
         }
+      },
+      "normalisation": {
+        "title": "Normalisation",
+        "tip": "Scales each spectrum by its vector norm, its area, its range (to [0, 1]), a metadata attribute, or a reference spectrum. Row-wise, so it is safe inside cross-validation without refitting.",
+        "search": "normalisation, normalization, vector norm, area, min-max, minmax, attribute, reference, scale to unit",
+        "params": {
+          "method": "Method",
+          "method.options.vector": "Vector norm",
+          "method.options.area": "Area",
+          "method.options.minmax": "Min–max",
+          "method.options.attribute": "By attribute",
+          "method.options.reference": "By reference",
+          "attribute_column": "Attribute column"
+        }
+      },
+      "normalisation_reference": {
+        "title": "Normalisation by reference",
+        "tip": "Fitted variant: learns the reference spectrum from the training rows (or the reference input) and divides every spectrum by it, like MSC without the offset. Use it to remove multiplicative effects.",
+        "search": "normalisation, normalization, reference, MSC, fitted, divide"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Extended multiplicative scatter correction: fits each spectrum to a reference (order 0 is MSC), optionally with a reference-variation term and a polynomial baseline, and removes the fitted terms. Fitted on the training rows.",
+        "search": "EMSC, extended multiplicative scatter correction, MSC, scatter, baseline, polynomial",
+        "params": {
+          "order": "Order",
+          "order.options.0": "0 (MSC)",
+          "order.options.1": "1 (EMSC)",
+          "order.options.2": "2 (EMSC + polynomial)",
+          "polynomial_degree": "Polynomial degree"
+        }
+      },
+      "spike_removal": {
+        "title": "Spike removal",
+        "tip": "Detects isolated spikes (cosmic rays) and replaces them by interpolation. The despike method uses a modified z-score of the first differences; the find-peaks method uses peak prominence. Row-wise, not fitted.",
+        "search": "spike, despike, cosmic ray, outlier, glitch, remove spikes, interpolation",
+        "params": {
+          "method": "Method",
+          "method.options.despike": "Despike (z-score)",
+          "method.options.find_peaks": "Find peaks",
+          "window": "Window (points)",
+          "threshold": "Threshold (MAD)",
+          "prominence": "Prominence",
+          "distance": "Minimum distance (points)",
+          "interpolation": "Interpolation",
+          "interpolation.options.linear": "Linear",
+          "interpolation.options.cubic": "Cubic"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA denoising",
+        "tip": "Reconstructs each spectrum from its first principal components, dropping the rest, which is mostly noise. Fitted on the training rows; more components keep more detail.",
+        "search": "PCA, denoising, denoise, principal components, reconstruction, noise reduction",
+        "params": {
+          "n_components": "Components",
+          "svd_solver": "Solver",
+          "svd_solver.options.full": "Full",
+          "svd_solver.options.randomized": "Randomized",
+          "svd_solver.options.arpack": "ARPACK"
+        }
+      },
+      "pca_denoise_fixed": {
+        "title": "PCA denoising (fixed)",
+        "tip": "PCA denoising with a fixed number of components: the same reconstruction as PCA denoising. Choosing the number by cross-validation is not available in this version.",
+        "search": "PCA, denoising, denoise, fixed components, principal components",
+        "params": {
+          "n_components": "Components",
+          "svd_solver": "Solver",
+          "svd_solver.options.full": "Full",
+          "svd_solver.options.randomized": "Randomized",
+          "svd_solver.options.arpack": "ARPACK"
+        }
       }
     },
     "explore": {
@@ -521,6 +593,7 @@
       },
       "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
       "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "emsc_slope_invalid": "EMSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV or MSC instead.",
       "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or convert from percent with Shift and scale first.",
       "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
       "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",

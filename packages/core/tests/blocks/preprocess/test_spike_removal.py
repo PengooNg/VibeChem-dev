@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import numpy as np
 import pytest
 
@@ -34,7 +36,7 @@ def make_dataset(
     )
 
 
-def remove_spikes(X: np.typing.ArrayLike, method: str, **params) -> SpectralDataset:
+def remove_spikes(X: np.typing.ArrayLike, method: str, **params: object) -> SpectralDataset:
     p = parse_params(SpikeRemovalParams, {"method": method, **params})
     return SpikeRemoval().apply(make_dataset(X), p)
 
@@ -44,13 +46,15 @@ def test_metadata() -> None:
     assert meta.block_id == "preprocess.spike_removal"
     assert meta.fitted is False
     detail = meta.to_detail_dict()
-    params = detail["params"]
+    params = cast(list[dict[str, Any]], detail["params"])
     assert len(params) == 6  # method, window, threshold, prominence, distance, interpolation
     assert params[0]["param_id"] == "method"
-    assert set(params[0]["choices"]) == {"despike", "find_peaks"}
+    choices = cast(list[str], params[0]["choices"])
+    assert set(choices) == {"despike", "find_peaks"}
 
 
 # ---- Despike method (Whitaker-Hayes) ----
+
 
 def test_despike_removes_single_spike() -> None:
     # Clean spectrum: linear ramp
@@ -94,6 +98,7 @@ def test_despike_window_parameter() -> None:
 
 
 # ---- Find peaks method (Coca-Lopez) ----
+
 
 def test_find_peaks_removes_single_spike() -> None:
     lam = np.linspace(0, 10, 50)
@@ -140,6 +145,7 @@ def test_find_peaks_distance_affects_detection() -> None:
 
 # ---- Interpolation methods ----
 
+
 def test_interpolation_linear() -> None:
     lam = np.linspace(0, 10, 50)
     clean = 0.1 * lam
@@ -159,6 +165,7 @@ def test_interpolation_cubic() -> None:
 
 
 # ---- Edge cases ----
+
 
 def test_spike_at_edge() -> None:
     # Edge spike handling: despike uses first differences so first point
@@ -184,6 +191,7 @@ def test_all_spikes() -> None:
 
 # ---- Invalid parameters ----
 
+
 def test_invalid_method_rejected() -> None:
     with pytest.raises(ParamError) as info:
         parse_params(SpikeRemovalParams, {"method": "unknown"})
@@ -208,14 +216,15 @@ def test_invalid_interpolation_rejected() -> None:
 def test_window_only_visible_for_despike() -> None:
     meta = SpikeRemoval.metadata()
     detail = meta.to_detail_dict()
-    window_param = next(p for p in detail["params"] if p["param_id"] == "window")
+    params_list = cast(list[dict[str, Any]], detail["params"])
+    window_param = next(p for p in params_list if p["param_id"] == "window")
     assert window_param["visible_if"] == {"param_id": "method", "values": ["despike"]}
 
-    threshold_param = next(p for p in detail["params"] if p["param_id"] == "threshold")
+    threshold_param = next(p for p in params_list if p["param_id"] == "threshold")
     assert threshold_param["visible_if"] == {"param_id": "method", "values": ["despike"]}
 
-    prominence_param = next(p for p in detail["params"] if p["param_id"] == "prominence")
+    prominence_param = next(p for p in params_list if p["param_id"] == "prominence")
     assert prominence_param["visible_if"] == {"param_id": "method", "values": ["find_peaks"]}
 
-    distance_param = next(p for p in detail["params"] if p["param_id"] == "distance")
+    distance_param = next(p for p in params_list if p["param_id"] == "distance")
     assert distance_param["visible_if"] == {"param_id": "method", "values": ["find_peaks"]}
