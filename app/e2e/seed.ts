@@ -125,11 +125,12 @@ export async function seedPipeline(
   return doc.pipeline_id;
 }
 
-/** Create a project in `folder` holding a Dataset → SNV pipeline over gasoline NIR, then close it. */
+/** Create a project in `folder` holding a Dataset → SNV pipeline over gasoline NIR, then close it.
+ * With `baseline`, a polynomial baseline node follows SNV (the packaged smoke test runs it). */
 export async function seedSnvProject(
   window: Page,
   folder: string,
-  { longRun = false } = {},
+  { longRun = false, baseline = false } = {},
 ): Promise<void> {
   const api = await engineApi(window);
   const { at, datasetId } = await importCsv(api, folder);
@@ -139,6 +140,9 @@ export async function seedSnvProject(
     [
       node("nd_src", "data.dataset", { dataset_id: datasetId }, 40),
       node("nd_snv", "preprocess.snv", { ddof: 1 }, 320),
+      ...(baseline
+        ? [node("nd_baseline", "preprocess.baseline", { method: "polynomial", poly_order: 2 }, 600)]
+        : []),
       ...(longRun
         ? [
             node("nd_folds", "validate.repeated_kfold", { k: 10, repeats: 50 }, 320, 260),
@@ -149,6 +153,7 @@ export async function seedSnvProject(
     ],
     [
       edge("nd_src", "spectra", "nd_snv", "spectra"),
+      ...(baseline ? [edge("nd_snv", "spectra", "nd_baseline", "spectra")] : []),
       ...(longRun
         ? [
             edge("nd_src", "spectra", "nd_folds", "spectra"),

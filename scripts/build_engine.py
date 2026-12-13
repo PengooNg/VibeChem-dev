@@ -97,6 +97,9 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         # loky_freeze_support() imports joblib's vendored loky helpers by name (issue #157).
         "--collect-submodules",
         "joblib.externals.loky.backend",
+        # pybaselines dispatches to method modules by name (T6.02 baseline block).
+        "--collect-submodules",
+        "pybaselines",
         # Package data read via importlib.resources (validate/default_search_space.json).
         "--collect-data",
         "vibechem_core",
