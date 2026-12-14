@@ -209,6 +209,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/datasets/{dataset_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Metadata Route
+         * @description Merge a metadata table into a new dataset (§2.5 metadata merge, T6.03b).
+         */
+        post: operations["merge_metadata_route_api_v1_projects__project_id__datasets__dataset_id__metadata_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/exports": {
         parameters: {
             query?: never;
@@ -833,7 +853,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "project" | "report" | "model" | "python" | "figure";
+            kind: "project" | "report" | "model" | "python" | "figure" | "data";
             /** Node Id */
             node_id?: string | null;
             /** Options */
@@ -973,6 +993,8 @@ export interface components {
         };
         /** ImportPreview */
         ImportPreview: {
+            /** Columns */
+            columns: string[];
             /** Detected Format */
             detected_format: string;
             /** Import Id */
@@ -1149,6 +1171,76 @@ export interface components {
             new_workers: number;
             /** Old Workers */
             old_workers: number;
+        };
+        /**
+         * MergeMetadata
+         * @description ``POST …/datasets/{dataset_id}/metadata`` body (§2.5).
+         */
+        MergeMetadata: {
+            /**
+             * Format Hint
+             * @default auto
+             * @enum {string}
+             */
+            format_hint?: "auto" | "csv" | "tsv" | "xlsx" | "jcamp" | "spc" | "spa" | "perkinelmer" | "wdf" | "opus";
+            /** Name */
+            name: string;
+            /** @default {} */
+            options?: components["schemas"]["MergeOptions"];
+            /** Paths */
+            paths: string[];
+        };
+        /**
+         * MergeOptions
+         * @description ``options`` of the metadata-merge body (§2.5).
+         */
+        MergeOptions: {
+            /** Metadata */
+            metadata?: string[] | null;
+            /** Sample Id */
+            sample_id?: string | null;
+        };
+        /** MergeReport */
+        MergeReport: {
+            /** Columns */
+            columns: string[];
+            /** Matched */
+            matched: number;
+            /** Unmatched Dataset */
+            unmatched_dataset: string[];
+            /** Unmatched Table */
+            unmatched_table: string[];
+        };
+        /** MergedDataset */
+        MergedDataset: {
+            axis: components["schemas"]["DatasetAxis"];
+            /** Class Columns */
+            class_columns: string[];
+            /** Created At */
+            created_at: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Has Groups */
+            has_groups: boolean;
+            merge: components["schemas"]["MergeReport"];
+            /** Metadata Columns */
+            metadata_columns: string[];
+            /** N Groups */
+            n_groups: number;
+            /** N Samples */
+            n_samples: number;
+            /** N Variables */
+            n_variables: number;
+            /** Name */
+            name: string;
+            /** Result Key */
+            result_key: string;
+            /** Signal Unit */
+            signal_unit: string;
+            /** Source Files */
+            source_files: components["schemas"]["SourceFile"][];
+            /** Y Columns */
+            y_columns: string[];
         };
         /** NativeFallback */
         NativeFallback: {
@@ -2422,6 +2514,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_metadata_route_api_v1_projects__project_id__datasets__dataset_id__metadata_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeMetadata"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedDataset"];
+                };
             };
             /** @description Error (problem details) */
             default: {
