@@ -928,7 +928,8 @@
     "range_remove": "範囲を削除",
     "output_title": "出力プレビュー",
     "output_empty": "このブロックを実行すると出力をプレビューできます。",
-    "output_shape": "{{rows, number}} × {{cols, number}}"
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "(データセットなし)"
   },
   "drawer": {
     "title": "下部ドロワー",
@@ -1023,7 +1024,8 @@
     "button": "データを読み込む",
     "button_disabled": "データを読み込む（先にプロジェクトを開くか作成してください）",
     "pick_title": "データファイルを選択",
-    "pick_filter": "表データ（CSV、TSV、テキスト）",
+    "pick_filter": "データファイル (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "すべてのファイル",
     "title": "データの読み込み",
     "shape": "{{rows, number}} 行 × {{columns, number}} 列",
     "name": "データセット名",
@@ -1055,7 +1057,17 @@
     },
     "cancel": "キャンセル",
     "submit": "読み込む",
-    "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。"
+    "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。",
+    "empty_hint": "データセットを読み込んでパイプラインを作成します。",
+    "preview": "先頭の行をプレビュー",
+    "range_changed_columns": "スペクトル範囲外の列: {{columns}}{{more}}",
+    "merge_metadata": "メタデータを結合…",
+    "pick_merge_title": "結合するメタデータ表を選択",
+    "merge_unmatched": "メタデータを結合しました（一致しない ID: {{count}} 件）。",
+    "merge_ok": "メタデータを結合しました。",
+    "export_data": "データを書き出し…",
+    "export_title": "データセットを書き出し",
+    "export_ok": "データを書き出しました。"
   },
   "metrics": {
     "title": "検証指標",

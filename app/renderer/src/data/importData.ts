@@ -30,25 +30,30 @@ export const closeImport = (): void => {
   useImport.setState({ pending: null });
 };
 
-/** Ask for a file and have the engine read it; nothing happens when the dialog is cancelled. */
+/** Ask for file(s) and have the engine read them; nothing happens when the dialog is cancelled. */
 export async function importFile(
   projectId: string,
   title: string,
   filter: string,
   purpose: ImportPurpose = "canvas",
+  allFilesFilterName?: string,
 ): Promise<void> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
-  const path = await window.vibechem.pickDataFile(title, filter);
-  if (path === null) return;
+  const picked = await window.vibechem.pickDataFile(title, filter, allFilesFilterName);
+  if (picked === null) return;
+  const paths = Array.isArray(picked) ? picked : [picked];
+  if (paths.length === 0) return;
   closeImport(); // if the new file cannot be read, the old one must not look like it
   const c = await getEngineConnection();
   const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
     path: { project_id: projectId },
-    body: { paths: [path], format_hint: "auto" },
+    body: { paths, format_hint: "auto" },
   });
-  const file = path.split(/[\\/]/).pop() ?? path;
+  const file = (paths[0] ?? "data").split(/[\\/]/).pop() ?? paths[0] ?? "data";
+  const base = file.replace(/\.[^.]+$/, "") || file;
+  const name = paths.length === 1 ? base : `${base} +${paths.length - 1}`;
   useImport.setState({
-    pending: { projectId, name: file.replace(/\.[^.]+$/, "") || file, preview, purpose },
+    pending: { projectId, name, preview, purpose },
   });
 }
 

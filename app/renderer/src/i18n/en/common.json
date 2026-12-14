@@ -928,7 +928,8 @@
     "range_remove": "Remove range",
     "output_title": "Output preview",
     "output_empty": "Run this block to preview its output.",
-    "output_shape": "{{rows, number}} × {{cols, number}}"
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "(no dataset)"
   },
   "drawer": {
     "title": "Bottom drawer",
@@ -1023,7 +1024,8 @@
     "button": "Import data",
     "button_disabled": "Import data (open or create a project first)",
     "pick_title": "Choose a data file",
-    "pick_filter": "Tables (CSV, TSV, text)",
+    "pick_filter": "Data files (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "All files",
     "title": "Import data",
     "shape": "{{rows, number}} rows × {{columns, number}} columns",
     "name": "Dataset name",
@@ -1055,7 +1057,17 @@
     },
     "cancel": "Cancel",
     "submit": "Import",
-    "range_changed": "Spectral columns outside the first and last column are not imported."
+    "range_changed": "Spectral columns outside the first and last column are not imported.",
+    "empty_hint": "Import a dataset to start building your pipeline.",
+    "preview": "Preview (first rows)",
+    "range_changed_columns": "Columns left out of the spectral range: {{columns}}{{more}}.",
+    "merge_metadata": "Merge metadata?",
+    "pick_merge_title": "Choose a metadata table",
+    "merge_unmatched": "Merge done ({{count}} unmatched ID(s) reported).",
+    "merge_ok": "Metadata merged.",
+    "export_data": "Export data?",
+    "export_title": "Export dataset",
+    "export_ok": "Data exported."
   },
   "metrics": {
     "title": "Validation metrics",

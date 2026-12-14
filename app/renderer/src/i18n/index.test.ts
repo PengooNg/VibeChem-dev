@@ -2,7 +2,14 @@
 // app/renderer/src/i18n/index.test.ts — the start-up language (T4.10) and the language switch (T5.00b).
 import { describe, expect, it } from "vitest";
 
-import i18next, { initialLanguage, setLanguage } from ".";
+import i18next, { initialLanguage, resources, setLanguage } from ".";
+
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(strings);
+  if (value !== null && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}
 
 describe("initialLanguage", () => {
   it("reads ja and vi from the query", () => {
@@ -17,6 +24,15 @@ describe("initialLanguage", () => {
 });
 
 describe("language switch", () => {
+  it("does not ship replacement question marks in Japanese or Vietnamese copy", () => {
+    for (const language of ["ja", "vi"] as const) {
+      expect(
+        strings(resources[language].common).filter((value) => /\?{3,}/.test(value)),
+        language,
+      ).toEqual([]);
+    }
+  });
+
   it("prefers the query, then the saved choice", () => {
     expect(initialLanguage("", "ja")).toBe("ja");
     expect(initialLanguage("?lng=vi", "ja")).toBe("vi");

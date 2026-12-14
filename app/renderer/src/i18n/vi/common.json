@@ -928,7 +928,8 @@
     "range_remove": "Xóa khoảng",
     "output_title": "Xem trước đầu ra",
     "output_empty": "Chạy khối này để xem trước đầu ra.",
-    "output_shape": "{{rows, number}} × {{cols, number}}"
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "(không có bộ dữ liệu)"
   },
   "drawer": {
     "title": "Ngăn dưới",
@@ -1023,7 +1024,8 @@
     "button": "Nhập dữ liệu",
     "button_disabled": "Nhập dữ liệu (hãy mở hoặc tạo dự án trước)",
     "pick_title": "Chọn tệp dữ liệu",
-    "pick_filter": "Bảng dữ liệu (CSV, TSV, văn bản)",
+    "pick_filter": "Tệp dữ liệu (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "Tất cả tệp",
     "title": "Nhập dữ liệu",
     "shape": "{{rows, number}} hàng × {{columns, number}} cột",
     "name": "Tên bộ dữ liệu",
@@ -1055,7 +1057,17 @@
     },
     "cancel": "Hủy",
     "submit": "Nhập",
-    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập."
+    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập.",
+    "empty_hint": "Nhập dữ liệu để bắt đầu xây dựng pipeline.",
+    "preview": "Xem trước (các dòng đầu)",
+    "range_changed_columns": "Các cột bị bỏ khỏi dải phổ: {{columns}}{{more}}",
+    "merge_metadata": "Gộp metadata…",
+    "pick_merge_title": "Chọn bảng metadata",
+    "merge_unmatched": "Đã gộp metadata ({{count}} ID không khớp).",
+    "merge_ok": "Đã gộp metadata.",
+    "export_data": "Xuất dữ liệu…",
+    "export_title": "Xuất bộ dữ liệu",
+    "export_ok": "Đã xuất dữ liệu."
   },
   "metrics": {
     "title": "Chỉ số kiểm định",

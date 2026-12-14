@@ -17,7 +17,7 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
       dialog.showOpenDialog = (() =>
         Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, GASOLINE_CSV);
-    await window.getByRole("button", { name: "Import data" }).click();
+    await window.getByRole("banner").getByRole("button", { name: "Import data" }).click();
 
     const panel = window.getByRole("complementary", { name: "Import data" });
     await expect(panel.getByRole("combobox", { name: "sample" })).toHaveValue("sample_id");
