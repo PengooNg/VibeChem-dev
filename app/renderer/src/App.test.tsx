@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/App.test.tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { LANGUAGES, resources } from "./i18n";
 import { useExecution } from "./state/execution";
+import { useProject } from "./state/project";
 
 // uPlot needs a real canvas; the e2e tests cover drawing.
 vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
@@ -16,7 +17,10 @@ vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
-  request: () => Promise.resolve({ blocks: [] }),
+  request: (_connection: unknown, _method: unknown, route: string) =>
+    Promise.resolve(
+      route === "/api/v1/projects/{project_id}/pipelines" ? { pipelines: [] } : { blocks: [] },
+    ),
 }));
 
 /** All dotted keys of a nested string table, e.g. ["app.name", "toolbar.run"]. */
@@ -64,6 +68,17 @@ describe("App", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not show an empty-canvas import error in another project", async () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Import data" }));
+    await screen.findByRole("alert");
+
+    useProject.setState({ project: { project_id: "prj_2" } as never });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });
 

@@ -125,7 +125,15 @@ export function ImportPanel({ pending }: { pending: Pending }) {
                   <thead className="bg-surface-2 sticky top-0">
                     <tr>
                       {(preview.columns ?? []).slice(0, 12).map((name) => (
-                        <th key={name} className="max-w-24 truncate border-b px-2 py-1 text-left font-medium" title={name}>
+                        <th
+                          key={name}
+                          className={`max-w-24 truncate border-b px-2 py-1 text-left font-medium ${
+                            name.trim() !== "" && Number.isFinite(Number(name))
+                              ? "font-mono tabular-nums"
+                              : ""
+                          }`}
+                          title={name}
+                        >
                           {name}
                         </th>
                       ))}
@@ -138,7 +146,11 @@ export function ImportPanel({ pending }: { pending: Pending }) {
                     {(preview.preview_rows ?? []).slice(0, 8).map((row, i) => (
                       <tr key={i} className="odd:bg-surface">
                         {row.slice(0, 12).map((cell, j) => (
-                          <td key={j} className="max-w-24 truncate border-b px-2 py-1 font-mono tabular-nums" title={cell}>
+                          <td
+                            key={j}
+                            className="max-w-24 truncate border-b px-2 py-1 font-mono tabular-nums"
+                            title={cell}
+                          >
                             {cell}
                           </td>
                         ))}

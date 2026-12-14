@@ -43,7 +43,13 @@ function ProjectBar() {
   });
   const read = useMutation({
     mutationFn: (projectId: string) =>
-      importFile(projectId, t("import.pick_title"), t("import.pick_filter")),
+      importFile(
+        projectId,
+        t("import.pick_title"),
+        t("import.pick_filter"),
+        "canvas",
+        t("import.pick_all_files"),
+      ),
   });
   useAutosave();
   const failure = (save === "failed" ? error : null) ?? pick.error;
@@ -154,8 +160,24 @@ export function App() {
   const add = usePipeline((s) => s.add);
   const nodeCount = usePipeline((s) => s.nodes.length);
   const pending = useImport((s) => s.pending);
+  const [emptyImportError, setEmptyImportError] = useState<{
+    projectId: string;
+    error: Error;
+  } | null>(null);
   const doImport = (id: string) => {
-    void importFile(id, t("import.pick_title"), t("import.pick_filter")).catch(() => undefined);
+    setEmptyImportError(null);
+    void importFile(
+      id,
+      t("import.pick_title"),
+      t("import.pick_filter"),
+      "canvas",
+      t("import.pick_all_files"),
+    ).catch((error: unknown) => {
+      setEmptyImportError({
+        projectId: id,
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
+    });
   };
   const predictOpen = usePredict((s) => s.open);
   const [focusInspector, setFocusInspector] = useState(0);
@@ -228,8 +250,13 @@ export function App() {
             />
             {projectId !== undefined && nodeCount === 0 && pending === null && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center shadow-sm">
+                <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
                   <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
+                  {emptyImportError?.projectId === projectId && (
+                    <p role="alert" className="text-state-error text-xs">
+                      {importErrorText(emptyImportError.error, t)}
+                    </p>
+                  )}
                   <Button
                     variant="primary"
                     onClick={() => {

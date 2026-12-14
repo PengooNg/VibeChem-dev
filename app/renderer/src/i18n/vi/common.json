@@ -929,7 +929,7 @@
     "output_title": "Xem trước đầu ra",
     "output_empty": "Chạy khối này để xem trước đầu ra.",
     "output_shape": "{{rows, number}} × {{cols, number}}",
-    "dataset_none": "(kh?ng c? b? d? li?u)"
+    "dataset_none": "(không có bộ dữ liệu)"
   },
   "drawer": {
     "title": "Ngăn dưới",
@@ -1024,7 +1024,8 @@
     "button": "Nhập dữ liệu",
     "button_disabled": "Nhập dữ liệu (hãy mở hoặc tạo dự án trước)",
     "pick_title": "Chọn tệp dữ liệu",
-    "pick_filter": "T?p d? li?u (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_filter": "Tệp dữ liệu (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "Tất cả tệp",
     "title": "Nhập dữ liệu",
     "shape": "{{rows, number}} hàng × {{columns, number}} cột",
     "name": "Tên bộ dữ liệu",
@@ -1057,16 +1058,16 @@
     "cancel": "Hủy",
     "submit": "Nhập",
     "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập.",
-    "empty_hint": "Nh?p m?t b? d? li?u ?? b?t ??u x?y d?ng pipeline.",
-    "preview": "Xem tr??c (c?c d?ng ??u)",
-    "range_changed_columns": "C?c c?t b? lo?i kh?i d?i ph?: {{columns}}{{more}}",
-    "merge_metadata": "G?p metadata?",
-    "pick_merge_title": "Ch?n b?ng metadata",
-    "merge_unmatched": "?? g?p ({{count}} ID kh?ng kh?p).",
-    "merge_ok": "?? g?p metadata.",
-    "export_data": "Xu?t d? li?u?",
-    "export_title": "Xu?t b? d? li?u",
-    "export_ok": "?? xu?t d? li?u."
+    "empty_hint": "Nhập dữ liệu để bắt đầu xây dựng pipeline.",
+    "preview": "Xem trước (các dòng đầu)",
+    "range_changed_columns": "Các cột bị bỏ khỏi dải phổ: {{columns}}{{more}}",
+    "merge_metadata": "Gộp metadata…",
+    "pick_merge_title": "Chọn bảng metadata",
+    "merge_unmatched": "Đã gộp metadata ({{count}} ID không khớp).",
+    "merge_ok": "Đã gộp metadata.",
+    "export_data": "Xuất dữ liệu…",
+    "export_title": "Xuất bộ dữ liệu",
+    "export_ok": "Đã xuất dữ liệu."
   },
   "metrics": {
     "title": "Chỉ số kiểm định",

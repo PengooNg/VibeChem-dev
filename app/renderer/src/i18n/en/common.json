@@ -1025,6 +1025,7 @@
     "button_disabled": "Import data (open or create a project first)",
     "pick_title": "Choose a data file",
     "pick_filter": "Data files (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "All files",
     "title": "Import data",
     "shape": "{{rows, number}} rows × {{columns, number}} columns",
     "name": "Dataset name",

@@ -204,39 +204,46 @@ void app.whenReady().then(() => {
       properties: ["openDirectory", "createDirectory", "promptToCreate"],
     });
   });
-  ipcMain.handle("data:pick-file", (event, title: unknown, filterName: unknown) => {
-    if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
-    return pickPaths(
-      event,
-      {
-        ...(typeof title === "string" ? { title } : {}),
-        properties: ["openFile", "multiSelections"],
-        filters: [
-          {
-            name: typeof filterName === "string" ? filterName : "Data files",
-            extensions: [
-              "csv",
-              "tsv",
-              "txt",
-              "xlsx",
-              "jdx",
-              "dx",
-              "jcamp",
-              "spc",
-              "spa",
-              "sp",
-              "wdf",
-              "0",
-              "1",
-              "2",
-              "9",
-            ],
-          },
-        ],
-      },
-      true,
-    );
-  });
+  ipcMain.handle(
+    "data:pick-file",
+    (event, title: unknown, filterName: unknown, allFilesFilterName: unknown) => {
+      if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
+      return pickPaths(
+        event,
+        {
+          ...(typeof title === "string" ? { title } : {}),
+          properties: ["openFile", "multiSelections"],
+          filters: [
+            {
+              name: typeof filterName === "string" ? filterName : "Data files",
+              extensions: [
+                "csv",
+                "tsv",
+                "txt",
+                "xlsx",
+                "jdx",
+                "dx",
+                "jcamp",
+                "spc",
+                "spa",
+                "sp",
+                "wdf",
+                "0",
+                "1",
+                "2",
+                "9",
+              ],
+            },
+            {
+              name: typeof allFilesFilterName === "string" ? allFilesFilterName : "All files",
+              extensions: ["*"],
+            },
+          ],
+        },
+        true,
+      );
+    },
+  );
   ipcMain.handle("model:pick-file", (event, title: unknown, filterName: unknown) => {
     if (!trusted(event)) throw new Error("model:pick-file refused for an untrusted page");
     return pickPaths(event, {

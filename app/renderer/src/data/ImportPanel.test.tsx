@@ -24,7 +24,8 @@ const PREVIEW = {
   detected_format: "csv",
   n_rows: 60,
   n_columns: 404,
-  preview_rows: [],
+  columns: ["sample", "octane", "year", "origin", "900", "1498", "1700"],
+  preview_rows: [["sample-01", "92.1", "2021", "lab", "0.1", "0.2", "0.3"]],
   suggested_roles: {
     sample_id: "sample",
     group_id: null,
@@ -80,6 +81,7 @@ describe("import panel", () => {
     expect(select("sample").value).toBe("sample_id");
     expect(select("octane").value).toBe("y");
     expect(select("origin").value).toBe("metadata");
+    expect(screen.getByText("sample-01")).toBeTruthy();
     expect(screen.getByText(/Repeated sample IDs: 3\./)).toBeTruthy();
 
     choose("year", "ignore");
@@ -136,7 +138,7 @@ describe("import panel", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Last column" }), {
       target: { value: "1498" },
     });
-    expect(screen.getByText(/are not imported/)).toBeTruthy();
+    expect(screen.getByText(/left out of the spectral range: 1700/)).toBeTruthy();
   });
 
   it("cannot be cancelled mid-import, and adds no block to another project", async () => {

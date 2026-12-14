@@ -8,6 +8,7 @@ import { type RefObject, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request } from "@/api/client";
+import { errorText } from "@/api/errorText";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
@@ -63,6 +64,14 @@ function parseNumeric(raw: string, integer: boolean): { ok: true; value: number 
   return { ok: true, value: n };
 }
 
+async function loadProjectDatasets(projectId: string) {
+  const c = await getEngineConnection();
+  const data = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
+    path: { project_id: projectId },
+  });
+  return data.datasets ?? [];
+}
+
 function DatasetIdSelect({
   id,
   value,
@@ -80,48 +89,72 @@ function DatasetIdSelect({
   const projectId = useProject((s) => s.project?.project_id);
   const [busy, setBusy] = useState<"merge" | "export" | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [items, setItems] = useState<Array<{ dataset_id: string; name: string; n_samples: number; n_variables: number }>>([]);
-
-  const loadDatasets = async () => {
-    if (projectId === undefined) return;
-    try {
-      const c = await getEngineConnection();
-      const data = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
-        path: { project_id: projectId },
-      });
-      setItems(data.datasets ?? []);
-    } catch {
-      // keep current list; inspector can still show the raw id
-    }
-  };
+  const [datasetItems, setDatasetItems] = useState<{
+    projectId: string;
+    items: Array<{ dataset_id: string; name: string; n_samples: number; n_variables: number }>;
+  } | null>(null);
+  const items =
+    datasetItems !== null && datasetItems.projectId === projectId ? datasetItems.items : [];
 
   useEffect(() => {
-    void loadDatasets();
-  }, [projectId]);
+    if (projectId === undefined) return;
+    let cancelled = false;
+    void loadProjectDatasets(projectId)
+      .then((datasets) => {
+        if (!cancelled) {
+          setDatasetItems({ projectId, items: datasets });
+          setMsg(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          setMsg(errorText(error instanceof Error ? error : new Error(String(error)), t));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, t]);
 
   const known = items.some((d) => d.dataset_id === value);
 
   const mergeMetadata = async () => {
     if (projectId === undefined || value === "" || window.vibechem === undefined) return;
-    const picked = await window.vibechem.pickDataFile(t("import.pick_merge_title"), t("import.pick_filter"));
-    if (picked === null) return;
-    const paths = Array.isArray(picked) ? picked : [picked];
-    if (paths.length === 0) return;
     setBusy("merge");
     setMsg(null);
     try {
+      const picked = await window.vibechem.pickDataFile(
+        t("import.pick_merge_title"),
+        t("import.pick_filter"),
+        t("import.pick_all_files"),
+      );
+      if (picked === null) return;
+      const paths = Array.isArray(picked) ? picked : [picked];
+      if (paths.length === 0) return;
       const c = await getEngineConnection();
-      const merged = await request(c, "post", "/api/v1/projects/{project_id}/datasets/{dataset_id}/metadata", {
-        path: { project_id: projectId, dataset_id: value },
-        body: { paths, format_hint: "auto", name: `${items.find((d) => d.dataset_id === value)?.name ?? "dataset"} + metadata` },
-      });
-      await loadDatasets();
-      onChange((merged as { dataset_id: string }).dataset_id);
-      const report = (merged as { merge?: { unmatched_dataset?: string[]; unmatched_table?: string[] } }).merge;
-      const miss = (report?.unmatched_dataset?.length ?? 0) + (report?.unmatched_table?.length ?? 0);
+      const merged = await request(
+        c,
+        "post",
+        "/api/v1/projects/{project_id}/datasets/{dataset_id}/metadata",
+        {
+          path: { project_id: projectId, dataset_id: value },
+          body: {
+            paths,
+            format_hint: "auto",
+            name: `${items.find((d) => d.dataset_id === value)?.name ?? "dataset"} + metadata`,
+          },
+        },
+      );
+      if (useProject.getState().project?.project_id !== projectId) return;
+      setDatasetItems((current) => ({
+        projectId,
+        items: [...(current?.projectId === projectId ? current.items : []), merged],
+      }));
+      onChange(merged.dataset_id);
+      const report = merged.merge;
+      const miss = report.unmatched_dataset.length + report.unmatched_table.length;
       setMsg(miss > 0 ? t("import.merge_unmatched", { count: miss }) : t("import.merge_ok"));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setMsg(errorText(e instanceof Error ? e : new Error(String(e)), t));
     } finally {
       setBusy(null);
     }
@@ -130,20 +163,26 @@ function DatasetIdSelect({
   const exportData = async () => {
     if (projectId === undefined || value === "" || window.vibechem === undefined) return;
     const base = items.find((d) => d.dataset_id === value)?.name ?? "dataset";
-    const path = await window.vibechem.saveFile(t("import.export_title"), `${base}.csv`, "csv");
-    if (path === null) return;
-    const format = path.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
     setBusy("export");
     setMsg(null);
     try {
+      const path = await window.vibechem.saveFile(t("import.export_title"), `${base}.csv`, "csv");
+      if (path === null) return;
+      const format = path.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
       const c = await getEngineConnection();
       await request(c, "post", "/api/v1/projects/{project_id}/exports", {
         path: { project_id: projectId },
-        body: { kind: "data", format, output_path: path, options: { dataset_id: value, result_key: null } },
+        body: {
+          kind: "data",
+          format,
+          output_path: path,
+          options: { dataset_id: value, result_key: null },
+        },
       });
+      if (useProject.getState().project?.project_id !== projectId) return;
       setMsg(t("import.export_ok"));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setMsg(errorText(e instanceof Error ? e : new Error(String(e)), t));
     } finally {
       setBusy(null);
     }
@@ -155,6 +194,7 @@ function DatasetIdSelect({
         id={id}
         ref={inputRef}
         aria-invalid={hasError}
+        disabled={busy !== null}
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
@@ -173,10 +213,18 @@ function DatasetIdSelect({
         ))}
       </select>
       <div className="flex gap-1.5">
-        <Button disabled={value === "" || busy !== null} onClick={() => void mergeMetadata()} className="text-xs">
+        <Button
+          disabled={value === "" || busy !== null}
+          onClick={() => void mergeMetadata()}
+          className="text-xs"
+        >
           {t("import.merge_metadata")}
         </Button>
-        <Button disabled={value === "" || busy !== null} onClick={() => void exportData()} className="text-xs">
+        <Button
+          disabled={value === "" || busy !== null}
+          onClick={() => void exportData()}
+          className="text-xs"
+        >
           {t("import.export_data")}
         </Button>
       </div>

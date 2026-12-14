@@ -71,7 +71,13 @@ export function PredictPanel({ projectId }: { projectId: string }) {
 
   const importCsv = useMutation({
     mutationFn: () =>
-      importFile(projectId, t("import.pick_title"), t("import.pick_filter"), "predict"),
+      importFile(
+        projectId,
+        t("import.pick_title"),
+        t("import.pick_filter"),
+        "predict",
+        t("import.pick_all_files"),
+      ),
   });
 
   const predict = useMutation({

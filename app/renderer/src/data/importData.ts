@@ -36,9 +36,10 @@ export async function importFile(
   title: string,
   filter: string,
   purpose: ImportPurpose = "canvas",
+  allFilesFilterName?: string,
 ): Promise<void> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
-  const picked = await window.vibechem.pickDataFile(title, filter);
+  const picked = await window.vibechem.pickDataFile(title, filter, allFilesFilterName);
   if (picked === null) return;
   const paths = Array.isArray(picked) ? picked : [picked];
   if (paths.length === 0) return;
