@@ -90,6 +90,8 @@ def test_all_nan_column_keeps_its_shape_and_stays_nan() -> None:
     out = fitted_apply(make_dataset([[1, NAN], [3, NAN]], axis=[10.0, 20.0]))
     assert out.X.shape == (2, 2)
     np.testing.assert_allclose(out.X, [[1, NAN], [3, NAN]], equal_nan=True)
+    # regression: cells left NaN by an all-NaN statistic are not counted as imputed
+    assert out.history[-1] == "Impute(strategy=mean, imputed=0)"
 
 
 def test_no_missing_values_is_a_noop_with_zero_imputed() -> None:
