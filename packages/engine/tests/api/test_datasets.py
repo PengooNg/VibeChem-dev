@@ -52,6 +52,12 @@ class Project:
         inspected = self.inspect(path).json()
         return self.commit(inspected["import_id"], roles(inspected, **changes))
 
+    def merge(self, dataset_id: str, table: Path, **extra: Any) -> Any:
+        body = {"paths": [str(table)], "name": "Merged", **extra}
+        return self.client.post(
+            f"{self.url}/datasets/{dataset_id}/metadata", json=body, headers=self.auth
+        )
+
 
 def roles(inspected: dict[str, Any], **changes: Any) -> dict[str, Any]:
     """The suggested roles as a commit body (axis unit and signal unit confirmed)."""
@@ -137,6 +143,83 @@ def test_the_same_data_gives_the_same_result_key(project: Project) -> None:
     # same numbers, other axis unit: another dataset (a cache on the key must not mix them)
     other = project.import_csv(axis_unit="index").json()
     assert other["result_key"] != first["result_key"]
+
+
+def metadata_table(
+    tmp_path: Path, rows: list[tuple[str, ...]], header: str = "sample,origin,batch"
+) -> Path:
+    table = tmp_path / "lab.csv"
+    table.write_text("\n".join([header, *(",".join(row) for row in rows)]) + "\n", encoding="utf-8")
+    return table
+
+
+def test_merge_adds_metadata_by_sample_id_and_keeps_the_source(
+    project: Project, tmp_path: Path
+) -> None:
+    source = project.import_csv().json()
+    table = metadata_table(tmp_path, [("60", "FR", "A"), ("1", "DE", "B"), ("999", "XX", "C")])
+    response = project.merge(
+        source["dataset_id"],
+        table,
+        name="Gasoline NIR + lab",
+        options={"metadata": ["origin", "batch"]},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["dataset_id"] != source["dataset_id"]
+    assert body["name"] == "Gasoline NIR + lab"
+    assert body["metadata_columns"] == ["origin", "batch"]
+    assert body["merge"] == {
+        "matched": 2,
+        "unmatched_dataset": [str(i) for i in range(2, 60)],
+        "unmatched_table": ["999"],
+        "columns": ["origin", "batch"],
+    }
+    assert [f["path"] for f in body["source_files"]] == [CSV.as_posix(), table.as_posix()]
+
+    merged = load_dataset(project.folder, body["dataset_id"])
+    assert merged.metadata is not None
+    assert merged.metadata["origin"].tolist()[0] == "DE"  # sample 1 → DE, by ID
+    assert merged.metadata["origin"].tolist()[59] == "FR"  # sample 60 → FR, never by position
+    assert merged.metadata["batch"].tolist()[0] == "B"
+    assert merged.metadata["batch"].tolist()[59] == "A"
+    assert list(merged.metadata["origin"][1:59]) == [""] * 58
+    # the source dataset is unchanged, and both are listed
+    assert load_dataset(project.folder, source["dataset_id"]).metadata is None
+    listed = project.client.get(f"{project.url}/datasets", headers=project.auth).json()
+    assert [d["dataset_id"] for d in listed["datasets"]] == [
+        source["dataset_id"],
+        body["dataset_id"],
+    ]
+
+
+def test_merge_takes_the_suggested_sample_id_and_metadata_columns(
+    project: Project, tmp_path: Path
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    table = metadata_table(tmp_path, [("1", "FR")], header="sample,origin")
+    body = project.merge(dataset_id, table).json()
+    assert body["metadata_columns"] == ["origin"]
+    assert body["merge"]["matched"] == 1
+
+
+def test_merge_refuses_bad_tables_and_unknown_datasets(project: Project, tmp_path: Path) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    duplicate = metadata_table(tmp_path, [("1", "FR", "A"), ("1", "DE", "B")])
+    body = check_error(
+        project.merge(dataset_id, duplicate, options={"metadata": ["origin"]}),
+        422,
+        "REQUEST_INVALID",
+    )
+    assert body["params"]["errors"][0]["location"] == "body.options"
+    assert "Duplicate sample IDs" in body["params"]["errors"][0]["detail"]
+    one = metadata_table(tmp_path, [("1", "FR", "A")])
+    for options in ({"metadata": ["nope"]}, {"sample_id": "nope"}, {"metadata": []}):
+        body = check_error(project.merge(dataset_id, one, options=options), 422, "REQUEST_INVALID")
+        assert body["params"]["errors"][0]["location"].startswith("body.options")
+    check_error(
+        project.merge("ds_0", one, options={"metadata": ["origin"]}), 404, "DATASET_NOT_FOUND"
+    )
 
 
 def _with_gap(tmp_path: Path, column: int) -> Path:

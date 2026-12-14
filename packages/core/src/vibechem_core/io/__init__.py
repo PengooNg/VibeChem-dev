@@ -7,6 +7,7 @@ File-format libraries (openpyxl, jcamp, brukeropus) are imported only inside thi
 """
 
 from vibechem_core.io.jcamp import read_jcamp
+from vibechem_core.io.metadata_merge import MergeResult, merge_metadata
 from vibechem_core.io.multifile import SOURCE_FILE, read_file, read_files
 from vibechem_core.io.opus import read_opus
 from vibechem_core.io.perkinelmer import read_perkinelmer
@@ -35,9 +36,11 @@ __all__ = [
     "IMPORT_NON_NUMERIC_VALUES",
     "SOURCE_FILE",
     "ImportWarning",
+    "MergeResult",
     "SpectralColumns",
     "SuggestedRoles",
     "TableImport",
+    "merge_metadata",
     "read_file",
     "read_files",
     "read_jcamp",

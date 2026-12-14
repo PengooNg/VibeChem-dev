@@ -206,6 +206,17 @@ class DatasetInfo(_Out):
     created_at: str
 
 
+class MergeReport(_Out):
+    matched: int
+    unmatched_dataset: list[str]
+    unmatched_table: list[str]
+    columns: list[str]
+
+
+class MergedDataset(DatasetInfo):
+    merge: MergeReport
+
+
 class DatasetList(_Out):
     datasets: list[DatasetInfo]
 
