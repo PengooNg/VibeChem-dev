@@ -130,7 +130,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.01a Smoothing, signal conversion and scaling blocks |
 | [x] T6.01b Normalisations, EMSC, spike removal and PCA denoising |
 | [x] T6.02 Baseline correction blocks |
-| [ ] T6.03a Data handling blocks |
+| [x] T6.03a Data handling blocks |
 | [ ] T6.03b Metadata merge, multi-file import and data export (engine) |
 | [ ] T6.03c Import screen: all formats, preview and dataset picker 👁 |
 | [ ] T6.04b Clustering, correlation, SNR and band integration |

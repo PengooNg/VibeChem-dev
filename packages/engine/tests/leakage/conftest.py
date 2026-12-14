@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from vibechem_core.block import Block, port
+from vibechem_core.blocks.data.impute import Impute
 from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.preprocess.msc import MSC
@@ -60,7 +61,7 @@ class CV(Block):
 
 
 REGISTRY = Registry()
-for _block in (Source, Predict, CV, SNV, MSC, MeanCentre, PLS, PCA, RandomSplit, KFold):
+for _block in (Source, Predict, CV, SNV, MSC, MeanCentre, PLS, PCA, RandomSplit, KFold, Impute):
     REGISTRY.register(_block)
 
 BLOCKS = {
@@ -71,6 +72,7 @@ BLOCKS = {
     "snv": "preprocess.snv",
     "msc": "preprocess.msc",
     "centre": "preprocess.mean_centre",
+    "impute": "data.impute",
     "pls": "model.pls",
     "pca": "explore.pca",
     "split": "split.random",

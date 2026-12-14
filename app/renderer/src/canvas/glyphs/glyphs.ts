@@ -76,12 +76,10 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "data.select": {
     cls: "data",
-    provisional: true,
     d: ["M3 5h12v14H3zM3 9.7h12M3 14.3h12M9 5v14", "m17.5 10.5 3.5 3.5m0-3.5-3.5 3.5"],
   },
-  "data.resample": {
+  "data.interpolate": {
     cls: "data",
-    provisional: true,
     d: ["M3 16c3 0 4-9 9-9s6 9 9 9", "M6 19v2M12 19v2M18 19v2"],
     dots: [
       [6, 11.6],
@@ -89,9 +87,8 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [18, 11.6],
     ],
   },
-  "data.average_replicates": {
+  "data.average": {
     cls: "data",
-    provisional: true,
     d: ["M8 6c2 0 2 6 4 6-2 0-2 6-4 6", ring(17.5, 12, 3)],
     dots: [
       [4.5, 6],
@@ -100,9 +97,8 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [17.5, 12, 1],
     ],
   },
-  "data.missing": {
+  "data.impute": {
     cls: "data",
-    provisional: true,
     d: [TABLE, ring(12, 12, 1.6), "m10.5 13.5 3-3"],
   },
 
