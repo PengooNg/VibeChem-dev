@@ -95,6 +95,8 @@ export interface Spectra {
   y: Float32Array[];
   /** The sample's 0-based row of each `y` (the column name `y_{i}`), when decoded from the engine. */
   rows?: number[];
+  colorBy?: string;
+  colors?: Array<string | null>;
 }
 
 /**
@@ -229,9 +231,26 @@ export function decodeSpectra(bytes: Uint8Array): Spectra {
   const yNames = table.schema.fields.map((field) => field.name).filter((n) => n.startsWith("y_"));
   const x = column("x");
   const rows = yNames.map((n) => Number(n.slice(2)));
+  const colorByText = table.schema.metadata.get("color_by");
+  const colorsText = table.schema.metadata.get("color");
+  let colors: Array<string | null> | undefined;
+  if (colorsText !== undefined) {
+    const parsed: unknown = JSON.parse(colorsText);
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every((value) => typeof value === "string" || value === null)
+    ) {
+      throw new Error("Arrow metadata color is not a string array");
+    }
+    colors = parsed;
+  }
+  const meta = colorByText === undefined ? {} : { colorBy: colorByText };
+  const colours = colors === undefined ? {} : { colors };
   // The axis is strictly monotonic and may descend (cm⁻¹ files); uPlot wants x ascending.
-  if (descending(x)) return { x: reversed(x), y: yNames.map((n) => reversed(column(n))), rows };
-  return { x, y: yNames.map(column), rows };
+  if (descending(x)) {
+    return { x: reversed(x), y: yNames.map((n) => reversed(column(n))), rows, ...meta, ...colours };
+  }
+  return { x, y: yNames.map(column), rows, ...meta, ...colours };
 }
 
 /** Density preview (DATA_MODEL.md §2.8): one row per pixel column, `bins` counts each, bin 0 = lowest y. */

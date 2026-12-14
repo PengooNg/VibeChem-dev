@@ -50,4 +50,28 @@ describe("SpectraTab", () => {
     render(<SpectraTab />);
     expect(screen.getByTestId("viewer").textContent).toBe("res_9 cm-1");
   });
+
+  it("offers a choice between several Spectra outputs", () => {
+    outputs.mockReturnValue({
+      ready: true,
+      list: [
+        {
+          port_id: "spectra",
+          port_type: "Spectra",
+          result_key: "res_raw",
+          summary: { axis: { unit: "nm" }, signal_unit: "A" },
+        },
+        {
+          port_id: "spectra_selected",
+          port_type: "Spectra",
+          result_key: "res_selected",
+          summary: { axis: { unit: "cm-1" }, signal_unit: "T" },
+        },
+      ],
+    });
+    usePipeline.setState({ nodes: [node("a", true), node("b", false)] as never });
+    render(<SpectraTab />);
+    expect(screen.getByRole("combobox", { name: "Spectra output" })).toBeDefined();
+    expect(screen.getByTestId("viewer").textContent).toBe("res_raw nm");
+  });
 });

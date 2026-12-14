@@ -34,12 +34,17 @@ export interface ChartInput {
   width: number;
   height: number;
   onReadout: (readout: Readout | null) => void;
+  inverted?: boolean;
+  showPeaks?: boolean;
+  peakLabel?: string;
 }
 
 export interface SpectraChart {
   plot: uPlot;
   /** Back to the full x and y range. */
-  reset: () => void;
+  reset: (inverted?: boolean) => void;
+  zoom: (factor: number) => void;
+  moveReadout: (delta: number) => void;
   destroy: () => void;
 }
 
@@ -109,7 +114,33 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   let full: { yMin: number; yMax: number };
   if (preview.mode === "lines") {
     data = [preview.x, ...preview.y];
-    series = [{}, ...preview.y.map(() => ({ stroke: LINE, width: 1, points: { show: false } }))];
+    const palette = [
+      "#0479B2",
+      "#7D5EAF",
+      "#008874",
+      "#9B6500",
+      "#A64F7C",
+      "#556CBA",
+      "#AD5434",
+      "#508130",
+    ];
+    const category = new Map<string, number>();
+    series = [
+      {},
+      ...preview.y.map((_row, index) => {
+        const value = preview.colors?.[index];
+        let stroke = LINE;
+        if (typeof value === "string") {
+          let slot = category.get(value);
+          if (slot === undefined) {
+            slot = category.size % palette.length;
+            category.set(value, slot);
+          }
+          stroke = palette[slot] ?? LINE;
+        }
+        return { stroke, width: 1, points: { show: false } };
+      }),
+    ];
     full = { yMin: NaN, yMax: NaN };
     hooks.setCursor?.push((u) => {
       const { idx, top } = u.cursor;
@@ -217,6 +248,50 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       ctx.restore();
     });
   }
+  if (input.showPeaks === true) {
+    hooks.draw?.push((u) => {
+      const { ctx, bbox } = u;
+      const x = preview.x;
+      const source = preview.mode === "lines" ? (preview.y[0] ?? new Float32Array()) : preview.mean;
+      if (source.length !== x.length) return;
+      const scale = u.scales["x"];
+      if (scale?.min === undefined || scale.max === undefined) return;
+      const visible: Array<[number, number]> = [];
+      for (let i = 1; i < source.length - 1; i++) {
+        const xa = x[i];
+        const value = source[i];
+        if (
+          xa === undefined ||
+          value === undefined ||
+          xa < Math.min(scale.min, scale.max) ||
+          xa > Math.max(scale.min, scale.max)
+        )
+          continue;
+        const left = source[i - 1];
+        const right = source[i + 1];
+        if (left !== undefined && right !== undefined && value > left && value >= right) {
+          visible.push([xa, value]);
+        }
+      }
+      visible.sort((a, b) => b[1] - a[1]);
+      ctx.save();
+      ctx.fillStyle = token("--text");
+      ctx.font = `11px ${token("--font-ui")}`;
+      ctx.textAlign = "center";
+      for (const [xa, value] of visible.slice(0, 5)) {
+        const px = u.valToPos(xa, "x", true);
+        const py = u.valToPos(value, "y", true);
+        if (py < bbox.top || py > bbox.top + bbox.height) continue;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 12);
+        ctx.lineTo(px, py - 4);
+        ctx.strokeStyle = token("--text-muted");
+        ctx.stroke();
+        ctx.fillText(input.peakLabel ?? "Peak", px, py - 15);
+      }
+      ctx.restore();
+    });
+  }
   hooks.ready = [wheelZoom];
 
   // Step 4: build; the y range of a density preview is the raster's, so the raster fills the plot.
@@ -227,7 +302,12 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       legend: { show: false },
       cursor: { points: { show: false }, drag: { x: true, y: true, uni: 30 } },
       scales: {
-        x: { time: false },
+        x: {
+          time: false,
+          range: input.inverted
+            ? (_u: uPlot, dataMin: number, dataMax: number) => [dataMax, dataMin]
+            : undefined,
+        },
         y: preview.mode === "density" ? { auto: false, range: [full.yMin, full.yMax] } : {},
       },
       axes: [
@@ -243,12 +323,31 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   );
   return {
     plot,
-    reset: () => {
+    reset: (inverted = input.inverted ?? false) => {
       plot.batch(() => {
-        plot.setScale("x", { min: preview.x[0] ?? 0, max: preview.x[preview.x.length - 1] ?? 0 });
+        const first = preview.x[0] ?? 0;
+        const last = preview.x[preview.x.length - 1] ?? 0;
+        plot.setScale("x", inverted ? { min: last, max: first } : { min: first, max: last });
         plot.setData(data, true);
         if (preview.mode === "density") plot.setScale("y", { min: full.yMin, max: full.yMax });
       });
+    },
+    zoom: (factor) => {
+      const { min, max } = plot.scales["x"] ?? {};
+      if (min === undefined || max === undefined || min === null || max === null) return;
+      const low = Math.min(min, max);
+      const high = Math.max(min, max);
+      const mid = (low + high) / 2;
+      const half = ((high - low) * factor) / 2;
+      if (min > max) plot.setScale("x", { min: mid + half, max: mid - half });
+      else plot.setScale("x", { min: mid - half, max: mid + half });
+    },
+    moveReadout: (delta) => {
+      const bbox = plot.bbox;
+      const left = plot.cursor.left ?? bbox.left;
+      const top = plot.cursor.top ?? bbox.top + bbox.height / 2;
+      const next = Math.max(bbox.left, Math.min(bbox.left + bbox.width, left + delta));
+      plot.setCursor({ left: next - bbox.left, top });
     },
     destroy: () => {
       plot.destroy();

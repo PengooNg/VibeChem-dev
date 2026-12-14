@@ -36,17 +36,19 @@ export function SpectraOutput({
   xUnit,
   yLabel,
   yUnit,
-  rows,
+  rows: initialRows,
 }: SpectraOutputProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
+  const [rows, setRows] = useState(initialRows ?? "");
+  const [colorBy, setColorBy] = useState("");
   // Until the user picks one the engine decides by its own default (500 lines).
   const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
   // `max_lines` forces the mode: the cap for lines, 1 for density (n > 1 always rasters).
   const maxLines = mode === undefined ? undefined : mode === "lines" ? MAX_LINES : 1;
 
   const preview = useQuery({
-    queryKey: ["preview", projectId, resultKey, width, maxLines],
+    queryKey: ["preview", projectId, resultKey, width, maxLines, rows, colorBy],
     enabled: projectId !== undefined,
     queryFn: async (): Promise<SpectraPreview> =>
       decodePreview(
@@ -55,6 +57,8 @@ export function SpectraOutput({
           query: {
             view: "spectra",
             width,
+            ...(rows === "" ? {} : { rows }),
+            ...(colorBy === "" ? {} : { color_by: colorBy }),
             ...(maxLines === undefined ? {} : { max_lines: maxLines }),
           },
         }),
@@ -64,17 +68,21 @@ export function SpectraOutput({
       previousQuery?.queryKey[2] === resultKey ? previous : undefined,
   });
   const overlay = useQuery({
-    queryKey: ["preview-rows", projectId, resultKey, width, rows],
+    queryKey: ["preview-rows", projectId, resultKey, width, rows || initialRows],
     enabled:
       projectId !== undefined &&
-      rows !== undefined &&
-      rows !== "" &&
+      (rows !== "" || (initialRows !== undefined && initialRows !== "")) &&
       preview.data?.mode === "density",
     queryFn: async (): Promise<Spectra> =>
       decodeSpectra(
         await requestArrow(await getEngineConnection(), "get", PREVIEW, {
           path: { project_id: projectId ?? "", result_key: resultKey },
-          query: { view: "spectra", width, rows: rows ?? "", max_lines: MAX_LINES },
+          query: {
+            view: "spectra",
+            width,
+            rows: rows || initialRows || "",
+            max_lines: MAX_LINES,
+          },
         }),
       ),
   });
@@ -97,11 +105,19 @@ export function SpectraOutput({
       )}
       <SpectraViewer
         preview={preview.data}
-        overlay={rows === undefined ? undefined : overlay.data}
+        overlay={
+          rows === "" && (initialRows === undefined || initialRows === "")
+            ? undefined
+            : overlay.data
+        }
         xUnit={xUnit}
         yLabel={yLabel}
         {...(yUnit === undefined ? {} : { yUnit })}
         onModeChange={setMode}
+        rows={rows}
+        onRowsChange={setRows}
+        colorBy={colorBy}
+        onColorByChange={setColorBy}
       />
     </>
   );
