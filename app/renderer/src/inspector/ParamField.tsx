@@ -2,10 +2,9 @@
 // app/renderer/src/inspector/ParamField.tsx — one DATA_MODEL.md §5 parameter control:
 // keeps invalid raw text in the field, formats numbers per UI_GUIDE §0 C3, shows per-field
 // help, "Reset to default", and blocking errors vs non-blocking warnings from `validate`.
-import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { type RefObject, useId, useState } from "react";
+import { type RefObject, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request } from "@/api/client";
@@ -81,17 +80,25 @@ function DatasetIdSelect({
   const projectId = useProject((s) => s.project?.project_id);
   const [busy, setBusy] = useState<"merge" | "export" | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const datasets = useQuery({
-    queryKey: ["datasets", projectId],
-    enabled: projectId !== undefined,
-    queryFn: async () => {
+  const [items, setItems] = useState<Array<{ dataset_id: string; name: string; n_samples: number; n_variables: number }>>([]);
+
+  const loadDatasets = async () => {
+    if (projectId === undefined) return;
+    try {
       const c = await getEngineConnection();
-      return request(c, "get", "/api/v1/projects/{project_id}/datasets", {
-        path: { project_id: projectId ?? "" },
+      const data = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
+        path: { project_id: projectId },
       });
-    },
-  });
-  const items = datasets.data?.datasets ?? [];
+      setItems(data.datasets ?? []);
+    } catch {
+      // keep current list; inspector can still show the raw id
+    }
+  };
+
+  useEffect(() => {
+    void loadDatasets();
+  }, [projectId]);
+
   const known = items.some((d) => d.dataset_id === value);
 
   const mergeMetadata = async () => {
@@ -108,7 +115,7 @@ function DatasetIdSelect({
         path: { project_id: projectId, dataset_id: value },
         body: { paths, format_hint: "auto", name: `${items.find((d) => d.dataset_id === value)?.name ?? "dataset"} + metadata` },
       });
-      await datasets.refetch();
+      await loadDatasets();
       onChange((merged as { dataset_id: string }).dataset_id);
       const report = (merged as { merge?: { unmatched_dataset?: string[]; unmatched_table?: string[] } }).merge;
       const miss = (report?.unmatched_dataset?.length ?? 0) + (report?.unmatched_table?.length ?? 0);
