@@ -69,6 +69,71 @@
         "params": {
           "dataset_id": "Dataset"
         }
+      },
+      "select": {
+        "title": "Select rows / columns",
+        "tip": "Keeps or drops rows by sample ID and axis points by wavelength range. The reason you give is written into the dataset history, so excluded samples stay explained.",
+        "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
+        "params": {
+          "row_mode": "Row selection",
+          "row_mode.options.include": "Keep listed rows",
+          "row_mode.options.exclude": "Drop listed rows",
+          "row_sample_ids": "Sample IDs (comma-separated)",
+          "column_mode": "Column selection",
+          "column_mode.options.include": "Keep ranges",
+          "column_mode.options.exclude": "Drop ranges",
+          "column_ranges": "Wavelength ranges",
+          "reason": "Reason (logged in history)"
+        }
+      },
+      "interpolate": {
+        "title": "Interpolate / resample",
+        "tip": "Re-evaluates every spectrum on a new axis — the axis of a connected dataset or an evenly spaced linspace. Points inside a missing-data gap are not bridged; outside the data range the fill mode decides.",
+        "search": "interpolate, resample, axis, grid, linspace, common axis",
+        "params": {
+          "target": "Target axis",
+          "target.options.second_input": "Axis of connected dataset",
+          "target.options.linspace": "Evenly spaced (linspace)",
+          "start": "Start",
+          "stop": "Stop",
+          "n_points": "Points",
+          "kind": "Interpolation",
+          "kind.options.linear": "Linear",
+          "kind.options.nearest": "Nearest",
+          "kind.options.cubic": "Cubic",
+          "fill_mode": "Outside the data range",
+          "fill_mode.options.extrapolate": "Extrapolate",
+          "fill_mode.options.nan": "Leave missing (NaN)",
+          "fill_mode.options.edge": "Nearest edge value"
+        }
+      },
+      "average": {
+        "title": "Average replicates",
+        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). The group label becomes the sample ID; classes survive only when a group agrees on them.",
+        "search": "average, replicates, group, mean, median, collapse",
+        "params": {
+          "method": "Method",
+          "method.options.mean": "Mean",
+          "method.options.median": "Median"
+        }
+      },
+      "impute": {
+        "title": "Missing values",
+        "tip": "Handles missing values (NaN) in the spectra: fills them from the training rows, drops the affected rows or columns, or stops with an error. Fitted on training rows only, so validation data never leaks in.",
+        "search": "missing, NaN, impute, fill, gap, drop rows, drop columns, detect",
+        "params": {
+          "action": "Action",
+          "action.options.impute": "Fill with statistic",
+          "action.options.remove_rows": "Drop rows",
+          "action.options.remove_columns": "Drop columns",
+          "action.options.error": "Stop with error",
+          "strategy": "Fill statistic",
+          "strategy.options.mean": "Mean",
+          "strategy.options.median": "Median",
+          "strategy.options.most_frequent": "Most frequent",
+          "strategy.options.constant": "Constant",
+          "fill_value": "Fill value"
+        }
       }
     },
     "preprocess": {

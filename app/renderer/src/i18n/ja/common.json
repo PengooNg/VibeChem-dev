@@ -69,6 +69,71 @@
         "params": {
           "dataset_id": "データセット"
         }
+      },
+      "select": {
+        "title": "行・列の選択と除外",
+        "tip": "サンプルIDで行を、波長範囲で軸点を残すか除くかを選びます。理由を入力すると履歴に記録され、除外したサンプルも説明付きで残ります。",
+        "search": "select, exclude, rows, columns, 選択, 除外, 行, 列, サンプルID",
+        "params": {
+          "row_mode": "行の選択",
+          "row_mode.options.include": "一覧の行を残す",
+          "row_mode.options.exclude": "一覧の行を除く",
+          "row_sample_ids": "サンプルID（カンマ区切り）",
+          "column_mode": "列の選択",
+          "column_mode.options.include": "範囲内を残す",
+          "column_mode.options.exclude": "範囲内を除く",
+          "column_ranges": "波長範囲",
+          "reason": "理由（履歴に記録）"
+        }
+      },
+      "interpolate": {
+        "title": "補間／リサンプル",
+        "tip": "各スペクトルを新しい軸で再評価します。対象軸は接続したデータセットの軸か、等間隔のリンスペースです。欠測区間は橋渡しされません。データ範囲外は埋め方設定に従います。",
+        "search": "interpolate, resample, axis, linspace, 補間, リサンプル, 軸, 等間隔",
+        "params": {
+          "target": "対象軸",
+          "target.options.second_input": "接続したデータセットの軸",
+          "target.options.linspace": "等間隔（linspace）",
+          "start": "開始",
+          "stop": "終了",
+          "n_points": "点数",
+          "kind": "補間方法",
+          "kind.options.linear": "線形",
+          "kind.options.nearest": "最近傍",
+          "kind.options.cubic": "3次",
+          "fill_mode": "データ範囲外の扱い",
+          "fill_mode.options.extrapolate": "外挿",
+          "fill_mode.options.nan": "欠測のまま（NaN）",
+          "fill_mode.options.edge": "端の値で埋める"
+        }
+      },
+      "average": {
+        "title": "繰り返しの平均",
+        "tip": "各グループの繰り返しスペクトルを、グループごとに1行へ平均（または中央値）します。グループ名がサンプルIDになり、クラスはグループ内で一致する場合のみ残ります。",
+        "search": "average, replicates, group, mean, median, 平均, 中央値, グループ, 繰り返し",
+        "params": {
+          "method": "方法",
+          "method.options.mean": "平均",
+          "method.options.median": "中央値"
+        }
+      },
+      "impute": {
+        "title": "欠測値",
+        "tip": "スペクトルの欠測値（NaN）を処理します。学習行から統計量で埋めるか、該当する行・列を除くか、エラーで止めるかを選べます。学習行のみで適合するため、検証データが漏れることはありません。",
+        "search": "missing, NaN, impute, 欠測値, 補完, 埋める, 除く",
+        "params": {
+          "action": "処理",
+          "action.options.impute": "統計量で埋める",
+          "action.options.remove_rows": "行を除く",
+          "action.options.remove_columns": "列を除く",
+          "action.options.error": "エラーで止める",
+          "strategy": "埋め方の統計量",
+          "strategy.options.mean": "平均",
+          "strategy.options.median": "中央値",
+          "strategy.options.most_frequent": "最頻値",
+          "strategy.options.constant": "定数",
+          "fill_value": "埋め込み値"
+        }
       }
     },
     "preprocess": {

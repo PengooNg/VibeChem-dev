@@ -9,7 +9,11 @@ import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
 // Every block in `vibechem_core.blocks.default_registry()`. shortcut: hand-kept list (a unit test
 // has no engine); e2e/library.spec.ts fails on a live block without a glyph or strings.
 const REGISTERED = [
+  "data.average",
   "data.dataset",
+  "data.impute",
+  "data.interpolate",
+  "data.select",
   "explore.pca",
   "preprocess.autoscale",
   "preprocess.baseline",
