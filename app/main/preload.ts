@@ -20,14 +20,14 @@ contextBridge.exposeInMainWorld("vibechem", {
   },
   /** Folder dialog for a new or existing project: the path, or null when cancelled. */
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
-  /** File dialog for the data file to import (CSV/TSV): the path, or null when cancelled. */
+  /** File dialog for data file(s) to import: the path(s), or null when cancelled. */
   pickDataFile: (title: string, filterName: string): Promise<unknown> =>
     ipcRenderer.invoke("data:pick-file", title, filterName),
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */
   pickModelFile: (title: string, filterName: string): Promise<unknown> =>
     ipcRenderer.invoke("model:pick-file", title, filterName),
-  /** Save-file dialog for project `.vcz` archive or model `.vcm` package: chosen path, or null. */
-  saveFile: (title: string, defaultName: string, kind?: "vcz" | "vcm"): Promise<unknown> =>
+  /** Save-file dialog for project `.vcz`, model `.vcm`, or data export: chosen path, or null. */
+  saveFile: (title: string, defaultName: string, kind?: "vcz" | "vcm" | "csv" | "xlsx"): Promise<unknown> =>
     ipcRenderer.invoke("project:save-file", title, defaultName, kind),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),

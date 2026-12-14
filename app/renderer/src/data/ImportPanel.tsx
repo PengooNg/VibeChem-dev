@@ -44,6 +44,26 @@ export function ImportPanel({ pending }: { pending: Pending }) {
   const change = (patch: Partial<Settings>) => {
     setSettings((s) => ({ ...s, ...patch }));
   };
+
+  const leftOutColumns = (() => {
+    if (spectral === null) return [] as string[];
+    const cols = preview.columns ?? [];
+    const fromIdx = cols.indexOf(settings.from.trim());
+    const toIdx = cols.indexOf(settings.to.trim());
+    const origFrom = cols.indexOf(spectral.from);
+    const origTo = cols.indexOf(spectral.to);
+    if (fromIdx < 0 || toIdx < 0 || origFrom < 0 || origTo < 0) return [] as string[];
+    const [lo, hi] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
+    const [oLo, oHi] = origFrom <= origTo ? [origFrom, origTo] : [origTo, origFrom];
+    const out: string[] = [];
+    for (let i = oLo; i <= oHi; i++) {
+      if (i < lo || i > hi) {
+        const name = cols[i];
+        if (name !== undefined) out.push(name);
+      }
+    }
+    return out;
+  })();
   const queryClient = useQueryClient();
   const commit = useMutation({
     mutationFn: () => commitImport(pending, settings),
@@ -97,6 +117,39 @@ export function ImportPanel({ pending }: { pending: Pending }) {
               {t("import.no_spectra")}
             </p>
           )}
+          {(preview.columns?.length ?? 0) > 0 && (preview.preview_rows?.length ?? 0) > 0 && (
+            <section className="flex flex-col gap-1.5">
+              <h3 className="text-xs font-semibold">{t("import.preview")}</h3>
+              <div className="max-h-40 overflow-auto rounded-md border">
+                <table className="min-w-full border-collapse text-[11px]">
+                  <thead className="bg-surface-2 sticky top-0">
+                    <tr>
+                      {(preview.columns ?? []).slice(0, 12).map((name) => (
+                        <th key={name} className="max-w-24 truncate border-b px-2 py-1 text-left font-medium" title={name}>
+                          {name}
+                        </th>
+                      ))}
+                      {(preview.columns?.length ?? 0) > 12 && (
+                        <th className="border-b px-2 py-1 text-left font-medium">…</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(preview.preview_rows ?? []).slice(0, 8).map((row, i) => (
+                      <tr key={i} className="odd:bg-surface">
+                        {row.slice(0, 12).map((cell, j) => (
+                          <td key={j} className="max-w-24 truncate border-b px-2 py-1 font-mono tabular-nums" title={cell}>
+                            {cell}
+                          </td>
+                        ))}
+                        {row.length > 12 && <td className="border-b px-2 py-1">…</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
           {text("name", t("import.name"))}
           {settings.columns.length > 0 && (
             <fieldset className="flex flex-col gap-1.5">
@@ -143,8 +196,13 @@ export function ImportPanel({ pending }: { pending: Pending }) {
                 {text("to", t("import.to"))}
               </div>
               {(settings.from.trim() !== spectral.from || settings.to.trim() !== spectral.to) && (
-                <p role="status" className="text-state-warning text-xs">
-                  {t("import.range_changed")}
+                <p role="status" className="text-state-warning text-xs tabular-nums">
+                  {leftOutColumns.length > 0
+                    ? t("import.range_changed_columns", {
+                        columns: leftOutColumns.slice(0, 8).join(", "),
+                        more: leftOutColumns.length > 8 ? ` +${leftOutColumns.length - 8}` : "",
+                      })
+                    : t("import.range_changed")}
                 </p>
               )}
               <label className="flex flex-col gap-1 text-xs font-medium">

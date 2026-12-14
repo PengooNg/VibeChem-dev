@@ -2,11 +2,14 @@
 // app/renderer/src/inspector/ParamField.tsx — one DATA_MODEL.md §5 parameter control:
 // keeps invalid raw text in the field, formats numbers per UI_GUIDE §0 C3, shows per-field
 // help, "Reset to default", and blocking errors vs non-blocking warnings from `validate`.
+import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { type RefObject, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { getEngineConnection, request } from "@/api/client";
+import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -59,6 +62,120 @@ function parseNumeric(raw: string, integer: boolean): { ok: true; value: number 
   if (!Number.isFinite(n)) return { ok: false };
   if (integer && !Number.isInteger(n)) return { ok: false };
   return { ok: true, value: n };
+}
+
+function DatasetIdSelect({
+  id,
+  value,
+  onChange,
+  hasError,
+  inputRef,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  hasError: boolean;
+  inputRef?: RefObject<HTMLSelectElement | null>;
+}) {
+  const { t } = useTranslation();
+  const projectId = useProject((s) => s.project?.project_id);
+  const [busy, setBusy] = useState<"merge" | "export" | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const datasets = useQuery({
+    queryKey: ["datasets", projectId],
+    enabled: projectId !== undefined,
+    queryFn: async () => {
+      const c = await getEngineConnection();
+      return request(c, "get", "/api/v1/projects/{project_id}/datasets", {
+        path: { project_id: projectId ?? "" },
+      });
+    },
+  });
+  const items = datasets.data?.datasets ?? [];
+  const known = items.some((d) => d.dataset_id === value);
+
+  const mergeMetadata = async () => {
+    if (projectId === undefined || value === "" || window.vibechem === undefined) return;
+    const picked = await window.vibechem.pickDataFile(t("import.pick_merge_title"), t("import.pick_filter"));
+    if (picked === null) return;
+    const paths = Array.isArray(picked) ? picked : [picked];
+    if (paths.length === 0) return;
+    setBusy("merge");
+    setMsg(null);
+    try {
+      const c = await getEngineConnection();
+      const merged = await request(c, "post", "/api/v1/projects/{project_id}/datasets/{dataset_id}/metadata", {
+        path: { project_id: projectId, dataset_id: value },
+        body: { paths, format_hint: "auto", name: `${items.find((d) => d.dataset_id === value)?.name ?? "dataset"} + metadata` },
+      });
+      await datasets.refetch();
+      onChange((merged as { dataset_id: string }).dataset_id);
+      const report = (merged as { merge?: { unmatched_dataset?: string[]; unmatched_table?: string[] } }).merge;
+      const miss = (report?.unmatched_dataset?.length ?? 0) + (report?.unmatched_table?.length ?? 0);
+      setMsg(miss > 0 ? t("import.merge_unmatched", { count: miss }) : t("import.merge_ok"));
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const exportData = async () => {
+    if (projectId === undefined || value === "" || window.vibechem === undefined) return;
+    const base = items.find((d) => d.dataset_id === value)?.name ?? "dataset";
+    const path = await window.vibechem.saveFile(t("import.export_title"), `${base}.csv`, "csv");
+    if (path === null) return;
+    const format = path.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
+    setBusy("export");
+    setMsg(null);
+    try {
+      const c = await getEngineConnection();
+      await request(c, "post", "/api/v1/projects/{project_id}/exports", {
+        path: { project_id: projectId },
+        body: { kind: "data", format, output_path: path, options: { dataset_id: value, result_key: null } },
+      });
+      setMsg(t("import.export_ok"));
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <select
+        id={id}
+        ref={inputRef}
+        aria-invalid={hasError}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        className={cn(
+          "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-default rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
+          hasError && "border-state-error",
+        )}
+      >
+        <option value="">{t("inspector.dataset_none")}</option>
+        {!known && value !== "" && <option value={value}>{value}</option>}
+        {items.map((d) => (
+          <option key={d.dataset_id} value={d.dataset_id}>
+            {d.name} ({d.n_samples} × {d.n_variables})
+          </option>
+        ))}
+      </select>
+      <div className="flex gap-1.5">
+        <Button disabled={value === "" || busy !== null} onClick={() => void mergeMetadata()} className="text-xs">
+          {t("import.merge_metadata")}
+        </Button>
+        <Button disabled={value === "" || busy !== null} onClick={() => void exportData()} className="text-xs">
+          {t("import.export_data")}
+        </Button>
+      </div>
+      {msg !== null && <p className="text-muted-foreground text-xs tabular-nums">{msg}</p>}
+    </div>
+  );
 }
 
 export interface ParamFieldProps {
@@ -235,6 +352,19 @@ export function ParamField({
         );
       }
       case "string":
+        if (param.param_id === "dataset_id") {
+          return (
+            <DatasetIdSelect
+              id={fieldId}
+              value={typeof value === "string" ? value : ""}
+              onChange={(next) => {
+                onChange(next);
+              }}
+              hasError={hasError}
+              inputRef={firstInputRef as RefObject<HTMLSelectElement | null> | undefined}
+            />
+          );
+        }
         return (
           <input
             id={fieldId}

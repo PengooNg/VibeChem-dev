@@ -21,9 +21,9 @@ declare global {
       /** Calls `listener` on an engine restart (`restarting`, `restarted`, `failed`); returns the unsubscribe. */
       onEngineStatus?(listener: (status: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
-      saveFile(title: string, defaultName: string, kind?: "vcz" | "vcm"): Promise<string | null>;
+      saveFile(title: string, defaultName: string, kind?: "vcz" | "vcm" | "csv" | "xlsx"): Promise<string | null>;
       /** File dialog for the data file to import: its path, or null when cancelled. */
-      pickDataFile(title: string, filterName: string): Promise<string | null>;
+      pickDataFile(title: string, filterName: string): Promise<string | string[] | null>;
       /** File dialog for a saved model package (.vcm): its path, or null when cancelled. */
       pickModelFile?(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */

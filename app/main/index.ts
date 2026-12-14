@@ -184,37 +184,62 @@ void app.whenReady().then(() => {
     }
     return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection();
   });
-  // The chosen path, or null when cancelled; the engine checks what is in it.
-  const pickPath = async (event: IpcMainInvokeEvent, options: OpenDialogOptions) => {
+  // The chosen path(s), or null when cancelled; the engine checks what is in it.
+  const pickPaths = async (
+    event: IpcMainInvokeEvent,
+    options: OpenDialogOptions,
+    multiple = false,
+  ): Promise<string[] | string | null> => {
     const window = BrowserWindow.fromWebContents(event.sender);
     const result = await (window === null
       ? dialog.showOpenDialog(options)
       : dialog.showOpenDialog(window, options));
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return multiple ? result.filePaths : (result.filePaths[0] ?? null);
   };
   ipcMain.handle("project:pick-folder", (event, title: unknown) => {
     if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
-    return pickPath(event, {
+    return pickPaths(event, {
       ...(typeof title === "string" ? { title } : {}),
       properties: ["openDirectory", "createDirectory", "promptToCreate"],
     });
   });
   ipcMain.handle("data:pick-file", (event, title: unknown, filterName: unknown) => {
     if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
-    return pickPath(event, {
-      ...(typeof title === "string" ? { title } : {}),
-      properties: ["openFile"],
-      filters: [
-        {
-          name: typeof filterName === "string" ? filterName : "CSV",
-          extensions: ["csv", "tsv", "txt"],
-        },
-      ],
-    });
+    return pickPaths(
+      event,
+      {
+        ...(typeof title === "string" ? { title } : {}),
+        properties: ["openFile", "multiSelections"],
+        filters: [
+          {
+            name: typeof filterName === "string" ? filterName : "Data files",
+            extensions: [
+              "csv",
+              "tsv",
+              "txt",
+              "xlsx",
+              "jdx",
+              "dx",
+              "jcamp",
+              "spc",
+              "spa",
+              "sp",
+              "wdf",
+              "0",
+              "1",
+              "2",
+              "9",
+            ],
+          },
+        ],
+      },
+      true,
+    );
   });
   ipcMain.handle("model:pick-file", (event, title: unknown, filterName: unknown) => {
     if (!trusted(event)) throw new Error("model:pick-file refused for an untrusted page");
-    return pickPath(event, {
+    return pickPaths(event, {
       ...(typeof title === "string" ? { title } : {}),
       properties: ["openFile"],
       filters: [
@@ -225,7 +250,7 @@ void app.whenReady().then(() => {
       ],
     });
   });
-  // Save dialog for project `.vcz` archive or model package `.vcm` (TASKS.md T4.09b, T6.13b;
+  // Save dialog for project `.vcz` archive, model package `.vcm`, or data export (TASKS.md T4.09b, T6.13b, T6.03c;
   // TECH_STACK.md §10 trusted page only). Allowed extensions come from a fixed allowlist.
   ipcMain.handle(
     "project:save-file",
@@ -235,7 +260,11 @@ void app.whenReady().then(() => {
       const filter =
         kind === "vcm"
           ? { name: "VibeChem model package", extensions: ["vcm"] }
-          : { name: "VibeChem project archive", extensions: ["vcz"] };
+          : kind === "csv"
+            ? { name: "CSV", extensions: ["csv"] }
+            : kind === "xlsx"
+              ? { name: "Excel", extensions: ["xlsx"] }
+              : { name: "VibeChem project archive", extensions: ["vcz"] };
       const options: SaveDialogOptions = {
         ...(typeof title === "string" ? { title } : {}),
         ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),

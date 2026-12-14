@@ -152,7 +152,11 @@ export function App() {
     resetPredict(); // predictions belong to the project that ran them
   }, [projectId]);
   const add = usePipeline((s) => s.add);
+  const nodeCount = usePipeline((s) => s.nodes.length);
   const pending = useImport((s) => s.pending);
+  const doImport = (id: string) => {
+    void importFile(id, t("import.pick_title"), t("import.pick_filter")).catch(() => undefined);
+  };
   const predictOpen = usePredict((s) => s.open);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -215,13 +219,28 @@ export function App() {
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <CanvasTabs />
-          <div className="min-h-48 flex-1">
+          <div className="relative min-h-48 flex-1">
             <SkeletonCanvas
               onInspect={() => {
                 useLearn.getState().openInspector();
                 setFocusInspector((n) => n + 1);
               }}
             />
+            {projectId !== undefined && nodeCount === 0 && pending === null && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+                <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center shadow-sm">
+                  <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      doImport(projectId);
+                    }}
+                  >
+                    {t("import.button")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
           {/* Bottom drawer (UI_GUIDE §5): Spectra (T4.08a) and Jobs (T4.09). */}
           <div className="bg-background flex shrink-0 flex-col border-t">
