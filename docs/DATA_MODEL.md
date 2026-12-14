@@ -294,7 +294,8 @@ Response:
   "detected_format": "csv",
   "n_rows": 240,
   "n_columns": 1562,
-  "preview_rows": [ ["S001", "A", "0.12", "0.31", "…"] ],
+  "columns": ["Sample", "Batch", "Adulteration_pct", "Origin", "1100", "1100.9", "…"],
+  "preview_rows": [ ["S001", "A", "0.12", "FR", "-0.050", "…"] ],
   "suggested_roles": {
     "sample_id": "Sample",
     "group_id": "Batch",
@@ -307,6 +308,7 @@ Response:
   "needs_interpolation": false
 }
 ```
+`columns` lists every column of the import in file order and is parallel to each `preview_rows` entry (R114 (a), T6.03b): the import screen shows the names above the cells and which columns each role leaves out.
 `format_hint`: `auto` | `csv` | `tsv` | `xlsx` | `jcamp` | `spc` | `spa` | `perkinelmer` | `wdf` | `opus` *(the last four proposed T1.06b)*. Role suggestions and parsing rules for CSV/TSV/Excel (comment lines, headerless axis + spectra files, the spectral column run, the axis-unit guess) are documented in `vibechem_core/io/table.py` (T1.05); JCAMP-DX (`.jdx`, `.dx`, `.jcamp`) and Galactic SPC (`.spc`) rules in `vibechem_core/io/jcamp.py` and `io/spc.py` (T1.06), Thermo OMNIC SPA (`.spa`), PerkinElmer (`.sp`), Renishaw WiRE (`.wdf`) and Bruker OPUS (`.0`, `.1`, …) rules in `io/spa.py`, `io/perkinelmer.py`, `io/wdf.py` and `io/opus.py` (T1.06b; maps and data series → `IMPORT_FILE_INVALID` reason `unsupported`; the OPUS data block is the file's first unless the reader's `block` option asks for absorbance, sample or reference — not yet an API field): one row per spectrum (per SPC subfile, per WDF spectrum), a `title` text column, spectral columns named by their axis value, the axis unit taken from the file when it is nm, cm⁻¹ or µm. `axis_unit` is a guess the user confirms at commit. Multiple paths are concatenated (Multifile behaviour, `vibechem_core/io/multifile.py`): a `source_file` text column first, columns matched by name, spectral columns by axis value on the union axis; axis mismatch (also between the subfiles of one SPC file) → warning `IMPORT_AXIS_MISMATCH` + `needs_interpolation: true` *(proposed T1.06)*.
 
 **Step 2 — `POST /projects/{project_id}/imports/{import_id}/commit`** → `201` dataset
@@ -349,6 +351,24 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
 **`GET …/datasets`** → `200` `{ "datasets": [ <dataset object> ] }` in project order.
 
 *(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. A spectral or Y cell that is empty, NaN or infinite → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 over a header line (sorted-key JSON of `axis_unit`, `signal_unit`, `y_columns`, `y_units`, `class_column`, then a newline) and the stored arrays in §6.2 order (for each: `"<name> <dtype> <shape>\n"` then its C-order bytes), so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
+
+**Metadata merge** *(proposed T6.03b)* — `POST /projects/{project_id}/datasets/{dataset_id}/metadata` → `201` dataset
+```json
+{
+  "paths": ["D:/data/lab_results.csv"],
+  "format_hint": "auto",
+  "name": "Honey NIR 2026 + lab results",
+  "options": {
+    "sample_id": "Sample",
+    "metadata": ["Origin", "Harvest_date"]
+  }
+}
+```
+The table is read like an import (same readers, `format_hint`, `source_files`). `options.sample_id` names its sample-ID column (default: the reader's suggestion, where the table has one; `null` → `422 REQUEST_INVALID` at `body.options.sample_id`); `options.metadata` lists the columns to add (default: every column the reader suggests as metadata). Merge rules:
+- Rows pair by **sample ID only**, never by position. Every dataset sample ID must appear at most once in the table (`IMPORT_DUPLICATE_SAMPLE_IDS` otherwise); a repeated ID is a `422 REQUEST_INVALID`.
+- IDs present on one side only are reported, never guessed: response `merge.unmatched_dataset` (samples of the dataset with no table row; they get NaN in a merged numeric column and `""` in a merged text column, and keep every other metadata column) and `merge.unmatched_table` (table rows with no dataset sample; they are not added).
+- A merged column is replaced for the whole dataset: matched samples take the table value, unmatched samples the NaN/`""` above. Metadata columns not in `options.metadata` stay unchanged.
+- Datasets are immutable (§6.2), so a merge writes a **new** dataset (`data/<new_dataset_id>/`) with the merged metadata and returns its dataset object plus `merge: { "matched": 238, "unmatched_dataset": ["S004"], "unmatched_table": ["S999"], "columns": ["Origin", "Harvest_date"] }`. The source dataset is unchanged.
 
 ### 2.6 Pipelines
 Full pipeline document (exact schema in §6; this is its API shape):
@@ -539,8 +559,11 @@ Behaviour for `view=spectra`:
 | `python` | `py` | Runnable script (F-73) |
 | `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
 | `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
+| `data` | `csv` \| `xlsx` | A dataset or a node's result table as a spreadsheet *(T6.03b)* |
 
 `kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the `default_seed` setting). The export is `failed` with the error as `error` when the run fails.
+
+`kind: data` *(T6.03b)*: one source per request — `options.dataset_id` (a project dataset; unknown → `404 DATASET_NOT_FOUND`), or `options.result_key` (a result a run of this session produced; unknown → `404 RESULT_NOT_FOUND`). A result whose port type is not `Table`, `Spectra`, `Results` or `Folds` (a Model or Transform) → `422 REQUEST_INVALID` at `body.options.result_key`; naming both sources → `422` at `body.options`. `format` is `csv` or `xlsx`, and `output_path` must end in the matching extension; like `project` it must lie outside the project folder (R103 (b)). The columns are the §2.8 table view: a dataset or a Spectra result writes `sample_id`, `group_id`, the y columns, the class column, the metadata columns, one column per axis point named by its axis value and `row_index`; a Table result writes its own columns in order, a Results result its `predictions` table. One header row, one file (a single Excel sheet, `data`). Any other format → `422 EXPORT_FORMAT_UNAVAILABLE`; an unreadable dataset or result or a write error makes the export `failed` with the problem in `error`.
 
 **`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
 

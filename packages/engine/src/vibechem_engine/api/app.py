@@ -58,7 +58,7 @@ def create_app(token: str, *, dev: bool = False) -> FastAPI:
     app.include_router(make_pipelines_router(session, runs.stale_nodes), prefix=API_PREFIX)
     app.include_router(make_runs_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_results_router(session, runs), prefix=API_PREFIX)
-    app.include_router(make_exports_router(session, exports), prefix=API_PREFIX)
+    app.include_router(make_exports_router(session, runs, exports), prefix=API_PREFIX)
     app.include_router(make_predictions_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_events_router(hub, token), prefix=API_PREFIX)
     install_openapi(app)

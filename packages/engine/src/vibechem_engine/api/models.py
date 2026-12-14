@@ -170,6 +170,7 @@ class ImportPreview(_Out):
     detected_format: str
     n_rows: int
     n_columns: int
+    columns: list[str]
     preview_rows: list[list[str]]
     suggested_roles: SuggestedRoles
     warnings: list[CodedWarning]
@@ -203,6 +204,17 @@ class DatasetInfo(_Out):
     source_files: list[SourceFile]
     result_key: str
     created_at: str
+
+
+class MergeReport(_Out):
+    matched: int
+    unmatched_dataset: list[str]
+    unmatched_table: list[str]
+    columns: list[str]
+
+
+class MergedDataset(DatasetInfo):
+    merge: MergeReport
 
 
 class DatasetList(_Out):

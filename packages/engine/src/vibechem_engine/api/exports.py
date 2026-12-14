@@ -28,16 +28,21 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.errors import VibeChemError, message_key
+from vibechem_core.io import write_table
 from vibechem_engine.api import runs as runs_module
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, documented
 from vibechem_engine.api.projects import Session, absolute, invalid
+from vibechem_engine.api.records import Producer
+from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
+from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, load_dataset
+from vibechem_engine.runners.cached import decode
 
 __all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router"]
 
@@ -50,7 +55,7 @@ PROJECT_PATH_NOT_WRITABLE = "PROJECT_PATH_NOT_WRITABLE"
 class ExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["project", "report", "model", "python", "figure"]
+    kind: Literal["project", "report", "model", "python", "figure", "data"]
     pipeline_id: str | None = None
     node_id: str | None = None
     format: str
@@ -218,9 +223,64 @@ class Exports:
             return job.to_dict()
 
 
-def make_exports_router(session: Session, exports: Exports) -> APIRouter:
+TABLE_PORTS = frozenset({"Table", "Spectra", "Results", "Folds"})
+"""Result port types a data export can write (a Model or Transform has no table)."""
+
+
+def _result_value(path: Path, key: str, producer: Producer, runs: Runs, cap_bytes: int) -> object:
+    """The value of a result key of this session, from its dataset folder or the cache."""
+    if producer.dataset_id is not None:
+        return load_dataset(path, producer.dataset_id)
+    state = runs.open_cache(path, cap_bytes).peek(key)
+    if state is None:
+        raise ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
+    return decode(state)[0]
+
+
+def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRouter:
     """Create the ``/projects/{project_id}/exports`` router (DATA_MODEL.md §2.9)."""
     router = APIRouter()
+
+    def _start_data(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
+        """Check a data export now (``422``/``404`` at the request field), run it in a thread."""
+        with session.lock:
+            path, project = session.opened(project_id)
+            options = body.options
+            dataset_id = options.get("dataset_id")
+            result_key = options.get("result_key")
+            if dataset_id is not None and result_key is not None:
+                raise invalid(("body", "options"), "Name a dataset_id or a result_key, not both")
+            producer: Producer | None = None
+            if dataset_id is not None:
+                if not isinstance(dataset_id, str):
+                    raise invalid(("body", "options", "dataset_id"), "Must be a string")
+                if dataset_id not in project.datasets:
+                    raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
+            elif result_key is not None:
+                if not isinstance(result_key, str):
+                    raise invalid(("body", "options", "result_key"), "Must be a string")
+                with runs.lock:
+                    producer = runs.records.producers.get(result_key)
+                if producer is None:
+                    raise ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": result_key})  # fmt: skip
+                if producer.port_type not in TABLE_PORTS:
+                    raise invalid(
+                        ("body", "options", "result_key"),
+                        f"A {producer.port_type} has no table to export",
+                    )
+            else:
+                raise invalid(("body", "options"), "Name a dataset_id or a result_key")
+            cap_bytes = session.settings.cache_cap_bytes
+        fmt: Literal["csv", "xlsx"] = "xlsx" if body.format == "xlsx" else "csv"
+
+        def write() -> None:
+            if producer is None:
+                value = load_dataset(path, str(dataset_id))
+            else:
+                value = _result_value(path, str(result_key), producer, runs, cap_bytes)
+            write_table(out_path, data_columns(value, None), fmt)
+
+        return exports.start(project_id, out_path, write)
 
     def _start_model(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
         """Check a model export now (``422`` at the request field), run it in a thread."""
@@ -272,7 +332,8 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
         with session.lock:
             project_dir, _ = session.opened(project_id)
         model = (body.kind, body.format) == ("model", "vcm")
-        if not model and (body.kind, body.format) != ("project", "vcz"):
+        data = body.kind == "data" and body.format in ("csv", "xlsx")
+        if not model and not data and (body.kind, body.format) != ("project", "vcz"):
             raise ApiError(
                 422,
                 EXPORT_FORMAT_UNAVAILABLE,
@@ -292,6 +353,8 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
             model and out_path.suffix != ".vcm"
         ):  # a package may sit in models/, never over a project file
             raise invalid(("body", "output_path"), "A model package file ends in .vcm")
+        if data and out_path.suffix != f".{body.format}":
+            raise invalid(("body", "output_path"), "A data export ends in .csv or .xlsx")
         # R103 (b): an archive inside the project could replace project.json
         if not model and out_path.resolve().is_relative_to(project_dir.resolve()):
             raise invalid(("body", "output_path"), "Must be outside the project folder")
@@ -304,6 +367,8 @@ def make_exports_router(session: Session, exports: Exports) -> APIRouter:
             )
         if model:
             return _start_model(project_id, body, out_path)
+        if data:
+            return _start_data(project_id, body, out_path)
         include_cache = body.options.get("include_cache", False)
         if not isinstance(include_cache, bool):  # R103 (c): bool("false") is True
             raise invalid(("body", "options", "include_cache"), "Must be true or false")
