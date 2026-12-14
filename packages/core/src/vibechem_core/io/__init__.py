@@ -27,6 +27,7 @@ from vibechem_core.io.table import (
     spectra_import,
 )
 from vibechem_core.io.wdf import read_wdf
+from vibechem_core.io.write_table import Columns, write_table
 
 __all__ = [
     "IMPORT_AXIS_MISMATCH",
@@ -35,6 +36,7 @@ __all__ = [
     "IMPORT_FORMAT_UNKNOWN",
     "IMPORT_NON_NUMERIC_VALUES",
     "SOURCE_FILE",
+    "Columns",
     "ImportWarning",
     "MergeResult",
     "SpectralColumns",
@@ -51,4 +53,5 @@ __all__ = [
     "read_table",
     "read_wdf",
     "spectra_import",
+    "write_table",
 ]
