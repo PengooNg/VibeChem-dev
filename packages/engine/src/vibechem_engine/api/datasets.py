@@ -365,6 +365,8 @@ def make_datasets_router(session: Session) -> APIRouter:
             )
             if not columns:
                 raise invalid(("body", "options", "metadata"), "Name at least one metadata column")
+            if len(set(columns)) != len(columns):
+                raise invalid(("body", "options", "metadata"), "A column is named twice")
             data = load_dataset(path, dataset_id)
             try:
                 result = merge_metadata(

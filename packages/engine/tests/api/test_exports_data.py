@@ -16,7 +16,7 @@ from vibechem_engine.project.datasets import load_dataset
 
 from . import test_runs
 from .test_datasets import Project, check_error, roles
-from .test_exports import _wait_export
+from .test_exports import _wait_export  # pyright: ignore[reportPrivateUsage]
 
 executor, project, pipeline = test_runs.executor, test_runs.project, test_runs.pipeline
 
@@ -102,6 +102,8 @@ def test_data_export_refuses_bad_sources_formats_and_paths(project: Project) -> 
         assert body["params"]["errors"][0]["location"] == "body.options"
     check_error(export(project, "csv", out, dataset_id="ds_0"), 404, "DATASET_NOT_FOUND")
     check_error(export(project, "csv", out, result_key="res_0"), 404, "RESULT_NOT_FOUND")
+    body = check_error(export(project, "csv", out, dataset_id=5), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "body.options.dataset_id"
     body = check_error(export(project, "pdf", project.folder.parent / "x.pdf", dataset_id=dataset_id),
                        422, "EXPORT_FORMAT_UNAVAILABLE")  # fmt: skip
     assert body["code"] == "EXPORT_FORMAT_UNAVAILABLE"

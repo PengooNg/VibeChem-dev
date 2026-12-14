@@ -214,7 +214,13 @@ def test_merge_refuses_bad_tables_and_unknown_datasets(project: Project, tmp_pat
     assert body["params"]["errors"][0]["location"] == "body.options"
     assert "Duplicate sample IDs" in body["params"]["errors"][0]["detail"]
     one = metadata_table(tmp_path, [("1", "FR", "A")])
-    for options in ({"metadata": ["nope"]}, {"sample_id": "nope"}, {"metadata": []}):
+    cases: list[dict[str, Any]] = [
+        {"metadata": ["nope"]},
+        {"sample_id": "nope"},
+        {"metadata": []},
+        {"metadata": ["origin", "origin"]},
+    ]
+    for options in cases:
         body = check_error(project.merge(dataset_id, one, options=options), 422, "REQUEST_INVALID")
         assert body["params"]["errors"][0]["location"].startswith("body.options")
     check_error(

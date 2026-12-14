@@ -252,7 +252,9 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise invalid(("body", "options"), "Name a dataset_id or a result_key, not both")
             producer: Producer | None = None
             if dataset_id is not None:
-                if not isinstance(dataset_id, str) or dataset_id not in project.datasets:
+                if not isinstance(dataset_id, str):
+                    raise invalid(("body", "options", "dataset_id"), "Must be a string")
+                if dataset_id not in project.datasets:
                     raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
             elif result_key is not None:
                 if not isinstance(result_key, str):

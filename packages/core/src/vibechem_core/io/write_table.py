@@ -17,7 +17,7 @@ import os
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -40,22 +40,22 @@ def _checked(columns: Columns) -> int:
     return length
 
 
-def _cell(value: Any) -> str:
+def _cell(value: object) -> str:
     """A CSV cell as text: a non-finite float is empty, a float its shortest repr."""
     if isinstance(value, np.generic):
-        value = value.item()
+        value = cast(object, value.item())
     if isinstance(value, float):
         return "" if not math.isfinite(value) else repr(value)
     return str(value)
 
 
-def _excel(value: Any) -> Any:
+def _excel(value: object) -> str | float | int | bool | None:
     """An Excel cell: a non-finite float is empty, a NumPy scalar its Python value."""
     if isinstance(value, np.generic):
-        value = value.item()
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value
+        value = cast(object, value.item())
+    if isinstance(value, bool | str | int | float) or value is None:
+        return None if isinstance(value, float) and not math.isfinite(value) else value
+    return str(value)
 
 
 def _write_csv(path: Path, columns: Columns, length: int) -> None:
@@ -70,6 +70,8 @@ def _write_xlsx(path: Path, columns: Columns, length: int) -> None:
 
     book = openpyxl.Workbook()
     sheet = book.active
+    if sheet is None:  # a new workbook always has one
+        raise ValueError("The workbook has no active sheet")
     sheet.title = "data"
     sheet.append([name for name, _ in columns])
     for row in range(length):
