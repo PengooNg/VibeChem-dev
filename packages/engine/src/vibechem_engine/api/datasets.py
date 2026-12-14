@@ -267,6 +267,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             "detected_format": table.detected_format,
             "n_rows": table.n_rows,
             "n_columns": table.n_columns,
+            "columns": list(table.columns),
             "preview_rows": [
                 [_cell(c[i].item()) for c in columns]
                 for i in range(min(PREVIEW_ROWS, table.n_rows))

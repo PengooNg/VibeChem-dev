@@ -170,6 +170,7 @@ class ImportPreview(_Out):
     detected_format: str
     n_rows: int
     n_columns: int
+    columns: list[str]
     preview_rows: list[list[str]]
     suggested_roles: SuggestedRoles
     warnings: list[CodedWarning]

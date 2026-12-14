@@ -79,6 +79,9 @@ def test_inspect_previews_the_file_and_suggests_roles(project: Project) -> None:
     assert (body["detected_format"], body["n_rows"], body["n_columns"]) == ("csv", 60, 403)
     assert len(body["preview_rows"]) == 10
     assert body["preview_rows"][0][:2] == ["1", "85.3"]  # numeric cells written back as text
+    assert body["columns"][:2] == ["sample", "octane"]
+    assert len(body["columns"]) == body["n_columns"]
+    assert all(len(row) == len(body["columns"]) for row in body["preview_rows"])
     assert body["suggested_roles"] == {
         "sample_id": "sample", "group_id": None, "y": ["octane"], "class_label": None,
         "metadata": [],
