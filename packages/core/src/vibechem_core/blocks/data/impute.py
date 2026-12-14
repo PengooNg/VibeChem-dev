@@ -116,6 +116,8 @@ class Impute(Block):
         # action == "impute": fill with the training statistics, nothing else
         fitted_axis = Axis(state.arrays["axis"], cast(AxisUnit, state.values["axis_unit"]))
         check_axis("spectra", spectra.axis, fitted_axis)
-        X_new = np.where(nan_mask, state.arrays["fill"], X)
-        step = f"Impute(strategy={state.values['strategy']}, imputed={int(nan_mask.sum())})"
+        fill = state.arrays["fill"]
+        actually_filled = np.sum(nan_mask & ~np.isnan(fill))
+        X_new = np.where(nan_mask, fill, X)
+        step = f"Impute(strategy={state.values['strategy']}, imputed={int(actually_filled)})"
         return spectra.with_X(X_new, step=step)
