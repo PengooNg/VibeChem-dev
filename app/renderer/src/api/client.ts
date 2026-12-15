@@ -24,7 +24,7 @@ declare global {
       saveFile(
         title: string,
         defaultName: string,
-        kind?: "vcz" | "vcm" | "csv" | "xlsx",
+        kind?: "vcz" | "vcm" | "csv" | "xlsx" | "data",
       ): Promise<string | null>;
       /** File dialog for data file(s) to import: their paths, or null when cancelled. */
       pickDataFile(

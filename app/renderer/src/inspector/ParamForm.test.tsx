@@ -54,7 +54,9 @@ describe("ParamForm — generated over every P0 block in the registry", () => {
           onReset={vi.fn()}
         />,
       );
-      const visibleBasic = detail.params.filter((p) => !p.advanced && isVisible(p, defaults));
+      const visibleBasic = detail.params.filter(
+        (p) => !p.advanced && isVisible(p, defaults, detail.params),
+      );
       for (const param of visibleBasic) {
         expect(container.querySelector(`[data-param-id="${param.param_id}"]`)).not.toBeNull();
       }

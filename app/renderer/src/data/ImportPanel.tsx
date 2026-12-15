@@ -121,12 +121,12 @@ export function ImportPanel({ pending }: { pending: Pending }) {
             <section className="flex flex-col gap-1.5">
               <h3 className="text-xs font-semibold">{t("import.preview")}</h3>
               <div className="max-h-40 overflow-auto rounded-md border">
-                <table className="min-w-full border-collapse text-[11px]">
+                <table className="min-w-full border-collapse text-xs">
                   <thead className="bg-surface-2 sticky top-0">
                     <tr>
-                      {(preview.columns ?? []).slice(0, 12).map((name) => (
+                      {(preview.columns ?? []).slice(0, 12).map((name, idx) => (
                         <th
-                          key={name}
+                          key={`${String(idx)}-${name}`}
                           className={`max-w-24 truncate border-b px-2 py-1 text-left font-medium ${
                             name.trim() !== "" && Number.isFinite(Number(name))
                               ? "font-mono tabular-nums"

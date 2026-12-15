@@ -80,6 +80,7 @@
           "row_mode.options.exclude": "Loại bỏ các hàng đã liệt kê",
           "row_sample_ids": "ID mẫu (phân cách bằng dấu phẩy)",
           "column_mode": "Chọn cột",
+          "column_mode.options.all": "Giữ tất cả",
           "column_mode.options.include": "Giữ các khoảng",
           "column_mode.options.exclude": "Loại bỏ các khoảng",
           "column_ranges": "Khoảng bước sóng",
@@ -109,12 +110,24 @@
       },
       "average": {
         "title": "Trung bình các lặp lại",
-        "tip": "Trung bình các phổ lặp lại của mỗi nhóm thành một hàng cho mỗi nhóm (trung bình hoặc trung vị). Nhãn nhóm trở thành ID mẫu; lớp chỉ giữ lại khi cả nhóm đồng nhất.",
+        "tip": "Trung bình các phổ lặp lại của mỗi nhóm thành một hàng cho mỗi nhóm (trung bình hoặc trung vị). Có thể gom theo ID nhóm, lớp, cột metadata, ID mẫu hoặc tất cả hàng, và chọn cách xử lý khi lớp trong nhóm không đồng nhất.",
         "search": "average, replicates, group, mean, median, trung bình, trung vị, nhóm",
         "params": {
           "method": "Phương pháp",
           "method.options.mean": "Trung bình",
-          "method.options.median": "Trung vị"
+          "method.options.median": "Trung vị",
+          "group_by": "Gom nhóm theo",
+          "group_by.options.group_ids": "ID nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột metadata",
+          "group_by.options.sample_id": "ID mẫu",
+          "group_by.options.all": "Tất cả hàng (một phổ)",
+          "group_column": "Cột metadata",
+          "class_conflict": "Lớp không đồng nhất trong nhóm",
+          "class_conflict.options.drop": "Bỏ lớp",
+          "class_conflict.options.majority": "Lớp đa số",
+          "class_conflict.options.first": "Lớp của phần tử đầu",
+          "class_conflict.options.error": "Dừng với lỗi"
         }
       },
       "impute": {
@@ -1063,6 +1076,12 @@
     "range_changed_columns": "Các cột bị bỏ khỏi dải phổ: {{columns}}{{more}}",
     "merge_metadata": "Gộp metadata…",
     "pick_merge_title": "Chọn bảng metadata",
+    "merged_name": "{{name}} + metadata",
+    "merge_sample_id": "Cột ID mẫu",
+    "merge_columns": "Các cột cần gộp",
+    "merge_confirm": "Gộp",
+    "merge_cancel": "Hủy",
+    "merge_no_columns": "Hãy chọn cột ID mẫu và ít nhất một cột metadata.",
     "merge_unmatched": "Đã gộp metadata ({{count}} ID không khớp).",
     "merge_ok": "Đã gộp metadata.",
     "export_data": "Xuất dữ liệu…",
@@ -1139,5 +1158,10 @@
     "flag_t2": "Vượt T²",
     "flag_q": "Vượt Q",
     "flag_y_range": "Ngoài khoảng Y"
+  },
+  "warnings": {
+    "data": {
+      "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
+    }
   }
 }

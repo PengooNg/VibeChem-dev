@@ -8,11 +8,11 @@ import {
   EngineRequestError,
   getEngineConnection,
   type PredictionTable,
-  type Problem,
   request,
   requestArrow,
   type Schemas,
 } from "@/api/client";
+import { pollExport } from "@/api/exportPoll";
 import { flush, useProject } from "@/state/project";
 
 /** Block IDs the engine can export as a `.vcm` package (engine `EXPORTABLE_MODELS`). */
@@ -76,19 +76,6 @@ export async function pickModelPackage(title: string, filterName: string): Promi
   return window.vibechem.pickModelFile(title, filterName);
 }
 
-function asProblem(raw: unknown): Problem | undefined {
-  if (raw === null || typeof raw !== "object") return undefined;
-  const candidate = raw as Partial<Problem>;
-  return typeof candidate.code === "string" && typeof candidate.message_key === "string"
-    ? (candidate as Problem)
-    : undefined;
-}
-
-const wait = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 export interface SaveModelOptions {
   projectId: string;
   pipelineId: string;
@@ -115,7 +102,7 @@ export async function saveModelPackage(options: SaveModelOptions): Promise<strin
   const { save, error: saveError } = useProject.getState();
   if (save === "failed") throw saveError ?? new EngineRequestError(0);
   const c = await getEngineConnection();
-  let job = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
+  const job = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
     path: { project_id: options.projectId },
     body: {
       kind: "model",
@@ -125,21 +112,10 @@ export async function saveModelPackage(options: SaveModelOptions): Promise<strin
       output_path: outputPath,
     },
   });
-  const pollMs = options.pollMs ?? 150;
-  const maxPolls = options.maxPolls ?? 400;
-  for (let i = 0; i < maxPolls && (job.status === "queued" || job.status === "running"); i++) {
-    await wait(pollMs);
-    job = await request(c, "get", "/api/v1/projects/{project_id}/exports/{export_id}", {
-      path: { project_id: options.projectId, export_id: job.export_id },
-    });
-  }
-  if (job.status === "failed") {
-    throw new EngineRequestError(422, asProblem(job.error));
-  }
-  if (job.status !== "succeeded") {
-    throw new EngineRequestError(504);
-  }
-  return job.output_path;
+  return pollExport(c, options.projectId, job, {
+    ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
+    ...(options.maxPolls === undefined ? {} : { maxPolls: options.maxPolls }),
+  });
 }
 
 /** Run Predict mode (`POST …/predictions`) and fetch the full Arrow predictions table. */

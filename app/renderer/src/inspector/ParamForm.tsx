@@ -49,7 +49,7 @@ export function ParamForm({
   }, [focusSignal, nodeId]);
 
   const values = resolvedValues(detail.params, storedParams);
-  const visible = detail.params.filter((p) => isVisible(p, values));
+  const visible = detail.params.filter((p) => isVisible(p, values, detail.params));
   const basic = visible.filter((p) => !p.advanced);
   const advanced = visible.filter((p) => p.advanced);
 

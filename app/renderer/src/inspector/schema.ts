@@ -11,12 +11,28 @@ export type ParamSpec = BlockDetail["params"][number];
 export type Issue = Schemas["Issue"];
 export type ParamValues = Readonly<Record<string, unknown>>;
 
-/** Whether `param` is currently visible given resolved `values` (DATA_MODEL.md §5.1). */
-export function isVisible(param: ParamSpec, values: ParamValues): boolean {
+/**
+ * Whether `param` is currently visible given resolved `values` (DATA_MODEL.md §5.1).
+ * When `allParams` is provided, visibility is evaluated transitively so a field depending on a
+ * hidden parent (e.g. `data.impute.fill_value` → `strategy` → `action`) also hides.
+ */
+export function isVisible(
+  param: ParamSpec,
+  values: ParamValues,
+  allParams?: readonly ParamSpec[],
+  visited: ReadonlySet<string> = new Set(),
+): boolean {
   const rule = param.visible_if;
   if (rule == null) return true;
+  if (visited.has(param.param_id)) return true;
   const current = values[rule.param_id];
-  return rule.values.some((candidate) => Object.is(candidate, current));
+  if (!rule.values.some((candidate) => Object.is(candidate, current))) return false;
+  if (allParams === undefined) return true;
+  const parent = allParams.find((p) => p.param_id === rule.param_id);
+  if (parent === undefined) return true;
+  const nextVisited = new Set(visited);
+  nextVisited.add(param.param_id);
+  return isVisible(parent, values, allParams, nextVisited);
 }
 
 /** Merge block defaults with stored node params; missing keys take their schema default. */

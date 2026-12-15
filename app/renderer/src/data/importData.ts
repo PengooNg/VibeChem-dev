@@ -26,6 +26,13 @@ export interface Pending {
 
 export const useImport = create<{ pending: Pending | null }>()(() => ({ pending: null }));
 
+/** Monotonic version bumped whenever datasets are added/merged so pickers stay fresh. */
+export const useDatasetsVersion = create<{ version: number }>()(() => ({ version: 0 }));
+
+export const notifyDatasetsChanged = (): void => {
+  useDatasetsVersion.setState((s) => ({ version: s.version + 1 }));
+};
+
 export const closeImport = (): void => {
   useImport.setState({ pending: null });
 };
@@ -131,6 +138,7 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
     },
   );
   if (useImport.getState().pending === pending) closeImport(); // not a file picked meanwhile
+  notifyDatasetsChanged();
   // Another project was opened meanwhile: its canvas must not get this project's dataset.
   if (useProject.getState().project?.project_id !== pending.projectId) return;
   if (pending.purpose === "predict") {

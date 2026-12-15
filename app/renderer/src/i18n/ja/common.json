@@ -80,6 +80,7 @@
           "row_mode.options.exclude": "一覧の行を除く",
           "row_sample_ids": "サンプルID（カンマ区切り）",
           "column_mode": "列の選択",
+          "column_mode.options.all": "すべて残す",
           "column_mode.options.include": "範囲内を残す",
           "column_mode.options.exclude": "範囲内を除く",
           "column_ranges": "波長範囲",
@@ -109,12 +110,24 @@
       },
       "average": {
         "title": "繰り返しの平均",
-        "tip": "各グループの繰り返しスペクトルを、グループごとに1行へ平均（または中央値）します。グループ名がサンプルIDになり、クラスはグループ内で一致する場合のみ残ります。",
+        "tip": "各グループの繰り返しスペクトルを、グループごとに1行へ平均（または中央値）します。グループID・クラス・メタデータ列・サンプルID・全行でまとめられ、混在クラスの扱いも選べます。",
         "search": "average, replicates, group, mean, median, 平均, 中央値, グループ, 繰り返し",
         "params": {
           "method": "方法",
           "method.options.mean": "平均",
-          "method.options.median": "中央値"
+          "method.options.median": "中央値",
+          "group_by": "グループ化基準",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_by.options.sample_id": "サンプル ID",
+          "group_by.options.all": "すべての行（1スペクトル）",
+          "group_column": "メタデータ列",
+          "class_conflict": "グループ内のクラス混在",
+          "class_conflict.options.drop": "クラスを削除",
+          "class_conflict.options.majority": "多数決",
+          "class_conflict.options.first": "最初の行のクラス",
+          "class_conflict.options.error": "エラーで止める"
         }
       },
       "impute": {
@@ -1063,6 +1076,12 @@
     "range_changed_columns": "スペクトル範囲外の列: {{columns}}{{more}}",
     "merge_metadata": "メタデータを結合…",
     "pick_merge_title": "結合するメタデータ表を選択",
+    "merged_name": "{{name}} + メタデータ",
+    "merge_sample_id": "サンプル ID 列",
+    "merge_columns": "結合する列",
+    "merge_confirm": "結合",
+    "merge_cancel": "キャンセル",
+    "merge_no_columns": "サンプル ID 列と、少なくとも 1 つのメタデータ列を選んでください。",
     "merge_unmatched": "メタデータを結合しました（一致しない ID: {{count}} 件）。",
     "merge_ok": "メタデータを結合しました。",
     "export_data": "データを書き出し…",
@@ -1139,5 +1158,10 @@
     "flag_t2": "T² 超過",
     "flag_q": "Q 超過",
     "flag_y_range": "Y 範囲外"
+  },
+  "warnings": {
+    "data": {
+      "missing_values_removed": "実行前に欠測値を含むスペクトルを {{count}} 件除外しました。"
+    }
   }
 }
