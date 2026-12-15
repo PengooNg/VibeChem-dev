@@ -28,6 +28,7 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.spatial.distance import cdist  # pyright: ignore[reportMissingTypeStubs]
 from sklearn.cluster import KMeans as SklearnKMeans  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
@@ -126,10 +127,11 @@ class KMeans(Block):
         centers = state.arrays["centers"]
 
         # Step 6: Assign each spectrum to its nearest centroid (Euclidean; ties -> lowest index)
-        diffs = X[:, np.newaxis, :] - centers[np.newaxis, :, :]
-        sq_dists = np.einsum("ijk,ijk->ij", diffs, diffs)
-        labels = np.argmin(sq_dists, axis=1).astype(np.int64)
-        distances = np.sqrt(sq_dists[np.arange(X.shape[0]), labels])
+        dists: NDArray[np.float64] = np.asarray(
+            cast(Any, cdist)(X, centers, metric="euclidean"), dtype=np.float64
+        )
+        labels = np.argmin(dists, axis=1).astype(np.int64)
+        distances = dists[np.arange(X.shape[0]), labels]
 
         return {
             "row_index": spectra.row_index,

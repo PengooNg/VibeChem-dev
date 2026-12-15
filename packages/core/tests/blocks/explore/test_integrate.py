@@ -57,11 +57,12 @@ def test_integration_methods_match_hand_calculation(method: str, expected: list[
     col = f"{method}_100_104"
     assert_close(out[col], expected, rtol=1e-10, atol=1e-12)
     if method in ("area_baseline", "area_baseline_abs", "area_zero"):
+        idx = 1 if method == "area_baseline_abs" else 0
         assert_reference(
             method=f"Band integration ({method})",
-            dataset="hand calculation, 5-point spectrum on [100, 104]",
-            actual=float(out[col][0]),
-            expected=expected[0],
+            dataset=f"hand calculation, 5-point spectrum s{idx} on [100, 104]",
+            actual=float(out[col][idx]),
+            expected=expected[idx],
             rtol=1e-10,
             atol=1e-12,
             source="hand-calculated trapezoid rule, METHODS.md#integrate",
