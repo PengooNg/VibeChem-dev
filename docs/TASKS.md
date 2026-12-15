@@ -1,6 +1,7 @@
 # VibeChem — Tasks
 
-> Status: v1.6 · Last updated: 2026-12-11
+> Status: v1.7 · Last updated: 2026-12-16
+> v1.7: Master/Worker orchestration sync (2026-12-16): `T6.07a`/`T6.08b` tagged `⚑opus` (narrowed `HARD_PATHS`); Phase 7 structured around competitor feature-gap Excel intake (Track 7A), exhaustive resize/scaling break-testing (Track 7B), and gate/debt sweep (Track 7C); Phase 8 outline gains Master/Worker routing preview.
 > v1.6: Quan's notes at the T5.07 review (2026-12-11): Phase 6 builds on the existing layout (no rebuild) and starts with result plots, save model and predict (new T6.00a, T6.00b; T6.04a, T6.13a, T6.13b moved up); Phase 7 is Quan's internal alpha, left blank; the v1.0 release is Phase 8. Folding T5.06 into Phase 7 is *proposed* (approved by merging the gate PR).
 > v1.5: Phase 6 detailed at the T5.07 gate (*proposed* until Quan merges the gate PR): T6.01a–T6.21. T5.05d (licence texts + versions, R117/R121) *proposed* at the same gate.
 > v1.4: T5.00b split (estimate L): grid search progress + cancel (R106 (2)) moved to the new step T5.00c, which needs Quan's approval of `runners/__init__.py`.
@@ -1205,7 +1206,22 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Done when:** the phase PR is ready and the installers run is green on 3 OS. 👤 Quan: QA §9.1 items 1–10 on the installed Beta build, publishes the Beta release, and merges `phase-6 → main`.
 
 ## Phase 7 — Internal alpha (Quan)
-*Decided by Quan, 2026-12-11.* Quan tests the app, breaks it, improves details and runs feedback sessions in their own way; no test kit, participant sheets or questionnaire are prepared. Findings go in the table below; steps are written from it when Quan hands it over. The table is left blank on purpose.
+*Decided by Quan, 2026-12-11; structured 2026-12-16.* Quan tests rival software, breaks VibeChem's UI/UX exhaustively (especially live resize, DPI zoom, and scaling), and hands over findings; no participant sheets or questionnaire are prepared. Detailed `T7.01`–`T7.xx` steps are generated at intake from the tracks below.
+
+### Track 7A — Competitor feature-gap Excel intake & Master judgment
+- **Intake file:** Quan places an `.xlsx` workbook in `docs/research/` (or `.cache/phase7/` while private) with two sheets:
+  - `Feature_Gaps`: `ID` · `Reference Software` · `Area` · `Feature Description` · `Why It Matters` · `Quan Priority` · `Notes / Screenshot Ref`
+  - `UI_UX_Breaks`: `ID` · `Screen / Flow` · `Window Size / Zoom / Theme / Lang` · `What Broke` · `Expected Behavior` · `Severity (S1–S4)` · `Screenshot Ref`
+- **Master triage:** Masters parse the workbook with `openpyxl`, evaluate scientific value, `docs/ARCHITECTURE.md` / existing-layout fit, reuse ladder + GPL-3.0 compatibility, size (`S`/`M`/`L`), and installer bundle budget, then present a Verdict Table (**Accept into `T7.xx`** · **Defer to v1.1+** · **Reject or alternative**).
+- **Routing:** Approved backend/algorithm steps go to `deepseek-v4.1-flash` / `deepseek-v4-pro` (under `Sonnet` or `Opus` if `HARD_PATHS`/`⚑opus`); approved UI/UX steps go to `minimax-m4` / `kimi-k3.1-pro` / `qwen4-max` / `mimo-v2.6-pro` (under `Neon`).
+
+### Track 7B — Exhaustive UI/UX break-testing (resize, scaling & stress)
+- **Automated break matrix (`app/e2e/layout-stress.spec.ts`):** Built by `mimo-v2.6-pro` and verified by `Hydrogen` across `800×600`, `1024×640`, `1280×800`, `1920×1080`, `2560×1440`, live dynamic shrink → expand, `125% / 150% / 200%` zoom, 4 themes × EN/JA/VI, simultaneous open panels, and worst-case data (`0` rows, `1` row, `2,000` spectra, 60-char IDs). Enforces `docs/UI_GUIDE.md#01-responsive-layout-and-scale-units` (`px` / `%` / `rem` / `em` / `ch`, `ResizeObserver`, `min-w-0`, Electron `minWidth`/`minHeight`, zero clipping/C1b overlap, zero `body` focus drops).
+- **Root-cause batches:** `Neon` groups Quan's `UI_UX_Breaks` findings by shared root cause (ponytail bug rule) and delegates regression-test-first fixes (`minimax-m4` core UX, `qwen4-max` screenshot-to-code multi-file reflows, `kimi-k3.1-pro` canvas/plots, `mimo-v2.6-pro` CSS/e2e).
+
+### Track 7C — Deferred debt & Phase 7 gate (`T7.99` 👤)
+- **Debt sweep:** Fold surfaced debt (`R122` EN/JA/VI first-launch guide refresh, `R125` native KS thread latch/NaN guard, `R124` coded engine error logs, `R108` grid-search compile/cache speed) as needed.
+- **Gate (`T7.99` 👤):** `mle-reviewer`, `ponytail-audit`, `production-audit`, full `layout-stress.spec.ts`, and `/audit-ui full`, then Quan merges `phase-7 → main`.
 
 | # | What I saw | What I want | Priority | Status |
 |---|---|---|---|---|
@@ -1213,3 +1229,5 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 
 ## Phase 8 — v1.0 release (outline)
 T8.01 release workflow + Zenodo · T8.02 docs site · T8.03 feedback channels · T8.04 JOSS paper draft 👤 · T8.05 SignPath application 👤 · T8.06 release checklist (QA §9.2) 👤 · S8 analysis.
+
+- **Master/Worker routing preview:** `T8.01` release workflow + Zenodo (`Master` + `deepseek-v4.1-flash`) · `T8.02` docs site (`Master` + `minimax-m4`/`mimo-v2.6-pro` layout + `deepseek-v4.1-flash` EN/JA/VI drafts) · `T8.03` feedback channels (`Master` + `deepseek-v4.1-flash`) · `T8.04` JOSS paper 👤 / `T8.05` SignPath 👤 / `T8.06` release checklist QA §9.2 👤 / `S8` analysis (`Master` + `Hydrogen` + Quan).
