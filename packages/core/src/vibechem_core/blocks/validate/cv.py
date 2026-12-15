@@ -417,7 +417,12 @@ def _check_y_scales(
     y_true: list[NDArray[np.float64]], members: dict[int, list[int]], threshold: float
 ) -> None:
     first = next(iter(members.values()))
-    var = np.var(np.concatenate([y_true[i] for i in first]), axis=0, ddof=1)
+    y_mat = np.concatenate([y_true[i] for i in first])
+    if y_mat.shape[0] < 2:
+        y_mat = np.concatenate(y_true)
+    if y_mat.shape[0] < 2:
+        return
+    var = np.var(y_mat, axis=0, ddof=1)
     ratio = float(var.max() / var.min()) if var.min() > 0 else math.inf
     if ratio > threshold:
         warnings.warn(

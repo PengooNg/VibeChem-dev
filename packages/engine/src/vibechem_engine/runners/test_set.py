@@ -21,7 +21,7 @@ from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.data import SpectralDataset
 from vibechem_core.registry import Registry
-from vibechem_engine.compiler import STATE
+from vibechem_engine.compiler import STATE, Task
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
 
@@ -170,10 +170,7 @@ def apply_replay(
             warnings.simplefilter("always")
             out: Any = block.apply(**kwargs, params=params)
         raised.extend(w.message for w in caught if isinstance(w.message, Warning))
-        ports = output_names(
-            cast(Any, type("_T", (), {"kind": "run"})()),
-            step.block.metadata(),
-        )
+        ports = output_names(Task("", "", "run", ()), step.block.metadata())
         if len(ports) > 1:
             current = cast(SpectralDataset, dict(out)[step.out_port])
         else:

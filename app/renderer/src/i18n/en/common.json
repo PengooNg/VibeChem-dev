@@ -602,6 +602,30 @@
           "n_jobs": "Parallel workers",
           "inner_folds": "Inner folds"
         }
+      },
+      "monte_carlo": {
+        "title": "Monte-Carlo CV",
+        "tip": "Draws many independent random train/validation splits with a fixed test share. Keeps whole groups together when group-aware is on.",
+        "search": "MCCV, Monte Carlo, shuffle split, repeated random subsampling, CV",
+        "params": {
+          "n_splits": "Number of splits",
+          "size_by": "Validation set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Validation fraction",
+          "n_test": "Validation samples",
+          "group_aware": "Keep groups together",
+          "seed": "Random seed"
+        }
+      },
+      "test_set": {
+        "title": "External test set",
+        "tip": "Evaluates a fitted model on held-out or external test spectra without refitting it. Rejects any overlap with the model's training rows.",
+        "search": "external, test set, holdout, RMSEP, prediction error, validation",
+        "params": {
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio"
+        }
       }
     },
     "split": {
@@ -662,6 +686,54 @@
           "stratify.options.y": "y bins",
           "n_bins": "y bins",
           "seed": "Random seed"
+        }
+      },
+      "duplex": {
+        "title": "Duplex split",
+        "tip": "Builds training and test sets that both cover the spectral space by alternating farthest-point picks (Snee 1977).",
+        "search": "Duplex, Snee, train test split, calibration, validation",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
+      },
+      "by_group": {
+        "title": "Split by group",
+        "tip": "Holds out whole groups (batches, replicates or metadata groups) by name or by seeded random draw so no group spans training and test.",
+        "search": "group split, batch holdout, leave batch out, train test split",
+        "params": {
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
+          "select_by": "Choose test groups by",
+          "select_by.options.groups": "Named groups",
+          "select_by.options.fraction": "Fraction",
+          "select_by.options.count": "Count",
+          "test_groups": "Test group names",
+          "test_fraction": "Test group fraction",
+          "n_test": "Test groups",
+          "seed": "Random seed"
+        }
+      },
+      "by_column": {
+        "title": "Split by column",
+        "tip": "Splits rows using an existing metadata column (for example train and test labels). Refuses splits that break a replicate group when group-aware is on.",
+        "search": "column split, user column, metadata split, predefined split, holdout",
+        "params": {
+          "column": "Split column",
+          "train_value": "Training label",
+          "test_value": "Test label",
+          "group_aware": "Keep groups together"
         }
       }
     }

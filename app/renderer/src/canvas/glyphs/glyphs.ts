@@ -338,6 +338,36 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [12, 16],
     ],
   },
+  "split.duplex": {
+    cls: "split",
+    d: [ring(6, 6, 2.3), ring(18, 18, 2.3), "M6 18 18 6"],
+    dots: [
+      [6, 6],
+      [18, 18],
+      [6, 18, 1.5],
+      [18, 6, 1.5],
+      [12, 12],
+    ],
+  },
+  "split.by_group": {
+    cls: "split",
+    d: ["M12 3v18", "M3.5 14.5v1.5h5v-1.5", "M15.5 14.5v1.5h5v-1.5"],
+    dots: [
+      [4.75, 11.5],
+      [7.25, 11.5],
+      [16.75, 11.5],
+      [19.25, 11.5],
+    ],
+  },
+  "split.by_column": {
+    cls: "split",
+    d: ["M3 5h8v14H3zM3 9.7h8M3 14.3h8", "M14 5h7v14h-7zM14 9.7h7M14 14.3h7"],
+    dots: [
+      [7, 7.35, 1.1],
+      [17.5, 12, 1.1],
+      [17.5, 16.65, 1.1],
+    ],
+  },
 
   // §6–7 Validation and search — amber (Split & Validate)
   "validate.kfold": {
@@ -404,6 +434,18 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [19.75, 11],
     ],
   },
+  "validate.monte_carlo": {
+    cls: "split",
+    d: [CV_ROWS, "M16.5 3.5a2.5 2.5 0 1 1-1.8 4.2"],
+    dots: [
+      [5.5, 6, 1.6],
+      [11.5, 6, 1.6],
+      [8.5, 12, 1.6],
+      [17.5, 12, 1.6],
+      [6.5, 18, 1.6],
+      [15.5, 18, 1.6],
+    ],
+  },
   "validate.cv": {
     cls: "split",
     d: [
@@ -427,7 +469,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "validate.test_set": {
     cls: "split",
-    provisional: true,
     d: ["M3 8h8v8H3z", "M12.5 12h3.5m-1.3-1.5 1.5 1.5-1.5 1.5"],
     dots: [
       [19, 8.5],

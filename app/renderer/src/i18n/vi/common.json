@@ -602,6 +602,30 @@
           "n_jobs": "Số tiến trình song song",
           "inner_folds": "Fold bên trong"
         }
+      },
+      "monte_carlo": {
+        "title": "Kiểm định chéo Monte-Carlo",
+        "tip": "Rút nhiều lần chia huấn luyện/kiểm định ngẫu nhiên độc lập với tỉ lệ cố định. Giữ nguyên nhóm khi bật tuỳ chọn giữ nhóm.",
+        "search": "MCCV, Monte Carlo, chia ngẫu nhiên lặp lại, kiểm định chéo, CV",
+        "params": {
+          "n_splits": "Số lần chia",
+          "size_by": "Kích thước tập kiểm định theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm định",
+          "n_test": "Số mẫu kiểm định",
+          "group_aware": "Giữ nguyên nhóm",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "test_set": {
+        "title": "Kiểm tra tập ngoài",
+        "tip": "Đánh giá mô hình đã khớp trên tập phổ kiểm tra độc lập mà không khớp lại. Từ chối mọi trùng lặp với các dòng huấn luyện.",
+        "search": "tập ngoài, tập kiểm tra, holdout, RMSEP, sai số dự đoán, kiểm định",
+        "params": {
+          "micro_metrics": "Chỉ số trung bình vi mô",
+          "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng"
+        }
       }
     },
     "split": {
@@ -662,6 +686,54 @@
           "stratify.options.y": "Khoảng của y",
           "n_bins": "Số khoảng của y",
           "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "duplex": {
+        "title": "Chia Duplex",
+        "tip": "Tạo cả tập huấn luyện và tập kiểm tra cùng phủ đều không gian phổ bằng cách chọn luân phiên các điểm xa nhất (Snee 1977).",
+        "search": "Duplex, Snee, chia huấn luyện kiểm tra, hiệu chuẩn",
+        "params": {
+          "size_by": "Kích thước tập kiểm tra theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm tra",
+          "n_test": "Số mẫu kiểm tra",
+          "group_aware": "Giữ nguyên nhóm",
+          "space": "Không gian khoảng cách",
+          "space.options.x": "Phổ (X)",
+          "space.options.pca": "Điểm PCA",
+          "variance": "Phương sai PCA giữ lại"
+        }
+      },
+      "by_group": {
+        "title": "Chia theo nhóm",
+        "tip": "Giữ nguyên từng nhóm (lô, mẫu lặp hoặc cột siêu dữ liệu) theo tên chỉ định hoặc rút ngẫu nhiên để không nhóm nào bị tách đôi.",
+        "search": "chia theo nhóm, giữ lại lô, huấn luyện, kiểm tra",
+        "params": {
+          "group_by": "Nhóm theo",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Tên cột siêu dữ liệu",
+          "select_by": "Chọn nhóm kiểm tra theo",
+          "select_by.options.groups": "Tên nhóm chỉ định",
+          "select_by.options.fraction": "Tỉ lệ",
+          "select_by.options.count": "Số lượng",
+          "test_groups": "Tên các nhóm kiểm tra",
+          "test_fraction": "Tỉ lệ nhóm kiểm tra",
+          "n_test": "Số nhóm kiểm tra",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "by_column": {
+        "title": "Chia theo cột",
+        "tip": "Chia các dòng dựa trên cột siêu dữ liệu có sẵn (ví dụ nhãn train và test). Từ chối tách đôi nhóm khi bật giữ nguyên nhóm.",
+        "search": "chia theo cột, cột người dùng, siêu dữ liệu, chia cố định",
+        "params": {
+          "column": "Cột phân chia",
+          "train_value": "Nhãn huấn luyện",
+          "test_value": "Nhãn kiểm tra",
+          "group_aware": "Giữ nguyên nhóm"
         }
       }
     }
