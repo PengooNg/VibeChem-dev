@@ -35,13 +35,16 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 from sklearn.model_selection import GroupKFold as SkGroupKFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.model_selection import GroupShuffleSplit as SkGroupShuffleSplit  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.model_selection import KFold as SkKFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.model_selection import LeaveOneGroupOut  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.model_selection import LeaveOneOut as SkLeaveOneOut  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.model_selection import RepeatedKFold as SkRepeatedKFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.model_selection import ShuffleSplit as SkShuffleSplit  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, NoParams, Param, port
 from vibechem_core.blocks import group_codes
+from vibechem_core.blocks.split import n_test_units
 from vibechem_core.data import Fold, FoldSet, SpectralDataset
 from vibechem_core.errors import ParamError
 
@@ -62,6 +65,16 @@ class ShuffledFoldParams(FoldParams):
 @dataclass(frozen=True)
 class RepeatedKFoldParams(FoldParams):
     repeats: int = Param(5, min=1)
+    seed: int = Param(0, min=0)
+
+
+@dataclass(frozen=True)
+class MonteCarloParams:
+    n_splits: int = Param(20, min=2)
+    size_by: str = Param("fraction", choices=("fraction", "count"))
+    test_fraction: float = Param(0.25, min=0.0, max=1.0, visible_if=("size_by", ("fraction",)))
+    n_test: int = Param(1, min=1, visible_if=("size_by", ("count",)))
+    group_aware: bool = Param(True)
     seed: int = Param(0, min=0)
 
 
@@ -281,3 +294,48 @@ class GroupKFold(Block):
             seed, splitter = None, SkGroupKFold(n_splits=params.k)
         validation = _sk_validation(splitter, spectra.n_samples, groups)
         return _fold_set(spectra, "group_kfold", validation, params.k, groups, seed)
+
+
+class MonteCarloCV(Block):
+    """Monte-Carlo cross-validation (repeated random subsampling, METHODS.md#monte-carlo)."""
+
+    block_id = "validate.monte_carlo"
+    version = "1.0.0"
+    icon = "glyph-monte-carlo"
+    references = ("xu2001mccv", "esbensen2010validation", "pedregosa2011sklearn")
+    fitted = False
+    inputs = (port("spectra", "Spectra"),)
+    outputs = FOLDS_OUTPUT
+    params_type = MonteCarloParams
+    implementation = (
+        "scikit-learn",
+        "sklearn.model_selection.ShuffleSplit, sklearn.model_selection.GroupShuffleSplit",
+    )
+
+    def apply(
+        self,
+        spectra: SpectralDataset,
+        params: MonteCarloParams,
+        rng: np.random.Generator | None = None,
+    ) -> FoldSet:
+        # Step 1: Resolve sampling units (whole groups when group_aware and group_ids present)
+        groups = (
+            group_codes(spectra) if params.group_aware and spectra.group_ids is not None else None
+        )
+        n_units = int(groups.max()) + 1 if groups is not None else spectra.n_samples
+        n_test = n_test_units(params, n_units)
+
+        # Step 2: Draw n_splits independent random hold-out splits with scikit-learn
+        drawn, seed = _seeds(params.seed, rng)
+        if groups is not None:
+            splitter: Any = SkGroupShuffleSplit(
+                n_splits=params.n_splits, test_size=n_test, random_state=drawn
+            )
+        else:
+            splitter = SkShuffleSplit(
+                n_splits=params.n_splits, test_size=n_test, random_state=drawn
+            )
+        validation = _sk_validation(splitter, spectra.n_samples, groups)
+
+        # Step 3: Store split i as fold 0 of repeat i (k = 1); verify no group leaks
+        return _fold_set(spectra, "monte_carlo", validation, 1, groups, seed)

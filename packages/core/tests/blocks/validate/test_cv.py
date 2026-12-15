@@ -28,6 +28,8 @@ from vibechem_core.blocks.validate.cv import (
 )
 from vibechem_core.blocks.validate.folds import (
     KFold,
+    MonteCarloCV,
+    MonteCarloParams,
     RepeatedKFold,
     RepeatedKFoldParams,
     ShuffledFoldParams,
@@ -400,3 +402,36 @@ def test_class_missing_from_a_training_fold_warns_and_scores_zero() -> None:
     assert all(p["class"] == "c" for p in found)
     preds = cast(Any, result.predictions)
     assert (preds["score_c"][preds["class_true"] == "c"] == 0).all()
+
+
+def test_monte_carlo_cv_runs_through_cross_validate_and_matches_sklearn() -> None:
+    data = dataset(n=80)  # 25% -> 20 validation rows per split (ISO 12099 minimum for SECV)
+    folds = MonteCarloCV().apply(
+        data, parse_params(MonteCarloParams, {"n_splits": 6, "test_fraction": 0.25, "seed": 7})
+    )
+    result = cv(data, folds, lv_rule="one_se")
+    position = {r: i for i, r in enumerate(data.row_index.tolist())}
+    y = cast(NDArray[np.float64], data.y)[:, 0]
+    expected_curve: list[float] = []
+    for a in range(1, N_LV + 1):
+        split_rmses: list[float] = []
+        for f in folds.folds:
+            tr = [position[r] for r in f.train.tolist()]
+            va = [position[r] for r in f.validation.tolist()]
+            pls: Any = PLSRegression(n_components=a, scale=False)
+            pls.fit(data.X[tr], y[tr])
+            pred: NDArray[np.float64] = pls.predict(data.X[va]).ravel()
+            split_rmses.append(float(np.sqrt(((pred - y[va]) ** 2).mean())))
+        expected_curve.append(float(np.mean(split_rmses)))
+    np.testing.assert_allclose(result.details["rmsecv"][1:], expected_curve, rtol=1e-10, atol=1e-12)
+    assert np.isfinite(result.details["rmsecv_repeat_sd"])
+    # Also verify row-residual rules (van_der_voet) work on non-partition Monte-Carlo folds
+    state = PLS().fit(data, parse_params(PLSParams, {"n_components": N_LV}))
+    out_vdv = CrossValidation().apply(
+        state,
+        folds,
+        parse_params(CVParams, {"lv_rule": "van_der_voet", "n_randomisations": 199}),
+        runs(data, folds),
+        rng=np.random.default_rng(1),
+    )
+    assert 1 <= int(cast(Results, out_vdv["results"]).metrics["n_lv"]) <= N_LV
