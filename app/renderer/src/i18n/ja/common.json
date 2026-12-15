@@ -626,6 +626,25 @@
           "micro_metrics": "マイクロ平均の指標",
           "severe_imbalance_ratio": "深刻なクラス不均衡の比"
         }
+      },
+      "permutation": {
+        "title": "置換検定",
+        "tip": "目的変数を繰り返しシャッフルして各フォールドで再学習し、モデルが偶然を上回るかを調べます。少量またはノイズの多いデータでの過学習の確認に使います。",
+        "search": "置換検定, パーミュテーション, Yランダム化, 過学習, 検証",
+        "params": {
+          "n_permutations": "置換回数",
+          "seed": "乱数シード",
+          "lv_rule": "潜在変数数の選択規則",
+          "lv_rule.options.global_min": "最小値",
+          "lv_rule.options.one_se": "1 標準誤差則",
+          "lv_rule.options.ttest": "対応のある t 検定",
+          "lv_rule.options.wold": "Wold の R 基準",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F 検定",
+          "lv_rule.options.van_der_voet": "Van der Voet ランダム化検定",
+          "aggregation": "フォールドのまとめ方",
+          "aggregation.options.pooled": "全体をまとめる",
+          "aggregation.options.fold_mean": "フォールド平均"
+        }
       }
     },
     "split": {
@@ -1278,7 +1297,13 @@
       "sensitivity_micro_cv": "感度（マイクロ平均）",
       "specificity_micro_cv": "特異度（マイクロ平均）",
       "auc_micro_cv": "ROC AUC（マイクロ平均）",
-      "class_ratio_cv": "最大クラス／最小クラス"
+      "class_ratio_cv": "最大クラス／最小クラス",
+      "p_value": "置換 p 値（交差検証）",
+      "p_value_train": "置換 p 値（校正）",
+      "score_cv": "元のスコア（交差検証）",
+      "score_train": "元のスコア（校正）",
+      "intercept_train": "切片（校正）",
+      "n_permutations": "置換回数"
     }
   },
   "predict": {

@@ -49,6 +49,7 @@ from vibechem_core.blocks.validate.folds import (
 )
 from vibechem_core.blocks.validate.grid_search import GridSearch
 from vibechem_core.blocks.validate.nested_cv import NestedCV
+from vibechem_core.blocks.validate.permutation import PermutationTest
 from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.registry import Registry
 
@@ -59,7 +60,7 @@ def build_registry() -> Registry:
         Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
         CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
-        RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, TestSet, PCA,
+        RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet, PCA,
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection,

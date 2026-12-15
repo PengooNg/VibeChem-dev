@@ -626,6 +626,25 @@
           "micro_metrics": "Chỉ số trung bình vi mô",
           "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng"
         }
+      },
+      "permutation": {
+        "title": "Kiểm định hoán vị",
+        "tip": "Trộn ngẫu nhiên giá trị tham chiếu nhiều lần và khớp lại quy trình trên từng fold để kiểm tra mô hình có vượt ngẫu nhiên không. Dùng để phát hiện quá khớp trên dữ liệu nhỏ hoặc nhiễu.",
+        "search": "hoán vị, permutation, ngẫu nhiên hoá Y, Y-randomisation, quá khớp, kiểm định",
+        "params": {
+          "n_permutations": "Số lần hoán vị",
+          "seed": "Hạt giống ngẫu nhiên",
+          "lv_rule": "Quy tắc chọn số biến ẩn",
+          "lv_rule.options.global_min": "Cực tiểu toàn cục",
+          "lv_rule.options.one_se": "Quy tắc một sai số chuẩn",
+          "lv_rule.options.ttest": "Kiểm định t ghép cặp",
+          "lv_rule.options.wold": "Tiêu chuẩn R của Wold",
+          "lv_rule.options.haaland_thomas": "Kiểm định F Haaland–Thomas",
+          "lv_rule.options.van_der_voet": "Kiểm định ngẫu nhiên hoá Van der Voet",
+          "aggregation": "Gộp các fold",
+          "aggregation.options.pooled": "Gộp toàn bộ",
+          "aggregation.options.fold_mean": "Trung bình theo fold"
+        }
       }
     },
     "split": {
@@ -1278,7 +1297,13 @@
       "sensitivity_micro_cv": "Độ nhạy (trung bình vi mô)",
       "specificity_micro_cv": "Độ đặc hiệu (trung bình vi mô)",
       "auc_micro_cv": "ROC AUC (trung bình vi mô)",
-      "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất"
+      "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất",
+      "p_value": "Giá trị p hoán vị (kiểm định chéo)",
+      "p_value_train": "Giá trị p hoán vị (hiệu chuẩn)",
+      "score_cv": "Điểm gốc (kiểm định chéo)",
+      "score_train": "Điểm gốc (hiệu chuẩn)",
+      "intercept_train": "Hệ số chặn (hiệu chuẩn)",
+      "n_permutations": "Số lần hoán vị"
     }
   },
   "predict": {

@@ -52,6 +52,7 @@ const REGISTERED = [
   "validate.loo",
   "validate.monte_carlo",
   "validate.nested_cv",
+  "validate.permutation",
   "validate.repeated_kfold",
   "validate.test_set",
   "validate.venetian_blinds",
