@@ -15,11 +15,14 @@ Master selection:
     Antigravity thread: ``neon`` default, ``neon (high, rule <n>)`` for truly hard steps.
     With ``--contingency`` (or ``--contingency-a``): returns ``current-thread (contingency bypass)``.
 
-Worker selection (OpenCode Go):
-    ``opencode-go/deepseek-v4.1-flash`` (primary coding), ``opencode-go/deepseek-v4-pro``
-    (hard core/compiler/algorithms/escalations), ``opencode-go/minimax-m4`` (UI/plots/e2e),
-    ``opencode-go/kimi-k3.1-pro`` (spatial canvas/figure composer), ``opencode-go/glm-5.4``
-    (Learn/i18n/template content).
+Worker selection (OpenCode Go, cap- & pricing-balanced):
+    ``opencode-go/deepseek-v4.1-flash`` ($100 cap, primary backend + Learn/i18n),
+    ``opencode-go/deepseek-v4-pro`` ($15 cap, hard algorithms/compiler/escalations),
+    ``opencode-go/kimi-k3.1-pro`` ($60 cap, multi-plot & spatial canvas UI),
+    ``opencode-go/minimax-m4`` ($15 cap, flagship interactive UX),
+    ``opencode-go/mimo-v2.6-pro`` ($15 cap, routine UI wiring/e2e/CSS),
+    plus on-demand ``opencode-go/qwen4-max`` (Phase 7 visual refactors) &
+    short-turn ``opencode-go/glm-5.4`` ($0.26/M cache read — short turns only).
 """
 
 from __future__ import annotations
@@ -48,8 +51,9 @@ LANE_B_PATHS = re.compile(
 HYDROGEN_PATHS = re.compile(r"app/renderer/src/i18n/|app/scripts/")
 ALGO_PRO_HINTS = re.compile(r"\b(?:SIMCA|CARS|SPA|iPLS|ISO 12099|van der Voet)\b", re.IGNORECASE)
 LEARN_PATHS = re.compile(r"app/renderer/src/(?:learn|i18n)/|app/scripts/")
-SPATIAL_UI_PATHS = re.compile(
-    r"Figure composer|\bCanvas:|app/renderer/src/canvas/(?!`?\s*\(peek)", re.IGNORECASE
+KIMI_UI_PATHS = re.compile(
+    r"Diagnostic plots|Exploration plots|Figure composer|\bCanvas:|app/renderer/src/canvas/(?!`?\s*\(peek)",
+    re.IGNORECASE,
 )
 APP_CODE_PATHS = re.compile(r"app/(?:renderer/src/(?!canvas/glyphs|i18n|learn)|main/|e2e/)")
 GLYPH_I18N_STUB = re.compile(r"`?app/renderer/src/`?\s*\(glyphs,\s*i18n\)")
@@ -113,7 +117,7 @@ def pick_worker(
         and "👁" not in heading
         and not APP_CODE_PATHS.search(non_glyph_files)
     ):
-        return "opencode-go/glm-5.4"
+        return "opencode-go/deepseek-v4.1-flash"
 
     hard_backend = (
         is_hard
@@ -125,11 +129,12 @@ def pick_worker(
     backend_worker = (
         "opencode-go/deepseek-v4-pro" if hard_backend else "opencode-go/deepseek-v4.1-flash"
     )
-    ui_worker = (
-        "opencode-go/kimi-k3.1-pro"
-        if SPATIAL_UI_PATHS.search(f"{heading} {non_glyph_files}")
-        else "opencode-go/minimax-m4"
-    )
+    if KIMI_UI_PATHS.search(f"{heading} {non_glyph_files}"):
+        ui_worker = "opencode-go/kimi-k3.1-pro"
+    elif "👁" in heading:
+        ui_worker = "opencode-go/minimax-m4"
+    else:
+        ui_worker = "opencode-go/mimo-v2.6-pro"
 
     if has_pkg and has_ui:
         return f"{backend_worker} (backend) + {ui_worker} (UI)"

@@ -122,20 +122,35 @@ def test_real_phase6_master_and_worker_routing() -> None:
     assert info("T6.08b") == ("opus (rule 1)", "opencode-go/deepseek-v4-pro")
     assert info("T6.21") == ("opus (rule 3)", "none (master + hydrogen audit)")
 
-    # Standard backend / algorithm / UI / Learn steps -> Sonnet / Neon + specialized worker
+    # Standard backend / algorithm / UI / Learn steps -> Sonnet / Neon + balanced cap worker
     assert info("T6.06a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.06b") == ("sonnet", "opencode-go/deepseek-v4-pro")
     assert info("T6.07b") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.08a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.09a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.09b") == ("sonnet", "opencode-go/deepseek-v4-pro")
-    assert info("T6.11a", "antigravity") == ("neon", "opencode-go/minimax-m4")
-    assert info("T6.11b", "antigravity") == ("neon", "opencode-go/minimax-m4")
+    assert info("T6.10a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.12a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.14a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.18a", "antigravity") == ("neon", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.18b", "antigravity") == ("neon", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.10b", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
+    assert info("T6.11a", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
     assert info("T6.12b", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
     assert info("T6.17a", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
-    assert info("T6.18a", "antigravity") == ("neon", "opencode-go/glm-5.4")
-    assert info("T6.14b") == (
+    assert info("T6.11b", "antigravity") == ("neon", "opencode-go/minimax-m4")
+    assert info("T6.16", "antigravity") == ("neon", "opencode-go/minimax-m4")
+    assert info("T6.17b") == (
         "sonnet",
         "opencode-go/deepseek-v4.1-flash (backend) + opencode-go/minimax-m4 (UI)",
+    )
+    assert info("T6.14b") == (
+        "sonnet",
+        "opencode-go/deepseek-v4.1-flash (backend) + opencode-go/mimo-v2.6-pro (UI)",
+    )
+    assert info("T6.15") == (
+        "sonnet",
+        "opencode-go/deepseek-v4.1-flash (backend) + opencode-go/mimo-v2.6-pro (UI)",
     )
 
 
@@ -178,7 +193,7 @@ def test_info_and_check_diff(
     assert pick_model.main(["T4.10", "--info", "--platform", "antigravity"]) == 0
     out = capsys.readouterr().out
     assert "Master: hydrogen" in out
-    assert "Worker: opencode-go/glm-5.4" in out
+    assert "Worker: opencode-go/deepseek-v4.1-flash" in out
     assert "Hard path: no" in out
 
     # UI 👁 step listing i18n/ alongside plots/e2e/ stays Neon (not Hydrogen)
@@ -186,6 +201,10 @@ def test_info_and_check_diff(
         pick_model, "TASKS", Path(__file__).resolve().parents[2] / "docs" / "TASKS.md"
     )
     assert pick_model.main(["T6.11a", "--info", "--platform", "antigravity"]) == 0
+    out = capsys.readouterr().out
+    assert "Master: neon" in out
+    assert "Worker: opencode-go/kimi-k3.1-pro" in out
+    assert pick_model.main(["T6.11b", "--info", "--platform", "antigravity"]) == 0
     out = capsys.readouterr().out
     assert "Master: neon" in out
     assert "Worker: opencode-go/minimax-m4" in out
@@ -283,7 +302,7 @@ def test_next_step_lanes_and_prefer_fallback(
     out = capsys.readouterr().out
     assert "Step: T4.08" in out
     assert "Master: neon" in out
-    assert "Worker: opencode-go/minimax-m4" in out
+    assert "Worker: opencode-go/mimo-v2.6-pro" in out
 
     assert pick_model.main(["--next", "4", "--platform", "claude", "--contingency"]) == 0
     out = capsys.readouterr().out
