@@ -231,6 +231,12 @@ void app.whenReady().then(() => {
                 "0",
                 "1",
                 "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
                 "9",
               ],
             },
@@ -264,18 +270,23 @@ void app.whenReady().then(() => {
     async (event, title: unknown, defaultName: unknown, kind: unknown) => {
       if (!trusted(event)) throw new Error("project:save-file refused for an untrusted page");
       const safeDefault = typeof defaultName === "string" ? basename(defaultName) : "";
-      const filter =
+      const filters =
         kind === "vcm"
-          ? { name: "VibeChem model package", extensions: ["vcm"] }
-          : kind === "csv"
-            ? { name: "CSV", extensions: ["csv"] }
-            : kind === "xlsx"
-              ? { name: "Excel", extensions: ["xlsx"] }
-              : { name: "VibeChem project archive", extensions: ["vcz"] };
+          ? [{ name: "VibeChem model package", extensions: ["vcm"] }]
+          : kind === "data"
+            ? [
+                { name: "CSV", extensions: ["csv"] },
+                { name: "Excel", extensions: ["xlsx"] },
+              ]
+            : kind === "csv"
+              ? [{ name: "CSV", extensions: ["csv"] }]
+              : kind === "xlsx"
+                ? [{ name: "Excel", extensions: ["xlsx"] }]
+                : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
       const options: SaveDialogOptions = {
         ...(typeof title === "string" ? { title } : {}),
         ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
-        filters: [filter],
+        filters,
       };
       const window = BrowserWindow.fromWebContents(event.sender);
       const result = await (window === null

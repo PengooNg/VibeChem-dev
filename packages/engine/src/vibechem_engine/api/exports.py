@@ -260,7 +260,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 if not isinstance(result_key, str):
                     raise invalid(("body", "options", "result_key"), "Must be a string")
                 with runs.lock:
-                    producer = runs.records.producers.get(result_key)
+                    producer = runs.records.producers.get((project_id, result_key))
                 if producer is None:
                     raise ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": result_key})  # fmt: skip
                 if producer.port_type not in TABLE_PORTS:
@@ -299,8 +299,12 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
             options = body.options
             confidence = options.get("confidence", 0.95)
-            if isinstance(confidence, bool) or not isinstance(confidence, int | float) or not 0.5 < confidence < 1:  # fmt: skip
-                raise invalid(("body", "options", "confidence"), "Must be a number above 0.5 and below 1")  # fmt: skip
+            if isinstance(confidence, bool):
+                raise invalid(("body", "options", "confidence"), "Must be a number, not a boolean")
+            if not isinstance(confidence, int | float) or not 0.5 < confidence < 1:
+                raise invalid(
+                    ("body", "options", "confidence"), "Must be a number above 0.5 and below 1"
+                )
             seed = options.get("seed", session.settings.default_seed)
             if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
                 raise invalid(("body", "options", "seed"), "Must be an integer, 0 or more")
@@ -350,10 +354,10 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             )
         out_path = absolute(raw_out, "output_path")
         if (
-            model and out_path.suffix != ".vcm"
+            model and out_path.suffix.lower() != ".vcm"
         ):  # a package may sit in models/, never over a project file
             raise invalid(("body", "output_path"), "A model package file ends in .vcm")
-        if data and out_path.suffix != f".{body.format}":
+        if data and out_path.suffix.lower() != f".{body.format}":
             raise invalid(("body", "output_path"), "A data export ends in .csv or .xlsx")
         # R103 (b): an archive inside the project could replace project.json
         if not model and out_path.resolve().is_relative_to(project_dir.resolve()):

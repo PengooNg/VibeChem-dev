@@ -86,12 +86,16 @@ def test_constant_strategy_uses_fill_value() -> None:
     assert out.history[-1] == "Impute(strategy=constant, imputed=3)"
 
 
-def test_all_nan_column_keeps_its_shape_and_stays_nan() -> None:
-    out = fitted_apply(make_dataset([[1, NAN], [3, NAN]], axis=[10.0, 20.0]))
-    assert out.X.shape == (2, 2)
-    np.testing.assert_allclose(out.X, [[1, NAN], [3, NAN]], equal_nan=True)
-    # regression: cells left NaN by an all-NaN statistic are not counted as imputed
-    assert out.history[-1] == "Impute(strategy=mean, imputed=0)"
+def test_all_nan_column_is_rejected_for_stat_strategies_and_filled_for_constant() -> None:
+    data = make_dataset([[1, NAN], [3, NAN]], axis=[10.0, 20.0])
+    with pytest.raises(BlockInputError) as info:
+        fitted_apply(data, strategy="mean")
+    assert info.value.code == BLOCK_MISSING_VALUES
+    assert dict(info.value.params) == {"port_id": "spectra"}
+
+    out = fitted_apply(data, strategy="constant", fill_value=-1.0)
+    np.testing.assert_allclose(out.X, [[1, -1.0], [3, -1.0]])
+    assert out.history[-1] == "Impute(strategy=constant, imputed=2)"
 
 
 def test_no_missing_values_is_a_noop_with_zero_imputed() -> None:
@@ -118,12 +122,37 @@ def test_remove_columns_updates_the_axis() -> None:
     assert out.history[-1] == "Impute(action=remove_columns, removed=1)"
 
 
+def test_remove_columns_uses_training_mask_only_and_rejects_kept_nans() -> None:
+    train = make_dataset([[1, NAN, 3], [4, 5, 6]])
+    valid = make_dataset([[7, 8, 9], [10, NAN, 12]])
+    params = parse_params(ImputeParams, {"action": "remove_columns"})
+    state = Impute().fit(train, params)
+    # Column 1 was dropped in training; valid has no NaN in kept columns (0, 2)
+    out = Impute().apply(valid, params, state)
+    np.testing.assert_array_equal(out.axis.values, [10.0, 30.0])
+    np.testing.assert_array_equal(out.X, [[7, 9], [10, 12]])
+    assert out.history[-1] == "Impute(action=remove_columns, removed=1)"
+
+    # A new NaN in a kept column (col 0) must not silently leak downstream or change shape
+    bad_valid = make_dataset([[NAN, 8, 9], [10, 11, 12]])
+    with pytest.raises(BlockInputError) as info:
+        Impute().apply(bad_valid, params, state)
+    assert info.value.code == BLOCK_MISSING_VALUES
+
+    # Wrong axis is caught on remove_columns too
+    other_axis = make_dataset([[1, 2, 3]], axis=[10.0, 20.0, 31.0])
+    with pytest.raises(BlockInputError) as axis_info:
+        Impute().apply(other_axis, params, state)
+    assert axis_info.value.code == BLOCK_INPUT_AXIS_MISMATCH
+
+
 def test_removing_everything_is_rejected() -> None:
     data = make_dataset([[NAN, 1], [2, NAN]], axis=[10.0, 20.0])
-    with pytest.raises(ParamError) as info:
-        fitted_apply(data, action="remove_rows")
-    assert info.value.code == BLOCK_PARAM_INVALID
-    assert dict(info.value.params) == {"param_id": "action", "reason": "constraint"}
+    for action in ("remove_rows", "remove_columns"):
+        with pytest.raises(ParamError) as info:
+            fitted_apply(data, action=action)
+        assert info.value.code == BLOCK_PARAM_INVALID
+        assert dict(info.value.params) == {"param_id": "action", "reason": "constraint"}
 
 
 def test_error_action_detects_missing_values() -> None:

@@ -39,7 +39,9 @@ def _text_id(value: object) -> str:
     """A sample ID as text, the way the import answer writes cells (12.0 → "12")."""
     if isinstance(value, str):
         return value
-    if isinstance(value, float) and math.isfinite(value):
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return ""
         return str(int(value)) if value.is_integer() and abs(value) < 2**53 else repr(value)
     return str(value)
 
@@ -70,6 +72,8 @@ def merge_metadata(
         if column not in table.columns:
             raise ValueError(f"No column {column!r}")
     table_ids = _ids(table, sample_id_column)
+    if any(not value.strip() for value in table_ids):
+        raise ValueError("Empty sample ID in metadata table")
     seen: set[str] = set()
     duplicated: list[str] = []
     for value in table_ids:

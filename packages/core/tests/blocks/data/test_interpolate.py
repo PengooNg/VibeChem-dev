@@ -125,8 +125,44 @@ def test_nan_gap_edge_fill_uses_nearest_segment_edge() -> None:
 def test_cubic_falls_back_to_linear_on_a_short_segment() -> None:
     # Segments of 2-3 points cannot carry a cubic: linear inside them (METHODS.md#interpolate).
     data = make_dataset([0.0, 1.0, 2.0, 3.0], [[0.0, 10.0, np.nan, 30.0]])
-    out = interp(data, axis_dataset([0.5]), kind="cubic")
-    np.testing.assert_allclose(out.X[0], [5.0])
+    out = interp(data, axis_dataset([0.5, 0.75]), kind="cubic")
+    np.testing.assert_allclose(out.X[0], [5.0, 7.5])
+
+
+def test_cubic_matches_cubic_polynomial_between_knots() -> None:
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = x**3 - 2.0 * x**2 + x + 1.0
+    data = make_dataset(x.tolist(), [y.tolist()])
+    xt = np.array([0.5, 1.5, 2.5, 3.5])
+    out = interp(data, axis_dataset(xt.tolist()), kind="cubic")
+    expected = xt**3 - 2.0 * xt**2 + xt + 1.0
+    np.testing.assert_allclose(out.X[0], expected, atol=1e-12)
+
+
+def test_nearest_kind_picks_closest_source_point() -> None:
+    out = interp(DATA, axis_dataset([0.2, 1.8, 2.9]), kind="nearest")
+    np.testing.assert_allclose(out.X[0], [0.0, 20.0, 30.0])
+    np.testing.assert_allclose(out.X[1], [0.0, 4.0, 9.0])
+
+
+def test_single_point_target_axis_is_rejected() -> None:
+    with pytest.raises(ParamError) as info:
+        interp(DATA, axis_dataset([0.5]))
+    assert info.value.code == BLOCK_PARAM_INVALID
+    assert dict(info.value.params) == {"param_id": "target", "reason": "constraint"}
+
+
+@pytest.mark.parametrize("fill_mode", ["nan", "edge", "extrapolate"])
+def test_mixed_finite_and_nan_rows_match_per_row_results(fill_mode: str) -> None:
+    data = make_dataset(
+        [0.0, 1.0, 2.0, 3.0],
+        [[0.0, 10.0, 20.0, 30.0], [0.0, 10.0, np.nan, 30.0], [1.0, 2.0, 3.0, 4.0]],
+    )
+    target = axis_dataset([-0.5, 0.5, 1.5, 2.5, 3.5])
+    batch = interp(data, target, fill_mode=fill_mode)
+    for row in range(data.n_samples):
+        single = interp(data.subset([row]), target, fill_mode=fill_mode)
+        np.testing.assert_allclose(batch.X[row], single.X[0], equal_nan=True)
 
 
 def test_cubic_passes_through_every_knot() -> None:

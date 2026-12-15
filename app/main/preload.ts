@@ -34,7 +34,7 @@ contextBridge.exposeInMainWorld("vibechem", {
   saveFile: (
     title: string,
     defaultName: string,
-    kind?: "vcz" | "vcm" | "csv" | "xlsx",
+    kind?: "vcz" | "vcm" | "csv" | "xlsx" | "data",
   ): Promise<unknown> => ipcRenderer.invoke("project:save-file", title, defaultName, kind),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),

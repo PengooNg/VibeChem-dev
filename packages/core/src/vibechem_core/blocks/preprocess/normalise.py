@@ -1,5 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/normalise.py
+# Ported from quasars/orange-spectroscopy orangecontrib/spectroscopy/preprocess/__init__.py
+# (Normalize, NormalizeReference) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c
+# (GPL-3.0-or-later).
+# Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
+# Changes: Orange Table plumbing replaced by SpectralDataset; sklearn/Integrate replaced by
+# plain NumPy; MinMax is (x - min) / (max - min) and zero/invalid divisors raise typed errors
+# instead of returning NaN.
 """
 Block:          Normalisation (vector, min-max, area, by attribute) and by reference
 Class:          preprocess
@@ -78,7 +85,9 @@ class Normalise(Block):
             divisor = X.max(axis=1, keepdims=True) - offset
             self._reject(divisor.ravel() == 0, BLOCK_CONSTANT_SPECTRA)
         elif method == "area":
-            # Trapezoid rule on the real axis; |step| so a descending axis gives the same area
+            # Trapezoid rule: area = Σ 0.5 * (y[i] + y[i+1]) * |x[i+1] - x[i]|
+            # Using |step| ensures a descending axis (negative steps) gives the same
+            # positive area as an ascending axis.
             steps = np.abs(np.diff(spectra.axis.values))
             divisor = (0.5 * (X[:, 1:] + X[:, :-1]) * steps).sum(axis=1, keepdims=True)
             self._reject(~(divisor.ravel() > 0), BLOCK_DIVISOR_INVALID)

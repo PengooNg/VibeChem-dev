@@ -9,17 +9,20 @@ version (RISKS.md R35). No pickle (ADR-007): arrays load with ``allow_pickle=Fal
 
 Reading trusts nothing in the zip: only the entry names of §6.4 are accepted (so no
 entry can point outside the temporary folder the states are unpacked into), encrypted
-or unusually compressed entries are refused, and the declared uncompressed size is
-capped (``zipfile`` never reads past an entry's declared size), as are the entry count,
-``manifest.json`` and every ``.npy`` header (its shape must fit the bytes it holds).
+or unusually compressed entries are refused, every entry is streamed with an explicit
+decompressed-byte budget (never trusting a zip entry's declared ``file_size``), and
+the entry count, ``manifest.json``, every ``state.json`` (R52), and every ``.npy``
+header (versions 1.0, 2.0 and 3.0: its shape must fit the bytes it holds) are capped.
 """
 
 from __future__ import annotations
 
+import ast
 import io
 import math
 import os
 import re
+import struct
 import tempfile
 import zipfile
 import zlib
@@ -27,7 +30,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 import numpy as np
 from pydantic import Field, model_validator
@@ -182,26 +185,56 @@ def read_model(path: str | os.PathLike[str]) -> ModelPackage:
         raise fail(MODEL_PACKAGE_INVALID, "zip", detail=str(exc)[:200]) from None
 
 
+_READ_CHUNK = 64 * 1024
+
+
+def _read_bounded(
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo, *, max_bytes: int, budget: int
+) -> bytes:
+    """Stream one zip entry up to ``min(max_bytes, budget)`` actual decompressed bytes."""
+    limit = min(max_bytes, budget)
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info, "r") as stream:
+        while True:
+            chunk = stream.read(min(_READ_CHUNK, limit - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                cap = max_bytes if max_bytes <= budget else MAX_MODEL_BYTES
+                raise fail(MODEL_PACKAGE_INVALID, "too_large", limit=cap)
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _read(zf: zipfile.ZipFile) -> ModelPackage:
     infos = zf.infolist()
     if len(infos) > MAX_MODEL_ENTRIES:
         raise fail(MODEL_PACKAGE_INVALID, "too_large", limit=MAX_MODEL_ENTRIES)
     names = [info.filename for info in infos]
     twice = set(repeated(names))
+    by_name: dict[str, zipfile.ZipInfo] = {}
     for info in infos:
         if not _ENTRY.fullmatch(info.filename) or info.filename in twice:
             raise fail(MODEL_PACKAGE_INVALID, "entry", entry=info.filename[:200])
         if info.flag_bits & _UNSUPPORTED_FLAGS or info.compress_type not in _COMPRESSIONS:
             detail = f"{info.filename[:200]}: encrypted or unsupported compression"
             raise fail(MODEL_PACKAGE_INVALID, "zip", detail=detail)
+        by_name[info.filename] = info
     if sum(info.file_size for info in infos) > MAX_MODEL_BYTES:
         raise fail(MODEL_PACKAGE_INVALID, "too_large", limit=MAX_MODEL_BYTES)
-    if "manifest.json" not in names:
+    if "manifest.json" not in by_name:
         raise fail(MODEL_PACKAGE_INVALID, "entry", entry="manifest.json")
-    if zf.getinfo("manifest.json").file_size > MAX_JSON_BYTES:
+    if by_name["manifest.json"].file_size > MAX_JSON_BYTES:
         raise fail(MODEL_PACKAGE_INVALID, "too_large", limit=MAX_JSON_BYTES)
 
-    doc = parse_json(zf.read("manifest.json"), MODEL_PACKAGE_INVALID)
+    remaining = MAX_MODEL_BYTES
+    manifest_raw = _read_bounded(
+        zf, by_name["manifest.json"], max_bytes=MAX_JSON_BYTES, budget=remaining
+    )
+    remaining -= len(manifest_raw)
+    doc = parse_json(manifest_raw, MODEL_PACKAGE_INVALID)
     doc = migrate("model", doc, MODEL_PACKAGE_INVALID)
     if isinstance(doc.get("pipeline"), dict):  # the embedded pipeline has its own version
         try:
@@ -224,7 +257,12 @@ def _read(zf: zipfile.ZipFile) -> ModelPackage:
             (root / "arrays").mkdir(parents=True)
             for name in files[i]:
                 if not name.endswith("/"):
-                    data = zf.read(name)
+                    info = by_name[name]
+                    entry_cap = MAX_JSON_BYTES if name.endswith("/state.json") else remaining
+                    if name.endswith("/state.json") and info.file_size > MAX_JSON_BYTES:
+                        raise fail(MODEL_PACKAGE_INVALID, "too_large", limit=MAX_JSON_BYTES)
+                    data = _read_bounded(zf, info, max_bytes=entry_cap, budget=remaining)
+                    remaining -= len(data)
                     if name.endswith(".npy") and not _npy_fits(data):
                         detail = f"{name[:200]}: array shape larger than its data"
                         raise fail(MODEL_PACKAGE_INVALID, "state", index=i, detail=detail)
@@ -239,18 +277,48 @@ def _read(zf: zipfile.ZipFile) -> ModelPackage:
     return ModelPackage(manifest, states)
 
 
+def _read_npy_header_3_0(buffer: io.BytesIO) -> tuple[tuple[int, ...], bool, np.dtype[Any]]:
+    """Parse a NumPy ``.npy`` v3.0 header (4-byte LE uint32 length + UTF-8 literal dict)."""
+    raw_len = buffer.read(4)
+    if len(raw_len) != 4:
+        raise ValueError("truncated .npy v3.0 header length")
+    header_len = struct.unpack("<I", raw_len)[0]
+    raw_header = buffer.read(header_len)
+    if len(raw_header) != header_len:
+        raise ValueError("truncated .npy v3.0 header")
+    raw_parsed: object = ast.literal_eval(raw_header.decode("utf-8"))
+    if not isinstance(raw_parsed, dict):
+        raise TypeError("malformed .npy v3.0 header")
+    parsed = cast(dict[str, Any], raw_parsed)
+    shape_obj: object = parsed.get("shape")
+    fortran_obj: object = parsed.get("fortran_order")
+    descr_obj: Any = parsed.get("descr")
+    if not isinstance(shape_obj, tuple) or not isinstance(fortran_obj, bool) or descr_obj is None:
+        raise ValueError("invalid .npy v3.0 header fields")
+    dims: list[int] = []
+    for dim in cast(tuple[object, ...], shape_obj):
+        if not isinstance(dim, int) or isinstance(dim, bool) or dim < 0:
+            raise ValueError("invalid .npy v3.0 shape dimension")
+        dims.append(dim)
+    dtype: np.dtype[Any] = np.lib.format.descr_to_dtype(descr_obj)
+    return tuple(dims), fortran_obj, dtype
+
+
 def _npy_fits(data: bytes) -> bool:
     """Whether a ``.npy`` header's shape fits the bytes after it (``np.load`` allocates first)."""
     buffer = io.BytesIO(data)
     try:
         version = np.lib.format.read_magic(buffer)
-        header: Any = (
-            np.lib.format.read_array_header_1_0(buffer)
-            if version == (1, 0)
-            else np.lib.format.read_array_header_2_0(buffer)
-        )
-    except ValueError:
-        return True  # not a valid .npy: load_state reports it
+        if version == (1, 0):
+            header: Any = np.lib.format.read_array_header_1_0(buffer)
+        elif version == (2, 0):
+            header = np.lib.format.read_array_header_2_0(buffer)
+        elif version == (3, 0):
+            header = _read_npy_header_3_0(buffer)
+        else:
+            return False
+    except (ValueError, TypeError, SyntaxError, UnicodeDecodeError):
+        return False
     shape, _, dtype = header
     if dtype.hasobject:
         return True  # load_state refuses it (allow_pickle=False)

@@ -229,13 +229,18 @@ def _predict(args: argparse.Namespace) -> int:
     print(json.dumps(result.summary))
     if args.output is not None:
         names = list(result.table)
+        n_rows = len(result.table[names[0]]) if names else 0
+        for n in names:
+            if len(result.table[n]) != n_rows:
+                raise _Invalid(
+                    f"Prediction table column '{n}' has length {len(result.table[n])}, "
+                    f"expected {n_rows} (corrupted package?)"
+                )
         try:
             with args.output.open("w", newline="", encoding="utf-8") as handle:
                 writer = csv.writer(handle)
                 writer.writerow(names)
-                writer.writerows(
-                    [result.table[n][i].item() for n in names] for i in range(dataset.n_samples)
-                )
+                writer.writerows([result.table[n][i].item() for n in names] for i in range(n_rows))
         except OSError as error:
             raise _Usage(f"cannot write {args.output}: {error.strerror or error}") from None
     return OK

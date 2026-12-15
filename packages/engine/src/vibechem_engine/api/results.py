@@ -198,7 +198,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         The caller holds ``session.lock``."""
         path, project = session.opened(project_id)
         with runs.lock:
-            producer = runs.records.producers.get(key)
+            producer = runs.records.producers.get((project_id, key))
         if producer is None:
             raise gone(key)
         if producer.dataset_id is not None:
@@ -331,7 +331,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 assert record is not None
                 key = port.result_key
                 value = None if key is None else read(path, key, record.dataset_id)
-                producer = None if key is None else runs.records.producers.get(key)
+                producer = None if key is None else runs.records.producers.get((project_id, key))
                 if value is None or producer is None:
                     state = "stale" if state == "done" else state
                     continue

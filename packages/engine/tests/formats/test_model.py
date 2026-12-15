@@ -252,3 +252,55 @@ def test_bad_applicability_is_a_schema_error(change: dict[str, Any]) -> None:
     doc = {**MANIFEST, "applicability": {**APPLICABILITY, **change}}
     with pytest.raises(ValueError):  # noqa: PT011  (pydantic ValidationError)
         ModelManifest.model_validate(doc)
+
+
+def test_rejects_deflated_zip_bomb_with_spoofed_file_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A deflated entry with a spoofed tiny declared file_size must never expand into RAM:
+    # rejected either by streaming size cap (too_large) or CRC/header mismatch (zip).
+    monkeypatch.setattr("vibechem_engine.formats.model.MAX_MODEL_BYTES", 2_048)
+    path = tmp_path / "deflated.vcm"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("manifest.json", json.dumps(MANIFEST))
+        zf.writestr("states/0/state.json", GOOD_STATE["states/0/state.json"])
+        zf.writestr("states/0/arrays/0.npy", b"\x00" * 50_000)
+    raw = bytearray(path.read_bytes())
+    needle = (50_000).to_bytes(4, "little")
+    patched = raw.replace(needle, (10).to_bytes(4, "little"))
+    assert patched != raw
+    bombed = tmp_path / "bomb.vcm"
+    bombed.write_bytes(bytes(patched))
+    params = params_of(bombed)
+    assert params["reason"] in ("too_large", "zip")
+
+    # Even if a zip reader yields more bytes than declared, _read_bounded caps actual bytes.
+    from vibechem_engine.formats.model import (  # noqa: PLC0415
+        _read_bounded,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    class _FakeZip:
+        def open(self, _info: object, _mode: str = "r") -> io.BytesIO:
+            return io.BytesIO(b"\x00" * 10_000)
+
+    with pytest.raises(FormatError) as exc:
+        _read_bounded(_FakeZip(), zipfile.ZipInfo("x"), max_bytes=1_024, budget=10_000)  # type: ignore[arg-type]
+    assert exc.value.params["reason"] == "too_large"
+    assert exc.value.params["limit"] == 1_024
+
+
+def test_rejects_oversized_state_json_r52(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vibechem_engine.formats.model.MAX_JSON_BYTES", 1_024)
+    big_state = json.dumps({"values": {"pad": "x" * 2_000}, "arrays": []}).encode()
+    path = zip_with(tmp_path, {"states/0/state.json": big_state})
+    params = params_of(path)
+    assert params["reason"] == "too_large"
+
+
+def test_rejects_forged_npy_v3_0_huge_shape(tmp_path: Path) -> None:
+    header = b"{'descr': '<f8', 'fortran_order': False, 'shape': (1000000000,), }"
+    npy_v3 = b"\x93NUMPY\x03\x00" + len(header).to_bytes(4, "little") + header + b"\x00" * 8
+    entries = {**GOOD_STATE, "states/0/arrays/0.npy": npy_v3}
+    params = params_of(zip_with(tmp_path, entries))
+    assert params["reason"] == "state"
+    assert params["index"] == 0

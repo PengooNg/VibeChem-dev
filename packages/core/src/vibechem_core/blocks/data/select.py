@@ -33,9 +33,11 @@ from vibechem_core.errors import ParamError
 class SelectParams:
     row_mode: str = Param("include", choices=("include", "exclude"))
     row_sample_ids: str = Param("")
-    column_mode: str = Param("include", choices=("include", "exclude"))
+    column_mode: str = Param("all", choices=("all", "include", "exclude"))
     # Default keeps every point of any real spectral axis (no-op until ranges are set).
-    column_ranges: tuple[tuple[float, float], ...] = Param(((-1e9, 1e9),))
+    column_ranges: tuple[tuple[float, float], ...] = Param(
+        ((-1e9, 1e9),), visible_if=("column_mode", ("include", "exclude"))
+    )
     reason: str = Param("")
 
 
@@ -49,20 +51,21 @@ class Select(Block):
     params_type = SelectParams
 
     def apply(self, spectra: SpectralDataset, params: SelectParams) -> SpectralDataset:
-        # Step 1: resolve the listed sample_ids to row positions (input order kept)
+        # Step 1: resolve the listed sample_ids to row positions (input order kept;
+        # duplicate sample_ids are all included/excluded consistently)
         listed = [s.strip() for s in params.row_sample_ids.split(",") if s.strip()]
-        by_id = {sid: i for i, sid in enumerate(spectra.sample_ids)}
+        present = set(spectra.sample_ids)
         for sid in listed:
-            if sid not in by_id:
+            if sid not in present:
                 raise ParamError(
                     BLOCK_PARAM_INVALID,
                     {"param_id": "row_sample_ids", "reason": "constraint", "value": sid},
                 )
-        chosen = {by_id[sid] for sid in listed}
+        listed_set = set(listed)
         keep_rows = [
             i
-            for i in range(spectra.n_samples)
-            if (i in chosen) == (params.row_mode == "include") or not listed
+            for i, sid in enumerate(spectra.sample_ids)
+            if not listed_set or (sid in listed_set) == (params.row_mode == "include")
         ]
         if not keep_rows:
             raise ParamError(
@@ -71,9 +74,12 @@ class Select(Block):
 
         # Step 2: mark the axis points inside a range (parse_params sorted every pair)
         lam = spectra.axis.values
-        marks = [(lam >= lo) & (lam <= hi) for lo, hi in params.column_ranges]
-        inside = np.logical_or.reduce(marks)
-        keep_cols = inside if params.column_mode == "include" else ~inside
+        if params.column_mode == "all":
+            keep_cols = np.ones(lam.size, dtype=bool)
+        else:
+            marks = [(lam >= lo) & (lam <= hi) for lo, hi in params.column_ranges]
+            inside = np.logical_or.reduce(marks)
+            keep_cols = inside if params.column_mode == "include" else ~inside
         if not keep_cols.any():
             raise ParamError(
                 BLOCK_PARAM_INVALID, {"param_id": "column_ranges", "reason": "constraint"}

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/despike.py
+# Ported from quasars/orange-spectroscopy orangecontrib/spectroscopy/preprocess/__init__.py
+# (Despike) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c (GPL-3.0-or-later).
+# Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
+# Changes: Orange Table plumbing replaced by SpectralDataset; Whitaker-Hayes modified z-score
+# and window-mean replacement rewritten in plain NumPy; Coca-Lopez method added.
 # Ported in part from pengoo preprocessing.py (owner's code, relicensed GPL-3.0-or-later by the author).
 """
 Block:          Spike (cosmic ray) removal

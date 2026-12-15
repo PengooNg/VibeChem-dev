@@ -343,3 +343,103 @@ def test_extra_nodes_in_a_package_are_refused(
     with pytest.raises(FormatError) as raised:
         predict(bad, _gasoline(3, 0))
     assert raised.value.params["reason"] == "pipeline"
+
+
+def test_predict_allows_nan_with_upstream_impute_and_rejects_inf() -> None:
+    data = _gasoline(25, 0)
+    X_train = data.X.copy()
+    X_train[0, 5] = np.nan
+    train_nan = SpectralDataset(
+        X_train,
+        data.axis,
+        signal_unit=data.signal_unit,
+        sample_ids=data.sample_ids,
+        row_index=data.row_index,
+        source_id=data.source_id,
+        y=data.y,
+        y_columns=data.y_columns,
+        y_units=data.y_units,
+    )
+    doc = _doc(split=False)
+    doc["nodes"][1] = _node("nd_imp", "data.impute", {"action": "impute", "strategy": "mean"})
+    doc["edges"] = [
+        {
+            "edge_id": "eg_0",
+            "from_node": "nd_src",
+            "from_port": "spectra",
+            "to_node": "nd_imp",
+            "to_port": "spectra",
+        },
+        {
+            "edge_id": "eg_1",
+            "from_node": "nd_imp",
+            "from_port": "spectra",
+            "to_node": "nd_pls",
+            "to_port": "spectra",
+        },
+    ]
+    pkg = build_package(doc, "nd_pls", train_nan, name="with-impute", executor=_inline())
+    new = _gasoline(4, 25)
+    X_new = new.X.copy()
+    X_new[1, 10] = np.nan
+    new_nan = SpectralDataset(
+        X_new,
+        new.axis,
+        signal_unit=new.signal_unit,
+        sample_ids=new.sample_ids,
+        row_index=new.row_index,
+        source_id="g",
+    )
+    pred = predict(pkg, new_nan)
+    assert pred.summary["n_samples"] == 4
+    assert np.isfinite(pred.table["y_pred_octane"]).all()
+
+    X_inf = new.X.copy()
+    X_inf[0, 0] = np.inf
+    with pytest.raises(ValueError, match="inf"):
+        SpectralDataset(
+            X_inf,
+            new.axis,
+            signal_unit=new.signal_unit,
+            sample_ids=new.sample_ids,
+            row_index=new.row_index,
+            source_id="g",
+        )
+
+
+def test_predict_summary_uses_post_preprocessing_row_count_and_relaxed_axis_tol() -> None:
+    data = _gasoline(25, 0)
+    doc = _doc(split=False)
+    doc["nodes"][1] = _node("nd_imp", "data.impute", {"action": "remove_rows"})
+    doc["edges"] = [
+        {
+            "edge_id": "eg_0",
+            "from_node": "nd_src",
+            "from_port": "spectra",
+            "to_node": "nd_imp",
+            "to_port": "spectra",
+        },
+        {
+            "edge_id": "eg_1",
+            "from_node": "nd_imp",
+            "from_port": "spectra",
+            "to_node": "nd_pls",
+            "to_port": "spectra",
+        },
+    ]
+    pkg = build_package(doc, "nd_pls", data, name="drop-rows", executor=_inline())
+    new = _gasoline(4, 25)
+    X_new = new.X.copy()
+    X_new[0, 0] = np.nan
+    drifted_axis = Axis(new.axis.values * (1.0 + 1e-10), new.axis.unit)
+    new_nan = SpectralDataset(
+        X_new,
+        drifted_axis,
+        signal_unit=new.signal_unit,
+        sample_ids=new.sample_ids,
+        row_index=new.row_index,
+        source_id="g",
+    )
+    pred = predict(pkg, new_nan)
+    assert pred.summary["n_samples"] == 3
+    assert len(pred.table["y_pred_octane"]) == 3

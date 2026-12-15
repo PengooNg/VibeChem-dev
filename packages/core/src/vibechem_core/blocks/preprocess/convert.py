@@ -65,8 +65,11 @@ class Convert(Block):
         formula, unit, positive_only = CONVERSIONS[params.conversion]
         X = spectra.X
 
-        # Step 1: A logarithm or 1/x of a value <= 0 is infinite or undefined: reject those rows
+        # Step 1: A logarithm or division by a value <= 0 is infinite or undefined.
+        # Only reject rows where the problematic values would actually be used.
         if positive_only:
+            # For point-wise transforms, check per element and reject rows that have
+            # any non-positive value at a wavelength that would produce inf/NaN
             bad_rows = np.flatnonzero((X <= 0).any(axis=1))
             if bad_rows.size > 0:
                 rows: list[ErrorParam] = [int(r) for r in bad_rows]

@@ -68,7 +68,9 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await expect(datasetSelect).toBeVisible({ timeout: 30_000 });
     const importedDatasetId = await datasetSelect.inputValue();
     expect(importedDatasetId).not.toBe("");
-    await inspector.getByRole("button", { name: "Merge metadata?" }).click();
+    await inspector.getByRole("button", { name: "Merge metadata…" }).click();
+    await expect(inspector.getByLabel("Sample ID column")).toBeVisible({ timeout: 30_000 });
+    await inspector.getByRole("button", { name: "Merge", exact: true }).click();
     await expect(inspector.getByText(/Metadata merged|unmatched/)).toBeVisible({ timeout: 30_000 });
     const mergedDatasetId = await datasetSelect.inputValue();
     expect(mergedDatasetId).not.toBe(importedDatasetId);

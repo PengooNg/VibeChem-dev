@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/pca_denoise.py
+# Ported from quasars/orange-spectroscopy orangecontrib/spectroscopy/preprocess/__init__.py
+# (PCADenoising) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c (GPL-3.0-or-later).
+# Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
+# Changes: Orange Table plumbing replaced by SpectralDataset; uses deterministic scikit-learn
+# PCA(svd_solver="full") and stores mean/loadings in fitted State.
 """
 Block:          PCA denoising
 Class:          preprocess

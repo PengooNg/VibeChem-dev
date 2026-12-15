@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/emsc.py
+# Ported from quasars/orange-spectroscopy orangecontrib/spectroscopy/preprocess/emsc.py
+# (EMSC) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c (GPL-3.0-or-later).
+# Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
+# Changes: Orange Table plumbing replaced by SpectralDataset; basic polynomial + reference
+# model only (no weights, bad/interferent spectra, or output_model); single least-squares
+# solve for all spectra; invalid/non-positive scaling slopes raise a typed error.
 """
 Block:          Extended Multiplicative Scatter Correction, basic form (EMSC)
 Class:          preprocess

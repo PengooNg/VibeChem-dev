@@ -202,6 +202,13 @@ def test_merge_takes_the_suggested_sample_id_and_metadata_columns(
     assert body["metadata_columns"] == ["origin"]
     assert body["merge"]["matched"] == 1
 
+    # Numeric-only metadata CSVs also merge cleanly when options.metadata is omitted.
+    numeric_table = tmp_path / "num_meta.csv"
+    numeric_table.write_text("sample,temp,batch_num\n1,22.5,10\n2,23.1,20\n", encoding="utf-8")
+    body_num = project.merge(dataset_id, numeric_table).json()
+    assert body_num["metadata_columns"] == ["temp", "batch_num"]
+    assert body_num["merge"]["matched"] == 2
+
 
 def test_merge_refuses_bad_tables_and_unknown_datasets(project: Project, tmp_path: Path) -> None:
     dataset_id = project.import_csv().json()["dataset_id"]
@@ -239,16 +246,16 @@ def _with_gap(tmp_path: Path, column: int) -> Path:
     return path
 
 
-@pytest.mark.parametrize(("column", "role", "name"), [(12, "X", "920"), (1, "y", "octane")])
-def test_non_finite_values_are_refused_at_commit(
-    project: Project, tmp_path: Path, column: int, role: str, name: str
-) -> None:
-    body = check_error(
-        project.import_csv(_with_gap(tmp_path, column)), 422, "DATASET_VALUES_NOT_FINITE"
-    )
-    assert body["params"] == {"role": role, "count": 2, "column": name}
-    assert list((project.folder / "data").iterdir()) == []
-    assert project.client.get(project.url, headers=project.auth).json()["datasets"] == []
+def test_nan_in_x_commits_while_nan_in_y_is_refused(project: Project, tmp_path: Path) -> None:
+    # D4 / N1 (Quan 2026-12-14): NaN in X commits cleanly so data.impute / data.interpolate can run.
+    ok = project.import_csv(_with_gap(tmp_path, 12))
+    assert ok.status_code == 201
+    loaded = load_dataset(project.folder, ok.json()["dataset_id"])
+    assert int(np.isnan(loaded.X).sum()) == 2
+
+    # Non-finite Y is still rejected at commit.
+    body = check_error(project.import_csv(_with_gap(tmp_path, 1)), 422, "DATASET_VALUES_NOT_FINITE")
+    assert body["params"] == {"role": "y", "count": 2, "column": "octane"}
 
 
 @pytest.mark.parametrize(

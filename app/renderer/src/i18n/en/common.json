@@ -80,6 +80,7 @@
           "row_mode.options.exclude": "Drop listed rows",
           "row_sample_ids": "Sample IDs (comma-separated)",
           "column_mode": "Column selection",
+          "column_mode.options.all": "Keep all",
           "column_mode.options.include": "Keep ranges",
           "column_mode.options.exclude": "Drop ranges",
           "column_ranges": "Wavelength ranges",
@@ -109,12 +110,24 @@
       },
       "average": {
         "title": "Average replicates",
-        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). The group label becomes the sample ID; classes survive only when a group agrees on them.",
+        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). You can group by group IDs, classes, a metadata column, sample ID, or all rows, and choose how mixed classes are resolved.",
         "search": "average, replicates, group, mean, median, collapse",
         "params": {
           "method": "Method",
           "method.options.mean": "Mean",
-          "method.options.median": "Median"
+          "method.options.median": "Median",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_by.options.sample_id": "Sample ID",
+          "group_by.options.all": "All rows (one spectrum)",
+          "group_column": "Metadata column",
+          "class_conflict": "Mixed classes in group",
+          "class_conflict.options.drop": "Drop classes",
+          "class_conflict.options.majority": "Majority class",
+          "class_conflict.options.first": "First member's class",
+          "class_conflict.options.error": "Stop with error"
         }
       },
       "impute": {
@@ -1061,11 +1074,17 @@
     "empty_hint": "Import a dataset to start building your pipeline.",
     "preview": "Preview (first rows)",
     "range_changed_columns": "Columns left out of the spectral range: {{columns}}{{more}}.",
-    "merge_metadata": "Merge metadata?",
+    "merge_metadata": "Merge metadata…",
     "pick_merge_title": "Choose a metadata table",
+    "merged_name": "{{name}} + metadata",
+    "merge_sample_id": "Sample ID column",
+    "merge_columns": "Columns to merge",
+    "merge_confirm": "Merge",
+    "merge_cancel": "Cancel",
+    "merge_no_columns": "Select a sample ID column and at least one metadata column.",
     "merge_unmatched": "Merge done ({{count}} unmatched ID(s) reported).",
     "merge_ok": "Metadata merged.",
-    "export_data": "Export data?",
+    "export_data": "Export data…",
     "export_title": "Export dataset",
     "export_ok": "Data exported."
   },
@@ -1139,5 +1158,10 @@
     "flag_t2": "Outside T²",
     "flag_q": "Outside Q",
     "flag_y_range": "Outside Y range"
+  },
+  "warnings": {
+    "data": {
+      "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
+    }
   }
 }
