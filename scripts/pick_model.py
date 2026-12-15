@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # scripts/pick_model.py
-"""Pick the step-runner model, lane, and reviewer for a TASKS.md step (docs/rules/MODELS.md).
+"""Pick Master tier, OpenCode worker, lane, and reviewer for a TASKS.md step.
 
 Usage::
 
-    uv run python scripts/pick_model.py <step-id> [--after CI_RED|ESTIMATE|REF_FAIL|S1_BUG] [--platform claude|antigravity]
-    uv run python scripts/pick_model.py <step-id> --info [--platform claude|antigravity]
+    uv run python scripts/pick_model.py <step-id> [--after CI_RED|ESTIMATE|REF_FAIL|S1_BUG] [--platform claude|antigravity] [--contingency]
+    uv run python scripts/pick_model.py <step-id> --info [--platform claude|antigravity] [--contingency]
     uv run python scripts/pick_model.py [step-id] --check-diff <base-ref>
-    uv run python scripts/pick_model.py --next <phase> [--lane claude|antigravity|any] [--exclude IDs] [--platform claude|antigravity]
-    uv run python scripts/pick_model.py --check-workspace --platform claude|antigravity --phase <N> [--contingency-a]
+    uv run python scripts/pick_model.py --next <phase> [--lane claude|antigravity|any] [--exclude IDs] [--platform claude|antigravity] [--contingency]
+    uv run python scripts/pick_model.py --check-workspace --platform claude|antigravity --phase <N> [--contingency]
 
-Prints ``opus (rule <n>)`` or ``sonnet`` for ``claude``, or ``neon (opus-tier, rule <n>)``
-or ``neon`` for ``antigravity``. With ``--info``, prints Model, Lane (70/30 split), Hard path,
-and Reviewer. With ``--check-diff``, exits 3 if changed files (or step Files) touch
-``HARD_PATHS`` so Claude stops and calls the Antigravity reviewer before merging.
-With ``--next``, picks the next ready unticked step for the requested lane.
-With ``--check-workspace``, exits 4 if the current folder/branch/worktree is wrong.
-Exit code 2 on missing step/input or git error.
+Master selection:
+    Claude thread: ``sonnet`` default, ``opus (rule <n>)`` only for truly hard steps.
+    Antigravity thread: ``neon`` default, ``neon (high, rule <n>)`` for truly hard steps.
+    With ``--contingency`` (or ``--contingency-a``): returns ``current-thread (contingency bypass)``.
+
+Worker selection (OpenCode Go, cap- & pricing-balanced):
+    ``opencode-go/deepseek-v4.1-flash`` ($100 cap, primary backend + Learn/i18n),
+    ``opencode-go/deepseek-v4-pro`` ($15 cap, hard algorithms/compiler/escalations),
+    ``opencode-go/kimi-k3.1-pro`` ($60 cap, multi-plot & spatial canvas UI),
+    ``opencode-go/minimax-m4`` ($15 cap, flagship interactive UX),
+    ``opencode-go/mimo-v2.6-pro`` ($15 cap, routine UI wiring/e2e/CSS),
+    plus on-demand ``opencode-go/qwen4-max`` (Phase 7 visual refactors) &
+    short-turn ``opencode-go/glm-5.4`` ($0.26/M cache read — short turns only).
 """
 
 from __future__ import annotations
@@ -30,19 +36,27 @@ from pathlib import Path
 
 TASKS = Path(__file__).resolve().parents[1] / "docs" / "TASKS.md"
 ESCALATE = ("CI_RED", "ESTIMATE", "REF_FAIL")
-# Rule 2: hard areas. TASKS.md "Files" lines use short paths (`vibechem_engine/scheduler/`).
+
+# Rule 2: truly hard core/native/compiler/leakage/transfer paths only.
 HARD_PATHS = re.compile(
     r"packages/native/|vibechem_native/"
     r"|vibechem_engine/(?:scheduler|executor|compiler|cache)/"
-    r"|vibechem_core/blocks/(?:validate|split|select|transfer)/"
-    r"|vibechem_core/metrics\.py|METHODS\.md"
+    r"|vibechem_core/blocks/transfer/"
 )
-# Lane B (Antigravity ~30%): standalone non-hard UI/plots/jobs/learn/i18n/docs work.
+# Lane B (Antigravity preferred): standalone UI/plots/jobs/learn/i18n/research work.
 LANE_B_PATHS = re.compile(
     r"app/renderer/src/(?:plots|jobs|learn|i18n)/"
     r"|app/scripts/|app/package\.json|docs/research/"
 )
 HYDROGEN_PATHS = re.compile(r"app/renderer/src/i18n/|app/scripts/")
+ALGO_PRO_HINTS = re.compile(r"\b(?:SIMCA|CARS|SPA|iPLS|ISO 12099|van der Voet)\b", re.IGNORECASE)
+LEARN_PATHS = re.compile(r"app/renderer/src/(?:learn|i18n)/|app/scripts/")
+KIMI_UI_PATHS = re.compile(
+    r"Diagnostic plots|Exploration plots|Figure composer|\bCanvas:|app/renderer/src/canvas/(?!`?\s*\(peek)",
+    re.IGNORECASE,
+)
+APP_CODE_PATHS = re.compile(r"app/(?:renderer/src/(?!canvas/glyphs|i18n|learn)|main/|e2e/)")
+GLYPH_I18N_STUB = re.compile(r"`?app/renderer/src/`?\s*\(glyphs,\s*i18n\)")
 STATUS_ROW = re.compile(r"\[(x|X| )\]\s+(T(\d+)\.\d+[a-z]?)\b")
 
 
@@ -59,6 +73,7 @@ def step_block(tasks: str, step_id: str) -> tuple[str, str] | None:
 
 
 def pick(heading: str, files: str, after: str | None = None) -> str:
+    """Select the base Master tier (``opus (rule <n>)`` or ``sonnet``)."""
     if re.search(r"Size L\b", heading) or "⚑opus" in heading:
         return "opus (rule 1)"
     if HARD_PATHS.search(files):
@@ -70,15 +85,62 @@ def pick(heading: str, files: str, after: str | None = None) -> str:
     return "sonnet"
 
 
-def pick_for_platform(result: str, platform: str = "claude") -> str:
-    """Map a base model choice to the requested platform's model label."""
+def pick_for_platform(result: str, platform: str = "claude", *, contingency: bool = False) -> str:
+    """Map a base Master tier to the requested platform's Master label."""
+    if contingency:
+        return "current-thread (contingency bypass)"
     if platform == "antigravity":
         if result.startswith("opus ("):
-            return result.replace("opus (", "neon (opus-tier, ", 1)
+            return result.replace("opus (", "neon (high, ", 1)
         if result == "opus":
-            return "neon (opus-tier)"
+            return "neon (high)"
         return "neon"
     return result
+
+
+def pick_worker(
+    heading: str, files: str, *, is_hard: bool = False, after: str | None = None
+) -> str:
+    """Select the OpenCode Go execution worker for a TASKS.md step."""
+    if re.search(r"\bgate\b", heading, re.IGNORECASE) or (
+        "docs/research/" in files and "packages/" not in files and "app/" not in files
+    ):
+        return "none (master + hydrogen audit)"
+
+    non_glyph_files = GLYPH_I18N_STUB.sub("", files)
+    has_pkg = bool(re.search(r"(?<![/\w-])(?:packages|scripts)/|vibechem_", files))
+    has_ui = ("👁" in heading) or bool(APP_CODE_PATHS.search(non_glyph_files))
+
+    if (
+        LEARN_PATHS.search(files)
+        and not has_pkg
+        and "👁" not in heading
+        and not APP_CODE_PATHS.search(non_glyph_files)
+    ):
+        return "opencode-go/deepseek-v4.1-flash"
+
+    hard_backend = (
+        is_hard
+        or after in (*ESCALATE, "S1_BUG")
+        or bool(ALGO_PRO_HINTS.search(heading))
+        or bool(re.search(r"Size L\b", heading))
+        or "⚑opus" in heading
+    )
+    backend_worker = (
+        "opencode-go/deepseek-v4-pro" if hard_backend else "opencode-go/deepseek-v4.1-flash"
+    )
+    if KIMI_UI_PATHS.search(f"{heading} {non_glyph_files}"):
+        ui_worker = "opencode-go/kimi-k3.1-pro"
+    elif "👁" in heading:
+        ui_worker = "opencode-go/minimax-m4"
+    else:
+        ui_worker = "opencode-go/mimo-v2.6-pro"
+
+    if has_pkg and has_ui:
+        return f"{backend_worker} (backend) + {ui_worker} (UI)"
+    if has_ui or ("app/" in non_glyph_files and not has_pkg):
+        return ui_worker
+    return backend_worker
 
 
 def hard_paths_in(paths: Sequence[str]) -> list[str]:
@@ -87,7 +149,7 @@ def hard_paths_in(paths: Sequence[str]) -> list[str]:
 
 
 def pick_lane(heading: str, files: str) -> str:
-    """Assign a step to ``claude`` (~70%) or ``antigravity`` (~30%)."""
+    """Assign preferred lane ``claude`` (backend/hard/mixed) or ``antigravity`` (UI/learn/docs)."""
     if (
         HARD_PATHS.search(files)
         or re.search(r"Size L\b", heading)
@@ -102,14 +164,18 @@ def pick_lane(heading: str, files: str) -> str:
 
 
 def pick_reviewer(lane: str, heading: str, is_hard_path: bool) -> str:
-    """Return the independent reviewer assignment for a step."""
-    if lane == "claude":
-        if is_hard_path:
-            return "antigravity Neon (High) — CALL AGY REVIEWER BEFORE MERGE"
-        if "👁" in heading or "🔒" in heading:
-            return "antigravity Neon + Hydrogen"
-        return "antigravity Neon (optional)"
-    return "claude Sonnet (ponytail-review + silent-failure-hunter)"
+    """Return the Master review tier (Worker author != Master reviewer)."""
+    _ = lane
+    if (
+        is_hard_path
+        or "🔒" in heading
+        or re.search(r"\bgate\b", heading, re.IGNORECASE)
+        or "⚑opus" in heading
+    ):
+        return "master R2 (ponytail-review + silent-failure-hunter + mle/security)"
+    if "👁" in heading:
+        return "master R2 (ponytail-review + /audit-ui full) + hydrogen (4-theme x 3-locale visual audit)"
+    return "master R1 (ponytail-review + silent-failure-hunter)"
 
 
 def diff_files(base_ref: str) -> list[str]:
@@ -151,7 +217,12 @@ def step_dependencies(heading: str) -> list[str]:
 
 
 def next_step(
-    tasks: str, phase: int, lane: str = "any", exclude: Sequence[str] = ()
+    tasks: str,
+    phase: int,
+    lane: str = "any",
+    exclude: Sequence[str] = (),
+    *,
+    prefer_lane: str | None = None,
 ) -> tuple[str | None, bool]:
     """Return ``(step_id, is_gate)`` for the next ready unticked step in ``phase``."""
     ticked, rows = parse_status_overview(tasks)
@@ -170,6 +241,7 @@ def next_step(
 
     candidates = non_gates if non_gates else gates
     is_gate_phase = not non_gates
+    ready: list[tuple[str, str, str]] = []
     for sid, heading, files in candidates:
         if sid in excluded:
             continue
@@ -177,8 +249,15 @@ def next_step(
             continue
         if lane != "any" and pick_lane(heading, files) != lane:
             continue
-        return sid, is_gate_phase
-    return None, False
+        ready.append((sid, heading, files))
+
+    if not ready:
+        return None, False
+    if lane == "any" and prefer_lane in {"claude", "antigravity"}:
+        for sid, heading, files in ready:
+            if pick_lane(heading, files) == prefer_lane:
+                return sid, is_gate_phase
+    return ready[0][0], is_gate_phase
 
 
 def check_workspace(
@@ -188,23 +267,28 @@ def check_workspace(
     platform: str,
     phase: int,
     *,
+    contingency: bool = False,
     contingency_a: bool = False,
 ) -> list[str]:
     """Return mismatch errors for folder, branch, and cleanliness (empty = OK)."""
+    bypass = contingency or contingency_a
     issues: list[str] = []
     folder = cwd.name.lower()
-    if platform == "claude" and folder != "vibechem":
-        issues.append(f"WRONG WORKTREE: Claude must run in folder 'vibechem', not '{cwd.name}'.")
-    elif platform == "antigravity" and not contingency_a and folder != "vibechem-agy":
-        issues.append(
-            f"WRONG WORKTREE: Antigravity Lane B must run in 'vibechem-agy', not '{cwd.name}'. "
-            f"Run: git worktree add --detach C:\\dev\\vibechem-agy origin/phase-{phase}"
-        )
+    if not bypass:
+        if platform == "claude" and folder != "vibechem":
+            issues.append(
+                f"WRONG WORKTREE: Claude must run in folder 'vibechem', not '{cwd.name}'."
+            )
+        elif platform == "antigravity" and folder != "vibechem-agy":
+            issues.append(
+                f"WRONG WORKTREE: Antigravity must run in 'vibechem-agy', not '{cwd.name}'. "
+                f"Run: git worktree add --detach C:\\dev\\vibechem-agy origin/phase-{phase}"
+            )
 
     allowed_exact = {f"phase-{phase}", "agy-lane"}
     allowed_prefixes = (f"t{phase}-", "bug-", "sync/", "docs/")
     if branch == "":
-        if not (platform == "antigravity" and folder == "vibechem-agy"):
+        if not (folder == "vibechem-agy" or bypass):
             issues.append(
                 "WRONG BRANCH: detached HEAD is not allowed here; switch to your phase or step branch."
             )
@@ -255,33 +339,45 @@ def _print_step_info(
     *,
     after: str | None,
     platform: str,
+    contingency: bool = False,
     step_line: str | None = None,
 ) -> None:
     base_model = pick(heading, files, after)
     lane = pick_lane(heading, files)
     hp_matches = list(dict.fromkeys(HARD_PATHS.findall(files)))
     is_hard = bool(hp_matches)
+    non_glyph_files = GLYPH_I18N_STUB.sub("", files)
+    is_pure_hydrogen = bool(
+        HYDROGEN_PATHS.search(files)
+        and "👁" not in heading
+        and not APP_CODE_PATHS.search(non_glyph_files)
+    )
     if (
-        lane == "antigravity"
+        not contingency
+        and lane == "antigravity"
         and platform == "antigravity"
-        and HYDROGEN_PATHS.search(files)
+        and is_pure_hydrogen
         and not is_hard
     ):
-        model = "hydrogen"
+        master = "hydrogen"
     else:
-        model = pick_for_platform(base_model, platform)
-    lane_label = "claude (70%)" if lane == "claude" else "antigravity (30%)"
+        master = pick_for_platform(base_model, platform, contingency=contingency)
+    worker = pick_worker(heading, files, is_hard=is_hard, after=after)
+    lane_label = "claude (backend/core/hard)" if lane == "claude" else "antigravity (UI/learn)"
     hard_label = f"yes ({', '.join(hp_matches)})" if is_hard else "no"
     if step_line is not None:
         print(step_line)
-    print(f"Model: {model}")
+    print(f"Master: {master}")
+    print(f"Worker: {worker}")
     print(f"Lane: {lane_label}")
     print(f"Hard path: {hard_label}")
     print(f"Reviewer: {pick_reviewer(lane, heading, is_hard)}")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="pick the step-runner model, lane, and reviewer")
+    parser = argparse.ArgumentParser(
+        description="pick Master tier, OpenCode worker, lane, and reviewer"
+    )
     parser.add_argument("step_id", nargs="?")
     parser.add_argument("--after", choices=(*ESCALATE, "S1_BUG"))
     parser.add_argument("--platform", choices=("claude", "antigravity"), default="claude")
@@ -292,8 +388,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exclude", default="")
     parser.add_argument("--check-workspace", action="store_true")
     parser.add_argument("--phase", type=int)
-    parser.add_argument("--contingency-a", action="store_true")
+    parser.add_argument("--contingency", action="store_true")
+    parser.add_argument("--contingency-a", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    contingency = bool(args.contingency or args.contingency_a)
 
     if args.check_workspace:
         if args.phase is None:
@@ -311,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
             dirty,
             args.platform,
             args.phase,
-            contingency_a=args.contingency_a,
+            contingency=contingency,
         )
         if issues:
             print("STOP: WRONG WORKTREE / BRANCH")
@@ -324,7 +422,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.next is not None:
         tasks = TASKS.read_text(encoding="utf-8")
         exclude = [item.strip() for item in args.exclude.split(",") if item.strip()]
-        sid, is_gate = next_step(tasks, args.next, lane=args.lane, exclude=exclude)
+        prefer_lane = None if (contingency or args.lane != "any") else args.platform
+        sid, is_gate = next_step(
+            tasks, args.next, lane=args.lane, exclude=exclude, prefer_lane=prefer_lane
+        )
         if sid is None:
             print(f"NEXT: none (no ready {args.lane} steps in phase-{args.next})")
             return 0
@@ -333,7 +434,12 @@ def main(argv: list[str] | None = None) -> int:
         heading, files = block
         step_line = f"Step: {sid} (GATE)" if is_gate else f"Step: {sid}"
         _print_step_info(
-            heading, files, after=args.after, platform=args.platform, step_line=step_line
+            heading,
+            files,
+            after=args.after,
+            platform=args.platform,
+            contingency=contingency,
+            step_line=step_line,
         )
         return 0
 
@@ -352,11 +458,8 @@ def main(argv: list[str] | None = None) -> int:
             matches = list(dict.fromkeys([*matches, *HARD_PATHS.findall(block[1])]))
         if matches:
             print(f"HARD_PATH: yes ({', '.join(matches)})")
-            print(
-                "CALL AGY REVIEWER: Run Antigravity Gemini 4 Neon (High) "
-                "/review-pr #<pr> before merging (stop HUMAN_STEP)."
-            )
-            return 3
+            print("Review tier: R2 (master audit; no separate AGY stop)")
+            return 0
         print("HARD_PATH: no")
         return 0
 
@@ -373,10 +476,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     heading, files = block
     if args.info:
-        _print_step_info(heading, files, after=args.after, platform=args.platform)
+        _print_step_info(
+            heading, files, after=args.after, platform=args.platform, contingency=contingency
+        )
         return 0
 
-    print(pick_for_platform(pick(heading, files, args.after), args.platform))
+    print(
+        pick_for_platform(pick(heading, files, args.after), args.platform, contingency=contingency)
+    )
     return 0
 
 

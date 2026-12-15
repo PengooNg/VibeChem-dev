@@ -46,6 +46,7 @@ SAFE_AGENT_TOOLS = frozenset(
         "update_focus",
         "update_steps",
         "ask_question",
+        "enter_plan_mode",
         "exit_plan_mode",
         "send_message",
         "invoke_subagent",
@@ -58,9 +59,15 @@ SAFE_AGENT_TOOLS = frozenset(
         "schedule",
         "swarm",
         "run_workflow",
+        "orchestrator_capabilities",
+        "delegate_task",
+        "task_status",
+        "task_cancel",
+        "tool_search",
+        "tool_call",
     }
 )
-ALLOWED_AGY_MCP_SERVERS = frozenset({"context7", "context7_context7"})
+ALLOWED_AGY_MCP_SERVERS = frozenset({"context7", "context7_context7", "t3-code"})
 PROTECTED_REL_PATHS = (
     "/.claude/settings.json",
     "/.claude/settings.local.json",

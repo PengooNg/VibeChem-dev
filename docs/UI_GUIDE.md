@@ -34,6 +34,13 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 - **C15 Scientific display.** Every axis names quantity and unit. Spectral x axis: nm and Raman shift ascending; IR wavenumber (cm⁻¹) descending by convention, with "reversed" shown in the axis label; "Invert X" always available. Measured, calibration, CV and test values keep fixed colours + marker shapes (§2.4). Data not from the user's project or a cited dataset is labelled "Illustrative". Show no more significant figures than the data supports (metrics default 3).
 - **C16 Honest progress, stable numbers.** Progress shows only what `run.progress` / `node.progress` report; without them an indeterminate bar. No percentage or ETA is ever invented. Updating numbers cause no layout shift (CLS 0).
 
+### 0.1 Responsive layout and scale units
+Apply these CSS scale rules from the beginning of every UI step (and enforce them in Phase 7 viewport/scaling stress suites):
+- **`px` — fixed hardware primitives only:** 1 px `--border` hairlines, `--radius-*` tokens, fixed action/glyph icon boxes (16 px / 20 px), and minimum hit-target floors (`≥ 32 px`). **Never** hard-code fixed `px` widths or heights on outer panels, toolbars, docks, drawers, cards, or plot canvases (e.g. a 1,200 px fixed chart width).
+- **`%` / `fr` / `minmax()` / `clamp()` / `flex-1 min-w-0` + `ResizeObserver`:** containers, docked panels, drawers, and uPlot charts resize fluidly with the viewport across `800×600`, `1024×640`, `1280×800`, `1920×1080`, `2560×1440`, and `125%–200%` zoom with zero overlapping controls (C1b) and zero horizontal clipping. Electron `BrowserWindow` enforces `minWidth` / `minHeight`.
+- **`rem` — root-scaling typography and spacing:** text sizes, panel padding, control gaps, and toolbar heights scale cleanly with root font size / 200% zoom (WCAG 1.4.4).
+- **`em` / `ch` — component rhythm and `en`-width numeric stability:** `em` governs local icon-to-label gaps, indentation, and line-height relative to component font size; `ch` (`en`-width unit) paired with `tabular-nums` fixes the width of timers, live progress readouts, axis coordinates, and numeric metric columns so changing values and EN/JA/VI labels produce CLS 0.
+
 ## 1. Design principles
 1. **Data is the hero.** Chrome stays quiet so spectra and results stand out.
 2. **Colour = meaning.** Neutral greys for UI; hues only for block classes, run states and plotted data.
