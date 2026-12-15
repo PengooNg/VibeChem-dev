@@ -602,6 +602,30 @@
           "n_jobs": "並列ワーカー数",
           "inner_folds": "内側のフォールド"
         }
+      },
+      "monte_carlo": {
+        "title": "モンテカルロ CV",
+        "tip": "一定の割合で訓練・検証へのランダム分割を何度も繰り返します。グループ保持を有効にすると同じグループを分けません。",
+        "search": "MCCV, モンテカルロ, シャッフル分割, ランダム分割, 交差検証, CV",
+        "params": {
+          "n_splits": "分割回数",
+          "size_by": "検証セットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "検証の割合",
+          "n_test": "検証のサンプル数",
+          "group_aware": "グループを分けない",
+          "seed": "乱数シード"
+        }
+      },
+      "test_set": {
+        "title": "外部テストセット検証",
+        "tip": "学習済みモデルを再学習せずに外部または保留テストスペクトルへ適用して評価します。訓練行との重複がある場合は拒否します。",
+        "search": "外部検証, テストセット, ホールドアウト, RMSEP, 予測誤差",
+        "params": {
+          "micro_metrics": "マイクロ平均の指標",
+          "severe_imbalance_ratio": "深刻なクラス不均衡の比"
+        }
       }
     },
     "split": {
@@ -662,6 +686,54 @@
           "stratify.options.y": "y の区間",
           "n_bins": "y の区間数",
           "seed": "乱数シード"
+        }
+      },
+      "duplex": {
+        "title": "Duplex 分割",
+        "tip": "最も離れた点を交互に選び、訓練セットとテストセットの両方がスペクトル空間を均等に覆うように分割します（Snee 1977）。",
+        "search": "Duplex, Snee, 訓練, テスト, 分割",
+        "params": {
+          "size_by": "テストセットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "テストの割合",
+          "n_test": "テストのサンプル数",
+          "group_aware": "グループを分けない",
+          "space": "距離の空間",
+          "space.options.x": "スペクトル (X)",
+          "space.options.pca": "PCA スコア",
+          "variance": "PCA の累積寄与率"
+        }
+      },
+      "by_group": {
+        "title": "グループ別分割",
+        "tip": "バッチや反復などのグループ単位で、指定名またはランダム抽出によりテストセットを取り出します。",
+        "search": "グループ分割, バッチ保留, 訓練, テスト, 分割",
+        "params": {
+          "group_by": "グループ化の方法",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "メタデータ列名",
+          "select_by": "テストグループの選択方法",
+          "select_by.options.groups": "グループ名を指定",
+          "select_by.options.fraction": "割合",
+          "select_by.options.count": "個数",
+          "test_groups": "テストグループ名",
+          "test_fraction": "テストグループの割合",
+          "n_test": "テストグループ数",
+          "seed": "乱数シード"
+        }
+      },
+      "by_column": {
+        "title": "指定列による分割",
+        "tip": "既存のメタデータ列の値（例: train / test）で行を分割します。グループ保持が有効な場合はグループをまたぐ分割を拒否します。",
+        "search": "列分割, ユーザー列, メタデータ分割, 既定分割, ホールドアウト",
+        "params": {
+          "column": "分割に使う列",
+          "train_value": "訓練ラベル",
+          "test_value": "テストラベル",
+          "group_aware": "グループを分けない"
         }
       }
     }

@@ -398,14 +398,33 @@ Hold-out split blocks output `folds: Folds` (one train/test hold-out) plus `trai
 - **Reference.** `galvao2005spxy`.
 
 <a id="duplex"></a>
-### Duplex (`split.duplex`) · T1.10 *(T1.00b addition, approved at the Phase 1 gate)*
+### Duplex (`split.duplex`) · T6.05a
 - **Definition.** Build training and test sets that both cover the X space: the two most distant samples go to training, the next two most distant (of the rest) to test, then the sets alternately take the remaining sample farthest from their own members.
-- **Steps.** 1 distance matrix (as KS) · 2 farthest pair → training · 3 farthest remaining pair → test · 4 alternate: each set takes the remaining sample with the largest min-distance to that set · 5 when the test set reaches n_test, the rest go to training.
-- **Edge cases.** As Kennard–Stone. Unequal set sizes: alternation stops for the full set.
-- **Reference values.** Hand-worked example (8 points in 2-D).
+- **Steps.** 1 distance space z (raw X or PCA scores) and chunked Gram distance rows (O(n p) memory, no n × n matrix) · 2 farthest pair → training · 3 farthest remaining pair → test · 4 alternate: each set takes the remaining sample with the largest min-distance to that set (ties within `tie_tol` → lowest index) · 5 when either set reaches its target size, the rest go to the other set.
+- **Parameters.** `size_by` (`fraction` | `count`), `test_fraction` (default 0.25), `n_test` (default 1), `group_aware` (default true), `space` (`x` | `pca`), `variance` (default 0.99 when `space = pca`).
+- **Edge cases.** As Kennard–Stone. Single-slot initialisation (`n_cal = 1` or `n_test = 1`): picks the unit with the largest sum of distances inside the remaining pool (matching pengoo `_duplex_order`). All distances zero → first available indices.
+- **Reference values.** Hand-worked example (8 points in 2-D, `n_test = 4`, exact selection order `[0, 3, 1, 2, 4, 5, 6, 7]`, test `[1, 2, 5, 7]`).
 - **Tolerance.** Exact.
-- **Implementation.** Port pengoo `_duplex_order`.
-- **Reference.** `snee1977duplex`, `daszykowski2002`.
+- **Implementation.** Port of pengoo `_duplex_order` using chunked Gram rows and `tie_tol` from `split.kennard_stone`.
+- **Reference.** `snee1977duplex`, `daszykowski2002`, `esbensen2010validation`.
+
+<a id="split-by-group"></a>
+### Split by group (`split.by_group`) · T6.05a
+- **Definition.** Hold out whole groups (batches, replicates, classes or a metadata column) into the test set so no selected group is split across training and test.
+- **Steps.** 1 resolve per-row group label from `group_by` (`group_ids` | `classes` | `metadata` + `group_column`) and collect unique groups in first-appearance order · 2 select test groups either by explicit comma-separated `test_groups` (`select_by = groups`) or by seeded random draw (`select_by = fraction | count`, `seed`) · 3 expand chosen groups to rows and record `groups_respected` (`true` iff `group_ids` is absent or no `group_id` spans train and test).
+- **Edge cases.** Missing `group_ids`/`classes` → `BLOCK_INPUT_REQUIREMENT_MISSING`; fewer than 2 groups, empty/unknown `test_groups`, all groups selected, or missing/non-finite `group_column` → `BLOCK_PARAM_INVALID`; NaN in X/y → `BLOCK_MISSING_VALUES`.
+- **Reference values.** Exact membership test on 4 named groups holding out two explicit groups (`T-exact`).
+- **Implementation.** Own NumPy code using shared split helpers.
+- **Reference.** `esbensen2010validation`.
+
+<a id="split-by-column"></a>
+### Split by user column (`split.by_column`) · T6.05a
+- **Definition.** Partition rows into training and test sets using a user-supplied metadata column containing explicit training and test labels.
+- **Steps.** 1 validate `column` exists in `metadata` and `train_value` / `test_value` are non-empty and distinct · 2 match every row against `train_value` (default `"train"`) or `test_value` (default `"test"`), rejecting unrecognized values or an empty side · 3 when `group_aware` is true and `group_ids` is present, refuse any split that breaks a group across train and test (`BLOCK_PARAM_INVALID`) · 4 build `holdout` `Folds`, `train` and `test`.
+- **Edge cases.** Missing column, unexpected cell value, equal labels, empty side, or split group with `group_aware = true` → `BLOCK_PARAM_INVALID`; empty group label with `group_aware = true` → `BLOCK_INPUT_REQUIREMENT_MISSING`; `group_aware = false` allows split groups and sets `groups_respected = false`.
+- **Reference values.** Exact row assignment on string and numeric metadata columns (`T-exact`).
+- **Implementation.** Own NumPy code using shared split helpers.
+- **Reference.** `esbensen2010validation`.
 
 <a id="group-aware-split"></a>
 ### Group-aware selection (option of all split blocks) · T1.10
@@ -463,6 +482,16 @@ Fold blocks output `folds: Folds` (DATA_MODEL.md §4): for each fold, the valida
 - **Parameters.** `k`, `shuffle`, `rng`.
 - **Implementation.** Wrap scikit-learn `GroupKFold(shuffle=True, random_state=…)` (needs scikit-learn ≥ 1.6; we pin 1.9.x): shuffled groups are cut into k sets whose group counts differ by at most one. With `shuffle` false scikit-learn instead gives the largest remaining group to the fold with the fewest rows (balanced rows, not balanced group counts). The dataset has one `group_ids` column, so combining several group columns into `A|B` happens where the group column is built (import), not in this block.
 - **Reference.** `esbensen2010validation`.
+
+<a id="monte-carlo"></a>
+### Monte-Carlo CV (`validate.monte_carlo`) · T6.05a
+- **Definition.** Repeated random subsampling: draw `n_splits` independent train/validation splits, each holding out `test_fraction` (or `n_test`) of the sampling units. Each split is stored as `Fold(fold=0, repeat=i)` (`scheme = "monte_carlo"`).
+- **Parameters.** `n_splits` (≥ 2, default 20), `size_by` (`fraction` | `count`), `test_fraction` (default 0.25), `n_test` (default 1), `group_aware` (default true), `seed` (default 0).
+- **CV aggregation.** Unlike partition schemes (N23), each Monte-Carlo split validates a random subset rather than all rows. `validate.cv` requires ≥ 2 splits with non-empty unique validation rows per split, averages RMSECV and metrics over splits (recording `rmsecv_repeat_sd`), and averages per-row squared errors across the splits in which each row was validated for `haaland_thomas` and `van_der_voet`.
+- **Edge cases.** With `group_aware = true` and `group_ids` present, uses `GroupShuffleSplit` so no group ever spans train and validation (checked by the group-leak assertion); with `group_aware = false` sets `groups_respected = false`. `n_test` outside `[1, n_units - 1]` → `BLOCK_PARAM_INVALID`.
+- **Reference values.** RMSECV curve on `n = 80` (`test_fraction = 0.25`, 6 splits) matches an independent scikit-learn `PLSRegression` loop (`T-lib`); same seed reproduces identical splits.
+- **Implementation.** Wraps scikit-learn `ShuffleSplit` and `GroupShuffleSplit`.
+- **Reference.** `xu2001mccv`, `esbensen2010validation`, `pedregosa2011sklearn`.
 
 ---
 
@@ -615,7 +644,7 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 ### Preprocessing grid search (`validate.grid_search`) · T2.10c
 *DRAFT (T2.10c): new entry, Quan corrects and approves; choices N30, N31 in §0.*
 - **Definition.** Every candidate preprocessing chain of the `search_space` parameter is cross-validated exactly as `validate.cv` would cross-validate a pipeline with that chain wired between the node feeding the model block's first input and the model block: the same model block and parameters, the same `Folds` for every candidate (shared folds), the same CV parameters and LV rule ([cross-validation](#cv)). The search reports one row per candidate and the best candidate.
-- **`search_space`.** Ordered slots; each slot is a list of options; an option is `null` (skip the slot) or `{"block_id", "params"}` of a registered block whose first input is `Spectra`, whose other inputs are optional, and which has a `Spectra` output (preprocessing, scaling; fitted blocks are re-fitted per fold like any block in the refit subgraph). Example: `[[null, {"block_id": "preprocess.snv"}], [null, {"block_id": "preprocess.savgol", "params": {"window": 15, "deriv": 1}}]]` gives four candidates. Default: the file `vibechem_core/blocks/validate/default_search_space.json` (scatter: none, SNV, MSC · baseline: none, detrend degree 1–3 · Savitzky–Golay: none, window 5/15/25 × derivative 1/2, polyorder 2 · scaling: none, autoscale, Pareto; 252 candidates; pengoo's fixed step order with the options our blocks have).
+- **`search_space`.** Ordered slots; each slot is a list of options; an option is `null` (skip the slot) or `{"block_id", "params"}` of either (a) a registered block whose first input is `Spectra`, whose other inputs are optional, and which has a `Spectra` output (preprocessing, scaling; fitted blocks are re-fitted per fold), or (b) *(T6.05a)* the wired model block itself to tune model hyperparameters (e.g. `{"block_id": "model.pls", "params": {"scale": true, "algorithm": "simpls"}}`; multiple model slots merge their overrides in slot order onto the wired model's parameters, are validated against `params_type`, and deduplicate canonically; works in both `validate.grid_search` and `validate.nested_cv`). Example: `[[null, {"block_id": "preprocess.snv"}], [null, {"block_id": "preprocess.savgol", "params": {"window": 15, "deriv": 1}}]]` gives four candidates. Default: the file `vibechem_core/blocks/validate/default_search_space.json` (scatter: none, SNV, MSC · baseline: none, detrend degree 1–3 · Savitzky–Golay: none, window 5/15/25 × derivative 1/2, polyorder 2 · scaling: none, autoscale, Pareto; 252 candidates; pengoo's fixed step order with the options our blocks have).
 - **Steps.** 1 every option checked against the block registry, its parameters filled with defaults and validated · 2 candidates = the product of the slots in the order written, last slot fastest, `null` steps dropped, duplicates removed (N30); size caps N ≤ 1000, M ≤ 1000, N·M ≤ 50000 checked (N31) · 3 per candidate: the [CV](#cv) steps 1–6 on the shared `Folds` (the engine runs each candidate as a `validate.cv` branch of the pipeline) · 4 candidates table: one row per candidate in candidate order · 5 best candidate: smallest RMSECV at its n_lv (N30).
 - **Parameters.** `search_space` (above); `n_jobs` (default −10 = all cores minus 10, at least 1; N31); the [`validate.cv` parameters](#cv), applied to every candidate.
 - **Outputs.** `results: Results`, `kind = search`: `candidates` = `candidate` (0 …), `chain` (canonical JSON `[{"block_id", "params"}, …]`, sorted keys, all parameters), every CV metric name of the candidates (`validate.cv` names) including `n_lv`, and `rmsecv_at_n_lv` (the N30 criterion); `metrics`, `y_unit` and `predictions` = those of the best candidate; `details` = `best` (row), `best_chain`, `n_candidates`, `criterion` (`rmsecv_at_n_lv`), `lv_rule`, `aggregation`. Warnings of the candidates' CV nodes are reported once each on the search node. No `model` output: the best chain's fitted preprocessing states are not kept as a `Model`, and a PLS state alone cannot predict raw spectra; the user wires the blocks of `details.best_chain` on the canvas and runs `validate.cv` on them. Options: (a) none in v1, (b) a bundled chain + PLS `Model`, (c) the UI builds the chain as nodes; revisited with the UI (N30).
@@ -636,6 +665,16 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 - **Reference values.** Gasoline rows 1-50, outer 5 contiguous blocks, inner 4 contiguous blocks, PLS 1-10 LV, `global_min`: the per-fold choices (chain, LV count), the out-of-fold predictions and the outer RMSECV equal a hand-written scikit-learn nested CV (`GridSearchCV` over `Pipeline(passthrough | SNV, PLSRegression(scale=False))` with `neg_mean_squared_error` on the inner splits, refit on the outer training rows; equal inner folds, so the mean fold MSE ranks like the pooled RMSECV), with and without SNV in the search space (`T-lib`). Each fold's predictions at its own LV count = scikit-learn `PLSRegression(n_components = a_f)` fitted on the fold's training rows (`T-lib`).
 - **Implementation.** Core block `validate.nested_cv` (step 4, on `validate.cv` `cross_validate` with per-fold LV counts); engine `vibechem_engine.runners`: the node is expanded like a grid search (one `validate.cv` branch per candidate on the outer folds); after the top-level stage a sub-run of `runners.nested.inner_pipeline` per outer fold (the nodes upstream of the model, the `inner_folds` node on the fold source stream, a `validate.grid_search` node; sources = the outer training rows, so the compiler's fold plans and leakage rules apply to every inner run) gives the choice (steps 1-2); the sub-runs of all outer folds run in lockstep on one scheduler (ARCHITECTURE.md §3.4, decision by Quan 2026-11-28): each stage of all of them is one scheduler call, earlier outer folds first, each task with its own sub-run's seed, so idle cores take the next outer folds' inner tasks and the results equal running the outer folds one after another; then only the chosen branch's fold tasks run for that outer fold (step 3). scikit-learn's nested CV is used only as the test reference.
 - **Reference.** `varma2006bias`, `filzmoser2009repeated`, `stone1974cv`.
+
+<a id="test-set"></a>
+### External test-set validation (`validate.test_set`) · T6.05a
+- **Definition.** Evaluate an already-fitted regression (`model.pls`) or classification (`model.plsda`) model on held-out or external test spectra without refitting, reporting METHODS.md §8 prediction-set (`p`) metrics and per-sample predictions.
+- **Steps.** 1 run-time leakage guard: if `model.fitted_rows` is present and shares any `row_index` with `spectra` of the same `source_id`, raise `PIPELINE_LEAKAGE` (DATA_MODEL.md §4.6) · 2 verify the input state is a predictive model (`PLS` or `PLS-DA`) and test labels (`y` or `classes`) are present and finite · 3 predict on `spectra` using the fitted state (in pipelines where `split.test` or an external `data.dataset` is wired directly into `validate.test_set.spectra`, the engine replays upstream preprocessing between the split/source boundary and the model using the already-fitted states, never refitting) and compute set-`p` metrics (`rmsep`, `r2p`, `sep`, `bias_p`, `slope_p`, `intercept_p`, `rpd_p`, `rpiq_p`, `rss_p`; PLS2 `per_column`; PLS-DA `accuracy_p`, `sensitivity_p`, `specificity_p`, `auc_p`, `per_class`).
+- **Parameters.** `micro_metrics` (bool, default false, advanced) · `severe_imbalance_ratio` (float ≥ 1, default 20, advanced).
+- **Leakage safety.** Static compiler rule (`compiler/leakage.py`) rejects `validate.test_set` when `model` and `spectra` share a data source without passing opposite `(split, "train")` and `(split, "test")` halves of a common split. Run-time `FittedRows` (attached to `State` by `PLS.fit`, `PLSDA.fit`, and `runners.execute_task`, preserved by `PLS.truncate` and `ResultCache`) catches any remaining row overlap across distinct nodes.
+- **Reference values.** 40-train / 25-test PLS1 RMSEP matches independent `sklearn.cross_decomposition.PLSRegression(n_components=3, scale=False)` (`T-lib`); hold-out pipeline with fitted `preprocess.msc` matches manual train-fitted `MSC.apply(test)` + `PLS.apply` to `1e-12`.
+- **Implementation.** Core block `validate.test_set` + engine runner helper `vibechem_engine.runners.test_set`.
+- **Reference.** `iso12099_2010`, `fearn2002sep`, `bellonmaurel2010rpiq`, `fawcett2006roc`.
 
 ---
 

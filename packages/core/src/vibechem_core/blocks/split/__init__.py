@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from typing import TypedDict
+from typing import Protocol, TypedDict, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -50,8 +50,19 @@ class SplitParams:
     group_aware: bool = Param(True)
 
 
+class SizeParams(Protocol):
+    """Parameter objects with ``size_by``, ``test_fraction`` and ``n_test``."""
+
+    @property
+    def size_by(self) -> str: ...
+    @property
+    def test_fraction(self) -> float: ...
+    @property
+    def n_test(self) -> int: ...
+
+
 def n_test_units(
-    params: SplitParams, n_units: int, n_pool: int | None = None, n_strata: int = 1
+    params: SizeParams, n_units: int, n_pool: int | None = None, n_strata: int = 1
 ) -> int:
     """Number of test units (``ceil(f * n_units)`` or ``n_test``).
 
@@ -99,6 +110,56 @@ def unit_means(values: NDArray[np.float64], units: NDArray[np.intp]) -> NDArray[
     return sums / np.bincount(units, minlength=n_units)[:, None]
 
 
+def metadata_label(value: object, param_id: str) -> str:
+    """Format one metadata cell as a non-empty label (matching ``data.average`` / ``explore.snr``)."""
+    if isinstance(value, np.generic):
+        value = cast(object, value.item())
+    if isinstance(value, bool | int):
+        return str(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ParamError(BLOCK_PARAM_INVALID, {"param_id": param_id, "reason": "constraint"})
+        return str(int(value)) if value.is_integer() and abs(value) < 2**53 else repr(value)
+    label = str(value).strip()
+    if not label:
+        raise ParamError(BLOCK_PARAM_INVALID, {"param_id": param_id, "reason": "constraint"})
+    return label
+
+
+def groups_intact(spectra: SpectralDataset, is_test: NDArray[np.bool_]) -> bool:
+    """True when ``spectra`` has no ``group_ids`` or no group spans both train and test."""
+    if spectra.group_ids is None:
+        return True
+    ids = np.asarray(spectra.group_ids)
+    return np.intersect1d(ids[~is_test], ids[is_test]).size == 0
+
+
+def holdout_mask(
+    spectra: SpectralDataset,
+    is_test: NDArray[np.bool_],
+    groups_respected: bool,
+    seed: int | None,
+    step: str,
+) -> SplitOutputs:
+    """Build the three hold-out outputs from a per-row boolean ``is_test`` mask."""
+    train_pos, test_pos = np.flatnonzero(~is_test), np.flatnonzero(is_test)
+    fold = Fold(0, 0, spectra.row_index[train_pos], spectra.row_index[test_pos])
+    folds = FoldSet(
+        "holdout",
+        spectra.source_id,
+        spectra.n_samples,
+        (fold,),
+        groups_respected=groups_respected,
+        seed=seed,
+    )
+
+    def part(positions: NDArray[np.intp], name: str) -> SpectralDataset:
+        sub = spectra.subset(positions)
+        return replace(sub, history=(*sub.history, f"{step}[{name}]"))
+
+    return {"folds": folds, "train": part(train_pos, "train"), "test": part(test_pos, "test")}
+
+
 def holdout(
     spectra: SpectralDataset,
     test_units: NDArray[np.bool_],
@@ -109,19 +170,4 @@ def holdout(
 ) -> SplitOutputs:
     """Expand selected units to rows and build the three outputs."""
     is_test = test_units[units]
-    train_pos, test_pos = np.flatnonzero(~is_test), np.flatnonzero(is_test)
-    fold = Fold(0, 0, spectra.row_index[train_pos], spectra.row_index[test_pos])
-    folds = FoldSet(
-        "holdout",
-        spectra.source_id,
-        spectra.n_samples,
-        (fold,),
-        groups_respected=spectra.group_ids is None or group_aware,
-        seed=seed,
-    )
-
-    def part(positions: NDArray[np.intp], name: str) -> SpectralDataset:
-        sub = spectra.subset(positions)
-        return replace(sub, history=(*sub.history, f"{step}[{name}]"))
-
-    return {"folds": folds, "train": part(train_pos, "train"), "test": part(test_pos, "test")}
+    return holdout_mask(spectra, is_test, spectra.group_ids is None or group_aware, seed, step)

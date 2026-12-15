@@ -163,9 +163,16 @@ def cross_validate(
         (s[: n_lv_max + 1] - y) / c for s, y, c in zip(sweeps, y_true, space, strict=True)
     ]  # (A+1, n_f, k)
 
-    # Step 2: one out-of-fold prediction for every row of the folds, per repeat (N23)
+    # Step 2: one out-of-fold prediction for every row of the folds, per repeat (N23);
+    # Monte-Carlo CV validates an independent random subset in each repeat instead of a partition
     repeats = sorted({r.fold.repeat for r in fold_runs})
     members = {rep: [i for i, r in enumerate(fold_runs) if r.fold.repeat == rep] for rep in repeats}
+    is_mc = folds.scheme == "monte_carlo"
+    if is_mc and len(repeats) < 2:
+        raise BlockInputError(
+            VALIDATION_FOLDS_INVALID,
+            {"reason": "missing_prediction", "repeat": repeats[0] if repeats else 0},
+        )
     first_rows: NDArray[np.int64] | None = None
     for rep, idx in members.items():
         rows = np.concatenate([fold_runs[i].validation.row_index for i in idx])
@@ -173,6 +180,12 @@ def cross_validate(
             raise BlockInputError(
                 VALIDATION_FOLDS_INVALID, {"reason": "duplicate_prediction", "repeat": rep}
             )
+        if is_mc:
+            if rows.size == 0:
+                raise BlockInputError(
+                    VALIDATION_FOLDS_INVALID, {"reason": "missing_prediction", "repeat": rep}
+                )
+            continue
         rows = np.sort(rows)
         if rows.size != folds.n_samples or (
             first_rows is not None and not np.array_equal(rows, first_rows)
@@ -187,11 +200,16 @@ def cross_validate(
     fold_rmse = np.stack([np.sqrt((e**2).mean(axis=(1, 2))) for e in errors], axis=1)
     press_r: list[NDArray[np.float64]] = []
     rmsecv_r: list[NDArray[np.float64]] = []
-    row_sq_r: list[NDArray[np.float64]] = []  # (A+1, n) in row_index order
+    row_sq_r: list[NDArray[np.float64]] = []  # (A+1, n) in row_index order for partition schemes
+    mc_rows_per_rep: list[tuple[NDArray[np.int64], NDArray[np.float64]]] = []
     for idx in members.values():
         e = np.concatenate([errors[i] for i in idx], axis=1)
-        order = np.argsort(np.concatenate([fold_runs[i].validation.row_index for i in idx]))
-        row_sq_r.append((e[:, order] ** 2).sum(axis=2))
+        rep_rows = np.concatenate([fold_runs[i].validation.row_index for i in idx])
+        if is_mc:
+            mc_rows_per_rep.append((rep_rows, (e**2).sum(axis=2)))
+        else:
+            order = np.argsort(rep_rows)
+            row_sq_r.append((e[:, order] ** 2).sum(axis=2))
         press_r.append((e**2).sum(axis=(1, 2)))
         if params.aggregation == "pooled":
             rmsecv_r.append(np.sqrt((e**2).mean(axis=(1, 2))))
@@ -202,7 +220,17 @@ def cross_validate(
     # residual of each row, mean over repeats (N26)
     rmsecv = np.mean(rmsecv_r, axis=0)
     press = np.mean(press_r, axis=0)
-    row_sq_err = np.mean(row_sq_r, axis=0)
+    if is_mc:
+        seen = np.unique(np.concatenate([r for r, _ in mc_rows_per_rep]))
+        sq_sum = np.zeros((n_lv_max + 1, seen.size))
+        sq_cnt = np.zeros(seen.size)
+        for rep_rows, rep_sq in mc_rows_per_rep:
+            pos = np.searchsorted(seen, rep_rows)
+            sq_sum[:, pos] += rep_sq
+            sq_cnt[pos] += 1.0
+        row_sq_err = sq_sum / sq_cnt
+    else:
+        row_sq_err = np.mean(row_sq_r, axis=0)
     fold_sd, fold_se = fold_sd_se(fold_rmse)
 
     # Step 5: LV count chosen by the rule; the randomisation seed is drawn from the run's
@@ -389,7 +417,12 @@ def _check_y_scales(
     y_true: list[NDArray[np.float64]], members: dict[int, list[int]], threshold: float
 ) -> None:
     first = next(iter(members.values()))
-    var = np.var(np.concatenate([y_true[i] for i in first]), axis=0, ddof=1)
+    y_mat = np.concatenate([y_true[i] for i in first])
+    if y_mat.shape[0] < 2:
+        y_mat = np.concatenate(y_true)
+    if y_mat.shape[0] < 2:
+        return
+    var = np.var(y_mat, axis=0, ddof=1)
     ratio = float(var.max() / var.min()) if var.min() > 0 else math.inf
     if ratio > threshold:
         warnings.warn(

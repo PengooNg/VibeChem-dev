@@ -18,7 +18,9 @@ from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.scaling import MeanCentre
 from vibechem_core.blocks.preprocess.snv import SNV
 from vibechem_core.blocks.split.random_split import RandomSplit
+from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.folds import KFold
+from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 
@@ -74,6 +76,8 @@ for _block in (
     KMeans,
     RandomSplit,
     KFold,
+    CrossValidation,
+    TestSet,
     Impute,
 ):
     REGISTRY.register(_block)
@@ -83,6 +87,8 @@ BLOCKS = {
     "src2": "test.source",
     "pred": "test.predict",
     "cv": "test.cv",
+    "cv_real": "validate.cv",
+    "test_set": "validate.test_set",
     "snv": "preprocess.snv",
     "msc": "preprocess.msc",
     "centre": "preprocess.mean_centre",

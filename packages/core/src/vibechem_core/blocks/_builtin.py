@@ -31,6 +31,9 @@ from vibechem_core.blocks.preprocess.scaling import Autoscale, MeanCentre, Paret
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale
 from vibechem_core.blocks.preprocess.smooth import Smooth
 from vibechem_core.blocks.preprocess.snv import SNV
+from vibechem_core.blocks.split.by_column import SplitByColumn
+from vibechem_core.blocks.split.by_group import SplitByGroup
+from vibechem_core.blocks.split.duplex import Duplex
 from vibechem_core.blocks.split.kennard_stone import KennardStone
 from vibechem_core.blocks.split.random_split import RandomSplit
 from vibechem_core.blocks.split.spxy import SPXY
@@ -40,11 +43,13 @@ from vibechem_core.blocks.validate.folds import (
     GroupKFold,
     KFold,
     LeaveOneOut,
+    MonteCarloCV,
     RepeatedKFold,
     VenetianBlinds,
 )
 from vibechem_core.blocks.validate.grid_search import GridSearch
 from vibechem_core.blocks.validate.nested_cv import NestedCV
+from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.registry import Registry
 
 
@@ -52,8 +57,9 @@ def build_registry() -> Registry:
     registry = Registry()
     for block in (
         Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
-        SNV, KennardStone, RandomSplit, SPXY, CrossValidation, ContiguousBlocks, GroupKFold,
-        KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PCA,
+        SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
+        CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
+        RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, TestSet, PCA,
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection,

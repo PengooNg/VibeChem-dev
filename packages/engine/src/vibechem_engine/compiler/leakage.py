@@ -233,7 +233,13 @@ def _leaky_ports(
 
 
 def _stale_states(meta: BlockMeta, inputs: Sequence[tuple[str, frozenset[Tag]]]) -> list[str]:
-    """State input ports of one node that may have seen the test rows it is applied to."""
+    """State input ports of one node that may have seen the test rows it is applied to.
+
+    For ``validate.test_set`` (external test-set validation, DATA_MODEL.md §4.6), a model
+    and test spectra sharing a data source are also leaky unless they passed opposite
+    ``(split, "train")`` / ``(split, "test")`` halves of a common split (catching
+    unsplit-dataset or train-on-train evaluation statically).
+    """
     states = {p.port_id for p in meta.inputs if p.port_type in _STATE_TYPES}
     tests = {
         (src, split)
@@ -243,7 +249,7 @@ def _stale_states(meta: BlockMeta, inputs: Sequence[tuple[str, frozenset[Tag]]])
         for split, part in path
         if part == "test"
     }
-    return [
+    leaky = [
         port_id
         for port_id, tags in inputs
         if port_id in states
@@ -254,3 +260,21 @@ def _stale_states(meta: BlockMeta, inputs: Sequence[tuple[str, frozenset[Tag]]])
             if other == src
         )
     ]
+    if meta.block_id != "validate.test_set":
+        return leaky
+    data_tags = [tag for port_id, tags in inputs if port_id not in states for tag in tags]
+    for port_id, tags in inputs:
+        if port_id not in states or port_id in leaky:
+            continue
+        for src, model_path in tags:
+            train_splits = {split for split, part in model_path if part == "train"}
+            for other, spec_path in data_tags:
+                if other != src:
+                    continue
+                test_splits = {split for split, part in spec_path if part == "test"}
+                if not (train_splits & test_splits):
+                    leaky.append(port_id)
+                    break
+            if port_id in leaky:
+                break
+    return leaky

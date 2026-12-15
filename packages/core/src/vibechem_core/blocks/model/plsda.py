@@ -88,7 +88,7 @@ class PLSDA(Block):
                 params.n_components, params.n_components_mode, scale=False, algorithm="nipals"
             ),
         )
-        return State({**pls.values, "classes": names}, pls.arrays)
+        return State({**pls.values, "classes": names}, pls.arrays, fitted_rows=pls.fitted_rows)
 
     def apply(
         self,
