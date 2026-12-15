@@ -350,6 +350,95 @@
           "n_components": "Principal components (PCs)",
           "confidence": "Confidence level of the limits"
         }
+      },
+      "hierarchical": {
+        "title": "Hierarchical clustering",
+        "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
+        "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
+        "params": {
+          "linkage": "Linkage method",
+          "linkage.options.ward": "Ward (minimum variance)",
+          "linkage.options.average": "Average (UPGMA)",
+          "linkage.options.complete": "Complete (maximum)",
+          "linkage.options.single": "Single (minimum)",
+          "linkage.options.weighted": "Weighted (WPGMA)",
+          "metric": "Distance metric",
+          "metric.options.euclidean": "Euclidean",
+          "metric.options.correlation": "Correlation (1 − r)",
+          "metric.options.cosine": "Cosine",
+          "metric.options.cityblock": "Manhattan (cityblock)",
+          "cut_mode": "Cut tree by",
+          "cut_mode.options.n_clusters": "Number of clusters",
+          "cut_mode.options.height": "Merge height",
+          "n_clusters": "Clusters",
+          "height": "Cut height",
+          "optimal_ordering": "Optimal leaf ordering"
+        }
+      },
+      "kmeans": {
+        "title": "k-Means clustering",
+        "tip": "Partitions spectra into k clusters around learned centroids. Centroids are fitted on training rows only, so new spectra can be assigned without refitting.",
+        "search": "k-means, kmeans, clustering, centroids, partition, unsupervised",
+        "params": {
+          "n_clusters": "Clusters (k)",
+          "init": "Initialisation",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "Random",
+          "n_init": "Restarts (n_init)",
+          "max_iter": "Maximum iterations",
+          "seed": "Random seed"
+        }
+      },
+      "correlation": {
+        "title": "Correlation",
+        "tip": "Computes Pearson or Spearman correlation between every wavelength and Y (correlation spectrum), or correlation matrices between samples or wavelengths.",
+        "search": "correlation, pearson, spearman, correlation spectrum, heatmap, matrix, r",
+        "params": {
+          "mode": "Correlation target",
+          "mode.options.spectrum": "Wavelengths vs Y (spectrum)",
+          "mode.options.samples": "Samples vs samples (matrix)",
+          "mode.options.variables": "Wavelengths vs wavelengths (matrix)",
+          "method": "Correlation method",
+          "method.options.pearson": "Pearson (linear)",
+          "method.options.spearman": "Spearman (rank)"
+        }
+      },
+      "snr": {
+        "title": "SNR per group",
+        "tip": "Computes the signal-to-noise ratio (mean divided by SD), mean, or SD across replicate spectra in each group.",
+        "search": "SNR, signal to noise, noise, replicates, standard deviation, quality",
+        "params": {
+          "output": "Output spectrum",
+          "output.options.snr": "Signal-to-noise ratio (mean / SD)",
+          "output.options.mean": "Group mean",
+          "output.options.std": "Group SD",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_by.options.all": "All rows (one group)",
+          "group_column": "Metadata column",
+          "ddof": "Degrees of freedom (ddof)",
+          "ddof.options.0": "0 (population)",
+          "ddof.options.1": "1 (sample)"
+        }
+      },
+      "integrate": {
+        "title": "Band integration",
+        "tip": "Measures band area, peak height, peak position, or intensity at a wavelength for each spectrum over one or more spectral ranges.",
+        "search": "integrate, band integration, peak area, peak height, peak position, trapezoid",
+        "params": {
+          "method": "Measurement",
+          "method.options.area_baseline": "Area above linear baseline",
+          "method.options.area_baseline_abs": "Absolute area from baseline",
+          "method.options.area_zero": "Area from zero",
+          "method.options.peak_height_baseline": "Peak height above baseline",
+          "method.options.peak_height_zero": "Peak height from zero",
+          "method.options.peak_position_baseline": "Peak position (baseline subtracted)",
+          "method.options.peak_position_zero": "Peak position (from zero)",
+          "method.options.value_at": "Value at nearest wavelength",
+          "ranges": "Spectral bands"
+        }
       }
     },
     "model": {

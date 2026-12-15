@@ -9,7 +9,12 @@ from vibechem_core.blocks.data.dataset import Dataset
 from vibechem_core.blocks.data.impute import Impute
 from vibechem_core.blocks.data.interpolate import Interpolate
 from vibechem_core.blocks.data.select import Select
+from vibechem_core.blocks.explore.correlation import Correlation
+from vibechem_core.blocks.explore.hierarchical import HierarchicalClustering
+from vibechem_core.blocks.explore.integrate import BandIntegration
+from vibechem_core.blocks.explore.kmeans import KMeans
 from vibechem_core.blocks.explore.pca import PCA
+from vibechem_core.blocks.explore.snr import SNR
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection
@@ -48,7 +53,8 @@ def build_registry() -> Registry:
     for block in (
         Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, CrossValidation, ContiguousBlocks, GroupKFold,
-        KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PCA, Smooth, Convert,
+        KFold, LeaveOneOut, RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PCA,
+        HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection,
     ):  # fmt: skip

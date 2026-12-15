@@ -14,7 +14,7 @@
 - [7. PLS-DA](#plsda)
 - [8. Metrics](#8-metrics): [regression](#regression-metrics) · [RMSECV aggregation](#rmsecv) · [classification](#classification-metrics)
 - [9. Validation](#9-validation): [cross-validation](#cv) · [LV-number rules](#lv-rules) · [preprocessing grid search](#grid-search) · [nested CV](#nested-cv)
-- [10. Exploration](#10-exploration): [PCA with T² and Q](#pca)
+- [10. Exploration](#10-exploration): [PCA with T² and Q](#pca) · [hierarchical clustering](#hierarchical) · [k-Means](#kmeans) · [correlation](#correlation) · [SNR per group](#snr) · [band integration](#integrate)
 
 ---
 
@@ -659,3 +659,70 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 - **Implementation.** Wrap scikit-learn `PCA(svd_solver="full")` (all components, so the Q limit sees every residual eigenvalue; `explained_variance_` uses n − 1); T², Q, leverage and limits ported from pengoo `_plot_outlier_diagnostics` with its two defects fixed (TECH_STACK.md §11.2): the calibration T² limit is the Beta limit, and the Q limit no longer falls back to a percentile silently. pengoo also summed θ over only the fitted 10 components, which underestimated θ; here θ covers all residual eigenvalues. Quantiles from SciPy `stats`.
 - **Library differences.** pengoo autoscaled X inside the PCA and took T²/Q on the component count reaching 95 % cumulative variance (N33). scikit-learn's own sign rule (`svd_flip`) is replaced by the N16-style rule so signs do not depend on the solver.
 - **Reference.** `wold1987pca`, `jackson1979q`, `tracy1992t2`, `box1954`, `nomikos1995`, `pedregosa2011sklearn`.
+
+<a id="hierarchical"></a>
+### Hierarchical clustering (`explore.hierarchical`) · T6.04b
+*DRAFT (T6.04b): new entry, Quan corrects and approves.*
+- **Definition.** Agglomerative hierarchical clustering of the spectra with a linkage matrix, dendrogram tree spans and flat cluster assignments cut by cluster count or merge height. Not fitted (operates on the input dataset as a whole).
+- **Formula.** Pairwise distance $d(x_i, x_j)$ under the chosen `metric` (`euclidean`, `correlation`, `cosine`, `cityblock`); merges start from $n$ singletons and combine the closest cluster pair $(A, B)$ at each step using the chosen linkage: `single` ($\min d$), `complete` ($\max d$), `average` (UPGMA, $\frac{1}{|A||B|}\sum d$), `weighted` (WPGMA), or `ward` ($\sqrt{\frac{2|A||B|}{|A|+|B|}} \|\bar x_A - \bar x_B\|_2$, Euclidean only).
+- **Steps.** 1 validate input (no NaN, $n \ge 2$, `ward` requires `euclidean`, `n_clusters` $\le n$) · 2 condensed pairwise distances (`scipy.spatial.distance.pdist`); reject constant/zero rows when `correlation`/`cosine` is undefined · 3 linkage matrix $Z$ (`scipy.cluster.hierarchy.linkage`, optional Bar-Joseph optimal leaf ordering) · 4 build binary tree from $Z$ (ported Orange3 `tree_from_linkage`) to extract leaf order and merge spans · 5 cut tree via `top_clusters(tree, k)` (`cut_mode = n_clusters`) or `prune(tree, height=h)` (`cut_mode = height`) and assign 1-based cluster labels left-to-right on the dendrogram · 6 return `clusters: Table` (`row_index`, `sample_id`, `cluster`, `leaf_order`) and `dendrogram: Table` (`merge_id`, `left`, `right`, `distance`, `count`, `range_start`, `range_end`).
+- **Parameters.** `linkage` ∈ {`ward` (default), `average`, `complete`, `single`, `weighted`}; `metric` ∈ {`euclidean` (default), `correlation`, `cosine`, `cityblock`}; `cut_mode` ∈ {`n_clusters` (default), `height`}; `n_clusters` $\ge 1$, default 3; `height` $\ge 0$, default 0.0; `optimal_ordering` bool, default false.
+- **Edge cases.** $n < 2$, `ward` with non-Euclidean metric, or `n_clusters` $> n$ → `BLOCK_PARAM_INVALID`. Constant row with `correlation` or zero-norm row with `cosine` → `BLOCK_CONSTANT_SPECTRA`. NaN → `BLOCK_MISSING_VALUES`. Height cut at 0 yields singletons unless identical spectra merge at distance 0; height $\ge$ root merge yields 1 cluster.
+- **Reference values.** Hand-calculated 4-point 2D set $\{(0,0),(0,2),(10,0),(10,4)\}$: exact merge heights for `single` (2, 4, 10), `complete` (2, 4, $\sqrt{116}$), `average` (2, 4, $(10+\sqrt{116}+2\sqrt{104})/4$), `ward` (2, 4, $\sqrt{202}$) and `cityblock`/`single` (2, 4, 10).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Wraps `scipy.spatial.distance.pdist` and `scipy.cluster.hierarchy.linkage`; ports `Tree`, `tree_from_linkage`, `prune`, `top_clusters` from Orange3 `Orange/clustering/hierarchical.py` (`THIRD_PARTY.md`).
+- **Reference.** `ward1963hierarchical`, `virtanen2020scipy`.
+
+<a id="kmeans"></a>
+### k-Means clustering (`explore.kmeans`) · T6.04b
+*DRAFT (T6.04b): new entry, Quan corrects and approves.*
+- **Definition.** Partition $n$ spectra into $k$ clusters by minimising within-cluster squared Euclidean distance (inertia) via Lloyd's algorithm. Fitted: centroids are learned on training rows in `fit`, and `apply` assigns any matching spectra to their nearest centroid.
+- **Formula.** Minimise $\sum_{c=0}^{k-1} \sum_{i \in C_c} \|x_i - \mu_c\|_2^2$ with $\mu_c = \frac{1}{|C_c|} \sum_{i \in C_c} x_i$. Assignment: $\hat c(x) = \arg\min_c \|x - \mu_c\|_2$ (exact ties → lowest cluster index).
+- **Steps.** `fit`: 1 validate finite $X$ and $k \le n_{\text{train}}$ · 2 draw a 32-bit integer seed from `rng` (or `default_rng(seed)`) · 3 fit `sklearn.cluster.KMeans(algorithm="lloyd")` · 4 store `centers`, `axis`, `inertia`, `n_iter` and `seed` in `State` (no pickle). `apply`: 5 check axis compatibility and finite $X$ · 6 compute Euclidean distances to stored centroids and assign nearest cluster (`clusters: Table`: `row_index`, `sample_id`, `cluster`, `distance`).
+- **Parameters.** `n_clusters` $k \ge 1$, default 3; `init` ∈ {`k-means++` (default), `random`}; `n_init` ∈ [1, 100], default 10 (advanced); `max_iter` ∈ [1, 10000], default 300 (advanced); `seed` $\ge 0$, default 0.
+- **Edge cases.** $k > n_{\text{train}}$ → `BLOCK_PARAM_INVALID`. Axis mismatch in `apply` → `BLOCK_INPUT_AXIS_MISMATCH`. NaN → `BLOCK_MISSING_VALUES`. Workers cap BLAS/OpenMP at 1 thread, so 1 worker and $N$ workers give identical labels for the same seed.
+- **Reference values.** Hand-calculated two separated pairs $\{(0,0),(2,0)\}$ and $\{(10,0),(12,0)\}$: exact centroids $(1,0)$ and $(11,0)$, distances 1.0, inertia 4.0, and exact distances for unseen points $(1.5,0)$ (0.5) and $(11,3)$ (3.0). Engine determinism test: 1 worker vs 4 workers on `gasoline_nir` produce bit-for-bit identical labels.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Wraps `sklearn.cluster.KMeans` in `fit`; plain NumPy centroid distances in `apply`.
+- **Reference.** `lloyd1982kmeans`, `arthur2007kmeanspp`, `pedregosa2011sklearn`.
+
+<a id="correlation"></a>
+### Correlation spectrum and matrix (`explore.correlation`) · T6.04b
+*DRAFT (T6.04b): new entry, Quan corrects and approves.*
+- **Definition.** Pearson or Spearman correlation between each spectral variable and each response column (`spectrum`), between pairs of spectra (`samples`), or between pairs of wavelengths (`variables`).
+- **Formula.** Pearson $r(u, v) = \frac{\sum (u_i - \bar u)(v_i - \bar v)}{\sqrt{\sum (u_i - \bar u)^2}\sqrt{\sum (v_i - \bar v)^2}}$, clipped to $[-1, 1]$; zero denominator → `NaN`. Spearman applies average-tie ranks (`scipy.stats.rankdata`) before the Pearson formula.
+- **Steps.** 1 validate finite $X$ (and $Y$ for `spectrum`), require $Y$ for `spectrum` and $\ge 2$ observations along the correlated axis · 2 (`spectrum`) optional rank transform, vectorised profile per Y column (`wavelength`, `r_<col>`) · 3 (`samples`) optional per-row rank transform, $n \times n$ sample correlation matrix (`row_index`, `sample_id`, one column per sample) · 4 (`variables`) optional per-column rank transform, $p \times p$ wavelength correlation matrix (`wavelength`, one column per axis value).
+- **Parameters.** `mode` ∈ {`spectrum` (default), `samples`, `variables`}; `method` ∈ {`pearson` (default), `spearman`}.
+- **Edge cases.** Missing `y` in `spectrum` mode → `BLOCK_INPUT_REQUIREMENT_MISSING`. Fewer than 2 samples (`spectrum`/`variables`) or fewer than 2 variables (`samples`) → `BLOCK_PARAM_INVALID`. NaN → `BLOCK_MISSING_VALUES`. Zero-variance spectrum, wavelength or response gives `NaN` with no divide warnings.
+- **Reference values.** Hand-calculated 4-sample Pearson profile ($r = +1, -1, 1/\sqrt{5}, \text{NaN}$) and 4-point Spearman rank permutation ($\rho = 1 - \frac{6 \cdot 2}{4 \cdot 15} = 0.8$).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of pengoo `_pearson_profile` (`pengoo/eda_spectra.py`) extended with multi-Y, correlation matrices and SciPy `rankdata`.
+- **Library differences.** pengoo returned all-NaN for $n < 3$; here $n < 2$ raises `BLOCK_PARAM_INVALID` and $n = 2$ computes the defined $\pm 1$ / `NaN` correlation.
+- **Reference.** `virtanen2020scipy`.
+
+<a id="snr"></a>
+### SNR per group (`explore.snr`) · T6.04b
+*DRAFT (T6.04b): new entry, Quan corrects and approves.*
+- **Definition.** Per-wavelength signal-to-noise ratio ($\bar x_g / s_g$), mean ($\bar x_g$), or standard deviation ($s_g$) across replicate spectra in each group.
+- **Formula.** For group $g$ with $n_g$ spectra at wavelength $j$: $\bar x_{g,j} = \frac{1}{n_g}\sum_{i \in g} x_{i,j}$, $s_{g,j} = \sqrt{\frac{1}{n_g - \text{ddof}}\sum_{i \in g} (x_{i,j} - \bar x_{g,j})^2}$ (for $n_g > \text{ddof}$, else `NaN`), $\text{SNR}_{g,j} = \bar x_{g,j} / s_{g,j}$ when $s_{g,j} > 0$, else `NaN`.
+- **Steps.** 1 reject NaN in $X$ and partition rows into groups in first-appearance order (`group_by`) · 2 compute mean, SD (`ddof`), or SNR per group (`NaN` where $n_g \le \text{ddof}$ or $s = 0$, never $\pm\infty$) · 3 return one `Spectra` row per group (`sample_id = group_id = label`, `row_index` = first member, `metadata.n_replicates`, `signal_unit = "arbitrary"` for `snr`).
+- **Parameters.** `output` ∈ {`snr` (default), `mean`, `std`}; `group_by` ∈ {`group_ids` (default), `classes`, `metadata`, `all`}; `group_column` (visible when `group_by = metadata`); `ddof` ∈ {0, 1}, default 1 (§1).
+- **Edge cases.** Missing `group_ids` / `classes` → `BLOCK_INPUT_REQUIREMENT_MISSING`; missing/empty/non-finite `group_column` → `BLOCK_PARAM_INVALID`; NaN in $X$ → `BLOCK_MISSING_VALUES`. Singleton group or identical replicates give `NaN` rather than `inf` (so output stays a valid `SpectralDataset`).
+- **Reference values.** Hand-calculated 3-replicate group `[10, 12, 14]`: mean 12, SD(ddof=1) 2, SNR(ddof=1) 6.0, SNR(ddof=0) $12/\sqrt{8/3}$.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Orange-Spectroscopy `owsnr.calc_table_np` in plain NumPy (no `bottleneck`, no Qt; `THIRD_PARTY.md`).
+- **Library differences.** `owsnr` used `bottleneck.nanstd` (`ddof = 0`) and could produce `inf`; here `ddof` defaults to 1 (§1; option `0` matches `owsnr`) and zero SD yields `NaN`.
+
+<a id="integrate"></a>
+### Band integration (`explore.integrate`) · T6.04b
+*DRAFT (T6.04b): new entry, Quan corrects and approves.*
+- **Definition.** Extract per-spectrum scalar features over one or more wavelength bands: trapezoidal area, peak height, peak position, or intensity at a target axis point.
+- **Formula.** On the ascending-sorted slice $(x_s, y_s)$ with $lo \le x_s \le hi$: linear edge baseline $b(x) = y_s[0] + (y_s[-1] - y_s[0])\frac{x - x_s[0]}{x_s[-1] - x_s[0]}$ (or $y_s$ if one point). Signal $u = y_s - b$ for `*_baseline*` methods, else $u = y_s$. Area = $\int u\,dx$ via composite trapezoidal rule (`area_baseline_abs` integrates $|u|$); peak height = $\max u$; peak position = $x_s[\arg\max u]$; `value_at` = $X[:, \arg\min |x - (lo + hi)/2|]$.
+- **Steps.** 1 reject NaN in $X$ and sort axis ascending (descending cm⁻¹ gives identical positive areas) · 2 slice inclusive $[lo, hi]$ per range (or nearest axis point for `value_at`); reject empty ranges · 3 subtract edge baseline when required · 4 compute trapezoid area, peak height, peak position or point value · 5 assemble `features: Table` (`row_index`, `sample_id`, uniquely named column per range).
+- **Parameters.** `method` ∈ {`area_baseline` (default), `area_baseline_abs`, `area_zero`, `peak_height_baseline`, `peak_height_zero`, `peak_position_baseline`, `peak_position_zero`, `value_at`}; `ranges` (`wavelength_ranges`, default `[[-1e9, 1e9]]`).
+- **Edge cases.** Range containing no axis point → `BLOCK_PARAM_INVALID`. NaN in $X$ → `BLOCK_MISSING_VALUES`. Single point inside a band gives area 0, height = value (0 after baseline), position = $x$. Duplicate ranges receive `_2`, `_3` column suffixes.
+- **Reference values.** Hand-calculated 5-point spectra on $x = [100..104]$: symmetric peak `[2,4,8,4,2]` (`area_zero` 18, `area_baseline` 10, `peak_height_baseline` 6 at 102) and sloped/bipolar spectrum `[1,0,3,6,5]` (`area_baseline` 0, `area_baseline_abs` 4, `peak_height_baseline` 2 at 103); ascending and reversed wavenumber axes match to `1e-12`.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Port of Orange-Spectroscopy `preprocess/integrate.py` (`Integrate`, `edge_baseline`) on `scipy.integrate.trapezoid` and NumPy (`THIRD_PARTY.md`).
+- **Library differences.** Separate 4-limit baseline region (`IntegrateFeatureSeparateBaseline`) and NaN edge interpolation (handled at pipeline entry by N1) are not ported; empty ranges raise `BLOCK_PARAM_INVALID` instead of returning `NaN`.
+- **Reference.** `virtanen2020scipy`.
