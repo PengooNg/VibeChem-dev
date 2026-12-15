@@ -84,11 +84,12 @@ from typing import Any, cast
 import numpy as np
 
 from vibechem_core.block import Block, State, parse_params
+from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import (
@@ -122,7 +123,17 @@ from vibechem_engine.scheduler import (
     run_jobs,
 )
 
-__all__ = ["PipelineRun", "TaskOutput", "execute_fold", "execute_task", "run_pipeline"]
+__all__ = [
+    "DATA_MISSING_VALUES_REMOVED",
+    "PipelineRun",
+    "TaskOutput",
+    "execute_fold",
+    "execute_task",
+    "run_pipeline",
+]
+
+DATA_MISSING_VALUES_REMOVED = "DATA_MISSING_VALUES_REMOVED"
+_NAN_HANDLING_BLOCKS = frozenset({"data.impute", "data.interpolate"})
 
 _log = logging.getLogger(__name__)
 _FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the task that raised
@@ -234,6 +245,58 @@ def execute_fold(
     return local
 
 
+def _apply_n1_missing_guard(
+    pipeline: Mapping[str, Any],
+    sources: Mapping[str, Mapping[str, object]],
+    source_keys: Mapping[str, Mapping[str, str]] | None,
+) -> tuple[
+    dict[str, dict[str, object]],
+    dict[str, dict[str, str]] | None,
+    dict[str, tuple[Warning, ...]],
+    dict[str, BaseException],
+]:
+    """METHODS.md N1: drop rows with NaN in X at pipeline entry unless every direct consumer
+    handles NaNs (``data.impute`` or ``data.interpolate``)."""
+    node_blocks = {n["node_id"]: n["block_id"] for n in pipeline["nodes"]}
+    effective: dict[str, dict[str, object]] = {n: dict(v) for n, v in sources.items()}
+    keys = None if source_keys is None else {n: dict(v) for n, v in source_keys.items()}
+    warns: dict[str, tuple[Warning, ...]] = {}
+    errors: dict[str, BaseException] = {}
+    for node_id, ports in effective.items():
+        spectra = ports.get("spectra")
+        if not isinstance(spectra, SpectralDataset) or not np.isnan(spectra.X).any():
+            continue
+        consumers = [
+            node_blocks[e["to_node"]]
+            for e in pipeline["edges"]
+            if e["from_node"] == node_id
+            and e["from_port"] == "spectra"
+            and e["to_node"] in node_blocks
+        ]
+        if consumers and all(bid in _NAN_HANDLING_BLOCKS for bid in consumers):
+            continue
+        has_nan = np.isnan(spectra.X).any(axis=1)
+        keep = np.flatnonzero(~has_nan)
+        if keep.size == 0:
+            errors[f"{node_id}:run"] = BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+            continue
+        removed_ids: list[ErrorParam] = [
+            spectra.sample_ids[int(i)] for i in np.flatnonzero(has_nan)
+        ]
+        step = f"RemoveMissing(removed={len(removed_ids)})"
+        ports["spectra"] = replace(spectra.subset(keep), history=(*spectra.history, step))
+        warns[node_id] = (
+            VibeChemWarning(
+                DATA_MISSING_VALUES_REMOVED,
+                {"count": len(removed_ids), "sample_ids": removed_ids},
+            ),
+        )
+        if keys is not None and node_id in keys and "spectra" in keys[node_id]:
+            orig = keys[node_id]["spectra"]
+            keys[node_id]["spectra"] = "res_" + hashlib.sha256(f"{orig}:n1".encode()).hexdigest()
+    return effective, keys, warns, errors
+
+
 def run_pipeline(
     compiled: CompiledPipeline,
     pipeline: Mapping[str, Any],
@@ -260,17 +323,27 @@ def run_pipeline(
     candidates) has error issues (it has no tasks then), or when ``source_keys`` does not
     key exactly the outputs in ``sources``.
     """
+    effective_sources, effective_keys, source_warnings, source_errors = _apply_n1_missing_guard(
+        pipeline, sources, source_keys
+    )
     rc = None
     if cache is not None:
-        keys = source_keys or {}
-        if {n: set(p) for n, p in keys.items()} != {n: set(p) for n, p in sources.items()}:
+        keys = effective_keys or {}
+        if {n: set(p) for n, p in keys.items()} != {
+            n: set(p) for n, p in effective_sources.items()
+        }:
             raise ValueError("source_keys must key exactly the outputs in sources")
         rc = RunCache(cache, keys)
     events = None if emit is None else RunEvents(emit, list(pipeline["nodes"]))
     if events is not None:
-        events.start(list(sources))
+        events.start(list(effective_sources))
+    if source_errors:
+        failed_run = PipelineRun("failed", {}, source_errors)
+        if events is not None:
+            events.finish(failed_run)
+        return failed_run
     sharer = Sharer(executor)
-    steps = _steps(compiled, pipeline, registry, sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel)  # fmt: skip
+    steps = _steps(compiled, pipeline, registry, effective_sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel, source_warnings=source_warnings)  # fmt: skip
     result: RunResult | None = None
     try:
         while True:
@@ -308,6 +381,7 @@ def _steps(
     reuse: bool = True,
     events: RunEvents | None = None,
     cancel: threading.Event | None = None,
+    source_warnings: Mapping[str, tuple[Warning, ...]] | None = None,
 ) -> _Steps[PipelineRun]:
     """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result."""
     if any(i.severity == "error" for i in compiled.issues):
@@ -336,8 +410,10 @@ def _steps(
     nodes = {n["node_id"]: n for n in pipeline["nodes"]}
     data = [v.X for out in sources.values() for v in out.values() if isinstance(v, SpectralDataset)]
     job_bytes = estimate_memory(*data)  # a task holds at most the source data plus one copy
+    warns_by_node = source_warnings or {}
     done: dict[str, TaskOutput] = {
-        f"{node_id}:run": TaskOutput(dict(values)) for node_id, values in sources.items()
+        f"{node_id}:run": TaskOutput(dict(values), warns_by_node.get(node_id, ()))
+        for node_id, values in sources.items()
     }
     errors: dict[str, BaseException] = {}
     seeds = task_seeds(root_seed, 5)  # one root per stage, the last for the inner sub-runs

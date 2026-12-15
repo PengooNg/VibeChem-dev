@@ -114,12 +114,14 @@ class NodeRecord:
 
 @dataclass
 class Records:
-    """The node records (by ``(pipeline_id, node_id)``) and producers (by result key)."""
+    """The node records (by ``(pipeline_id, node_id)``) and producers (by ``(project_id, result_key)``)."""
 
     nodes: dict[tuple[str, str], NodeRecord] = field(
         default_factory=dict[tuple[str, str], NodeRecord]
     )
-    producers: dict[str, Producer] = field(default_factory=dict[str, Producer])
+    producers: dict[tuple[str, str], Producer] = field(
+        default_factory=dict[tuple[str, str], Producer]
+    )
 
     def add(
         self,
@@ -130,6 +132,7 @@ class Records:
         run: PipelineRun | None,
         datasets: Mapping[str, tuple[str, str]],
         seed: int,
+        project_id: str = "",
     ) -> None:
         """Record a finished run of ``doc`` with root ``seed``: ``states`` are its final node
         states, ``run`` is ``None`` if it died outside its nodes, ``datasets[node_id]`` is
@@ -162,7 +165,7 @@ class Records:
             made.append(node_id)
             for port in ports:
                 if port.result_key is not None:
-                    self.producers[port.result_key] = Producer(
+                    self.producers[project_id, port.result_key] = Producer(
                         node_id, node["block_id"], version, port.port_type,
                         node.get("params", {}), dataset_id,
                     )  # fmt: skip

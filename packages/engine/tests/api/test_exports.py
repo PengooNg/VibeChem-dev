@@ -161,3 +161,94 @@ def test_export_refuses_unavailable_format_and_unknown_export_id(
 
     missing = client.get(f"{proj.url}/exports/exp_nonexistent", headers=auth)
     check_error(missing, 404, "REQUEST_INVALID")
+
+
+def test_data_export_accepts_uppercase_suffix_and_isolates_projects(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    proj_a = Project(client, auth, tmp_path / "a.vibechem")
+    ds_id = proj_a.import_csv().json()["dataset_id"]
+
+    # Uppercase .CSV suffix is accepted on Windows/macOS.
+    out_csv = tmp_path / "UPPER.CSV"
+    res = client.post(
+        f"{proj_a.url}/exports",
+        json={
+            "kind": "data",
+            "format": "csv",
+            "output_path": str(out_csv),
+            "options": {"dataset_id": ds_id, "result_key": None},
+        },
+        headers=auth,
+    )
+    assert res.status_code == 202
+    done = _wait_export(proj_a, res.json()["export_id"])
+    assert done["status"] == "succeeded"
+    assert out_csv.is_file()
+
+    # Cross-project result_key isolation: project B cannot export project A's result_key.
+    created = client.post(f"{proj_a.url}/pipelines", json={"name": "p"}, headers=auth).json()
+    ppl = client.put(
+        f"{proj_a.url}/pipelines/{created['pipeline_id']}",
+        json={
+            **created,
+            "nodes": [
+                {
+                    "node_id": "nd_in",
+                    "block_id": "data.dataset",
+                    "block_version": "1.0.0",
+                    "params": {"dataset_id": ds_id},
+                    "position": {"x": 0.0, "y": 0.0},
+                    "label": None,
+                },
+                {
+                    "node_id": "nd_snv",
+                    "block_id": "preprocess.snv",
+                    "block_version": "1.0.0",
+                    "params": {},
+                    "position": {"x": 100.0, "y": 0.0},
+                    "label": None,
+                },
+            ],
+            "edges": [
+                {
+                    "edge_id": "eg_1",
+                    "from_node": "nd_in",
+                    "from_port": "spectra",
+                    "to_node": "nd_snv",
+                    "to_port": "spectra",
+                },
+            ],
+        },
+        headers={**auth, "If-Match": str(created["revision"])},
+    ).json()
+    run = client.post(
+        f"{proj_a.url}/runs",
+        json={"pipeline_id": ppl["pipeline_id"], "revision": ppl["revision"]},
+        headers=auth,
+    ).json()
+    st: dict[str, Any] = {}
+    for _ in range(200):
+        st = client.get(f"{proj_a.url}/runs/{run['run_id']}", headers=auth).json()
+        if st["status"] in ("succeeded", "failed", "cancelled"):
+            break
+        time.sleep(0.02)
+    assert st["status"] == "succeeded"
+    node_res = client.get(
+        f"{proj_a.url}/pipelines/{ppl['pipeline_id']}/nodes/nd_snv/outputs", headers=auth
+    ).json()
+    res_key = node_res["outputs"][0]["result_key"]
+
+    assert client.post(f"{proj_a.url}/close", headers=auth).status_code == 204
+    proj_b = Project(client, auth, tmp_path / "b.vibechem")
+    stolen = client.post(
+        f"{proj_b.url}/exports",
+        json={
+            "kind": "data",
+            "format": "csv",
+            "output_path": str(tmp_path / "stolen.csv"),
+            "options": {"dataset_id": None, "result_key": res_key},
+        },
+        headers=auth,
+    )
+    check_error(stolen, 404, "RESULT_NOT_FOUND")

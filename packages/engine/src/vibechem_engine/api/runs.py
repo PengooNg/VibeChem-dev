@@ -378,7 +378,14 @@ def _work(
             try:
                 states = {n: str(s["state"]) for n, s in run.nodes.items()}
                 runs.records.add(
-                    run.pipeline_id, doc, runs.registry, states, out, produced, run.seed
+                    run.pipeline_id,
+                    doc,
+                    runs.registry,
+                    states,
+                    out,
+                    produced,
+                    run.seed,
+                    project_id=run.project_id,
                 )
             except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
                 _log.exception("run %s: its results were not recorded", run.run_id)

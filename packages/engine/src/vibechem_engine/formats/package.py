@@ -68,6 +68,7 @@ EXPORTABLE_MODELS = frozenset({"model.pls"})
 _UPSTREAM_CLASSES = frozenset({"data", "preprocess", "split"})
 _STATE_TYPES = frozenset({"Model", "Transform"})
 _PLS_ARRAYS = ("x_mean", "x_std", "y_mean", "coefficients", "loadings", "rotations", "scores")
+_NAN_HANDLING_BLOCKS = frozenset({"data.impute", "data.interpolate"})
 
 
 class PackageError(ValueError):
@@ -226,8 +227,13 @@ def _applicability(
     # Step 1: T² limit for new rows, as explore.pca t2_limit_new, on the PLS scores
     variance = (a["scores"] ** 2).sum(axis=0) / (n - 1)
     used = int((variance > 0).sum())
-    if used == 0 or n <= used:
-        raise PackageError("Too few training rows for a T² limit")
+    if used == 0:
+        raise PackageError("No PLS components have non-zero variance: cannot compute T² limit")
+    if n <= used:
+        raise PackageError(
+            "Too few training rows for a T² limit: "
+            f"need more training rows (n={n}) than used components (used={used})"
+        )
     if train.n_samples != n:
         raise PackageError("The stored scores do not belong to the training rows")
     f = float(stats.f.ppf(confidence, used, n - used))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
@@ -283,6 +289,12 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
         for nid, b in nodes.items()
     ):
         raise _invalid("pipeline", detail="the nodes are not the model and its data/preprocess inputs")  # fmt: skip
+    if any(
+        n.get("params", {}).get("target") == "y"
+        for n in doc["nodes"]
+        if n["node_id"] != ad.model_node
+    ):
+        raise _invalid("pipeline", detail="a block scaling Y upstream of the model cannot be used")
     if sum(e["to_node"] == ad.model_node and e["to_port"] == "spectra" for e in doc["edges"]) != 1:
         raise _invalid("pipeline", detail="the model needs exactly one spectra input")
     fitted = {nid for nid, b in nodes.items() if registry.meta(b).fitted}
@@ -317,20 +329,40 @@ def predict(
     """
     registry = registry or default_registry()
     ad = _check(package, registry)
+    doc = package.manifest.pipeline.model_dump(mode="json")
+    nodes_by_id = {n["node_id"]: n["block_id"] for n in doc["nodes"]}
+    model_block_id = nodes_by_id.get(ad.model_node)
+    if model_block_id != "model.pls":
+        raise FormatError(
+            MODEL_PACKAGE_INVALID,
+            {
+                "reason": "pipeline",
+                "detail": f"Predict requires a PLS regression model (model.pls), got {model_block_id}",
+            },
+        )
     expected = Axis(ad.axis.values, ad.axis.unit)
     same = (
         data.axis.unit == expected.unit
         and data.axis.p == expected.p
-        and bool(np.allclose(data.axis.values, expected.values, rtol=1e-9, atol=0))
+        and bool(np.allclose(data.axis.values, expected.values, rtol=1e-6, atol=1e-12))
     )
     if not same:
         raise FormatError(
             MODEL_AXIS_MISMATCH, {"expected": _describe(expected), "found": _describe(data.axis)}
         )
-    if not np.isfinite(data.X).all():
+    if np.isinf(data.X).any():
         raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+    if np.isnan(data.X).any():
+        consumers = [
+            nodes_by_id[e["to_node"]]
+            for e in doc["edges"]
+            if e["from_node"] == ad.input_node
+            and e["from_port"] == "spectra"
+            and e["to_node"] in nodes_by_id
+        ]
+        if not consumers or not all(bid in _NAN_HANDLING_BLOCKS for bid in consumers):
+            raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
     try:
-        doc = package.manifest.pipeline.model_dump(mode="json")
         states = {
             s.node_id: st for s, st in zip(package.manifest.states, package.states, strict=True)
         }
@@ -355,7 +387,7 @@ def predict(
         table |= {"t2": t2, "q": q, "outside_t2": np.logical_not(t2 <= ad.t2_limit), "outside_q": np.logical_not(q <= ad.q_limit),
                   "outside_y_range": outside_y}  # fmt: skip
         summary = {
-            "n_samples": data.n_samples,
+            "n_samples": x.n_samples,
             "n_outside_t2": int(table["outside_t2"].sum()),
             "n_outside_q": int(table["outside_q"].sum()),
             "axis_check": "ok",

@@ -69,7 +69,9 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
                 ("body", "model_path"), f"Cannot read the file: {exc.strerror or exc}"
             ) from None
         result = predict(package, load_dataset(path, body.dataset_id))
-        result_key = _store(runs, cap, path, package, model_path, body.dataset_id, result.table)
+        result_key = _store(
+            runs, project_id, cap, path, package, model_path, body.dataset_id, result.table
+        )
         m = package.manifest
         out: dict[str, Any] = {
             "prediction_id": new_id("prd"),
@@ -100,8 +102,8 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
 
 
 def _store(
-    runs: Runs, cap_bytes: int, path: Path, package: Any, model_path: Path, dataset_id: str,
-    table: dict[str, Any],
+    runs: Runs, project_id: str, cap_bytes: int, path: Path, package: Any, model_path: Path,
+    dataset_id: str, table: dict[str, Any],
 ) -> str:  # fmt: skip
     """Write ``table`` to the project cache and register it as a ``Table`` result."""
     seen = (
@@ -119,7 +121,7 @@ def _store(
     ad = package.manifest.applicability
     entry = next(e for e in package.manifest.states if e.node_id == ad.model_node)
     with runs.lock:
-        runs.records.producers[key] = Producer(
+        runs.records.producers[project_id, key] = Producer(
             ad.model_node, entry.block_id, entry.block_version, "Table", {}
         )
     return str(key)

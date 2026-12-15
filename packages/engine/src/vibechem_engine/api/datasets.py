@@ -177,8 +177,10 @@ def _check_roles(table: TableImport, roles: Roles) -> list[str]:
     return spectral
 
 
-def _not_finite(role: str, columns: list[str], values: NDArray[np.float64]) -> ApiError | None:
-    bad = ~np.isfinite(values)
+def _not_finite(
+    role: str, columns: list[str], values: NDArray[np.float64], *, allow_nan: bool = False
+) -> ApiError | None:
+    bad = np.isinf(values) if allow_nan else ~np.isfinite(values)
     if not bad.any():
         return None
     column = columns[int(np.flatnonzero(bad.any(axis=0))[0])]
@@ -194,7 +196,11 @@ def _dataset(table: TableImport, roles: Roles, dataset_id: str) -> SpectralDatas
     spectral = _check_roles(table, roles)
     X = np.column_stack([table.columns[c] for c in spectral]).astype(np.float64)
     y = np.column_stack([table.columns[c] for c in roles.y]).astype(np.float64) if roles.y else None
-    error = _not_finite("X", spectral, X) or (y is not None and _not_finite("y", roles.y, y))
+    # D4 / N1 (Quan 2026-12-14): allow NaN in X so data.impute and data.interpolate can consume
+    # imported datasets; still reject +/-inf in X and any non-finite value in y.
+    error = _not_finite("X", spectral, X, allow_nan=True) or (
+        y is not None and _not_finite("y", roles.y, y, allow_nan=False)
+    )
     if error:
         raise error
 
@@ -358,11 +364,24 @@ def make_datasets_router(session: Session) -> APIRouter:
             )
             if sample_column is None:
                 raise invalid(("body", "options", "sample_id"), "Name the table's sample-ID column")
-            columns = (
-                body.options.metadata
-                if body.options.metadata is not None
-                else list(table.suggested_roles["metadata"])
-            )
+            if body.options.metadata is not None:
+                columns = list(body.options.metadata)
+            else:
+                spectral_info = table.suggested_roles["spectral_columns"]
+                all_names = list(table.columns)
+                spectral_set: set[str] = (
+                    set(
+                        all_names[
+                            all_names.index(spectral_info["from"]) : all_names.index(
+                                spectral_info["to"]
+                            )
+                            + 1
+                        ]
+                    )
+                    if spectral_info is not None
+                    else set()
+                )
+                columns = [c for c in all_names if c != sample_column and c not in spectral_set]
             if not columns:
                 raise invalid(("body", "options", "metadata"), "Name at least one metadata column")
             if len(set(columns)) != len(columns):
