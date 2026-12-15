@@ -70,6 +70,8 @@ def _fold_count(block_id: str, params: Mapping[str, Any], n_samples: int) -> int
         return _int_param(params, "k", 5)
     if block_id == "validate.repeated_kfold":
         return _int_param(params, "k", 5) * _int_param(params, "n_repeats", 3)
+    if block_id == "validate.monte_carlo":
+        return _int_param(params, "n_splits", 20)
     if block_id == "validate.loo":
         return max(1, n_samples)
     return None
@@ -126,10 +128,15 @@ def _estimate_node(
         return round(n * p * _PREPROCESS_MED, 4)
     if block_id.startswith("preprocess."):
         return round(n * p * _PREPROCESS_FAST, 4)
-    if block_id in ("split.kennard_stone", "split.spxy"):
+    if block_id in ("split.kennard_stone", "split.spxy", "split.duplex"):
         return round(n * n * p * _SPLIT_QUADRATIC, 4)
-    if block_id == "split.random" or _fold_count(block_id, params, n) is not None:
+    if (
+        block_id in ("split.random", "split.by_group", "split.by_column")
+        or _fold_count(block_id, params, n) is not None
+    ):
         return round(n * _SPLIT_LINEAR, 4)
+    if block_id == "validate.test_set":
+        return round(n * p * _PREPROCESS_FAST, 4)
     if block_id in ("model.pls", "model.plsda"):
         n_comp = min(_int_param(params, "n_components", 20), max(1, min(n - 1, p)))
         return round(n * p * n_comp * _PLS_COEFF, 4)

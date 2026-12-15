@@ -24,7 +24,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from vibechem_core.block import Block, BlockMeta, State, parse_params
+from vibechem_core.block import Block, BlockMeta, FittedRows, State, parse_params
 from vibechem_core.data import Axis, Fold, FoldSet, Results, Spatial, SpectralDataset
 from vibechem_core.errors import VibeChemError, VibeChemWarning
 from vibechem_engine.cache import ResultCache, check_key, result_key
@@ -86,9 +86,15 @@ def encode(value: object, warnings: Sequence[Warning] = ()) -> State:
     if value is None:
         return State({"kind": "none", "warnings": notes})
     if isinstance(value, State):
-        return State(
-            {"kind": "State", "values": dict(value.values), "warnings": notes}, value.arrays
-        )
+        doc: dict[str, Any] = {"kind": "State", "values": dict(value.values), "warnings": notes}
+        if value.fitted_rows is not None:
+            names = list(value.arrays)
+            doc["fitted_rows"] = value.fitted_rows.to_dict()
+            doc["array_names"] = names
+            arrays: dict[str, Any] = {f"a/{i}": value.arrays[k] for i, k in enumerate(names)}
+            arrays["fitted_row_index"] = value.fitted_rows.row_index
+            return State(doc, arrays)
+        return State(doc, value.arrays)
     if isinstance(value, SpectralDataset):
         arrays: dict[str, Any] = {
             "X": value.X,
@@ -177,6 +183,11 @@ def decode(state: State) -> tuple[object, tuple[Warning, ...]]:
     if kind == "none":
         return None, found
     if kind == "State":
+        fr_doc = v.get("fitted_rows")
+        if fr_doc is not None:
+            inner = {name: a[f"a/{i}"] for i, name in enumerate(v["array_names"])}
+            fr = FittedRows(fr_doc["source_id"], a["fitted_row_index"], fr_doc["row_index_sha256"])
+            return State(v["values"], inner, fitted_rows=fr), found
         return State(v["values"], a), found
     if kind == "Spectra":
         spatial = v["spatial"]

@@ -83,7 +83,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from vibechem_core.block import Block, State, parse_params
+from vibechem_core.block import Block, FittedRows, State, parse_params
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
@@ -113,6 +113,7 @@ from vibechem_engine.runners.nested import (
 )
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
 from vibechem_engine.runners.shared import Sharer, unpack
+from vibechem_engine.runners.test_set import TEST_SET, ReplayStep, apply_replay, replay_steps
 from vibechem_engine.scheduler import (
     Emit,
     Job,
@@ -162,6 +163,7 @@ class _Spec:
     values: Mapping[str, object]
     fold: tuple[int, int] | None
     part: str | None
+    replay: tuple[ReplayStep, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +208,9 @@ def execute_task(
     assert spec.block is not None
     block = spec.block()
     params: object = parse_params(block.params_type, spec.params)  # pyright: ignore[reportUnknownVariableType]
+    replay_warnings: list[Warning] = []
+    if spec.replay and isinstance(kwargs.get("spectra"), SpectralDataset):
+        kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
     method = block.fit if spec.kind == "fit" else block.apply
     if "rng" in inspect.signature(method).parameters:
         # a block's own ``seed`` parameter (fold and split blocks) must still change the draw
@@ -215,8 +220,17 @@ def execute_task(
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result: Any = method(**kwargs, params=params)
-    raised = tuple(w.message for w in caught if isinstance(w.message, Warning))
+    raised = (
+        *replay_warnings,
+        *(w.message for w in caught if isinstance(w.message, Warning)),
+    )
     if spec.kind == "fit":
+        if isinstance(result, State) and result.fitted_rows is None:
+            meta = spec.block.metadata()
+            if meta.inputs:
+                first_val = kwargs.get(meta.inputs[0].port_id)
+                if isinstance(first_val, SpectralDataset):
+                    result = result.with_fitted_rows(FittedRows.from_spectra(first_val))
         return TaskOutput({STATE: result}, raised)
     data_ports = output_names(Task("", "", "run", ()), spec.block.metadata())
     if len(data_ports) > 1:  # a block with several data outputs returns a dict by port_id
@@ -453,6 +467,11 @@ def _steps(
                 values[i.port_id] = done[i.task_id].values[i.output]
         node = nodes[task.node_id]
         block = None if task.kind == "select" else registry.get(node["block_id"])
+        replay = (
+            replay_steps(task.node_id, pipeline, registry, done, sharer)
+            if task.kind == "run" and node["block_id"] == TEST_SET
+            else ()
+        )
         return (
             _Spec(
                 block,
@@ -462,6 +481,7 @@ def _steps(
                 values,
                 task.fold,
                 task.part,
+                replay,
             ),
             tuple(deps),
         )
@@ -573,8 +593,11 @@ def _steps(
         ]
         return min(budgets, default=None)
 
-    # Stage 1: top-level tasks that do not need a validation node
-    held = {f"{node_id}:run" for node_id in compiled.fold_plans}
+    # Stage 1: top-level tasks that do not need a validation node (validate.test_set runs
+    # in Stage 4 so every upstream fit state and validate.cv model is already in ``done``)
+    held = {f"{node_id}:run" for node_id in compiled.fold_plans} | {
+        t.task_id for t in compiled.tasks if nodes[t.node_id]["block_id"] == TEST_SET
+    }
     for task in compiled.tasks:
         if any(i.task_id in held for i in task.inputs):
             held.add(task.task_id)
