@@ -24,6 +24,7 @@ classes with the codes defined below (DATA_MODEL.md §7, "Defined in core/block"
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import math
 import operator
@@ -33,12 +34,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from vibechem_core.errors import ErrorParam, ParamError
+
+if TYPE_CHECKING:
+    from vibechem_core.data import SpectralDataset
 
 # Error codes defined in this module (DATA_MODEL.md §7). They are raised by the
 # run-time input checks of §4.3/§4.5 (``requires``, ``rows_match``, ``axis_match``).
@@ -554,22 +558,87 @@ def port(
 
 
 @dataclass(frozen=True, eq=False)
+class FittedRows:
+    """Fingerprint and sorted unique ``row_index`` values of training rows (DATA_MODEL.md §4.2).
+
+    Stored as a first-class optional attribute on :class:`State` (outside ``values`` and
+    ``arrays``) so existing state serialisation and golden hashes stay unchanged while
+    ``validate.test_set`` can detect any run-time overlap with training rows.
+    """
+
+    source_id: str
+    row_index: NDArray[np.int64]
+    row_index_sha256: str
+
+    def __init__(
+        self,
+        source_id: str,
+        row_index: ArrayLike,
+        row_index_sha256: str | None = None,
+    ) -> None:
+        if not isinstance(source_id, str) or not source_id:  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValueError("FittedRows.source_id must be a non-empty str")
+        arr = np.unique(np.asarray(row_index, dtype=np.int64).ravel())
+        arr.flags.writeable = False
+        digest = hashlib.sha256(np.ascontiguousarray(arr, dtype="<i8").tobytes()).hexdigest()
+        if row_index_sha256 is not None and row_index_sha256 != digest:
+            raise ValueError("FittedRows.row_index_sha256 does not match row_index")
+        object.__setattr__(self, "source_id", source_id)
+        object.__setattr__(self, "row_index", arr)
+        object.__setattr__(self, "row_index_sha256", digest)
+
+    @classmethod
+    def from_spectra(cls, spectra: SpectralDataset) -> FittedRows:
+        """Build from the training ``SpectralDataset``."""
+        return cls(spectra.source_id, spectra.row_index)
+
+    @property
+    def n(self) -> int:
+        return int(self.row_index.size)
+
+    def to_dict(self) -> dict[str, JSONValue]:
+        """Summary object of DATA_MODEL.md §4.2 (``source_id``, ``row_index_sha256``, ``n``)."""
+        return {
+            "source_id": self.source_id,
+            "row_index_sha256": self.row_index_sha256,
+            "n": self.n,
+        }
+
+    def overlapping_rows(self, spectra: SpectralDataset) -> NDArray[np.int64]:
+        """Sorted ``row_index`` values shared with ``spectra`` from the same source."""
+        if spectra.source_id != self.source_id:
+            return np.empty(0, dtype=np.int64)
+        return np.intersect1d(self.row_index, spectra.row_index).astype(np.int64, copy=False)
+
+    def overlaps(self, spectra: SpectralDataset) -> bool:
+        """True if any row of ``spectra`` (same source) was used to fit this state."""
+        return bool(self.overlapping_rows(spectra).size)
+
+    def __reduce__(self) -> tuple[type[FittedRows], tuple[str, NDArray[np.int64], str]]:
+        return (FittedRows, (self.source_id, self.row_index, self.row_index_sha256))
+
+
+@dataclass(frozen=True, eq=False)
 class State:
     """Fitted state of a block: JSON values plus named arrays, never a Python object.
 
     ``values`` must be JSON (str, finite int/float, bool, None, lists, dicts with str
     keys) and are deep-copied; arrays are stored as private read-only copies; both
-    mappings are read-only. A state can be sent to a worker process (pickled in memory
-    only, ADR-007); it is never saved with pickle.
+    mappings are read-only. ``fitted_rows`` optionally records the training rows' source
+    and ``row_index`` fingerprint for run-time leakage checks (DATA_MODEL.md §4.2, §4.6).
+    A state can be sent to a worker process (pickled in memory only, ADR-007); it is
+    never saved with pickle.
     """
 
     values: Mapping[str, JSONValue]
     arrays: Mapping[str, NDArray[Any]]
+    fitted_rows: FittedRows | None = None
 
     def __init__(
         self,
         values: Mapping[str, object] | None = None,
         arrays: Mapping[str, ArrayLike] | None = None,
+        fitted_rows: FittedRows | None = None,
     ) -> None:
         frozen: dict[str, NDArray[Any]] = {}
         for name, value in (arrays or {}).items():
@@ -583,9 +652,16 @@ class State:
         copied = {str(k): _json_copy(v, k) for k, v in (values or {}).items()}
         object.__setattr__(self, "values", MappingProxyType(copied))
         object.__setattr__(self, "arrays", MappingProxyType(frozen))
+        object.__setattr__(self, "fitted_rows", fitted_rows)
 
-    def __reduce__(self) -> tuple[type[State], tuple[dict[str, JSONValue], dict[str, Any]]]:
-        return (State, (dict(self.values), dict(self.arrays)))
+    def with_fitted_rows(self, fitted_rows: FittedRows | None) -> State:
+        """Return a copy of this state with ``fitted_rows`` attached."""
+        return State(dict(self.values), dict(self.arrays), fitted_rows=fitted_rows)
+
+    def __reduce__(
+        self,
+    ) -> tuple[type[State], tuple[dict[str, JSONValue], dict[str, Any], FittedRows | None]]:
+        return (State, (dict(self.values), dict(self.arrays), self.fitted_rows))
 
 
 def _json_copy(value: object, path: str) -> JSONValue:

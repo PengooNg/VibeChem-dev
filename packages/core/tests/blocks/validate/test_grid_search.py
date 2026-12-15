@@ -13,6 +13,7 @@ import pytest
 
 from vibechem_core.block import SearchOption, SearchSpace, parse_params, search_space_value
 from vibechem_core.blocks.model.pls import PLS
+from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.preprocess.detrend import Detrend
 from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.savgol import SavitzkyGolay
@@ -33,7 +34,7 @@ from vibechem_core.errors import ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
 
 REGISTRY = Registry()
-for _block in (SNV, MSC, Detrend, SavitzkyGolay, Autoscale, MeanCentre, Pareto, PLS):
+for _block in (SNV, MSC, Detrend, SavitzkyGolay, Autoscale, MeanCentre, Pareto, PLS, PLSDA):
     REGISTRY.register(_block)
 
 SNV_: dict[str, Any] = {"block_id": "preprocess.snv"}
@@ -175,3 +176,42 @@ def test_serial_limit_refuses_one_worker_and_warns_with_several() -> None:
     assert isinstance(warning, VibeChemWarning)
     assert warning.code == "VALIDATION_SEARCH_PARALLEL_ONLY"
     assert dict(warning.params) == {"n_iterations": 1001, "workers": 4}
+
+
+def test_model_hyperparameter_slots_merge_deduplicate_and_validate() -> None:
+    s = space(
+        [
+            [None, SNV_],
+            [
+                None,
+                {"block_id": "model.pls", "params": {"scale": False}},
+                {"block_id": "model.pls", "params": {"scale": True}},
+            ],
+            [
+                {"block_id": "model.pls", "params": {"algorithm": "nipals"}},
+                {"block_id": "model.pls", "params": {"algorithm": "simpls"}},
+            ],
+        ]
+    )
+    # Wired model has scale=False, n_components=8 -> None and scale=False deduplicate!
+    chains = candidate_chains(
+        s, REGISTRY, model_block_id="model.pls", model_params={"n_components": 8}
+    )
+    # 2 prep choices x 2 scales x 2 algorithms = 8 unique candidates
+    assert len(chains) == 8
+    assert all(c[-1].block_id == "model.pls" for c in chains)
+    assert all(c[-1].params["n_components"] == 8 for c in chains)
+    combos = {(len(c) == 2, c[-1].params["scale"], c[-1].params["algorithm"]) for c in chains}
+    assert len(combos) == 8
+
+    # Different model block (model.plsda when wired model is model.pls) is still rejected
+    bad_model = space([[{"block_id": "model.plsda", "params": {}}]])
+    with pytest.raises(ParamError) as err:
+        candidate_chains(bad_model, REGISTRY, model_block_id="model.pls")
+    assert dict(err.value.params)["reason"] == "not_a_spectra_step"
+
+    # Invalid model hyperparameter value rejected
+    bad_param = space([[{"block_id": "model.pls", "params": {"algorithm": "bogus"}}]])
+    with pytest.raises(ParamError) as err2:
+        candidate_chains(bad_param, REGISTRY, model_block_id="model.pls")
+    assert dict(err2.value.params)["reason"] == "not_a_choice"

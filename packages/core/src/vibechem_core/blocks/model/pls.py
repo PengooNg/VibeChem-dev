@@ -44,6 +44,7 @@ from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
     BLOCK_PARAM_INVALID,
     Block,
+    FittedRows,
     Param,
     State,
     port,
@@ -176,6 +177,7 @@ class PLS(Block):
                 "y_transform": bool(inverse),
             },
             arrays,
+            fitted_rows=FittedRows.from_spectra(spectra),
         )
 
     def apply(
@@ -231,7 +233,7 @@ def truncate(state: State, n_lv: int) -> State:
     for name in _COMPONENT_ARRAYS:
         a[name] = a[name][..., :n_lv]
     a["coefficients"] = (a["rotations"] @ a["y_loadings"].T) * a["y_std"] / a["x_std"][:, None]
-    return State({**state.values, "n_components": n_lv}, a)
+    return State({**state.values, "n_components": n_lv}, a, fitted_rows=state.fitted_rows)
 
 
 def vip(state: State, n_lv: int | None = None) -> NDArray[np.float64]:
