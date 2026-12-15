@@ -120,9 +120,8 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     provisional: true,
     d: [AXES, "M8.5 17v-5M12.5 17V8M16.5 17v-6"],
   },
-  "explore.heatmap": {
+  "explore.correlation": {
     cls: "explore",
-    provisional: true,
     d: ["M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"],
     dots: [
       [6, 6, 2],
@@ -138,7 +137,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "explore.snr": {
     cls: "explore",
-    provisional: true,
     d: [
       "M3 18l1.5-1 1.5 1 1.5-1 1.5 1",
       "M9 18c1.2 0 1.6-13 2.5-13s1.3 13 2.5 13l1.5-1 1.5 1",
@@ -147,10 +145,22 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       "m18 16.5 1.5 1.5 1.5-1.5",
     ],
   },
-  "explore.cluster": {
+  "explore.hierarchical": {
     cls: "explore",
-    provisional: true,
     d: ["M4 21v-5h4v5", "M13 21v-8h6v8", "M6 16V7h10v6", "M11 7V3"],
+  },
+  "explore.kmeans": {
+    cls: "explore",
+    d: [ring(7.5, 8.5, 4), ring(16.5, 8.5, 4), ring(12, 16.5, 4)],
+    dots: [
+      [7.5, 8.5],
+      [16.5, 8.5],
+      [12, 16.5],
+    ],
+  },
+  "explore.integrate": {
+    cls: "explore",
+    d: ["M3 18c3 0 5-12 9-12s6 12 9 12", "M3 18h18", "M8.5 11V18M12 6.5V18M15.5 11V18"],
   },
   "explore.coefficients": {
     cls: "explore",
@@ -249,11 +259,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   "preprocess.normalise_reference": {
     cls: "preprocess",
     d: ["M3 18c3 0 4-12 6-12s3 12 6 12", "M19 6v12", "M17.5 6h3M17.5 18h3", "M3 12h4M17 12h4"],
-  },
-  "preprocess.integrate": {
-    cls: "preprocess",
-    provisional: true,
-    d: ["M3 18c3 0 5-12 9-12s6 12 9 12", "M3 18h18", "M8.5 11V18M12 6.5V18M15.5 11V18"],
   },
   "preprocess.despike": {
     cls: "preprocess",

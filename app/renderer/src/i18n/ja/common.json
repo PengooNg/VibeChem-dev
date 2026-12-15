@@ -350,6 +350,97 @@
           "n_components": "主成分の数（PC）",
           "confidence": "管理限界の信頼水準"
         }
+      },
+      "hierarchical": {
+        "title": "階層的クラスタリング",
+        "tip": "似たスペクトルを段階的に樹形図（デンドログラム）へまとめ、クラスター数または結合高さで分割します。",
+        "search": "階層的クラスタリング, HCA, デンドログラム, 樹形図, ウォード法, リンケージ",
+        "params": {
+          "linkage": "リンケージ法",
+          "linkage.options.ward": "ウォード法（最小分散）",
+          "linkage.options.average": "群平均法（UPGMA）",
+          "linkage.options.complete": "最長距離法（完全連結）",
+          "linkage.options.single": "最短距離法（単連結）",
+          "linkage.options.weighted": "重み付き平均法（WPGMA）",
+          "metric": "距離指標",
+          "metric.options.euclidean": "ユークリッド距離",
+          "metric.options.correlation": "相関距離（1 − r）",
+          "metric.options.cosine": "コサイン距離",
+          "metric.options.cityblock": "マンハッタン距離",
+          "cut_mode": "分割基準",
+          "cut_mode.options.n_clusters": "クラスター数",
+          "cut_mode.options.height": "結合高さ",
+          "n_clusters": "クラスター数",
+          "height": "カット高さ",
+          "optimal_ordering": "最適な葉の並び替え"
+        }
+      },
+      "kmeans": {
+        "title": "k-Means クラスタリング",
+        "tip": "学習した重心に基づいてスペクトルを k 個のクラスターに分割します。重心は学習行のみで学習されるため、新しいスペクトルにも再学習なしで割り当てられます。",
+        "search": "k-means, k平均法, クラスタリング, 重心, 教師なし",
+        "params": {
+          "n_clusters": "クラスター数（k）",
+          "init": "初期化法",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "ランダム",
+          "n_init": "初期値リスタート数",
+          "max_iter": "最大反復回数",
+          "seed": "乱数シード"
+        }
+      },
+      "correlation": {
+        "title": "相関分析",
+        "tip": "各波長と応答 Y のピアソンまたはスピアマン相関（相関スペクトル）、あるいはサンプル間・波長間の相関行列を計算します。",
+        "search": "相関, ピアソン, スピアマン, 相関スペクトル, ヒートマップ, 相関行列",
+        "params": {
+          "mode": "計算対象",
+          "mode.options.spectrum": "波長と Y（相関スペクトル）",
+          "mode.options.samples": "サンプル間（相関行列）",
+          "mode.options.variables": "波長間（相関行列）",
+          "method": "相関係数",
+          "method.options.pearson": "ピアソン（線形）",
+          "method.options.spearman": "スピアマン（順位）"
+        }
+      },
+      "snr": {
+        "title": "グループ別 SNR",
+        "tip": "各グループの繰り返しスペクトルから信号対雑音比（平均 ÷ 標準偏差）、平均、または標準偏差を波長ごとに計算します。",
+        "search": "SNR, 信号対雑音比, ノイズ, 繰り返し測定, 標準偏差, 品質",
+        "params": {
+          "output": "出力スペクトル",
+          "output.options.snr": "信号対雑音比（平均 / SD）",
+          "output.options.mean": "グループ平均",
+          "output.options.std": "グループ標準偏差",
+          "group_by": "グループ分け",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_by.options.all": "全行（1 グループ）",
+          "group_column": "メタデータ列",
+          "ddof": "自由度（ddof）",
+          "ddof.options.0": "0（母標準偏差）",
+          "ddof.options.1": "1（標本標準偏差）"
+        }
+      },
+      "integrate": {
+        "title": "バンド積分",
+        "tip": "指定した波長範囲ごとに各スペクトルのバンド面積、ピーク高さ、ピーク位置、または最近傍波長の強度を求めます。",
+        "search": "積分, バンド積分, ピーク面積, ピーク高さ, ピーク位置, 台形則",
+        "params": {
+          "method": "計算項目",
+          "method.options.area_baseline": "直線ベースライン上の面積",
+          "method.options.area_baseline_abs": "ベースラインからの絶対面積",
+          "method.options.area_separate_baseline": "別指定ベースライン上の面積",
+          "method.options.area_zero": "ゼロ基準の面積",
+          "method.options.peak_height_baseline": "ベースライン上のピーク高さ",
+          "method.options.peak_height_zero": "ゼロ基準のピーク高さ",
+          "method.options.peak_position_baseline": "ピーク位置（ベースライン補正後）",
+          "method.options.peak_position_zero": "ピーク位置（ゼロ基準）",
+          "method.options.value_at": "最近傍波長の値",
+          "ranges": "波長バンド",
+          "baseline_ranges": "ベースライン基準範囲"
+        }
       }
     },
     "model": {

@@ -56,7 +56,7 @@ Within a tier, build in table order. Owner may promote any item. If v1.0 runs la
 | Scatter, line, box/violin, histogram/KDE, bar | P0 |
 | Heat map, correlation matrix, correlation spectrum (X vs Y per wavelength) | P0 |
 | Publication figure composer & export: multi-panel journal templates (ACS, Nature, Elsevier, RSC, Wiley, custom mm/in), locked print-scale fonts/strokes, batch export (TIFF LZW, EPS without Adobe, PDF Type 42, SVG with physical units, PNG), live size/pixel/DPI preflight (PRD F-76) | P0 |
-| SNR per group / position *(proposed (T1.00); PRD Appendix A parity)* | P0 |
+| SNR per group / position *(implemented T6.04b, `explore.snr`; PRD Appendix A parity)* | P0 |
 | Hierarchical clustering + dendrogram, k-Means | P0 (raised from P1 by Quan 2026-11-25, T1.00: v1.0 Quasar parity, PRD Appendix A) |
 | 2D correlation spectroscopy (2D-COS: synchronous/asynchronous) | P1 |
 | Band-assignment overlay (functional-group reference bands) | P1 |
@@ -71,7 +71,7 @@ Within a tier, build in table order. Owner may promote any item. If v1.0 runs la
 | SNV, MSC, EMSC (basic), detrend | P0 |
 | Baseline: polynomial, ALS, airPLS, rubber-band | P0 |
 | Normalisation: vector, min-max, area, by peak/attribute, by reference | P0 |
-| Band integration: area, height, peak position *(proposed (T1.00); PRD Appendix A "Integrate" parity)* | P0 |
+| Band integration: area, height, peak position *(implemented T6.04b, `explore.integrate`; PRD Appendix A "Integrate" parity)* | P0 |
 | Spike/cosmic-ray removal | P0 |
 | Baseline: SNIP (pybaselines) *(approved at the Phase 1 gate (T1.00b); used in pengoo's grid search)* | P0 |
 | Median-filter smoothing *(approved at the Phase 1 gate (T1.00b); pengoo `median_denoise`)* | P0 |

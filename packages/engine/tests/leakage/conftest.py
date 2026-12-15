@@ -11,6 +11,7 @@ import pytest
 
 from vibechem_core.block import Block, port
 from vibechem_core.blocks.data.impute import Impute
+from vibechem_core.blocks.explore.kmeans import KMeans
 from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.preprocess.msc import MSC
@@ -61,7 +62,20 @@ class CV(Block):
 
 
 REGISTRY = Registry()
-for _block in (Source, Predict, CV, SNV, MSC, MeanCentre, PLS, PCA, RandomSplit, KFold, Impute):
+for _block in (
+    Source,
+    Predict,
+    CV,
+    SNV,
+    MSC,
+    MeanCentre,
+    PLS,
+    PCA,
+    KMeans,
+    RandomSplit,
+    KFold,
+    Impute,
+):
     REGISTRY.register(_block)
 
 BLOCKS = {
@@ -75,6 +89,7 @@ BLOCKS = {
     "impute": "data.impute",
     "pls": "model.pls",
     "pca": "explore.pca",
+    "kmeans": "explore.kmeans",
     "split": "split.random",
     "split2": "split.random",
     "kfold": "validate.kfold",

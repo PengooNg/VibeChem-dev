@@ -350,6 +350,97 @@
           "n_components": "Số thành phần chính (PC)",
           "confidence": "Mức tin cậy của giới hạn"
         }
+      },
+      "hierarchical": {
+        "title": "Phân cụm phân cấp",
+        "tip": "Nhóm dần các phổ giống nhau thành cây dendrogram và cắt thành các cụm theo số cụm hoặc độ cao gộp.",
+        "search": "phân cụm phân cấp, HCA, dendrogram, cây phân cụm, ward, liên kết",
+        "params": {
+          "linkage": "Phương pháp liên kết",
+          "linkage.options.ward": "Ward (phương sai nhỏ nhất)",
+          "linkage.options.average": "Trung bình (UPGMA)",
+          "linkage.options.complete": "Liên kết đầy đủ (lớn nhất)",
+          "linkage.options.single": "Liên kết đơn (nhỏ nhất)",
+          "linkage.options.weighted": "Trung bình có trọng số (WPGMA)",
+          "metric": "Khoảng cách",
+          "metric.options.euclidean": "Euclid",
+          "metric.options.correlation": "Tương quan (1 − r)",
+          "metric.options.cosine": "Cosin",
+          "metric.options.cityblock": "Manhattan (cityblock)",
+          "cut_mode": "Cắt cây theo",
+          "cut_mode.options.n_clusters": "Số cụm",
+          "cut_mode.options.height": "Độ cao gộp",
+          "n_clusters": "Số cụm",
+          "height": "Độ cao cắt",
+          "optimal_ordering": "Sắp xếp lá tối ưu"
+        }
+      },
+      "kmeans": {
+        "title": "Phân cụm k-Means",
+        "tip": "Chia phổ thành k cụm quanh các tâm cụm đã học. Tâm cụm chỉ học trên các dòng huấn luyện nên phổ mới được gán cụm mà không cần huấn luyện lại.",
+        "search": "k-means, kmeans, phân cụm, tâm cụm, không giám sát",
+        "params": {
+          "n_clusters": "Số cụm (k)",
+          "init": "Khởi tạo",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "Ngẫu nhiên",
+          "n_init": "Số lần khởi chạy (n_init)",
+          "max_iter": "Số vòng lặp tối đa",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "correlation": {
+        "title": "Tương quan",
+        "tip": "Tính tương quan Pearson hoặc Spearman giữa từng bước sóng và Y (phổ tương quan), hoặc ma trận tương quan giữa các mẫu hay giữa các bước sóng.",
+        "search": "tương quan, pearson, spearman, phổ tương quan, bản đồ nhiệt, ma trận",
+        "params": {
+          "mode": "Đối tượng tương quan",
+          "mode.options.spectrum": "Bước sóng với Y (phổ tương quan)",
+          "mode.options.samples": "Mẫu với mẫu (ma trận)",
+          "mode.options.variables": "Bước sóng với bước sóng (ma trận)",
+          "method": "Phương pháp tương quan",
+          "method.options.pearson": "Pearson (tuyến tính)",
+          "method.options.spearman": "Spearman (thứ hạng)"
+        }
+      },
+      "snr": {
+        "title": "SNR theo nhóm",
+        "tip": "Tính tỷ số tín hiệu trên nhiễu (trung bình chia độ lệch chuẩn), giá trị trung bình hoặc độ lệch chuẩn theo từng nhóm mẫu lặp.",
+        "search": "SNR, tín hiệu trên nhiễu, nhiễu, mẫu lặp, độ lệch chuẩn, chất lượng",
+        "params": {
+          "output": "Phổ đầu ra",
+          "output.options.snr": "Tỷ số tín hiệu trên nhiễu (TB / SD)",
+          "output.options.mean": "Trung bình nhóm",
+          "output.options.std": "Độ lệch chuẩn nhóm",
+          "group_by": "Nhóm theo",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_by.options.all": "Tất cả các dòng (một nhóm)",
+          "group_column": "Cột siêu dữ liệu",
+          "ddof": "Bậc tự do (ddof)",
+          "ddof.options.0": "0 (tổng thể)",
+          "ddof.options.1": "1 (mẫu)"
+        }
+      },
+      "integrate": {
+        "title": "Tích phân dải phổ",
+        "tip": "Đo diện tích dải phổ, chiều cao đỉnh, vị trí đỉnh hoặc cường độ tại bước sóng cho từng phổ trên một hoặc nhiều vùng phổ.",
+        "search": "tích phân, diện tích đỉnh, chiều cao đỉnh, vị trí đỉnh, dải phổ, hình thang",
+        "params": {
+          "method": "Đại lượng đo",
+          "method.options.area_baseline": "Diện tích trên đường nền thẳng",
+          "method.options.area_baseline_abs": "Diện tích tuyệt đối từ đường nền",
+          "method.options.area_separate_baseline": "Diện tích trên đường nền riêng",
+          "method.options.area_zero": "Diện tích từ mức 0",
+          "method.options.peak_height_baseline": "Chiều cao đỉnh trên đường nền",
+          "method.options.peak_height_zero": "Chiều cao đỉnh từ mức 0",
+          "method.options.peak_position_baseline": "Vị trí đỉnh (đã trừ đường nền)",
+          "method.options.peak_position_zero": "Vị trí đỉnh (từ mức 0)",
+          "method.options.value_at": "Giá trị tại bước sóng gần nhất",
+          "ranges": "Các dải phổ",
+          "baseline_ranges": "Khoảng neo đường nền"
+        }
       }
     },
     "model": {

@@ -10,6 +10,7 @@ import numpy as np
 
 from vibechem import Pipeline, results_of
 from vibechem_core.block import parse_params
+from vibechem_core.blocks.explore.kmeans import KMeans, KMeansParams
 from vibechem_core.blocks.explore.pca import PCA, PCAParams
 from vibechem_core.data import Axis, Results, SpectralDataset
 from vibechem_core.reference_datasets import load_reference_dataset
@@ -88,3 +89,33 @@ def test_pca_node_fits_once_and_scores_every_row_with_its_state() -> None:
         "leverage",
     ):  # BLAS may differ in the last bit between processes
         assert_close(scores[name], expected[name], rtol=1e-10, atol=1e-12, name=name)
+
+
+def test_kmeans_gives_identical_labels_on_one_and_four_workers() -> None:
+    nodes: list[dict[str, Any]] = [
+        {"node_id": "src", "block_id": "data.dataset", "params": {"dataset_id": "gas"}},
+        {
+            "node_id": "km",
+            "block_id": "explore.kmeans",
+            "params": {"n_clusters": 3, "seed": 11},
+        },
+    ]
+    edge = {
+        "edge_id": "e0",
+        "from_node": "src",
+        "from_port": "spectra",
+        "to_node": "km",
+        "to_port": "spectra",
+    }
+    pipeline = Pipeline({"nodes": nodes, "edges": [edge]})
+    data = {"gas": _gasoline()}
+    r1 = pipeline.run(data, seed=9, max_workers=1)
+    r4 = pipeline.run(data, seed=9, max_workers=4)
+    c1 = cast(dict[str, Any], r1.outputs["km:apply"].values["clusters"])
+    c4 = cast(dict[str, Any], r4.outputs["km:apply"].values["clusters"])
+    np.testing.assert_array_equal(c1["cluster"], c4["cluster"])
+    assert_close(c1["distance"], c4["distance"], rtol=1e-12, atol=1e-12, name="distance")
+    # Also verify direct core KMeans fit/apply matches the shape and cluster count
+    params = parse_params(KMeansParams, {"n_clusters": 3, "seed": 11})
+    direct = KMeans().apply(data["gas"], params, KMeans().fit(data["gas"], params))
+    assert set(direct["cluster"].tolist()).issubset({0, 1, 2})

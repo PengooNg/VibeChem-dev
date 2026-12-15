@@ -155,6 +155,17 @@ LEAKY = {
         "pred",
         "model",
     ),
+    # a k-Means fitted on all rows assigns test rows using centroids learned from them (T6.04b)
+    "kmeans_fitted_on_all_rows_applied_to_test": (
+        [
+            "src.spectra -> kmeans.spectra",
+            "src.spectra -> split.spectra",
+            "kmeans.model -> pred.model",
+            "split.test -> pred.spectra",
+        ],
+        "pred",
+        "model",
+    ),
 }
 
 
@@ -207,6 +218,12 @@ SAFE = {
         "src.spectra -> pls.spectra",
         "pls.model -> cv.model",
         "kfold.folds -> cv.folds",
+    ],
+    "kmeans_fitted_on_train_applied_to_test": [
+        "src.spectra -> split.spectra",
+        "split.train -> kmeans.spectra",
+        "kmeans.model -> pred.model",
+        "split.test -> pred.spectra",
     ],
 }
 
