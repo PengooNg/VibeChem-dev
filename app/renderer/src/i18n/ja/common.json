@@ -431,13 +431,15 @@
           "method": "計算項目",
           "method.options.area_baseline": "直線ベースライン上の面積",
           "method.options.area_baseline_abs": "ベースラインからの絶対面積",
+          "method.options.area_separate_baseline": "別指定ベースライン上の面積",
           "method.options.area_zero": "ゼロ基準の面積",
           "method.options.peak_height_baseline": "ベースライン上のピーク高さ",
           "method.options.peak_height_zero": "ゼロ基準のピーク高さ",
           "method.options.peak_position_baseline": "ピーク位置（ベースライン補正後）",
           "method.options.peak_position_zero": "ピーク位置（ゼロ基準）",
           "method.options.value_at": "最近傍波長の値",
-          "ranges": "波長バンド"
+          "ranges": "波長バンド",
+          "baseline_ranges": "ベースライン基準範囲"
         }
       }
     },

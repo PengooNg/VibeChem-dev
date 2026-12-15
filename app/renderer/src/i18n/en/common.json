@@ -431,13 +431,15 @@
           "method": "Measurement",
           "method.options.area_baseline": "Area above linear baseline",
           "method.options.area_baseline_abs": "Absolute area from baseline",
+          "method.options.area_separate_baseline": "Area above separate baseline",
           "method.options.area_zero": "Area from zero",
           "method.options.peak_height_baseline": "Peak height above baseline",
           "method.options.peak_height_zero": "Peak height from zero",
           "method.options.peak_position_baseline": "Peak position (baseline subtracted)",
           "method.options.peak_position_zero": "Peak position (from zero)",
           "method.options.value_at": "Value at nearest wavelength",
-          "ranges": "Spectral bands"
+          "ranges": "Spectral bands",
+          "baseline_ranges": "Baseline anchor ranges"
         }
       }
     },

@@ -121,3 +121,97 @@ def test_single_point_band_and_errors() -> None:
             parse_params(IntegrateParams, {"method": "area_zero", "ranges": [[100.0, 104.0]]}),
         )
     assert exc_nan.value.code == BLOCK_MISSING_VALUES
+
+
+def test_separate_baseline_matches_hand_calculation_and_validates_ranges() -> None:
+    # On s0=[2,4,8,4,2] over [101,103]: chord baseline gives 4.0,
+    # whereas separate baseline anchored at [100,104] (y=2) gives [2,6,2] -> area 8.0.
+    # On s1=[1,0,3,6,5] over [102,104]: baseline through (100,1)-(104,5) is [3,4,5],
+    # so y - b = [0,2,0] -> area 2.0.
+    # Sub-grid baseline [100.5, 103.5] on s0 interpolates y=3 at both anchors -> [1,5,1] -> area 6.0.
+    ds = make_dataset(SPECTRA, AXIS)
+    block = BandIntegration()
+
+    out_shared = block.apply(
+        ds,
+        parse_params(
+            IntegrateParams,
+            {
+                "method": "area_separate_baseline",
+                "ranges": [[101.0, 103.0], [102.0, 104.0]],
+                "baseline_ranges": [[100.0, 104.0]],
+            },
+        ),
+    )
+    assert_close(out_shared["area_separate_baseline_101_103"], [8.0, 0.0], rtol=1e-10, atol=1e-12)
+    assert_close(out_shared["area_separate_baseline_102_104"], [5.0, 2.0], rtol=1e-10, atol=1e-12)
+    assert_reference(
+        method="Band integration (area_separate_baseline)",
+        dataset="hand calculation, shoulder band [101, 103] with baseline [100, 104]",
+        actual=float(out_shared["area_separate_baseline_101_103"][0]),
+        expected=8.0,
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand-calculated trapezoid above separate baseline, METHODS.md#integrate",
+    )
+
+    # Sub-grid anchor interpolation + 1:1 pairing
+    out_sub = block.apply(
+        ds,
+        parse_params(
+            IntegrateParams,
+            {
+                "method": "area_separate_baseline",
+                "ranges": [[101.0, 103.0], [102.0, 104.0]],
+                "baseline_ranges": [[100.5, 103.5], [100.0, 104.0]],
+            },
+        ),
+    )
+    assert_close(out_sub["area_separate_baseline_101_103"][0], 6.0, rtol=1e-10, atol=1e-12)
+    assert_close(out_sub["area_separate_baseline_102_104"][1], 2.0, rtol=1e-10, atol=1e-12)
+
+    # Descending axis gives identical result
+    desc = make_dataset([row[::-1] for row in SPECTRA], AXIS[::-1])
+    out_desc = block.apply(
+        desc,
+        parse_params(
+            IntegrateParams,
+            {
+                "method": "area_separate_baseline",
+                "ranges": [[101.0, 103.0]],
+                "baseline_ranges": [[100.0, 104.0]],
+            },
+        ),
+    )
+    assert_close(out_desc["area_separate_baseline_101_103"], [8.0, 0.0], rtol=1e-12, atol=1e-12)
+
+    # Mismatched count and empty baseline range raise BLOCK_PARAM_INVALID
+    with pytest.raises(ParamError) as exc_len:
+        block.apply(
+            ds,
+            parse_params(
+                IntegrateParams,
+                {
+                    "method": "area_separate_baseline",
+                    "ranges": [[100.0, 102.0], [101.0, 103.0], [102.0, 104.0]],
+                    "baseline_ranges": [[100.0, 104.0], [100.0, 104.0]],
+                },
+            ),
+        )
+    assert exc_len.value.code == BLOCK_PARAM_INVALID
+    assert exc_len.value.params["param_id"] == "baseline_ranges"
+
+    with pytest.raises(ParamError) as exc_empty:
+        block.apply(
+            ds,
+            parse_params(
+                IntegrateParams,
+                {
+                    "method": "area_separate_baseline",
+                    "ranges": [[101.0, 103.0]],
+                    "baseline_ranges": [[200.0, 300.0]],
+                },
+            ),
+        )
+    assert exc_empty.value.code == BLOCK_PARAM_INVALID
+    assert exc_empty.value.params["param_id"] == "baseline_ranges"

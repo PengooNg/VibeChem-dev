@@ -22,6 +22,7 @@ Reviewer:       Quan
 Computes one scalar feature per spectrum for each ``(low, high)`` band in ``ranges``:
 - ``area_baseline``: trapezoidal area above the linear edge-to-edge baseline
 - ``area_baseline_abs``: trapezoidal area of ``|y - baseline|``
+- ``area_separate_baseline``: trapezoidal area above a straight baseline anchored at ``baseline_ranges``
 - ``area_zero``: trapezoidal area above ``y = 0``
 - ``peak_height_baseline`` / ``peak_height_zero``: maximum height above baseline / zero
 - ``peak_position_baseline`` / ``peak_position_zero``: axis value at that maximum
@@ -48,6 +49,7 @@ from vibechem_core.errors import BlockInputError, ParamError
 METHODS = (
     "area_baseline",
     "area_baseline_abs",
+    "area_separate_baseline",
     "area_zero",
     "peak_height_baseline",
     "peak_height_zero",
@@ -64,6 +66,9 @@ _BASELINE_METHODS = frozenset(
 class IntegrateParams:
     method: str = Param("area_baseline", choices=METHODS)
     ranges: WavelengthRanges = Param(((-1e9, 1e9),))  # noqa: RUF009
+    baseline_ranges: WavelengthRanges = Param(  # noqa: RUF009
+        ((-1e9, 1e9),), visible_if=("method", ("area_separate_baseline",))
+    )
 
 
 def _edge_baseline(x: NDArray[np.float64], y: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -72,6 +77,51 @@ def _edge_baseline(x: NDArray[np.float64], y: NDArray[np.float64]) -> NDArray[np
         return y.copy()
     fraction = (x - x[0]) / (x[-1] - x[0])
     return y[:, :1] + (y[:, -1:] - y[:, :1]) * fraction[np.newaxis, :]
+
+
+def _interp_at(
+    x_sorted: NDArray[np.float64], X_sorted: NDArray[np.float64], target: float
+) -> NDArray[np.float64]:
+    """Linearly interpolate every row of ``X_sorted`` at scalar ``target`` within ``x_sorted``."""
+    if x_sorted.size == 1 or target <= x_sorted[0]:
+        return X_sorted[:, 0]
+    if target >= x_sorted[-1]:
+        return X_sorted[:, -1]
+    hi = int(np.searchsorted(x_sorted, target, side="left"))
+    if x_sorted[hi] == target:
+        return X_sorted[:, hi]
+    lo = hi - 1
+    weight = (target - x_sorted[lo]) / (x_sorted[hi] - x_sorted[lo])
+    return X_sorted[:, lo] + (X_sorted[:, hi] - X_sorted[:, lo]) * weight
+
+
+def _separate_baseline(
+    x_sorted: NDArray[np.float64],
+    X_sorted: NDArray[np.float64],
+    x_s: NDArray[np.float64],
+    base_lo: float,
+    base_hi: float,
+) -> NDArray[np.float64]:
+    """Straight baseline anchored at ``(base_lo, base_hi)`` evaluated on ``x_s`` (osp ``linear_baseline``)."""
+    b_start = int(np.searchsorted(x_sorted, base_lo, side="left"))
+    b_stop = int(np.searchsorted(x_sorted, base_hi, side="right"))
+    if b_stop <= b_start:
+        raise ParamError(
+            BLOCK_PARAM_INVALID,
+            {
+                "param_id": "baseline_ranges",
+                "reason": "constraint",
+                "constraint": "every baseline range must contain at least one axis point",
+            },
+        )
+    anchor_lo = max(base_lo, float(x_sorted[0]))
+    anchor_hi = min(base_hi, float(x_sorted[-1]))
+    y_lo = _interp_at(x_sorted, X_sorted, anchor_lo)[:, np.newaxis]
+    if anchor_lo == anchor_hi:
+        return np.broadcast_to(y_lo, (X_sorted.shape[0], x_s.size)).copy()
+    y_hi = _interp_at(x_sorted, X_sorted, anchor_hi)[:, np.newaxis]
+    fraction = (x_s - anchor_lo) / (anchor_hi - anchor_lo)
+    return y_lo + (y_hi - y_lo) * fraction[np.newaxis, :]
 
 
 def _column_name(method: str, lo: float, hi: float, used: set[str]) -> str:
@@ -119,7 +169,23 @@ class BandIntegration(Block):
         used = {"row_index", "sample_id"}
         trapezoid_fn: Any = cast(Any, sp_integrate).trapezoid
 
-        for lo, hi in params.ranges:
+        baseline_pairs: tuple[tuple[float, float], ...] | None = None
+        if params.method == "area_separate_baseline":
+            if len(params.baseline_ranges) == 1:
+                baseline_pairs = params.baseline_ranges * len(params.ranges)
+            elif len(params.baseline_ranges) == len(params.ranges):
+                baseline_pairs = params.baseline_ranges
+            else:
+                raise ParamError(
+                    BLOCK_PARAM_INVALID,
+                    {
+                        "param_id": "baseline_ranges",
+                        "reason": "constraint",
+                        "constraint": "baseline_ranges must have 1 entry or match the number of ranges",
+                    },
+                )
+
+        for band_idx, (lo, hi) in enumerate(params.ranges):
             col = _column_name(params.method, lo, hi, used)
             if params.method == "value_at":
                 # Step 2 (value_at): Pick nearest axis point to band midpoint (ties -> lowest x)
@@ -143,11 +209,18 @@ class BandIntegration(Block):
             x_s = x_sorted[start:stop]
             y_s = X_sorted[:, start:stop]
 
-            # Step 3: Subtract edge-to-edge linear baseline when required by method
-            signal = y_s - _edge_baseline(x_s, y_s) if params.method in _BASELINE_METHODS else y_s
+            # Step 3: Subtract edge-to-edge or separate linear baseline when required by method
+            if params.method == "area_separate_baseline":
+                assert baseline_pairs is not None
+                base_lo, base_hi = baseline_pairs[band_idx]
+                signal = y_s - _separate_baseline(x_sorted, X_sorted, x_s, base_lo, base_hi)
+            elif params.method in _BASELINE_METHODS:
+                signal = y_s - _edge_baseline(x_s, y_s)
+            else:
+                signal = y_s
 
             # Step 4: Compute trapezoidal area, peak height or peak position
-            if params.method in ("area_baseline", "area_zero"):
+            if params.method in ("area_baseline", "area_separate_baseline", "area_zero"):
                 values = np.asarray(trapezoid_fn(signal, x_s, axis=1), dtype=np.float64)
             elif params.method == "area_baseline_abs":
                 values = np.asarray(trapezoid_fn(np.abs(signal), x_s, axis=1), dtype=np.float64)

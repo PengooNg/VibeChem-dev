@@ -431,13 +431,15 @@
           "method": "Đại lượng đo",
           "method.options.area_baseline": "Diện tích trên đường nền thẳng",
           "method.options.area_baseline_abs": "Diện tích tuyệt đối từ đường nền",
+          "method.options.area_separate_baseline": "Diện tích trên đường nền riêng",
           "method.options.area_zero": "Diện tích từ mức 0",
           "method.options.peak_height_baseline": "Chiều cao đỉnh trên đường nền",
           "method.options.peak_height_zero": "Chiều cao đỉnh từ mức 0",
           "method.options.peak_position_baseline": "Vị trí đỉnh (đã trừ đường nền)",
           "method.options.peak_position_zero": "Vị trí đỉnh (từ mức 0)",
           "method.options.value_at": "Giá trị tại bước sóng gần nhất",
-          "ranges": "Các dải phổ"
+          "ranges": "Các dải phổ",
+          "baseline_ranges": "Khoảng neo đường nền"
         }
       }
     },
