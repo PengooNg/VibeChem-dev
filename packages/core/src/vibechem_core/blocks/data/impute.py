@@ -9,12 +9,14 @@ Ports:          in  -> spectra : Spectra
 Reference:      scikit-learn ``SimpleImputer`` (imputation fitting)
 METHODS:        docs/METHODS.md#impute
 Implementation: wrap scikit-learn ``SimpleImputer``; statistics kept in ``State``
-Fitted:         Yes (imputation statistics learned in ``fit`` from training rows only)
+Fitted:         Yes (imputation statistics and kept columns learned in ``fit`` from training rows only)
 Reviewer:       Quan
 
 ``action`` selects the handling: ``impute`` fills NaN in X with the per-column
-statistic fitted on the training rows, ``remove_rows``/``remove_columns`` drop
-the rows/columns holding NaN, ``error`` rejects data with any missing value
+statistic fitted on the training rows, ``remove_rows`` drops rows holding NaN,
+``remove_columns`` learns which columns are NaN-free on training rows and applies
+that mask on new data (raising ``BLOCK_MISSING_VALUES`` if a kept column still
+contains NaN), ``error`` rejects data with any missing value
 (``BLOCK_MISSING_VALUES``). y and metadata are not touched.
 """
 
@@ -55,11 +57,22 @@ class Impute(Block):
     params_type = ImputeParams
 
     def fit(self, spectra: SpectralDataset, params: ImputeParams) -> State:
-        # Step 1: only the impute action learns anything — the per-column
-        # statistics of the training rows (keep_empty_features keeps all-NaN
-        # columns, whose statistic stays NaN)
+        # Step 1: learn per-column statistics (impute) or kept columns (remove_columns)
+        # from training rows only so validation/test rows never leak into training
+        if params.action == "remove_columns":
+            keep_cols = ~np.isnan(spectra.X).any(axis=0)
+            if not keep_cols.any():
+                raise ParamError(
+                    BLOCK_PARAM_INVALID, {"param_id": "action", "reason": "constraint"}
+                )
+            return State(
+                {"action": "remove_columns", "axis_unit": spectra.axis.unit},
+                {"keep_cols": keep_cols.astype(np.bool_), "axis": spectra.axis.values},
+            )
         if params.action != "impute":
             return State({"action": params.action})
+        if params.strategy != "constant" and np.isnan(spectra.X).all(axis=0).any():
+            raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
         imputer = SimpleImputer(
             strategy=params.strategy,
             fill_value=params.fill_value if params.strategy == "constant" else None,
@@ -67,9 +80,6 @@ class Impute(Block):
         )
         imputer.fit(spectra.X)  # pyright: ignore[reportUnknownMemberType]
         fill = np.asarray(imputer.statistics_, dtype=np.float64)  # pyright: ignore[reportUnknownVariableType]
-        if params.strategy != "constant":
-            # scikit-learn fills an all-NaN training column with 0; keep it missing instead
-            fill[np.isnan(spectra.X).all(axis=0)] = np.nan
         return State(
             {
                 "action": "impute",
@@ -104,14 +114,15 @@ class Impute(Block):
             step = f"Impute(action=remove_rows, removed={spectra.n_samples - keep.size})"
             return replace(spectra.subset(keep), history=(*spectra.history, step))
         if action == "remove_columns":
-            keep_cols = ~nan_mask.any(axis=0)
-            if not keep_cols.any():
-                raise ParamError(
-                    BLOCK_PARAM_INVALID, {"param_id": "action", "reason": "constraint"}
-                )
+            fitted_axis = Axis(state.arrays["axis"], cast(AxisUnit, state.values["axis_unit"]))
+            check_axis("spectra", spectra.axis, fitted_axis)
+            keep_cols = state.arrays["keep_cols"].astype(np.bool_)
+            X_kept = X[:, keep_cols]
+            if np.isnan(X_kept).any():
+                raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
             axis = Axis(spectra.axis.values[keep_cols], spectra.axis.unit)
             step = f"Impute(action=remove_columns, removed={int((~keep_cols).sum())})"
-            return spectra.with_X(X[:, keep_cols], axis=axis, step=step)
+            return spectra.with_X(X_kept, axis=axis, step=step)
 
         # action == "impute": fill with the training statistics, nothing else
         fitted_axis = Axis(state.arrays["axis"], cast(AxisUnit, state.values["axis_unit"]))

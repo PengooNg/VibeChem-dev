@@ -34,6 +34,7 @@ sources is not ported.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,7 +43,7 @@ from scipy.spatial import ConvexHull, QhullError  # pyright: ignore[reportMissin
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import ErrorParam, ParamError
 
 METHODS = ("polynomial", "als", "airpls", "snip", "rubberband", "linear")
 _PYBASELINES_METHODS = {  # our method name -> (pybaselines call, parameters passed below)
@@ -63,34 +64,28 @@ class BaselineParams:
     window: int = Param(40, min=1, unit="points", visible_if=("method", ("snip",)))
 
 
-def _constraint(param_id: str, value: int | str) -> ParamError:
-    return ParamError(
-        BLOCK_PARAM_INVALID, {"param_id": param_id, "reason": "constraint", "value": value}
-    )
+def _constraint(param_id: str, value: int | str, max_allowed: int | None = None) -> ParamError:
+    details: dict[str, ErrorParam] = {"param_id": param_id, "reason": "constraint", "value": value}
+    if max_allowed is not None:
+        details["max_allowed"] = max_allowed
+    return ParamError(BLOCK_PARAM_INVALID, details)
 
 
 def _pybaselines_baseline(
-    y: NDArray[np.float64], x: NDArray[np.float64], params: BaselineParams
+    y: NDArray[np.float64], fitter: Any, params: BaselineParams
 ) -> NDArray[np.float64]:
     """One row of the chosen pybaselines method (1-D API, one call per spectrum)."""
-    fitter = PyBaseline(x_data=x)  # pyright: ignore[reportUnknownVariableType]
     name = _PYBASELINES_METHODS[params.method]
     baseline: NDArray[np.float64]
     if name == "poly":
-        baseline = fitter.poly(y, poly_order=params.poly_order)[0]  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        baseline = fitter.poly(y, poly_order=params.poly_order)[0]
     elif name == "asls":
-        baseline = fitter.asls(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            y, lam=params.lam, p=params.p, max_iter=params.iterations
-        )[0]
+        baseline = fitter.asls(y, lam=params.lam, p=params.p, max_iter=params.iterations)[0]
     elif name == "airpls":
-        baseline = fitter.airpls(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            y, lam=params.lam, max_iter=params.iterations
-        )[0]
+        baseline = fitter.airpls(y, lam=params.lam, max_iter=params.iterations)[0]
     else:
-        baseline = fitter.snip(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            y, max_half_window=params.window
-        )[0]
-    return baseline  # pyright: ignore[reportUnknownVariableType]
+        baseline = fitter.snip(y, max_half_window=params.window)[0]
+    return baseline
 
 
 def _edge_line(y: NDArray[np.float64], x: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -134,11 +129,11 @@ class BaselineCorrection(Block):
 
         # Step 1: Reject parameters the method cannot use on an axis this short
         if method == "polynomial" and params.poly_order >= n:
-            raise _constraint("poly_order", params.poly_order)
+            raise _constraint("poly_order", params.poly_order, n - 1)
         if method in ("als", "airpls") and n < 3:  # the second-difference penalty needs 3 points
             raise _constraint("method", method)
         if method == "snip" and params.window > (n - 1) // 2:
-            raise _constraint("window", params.window)
+            raise _constraint("window", params.window, (n - 1) // 2)
 
         # Step 2: Sort the axis ascending (a descending wavenumber axis is common)
         order = np.argsort(spectra.axis.values, kind="stable")
@@ -146,6 +141,7 @@ class BaselineCorrection(Block):
 
         # Step 3: Estimate every spectrum's baseline with the chosen method
         x = spectra.axis.values[order]
+        fitter: Any = PyBaseline(x_data=x) if method in _PYBASELINES_METHODS else None  # pyright: ignore[reportUnknownVariableType]
         baseline = np.empty_like(X)
         for row in range(X.shape[0]):
             if method == "rubberband":
@@ -153,7 +149,7 @@ class BaselineCorrection(Block):
             elif method == "linear":
                 baseline[row] = _edge_line(X_sorted[row], x)
             else:
-                baseline[row] = _pybaselines_baseline(X_sorted[row], x, params)
+                baseline[row] = _pybaselines_baseline(X_sorted[row], fitter, params)
 
         # Step 4: Subtract the baseline and restore the input column order
         corrected = np.empty_like(X)

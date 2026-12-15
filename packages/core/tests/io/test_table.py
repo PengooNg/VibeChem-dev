@@ -537,3 +537,18 @@ def test_spectra_import_rejects_bad_spectra(
         spectra_import("spc", spectra, None)
     assert exc.value.code == IMPORT_FILE_INVALID
     assert exc.value.params["reason"] == reason
+
+
+@pytest.mark.parametrize(
+    "csv_text",
+    [
+        "sample_id,batch,temp\ns1,A,22.5\ns2,B,23.1\n",
+        "sample_id,temp\ns1,25\ns2,30\n",
+        "sample_id,grade\ns1,A\n",
+    ],
+)
+def test_metadata_only_csv_parses_cleanly(tmp_path: Path, csv_text: str) -> None:
+    table = read_table(write(tmp_path, "meta.csv", csv_text))
+    assert table.suggested_roles["spectral_columns"] is None
+    assert table.suggested_roles["sample_id"] == "sample_id"
+    assert table.n_rows >= 1

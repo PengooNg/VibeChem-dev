@@ -55,3 +55,17 @@ def test_bad_columns_are_value_errors(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Unknown format"):
         write_table(tmp_path / "x.csv", [("a", np.array([1]))], "pdf")  # type: ignore[arg-type]
     assert not (tmp_path / "x.csv").exists()  # nothing half-written is left behind
+
+
+def test_none_cell_in_csv_is_empty_not_literal_none(tmp_path: Path) -> None:
+    path = tmp_path / "none.csv"
+    write_table(path, [("a", np.array(["x", None], dtype=object)), ("b", np.array([1, 2]))], "csv")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines == ["a,b", "x,1", ",2"]
+
+
+def test_xlsx_rejects_more_than_16384_columns(tmp_path: Path) -> None:
+    cols = [(f"c{i}", np.array([1.0])) for i in range(16_385)]
+    with pytest.raises(ValueError, match="16,384"):
+        write_table(tmp_path / "wide.xlsx", cols, "xlsx")
+    assert not (tmp_path / "wide.xlsx").exists()

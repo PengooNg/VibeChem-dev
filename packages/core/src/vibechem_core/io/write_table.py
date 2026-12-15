@@ -41,7 +41,9 @@ def _checked(columns: Columns) -> int:
 
 
 def _cell(value: object) -> str:
-    """A CSV cell as text: a non-finite float is empty, a float its shortest repr."""
+    """A CSV cell as text: None or a non-finite float is empty, a float its shortest repr."""
+    if value is None:
+        return ""
     if isinstance(value, np.generic):
         value = cast(object, value.item())
     if isinstance(value, float):
@@ -65,14 +67,16 @@ def _write_csv(path: Path, columns: Columns, length: int) -> None:
         writer.writerows([_cell(array[row]) for _, array in columns] for row in range(length))
 
 
+_MAX_XLSX_COLUMNS = 16_384
+
+
 def _write_xlsx(path: Path, columns: Columns, length: int) -> None:
+    if len(columns) > _MAX_XLSX_COLUMNS:
+        raise ValueError(f"Excel supports at most {_MAX_XLSX_COLUMNS:,} columns")
     import openpyxl  # noqa: PLC0415  (lazy: keeps `import vibechem_core` light)
 
-    book = openpyxl.Workbook()
-    sheet = book.active
-    if sheet is None:  # a new workbook always has one
-        raise ValueError("The workbook has no active sheet")
-    sheet.title = "data"
+    book = openpyxl.Workbook(write_only=True)
+    sheet = book.create_sheet(title="data")
     sheet.append([name for name, _ in columns])
     for row in range(length):
         sheet.append([_excel(array[row]) for _, array in columns])

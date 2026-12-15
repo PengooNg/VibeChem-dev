@@ -48,7 +48,7 @@ def test_metadata_and_default_keeps_everything() -> None:
     assert out.sample_ids == data.sample_ids
     assert out.row_index.tolist() == [10, 20, 30, 40]
     np.testing.assert_array_equal(out.X, data.X)
-    assert out.history[-1] == "Select(rows=include 4, cols=include 4, reason='')"
+    assert out.history[-1] == "Select(rows=include 4, cols=all 4, reason='')"
 
 
 def test_include_rows_by_sample_id_keeps_input_order_and_annotations() -> None:
@@ -67,7 +67,7 @@ def test_exclude_rows_and_logged_reason() -> None:
     out = select(row_mode="exclude", row_sample_ids="b", reason="failed QC")
     assert out.sample_ids == ("a", "c", "d")
     assert out.row_index.tolist() == [10, 30, 40]
-    assert out.history[-1] == "Select(rows=exclude 3, cols=include 4, reason='failed QC')"
+    assert out.history[-1] == "Select(rows=exclude 3, cols=all 4, reason='failed QC')"
 
 
 def test_include_and_exclude_are_complements_for_every_nonempty_subset() -> None:
@@ -107,7 +107,7 @@ def test_empty_row_result_is_rejected() -> None:
 
 
 def test_include_columns_by_ranges() -> None:
-    out = select(column_ranges=[[200, 300]])
+    out = select(column_mode="include", column_ranges=[[200, 300]])
     np.testing.assert_array_equal(out.axis.values, [200.0, 300.0])
     np.testing.assert_array_equal(out.X, [[1, 2], [5, 6], [9, 10], [13, 14]])
     assert out.axis.unit == "nm"
@@ -121,9 +121,19 @@ def test_exclude_columns_by_ranges() -> None:
 
 def test_empty_column_result_is_rejected() -> None:
     with pytest.raises(ParamError) as info:
-        select(column_ranges=[[500, 600]])
+        select(column_mode="include", column_ranges=[[500, 600]])
     assert info.value.code == BLOCK_PARAM_INVALID
     assert dict(info.value.params) == {"param_id": "column_ranges", "reason": "constraint"}
+
+
+def test_repeated_listed_sample_ids_and_default_all_column_mode() -> None:
+    inc = select(row_mode="include", row_sample_ids="a, a, c")
+    assert inc.sample_ids == ("a", "c")
+    assert inc.row_index.tolist() == [10, 30]
+
+    exc = select(row_mode="exclude", row_sample_ids="a, a")
+    assert exc.sample_ids == ("b", "c", "d")
+    assert exc.row_index.tolist() == [20, 30, 40]
 
 
 def test_invalid_mode_is_rejected_by_parse_params() -> None:

@@ -186,13 +186,14 @@ def test_a_straight_background_is_recovered_exactly(method: str, tolerance: floa
     assert_close(corrected, PEAKS, rtol=0.0, atol=tolerance, name=f"{method} straight background")
 
 
-def test_rows_are_corrected_independently() -> None:
+@pytest.mark.parametrize("method", ["polynomial", "als", "airpls", "snip"])
+def test_rows_are_corrected_independently(method: str) -> None:
     X = np.vstack((BASELINE + PEAKS, 3.0 * BASELINE + 0.5 * PEAKS))
-    together = run(X, LAM, method="als")
+    together = run(X, LAM, method=method)
     for row in range(X.shape[0]):
         assert_close(
-            together[row], run(X[row : row + 1], LAM, method="als")[0], rtol=0.0, atol=0.0,
-            name=f"row {row}",
+            together[row], run(X[row : row + 1], LAM, method=method)[0], rtol=0.0, atol=0.0,
+            name=f"{method} row {row}",
         )  # fmt: skip
 
 
@@ -200,13 +201,23 @@ def test_poly_order_must_be_below_the_point_count() -> None:
     with pytest.raises(ParamError) as info:
         run([[1.0, 2.0, 4.0, 8.0]], [1.0, 2.0, 3.0, 4.0], method="polynomial", poly_order=4)
     assert info.value.code == BLOCK_PARAM_INVALID
-    assert dict(info.value.params) == {"param_id": "poly_order", "reason": "constraint", "value": 4}
+    assert dict(info.value.params) == {
+        "param_id": "poly_order",
+        "reason": "constraint",
+        "value": 4,
+        "max_allowed": 3,
+    }
 
 
 def test_snip_window_must_fit_the_spectrum() -> None:
     with pytest.raises(ParamError) as info:
         run([[1.0, 2.0, 4.0, 8.0, 4.0]], [1.0, 2.0, 3.0, 4.0, 5.0], method="snip", window=3)
-    assert dict(info.value.params) == {"param_id": "window", "reason": "constraint", "value": 3}
+    assert dict(info.value.params) == {
+        "param_id": "window",
+        "reason": "constraint",
+        "value": 3,
+        "max_allowed": 2,
+    }
 
 
 def test_als_needs_three_points() -> None:

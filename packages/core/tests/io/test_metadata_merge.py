@@ -95,3 +95,12 @@ def test_duplicate_ids_unknown_columns_and_empty_list_are_errors() -> None:
     with pytest.raises(ValueError, match="must not be empty"):
         merge_metadata(["S1"], None, table(Sample=["S1"]),
                        sample_id_column="Sample", metadata_columns=[])  # fmt: skip
+
+
+def test_nan_or_empty_sample_id_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Empty sample ID"):
+        merge_metadata(["1", "nan"], None, table(Sample=[1.0, np.nan], Origin=["DE", "FR"]),
+                       sample_id_column="Sample", metadata_columns=["Origin"])  # fmt: skip
+    with pytest.raises(ValueError, match="Empty sample ID"):
+        merge_metadata(["S1"], None, table(Sample=["S1", "  "], Origin=["DE", "FR"]),
+                       sample_id_column="Sample", metadata_columns=["Origin"])  # fmt: skip

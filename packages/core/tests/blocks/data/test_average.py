@@ -7,11 +7,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, parse_params
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks.data.average import Average, AverageParams
 from vibechem_core.blocks.validate.folds import GroupKFold, ShuffledFoldParams
 from vibechem_core.data import Axis, Spatial, SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, ParamError
 
 
 def make_dataset() -> SpectralDataset:
@@ -51,11 +51,16 @@ def plain_dataset(**overrides: object) -> SpectralDataset:
     return SpectralDataset(**fields)  # type: ignore[arg-type]
 
 
-def test_metadata_group_port_requires_groups() -> None:
+def test_metadata_exposes_multi_option_params() -> None:
     meta = Average.metadata()
     assert meta.fitted is False
-    assert [(p.port_id, p.requires) for p in meta.inputs] == [("spectra", ("groups",))]
-    assert [name for name, _ in meta.params] == ["method"]
+    assert [(p.port_id, p.requires) for p in meta.inputs] == [("spectra", ())]
+    assert [name for name, _ in meta.params] == [
+        "method",
+        "group_by",
+        "group_column",
+        "class_conflict",
+    ]
 
 
 def test_mean_aggregates_by_group_in_first_appearance_order() -> None:
@@ -72,7 +77,9 @@ def test_mean_aggregates_by_group_in_first_appearance_order() -> None:
     np.testing.assert_allclose(out.metadata["temp"], [103 / 3, 3.5])
     assert out.metadata["batch"].tolist() == ["x", "x"]  # first member's value
     assert out.metadata["flag"].tolist() == [True, True]
-    assert out.history[-1] == "Average(method=mean, groups=2)"
+    assert (
+        out.history[-1] == "Average(method=mean, group_by=group_ids, class_conflict=drop, groups=2)"
+    )
 
 
 def test_median_aggregates_by_group() -> None:
@@ -100,7 +107,92 @@ def test_mixed_classes_inside_a_group_are_dropped() -> None:
     out = Average().apply(mixed, AverageParams())
     assert out.classes is None
     assert out.class_column is None
-    assert out.history[-1] == "Average(method=mean, groups=2; classes=dropped)"
+    assert (
+        out.history[-1]
+        == "Average(method=mean, group_by=group_ids, class_conflict=drop, groups=2; classes=dropped)"
+    )
+
+
+def test_class_conflict_policies_majority_first_and_error() -> None:
+    data = make_dataset()
+    # g1 has classes [A, B, A] (majority A, first A); g2 has [B, C] (tie -> first B)
+    mixed = SpectralDataset(
+        data.X,
+        data.axis,
+        signal_unit=data.signal_unit,
+        sample_ids=data.sample_ids,
+        row_index=data.row_index,
+        source_id=data.source_id,
+        group_ids=data.group_ids,
+        classes=["A", "B", "B", "C", "A"],
+        class_column="cls",
+    )
+    maj = Average().apply(mixed, parse_params(AverageParams, {"class_conflict": "majority"}))
+    assert maj.classes == ("A", "B")
+    assert maj.class_column == "cls"
+
+    first = Average().apply(mixed, parse_params(AverageParams, {"class_conflict": "first"}))
+    assert first.classes == ("A", "B")
+
+    with pytest.raises(ParamError) as err:
+        Average().apply(mixed, parse_params(AverageParams, {"class_conflict": "error"}))
+    assert err.value.code == BLOCK_PARAM_INVALID
+    assert dict(err.value.params) == {"param_id": "class_conflict", "reason": "constraint"}
+
+
+def test_group_by_classes_metadata_sample_id_and_all() -> None:
+    data = make_dataset()
+
+    by_cls = Average().apply(data, parse_params(AverageParams, {"group_by": "classes"}))
+    assert by_cls.sample_ids == ("A", "B")
+    assert by_cls.classes == ("A", "B")
+    np.testing.assert_allclose(by_cls.X, [[103 / 3, 6, 9], [15, 15, 15]])
+
+    by_meta = Average().apply(
+        data, parse_params(AverageParams, {"group_by": "metadata", "group_column": "batch"})
+    )
+    assert by_meta.sample_ids == ("x", "y", "z")
+    assert by_meta.n_samples == 3
+
+    by_all = Average().apply(data, parse_params(AverageParams, {"group_by": "all"}))
+    assert by_all.sample_ids == ("all",)
+    assert by_all.n_samples == 1
+    np.testing.assert_allclose(by_all.X[0], data.X.mean(axis=0))
+
+    by_sid = Average().apply(data, parse_params(AverageParams, {"group_by": "sample_id"}))
+    assert by_sid.sample_ids == data.sample_ids
+    assert by_sid.group_ids == data.sample_ids
+    np.testing.assert_allclose(by_sid.X, data.X)
+
+
+def test_group_by_error_cases() -> None:
+    with pytest.raises(BlockInputError) as info:
+        Average().apply(plain_dataset(), parse_params(AverageParams, {"group_by": "classes"}))
+    assert info.value.code == BLOCK_INPUT_REQUIREMENT_MISSING
+    assert dict(info.value.params) == {"port_id": "spectra", "requirement": "classes"}
+
+    for bad_col in ("", "missing"):
+        with pytest.raises(ParamError) as err:
+            Average().apply(
+                make_dataset(),
+                parse_params(AverageParams, {"group_by": "metadata", "group_column": bad_col}),
+            )
+        assert err.value.code == BLOCK_PARAM_INVALID
+        assert dict(err.value.params) == {"param_id": "group_column", "reason": "constraint"}
+
+    nan_meta = plain_dataset(metadata={"k": np.array([1.0, np.nan])})
+    with pytest.raises(ParamError) as nan_err:
+        Average().apply(
+            nan_meta, parse_params(AverageParams, {"group_by": "metadata", "group_column": "k"})
+        )
+    assert nan_err.value.code == BLOCK_PARAM_INVALID
+
+    blank_meta = plain_dataset(metadata={"k": np.array(["a", " "])})
+    with pytest.raises(ParamError) as blank_err:
+        Average().apply(
+            blank_meta, parse_params(AverageParams, {"group_by": "metadata", "group_column": "k"})
+        )
+    assert blank_err.value.code == BLOCK_PARAM_INVALID
 
 
 def test_missing_and_empty_groups_are_requirement_errors() -> None:
