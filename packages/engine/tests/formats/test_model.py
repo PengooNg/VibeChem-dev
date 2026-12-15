@@ -275,7 +275,9 @@ def test_rejects_deflated_zip_bomb_with_spoofed_file_size(
     assert params["reason"] in ("too_large", "zip")
 
     # Even if a zip reader yields more bytes than declared, _read_bounded caps actual bytes.
-    from vibechem_engine.formats.model import _read_bounded  # noqa: PLC0415
+    from vibechem_engine.formats.model import (  # noqa: PLC0415
+        _read_bounded,  # pyright: ignore[reportPrivateUsage]
+    )
 
     class _FakeZip:
         def open(self, _info: object, _mode: str = "r") -> io.BytesIO:
