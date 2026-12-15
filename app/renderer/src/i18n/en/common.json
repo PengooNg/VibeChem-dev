@@ -626,6 +626,25 @@
           "micro_metrics": "Micro-averaged metrics",
           "severe_imbalance_ratio": "Severe class imbalance ratio"
         }
+      },
+      "permutation": {
+        "title": "Permutation test",
+        "tip": "Shuffles the reference values repeatedly and refits the pipeline on each fold to check whether the model beats chance. Use it to rule out overfitting on small or noisy data.",
+        "search": "permutation, Y-randomisation, Y-scrambling, randomisation, overfitting, validation",
+        "params": {
+          "n_permutations": "Permutations",
+          "seed": "Random seed",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds"
+        }
       }
     },
     "split": {
@@ -1278,7 +1297,13 @@
       "sensitivity_micro_cv": "Sensitivity (micro average)",
       "specificity_micro_cv": "Specificity (micro average)",
       "auc_micro_cv": "ROC AUC (micro average)",
-      "class_ratio_cv": "Largest / smallest class"
+      "class_ratio_cv": "Largest / smallest class",
+      "p_value": "Permutation p-value (CV)",
+      "p_value_train": "Permutation p-value (calibration)",
+      "score_cv": "Original score (CV)",
+      "score_train": "Original score (calibration)",
+      "intercept_train": "Intercept (calibration)",
+      "n_permutations": "Permutations"
     }
   },
   "predict": {

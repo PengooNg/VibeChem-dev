@@ -45,6 +45,7 @@ from vibechem_core.blocks.validate.folds import (
 )
 from vibechem_core.blocks.validate.grid_search import GridSearch
 from vibechem_core.blocks.validate.nested_cv import NestedCV
+from vibechem_core.blocks.validate.permutation import PermutationTest
 from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.testing import DummyCenter, DummyOffset, DummySchema
 from vibechem_engine.api.schemas import BlockDetail, EnumParam, IntParam, WavelengthRangesParam
@@ -58,6 +59,7 @@ from vibechem_engine.api.schemas import BlockDetail, EnumParam, IntParam, Wavele
         *(Duplex, SplitByGroup, SplitByColumn),
         *(KFold, VenetianBlinds, ContiguousBlocks, LeaveOneOut, RepeatedKFold, GroupKFold),
         MonteCarloCV,
+        PermutationTest,
         TestSet,
         PLS,
         PLSDA,

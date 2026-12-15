@@ -88,6 +88,12 @@ from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
+from vibechem_core.blocks.validate.permutation import (
+    PermutationBaseline,
+    PermutationParams,
+    PermutationScore,
+    prepare_permutation,
+)
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
@@ -110,6 +116,14 @@ from vibechem_engine.runners.nested import (
     inner_choice,
     inner_pipeline,
     inner_search_id,
+)
+from vibechem_engine.runners.permutation import (
+    PERMUTATION,
+    build_permutation_job,
+    execute_permutation,
+    fixed_model_lv,
+    full_model_input,
+    permutation_root_seed,
 )
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
 from vibechem_engine.runners.shared import Sharer, unpack
@@ -679,6 +693,105 @@ def _steps(
     if (status := (yield from run_folds(expanded, seeds[1]))) != "succeeded":
         return failed(status)
 
+    # Stage 2b: parallel permutations for validate.permutation nodes (T6.05b)
+    perm_nodes = [
+        n for n in validation if nodes[n]["block_id"] == PERMUTATION and f"{n}:run" not in done
+    ]
+    perm_baselines: dict[str, PermutationBaseline] = {}
+    perm_full_inputs: dict[str, SpectralDataset] = {}
+    perm_fold_runs: dict[str, list[FoldRun]] = {}
+    perm_warnings: dict[str, tuple[Warning, ...]] = {}
+    perm_roots: dict[str, int] = {}
+    perm_counts: dict[str, int] = {}
+    perm_scores: dict[str, list[PermutationScore]] = {}
+    if perm_nodes:
+        if events is not None:
+            events.later(waiting())
+        perm_jobs: list[Job] = []
+        for node_id in perm_nodes:
+            if cancelled():
+                return failed("cancelled")
+            plan = compiled.fold_plans[node_id]
+            task = by_id[f"{node_id}:run"]
+            node_state(node_id, "running")
+            try:
+                parsed_p = parse_params(PermutationParams, nodes[node_id].get("params", {}))
+                s_perm, _ = spec(task, {})
+                model_state = cast(State, s_perm.values["model"])
+                folds_val = cast(FoldSet, s_perm.values["folds"])
+                runs = [
+                    _fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]
+                ]
+                full_in = full_model_input(plan, compiled.tasks, done, registry, nodes)
+                p_root = permutation_root_seed(node_seeds[node_id], parsed_p.seed)
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    baseline = prepare_permutation(
+                        model_state,
+                        folds_val,
+                        parsed_p,
+                        runs,
+                        full_in,
+                        rng=np.random.default_rng(p_root),
+                        fixed_n_lv=fixed_model_lv(plan, nodes, model_state),
+                    )
+                p_job = build_permutation_job(
+                    plan,
+                    pipeline,
+                    registry,
+                    done,
+                    sharer,
+                    n_lv=baseline.n_lv,
+                    is_classification=baseline.is_classification,
+                    params=parsed_p,
+                )
+            except Exception as exc:  # noqa: BLE001  (a node error of the permutation node)
+                _log.exception("permutation node %s failed during baseline setup", node_id)
+                errors[task.task_id] = exc
+                node_state(node_id, "error", error_state(node_id, exc))
+                return failed("failed")
+            perm_baselines[node_id] = baseline
+            perm_full_inputs[node_id] = full_in
+            perm_fold_runs[node_id] = runs
+            perm_warnings[node_id] = tuple(
+                w.message for w in caught if isinstance(w.message, Warning)
+            )
+            perm_roots[node_id] = p_root
+            perm_counts[node_id] = parsed_p.n_permutations
+            for b, p_seed in enumerate(task_seeds(p_root, parsed_p.n_permutations)):
+                perm_jobs.append(
+                    Job(
+                        f"{node_id}:perm/{b}",
+                        node_id,
+                        _seeded,
+                        (p_seed, execute_permutation, p_job),
+                        memory_bytes=job_bytes,
+                    )
+                )
+        if events is not None:
+            events.hold(perm_nodes)
+        try:
+            perm_result = yield (perm_jobs, seeds[2], None)
+        finally:
+            if events is not None:
+                events.hold(())
+        if perm_result.status != "succeeded":
+            for node_id in perm_nodes:
+                prefix = f"{node_id}:perm/"
+                for b in range(perm_counts[node_id]):
+                    if (err := perm_result.errors.get(f"{prefix}{b}")) is not None:
+                        errors.setdefault(f"{node_id}:run", err)
+                        break
+            errors.update(perm_result.errors)
+            return failed(perm_result.status)
+        if cancelled():
+            return failed("cancelled")
+        for node_id in perm_nodes:
+            perm_scores[node_id] = [
+                cast(PermutationScore, perm_result.results[f"{node_id}:perm/{b}"])
+                for b in range(perm_counts[node_id])
+            ]
+
     # Stage 3: validation nodes, here, with their fold runs; searches after their branches
     if events is not None:
         events.later(waiting())  # without the nodes loaded from the cache
@@ -703,6 +816,19 @@ def _steps(
                 store(task.task_id, TaskOutput(out.values, unique))
             elif node_id in searches:
                 store(task.task_id, _search_output(node_seed, s, searches[node_id], done))
+            elif node_id in perm_baselines:
+                values = {
+                    **s.values,
+                    "fold_runs": perm_fold_runs[node_id],
+                    "full_spectra": perm_full_inputs[node_id],
+                    "permutation_scores": perm_scores[node_id],
+                    "baseline": perm_baselines[node_id],
+                    "effective_seed": perm_roots[node_id],
+                }
+                out = execute_task(node_seed, replace(s, values=values))
+                found = (*perm_warnings[node_id], *out.warnings)
+                unique = tuple({str(w): w for w in found}.values())
+                store(task.task_id, TaskOutput(out.values, unique))
             else:
                 runs = [_fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]]  # fmt: skip
                 values = {**s.values, "fold_runs": runs}

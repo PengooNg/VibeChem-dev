@@ -480,7 +480,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "validate.permutation": {
     cls: "split",
-    provisional: true,
     d: [
       "M3 7h4c4 0 6 10 10 10h3",
       "M3 17h4c4 0 6-10 10-10h3",

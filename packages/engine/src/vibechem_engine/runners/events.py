@@ -23,7 +23,7 @@ into events about the user's pipeline nodes:
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 
 from vibechem_core.errors import VibeChemWarning
@@ -55,6 +55,11 @@ class RunEvents:
         self._jobs = self._done = self._later = 0
         self._sent = 0.0  # time of the last progress sent by step()
         self._complete = True  # whether the last progress sent had every task done
+        self._held_done: frozenset[str] = frozenset()
+
+    def hold(self, node_ids: Collection[str]) -> None:
+        """Suppress scheduler ``done`` events for ``node_ids`` while Stage 3 still follows."""
+        self._held_done = frozenset(node_ids)
 
     def later(self, n_tasks: int) -> None:
         """``n_tasks`` tasks follow outside the scheduler stages sent so far: they count in
@@ -99,8 +104,10 @@ class RunEvents:
 
         def emit(kind: str, data: dict[str, object]) -> None:
             if kind == "node.state":
-                if data["state"] != "queued":
-                    self.node(str(data["node_id"]), str(data["state"]), data)
+                state = str(data["state"])
+                nid = str(data["node_id"])
+                if state != "queued" and not (state == "done" and nid in self._held_done):
+                    self.node(nid, state, data)
             elif kind == "node.progress":
                 if data["node_id"] in self.block_ids:
                     self._emit(kind, data)

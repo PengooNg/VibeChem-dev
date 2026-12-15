@@ -135,7 +135,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.03c Import screen: all formats, preview and dataset picker 👁 |
 | [x] T6.04b Clustering, correlation, SNR and band integration |
 | [x] T6.05a Remaining splits and validation schemes |
-| [ ] T6.05b Permutation test |
+| [x] T6.05b Permutation test |
 | [ ] T6.06a Variable importance: VIP, selectivity ratio, jackknife |
 | [ ] T6.06b iPLS, SPA and CARS |
 | [ ] T6.06c Selection inside cross-validation and stability map |
