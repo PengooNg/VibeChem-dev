@@ -163,10 +163,34 @@ def test_write_file_protects_hooks_config_and_readonly_mode() -> None:
     )
 
 
-def test_mcp_tool_allows_context7_only() -> None:
+def test_mcp_tool_allows_context7_and_t3_code_only() -> None:
     assert (
         agy_gate.decide_agy(
             _event("call_mcp_tool", {"ServerName": "context7_context7", "ToolName": "query-docs"}),
+            _ctx(),
+            {},
+        )[0][0]
+        == "allow"
+    )
+    assert (
+        agy_gate.decide_agy(
+            _event("call_mcp_tool", {"ServerName": "t3-code", "ToolName": "delegate_task"}),
+            _ctx(),
+            {},
+        )[0][0]
+        == "allow"
+    )
+    assert (
+        agy_gate.decide_agy(
+            _event("delegate_task", {"task": "implement step"}),
+            _ctx(),
+            {},
+        )[0][0]
+        == "allow"
+    )
+    assert (
+        agy_gate.decide_agy(
+            _event("enter_plan_mode", {"reason": "plan review due"}),
             _ctx(),
             {},
         )[0][0]

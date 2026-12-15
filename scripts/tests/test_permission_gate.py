@@ -323,6 +323,8 @@ class ToolTests(unittest.TestCase):
     def test_mcp(self) -> None:
         self.assertEqual(tool("mcp__context7__query-docs"), "allow")
         self.assertEqual(tool("mcp__claude_ai_Claude_Docs__batch"), "allow")
+        self.assertEqual(tool("mcp__t3-code__delegate_task"), "allow")
+        self.assertEqual(tool("ReadMcpResourceTool", server="t3-code"), "allow")
         self.assertEqual(tool("mcp__claude_ai_Gmail__search_threads"), "deny")
         self.assertEqual(tool("mcp__claude_ai_github__merge_pull_request"), "deny")
         self.assertEqual(tool("ReadMcpResourceTool", server="claude_ai_Gmail"), "deny")
