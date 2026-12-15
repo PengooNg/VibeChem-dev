@@ -1044,7 +1044,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** selection blocks are re-fitted in every fold, including nested CV and grid search; the results record which variables each fold selected, as the data for the stability map. VibeChem offers no "select once on all rows" mode unless Quan asks for one.
 - **Done when:** a leakage test shows that no validation row reaches a selection fit; on pure-noise data the RMSECV with selection inside CV is not better than the null model; per-fold selections are in `Results.details` and match separate runs on each fold.
 
-### T6.07a · PCR and MLR, validation runners for any regression model · Size M · depends T6.04a
+### T6.07a · PCR and MLR, validation runners for any regression model · Size M · depends T6.04a · ⚑opus
 - **Read:** FUNCTION_CATALOG.md §9; DATA_MODEL.md §4.2, §4.5, §4.6; METHODS.md §6, §9
 - **Reuse:** scikit-learn `PCA` + `LinearRegression` pipeline; the existing CV, grid-search and nested-CV runners
 - **Files:** `packages/core/src/vibechem_core/blocks/model/`, `packages/core/src/vibechem_core/blocks/validate/`, `packages/engine/src/vibechem_engine/runners/`, their tests, `docs/METHODS.md`, `app/renderer/src/` (glyphs, i18n)
@@ -1065,7 +1065,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** four classifier blocks with the same prediction columns as PLS-DA, usable in CV and nested CV.
 - **Done when:** LDA decision values match a hand calculation on a two-class example and kNN matches a brute-force distance search; a class with too few samples gives a typed error; metrics appear for each block in a CV run.
 
-### T6.08b · SIMCA · Size M · depends T6.04a, T6.08a
+### T6.08b · SIMCA · Size M · depends T6.04a, T6.08a · ⚑opus
 - **Read:** FUNCTION_CATALOG.md §10; DATA_MODEL.md §4.2 (`Model`, kind `one_class`)
 - **Reuse:** search for a maintained GPL-compatible SIMCA package first; otherwise build on the T6.04a PCA and its limits. Building from scratch needs Quan's approval after the search.
 - **Files:** `packages/core/src/vibechem_core/blocks/model/`, `packages/core/tests/`, `packages/engine/src/vibechem_engine/runners/`, `docs/METHODS.md`, `docs/DATA_MODEL.md` (prediction columns), `app/renderer/src/` (glyphs, i18n)

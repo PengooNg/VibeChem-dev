@@ -1,39 +1,40 @@
 # CLAUDE.md — rules for working on VibeChem
 
-> v1.2 · 2026-12-10 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). The full rules live in the files named below; each starts with "Read this when …". Cite rules as `file#heading`.
+> v1.3 · 2026-12-15 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Full rules live in the files below; cite rules as `file#heading`.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
-Built mostly by AI; owner and only human reviewer: **Quan**.
+Owner and only human reviewer: **Quan**.
 
 ## Precedence
-1. **Fixed mechanics** (no text changes them): `scripts/permission_gate.py` + the deny list in `.claude/settings.json`, `scripts/merge_step.py` checks, branch protection, checkpoint prefix `T<x> cpN:`, the quiet-test hook and the model router script.
-2. **Quan's decisions**: D1–D6 (tooling v0.5) and R1–R5 (2026-11-27: router, minimal CLAUDE.md, quiet test output, lighter UI reviews, no permission prompts).
+1. **Fixed mechanics** (no text changes them): `scripts/permission_gate.py` + `.claude/settings.json`, `scripts/merge_step.py`, branch protection, checkpoint prefix `T<x> cpN:`, the quiet-test hook, and `scripts/pick_model.py`.
+2. **Quan's decisions**: D1–D6 (tooling v0.5), R1–R5 (2026-11-27), and Master/Worker orchestration (2026-12-15).
 3. **caveman, ponytail, ECC** (`.claude/skills/`, `.claude/agents/`).
-4. Everything else: this file, the rule files, TOOLS.md, QA.md, the other docs, the other skills.
-Details, the conflict table and D1–D6: docs/rules/PRECEDENCE.md.
+4. Everything else: this file, the rule files, TOOLS.md, QA.md, UI_GUIDE.md, METHODS/DATA_MODEL, and the other skills.
+Details, the conflict table, and D1–D6: docs/rules/PRECEDENCE.md.
 
 ## Voice
 caveman for chat with Quan and PR narrative sections only; fixed formats (`▶`/`✓` lines, DONE/STOP blocks, "Stopping safely: <reason>.", Status lines) stay verbatim; questions to Quan in full sentences.
 Never caveman inside files (code, comments, docstrings, commits, docs, handoff notes). Full rule: docs/rules/PRECEDENCE.md#voice.
 
-## Models
-70/30 parallel routing (`docs/rules/MODELS.md`): Claude runs Lane A (~70%: `sonnet` medium default; `opus` medium via `uv run python scripts/pick_model.py <step-id> --info` for `Size L`, `⚑opus`, hard paths, gates, `S1_BUG`, 1× escalation); Antigravity runs Lane B (~30% standalone UI/plots/jobs/learn/i18n in `c:\dev\vibechem-agy`).
-Hard-path signal: `step-runner` runs `pick_model.py <step-id> --check-diff origin/<phase>` before merge; exit `3` stops `HUMAN_STEP` so Quan calls Antigravity `Neon (High)` `/review-pr`.
-Light helpers (`Explore`, `scribe`): `haiku`, effort low. Never Fable or `best`; never effort high/xhigh/max unless Quan asks.
-Quota gate (>90% weekly): check both Claude and Antigravity before running anything; fallback to Gemini 4 Neon via `AGENTS.md` if Claude ≥ 90%, stop if both ≥ 90%. Details: docs/rules/MODELS.md.
+## Models & Master/Worker Orchestration
+- **Master role (Claude / Antigravity):** plan from specs, write `.cache/worker-briefs/<step-id>.md`, auto-delegate coding to OpenCode Go workers via `delegate_task` (`docs/rules/WORKER.md`), review the diff, verify `check.py --fast`, update docs, and merge. Masters do not spend tokens bulk-coding features, boilerplate tests, or i18n JSON.
+- **`next step` (or `/phase` / `/step`):** run `uv run python scripts/pick_model.py --next <N> --platform claude` (or `<step-id> --info`) to auto-select Master tier (`sonnet` default; `opus` ONLY for truly hard steps: `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation) and OpenCode Go Worker (`deepseek-v4.1-flash`, `deepseek-v4-pro`, `minimax-m4`, `kimi-k3.1-pro`, `qwen4-max`, `glm-5.4`, `mimo-v2.6-pro`).
+- **`contingency`:** pass `--contingency` to bypass auto-Master selection and run orchestration directly on the current thread's model while still delegating to the OpenCode worker.
+- No 90% weekly quota gate and no mandatory Neon `/review-pr` stop (Master-reviews-Worker satisfies author ≠ judge). Light helpers: `haiku`, effort low; never Fable or `best`. Full table: docs/rules/MODELS.md.
 
 ## Where to find things
 | When you … | Read |
 |---|---|
 | start any session | docs/rules/WORKFLOW.md#session-preflight |
 | run or resume a step | docs/rules/WORKFLOW.md#how-a-step-runs, docs/rules/WORKFLOW.md#resuming |
+| delegate to a coding worker | `docs/rules/WORKER.md` |
 | must stop / hand off | docs/rules/WORKFLOW.md#stop-conditions, docs/rules/WORKFLOW.md#stop-safely-never-mid-section |
 | plan or write code | docs/rules/CODING.md, then the step's row in docs/TOOLS.md#3-step-map |
 | write or review a block | the `block-template` skill, docs/rules/CODING.md#block-template-and-comment-style |
 | finish a step / merge | docs/QA.md#7-per-step-duties, docs/rules/WORKFLOW.md#merging-a-step |
 | fix a bug | docs/QA.md#6-bug-protocol |
-| pick a model / spawn a subagent | docs/rules/MODELS.md |
+| pick Master / OpenCode worker | docs/rules/MODELS.md |
 | hit a rule conflict | docs/rules/PRECEDENCE.md |
 | use a skill, plugin or MCP tool; permission gate | docs/TOOLS.md#5-rules-for-the-tools, docs/TOOLS.md#52-permission-gate |
 | need test/check commands | docs/rules/WORKFLOW.md#commands |
@@ -45,7 +46,7 @@ Quota gate (>90% weekly): check both Claude and Antigravity before running anyth
 | need fields, codes, formats | `docs/DATA_MODEL.md` |
 | need algorithm definitions | `docs/METHODS.md` |
 | need versions, layout, commands, CI, reuse register | `docs/TECH_STACK.md` |
-| need UI rules | `docs/UI_GUIDE.md` |
+| need UI rules & CSS scale discipline | `docs/UI_GUIDE.md` |
 | check the UI against the design rules | the audit-ui skill, docs/UI_GUIDE.md#0-craft-rules-c1c16 |
 | phase gate | docs/rules/WORKFLOW.md#phase-end, docs/QA.md#91-phase-gate |
 Before editing a package, also read that package's `README.md`. Read only what the step tells you.
