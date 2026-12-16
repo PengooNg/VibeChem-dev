@@ -755,6 +755,52 @@
           "group_aware": "Keep groups together"
         }
       }
+    },
+    "select": {
+      "vip": {
+        "title": "Variable selection by VIP",
+        "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
+        "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "threshold": "VIP threshold"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "Selectivity ratio selection",
+        "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
+        "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "criterion": "Threshold rule",
+          "criterion.options.f_test": "F-test",
+          "criterion.options.threshold": "Fixed selectivity ratio",
+          "alpha": "Significance level (F-test)",
+          "threshold": "Selectivity ratio threshold"
+        }
+      },
+      "jackknife": {
+        "title": "Jackknife selection",
+        "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error over leave-one-out or leave-one-group-out segments, and keeps the wavelengths whose test value is above the threshold.",
+        "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "t_threshold": "|t| threshold",
+          "iterative": "Remove insignificant variables step by step"
+        }
+      }
     }
   },
   "plots": {
@@ -941,7 +987,8 @@
       "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
       "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
-      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range."
+      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range.",
+      "selection_empty": "No variables were selected by {{method}}. Lower the threshold or check the data."
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
