@@ -42,6 +42,7 @@ describe("groupView", () => {
   it("draws a collapsed group as one block with its edges moved onto it", () => {
     const view = groupView(NODES, EDGES, [group(true)], [], null);
     expect(view.nodes.map((n) => n.id).sort()).toEqual(["a", "d", "grp_1"]);
+    expect(view.nodes.find((n) => n.id === "grp_1")).toMatchObject({ type: "collapsedGroup" });
     expect(view.edges.map((e) => [e.source, e.sourceHandle, e.target, e.targetHandle])).toEqual([
       ["a", "out", "grp_1", "b:in"],
       ["grp_1", "c:out", "d", "in"],

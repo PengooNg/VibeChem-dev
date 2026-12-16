@@ -79,7 +79,8 @@ test("a suspended engine is noticed, restarted and the project reopened", async 
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
     await library
-      .getByRole("button", { name: "Savitzky–Golay" })
+      .getByRole("button", { name: "Savitzky–Golay", exact: true })
+      .first()
       .press("Enter", { timeout: 90_000 });
     await window.getByRole("button", { name: "New project" }).click();
     await expect(window.getByRole("status")).toHaveText("Saved");

@@ -207,13 +207,16 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
 
     // R106 (3): the running pill text fits at 1280 px.
     const started = await run(["nd_cv"]);
-    const pill = window.getByTestId("progress-pill");
-    await expect(pill).toContainText("Running", { timeout: 30_000 });
-    const fits = await pill
-      .locator("span.truncate")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth);
-    expect(fits).toBe(true);
-    await api(`${at}/runs/${started.run_id}`, { method: "DELETE" });
+    try {
+      const pill = window.getByTestId("progress-pill");
+      await expect(pill).toContainText("Running", { timeout: 30_000 });
+      const fits = await pill
+        .locator("span.truncate")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth);
+      expect(fits).toBe(true);
+    } finally {
+      await api(`${at}/runs/${started.run_id}`, { method: "DELETE" }).catch(() => undefined);
+    }
 
     // R107 (b): the Spectra plot of the gasoline dataset has a name and a summary.
     await window.getByTestId("rf__node-nd_src").click();

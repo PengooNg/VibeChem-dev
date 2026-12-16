@@ -15,6 +15,8 @@
     "export_project_title": "VibeChem プロジェクトアーカイブを書き出し",
     "stop": "停止",
     "group": "選択したブロックをグループ化",
+    "focus_mode": "フォーカスモード",
+    "focus_mode_exit": "フォーカスモードを終了",
     "tip": {
       "group": "選択したブロックをグループ化  Ctrl+G",
       "group_disabled": "グループに入っていないブロックを2つ以上選択してください",
@@ -27,6 +29,13 @@
       "export": "パイプラインを書き出し",
       "stop": "実行を停止",
       "stop_disabled": "手動実行は進行中ではありません"
+    }
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "先にプロジェクトを開くか作成してください。",
+      "empty_pipeline": "先にパイプラインへブロックを追加してください。",
+      "no_selection": "先にブロック、グループ、フレームを選択してください。"
     }
   },
   "hud": {
@@ -1075,6 +1084,10 @@
     "retry": "再試行",
     "empty": "エンジンにブロックがありません。",
     "no_match": "「{{query}}」に一致するブロックはありません。",
+    "favorites": "お気に入り",
+    "recent": "最近使ったブロック",
+    "star_add": "{{name}}をお気に入りに追加",
+    "star_remove": "{{name}}をお気に入りから削除",
     "class": {
       "data": "データ",
       "explore": "探索とプロット",
@@ -1190,6 +1203,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "新しいパイプラインタブ · 次のタブ"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "フォーカスモードを切り替え"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "パイプラインを自動レイアウト"
     }
   },
   "picker": {
@@ -1197,7 +1218,9 @@
     "palette": "コマンドパレット",
     "search": "ブロックとコマンドを検索",
     "empty": "一致するものはありません。",
-    "commands": "コマンド"
+    "commands": "コマンド",
+    "auto_layout": "パイプラインを自動整列",
+    "focus_mode": "フォーカスモード"
   },
   "commands": {
     "run": "実行",
@@ -1210,6 +1233,7 @@
     "canvas": "キャンバスの操作",
     "add_block": "ブロックを追加…",
     "fit": "すべてのブロックを表示",
+    "auto_layout": "自動整列",
     "learn": "学習",
     "duplicate": "複製",
     "delete": "削除",
@@ -1306,12 +1330,14 @@
     "collapse": "ドロワーを折りたたむ",
     "expand": "ドロワーを展開",
     "spectra": "スペクトル",
-    "plots": "プロット"
+    "plots": "プロット",
+    "resize": "ドロワーの高さを変更"
   },
   "jobs": {
     "title": "ジョブ",
     "active_count": "{{count}} 件実行中",
-    "summary": "このセッションの実行：{{count}} 件",
+    "summary_one": "このセッションの実行：{{count}} 件",
+    "summary_other": "このセッションの実行：{{count}} 件",
     "no_project": "プロジェクトを開くと実行状況を確認・管理できます。",
     "loading": "実行履歴を読み込み中…",
     "empty": "このセッションではまだ実行がありません。",

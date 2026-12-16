@@ -4,6 +4,7 @@
 // Each port shape is its connection handle. While a connection is being drawn, the ports it
 // may end on are outlined and the others dimmed (`canvas/connection.ts`).
 import { Handle, type NodeProps, Position, useConnection, useStore } from "@xyflow/react";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatSeconds } from "@/jobs/format";
@@ -23,16 +24,31 @@ import {
 } from "./BlockWidget";
 import { refusal, toConnection } from "./connection";
 import { NodeMarkers } from "./NodeMarkers";
+import { PORT_SIZE } from "./PortShape";
 import { usePortTypes } from "./usePortTypes";
 
 /**
  * The handle covers the port shape exactly, so the shape stays the visible mark; its `after`
- * box widens the area that starts a connection (UI_GUIDE.md §6).
+ * box widens the area that starts a connection (UI_GUIDE.md §6). Its insets come from the
+ * `--port-hit-x` / `--port-hit-y` custom properties, which keep the screen hit area large enough
+ * at every zoom (R106 S4 (12)).
  */
 const HANDLE =
-  "!absolute !inset-0 !size-full !min-h-0 !min-w-0 !transform-none !rounded-none !border-0 !bg-transparent after:absolute after:-inset-x-[7px] after:content-['']";
-/** Above and below: less where ports of one side are stacked, so their areas do not overlap. */
-const HIT_Y = { alone: "after:-inset-y-[7px]", stacked: "after:-inset-y-[3px]" };
+  "!absolute !inset-0 !size-full !min-h-0 !min-w-0 !transform-none !rounded-none !border-0 !bg-transparent after:absolute after:inset-x-[calc(var(--port-hit-x,7px)*-1)] after:inset-y-[calc(var(--port-hit-y,7px)*-1)] after:content-['']";
+
+/**
+ * `after` box insets of a port handle, in unscaled px (R106 S4 (12)). A port is drawn at √scale
+ * on screen, so the insets grow as the zoom shrinks and the hit area never drops below 24 × 16 px
+ * (stacked) or 24 × 24 px (alone); below 25 % zoom the 25 % size is kept.
+ */
+function portHitInsets(scale: number): { x: number; yAlone: number; yStacked: number } {
+  const root = Math.sqrt(Math.max(scale, 0.25));
+  return {
+    x: Math.max(7, Math.ceil((24 / root - PORT_SIZE) / 2)),
+    yAlone: Math.max(7, Math.ceil((24 / root - PORT_SIZE) / 2)),
+    yStacked: Math.max(3, Math.ceil((16 / root - PORT_SIZE) / 2)),
+  };
+}
 
 /** Canvas scale in 1 % steps: the port scale curve follows the zoom, but not every wheel pixel redraws. */
 const roundScale = (scale: number) => Math.round(scale * 100) / 100;
@@ -103,6 +119,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       };
     }
   }
+  const hit = portHitInsets(scale);
   return (
     <div className="relative">
       <BlockWidget
@@ -119,18 +136,24 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         zoom={zoom}
         scale={scale}
         runControl={runControl}
-        portSlot={(port, side) => (
-          <Handle
-            id={port.name}
-            type={side === "in" ? "target" : "source"}
-            position={side === "in" ? Position.Left : Position.Right}
-            className={cn(
-              HANDLE,
-              HIT_Y[(side === "in" ? inputs : outputs).length > 1 ? "stacked" : "alone"],
-              hint(port, side),
-            )}
-          />
-        )}
+        portSlot={(port, side) => {
+          const stacked = (side === "in" ? inputs : outputs).length > 1;
+          return (
+            <Handle
+              id={port.name}
+              type={side === "in" ? "target" : "source"}
+              position={side === "in" ? Position.Left : Position.Right}
+              // Above and below: less where ports of one side are stacked, so areas do not overlap.
+              style={
+                {
+                  "--port-hit-x": `${String(hit.x)}px`,
+                  "--port-hit-y": `${String(stacked ? hit.yStacked : hit.yAlone)}px`,
+                } as CSSProperties
+              }
+              className={cn(HANDLE, hint(port, side))}
+            />
+          );
+        }}
       />
       <NodeMarkers
         id={id}

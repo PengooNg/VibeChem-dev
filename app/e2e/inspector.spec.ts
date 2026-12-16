@@ -34,9 +34,12 @@ test("inspector edits parameters live, shows BLOCK_PARAM_INVALID on bad values, 
     await expect(inspector).toBeVisible();
 
     // Add Savitzky–Golay and double-click it to select + focus the first field (`window`).
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
+    await library
+      .getByRole("button", { name: "Savitzky–Golay", exact: true })
+      .first()
+      .press("Enter", {
+        timeout: 90_000,
+      });
     const canvas = window.locator(".react-flow");
     const savgolNode = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     await expect(savgolNode).toBeVisible();
@@ -59,7 +62,7 @@ test("inspector edits parameters live, shows BLOCK_PARAM_INVALID on bad values, 
     await expect(windowField.getByRole("alert")).toHaveCount(0);
 
     // Add Random split and verify `visible_if` toggles `test_fraction` <-> `n_test`.
-    await library.getByRole("button", { name: "Random split" }).press("Enter");
+    await library.getByRole("button", { name: "Random split", exact: true }).first().press("Enter");
     const splitNode = canvas.getByRole("group", { name: "Random split", exact: true });
     await splitNode.click();
     await expect(inspector.getByRole("heading", { name: "Random split" })).toBeVisible();

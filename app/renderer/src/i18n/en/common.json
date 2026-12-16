@@ -15,6 +15,8 @@
     "export_project_title": "Export VibeChem project archive",
     "stop": "Stop",
     "group": "Group selected blocks",
+    "focus_mode": "Focus mode",
+    "focus_mode_exit": "Leave focus mode",
     "tip": {
       "group": "Group selected blocks  Ctrl+G",
       "group_disabled": "Select two or more blocks that are not in a group",
@@ -27,6 +29,13 @@
       "export": "Export pipeline",
       "stop": "Stop run",
       "stop_disabled": "No manual run active"
+    }
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "Open or create a project first.",
+      "empty_pipeline": "Add blocks to the pipeline first.",
+      "no_selection": "Select a block, group or frame first."
     }
   },
   "hud": {
@@ -1075,6 +1084,10 @@
     "retry": "Try again",
     "empty": "The engine lists no blocks.",
     "no_match": "No block matches “{{query}}”.",
+    "favorites": "Favourites",
+    "recent": "Recent",
+    "star_add": "Add {{name}} to favourites",
+    "star_remove": "Remove {{name}} from favourites",
     "class": {
       "data": "Data",
       "explore": "Explore & plot",
@@ -1190,6 +1203,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "New pipeline tab · next tab"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "Toggle focus mode"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "Auto-layout the pipeline"
     }
   },
   "picker": {
@@ -1197,7 +1218,9 @@
     "palette": "Command palette",
     "search": "Search blocks and commands",
     "empty": "Nothing matches.",
-    "commands": "Commands"
+    "commands": "Commands",
+    "auto_layout": "Auto-layout the pipeline",
+    "focus_mode": "Focus mode"
   },
   "commands": {
     "run": "Run",
@@ -1210,6 +1233,7 @@
     "canvas": "Canvas actions",
     "add_block": "Add block…",
     "fit": "Fit all blocks in view",
+    "auto_layout": "Auto-layout",
     "learn": "Learn",
     "duplicate": "Duplicate",
     "delete": "Delete",
@@ -1306,12 +1330,14 @@
     "collapse": "Collapse drawer",
     "expand": "Expand drawer",
     "spectra": "Spectra",
-    "plots": "Plots"
+    "plots": "Plots",
+    "resize": "Resize drawer"
   },
   "jobs": {
     "title": "Jobs",
     "active_count": "{{count}} running",
-    "summary": "{{count}} runs in this session",
+    "summary_one": "{{count}} run in this session",
+    "summary_other": "{{count}} runs in this session",
     "no_project": "Open a project to view and manage runs.",
     "loading": "Loading runs…",
     "empty": "No runs in this session yet.",

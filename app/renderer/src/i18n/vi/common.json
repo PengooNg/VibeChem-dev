@@ -15,6 +15,8 @@
     "export_project_title": "Xuất gói dự án VibeChem",
     "stop": "Dừng",
     "group": "Nhóm các khối đã chọn",
+    "focus_mode": "Chế độ tập trung",
+    "focus_mode_exit": "Thoát chế độ tập trung",
     "tip": {
       "group": "Nhóm các khối đã chọn  Ctrl+G",
       "group_disabled": "Chọn từ hai khối trở lên chưa thuộc nhóm nào",
@@ -27,6 +29,13 @@
       "export": "Xuất quy trình",
       "stop": "Dừng chạy",
       "stop_disabled": "Không có lần chạy thủ công nào đang hoạt động"
+    }
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "Hãy mở hoặc tạo dự án trước.",
+      "empty_pipeline": "Hãy thêm khối vào quy trình trước.",
+      "no_selection": "Hãy chọn một khối, nhóm hoặc khung trước."
     }
   },
   "hud": {
@@ -1075,6 +1084,10 @@
     "retry": "Thử lại",
     "empty": "Bộ máy tính không có khối nào.",
     "no_match": "Không có khối nào khớp với “{{query}}”.",
+    "favorites": "Yêu thích",
+    "recent": "Khối dùng gần đây",
+    "star_add": "Thêm {{name}} vào mục yêu thích",
+    "star_remove": "Bỏ {{name}} khỏi mục yêu thích",
     "class": {
       "data": "Dữ liệu",
       "explore": "Khám phá và đồ thị",
@@ -1190,6 +1203,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "Thẻ quy trình mới · thẻ kế tiếp"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "Bật/tắt chế độ tập trung"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "Tự động sắp xếp quy trình"
     }
   },
   "picker": {
@@ -1197,7 +1218,9 @@
     "palette": "Bảng lệnh",
     "search": "Tìm khối và lệnh",
     "empty": "Không có kết quả phù hợp.",
-    "commands": "Lệnh"
+    "commands": "Lệnh",
+    "auto_layout": "Tự động sắp xếp sơ đồ",
+    "focus_mode": "Chế độ tập trung"
   },
   "commands": {
     "run": "Chạy",
@@ -1210,6 +1233,7 @@
     "canvas": "Thao tác trên canvas",
     "add_block": "Thêm khối…",
     "fit": "Hiển thị vừa tất cả các khối",
+    "auto_layout": "Tự động sắp xếp",
     "learn": "Tìm hiểu",
     "duplicate": "Nhân bản",
     "delete": "Xóa",
@@ -1306,12 +1330,14 @@
     "collapse": "Thu gọn ngăn",
     "expand": "Mở rộng ngăn",
     "spectra": "Phổ",
-    "plots": "Đồ thị"
+    "plots": "Đồ thị",
+    "resize": "Đổi chiều cao ngăn"
   },
   "jobs": {
     "title": "Tác vụ",
     "active_count": "{{count}} đang chạy",
-    "summary": "{{count}} lần chạy trong phiên này",
+    "summary_one": "{{count}} lần chạy trong phiên này",
+    "summary_other": "{{count}} lần chạy trong phiên này",
     "no_project": "Mở một dự án để xem và quản lý các lần chạy.",
     "loading": "Đang tải danh sách chạy…",
     "empty": "Chưa có lần chạy nào trong phiên này.",

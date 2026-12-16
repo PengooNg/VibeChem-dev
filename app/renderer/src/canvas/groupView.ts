@@ -41,7 +41,7 @@ export type ViewNode =
   | PipelineNode
   | {
       id: string;
-      type: "group";
+      type: "collapsedGroup";
       position: { x: number; y: number };
       data: GroupData;
       selectable: false;
@@ -117,7 +117,8 @@ export interface View {
 
 /**
  * The nodes and edges to draw. `entered`: only that group's blocks. Otherwise collapsed groups are
- * one `group` node each, and frames and expanded groups get a `region` node behind their blocks.
+ * one `collapsedGroup` node each (not React Flow's built-in `group` box), and frames and expanded
+ * groups get a `region` node behind their blocks.
  * `sizes` holds the measured sizes of the group nodes (they are rebuilt on every render).
  */
 export function groupView(
@@ -151,7 +152,7 @@ export function groupView(
     rects.set(g.group_id, { x: box.x, y: box.y, ...size });
     shown.push({
       id: g.group_id,
-      type: "group",
+      type: "collapsedGroup",
       position: { x: box.x, y: box.y },
       selectable: false,
       draggable: false,

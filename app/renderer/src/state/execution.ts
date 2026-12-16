@@ -6,6 +6,7 @@ import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 
+import { selectedTargets, useCanvasView } from "./canvasView";
 import { type PipelineNode, usePipeline } from "./pipeline";
 import { currentDocument, flush, useProject } from "./project";
 import { markCancelling, type NodeRun, useRun } from "./run";
@@ -21,9 +22,12 @@ interface ExecutionState {
   focusNodeRequest: { nodeId: string; seq: number } | null;
   /** Last explicit execution error (auto-run validation errors are quiet). */
   error: Error | null;
+  /** Why a Run action refused to start (R101 (h)); `null` when there is nothing to explain. */
+  refusalKey: string | null;
   toggleAutoRun: () => void;
   setAutoRunEnabled: (enabled: boolean) => void;
   requestFocusNode: (nodeId: string) => void;
+  setRefusal: (key: string | null) => void;
   clearError: () => void;
 }
 
@@ -32,6 +36,7 @@ export const useExecution = create<ExecutionState>()((set) => ({
   manualRunId: null,
   focusNodeRequest: null,
   error: null,
+  refusalKey: null,
   toggleAutoRun: () => {
     set((s) => ({ autoRun: !s.autoRun }));
   },
@@ -41,8 +46,11 @@ export const useExecution = create<ExecutionState>()((set) => ({
   requestFocusNode: (nodeId) => {
     set((s) => ({ focusNodeRequest: { nodeId, seq: (s.focusNodeRequest?.seq ?? 0) + 1 } }));
   },
+  setRefusal: (key) => {
+    set({ refusalKey: key });
+  },
   clearError: () => {
-    set({ error: null });
+    set({ error: null, refusalKey: null });
   },
 }));
 
@@ -61,13 +69,15 @@ useRun.subscribe((state) => {
 
 useProject.subscribe((s, before) => {
   if (s.project?.project_id !== before.project?.project_id) {
-    useExecution.setState({ manualRunId: null, error: null });
+    useExecution.setState({ manualRunId: null, error: null, refusalKey: null });
   }
 });
 
 // A refused run names a block of the pipeline it was started on.
 usePipeline.subscribe((s, before) => {
-  if (s.meta?.pipeline_id !== before.meta?.pipeline_id) useExecution.setState({ error: null });
+  if (s.meta?.pipeline_id !== before.meta?.pipeline_id) {
+    useExecution.setState({ error: null, refusalKey: null });
+  }
 });
 
 /** Format elapsed seconds as fixed-width `MM:SS.d` (e.g. `00:04.2`, `00:12.8`). */
@@ -136,7 +146,8 @@ export async function startRun(options: {
   const project = useProject.getState().project;
   if (project === null) return null;
   if (lane === "manual" && useExecution.getState().manualRunId !== null) return null;
-  if (lane === "manual") useExecution.setState({ error: null });
+  useExecution.setState({ refusalKey: null });
+  if (lane === "manual") useExecution.setState({ error: null, refusalKey: null });
   try {
     await flush();
     const meta = usePipeline.getState().meta;
@@ -155,7 +166,7 @@ export async function startRun(options: {
       },
     });
     // An accepted run, of either lane, ends an earlier refusal.
-    useExecution.setState({ error: null });
+    useExecution.setState({ error: null, refusalKey: null });
     if (lane === "manual") {
       useExecution.setState({ manualRunId: res.run_id });
     }
@@ -179,6 +190,24 @@ export async function runAuto(): Promise<void> {
   if (useExecution.getState().manualRunId !== null) return;
   if (usePipeline.getState().nodes.length === 0) return;
   await startRun({ targets: [], lane: "auto" });
+}
+
+/**
+ * Explain why "Run all" or "Run to selected" would do nothing (R101 (h)); sets the refusal key
+ * and returns it, or clears it and returns `null` when the action can start.
+ */
+export function explainRunRefusal(kind: "all" | "selected"): string | null {
+  const project = useProject.getState().project;
+  const { nodes, groups, frames } = usePipeline.getState();
+  const { region } = useCanvasView.getState();
+  let key: string | null = null;
+  if (project === null) key = "execution.refuse.no_project";
+  else if (nodes.length === 0) key = "execution.refuse.empty_pipeline";
+  else if (kind === "selected" && selectedTargets(nodes, groups, frames, region).length === 0) {
+    key = "execution.refuse.no_selection";
+  }
+  useExecution.getState().setRefusal(key);
+  return key;
 }
 
 /** Cancel the active manual run (or a specific runId). */

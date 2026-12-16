@@ -157,7 +157,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [ ] T6.14b Python export and export buttons |
 | [ ] T6.15 Pipeline templates |
 | [ ] T6.16 Guided mode 👁 |
-| [ ] T6.17a Canvas: favourites, focus mode, auto-layout and open UI defects 👁 |
+| [x] T6.17a Canvas: favourites, focus mode, auto-layout and open UI defects 👁 |
 | [ ] T6.17b Settings panel, student tips and accessibility limits 👁 |
 | [ ] T6.18a Learn content: data, preprocessing and exploration blocks |
 | [ ] T6.18b Learn content: splits, validation, selection, models and statistics |
