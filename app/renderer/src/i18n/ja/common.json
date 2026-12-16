@@ -764,6 +764,52 @@
           "group_aware": "グループを分けない"
         }
       }
+    },
+    "select": {
+      "vip": {
+        "title": "VIP による変数選択",
+        "tip": "学習用スペクトルで当てはめた PLS モデルの VIP スコアがしきい値を超える波長を残します。しきい値を下回る波長は取り除かれます。",
+        "search": "VIP, 変数重要度, 変数選択, 波長選択, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "threshold": "VIP のしきい値"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "選択比による変数選択",
+        "tip": "PLS モデルのターゲット投影が各波長をどれだけ説明するかを比率で評価し、F 検定の臨界値または設定した選択比を超える波長を残します。",
+        "search": "選択比, ターゲット投影, SR, F 検定, 変数選択, 波長選択",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "criterion": "判定方法",
+          "criterion.options.f_test": "F 検定",
+          "criterion.options.threshold": "選択比しきい値",
+          "alpha": "有意水準（F 検定）",
+          "threshold": "選択比のしきい値"
+        }
+      },
+      "jackknife": {
+        "title": "ジャックナイフ検定による変数選択",
+        "tip": "各波長の PLS 係数を、交差検証の区間を順に除外して求めたジャックナイフ標準誤差（グループは分割しません）と比べ、検定値がしきい値を超える波長を残します。",
+        "search": "ジャックナイフ, 不確実性検定, 変数選択, 波長選択, 除外検証, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "t_threshold": "|t| のしきい値",
+          "iterative": "有意でない変数を段階的に取り除く"
+        }
+      }
     }
   },
   "plots": {
@@ -950,7 +996,8 @@
       "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",
       "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",
       "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。同じデータセットから来る入力を接続してください。",
-      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。"
+      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。",
+      "selection_empty": "選択基準を満たす変数がありません。しきい値を下げるか、データを確認してください。"
     },
     "run": {
       "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。",
@@ -1462,6 +1509,9 @@
     "flag_y_range": "Y 範囲外"
   },
   "warnings": {
+    "block": {
+      "selection_insignificant_kept": "残った変数のうち {{count}} 個はジャックナイフ検定を満たしません。取り除いても交差検証が改善しなかったためです。"
+    },
     "data": {
       "missing_values_removed": "実行前に欠測値を含むスペクトルを {{count}} 件除外しました。"
     }

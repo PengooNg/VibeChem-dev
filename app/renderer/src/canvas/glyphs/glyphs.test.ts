@@ -58,6 +58,9 @@ const REGISTERED = [
   "validate.venetian_blinds",
   "model.pls",
   "model.plsda",
+  "select.jackknife",
+  "select.selectivity_ratio",
+  "select.vip",
 ];
 
 describe("glyph set", () => {

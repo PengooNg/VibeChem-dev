@@ -480,6 +480,9 @@ def test_default_registry_block_costs() -> None:
         "validate.grid_search",
         "validate.nested_cv",
         "validate.permutation",
+        "select.vip",
+        "select.selectivity_ratio",
+        "select.jackknife",
     }
     heavy = {m.block_id for m in default_registry().metadata() if m.cost == "heavy"}
     assert heavy == expected_heavy

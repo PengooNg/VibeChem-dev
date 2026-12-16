@@ -764,6 +764,52 @@
           "group_aware": "Giữ nguyên nhóm"
         }
       }
+    },
+    "select": {
+      "vip": {
+        "title": "Chọn biến bằng VIP",
+        "tip": "Giữ các bước sóng có điểm VIP cao hơn ngưỡng, dựa trên mô hình PLS khớp với phổ huấn luyện. Các bước sóng dưới ngưỡng bị loại bỏ.",
+        "search": "VIP, tầm quan trọng biến, chọn biến, chọn bước sóng, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "threshold": "Ngưỡng VIP"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "Chọn biến theo tỉ số chọn lọc",
+        "tip": "Đánh giá mỗi bước sóng bằng tỉ số giữa phần được mô hình PLS giải thích theo phép chiếu mục tiêu và phần dư, giữ các bước sóng vượt giá trị tới hạn F hoặc ngưỡng tỉ số đặt trước.",
+        "search": "tỉ số chọn lọc, chiếu mục tiêu, SR, kiểm định F, chọn biến, chọn bước sóng",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "criterion": "Cách xác định ngưỡng",
+          "criterion.options.f_test": "Kiểm định F",
+          "criterion.options.threshold": "Tỉ số chọn lọc cố định",
+          "alpha": "Mức ý nghĩa (kiểm định F)",
+          "threshold": "Ngưỡng tỉ số chọn lọc"
+        }
+      },
+      "jackknife": {
+        "title": "Chọn biến bằng kiểm định jackknife",
+        "tip": "So sánh hệ số PLS của từng bước sóng với sai số chuẩn jackknife khi bỏ lần lượt từng đoạn kiểm định chéo (các nhóm được giữ nguyên), giữ các bước sóng có giá trị kiểm định vượt ngưỡng.",
+        "search": "jackknife, kiểm định bất định, chọn biến, chọn bước sóng, bỏ từng mẫu, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "t_threshold": "Ngưỡng |t|",
+          "iterative": "Loại dần các biến không có ý nghĩa"
+        }
+      }
     }
   },
   "plots": {
@@ -950,7 +996,8 @@
       "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
       "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
       "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
-      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng."
+      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng.",
+      "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
@@ -1462,6 +1509,9 @@
     "flag_y_range": "Ngoài khoảng Y"
   },
   "warnings": {
+    "block": {
+      "selection_insignificant_kept": "{{count}} biến được giữ lại không đạt kiểm định jackknife vì loại chúng không cải thiện kết quả kiểm định chéo."
+    },
     "data": {
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
     }
