@@ -29,6 +29,13 @@
       "stop_disabled": "Không có lần chạy thủ công nào đang hoạt động"
     }
   },
+  "execution": {
+    "refuse": {
+      "no_project": "Hãy mở hoặc tạo dự án trước.",
+      "empty_pipeline": "Hãy thêm khối vào quy trình trước.",
+      "no_selection": "Hãy chọn một khối, nhóm hoặc khung trước."
+    }
+  },
   "hud": {
     "pipeline": "Quy trình",
     "running": "Đang chạy · {{block}} · {{done}} / {{total}} · {{clock}}",
@@ -1103,6 +1110,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "Thẻ quy trình mới · thẻ kế tiếp"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "Bật/tắt chế độ tập trung"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "Tự động sắp xếp quy trình"
     }
   },
   "picker": {
@@ -1224,7 +1239,8 @@
   "jobs": {
     "title": "Tác vụ",
     "active_count": "{{count}} đang chạy",
-    "summary": "{{count}} lần chạy trong phiên này",
+    "summary_one": "{{count}} lần chạy trong phiên này",
+    "summary_other": "{{count}} lần chạy trong phiên này",
     "no_project": "Mở một dự án để xem và quản lý các lần chạy.",
     "loading": "Đang tải danh sách chạy…",
     "empty": "Chưa có lần chạy nào trong phiên này.",

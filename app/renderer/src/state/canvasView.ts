@@ -15,14 +15,19 @@ interface CanvasViewState {
   entered: string | null;
   /** The group or frame the Inspector shows, when no block is selected. */
   region: Region | null;
+  /** Hide secondary chrome so the canvas and its blocks get the room (TASKS.md T6.17a). */
+  focusMode: boolean;
   enter: (groupId: string) => void;
   leave: () => void;
   select: (region: Region | null) => void;
+  toggleFocusMode: () => void;
+  setFocusMode: (on: boolean) => void;
 }
 
 export const useCanvasView = create<CanvasViewState>()((set) => ({
   entered: null,
   region: null,
+  focusMode: false,
   enter: (groupId) => {
     set({ entered: groupId, region: null });
   },
@@ -31,6 +36,12 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   },
   select: (region) => {
     set({ region });
+  },
+  toggleFocusMode: () => {
+    set((s) => ({ focusMode: !s.focusMode }));
+  },
+  setFocusMode: (on) => {
+    set({ focusMode: on });
   },
 }));
 

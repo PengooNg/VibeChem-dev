@@ -42,6 +42,7 @@ import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
 import { arrange } from "./arrange";
+import { autoLayout } from "./autoLayout";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
 import { matchingPort, refusal, refusalText, toConnection } from "./connection";
@@ -59,7 +60,7 @@ type CanvasNode = ViewNode;
 
 const NODE_TYPES = {
   library: LibraryNode,
-  group: GroupNode,
+  collapsedGroup: GroupNode,
   region: RegionNode,
 };
 const FIT = { padding: 0.4, maxZoom: 1.25 };
@@ -89,7 +90,7 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
 
 /** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
 function minimapColor(node: CanvasNode): string {
-  if (node.type === "group" || node.type === "region") return "transparent";
+  if (node.type === "collapsedGroup" || node.type === "region") return "transparent";
   const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
 }
@@ -204,6 +205,13 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       if (project !== null && targets.length > 0) {
         void startRun({ targets: [...targets], lane: "manual" });
       }
+    },
+    "focus-mode": () => {
+      useCanvasView.getState().toggleFocusMode();
+    },
+    "auto-layout": () => {
+      const now = usePipeline.getState();
+      place(autoLayout(now.nodes, now.edges, now.groups));
     },
   });
 
@@ -495,7 +503,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         onConnect={connect}
         onConnectEnd={onConnectEnd}
         onNodeDoubleClick={(_, node) => {
-          if (node.type === "group") useCanvasView.getState().enter(node.id);
+          if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
           if (node.type !== "library") return;
           onNodesChange(
             nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === node.id })),

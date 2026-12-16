@@ -29,6 +29,13 @@
       "stop_disabled": "No manual run active"
     }
   },
+  "execution": {
+    "refuse": {
+      "no_project": "Open or create a project first.",
+      "empty_pipeline": "Add blocks to the pipeline first.",
+      "no_selection": "Select a block, group or frame first."
+    }
+  },
   "hud": {
     "pipeline": "Pipeline",
     "running": "Running · {{block}} · {{done}} / {{total}} · {{clock}}",
@@ -1103,6 +1110,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "New pipeline tab · next tab"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "Toggle focus mode"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "Auto-layout the pipeline"
     }
   },
   "picker": {
@@ -1224,7 +1239,8 @@
   "jobs": {
     "title": "Jobs",
     "active_count": "{{count}} running",
-    "summary": "{{count}} runs in this session",
+    "summary_one": "{{count}} run in this session",
+    "summary_other": "{{count}} runs in this session",
     "no_project": "Open a project to view and manage runs.",
     "loading": "Loading runs…",
     "empty": "No runs in this session yet.",

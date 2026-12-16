@@ -29,6 +29,13 @@
       "stop_disabled": "手動実行は進行中ではありません"
     }
   },
+  "execution": {
+    "refuse": {
+      "no_project": "先にプロジェクトを開くか作成してください。",
+      "empty_pipeline": "先にパイプラインへブロックを追加してください。",
+      "no_selection": "先にブロック、グループ、フレームを選択してください。"
+    }
+  },
   "hud": {
     "pipeline": "パイプライン",
     "running": "実行中 · {{block}} · {{done}} / {{total}} · {{clock}}",
@@ -1103,6 +1110,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "新しいパイプラインタブ · 次のタブ"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "フォーカスモードを切り替え"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "パイプラインを自動レイアウト"
     }
   },
   "picker": {
@@ -1224,7 +1239,8 @@
   "jobs": {
     "title": "ジョブ",
     "active_count": "{{count}} 件実行中",
-    "summary": "このセッションの実行：{{count}} 件",
+    "summary_one": "このセッションの実行：{{count}} 件",
+    "summary_other": "このセッションの実行：{{count}} 件",
     "no_project": "プロジェクトを開くと実行状況を確認・管理できます。",
     "loading": "実行履歴を読み込み中…",
     "empty": "このセッションではまだ実行がありません。",

@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Unit tests for T4.09b execution state: HUD event stream, nextStaleNode, formatClock, auto_run.
 import type { Edge } from "@xyflow/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineEvent } from "@/api/client";
 
-import { formatClock, nextStaleNode, useExecution } from "./execution";
+import { useCanvasView } from "./canvasView";
+import { explainRunRefusal, formatClock, nextStaleNode, runAuto, useExecution } from "./execution";
 import { type PipelineNode, toDocument, usePipeline } from "./pipeline";
+import { markSaved, useProject } from "./project";
 import { applyEvent, EMPTY, type RunView } from "./run";
+
+const requestMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: requestMock,
+}));
 
 const PROJECT = "prj_1";
 let seq = 1;
@@ -209,5 +219,117 @@ describe("a refused run's message", () => {
       updated_at: "2026-12-11T00:00:00Z",
     });
     expect(useExecution.getState().error).toBeNull();
+  });
+});
+
+const RUN_DOC = {
+  pipeline_id: "ppl_1",
+  name: "Test",
+  revision: 1,
+  format_version: 2 as const,
+  created_at: "2026-12-16T00:00:00Z",
+  updated_at: "2026-12-16T00:00:00Z",
+  groups: [],
+  frames: [],
+  nodes: [
+    {
+      node_id: "nd_1",
+      block_id: "model.pls",
+      block_version: "1.1.0",
+      params: {},
+      position: { x: 0, y: 0 },
+      label: null,
+    },
+  ],
+  edges: [],
+};
+
+function prepareRun(checked: readonly string[]) {
+  requestMock.mockReset();
+  requestMock.mockResolvedValue({ run_id: "run_auto" });
+  useProject.setState({
+    project: { project_id: "prj_1" } as ReturnType<typeof useProject.getState>["project"],
+    checked: { valid: true, leakageSafe: true, staleNodes: checked, issues: [] },
+  });
+  usePipeline.getState().load(RUN_DOC);
+  markSaved();
+  useExecution.setState({ autoRun: true, manualRunId: null, error: null, refusalKey: null });
+}
+
+describe("runAuto stale guard (R106 S4 (16))", () => {
+  beforeEach(() => {
+    prepareRun([]);
+  });
+
+  it("does not post an auto run when validation found zero stale nodes", async () => {
+    await runAuto();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it("posts an auto run when validation found stale nodes", async () => {
+    prepareRun(["nd_1"]);
+    await runAuto();
+    expect(requestMock).toHaveBeenCalledWith(
+      { port: 1, token: "t" },
+      "post",
+      "/api/v1/projects/{project_id}/runs",
+      expect.objectContaining({
+        path: { project_id: "prj_1" },
+        body: expect.objectContaining({ lane: "auto", targets: [], pipeline_id: "ppl_1" }),
+      }),
+    );
+  });
+});
+
+describe("run refusal (R101 (h))", () => {
+  beforeEach(() => {
+    requestMock.mockReset();
+    useExecution.setState({ autoRun: true, manualRunId: null, error: null, refusalKey: null });
+    useProject.setState({ project: null, checked: null });
+    usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [], frames: [] });
+    useCanvasView.setState({ entered: null, region: null, focusMode: false });
+  });
+
+  it("sets a refusal key and clearError clears both error and refusal", () => {
+    useExecution.getState().setRefusal("execution.refuse.no_project");
+    expect(useExecution.getState().refusalKey).toBe("execution.refuse.no_project");
+    useExecution.setState({ error: new Error("refused") });
+    useExecution.getState().clearError();
+    expect(useExecution.getState().error).toBeNull();
+    expect(useExecution.getState().refusalKey).toBeNull();
+  });
+
+  it("explains a missing project, an empty pipeline and a missing selection", () => {
+    expect(explainRunRefusal("all")).toBe("execution.refuse.no_project");
+    expect(useExecution.getState().refusalKey).toBe("execution.refuse.no_project");
+    useProject.setState({
+      project: { project_id: "prj_1" } as ReturnType<typeof useProject.getState>["project"],
+    });
+    expect(explainRunRefusal("all")).toBe("execution.refuse.empty_pipeline");
+    usePipeline.getState().load(RUN_DOC);
+    expect(explainRunRefusal("all")).toBeNull();
+    expect(useExecution.getState().refusalKey).toBeNull();
+    expect(explainRunRefusal("selected")).toBe("execution.refuse.no_selection");
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, selected: true })),
+    }));
+    expect(explainRunRefusal("selected")).toBeNull();
+  });
+
+  it("clears the refusal on project change, pipeline change and when a run starts", async () => {
+    useExecution.getState().setRefusal("execution.refuse.no_project");
+    useProject.setState({
+      project: { project_id: "prj_2" } as ReturnType<typeof useProject.getState>["project"],
+    });
+    expect(useExecution.getState().refusalKey).toBeNull();
+
+    useExecution.getState().setRefusal("execution.refuse.empty_pipeline");
+    usePipeline.getState().load({ ...RUN_DOC, pipeline_id: "ppl_other" });
+    expect(useExecution.getState().refusalKey).toBeNull();
+
+    prepareRun(["nd_1"]);
+    useExecution.getState().setRefusal("execution.refuse.no_selection");
+    await runAuto();
+    expect(useExecution.getState().refusalKey).toBeNull();
   });
 });
