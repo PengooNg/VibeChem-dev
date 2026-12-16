@@ -113,7 +113,9 @@ def test_more_variables_than_rows_is_allowed() -> None:
     alpha = 0.001
     state = Ridge().fit(make_dataset(X, Y), params(alpha=alpha))
     X0, Y0 = X - X.mean(axis=0), Y - Y.mean(axis=0)
-    expected = np.linalg.solve(X0.T @ X0 + alpha * np.eye(20), X0.T @ Y0)
+    # SVD form of the closed form: with p > n the p x p solve loses digits (cond ~ s1^2 / alpha)
+    U, s, Vt = np.linalg.svd(X0, full_matrices=False)
+    expected = Vt.T @ ((s / (s**2 + alpha))[:, None] * (U.T @ Y0))
     lib(state.arrays["coefficients"], expected, "p > n coefficients = closed form")
     assert_reference(
         method="Ridge coefficient",
@@ -122,7 +124,7 @@ def test_more_variables_than_rows_is_allowed() -> None:
         expected=float(expected[0, 0]),
         rtol=1e-10,
         atol=1e-12,
-        source=SOURCE,
+        source="numpy.linalg.svd form of the ridge closed form (METHODS.md#ridge)",
     )  # fmt: skip
     X_new = X[:2] + 0.1
     table = Ridge().apply(make_dataset(X_new, Y[:2]), params(alpha=alpha), state)
