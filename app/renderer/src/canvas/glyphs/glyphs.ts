@@ -531,13 +531,31 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     cls: "select",
     d: ["M3 17c3 0 3.5-8 6-8s3.5 8 6 8 3.5-5 6-5", "M7 5v3M12 3v3M17 5v3"],
   },
-  "select.intervals": {
+  "select.ipls": {
     cls: "select",
-    provisional: true,
     d: [
       "M3 15c2 0 3-7 5-7s3 8 5 8 3-6 5-6 2 2 3 2",
       "M3 20h18M7.5 18.5v3M12 18.5v3M16.5 18.5v3",
       "M7.5 4h4.5v13H7.5z",
+    ],
+  },
+  "select.spa": {
+    cls: "select",
+    d: ["M3 19c2 0 2.5-6 5-6s3 7 5 7 3-5 5-5 2 2 3 2", "M5 4v15", "M5 9l6-4 3 4"],
+    dots: [
+      [5, 9],
+      [11, 5],
+      [14, 9],
+    ],
+  },
+  "select.cars": {
+    cls: "select",
+    d: ["M4 20V4", "M4 20h16", "M7 16l3-4 3 3 4-8", "M14 7h3v3"],
+    dots: [
+      [7, 16],
+      [10, 12],
+      [13, 15],
+      [17, 7],
     ],
   },
   "select.stability": {

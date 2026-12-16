@@ -176,3 +176,36 @@ def test_search_max_caps_once_and_suppresses_mlr_only() -> None:
         _, chosen = at_bound.score([0, 1, 2, 3])
     assert not [w for w in none if isinstance(w.message, VibeChemWarning)]
     assert chosen <= 4
+
+
+def test_warn_narrow_false_warns_only_when_training_size_limits_the_lv_count() -> None:
+    X, Y = random_data(12, 8, 1, seed=9)
+    data = make_dataset(X, Y)
+    # n_segments = 3 leaves 8 training rows per fold, so min_train_size - 1 = 7.
+    narrow = SubsetScorer(data, 3, 4, "search_max", warn_narrow=False)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        rmsecv, n_lv = narrow.score([0, 2])
+    assert not [w for w in caught if isinstance(w.message, VibeChemWarning)]
+    assert n_lv <= 2
+    assert np.isfinite(rmsecv)
+
+    limited = SubsetScorer(data, 3, 10, "search_max", warn_narrow=False)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _, n_lv = limited.score([0, 1, 2, 3, 4, 5, 6, 7])
+    codes = [
+        (w.message.code, w.message.params) for w in caught if isinstance(w.message, VibeChemWarning)
+    ]
+    assert codes == [(BLOCK_PLS_COMPONENTS_CAPPED, {"from": 10, "to": 7})]
+    assert n_lv <= 7
+
+    default = SubsetScorer(data, 3, 4, "search_max")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _, n_lv = default.score([0, 2])
+    codes = [
+        (w.message.code, w.message.params) for w in caught if isinstance(w.message, VibeChemWarning)
+    ]
+    assert codes == [(BLOCK_PLS_COMPONENTS_CAPPED, {"from": 4, "to": 2})]
+    assert n_lv <= 2
