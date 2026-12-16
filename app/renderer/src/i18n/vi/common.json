@@ -478,6 +478,23 @@
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này"
         }
+      },
+      "pcr": {
+        "title": "Hồi quy thành phần chính (PCR)",
+        "tip": "Dự đoán giá trị tham chiếu từ phổ bằng các thành phần chính: trước tiên tìm các hướng biến thiên chính của phổ, rồi khớp một hồi quy tuyến tính trên đó. Mô hình hiệu chuẩn đơn giản và ổn định.",
+        "search": "PCR, hồi quy thành phần chính, hồi quy PCA, hồi quy, hiệu chuẩn",
+        "params": {
+          "n_components": "Số thành phần chính (PC)",
+          "n_components_mode": "Cách chọn số PC",
+          "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này"
+        }
+      },
+      "mlr": {
+        "title": "Hồi quy tuyến tính bội (MLR)",
+        "tip": "Khớp một phương trình đường thẳng với một hệ số cho mỗi bước sóng và một hệ số chặn. Cần ít biến hơn số mẫu huấn luyện, vì vậy hãy chọn hoặc cắt biến trước.",
+        "search": "MLR, hồi quy tuyến tính bội, bình phương tối thiểu, OLS, hồi quy",
+        "params": {}
       }
     },
     "validate": {

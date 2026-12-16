@@ -64,7 +64,7 @@ __all__ = [
 _log = logging.getLogger(__name__)
 
 MODEL_AXIS_MISMATCH = "MODEL_AXIS_MISMATCH"
-EXPORTABLE_MODELS = frozenset({"model.pls"})
+EXPORTABLE_MODELS = frozenset({"model.pls", "model.pcr", "model.mlr"})
 _UPSTREAM_CLASSES = frozenset({"data", "preprocess", "split"})
 _STATE_TYPES = frozenset({"Model", "Transform"})
 _PLS_ARRAYS = ("x_mean", "x_std", "y_mean", "coefficients", "loadings", "rotations", "scores")
@@ -244,11 +244,19 @@ def _applicability(
     noise = float(np.linalg.norm(x0)) * max(x0.shape) * np.finfo(np.float64).eps
     eigenvalues = singular[singular > noise] ** 2 / (n - 1)
     if eigenvalues.size == 0:
-        raise PackageError("The model leaves no residual in X: no Q limit")
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        q_limit = _q_limit(eigenvalues, confidence)
-    approximated = any(isinstance(w.message, VibeChemWarning) for w in caught)
+        if n_lv < x0.shape[1]:
+            # Zero training residual with fewer than p components (A = n - 1 < p): new rows
+            # can still leave X's span, so a missing Q limit would hide them (DATA_MODEL §6.4)
+            raise PackageError(
+                "The model leaves no residual in the training X but its components do not span X: "
+                "no Q limit; use fewer components"
+            )
+        q_limit, approximated = None, False  # all p components span X (MLR): Q is 0 by construction
+    else:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            q_limit = _q_limit(eigenvalues, confidence)
+        approximated = any(isinstance(w.message, VibeChemWarning) for w in caught)
     return Applicability(
         model_node=model_node, input_node=input_node, n_train=n, n_components=n_lv,
         confidence=confidence, axis=AxisSpec(unit=axis.unit, values=tuple(map(float, axis.values))),
@@ -303,6 +311,10 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     index = [s.node_id for s in m.states].index(ad.model_node)
     state = package.states[index]
     p, k, n_lv = len(ad.axis.values), len(ad.y_columns), ad.n_components
+    if ad.q_limit is None and n_lv != p:
+        raise _invalid(
+            "state", index=index, detail="q_limit is null but the components do not span X"
+        )
     shapes = {"x_mean": (p,), "x_std": (p,), "y_mean": (k,), "coefficients": (p, k),
               "loadings": (p, n_lv), "rotations": (p, n_lv), "scores": (ad.n_train, n_lv)}  # fmt: skip
     bad = [
@@ -332,12 +344,12 @@ def predict(
     doc = package.manifest.pipeline.model_dump(mode="json")
     nodes_by_id = {n["node_id"]: n["block_id"] for n in doc["nodes"]}
     model_block_id = nodes_by_id.get(ad.model_node)
-    if model_block_id != "model.pls":
+    if model_block_id not in EXPORTABLE_MODELS:
         raise FormatError(
             MODEL_PACKAGE_INVALID,
             {
                 "reason": "pipeline",
-                "detail": f"Predict requires a PLS regression model (model.pls), got {model_block_id}",
+                "detail": f"Predict requires a PLS, PCR or MLR regression model, got {model_block_id}",
             },
         )
     expected = Axis(ad.axis.values, ad.axis.unit)
@@ -384,7 +396,10 @@ def predict(
         pred = np.column_stack([table[f"y_pred_{c}"] for c in ad.y_columns])
         inside = (pred >= np.array(ad.y_min)) & (pred <= np.array(ad.y_max))  # NaN is outside
         outside_y = np.logical_not(inside.all(axis=1))
-        table |= {"t2": t2, "q": q, "outside_t2": np.logical_not(t2 <= ad.t2_limit), "outside_q": np.logical_not(q <= ad.q_limit),
+        outside_q = (
+            np.zeros(q.shape, dtype=bool) if ad.q_limit is None else np.logical_not(q <= ad.q_limit)
+        )
+        table |= {"t2": t2, "q": q, "outside_t2": np.logical_not(t2 <= ad.t2_limit), "outside_q": outside_q,
                   "outside_y_range": outside_y}  # fmt: skip
         summary = {
             "n_samples": x.n_samples,

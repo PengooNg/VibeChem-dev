@@ -107,7 +107,7 @@ class Applicability(StrictModel):
     y_min: tuple[float, ...]
     y_max: tuple[float, ...]
     t2_limit: Annotated[float, Field(gt=0)]
-    q_limit: Annotated[float, Field(gt=0)]
+    q_limit: Annotated[float, Field(gt=0)] | None
     q_limit_approximated: bool
 
     @model_validator(mode="after")

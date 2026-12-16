@@ -137,8 +137,11 @@ def _estimate_node(
         return round(n * _SPLIT_LINEAR, 4)
     if block_id == "validate.test_set":
         return round(n * p * _PREPROCESS_FAST, 4)
-    if block_id in ("model.pls", "model.plsda"):
+    if block_id in ("model.pls", "model.plsda", "model.pcr"):
         n_comp = min(_int_param(params, "n_components", 20), max(1, min(n - 1, p)))
+        return round(n * p * n_comp * _PLS_COEFF, 4)
+    if block_id == "model.mlr":
+        n_comp = min(n - 1, p)
         return round(n * p * n_comp * _PLS_COEFF, 4)
     if block_id == "validate.cv":
         folds = upstream_folds or 5

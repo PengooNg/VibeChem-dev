@@ -6,6 +6,7 @@ import { EngineRequestError, type PredictionTable } from "@/api/client";
 import * as projectState from "@/state/project";
 
 import {
+  EXPORTABLE_MODEL_BLOCKS,
   downloadPredictionsCsv,
   fileBasename,
   predictionsToCsv,
@@ -292,5 +293,11 @@ describe("fileBasename", () => {
   it("extracts basename for Windows and POSIX paths", () => {
     expect(fileBasename("C:\\models\\pls.vcm")).toBe("pls.vcm");
     expect(fileBasename("/tmp/models/pls.vcm")).toBe("pls.vcm");
+  });
+});
+
+describe("EXPORTABLE_MODEL_BLOCKS", () => {
+  it("matches the engine's exportable regression models", () => {
+    expect([...EXPORTABLE_MODEL_BLOCKS].sort()).toEqual(["model.mlr", "model.pcr", "model.pls"]);
   });
 });

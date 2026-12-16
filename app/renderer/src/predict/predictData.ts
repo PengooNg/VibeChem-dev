@@ -16,7 +16,7 @@ import { pollExport } from "@/api/exportPoll";
 import { flush, useProject } from "@/state/project";
 
 /** Block IDs the engine can export as a `.vcm` package (engine `EXPORTABLE_MODELS`). */
-export const EXPORTABLE_MODEL_BLOCKS = new Set(["model.pls"]);
+export const EXPORTABLE_MODEL_BLOCKS = new Set(["model.pls", "model.pcr", "model.mlr"]);
 
 export interface PredictOutcome {
   result: Schemas["PredictionResult"];

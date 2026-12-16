@@ -157,7 +157,7 @@ def build_permutation_job(
         block = registry.get(node["block_id"])
         meta = block.metadata()
         raw_params = dict(node.get("params", {}))
-        if nid == model_node_id:
+        if nid == model_node_id and getattr(block, "tuning_param", None) == "n_components":
             # Fit only up to the fixed n_lv; search_max safely caps if a fold has fewer rank dims
             raw_params["n_components"] = n_lv
             raw_params["n_components_mode"] = "search_max"
