@@ -789,7 +789,7 @@
       },
       "jackknife": {
         "title": "Jackknife selection",
-        "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error over leave-one-out or leave-one-group-out segments, and keeps the wavelengths whose test value is above the threshold.",
+        "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
         "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
         "params": {
           "n_components": "Latent variables (LVs)",
@@ -988,7 +988,7 @@
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
       "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
       "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range.",
-      "selection_empty": "No variables were selected by {{method}}. Lower the threshold or check the data."
+      "selection_empty": "No variable passed the selection rule. Lower the threshold or check the data."
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",

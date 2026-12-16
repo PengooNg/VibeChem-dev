@@ -328,3 +328,16 @@ def test_block_metadata() -> None:
         "t_threshold",
         "iterative",
     ]
+
+
+def test_iterative_fixed_mode_caps_lv_count_on_small_subsets() -> None:
+    X, y = strong_data(30, 12, seed=0)
+    p = params(n_components=8, n_components_mode="fixed", iterative=True, t_threshold=3.0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        state = Jackknife().fit(make_dataset(X, y), p)
+    assert state.arrays["keep"].size < 8
+    assert state.values["n_lv"] <= state.arrays["keep"].size
+    assert any(
+        getattr(w.message, "code", None) == "BLOCK_PLS_COMPONENTS_CAPPED" for w in caught
+    )

@@ -59,7 +59,7 @@ class SelectivityRatio(Block):
     block_id = "select.selectivity_ratio"
     version = "1.0.0"
     icon = "glyph-selectivity-ratio"
-    references = ("geladi1986pls", "wold2001pls", "martens1989")
+    references = ("rajalahti2009selectivity", "geladi1986pls", "wold2001pls")
     fitted = True
     cost = "heavy"
     inputs = (port("spectra", "Spectra", requires=("y",)),)

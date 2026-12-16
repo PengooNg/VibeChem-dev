@@ -145,6 +145,18 @@ class SubsetScorer:
                 )
         else:
             k_lv = self.n_components
+            # The iterative loop can leave fewer columns than the fixed count (as pengoo).
+            if k_lv > bound and cols.size < self.spectra.n_variables:
+                k_lv = bound
+                if not self._capped_warned:
+                    self._capped_warned = True
+                    warnings.warn(
+                        VibeChemWarning(
+                            BLOCK_PLS_COMPONENTS_CAPPED,
+                            {"from": self.n_components, "to": k_lv},
+                        ),
+                        stacklevel=2,
+                    )
         restricted = restrict_columns(self.spectra, cols)
         squared_errors = np.zeros(k_lv, dtype=np.float64)
         count = 0

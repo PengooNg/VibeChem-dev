@@ -789,7 +789,7 @@
       },
       "jackknife": {
         "title": "Chọn biến bằng kiểm định jackknife",
-        "tip": "So sánh hệ số PLS của từng bước sóng với sai số chuẩn jackknife khi bỏ lần lượt từng mẫu hoặc từng nhóm, giữ các bước sóng có giá trị kiểm định vượt ngưỡng.",
+        "tip": "So sánh hệ số PLS của từng bước sóng với sai số chuẩn jackknife khi bỏ lần lượt từng đoạn kiểm định chéo (các nhóm được giữ nguyên), giữ các bước sóng có giá trị kiểm định vượt ngưỡng.",
         "search": "jackknife, kiểm định bất định, chọn biến, chọn bước sóng, bỏ từng mẫu, PLS",
         "params": {
           "n_components": "Số biến tiềm ẩn (LV)",
@@ -988,7 +988,7 @@
       "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
       "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
       "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng.",
-      "selection_empty": "Khối {{method}} không chọn được biến nào. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu."
+      "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",

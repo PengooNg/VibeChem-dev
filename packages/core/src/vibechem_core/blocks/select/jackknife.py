@@ -8,7 +8,7 @@ Ports:          in  -> spectra   : Spectra (requires y)
                 out -> spectra   : Spectra (one y column only)
                 out -> scores    : Table
                 out -> transform : Transform
-Reference:      Martens & Martens (2000), Chemom. Intell. Lab. Syst. 50, 5-22
+Reference:      Martens & Martens (2000), Food Qual. Prefer. 11(1-2), 5-16
 METHODS:        docs/METHODS.md#jackknife, #subset-scorer, #vip-selection
 Implementation: own NumPy code; one-column PLS coefficients from the ``model.pls`` block
 Fitted:         Yes (scores, selected columns and LV count learned in ``fit``)
@@ -61,7 +61,7 @@ class Jackknife(Block):
     block_id = "select.jackknife"
     version = "1.0.0"
     icon = "glyph-jackknife"
-    references = ("martens1989", "wold2001pls", "geladi1986pls")
+    references = ("martens2000jackknife", "wold2001pls", "geladi1986pls")
     fitted = True
     cost = "heavy"
     inputs = (port("spectra", "Spectra", requires=("y",)),)
