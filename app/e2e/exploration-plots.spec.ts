@@ -124,8 +124,11 @@ async function checkPlot(window: Page, kind: string, title: string) {
   return plot;
 }
 
-async function selectNode(window: Page, id: string) {
-  await nodeOnCanvas(window, id).click();
+async function selectNode(window: Page, id: string, title: string) {
+  const collapse = window.getByRole("button", { name: "Collapse drawer" });
+  if (await collapse.isVisible()) await collapse.click();
+  await nodeOnCanvas(window, id).getByText(title, { exact: true }).click();
+  await window.getByRole("tab", { name: "Plots", exact: true }).click();
   await expect(window.getByLabel("Plot type")).toBeVisible({ timeout: 15_000 });
 }
 
@@ -156,9 +159,8 @@ test("all exploration plots draw real engine output and 2,000 rows stay responsi
     );
     await openProject(window);
     await runAll(window, await engineEvents(window));
-    await window.getByRole("tab", { name: "Plots", exact: true }).click();
 
-    await selectNode(window, "nd_pca");
+    await selectNode(window, "nd_pca", "PCA");
     for (const [kind, title] of [
       ["pca_scores", "PCA scores"],
       ["pca_loadings", "PCA loadings"],
@@ -184,11 +186,11 @@ test("all exploration plots draw real engine output and 2,000 rows stay responsi
       .annotations.push({ type: "2000-row plot switch (ms)", description: String(elapsed) });
     expect(elapsed).toBeLessThan(500);
 
-    await selectNode(window, "nd_corrspectrum");
+    await selectNode(window, "nd_corrspectrum", "Correlation");
     await checkPlot(window, "correlation_spectrum", "Correlation spectrum");
-    await selectNode(window, "nd_corrsamples");
+    await selectNode(window, "nd_corrsamples", "Correlation");
     await checkPlot(window, "correlation_matrix", "Correlation matrix");
-    await selectNode(window, "nd_hierarchical");
+    await selectNode(window, "nd_hierarchical", "Hierarchical clustering");
     await checkPlot(window, "dendrogram", "Dendrogram");
   });
 });
