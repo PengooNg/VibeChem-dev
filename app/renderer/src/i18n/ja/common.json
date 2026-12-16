@@ -522,6 +522,61 @@
           "l1_ratio": "L1 の割合 (l1_ratio)",
           "max_iter": "最大反復回数"
         }
+      },
+      "lda": {
+        "title": "線形判別分析 (LDA)",
+        "tip": "クラスごとの線形スコアから直線的な境界で分類します。よく分かれたグループのためのシンプルな分類器です。",
+        "search": "LDA, 線形判別分析, 分類, 判別",
+        "params": {
+          "solver": "ソルバー",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "最小二乗",
+          "solver.options.eigen": "固有値分解",
+          "shrinkage": "縮小推定",
+          "shrinkage.options.none": "なし",
+          "shrinkage.options.auto": "自動 (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "二次判別分析 (QDA)",
+        "tip": "クラスごとに異なる共分散行列で曲線的な境界を作ります。各クラスに十分なサンプル数が必要です。",
+        "search": "QDA, 二次判別分析, 分類, 判別",
+        "params": {
+          "reg_param": "正則化 (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "スペクトルを主成分に射影し、線形判別分析でクラスを分けます。主成分数は検証で選びます。",
+        "search": "PCA-LDA, 主成分判別分析, 分類, 次元削減",
+        "params": {
+          "n_components": "主成分 (PC) の数",
+          "n_components_mode": "PC の決め方",
+          "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
+          "n_components_mode.options.fixed": "この数で固定",
+          "solver": "ソルバー",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "最小二乗",
+          "solver.options.eigen": "固有値分解",
+          "shrinkage": "縮小推定",
+          "shrinkage.options.none": "なし",
+          "shrinkage.options.auto": "自動 (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k 近傍法 (kNN)",
+        "tip": "各スペクトルを、最も近い k 個の訓練スペクトルで最も多いクラスに割り当てます。シンプルですがデータの尺度に敏感です。",
+        "search": "kNN, k 近傍法, 分類, 距離",
+        "params": {
+          "n_neighbors": "近傍数 (k)",
+          "weights": "投票の重み",
+          "weights.options.uniform": "等しい重み",
+          "weights.options.distance": "距離の逆数",
+          "metric": "距離指標",
+          "metric.options.euclidean": "ユークリッド",
+          "metric.options.manhattan": "マンハッタン",
+          "metric.options.cosine": "コサイン"
+        }
       }
     },
     "validate": {

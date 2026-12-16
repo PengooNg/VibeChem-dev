@@ -30,6 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
+from vibechem_core.blocks.model._classify import predict_classifier_table
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
@@ -75,8 +76,10 @@ class TestSet(Block):
                     },
                 )
 
-        # Step 2: Verify the input state is a predictive model (PLS or PLS-DA)
-        if "coefficients" not in model.arrays or "y_columns" not in model.values:
+        # Step 2: Verify the input state is a predictive model (PLS, PLS-DA or classifier)
+        if "model_type" not in model.values and (
+            "coefficients" not in model.arrays or "y_columns" not in model.values
+        ):
             raise BlockInputError(
                 BLOCK_INPUT_REQUIREMENT_MISSING,
                 {"port_id": "model", "requirement": "predictive_model"},
@@ -100,7 +103,10 @@ class TestSet(Block):
                     BLOCK_INPUT_REQUIREMENT_MISSING,
                     {"port_id": "spectra", "requirement": "classes"},
                 )
-            pred_table = PLSDA().apply(spectra, PLSDAParams(), model)
+            if "model_type" in model.values:
+                pred_table = predict_classifier_table(model, spectra)
+            else:
+                pred_table = PLSDA().apply(spectra, PLSDAParams(), model)
             scores = np.column_stack([pred_table[f"score_{c}"] for c in classes])
             truth = np.asarray(spectra.classes, dtype=np.str_)
             labels = np.asarray(classes, dtype=np.str_)

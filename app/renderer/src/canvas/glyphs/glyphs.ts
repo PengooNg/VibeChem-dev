@@ -620,6 +620,47 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [17.5, 9],
     ],
   },
+  "model.lda": {
+    cls: "model",
+    d: [AXES, "M5 16 19 7"],
+    dots: [
+      [8, 9],
+      [10, 14],
+      [15, 8],
+      [16, 13],
+    ],
+  },
+  "model.qda": {
+    cls: "model",
+    d: [AXES, "M5 7c4 0 3 10 7 10s3-9 7-9"],
+    dots: [
+      [7, 12],
+      [9, 15],
+      [15, 10],
+      [17, 14],
+    ],
+  },
+  "model.pca_lda": {
+    cls: "model",
+    d: ["M4 20 20 4", "M7 8 17 16", "M6 16l4-3"],
+    dots: [
+      [6, 15],
+      [8.5, 12],
+      [14, 13],
+      [16, 9],
+    ],
+  },
+  "model.knn": {
+    cls: "model",
+    d: ["M5 18 11 12l4 4", "M14 8 20 5"],
+    dots: [
+      [5, 18],
+      [11, 12],
+      [15, 16],
+      [17, 6],
+      [19, 5],
+    ],
+  },
   "model.classifier": {
     cls: "model",
     provisional: true,

@@ -522,6 +522,61 @@
           "l1_ratio": "L1 share (l1_ratio)",
           "max_iter": "Maximum iterations"
         }
+      },
+      "lda": {
+        "title": "Linear discriminant analysis",
+        "tip": "Separates classes with straight boundaries from one linear score per class. A simple classifier for well-separated groups.",
+        "search": "LDA, linear discriminant analysis, classification, discriminant",
+        "params": {
+          "solver": "Solver",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Least squares",
+          "solver.options.eigen": "Eigenvalue decomposition",
+          "shrinkage": "Shrinkage",
+          "shrinkage.options.none": "None",
+          "shrinkage.options.auto": "Automatic (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "Quadratic discriminant analysis",
+        "tip": "Separates each class with its own covariance matrix, giving curved boundaries. Needs enough samples per class.",
+        "search": "QDA, quadratic discriminant analysis, classification, discriminant",
+        "params": {
+          "reg_param": "Regularisation (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "Projects spectra on principal components, then separates the classes with linear discriminant analysis. Tune the number of components by validation.",
+        "search": "PCA-LDA, principal component discriminant analysis, classification, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "n_components_mode": "PC choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "solver": "Solver",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Least squares",
+          "solver.options.eigen": "Eigenvalue decomposition",
+          "shrinkage": "Shrinkage",
+          "shrinkage.options.none": "None",
+          "shrinkage.options.auto": "Automatic (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k-nearest neighbours",
+        "tip": "Assigns each spectrum to the class most common among its k nearest training spectra. Simple and local, but sensitive to scaling.",
+        "search": "kNN, k-nearest neighbours, classification, distance",
+        "params": {
+          "n_neighbors": "Neighbours (k)",
+          "weights": "Vote weights",
+          "weights.options.uniform": "Equal weights",
+          "weights.options.distance": "Inverse distance",
+          "metric": "Distance metric",
+          "metric.options.euclidean": "Euclidean",
+          "metric.options.manhattan": "Manhattan",
+          "metric.options.cosine": "Cosine"
+        }
       }
     },
     "validate": {

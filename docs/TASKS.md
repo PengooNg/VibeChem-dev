@@ -143,7 +143,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.06c Selection inside cross-validation and stability map |
 | [x] T6.07a PCR and MLR, validation runners for any regression model |
 | [x] T6.07b Ridge, Lasso and Elastic Net |
-| [ ] T6.08a LDA, QDA, PCA-LDA and kNN |
+| [x] T6.08a LDA, QDA, PCA-LDA and kNN |
 | [ ] T6.08b SIMCA |
 | [x] T6.09a Statistical test blocks |
 | [ ] T6.09b Model comparison and ISO 12099 tests |

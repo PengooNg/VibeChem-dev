@@ -522,6 +522,61 @@
           "l1_ratio": "Tỷ lệ L1 (l1_ratio)",
           "max_iter": "Số lần lặp tối đa"
         }
+      },
+      "lda": {
+        "title": "Phân tích phân biệt tuyến tính (LDA)",
+        "tip": "Phân tách các lớp bằng đường ranh giới thẳng từ một điểm tuyến tính cho mỗi lớp. Bộ phân loại đơn giản cho các nhóm tách biệt rõ.",
+        "search": "LDA, phân tích phân biệt tuyến tính, phân loại, phân biệt",
+        "params": {
+          "solver": "Bộ giải",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Bình phương tối thiểu",
+          "solver.options.eigen": "Phân tích trị riêng",
+          "shrinkage": "Co ngót",
+          "shrinkage.options.none": "Không",
+          "shrinkage.options.auto": "Tự động (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "Phân tích phân biệt bậc hai (QDA)",
+        "tip": "Phân tách mỗi lớp bằng ma trận hiệp phương sai riêng, tạo ranh giới cong. Cần đủ mẫu cho mỗi lớp.",
+        "search": "QDA, phân tích phân biệt bậc hai, phân loại, phân biệt",
+        "params": {
+          "reg_param": "Điều chuẩn (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "Chiếu phổ lên các thành phần chính rồi phân tách các lớp bằng phân tích phân biệt tuyến tính. Chọn số thành phần theo kiểm định.",
+        "search": "PCA-LDA, phân tích phân biệt thành phần chính, phân loại, giảm chiều",
+        "params": {
+          "n_components": "Thành phần chính (PC)",
+          "n_components_mode": "Cách chọn PC",
+          "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "solver": "Bộ giải",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Bình phương tối thiểu",
+          "solver.options.eigen": "Phân tích trị riêng",
+          "shrinkage": "Co ngót",
+          "shrinkage.options.none": "Không",
+          "shrinkage.options.auto": "Tự động (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k lân cận gần nhất (kNN)",
+        "tip": "Gán mỗi phổ vào lớp chiếm đa số trong k phổ huấn luyện gần nhất. Đơn giản nhưng nhạy cảm với thang đo dữ liệu.",
+        "search": "kNN, k lân cận gần nhất, phân loại, khoảng cách",
+        "params": {
+          "n_neighbors": "Số lân cận (k)",
+          "weights": "Trọng số bầu chọn",
+          "weights.options.uniform": "Trọng số bằng nhau",
+          "weights.options.distance": "Nghịch đảo khoảng cách",
+          "metric": "Thước đo khoảng cách",
+          "metric.options.euclidean": "Euclid",
+          "metric.options.manhattan": "Manhattan",
+          "metric.options.cosine": "Cos"
+        }
       }
     },
     "validate": {

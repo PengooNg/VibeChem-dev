@@ -16,11 +16,15 @@ from vibechem_core.blocks.explore.kmeans import KMeans
 from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.explore.snr import SNR
 from vibechem_core.blocks.model.elastic_net import ElasticNet
+from vibechem_core.blocks.model.knn import KNN
 from vibechem_core.blocks.model.lasso import Lasso
+from vibechem_core.blocks.model.lda import LDA
 from vibechem_core.blocks.model.mlr import MLR
+from vibechem_core.blocks.model.pca_lda import PCALDA
 from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
+from vibechem_core.blocks.model.qda import QDA
 from vibechem_core.blocks.model.ridge import Ridge
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection
 from vibechem_core.blocks.preprocess.convert import Convert
@@ -73,7 +77,7 @@ from vibechem_core.registry import Registry
 def build_registry() -> Registry:
     registry = Registry()
     for block in (
-        Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, PCR, MLR, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
+        Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, PCR, MLR, LDA, QDA, PCALDA, KNN, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
         CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
         RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet, PCA,
