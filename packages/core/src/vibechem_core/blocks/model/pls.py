@@ -202,6 +202,12 @@ def predict_sweep(state: State, spectra: SpectralDataset) -> NDArray[np.float64]
     Index ``a`` holds y_a = y_mean + (x - x_mean) R[:, :a] Q[:, :a]' (METHODS.md
     #pls-lv-sweep); ``a = 0`` is the training mean. Original Y units, as ``apply``.
     """
+    if "model_type" in state.values:
+        from vibechem_core.blocks.model._classify import (  # noqa: PLC0415
+            predict_classifier_sweep,
+        )
+
+        return predict_classifier_sweep(state, spectra)
     X = _checked_X(spectra, state)
     a = state.arrays
     if state.values.get("tuning_param", "n_components") is None:
@@ -231,6 +237,12 @@ def truncate(state: State, n_lv: int) -> State:
     Components are fitted one after another, so this equals a refit with
     ``n_components = n_lv`` on the same rows (METHODS.md#pls-lv-sweep).
     """
+    if "model_type" in state.values:
+        from vibechem_core.blocks.model._classify import (  # noqa: PLC0415
+            truncate_classifier,
+        )
+
+        return truncate_classifier(state, n_lv)
     n_fitted = cast(int, state.values["n_components"])
     if state.values.get("tuning_param", "n_components") is None:
         if n_lv != 1:

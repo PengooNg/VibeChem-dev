@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/core/src/vibechem_core/blocks/model/lda.py
+"""
+Block:          Linear discriminant analysis (LDA), binary and multi-class
+Class:          model
+Ports:          in  -> spectra     : Spectra (requires classes)
+                out -> predictions : Table
+                out -> model       : Model
+Reference:      Fisher (1936), Ann. Eugen. 7, 179-188; Pedregosa et al. (2011),
+                JMLR 12, 2825-2830 (scikit-learn)
+METHODS:        docs/METHODS.md#classification-metrics
+Implementation: scikit-learn ``sklearn.discriminant_analysis.LinearDiscriminantAnalysis``
+Fitted:         Yes (linear class coefficients, intercepts, priors and class means)
+Reviewer:       Quan
+
+Each spectrum gets one linear score per class; ``apply`` predicts the class with the largest
+score (ties go to the lowest class index, classes sorted by label). Predictions have the
+columns ``row_index``, ``sample_id``, ``class_pred`` and ``score_<class>`` (DATA_MODEL.md
+§4.2 ``Results``). With two classes the stored coefficients are ``±0.5`` of scikit-learn's
+binary coefficient vector, so ``score_<second> - score_<first>`` equals its decision value.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, ClassVar
+
+from numpy.typing import NDArray
+
+from vibechem_core.block import Block, Param, State, port
+from vibechem_core.blocks.model._classify import (
+    class_data,
+    classifier_state,
+    fit_linear,
+    predict_classifier_table,
+)
+from vibechem_core.data import SpectralDataset
+
+
+@dataclass(frozen=True)
+class LDAParams:
+    solver: str = Param("svd", choices=("svd", "lsqr", "eigen"))
+    shrinkage: str = Param(
+        "none", choices=("none", "auto"), visible_if=("solver", ("lsqr", "eigen"))
+    )
+
+
+class LDA(Block):
+    block_id = "model.lda"
+    version = "1.0.0"
+    icon = "glyph-lda"
+    references = ("pedregosa2011sklearn",)
+    fitted = True
+    cost = "heavy"
+    inputs = (port("spectra", "Spectra", requires=("classes",)),)
+    outputs = (port("predictions", "Table"), port("model", "Model"))
+    params_type = LDAParams
+    implementation = (
+        "scikit-learn",
+        "sklearn.discriminant_analysis.LinearDiscriminantAnalysis",
+    )
+    tuning_param: ClassVar[str | None] = None
+
+    def fit(self, spectra: SpectralDataset, params: LDAParams) -> State:
+        # Step 1: Check class labels, finite X and at least two samples per class
+        X, codes, names, _ = class_data(spectra, min_per_class=2)
+        G = len(names)
+
+        # Step 2: Fit scikit-learn LDA (singular covariance -> typed error)
+        coef, intercept, priors, means = fit_linear(X, codes, G, params.solver, params.shrinkage)
+
+        # Step 3: Store per-class linear scores (two-class split for exact decision values)
+        return classifier_state(
+            spectra,
+            names,
+            model_type="lda",
+            tuning_param=None,
+            n_components=1,
+            arrays={
+                "coef": coef,
+                "intercept": intercept,
+                "priors": priors,
+                "means": means,
+            },
+            extra_values={"solver": params.solver, "shrinkage": params.shrinkage},
+        )
+
+    def apply(
+        self,
+        spectra: SpectralDataset,
+        params: LDAParams,  # noqa: ARG002  (everything needed is in the state)
+        state: State,
+    ) -> dict[str, NDArray[Any]]:
+        # Step 4: Score each row by all linear discriminants and take the max rule
+        return predict_classifier_table(state, spectra)
