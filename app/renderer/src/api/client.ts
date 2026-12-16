@@ -3,7 +3,7 @@
 //
 // Paths, parameters, bodies, responses and events come from the generated OpenAPI types
 // (`schema.d.ts`, `pnpm gen:api`); `pnpm typecheck` fails when that file is stale.
-import { tableFromIPC } from "apache-arrow";
+import { tableFromIPC, Type } from "apache-arrow";
 
 import type { components, paths } from "./schema";
 
@@ -232,6 +232,52 @@ export function decodeSpectra(bytes: Uint8Array): Spectra {
   // The axis is strictly monotonic and may descend (cm⁻¹ files); uPlot wants x ascending.
   if (descending(x)) return { x: reversed(x), y: yNames.map((n) => reversed(column(n))), rows };
   return { x, y: yNames.map(column), rows };
+}
+
+/** One column of a decoded Arrow table (DATA_MODEL.md §2.8). */
+export type DecodedColumn =
+  | { name: string; kind: "number"; values: Float64Array }
+  | { name: string; kind: "string"; values: string[] }
+  | { name: string; kind: "boolean"; values: boolean[] };
+
+/** A generic Arrow IPC table: every column in schema order. */
+export interface DecodedTable {
+  numRows: number;
+  columns: DecodedColumn[];
+}
+
+/**
+ * Decode any Arrow IPC stream into plain columns: Float64/Float32/Int64/Int32/Uint*
+ * become `Float64Array` (integers and bigints through `Number(...)`, nulls as `NaN`),
+ * booleans `boolean[]`, and strings or anything else `string[]`.
+ */
+export function decodeArrowTable(bytes: Uint8Array): DecodedTable {
+  const table = tableFromIPC(bytes);
+  const { numRows } = table;
+  const columns = table.schema.fields.map((field, index): DecodedColumn => {
+    const vector = table.getChildAt(index);
+    const typeId = field.type.typeId;
+    if (typeId === Type.Float || typeId === Type.Int) {
+      const values = new Float64Array(numRows);
+      for (let i = 0; i < numRows; i++) {
+        const value: unknown = vector?.get(i);
+        values[i] = value === null || value === undefined ? Number.NaN : Number(value);
+      }
+      return { name: field.name, kind: "number", values };
+    }
+    if (typeId === Type.Bool) {
+      const values: boolean[] = [];
+      for (let i = 0; i < numRows; i++) values.push(Boolean(vector?.get(i)));
+      return { name: field.name, kind: "boolean", values };
+    }
+    const values: string[] = [];
+    for (let i = 0; i < numRows; i++) {
+      const value: unknown = vector?.get(i);
+      values.push(value === null || value === undefined ? "" : String(value));
+    }
+    return { name: field.name, kind: "string", values };
+  });
+  return { numRows, columns };
 }
 
 /** Density preview (DATA_MODEL.md §2.8): one row per pixel column, `bins` counts each, bin 0 = lowest y. */

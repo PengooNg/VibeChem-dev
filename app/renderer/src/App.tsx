@@ -18,6 +18,7 @@ import { ProgressPill } from "./jobs/ProgressPill";
 import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
+import { PlotsTab } from "./plots/PlotsTab";
 import { SpectraTab } from "./plots/SpectraTab";
 import { resetPredict, togglePredict, usePredict } from "./predict/predictData";
 import { PredictPanel } from "./predict/PredictPanel";
@@ -182,7 +183,7 @@ export function App() {
   const predictOpen = usePredict((s) => s.open);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
-  const [drawerTab, setDrawerTab] = useState<"spectra" | "jobs">("spectra");
+  const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "jobs">("spectra");
   useEngineEvents();
   useEngineRecovery();
   useDiagnosticsContext();
@@ -269,7 +270,7 @@ export function App() {
               </div>
             )}
           </div>
-          {/* Bottom drawer (UI_GUIDE §5): Spectra (T4.08a) and Jobs (T4.09). */}
+          {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a) and Jobs. */}
           <div className="bg-background flex shrink-0 flex-col border-t">
             <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
               <div
@@ -277,7 +278,7 @@ export function App() {
                 aria-label={t("drawer.title")}
                 className="flex h-full items-center gap-1"
               >
-                {(["spectra"] as const).map((tab) => (
+                {(["spectra", "plots"] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -335,7 +336,15 @@ export function App() {
               </button>
             </div>
             {drawerOpen && (
-              <div role="tabpanel">{drawerTab === "spectra" ? <SpectraTab /> : <JobsPanel />}</div>
+              <div role="tabpanel">
+                {drawerTab === "spectra" ? (
+                  <SpectraTab />
+                ) : drawerTab === "plots" ? (
+                  <PlotsTab />
+                ) : (
+                  <JobsPanel />
+                )}
+              </div>
             )}
           </div>
         </main>
