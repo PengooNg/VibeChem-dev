@@ -148,7 +148,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [ ] T6.09b Model comparison and ISO 12099 tests |
 | [ ] T6.10a Diagnostics data: residuals, leverage, influence, confusion matrix, ROC |
 | [ ] T6.10b Diagnostic plots and peeks 👁 |
-| [ ] T6.11a Exploration plots 👁 |
+| [x] T6.11a Exploration plots 👁 |
 | [ ] T6.11b Spectra viewer: Quasar-level functions 👁 |
 | [ ] T6.12a Figure export: TIFF, EPS, PDF, SVG, PNG (engine) |
 | [ ] T6.12b Figure composer screen 👁 |
