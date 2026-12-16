@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/spectraChart.ts — the spectra chart on uPlot, without React (UI_GUIDE.md §2.4):
-// lines or density (raster + mean ± SD), drag and wheel zoom, hover read-out. The e2e test times it.
+// lines or density (raster + mean ± SD), drag, wheel and keyboard zoom, hover and keyboard read-out,
+// group mean ± SD bands, peak labels, line selection and an inverted x axis. The e2e test times it.
 import "uplot/dist/uPlot.min.css";
 
 import uPlot from "uplot";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
 
+import { findPeaks, meanSd } from "./spectraStats";
+import { formatValue } from "./units";
+
 /** One colour for every spectrum: viridis at 0.5, semi-transparent so overlaps read as density. */
 const LINE = "rgba(33, 145, 140, 0.55)";
 const DENSITY_RGB = "33, 145, 140";
-/** Selected spectra drawn over the density raster. */
+/** Selected spectra drawn over everything else. */
 const SELECTED = "rgba(184, 50, 42, 0.9)";
+/** Alpha of a mean ± SD band. */
+const BAND_ALPHA = 0.18;
 
-/** What the pointer is over; the viewer formats it with the axis units. */
+/** What the pointer or the keyboard cursor is over; the viewer formats it with the axis units. */
 export interface Readout {
   x: number;
   /** Lines: y of the spectrum nearest the pointer; density: the mean at x. */
@@ -25,6 +31,26 @@ export interface Readout {
   count?: number;
 }
 
+/** One mean ± SD band over the lines (T6.11b). */
+export interface GroupBand {
+  mean: ArrayLike<number>;
+  sd: ArrayLike<number>;
+  /** Stroke of the mean line; the band is the same colour, semi-transparent. */
+  colour?: string;
+}
+
+/** What is drawn over the spectra; changed without rebuilding the chart. */
+export interface ChartDisplay {
+  /** Colour of each spectrum (`undefined` = the default line colour). */
+  lineColours?: readonly (string | undefined)[] | undefined;
+  /** Selected 0-based result rows, drawn on top in the selection colour. */
+  selectedRows?: readonly number[] | undefined;
+  /** Mean ± SD bands, one per group. */
+  groups?: readonly GroupBand[] | undefined;
+  /** Label the peaks of the mean (or the one selected) spectrum. */
+  peakLabels?: boolean | undefined;
+}
+
 export interface ChartInput {
   preview: SpectraPreview;
   /** Selected rows as lines over a density preview (a second `rows=` request). */
@@ -33,18 +59,38 @@ export interface ChartInput {
   yLabel: string;
   width: number;
   height: number;
+  /** Draw x right-to-left (UI_GUIDE §0 C15: cm⁻¹ by convention). */
+  invertX?: boolean | undefined;
   onReadout: (readout: Readout | null) => void;
+  /** A click on a spectrum toggles its row (R101 b). */
+  onSelectRow?: ((row: number) => void) | undefined;
+  /** Text of a peak label; the default is the x value alone. */
+  formatPeak?: ((x: number) => string) | undefined;
 }
 
 export interface SpectraChart {
   plot: uPlot;
+  /** Change what is drawn over the spectra and redraw; the paths of the spectra are kept. */
+  setDisplay: (display: ChartDisplay) => void;
   /** Back to the full x and y range. */
   reset: () => void;
+  /** Zoom x by `factor` (< 1 zooms in) around the keyboard cursor, else the middle of the view. */
+  zoomBy: (factor: number) => void;
+  /** Step the keyboard cursor `stepsX` points to the right (+) or left (−) and `stepsY` spectra down (+) or up (−). */
+  moveCursor: (stepsX: number, stepsY?: number) => void;
+  /** The result row under the keyboard cursor (lines mode), when there is one. */
+  cursorRow: () => number | undefined;
+  /** Hide the keyboard cursor. */
+  clearCursor: () => void;
   destroy: () => void;
 }
 
 function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function pixelRatio(): number {
+  return window.devicePixelRatio || 1;
 }
 
 /** Wheel zooms x around the pointer; `uPlot` resets on a double click by itself. */
@@ -89,17 +135,87 @@ function rasterImage(preview: Extract<SpectraPreview, { mode: "density" }>): HTM
   return canvas;
 }
 
+/** Stroke `lines` over the plot area, breaking at a missing value. */
+function strokeLines(
+  u: uPlot,
+  x: ArrayLike<number>,
+  lines: readonly ArrayLike<number>[],
+  colour: string,
+  width: number,
+): void {
+  const { ctx, bbox } = u;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+  ctx.clip();
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width * pixelRatio();
+  for (const line of lines) {
+    ctx.beginPath();
+    let pen = false;
+    for (let i = 0; i < line.length; i++) {
+      const value = line[i];
+      const at = x[i];
+      if (value === undefined || at === undefined || Number.isNaN(value)) {
+        pen = false;
+        continue;
+      }
+      const px = u.valToPos(at, "x", true);
+      const py = u.valToPos(value, "y", true);
+      if (pen) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+      pen = true;
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The index of the x point nearest to `value` (x ascends). */
+function closestIndex(x: ArrayLike<number>, value: number): number {
+  let best = -1;
+  let bestGap = Infinity;
+  for (let i = 0; i < x.length; i++) {
+    const at = x[i];
+    if (at === undefined) continue;
+    const gap = Math.abs(at - value);
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = i;
+    }
+  }
+  return best;
+}
+
 export function createSpectraChart(element: HTMLElement, input: ChartInput): SpectraChart {
   const { preview, overlay } = input;
+  const invertX = input.invertX === true;
+  const formatPeak = input.formatPeak ?? ((x: number) => formatValue(x, 5));
+  // A new chart starts without a cursor, so a read-out of the chart it replaces must not stay.
+  input.onReadout(null);
   // Step 1: axes in the UI chrome colours (plots inherit --surface and --border, no chart junk).
+  const text = token("--text");
+  const border = token("--border");
+  const surface = token("--surface");
+  const fontFamily = token("--font-ui");
   const axis = {
     stroke: token("--text-muted"),
-    grid: { stroke: token("--border"), width: 1 },
-    ticks: { stroke: token("--border"), width: 1 },
-    font: `12px ${token("--font-ui")}`,
-    labelFont: `12px ${token("--font-ui")}`,
+    grid: { stroke: border, width: 1 },
+    ticks: { stroke: border, width: 1 },
+    font: `12px ${fontFamily}`,
+    labelFont: `12px ${fontFamily}`,
   };
   const hooks: uPlot.Hooks.Arrays = { setCursor: [], drawClear: [], draw: [] };
+
+  let display: ChartDisplay = {};
+  /** The lines (indices into `preview.y`) of the selected rows. */
+  let selectedLines: number[] = [];
+  /** Keyboard cursor: the x index and the spectrum it reads; the pointer takes over on a move. */
+  let keyIdx = -1;
+  let keyLine = -1;
+  let keyboard = false;
+  /** Mean spectrum of the lines, computed when the first peak label needs it. */
+  let meanSpectrum: Float64Array | undefined;
 
   // Step 2: data and series by mode. Lines: one series per spectrum, no markers.
   // Density: mean and ± SD as series, the raster and the selected rows drawn in hooks.
@@ -109,29 +225,41 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   let full: { yMin: number; yMax: number };
   if (preview.mode === "lines") {
     data = [preview.x, ...preview.y];
-    series = [{}, ...preview.y.map(() => ({ stroke: LINE, width: 1, points: { show: false } }))];
+    series = [
+      {},
+      ...preview.y.map(() => ({
+        // Read on every draw: a new colour needs a redraw, not a rebuild.
+        stroke: (_u: uPlot, seriesIdx: number): string =>
+          display.lineColours?.[seriesIdx - 1] ?? LINE,
+        width: 1,
+        points: { show: false },
+      })),
+    ];
     full = { yMin: NaN, yMax: NaN };
     hooks.setCursor?.push((u) => {
       const { idx, top } = u.cursor;
-      if (idx === null || idx === undefined || top === undefined || top < 0) {
+      const at = keyboard && keyIdx >= 0 ? keyIdx : idx;
+      if (at === null || at === undefined || top === undefined || top < 0) {
         input.onReadout(null);
         return;
       }
-      // The spectrum whose value at idx is closest to the pointer's height.
-      const target = u.posToVal(top, "y");
-      let best = -1;
-      let bestGap = Infinity;
-      for (let i = 0; i < preview.y.length; i++) {
-        const value = preview.y[i]?.[idx];
-        if (value === undefined || Number.isNaN(value)) continue;
-        const gap = Math.abs(value - target);
-        if (gap < bestGap) {
-          bestGap = gap;
-          best = i;
+      let best = keyboard && keyLine >= 0 ? keyLine : -1;
+      if (best < 0) {
+        // The spectrum whose value at idx is closest to the pointer's height.
+        const target = u.posToVal(top, "y");
+        let bestGap = Infinity;
+        for (let i = 0; i < preview.y.length; i++) {
+          const value = preview.y[i]?.[at];
+          if (value === undefined || Number.isNaN(value)) continue;
+          const gap = Math.abs(value - target);
+          if (gap < bestGap) {
+            bestGap = gap;
+            best = i;
+          }
         }
       }
-      const x = preview.x[idx];
-      const y = preview.y[best]?.[idx];
+      const x = preview.x[at];
+      const y = preview.y[best]?.[at];
       if (x === undefined || y === undefined) {
         input.onReadout(null);
         return;
@@ -142,7 +270,7 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     data = [preview.x, preview.mean, preview.sdLo, preview.sdHi];
     series = [
       {},
-      { stroke: token("--text"), width: 1.5, points: { show: false } },
+      { stroke: text, width: 1.5, points: { show: false } },
       { stroke: `rgba(${DENSITY_RGB}, 0.6)`, width: 1, dash: [4, 3], points: { show: false } },
       { stroke: `rgba(${DENSITY_RGB}, 0.6)`, width: 1, dash: [4, 3], points: { show: false } },
     ];
@@ -167,7 +295,14 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
       ctx.clip();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(raster, left, top, Math.max(right - left, 1), Math.max(bottom - top, 1));
+      if (invertX) {
+        // x[0] sits on the right: flip the raster so its columns follow the reversed axis 1:1.
+        ctx.translate(left, top);
+        ctx.scale(-1, 1);
+        ctx.drawImage(raster, 0, 0, Math.max(left - right, 1), Math.max(bottom - top, 1));
+      } else {
+        ctx.drawImage(raster, left, top, Math.max(right - left, 1), Math.max(bottom - top, 1));
+      }
       ctx.restore();
     });
     hooks.setCursor?.push((u) => {
@@ -186,40 +321,191 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       input.onReadout({ x, y: mean, sd: lo === undefined ? NaN : mean - lo, count });
     });
   }
-  // Step 3: the selected rows, drawn as lines over the density raster.
+
+  // Step 3: what is drawn over the spectra: group mean ± SD, the selected lines, the peak labels.
+  hooks.draw?.push((u) => {
+    const groups = display.groups;
+    if (preview.mode !== "lines" || groups === undefined || groups.length === 0) return;
+    const { ctx, bbox } = u;
+    const ratio = pixelRatio();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+    ctx.clip();
+    for (const group of groups) {
+      const colour = group.colour ?? text;
+      // The band: one closed polygon per contiguous finite run so NaN gaps are never bridged.
+      ctx.globalAlpha = BAND_ALPHA;
+      ctx.fillStyle = colour;
+      const n = group.mean.length;
+      for (let i = 0; i < n;) {
+        const start = i;
+        while (
+          i < n &&
+          preview.x[i] !== undefined &&
+          Number.isFinite(group.mean[i]) &&
+          Number.isFinite(group.sd[i])
+        ) {
+          i += 1;
+        }
+        if (i - start >= 2) {
+          ctx.beginPath();
+          for (let j = start; j < i; j++) {
+            const px = u.valToPos(preview.x[j] ?? 0, "x", true);
+            const py = u.valToPos((group.mean[j] ?? 0) + (group.sd[j] ?? 0), "y", true);
+            if (j === start) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          for (let j = i - 1; j >= start; j--) {
+            ctx.lineTo(
+              u.valToPos(preview.x[j] ?? 0, "x", true),
+              u.valToPos((group.mean[j] ?? 0) - (group.sd[j] ?? 0), "y", true),
+            );
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        while (
+          i < n &&
+          (preview.x[i] === undefined ||
+            !Number.isFinite(group.mean[i]) ||
+            !Number.isFinite(group.sd[i]))
+        ) {
+          i += 1;
+        }
+      }
+      ctx.globalAlpha = 1;
+      // The mean itself.
+      ctx.beginPath();
+      let pen = false;
+      for (let i = 0; i < group.mean.length; i++) {
+        const x = preview.x[i];
+        const value = group.mean[i];
+        if (x === undefined || value === undefined || !Number.isFinite(value)) {
+          pen = false;
+          continue;
+        }
+        const px = u.valToPos(x, "x", true);
+        const py = u.valToPos(value, "y", true);
+        if (pen) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+        pen = true;
+      }
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1.5 * ratio;
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+  hooks.draw?.push((u) => {
+    if (preview.mode !== "lines" || selectedLines.length === 0) return;
+    strokeLines(
+      u,
+      preview.x,
+      selectedLines.map((i) => preview.y[i] ?? new Float64Array(0)),
+      SELECTED,
+      1.5,
+    );
+  });
+  hooks.draw?.push((u) => {
+    if (display.peakLabels !== true) return;
+    // The mean spectrum, the one selected spectrum, or the mean of a density preview.
+    let source: ArrayLike<number>;
+    if (preview.mode === "density") {
+      source = preview.mean;
+    } else if (selectedLines.length === 1) {
+      const line = preview.y[selectedLines[0] ?? 0];
+      if (line === undefined) return;
+      source = line;
+    } else {
+      meanSpectrum ??= meanSd(preview.y).mean;
+      source = meanSpectrum;
+    }
+    const { min, max } = u.scales["x"] ?? {};
+    if (min === undefined || max === undefined || min === null || max === null || !(max > min)) {
+      return;
+    }
+    const { ctx, bbox } = u;
+    const ratio = pixelRatio();
+    ctx.save();
+    ctx.font = `${String(12 * ratio)}px ${fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    // Two passes: the widest label of the visible peaks sets the spacing that keeps them apart.
+    const all = findPeaks(preview.x, source, { min, max });
+    let widest = 0;
+    for (const peak of all) widest = Math.max(widest, ctx.measureText(formatPeak(peak.x)).width);
+    const spacing = ((widest + 8 * ratio) / Math.max(bbox.width, 1)) * (max - min);
+    const boxHeight = 14 * ratio;
+    for (const peak of findPeaks(preview.x, source, { min, max, minSpacing: spacing })) {
+      const at = u.valToPos(peak.x, "x", true);
+      const top = u.valToPos(peak.y, "y", true);
+      const label = formatPeak(peak.x);
+      const width = ctx.measureText(label).width + 6 * ratio;
+      const left = Math.min(Math.max(at - width / 2, bbox.left), bbox.left + bbox.width - width);
+      const boxTop = Math.max(bbox.top, top - boxHeight - 5 * ratio);
+      ctx.fillStyle = surface;
+      ctx.fillRect(left, boxTop, width, boxHeight);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = ratio;
+      ctx.strokeRect(left, boxTop, width, boxHeight);
+      ctx.fillStyle = text;
+      ctx.fillText(label, left + width / 2, boxTop + boxHeight - 4 * ratio);
+      ctx.beginPath();
+      ctx.arc(at, top, 2 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+  // Step 4: the selected rows of a density preview, drawn as lines over the raster.
   if (overlay !== undefined && preview.mode === "density") {
     hooks.draw?.push((u) => {
-      const { ctx, bbox } = u;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
-      ctx.clip();
-      ctx.strokeStyle = SELECTED;
-      ctx.lineWidth = 1.5 * devicePixelRatio;
-      for (const line of overlay.y) {
-        ctx.beginPath();
-        let pen = false;
-        for (let i = 0; i < line.length; i++) {
-          const value = line[i];
-          const x = overlay.x[i];
-          if (value === undefined || x === undefined || Number.isNaN(value)) {
-            pen = false;
-            continue;
-          }
-          const px = u.valToPos(x, "x", true);
-          const py = u.valToPos(value, "y", true);
-          if (pen) ctx.lineTo(px, py);
-          else ctx.moveTo(px, py);
-          pen = true;
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
+      strokeLines(u, overlay.x, overlay.y, SELECTED, 1.5);
     });
   }
-  hooks.ready = [wheelZoom];
 
-  // Step 4: build; the y range of a density preview is the raster's, so the raster fills the plot.
+  /** A click (not a drag-zoom) on a spectrum toggles its row. */
+  const selectOnClick = (u: uPlot): void => {
+    if (input.onSelectRow === undefined || preview.mode !== "lines") return;
+    let downX = 0;
+    let downY = 0;
+    // Pointer events, not `click`: uPlot stops a `click` after a drag, and that is its own rule
+    // about zooming; a press released where it started is a click here.
+    u.over.addEventListener("pointerdown", (event) => {
+      downX = event.offsetX;
+      downY = event.offsetY;
+    });
+    u.over.addEventListener("pointerup", (event) => {
+      if (Math.abs(event.offsetX - downX) > 4 || Math.abs(event.offsetY - downY) > 4) return;
+      const at = closestIndex(preview.x, u.posToVal(event.offsetX, "x"));
+      if (at < 0) return;
+      const target = u.posToVal(event.offsetY, "y");
+      let best = -1;
+      let bestGap = Infinity;
+      for (let i = 0; i < preview.y.length; i++) {
+        const value = preview.y[i]?.[at];
+        if (value === undefined || Number.isNaN(value)) continue;
+        const gap = Math.abs(value - target);
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = i;
+        }
+      }
+      if (best >= 0) input.onSelectRow?.(preview.rows?.[best] ?? best);
+    });
+  };
+  /** The pointer takes the read-out back from the keyboard cursor. */
+  const pointerTakesOver = (u: uPlot): void => {
+    u.over.addEventListener("pointermove", () => {
+      keyboard = false;
+    });
+    u.over.addEventListener("pointerleave", () => {
+      keyboard = false;
+    });
+  };
+  hooks.ready = [wheelZoom, selectOnClick, pointerTakesOver];
+
+  // Step 5: build; the y range of a density preview is the raster's, so the raster fills the plot.
   const plot = new uPlot(
     {
       width: input.width,
@@ -227,7 +513,7 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       legend: { show: false },
       cursor: { points: { show: false }, drag: { x: true, y: true, uni: 30 } },
       scales: {
-        x: { time: false },
+        x: { time: false, dir: invertX ? -1 : 1 },
         y: preview.mode === "density" ? { auto: false, range: [full.yMin, full.yMax] } : {},
       },
       axes: [
@@ -241,14 +527,104 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     data,
     element,
   );
+
+  const xFirst = preview.x[0] ?? 0;
+  const xLast = preview.x[preview.x.length - 1] ?? 0;
   return {
     plot,
+    setDisplay: (next: ChartDisplay): void => {
+      display = next;
+      selectedLines = [];
+      if (preview.mode === "lines" && next.selectedRows !== undefined) {
+        const rows = new Set(next.selectedRows);
+        preview.y.forEach((_, i) => {
+          if (rows.has(preview.rows?.[i] ?? i)) selectedLines.push(i);
+        });
+      }
+      // Cached paths, fresh colours and overlays.
+      plot.redraw(false);
+    },
     reset: () => {
       plot.batch(() => {
-        plot.setScale("x", { min: preview.x[0] ?? 0, max: preview.x[preview.x.length - 1] ?? 0 });
+        plot.setScale("x", { min: xFirst, max: xLast });
         plot.setData(data, true);
         if (preview.mode === "density") plot.setScale("y", { min: full.yMin, max: full.yMax });
       });
+    },
+    zoomBy: (factor: number): void => {
+      const count = preview.x.length;
+      const { min, max } = plot.scales["x"] ?? {};
+      if (count < 2 || min === undefined || max === undefined || min === null || max === null) {
+        return;
+      }
+      const span = xLast - xFirst;
+      if (!(span > 0)) return;
+      // Never narrower than two x points, never wider than the data.
+      const width = Math.min(Math.max((max - min) * factor, (span / (count - 1)) * 2), span);
+      const anchor =
+        keyboard && keyIdx >= 0 ? (preview.x[keyIdx] ?? (min + max) / 2) : (min + max) / 2;
+      let low = anchor - ((anchor - min) / Math.max(max - min, Number.EPSILON)) * width;
+      let high = low + width;
+      if (low < xFirst) {
+        low = xFirst;
+        high = xFirst + width;
+      }
+      if (high > xLast) {
+        high = xLast;
+        low = Math.max(xFirst, xLast - width);
+      }
+      plot.setScale("x", { min: low, max: high });
+    },
+    moveCursor: (stepsX: number, stepsY = 0): void => {
+      const count = preview.x.length;
+      if (count === 0) return;
+      // The indices inside the visible x range.
+      const { min, max } = plot.scales["x"] ?? {};
+      let first = count;
+      let last = -1;
+      if (min !== undefined && max !== undefined && min !== null && max !== null) {
+        for (let i = 0; i < count; i++) {
+          const x = preview.x[i];
+          if (x === undefined || x < min || x > max) continue;
+          if (i < first) first = i;
+          if (i > last) last = i;
+        }
+      }
+      if (last < first) {
+        first = 0;
+        last = count - 1;
+      }
+      // Visually right is the next point, or the previous one on a reversed axis.
+      const start = keyIdx >= first && keyIdx <= last ? keyIdx : Math.round((first + last) / 2);
+      keyIdx = Math.min(Math.max(start + (invertX ? -1 : 1) * stepsX, first), last);
+      let value: number | undefined;
+      if (preview.mode === "lines") {
+        const lines = preview.y.length;
+        if (lines > 0) {
+          const from = keyLine >= 0 ? keyLine : 0;
+          keyLine = Math.min(Math.max(from + stepsY, 0), lines - 1);
+          value = preview.y[keyLine]?.[keyIdx];
+        }
+      } else {
+        value = preview.mean[keyIdx];
+      }
+      keyboard = true;
+      const x = preview.x[keyIdx] ?? 0;
+      const top =
+        value === undefined || !Number.isFinite(value)
+          ? plot.bbox.height / pixelRatio() / 2
+          : plot.valToPos(value, "y");
+      plot.setCursor({ left: plot.valToPos(x, "x"), top });
+    },
+    cursorRow: (): number | undefined =>
+      keyboard && preview.mode === "lines" && keyLine >= 0
+        ? (preview.rows?.[keyLine] ?? keyLine)
+        : undefined,
+    clearCursor: (): void => {
+      keyboard = false;
+      keyIdx = -1;
+      keyLine = -1;
+      plot.setCursor({ left: -1, top: -1 });
     },
     destroy: () => {
       plot.destroy();

@@ -762,6 +762,7 @@
     "axis_cm1": "Số sóng (cm⁻¹)",
     "axis_um": "Bước sóng (µm)",
     "axis_index": "Chỉ số điểm",
+    "axis_reversed": "{{axis}} (đảo chiều)",
     "viewer": {
       "mode": "Chế độ hiển thị",
       "lines": "Đường",
@@ -777,7 +778,21 @@
       "loading": "Đang tải phổ…",
       "failed": "Không tải được bản xem trước phổ.",
       "label": "Đồ thị phổ: {{y}} theo {{x}}",
-      "summary": "{{count}} phổ, {{x}} từ {{from}} đến {{to}}; {{y}} từ {{min}} đến {{max}}."
+      "summary": "{{count}} phổ, {{x}} từ {{from}} đến {{to}}; {{y}} từ {{min}} đến {{max}}.",
+      "zoom_in": "Phóng to",
+      "zoom_out": "Thu nhỏ",
+      "invert_x": "Đảo trục X",
+      "mean_sd": "Trung bình ± SD",
+      "peak_labels": "Nhãn đỉnh",
+      "rows": "Hàng",
+      "selected_count": "Đã chọn {{count}}",
+      "clear_selection": "Bỏ chọn",
+      "rows_truncated": "Hiển thị {{shown}} hàng đầu trong {{total}} hàng.",
+      "colour_by": "Tô màu theo",
+      "colour_none": "Không",
+      "resolution": "Độ phân giải hiển thị",
+      "resolution_auto": "Tự động",
+      "output_picker": "Đầu ra phổ"
     },
     "validation": {
       "pred_vs_meas": "Dự đoán so với đo đạc",
