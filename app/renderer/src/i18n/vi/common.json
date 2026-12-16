@@ -762,6 +762,7 @@
     "axis_cm1": "Số sóng (cm⁻¹)",
     "axis_um": "Bước sóng (µm)",
     "axis_index": "Chỉ số điểm",
+    "axis_reversed": "{{axis}} (đảo chiều)",
     "viewer": {
       "mode": "Chế độ hiển thị",
       "lines": "Đường",

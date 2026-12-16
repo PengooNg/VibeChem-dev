@@ -16,9 +16,18 @@ export function unitSymbol(unit: string): string {
   return SYMBOL[unit] ?? "";
 }
 
-/** Axis title naming quantity and unit (C15). */
-export function axisLabel(unit: string, t: TFunction): string {
-  return t(LABEL_KEY[unit] ?? "plots.axis_index");
+/**
+ * Axis title naming quantity and unit (C15). A reversed axis says so in its title
+ * (`"Wavenumber (cm⁻¹) (reversed)"`).
+ */
+export function axisLabel(unit: string, t: TFunction, inverted = false): string {
+  const label = t(LABEL_KEY[unit] ?? "plots.axis_index");
+  return inverted ? t("plots.axis_reversed", { axis: label }) : label;
+}
+
+/** IR wavenumber descends by convention (C15); every other axis ascends. */
+export function defaultInvertX(unit: string): boolean {
+  return unit === "cm-1";
 }
 
 const SIGNALS = new Set(["absorbance", "reflectance", "transmittance", "counts"]);

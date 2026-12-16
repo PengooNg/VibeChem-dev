@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import i18next from "@/i18n";
 
-import { formatValue, previewRange, signalLabel, unitSymbol } from "./units";
+import {
+  axisLabel,
+  defaultInvertX,
+  formatValue,
+  previewRange,
+  signalLabel,
+  unitSymbol,
+} from "./units";
 
 describe("units", () => {
   it("names the unit symbols of the axis units", () => {
@@ -12,6 +19,21 @@ describe("units", () => {
       "cm⁻¹",
       "µm",
       "",
+    ]);
+  });
+
+  it("says so in the axis title when the axis is reversed (C15)", () => {
+    const t = i18next.t.bind(i18next);
+    expect(axisLabel("cm-1", t)).toBe("Wavenumber (cm⁻¹)");
+    expect(axisLabel("cm-1", t, true)).toBe("Wavenumber (cm⁻¹) (reversed)");
+    expect(axisLabel("nm", t, true)).toBe("Wavelength (nm) (reversed)");
+  });
+
+  it("reverses x for cm⁻¹ only", () => {
+    expect([defaultInvertX("cm-1"), defaultInvertX("nm"), defaultInvertX("um")]).toEqual([
+      true,
+      false,
+      false,
     ]);
   });
 

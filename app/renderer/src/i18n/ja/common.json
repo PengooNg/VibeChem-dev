@@ -762,6 +762,7 @@
     "axis_cm1": "波数 (cm⁻¹)",
     "axis_um": "波長 (µm)",
     "axis_index": "点の番号",
+    "axis_reversed": "{{axis}}（逆順）",
     "viewer": {
       "mode": "表示モード",
       "lines": "線",
