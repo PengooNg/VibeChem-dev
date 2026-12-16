@@ -59,14 +59,15 @@ function clampDrawerHeight(height: number): number {
   return Math.min(Math.max(height, DRAWER_MIN_HEIGHT), maxDrawerHeight());
 }
 
-/** The saved drawer height; a missing or broken value gives the default. */
-function readDrawerHeight(): number {
+/** The saved drawer height, or `null` to size naturally to the active tab's content. */
+function readDrawerHeight(): number | null {
   try {
     const raw = window.localStorage.getItem(DRAWER_HEIGHT_KEY);
-    const saved = raw === null ? Number.NaN : Number.parseInt(raw, 10);
-    return clampDrawerHeight(Number.isFinite(saved) ? saved : DRAWER_DEFAULT_HEIGHT);
+    if (raw === null) return null;
+    const saved = Number.parseInt(raw, 10);
+    return Number.isFinite(saved) ? clampDrawerHeight(saved) : null;
   } catch {
-    return clampDrawerHeight(DRAWER_DEFAULT_HEIGHT);
+    return null;
   }
 }
 
@@ -232,11 +233,17 @@ export function App() {
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "jobs">("spectra");
-  const [drawerHeight, setDrawerHeight] = useState<number>(readDrawerHeight);
+  const [drawerHeight, setDrawerHeight] = useState<number | null>(readDrawerHeight);
+  const drawerPanelRef = useRef<HTMLDivElement>(null);
   const drawerDrag = useRef<{ startY: number; startHeight: number } | null>(null);
   useEffect(() => {
-    saveDrawerHeight(drawerHeight);
+    if (drawerHeight !== null) saveDrawerHeight(drawerHeight);
   }, [drawerHeight]);
+  const currentDrawerHeight = () =>
+    drawerHeight ??
+    (drawerPanelRef.current !== null && drawerPanelRef.current.offsetHeight > 0
+      ? drawerPanelRef.current.offsetHeight
+      : DRAWER_DEFAULT_HEIGHT);
   useEngineEvents();
   useEngineRecovery();
   useDiagnosticsContext();
@@ -356,13 +363,16 @@ export function App() {
                   aria-label={t("drawer.resize")}
                   aria-valuemin={DRAWER_MIN_HEIGHT}
                   aria-valuemax={maxDrawerHeight()}
-                  aria-valuenow={drawerHeight}
+                  aria-valuenow={drawerHeight ?? DRAWER_DEFAULT_HEIGHT}
                   tabIndex={0}
                   onPointerDown={(event) => {
                     event.preventDefault();
                     // jsdom has no pointer capture; the drag still tracks on this element.
                     event.currentTarget.setPointerCapture?.(event.pointerId);
-                    drawerDrag.current = { startY: event.clientY, startHeight: drawerHeight };
+                    drawerDrag.current = {
+                      startY: event.clientY,
+                      startHeight: currentDrawerHeight(),
+                    };
                   }}
                   onPointerMove={(event) => {
                     const drag = drawerDrag.current;
@@ -382,10 +392,10 @@ export function App() {
                   onKeyDown={(event) => {
                     if (event.key === "ArrowUp") {
                       event.preventDefault();
-                      setDrawerHeight((h) => clampDrawerHeight(h + 16));
+                      setDrawerHeight(clampDrawerHeight(currentDrawerHeight() + 16));
                     } else if (event.key === "ArrowDown") {
                       event.preventDefault();
-                      setDrawerHeight((h) => clampDrawerHeight(h - 16));
+                      setDrawerHeight(clampDrawerHeight(currentDrawerHeight() - 16));
                     }
                   }}
                   className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-x-0 -top-1.5 h-2 cursor-ns-resize focus-visible:outline-2 focus-visible:outline-offset-0"
@@ -456,9 +466,14 @@ export function App() {
               </div>
               {drawerOpen && (
                 <div
+                  ref={drawerPanelRef}
                   role="tabpanel"
-                  className="overflow-y-auto"
-                  style={{ height: `clamp(8.75rem, ${String(drawerHeight)}px, 65vh)` }}
+                  className={drawerHeight === null ? undefined : "overflow-y-auto"}
+                  style={
+                    drawerHeight === null
+                      ? undefined
+                      : { height: `clamp(8.75rem, ${String(drawerHeight)}px, 65vh)` }
+                  }
                 >
                   {drawerTab === "spectra" ? (
                     <SpectraTab />
