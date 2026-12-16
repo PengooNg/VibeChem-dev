@@ -28,7 +28,7 @@ from threadpoolctl import threadpool_limits  # pyright: ignore[reportMissingType
 
 from vibechem_core.block import Block, State, port
 from vibechem_core.blocks.model.elastic_net import ElasticNet
-from vibechem_core.blocks.model.lasso import Lasso
+from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED, Lasso
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
@@ -75,8 +75,8 @@ for _block in (Source, SNV, Autoscale, PLS, ContiguousBlocks, KFold, LeaveOneOut
 
 
 class ThreadExecutor:
-    def __init__(self) -> None:
-        self._pool = ThreadPoolExecutor(2)
+    def __init__(self, workers: int = 2) -> None:
+        self._pool = ThreadPoolExecutor(workers)
         self._lock = threading.Lock()
 
     @property
@@ -633,6 +633,31 @@ def test_cv_runner_runs_with_mlr_and_matches_sklearn_kfold_loop(
         atol=1e-12,
         source="hand-written scikit-learn LinearRegression KFold loop",
     )  # fmt: skip
+
+
+@pytest.mark.parametrize(("max_iter", "not_converged"), [(1, True), (10000, False)])
+def test_grid_search_reports_non_convergence_of_a_candidate(
+    gasoline: SpectralDataset, max_iter: int, not_converged: bool
+) -> None:
+    space = [[{"block_id": "model.lasso", "params": {"alpha": 0.01, "max_iter": max_iter}}]]
+    doc = model_pipeline(
+        "model.lasso",
+        {"alpha": 0.01, "max_iter": max_iter},
+        validation_block="validate.grid_search",
+        validation_params={"search_space": space},
+    )
+    compiled = compile_pipeline(doc, ANY_MODEL_REGISTRY)
+    out = run_pipeline(
+        compiled,
+        doc,
+        ANY_MODEL_REGISTRY,
+        {"src": {"spectra": gasoline}},
+        ThreadExecutor(1),
+        root_seed=7,
+    )
+    assert out.status == "succeeded", out.errors
+    codes = [w.code for w in out.outputs["cv:run"].warnings if isinstance(w, VibeChemWarning)]
+    assert (BLOCK_SOLVER_NOT_CONVERGED in codes) is not_converged
 
 
 @pytest.mark.parametrize(

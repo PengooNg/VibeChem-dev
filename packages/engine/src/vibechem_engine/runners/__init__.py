@@ -86,6 +86,7 @@ from typing import Any, cast
 import numpy as np
 
 from vibechem_core.block import Block, FittedRows, State, parse_params
+from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
@@ -820,11 +821,16 @@ def _steps(
                 values = {**s.values, "fold_runs": runs, "choices": choices[node_id]}
                 out = execute_task(node_seed, replace(s, values=values))
                 search = searches[node_id]
-                found = (*_first(search), *inner_warnings[node_id], *out.warnings)
+                found = (
+                    *_first(search),
+                    *inner_warnings[node_id],
+                    *out.warnings,
+                    *_unconverged(node_id, done),
+                )
                 unique = tuple({str(w): w for w in found}.values())
                 store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             elif node_id in searches:
-                store(task.task_id, _search_output(node_seed, s, searches[node_id], done))
+                store(task.task_id, _search_output(node_seed, node_id, s, searches[node_id], done))
             elif node_id in perm_baselines:
                 values = {
                     **s.values,
@@ -873,6 +879,18 @@ def _ids(search: Search) -> list[str]:
 
 def _first(search: Search) -> tuple[Warning, ...]:
     return () if search.warning is None else (search.warning,)
+
+
+def _unconverged(node_id: str, done: Mapping[str, TaskOutput]) -> tuple[Warning, ...]:
+    """The ``BLOCK_SOLVER_NOT_CONVERGED`` warnings of the candidate fits of ``node_id``."""
+    prefix = f"{node_id}.c"
+    return tuple(
+        w
+        for task_id, out in done.items()
+        if task_id.startswith(prefix)
+        for w in out.warnings
+        if isinstance(w, VibeChemWarning) and w.code == BLOCK_SOLVER_NOT_CONVERGED
+    )
 
 
 def _inner_runs(
@@ -1016,15 +1034,22 @@ def _in_branch(task_id: str, branches: list[str]) -> bool:
 
 
 def _search_output(
-    seed: int, spec: _Spec, search: Search, done: Mapping[str, TaskOutput]
+    seed: int, node_id: str, spec: _Spec, search: Search, done: Mapping[str, TaskOutput]
 ) -> TaskOutput:
     """Run a search node on its branches' results; its warnings (serial limit first)
-    plus theirs, once each."""
+    plus theirs and its candidates' non-convergence, once each."""
     outs = [done[f"{cv}:run"] for _, cv in search.branches]
     results = [cast(Results, o.values["results"]) for o in outs]
     candidates = [(chain, r) for (chain, _), r in zip(search.branches, results, strict=True)]
     out = execute_task(seed, replace(spec, values={**spec.values, "candidates": candidates}))
-    unique = {str(w): w for w in (*_first(search), *(w for o in (out, *outs) for w in o.warnings))}
+    unique = {
+        str(w): w
+        for w in (
+            *_first(search),
+            *(w for o in (out, *outs) for w in o.warnings),
+            *_unconverged(node_id, done),
+        )
+    }
     best = int(cast(Results, out.values["results"]).details["best"])
     chosen = results[best].details.get("selections")
     return _with_selections(TaskOutput(out.values, tuple(unique.values())), chosen)

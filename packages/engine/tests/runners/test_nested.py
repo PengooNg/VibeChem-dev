@@ -31,7 +31,7 @@ from sklearn.preprocessing import FunctionTransformer  # pyright: ignore[reportM
 
 from vibechem_core.block import Block, port
 from vibechem_core.blocks.model.elastic_net import ElasticNet
-from vibechem_core.blocks.model.lasso import Lasso
+from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED, Lasso
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
@@ -44,7 +44,7 @@ from vibechem_core.blocks.validate.folds import KFold as KFoldBlock
 from vibechem_core.blocks.validate.grid_search import GridSearch
 from vibechem_core.blocks.validate.nested_cv import NestedCV
 from vibechem_core.data import Axis, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import ParamError, VibeChemWarning
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_core.registry import Registry
 from vibechem_core.testing import assert_reference
@@ -455,6 +455,20 @@ def test_nested_cv_runs_with_mlr(gasoline: SpectralDataset) -> None:
     table = cast(dict[str, NDArray[Any]], got.predictions)
     at = [position[r] for r in table["row_index"].tolist()]
     np.testing.assert_allclose(table["y_pred_octane"], pred[at], rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.parametrize(("max_iter", "not_converged"), [(1, True), (10000, False)])
+def test_nested_cv_reports_non_convergence_of_a_candidate(
+    gasoline: SpectralDataset, max_iter: int, not_converged: bool
+) -> None:
+    space = [[{"block_id": "model.lasso", "params": {"alpha": 0.01, "max_iter": max_iter}}]]
+    params = {"inner_folds": INNER, "search_space": space}
+    out = run_model(
+        params, gasoline, "model.lasso", {"alpha": 0.01, "max_iter": max_iter}, workers=1
+    )
+    assert out.status == "succeeded", out.errors
+    codes = [w.code for w in out.outputs["nest:run"].warnings if isinstance(w, VibeChemWarning)]
+    assert (BLOCK_SOLVER_NOT_CONVERGED in codes) is not_converged
 
 
 @pytest.mark.parametrize(
