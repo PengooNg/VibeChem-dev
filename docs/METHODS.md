@@ -16,6 +16,7 @@
 - [9. Validation](#9-validation): [cross-validation](#cv) · [LV-number rules](#lv-rules) · [preprocessing grid search](#grid-search) · [nested CV](#nested-cv)
 - [10. Exploration](#10-exploration): [PCA with T² and Q](#pca) · [hierarchical clustering](#hierarchical) · [k-Means](#kmeans) · [correlation](#correlation) · [SNR per group](#snr) · [band integration](#integrate)
 - [11. Variable selection](#11-variable-selection): [VIP selection](#vip-selection) · [subset scorer](#subset-scorer) · [selectivity ratio](#selectivity-ratio) · [jackknife](#jackknife) · [iPLS](#ipls) · [SPA](#spa) · [CARS](#cars) · [selection inside CV](#selection-in-cv)
+- [12. Statistical testing](#12-statistical-testing): [descriptive statistics](#stats-describe) · [normality & variance](#stats-normality) · [group tests](#stats-group-tests) · [rank tests](#stats-rank-tests) · [correlation tests](#stats-correlation)
 
 ---
 
@@ -886,3 +887,47 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 - **Reference values.** Leakage: every fold state's `fitted_rows` equals the fold's training rows and shares no row with its validation rows (CV, grid search with a selection candidate, nested CV outer folds). Pure-noise X and y: RMSECV with selection inside CV is not below the null model (training-fold mean, `details.rmsecv[0]`), while the same selection fitted once on all rows and then cross-validated is (shown with scikit-learn, proving the test can see the leak). Each fold's `selected` equals the selection block fitted separately on that fold's training rows (`T-exact`: same computation).
 - **Implementation.** Engine `vibechem_engine.runners` (stage 3 of `run_pipeline`); the selection blocks are unchanged.
 - **Reference.** `varma2006bias`, `ambroise2002selection`.
+
+## 12. Statistical testing
+*DRAFT (T6.09a): new entries, Quan corrects and approves. Two-way ANOVA uses pure NumPy OLS + `scipy.stats.f.sf` (Option A, no `statsmodels`, Quan 2026-12-16).*
+
+<a id="stats-describe"></a>
+### Descriptive statistics (`stats.describe`) · T6.09a
+- **Definition.** Per-group summary statistics with Student-t confidence intervals on a selected numeric series (`y`, `metadata` column, or nearest `wavelength`).
+- **Formula.** Sample mean x̄, sample SD s (`ddof=1`), standard error SE = s / √n, two-sided t CI x̄ ± t_{1−(1−c)/2, n−1}·SE, quartiles Q25 / median / Q75 (`numpy.percentile`), IQR = Q75 − Q25, min, max, and biased Fisher–Pearson skewness and excess kurtosis (`scipy.stats.skew(..., bias=True)`, `scipy.stats.kurtosis(..., fisher=True, bias=True)`).
+- **Edge cases.** Fewer than 2 observations in any group → `BLOCK_STATS_INSUFFICIENT_SAMPLES` (`reason: too_few_samples`); constant group (s = 0) gives CI bounds equal to x̄ and zero skewness/kurtosis; non-finite input → `BLOCK_MISSING_VALUES`.
+- **Implementation.** NumPy summaries + `scipy.stats.t.ppf`, `skew`, `kurtosis`.
+- **Reference.** `virtanen2020scipy`.
+
+<a id="stats-normality"></a>
+### Normality and variance homogeneity (`stats.normality`) · T6.09a
+- **Definition.** Per-group Shapiro–Wilk normality test (`test = shapiro`) or Levene / Brown–Forsythe homogeneity-of-variance test across ≥ 2 groups (`test = levene`, `center` ∈ {`median` (default, Brown–Forsythe), `mean`, `trimmed`}).
+- **Edge cases.** `shapiro`: n < 3 → `too_few_samples`; constant group → `zero_variance`. `levene`: `group_by = all` → `BLOCK_PARAM_INVALID`; fewer than 2 groups → `too_few_groups`; any group with n < 2 → `too_few_samples`; all groups constant → `zero_variance`. Non-finite statistic/p-value → `BLOCK_STATS_INSUFFICIENT_SAMPLES` (never silent NaN).
+- **Outputs.** `table` (`Table`) + `results` (`Results`, `kind = statistics`; for multi-group Shapiro, `metrics` records the worst-case minimum W and minimum p-value).
+- **Implementation.** Wraps `scipy.stats.shapiro` and `scipy.stats.levene`.
+- **Reference.** `virtanen2020scipy`.
+
+<a id="stats-group-tests"></a>
+### Parametric group tests (`stats.group_tests`) · T6.09a
+- **Definition.** One-sample t-test (`ttest_1samp`), independent two-sample t-test (`ttest_ind`, Welch `equal_var = false` default or Student `equal_var = true`), paired t-test (`ttest_paired`), one-way ANOVA with optional Tukey HSD (`anova_oneway`), and two-way factorial ANOVA with Type I, II, or III sums of squares and optional marginal Tukey HSD (`anova_twoway`).
+- **Two-way ANOVA formula.** Sum-to-zero (deviation) contrast coding `X_0` (intercept), `X_A` (a − 1 columns), `X_B` (b − 1 columns), `X_AB` ((a − 1)(b − 1) interaction columns). Residual SS from OLS (`numpy.linalg.lstsq`): `SS_resid = RSS(X_0, X_A, X_B, X_AB)`, `df_resid = N − ab`. Type I (sequential), Type II (hierarchical marginal), and Type III (partial marginal under sum-to-zero contrasts) SS are computed as differences of nested OLS residual sums of squares, clamped at 0 for floating-point rounding; F = (SS / df) / (SS_resid / df_resid), p = `scipy.stats.f.sf(F, df, df_resid)`.
+- **Edge cases.** Wrong group count (`wrong_group_count`), fewer than 2 groups/levels (`too_few_groups`), group n < 2 (`too_few_samples`), unequal paired sizes (`unequal_pair_lengths`), empty (A, B) cell (`empty_cell`), `df_resid < 1` (`zero_df`), or zero variance / zero residual SS (`zero_variance`) → `BLOCK_STATS_INSUFFICIENT_SAMPLES`. Only the ANOVA `residual` and `total` table rows carry blank (`NaN`) F/p cells by convention.
+- **Outputs.** `table` (`Table`) + `results` (`Results`, `kind = statistics`; Tukey HSD pairwise rows stored in `details.tukey_hsd`, or `details.tukey_hsd_a` / `details.tukey_hsd_b` for two-way ANOVA).
+- **Implementation.** Wraps `scipy.stats.ttest_1samp`, `ttest_ind`, `ttest_rel`, `f_oneway`, `tukey_hsd`; two-way ANOVA is own NumPy OLS + `scipy.stats.f.sf` (no `statsmodels`, Quan 2026-12-16).
+- **Reference.** `virtanen2020scipy`.
+
+<a id="stats-rank-tests"></a>
+### Non-parametric rank tests (`stats.rank_tests`) · T6.09a
+- **Definition.** Mann–Whitney U (`mann_whitney`), Wilcoxon signed-rank (`wilcoxon`), and Kruskal–Wallis H (`kruskal`) tests.
+- **Edge cases.** Exactly 2 groups for Mann–Whitney and Wilcoxon (`wrong_group_count`), ≥ 2 groups for Kruskal–Wallis (`too_few_groups`), each group n ≥ 2 (`too_few_samples`), equal group lengths for Wilcoxon (`unequal_pair_lengths`), all-zero differences in Wilcoxon or all-identical values in Kruskal–Wallis (`zero_variance`) → `BLOCK_STATS_INSUFFICIENT_SAMPLES`.
+- **Outputs.** `table` (`Table`) + `results` (`Results`, `kind = statistics`).
+- **Implementation.** Wraps `scipy.stats.mannwhitneyu`, `wilcoxon`, and `kruskal`.
+- **Reference.** `virtanen2020scipy`.
+
+<a id="stats-correlation"></a>
+### Correlation tests (`stats.correlation`) · T6.09a
+- **Definition.** Pearson (`pearson`) or Spearman (`spearman`) correlation test between two selected series (`y`, `metadata`, or nearest `wavelength`) with `alternative` ∈ {`two-sided`, `less`, `greater`}.
+- **Edge cases.** Fewer than 3 paired samples (`df = n − 2 < 1` → `too_few_samples`) or constant x or y (`zero_variance`) → `BLOCK_STATS_INSUFFICIENT_SAMPLES`. Pearson confidence interval is stored in `results.details` (`ci_low`, `ci_high`).
+- **Outputs.** `table` (`Table`, all cells finite) + `results` (`Results`, `kind = statistics`).
+- **Implementation.** Wraps `scipy.stats.pearsonr` and `scipy.stats.spearmanr`.
+- **Reference.** `virtanen2020scipy`.
