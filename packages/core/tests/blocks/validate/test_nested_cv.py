@@ -16,10 +16,13 @@ from sklearn.decomposition import PCA  # pyright: ignore[reportMissingTypeStubs,
 from sklearn.linear_model import LinearRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import NoParams, SearchOption, parse_params
+from vibechem_core.blocks.model.elastic_net import ElasticNet, ElasticNetParams
+from vibechem_core.blocks.model.lasso import Lasso, LassoParams
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR, PCRParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
+from vibechem_core.blocks.model.ridge import Ridge, RidgeParams
 from vibechem_core.blocks.preprocess.snv import SNV
 from vibechem_core.blocks.validate.cv import CrossValidation, FoldRun
 from vibechem_core.blocks.validate.folds import KFold, ShuffledFoldParams
@@ -216,6 +219,47 @@ def test_mlr_outer_predictions_use_one_lv_per_fold() -> None:
     np.testing.assert_allclose(
         out.metrics["rmsecv"], np.sqrt(np.mean(sq)), rtol=1e-10, atol=1e-12
     )  # T-lib
+    predictions = cast(dict[str, NDArray[Any]], out.predictions)
+    assert predictions["n_lv"].tolist() == [1] * 24
+    assert [o["n_lv"] for o in out.details["outer"]] == [1, 1, 1]
+    at = [position[r] for r in predictions["row_index"].tolist()]
+    np.testing.assert_allclose(predictions["y_pred_y0"], pred[at], rtol=1e-10, atol=1e-12)  # T-lib
+
+
+def penalised_model(block_id: str) -> tuple[Any, Any]:
+    if block_id == "model.ridge":
+        return Ridge(), parse_params(RidgeParams, {"alpha": 0.5})
+    if block_id == "model.lasso":
+        return Lasso(), parse_params(LassoParams, {"alpha": 0.05})
+    return ElasticNet(), parse_params(ElasticNetParams, {"alpha": 0.05, "l1_ratio": 0.5})
+
+
+@pytest.mark.parametrize("block_id", ["model.ridge", "model.lasso", "model.elastic_net"])
+def test_penalised_models_outer_predictions_use_one_lv_per_fold(block_id: str) -> None:
+    data = dataset()
+    folds: FoldSet = KFold().apply(data, parse_params(ShuffledFoldParams, {"k": 3, "shuffle": False}))  # fmt: skip
+    block, params = penalised_model(block_id)
+    fold_runs = [
+        FoldRun(f, block.fit(data.rows(f.train), params), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    choices = [InnerChoice(0, "[]", 1, 0.0) for _ in folds.folds]
+    out = NestedCV().apply(
+        block.fit(data, params), folds, parse_params(NestedCVParams, {}), fold_runs, choices
+    )
+    assert out.kind == "nested_cv"
+    position = {r: i for i, r in enumerate(data.row_index.tolist())}
+    y = cast(NDArray[np.float64], data.y)[:, 0]
+    pred = np.empty(y.size)
+    sq: list[float] = []
+    for f in folds.folds:
+        state = block.fit(data.rows(f.train), params)
+        validation = data.rows(f.validation)
+        rows = [position[r] for r in validation.row_index.tolist()]
+        fold_pred = block.apply(validation, params, state)["y_pred_y0"]
+        pred[rows] = fold_pred
+        sq += ((fold_pred - y[rows]) ** 2).tolist()
+    assert out.metrics["rmsecv"] == pytest.approx(np.sqrt(np.mean(sq)), rel=1e-10)
     predictions = cast(dict[str, NDArray[Any]], out.predictions)
     assert predictions["n_lv"].tolist() == [1] * 24
     assert [o["n_lv"] for o in out.details["outer"]] == [1, 1, 1]

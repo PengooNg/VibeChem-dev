@@ -596,6 +596,18 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [17, 6.5],
     ],
   },
+  "model.ridge": {
+    cls: "model",
+    d: [AXES, "M6 17c2-6 4.5-9 7-9s5 3 7 9"],
+  },
+  "model.lasso": {
+    cls: "model",
+    d: [AXES, "M13 6l4.5 5-4.5 5-4.5-5z"],
+  },
+  "model.elastic_net": {
+    cls: "model",
+    d: [AXES, ring(13, 11, 4.2), "M13 6.8l3.2 4.2-3.2 4.2-3.2-4.2z"],
+  },
   "model.pcr": {
     cls: "model",
     d: ["M4 20 20 4", "m9 9 6 6", "M6 18 21 9"],

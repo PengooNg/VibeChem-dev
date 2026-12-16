@@ -27,9 +27,12 @@ from sklearn.pipeline import make_pipeline  # pyright: ignore[reportMissingTypeS
 from threadpoolctl import threadpool_limits  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, State, port
+from vibechem_core.blocks.model.elastic_net import ElasticNet
+from vibechem_core.blocks.model.lasso import Lasso
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
+from vibechem_core.blocks.model.ridge import Ridge
 from vibechem_core.blocks.preprocess.cut import Cut
 from vibechem_core.blocks.preprocess.scaling import Autoscale
 from vibechem_core.blocks.preprocess.snv import SNV
@@ -507,10 +510,14 @@ for _block in (
     PLS,
     PCR,
     MLR,
+    Ridge,
+    Lasso,
+    ElasticNet,
     ContiguousBlocks,
     KFold,
     LeaveOneOut,
     CrossValidation,
+    GridSearch,
 ):
     ANY_MODEL_REGISTRY.register(_block)
 
@@ -520,12 +527,15 @@ def model_pipeline(
     model_params: dict[str, Any],
     pre_block: str | None = None,
     pre_params: dict[str, Any] | None = None,
+    *,
+    validation_block: str = "validate.cv",
+    validation_params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     nodes: list[dict[str, Any]] = [
         {"node_id": "src", "block_id": "test.source", "params": {}},
         {"node_id": "folds", "block_id": "validate.contiguous_blocks", "params": {"k": 5}},
         {"node_id": "mdl", "block_id": model_block, "params": model_params},
-        {"node_id": "cv", "block_id": "validate.cv", "params": {}},
+        {"node_id": "cv", "block_id": validation_block, "params": validation_params or {}},
     ]
     edges: list[tuple[str, str, str, str]] = [
         ("src", "spectra", "folds", "spectra"),
@@ -623,3 +633,53 @@ def test_cv_runner_runs_with_mlr_and_matches_sklearn_kfold_loop(
         atol=1e-12,
         source="hand-written scikit-learn LinearRegression KFold loop",
     )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("model_block", "alphas", "l1_ratios"),
+    [
+        ("model.ridge", (0.01, 1.0), None),
+        ("model.lasso", (0.01, 1.0), None),
+        ("model.elastic_net", (0.01, 1.0), (0.2, 0.8)),
+    ],
+)
+def test_grid_search_tunes_penalised_model_options(
+    gasoline: SpectralDataset,
+    model_block: str,
+    alphas: tuple[float, ...],
+    l1_ratios: tuple[float, ...] | None,
+) -> None:
+    space: list[list[dict[str, Any]]] = [
+        [{"block_id": model_block, "params": {"alpha": alpha}} for alpha in alphas]
+    ]
+    if l1_ratios is not None:
+        space.append([{"block_id": model_block, "params": {"l1_ratio": rho}} for rho in l1_ratios])
+    doc = model_pipeline(
+        model_block,
+        {"alpha": alphas[0]},
+        validation_block="validate.grid_search",
+        validation_params={"search_space": space},
+    )
+    out = run_model(doc, gasoline)
+    got = results(out)
+    assert got.kind == "search"
+    table = cast(dict[str, Any], got.candidates)
+    combos: list[tuple[float, ...]] = (
+        [(alpha,) for alpha in alphas]
+        if l1_ratios is None
+        else [(alpha, rho) for alpha in alphas for rho in l1_ratios]
+    )
+    chains = [json.loads(label) for label in table["chain"]]
+    assert all(len(chain) == 1 and chain[0]["block_id"] == model_block for chain in chains)
+    params_list = [chain[0]["params"] for chain in chains]
+    assert len(params_list) == len(combos)
+    for params, combo in zip(params_list, combos, strict=True):
+        assert params["alpha"] == combo[0]
+        if l1_ratios is not None:
+            assert params["l1_ratio"] == combo[1]
+    best = int(got.details["best"])
+    assert best == int(np.argmin(table["rmsecv_at_n_lv"]))
+    best_chain = json.loads(got.details["best_chain"])
+    assert best_chain == chains[best]
+    assert best_chain[0]["params"] == params_list[best]
+    assert len({round(float(v), 12) for v in table["rmsecv"]}) > 1

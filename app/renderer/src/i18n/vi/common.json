@@ -495,6 +495,33 @@
         "tip": "Khớp một phương trình đường thẳng với một hệ số cho mỗi bước sóng và một hệ số chặn. Cần ít biến hơn số mẫu huấn luyện, vì vậy hãy chọn hoặc cắt biến trước.",
         "search": "MLR, hồi quy tuyến tính bội, bình phương tối thiểu, OLS, hồi quy",
         "params": {}
+      },
+      "ridge": {
+        "title": "Hồi quy Ridge",
+        "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng có các hệ số được giữ nhỏ nhờ phạt L2, nên xử lý được nhiều bước sóng tương quan. Độ mạnh của phạt (alpha) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau; cho phép nhiều bước sóng hơn số mẫu.",
+        "search": "Ridge, hồi quy ridge, L2, hồi quy có điều chuẩn, hồi quy, hiệu chuẩn",
+        "params": {
+          "alpha": "Độ mạnh phạt (alpha)"
+        }
+      },
+      "lasso": {
+        "title": "Hồi quy Lasso",
+        "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng có phạt L1 đưa các hệ số yếu về đúng 0, chỉ giữ lại một vài bước sóng. Độ mạnh của phạt (alpha) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
+        "search": "Lasso, L1, hồi quy thưa, chọn biến, hồi quy, hiệu chuẩn",
+        "params": {
+          "alpha": "Độ mạnh phạt (alpha)",
+          "max_iter": "Số lần lặp tối đa"
+        }
+      },
+      "elastic_net": {
+        "title": "Hồi quy Elastic Net",
+        "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng kết hợp phạt Lasso và Ridge, giữ một số hệ số bằng 0 đồng thời chia sẻ các bước sóng tương quan. Độ mạnh của phạt (alpha) và tỷ lệ L1 (l1_ratio) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
+        "search": "Elastic Net, L1, L2, hồi quy có điều chuẩn, thưa, hồi quy, hiệu chuẩn",
+        "params": {
+          "alpha": "Độ mạnh phạt (alpha)",
+          "l1_ratio": "Tỷ lệ L1 (l1_ratio)",
+          "max_iter": "Số lần lặp tối đa"
+        }
       }
     },
     "validate": {

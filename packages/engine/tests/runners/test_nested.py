@@ -7,6 +7,7 @@ hand-written scikit-learn nested CV (``GridSearchCV`` inside the outer folds,
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections import Counter
@@ -20,15 +21,21 @@ import pytest
 from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.decomposition import PCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.linear_model import ElasticNet as SklearnElasticNet  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.linear_model import Lasso as SklearnLasso  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.linear_model import LinearRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.linear_model import Ridge as SklearnRidge  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.model_selection import GridSearchCV, KFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.pipeline import Pipeline  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.preprocessing import FunctionTransformer  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, port
+from vibechem_core.blocks.model.elastic_net import ElasticNet
+from vibechem_core.blocks.model.lasso import Lasso
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
+from vibechem_core.blocks.model.ridge import Ridge
 from vibechem_core.blocks.preprocess.cut import Cut
 from vibechem_core.blocks.preprocess.snv import SNV
 from vibechem_core.blocks.validate.cv import CrossValidation
@@ -94,6 +101,9 @@ for _block in (
     PLS,
     PCR,
     MLR,
+    Ridge,
+    Lasso,
+    ElasticNet,
     Cut,
     ContiguousBlocks,
     KFoldBlock,
@@ -441,6 +451,90 @@ def test_nested_cv_runs_with_mlr(gasoline: SpectralDataset) -> None:
         rtol=1e-10,
         atol=1e-12,
         source="hand-written scikit-learn LinearRegression nested CV",
+    )  # fmt: skip
+    table = cast(dict[str, NDArray[Any]], got.predictions)
+    at = [position[r] for r in table["row_index"].tolist()]
+    np.testing.assert_allclose(table["y_pred_octane"], pred[at], rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("model_block", "alphas", "l1_ratios"),
+    [
+        ("model.ridge", (0.01, 1.0), None),
+        ("model.lasso", (0.01, 1.0), None),
+        ("model.elastic_net", (0.01, 1.0), (0.2, 0.8)),
+    ],
+)
+def test_nested_cv_tunes_penalised_model_options(
+    gasoline: SpectralDataset,
+    model_block: str,
+    alphas: tuple[float, ...],
+    l1_ratios: tuple[float, ...] | None,
+) -> None:
+    space: list[list[dict[str, Any]]] = [
+        [{"block_id": model_block, "params": {"alpha": alpha}} for alpha in alphas]
+    ]
+    if l1_ratios is not None:
+        space.append([{"block_id": model_block, "params": {"l1_ratio": rho}} for rho in l1_ratios])
+    params = {"inner_folds": INNER, "search_space": space}
+    out = run_model(params, gasoline, model_block, {"alpha": alphas[0]})
+    assert out.status == "succeeded", out.errors
+    got = cast(Results, out.output("nest", "results"))
+    assert got.kind == "nested_cv"
+    combos: list[tuple[float, ...]] = (
+        [(alpha,) for alpha in alphas]
+        if l1_ratios is None
+        else [(alpha, rho) for alpha in alphas for rho in l1_ratios]
+    )
+    outer = cast(list[dict[str, Any]], got.details["outer"])
+    assert len(outer) == 5
+    folds = cast(FoldSet, out.output("folds", "folds"))
+    position = {r: i for i, r in enumerate(gasoline.row_index.tolist())}
+    y = cast(NDArray[np.float64], gasoline.y)[:, 0]
+    pred = np.empty(y.size)
+    for f, o in zip(folds.folds, outer, strict=True):
+        chain = json.loads(o["chain"])
+        assert len(chain) == 1
+        assert chain[0]["block_id"] == model_block
+        chosen = chain[0]["params"]
+        combo: tuple[float, ...] = (
+            (chosen["alpha"],) if l1_ratios is None else (chosen["alpha"], chosen["l1_ratio"])
+        )
+        assert combo in combos
+        assert o["candidate"] == combos.index(combo)
+        tr = [position[r] for r in f.train.tolist()]
+        va = [position[r] for r in f.validation.tolist()]
+        model: Any
+        if model_block == "model.ridge":
+            model = SklearnRidge(alpha=float(chosen["alpha"]), fit_intercept=True)
+        elif model_block == "model.lasso":
+            model = SklearnLasso(
+                alpha=float(chosen["alpha"]),
+                fit_intercept=True,
+                max_iter=int(chosen["max_iter"]),
+                tol=1e-6,
+                selection="cyclic",
+            )
+        else:
+            model = SklearnElasticNet(
+                alpha=float(chosen["alpha"]),
+                l1_ratio=float(chosen["l1_ratio"]),
+                fit_intercept=True,
+                max_iter=int(chosen["max_iter"]),
+                tol=1e-6,
+                selection="cyclic",
+            )
+        model.fit(gasoline.X[tr], y[tr])
+        pred[va] = np.asarray(model.predict(gasoline.X[va])).ravel()
+    expected = float(np.sqrt(np.mean((pred - y) ** 2)))
+    assert_reference(
+        method=f"Nested CV RMSECV ({model_block})",
+        dataset="gasoline_nir rows 1-50, 5x4 contiguous, tuned model options",
+        actual=got.metrics["rmsecv"],
+        expected=expected,
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand-written scikit-learn nested CV at each fold's chosen model params",
     )  # fmt: skip
     table = cast(dict[str, NDArray[Any]], got.predictions)
     at = [position[r] for r in table["row_index"].tolist()]

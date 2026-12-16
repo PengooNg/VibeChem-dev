@@ -495,6 +495,33 @@
         "tip": "Fits a straight-line equation with one coefficient per wavelength and an intercept. It needs fewer wavelength variables than training samples, so select or cut the variables first.",
         "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
+      },
+      "ridge": {
+        "title": "Ridge regression",
+        "tip": "Predicts reference values with a straight-line model whose coefficients are kept small by an L2 penalty, so it copes with many correlated wavelengths. The penalty strength (alpha) is best chosen by grid search or nested cross-validation; more wavelengths than samples is allowed.",
+        "search": "Ridge, ridge regression, L2, regularised regression, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)"
+        }
+      },
+      "lasso": {
+        "title": "Lasso regression",
+        "tip": "Predicts reference values with a straight-line model whose L1 penalty sets weak coefficients to exactly zero, selecting a few wavelengths. The penalty strength (alpha) is best chosen by grid search or nested cross-validation.",
+        "search": "Lasso, L1, sparse regression, variable selection, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)",
+          "max_iter": "Maximum iterations"
+        }
+      },
+      "elastic_net": {
+        "title": "Elastic Net regression",
+        "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
+        "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)",
+          "l1_ratio": "L1 share (l1_ratio)",
+          "max_iter": "Maximum iterations"
+        }
       }
     },
     "validate": {

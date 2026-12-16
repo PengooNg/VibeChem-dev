@@ -140,7 +140,7 @@ def _estimate_node(
     if block_id in ("model.pls", "model.plsda", "model.pcr"):
         n_comp = min(_int_param(params, "n_components", 20), max(1, min(n - 1, p)))
         return round(n * p * n_comp * _PLS_COEFF, 4)
-    if block_id == "model.mlr":
+    if block_id in ("model.mlr", "model.ridge", "model.lasso", "model.elastic_net"):
         n_comp = min(n - 1, p)
         return round(n * p * n_comp * _PLS_COEFF, 4)
     if block_id == "validate.cv":

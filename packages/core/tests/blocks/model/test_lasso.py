@@ -132,10 +132,11 @@ def test_max_iter_warns_and_converged_has_no_warning(model: str) -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         block.fit(data, fit_bad)
-    coded = [w for w in caught if isinstance(w.message, VibeChemWarning)]
-    assert [(m.message.code, dict(m.message.params)) for m in coded] == [
-        (BLOCK_SOLVER_NOT_CONVERGED, {"max_iter": 1})
-    ]
+    codes: list[tuple[str, dict[str, Any]]] = []
+    for record in caught:
+        if isinstance(record.message, VibeChemWarning):
+            codes.append((record.message.code, dict(record.message.params)))
+    assert codes == [(BLOCK_SOLVER_NOT_CONVERGED, {"max_iter": 1})]
 
     X_ok, Y_ok = synthetic(40, 5, 1, seed=42)
     with warnings.catch_warnings(record=True) as caught_ok:
