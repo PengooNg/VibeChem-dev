@@ -597,9 +597,11 @@ test("the Spectra tab: every Quasar-level function on real engine output", async
     await plot.focus();
     await window.keyboard.press("ArrowRight");
     await expect(readout).toContainText("cm⁻¹");
+    const over = plot.locator(".u-over");
     const readAt = async (fraction: number): Promise<string> => {
-      const at = await plot.boundingBox();
-      if (at === null) throw new Error("the plot has no box");
+      const at = await over.boundingBox();
+      if (at === null) throw new Error("the plot area has no box");
+      await window.mouse.move(at.x + at.width * 0.5, at.y + at.height / 2);
       await window.mouse.move(at.x + at.width * fraction, at.y + at.height / 2);
       await expect(readout).toContainText("cm⁻¹");
       return (await readout.textContent()) ?? "";
