@@ -478,6 +478,23 @@
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number"
         }
+      },
+      "pcr": {
+        "title": "Principal component regression",
+        "tip": "Predicts reference values from spectra with principal components: first it finds the main directions of variation in the spectra, then fits a linear regression on them. A simple, stable calibration model.",
+        "search": "PCR, principal component regression, PCA regression, regression, calibration",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "n_components_mode": "PC choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number"
+        }
+      },
+      "mlr": {
+        "title": "Multiple linear regression",
+        "tip": "Fits a straight-line equation with one coefficient per wavelength and an intercept. It needs fewer wavelength variables than training samples, so select or cut the variables first.",
+        "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
+        "params": {}
       }
     },
     "validate": {

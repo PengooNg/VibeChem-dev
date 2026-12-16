@@ -91,15 +91,18 @@ def expand_search(
         model_params=model.get("params", {}),
     )
     # M = largest maximum LV count across candidates (N31); a bad value fails on the model node
-    default_lv = getattr(registry.get(model["block_id"]).params_type(), "n_components", 1)
-    base_lv = model.get("params", {}).get("n_components", default_lv)
-    m = base_lv if type(base_lv) is int else 1
-    for chain in chains:
-        for step in chain:
-            if step.block_id == model["block_id"]:
-                cand_lv = step.params.get("n_components", m)
-                if type(cand_lv) is int and cand_lv > m:
-                    m = cand_lv
+    tuning = getattr(registry.get(model["block_id"]), "tuning_param", None)
+    m = 1
+    if tuning is not None:
+        default_lv = getattr(registry.get(model["block_id"]).params_type(), tuning, 1)
+        base_lv = model.get("params", {}).get(tuning, default_lv)
+        m = base_lv if type(base_lv) is int else 1
+        for chain in chains:
+            for step in chain:
+                if step.block_id == model["block_id"]:
+                    cand_lv = step.params.get(tuning, m)
+                    if type(cand_lv) is int and cand_lv > m:
+                        m = cand_lv
     check_search_size(len(chains), m)
     workers = min(effective_jobs(params.n_jobs, cpu_count), max_workers)
     warning = check_serial(len(chains) * m, workers)

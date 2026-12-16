@@ -21,10 +21,16 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.decomposition import PCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.linear_model import LinearRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.pipeline import make_pipeline  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from threadpoolctl import threadpool_limits  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, State, port
+from vibechem_core.blocks.model.mlr import MLR
+from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
+from vibechem_core.blocks.preprocess.cut import Cut
 from vibechem_core.blocks.preprocess.scaling import Autoscale
 from vibechem_core.blocks.preprocess.snv import SNV
 from vibechem_core.blocks.validate import grid_search
@@ -490,3 +496,130 @@ def test_a_full_run_and_a_cut_run_draw_the_same_folds(gasoline: SpectralDataset)
         for out in (full, from_block, auto)
     ]
     assert rows[0] == rows[1] == rows[2]
+
+
+ANY_MODEL_REGISTRY = Registry()
+for _block in (
+    Source,
+    SNV,
+    Autoscale,
+    Cut,
+    PLS,
+    PCR,
+    MLR,
+    ContiguousBlocks,
+    KFold,
+    LeaveOneOut,
+    CrossValidation,
+):
+    ANY_MODEL_REGISTRY.register(_block)
+
+
+def model_pipeline(
+    model_block: str,
+    model_params: dict[str, Any],
+    pre_block: str | None = None,
+    pre_params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    nodes: list[dict[str, Any]] = [
+        {"node_id": "src", "block_id": "test.source", "params": {}},
+        {"node_id": "folds", "block_id": "validate.contiguous_blocks", "params": {"k": 5}},
+        {"node_id": "mdl", "block_id": model_block, "params": model_params},
+        {"node_id": "cv", "block_id": "validate.cv", "params": {}},
+    ]
+    edges: list[tuple[str, str, str, str]] = [
+        ("src", "spectra", "folds", "spectra"),
+        ("mdl", "model", "cv", "model"),
+        ("folds", "folds", "cv", "folds"),
+    ]
+    if pre_block is not None:
+        nodes.append({"node_id": "pre", "block_id": pre_block, "params": pre_params or {}})
+        edges += [("src", "spectra", "pre", "spectra"), ("pre", "spectra", "mdl", "spectra")]
+    else:
+        edges.append(("src", "spectra", "mdl", "spectra"))
+    return {
+        "nodes": nodes,
+        "edges": [
+            {"edge_id": f"eg_{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+            for i, (a, ap, b, bp) in enumerate(edges)
+        ],
+    }
+
+
+def run_model(doc: dict[str, Any], data: SpectralDataset) -> PipelineRun:
+    compiled = compile_pipeline(doc, ANY_MODEL_REGISTRY)
+    return run_pipeline(
+        compiled, doc, ANY_MODEL_REGISTRY, {"src": {"spectra": data}}, ThreadExecutor(), root_seed=7
+    )
+
+
+def test_cv_runner_runs_with_pcr_and_matches_sklearn_kfold_loop(
+    gasoline: SpectralDataset,
+) -> None:
+    out = run_model(model_pipeline("model.pcr", {"n_components": 10}), gasoline)
+    got = results(out)
+    assert got.details["lv"] == list(range(11))
+    folds = cast(FoldSet, out.output("folds", "folds"))
+    position = {r: i for i, r in enumerate(gasoline.row_index.tolist())}
+    y = cast(NDArray[np.float64], gasoline.y)[:, 0]
+    curve: list[float] = []
+    for a in range(1, 11):
+        sse = 0.0
+        for f in folds.folds:
+            tr = [position[r] for r in f.train.tolist()]
+            va = [position[r] for r in f.validation.tolist()]
+            model: Any = make_pipeline(PCA(n_components=a, svd_solver="full"), LinearRegression())
+            pred = np.asarray(model.fit(gasoline.X[tr], y[tr]).predict(gasoline.X[va])).ravel()
+            sse += float(((pred - y[va]) ** 2).sum())
+        curve.append(np.sqrt(sse / y.size))
+    np.testing.assert_allclose(got.details["rmsecv"][1:], curve, rtol=1e-10, atol=1e-12)  # T-lib
+    n_lv = int(got.metrics["n_lv"])
+    assert_reference(
+        method="CV runner RMSECV (PCR)",
+        dataset=f"gasoline_nir rows 1-50, 5-fold, {n_lv} PC",
+        actual=got.details["rmsecv"][n_lv],
+        expected=curve[n_lv - 1],
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand-written scikit-learn PCA(full) + LinearRegression KFold loop",
+    )  # fmt: skip
+    assert cast(State, out.output("cv", "model")).values["n_components"] == n_lv
+
+
+def test_cv_runner_runs_with_mlr_and_matches_sklearn_kfold_loop(
+    gasoline: SpectralDataset,
+) -> None:
+    doc = model_pipeline(
+        "model.mlr",
+        {},
+        pre_block="preprocess.cut",
+        pre_params={"ranges": [[900.0, 908.0]]},
+    )
+    out = run_model(doc, gasoline)
+    got = results(out)
+    assert got.details["lv"] == [0, 1]
+    assert int(got.metrics["n_lv"]) == 1
+    folds = cast(FoldSet, out.output("folds", "folds"))
+    position = {r: i for i, r in enumerate(gasoline.row_index.tolist())}
+    y = cast(NDArray[np.float64], gasoline.y)[:, 0]
+    X = gasoline.X[:, :5]  # preprocess.cut 900-908 nm: 5 axis points
+    sse = 0.0
+    for f in folds.folds:
+        tr = [position[r] for r in f.train.tolist()]
+        va = [position[r] for r in f.validation.tolist()]
+        model: Any = LinearRegression()
+        model.fit(X[tr], y[tr])
+        pred = np.asarray(model.predict(X[va])).ravel()
+        sse += float(((pred - y[va]) ** 2).sum())
+    expected = float(np.sqrt(sse / y.size))
+    np.testing.assert_allclose(got.details["rmsecv"][1], expected, rtol=1e-10, atol=1e-12)  # T-lib
+    np.testing.assert_allclose(got.metrics["rmsecv"], expected, rtol=1e-10, atol=1e-12)  # T-lib
+    assert_reference(
+        method="CV runner RMSECV (MLR)",
+        dataset="gasoline_nir rows 1-50, 5-fold, 900-908 nm",
+        actual=got.metrics["rmsecv"],
+        expected=expected,
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand-written scikit-learn LinearRegression KFold loop",
+    )  # fmt: skip

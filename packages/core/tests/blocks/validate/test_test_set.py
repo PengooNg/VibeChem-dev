@@ -11,8 +11,15 @@ import numpy as np
 import pytest
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, FittedRows, State, parse_params
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    FittedRows,
+    NoParams,
+    State,
+    parse_params,
+)
 from vibechem_core.blocks.explore.pca import PCA, PCAParams
+from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pls import PLS, PLSParams, truncate
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
@@ -181,3 +188,24 @@ def test_test_set_input_validation_errors() -> None:
     with pytest.raises(ValueError, match="row_index_sha256"):
         FittedRows("ds", [0, 1], "deadbeef")
     assert State().with_fitted_rows(pls_state.fitted_rows).fitted_rows is pls_state.fitted_rows
+
+
+def test_test_set_mlr_matches_least_squares_and_reports_one_lv_like_cv() -> None:
+    train, test = _regression_split(n_train=40, n_test=25, k=1)
+    res = TestSet().apply(MLR().fit(train, NoParams()), test, parse_params(TestSetParams, {}))
+    design = np.column_stack([np.ones(train.n_samples), train.X])
+    assert train.y is not None
+    assert test.y is not None
+    beta = np.linalg.lstsq(design, train.y, rcond=None)[0]
+    pred = (np.column_stack([np.ones(test.n_samples), test.X]) @ beta)[:, 0]
+    expected_rmsep = float(np.sqrt(np.mean((pred - test.y[:, 0]) ** 2)))
+    assert_reference(
+        method="External test-set RMSEP (MLR)",
+        dataset="synthetic regression split (40 train / 25 test)",
+        actual=res.metrics["rmsep"],
+        expected=expected_rmsep,
+        rtol=1e-10,
+        atol=1e-12,
+        source="Independent numpy lstsq on [1, X]",
+    )
+    assert res.metrics["n_lv"] == 1.0  # no tuning parameter: same n_lv as validate.cv

@@ -476,6 +476,8 @@ def test_default_registry_block_costs() -> None:
         "explore.pca",
         "model.pls",
         "model.plsda",
+        "model.pcr",
+        "model.mlr",
         "validate.cv",
         "validate.grid_search",
         "validate.nested_cv",

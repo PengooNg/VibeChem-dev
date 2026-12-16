@@ -12,8 +12,12 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.decomposition import PCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.linear_model import LinearRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import SearchOption, parse_params
+from vibechem_core.block import NoParams, SearchOption, parse_params
+from vibechem_core.blocks.model.mlr import MLR
+from vibechem_core.blocks.model.pcr import PCR, PCRParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.preprocess.snv import SNV
@@ -150,3 +154,70 @@ def test_plsda_outer_metrics_use_each_folds_own_lv_count() -> None:
         pred[va] = names[np.asarray(pls.predict(data.X[va])).argmax(axis=1)]
     assert out.metrics["accuracy_cv"] == pytest.approx(float((pred == truth).mean()))
     assert set(out.details["per_class"]) == {"a", "b", "c"}
+
+
+def test_pcr_outer_predictions_use_each_folds_own_lv_count() -> None:
+    data = dataset()
+    folds: FoldSet = KFold().apply(data, parse_params(ShuffledFoldParams, {"k": 3, "shuffle": False}))  # fmt: skip
+    pcr = parse_params(PCRParams, {"n_components": 4})
+    runs = [
+        FoldRun(f, PCR().fit(data.rows(f.train), pcr), data.rows(f.validation)) for f in folds.folds
+    ]
+    choices = [InnerChoice(0, "[]", n, 0.1 * n) for n in (1, 3, 2)]
+    out = NestedCV().apply(PCR().fit(data, pcr), folds, parse_params(NestedCVParams, {}), runs, choices)  # fmt: skip
+
+    # Reference: scikit-learn PCA + LinearRegression at each fold's LV count on positions
+    position = {r: i for i, r in enumerate(data.row_index.tolist())}
+    y = cast(NDArray[np.float64], data.y)[:, 0]
+    sq: list[float] = []
+    pred = np.empty(y.size)
+    for f, c in zip(folds.folds, choices, strict=True):
+        tr = [position[r] for r in f.train.tolist()]
+        va = [position[r] for r in f.validation.tolist()]
+        pca: Any = PCA(n_components=c.n_lv, svd_solver="full")
+        lr: Any = LinearRegression()
+        lr.fit(pca.fit_transform(data.X[tr]), y[tr])
+        pred[va] = lr.predict(pca.transform(data.X[va]))
+        sq += ((pred[va] - y[va]) ** 2).tolist()
+    assert out.kind == "nested_cv"
+    np.testing.assert_allclose(
+        out.metrics["rmsecv"], np.sqrt(np.mean(sq)), rtol=1e-10, atol=1e-12
+    )  # T-lib
+    predictions = cast(dict[str, NDArray[Any]], out.predictions)
+    assert predictions["n_lv"].tolist() == [1] * 8 + [3] * 8 + [2] * 8
+    assert [o["n_lv"] for o in out.details["outer"]] == [1, 3, 2]
+    at = [position[r] for r in predictions["row_index"].tolist()]
+    np.testing.assert_allclose(predictions["y_pred_y0"], pred[at], rtol=1e-10, atol=1e-12)  # T-lib
+
+
+def test_mlr_outer_predictions_use_one_lv_per_fold() -> None:
+    data = dataset()
+    folds: FoldSet = KFold().apply(data, parse_params(ShuffledFoldParams, {"k": 3, "shuffle": False}))  # fmt: skip
+    runs = [
+        FoldRun(f, MLR().fit(data.rows(f.train), NoParams()), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    choices = [InnerChoice(0, "[]", 1, 0.0) for _ in folds.folds]
+    out = NestedCV().apply(MLR().fit(data, NoParams()), folds, parse_params(NestedCVParams, {}), runs, choices)  # fmt: skip
+
+    # Reference: scikit-learn LinearRegression per fold on positions
+    position = {r: i for i, r in enumerate(data.row_index.tolist())}
+    y = cast(NDArray[np.float64], data.y)[:, 0]
+    sq: list[float] = []
+    pred = np.empty(y.size)
+    for f in folds.folds:
+        tr = [position[r] for r in f.train.tolist()]
+        va = [position[r] for r in f.validation.tolist()]
+        model: Any = LinearRegression()
+        model.fit(data.X[tr], y[tr])
+        pred[va] = model.predict(data.X[va])
+        sq += ((pred[va] - y[va]) ** 2).tolist()
+    assert out.kind == "nested_cv"
+    np.testing.assert_allclose(
+        out.metrics["rmsecv"], np.sqrt(np.mean(sq)), rtol=1e-10, atol=1e-12
+    )  # T-lib
+    predictions = cast(dict[str, NDArray[Any]], out.predictions)
+    assert predictions["n_lv"].tolist() == [1] * 24
+    assert [o["n_lv"] for o in out.details["outer"]] == [1, 1, 1]
+    at = [position[r] for r in predictions["row_index"].tolist()]
+    np.testing.assert_allclose(predictions["y_pred_y0"], pred[at], rtol=1e-10, atol=1e-12)  # T-lib

@@ -29,7 +29,7 @@ variables; the state is a ``model.pls`` state plus ``classes``, so
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -57,6 +57,7 @@ class PLSDA(Block):
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PLSDAParams
     implementation = ("scikit-learn", "sklearn.cross_decomposition.PLSRegression")
+    tuning_param: ClassVar[str | None] = "n_components"
 
     def fit(self, spectra: SpectralDataset, params: PLSDAParams) -> State:
         if spectra.classes is None:

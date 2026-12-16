@@ -13,7 +13,7 @@ from vibechem_core.blocks.data.dataset import Dataset
 def test_default_registry_holds_every_block_once_and_is_new_each_time() -> None:
     first, second = default_registry(), default_registry()
     assert first is not second
-    assert len(first) == 55
+    assert len(first) == 57
     for block_id in (
         "data.dataset",
         "data.select",
@@ -28,6 +28,8 @@ def test_default_registry_holds_every_block_once_and_is_new_each_time() -> None:
         "explore.integrate",
         "preprocess.snv",
         "model.pls",
+        "model.pcr",
+        "model.mlr",
         "validate.cv",
         "validate.monte_carlo",
         "validate.nested_cv",
@@ -57,3 +59,14 @@ def test_dataset_block_is_a_source_with_a_dataset_id_param() -> None:
 def test_dataset_block_never_runs() -> None:
     with pytest.raises(RuntimeError, match="supplied by the engine"):
         Dataset().apply()
+
+
+def test_every_predictive_model_block_declares_its_tuning_parameter() -> None:
+    # Engine runners read ``tuning_param`` with a None default; a block that forgot it would
+    # silently count as "no tuning parameter" in grid search and permutation (METHODS #cv-any-model)
+    models = [b for b in default_registry() if b.block_id.startswith("model.")]
+    assert {b.block_id for b in models} >= {"model.pls", "model.plsda", "model.pcr", "model.mlr"}
+    for block in models:
+        assert "tuning_param" in {k for c in block.__mro__ for k in vars(c)}, block.block_id
+        tuning: str | None = getattr(block, "tuning_param")  # noqa: B009
+        assert tuning is None or hasattr(block.params_type(), tuning), block.block_id

@@ -56,6 +56,8 @@ const REGISTERED = [
   "validate.repeated_kfold",
   "validate.test_set",
   "validate.venetian_blinds",
+  "model.mlr",
+  "model.pcr",
   "model.pls",
   "model.plsda",
   "select.cars",
