@@ -1483,6 +1483,9 @@
     "flag_y_range": "Outside Y range"
   },
   "warnings": {
+    "block": {
+      "selection_insignificant_kept": "{{count}} kept variables do not pass the jackknife test, because removing them did not improve cross-validation."
+    },
     "data": {
       "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
     }

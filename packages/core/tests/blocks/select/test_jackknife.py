@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -337,7 +337,31 @@ def test_iterative_fixed_mode_caps_lv_count_on_small_subsets() -> None:
         warnings.simplefilter("always")
         state = Jackknife().fit(make_dataset(X, y), p)
     assert state.arrays["keep"].size < 8
-    assert state.values["n_lv"] <= state.arrays["keep"].size
-    assert any(
-        getattr(w.message, "code", None) == "BLOCK_PLS_COMPONENTS_CAPPED" for w in caught
-    )
+    assert cast(int, state.values["n_lv"]) <= state.arrays["keep"].size
+    assert any(getattr(w.message, "code", None) == "BLOCK_PLS_COMPONENTS_CAPPED" for w in caught)
+
+
+def test_iterative_warns_when_kept_variables_fail_the_test() -> None:
+    rng = np.random.default_rng(0)
+    X = np.cumsum(rng.normal(size=(30, 20)), axis=1)
+    y = (X[:, 3] - X[:, 11] + rng.normal(size=30))[:, None]
+    p = params(n_components=3, n_components_mode="fixed", iterative=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        state = Jackknife().fit(make_dataset(X, y), p)
+    failing = int((state.arrays["score"][state.arrays["keep"]] <= 2.0).sum())
+    assert failing > 0
+    assert [
+        cast(VibeChemWarning, w.message).params["count"]
+        for w in caught
+        if getattr(w.message, "code", None) == "BLOCK_SELECTION_INSIGNIFICANT_KEPT"
+    ] == [failing]
+
+
+def test_constant_column_scores_zero() -> None:
+    X, y = strong_data(30, 8, seed=4)
+    X[:, 5] = 0.1
+    p = params(n_components=2, n_components_mode="fixed", t_threshold=0.0)
+    state = Jackknife().fit(make_dataset(X, y), p)
+    assert state.arrays["score"][5] == 0.0
+    assert 5 not in state.arrays["keep"]

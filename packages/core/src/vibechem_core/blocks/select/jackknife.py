@@ -29,6 +29,7 @@ error ``BLOCK_SELECTION_EMPTY``.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -36,7 +37,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import Block, Param, State, port
-from vibechem_core.blocks.select import BLOCK_SELECTION_EMPTY
+from vibechem_core.blocks.select import BLOCK_SELECTION_INSIGNIFICANT_KEPT
 from vibechem_core.blocks.select._base import (
     SelectionParams,
     SubsetScorer,
@@ -48,7 +49,7 @@ from vibechem_core.blocks.select._base import (
     selection_state,
 )
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import VibeChemWarning
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,8 @@ def _jackknife(
     score[positive] = np.abs(b[positive]) / std_error[positive]
     zero = ~positive
     score[zero] = np.where(b[zero] != 0, np.inf, 0.0)
+    # A constant column carries no information: its b and s are rounding noise.
+    score[np.ptp(restricted.X, axis=0) == 0] = 0.0
     return b, std_error, score
 
 
@@ -164,9 +167,7 @@ def _fit_iterative(
             break
         if not significant.any():
             if iteration == 0:
-                raise BlockInputError(
-                    BLOCK_SELECTION_EMPTY, {"port_id": "spectra", "method": "jackknife"}
-                )
+                check_selection(np.empty(0, dtype=np.int64), "jackknife")
             break
         new_columns = columns[significant]
         new_rmsecv, new_n_lv = scorer.score(new_columns)
@@ -178,6 +179,11 @@ def _fit_iterative(
         else:
             break
     keep = np.sort(best_columns).astype(np.int64)
+    failing = int((score_full[keep] <= params.t_threshold).sum())
+    if failing:
+        warnings.warn(
+            VibeChemWarning(BLOCK_SELECTION_INSIGNIFICANT_KEPT, {"count": failing}), stacklevel=2
+        )
     return selection_state(
         spectra,
         "jackknife",

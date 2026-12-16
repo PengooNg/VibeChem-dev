@@ -1483,6 +1483,9 @@
     "flag_y_range": "Ngoài khoảng Y"
   },
   "warnings": {
+    "block": {
+      "selection_insignificant_kept": "{{count}} biến được giữ lại không đạt kiểm định jackknife vì loại chúng không cải thiện kết quả kiểm định chéo."
+    },
     "data": {
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
     }

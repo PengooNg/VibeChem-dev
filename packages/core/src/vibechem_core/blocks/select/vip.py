@@ -45,6 +45,7 @@ from vibechem_core.data import SpectralDataset
 
 @dataclass(frozen=True)
 class VIPParams(SelectionParams):
+    n_segments: int = Param(10, min=2, visible_if=("n_components_mode", ("search_max",)))
     threshold: float = Param(1.0, min=0.0)
 
 

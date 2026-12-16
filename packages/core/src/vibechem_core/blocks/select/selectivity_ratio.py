@@ -50,6 +50,7 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class SelectivityRatioParams(SelectionParams):
+    n_segments: int = Param(10, min=2, visible_if=("n_components_mode", ("search_max",)))
     criterion: str = Param("f_test", choices=("f_test", "threshold"))
     alpha: float = Param(0.05, min=1e-6, max=0.5, visible_if=("criterion", ("f_test",)))
     threshold: float = Param(1.0, min=0.0, visible_if=("criterion", ("threshold",)))
@@ -105,7 +106,7 @@ class SelectivityRatio(Block):
                 explained = (X_hat**2).sum(axis=0)
                 residual = (E**2).sum(axis=0)
                 total = (X_c**2).sum(axis=0)
-                nonzero = total != 0
+                nonzero = np.ptp(X, axis=0) != 0
                 perfect = nonzero & (residual <= 1e-12 * total)
                 regular = nonzero & ~perfect
                 scores[regular] = explained[regular] / residual[regular]

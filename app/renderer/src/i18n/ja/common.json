@@ -1483,6 +1483,9 @@
     "flag_y_range": "Y 範囲外"
   },
   "warnings": {
+    "block": {
+      "selection_insignificant_kept": "残った変数のうち {{count}} 個はジャックナイフ検定を満たしません。取り除いても交差検証が改善しなかったためです。"
+    },
     "data": {
       "missing_values_removed": "実行前に欠測値を含むスペクトルを {{count}} 件除外しました。"
     }
