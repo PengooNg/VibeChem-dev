@@ -61,9 +61,16 @@
      "type": "number"
     },
     "q_limit": {
-     "exclusiveMinimum": 0,
-     "title": "Q Limit",
-     "type": "number"
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Q Limit"
     },
     "q_limit_approximated": {
      "title": "Q Limit Approximated",

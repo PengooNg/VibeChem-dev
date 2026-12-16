@@ -129,6 +129,7 @@ def test_package_holds_the_model_and_its_ancestors_without_the_split(
     assert ad.n_train < 40
     assert ad.n_components == 4
     assert ad.t2_limit > 0
+    assert ad.q_limit is not None
     assert ad.q_limit > 0
 
 
