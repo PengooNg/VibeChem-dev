@@ -74,6 +74,7 @@ export function LearnPopover({
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState<LearnContent | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const pointerDownRef = useRef(false);
   const effectiveOpen = suppressed ? false : open;
 
   useEffect(() => {
@@ -103,10 +104,24 @@ export function LearnPopover({
           the card keeps it open (Radix would close on the trigger's blur). */}
       <HoverCard.Trigger
         asChild
+        onPointerDown={() => {
+          // A click or drag start focuses the button; suppress immediate focus-open and close any
+          // open card so it never intercepts the drop on the canvas (UI_GUIDE.md §0 C8).
+          pointerDownRef.current = true;
+          setOpen(false);
+        }}
+        onPointerUp={() => {
+          pointerDownRef.current = false;
+        }}
         onFocus={() => {
+          if (pointerDownRef.current) {
+            pointerDownRef.current = false;
+            return;
+          }
           if (!suppressed) setOpen(true);
         }}
         onBlur={(event) => {
+          pointerDownRef.current = false;
           const next = event.relatedTarget;
           if (next instanceof Node && contentRef.current?.contains(next) === true) {
             event.preventDefault();
