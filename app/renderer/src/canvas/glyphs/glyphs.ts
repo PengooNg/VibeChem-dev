@@ -521,8 +521,15 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   // §8 Variable selection — pink
   "select.vip": {
     cls: "select",
-    provisional: true,
     d: ["M5 20v-5M8 20V8M11 20v-4M14 20V6M17 20v-7M20 20v-3", "M3 11h18"],
+  },
+  "select.selectivity_ratio": {
+    cls: "select",
+    d: ["M4 7h6M4 12h10M4 17h4", "M15 4v16"],
+  },
+  "select.jackknife": {
+    cls: "select",
+    d: ["M3 17c3 0 3.5-8 6-8s3.5 8 6 8 3.5-5 6-5", "M7 5v3M12 3v3M17 5v3"],
   },
   "select.intervals": {
     cls: "select",

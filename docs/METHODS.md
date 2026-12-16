@@ -15,6 +15,7 @@
 - [8. Metrics](#8-metrics): [regression](#regression-metrics) · [RMSECV aggregation](#rmsecv) · [classification](#classification-metrics)
 - [9. Validation](#9-validation): [cross-validation](#cv) · [LV-number rules](#lv-rules) · [preprocessing grid search](#grid-search) · [nested CV](#nested-cv)
 - [10. Exploration](#10-exploration): [PCA with T² and Q](#pca) · [hierarchical clustering](#hierarchical) · [k-Means](#kmeans) · [correlation](#correlation) · [SNR per group](#snr) · [band integration](#integrate)
+- [11. Variable selection](#11-variable-selection): [VIP selection](#vip-selection) · [subset scorer](#subset-scorer) · [selectivity ratio](#selectivity-ratio) · [jackknife](#jackknife)
 
 ---
 
@@ -781,3 +782,58 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 - **Implementation.** Port of Orange-Spectroscopy `preprocess/integrate.py` (`Integrate`, `edge_baseline`, `linear_baseline`) on `scipy.integrate.trapezoid` and NumPy (`THIRD_PARTY.md`).
 - **Library differences.** NaN edge interpolation (handled at pipeline entry by N1) is not ported; empty ranges raise `BLOCK_PARAM_INVALID` instead of returning `NaN`; baseline anchors outside the axis span are clamped to $[x[0], x[-1]]$ instead of extrapolating linearly.
 - **Reference.** `virtanen2020scipy`.
+
+---
+
+## 11. Variable selection
+*DRAFT (T6.06a): new entries, Quan corrects and approves.*
+
+<a id="vip-selection"></a>
+### VIP threshold selection (`select.vip`) · T6.06a
+- **Definition.** Fitted block that ranks variables by [VIP](#vip) of the PLS model on the training rows and keeps those above a threshold.
+- **Formula.** VIPⱼ as in [VIP](#vip) at the chosen LV count `n_lv`; selected = VIPⱼ > `threshold` (strict); `keep` = ascending column indices with selected true.
+- **Steps.** `fit`: 1 LV count (`search_max`: `scorer.score(all columns)`; `fixed`: `n_components`) and PLS fit on all training rows at that count · 2 VIPⱼ from the state, selected = score > `threshold`, reject an empty selection · `apply`: 3 check axis, restrict X to `keep` (same axis points), build the table.
+- **Parameters.** `n_components` A ≥ 1, default 10; `n_components_mode` ∈ {`search_max` (default), `fixed`}; `n_segments` M_seg ≥ 2, default 10 (see [subset scorer](#subset-scorer)); `threshold` ≥ 0, default 1.0.
+- **Outputs.** `spectra`: input columns restricted to `keep`, axis restricted to their points; `scores`: one row per input variable (`axis`, `score`, `selected`; no `row_index`/`sample_id`); `transform`: state with arrays `axis`, `keep` (int64, ascending), `score` (float64) and values `method` = `"vip"`, `axis_unit`, `n_lv`. `apply` uses the training `keep` (no refit).
+- **Edge cases.** Empty selection (`keep` empty) → `BLOCK_SELECTION_EMPTY` (`port_id`, `method`). PLS2 allowed: VIP sums over all Y columns (Q9). `search_max` caps the LV search at min(min training size over segments − 1, p) with warning `BLOCK_PLS_COMPONENTS_CAPPED` once per fit; fixed above the bound fails with the PLS `BLOCK_PARAM_INVALID` (subsets of the iterative jackknife loop are capped instead, see [subset scorer](#subset-scorer)). Fewer than 2 units → `BLOCK_PARAM_INVALID` (`n_segments`, constraint `n_train >= 2`). Missing y → `BLOCK_INPUT_REQUIREMENT_MISSING`; NaN → `BLOCK_MISSING_VALUES`; axis mismatch → `BLOCK_INPUT_AXIS_MISMATCH`.
+- **Reference values.** Property: Σⱼ scoreⱼ² = p (PLS1 and PLS2, `T-exact`); A = 1: scoreⱼ = √p·|w̃ⱼ| by hand (`T-exact`); threshold selection compared with hand-computed VIP on random PLS1; synthetic informative variables selected.
+- **Tolerance.** `T-exact` for the properties and hand values; `T-lib` against scikit-learn in the shared scorer.
+- **Implementation.** Own NumPy wrapper around `vibechem_core.blocks.model.pls` (`PLS`, `vip`, `predict_sweep`); no scikit-learn call in the block layer.
+- **Reference.** `wold1993vip`, `chong2005vip`, `mehmood2012review`.
+
+<a id="subset-scorer"></a>
+### Fixed-segment subset scorer (shared by the selection blocks) · T6.06a
+- **Definition.** Pooled-RMSECV scorer for a column subset on fixed venetian-blind segments, used to pick the LV count of a selection and to compare subsets in iterative jackknife. Port of pengoo `SubsetCV` with deterministic folds and the `model.pls` block.
+- **Formula.** Units are groups when `spectra.group_ids` is set, else samples, numbered by first appearance. M = min(`n_segments`, number of units); unit i goes to segment i mod M (venetian blinds); segment m's validation rows are its units and its training rows are the rest. bound = min(min training size over segments − 1, number of selected columns). For K = min(`n_components`, bound) in `search_max` (else K = `n_components`, letting `model.pls` raise if above the bound), per segment fit `PLS(n_components=K, fixed)` on training rows and predict every LV count a = 1 … K with `predict_sweep`. RMSECV(a) = √( Σ_segments Σ_rows Σ_y-cols (ŷ_a − y)² / (n·k) ), pooled over all segments, rows and y columns. `search_max`: n_lv = smallest a ≥ 1 with minimal RMSECV; `fixed`: n_lv = K.
+- **Parameters.** `n_components`, `n_components_mode`, `n_segments` as in [VIP selection](#vip-selection).
+- **Edge cases.** Fewer than 2 units → `BLOCK_PARAM_INVALID` (`n_segments`, constraint `n_train >= 2`); bound < 1 → `BLOCK_PARAM_INVALID` (`n_components`, constraint `n_train >= 2`); `search_max` above the bound warns `BLOCK_PLS_COMPONENTS_CAPPED` (`from`, `to`) once per block fit; `fixed` on a column subset smaller than the input (iterative jackknife) caps K at the bound with the same warning, as pengoo does. Internal PLS fits suppress only `BLOCK_PLS_EQUIVALENT_MLR`; all other warnings are re-emitted. NaN → `BLOCK_MISSING_VALUES`.
+- **Reference values.** RMSECV and chosen LV count match an independent scikit-learn `PLSRegression(scale=False)` loop on the same folds for sample segments, grouped segments (first-appearance order) and leave-one-group-out (`T-lib`).
+- **Tolerance.** `T-lib`.
+- **Implementation.** `SubsetScorer` in `vibechem_core.blocks.select._base`, reusing `model.pls` (`PLS`, `predict_sweep`). Differences from pengoo `SubsetCV`: fixed venetian blinds from `SpectralDataset.group_ids` (no CV object), pooled RMSECV only (pengoo `fold_mean` not ported; `global_min` LV rule only, no 1-SE/Wold/t-test), and no scikit-learn call outside the PLS block.
+- **Reference.** `wold1984collinearity`, `mevik2007pls`.
+
+<a id="selectivity-ratio"></a>
+### Selectivity ratio (`select.selectivity_ratio`) · T6.06a
+- **Definition.** Rajalahti et al. (2009) target-projection selectivity ratio of every variable from a one-column PLS model, with an F-test or fixed-SR threshold.
+- **Formula.** X centred with training column means; b = PLS regression coefficient of the first y column; w = b / ‖b‖ (‖b‖ = 0 → all SR = 0); t = Xw; p = Xᵀt / (tᵀt); X̂ = tpᵀ; E = X − X̂. SRⱼ = Σᵢ X̂ᵢⱼ² / Σᵢ Eᵢⱼ². With totⱼ = Σᵢ Xᵢⱼ²: totⱼ = 0 → SRⱼ = 0; else Σᵢ Eᵢⱼ² ≤ 1e-12·totⱼ → SRⱼ = ∞. F test: threshold = f.ppf(1 − α, n − 2, n − 3); selected = SRⱼ > threshold (strict). Threshold criterion: selected = SRⱼ > `threshold`.
+- **Steps.** 1 centre X with the training column means · 2 w = b / ‖b‖ from the PLS regression vector (`coefficients[:, 0]`); ‖b‖ = 0 → all scores 0 · 3 t = Xw, p = Xᵀt/(tᵀt) · 4 X̂ = tpᵀ, E = X − X̂ · 5 SRⱼ from column sums, constant column 0, perfectly explained ∞ · 6 threshold from f.ppf(1 − α, n − 2, n − 3) or `threshold`, selected = SR > threshold.
+- **Parameters.** Common `n_components`, `n_components_mode`, `n_segments`; `criterion` ∈ {`f_test` (default), `threshold`}; `alpha` ∈ [1e-6, 0.5], default 0.05 (visible for `f_test`); `threshold` ≥ 0, default 1.0 (visible for `threshold`).
+- **Edge cases.** Exactly one y column required; several or none → `BLOCK_INPUT_REQUIREMENT_MISSING` (`requirement = y`, `expected = one column`). `f_test` with n_train < 4 → `BLOCK_PARAM_INVALID` (`criterion`, constraint `n_train >= 4`). Empty selection → `BLOCK_SELECTION_EMPTY`. Constant column scores 0; perfectly explained variable scores ∞, never 0 (pengoo turned it into 0 through its `var_res != 0` mask and used a 1e-10 stabiliser in the norms). Missing y → requirement error; NaN → `BLOCK_MISSING_VALUES`; axis mismatch → `BLOCK_INPUT_AXIS_MISMATCH`.
+- **Outputs.** As [VIP selection](#vip-selection), with `method` = `"selectivity_ratio"` and `scores` columns `axis`, `score`, `selected`.
+- **Reference values.** Hand calculation on a small random matrix (1 LV) from the definitions using scikit-learn's PLS1 coefficient (`T-lib`); perfectly explained columns give ∞ and a constant column 0; F critical value for n = 8, α = 0.05, F(6, 5) = 4.9503 (F-table F₀.₉₅ = 4.95, `T-pub`); informative synthetic variables selected.
+- **Tolerance.** `T-lib` against the hand definitions from scikit-learn's coefficient; `T-pub` against the F table.
+- **Implementation.** Port of pengoo `calculate_selectivity_ratio` (`pengoo/model_metrics.py`), with sums of squares (the same ratio as pengoo's variances, since both parts have zero mean) and the ∞/constant-column edge cases; uses our `model.pls` block for b and SciPy `stats.f.ppf` for the F quantile.
+- **Reference.** `rajalahti2009selectivity`, `geladi1986pls`, `wold2001pls`.
+
+<a id="jackknife"></a>
+### Jackknife uncertainty test (`select.jackknife`) · T6.06a
+- **Definition.** Martens & Martens (2000) jackknife uncertainty test of PLS coefficients: variables whose coefficient |t| exceeds `t_threshold` are kept; optional iterative backward removal while cross-validated RMSECV does not increase.
+- **Formula.** Full-data PLS on all training rows at n_lv (first y column) gives b (p,). For each segment m = 1 … M (same fixed segments as [subset scorer](#subset-scorer)) fit the same PLS on rows outside segment m with the same n_lv giving b_m. sⱼ = √( (M − 1)/M · Σₘ (bₘⱼ − bⱼ)² ) with deviations from the **full-model** b; tⱼ = |bⱼ| / sⱼ; if sⱼ = 0 then tⱼ = ∞ when bⱼ ≠ 0 and 0 otherwise. Selected = tⱼ > `t_threshold` (strict).
+- **Steps.** 1 b = coefficients of full-data PLS with n_lv components (search_max: n_lv from `scorer.score(all columns)`; fixed: `n_components`) · 2 for each segment M (leave-one-segment-out; leave-one-sample-out or leave-one-group-out when M ≥ units) b_m on rows outside segment m · 3 sⱼ from the full-model b · 4 tⱼ and selection · 5 (`iterative`) start with all columns and `cur = scorer.score(all)`; each iteration runs steps 1-4 on the current columns recording score/coefficient/std_error (removed columns keep their last values), stops if all significant or none significant (the first test with none significant → `BLOCK_SELECTION_EMPTY`); new = significant columns; if `scorer.score(new).rmsecv ≤ best rmsecv` accept and continue, else stop. Selected is the best accepted set (all columns if nothing was accepted). At most 50 iterations; no `min_improvement` threshold. If the selected set holds variables with tⱼ ≤ `t_threshold`, the fit warns `BLOCK_SELECTION_INSIGNIFICANT_KEPT` (`count`).
+- **Parameters.** Common `n_components`, `n_components_mode`, `n_segments`; `t_threshold` ≥ 0, default 2.0; `iterative` bool, default false.
+- **Edge cases.** Exactly one y column required (error as in [selectivity ratio](#selectivity-ratio)). `n_lv` above a segment's bound: in `search_max` capped at the bound with `BLOCK_PLS_COMPONENTS_CAPPED` before the full fit (already capped when the scorer chose n_lv), in `fixed` the PLS `BLOCK_PARAM_INVALID` is raised. sⱼ = 0 gives t = ∞ for nonzero b and 0 otherwise; a column that is constant on the training rows scores 0. Empty selection → `BLOCK_SELECTION_EMPTY`. Missing y → requirement error; NaN → `BLOCK_MISSING_VALUES`; axis mismatch → `BLOCK_INPUT_AXIS_MISMATCH`. `apply` uses the training selection without refitting.
+- **Outputs.** As [VIP selection](#vip-selection), with `method` = `"jackknife"` and `scores` columns `axis`, `score`, `selected`, `coefficient`, `std_error`; state arrays include `coefficient` and `std_error`.
+- **Reference values.** Coefficients equal scikit-learn `PLSRegression(scale=False)` at fixed n_components (`T-lib`); jackknife SE and |t| match an independent scikit-learn leave-one-sample-out and leave-one-group-out loop, selection at `t_threshold` (`T-lib`); iterative final set is a subset whose RMSECV is ≤ the all-variables RMSECV; synthetic informative variables selected.
+- **Tolerance.** `T-lib`.
+- **Implementation.** Port of pengoo `jackknife_variable_selection` (`pengoo/variable_selection.py`) in `select.jackknife`, reusing `model.pls` and the shared `SubsetScorer`. Differences from pengoo: segment coefficients are compared with the full-model b, not the mean of segment coefficients; `s_j = 0` gives ∞/0 instead of clamping SE to 1e-10; fixed segments come from `SpectralDataset.group_ids`; the iterative loop has no model-unit `min_improvement`; no scikit-learn call outside the PLS block.
+- **Reference.** `martens2000jackknife`, `wold2001pls`, `geladi1986pls`.

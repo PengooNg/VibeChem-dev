@@ -119,3 +119,48 @@ def test_kmeans_gives_identical_labels_on_one_and_four_workers() -> None:
     params = parse_params(KMeansParams, {"n_clusters": 3, "seed": 11})
     direct = KMeans().apply(data["gas"], params, KMeans().fit(data["gas"], params))
     assert set(direct["cluster"].tolist()).issubset({0, 1, 2})
+
+
+def test_vip_selection_then_cv_feeds_only_selected_columns_to_pls() -> None:
+    nodes: list[dict[str, Any]] = [
+        {"node_id": "src", "block_id": "data.dataset", "params": {"dataset_id": "gas"}},
+        {"node_id": "folds", "block_id": "validate.kfold", "params": {"k": 4, "seed": 5}},
+        {
+            "node_id": "vip",
+            "block_id": "select.vip",
+            "params": {"n_components": 1, "n_components_mode": "fixed", "threshold": 1.0},
+        },
+        {
+            "node_id": "pls",
+            "block_id": "model.pls",
+            "params": {"n_components": 2, "n_components_mode": "fixed"},
+        },
+        {"node_id": "cv", "block_id": "validate.cv", "params": {}},
+    ]
+    wires = [
+        ("src", "spectra", "folds", "spectra"),
+        ("src", "spectra", "vip", "spectra"),
+        ("folds", "folds", "cv", "folds"),
+        ("vip", "spectra", "pls", "spectra"),
+        ("pls", "model", "cv", "model"),
+    ]
+    edges = [
+        {"edge_id": f"e{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate(wires)
+    ]
+    pipeline = Pipeline({"nodes": nodes, "edges": edges})
+    data = _gasoline()
+    run = pipeline.run({"gas": data}, seed=9, max_workers=1)
+    assert run.status == "succeeded", dict(run.errors)
+    results = results_of(run, pipeline)
+    assert "cv" in results
+    assert "rmsecv" in results["cv"].metrics
+    selected_out = run.outputs["vip:apply"].values
+    selected = cast(SpectralDataset, selected_out["spectra"])
+    selected_scores = cast(dict[str, Any], selected_out["scores"])
+    keep = np.flatnonzero(np.asarray(selected_scores["selected"], dtype=bool))
+    assert 0 < keep.size < data.n_variables
+    np.testing.assert_array_equal(selected.axis.values, data.axis.values[keep])
+    assert selected.n_variables == keep.size
+    pls_state = cast(Any, run.outputs["pls:fit"].values["state"])
+    assert pls_state.arrays["loadings"].shape[0] == keep.size
