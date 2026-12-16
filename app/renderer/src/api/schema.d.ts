@@ -1584,6 +1584,23 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** ProjectionSummary */
+        ProjectionSummary: {
+            /** Axis Unit */
+            axis_unit: string;
+            /** Eigenvalues */
+            eigenvalues: (number | null)[];
+            /** Explained Variance Ratio */
+            explained_variance_ratio: (number | null)[];
+            /** N Components */
+            n_components: number;
+            /** Q Limit */
+            q_limit?: number | null;
+            /** T2 Limit Calibration */
+            t2_limit_calibration?: number | null;
+            /** T2 Limit New */
+            t2_limit_new?: number | null;
+        };
         /** PromotedParam */
         PromotedParam: {
             /** Node Id */
@@ -1935,6 +1952,7 @@ export interface components {
          */
         StateSummary: {
             producer: components["schemas"]["Producer"];
+            projection?: components["schemas"]["ProjectionSummary"] | null;
         };
         /** StringParam */
         StringParam: {
@@ -3033,7 +3051,7 @@ export interface operations {
     data_api_v1_projects__project_id__results__result_key__data_get: {
         parameters: {
             query?: {
-                table?: ("predictions" | "candidates") | null;
+                table?: ("predictions" | "candidates" | "loadings") | null;
             };
             header?: never;
             path: {

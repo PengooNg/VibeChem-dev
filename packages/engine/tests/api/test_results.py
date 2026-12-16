@@ -17,6 +17,7 @@ import pytest
 import vibechem_engine.api.results as results_module
 import vibechem_engine.api.runs as runs_module
 import vibechem_engine.cache as cache_module
+from vibechem_core.block import State
 from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_engine.api.records import Records, fingerprint
 from vibechem_engine.project.datasets import load_dataset
@@ -24,7 +25,7 @@ from vibechem_engine.runners import PipelineRun, run_pipeline
 
 from . import test_runs
 from .test_datasets import Project, check_error
-from .test_pipelines import REGISTRY, Pipelines
+from .test_pipelines import REGISTRY, Pipelines, edges, node
 from .test_runs import Executor, finished, started
 
 pa: Any = importlib.import_module("pyarrow")  # no type information
@@ -247,6 +248,47 @@ def test_summary_and_data_read_back_equal_to_the_runs_outputs(
         assert column(found, name).tolist() == values.tolist(), name
 
 
+def test_a_pca_model_summary_exposes_projection_and_loadings(
+    project: Project, produced: list[PipelineRun]
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+        node("nd_snv", "preprocess.snv"),
+        node("nd_pca", "explore.pca", {"n_components": 2}),
+    ]
+    wires = edges("src.spectra -> snv.spectra", "snv.spectra -> pca.spectra")
+    pipelines = Pipelines(project)
+    created = pipelines.create()
+    reply = pipelines.put(created, created["revision"], nodes=nodes, edges=wires)
+    assert reply.status_code == 200, reply.text
+    doc: dict[str, Any] = reply.json()
+    ran(project, doc)
+    state = produced[0].state("nd_pca")
+    assert isinstance(state, State)
+    key = key_of(project, doc, "nd_pca", "model")
+
+    projection = read_summary(project, key)["content"]["projection"]
+    assert projection["n_components"] == 2
+    assert projection["axis_unit"] == state.values["axis_unit"]
+    assert projection["explained_variance_ratio"] == pytest.approx(
+        state.arrays["explained_variance_ratio"].tolist()
+    )
+    assert projection["eigenvalues"] == pytest.approx(state.arrays["eigenvalues"].tolist())
+    for name in ("t2_limit_calibration", "t2_limit_new", "q_limit"):
+        assert projection[name] == pytest.approx(state.values[name])
+
+    loadings = state.arrays["loadings"]
+    axis = state.arrays["axis"]
+    found = table(project, key, table="loadings")
+    assert found.column_names == ["axis", "pc_1", "pc_2"]
+    assert column(found, "axis").tolist() == pytest.approx(axis.tolist())
+    for i in range(loadings.shape[1]):
+        assert column(found, f"pc_{i + 1}").tolist() == pytest.approx(loadings[:, i].tolist())
+    body = check_error(get(project, f"results/{key}/data"), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "path.result_key"
+
+
 def test_a_data_nodes_result_is_the_dataset(project: Project, pipeline: dict[str, Any]) -> None:
     ran(project, pipeline)
     key = key_of(project, pipeline, "nd_src", "spectra")
@@ -266,10 +308,18 @@ def test_result_refusals(
         check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
     ran(project, pipeline)
     model = key_of(project, pipeline, "nd_pls", "model")
-    assert read_summary(project, model)["content"]["producer"]["params"] == {"n_components": 3}
+    summary = read_summary(project, model)["content"]
+    assert summary["producer"]["params"] == {"n_components": 3}
+    assert summary["projection"] is None
     check_error(get(project, f"results/{model}/data"), 422, "REQUEST_INVALID")
+    body = check_error(get(project, f"results/{model}/data", table="loadings"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
     cv = key_of(project, pipeline, "nd_cv", "results")
     body = check_error(get(project, f"results/{cv}/data", table="candidates"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
+    body = check_error(get(project, f"results/{cv}/data", table="loadings"), 422,
                        "REQUEST_INVALID")  # fmt: skip
     assert body["params"]["errors"][0]["location"] == "query.table"
     snv = key_of(project, pipeline, "nd_snv", "spectra")

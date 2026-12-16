@@ -503,6 +503,20 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
 
 *(Proposed T6.00a.)* `content` of a `Results` also has `per_column`: `{ "<Y column>": { "<metric>": number | null } }`, the METHODS.md §8 CV metrics of every Y column in its original units, for a multi-column regression (PLS2) from `validate.cv` or `validate.nested_cv`; otherwise `null` (one Y column: `metrics` already are that column's; classification; `validate.grid_search`, which does not store them). With PLS2, `metrics.rmsecv` is in fitted units when Y was scaled (METHODS.md N28).
 
+*(Proposed T6.11a.)* `content` of a `Model` or `Transform` also has `projection`: when its cached `State` holds projection arrays (`loadings`, `explained_variance_ratio`, `eigenvalues`, `axis` — e.g. `explore.pca`), it is:
+```json
+{
+  "n_components": 5,
+  "axis_unit": "nm",
+  "explained_variance_ratio": [0.72, 0.18],
+  "eigenvalues": [12.3, 3.1],
+  "t2_limit_calibration": 9.45,
+  "t2_limit_new": 10.12,
+  "q_limit": 0.042
+}
+```
+Non-finite values are `null`. Non-projection `Model`/`Transform` states have `projection: null` (default `None`).
+
 **`GET …/results/{result_key}/preview`** → `200` Arrow IPC
 Query parameters:
 | Param | Values | Default |
@@ -538,7 +552,7 @@ Behaviour for `view=spectra`:
 *(Proposed T4.02c.)*
 - A key is known when a run of this engine session produced it and its entry (a data source node: its dataset) still exists; otherwise `404 RESULT_NOT_FOUND`. Keys shared by identical nodes name the last producer.
 - Summary: `created_at` = when the cache entry (or dataset) was written; `size_bytes` = its stored data files; non-finite metrics are `null`; `Model`/`Transform` `content` is `{ "producer": { "block_id", "block_version", "params" } }` only (the cached state holds no `kind` or `n_fitted`, §4.2).
-- Data columns, with their stored dtypes: `Spectra` = the §4.4 table view (`sample_id`, `group_id`?, Y columns, class column, metadata columns, one float64 column per axis value, named by the value as a float, e.g. `"1100.0"`) then `row_index`; a user column with a fixed column's name appears twice. `Table`: its columns. `Results`: `predictions`, or the table named by `?table=predictions|candidates`. `Folds`: `fold`, `repeat`, `part` (`train` | `validation`), `row_index`. `Model`/`Transform`, a missing `Results` table, or `table` on another type → `422 REQUEST_INVALID`. The 512 MB limit (512 × 1024² bytes) applies to the stored size; `params`: `result_key`, `size_bytes`, `max_bytes`.
+- Data columns, with their stored dtypes: `Spectra` = the §4.4 table view (`sample_id`, `group_id`?, Y columns, class column, metadata columns, one float64 column per axis value, named by the value as a float, e.g. `"1100.0"`) then `row_index`; a user column with a fixed column's name appears twice. `Table`: its columns. `Results`: `predictions`, or the table named by `?table=predictions|candidates`. `Folds`: `fold`, `repeat`, `part` (`train` | `validation`), `row_index`. *(Proposed T6.11a.)* `?table=loadings` on a projection `Model` whose `State` holds `loadings` (2-D shape `(p, A)`), `axis` (1-D length `p`), `explained_variance_ratio` and `eigenvalues` → `axis` (`float64`) and `pc_1` … `pc_<A>` (`float64`). Any other `table` on `Model`/`Transform`, or `?table=loadings` on a non-projection `State`, a missing `Results` table, or `table` on another type → `422 REQUEST_INVALID`. The 512 MB limit (512 × 1024² bytes) applies to the stored size; `params`: `result_key`, `size_bytes`, `max_bytes`.
 
 ### 2.9 Exports
 **`POST /projects/{project_id}/exports`** → `202`

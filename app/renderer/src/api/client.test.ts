@@ -7,6 +7,7 @@ import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  decodeArrowTable,
   decodePredictions,
   decodePredictionTable,
   decodePreview,
@@ -272,6 +273,70 @@ describe("decodePreview", () => {
     expect(Array.from(preview.x)).toEqual([900, 902, 904]);
     expect(Array.from(preview.y[0] ?? [])).toEqual([1, 2, 3]);
     expect(preview.rows).toEqual([4]);
+  });
+});
+
+describe("decodeArrowTable", () => {
+  const columnOf = (decoded: ReturnType<typeof decodeArrowTable>, name: string) => {
+    const found = decoded.columns.find((column) => column.name === name);
+    if (found === undefined) throw new Error(`missing column ${name}`);
+    return found;
+  };
+  const numbers = (decoded: ReturnType<typeof decodeArrowTable>, name: string) => {
+    const column = columnOf(decoded, name);
+    if (column.kind !== "number") throw new Error(`expected number column ${name}`);
+    return Array.from(column.values);
+  };
+
+  it("decodes float, int/bigint, string and boolean columns", () => {
+    const sent = tableFromArrays({
+      axis: new Float64Array([900, 902, 904]),
+      row_index: new BigInt64Array([0n, 1n, 2n]),
+      count32: new Int32Array([-1, 0, 2]),
+      sample_id: ["a", "bb", "ccc"],
+      flag: [true, false, true],
+    });
+    const decoded = decodeArrowTable(tableToIPC(sent, "stream"));
+    expect(decoded.numRows).toBe(3);
+    expect(decoded.columns.map((column) => [column.name, column.kind])).toEqual([
+      ["axis", "number"],
+      ["row_index", "number"],
+      ["count32", "number"],
+      ["sample_id", "string"],
+      ["flag", "boolean"],
+    ]);
+    expect(numbers(decoded, "axis")).toEqual([900, 902, 904]);
+    expect(numbers(decoded, "row_index")).toEqual([0, 1, 2]);
+    expect(numbers(decoded, "count32")).toEqual([-1, 0, 2]);
+    const strings = columnOf(decoded, "sample_id");
+    expect(strings.kind === "string" && strings.values).toEqual(["a", "bb", "ccc"]);
+    const booleans = columnOf(decoded, "flag");
+    expect(booleans.kind === "boolean" && booleans.values).toEqual([true, false, true]);
+  });
+
+  it("maps numeric nulls to NaN", () => {
+    const sent = tableFromArrays({ x: [1.5, null, 3.5] });
+    const decoded = decodeArrowTable(tableToIPC(sent, "stream"));
+    const column = columnOf(decoded, "x");
+    if (column.kind !== "number") throw new Error("expected a number column");
+    expect(column.values).toBeInstanceOf(Float64Array);
+    expect(column.values.length).toBe(3);
+    expect(column.values[0]).toBe(1.5);
+    expect(Number.isNaN(column.values[1] ?? 0)).toBe(true);
+    expect(column.values[2]).toBe(3.5);
+  });
+
+  it("decodes an empty table", () => {
+    const empty = decodeArrowTable(tableToIPC(tableFromArrays({}), "stream"));
+    expect(empty).toEqual({ numRows: 0, columns: [] });
+    const noRows = decodeArrowTable(
+      tableToIPC(tableFromArrays({ axis: new Float64Array(0) }), "stream"),
+    );
+    expect(noRows.numRows).toBe(0);
+    expect(noRows.columns).toHaveLength(1);
+    expect(noRows.columns[0]?.name).toBe("axis");
+    expect(noRows.columns[0]?.kind).toBe("number");
+    expect(numbers(noRows, "axis")).toEqual([]);
   });
 });
 

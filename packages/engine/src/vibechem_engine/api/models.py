@@ -261,10 +261,21 @@ class Producer(_Out):
     params: Params
 
 
+class ProjectionSummary(_Out):
+    n_components: int
+    axis_unit: str
+    explained_variance_ratio: list[float | None]
+    eigenvalues: list[float | None]
+    t2_limit_calibration: float | None = None
+    t2_limit_new: float | None = None
+    q_limit: float | None = None
+
+
 class StateSummary(_Out):
     """``Model`` and ``Transform``."""
 
     producer: Producer
+    projection: ProjectionSummary | None = None
 
 
 class SummaryAxis(_Out):

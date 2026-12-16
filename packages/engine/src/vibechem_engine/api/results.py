@@ -90,11 +90,37 @@ def _finite(value: Any) -> Any:
     return value
 
 
+def _projection(state: State) -> dict[str, Any] | None:
+    """``StateSummary.projection`` of a projection state, else ``None`` (DATA_MODEL.md §2.8)."""
+    arrays = state.arrays
+    if not all(name in arrays for name in ("loadings", "explained_variance_ratio", "eigenvalues")):
+        return None
+    loadings = np.asarray(arrays["loadings"])
+    n_components = state.values.get("n_components", loadings.shape[1])
+    return {
+        "n_components": int(cast(int, n_components)),
+        "axis_unit": str(state.values.get("axis_unit", "")),
+        "explained_variance_ratio": _finite(
+            np.asarray(arrays["explained_variance_ratio"]).tolist()
+        ),
+        "eigenvalues": _finite(np.asarray(arrays["eigenvalues"]).tolist()),
+        "t2_limit_calibration": _finite(state.values.get("t2_limit_calibration")),
+        "t2_limit_new": _finite(state.values.get("t2_limit_new")),
+        "q_limit": _finite(state.values.get("q_limit")),
+    }
+
+
 def summary(value: object, producer: Producer) -> dict[str, Any]:
     """The type-specific ``content`` of a result summary (DATA_MODEL.md §4.2)."""
     if isinstance(value, State):  # Model / Transform: the cached State holds no more
-        return {"producer": {"block_id": producer.block_id,
-                "block_version": producer.block_version, "params": dict(producer.params)}}  # fmt: skip
+        return {
+            "producer": {
+                "block_id": producer.block_id,
+                "block_version": producer.block_version,
+                "params": dict(producer.params),
+            },
+            "projection": _projection(value),
+        }
     if isinstance(value, SpectralDataset):
         axis = value.axis
         return {
@@ -133,14 +159,29 @@ def data_columns(value: object, table: str | None) -> _Columns:
     a ``Results`` table. ``REQUEST_INVALID`` for a result without that table."""
     if isinstance(value, Results):
         name = table or "predictions"
+        if name not in ("predictions", "candidates"):
+            raise invalid(("query", "table"), f"This result has no {name} table")
         found = value.candidates if name == "candidates" else value.predictions
         if found is None:
             raise invalid(("query", "table"), f"This result has no {name} table")
         return list(found.items())
+    if isinstance(value, State):
+        if table == "loadings":
+            arrays = value.arrays
+            if _projection(value) is not None and "axis" in arrays:
+                loadings = np.asarray(arrays["loadings"], dtype=np.float64)
+                axis = np.asarray(arrays["axis"], dtype=np.float64)
+                return [
+                    ("axis", axis),
+                    *(
+                        (f"pc_{i + 1}", np.asarray(loadings[:, i], dtype=np.float64))
+                        for i in range(loadings.shape[1])
+                    ),
+                ]
+            raise invalid(("query", "table"), "This result has no loadings table")
+        raise invalid(("path", "result_key"), "A Model or Transform has no table")
     if table is not None:
         raise invalid(("query", "table"), "Only Results have named tables")
-    if isinstance(value, State):
-        raise invalid(("path", "result_key"), "A Model or Transform has no table")
     if isinstance(value, SpectralDataset):  # the §4.4 table view, plus row_index
         columns: _Columns = [("sample_id", np.array(value.sample_ids, dtype=np.str_))]
         if value.group_ids is not None:
@@ -239,7 +280,9 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         "/projects/{project_id}/results/{result_key}/data", response_class=Response, **arrow()
     )
     def data(  # pyright: ignore[reportUnusedFunction]
-        project_id: str, result_key: str, table: Literal["predictions", "candidates"] | None = None
+        project_id: str,
+        result_key: str,
+        table: Literal["predictions", "candidates", "loadings"] | None = None,
     ) -> Response:
         with session.lock:
             path, producer, size, _ = known(project_id, result_key)
