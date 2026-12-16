@@ -36,7 +36,8 @@ from vibechem_engine.executor import MappedArray
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
 _N, _P, _OFFSET = 40, 300, 700
-_VIP = {"n_components": 3, "n_segments": 3, "threshold": 1.0}
+_VIP: dict[str, Any] = {"n_components": 3, "n_segments": 3, "threshold": 1.0}
+_VIP_PARAMS = VIPParams(n_components=3, n_segments=3, threshold=1.0)
 _SRC_KEY = "res_" + "7" * 64
 
 
@@ -109,11 +110,18 @@ def _run(
     nodes: list[dict[str, Any]] = [
         {"node_id": "src", "block_id": "test.source", "params": {}},
         {"node_id": "folds", "block_id": "validate.contiguous_blocks", "params": {"k": 5}},
-        {"node_id": "pls", "block_id": "model.pls", "params": {"n_components": 2, "n_components_mode": "fixed"}},  # fmt: skip
+        {
+            "node_id": "pls",
+            "block_id": "model.pls",
+            "params": {"n_components": 2, "n_components_mode": "fixed"},
+        },
         {"node_id": "val", **validation},
     ]
-    edges = [("src", "spectra", "folds", "spectra"), ("pls", "model", "val", "model"),
-             ("folds", "folds", "val", "folds")]  # fmt: skip
+    edges = [
+        ("src", "spectra", "folds", "spectra"),
+        ("pls", "model", "val", "model"),
+        ("folds", "folds", "val", "folds"),
+    ]
     if select:
         nodes.append({"node_id": "sel", "block_id": "select.vip", "params": _VIP})
         edges += [("src", "spectra", "sel", "spectra"), ("sel", "spectra", "pls", "spectra")]
@@ -131,7 +139,16 @@ def _run(
     executor = ThreadExecutor()
     try:
         keys = None if cache is None else {"src": {"spectra": _SRC_KEY}}
-        return run_pipeline(compiled, doc, REGISTRY, {"src": {"spectra": _noise()}}, executor, root_seed=3, cache=cache, source_keys=keys)  # fmt: skip
+        return run_pipeline(
+            compiled,
+            doc,
+            REGISTRY,
+            {"src": {"spectra": _noise()}},
+            executor,
+            root_seed=3,
+            cache=cache,
+            source_keys=keys,
+        )
     finally:
         executor.shutdown()
 
@@ -143,7 +160,10 @@ _GRID: dict[str, Any] = {
 }
 _NESTED: dict[str, Any] = {
     "block_id": "validate.nested_cv",
-    "params": {"n_jobs": 1, "inner_folds": {"block_id": "validate.contiguous_blocks", "params": {"k": 4}}},  # fmt: skip
+    "params": {
+        "n_jobs": 1,
+        "inner_folds": {"block_id": "validate.contiguous_blocks", "params": {"k": 4}},
+    },
 }
 
 
@@ -170,13 +190,19 @@ def _assert_training_rows_only(state: State, fold: Fold) -> None:
 
 def _separate(fold: Fold) -> list[float]:
     """The selection block fitted on its own on the fold's training rows."""
-    state = VIP().fit(_noise().rows(fold.train), VIPParams(**_VIP))
+    state = VIP().fit(_noise().rows(fold.train), _VIP_PARAMS)
     return [float(v) for v in state.arrays["axis"][state.arrays["keep"]]]
 
 
 def _expected(folds: list[Fold], node_id: str = "sel") -> list[dict[str, Any]]:
     return [
-        {"node_id": node_id, "block_id": "select.vip", "fold": f.fold, "repeat": f.repeat, "selected": _separate(f)}  # fmt: skip
+        {
+            "node_id": node_id,
+            "block_id": "select.vip",
+            "fold": f.fold,
+            "repeat": f.repeat,
+            "selected": _separate(f),
+        }
         for f in folds
     ]
 
@@ -200,9 +226,9 @@ def test_selection_once_on_all_rows_would_beat_the_null_model() -> None:
     better than the null model on noise: the test above can see a leak."""
     data = _noise()
     y = cast(NDArray[np.float64], data.y)[:, 0]
-    keep = VIP().fit(data, VIPParams(**_VIP)).arrays["keep"]
+    keep = VIP().fit(data, _VIP_PARAMS).arrays["keep"]
     position = {r: i for i, r in enumerate(data.row_index.tolist())}
-    folds = cast(FoldSet, ContiguousBlocks().apply(data, parse_params(ContiguousBlocks.params_type, {"k": 5})))
+    folds = ContiguousBlocks().apply(data, parse_params(ContiguousBlocks.params_type, {"k": 5}))
     leaky, null = 0.0, 0.0
     for f in folds.folds:
         tr = [position[r] for r in f.train.tolist()]
@@ -249,9 +275,13 @@ def test_a_cached_validation_node_keeps_its_selections(tmp_path: Path) -> None:
 def test_selection_before_the_folds_is_leakage() -> None:
     """No "select once on all rows" mode: a real selection block upstream of the fold
     source is rejected by the compiler (METHODS.md#selection-in-cv)."""
-    pairs = [("src", "spectra", "sel", "spectra"), ("sel", "spectra", "folds", "spectra"),
-             ("sel", "spectra", "pls", "spectra"), ("pls", "model", "val", "model"),
-             ("folds", "folds", "val", "folds")]  # fmt: skip
+    pairs = [
+        ("src", "spectra", "sel", "spectra"),
+        ("sel", "spectra", "folds", "spectra"),
+        ("sel", "spectra", "pls", "spectra"),
+        ("pls", "model", "val", "model"),
+        ("folds", "folds", "val", "folds"),
+    ]
     doc = {
         "nodes": [
             {"node_id": "src", "block_id": "test.source", "params": {}},
