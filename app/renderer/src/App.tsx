@@ -49,9 +49,14 @@ const DRAWER_HEIGHT_KEY = "vibechem.drawerHeight";
 const DRAWER_DEFAULT_HEIGHT = 240;
 const DRAWER_MIN_HEIGHT = 140;
 
+/** Upper bound for the drawer height (never below the minimum in a tiny window). */
+function maxDrawerHeight(): number {
+  return Math.max(DRAWER_MIN_HEIGHT, Math.round(window.innerHeight * 0.65));
+}
+
 /** Keep the drawer height between 140 px and 65 % of the window (R106 S4 (18)). */
 function clampDrawerHeight(height: number): number {
-  return Math.min(Math.max(height, DRAWER_MIN_HEIGHT), Math.round(window.innerHeight * 0.65));
+  return Math.min(Math.max(height, DRAWER_MIN_HEIGHT), maxDrawerHeight());
 }
 
 /** The saved drawer height; a missing or broken value gives the default. */
@@ -262,8 +267,10 @@ export function App() {
         />
         <div className="flex shrink-0 items-center justify-end gap-2">
           <ExecutionToolbar />
-          <span aria-hidden className="bg-border h-5 w-px" />
-          <ResourceMeter />
+          <span aria-hidden className="bg-border hidden h-5 w-px min-[960px]:block" />
+          <div className="hidden min-[960px]:flex">
+            <ResourceMeter />
+          </div>
           <Button
             aria-pressed={focusMode}
             aria-label={t(focusMode ? "toolbar.focus_mode_exit" : "toolbar.focus_mode")}
@@ -348,7 +355,7 @@ export function App() {
                   aria-orientation="horizontal"
                   aria-label={t("drawer.resize")}
                   aria-valuemin={DRAWER_MIN_HEIGHT}
-                  aria-valuemax={Math.round(window.innerHeight * 0.65)}
+                  aria-valuemax={maxDrawerHeight()}
                   aria-valuenow={drawerHeight}
                   tabIndex={0}
                   onPointerDown={(event) => {
@@ -373,14 +380,18 @@ export function App() {
                     event.currentTarget.releasePointerCapture?.(event.pointerId);
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "ArrowUp") setDrawerHeight((h) => clampDrawerHeight(h + 16));
-                    else if (event.key === "ArrowDown")
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setDrawerHeight((h) => clampDrawerHeight(h + 16));
+                    } else if (event.key === "ArrowDown") {
+                      event.preventDefault();
                       setDrawerHeight((h) => clampDrawerHeight(h - 16));
+                    }
                   }}
-                  className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-x-0 -top-1 h-2 cursor-ns-resize focus-visible:outline-2 focus-visible:outline-offset-0"
+                  className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-x-0 -top-1.5 h-2 cursor-ns-resize focus-visible:outline-2 focus-visible:outline-offset-0"
                 />
               )}
-              <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
+              <div className="bg-surface flex h-9 shrink-0 items-center justify-between border-b px-2">
                 <div
                   role="tablist"
                   aria-label={t("drawer.title")}

@@ -147,7 +147,7 @@ export async function startRun(options: {
   if (project === null) return null;
   if (lane === "manual" && useExecution.getState().manualRunId !== null) return null;
   useExecution.setState({ refusalKey: null });
-  if (lane === "manual") useExecution.setState({ error: null });
+  if (lane === "manual") useExecution.setState({ error: null, refusalKey: null });
   try {
     await flush();
     const meta = usePipeline.getState().meta;
