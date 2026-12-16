@@ -117,7 +117,10 @@ class PCR(Block):
 def _fit_pca(X: NDArray[np.float64]) -> tuple[Any, int]:
     """Scikit-learn full-SVD PCA of ``X`` and its numerical rank (the ``explore.pca`` rule)."""
     pca: Any = SklearnPCA(svd_solver="full")
-    pca.fit(X)
+    # A constant X has zero total variance: sklearn's explained_variance_ratio_ (unused here)
+    # divides 0/0; the rank below is 0 and the caller raises the typed error instead
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pca.fit(X)
     singular = np.asarray(pca.singular_values_, dtype=np.float64)
     # Centring leaves rounding noise relative to the raw X (a baseline offset), not to s_1
     noise = float(np.linalg.norm(X)) * max(X.shape) * np.finfo(np.float64).eps

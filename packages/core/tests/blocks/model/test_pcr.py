@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Any, cast
 
 import numpy as np
@@ -179,6 +180,12 @@ def test_bounds_and_constant_response_errors() -> None:
     with pytest.raises(ParamError) as one_row:
         PCR().fit(make_dataset(X[:1], y[:1]), params(n_components=2))
     assert one_row.value.params["constraint"] == "n_train >= 2 and rank(X) >= 1"
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no NumPy/sklearn warning before the typed error
+        with pytest.raises(ParamError) as constant_x:
+            PCR().fit(make_dataset(np.ones((6, 4)), y), params(n_components=2))
+    assert constant_x.value.params["constraint"] == "n_train >= 2 and rank(X) >= 1"
 
     with pytest.raises(BlockInputError) as constant:
         PCR().fit(make_dataset(X, np.ones(6)), params(n_components=2))
