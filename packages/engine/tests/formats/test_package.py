@@ -444,3 +444,58 @@ def test_predict_summary_uses_post_preprocessing_row_count_and_relaxed_axis_tol(
     pred = predict(pkg, new_nan)
     assert pred.summary["n_samples"] == 3
     assert len(pred.table["y_pred_octane"]) == 3
+
+
+def _model_doc(model_block: str, model_params: dict[str, Any]) -> dict[str, Any]:
+    doc = _doc(split=False)
+    node = next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")
+    node["block_id"] = model_block
+    node["params"] = model_params
+    return doc
+
+
+def _narrow_gasoline(n: int = 40) -> SpectralDataset:
+    data = _gasoline(n)
+    return SpectralDataset(
+        data.X[:, :5],
+        Axis(data.axis.values[:5], "nm"),
+        signal_unit=data.signal_unit,
+        sample_ids=data.sample_ids,
+        row_index=data.row_index,
+        source_id=data.source_id,
+        y=data.y,
+        y_columns=data.y_columns,
+        y_units=data.y_units,
+    )
+
+
+def test_pcr_package_prediction_equals_the_pipeline(tmp_path: Path) -> None:
+    flat, data = _model_doc("model.pcr", {"n_components": 4}), _gasoline()
+    package = build_package(flat, "nd_pls", data, name="pcr", executor=_inline())
+    write_model(package, tmp_path / "pcr.vcm")
+    run = Pipeline(flat).run({"gas": data}, executor=_inline())
+    want = results_table(run)
+    got = predict(read_model(tmp_path / "pcr.vcm"), data).table
+    np.testing.assert_allclose(got["y_pred_octane"], want["y_pred_octane"], rtol=0, atol=1e-12)
+    assert list(got["sample_id"]) == list(want["sample_id"])
+
+
+def test_mlr_package_prediction_equals_the_pipeline_and_has_no_q_limit(tmp_path: Path) -> None:
+    flat, data = _model_doc("model.mlr", {}), _narrow_gasoline()
+    pre = next(n for n in flat["nodes"] if n["node_id"] == "nd_snv")
+    pre["block_id"] = "preprocess.autoscale"  # SNV rows sum to zero, so it lowers MLR rank
+    pre["params"] = {}
+    package = build_package(flat, "nd_pls", data, name="mlr", executor=_inline())
+    write_model(package, tmp_path / "mlr.vcm")
+    run = Pipeline(flat).run({"gas": data}, executor=_inline())
+    want = results_table(run)
+    prediction = predict(read_model(tmp_path / "mlr.vcm"), data)
+    np.testing.assert_allclose(prediction.table["y_pred_octane"], want["y_pred_octane"], rtol=0, atol=1e-12)  # fmt: skip
+    assert list(prediction.table["sample_id"]) == list(want["sample_id"])
+    ad = package.manifest.applicability
+    assert ad is not None
+    assert ad.q_limit is None
+    assert ad.q_limit_approximated is False
+    assert np.isfinite(prediction.table["q"]).all()
+    assert not prediction.table["outside_q"].any()
+    assert prediction.summary["n_outside_q"] == 0

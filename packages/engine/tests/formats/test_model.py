@@ -254,6 +254,18 @@ def test_bad_applicability_is_a_schema_error(change: dict[str, Any]) -> None:
         ModelManifest.model_validate(doc)
 
 
+def test_applicability_accepts_null_q_limit_and_refuses_nan() -> None:
+    manifest = ModelManifest.model_validate_json(
+        json.dumps({**MANIFEST, "applicability": {**APPLICABILITY, "q_limit": None}})
+    )
+    assert manifest.applicability is not None
+    assert manifest.applicability.q_limit is None
+    with pytest.raises(ValueError):  # noqa: PT011  (pydantic ValidationError)
+        ModelManifest.model_validate_json(
+            json.dumps({**MANIFEST, "applicability": {**APPLICABILITY, "q_limit": float("nan")}})
+        )
+
+
 def test_rejects_deflated_zip_bomb_with_spoofed_file_size(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -14,7 +14,9 @@ from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.metrics import accuracy_score, recall_score, roc_auc_score  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import parse_params
+from vibechem_core.block import NoParams, parse_params
+from vibechem_core.blocks.model.mlr import MLR
+from vibechem_core.blocks.model.pcr import PCR, PCRParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.validate.cv import (
@@ -435,3 +437,45 @@ def test_monte_carlo_cv_runs_through_cross_validate_and_matches_sklearn() -> Non
         rng=np.random.default_rng(1),
     )
     assert 1 <= int(cast(Results, out_vdv["results"]).metrics["n_lv"]) <= N_LV
+
+
+def test_pcr_cv_picks_an_lv_count_and_model_output_is_a_refit_at_n_lv() -> None:
+    data = dataset()
+    folds = kfold(data)
+    pcr = parse_params(PCRParams, {"n_components": N_LV})
+    fold_runs = [
+        FoldRun(f, PCR().fit(data.rows(f.train), pcr), data.rows(f.validation)) for f in folds.folds
+    ]
+    out = CrossValidation().apply(PCR().fit(data, pcr), folds, parse_params(CVParams, {}), fold_runs)  # fmt: skip
+    result = cast(Results, out["results"])
+    n_lv = int(result.metrics["n_lv"])
+    assert 1 <= n_lv <= N_LV
+    assert result.details["lv"] == list(range(N_LV + 1))
+    assert n_lv == 1 + int(np.argmin(result.details["rmsecv"][1:]))
+    refit = PCR().fit(
+        data, parse_params(PCRParams, {"n_components": n_lv, "n_components_mode": "fixed"})
+    )
+    actual = PCR().apply(data, parse_params(PCRParams, {}), cast(Any, out["model"]))["y_pred_y0"]
+    expected = PCR().apply(data, parse_params(PCRParams, {}), refit)["y_pred_y0"]
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib
+
+
+def test_mlr_cv_has_one_level_and_reports_n_lv_one() -> None:
+    data = dataset()
+    folds = kfold(data)
+    fold_runs = [
+        FoldRun(f, MLR().fit(data.rows(f.train), NoParams()), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    out = CrossValidation().apply(
+        MLR().fit(data, NoParams()), folds, parse_params(CVParams, {}), fold_runs
+    )
+    result = cast(Results, out["results"])
+    assert result.metrics["n_lv"] == 1
+    assert result.details["lv"] == [0, 1]
+    assert len(result.details["rmsecv"]) == 2
+    assert result.metrics["rmsecv"] == pytest.approx(result.details["rmsecv"][1], rel=1e-12)
+    model = cast(Any, out["model"])
+    expected = MLR().apply(data, NoParams(), MLR().fit(data, NoParams()))["y_pred_y0"]
+    actual = MLR().apply(data, NoParams(), model)["y_pred_y0"]
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib

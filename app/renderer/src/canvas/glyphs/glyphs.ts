@@ -587,14 +587,25 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [19.5, 15, 1.8],
     ],
   },
-  "model.linear": {
+  "model.mlr": {
     cls: "model",
-    provisional: true,
     d: [AXES, "M6 18 20 6", "M9 12.3v3.1M14 13.1v-1.4M17 6.5v2"],
     dots: [
       [9, 12.3],
       [14, 13.1],
       [17, 6.5],
+    ],
+  },
+  "model.pcr": {
+    cls: "model",
+    d: ["M4 20 20 4", "m9 9 6 6", "M6 18 21 9"],
+    dots: [
+      [7, 15],
+      [10, 15.5],
+      [9, 11.5],
+      [14.5, 11],
+      [15, 7.5],
+      [17.5, 9],
     ],
   },
   "model.classifier": {

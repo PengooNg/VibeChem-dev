@@ -455,3 +455,53 @@ def test_permutation_cache_hit_and_leakage_rejection(tmp_path: Path) -> None:
     }
     leaky = compile_pipeline(leaky_doc, REGISTRY)
     assert any(i.code == PIPELINE_LEAKAGE for i in leaky.issues)
+
+
+def test_permutation_runs_with_pcr_and_mlr() -> None:
+    b = 4
+    ds = _gasoline_dataset()
+    doc_pcr = _perm_pipeline(
+        n_permutations=b,
+        seed=5,
+        model_block="model.pcr",
+        model_params={"n_components": 3, "n_components_mode": "fixed"},
+    )
+    run_pcr = run_pipeline(
+        compile_pipeline(doc_pcr, REGISTRY),
+        doc_pcr,
+        REGISTRY,
+        {"src": {"spectra": ds}},
+        ThreadExecutor(),
+        root_seed=17,
+    )
+    assert run_pcr.status == "succeeded", run_pcr.errors
+    res_pcr = cast(Results, run_pcr.output("perm", "results"))
+    assert res_pcr.kind == "permutation"
+    assert {"p_value", "p_value_train", "score_cv", "score_train"} <= set(res_pcr.metrics)
+    assert 1.0 / (b + 1) - 1e-12 <= res_pcr.metrics["p_value"] <= 1.0
+    assert len(res_pcr.details["correlations"]) == b + 1
+    assert res_pcr.details["correlations"][0] == 1.0
+
+    doc_mlr = _perm_pipeline(
+        n_permutations=b, seed=6, model_block="model.mlr", pre_block="preprocess.cut"
+    )
+    for node in doc_mlr["nodes"]:
+        if node["node_id"] == "mdl":
+            node["params"] = {}
+        elif node["node_id"] == "pre":
+            node["params"] = {"ranges": [[900.0, 908.0]]}
+    run_mlr = run_pipeline(
+        compile_pipeline(doc_mlr, REGISTRY),
+        doc_mlr,
+        REGISTRY,
+        {"src": {"spectra": ds}},
+        ThreadExecutor(),
+        root_seed=17,
+    )
+    assert run_mlr.status == "succeeded", run_mlr.errors
+    res_mlr = cast(Results, run_mlr.output("perm", "results"))
+    assert res_mlr.kind == "permutation"
+    assert {"p_value", "p_value_train", "score_cv", "score_train"} <= set(res_mlr.metrics)
+    assert 1.0 / (b + 1) - 1e-12 <= res_mlr.metrics["p_value"] <= 1.0
+    assert len(res_mlr.details["correlations"]) == b + 1
+    assert res_mlr.details["correlations"][0] == 1.0

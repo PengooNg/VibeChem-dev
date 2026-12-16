@@ -478,6 +478,23 @@
           "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
           "n_components_mode.options.fixed": "この数で固定"
         }
+      },
+      "pcr": {
+        "title": "主成分回帰 (PCR)",
+        "tip": "スペクトルの主成分（変動の大きい方向）を取り出し、その上で線形回帰を行うことで基準値を予測します。シンプルで安定した校正モデルです。",
+        "search": "PCR, 主成分回帰, PCA 回帰, 回帰, 検量線",
+        "params": {
+          "n_components": "主成分 (PC) の数",
+          "n_components_mode": "主成分の決め方",
+          "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
+          "n_components_mode.options.fixed": "この数で固定"
+        }
+      },
+      "mlr": {
+        "title": "重回帰分析 (MLR)",
+        "tip": "波長ごとに係数を1つ持つ直線式をあてはめます。訓練サンプル数より変数の数が少ない必要があるため、先に変数を選択するか範囲を切り出してください。",
+        "search": "MLR, 重回帰, 最小二乗法, OLS, 回帰",
+        "params": {}
       }
     },
     "validate": {
