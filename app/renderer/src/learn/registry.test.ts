@@ -113,7 +113,7 @@ describe("learn registry", () => {
     }
     expect(hasLearnContent("unknown.block")).toBe(false);
     expect(await loadLearnContent("unknown.block")).toBeNull();
-  });
+  }, 30_000); // spawns `uv run python`: over the 5 s default on a loaded machine
 
   it("loads a block's module lazily and caches the promise", async () => {
     const loader = vi.fn(() => Promise.resolve({ default: SAMPLE }));

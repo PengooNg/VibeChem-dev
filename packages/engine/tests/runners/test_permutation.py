@@ -505,3 +505,25 @@ def test_permutation_runs_with_pcr_and_mlr() -> None:
     assert 1.0 / (b + 1) - 1e-12 <= res_mlr.metrics["p_value"] <= 1.0
     assert len(res_mlr.details["correlations"]) == b + 1
     assert res_mlr.details["correlations"][0] == 1.0
+
+
+def test_permutation_runs_with_ridge() -> None:
+    b = 4
+    doc = _perm_pipeline(
+        n_permutations=b, seed=7, model_block="model.ridge", model_params={"alpha": 0.01}
+    )
+    run_ridge = run_pipeline(
+        compile_pipeline(doc, REGISTRY),
+        doc,
+        REGISTRY,
+        {"src": {"spectra": _gasoline_dataset()}},
+        ThreadExecutor(),
+        root_seed=17,
+    )
+    assert run_ridge.status == "succeeded", run_ridge.errors
+    res = cast(Results, run_ridge.output("perm", "results"))
+    assert res.kind == "permutation"
+    assert {"p_value", "p_value_train", "score_cv", "score_train"} <= set(res.metrics)
+    assert 1.0 / (b + 1) - 1e-12 <= res.metrics["p_value"] <= 1.0
+    assert len(res.details["correlations"]) == b + 1
+    assert res.details["correlations"][0] == 1.0

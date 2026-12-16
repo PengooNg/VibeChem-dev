@@ -15,10 +15,13 @@ from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportM
 from sklearn.metrics import accuracy_score, recall_score, roc_auc_score  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import NoParams, parse_params
+from vibechem_core.blocks.model.elastic_net import ElasticNet, ElasticNetParams
+from vibechem_core.blocks.model.lasso import Lasso, LassoParams
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR, PCRParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
+from vibechem_core.blocks.model.ridge import Ridge, RidgeParams
 from vibechem_core.blocks.validate.cv import (
     VALIDATION_CLASS_MISSING_IN_FOLD,
     VALIDATION_FOLDS_INVALID,
@@ -478,4 +481,35 @@ def test_mlr_cv_has_one_level_and_reports_n_lv_one() -> None:
     model = cast(Any, out["model"])
     expected = MLR().apply(data, NoParams(), MLR().fit(data, NoParams()))["y_pred_y0"]
     actual = MLR().apply(data, NoParams(), model)["y_pred_y0"]
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib
+
+
+def penalised_model(block_id: str) -> tuple[Any, Any]:
+    if block_id == "model.ridge":
+        return Ridge(), parse_params(RidgeParams, {"alpha": 0.5})
+    if block_id == "model.lasso":
+        return Lasso(), parse_params(LassoParams, {"alpha": 0.05})
+    return ElasticNet(), parse_params(ElasticNetParams, {"alpha": 0.05, "l1_ratio": 0.5})
+
+
+@pytest.mark.parametrize("block_id", ["model.ridge", "model.lasso", "model.elastic_net"])
+def test_penalised_models_cv_have_one_level_and_report_n_lv_one(block_id: str) -> None:
+    data = dataset()
+    folds = kfold(data)
+    block, params = penalised_model(block_id)
+    fold_runs = [
+        FoldRun(f, block.fit(data.rows(f.train), params), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    out = CrossValidation().apply(
+        block.fit(data, params), folds, parse_params(CVParams, {}), fold_runs
+    )
+    result = cast(Results, out["results"])
+    assert result.metrics["n_lv"] == 1
+    assert result.details["lv"] == [0, 1]
+    assert len(result.details["rmsecv"]) == 2
+    assert result.metrics["rmsecv"] == pytest.approx(result.details["rmsecv"][1], rel=1e-12)
+    model = cast(Any, out["model"])
+    expected = block.apply(data, params, block.fit(data, params))["y_pred_y0"]
+    actual = block.apply(data, params, model)["y_pred_y0"]
     np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib

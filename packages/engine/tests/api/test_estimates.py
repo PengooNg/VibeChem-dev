@@ -124,3 +124,21 @@ def test_estimates_for_grid_search_and_nested_cv(tmp_path: Path) -> None:
     assert est["nd_gs"] > est["nd_cv"]
     assert est["nd_ncv"] is not None
     assert est["nd_ncv"] > est["nd_gs"]
+
+
+def test_estimates_for_penalised_models_match_mlr(tmp_path: Path) -> None:
+    project = _fake_project(tmp_path, "ds_1", n_samples=100, n_variables=50)
+    estimates: dict[str, float | None] = {}
+    for block_id in ("model.mlr", "model.ridge", "model.lasso", "model.elastic_net"):
+        doc = {
+            "nodes": [
+                _node("nd_src", "data.dataset", {"dataset_id": "ds_1"}),
+                _node("nd_mdl", block_id),
+            ],
+            "edges": [_edge("nd_src", "spectra", "nd_mdl", "spectra")],
+        }
+        estimates[block_id] = estimate_pipeline(tmp_path, project, doc, REGISTRY)["nd_mdl"]
+    assert estimates["model.mlr"] is not None
+    assert estimates["model.mlr"] > 0
+    for block_id in ("model.ridge", "model.lasso", "model.elastic_net"):
+        assert estimates[block_id] == estimates["model.mlr"]

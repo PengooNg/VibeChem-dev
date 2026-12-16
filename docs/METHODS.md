@@ -76,6 +76,7 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 | N33 | PCA (`explore.pca`, T6.04a): scaling, component count, confidence, the T² limits | **Centring only** inside the block (training means; autoscaling is a visible block, as Q4); `n_components` A **default 10**, capped at n_max = min(n_train − 2, p − 1) with warning `BLOCK_PCA_COMPONENTS_CAPPED`; `confidence` **default 0.95**; T², Q and leverage use **all A components**; the state keeps **two T² limits**: the Beta limit for the calibration rows and the F limit for new rows | pengoo `_fit_pca` autoscaled inside, fitted 10 components and took T²/Q on the count reaching 95 % cumulative variance; here the count is the user's and visible. n_train − 2 keeps both limits defined (the Beta limit needs n − A − 1 > 0) and p − 1 keeps a residual for Q. pengoo used the new-row F limit for the calibration rows (TECH_STACK.md §11.2 defect); the calibration rows were part of the fit, so their T² follows a scaled Beta distribution (Tracy, Young & Mason 1992). The scores table cannot tell which rows were fitted, so the consumer picks the limit (diagnostics: Beta; prediction, T6.13a: F). Defaults 10 and 0.95 follow pengoo; no source prescribes them |
 | N34 | PCA Q limit when Jackson–Mudholkar is undefined | **h₀ ≤ 0 → Box's approximation** Q_α = g·χ²_{h,1−α}, g = θ₂/θ₁, h = θ₁²/θ₂, with warning `BLOCK_PCA_Q_LIMIT_APPROXIMATED` (`params.h0`); **no residual variance** (A ≥ rank of the centred training X) → `BLOCK_PARAM_INVALID` (`constraint` = `n_components < <rank>`) | pengoo fell back to the 95th percentile of the calibration Q without saying so; Box's moment-matched χ² is the published alternative (Box 1954; Nomikos & MacGregor 1995) and is defined whenever θ₁ > 0. h₀ ≤ 0 happens with one large residual eigenvalue over a flat noise floor. With no residual every Q is rounding noise, so no limit can mean anything |
 | N35 | PCR and MLR (`model.pcr`, `model.mlr`, T6.07a): scaling, component count, how MLR is fitted and validated | **Centring only** inside both blocks (autoscaling is a visible block, Q4); no `y_transform` input (scale Y with a visible block and read the CV per column); PCR `n_components` **default 20** with `n_components_mode` as PLS, bound n_min = min(n_train − 1, p, rank), cap warning `BLOCK_PCR_COMPONENTS_CAPPED`; no PCR counterpart of `BLOCK_PLS_EQUIVALENT_MLR`. **MLR = PCR with all p components** (same least-squares solution, same state layout); rank < p → `BLOCK_MLR_UNDERDETERMINED`, never a pseudo-inverse; no tuning parameter, so its CV curve has a = 0 and a = 1 and `n_lv` = 1; model packages store `q_limit` = null for MLR | Same defaults as PLS so a user can swap the model block without retuning. A pseudo-inverse MLR with p > n fits the training rows exactly and predicts new rows badly without a warning; the typed error points to variable selection instead. One state layout lets every validation block, the test set and the package code run PCR and MLR without a second code path; MLR's Q is 0 by construction (its components span X), so a Q limit would be meaningless. |
+| N36 | Ridge, Lasso and Elastic Net (`model.ridge`, `model.lasso`, `model.elastic_net`, T6.07b): scaling, penalty defaults, tuning, convergence | **Centring only** (as N35); scikit-learn's own objectives, so `alpha` means what it means there (Ridge: sum of squares; Lasso and Elastic Net: sum of squares / 2n). Defaults **`alpha` = 0.001** (all three), `l1_ratio` = 0.5 in [0.01, 1], `max_iter` = 10000, coordinate-descent `tol` = 1e-6 (not a parameter); `alpha` and `l1_ratio` are tuned as model options of the grid search and nested CV search space; no component sweep (`tuning_param` = null, as MLR); a fit that reaches `max_iter` warns `BLOCK_SOLVER_NOT_CONVERGED`; model packages do not include these models yet | scikit-learn's default `alpha` = 1 sets every Lasso coefficient to zero on typical absorbance spectra. Tuning `alpha` is expected; the default only has to give a usable first model. A package needs T² and Q from scores, which a penalised regression does not have. |
 | N16 | PLS component sign | fix after fitting: largest-\|w\| element of each weight vector positive (scores and loadings flipped with it) | Signs from SVD/NIPALS can differ between BLAS builds; predictions do not change, plots and saved states do (ARCHITECTURE.md: same results across OS). |
 
 ---
@@ -578,6 +579,51 @@ Fold blocks output `folds: Folds` (DATA_MODEL.md §4): for each fold, the valida
 
 ---
 
+<a id="ridge"></a>
+### Ridge regression (`model.ridge`) · T6.07b
+*DRAFT (T6.07b): new entry, Quan corrects and approves; choices in N36 (§0).*
+- **Definition.** Least squares with a penalty on the sum of squared coefficients (L2), fitted with an intercept.
+- **Formula.** B = argmin ‖Y₀ − X₀B‖² + α‖B‖² = (X₀ᵀX₀ + αI)⁻¹X₀ᵀY₀, with X₀ = X − x̄, Y₀ = Y − ȳ (training means; X is not scaled, Q4). ŷ = ȳ + (x − x̄)B. The intercept is not penalised.
+- **Steps.** `fit`: 1 centre X and Y with the training means · 2 solve the penalised least squares (scikit-learn `Ridge`) · 3 store x̄, ȳ and B. `apply`: 4 ŷ = ȳ + (x − x̄)B.
+- **State.** Arrays `x_mean`, `y_mean`, `x_std` = 1, `y_std` = 1, `coefficients` (p × k), `axis`; values `n_components` = 1, `tuning_param` = null, `y_columns`, `axis_unit`, `y_transform` = false. No scores or loadings.
+- **Parameters.** `alpha` > 0, default 0.001 (N36).
+- **Validation.** As [MLR](#mlr): the sweep has two levels (training mean, fitted model), so `n_lv` = 1. `alpha` is tuned as a model option of the grid search or nested CV search space ([any regression model](#cv-any-model)).
+- **Edge cases.** Constant y, missing y, NaN and axis mismatch as [PCR](#pcr). More variables than samples is allowed.
+- **Reference values.** Coefficients and predictions equal the closed form solved with `np.linalg.solve`, one and two Y columns (`T-lib`).
+- **Tolerance.** `T-lib`.
+- **Implementation.** Wrap scikit-learn `Ridge`.
+- **Reference.** `hoerl1970ridge`.
+
+<a id="lasso"></a>
+### Lasso regression (`model.lasso`) · T6.07b
+*DRAFT (T6.07b): new entry, Quan corrects and approves; choices in N36 (§0).*
+- **Definition.** Least squares with a penalty on the sum of absolute coefficients (L1), which sets coefficients to exactly zero.
+- **Formula.** For each Y column: b = argmin ‖y₀ − X₀b‖² / (2n) + α‖b‖₁. With X₀ᵀX₀/n = cI (orthogonal design) the solution is bⱼ = S(zⱼ, α) / c, z = X₀ᵀy₀/n, S(z, α) = sign(z)·max(|z| − α, 0).
+- **Steps.** `fit`: 1 centre X and Y with the training means · 2 coordinate descent (scikit-learn `Lasso`), each Y column on its own, with a warning if a fit reaches `max_iter` · 3 store x̄, ȳ and B. `apply`: 4 ŷ = ȳ + (x − x̄)B.
+- **State.** As [Ridge](#ridge).
+- **Parameters.** `alpha` > 0, default 0.001; `max_iter` ≥ 1, default 10000 (advanced). `tol` = 1e-6, fixed (N36).
+- **Validation.** As [Ridge](#ridge).
+- **Edge cases.** As [Ridge](#ridge). Not converged within `max_iter` → warning `BLOCK_SOLVER_NOT_CONVERGED` (`max_iter`); the coefficients of the last iteration are used.
+- **Reference values.** Orthogonal design: coefficients equal the soft-threshold solution, some of them exactly zero (`T-exact`).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Wrap scikit-learn `Lasso`.
+- **Reference.** `tibshirani1996lasso`.
+
+<a id="elastic-net"></a>
+### Elastic Net regression (`model.elastic_net`) · T6.07b
+*DRAFT (T6.07b): new entry, Quan corrects and approves; choices in N36 (§0).*
+- **Definition.** Least squares with a mixed L1 and L2 penalty.
+- **Formula.** For each Y column: b = argmin ‖y₀ − X₀b‖² / (2n) + αρ‖b‖₁ + α(1 − ρ)‖b‖² / 2, ρ = `l1_ratio`. With X₀ᵀX₀/n = cI: bⱼ = S(zⱼ, αρ) / (c + α(1 − ρ)).
+- **Steps.** As [Lasso](#lasso) with scikit-learn `ElasticNet`.
+- **State.** As [Ridge](#ridge).
+- **Parameters.** `alpha` > 0, default 0.001; `l1_ratio` in [0.01, 1], default 0.5 (1 is the Lasso); `max_iter` ≥ 1, default 10000 (advanced). `tol` = 1e-6, fixed (N36).
+- **Validation.** As [Ridge](#ridge); `alpha` and `l1_ratio` can both be tuned.
+- **Edge cases.** As [Lasso](#lasso).
+- **Reference values.** Orthogonal design: coefficients equal the closed form above (`T-exact`); `l1_ratio` = 1 equals `model.lasso` (`T-exact`).
+- **Tolerance.** `T-exact`.
+- **Implementation.** Wrap scikit-learn `ElasticNet`.
+- **Reference.** `zou2005elasticnet`.
+
 <a id="plsda"></a>
 ## 7. PLS-DA (`model.plsda`) · T1.13
 - **Definition.** PLS2 on a dummy-coded class matrix; a sample is assigned to the class with the largest predicted value.
@@ -669,7 +715,7 @@ All metrics are computed in **original Y units** (inverse Y scaling first) and p
 - **Reference.** `stone1974cv`, `martens1989`, `mevik2007pls`.
 
 <a id="cv-any-model"></a>
-**Any regression model (T6.07a).** `validate.cv`, `validate.grid_search`, `validate.nested_cv`, `validate.permutation` and `validate.test_set` take any model whose state has the array layout of `model.pls` (`x_mean`, `x_std`, `y_mean`, `y_std`, `rotations`, `y_loadings`, `coefficients`): PLS, PLS-DA, [PCR](#pcr) and [MLR](#mlr). A model block declares its tuning parameter in the class attribute `tuning_param`: `n_components` for PLS, PLS-DA and PCR, `None` for MLR. The engine runners touch only that parameter: the permutation test fixes it at n_lv, the grid search's LV cap M (N31) reads it, and a model without one counts as M = 1. A state without a sweep (value `tuning_param` = null) gives the two-level sweep of [MLR](#mlr) and `truncate` returns it unchanged. PLS states carry no `tuning_param` value, so their results and golden files do not change.
+**Any regression model (T6.07a).** `validate.cv`, `validate.grid_search`, `validate.nested_cv`, `validate.permutation` and `validate.test_set` take any model whose state has the array layout of `model.pls` (`x_mean`, `x_std`, `y_mean`, `y_std`, `rotations`, `y_loadings`, `coefficients`): PLS, PLS-DA, [PCR](#pcr) and [MLR](#mlr); [Ridge](#ridge), [Lasso](#lasso) and [Elastic Net](#elastic-net) carry no `rotations` or `y_loadings`, which only a component sweep reads (T6.07b). A model block declares its tuning parameter in the class attribute `tuning_param`: `n_components` for PLS, PLS-DA and PCR, `None` for MLR, Ridge, Lasso and Elastic Net. The engine runners touch only that parameter: the permutation test fixes it at n_lv, the grid search's LV cap M (N31) reads it, and a model without one counts as M = 1. A state without a sweep (value `tuning_param` = null) gives the two-level sweep of [MLR](#mlr) and `truncate` returns it unchanged. PLS states carry no `tuning_param` value, so their results and golden files do not change.
 
 <a id="lv-rules"></a>
 ### LV-number rules (`vibechem_core.lv_rules`) · T2.10a
