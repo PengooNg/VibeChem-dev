@@ -66,6 +66,8 @@ class VIP(Block):
     def fit(self, spectra: SpectralDataset, params: VIPParams) -> State:
         require_y(spectra)
         p = spectra.n_variables
+        # Step 1: LV count: scorer.score(all columns) in search_max, else n_components;
+        # fit the PLS model on all training rows at that count
         if params.n_components_mode == "search_max":
             scorer = SubsetScorer(
                 spectra, params.n_segments, params.n_components, params.n_components_mode
@@ -75,7 +77,7 @@ class VIP(Block):
             n_lv = params.n_components
         pls_state = fit_pls(spectra, n_lv)
 
-        # Step 1: VIP of every variable from the fitted PLS, selected when above threshold
+        # Step 2: VIP of every variable from the fitted PLS, selected when above threshold
         scores = vip(pls_state)
         keep = np.flatnonzero(scores > params.threshold).astype(np.int64)
         check_selection(keep, "vip")
