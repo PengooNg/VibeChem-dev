@@ -165,20 +165,20 @@ Every tool call goes through `scripts/permission_gate.py` (a PreToolUse hook in 
 - Quan can still run anything himself with the `!` prefix.
 
 ## 6. Dual-platform setup
-_(Master/Worker Orchestration · updated 2026-12-15)_
+_(Master/Worker Orchestration · updated 2026-12-16)_
 
 | Item | Path | Purpose |
 |---|---|---|
 | Claude instructions | `CLAUDE.md` | Master orchestration rules for Claude Code (`Opus 5.5` on truly hard steps, `Sonnet 5.5` default) |
 | Antigravity & OpenCode entry | `AGENTS.md` | Master orchestration rules for Antigravity (`Gemini 4 Neon` + `Gemini 4 Hydrogen`) plus OpenCode Worker Override banner |
-| Coding worker contract | `docs/rules/WORKER.md` | Lean execution rules + mandatory CSS scale units (`px`/`%`/`rem`/`em`/`ch`) for OpenCode Go workers (`deepseek-v4.1-flash`, `deepseek-v4-pro`, `minimax-m4`, `kimi-k3.1-pro`, `qwen4-max`, `glm-5.4`, `mimo-v2.6-pro`) |
+| Coding worker contract | `docs/rules/WORKER.md` | Lean execution rules + mandatory CSS scale units (`px`/`%`/`rem`/`em`/`ch`) and shared-meter guardrails for OpenCode Go workers (`deepseek-v4.1-flash`, `mimo-v2.6-pro`, `deepseek-v4-pro`, escalation-only `minimax-m4`) |
 | Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test`, `caveman`) so vendored skills stay single-source |
 | Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr,mock-test}/SKILL.md` | Workflow skills for `next step` / `contingency` execution on Neon, Hydrogen visual sweeps/CI logs, and optional on-demand `/review-pr` |
 | Permission + quiet-test hooks | `.claude/settings.json`, `scripts/permission_gate.py`, `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | PreToolUse realm, release-repo, and quiet-test enforcement (note: Quan-only allowlist required for `t3-code` MCP `delegate_task`) |
 
 **Tool parity & delegation flow:**
 - **Context7 MCP:** active on both platforms (`context7` in `.mcp.json`, `context7_context7` in Antigravity).
-- **Master → Worker dispatch (`delegate_task`):** Masters read specs, write a self-contained Execution Packet in `.cache/worker-briefs/<step-id>.md`, and auto-delegate coding to the selected OpenCode Go model via T3 `delegate_task` (bypassing Master selection only when Quan types `contingency`).
+- **Master → Worker dispatch (`delegate_task`) & Master-Solo override:** Masters read specs, write a self-contained Execution Packet in `.cache/worker-briefs/<step-id>.md` (splitting tests/i18n/e2e onto `deepseek-v4.1-flash`), and auto-delegate coding to the selected OpenCode Go model via T3 `delegate_task` (`--contingency` bypasses Master selection). When OpenCode Go hits its limit or Quan instructs a Master to replace the worker directly, the Master codes solo with zero config changes.
 - **Claude-only tools (`Humanizer`, `/security-review`) and `.claude/agents/*`:** `AGENTS.md` embeds the exact security checklist, prose cleanup, and sequential review rules when Antigravity acts as Master.
 - **No mandatory cross-platform Neon stop:** Master-reviews-Worker satisfies author ≠ judge; `AGENTS.md` and `.agents/` stay excluded from `PengooNg/VibeChem` public release exports.
 

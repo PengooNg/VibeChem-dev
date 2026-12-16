@@ -15,14 +15,13 @@ Master selection:
     Antigravity thread: ``neon`` default, ``neon (high, rule <n>)`` for truly hard steps.
     With ``--contingency`` (or ``--contingency-a``): returns ``current-thread (contingency bypass)``.
 
-Worker selection (OpenCode Go, cap- & pricing-balanced):
-    ``opencode-go/deepseek-v4.1-flash`` ($100 cap, primary backend + Learn/i18n),
-    ``opencode-go/deepseek-v4-pro`` ($15 cap, hard algorithms/compiler/escalations),
-    ``opencode-go/kimi-k3.1-pro`` ($60 cap, multi-plot & spatial canvas UI),
-    ``opencode-go/minimax-m4`` ($15 cap, flagship interactive UX),
-    ``opencode-go/mimo-v2.6-pro`` ($15 cap, routine UI wiring/e2e/CSS),
-    plus on-demand ``opencode-go/qwen4-max`` (Phase 7 visual refactors) &
-    short-turn ``opencode-go/glm-5.4`` ($0.26/M cache read — short turns only).
+Worker selection (OpenCode Go, shared-meter Option A):
+    ``opencode-go/deepseek-v4.1-flash`` (1x baseline, $100 divisor — default for standard backend, non-👁 UI wiring, Learn/i18n, plus unit tests/i18n/Playwright e2e scaffolding & debugging),
+    ``opencode-go/mimo-v2.6-pro`` (13x Flash, $15 divisor, 8x cache — primary 👁 UI/plots/canvas visual component & CSS worker, Phase 7 responsive passes, and 1x non-👁 UI escalation),
+    ``opencode-go/deepseek-v4-pro`` (29x Flash, $15 divisor — surgical core checkpoints on HARD_PATHS/⚑opus/Size L and 1x backend escalation via ``--after``),
+    ``opencode-go/minimax-m4`` (46x Flash, $15 divisor — 1x capped visual/UX escalation only on 👁 steps via ``--after``).
+    Retired from default routing (unified meter): ``kimi-k3.1-pro`` (38x), ``qwen4-max`` (74x), ``glm-5.4`` (133x).
+    Masters may run solo without config changes whenever OpenCode reaches its limit or Quan asks.
 """
 
 from __future__ import annotations
@@ -49,12 +48,7 @@ LANE_B_PATHS = re.compile(
     r"|app/scripts/|app/package\.json|docs/research/"
 )
 HYDROGEN_PATHS = re.compile(r"app/renderer/src/i18n/|app/scripts/")
-ALGO_PRO_HINTS = re.compile(r"\b(?:SIMCA|CARS|SPA|iPLS|ISO 12099|van der Voet)\b", re.IGNORECASE)
 LEARN_PATHS = re.compile(r"app/renderer/src/(?:learn|i18n)/|app/scripts/")
-KIMI_UI_PATHS = re.compile(
-    r"Diagnostic plots|Exploration plots|Figure composer|\bCanvas:|app/renderer/src/canvas/(?!`?\s*\(peek)",
-    re.IGNORECASE,
-)
 APP_CODE_PATHS = re.compile(r"app/(?:renderer/src/(?!canvas/glyphs|i18n|learn)|main/|e2e/)")
 GLYPH_I18N_STUB = re.compile(r"`?app/renderer/src/`?\s*\(glyphs,\s*i18n\)")
 STATUS_ROW = re.compile(r"\[(x|X| )\]\s+(T(\d+)\.\d+[a-z]?)\b")
@@ -119,24 +113,21 @@ def pick_worker(
     ):
         return "opencode-go/deepseek-v4.1-flash"
 
+    escalated = after in (*ESCALATE, "S1_BUG")
     hard_backend = (
-        is_hard
-        or after in (*ESCALATE, "S1_BUG")
-        or bool(ALGO_PRO_HINTS.search(heading))
-        or bool(re.search(r"Size L\b", heading))
-        or "⚑opus" in heading
+        is_hard or escalated or bool(re.search(r"Size L\b", heading)) or "⚑opus" in heading
     )
     backend_worker = (
         "opencode-go/deepseek-v4-pro" if hard_backend else "opencode-go/deepseek-v4.1-flash"
     )
-    if KIMI_UI_PATHS.search(f"{heading} {non_glyph_files}"):
-        ui_worker = "opencode-go/kimi-k3.1-pro"
-    elif "👁" in heading:
-        ui_worker = "opencode-go/minimax-m4"
+    if "👁" in heading:
+        ui_worker = "opencode-go/minimax-m4" if escalated else "opencode-go/mimo-v2.6-pro"
     else:
-        ui_worker = "opencode-go/mimo-v2.6-pro"
+        ui_worker = "opencode-go/mimo-v2.6-pro" if escalated else "opencode-go/deepseek-v4.1-flash"
 
     if has_pkg and has_ui:
+        if backend_worker == ui_worker:
+            return backend_worker
         return f"{backend_worker} (backend) + {ui_worker} (UI)"
     if has_ui or ("app/" in non_glyph_files and not has_pkg):
         return ui_worker
