@@ -13,7 +13,7 @@ from vibechem_core.blocks.data.dataset import Dataset
 def test_default_registry_holds_every_block_once_and_is_new_each_time() -> None:
     first, second = default_registry(), default_registry()
     assert first is not second
-    assert len(first) == 55
+    assert len(first) == 57
     for block_id in (
         "data.dataset",
         "data.select",
@@ -28,6 +28,8 @@ def test_default_registry_holds_every_block_once_and_is_new_each_time() -> None:
         "explore.integrate",
         "preprocess.snv",
         "model.pls",
+        "model.pcr",
+        "model.mlr",
         "validate.cv",
         "validate.monte_carlo",
         "validate.nested_cv",

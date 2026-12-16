@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -107,6 +107,7 @@ class PLS(Block):
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PLSParams
     implementation = ("scikit-learn", "sklearn.cross_decomposition.PLSRegression")
+    tuning_param: ClassVar[str | None] = "n_components"
 
     def fit(
         self, spectra: SpectralDataset, params: PLSParams, y_transform: State | None = None
@@ -203,6 +204,10 @@ def predict_sweep(state: State, spectra: SpectralDataset) -> NDArray[np.float64]
     """
     X = _checked_X(spectra, state)
     a = state.arrays
+    if state.values.get("tuning_param", "n_components") is None:
+        mean = np.broadcast_to(a["y_mean"], (X.shape[0], a["y_mean"].shape[0]))
+        full = a["y_mean"] + (X - a["x_mean"]) @ a["coefficients"]
+        return np.stack([mean, full])
     t = ((X - a["x_mean"]) / a["x_std"]) @ a["rotations"]  # (n, A) scores of the new rows
     steps = t[:, :, None] * a["y_loadings"].T[None, :, :] * a["y_std"]  # (n, A, k)
     cumulative = np.concatenate([np.zeros_like(steps[:, :1]), steps.cumsum(axis=1)], axis=1)
@@ -227,6 +232,10 @@ def truncate(state: State, n_lv: int) -> State:
     ``n_components = n_lv`` on the same rows (METHODS.md#pls-lv-sweep).
     """
     n_fitted = cast(int, state.values["n_components"])
+    if state.values.get("tuning_param", "n_components") is None:
+        if n_lv != 1:
+            raise ValueError(f"n_lv must be 1, got {n_lv}")
+        return state
     if not 1 <= n_lv <= n_fitted:
         raise ValueError(f"n_lv must be in 1 ... {n_fitted}, got {n_lv}")
     a = dict(state.arrays)
