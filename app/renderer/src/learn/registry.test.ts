@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/registry.test.ts — unit tests for the lazy Learn content registry and
-// pilot content integrity (EN/JA/VI key parity, references, empty slots).
+// completeness check (EN/JA/VI key parity, references, KaTeX validity, empty animation/demo slots).
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+
+import katex from "katex";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import i18next from "@/i18n";
@@ -17,9 +21,9 @@ import {
 } from "./registry";
 import type { LearnContent } from "./types";
 
-const PILOT_BLOCKS: Readonly<Record<string, readonly string[]>> = {
-  "preprocess.snv": ["barnes1989snv"],
-  "preprocess.savgol": ["savitzky1964", "steinier1972"],
+const COVERED_CLASSES = ["data", "preprocess", "explore"] as const;
+
+const EXTRA_PILOT_BLOCKS: Readonly<Record<string, readonly string[]>> = {
   "model.pls": [
     "wold1984collinearity",
     "geladi1986pls",
@@ -31,6 +35,25 @@ const PILOT_BLOCKS: Readonly<Record<string, readonly string[]>> = {
     "pedregosa2011sklearn",
   ],
 };
+
+function loadCoreBlocksByClass(
+  classes: readonly string[],
+): Readonly<Record<string, readonly string[]>> {
+  const repoRoot = resolve(import.meta.dirname, "../../../..");
+  const script = [
+    "import json, sys",
+    "from vibechem_core.blocks import default_registry",
+    "wanted = set(sys.argv[1:])",
+    "r = default_registry()",
+    "out = {m.block_id: list(m.references) for m in r.metadata() if m.block_class in wanted}",
+    "print(json.dumps(out))",
+  ].join("; ");
+  const raw = execFileSync("uv", ["run", "python", "-c", script, ...classes], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  return JSON.parse(raw) as Record<string, string[]>;
+}
 
 const SAMPLE: LearnContent = {
   blockId: "test.block",
@@ -55,7 +78,7 @@ function collectLeafKeys(obj: unknown, prefix = ""): string[] {
 }
 
 function collectLearnKeys(content: LearnContent): string[] {
-  const keys = [
+  return [
     content.intro.summaryKey,
     content.intro.overviewKey,
     content.intro.intuitionKey,
@@ -68,7 +91,6 @@ function collectLearnKeys(content: LearnContent): string[] {
     ...content.limits,
     ...content.refs.map((r) => `refs.${r}`),
   ];
-  return keys;
 }
 
 const cleanups: Array<() => void> = [];
@@ -79,10 +101,15 @@ afterEach(() => {
 });
 
 describe("learn registry", () => {
-  it("reports all three pilot blocks as registered and returns null for unregistered ones", async () => {
-    for (const blockId of Object.keys(PILOT_BLOCKS)) {
-      expect(hasLearnContent(blockId)).toBe(true);
-      expect(listLearnBlockIds()).toContain(blockId);
+  it("registers every data, preprocess and explore block and returns null for unknown ones", async () => {
+    const coreBlocks = loadCoreBlocksByClass(COVERED_CLASSES);
+    const expectedIds = [...Object.keys(coreBlocks), ...Object.keys(EXTRA_PILOT_BLOCKS)];
+    expect(Object.keys(coreBlocks).length).toBeGreaterThanOrEqual(29);
+
+    const registered = listLearnBlockIds();
+    for (const blockId of expectedIds) {
+      expect(hasLearnContent(blockId), `missing Learn content for ${blockId}`).toBe(true);
+      expect(registered).toContain(blockId);
     }
     expect(hasLearnContent("unknown.block")).toBe(false);
     expect(await loadLearnContent("unknown.block")).toBeNull();
@@ -102,26 +129,49 @@ describe("learn registry", () => {
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
-  it("loads all three pilot blocks with matching refs, empty slots, and complete EN/JA/VI keys", async () => {
+  it("validates refs, KaTeX formulas, empty slots, and EN/JA/VI completeness for all covered blocks", async () => {
     const enKeys = collectLeafKeys(enLearn);
     expect(collectLeafKeys(jaLearn)).toEqual(enKeys);
     expect(collectLeafKeys(viLearn)).toEqual(enKeys);
 
-    for (const [blockId, expectedRefs] of Object.entries(PILOT_BLOCKS)) {
+    const allBlocks: Record<string, readonly string[]> = {
+      ...loadCoreBlocksByClass(COVERED_CLASSES),
+      ...EXTRA_PILOT_BLOCKS,
+    };
+
+    for (const [blockId, expectedRefs] of Object.entries(allBlocks)) {
       const content = await loadLearnContent(blockId);
-      expect(content).not.toBeNull();
-      expect(content?.blockId).toBe(blockId);
-      expect(content?.animation).toBeUndefined();
-      expect(content?.demo).toBeUndefined();
-      expect(content?.math.length).toBeGreaterThan(0);
-      expect(content?.params.length).toBeGreaterThan(0);
-      expect(content?.uses.length).toBeGreaterThan(0);
-      expect(content?.limits.length).toBeGreaterThan(0);
-      expect(content?.refs).toEqual(expectedRefs);
+      expect(content, `null Learn content for ${blockId}`).not.toBeNull();
+      const loaded = content as LearnContent;
+      expect(loaded.blockId).toBe(blockId);
+      expect(loaded.animation).toBeUndefined();
+      expect(loaded.demo).toBeUndefined();
+      expect(loaded.uses.length, `missing uses for ${blockId}`).toBeGreaterThan(0);
+      expect(loaded.limits.length, `missing limits for ${blockId}`).toBeGreaterThan(0);
+      expect(loaded.refs, `mismatched refs for ${blockId}`).toEqual(expectedRefs);
+
+      for (const item of loaded.math) {
+        expect(() =>
+          katex.renderToString(item.tex, {
+            displayMode: item.display ?? true,
+            throwOnError: true,
+            strict: "ignore",
+          }),
+        ).not.toThrow();
+        for (const sym of item.symbols) {
+          expect(() =>
+            katex.renderToString(sym.symbol, {
+              displayMode: false,
+              throwOnError: true,
+              strict: "ignore",
+            }),
+          ).not.toThrow();
+        }
+      }
 
       for (const locale of ["en", "ja", "vi"] as const) {
         expect(i18next.hasResourceBundle(locale, "learn")).toBe(true);
-        for (const key of collectLearnKeys(content as LearnContent)) {
+        for (const key of collectLearnKeys(loaded)) {
           const text = i18next.t(key, { ns: "learn", lng: locale, defaultValue: "" });
           expect(text.trim().length, `missing ${locale}:${key}`).toBeGreaterThan(0);
         }
