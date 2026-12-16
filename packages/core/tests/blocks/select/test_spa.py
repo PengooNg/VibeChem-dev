@@ -12,6 +12,7 @@ import pytest
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks.select import BLOCK_SELECTION_EMPTY
 from vibechem_core.blocks.select.spa import SPA, SPAParams, projection_chain
+from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE, BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError
 from vibechem_core.testing import assert_close, assert_reference
@@ -246,6 +247,27 @@ def test_spa_edge_errors() -> None:
         "reason": "constraint",
         "constraint": "n_train >= 2",
     }
+
+
+@pytest.mark.parametrize(
+    ("broken", "code"),
+    [
+        ("constant_y", BLOCK_CONSTANT_RESPONSE),
+        ("nan_x", BLOCK_MISSING_VALUES),
+        ("nan_y", BLOCK_MISSING_VALUES),
+    ],
+)
+def test_spa_rejects_bad_training_data(broken: str, code: str) -> None:
+    X, y, _ = synthetic_spectra(n=12, p=4, seed=3)
+    if broken == "constant_y":
+        y = np.ones_like(y)
+    elif broken == "nan_x":
+        X[0, 0] = np.nan
+    else:
+        y[0, 0] = np.nan
+    with pytest.raises(BlockInputError) as error:
+        SPA().fit(make_dataset(X, y), params(n_segments=3))
+    assert error.value.code == code
 
 
 def test_block_metadata() -> None:

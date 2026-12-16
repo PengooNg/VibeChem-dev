@@ -37,7 +37,6 @@ from vibechem_core.blocks.select._base import (
     SelectionParams,
     SubsetScorer,
     apply_selection,
-    check_selection,
     fit_pls,
     require_single_y,
     restrict_columns,
@@ -105,8 +104,9 @@ class CARS(Block):
         units = sampling_units(spectra, group_aware=True)
         n_units = int(units.max()) + 1
         n_draw = max(2, int(np.floor(params.sample_ratio * n_units + 0.5)))
-        generator = np.random.default_rng(params.seed) if rng is None else rng
-        recorded_seed = int(generator.integers(2**32))
+        # An explicit Generator gives one drawn seed, so the recorded seed repeats the run
+        seed = params.seed if rng is None else int(rng.integers(2**32))
+        generator = np.random.default_rng(seed)
         ratios = decay_ratios(p, params.n_runs)
         run_n_variables = np.zeros(params.n_runs, dtype=np.int64)
         run_rmsecv = np.zeros(params.n_runs, dtype=np.float64)
@@ -163,7 +163,6 @@ class CARS(Block):
             active = next_columns
 
         keep = np.sort(best_columns).astype(np.int64)
-        check_selection(keep, "cars")
         base = selection_state(
             spectra,
             "cars",
@@ -176,7 +175,7 @@ class CARS(Block):
             },
         )
         return State(
-            {**base.values, "seed": params.seed if rng is None else recorded_seed},
+            {**base.values, "seed": seed},
             dict(base.arrays),
             fitted_rows=base.fitted_rows,
         )

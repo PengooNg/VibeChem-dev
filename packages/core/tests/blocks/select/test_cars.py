@@ -105,9 +105,8 @@ def test_informative_band_is_found_and_state_contract_holds() -> None:
     assert keep.size > 0
     band1 = np.flatnonzero(np.abs(grid - 0.24) <= 0.08)
     band2 = np.flatnonzero(np.abs(grid - 0.72) <= 0.08)
-    assert set(band1.tolist()).intersection(keep.tolist()) or set(band2.tolist()).intersection(
-        keep.tolist()
-    )
+    assert set(band1.tolist()).intersection(keep.tolist())
+    assert set(band2.tolist()).intersection(keep.tolist())
     assert state.arrays["run_n_variables"].shape == (10,)
     assert state.arrays["run_n_variables"].dtype == np.int64
     assert state.arrays["run_rmsecv"].shape == (10,)
@@ -149,6 +148,8 @@ def test_explicit_rng_with_same_seed_is_reproducible() -> None:
     for name in ("keep", "score", "run_n_variables", "run_rmsecv"):
         np.testing.assert_array_equal(first.arrays[name], second.arrays[name], err_msg=name)
     assert first.values["seed"] == second.values["seed"]
+    replay = block.fit(data, fit_params(n_runs=8, seed=first.values["seed"]))
+    np.testing.assert_array_equal(replay.arrays["keep"], first.arrays["keep"])
 
 
 def test_cars_edge_errors() -> None:

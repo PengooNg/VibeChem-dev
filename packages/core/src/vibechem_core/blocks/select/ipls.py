@@ -32,7 +32,6 @@ from vibechem_core.blocks.select._base import (
     SelectionParams,
     SubsetScorer,
     apply_selection,
-    check_selection,
     require_y,
     selection_state,
 )
@@ -146,7 +145,6 @@ class IPLS(Block):
 
         # Step 4: keep = ascending columns of the chosen intervals, n_lv of that subset
         keep = np.sort(np.concatenate([intervals[j] for j in chosen])).astype(np.int64)
-        check_selection(keep, "ipls")
         return selection_state(
             spectra,
             "ipls",

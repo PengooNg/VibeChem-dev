@@ -39,8 +39,9 @@ from vibechem_core.blocks.select._base import (
     require_single_y,
     selection_state,
 )
+from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE, BLOCK_MISSING_VALUES
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import BlockInputError, ParamError
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,11 @@ class SPA(Block):
 
     def fit(self, spectra: SpectralDataset, params: SPAParams) -> State:
         y = require_single_y(spectra)[:, 0]
+        # SPA fits MLR itself, so it needs the entry checks the PLS-based blocks get from PLS
+        if np.isnan(spectra.X).any() or np.isnan(y).any():
+            raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+        if np.ptp(y) == 0:
+            raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         scorer = SubsetScorer(spectra, params.n_segments, 1, "fixed")
         p = spectra.n_variables
         M = min(params.max_variables, p, scorer.min_train_size - 1)
