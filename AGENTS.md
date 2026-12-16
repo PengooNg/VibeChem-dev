@@ -1,8 +1,8 @@
 # AGENTS.md — rules for Antigravity & OpenCode on VibeChem
 
-> v1.2 · 2026-12-15 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
+> v1.3 · 2026-12-16 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
 
-> **OpenCode Execution Worker Override:** If you are an OpenCode Go subagent (`deepseek-*`, `minimax-*`, `kimi-*`, `qwen*`, `glm-*`, `mimo-*`) dispatched by a Master, follow `docs/rules/WORKER.md` and your Execution Packet ONLY. Ignore Antigravity Master workflow rules below.
+> **OpenCode Execution Worker Override:** If you are an OpenCode Go subagent (`deepseek-*`, `mimo-*`, `minimax-*`, `kimi-*`, `qwen*`, `glm-*`) dispatched by a Master, follow `docs/rules/WORKER.md` and your Execution Packet ONLY. Ignore Antigravity Master workflow rules below.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
@@ -16,8 +16,9 @@ Owner and only human reviewer: **Quan**.
 
 ## Master / Worker Orchestration (`next step` & `contingency`)
 - **Master role (Gemini 4 Neon):** read full specs, write `.cache/worker-briefs/<step-id>.md`, auto-delegate coding via `delegate_task` (`docs/rules/WORKER.md`), review diffs, verify `check.py --fast`, update docs, and merge (unless 👤).
-- **`next step`:** run `uv run python scripts/pick_model.py --next <N> --platform antigravity` (or `<step-id> --info --platform antigravity`) to auto-pick the next ready step, Master tier (`neon` default; `neon (high)` ONLY for `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation), and OpenCode Go worker (`deepseek-v4.1-flash`, `deepseek-v4-pro`, `minimax-m4`, `kimi-k3.1-pro`, `qwen4-max`, `glm-5.4`, `mimo-v2.6-pro`).
+- **`next step`:** run `uv run python scripts/pick_model.py --next <N> --platform antigravity` (or `<step-id> --info --platform antigravity`) to auto-pick step, Master tier (`neon` default; `neon (high)` ONLY for `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation), and shared-meter OpenCode Go worker (`deepseek-v4.1-flash`, `mimo-v2.6-pro`, `deepseek-v4-pro`, escalation-only `minimax-m4`).
 - **`contingency`:** pass `--contingency` to bypass auto-Master selection and run orchestration on the current thread's model while still delegating to the OpenCode worker.
+- **Master-Solo override:** if OpenCode Go hits its limit or Quan commands Neon to replace the worker directly, implement the step solo with zero config changes and log `Model: <master> (solo)` in `docs/PROGRESS.md`.
 - **Gemini 4 Hydrogen:** runs 4-theme × 3-locale × multi-viewport (`800×600`–`2560×1440`, `200%` zoom) visual sweeps, `/audit-ui`, i18n checks, CI log triage, and `/status`.
 - **No 90% quota gate & no mandatory cross-platform Neon stop:** Master-reviews-Worker already ensures author ≠ judge; `HARD_PATHS` merge stops are retired (only 👤 steps stop `HUMAN_STEP`).
 - **Voice:** Keep chat concise; never put caveman phrasing inside files (docs/rules/PRECEDENCE.md#voice). Fixed `▶`/`✓`/DONE/STOP/`Status:` formats stay verbatim.

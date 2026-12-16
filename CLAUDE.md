@@ -1,6 +1,6 @@
 # CLAUDE.md — rules for working on VibeChem
 
-> v1.3 · 2026-12-15 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Full rules live in the files below; cite rules as `file#heading`.
+> v1.4 · 2026-12-16 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Full rules live in the files below; cite rules as `file#heading`.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
@@ -18,9 +18,9 @@ caveman for chat with Quan and PR narrative sections only; fixed formats (`▶`/
 Never caveman inside files (code, comments, docstrings, commits, docs, handoff notes). Full rule: docs/rules/PRECEDENCE.md#voice.
 
 ## Models & Master/Worker Orchestration
-- **Master role (Claude / Antigravity):** plan from specs, write `.cache/worker-briefs/<step-id>.md`, auto-delegate coding to OpenCode Go workers via `delegate_task` (`docs/rules/WORKER.md`), review the diff, verify `check.py --fast`, update docs, and merge. Masters do not spend tokens bulk-coding features, boilerplate tests, or i18n JSON.
-- **`next step` (or `/phase` / `/step`):** run `uv run python scripts/pick_model.py --next <N> --platform claude` (or `<step-id> --info`) to auto-select Master tier (`sonnet` default; `opus` ONLY for truly hard steps: `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation) and OpenCode Go Worker (`deepseek-v4.1-flash`, `deepseek-v4-pro`, `minimax-m4`, `kimi-k3.1-pro`, `qwen4-max`, `glm-5.4`, `mimo-v2.6-pro`).
-- **`contingency`:** pass `--contingency` to bypass auto-Master selection and run orchestration directly on the current thread's model while still delegating to the OpenCode worker.
+- **Master role (Claude / Antigravity):** plan from specs, write `.cache/worker-briefs/<step-id>.md`, auto-delegate coding to OpenCode Go workers via `delegate_task` (`docs/rules/WORKER.md`), review the diff, verify `check.py --fast`, update docs, and merge. Masters do not bulk-code features or boilerplate tests unless **Master-Solo override** is active.
+- **`next step` (or `/phase` / `/step`):** run `uv run python scripts/pick_model.py --next <N> --platform claude` (or `<step-id> --info`) to auto-select Master tier (`sonnet` default; `opus` ONLY for truly hard steps: `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation) and shared-meter OpenCode Go Worker (`deepseek-v4.1-flash`, `mimo-v2.6-pro`, `deepseek-v4-pro`, escalation-only `minimax-m4`).
+- **`contingency` / Master-Solo override:** `--contingency` keeps orchestration on the current thread's model; when OpenCode Go hits its limit or Quan directs Sonnet/Opus to code directly, skip `delegate_task`, execute solo with no config changes, and log `Model: <master> (solo)` in `docs/PROGRESS.md`.
 - No 90% weekly quota gate and no mandatory Neon `/review-pr` stop (Master-reviews-Worker satisfies author ≠ judge). Light helpers: `haiku`, effort low; never Fable or `best`. Full table: docs/rules/MODELS.md.
 
 ## Where to find things

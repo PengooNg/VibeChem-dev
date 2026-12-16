@@ -107,13 +107,13 @@ def test_hard_paths_narrowed() -> None:
 def test_real_phase6_master_and_worker_routing() -> None:
     real_tasks = pick_model.TASKS.read_text(encoding="utf-8")
 
-    def info(step: str, platform: str = "claude") -> tuple[str, str]:
+    def info(step: str, platform: str = "claude", after: str | None = None) -> tuple[str, str]:
         block = pick_model.step_block(real_tasks, step)
         assert block is not None, step
         heading, files = block
-        master = pick_model.pick_for_platform(pick_model.pick(heading, files), platform)
+        master = pick_model.pick_for_platform(pick_model.pick(heading, files, after), platform)
         is_hard = bool(pick_model.HARD_PATHS.search(files))
-        worker = pick_model.pick_worker(heading, files, is_hard=is_hard)
+        worker = pick_model.pick_worker(heading, files, is_hard=is_hard, after=after)
         return master, worker
 
     # Truly hard Phase 6 steps -> Opus / Neon High + DeepSeek V4 Pro (or gate audit)
@@ -122,35 +122,40 @@ def test_real_phase6_master_and_worker_routing() -> None:
     assert info("T6.08b") == ("opus (rule 1)", "opencode-go/deepseek-v4-pro")
     assert info("T6.21") == ("opus (rule 3)", "none (master + hydrogen audit)")
 
-    # Standard backend / algorithm / UI / Learn steps -> Sonnet / Neon + balanced cap worker
+    # Standard backend / Learn / non-eye UI -> DeepSeek Flash; eye UI -> MiMo V2.6 Pro
     assert info("T6.06a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
-    assert info("T6.06b") == ("sonnet", "opencode-go/deepseek-v4-pro")
+    assert info("T6.06b") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.07b") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.08a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.09a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
-    assert info("T6.09b") == ("sonnet", "opencode-go/deepseek-v4-pro")
+    assert info("T6.09b") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.10a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.12a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.14a") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.18a", "antigravity") == ("neon", "opencode-go/deepseek-v4.1-flash")
     assert info("T6.18b", "antigravity") == ("neon", "opencode-go/deepseek-v4.1-flash")
-    assert info("T6.10b", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
-    assert info("T6.11a", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
-    assert info("T6.12b", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
-    assert info("T6.17a", "antigravity") == ("neon", "opencode-go/kimi-k3.1-pro")
-    assert info("T6.11b", "antigravity") == ("neon", "opencode-go/minimax-m4")
-    assert info("T6.16", "antigravity") == ("neon", "opencode-go/minimax-m4")
+    assert info("T6.10b", "antigravity") == ("neon", "opencode-go/mimo-v2.6-pro")
+    assert info("T6.11a", "antigravity") == ("neon", "opencode-go/mimo-v2.6-pro")
+    assert info("T6.12b", "antigravity") == ("neon", "opencode-go/mimo-v2.6-pro")
+    assert info("T6.17a", "antigravity") == ("neon", "opencode-go/mimo-v2.6-pro")
+    assert info("T6.11b", "antigravity") == ("neon", "opencode-go/mimo-v2.6-pro")
+    assert info("T6.16", "antigravity") == ("neon", "opencode-go/mimo-v2.6-pro")
     assert info("T6.17b") == (
         "sonnet",
-        "opencode-go/deepseek-v4.1-flash (backend) + opencode-go/minimax-m4 (UI)",
-    )
-    assert info("T6.14b") == (
-        "sonnet",
         "opencode-go/deepseek-v4.1-flash (backend) + opencode-go/mimo-v2.6-pro (UI)",
     )
-    assert info("T6.15") == (
-        "sonnet",
-        "opencode-go/deepseek-v4.1-flash (backend) + opencode-go/mimo-v2.6-pro (UI)",
+    assert info("T6.14b") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
+    assert info("T6.15") == ("sonnet", "opencode-go/deepseek-v4.1-flash")
+
+    # 1x escalation after CI_RED / ESTIMATE / REF_FAIL
+    assert info("T6.06b", after="CI_RED") == ("opus (rule 4)", "opencode-go/deepseek-v4-pro")
+    assert info("T6.16", "antigravity", after="CI_RED") == (
+        "neon (high, rule 4)",
+        "opencode-go/minimax-m4",
+    )
+    assert info("T6.14b", after="CI_RED") == (
+        "opus (rule 4)",
+        "opencode-go/deepseek-v4-pro (backend) + opencode-go/mimo-v2.6-pro (UI)",
     )
 
 
@@ -203,11 +208,11 @@ def test_info_and_check_diff(
     assert pick_model.main(["T6.11a", "--info", "--platform", "antigravity"]) == 0
     out = capsys.readouterr().out
     assert "Master: neon" in out
-    assert "Worker: opencode-go/kimi-k3.1-pro" in out
+    assert "Worker: opencode-go/mimo-v2.6-pro" in out
     assert pick_model.main(["T6.11b", "--info", "--platform", "antigravity"]) == 0
     out = capsys.readouterr().out
     assert "Master: neon" in out
-    assert "Worker: opencode-go/minimax-m4" in out
+    assert "Worker: opencode-go/mimo-v2.6-pro" in out
     monkeypatch.setattr(pick_model, "TASKS", tasks_file)
 
     def fake_diff(files: list[str]) -> Callable[[str], list[str]]:
@@ -302,7 +307,7 @@ def test_next_step_lanes_and_prefer_fallback(
     out = capsys.readouterr().out
     assert "Step: T4.08" in out
     assert "Master: neon" in out
-    assert "Worker: opencode-go/mimo-v2.6-pro" in out
+    assert "Worker: opencode-go/deepseek-v4.1-flash" in out
 
     assert pick_model.main(["--next", "4", "--platform", "claude", "--contingency"]) == 0
     out = capsys.readouterr().out
