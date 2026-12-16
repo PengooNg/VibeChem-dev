@@ -11,6 +11,10 @@ import { box, drawEdge, roomy } from "./pointer";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
+/** A block's entry in its class group (not its star or a Recent/Favourites copy). */
+const entry = (library: Locator, group: string, name: string) =>
+  library.getByRole("region", { name: group }).getByRole("button", { name, exact: true });
+
 test("a compatible connection is drawn; an incompatible one is refused with its reason", async () => {
   const app = await electron.launch({
     args: ["."],
@@ -20,10 +24,8 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
-    await library.getByRole("button", { name: "PLS regression" }).press("Enter");
+    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
+    await entry(library, "Model", "PLS regression").press("Enter");
 
     const canvas = window.locator(".react-flow");
     const port = (block: string, side: "source" | "target", id: string) =>
@@ -66,10 +68,8 @@ test("blocks are connected from beside a port, selected together, moved and dele
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
-    await library.getByRole("button", { name: "PLS regression" }).press("Enter");
+    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
+    await entry(library, "Model", "PLS regression").press("Enter");
 
     const canvas = window.locator(".react-flow");
     const edges = canvas.locator(".react-flow__edge");
@@ -154,9 +154,7 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
+    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     const canvas = window.locator(".react-flow");
     const block = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     const viewport = canvas.locator(".react-flow__viewport");
@@ -240,9 +238,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
+    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     const canvas = window.locator(".react-flow");
     const edges = canvas.locator(".react-flow__edge");
     const savgol = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });

@@ -2,7 +2,7 @@
 // app/renderer/src/learn/LearnPopover.test.tsx — unit tests for LearnPopover (C8, §7, §7.1).
 import "@/i18n";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LEARN_CLOSE_DELAY_MS, LEARN_OPEN_DELAY_MS, LearnPopover } from "./LearnPopover";
@@ -21,6 +21,31 @@ describe("LearnPopover", () => {
   it("uses UI_GUIDE §0 C8 timing constants (400 ms open, 150 ms close)", () => {
     expect(LEARN_OPEN_DELAY_MS).toBe(400);
     expect(LEARN_CLOSE_DELAY_MS).toBe(150);
+  });
+
+  it("opens at once on keyboard focus without advancing the 400 ms hover delay (R106 S4 (13))", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <LearnPopover
+          blockId="preprocess.snv"
+          title="SNV"
+          classLabel="Preprocess"
+          onLearnMore={vi.fn()}
+        >
+          <button type="button">SNV</button>
+        </LearnPopover>,
+      );
+
+      const trigger = screen.getByRole("button", { name: "SNV" });
+      act(() => {
+        trigger.focus();
+      });
+      expect(document.activeElement).toBe(trigger);
+      expect(document.querySelector('[data-learn-popover="preprocess.snv"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens on focus, omits the empty animation slot, and fires onLearnMore", async () => {

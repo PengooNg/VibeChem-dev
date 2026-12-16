@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { LANGUAGES, resources } from "./i18n";
+import { useCanvasView } from "./state/canvasView";
 import { useExecution } from "./state/execution";
 import { useProject } from "./state/project";
 
@@ -68,6 +69,58 @@ describe("App", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("focus mode hides the library, inspector dock and bottom drawer, and restores them", () => {
+    useCanvasView.setState({ focusMode: false });
+    renderApp();
+
+    const toggle = screen.getByRole("button", { name: "Focus mode" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+    expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
+
+    fireEvent.click(toggle);
+    const exit = screen.getByRole("button", { name: "Leave focus mode" });
+    expect(exit.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+    expect(screen.queryByRole("tablist", { name: "Bottom drawer" })).toBeNull();
+
+    fireEvent.click(exit);
+    expect(screen.getByRole("button", { name: "Focus mode" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+    expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
+  });
+
+  it("shows a refused Run's reason in the banner and clears it on Dismiss (R101 (h))", () => {
+    useExecution.setState({ error: null, refusalKey: "execution.refuse.no_project" });
+    renderApp();
+
+    const alert = screen.getByRole("alert");
+    expect(alert.querySelector("span")?.textContent).toBe("Open or create a project first.");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(useExecution.getState().refusalKey).toBeNull();
+  });
+
+  it("resizes the bottom drawer with ArrowUp/ArrowDown and persists the height (R106 S4 (18))", () => {
+    window.localStorage.removeItem("vibechem.drawerHeight");
+    useCanvasView.setState({ focusMode: false });
+    renderApp();
+
+    const separator = screen.getByRole("separator", { name: "Resize drawer" });
+    expect(separator.getAttribute("aria-valuenow")).toBe("240");
+    fireEvent.keyDown(separator, { key: "ArrowUp" });
+    expect(separator.getAttribute("aria-valuenow")).toBe("256");
+    expect(window.localStorage.getItem("vibechem.drawerHeight")).toBe("256");
+    fireEvent.keyDown(separator, { key: "ArrowDown" });
+    expect(separator.getAttribute("aria-valuenow")).toBe("240");
+    expect(window.localStorage.getItem("vibechem.drawerHeight")).toBe("240");
   });
 
   it("does not show an empty-canvas import error in another project", async () => {

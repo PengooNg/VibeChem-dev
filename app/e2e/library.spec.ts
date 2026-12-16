@@ -33,7 +33,7 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
 
     await search.fill("savitzky");
     await expect(entries).toHaveCount(1);
-    const savgol = library.getByRole("button", { name: "Savitzky–Golay" });
+    const savgol = library.getByRole("button", { name: "Savitzky–Golay", exact: true });
     await savgol.hover();
     await expect(window.locator('[data-learn-popover="preprocess.savgol"]')).toContainText(
       "moving window",

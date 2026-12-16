@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resetLibraryPrefs } from "@/state/libraryPrefs";
+import { FAVORITES_KEY, resetLibraryPrefs } from "@/state/libraryPrefs";
 
 import { BlockLibrary } from "./BlockLibrary";
 import { BLOCK_DRAG_TYPE } from "./dragType";
@@ -100,6 +100,58 @@ describe("BlockLibrary", () => {
 
     fireEvent.click(entry);
     expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
+  });
+
+  it("toggles a favourite from its star without adding the block, and persists it", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    const onAdd = renderLibrary();
+
+    await screen.findByRole("button", { name: "SNV" });
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add SNV to favourites" }));
+    const favourites = screen.getByRole("region", { name: "Favourites" });
+    expect(within(favourites).getByRole("button", { name: "SNV" })).toBeDefined();
+    expect(
+      within(favourites)
+        .getByRole("button", { name: "Remove SNV from favourites" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "null")).toEqual(["preprocess.snv"]);
+    expect(onAdd).not.toHaveBeenCalled();
+
+    fireEvent.click(within(favourites).getByRole("button", { name: "Remove SNV from favourites" }));
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Add SNV to favourites" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "null")).toEqual([]);
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("lists a clicked block under Recent and hides Favourites/Recent while searching", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    const onAdd = renderLibrary();
+
+    await screen.findByRole("button", { name: "SNV" });
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add PLS regression to favourites" }));
+    expect(screen.getByRole("region", { name: "Favourites" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "SNV" }));
+    expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
+    const recent = screen.getByRole("region", { name: "Recent" });
+    expect(within(recent).getByRole("button", { name: "SNV" })).toBeDefined();
+
+    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    fireEvent.change(search, { target: { value: "scatter" } });
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Preprocess",
+    ]);
+    expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "PLS regression" })).toBeNull();
   });
 
   it("shows an engine failure and loads again on retry", async () => {
