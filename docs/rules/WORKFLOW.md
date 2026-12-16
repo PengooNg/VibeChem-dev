@@ -85,7 +85,7 @@ Follow `.claude/skills/status/SKILL.md` or `.agents/skills/status/SKILL.md` (rea
 | `uv run pytest <test file>` | One test file |
 | `pnpm --dir app dev` | Run the app in development |
 | `gh pr list --state open` | Steps in progress, paused, stopped |
-| `gh pr checks <n> --watch` | Wait for CI on a PR |
+| `watch_pull_request` (T3) / `gh pr checks <n> --watch` | Wait for CI on a PR (prefer T3 `watch_pull_request` — zero-token wait; `gh --watch` fallback outside T3) |
 | `uv run python scripts/merge_step.py <pr>` | The only way to merge a step PR (docs/rules/WORKFLOW.md#merging-a-step) |
 Full list: `docs/TECH_STACK.md` §7.
 

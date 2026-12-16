@@ -32,7 +32,7 @@ As Master, you plan, write the Execution Packet, auto-delegate coding via T3 `de
    - Run `uv run python scripts/check.py --fast` until 0 failures.
    - Complete `docs/QA.md#7-per-step-duties` (`docs/PROGRESS.md` with `Model: <master> → <worker>`, `<master> (solo)`, or `<master> → <worker> + master solo`, tick `docs/TASKS.md`, delete `docs/handoff/<step-id>.md`).
 5. **Ready & Merge:**
-   - Mark PR ready and run `gh pr checks <n> --watch` (up to 2 fix attempts per root cause, then `CI_RED`).
+   - Mark PR ready and wait for CI via T3 `watch_pull_request` (end turn until woken; never poll with `sleep` or `gh --watch` in T3; use `gh pr checks <n> --watch` only outside T3; up to 2 fix attempts per root cause, then `CI_RED`).
    - Master-reviews-Worker already ensures author ≠ judge; there is no separate Neon `/review-pr` stop or `HARD_PATHS` merge block. Only steps marked 👤 stop `HUMAN_STEP`.
    - Otherwise merge via `uv run python scripts/merge_step.py <n>`.
    - Finish with `COMPLETED T<x>` or `STOP T<x>`.
