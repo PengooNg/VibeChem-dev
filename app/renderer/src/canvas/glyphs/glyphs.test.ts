@@ -66,6 +66,11 @@ const REGISTERED = [
   "select.selectivity_ratio",
   "select.spa",
   "select.vip",
+  "stats.describe",
+  "stats.normality",
+  "stats.group_tests",
+  "stats.rank_tests",
+  "stats.correlation",
 ];
 
 describe("glyph set", () => {

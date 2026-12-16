@@ -633,7 +633,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   // §13 Statistical testing — lime
   "stats.describe": {
     cls: "stats",
-    provisional: true,
     d: ["M5 6v8M3.5 6h3M3.5 14h3", "M12 9v10M10.5 9h3M10.5 19h3", "M19 4v7M17.5 4h3M17.5 11h3"],
     dots: [
       [5, 10, 1.6],
@@ -643,17 +642,14 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "stats.normality": {
     cls: "stats",
-    provisional: true,
     d: ["M3 19c4 0 5-14 9-14s5 14 9 14", "M3 19h18", "M7.5 19v-4M10 19V9M14 19V9M16.5 19v-4"],
   },
   "stats.group_tests": {
     cls: "stats",
-    provisional: true,
     d: ["M4 9h5v8H4zM6.5 5v4M6.5 17v3M4 13h5", "M15 5h5v7h-5zM17.5 3v2M17.5 12v4M15 8.5h5"],
   },
   "stats.rank_tests": {
     cls: "stats",
-    provisional: true,
     d: ["M3 20h4v-4h5v-4h4V8h5"],
     dots: [
       [5, 18],
@@ -664,7 +660,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "stats.correlation": {
     cls: "stats",
-    provisional: true,
     d: ["M5.6 18.4A9 4 -45 0 1 18.4 5.6 9 4 -45 0 1 5.6 18.4z"],
     dots: [
       [8, 15],
