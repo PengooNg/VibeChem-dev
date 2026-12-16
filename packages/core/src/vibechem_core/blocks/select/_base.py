@@ -3,12 +3,13 @@
 # Ported from pengoo variable_selection.py (owner's code, relicensed GPL-3.0-or-later by the author).
 """Shared pieces of the variable-selection blocks (docs/METHODS.md#subset-scorer).
 
-The fitted blocks ``select.vip``, ``select.selectivity_ratio`` and ``select.jackknife``
-share three parameters (``n_components``, ``n_components_mode``, ``n_segments``), the
-fixed-segment cross-validation scorer behind the LV count and the iterative loop, and
-the ``apply`` layout: ``spectra`` (input columns restricted to ``keep``) and ``scores``
-(one row per input variable: ``axis``, ``score``, ``selected``, plus ``coefficient``
-and ``std_error`` for jackknife).
+The fitted blocks ``select.vip``, ``select.selectivity_ratio``, ``select.jackknife``,
+``select.ipls``, ``select.spa`` and ``select.cars`` share the fixed-segment
+cross-validation scorer behind the LV count and the iterative loop, and the ``apply``
+layout: ``spectra`` (input columns restricted to ``keep``) and ``scores`` (one row per
+input variable: ``axis``, ``score``, ``selected``, plus ``coefficient`` and
+``std_error`` for jackknife, ``interval`` for iPLS and ``order`` for SPA). CARS also
+keeps its run histories ``run_n_variables`` and ``run_rmsecv`` in the state.
 """
 
 from __future__ import annotations
@@ -101,6 +102,8 @@ class SubsetScorer:
         n_segments: int,
         n_components: int,
         mode: str,
+        *,
+        warn_narrow: bool = True,
     ) -> None:
         units = sampling_units(spectra, group_aware=True)
         n_units = int(units.max()) + 1 if units.size else 0
@@ -121,6 +124,7 @@ class SubsetScorer:
             val = np.flatnonzero(row_segment == m).astype(np.intp)
             self.segments.append((train, val))
         self.min_train_size = min(int(train.size) for train, _ in self.segments)
+        self.warn_narrow = warn_narrow
         self._capped_warned = False
 
     def score(self, columns: NDArray[np.intp] | list[int]) -> tuple[float, int]:
@@ -134,7 +138,12 @@ class SubsetScorer:
             )
         if self.mode == "search_max":
             k_lv = min(self.n_components, bound)
-            if self.n_components > bound and not self._capped_warned:
+            limited_by_train = self.n_components > self.min_train_size - 1
+            if (
+                self.n_components > bound
+                and not self._capped_warned
+                and (self.warn_narrow or limited_by_train)
+            ):
                 self._capped_warned = True
                 warnings.warn(
                     VibeChemWarning(
@@ -216,13 +225,16 @@ def apply_selection(
 def selection_state(
     spectra: SpectralDataset,
     method: str,
-    n_lv: int,
+    n_lv: int | None,
     keep: NDArray[np.int64],
     arrays: dict[str, NDArray[Any]],
 ) -> State:
-    """State with the shared values (``method``, ``axis_unit``, ``n_lv``) and arrays."""
+    """State with the shared values (``method``, ``axis_unit``, and ``n_lv`` when not None)."""
+    values: dict[str, Any] = {"method": method, "axis_unit": spectra.axis.unit}
+    if n_lv is not None:
+        values["n_lv"] = int(n_lv)
     return State(
-        {"method": method, "axis_unit": spectra.axis.unit, "n_lv": int(n_lv)},
+        values,
         {
             "axis": spectra.axis.values.astype(np.float64),
             "keep": keep.astype(np.int64),

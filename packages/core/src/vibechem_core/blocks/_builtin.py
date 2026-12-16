@@ -31,8 +31,11 @@ from vibechem_core.blocks.preprocess.scaling import Autoscale, MeanCentre, Paret
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale
 from vibechem_core.blocks.preprocess.smooth import Smooth
 from vibechem_core.blocks.preprocess.snv import SNV
+from vibechem_core.blocks.select.cars import CARS
+from vibechem_core.blocks.select.ipls import IPLS
 from vibechem_core.blocks.select.jackknife import Jackknife
 from vibechem_core.blocks.select.selectivity_ratio import SelectivityRatio
+from vibechem_core.blocks.select.spa import SPA
 from vibechem_core.blocks.select.vip import VIP
 from vibechem_core.blocks.split.by_column import SplitByColumn
 from vibechem_core.blocks.split.by_group import SplitByGroup
@@ -66,7 +69,7 @@ def build_registry() -> Registry:
         RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet, PCA,
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
-        BaselineCorrection, VIP, SelectivityRatio, Jackknife,
+        BaselineCorrection, VIP, SelectivityRatio, Jackknife, IPLS, SPA, CARS,
     ):  # fmt: skip
         registry.register(block)
     return registry

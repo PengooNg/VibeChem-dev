@@ -809,6 +809,46 @@
           "t_threshold": "|t| のしきい値",
           "iterative": "有意でない変数を段階的に取り除く"
         }
+      },
+      "ipls": {
+        "title": "区間 PLS による変数選択",
+        "tip": "波長を連続した区間に分け、交差検証の PLS 誤差が良くなる間だけ、前方では区間を 1 つずつ加え、後方では 1 つずつ除いて選びます（グループがあればグループ単位で分割）。",
+        "search": "iPLS, 区間 PLS, 区間選択, 前方選択, 後方選択, 波長選択, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "n_intervals": "区間の数",
+          "direction": "探索の向き",
+          "direction.options.forward": "前方（区間を加える）",
+          "direction.options.backward": "後方（区間を除く）"
+        }
+      },
+      "spa": {
+        "title": "逐次投影法による変数選択",
+        "tip": "相関の小さい波長を順に投影して鎖を作り、交差検証の MLR 誤差が最も小さい鎖と長さを選びます。",
+        "search": "SPA, 逐次投影法, 共線性, 変数選択, 波長選択, MLR",
+        "params": {
+          "n_segments": "交差検証の分割数",
+          "max_variables": "鎖の最大変数数"
+        }
+      },
+      "cars": {
+        "title": "競合適応重み付きサンプリング",
+        "tip": "ランダムな PLS 当てはめを繰り返し、係数の大きさで波長を順位付けして競争的に抽出し、交差検証誤差が最も小さい部分集合を残します。",
+        "search": "CARS, 競合適応重み付きサンプリング, モンテカルロ, サンプリング, 波長選択, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "n_runs": "モンテカルロ試行回数",
+          "sample_ratio": "1 回に選ぶ単位の割合",
+          "seed": "乱数シード"
+        }
       }
     }
   },

@@ -809,6 +809,46 @@
           "t_threshold": "|t| threshold",
           "iterative": "Remove insignificant variables step by step"
         }
+      },
+      "ipls": {
+        "title": "Interval PLS selection",
+        "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
+        "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "n_intervals": "Number of intervals",
+          "direction": "Search direction",
+          "direction.options.forward": "Forward (add intervals)",
+          "direction.options.backward": "Backward (remove intervals)"
+        }
+      },
+      "spa": {
+        "title": "Successive projections selection",
+        "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
+        "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
+        "params": {
+          "n_segments": "Cross-validation segments",
+          "max_variables": "Maximum variables in a chain"
+        }
+      },
+      "cars": {
+        "title": "Competitive adaptive reweighted sampling",
+        "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
+        "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "n_runs": "Monte-Carlo runs",
+          "sample_ratio": "Fraction of units per run",
+          "seed": "Random seed"
+        }
       }
     }
   },

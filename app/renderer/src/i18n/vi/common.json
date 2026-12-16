@@ -809,6 +809,46 @@
           "t_threshold": "Ngưỡng |t|",
           "iterative": "Loại dần các biến không có ý nghĩa"
         }
+      },
+      "ipls": {
+        "title": "Chọn biến bằng PLS theo khoảng",
+        "tip": "Chia các bước sóng thành các khoảng liên tiếp rồi thêm dần từng khoảng (tiến) hoặc bỏ dần từng khoảng (lùi) khi sai số PLS kiểm định chéo giảm, dùng nhóm làm đơn vị chia khi có nhóm.",
+        "search": "iPLS, PLS theo khoảng, chọn khoảng, chọn tiến, chọn lùi, chọn bước sóng, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "n_intervals": "Số khoảng",
+          "direction": "Hướng tìm",
+          "direction.options.forward": "Tiến (thêm khoảng)",
+          "direction.options.backward": "Lùi (bỏ khoảng)"
+        }
+      },
+      "spa": {
+        "title": "Chọn biến bằng phép chiếu liên tiếp",
+        "tip": "Xây dựng các dãy bước sóng ít tương quan nhất bằng cách chiếu lần lượt, rồi giữ dãy và độ dài có sai số MLR kiểm định chéo nhỏ nhất.",
+        "search": "SPA, phép chiếu liên tiếp, đa cộng tuyến, chọn biến, chọn bước sóng, MLR",
+        "params": {
+          "n_segments": "Số đoạn kiểm định chéo",
+          "max_variables": "Số biến tối đa trong dãy"
+        }
+      },
+      "cars": {
+        "title": "Lấy mẫu cạnh tranh thích nghi có trọng số",
+        "tip": "Lặp lại nhiều lần khớp PLS ngẫu nhiên, xếp hạng bước sóng theo độ lớn hệ số và bốc chọn cạnh tranh, giữ tập con có sai số kiểm định chéo nhỏ nhất.",
+        "search": "CARS, lấy mẫu cạnh tranh có trọng số, Monte Carlo, lấy mẫu, chọn bước sóng, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "n_runs": "Số lần chạy Monte Carlo",
+          "sample_ratio": "Tỉ lệ đơn vị mỗi lần",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
       }
     }
   },

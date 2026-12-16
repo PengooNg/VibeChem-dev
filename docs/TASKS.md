@@ -139,7 +139,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.05a Remaining splits and validation schemes |
 | [x] T6.05b Permutation test |
 | [x] T6.06a Variable importance: VIP, selectivity ratio, jackknife |
-| [ ] T6.06b iPLS, SPA and CARS |
+| [x] T6.06b iPLS, SPA and CARS |
 | [ ] T6.06c Selection inside cross-validation and stability map |
 | [ ] T6.07a PCR and MLR, validation runners for any regression model |
 | [ ] T6.07b Ridge, Lasso and Elastic Net |
