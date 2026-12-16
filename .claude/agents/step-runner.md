@@ -18,7 +18,7 @@ Procedure:
 5. Unless Master-Solo override is active, call `orchestrator_capabilities` once per thread, then auto-delegate coding via `delegate_task` to the assigned OpenCode Go worker (`opencode-go/...`). Open the draft PR targeting `<phase-branch>` after cp1 and keep the Status line current.
 6. Review the diff per `docs/QA.md#reviewer-tiers` (`ponytail-review`, plus `silent-failure-hunter` / `cpp-reviewer` / `mle-reviewer` / `/security-review` / `/audit-ui` when triggered). Fix tiny 1–5 line typos directly; for larger findings send one focused revision `delegate_task` to the worker (or fix directly if Master-Solo).
 7. Run `uv run python scripts/check.py --fast` until 0 failures. Complete `docs/QA.md#7-per-step-duties` (`docs/PROGRESS.md` with `Model: <master> → <worker>`, `<master> (solo)`, or `<master> → <worker> + master solo`, tick in `docs/TASKS.md`, delete `docs/handoff/<step-id>.md`).
-8. Mark PR ready and run `gh pr checks <n> --watch` (at most 2 fix attempts per failing check/root cause). Run `uv run python scripts/pick_model.py <step-id> --check-diff origin/<phase-branch>` to verify R2 tier metadata (no separate AGY stop).
+8. Mark PR ready and wait for CI via T3 `watch_pull_request` (end turn until woken; never poll with `sleep` or `gh --watch` in T3; use `gh pr checks <n> --watch` only outside T3; at most 2 fix attempts per failing check/root cause). Run `uv run python scripts/pick_model.py <step-id> --check-diff origin/<phase-branch>` to verify R2 tier metadata (no separate AGY stop).
 9. Merge with `uv run python scripts/merge_step.py <n>` (never `gh pr merge`). 👤 steps are never merged by you — mark ready and stop `HUMAN_STEP`.
 
 Do **not** load caveman: you write briefs, files, and reports, not chat.
