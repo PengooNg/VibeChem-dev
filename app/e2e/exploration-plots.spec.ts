@@ -124,10 +124,12 @@ async function checkPlot(window: Page, kind: string, title: string) {
   return plot;
 }
 
-async function selectNode(window: Page, id: string, title: string) {
-  const collapse = window.getByRole("button", { name: "Collapse drawer" });
-  if (await collapse.isVisible()) await collapse.click();
-  await nodeOnCanvas(window, id).getByText(title, { exact: true }).click();
+async function selectNode(window: Page, id: string) {
+  const nodeEl = nodeOnCanvas(window, id);
+  await expect(nodeEl).toBeVisible({ timeout: 15_000 });
+  await nodeEl.focus();
+  await window.keyboard.press("Enter");
+  await expect(nodeEl).toHaveClass(/selected/, { timeout: 10_000 });
   await window.getByRole("tab", { name: "Plots", exact: true }).click();
   await expect(window.getByLabel("Plot type")).toBeVisible({ timeout: 15_000 });
 }
@@ -143,12 +145,12 @@ test("all exploration plots draw real engine output and 2,000 rows stay responsi
       api,
       at,
       [
-        node("nd_large", "data.dataset", { dataset_id: largeDataset }, 40, 80),
-        node("nd_pca", "explore.pca", { n_components: 3 }, 340, 40),
-        node("nd_corrspectrum", "explore.correlation", { mode: "spectrum" }, 640, 40),
-        node("nd_small", "data.dataset", { dataset_id: smallDataset }, 40, 380),
-        node("nd_corrsamples", "explore.correlation", { mode: "samples" }, 340, 380),
-        node("nd_hierarchical", "explore.hierarchical", {}, 640, 380),
+        node("nd_large", "data.dataset", { dataset_id: largeDataset }, 40, 40),
+        node("nd_pca", "explore.pca", { n_components: 3 }, 260, 40),
+        node("nd_corrspectrum", "explore.correlation", { mode: "spectrum" }, 480, 40),
+        node("nd_small", "data.dataset", { dataset_id: smallDataset }, 40, 210),
+        node("nd_corrsamples", "explore.correlation", { mode: "samples" }, 260, 210),
+        node("nd_hierarchical", "explore.hierarchical", {}, 480, 210),
       ],
       [
         edge("nd_large", "spectra", "nd_pca", "spectra"),
@@ -160,7 +162,7 @@ test("all exploration plots draw real engine output and 2,000 rows stay responsi
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
-    await selectNode(window, "nd_pca", "PCA");
+    await selectNode(window, "nd_pca");
     for (const [kind, title] of [
       ["pca_scores", "PCA scores"],
       ["pca_loadings", "PCA loadings"],
@@ -186,11 +188,11 @@ test("all exploration plots draw real engine output and 2,000 rows stay responsi
       .annotations.push({ type: "2000-row plot switch (ms)", description: String(elapsed) });
     expect(elapsed).toBeLessThan(500);
 
-    await selectNode(window, "nd_corrspectrum", "Correlation");
+    await selectNode(window, "nd_corrspectrum");
     await checkPlot(window, "correlation_spectrum", "Correlation spectrum");
-    await selectNode(window, "nd_corrsamples", "Correlation");
+    await selectNode(window, "nd_corrsamples");
     await checkPlot(window, "correlation_matrix", "Correlation matrix");
-    await selectNode(window, "nd_hierarchical", "Hierarchical clustering");
+    await selectNode(window, "nd_hierarchical");
     await checkPlot(window, "dendrogram", "Dendrogram");
   });
 });
