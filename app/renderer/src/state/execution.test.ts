@@ -8,7 +8,7 @@ import type { EngineEvent } from "@/api/client";
 import { useCanvasView } from "./canvasView";
 import { explainRunRefusal, formatClock, nextStaleNode, runAuto, useExecution } from "./execution";
 import { type PipelineNode, toDocument, usePipeline } from "./pipeline";
-import { markSaved, useProject } from "./project";
+import { computeFingerprint, markSaved, useProject } from "./project";
 import { applyEvent, EMPTY, type RunView } from "./run";
 
 const requestMock = vi.hoisted(() => vi.fn());
@@ -256,18 +256,30 @@ function prepareRun(checked: readonly string[]) {
   useExecution.setState({ autoRun: true, manualRunId: null, error: null, refusalKey: null });
 }
 
-describe("runAuto stale guard (R106 S4 (16))", () => {
-  beforeEach(() => {
+describe("computeFingerprint visual-only guard (R106 S4 (16))", () => {
+  it("ignores visual-only changes (position, groups, frames, notes) and detects param/edge changes", () => {
+    const base = computeFingerprint(RUN_DOC);
+    const visualOnly = computeFingerprint({
+      ...RUN_DOC,
+      groups: [{ group_id: "gp_1", label: "Group 1", node_ids: ["nd_1"], collapsed: false }],
+      frames: [{ frame_id: "fr_1", label: "Frame 1", node_ids: ["nd_1"], notes: "note" }],
+      nodes: RUN_DOC.nodes.map((n) => ({
+        ...n,
+        position: { x: 400, y: 250 },
+        notes: "visual note",
+      })),
+    });
+    expect(visualOnly).toBe(base);
+
+    const paramChanged = computeFingerprint({
+      ...RUN_DOC,
+      nodes: RUN_DOC.nodes.map((n) => ({ ...n, params: { n_components: 5 } })),
+    });
+    expect(paramChanged).not.toBe(base);
+  });
+
+  it("posts an auto run when runAuto is called on a valid pipeline", async () => {
     prepareRun([]);
-  });
-
-  it("does not post an auto run when validation found zero stale nodes", async () => {
-    await runAuto();
-    expect(requestMock).not.toHaveBeenCalled();
-  });
-
-  it("posts an auto run when validation found stale nodes", async () => {
-    prepareRun(["nd_1"]);
     await runAuto();
     expect(requestMock).toHaveBeenCalledWith(
       { port: 1, token: "t" },

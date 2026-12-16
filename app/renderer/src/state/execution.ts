@@ -189,8 +189,6 @@ export async function runAuto(): Promise<void> {
   if (!useExecution.getState().autoRun) return;
   if (useExecution.getState().manualRunId !== null) return;
   if (usePipeline.getState().nodes.length === 0) return;
-  const checked = useProject.getState().checked;
-  if (checked !== null && checked.staleNodes.length === 0) return;
   await startRun({ targets: [], lane: "auto" });
 }
 

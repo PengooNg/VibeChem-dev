@@ -81,9 +81,30 @@ export async function validate(): Promise<void> {
 const SAVE_DELAY_MS = 500;
 /** The document the engine holds, as JSON, so an unchanged canvas is not saved again. */
 let lastSaved = "";
+/** Computable graph fingerprint (excludes positions, groups, frames, notes; R106 S4 (16)). */
+let lastCompute = "";
 /** The save in flight, and whether the canvas changed meanwhile. */
 let saving: Promise<void> | null = null;
 let again = false;
+
+/** Computable parts of a pipeline: visual-only edits (move, group, frame, note) leave this unchanged. */
+export function computeFingerprint(doc: PipelineFile): string {
+  return JSON.stringify({
+    nodes: doc.nodes.map(({ node_id, block_id, block_version, params, auto_run }) => ({
+      node_id,
+      block_id,
+      block_version,
+      params,
+      auto_run,
+    })),
+    edges: doc.edges.map(({ from_node, from_port, to_node, to_port }) => ({
+      from_node,
+      from_port,
+      to_node,
+      to_port,
+    })),
+  });
+}
 
 async function pickFolder(title: string): Promise<string | null> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
@@ -133,6 +154,7 @@ export async function newProject(title: string): Promise<void> {
   const doc = await createPipeline(c, project);
   const { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at } = doc;
   lastSaved = "";
+  lastCompute = "";
   useProject.setState({ project });
   // The canvas stays; the next autosave writes it into the new pipeline.
   usePipeline.setState({
@@ -159,7 +181,9 @@ export async function openProject(title: string): Promise<void> {
         });
   usePipeline.getState().load(doc);
   // Loaded nodes carry their block versions, so no version list is needed here.
-  lastSaved = JSON.stringify(toDocument(usePipeline.getState(), {}));
+  const loadedDoc = toDocument(usePipeline.getState(), {});
+  lastSaved = JSON.stringify(loadedDoc);
+  lastCompute = loadedDoc === null ? "" : computeFingerprint(loadedDoc);
   useProject.setState({ project, save: "saved", error: null });
   await validate();
 }
@@ -179,6 +203,7 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
       useProject.setState({ save: "saved", error: null });
     return;
   }
+  const computeChanged = computeFingerprint(doc) !== lastCompute;
   useProject.setState({ save: "saving" });
   saving = (async () => {
     try {
@@ -198,6 +223,7 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
       // The canvas may show another pipeline by now (a tab switch): never write into that one.
       if (usePipeline.getState().meta?.pipeline_id === doc.pipeline_id) {
         lastSaved = JSON.stringify({ ...doc, revision, updated_at });
+        if (computeChanged) lastCompute = computeFingerprint(doc);
         usePipeline.setState((s) => ({ meta: s.meta && { ...s.meta, revision, updated_at } }));
       }
       useProject.setState({ save: "saved", error: null });
@@ -211,7 +237,7 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
   if (again) {
     again = false;
     await save(versions);
-  } else if (useProject.getState().checked?.valid === true) {
+  } else if (computeChanged && useProject.getState().checked?.valid === true) {
     const { runAuto } = await import("./execution");
     void runAuto();
   }
@@ -277,6 +303,7 @@ export async function flush(): Promise<void> {
 export function markSaved(): void {
   const doc = currentDocument();
   lastSaved = doc === null ? "" : JSON.stringify(doc);
+  lastCompute = doc === null ? "" : computeFingerprint(doc);
 }
 
 /** Autosave the canvas into the open project while the app runs (needs the block versions). */
