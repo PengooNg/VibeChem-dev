@@ -12,7 +12,9 @@ in stages, because a validation node's fold tasks exist only once its ``Folds`` 
    R40);
 3. each validation node in this process, with the keyword ``fold_runs``: per fold, the
    state feeding its ``refit_per_fold`` port and that model's first input on the fold's
-   validation rows (METHODS.md#cv);
+   validation rows (METHODS.md#cv); when a ``select.*`` node is re-fitted per fold, the
+   node's ``Results.details`` gets ``selections``: per fold, the variables each selection
+   node kept (a search gets its best branch's; METHODS.md#selection-in-cv);
 4. the tasks downstream of validation nodes.
 
 A ``validate.grid_search`` node (T2.10c) is first expanded into one ``validate.cv``
@@ -149,6 +151,7 @@ __all__ = [
 
 DATA_MISSING_VALUES_REMOVED = "DATA_MISSING_VALUES_REMOVED"
 _NAN_HANDLING_BLOCKS = frozenset({"data.impute", "data.interpolate"})
+_SELECT = "select."  # block-id prefix of the variable-selection blocks
 
 _log = logging.getLogger(__name__)
 _FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the task that raised
@@ -628,10 +631,14 @@ def _steps(
     fold_roots = {n: _named_seed(seeds[1], n) for n in stage3}
     inner_seeds = {n: _named_seed(seeds[4], n) for n in nested}
     by_id = {t.task_id: t for t in compiled.tasks}
+    # entries stored before T6.06c lack details.selections: never serve them
+    selecting = any(n["block_id"].startswith(_SELECT) for n in pipeline["nodes"])
     for node_id in stage3:  # validation nodes first: a search's key holds its branches' keys
         if cancelled():
             return failed("cancelled")
         extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
+        if selecting:
+            extra["selections"] = 1
         if node_id in nested:
             # its branches never run as top-level tasks, so their block versions go in here
             ids = [n["block_id"] for n in pipeline["nodes"] if _in_branch(n["node_id"], [node_id])]
@@ -804,6 +811,8 @@ def _steps(
         node_state(node_id, "running")
         try:
             s, _ = spec(task, {})
+            # a grid search has no fold tasks of its own: it takes its best branch's
+            selections = _selections(expanded.get(node_id, []), done, nodes)
             if node_id in nested:
                 runs = [
                     _fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]
@@ -813,7 +822,7 @@ def _steps(
                 search = searches[node_id]
                 found = (*_first(search), *inner_warnings[node_id], *out.warnings)
                 unique = tuple({str(w): w for w in found}.values())
-                store(task.task_id, TaskOutput(out.values, unique))
+                store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             elif node_id in searches:
                 store(task.task_id, _search_output(node_seed, s, searches[node_id], done))
             elif node_id in perm_baselines:
@@ -828,11 +837,12 @@ def _steps(
                 out = execute_task(node_seed, replace(s, values=values))
                 found = (*perm_warnings[node_id], *out.warnings)
                 unique = tuple({str(w): w for w in found}.values())
-                store(task.task_id, TaskOutput(out.values, unique))
+                store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             else:
                 runs = [_fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]]  # fmt: skip
                 values = {**s.values, "fold_runs": runs}
-                store(task.task_id, execute_task(node_seed, replace(s, values=values)))
+                out = execute_task(node_seed, replace(s, values=values))
+                store(task.task_id, _with_selections(out, selections))
         except Exception as exc:  # noqa: BLE001  (a node error, as the scheduler records worker failures)
             _log.exception("validation node %s failed", node_id)
             errors[task.task_id] = exc
@@ -1015,7 +1025,45 @@ def _search_output(
     candidates = [(chain, r) for (chain, _), r in zip(search.branches, results, strict=True)]
     out = execute_task(seed, replace(spec, values={**spec.values, "candidates": candidates}))
     unique = {str(w): w for w in (*_first(search), *(w for o in (out, *outs) for w in o.warnings))}
-    return TaskOutput(out.values, tuple(unique.values()))
+    best = int(cast(Results, out.values["results"]).details["best"])
+    chosen = results[best].details.get("selections")
+    return _with_selections(TaskOutput(out.values, tuple(unique.values())), chosen)
+
+
+def _selections(
+    groups: Sequence[tuple[Fold, FoldTasks]],
+    done: Mapping[str, TaskOutput],
+    nodes: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Per fold (in ``Folds`` order) and selection node (task order), the axis values its
+    fold state kept: ``details.selections`` (DATA_MODEL.md §2.8, METHODS.md#selection-in-cv)."""
+    found: list[dict[str, Any]] = []
+    for fold, ft in groups:
+        for t in ft.tasks:
+            block_id = str(nodes[t.node_id]["block_id"])
+            if t.kind != "fit" or not block_id.startswith(_SELECT):
+                continue
+            state = cast(State, done[t.task_id].values[STATE])
+            selected = state.arrays["axis"][state.arrays["keep"]]
+            found.append(
+                {
+                    "node_id": t.node_id,
+                    "block_id": block_id,
+                    "fold": int(fold.fold),
+                    "repeat": int(fold.repeat),
+                    "selected": [float(v) for v in selected],
+                }
+            )
+    return found
+
+
+def _with_selections(out: TaskOutput, selections: list[dict[str, Any]] | None) -> TaskOutput:
+    """``out`` with ``selections`` added to its ``Results.details`` (unchanged when empty)."""
+    if not selections:
+        return out
+    results = cast(Results, out.values["results"])
+    details = {**results.details, "selections": selections}
+    return TaskOutput({**out.values, "results": replace(results, details=details)}, out.warnings)
 
 
 def _fold_run(
