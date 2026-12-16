@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { resetLibraryPrefs } from "@/state/libraryPrefs";
+
 import { BlockLibrary } from "./BlockLibrary";
 import { BLOCK_DRAG_TYPE } from "./dragType";
 import type { BlockSummary } from "./useBlocks";
@@ -50,6 +52,7 @@ function renderLibrary(onAdd = vi.fn()) {
 afterEach(() => {
   cleanup();
   request.mockReset();
+  resetLibraryPrefs(); // favourites/recent recorded by an entry would show in the next test
 });
 
 describe("BlockLibrary", () => {

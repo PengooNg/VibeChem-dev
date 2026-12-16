@@ -35,7 +35,8 @@ import {
   ungroupSelection,
   useCanvasView,
 } from "@/state/canvasView";
-import { startRun, useExecution } from "@/state/execution";
+import { explainRunRefusal, startRun, useExecution } from "@/state/execution";
+import { useLibraryPrefs } from "@/state/libraryPrefs";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
@@ -88,9 +89,10 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
   return { x: fit(at.x, size.width, PICKER.width), y: fit(at.y, size.height, PICKER.height) };
 }
 
-/** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e). */
+/** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e); collapsed groups in the primary hue. */
 function minimapColor(node: CanvasNode): string {
-  if (node.type === "collapsedGroup" || node.type === "region") return "transparent";
+  if (node.type === "collapsedGroup") return "color-mix(in oklab, var(--primary) 35%, transparent)";
+  if (node.type === "region") return "transparent";
   const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
 }
@@ -121,7 +123,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const project = useProject((s) => s.project);
   const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
-  const { entered, region } = useCanvasView();
+  const { entered, region, focusMode } = useCanvasView();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
@@ -151,8 +153,21 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const history = usePipeline.temporal.getState();
   const compatibility = portTypes.data?.compatibility ?? [];
   const fitAll = () => void flow.current?.fitView(FIT);
+  // R101 (h): a Run that cannot start says why instead of doing nothing.
   const runAll = () => {
-    if (project !== null && nodes.length > 0) void startRun({ targets: [], lane: "manual" });
+    if (project === null || nodes.length === 0) {
+      explainRunRefusal("all");
+      return;
+    }
+    void startRun({ targets: [], lane: "manual" });
+  };
+  /** Auto-layout the drawn pipeline as one undoable action, then fit it in view (T6.17a). */
+  const runAutoLayout = () => {
+    endBatch();
+    const now = usePipeline.getState();
+    const positions = autoLayout(now.nodes, now.edges, now.groups);
+    place(positions);
+    requestAnimationFrame(() => void flow.current?.fitView(FIT));
   };
   const fitSelection = () => {
     const selected = flow.current?.getNodes().filter((n) => n.selected) ?? [];
@@ -202,17 +217,17 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     "run-all": runAll,
     "run-selected": () => {
       const targets = selectedTargets(nodes, groups, frames, region);
-      if (project !== null && targets.length > 0) {
-        void startRun({ targets: [...targets], lane: "manual" });
+      // R101 (h): a Run that cannot start says why instead of doing nothing.
+      if (project === null || targets.length === 0) {
+        explainRunRefusal("selected");
+        return;
       }
+      void startRun({ targets: [...targets], lane: "manual" });
     },
     "focus-mode": () => {
       useCanvasView.getState().toggleFocusMode();
     },
-    "auto-layout": () => {
-      const now = usePipeline.getState();
-      place(autoLayout(now.nodes, now.edges, now.groups));
-    },
+    "auto-layout": runAutoLayout,
   });
 
   // Centre on a node when the Run HUD progress pill is clicked (TASKS.md T4.09b).
@@ -335,6 +350,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     });
     startBatch();
     const id = add(blockId, at);
+    useLibraryPrefs.getState().recordRecent(blockId);
     const port =
       from === undefined ? null : matchingPort(block, from.side, from.type, compatibility);
     if (from !== undefined && port !== null) {
@@ -361,6 +377,14 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       run: () => {
         const picked = nodes.find((n) => n.selected === true);
         useLearn.getState().openLearn(picked?.data.blockId ?? null);
+      },
+    },
+    { id: "auto-layout", label: t("picker.auto_layout"), run: runAutoLayout },
+    {
+      id: "focus-mode",
+      label: t(focusMode ? "toolbar.focus_mode_exit" : "picker.focus_mode"),
+      run: () => {
+        useCanvasView.getState().toggleFocusMode();
       },
     },
   ];
@@ -438,6 +462,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         openInsert(at);
       }}
       onFit={fitAll}
+      onAutoLayout={runAutoLayout}
     >
       <ReactFlow<CanvasNode>
         ref={pane}
@@ -532,6 +557,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
           const blockId = event.dataTransfer.getData(BLOCK_DRAG_TYPE);
           if (flow.current === null || !(blocks ?? []).some((b) => b.block_id === blockId)) return;
           event.preventDefault();
+          useLibraryPrefs.getState().recordRecent(blockId);
           const point = { x: event.clientX, y: event.clientY };
           add(blockId, flow.current.screenToFlowPosition(point));
         }}
@@ -617,6 +643,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
             blocks={blocks ?? []}
             commands={commands}
             onPick={(blockId) => {
+              useLibraryPrefs.getState().recordRecent(blockId);
               add(blockId);
             }}
             onClose={closePalette}

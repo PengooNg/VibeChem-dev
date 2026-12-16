@@ -2,8 +2,17 @@
 // app/renderer/src/App.tsx — main window: top bar with New / Open project and the execution
 // toolbar, block library, canvas, bottom drawer (Spectra, Jobs), Inspector dock.
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, FilePlus2, FileUp, FlaskConical, FolderOpen } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  FilePlus2,
+  FileUp,
+  FlaskConical,
+  FolderOpen,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "./api/errorText";
@@ -25,13 +34,45 @@ import { PredictPanel } from "./predict/PredictPanel";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
 import { SettingsMenu } from "./settings/SettingsMenu";
 import { UpdateNotice } from "./settings/UpdateNotice";
+import { useCanvasView } from "./state/canvasView";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
+import { useLibraryPrefs } from "./state/libraryPrefs";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
 import { syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
+
+/** Bottom-drawer height in px, remembered on this machine (R106 S4 (18)). */
+const DRAWER_HEIGHT_KEY = "vibechem.drawerHeight";
+const DRAWER_DEFAULT_HEIGHT = 240;
+const DRAWER_MIN_HEIGHT = 140;
+
+/** Keep the drawer height between 140 px and 65 % of the window (R106 S4 (18)). */
+function clampDrawerHeight(height: number): number {
+  return Math.min(Math.max(height, DRAWER_MIN_HEIGHT), Math.round(window.innerHeight * 0.65));
+}
+
+/** The saved drawer height; a missing or broken value gives the default. */
+function readDrawerHeight(): number {
+  try {
+    const raw = window.localStorage.getItem(DRAWER_HEIGHT_KEY);
+    const saved = raw === null ? Number.NaN : Number.parseInt(raw, 10);
+    return clampDrawerHeight(Number.isFinite(saved) ? saved : DRAWER_DEFAULT_HEIGHT);
+  } catch {
+    return clampDrawerHeight(DRAWER_DEFAULT_HEIGHT);
+  }
+}
+
+/** Remember the drawer height; storage failures never throw (as in `settings/theme.ts`). */
+function saveDrawerHeight(height: number): void {
+  try {
+    window.localStorage.setItem(DRAWER_HEIGHT_KEY, String(height));
+  } catch {
+    // Private or broken storage: keep the in-memory value and carry on.
+  }
+}
 
 /** Project name, New / Open project, Import data and the autosave state (Decision by Quan, 2026-12-05: A). */
 function ProjectBar() {
@@ -63,7 +104,7 @@ function ProjectBar() {
         : null;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="text-muted-foreground truncate">
+      <span className="text-muted-foreground min-w-0 truncate">
         {project === null ? t("project.none") : project.name}
       </span>
       {save !== null && (
@@ -83,7 +124,7 @@ function ProjectBar() {
           onClick={() => {
             pick.mutate(kind);
           }}
-          className="w-8 justify-center px-0"
+          className="w-8 shrink-0 justify-center px-0"
         >
           {kind === "new" ? (
             <FilePlus2 aria-hidden size={16} />
@@ -99,7 +140,7 @@ function ProjectBar() {
         onClick={() => {
           if (project !== null) read.mutate(project.project_id);
         }}
-        className="w-8 justify-center px-0"
+        className="w-8 shrink-0 justify-center px-0"
       >
         <FileUp aria-hidden size={16} />
       </Button>
@@ -109,7 +150,7 @@ function ProjectBar() {
         title={t(project === null ? "predict.button_disabled" : "predict.button")}
         disabled={project === null}
         onClick={togglePredict}
-        className={`w-8 justify-center px-0 ${
+        className={`w-8 shrink-0 justify-center px-0 ${
           predictOpen ? "border-primary bg-surface-2 text-foreground" : ""
         }`}
       >
@@ -150,6 +191,7 @@ export function App() {
   const tabError = useTabs((s) => s.error);
   const execError = useExecution((s) => s.error);
   const headerError = tabError ?? execError;
+  const refusalKey = useExecution((s) => s.refusalKey);
   const requestFocusNode = useExecution((s) => s.requestFocusNode);
   const projectId = useProject((s) => s.project?.project_id);
   // The project's pipelines are the tabs; opening or creating a project loads them.
@@ -181,9 +223,15 @@ export function App() {
     });
   };
   const predictOpen = usePredict((s) => s.open);
+  const focusMode = useCanvasView((s) => s.focusMode);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "jobs">("spectra");
+  const [drawerHeight, setDrawerHeight] = useState<number>(readDrawerHeight);
+  const drawerDrag = useRef<{ startY: number; startHeight: number } | null>(null);
+  useEffect(() => {
+    saveDrawerHeight(drawerHeight);
+  }, [drawerHeight]);
   useEngineEvents();
   useEngineRecovery();
   useDiagnosticsContext();
@@ -193,11 +241,15 @@ export function App() {
         (j) => j.status === "queued" || j.status === "running" || j.status === "cancelling",
       ).length,
   );
+  // R101 (h): the alert bar also carries the visible reason a Run did nothing.
+  const banner =
+    headerError !== null ? errorText(headerError, t) : refusalKey !== null ? t(refusalKey) : null;
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="bg-surface flex h-12 shrink-0 items-center gap-3 border-b px-4">
-        <h1 className="text-base font-semibold">{t("app.name")}</h1>
+      {/* `gap-2 px-3` and the truncating slots keep every top-bar control inside 800 px (R101 (i)). */}
+      <header className="bg-surface flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <h1 className="shrink-0 text-sm font-semibold">{t("app.name")}</h1>
         <ProjectBar />
         <ProgressPill
           onFocusNode={(nodeId) => {
@@ -208,20 +260,33 @@ export function App() {
             setDrawerOpen(true);
           }}
         />
-        <div className="flex flex-1 shrink-0 items-center justify-end gap-3">
+        <div className="flex shrink-0 items-center justify-end gap-2">
           <ExecutionToolbar />
           <span aria-hidden className="bg-border h-5 w-px" />
           <ResourceMeter />
+          <Button
+            aria-pressed={focusMode}
+            aria-label={t(focusMode ? "toolbar.focus_mode_exit" : "toolbar.focus_mode")}
+            title={t(focusMode ? "toolbar.focus_mode_exit" : "toolbar.focus_mode")}
+            onClick={() => {
+              useCanvasView.getState().toggleFocusMode();
+            }}
+            className={`size-8 shrink-0 justify-center px-0 ${
+              focusMode ? "border-primary bg-surface-2 text-foreground" : ""
+            }`}
+          >
+            {focusMode ? <Minimize2 aria-hidden size={16} /> : <Maximize2 aria-hidden size={16} />}
+          </Button>
           <SettingsMenu />
         </div>
       </header>
       <EngineNotice />
-      {headerError !== null && (
+      {banner !== null && (
         <div
           role="alert"
           className="bg-surface text-state-error flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
         >
-          <span>{errorText(headerError, t)}</span>
+          <span>{banner}</span>
           <Button
             onClick={() => {
               // Only the message shown; one hidden behind it comes next.
@@ -235,11 +300,14 @@ export function App() {
       )}
       <UpdateNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <BlockLibrary
-          onAdd={(blockId) => {
-            add(blockId);
-          }}
-        />
+        {!focusMode && (
+          <BlockLibrary
+            onAdd={(blockId) => {
+              add(blockId);
+              useLibraryPrefs.getState().recordRecent(blockId);
+            }}
+          />
+        )}
         <main className="flex min-w-0 flex-1 flex-col">
           <CanvasTabs />
           <div className="relative min-h-48 flex-1">
@@ -270,92 +338,139 @@ export function App() {
               </div>
             )}
           </div>
-          {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a) and Jobs. */}
-          <div className="bg-background flex shrink-0 flex-col border-t">
-            <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
-              <div
-                role="tablist"
-                aria-label={t("drawer.title")}
-                className="flex h-full items-center gap-1"
-              >
-                {(["spectra", "plots"] as const).map((tab) => (
+          {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a) and Jobs.
+              Focus mode hides it; its height is remembered (R106 S4 (18)). */}
+          {!focusMode && (
+            <div className="bg-background relative flex shrink-0 flex-col border-t">
+              {drawerOpen && (
+                <div
+                  role="separator"
+                  aria-orientation="horizontal"
+                  aria-label={t("drawer.resize")}
+                  aria-valuemin={DRAWER_MIN_HEIGHT}
+                  aria-valuemax={Math.round(window.innerHeight * 0.65)}
+                  aria-valuenow={drawerHeight}
+                  tabIndex={0}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    // jsdom has no pointer capture; the drag still tracks on this element.
+                    event.currentTarget.setPointerCapture?.(event.pointerId);
+                    drawerDrag.current = { startY: event.clientY, startHeight: drawerHeight };
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = drawerDrag.current;
+                    if (drag === null) return;
+                    setDrawerHeight(
+                      clampDrawerHeight(drag.startHeight + (drag.startY - event.clientY)),
+                    );
+                  }}
+                  onPointerUp={(event) => {
+                    drawerDrag.current = null;
+                    event.currentTarget.releasePointerCapture?.(event.pointerId);
+                  }}
+                  onPointerCancel={(event) => {
+                    drawerDrag.current = null;
+                    event.currentTarget.releasePointerCapture?.(event.pointerId);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowUp") setDrawerHeight((h) => clampDrawerHeight(h + 16));
+                    else if (event.key === "ArrowDown")
+                      setDrawerHeight((h) => clampDrawerHeight(h - 16));
+                  }}
+                  className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-x-0 -top-1 h-2 cursor-ns-resize focus-visible:outline-2 focus-visible:outline-offset-0"
+                />
+              )}
+              <div className="bg-surface flex h-8 items-center justify-between border-b px-2">
+                <div
+                  role="tablist"
+                  aria-label={t("drawer.title")}
+                  className="flex h-full items-center gap-1"
+                >
+                  {(["spectra", "plots"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={drawerTab === tab}
+                      onClick={() => {
+                        setDrawerTab(tab);
+                        setDrawerOpen(true);
+                      }}
+                      className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                        drawerTab === tab
+                          ? "text-foreground border-primary"
+                          : "text-muted-foreground hover:text-foreground border-transparent"
+                      }`}
+                    >
+                      {t(`drawer.${tab}`)}
+                    </button>
+                  ))}
                   <button
-                    key={tab}
                     type="button"
                     role="tab"
-                    aria-selected={drawerTab === tab}
+                    aria-selected={drawerTab === "jobs"}
                     onClick={() => {
-                      setDrawerTab(tab);
+                      setDrawerTab("jobs");
                       setDrawerOpen(true);
                     }}
-                    className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                      drawerTab === tab
+                    className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center gap-1.5 border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                      drawerTab === "jobs"
                         ? "text-foreground border-primary"
                         : "text-muted-foreground hover:text-foreground border-transparent"
                     }`}
                   >
-                    {t(`drawer.${tab}`)}
+                    <span>{t("drawer.jobs")}</span>
+                    {activeJobs > 0 && (
+                      <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums">
+                        {activeJobs}
+                      </span>
+                    )}
                   </button>
-                ))}
+                </div>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={drawerTab === "jobs"}
+                  aria-label={drawerOpen ? t("drawer.collapse") : t("drawer.expand")}
+                  aria-expanded={drawerOpen}
                   onClick={() => {
-                    setDrawerTab("jobs");
-                    setDrawerOpen(true);
+                    setDrawerOpen((open) => !open);
                   }}
-                  className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-default items-center gap-1.5 border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                    drawerTab === "jobs"
-                      ? "text-foreground border-primary"
-                      : "text-muted-foreground hover:text-foreground border-transparent"
-                  }`}
+                  className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
-                  <span>{t("drawer.jobs")}</span>
-                  {activeJobs > 0 && (
-                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums">
-                      {activeJobs}
-                    </span>
+                  {drawerOpen ? (
+                    <ChevronDown aria-hidden size={14} />
+                  ) : (
+                    <ChevronUp aria-hidden size={14} />
                   )}
                 </button>
               </div>
-              <button
-                type="button"
-                aria-label={drawerOpen ? t("drawer.collapse") : t("drawer.expand")}
-                aria-expanded={drawerOpen}
-                onClick={() => {
-                  setDrawerOpen((open) => !open);
-                }}
-                className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                {drawerOpen ? (
-                  <ChevronDown aria-hidden size={14} />
-                ) : (
-                  <ChevronUp aria-hidden size={14} />
-                )}
-              </button>
+              {drawerOpen && (
+                <div
+                  role="tabpanel"
+                  className="overflow-y-auto"
+                  style={{ height: `clamp(8.75rem, ${String(drawerHeight)}px, 65vh)` }}
+                >
+                  {drawerTab === "spectra" ? (
+                    <SpectraTab />
+                  ) : drawerTab === "plots" ? (
+                    <PlotsTab />
+                  ) : (
+                    <JobsPanel />
+                  )}
+                </div>
+              )}
             </div>
-            {drawerOpen && (
-              <div role="tabpanel">
-                {drawerTab === "spectra" ? (
-                  <SpectraTab />
-                ) : drawerTab === "plots" ? (
-                  <PlotsTab />
-                ) : (
-                  <JobsPanel />
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </main>
-        {/* A file read for another project is not shown: its import id died with that project. */}
-        {pending !== null && pending.projectId === projectId ? (
-          <ImportPanel key={pending.preview.import_id} pending={pending} />
-        ) : predictOpen && projectId !== undefined ? (
-          <PredictPanel projectId={projectId} />
-        ) : (
-          <InspectorDock focusSignal={focusInspector} />
-        )}
+        {/* Focus mode gives the canvas the whole workspace (TASKS.md T6.17a). A file read for
+            another project is not shown: its import id died with that project. */}
+        {!focusMode &&
+          (pending !== null && pending.projectId === projectId ? (
+            <ImportPanel key={pending.preview.import_id} pending={pending} />
+          ) : predictOpen && projectId !== undefined ? (
+            <PredictPanel projectId={projectId} />
+          ) : (
+            <InspectorDock focusSignal={focusInspector} />
+          ))}
       </div>
     </div>
   );

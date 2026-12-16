@@ -84,7 +84,9 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const text = isDoneHidden ? null : pillText(hud, nodeTitle, elapsedS, t);
 
   return (
-    <div className="flex h-8 shrink-0 items-center justify-center px-2">
+    // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
+    // buttons in a small window (R101 (i)).
+    <div className="flex h-8 min-w-0 shrink items-center justify-center overflow-hidden px-2 max-w-[clamp(7rem,26vw,22rem)]">
       {text !== null && (
         <button
           type="button"

@@ -15,6 +15,8 @@
     "export_project_title": "VibeChem プロジェクトアーカイブを書き出し",
     "stop": "停止",
     "group": "選択したブロックをグループ化",
+    "focus_mode": "フォーカスモード",
+    "focus_mode_exit": "フォーカスモードを終了",
     "tip": {
       "group": "選択したブロックをグループ化  Ctrl+G",
       "group_disabled": "グループに入っていないブロックを2つ以上選択してください",
@@ -995,6 +997,10 @@
     "retry": "再試行",
     "empty": "エンジンにブロックがありません。",
     "no_match": "「{{query}}」に一致するブロックはありません。",
+    "favorites": "お気に入り",
+    "recent": "最近使ったブロック",
+    "star_add": "{{name}}をお気に入りに追加",
+    "star_remove": "{{name}}をお気に入りから削除",
     "class": {
       "data": "データ",
       "explore": "探索とプロット",
@@ -1125,7 +1131,9 @@
     "palette": "コマンドパレット",
     "search": "ブロックとコマンドを検索",
     "empty": "一致するものはありません。",
-    "commands": "コマンド"
+    "commands": "コマンド",
+    "auto_layout": "パイプラインを自動整列",
+    "focus_mode": "フォーカスモード"
   },
   "commands": {
     "run": "実行",
@@ -1138,6 +1146,7 @@
     "canvas": "キャンバスの操作",
     "add_block": "ブロックを追加…",
     "fit": "すべてのブロックを表示",
+    "auto_layout": "自動整列",
     "learn": "学習",
     "duplicate": "複製",
     "delete": "削除",
@@ -1234,7 +1243,8 @@
     "collapse": "ドロワーを折りたたむ",
     "expand": "ドロワーを展開",
     "spectra": "スペクトル",
-    "plots": "プロット"
+    "plots": "プロット",
+    "resize": "ドロワーの高さを変更"
   },
   "jobs": {
     "title": "ジョブ",
