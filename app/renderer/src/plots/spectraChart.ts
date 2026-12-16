@@ -334,36 +334,50 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     ctx.clip();
     for (const group of groups) {
       const colour = group.colour ?? text;
-      // The band: mean + SD left to right, mean − SD back again.
-      ctx.beginPath();
-      let pen = false;
-      for (let i = 0; i < group.mean.length; i++) {
-        const x = preview.x[i];
-        const high = (group.mean[i] ?? NaN) + (group.sd[i] ?? NaN);
-        if (x === undefined || !Number.isFinite(high)) {
-          pen = false;
-          continue;
-        }
-        const px = u.valToPos(x, "x", true);
-        const py = u.valToPos(high, "y", true);
-        if (pen) ctx.lineTo(px, py);
-        else ctx.moveTo(px, py);
-        pen = true;
-      }
-      for (let i = group.mean.length - 1; i >= 0; i--) {
-        const x = preview.x[i];
-        const low = (group.mean[i] ?? NaN) - (group.sd[i] ?? NaN);
-        if (x === undefined || !Number.isFinite(low)) continue;
-        ctx.lineTo(u.valToPos(x, "x", true), u.valToPos(low, "y", true));
-      }
-      ctx.closePath();
+      // The band: one closed polygon per contiguous finite run so NaN gaps are never bridged.
       ctx.globalAlpha = BAND_ALPHA;
       ctx.fillStyle = colour;
-      ctx.fill();
+      const n = group.mean.length;
+      for (let i = 0; i < n;) {
+        const start = i;
+        while (
+          i < n &&
+          preview.x[i] !== undefined &&
+          Number.isFinite(group.mean[i]) &&
+          Number.isFinite(group.sd[i])
+        ) {
+          i += 1;
+        }
+        if (i - start >= 2) {
+          ctx.beginPath();
+          for (let j = start; j < i; j++) {
+            const px = u.valToPos(preview.x[j] ?? 0, "x", true);
+            const py = u.valToPos((group.mean[j] ?? 0) + (group.sd[j] ?? 0), "y", true);
+            if (j === start) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          for (let j = i - 1; j >= start; j--) {
+            ctx.lineTo(
+              u.valToPos(preview.x[j] ?? 0, "x", true),
+              u.valToPos((group.mean[j] ?? 0) - (group.sd[j] ?? 0), "y", true),
+            );
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        while (
+          i < n &&
+          (preview.x[i] === undefined ||
+            !Number.isFinite(group.mean[i]) ||
+            !Number.isFinite(group.sd[i]))
+        ) {
+          i += 1;
+        }
+      }
       ctx.globalAlpha = 1;
       // The mean itself.
       ctx.beginPath();
-      pen = false;
+      let pen = false;
       for (let i = 0; i < group.mean.length; i++) {
         const x = preview.x[i];
         const value = group.mean[i];

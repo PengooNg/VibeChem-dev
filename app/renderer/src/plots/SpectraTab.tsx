@@ -26,7 +26,7 @@ function Viewer({ nodeId, width }: { nodeId: string; width: number }) {
             onChange={(event) => {
               setPortId(event.target.value);
             }}
-            className="focus-visible:outline-focus h-8 cursor-default rounded-md border bg-transparent px-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-default rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             {outputs.map((o) => (
               <option key={o.port_id} value={o.port_id}>

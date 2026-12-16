@@ -128,70 +128,73 @@ export function SpectraOutput({
     [table.data],
   );
 
-  if (preview.data === undefined) {
-    return (
-      <p role={preview.isError ? "alert" : undefined} className="text-muted-foreground text-xs">
-        {preview.isError ? t("plots.viewer.failed") : t("plots.viewer.loading")}
-      </p>
-    );
-  }
-  // A failed mode switch or rows request keeps the chart on screen and says so.
-  const failed = preview.isError || overlay.isError;
+  // A failed mode switch, rows or metadata request keeps the chart on screen and says so.
+  const failed = preview.isError || overlay.isError || table.isError;
   return (
     <div ref={container} className="flex min-w-0 flex-col gap-1.5">
-      {failed && (
-        <p role="alert" className="text-state-error mb-1 text-xs">
-          {t("plots.viewer.failed")}
+      {preview.data === undefined ? (
+        <p role={preview.isError ? "alert" : undefined} className="text-muted-foreground text-xs">
+          {preview.isError ? t("plots.viewer.failed") : t("plots.viewer.loading")}
         </p>
+      ) : (
+        <>
+          {failed && (
+            <p role="alert" className="text-state-error mb-1 text-xs">
+              {t("plots.viewer.failed")}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <label className="flex items-center gap-1 text-xs">
+              <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
+              <select
+                value={colourBy ?? ""}
+                onChange={(event) => {
+                  setColourBy(event.target.value === "" ? undefined : event.target.value);
+                }}
+                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-default rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                <option value="">{t("plots.viewer.colour_none")}</option>
+                {(meta?.variables ?? []).map((variable) => (
+                  <option key={variable.name} value={variable.name}>
+                    {variable.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1 text-xs">
+              <span className="text-muted-foreground">{t("plots.viewer.resolution")}</span>
+              <select
+                value={resolution}
+                onChange={(event) => {
+                  setResolution(
+                    event.target.value === "auto" ? "auto" : Number(event.target.value),
+                  );
+                }}
+                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-default rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                <option value="auto">{t("plots.viewer.resolution_auto")}</option>
+                {RESOLUTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <SpectraViewer
+            preview={preview.data}
+            overlay={selection === "" ? undefined : overlay.data}
+            xUnit={xUnit}
+            yLabel={yLabel}
+            {...(yUnit === undefined ? {} : { yUnit })}
+            {...(meta === undefined ? {} : { meta })}
+            {...(colourBy === undefined ? {} : { colourBy })}
+            selectedRows={selectedRows}
+            onSelectedRowsChange={setSelectedRows}
+            onModeChange={setMode}
+          />
+        </>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <label className="flex items-center gap-1 text-xs">
-          <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
-          <select
-            value={colourBy ?? ""}
-            onChange={(event) => {
-              setColourBy(event.target.value === "" ? undefined : event.target.value);
-            }}
-            className="focus-visible:outline-focus h-8 cursor-default rounded-md border bg-transparent px-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <option value="">{t("plots.viewer.colour_none")}</option>
-            {(meta?.variables ?? []).map((variable) => (
-              <option key={variable.name} value={variable.name}>
-                {variable.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1 text-xs">
-          <span className="text-muted-foreground">{t("plots.viewer.resolution")}</span>
-          <select
-            value={resolution}
-            onChange={(event) => {
-              setResolution(event.target.value === "auto" ? "auto" : Number(event.target.value));
-            }}
-            className="focus-visible:outline-focus h-8 cursor-default rounded-md border bg-transparent px-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <option value="auto">{t("plots.viewer.resolution_auto")}</option>
-            {RESOLUTIONS.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <SpectraViewer
-        preview={preview.data}
-        overlay={selection === "" ? undefined : overlay.data}
-        xUnit={xUnit}
-        yLabel={yLabel}
-        {...(yUnit === undefined ? {} : { yUnit })}
-        {...(meta === undefined ? {} : { meta })}
-        {...(colourBy === undefined ? {} : { colourBy })}
-        selectedRows={selectedRows}
-        onSelectedRowsChange={setSelectedRows}
-        onModeChange={setMode}
-      />
     </div>
   );
 }

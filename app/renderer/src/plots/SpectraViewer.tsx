@@ -246,6 +246,7 @@ export function SpectraViewer({
   const listedRows = (preview.mode === "lines" ? lineRows : (meta?.rows ?? [])).filter(
     (row) => row >= 0,
   );
+  const selectedSet = useMemo(() => new Set(selectedRows), [selectedRows]);
   const shownRows = listedRows.slice(0, ROW_LIST_LIMIT);
   const toggleClass = (on: boolean): string =>
     `focus-visible:outline-focus h-8 min-w-8 cursor-default rounded-md border px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 ${
@@ -319,7 +320,7 @@ export function SpectraViewer({
           }}
           className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <ZoomIn aria-hidden size={14} />
+          <ZoomIn aria-hidden size={16} />
         </button>
         <button
           type="button"
@@ -330,7 +331,7 @@ export function SpectraViewer({
           }}
           className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <ZoomOut aria-hidden size={14} />
+          <ZoomOut aria-hidden size={16} />
         </button>
         <button
           type="button"
@@ -341,7 +342,7 @@ export function SpectraViewer({
           }}
           className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <RotateCcw aria-hidden size={14} />
+          <RotateCcw aria-hidden size={16} />
         </button>
       </div>
       {colours !== undefined &&
@@ -438,12 +439,12 @@ export function SpectraViewer({
                 <li key={row}>
                   <button
                     type="button"
-                    aria-pressed={selectedRows.includes(row)}
+                    aria-pressed={selectedSet.has(row)}
                     onClick={() => {
                       toggleRow(row);
                     }}
                     className={`focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-default items-center gap-1 rounded-sm border px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                      selectedRows.includes(row)
+                      selectedSet.has(row)
                         ? "bg-surface-2 text-foreground"
                         : "text-muted-foreground hover:text-foreground"
                     }`}

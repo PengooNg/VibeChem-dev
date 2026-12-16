@@ -327,7 +327,10 @@ test("the chart module: inverted x and raster, mean ± SD bands, peaks, selectio
       out.bandInk = pixels().ink - withSelection.ink;
       chart.setDisplay({ selectedRows: [7], peakLabels: true });
       await frame();
-      out.peakInk = pixels().ink - withSelection.ink;
+      const withPeaks = pixels();
+      chart.setDisplay({ selectedRows: [7] });
+      await frame();
+      out.peakInk = withPeaks.ink - pixels().ink;
       chart.destroy();
 
       // Inverted x: the first point sits on the right.
@@ -489,7 +492,7 @@ async function showSpectra(window: Page, id: string): Promise<Locator> {
   await window.keyboard.press("Enter");
   await expect(block).toHaveClass(/selected/, { timeout: 10_000 });
   await window.getByRole("tab", { name: "Spectra", exact: true }).click();
-  const panel = window.getByRole("tabpanel");
+  const panel = window.getByRole("main").getByRole("tabpanel");
   await expect(panel.getByRole("img", { name: /Spectra plot/ })).toBeVisible({ timeout: 30_000 });
   return panel;
 }
@@ -572,8 +575,8 @@ test("the Spectra tab: every Quasar-level function on real engine output", async
 
     // Colour by variable: a two-class column gets a legend of labels, a continuous one a range bar.
     const colourBy = panel.getByLabel("Colour by");
-    await expect(colourBy.locator("option")).toHaveCount(3); // None, batch, octane
-    await colourBy.selectOption("batch");
+    await expect(colourBy.locator("option")).toHaveCount(3); // None, group_id, octane
+    await colourBy.selectOption("group_id");
     await expect(panel.locator("ul").first().locator("li")).toHaveCount(2);
     await expect(panel.locator("ul").first()).toContainText("batch-0");
     await colourBy.selectOption("octane");
