@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/SpectraOutput.tsx — the viewer for one result: fetches its `view=spectra`
-// preview (lines or density) and keeps the mode switch (T4.08a). Used by the inspector and the Spectra tab.
+// preview (lines or density) and the `view=table` row metadata, and keeps the mode switch, the
+// display resolution and the colour-by variable (T4.08a, T6.11b). Used by the inspector and the Spectra tab.
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
+  decodeArrowTable,
   decodePreview,
   decodeSpectra,
   getEngineConnection,
@@ -15,24 +17,37 @@ import {
 } from "@/api/client";
 import { useProject } from "@/state/project";
 
+import { compactRows, rowMeta } from "./spectraStats";
 import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
 
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+/** Width asked for when the container cannot be measured yet (DATA_MODEL.md §2.8 default). */
+const DEFAULT_WIDTH = 1200;
+const MIN_WIDTH = 64;
+const MAX_WIDTH = 4096;
+/** Display resolutions offered besides "auto" (DATA_MODEL.md §2.8 `width` 64–4096). */
+const RESOLUTIONS = [256, 512, 1024, 2048, 4096] as const;
+
+/** A multiple of 64 px inside the engine's range, so a resize asks for a new preview only now and then. */
+function quantize(width: number): number {
+  const stepped = Math.round(width / MIN_WIDTH) * MIN_WIDTH;
+  return Math.min(Math.max(stepped, MIN_WIDTH), MAX_WIDTH);
+}
 
 interface SpectraOutputProps {
   resultKey: string;
-  /** Preview width in pixels (DATA_MODEL.md §2.8 `width`). */
-  width: number;
+  /** Preview width in pixels, or `"auto"` to follow the container (DATA_MODEL.md §2.8 `width`). */
+  width?: number | "auto";
   xUnit: string;
   yLabel: string;
   yUnit?: string;
-  /** Rows drawn as lines over a density preview, e.g. `"0,3,10-19"`. */
+  /** Rows drawn as lines over a density preview, e.g. `"0,3,10-19"`; without it the selection is used. */
   rows?: string;
 }
 
 export function SpectraOutput({
   resultKey,
-  width,
+  width = "auto",
   xUnit,
   yLabel,
   yUnit,
@@ -40,13 +55,36 @@ export function SpectraOutput({
 }: SpectraOutputProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
+  const container = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState(0);
   // Until the user picks one the engine decides by its own default (500 lines).
   const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
+  const [resolution, setResolution] = useState<number | "auto">("auto");
+  const [colourBy, setColourBy] = useState<string | undefined>(undefined);
+  const [selectedRows, setSelectedRows] = useState<number[]>([]);
   // `max_lines` forces the mode: the cap for lines, 1 for density (n > 1 always rasters).
   const maxLines = mode === undefined ? undefined : mode === "lines" ? MAX_LINES : 1;
 
+  useEffect(() => {
+    const element = container.current;
+    if (element === null) return;
+    // The observer reports the current size as soon as it observes the element.
+    const observer = new ResizeObserver(() => {
+      setMeasured(element.clientWidth);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  const fallback = typeof width === "number" && width > 0 ? width : DEFAULT_WIDTH;
+  const requestWidth =
+    resolution === "auto" ? quantize(measured > 0 ? measured : fallback) : resolution;
+  const selection = rows ?? compactRows(selectedRows);
+
   const preview = useQuery({
-    queryKey: ["preview", projectId, resultKey, width, maxLines],
+    queryKey: ["preview", projectId, resultKey, requestWidth, maxLines],
     enabled: projectId !== undefined,
     queryFn: async (): Promise<SpectraPreview> =>
       decodePreview(
@@ -54,7 +92,7 @@ export function SpectraOutput({
           path: { project_id: projectId ?? "", result_key: resultKey },
           query: {
             view: "spectra",
-            width,
+            width: requestWidth,
             ...(maxLines === undefined ? {} : { max_lines: maxLines }),
           },
         }),
@@ -64,20 +102,31 @@ export function SpectraOutput({
       previousQuery?.queryKey[2] === resultKey ? previous : undefined,
   });
   const overlay = useQuery({
-    queryKey: ["preview-rows", projectId, resultKey, width, rows],
-    enabled:
-      projectId !== undefined &&
-      rows !== undefined &&
-      rows !== "" &&
-      preview.data?.mode === "density",
+    queryKey: ["preview-rows", projectId, resultKey, requestWidth, selection],
+    enabled: projectId !== undefined && selection !== "" && preview.data?.mode === "density",
     queryFn: async (): Promise<Spectra> =>
       decodeSpectra(
         await requestArrow(await getEngineConnection(), "get", PREVIEW, {
           path: { project_id: projectId ?? "", result_key: resultKey },
-          query: { view: "spectra", width, rows: rows ?? "", max_lines: MAX_LINES },
+          query: { view: "spectra", width: requestWidth, rows: selection, max_lines: MAX_LINES },
         }),
       ),
   });
+  const table = useQuery({
+    queryKey: ["preview-table", projectId, resultKey],
+    enabled: projectId !== undefined,
+    queryFn: async () =>
+      decodeArrowTable(
+        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: resultKey },
+          query: { view: "table" },
+        }),
+      ),
+  });
+  const meta = useMemo(
+    () => (table.data === undefined ? undefined : rowMeta(table.data)),
+    [table.data],
+  );
 
   if (preview.data === undefined) {
     return (
@@ -89,20 +138,60 @@ export function SpectraOutput({
   // A failed mode switch or rows request keeps the chart on screen and says so.
   const failed = preview.isError || overlay.isError;
   return (
-    <>
+    <div ref={container} className="flex min-w-0 flex-col gap-1.5">
       {failed && (
         <p role="alert" className="text-state-error mb-1 text-xs">
           {t("plots.viewer.failed")}
         </p>
       )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <label className="flex items-center gap-1 text-xs">
+          <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
+          <select
+            value={colourBy ?? ""}
+            onChange={(event) => {
+              setColourBy(event.target.value === "" ? undefined : event.target.value);
+            }}
+            className="focus-visible:outline-focus h-8 cursor-default rounded-md border bg-transparent px-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <option value="">{t("plots.viewer.colour_none")}</option>
+            {(meta?.variables ?? []).map((variable) => (
+              <option key={variable.name} value={variable.name}>
+                {variable.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1 text-xs">
+          <span className="text-muted-foreground">{t("plots.viewer.resolution")}</span>
+          <select
+            value={resolution}
+            onChange={(event) => {
+              setResolution(event.target.value === "auto" ? "auto" : Number(event.target.value));
+            }}
+            className="focus-visible:outline-focus h-8 cursor-default rounded-md border bg-transparent px-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <option value="auto">{t("plots.viewer.resolution_auto")}</option>
+            {RESOLUTIONS.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <SpectraViewer
         preview={preview.data}
-        overlay={rows === undefined ? undefined : overlay.data}
+        overlay={selection === "" ? undefined : overlay.data}
         xUnit={xUnit}
         yLabel={yLabel}
         {...(yUnit === undefined ? {} : { yUnit })}
+        {...(meta === undefined ? {} : { meta })}
+        {...(colourBy === undefined ? {} : { colourBy })}
+        selectedRows={selectedRows}
+        onSelectedRowsChange={setSelectedRows}
         onModeChange={setMode}
       />
-    </>
+    </div>
   );
 }

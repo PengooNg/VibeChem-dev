@@ -191,6 +191,8 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   const { preview, overlay } = input;
   const invertX = input.invertX === true;
   const formatPeak = input.formatPeak ?? ((x: number) => formatValue(x, 5));
+  // A new chart starts without a cursor, so a read-out of the chart it replaces must not stay.
+  input.onReadout(null);
   // Step 1: axes in the UI chrome colours (plots inherit --surface and --border, no chart junk).
   const text = token("--text");
   const border = token("--border");

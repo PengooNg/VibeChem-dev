@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import { usePipeline } from "@/state/pipeline";
@@ -15,6 +15,11 @@ vi.mock("./SpectraOutput", () => ({
   ),
 }));
 
+class FakeResizeObserver {
+  observe() {}
+  disconnect() {}
+}
+
 const node = (id: string, selected: boolean) => ({
   id,
   type: "library",
@@ -23,8 +28,20 @@ const node = (id: string, selected: boolean) => ({
   selected,
 });
 
+const spectra = (portId: string, resultKey: string, unit = "cm-1") => ({
+  port_id: portId,
+  port_type: "Spectra",
+  result_key: resultKey,
+  summary: { axis: { unit }, signal_unit: "A" },
+});
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("SpectraTab", () => {
@@ -35,19 +52,37 @@ describe("SpectraTab", () => {
   });
 
   it("shows the viewer of the one selected block's Spectra output with its axis unit", () => {
-    outputs.mockReturnValue({
-      ready: true,
-      list: [
-        {
-          port_id: "spectra",
-          port_type: "Spectra",
-          result_key: "res_9",
-          summary: { axis: { unit: "cm-1" }, signal_unit: "A" },
-        },
-      ],
-    });
+    outputs.mockReturnValue({ ready: true, list: [spectra("spectra", "res_9")] });
     usePipeline.setState({ nodes: [node("a", true), node("b", false)] as never });
     render(<SpectraTab />);
     expect(screen.getByTestId("viewer").textContent).toBe("res_9 cm-1");
+    expect(screen.queryByLabelText("Spectra output")).toBeNull();
+  });
+
+  it("offers a picker when the block has several Spectra outputs (R101 f)", () => {
+    outputs.mockReturnValue({
+      ready: true,
+      list: [spectra("raw", "res_1", "nm"), spectra("snv", "res_2", "cm-1")],
+    });
+    usePipeline.setState({ nodes: [node("a", true)] as never });
+    render(<SpectraTab />);
+    const picker = screen.getByLabelText("Spectra output");
+    expect(screen.getByTestId("viewer").textContent).toBe("res_1 nm");
+    fireEvent.change(picker, { target: { value: "snv" } });
+    expect(screen.getByTestId("viewer").textContent).toBe("res_2 cm-1");
+  });
+
+  it("ignores the outputs of other port types", () => {
+    outputs.mockReturnValue({
+      ready: true,
+      list: [
+        { port_id: "model", port_type: "Model", result_key: "res_m", summary: {} },
+        spectra("spectra", "res_9"),
+      ],
+    });
+    usePipeline.setState({ nodes: [node("a", true)] as never });
+    render(<SpectraTab />);
+    expect(screen.getByTestId("viewer").textContent).toBe("res_9 cm-1");
+    expect(screen.queryByLabelText("Spectra output")).toBeNull();
   });
 });

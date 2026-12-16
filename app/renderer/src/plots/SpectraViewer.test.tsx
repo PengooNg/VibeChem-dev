@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SpectraViewer: toolbar toggles, keyboard zoom and read-out, and the row list linked to the chart
+// (T6.11b). The chart itself is drawn and timed in e2e/spectra-viewer.spec.ts; here it is a stub.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { SpectraPreview } from "@/api/client";
+import "@/i18n";
+
+import type { ChartInput } from "./spectraChart";
+import type { RowMeta } from "./spectraStats";
+import { SpectraViewer } from "./SpectraViewer";
+
+const createSpectraChart = vi.hoisted(() => vi.fn());
+vi.mock("./spectraChart", () => ({ createSpectraChart }));
+
+const chart = {
+  plot: { setSize: vi.fn() },
+  setDisplay: vi.fn(),
+  reset: vi.fn(),
+  zoomBy: vi.fn(),
+  moveCursor: vi.fn(),
+  cursorRow: vi.fn(() => 1),
+  clearCursor: vi.fn(),
+  destroy: vi.fn(),
+};
+
+class FakeResizeObserver {
+  observe() {}
+  disconnect() {}
+}
+
+const x = Float32Array.from([1100, 1500, 2500]);
+const lines: SpectraPreview = {
+  mode: "lines",
+  x,
+  y: [Float32Array.from([0.1, 0.2, 0.3]), Float32Array.from([0.4, 0.5, 0.6])],
+  rows: [0, 1],
+};
+const meta: RowMeta = {
+  rows: [0, 1],
+  sampleIds: ["s1", "s2"],
+  variables: [
+    {
+      name: "group",
+      kind: "categorical",
+      values: ["A", "B"],
+      categories: ["A", "B"],
+      min: Number.NaN,
+      max: Number.NaN,
+    },
+  ],
+};
+
+function Viewer({
+  preview = lines,
+  xUnit = "nm",
+  withMeta = false,
+  colourBy,
+}: {
+  preview?: SpectraPreview;
+  xUnit?: string;
+  withMeta?: boolean;
+  colourBy?: string;
+}) {
+  const [selectedRows, setSelectedRows] = useState<number[]>([]);
+  return (
+    <SpectraViewer
+      preview={preview}
+      xUnit={xUnit}
+      yLabel="Absorbance"
+      selectedRows={selectedRows}
+      onSelectedRowsChange={setSelectedRows}
+      onModeChange={vi.fn()}
+      {...(withMeta ? { meta } : {})}
+      {...(colourBy === undefined ? {} : { colourBy })}
+    />
+  );
+}
+
+/** The input the viewer handed to the chart when it was built. */
+function chartInput(): ChartInput {
+  const call = createSpectraChart.mock.calls.at(-1);
+  return (call?.[1] ?? {}) as ChartInput;
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  Element.prototype.scrollIntoView ??= () => undefined;
+  createSpectraChart.mockReset();
+  createSpectraChart.mockImplementation(() => chart);
+  for (const spy of Object.values(chart)) {
+    if (typeof spy === "function" && "mockClear" in spy) spy.mockClear();
+  }
+  chart.cursorRow.mockReturnValue(1);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("SpectraViewer", () => {
+  it("reverses x for cm⁻¹ by default and offers Invert X (UI_GUIDE §0 C15)", () => {
+    const { unmount } = render(<Viewer xUnit="cm-1" />);
+    expect(chartInput().invertX).toBe(true);
+    expect(screen.getByRole("img").getAttribute("aria-label")).toContain(
+      "Wavenumber (cm⁻¹) (reversed)",
+    );
+    const invert = screen.getByRole("button", { name: "Invert X" });
+    expect(invert.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(invert);
+    expect(chartInput().invertX).toBe(false);
+    expect(screen.getByRole("img").getAttribute("aria-label")).not.toContain("reversed");
+    unmount();
+
+    render(<Viewer xUnit="nm" />);
+    expect(chartInput().invertX).toBe(false);
+  });
+
+  it("moves the keyboard cursor, zooms and resets from the keyboard (R107)", () => {
+    render(<Viewer />);
+    const plot = screen.getByRole("img");
+    fireEvent.keyDown(plot, { key: "ArrowRight" });
+    expect(chart.moveCursor).toHaveBeenLastCalledWith(1);
+    fireEvent.keyDown(plot, { key: "ArrowLeft", shiftKey: true });
+    expect(chart.moveCursor).toHaveBeenLastCalledWith(-10);
+    fireEvent.keyDown(plot, { key: "ArrowDown" });
+    expect(chart.moveCursor).toHaveBeenLastCalledWith(0, 1);
+    fireEvent.keyDown(plot, { key: "ArrowUp" });
+    expect(chart.moveCursor).toHaveBeenLastCalledWith(0, -1);
+    fireEvent.keyDown(plot, { key: "+" });
+    expect(chart.zoomBy).toHaveBeenLastCalledWith(0.7);
+    fireEvent.keyDown(plot, { key: "-" });
+    expect(chart.zoomBy).toHaveBeenLastCalledWith(1.4);
+    for (const key of ["0", "r", "f", "Home"]) {
+      fireEvent.keyDown(plot, { key });
+      expect(chart.reset).toHaveBeenCalledTimes(1);
+      chart.reset.mockClear();
+    }
+    expect(chart.plot.setSize).not.toHaveBeenCalled();
+  });
+
+  it("ignores shortcuts during an IME composition and unknown keys (UI_GUIDE §0 C12)", () => {
+    render(<Viewer />);
+    const plot = screen.getByRole("img");
+    fireEvent.keyDown(plot, { key: "ArrowRight", isComposing: true });
+    fireEvent.keyDown(plot, { key: "q" });
+    expect(chart.moveCursor).not.toHaveBeenCalled();
+    expect(chart.zoomBy).not.toHaveBeenCalled();
+  });
+
+  it("keeps the row list, the chart click and the keyboard selection in step (R101 b)", () => {
+    render(<Viewer withMeta />);
+    // The list shows the sample IDs of the table preview.
+    fireEvent.click(screen.getByRole("button", { name: "s1" }));
+    expect(screen.getByText("1 selected")).toBeDefined();
+    expect(screen.getByRole("button", { name: "s1" }).getAttribute("aria-pressed")).toBe("true");
+    expect(chart.setDisplay).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selectedRows: [0] }),
+    );
+    // A click on the chart toggles the row under the pointer.
+    act(() => {
+      chartInput().onSelectRow?.(1);
+    });
+    expect(screen.getByText("2 selected")).toBeDefined();
+    // Enter toggles the row under the keyboard cursor; Escape clears the selection.
+    fireEvent.keyDown(screen.getByRole("img"), { key: "Enter" });
+    expect(screen.getByText("1 selected")).toBeDefined();
+    fireEvent.keyDown(screen.getByRole("img"), { key: "Escape" });
+    expect(chart.clearCursor).toHaveBeenCalled();
+    expect(screen.getByText("0 selected")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.getByText("0 selected")).toBeDefined();
+  });
+
+  it("shows the rows as Row n without the table preview", () => {
+    render(<Viewer />);
+    expect(screen.getByRole("button", { name: "Row 0" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Row 1" })).toBeDefined();
+  });
+
+  it("draws the mean ± SD and the peak labels only when asked", () => {
+    render(<Viewer withMeta colourBy="group" />);
+    expect(chart.setDisplay).toHaveBeenLastCalledWith(
+      expect.objectContaining({ groups: undefined, peakLabels: false }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mean ± SD" }));
+    expect(chart.setDisplay).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        groups: [
+          { mean: expect.any(Float64Array), sd: expect.any(Float64Array), colour: "#0072B2" },
+          { mean: expect.any(Float64Array), sd: expect.any(Float64Array), colour: "#E69F00" },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Peak labels" }));
+    expect(chart.setDisplay).toHaveBeenLastCalledWith(
+      expect.objectContaining({ peakLabels: true }),
+    );
+  });
+
+  it("colours the lines by the chosen variable and lists its classes (UI_GUIDE §0 C6)", () => {
+    render(<Viewer withMeta colourBy="group" />);
+    expect(chart.setDisplay).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lineColours: ["#0072B2", "#E69F00"] }),
+    );
+    // The class labels stand next to their colour in the legend; the rows show the value too.
+    for (const label of ["A", "B"]) {
+      const inLegend = screen.getAllByText(label).filter((el) => el.closest("button") === null);
+      expect(inLegend).toHaveLength(1);
+    }
+  });
+
+  it("disables Density for a single spectrum (R101 e)", () => {
+    const single: SpectraPreview = { mode: "lines", x, y: [Float32Array.from([0.1, 0.2, 0.3])] };
+    render(<Viewer preview={single} />);
+    expect(screen.getByRole("button", { name: "Density" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Lines" }).hasAttribute("disabled")).toBe(false);
+  });
+});

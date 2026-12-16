@@ -778,7 +778,21 @@
       "loading": "Loading spectra…",
       "failed": "Could not load the spectra preview.",
       "label": "Spectra plot: {{y}} against {{x}}",
-      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}."
+      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}.",
+      "zoom_in": "Zoom in",
+      "zoom_out": "Zoom out",
+      "invert_x": "Invert X",
+      "mean_sd": "Mean ± SD",
+      "peak_labels": "Peak labels",
+      "rows": "Rows",
+      "selected_count": "{{count}} selected",
+      "clear_selection": "Clear selection",
+      "rows_truncated": "Showing the first {{shown}} of {{total}} rows.",
+      "colour_by": "Colour by",
+      "colour_none": "None",
+      "resolution": "Display resolution",
+      "resolution_auto": "Auto",
+      "output_picker": "Spectra output"
     },
     "validation": {
       "pred_vs_meas": "Predicted vs measured",
