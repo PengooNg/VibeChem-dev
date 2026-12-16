@@ -82,7 +82,9 @@ class TestSet(Block):
                 {"port_id": "model", "requirement": "predictive_model"},
             )
         classes = cast(list[str] | None, model.values.get("classes"))
-        n_lv = float(cast(int, model.values["n_components"]))
+        # A model without a tuning parameter (MLR) reports n_lv = 1, as validate.cv does
+        no_sweep = model.values.get("tuning_param", "n_components") is None
+        n_lv = 1.0 if no_sweep else float(cast(int, model.values["n_components"]))
         fitted_summary = None if model.fitted_rows is None else model.fitted_rows.to_dict()
         base_pred: dict[str, NDArray[Any]] = {
             "row_index": spectra.row_index,

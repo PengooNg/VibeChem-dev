@@ -232,6 +232,10 @@ def _other_y(d: dict[str, Any]) -> None:
     d["applicability"]["y_columns"] = ["other"]
 
 
+def _null_q_limit(d: dict[str, Any]) -> None:
+    d["applicability"]["q_limit"] = None  # only an MLR (all p components) may have no Q limit
+
+
 @pytest.mark.parametrize(
     ("edit", "reason"),
     [
@@ -240,6 +244,7 @@ def _other_y(d: dict[str, Any]) -> None:
         (_unknown_block, "pipeline"),
         (_short_axis, "state"),
         (_other_y, "state"),
+        (_null_q_limit, "state"),
     ],
 )
 def test_hostile_manifests_are_model_package_invalid(
@@ -499,3 +504,11 @@ def test_mlr_package_prediction_equals_the_pipeline_and_has_no_q_limit(tmp_path:
     assert np.isfinite(prediction.table["q"]).all()
     assert not prediction.table["outside_q"].any()
     assert prediction.summary["n_outside_q"] == 0
+
+
+def test_pcr_with_zero_training_residual_but_fewer_than_p_components_is_refused() -> None:
+    # A = n - 1 < p: the training rows leave no X residual, yet new rows can leave X's span,
+    # so the package must not drop its Q limit (DATA_MODEL §6.4)
+    flat = _model_doc("model.pcr", {"n_components": 9, "n_components_mode": "fixed"})
+    with pytest.raises(PackageError, match="do not span X"):
+        build_package(flat, "nd_pls", _gasoline(10), name="pcr", executor=_inline())

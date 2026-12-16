@@ -244,7 +244,14 @@ def _applicability(
     noise = float(np.linalg.norm(x0)) * max(x0.shape) * np.finfo(np.float64).eps
     eigenvalues = singular[singular > noise] ** 2 / (n - 1)
     if eigenvalues.size == 0:
-        q_limit, approximated = None, False
+        if n_lv < x0.shape[1]:
+            # Zero training residual with fewer than p components (A = n - 1 < p): new rows
+            # can still leave X's span, so a missing Q limit would hide them (DATA_MODEL §6.4)
+            raise PackageError(
+                "The model leaves no residual in the training X but its components do not span X: "
+                "no Q limit; use fewer components"
+            )
+        q_limit, approximated = None, False  # all p components span X (MLR): Q is 0 by construction
     else:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -304,6 +311,10 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     index = [s.node_id for s in m.states].index(ad.model_node)
     state = package.states[index]
     p, k, n_lv = len(ad.axis.values), len(ad.y_columns), ad.n_components
+    if ad.q_limit is None and n_lv != p:
+        raise _invalid(
+            "state", index=index, detail="q_limit is null but the components do not span X"
+        )
     shapes = {"x_mean": (p,), "x_std": (p,), "y_mean": (k,), "coefficients": (p, k),
               "loadings": (p, n_lv), "rotations": (p, n_lv), "scores": (ad.n_train, n_lv)}  # fmt: skip
     bad = [
