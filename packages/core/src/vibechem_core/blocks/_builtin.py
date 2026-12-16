@@ -48,6 +48,11 @@ from vibechem_core.blocks.split.duplex import Duplex
 from vibechem_core.blocks.split.kennard_stone import KennardStone
 from vibechem_core.blocks.split.random_split import RandomSplit
 from vibechem_core.blocks.split.spxy import SPXY
+from vibechem_core.blocks.stats.correlation import CorrelationTest
+from vibechem_core.blocks.stats.describe import Describe
+from vibechem_core.blocks.stats.group_tests import GroupTests
+from vibechem_core.blocks.stats.normality import NormalityTest
+from vibechem_core.blocks.stats.rank_tests import RankTests
 from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.folds import (
     ContiguousBlocks,
@@ -75,6 +80,7 @@ def build_registry() -> Registry:
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection, VIP, SelectivityRatio, Jackknife, IPLS, SPA, CARS,
+        Describe, NormalityTest, GroupTests, RankTests, CorrelationTest,
     ):  # fmt: skip
         registry.register(block)
     return registry
