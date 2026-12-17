@@ -351,6 +351,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/save-as-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save As Template */
+        post: operations["save_as_template_api_v1_projects__project_id__pipelines__pipeline_id__save_as_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/validate": {
         parameters: {
             query?: never;
@@ -516,6 +533,23 @@ export interface paths {
         };
         /** System */
         get: operations["system_api_v1_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["templates_api_v1_templates_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -725,10 +759,12 @@ export interface components {
          * @description ``POST …/pipelines`` body.
          */
         CreatePipeline: {
+            /** Dataset Id */
+            dataset_id?: string | null;
             /** Name */
             name: string;
             /** Template Id */
-            template_id?: null;
+            template_id?: string | null;
         };
         /**
          * CreateProject
@@ -1896,6 +1932,14 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /**
+         * SaveAsTemplate
+         * @description ``POST …/pipelines/{pipeline_id}/save-as-template`` body.
+         */
+        SaveAsTemplate: {
+            /** Name */
+            name: string;
+        };
         Scalar: string | number | boolean;
         /**
          * SearchOption
@@ -2184,6 +2228,31 @@ export interface components {
             columns: components["schemas"]["TableColumn"][];
             /** Shape */
             shape: number[];
+        };
+        /** TemplateEntry */
+        TemplateEntry: {
+            /** Description Key */
+            description_key: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "builtin" | "user";
+            /** N Nodes */
+            n_nodes: number;
+            /** Name */
+            name: string | null;
+            /** Task */
+            task: ("regression" | "classification" | "exploration") | null;
+            /** Template Id */
+            template_id: string;
+            /** Title Key */
+            title_key: string | null;
+        };
+        /** TemplateList */
+        TemplateList: {
+            /** Templates */
+            templates: components["schemas"]["TemplateEntry"][];
         };
         /** Validation */
         Validation: {
@@ -3021,6 +3090,42 @@ export interface operations {
             };
         };
     };
+    save_as_template_api_v1_projects__project_id__pipelines__pipeline_id__save_as_template_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAsTemplate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     validate_api_v1_projects__project_id__pipelines__pipeline_id__validate_post: {
         parameters: {
             query?: never;
@@ -3433,6 +3538,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    templates_api_v1_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateList"];
                 };
             };
             /** @description Error (problem details) */
