@@ -153,7 +153,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.11b Spectra viewer: Quasar-level functions 👁 |
 | [x] T6.12a Figure export: TIFF, EPS, PDF, SVG, PNG (engine) |
 | [ ] T6.12b Figure composer screen 👁 |
-| [ ] T6.14a Report, methods paragraph and bibliography (engine) 🔒 |
+| [x] T6.14a Report, methods paragraph and bibliography (engine) 🔒 |
 | [ ] T6.14b Python export and export buttons |
 | [ ] T6.15 Pipeline templates |
 | [ ] T6.16 Guided mode 👁 |

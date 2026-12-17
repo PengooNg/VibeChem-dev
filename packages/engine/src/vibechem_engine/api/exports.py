@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/api/exports.py
-"""Export routes (DATA_MODEL.md §2.9, §3; TASKS.md T4.09b, T6.12a).
+"""Export routes (DATA_MODEL.md §2.9, §3; TASKS.md T4.09b, T6.12a, T6.14a).
 
 Implements ``POST /projects/{project_id}/exports`` and
 ``GET /projects/{project_id}/exports/{export_id}`` for ``kind="project"`` /
@@ -8,42 +8,61 @@ Implements ``POST /projects/{project_id}/exports`` and
 ``False``), ``kind="model"`` / ``format="vcm"`` (model package, T6.13a: the pipeline
 is run on the project's dataset up to ``node_id`` and packaged by
 :func:`~vibechem_engine.formats.package.build_package`), ``kind="data"`` (CSV/XLSX
-tables, T6.03b) and ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
-:mod:`vibechem_engine.figures`, T6.12a). The other export kinds (``report``,
-``python``) return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their Phase 6 steps land.
+tables, T6.03b), ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
+:mod:`vibechem_engine.figures`, T6.12a) and ``kind="report"`` / ``format="html"``
+(one self-contained HTML report via :mod:`vibechem_engine.report`, T6.14a). The
+other export kinds (``python``) return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their
+Phase 6 steps land.
 """
 
 from __future__ import annotations
 
+import graphlib
+import importlib.metadata
 import logging
 import os
+import platform
 import tempfile
 import threading
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+import numpy as np
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from vibechem_core.data import Results
 from vibechem_core.errors import VibeChemError, message_key
 from vibechem_core.io import write_table
+from vibechem_core.registry import Registry
 from vibechem_engine.api import runs as runs_module
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, documented
 from vibechem_engine.api.projects import Session, absolute, invalid
-from vibechem_engine.api.records import Producer
+from vibechem_engine.api.records import Producer, cut
 from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
-from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_figure
+from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_atomic, write_figure
 from vibechem_engine.formats import load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
-from vibechem_engine.project.datasets import DATASET_NOT_FOUND, load_dataset
+from vibechem_engine.pipeline import DATASET_BLOCK
+from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
+from vibechem_engine.report import (
+    ReportDataset,
+    ReportOptions,
+    ReportRun,
+    ReportSource,
+    ReportStep,
+    reference_keys,
+    render_report,
+)
 from vibechem_engine.runners.cached import decode
 
 __all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router"]
@@ -250,6 +269,39 @@ def _result_value(path: Path, key: str, producer: Producer, runs: Runs, cap_byte
     return decode(state)[0]
 
 
+def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
+    """The report steps of a cut pipeline document in topological order (no data sources)."""
+    nodes = cast("list[dict[str, Any]]", part["nodes"])
+    edges = cast("list[dict[str, Any]]", part["edges"])
+    by_id = {str(node["node_id"]): node for node in nodes}
+    graph: dict[str, list[str]] = {node_id: [] for node_id in by_id}
+    for edge in edges:
+        source, target = str(edge["from_node"]), str(edge["to_node"])
+        if source in graph and target in graph:
+            graph[target].append(source)
+    steps: list[ReportStep] = []
+    for node_id in graphlib.TopologicalSorter(graph).static_order():
+        item = by_id[node_id]
+        block_id = str(item.get("block_id", ""))
+        if block_id == DATASET_BLOCK:
+            continue
+        version = (
+            registry.meta(block_id).version
+            if block_id in registry
+            else str(item.get("block_version", ""))
+        )
+        steps.append(
+            ReportStep(
+                node_id=node_id,
+                label=str(item.get("label") or block_id),
+                block_id=block_id,
+                version=version,
+                params=cast("Mapping[str, Any]", item.get("params", {})),
+            )
+        )
+    return steps
+
+
 def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRouter:
     """Create the ``/projects/{project_id}/exports`` router (DATA_MODEL.md §2.9)."""
     router = APIRouter()
@@ -354,6 +406,125 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
         return exports.start(project_id, out_path, write)
 
+    def _start_report(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
+        """Check a report export now (``422`` at the request field), write it in a thread."""
+        with session.lock:
+            path, project = session.opened(project_id)
+            if body.pipeline_id is None or body.pipeline_id not in project.pipelines:
+                raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
+            stored = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json")
+            doc = stored.model_dump(mode="json")
+            nodes = cast("list[dict[str, Any]]", doc["nodes"])
+            node = next((n for n in nodes if n["node_id"] == body.node_id), None)
+            if body.node_id is None or node is None:
+                raise invalid(("body", "node_id"), "Unknown node of this pipeline")
+            node_id = body.node_id
+            try:
+                options = ReportOptions.model_validate(body.options)
+            except ValidationError as err:
+                first = err.errors()[0]
+                raise invalid(("body", "options", *first["loc"]), first["msg"]) from None
+            settings = session.settings
+            cap_bytes = settings.cache_cap_bytes
+            with runs.lock:
+                run = next(
+                    (
+                        candidate
+                        for candidate in reversed(list(runs.runs.values()))
+                        if candidate.project_id == project_id
+                        and candidate.pipeline_id == stored.pipeline_id
+                        and not candidate.active()
+                        and candidate.nodes.get(node_id, {}).get("state") == "done"
+                    ),
+                    None,
+                )
+                snapshot = None if run is None else run.snapshot()
+            seed = settings.default_seed if snapshot is None else int(snapshot["seed"])
+            state, record = runs.node_view(path, project, doc, node_id, cap_bytes, seed)
+            if state != "done":
+                raise invalid(
+                    ("body", "node_id"),
+                    "Run the pipeline first: this node has no up-to-date results",
+                )
+            port = next(
+                (
+                    candidate
+                    for candidate in (() if record is None else record.ports)
+                    if candidate.port_type == "Results" and candidate.result_key is not None
+                ),
+                None,
+            )
+            if port is None or port.result_key is None:
+                raise invalid(("body", "node_id"), "This node has no Results output")
+            result_key = port.result_key
+            with runs.lock:
+                producer = runs.records.producers.get((project_id, result_key))
+            if producer is None:
+                raise invalid(("body", "node_id"), "This node has no Results output")
+            if snapshot is None:
+                raise invalid(("body", "node_id"), "No finished run of this node")
+            part = cut(doc, [node_id])
+            datasets: list[ReportDataset] = []
+            for item in cast("list[dict[str, Any]]", part["nodes"]):
+                if item.get("block_id") != DATASET_BLOCK:
+                    continue
+                params = cast("Mapping[str, Any]", item.get("params", {}))
+                dataset_id = str(params.get("dataset_id", ""))
+                info = dataset_info(path, dataset_id)
+                datasets.append(
+                    ReportDataset(
+                        node_id=str(item["node_id"]),
+                        dataset_id=dataset_id,
+                        name=str(info["name"]),
+                        n_samples=int(cast(int, info["n_samples"])),
+                        result_key=str(info["result_key"]),
+                    )
+                )
+            steps = _steps_of(part, runs.registry)
+            report_run = ReportRun(
+                run_id=str(snapshot["run_id"]),
+                seed=int(cast(int, snapshot["seed"])),
+                started_at=cast("str | None", snapshot["started_at"]),
+                finished_at=cast("str | None", snapshot["finished_at"]),
+                cores_used=int(cast(int, snapshot["cores_used"])),
+            )
+            versions = {"python": platform.python_version(), "numpy": np.__version__}
+            for dist in ("vibechem-engine", "vibechem-core"):
+                try:
+                    versions[dist] = importlib.metadata.version(dist)
+                except importlib.metadata.PackageNotFoundError:
+                    _log.warning("report: no installed version for %s", dist)
+            generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            project_name = project.name
+            pipeline_id = stored.pipeline_id
+            pipeline_name = stored.name
+            revision = int(cast(int, snapshot["revision"]))  # the run's, not the file's now
+            node_label = str(node.get("label") or node_id)
+            keys = reference_keys(doc, node_id, runs.registry)
+
+        def write() -> None:
+            value = _result_value(path, result_key, producer, runs, cap_bytes)
+            if not isinstance(value, Results):
+                raise ValueError(f"Result {result_key} of node {node_id} is not Results")  # noqa: TRY004
+            source = ReportSource(
+                project_name=project_name,
+                pipeline_id=pipeline_id,
+                pipeline_name=pipeline_name,
+                revision=revision,
+                node_id=node_id,
+                node_label=node_label,
+                results=value,
+                steps=steps,
+                datasets=datasets,
+                run=report_run,
+                versions=versions,
+                generated_at=generated_at,
+            )
+            html = render_report(source, keys, options)
+            write_atomic(out_path, html.encode("utf-8"))
+
+        return exports.start(project_id, out_path, write)
+
     @router.post(
         "/projects/{project_id}/exports",
         status_code=202,
@@ -365,7 +536,14 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         model = (body.kind, body.format) == ("model", "vcm")
         data = body.kind == "data" and body.format in ("csv", "xlsx")
         figure = body.kind == "figure" and body.format in FIGURE_FORMATS
-        if not model and not data and not figure and (body.kind, body.format) != ("project", "vcz"):
+        report = (body.kind, body.format) == ("report", "html")
+        if (
+            not model
+            and not data
+            and not figure
+            and not report
+            and (body.kind, body.format) != ("project", "vcz")
+        ):
             raise ApiError(
                 422,
                 EXPORT_FORMAT_UNAVAILABLE,
@@ -387,6 +565,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             raise invalid(("body", "output_path"), "A model package file ends in .vcm")
         if data and out_path.suffix.lower() != f".{body.format}":
             raise invalid(("body", "output_path"), "A data export ends in .csv or .xlsx")
+        if report and out_path.suffix.lower() not in (".html", ".htm"):
+            raise invalid(("body", "output_path"), "A report export ends in .html")
         if figure:
             suffix = out_path.suffix.lower()
             match = (
@@ -412,6 +592,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             return _start_data(project_id, body, out_path)
         if figure:
             return _start_figure(project_id, body, out_path)
+        if report:
+            return _start_report(project_id, body, out_path)
         include_cache = body.options.get("include_cache", False)
         if not isinstance(include_cache, bool):  # R103 (c): bool("false") is True
             raise invalid(("body", "options", "include_cache"), "Must be true or false")
