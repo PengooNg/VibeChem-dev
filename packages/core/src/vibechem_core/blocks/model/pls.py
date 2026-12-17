@@ -32,6 +32,7 @@ VIP of every variable from the state. The predictions table has the columns
 
 from __future__ import annotations
 
+import math
 import warnings
 from dataclasses import dataclass
 from typing import Any, ClassVar, cast
@@ -218,6 +219,49 @@ def predict_sweep(state: State, spectra: SpectralDataset) -> NDArray[np.float64]
     steps = t[:, :, None] * a["y_loadings"].T[None, :, :] * a["y_std"]  # (n, A, k)
     cumulative = np.concatenate([np.zeros_like(steps[:, :1]), steps.cumsum(axis=1)], axis=1)
     return _to_original_units(state, a["y_mean"] + cumulative.transpose(1, 0, 2))
+
+
+def pls_diagnostics(state: State, spectra: SpectralDataset) -> dict[str, NDArray[np.float64]]:
+    """Per-row diagnostics of a PLS, PCR or MLR state: ``t2``, ``q``, ``leverage``, ``dmodx``.
+
+    With A = state n_components, n = training rows (``scores.shape[0]``), p = variables:
+    x0 = (X - x_mean) / x_std; t = x0 @ rotations; var_a = sum_i scores_ia^2 / (n - 1);
+    t2 = sum_a t_a^2 / var_a (components with var_a == 0 are skipped);
+    leverage = 1/n + t2/(n - 1);
+    q = ||x0 - t @ loadings.T||^2 per row (residual SSX);
+    ss_x0 = sum_i scores_i0^2 * sum_j loadings_j0^2 / x_explained[0];
+    ss_e = max(ss_x0 * (1 - sum_a x_explained[a]), 0);
+    s0 = sqrt(ss_e / ((n - A - 1) * (p - A)));
+    dmodx = sqrt(q / (p - A)) / s0, NaN for every row if p - A <= 0 or n - A - 1 <= 0
+    or s0 <= 0.
+    """
+    X = _checked_X(spectra, state)
+    a = state.arrays
+    A = int(cast(int, state.values["n_components"]))
+    scores = np.asarray(a["scores"], dtype=np.float64)
+    loadings = np.asarray(a["loadings"], dtype=np.float64)
+    rotations = np.asarray(a["rotations"], dtype=np.float64)
+    x_explained = np.asarray(a["x_explained"], dtype=np.float64)
+    n, p = scores.shape[0], X.shape[1]
+    x0 = (X - a["x_mean"]) / a["x_std"]
+    t = x0 @ rotations
+    var = (scores**2).sum(axis=0) / (n - 1)
+    t2 = np.where(var > 0, t**2 / np.where(var > 0, var, 1.0), 0.0).sum(axis=1)
+    leverage = 1 / n + t2 / (n - 1)
+    q = ((x0 - t @ loadings.T) ** 2).sum(axis=1)
+    ss_x0 = float((scores[:, 0] ** 2).sum() * (loadings[:, 0] ** 2).sum() / x_explained[0])
+    ss_e = max(ss_x0 * (1.0 - float(x_explained.sum())), 0.0)
+    dmodx = np.full(X.shape[0], np.nan, dtype=np.float64)
+    if p - A > 0 and n - A - 1 > 0:
+        s0 = math.sqrt(ss_e / ((n - A - 1) * (p - A)))
+        if s0 > 0:
+            dmodx = np.sqrt(q / (p - A)) / s0
+    return {
+        "t2": np.asarray(t2, dtype=np.float64),
+        "q": np.asarray(q, dtype=np.float64),
+        "leverage": np.asarray(leverage, dtype=np.float64),
+        "dmodx": np.asarray(dmodx, dtype=np.float64),
+    }
 
 
 _COMPONENT_ARRAYS = (
