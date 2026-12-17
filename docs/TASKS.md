@@ -155,7 +155,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [ ] T6.12b Figure composer screen 👁 |
 | [x] T6.14a Report, methods paragraph and bibliography (engine) 🔒 |
 | [x] T6.14b Python export and export buttons |
-| [ ] T6.15 Pipeline templates |
+| [x] T6.15 Pipeline templates |
 | [ ] T6.16 Guided mode 👁 |
 | [x] T6.17a Canvas: favourites, focus mode, auto-layout and open UI defects 👁 |
 | [ ] T6.17b Settings panel, student tips and accessibility limits 👁 |
