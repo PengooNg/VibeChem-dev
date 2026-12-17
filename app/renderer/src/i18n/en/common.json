@@ -1685,13 +1685,21 @@
     "reload": "Reload",
     "dev_tools": "Developer tools",
     "help": "Help",
-    "copy_diagnostics": "Copy diagnostics"
+    "copy_diagnostics": "Copy diagnostics",
+    "cite_vibechem": "Cite VibeChem"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
     "copied_detail": "Paste them into your bug report. They list versions, error types and run IDs, with no file names or data.",
     "failed": "Diagnostics were not copied",
     "failed_detail": "Try again. If it fails again, restart VibeChem."
+  },
+  "cite": {
+    "title": "Cite VibeChem",
+    "detail": "Copy the citation text or the BibTeX entry for your references. Please also cite the methods listed in your VibeChem report.",
+    "copy_bibtex": "Copy BibTeX",
+    "copy_text": "Copy citation",
+    "close": "Close"
   },
   "update": {
     "available": "VibeChem {{version}} is available.",
