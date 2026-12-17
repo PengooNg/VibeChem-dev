@@ -26,6 +26,7 @@ from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.model.qda import QDA
 from vibechem_core.blocks.model.ridge import Ridge
+from vibechem_core.blocks.model.simca import SIMCA
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection
 from vibechem_core.blocks.preprocess.convert import Convert
 from vibechem_core.blocks.preprocess.cut import Cut
@@ -77,7 +78,7 @@ from vibechem_core.registry import Registry
 def build_registry() -> Registry:
     registry = Registry()
     for block in (
-        Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, PCR, MLR, LDA, QDA, PCALDA, KNN, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
+        Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, PCR, MLR, LDA, QDA, PCALDA, KNN, SIMCA, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
         CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
         RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet, PCA,
