@@ -189,7 +189,7 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
-| 2026-12-18 | T6.21 | S1_BUG, HUMAN_STEP | Gate mle-reviewer: model package predicts with the maximum LV count in `search_max` (S1 #227, R141, reproduced) and suspected S1 in test-set replay (R142); Phase 6 gate review, QA §9.1 items 1–10 on the Beta, merges | open |
+| 2026-12-18 | T6.21 | S1_BUG, HUMAN_STEP | Gate mle-reviewer: model package predicts with the maximum LV count in `search_max` (S1 #227, R141, reproduced) and S1 in test-set replay (R142, reproduced); Phase 6 gate review, QA §9.1 items 1–10 on the Beta, merges | open |
 | 2026-12-16 | T6.07a | MISSING_INPUT | A usable OpenCode worker model (deepseek-v4-pro missing from T3 Code / blocked) | resolved 2026-12-16: Decision by Quan: deepseek-v4.1-flash for cp2–cp4, Master fixes reference failures itself |
 | 2026-12-11 | T5.07 | HUMAN_STEP | Phase 5 gate review and decisions 1–7; merge the gate PR; QA §9.1 items 1–9 on the installed Alpha | gate resolved 2026-12-11: Quan merged #177 (approves T5.05d, the Phase 6 detail and folding T5.06 into Phase 7); the manual QA items on the installed Alpha stay open in **Needs you** |
 | 2026-12-10 | T5.03 | MISSING_INPUT | Screenshots of the OS warning dialogs (no Mac, no clean Windows VM); decision on the R93 attribution link, which fails `/audit-ui` C1 | resolved 2026-12-11: merge without screenshots (taken at T5.07); hit area enlarged |
@@ -261,7 +261,7 @@
 
 ### Phase 6 gate — P0 breadth = Beta (demo v0) (prepared 2026-12-18, T6.21)
 **Quan's decision:** pending. Decided before the gate (2026-12-18): T6.19 (S6 study) and T6.20 (S7 study) are **waived**, not needed; they are marked waived (not done) in TASKS.md and dropped from T6.21's depends list (R147).
-Recommendation (council, below): **HOLD `phase-6 → main` and the Beta.** Every automated check is green and every P0 row and parity task has a block or screen, but the gate mle-reviewer found a **confirmed S1**: a model package predicts with the maximum LV count, not the one CV chose (R141, issue #227), on the default settings and the built-in templates. A second suspected S1 depends on wiring (R142). S1 blocks the phase merge (QA §9.1, §10). The gate PR (#226: report, risks, waiver, guide, version 0.2.0, installers fix) can be merged into `phase-6` now; it changes no engine code.
+Recommendation (council, below): **HOLD `phase-6 → main` and the Beta.** Every automated check is green and every P0 row and parity task has a block or screen, but the gate mle-reviewer found a **confirmed S1**: a model package predicts with the maximum LV count, not the one CV chose (R141, issue #227), on the default settings and the built-in templates. A second S1 (R142, reproduced) needs a test branch wired differently from the training branch: `validate.test_set` then skips the replay and reports a wrong RMSEP with no error. S1 blocks the phase merge (QA §9.1, §10). The gate PR (#226: report, risks, waiver, guide, version 0.2.0, installers fix) can be merged into `phase-6` now; it changes no engine code.
 
 **Exit criteria and evidence** (Run order: "Beta = demo v0")
 | Criterion | Evidence | Met |
@@ -270,7 +270,7 @@ Recommendation (council, below): **HOLD `phase-6 → main` and the Beta.** Every
 | Every Appendix A parity task has a block or screen | 17 of 17 in v1.0 scope (atmospheric correction is v1.1) | yes |
 | Blocks without a reference test (target none) | 8 blocks have no `assert_reference` row (R148): `data.average`, `data.impute`, `data.interpolate`, `data.select`, `preprocess.cut`, `validate.monte_carlo`, `validate.repeated_kfold`, `model.simca` (has an independent DD-SIMCA check through `assert_close`) | **no** (8) |
 | Result plots, save model, predict (spine first) | T6.00a/b, T6.04a, T6.13a/b, T6.10a/b; but the package LV count is wrong in `search_max` (R141, S1) | **no** (S1) |
-| No open S1/S2 | S1: #227 (new, R141) and the suspected R142. S2 issues #128 and #137 still open (both fixed on `main` since Phase 4; closable, Quan's call since Phase 5) | **no** |
+| No open S1/S2 | S1: #227 (new, R141 and R142, both reproduced). S2 issues #128 and #137 still open (both fixed on `main` since Phase 4; closable, Quan's call since Phase 5) | **no** |
 | Installers on 3 OS (Beta build) | `installers.yml` gate step failed on the phase PR #180 (`gh pr diff` refuses > 300 files, HTTP 406); fixed in #226 (paginated files API). Beta build = installers run on #226 at version 0.2.0 (see the PR checks) | in CI, see #226 |
 | S6/S7 studies | waived by Quan 2026-12-18 (R147) | waived |
 
@@ -308,7 +308,7 @@ doc refs ........... PASS
 **Risk review** (RISKS.md by area; new rows R141–R148 from this gate)
 | Area | Open | Notes |
 |---|---|---|
-| engine | 34 (+R141, R142, R144 new) | R141 S1 and R142 suspected S1 block the Beta; R140 (`validate.compare` gets one input, fails loudly), R136/R138 (some models cannot be packaged), R133 (package refits), R132 (Q limit in-sample), R139 (fold warnings dropped) are Beta limits to tell testers |
+| engine | 34 (+R141, R142, R144 new) | R141 and R142 (S1) block the Beta; R140 (`validate.compare` gets one input, fails loudly), R136/R138 (some models cannot be packaged), R133 (package refits), R132 (Q limit in-sample), R139 (fold warnings dropped) are Beta limits to tell testers |
 | methods | 6 (+R143) | permutation test blind to groups, ISO 12099 small-n warnings, MLR rank rule (R137), empty selection under permutation (R135) |
 | core | 10 | data-handling choices (R134), PCA wrong-kind wiring (R131); no new finding |
 | app | 17 (+R146) | Phase 4/5 UI rows still open (R93, R94, R106, R127 rest); Guided mode cannot draw connections (R146 a) |
@@ -322,7 +322,7 @@ doc refs ........... PASS
 
 **For Quan's gate review (decisions)**
 1. **S1 #227 / R141 (blocks the Beta and `phase-6 → main`).** Recommended: a `[BUG #227]` PR into `phase-6`: package the model state truncated to the `n_lv` of the CV / grid-search / nested-CV node that consumes it (as `validate.cv` already does) and record it in the manifest; refuse a `search_max` model with no such consumer (clear error: "set the model size to fixed or connect it to a validation block"). Regression test: package prediction = CV-truncated prediction on gasoline. Same PR: `validate.test_set` fed straight by a `search_max` model (R143 b).
-2. **R142 (suspected S1, test-set replay).** Recommended: in the same or a second BUG PR, compare the training chain with the test branch and fail loudly when they differ; first a failing test with the `snv → autoscale` example.
+2. **R142 (S1, test-set replay, reproduced: RMSEP 1.647 instead of 0.211 with the test branch through `snv` only, no error).** Recommended: in the same or a second BUG PR, compare the training chain with the test branch and fail loudly when they differ; first a failing test with that example.
 3. **Beta build after the fixes:** re-run the installers on `phase-6` after the BUG PR(s), then QA §9.1 items 1–10 on that installed build. Version is 0.2.0 from this PR (decision: keep 0.2.0, or name it differently before you publish).
 4. **ADRs:** accept ADR-011 and ADR-012 (implemented and used since Phase 4); accept the ADR-005 review (keep as is).
 5. **Beta limits to publish with the release notes** (no wrong numbers, each fails loudly or is a missing feature): R140 model comparison with 2+ models fails, R136/R138 some models cannot be saved, R133 package refits instead of reusing the run, R132 Q limit in-sample, R146 Guided mode cannot draw connections.
@@ -330,7 +330,7 @@ doc refs ........... PASS
 7. **Issues to close:** #128 and #137 (fixed on `main` since Phase 4; Phase 5 decision 5 left them to you).
 
 **Gate audits** (findings → `docs/RISKS.md` R140–R148; R103, R119, R120, R126 reviewed; R122 closed)
-- **mle-reviewer** (core + engine Phase 6 diff, 77 targeted tests run): **block**. S1 R141 (package LV count), suspected S1 R142 (test-set replay), S2/S3 R143 b, S3 R143 a (permutation ignores groups), S4 R143 c, d. Sound: fold refit and leakage rules, selection inside folds, seeds (SeedSequence per task, fold and permutation), applicability limits from training rows only, metric formulas (bias, SEP ddof 1, RPD, ISO slope, ROC/AUC via scikit-learn, Phipson–Smyth p-values). The Master reproduced R141: gasoline, SNV → PLS 10 → 5-fold CV chose 4 LV, the package used 10, predictions of 20 new rows differ by up to 1.03 octane units (RMSECV about 0.25).
+- **mle-reviewer** (core + engine Phase 6 diff, 77 targeted tests run): **block**. S1 R141 (package LV count), S1 R142 (test-set replay, reproduced by the Master: RMSEP 1.647 instead of 0.211, run succeeded), S2/S3 R143 b, S3 R143 a (permutation ignores groups), S4 R143 c, d. Sound: fold refit and leakage rules, selection inside folds, seeds (SeedSequence per task, fold and permutation), applicability limits from training rows only, metric formulas (bias, SEP ddof 1, RPD, ISO slope, ROC/AUC via scikit-learn, Phipson–Smyth p-values). The Master reproduced R141: gasoline, SNV → PLS 10 → 5-fold CV chose 4 LV, the package used 10, predictions of 20 new rows differ by up to 1.03 octane units (RMSECV about 0.25).
 - **silent-failure-hunter** (QA §8 infrastructure checklist): items 1 boundaries, 3 resources, 4 DATA_MODEL, 6 dependencies **pass**; 2 typed errors and 5 cross-platform **fail on S3** (R144 a–e: hostile `.vcm` entry name gives a 500, export poll gives up at 60 s while the job runs on, damaged cache reads as not found, `.vcz` skips symlinks silently, PDF window without a timeout); 8 S4 items in R144.
 - **cpp-reviewer:** not run, `packages/native` unchanged in Phase 6.
 - **ponytail-audit** (whole repo, deep on Phase 6): **healthy, nothing blocks**; should fix R103 h, i (unchanged), duplicate `write_atomic` with different fsync behaviour (R145 a), `_sha256` duplicate (R126); lean: glyph prototypes about 1,700 lines (R126 a). **ponytail-debt:** 13 `shortcut:` markers (11 at Phase 5 by the same grep, 2 new), 0 without a trigger, 1 maybe due (R145 b).
@@ -345,7 +345,7 @@ doc refs ........... PASS
 - **This gate:** the installers gate step could not list the files of a PR with more than 300 files, so the phase PR never built installers (fixed here); step-log rows had `#TBD`/`#PR` instead of PR numbers (T6.14a, T6.14b, T6.15, T6.17b; fixed here), the same drift as the T4.12 row.
 
 **Council go/no-go** (Architect, Skeptic, Pragmatist, Critic: all four **HOLD**)
-HOLD `phase-6 → main` and the Beta until: (1) a BUG PR fixes R141 (#227) with a regression test; (2) R142 is fixed or shown not to happen; (3) installers green on 3 OS at the fixed `phase-6` head and QA §9.1 items 1–10 pass on that installed build.
+HOLD `phase-6 → main` and the Beta until: (1) a BUG PR fixes R141 (#227) with a regression test; (2) R142 is fixed; (3) installers green on 3 OS at the fixed `phase-6` head and QA §9.1 items 1–10 pass on that installed build.
 Strongest point (Skeptic, Critic): the green checks are a weak signal here: nothing exercises package prediction against the CV-chosen LV count, so add that test before the fix. Critic: consider "refuse `search_max` without a validation consumer" as the safe interim if truncation takes longer (adopted in decision 1).
 
 **QA.md §9.1 items for this phase (Quan, on his machine, about 30 min, after the S1 fix)**
