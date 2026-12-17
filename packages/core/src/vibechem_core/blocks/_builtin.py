@@ -57,6 +57,7 @@ from vibechem_core.blocks.stats.describe import Describe
 from vibechem_core.blocks.stats.group_tests import GroupTests
 from vibechem_core.blocks.stats.normality import NormalityTest
 from vibechem_core.blocks.stats.rank_tests import RankTests
+from vibechem_core.blocks.validate.compare import ModelComparison
 from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.folds import (
     ContiguousBlocks,
@@ -68,6 +69,7 @@ from vibechem_core.blocks.validate.folds import (
     VenetianBlinds,
 )
 from vibechem_core.blocks.validate.grid_search import GridSearch
+from vibechem_core.blocks.validate.iso12099 import ISO12099Test
 from vibechem_core.blocks.validate.nested_cv import NestedCV
 from vibechem_core.blocks.validate.permutation import PermutationTest
 from vibechem_core.blocks.validate.test_set import TestSet
@@ -80,7 +82,8 @@ def build_registry() -> Registry:
         Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, PCR, MLR, LDA, QDA, PCALDA, KNN, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
         CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
-        RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet, PCA,
+        RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet,
+        ModelComparison, ISO12099Test, PCA,
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection, VIP, SelectivityRatio, Jackknife, IPLS, SPA, CARS,

@@ -487,6 +487,19 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       "m18.5 15 2 2-2 2",
     ],
   },
+  "validate.compare": {
+    cls: "split",
+    d: [
+      "M3 6h7v5H3z",
+      "M3 14h7v5H3z",
+      "M13 9h8m-2.2-2.2L21 9l-2.2 2.2",
+      "M21 16h-8m2.2-2.2L13 16l2.2 2.2",
+    ],
+  },
+  "validate.iso12099": {
+    cls: "split",
+    d: ["M4 3v17h17", "M6 18L20 4", "M8 16.5L19 5.5", "M6 6h4M16 18h3"],
+  },
   "validate.grid_search": {
     cls: "split",
     d: [
