@@ -271,11 +271,21 @@ class ProjectionSummary(_Out):
     q_limit: float | None = None
 
 
+class ModelSpectraSummary(_Out):
+    axis_unit: str
+    n_components: int
+    y_columns: list[str]
+    has_coefficients: bool
+    has_vip: bool
+    has_loadings: bool
+
+
 class StateSummary(_Out):
     """``Model`` and ``Transform``."""
 
     producer: Producer
     projection: ProjectionSummary | None = None
+    model_spectra: ModelSpectraSummary | None = None
 
 
 class SummaryAxis(_Out):
@@ -307,6 +317,47 @@ class ConfusionSummary(_Out):
     matrix: list[list[int]]
 
 
+class CvCurveSummary(_Out):
+    lv: list[int]
+    rmsecv: list[float | None]
+    rmsecv_fold_se: list[float | None] | None = None
+    n_lv: int | None = None
+    n_lv_global_min: int | None = None
+    lv_rule: str | None = None
+
+
+class OuterFoldChoice(_Out):
+    fold: int
+    repeat: int
+    candidate: int
+    chain: str
+    n_lv: int
+    inner_rmsecv: float | None = None
+
+
+class PermutationSummary(_Out):
+    score_name: str
+    n_permutations: int
+    n_lv: int
+    correlations: list[float | None]
+    scores_train: list[float | None]
+    scores_cv: list[float | None]
+    intercept_train: float | None = None
+    slope_train: float | None = None
+    intercept_cv: float | None = None
+    slope_cv: float | None = None
+    p_value: float | None = None
+    p_value_train: float | None = None
+
+
+class SelectionFoldEntry(_Out):
+    node_id: str
+    block_id: str
+    fold: int
+    repeat: int
+    selected: list[float]
+
+
 class ResultsSummary(_Out):
     kind: str
     metrics: dict[str, float | None]
@@ -314,6 +365,10 @@ class ResultsSummary(_Out):
     leakage_safe: bool
     per_column: dict[str, dict[str, float | None]] | None = None
     confusion: ConfusionSummary | None = None
+    cv_curve: CvCurveSummary | None = None
+    outer: list[OuterFoldChoice] | None = None
+    permutation: PermutationSummary | None = None
+    selections: list[SelectionFoldEntry] | None = None
 
 
 class TableColumn(_Out):
