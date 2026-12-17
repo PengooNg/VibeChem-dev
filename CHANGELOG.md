@@ -5,7 +5,9 @@ All notable changes to VibeChem are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - unreleased
+
+The Beta (demo v0, Phase 6 gate T6.21); the date is set when the release is published.
 
 ### Added
 - Settings panel switch "Show tips for students" (off hides the explanatory tooltips), the theme and tips saved on this machine and sent to the engine at every start (`theme` joins `/settings`), an announcement when a block is added, and a top bar that wraps at 200 % zoom with a 800 x 600 minimum window; the update check now also sees a pre-release Beta (T6.17b).
@@ -33,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A PCA block (Explore & plot): principal component scores and loadings, the variance each component explains, and for every spectrum Hotelling's T², the Q residual and the leverage, with their 95 % limits stored in the model so unusual samples can be flagged. It centres the spectra but does not scale them; put an autoscaling block before it if you want that (T6.04a).
 
 ### Fixed
+- The first-launch guide (EN/JA/VI) now goes on to "Import data", "Start from a template" and the Guided view (R122); the installers workflow no longer fails on pull requests with more than 300 files (T6.21).
 - Model package (`.vcm`) and export security: bounded streaming zip extraction, a `MAX_JSON_BYTES` cap on `state.json` (closing R52), `.npy` format v3.0 validation, and cross-project export isolation.
 - Data handling blocks and end-to-end `NaN` contract: `data.impute(action="remove_columns")` now learns kept columns on training rows only and rejects `NaN` in kept columns at apply time; `data.average` supports multi-option grouping (`group_by` ∈ `group_ids`/`classes`/`metadata`/`sample_id`/`all`) and class-conflict handling (`drop`/`majority`/`first`/`error`); `data.select` defaults `column_mode` to `all` and matches duplicate sample IDs; import commit accepts `NaN` in `X` (still refusing `±inf` in `X` and non-finite `y`), while the engine removes `NaN` rows at run entry with `DATA_MISSING_VALUES_REMOVED` unless `data.impute` or `data.interpolate` is directly downstream (N1).
 - Data export and Inspector UI: export jobs now poll to completion, and `.xlsx` export and metadata merge are exposed in the Inspector.
