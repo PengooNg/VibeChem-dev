@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/formats/__init__.py
-"""File formats of a project folder (DATA_MODEL.md §6): pipeline, project, model package.
+"""File formats of a project folder (DATA_MODEL.md §6): pipeline, template, project, model package.
 
 JSON documents are validated with pydantic models (strict JSON types, unknown keys
 rejected); the committed ``*.schema.json`` files are their JSON Schema exports
@@ -36,11 +36,18 @@ from vibechem_engine.formats.project import (
     load_project,
     save_project,
 )
+from vibechem_engine.formats.template import (
+    TEMPLATE_FILE_INVALID,
+    TemplateFile,
+    load_template,
+    save_template,
+)
 
 __all__ = [
     "MODEL_PACKAGE_INVALID",
     "PIPELINE_FILE_INVALID",
     "PROJECT_FILE_INVALID",
+    "TEMPLATE_FILE_INVALID",
     "Applicability",
     "AxisSpec",
     "FormatError",
@@ -51,12 +58,15 @@ __all__ = [
     "PipelineFile",
     "ProjectFile",
     "PromotedParam",
+    "TemplateFile",
     "json_schemas",
     "load_pipeline",
     "load_project",
+    "load_template",
     "read_model",
     "save_pipeline",
     "save_project",
+    "save_template",
     "write_model",
 ]
 

@@ -396,10 +396,24 @@ Full pipeline document (exact schema in §6; this is its API shape):
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `POST …/pipelines` | `{ "name": "…", "template_id": "tpl_nir_pls" \| null }` | `201` pipeline |
+| `POST …/pipelines` | `{ "name": "…", "template_id": "tpl_nir_pls" \| null, "dataset_id": "ds_…" \| null }` | `201` pipeline |
 | `GET …/pipelines` | — | `200` `{ "pipelines": [ {pipeline_id, name, revision, updated_at} ] }` |
 | `PUT …/pipelines/{id}` | full pipeline, header `If-Match: 12` | `200` pipeline with `revision: 13`; stale revision → `409 PIPELINE_REVISION_CONFLICT` |
 | `DELETE …/pipelines/{id}` | — | `204` (running → `409 PIPELINE_RUNNING`) |
+
+**`GET /templates`** *(proposed T6.15)* → `200`
+```json
+{ "templates": [
+  { "template_id": "tpl_nir_pls", "kind": "builtin", "title_key": "templates.nir_pls.title",
+    "name": null, "description_key": "templates.nir_pls.description", "task": "regression", "n_nodes": 6 },
+  { "template_id": "tpl_01JD…", "kind": "user", "title_key": null, "name": "My PLS",
+    "description_key": null, "task": null, "n_nodes": 5 } ] }
+```
+Built-ins first (order: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda`), then the open project's user templates sorted by file name (ULIDs sort by creation). With no project open only the built-ins are listed. A user template file that cannot be read or fails validation is skipped and logged (warning, naming the file); it never fails the list. `task` is `regression | classification | exploration | null`.
+
+**`POST …/pipelines`** *(proposed T6.15)* body `{ "name": "…", "template_id": "tpl_…" | null, "dataset_id": "ds_…" | null }` → `201` pipeline. `template_id: null` creates a blank pipeline. `dataset_id` is optional (default `null`) and needs a `template_id` (`422 REQUEST_INVALID` at `body.dataset_id`). Unknown `template_id` → `404 TEMPLATE_NOT_FOUND` (`params.template_id`); unknown `dataset_id` → `404 DATASET_NOT_FOUND` (`params.dataset_id`). When `dataset_id` is given every `data.dataset` node of the template gets `params.dataset_id = dataset_id`; when not, those nodes keep the placeholder `"dataset"` (the block default). The new pipeline copies the template's nodes, edges, groups and frames unchanged otherwise (same node ids; ids are per pipeline), `revision 0`, `format_version 2`, a fresh `pipeline_id`, the given `name`, `created_at = updated_at = now`.
+
+**`POST …/pipelines/{pipeline_id}/save-as-template`** *(proposed T6.15)* body `{ "name": "…" }` (non-empty; unknown keys rejected) → `201` one template entry (shape of a `GET /templates` entry, `kind: "user"`). Reads the stored pipeline, writes `<project>/templates/<template_id>.vct.json` (folder created on first use; atomic write; `template_id` fresh `tpl_…`) with `name` = body name, `task` null, copying nodes, edges, groups and frames, and resetting every `data.dataset` node's `params.dataset_id` to `"dataset"` (a template must not name a project dataset). Unknown pipeline → `404 PIPELINE_NOT_FOUND`. Write failure → `422 PROJECT_PATH_NOT_WRITABLE` like other project writes.
 
 The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything; it only marks changed nodes `stale`.
 
@@ -419,7 +433,7 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
-*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d)*; a `light` block with `est_s > 2` counts as heavy for auto-run. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d)*; a `light` block with `est_s > 2` counts as heavy for auto-run. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` accepts the ids listed by `GET /templates` as `template_id`. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -964,7 +978,7 @@ Code: `vibechem_engine.formats` (pydantic models, `load_*`/`save_*`, `read_model
 | `zip`, `entry`, `state` | see §6.4 | Model packages only |
 
 ### 6.2 Project folder and `project.json`
-Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (dataset storage: defined by the project/dataset step) · `pipelines/<pipeline_id>.vcp.json` · `cache/` (index and entries: T2.06) · `models/*.vcm` · `reports/`. All references inside the folder are relative (ADR-006).
+Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (dataset storage: defined by the project/dataset step) · `pipelines/<pipeline_id>.vcp.json` · `templates/<template_id>.vct.json` (user templates, created on first use) · `cache/` (index and entries: T2.06) · `models/*.vcm` · `reports/`. All references inside the folder are relative (ADR-006).
 
 `project.json` (format 1):
 | Field | Type | Notes |
@@ -1054,6 +1068,22 @@ cache/tmp/                              staging; an entry is written here and re
 ```
 There is no global index file: the index is the set of `entry.json` files, read when the cache is opened (`tmp/` is emptied then). `size_bytes` = the data files (not `entry.json`); recency (LRU) = the `entry.json` modification time, set on every put and hit. After a put, least recently used entries are deleted until the total is ≤ `cache_cap_bytes` (§2.2 settings), never the entry just written; the freed bytes are the `cache.evicted` event's `freed_bytes`. An entry whose `entry.json` is invalid, whose folder name differs from its key, or whose file fails its checksum or `load_state` is deleted and counts as a miss (recompute, ARCHITECTURE §3.6).
 
+### 6.7 Template file `templates/<template_id>.vct.json` *(proposed T6.15)*
+Format **1**; also the shape of the built-in templates in the engine package (`vibechem_engine.templates`).
+| Field | Type | Notes |
+|---|---|---|
+| `format_version` | `1` | |
+| `template_id` | `tpl_` + `[0-9A-Za-z_]+` | built-ins: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda` |
+| `title_key` | str or null | i18n key of a built-in's title |
+| `name` | str, non-empty or null | user template name |
+| `description_key` | str or null | i18n key of a built-in's description |
+| `task` | `regression \| classification \| exploration` or null | |
+| `nodes` | node[] | exactly as §6.3 |
+| `edges` | edge[] | exactly as §6.3 |
+| `groups` | group[] | default `[]`; exactly as §6.3 |
+| `frames` | frame[] | default `[]`; exactly as §6.3 |
+Exactly one of `title_key` and `name` is set (built-ins use `title_key`, user templates `name`). The node, edge, group and frame objects and their cross-checks are those of §6.3: unique ids, every edge, group and frame names existing nodes (RISKS R50), no node in more than one group, promoted params inside their group. Invalid → `TEMPLATE_FILE_INVALID`.
+
 ## 7. Error codes catalogue
 Each code is defined in exactly one module (listed), so searching for a code finds its origin (QA.md §5). This table is the single registry of codes, errors and warnings alike (ARCHITECTURE.md ADR-010). Rows marked *warning* use the translation key `warnings.<area>.<name>` instead of `errors.<area>.<name>`; a block warning (*warning (node)*) is raised as `VibeChemWarning` and does not stop the node.
 | Code | HTTP / where | Defined in | Meaning |
@@ -1085,6 +1115,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_BLOCK_VERSION_MISMATCH` | 422 (validate issue) | `engine/pipeline` | A node's `block_version` has another MAJOR version than the installed block (`params.block_id`, `found`, `installed`): parameters or results may differ, so it cannot run *(proposed T4.01b, R71 c)* |
 | `PIPELINE_BLOCK_VERSION_CHANGED` | warning (validate issue) | `engine/pipeline` | Same MAJOR, other MINOR or PATCH (`params.block_id`, `found`, `installed`); runs with the installed block *(proposed T4.01b, R71 c)* |
 | `PIPELINE_NOT_FOUND` | 404 | `engine/api` | No pipeline with this id in the open project (`params.pipeline_id`) *(proposed T4.01b)* |
+| `TEMPLATE_NOT_FOUND` | 404 | `engine/api` | No built-in or user template with this id (`params.template_id`) *(proposed T6.15)* |
 | `IMPORT_NOT_FOUND` | 404 | `engine/api` | Commit of an `import_id` that was never inspected, was already committed, or belongs to a closed project (`params.import_id`) *(proposed T4.01b)* |
 | `DATASET_NOT_FOUND` | 404 | `engine/project` | No dataset with this id in the open project (`params.dataset_id`) *(proposed T4.01b)* |
 | `DATASET_VALUES_NOT_FINITE` | 422 | `engine/project` | Commit refused: a spectral `X` cell is `±inf` or a `y` cell is empty, `NaN`, or infinite (`params.role` ∈ `X`, `y`; `params.count` cells; `params.column` the first such column) — fix the file or leave the column out of Y (RISKS R74; `NaN` in `X` allowed since D4, 2026-12-14) |
@@ -1101,6 +1132,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
 | `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4; `pipeline`, `applicability` and `state` also when predicting, T6.13a) |
 | `PIPELINE_FILE_INVALID` | 422 | `engine/formats` | A pipeline file breaks §6.3 (`params.reason`, §6.1) *(proposed T2.03)* |
+| `TEMPLATE_FILE_INVALID` | 422 | `engine/formats` | A template file breaks §6.7 (`params.reason`, §6.1) *(proposed T6.15)* |
 | `PROJECT_FILE_INVALID` | 422 | `engine/formats` | `project.json` breaks §6.2 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `MODEL_AXIS_MISMATCH` | 422 | `engine/formats` | New data's axis doesn't match the model |
 | `VALIDATION_GROUPS_IGNORED` | warning | `core/blocks/validate` | Groups exist but CV ignores them (`params.n_groups`); raised by `validate.cv` when its `Folds` have `groups_respected = false` *(moved from `engine/graph`, T2.10a; hold-out splits still open, R25)* |

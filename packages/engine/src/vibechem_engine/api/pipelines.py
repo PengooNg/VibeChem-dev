@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/api/pipelines.py
-"""Pipeline routes: create, list, read, replace, delete, validate (DATA_MODEL.md §2.6).
+"""Pipeline routes: create, list, read, replace, delete, validate, save-as-template
+(DATA_MODEL.md §2.6).
 
 Each pipeline is ``pipelines/<pipeline_id>.vcp.json`` (§6.3), listed in
-``project.pipelines``. ``PUT`` replaces the whole document under optimistic concurrency:
-header ``If-Match: <revision>``, a stale revision → ``409 PIPELINE_REVISION_CONFLICT``;
-the engine sets ``revision + 1``, keeps ``created_at`` and sets ``updated_at``.
-``validate`` runs ``vibechem.Pipeline.validate`` (graph, types, parameters, leakage,
-block versions, implicit conversions) without running anything.
+``project.pipelines``. ``create`` makes a blank pipeline or copies a template's nodes,
+edges, groups and frames (``GET /templates``, §6.7), optionally binding its
+``data.dataset`` nodes to a dataset. ``PUT`` replaces the whole document under optimistic
+concurrency: header ``If-Match: <revision>``, a stale revision →
+``409 PIPELINE_REVISION_CONFLICT``; the engine sets ``revision + 1``, keeps
+``created_at`` and sets ``updated_at``. ``validate`` runs ``vibechem.Pipeline.validate``
+(graph, types, parameters, leakage, block versions, implicit conversions) without
+running anything. ``save-as-template`` writes the stored pipeline (dataset ids reset to
+the block default) as ``templates/<template_id>.vct.json``.
 """
 
 from __future__ import annotations
@@ -22,8 +27,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.blocks import default_registry
 from vibechem_engine.api.estimates import estimate_pipeline
-from vibechem_engine.api.models import PipelineList, Validation, documented
+from vibechem_engine.api.models import PipelineList, TemplateEntry, Validation, documented
 from vibechem_engine.api.projects import Session, invalid
+from vibechem_engine.api.templates import TEMPLATE_NOT_FOUND, find_template, summary
 from vibechem_engine.compiler import PIPELINE_FOLDS_SOURCE_MISMATCH
 from vibechem_engine.compiler.leakage import PIPELINE_LEAKAGE
 from vibechem_engine.errors import ApiError
@@ -31,8 +37,10 @@ from vibechem_engine.formats import (
     PIPELINE_FILE_INVALID,
     PipelineFile,
     ProjectFile,
+    TemplateFile,
     load_pipeline,
     save_pipeline,
+    save_template,
 )
 from vibechem_engine.formats._files import validate as validate_document
 from vibechem_engine.formats.migrations import migrate
@@ -47,11 +55,14 @@ from vibechem_engine.graph import (
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import Pipeline
 from vibechem_engine.project import not_writable
+from vibechem_engine.project.datasets import DATASET_NOT_FOUND
+from vibechem_engine.templates import instantiate
 
 __all__ = [
     "PIPELINE_NOT_FOUND",
     "PIPELINE_REVISION_CONFLICT",
     "CreatePipeline",
+    "SaveAsTemplate",
     "make_pipelines_router",
 ]
 
@@ -75,8 +86,15 @@ class CreatePipeline(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
     name: Annotated[str, Field(min_length=1)]
-    # shortcut: blank pipelines only; accept template ids when /templates exists.
-    template_id: None = None
+    template_id: str | None = None
+    dataset_id: str | None = None
+
+
+class SaveAsTemplate(BaseModel):
+    """``POST …/pipelines/{pipeline_id}/save-as-template`` body."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, Field(min_length=1)]
 
 
 def _now() -> str:
@@ -134,18 +152,35 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
         "/projects/{project_id}/pipelines", status_code=201, **documented(PipelineFile, 201)
     )
     def create(project_id: str, body: CreatePipeline) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        if body.template_id is None and body.dataset_id is not None:
+            raise invalid(("body", "dataset_id"), "dataset_id requires a template_id")
         with session.lock:
             path, project = session.opened(project_id)
+            content: dict[str, Any] = {"nodes": (), "edges": (), "groups": (), "frames": ()}
+            if body.template_id is not None:
+                template = find_template((path, project), body.template_id)
+                if template is None:
+                    raise ApiError(
+                        404,
+                        TEMPLATE_NOT_FOUND,
+                        "Unknown template",
+                        {"template_id": body.template_id},
+                    )
+                if body.dataset_id is not None and body.dataset_id not in project.datasets:
+                    raise ApiError(
+                        404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": body.dataset_id}
+                    )
+                content = instantiate(template, body.dataset_id)
             stamp = _now()
             pipeline = PipelineFile(
                 format_version=2,
                 pipeline_id=new_id("ppl"),
                 name=body.name,
                 revision=0,
-                nodes=(),
-                edges=(),
-                groups=(),
-                frames=(),
+                nodes=content["nodes"],
+                edges=content["edges"],
+                groups=content["groups"],
+                frames=content["frames"],
                 created_at=stamp,
                 updated_at=stamp,
             )
@@ -217,6 +252,42 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             session.save(pipelines=tuple(p for p in project.pipelines if p != pipeline_id))
             _file(path, pipeline_id).unlink(missing_ok=True)
         return Response(status_code=204)
+
+    @router.post(
+        "/projects/{project_id}/pipelines/{pipeline_id}/save-as-template",
+        status_code=201,
+        **documented(TemplateEntry, 201),
+    )
+    def save_as_template(  # pyright: ignore[reportUnusedFunction]
+        project_id: str, pipeline_id: str, body: SaveAsTemplate
+    ) -> dict[str, Any]:
+        with session.lock:
+            path = known(project_id, pipeline_id)
+            pipeline = load_pipeline(_file(path, pipeline_id))
+            template = TemplateFile(
+                format_version=1,
+                template_id=new_id("tpl"),
+                title_key=None,
+                name=body.name,
+                description_key=None,
+                task=None,
+                nodes=tuple(
+                    node.model_copy(update={"params": {**node.params, "dataset_id": "dataset"}})
+                    if node.block_id == "data.dataset"
+                    else node
+                    for node in pipeline.nodes
+                ),
+                edges=pipeline.edges,
+                groups=pipeline.groups,
+                frames=pipeline.frames,
+            )
+            folder = path / "templates"
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                save_template(template, folder / f"{template.template_id}.vct.json")
+            except OSError as exc:
+                raise not_writable(path, exc) from exc
+            return summary(template)
 
     @router.post(
         "/projects/{project_id}/pipelines/{pipeline_id}/validate", **documented(Validation)

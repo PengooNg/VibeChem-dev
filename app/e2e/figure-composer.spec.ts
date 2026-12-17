@@ -85,10 +85,12 @@ test("figure composer exports a two-panel TIFF and PDF and shows live warnings",
 
     // Figure tab: single-column template, two labelled panels and the scaled preview.
     await window.getByRole("tab", { name: "Figure", exact: true }).click();
-    await expect(window.getByLabel("Template")).toHaveValue("single");
+    await expect(window.getByRole("combobox", { name: "Template", exact: true })).toHaveValue(
+      "single",
+    );
     const figure = window
       .locator('[role="tabpanel"]')
-      .filter({ has: window.getByLabel("Template") });
+      .filter({ has: window.getByRole("combobox", { name: "Template", exact: true }) });
     await expect(figure.getByText("85.0 × 31.9 mm")).toBeVisible();
     const panels = figure.getByRole("listitem");
     await expect(panels).toHaveCount(2);
