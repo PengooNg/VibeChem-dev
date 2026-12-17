@@ -312,19 +312,16 @@ def cross_validate(
         for j, col in enumerate(columns):
             predictions[f"y_true_{col}"] = truth[:, j]
             predictions[f"y_pred_{col}"] = scores[:, j]
-        if (
-            n_lv_per_fold is None
-            and n_lv >= 1
-            and all(
-                "rotations" in r.state.arrays and "model_type" not in r.state.values
-                for r in fold_runs
-            )
+        fold_lvs = [n_lv] * len(fold_runs) if n_lv_per_fold is None else list(n_lv_per_fold)
+        if all(lv >= 1 for lv in fold_lvs) and all(
+            "rotations" in r.state.arrays and "model_type" not in r.state.values
+            for r in fold_runs
         ):
             diagnostics: list[dict[str, NDArray[np.float64]]] = []
-            for r in fold_runs:
+            for r, fold_lv in zip(fold_runs, fold_lvs, strict=True):
                 model_state = r.state
                 if model_state.values.get("tuning_param", "n_components") is not None:
-                    model_state = truncate(model_state, n_lv)
+                    model_state = truncate(model_state, fold_lv)
                 diagnostics.append(pls_diagnostics(model_state, r.validation))
             for name in ("t2", "q", "leverage", "dmodx"):
                 predictions[name] = np.concatenate([d[name] for d in diagnostics])
