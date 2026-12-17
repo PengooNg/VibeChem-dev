@@ -18,12 +18,15 @@ import {
   newTab,
   remove,
   rename,
+  saveAsTemplate,
   type Tab,
   type TabMark,
   tabMark,
   useTabs,
 } from "@/state/tabs";
 import { Button } from "@/ui/Button";
+
+import { TemplateMenu } from "./TemplateMenu";
 
 const ITEM =
   "flex min-h-8 cursor-default items-center rounded-sm px-2 text-[13px] break-words outline-none data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -157,6 +160,9 @@ export function CanvasTabs() {
                   <ContextMenu.Item className={ITEM} onSelect={() => void duplicate(id)}>
                     {t("tabs.duplicate")}
                   </ContextMenu.Item>
+                  <ContextMenu.Item className={ITEM} onSelect={() => void saveAsTemplate(id)}>
+                    {t("tabs.save_as_template")}
+                  </ContextMenu.Item>
                   {open.length > 1 && (
                     <ContextMenu.Item className={ITEM} onSelect={() => void close(id)}>
                       {t("tabs.close_item")}
@@ -189,6 +195,7 @@ export function CanvasTabs() {
       >
         <Plus aria-hidden size={16} />
       </Button>
+      <TemplateMenu />
       {closed.length > 0 && (
         <div
           className="relative"

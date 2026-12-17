@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
+import { TemplateCards } from "./canvas/TemplateCards";
 import { closeImport, importErrorText, importFile, useImport } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
 import { InspectorDock } from "./inspector/InspectorDock";
@@ -334,23 +335,27 @@ export function App() {
                 setFocusInspector((n) => n + 1);
               }}
             />
-            {projectId !== undefined && nodeCount === 0 && pending === null && (
+            {projectId !== undefined && pending === null && nodeCount === 0 && (
+              // Cards only on a canvas with no block at all: nothing can sit over a block.
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
-                  <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
-                  {emptyImportError?.projectId === projectId && (
-                    <p role="alert" className="text-state-error text-xs">
-                      {importErrorText(emptyImportError.error, t)}
-                    </p>
-                  )}
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      doImport(projectId);
-                    }}
-                  >
-                    {t("import.button")}
-                  </Button>
+                <div className="pointer-events-auto flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto">
+                  <div className="bg-surface/90 flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
+                    <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
+                    {emptyImportError?.projectId === projectId && (
+                      <p role="alert" className="text-state-error text-xs">
+                        {importErrorText(emptyImportError.error, t)}
+                      </p>
+                    )}
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        doImport(projectId);
+                      }}
+                    >
+                      {t("import.button")}
+                    </Button>
+                  </div>
+                  <TemplateCards key={projectId} />
                 </div>
               </div>
             )}

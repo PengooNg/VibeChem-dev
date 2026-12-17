@@ -1671,6 +1671,7 @@
     "copy_name": "{{name}} (bản sao)",
     "rename": "Đổi tên",
     "duplicate": "Nhân bản",
+    "save_as_template": "Lưu làm mẫu",
     "close": "Đóng {{name}}",
     "close_item": "Đóng thẻ",
     "delete": "Xóa quy trình…",
@@ -1680,6 +1681,29 @@
     "run": {
       "running": "Đang chạy",
       "error": "Lần chạy trước thất bại"
+    }
+  },
+  "templates": {
+    "new": "Tạo mới từ mẫu",
+    "heading": "Bắt đầu từ mẫu",
+    "nodes_one": "{{count}} khối",
+    "nodes_other": "{{count}} khối",
+    "task": {
+      "regression": "Hồi quy",
+      "classification": "Phân loại",
+      "exploration": "Khám phá"
+    },
+    "nir_pls": {
+      "title": "Hiệu chuẩn NIR: PLS với kiểm định chéo lồng nhau",
+      "description": "SNV, đạo hàm bậc một Savitzky–Golay, PLS; kiểm định chéo lồng nhau ước lượng sai số không thiên lệch."
+    },
+    "explore_pca": {
+      "title": "Khám phá: PCA",
+      "description": "SNV rồi PCA để xem cấu trúc và các mẫu ngoại lai."
+    },
+    "classification_plsda": {
+      "title": "Phân loại: PLS-DA",
+      "description": "SNV, PLS-DA, kiểm định chéo 5 fold với độ chính xác và chỉ số từng lớp."
     }
   },
   "inspector": {

@@ -21,7 +21,11 @@ vi.mock("./api/client", async (importOriginal) => ({
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: (_connection: unknown, _method: unknown, route: string) =>
     Promise.resolve(
-      route === "/api/v1/projects/{project_id}/pipelines" ? { pipelines: [] } : { blocks: [] },
+      route === "/api/v1/projects/{project_id}/pipelines"
+        ? { pipelines: [] }
+        : route === "/api/v1/templates"
+          ? { templates: [] }
+          : { blocks: [] },
     ),
 }));
 

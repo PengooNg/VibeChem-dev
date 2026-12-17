@@ -44,6 +44,8 @@ __all__ = [
     "RunSnapshot",
     "StartedRun",
     "SystemInfo",
+    "TemplateEntry",
+    "TemplateList",
     "Validation",
     "arrow",
     "documented",
@@ -242,6 +244,20 @@ class Issue(_Out):
     port_id: str | None
     message_key: str
     params: Params
+
+
+class TemplateEntry(_Out):
+    template_id: str
+    kind: Literal["builtin", "user"]
+    title_key: str | None
+    name: str | None
+    description_key: str | None
+    task: Literal["regression", "classification", "exploration"] | None
+    n_nodes: int
+
+
+class TemplateList(_Out):
+    templates: list[TemplateEntry]
 
 
 class Validation(_Out):

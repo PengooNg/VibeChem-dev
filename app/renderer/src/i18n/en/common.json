@@ -1671,6 +1671,7 @@
     "copy_name": "{{name}} (copy)",
     "rename": "Rename",
     "duplicate": "Duplicate",
+    "save_as_template": "Save as template",
     "close": "Close {{name}}",
     "close_item": "Close tab",
     "delete": "Delete pipeline…",
@@ -1680,6 +1681,29 @@
     "run": {
       "running": "Running",
       "error": "Last run failed"
+    }
+  },
+  "templates": {
+    "new": "New from template",
+    "heading": "Start from a template",
+    "nodes_one": "{{count}} block",
+    "nodes_other": "{{count}} blocks",
+    "task": {
+      "regression": "Regression",
+      "classification": "Classification",
+      "exploration": "Exploration"
+    },
+    "nir_pls": {
+      "title": "NIR calibration: PLS with nested CV",
+      "description": "SNV, first-derivative Savitzky-Golay, PLS; nested cross-validation estimates the error without bias."
+    },
+    "explore_pca": {
+      "title": "Explore: PCA",
+      "description": "SNV then PCA to see structure and outliers."
+    },
+    "classification_plsda": {
+      "title": "Classification: PLS-DA",
+      "description": "SNV, PLS-DA, 5-fold cross-validation with accuracy and per-class metrics."
     }
   },
   "inspector": {
