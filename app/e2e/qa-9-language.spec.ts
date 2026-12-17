@@ -74,10 +74,10 @@ test("EN, JA and VI show translated strings and no raw keys", async () => {
         await dock.getByRole("tab").nth(index).click();
         expect(await rawKeys(window), `${lang}: dock tab ${String(index)}`).toEqual([]);
       }
-      // The bottom drawer's tabs, by position: Spectra, Plots and Jobs.
+      // The bottom drawer's tabs, by position: Spectra, Plots, Figure and Jobs.
       const drawer = window.getByRole("tablist", { name: label("drawer", "title"), exact: true });
-      await expect(drawer.getByRole("tab")).toHaveCount(3);
-      for (const index of [0, 1, 2]) {
+      await expect(drawer.getByRole("tab")).toHaveCount(4);
+      for (const index of [0, 1, 2, 3]) {
         await drawer.getByRole("tab").nth(index).click();
         expect(await rawKeys(window), `${lang}: drawer tab ${String(index)}`).toEqual([]);
       }
