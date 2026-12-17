@@ -714,6 +714,7 @@ Summary `content`: `{ "shape": [n, m], "columns": [...] }`.
 | `fitted_rows` | `{ "source_id": str, "row_index_sha256": str, "n": int }` | Fingerprint of the training rows; lets the leakage audit (T2.05) and reports prove what a state was fitted on |
 
 Summary `content`: `{ "kind", "producer", "n_fitted": n, ... block-specific (e.g. "n_lv") }`.
+`model.simca` *(proposed T6.08b)* is kind `classification` (≥ 2 classes; class membership is in the `member_<class>` prediction columns, METHODS.md#simca); `one_class` stays for single-class authentication models (DD-SIMCA one-class, FUNCTION_CATALOG.md §10, P1).
 
 **`Folds`**
 | Field | Type | Notes |
@@ -734,7 +735,7 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 | `kind` | `cv` \| `nested_cv` \| `test_set` \| `permutation` \| `search` \| `statistics` | |
 | `metrics` | object: name → number | Names from METHODS.md §8, one per metric and set (e.g. `rmsecv`, `r2cv`, `bias_cv`, `rpd_cv`, `rss_c`); original Y units |
 | `y_unit` | str \| null | |
-| `predictions` | Table \| null | Columns `row_index`, `sample_id`, `fold`, `repeat`, `y_true_<col>`, `y_pred_<col>` (classification: `class_true`, `class_pred`, `score_<class>`) |
+| `predictions` | Table \| null | Columns `row_index`, `sample_id`, `fold`, `repeat`, `y_true_<col>`, `y_pred_<col>` (classification: `class_true`, `class_pred`, `score_<class>`; SIMCA also `member_<class>` (bool), *proposed T6.08b*, METHODS.md#simca) |
 | `candidates` | Table \| null | `search` / `nested_cv`: one row per parameter candidate with its metrics |
 | `leakage_safe` | bool | Copied from validation (§2.6) |
 | `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution) |
@@ -1072,8 +1073,9 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `BLOCK_PCR_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | PCR with `n_components_mode = search_max`: `n_components` is above n_min = min(n_train − 1, p, rank of the centred X) and was capped (`params.from`, `params.to`) (METHODS.md#pcr, N35) *(proposed T6.07a)* |
 | `BLOCK_MLR_UNDERDETERMINED` | node error | `core/blocks/model` | MLR: the centred training X has rank below its number of variables (more variables than training rows minus one, or collinear columns), so least squares has no unique solution (`params.n_train`, `params.n_variables`, `params.rank`); select variables first (METHODS.md#mlr, N35) *(proposed T6.07a)* |
 | `BLOCK_SOLVER_NOT_CONVERGED` | warning (node) | `core/blocks/model` | Lasso or Elastic Net: the coordinate descent reached `params.max_iter` before meeting its tolerance; the last coefficients are used (METHODS.md#lasso, N36) *(proposed T6.07b)* |
-| `BLOCK_CLASS_TOO_SMALL` | node error | `core/blocks/model` | Classifier (`model.lda`, `model.qda`, `model.pca_lda`, `model.knn`): training data cannot support the model (`params.reason` ∈ `too_few_classes`, `class_too_small`, `singular_covariance`, `too_few_samples`, plus `minimum`, `found`, `class_name`) (METHODS.md#classifiers) *(proposed T6.08a)* |
+| `BLOCK_CLASS_TOO_SMALL` | node error | `core/blocks/model` | Classifier (`model.lda`, `model.qda`, `model.pca_lda`, `model.knn`, `model.simca` *(T6.08b: ≥ 3 rows per class)*): training data cannot support the model (`params.reason` ∈ `too_few_classes`, `class_too_small`, `singular_covariance`, `too_few_samples`, plus `minimum`, `found`, `class_name`) (METHODS.md#classifiers) *(proposed T6.08a)* |
 | `BLOCK_PCA_LDA_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | PCA-LDA with `n_components_mode = search_max`: `n_components` is above n_min = min(n_train − 1, p, rank of the centred X) and was capped (`params.from`, `params.to`) (METHODS.md#classifiers) *(proposed T6.08a)* |
+| `BLOCK_SIMCA_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | SIMCA: `n_components` is above a class's n_max = min(n_class − 2, p − 1) and that class model was fitted with n_max components (`params.class_name`, `params.from`, `params.to`) (METHODS.md#simca) *(proposed T6.08b)* |
 | `BLOCK_SELECTION_EMPTY` | node error | `core/blocks/select` | Variable selection (`select.vip`, `select.selectivity_ratio`, `select.jackknife`): no variable passed the selection criterion (score/threshold or the absolute t test, or the first iterative jackknife test found nothing significant), so the `spectra` output would have no columns (`params.port_id`, `params.method` ∈ `vip`, `selectivity_ratio`, `jackknife`, `spa` (no usable chain); METHODS.md#vip-selection) *(proposed T6.06a)* |
 | `BLOCK_SELECTION_INSIGNIFICANT_KEPT` | warning (node) | `core/blocks/select` | Iterative jackknife (`iterative = true`): `params.count` of the kept variables have |t| ≤ `t_threshold`, because removing them did not improve RMSECV or nothing was significant in a later iteration (METHODS.md#jackknife) *(proposed T6.06a)* |
 | `BLOCK_STATS_INSUFFICIENT_SAMPLES` | node error | `core/blocks/stats` | Statistical test (`stats.*`) cannot be computed without producing a silent NaN: `params.test` and `params.reason` ∈ `too_few_samples`, `too_few_groups`, `wrong_group_count`, `empty_cell`, `zero_df`, `zero_variance`, `unequal_pair_lengths` (plus context such as `minimum`, `found`, `group`, `factor`) (METHODS.md §12) *(proposed T6.09a)* |
