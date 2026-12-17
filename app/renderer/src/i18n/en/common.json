@@ -765,6 +765,26 @@
           "aggregation.options.pooled": "Pooled",
           "aggregation.options.fold_mean": "Mean over folds"
         }
+      },
+      "compare": {
+        "title": "Model comparison",
+        "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
+        "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
+        "params": {
+          "y_column": "y column",
+          "alpha": "Significance level",
+          "n_perm": "Randomisations",
+          "seed": "Random seed"
+        }
+      },
+      "iso12099": {
+        "title": "ISO 12099 bias and slope tests",
+        "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
+        "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
+        "params": {
+          "y_column": "y column",
+          "alpha": "Significance level"
+        }
       }
     },
     "split": {

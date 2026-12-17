@@ -765,6 +765,26 @@
           "aggregation.options.pooled": "全体をまとめる",
           "aggregation.options.fold_mean": "フォールド平均"
         }
+      },
+      "compare": {
+        "title": "モデル比較",
+        "tip": "2 つ以上のモデルをサンプルごとに van der Voet のランダム化検定、対応のある t 検定、Wilcoxon 符号順位検定で比較し、ペア間で p 値を補正します。",
+        "search": "比較, モデル比較, van der Voet, 対応のある t 検定, Wilcoxon, モデル選択",
+        "params": {
+          "y_column": "y の列",
+          "alpha": "有意水準",
+          "n_perm": "ランダム化の回数",
+          "seed": "乱数シード"
+        }
+      },
+      "iso12099": {
+        "title": "ISO 12099 バイアス・傾き検定",
+        "tip": "ISO 12099:2010 に従い、予測表に有意なバイアスがあるか、また予測値に対する基準値の回帰直線の傾きが 1 と異なるかを検定します。",
+        "search": "ISO 12099, バイアス, 傾き, 切片, 精度, 直線性, 検証",
+        "params": {
+          "y_column": "y の列",
+          "alpha": "有意水準"
+        }
       }
     },
     "split": {
