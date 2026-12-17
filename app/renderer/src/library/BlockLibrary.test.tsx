@@ -76,16 +76,21 @@ describe("BlockLibrary", () => {
   });
 
   it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {
-    request.mockResolvedValue({ blocks: BLOCKS });
+    const withoutLearn: BlockSummary = {
+      ...block("model.unregistered", "model"),
+      title_key: "blocks.model.plsda.title",
+      tooltip_key: "blocks.model.plsda.tip",
+    };
+    request.mockResolvedValue({ blocks: [block("preprocess.snv", "preprocess"), withoutLearn] });
     const onAdd = renderLibrary();
 
     // Block without Learn content keeps the plain tooltip.
-    const plsda = await screen.findByRole("button", { name: "PLS-DA" });
-    fireEvent.focus(plsda);
+    const plain = await screen.findByRole("button", { name: "PLS-DA" });
+    fireEvent.focus(plain);
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
-    fireEvent.blur(plsda);
+    fireEvent.blur(plain);
 
     // Block with Learn content opens LearnPopover on focus, suppresses on drag, and adds on click.
     const entry = screen.getByRole("button", { name: "SNV" });
