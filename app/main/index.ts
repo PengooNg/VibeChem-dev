@@ -282,7 +282,17 @@ void app.whenReady().then(() => {
               ? [{ name: "CSV", extensions: ["csv"] }]
               : kind === "xlsx"
                 ? [{ name: "Excel", extensions: ["xlsx"] }]
-                : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
+                : kind === "tiff"
+                  ? [{ name: "TIFF", extensions: ["tiff", "tif"] }]
+                  : kind === "pdf"
+                    ? [{ name: "PDF", extensions: ["pdf"] }]
+                    : kind === "eps"
+                      ? [{ name: "EPS", extensions: ["eps"] }]
+                      : kind === "svg"
+                        ? [{ name: "SVG", extensions: ["svg"] }]
+                        : kind === "png"
+                          ? [{ name: "PNG", extensions: ["png"] }]
+                          : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
       const options: SaveDialogOptions = {
         ...(typeof title === "string" ? { title } : {}),
         ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),

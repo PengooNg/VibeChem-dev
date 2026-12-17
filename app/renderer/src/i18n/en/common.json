@@ -1249,6 +1249,7 @@
       "heatmap_readout": "{{row}} × {{col}} · {{value}}",
       "dendrogram_readout": "height={{distance}} · cluster size={{size}} · cluster={{cluster}}",
       "cluster_mixed": "mixed",
+      "add_to_figure": "Add to figure",
       "kind": {
         "scatter": "Scatter",
         "line": "Line",
@@ -1270,6 +1271,48 @@
         "roc_curve": "ROC curve",
         "permutation": "Permutation test",
         "selection_stability": "Selection stability"
+      }
+    },
+    "figure": {
+      "title": "Figure composer",
+      "empty": "Add a panel from the exploration view to start a figure.",
+      "template": "Template",
+      "templates": {
+        "single": "Single column (85 mm)",
+        "one_and_half": "1.5 columns (130 mm)",
+        "double": "Double column (180 mm)",
+        "custom": "Custom"
+      },
+      "width": "Width (mm)",
+      "height": "Height (mm)",
+      "auto_height": "Auto height",
+      "dpi": "DPI",
+      "font_size": "Font size (pt)",
+      "line_width": "Line width (pt)",
+      "columns": "Columns (auto)",
+      "panel_labels": "Panel labels",
+      "provenance": "Provenance (.vcp.json)",
+      "max_file_size": "Max file size (MB)",
+      "format": "Format",
+      "batch_formats": "Batch formats",
+      "export": "Export figure",
+      "batch_export": "Batch export",
+      "clear": "Clear",
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "remove": "Remove",
+      "preflight": {
+        "title": "Preflight",
+        "size": "Size",
+        "pixels": "Pixels",
+        "dpi": "DPI",
+        "font": "Font",
+        "file_size": "File size"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "Font size is below 6 pt; journals may require at least 6 pt.",
+        "DPI_BELOW_300": "DPI is below 300; print quality may be too low.",
+        "FILE_SIZE_ABOVE_LIMIT": "The exported file is larger than the maximum file size."
       }
     },
     "signal_absorbance": "Absorbance",
@@ -1681,6 +1724,7 @@
     "expand": "Expand drawer",
     "spectra": "Spectra",
     "plots": "Plots",
+    "figure": "Figure",
     "resize": "Resize drawer"
   },
   "jobs": {

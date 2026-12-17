@@ -1,0 +1,504 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EngineRequestError } from "@/api/client";
+
+import type { ExplorationChartSpec, ExtraLine } from "./explorationCharts";
+import {
+  buildFigureOptions,
+  computeLivePreflight,
+  exportFigure,
+  exportFigureBatch,
+  type FigurePanel,
+  initialFigureComposerState,
+  MAX_FIGURE_PANELS,
+  specToFigurePanel,
+  useFigureComposer,
+} from "./figureComposer";
+
+const connection = { port: 4321, token: "tok" };
+
+function linePanel(id: string): FigurePanel {
+  return {
+    id,
+    kind: "line",
+    series: [{ x: [0, 1], y: [1, 2] }],
+    x_label: "X",
+    y_label: "Y",
+    title: null,
+    invert_x: false,
+  };
+}
+
+function explorationSpec(overrides: Partial<ExplorationChartSpec> = {}): ExplorationChartSpec {
+  return {
+    kind: "line",
+    title: "Test chart",
+    xLabel: "Wavenumber (cm⁻¹)",
+    yLabel: "Absorbance",
+    summary: "summary",
+    x: new Float64Array([1, 2, 3]),
+    y: new Float64Array([4, 5, 6]),
+    readouts: [],
+    xRange: [1, 3],
+    yRange: [4, 6],
+    ...overrides,
+  };
+}
+
+function extraLine(x: number[], y: number[], dashed = false): ExtraLine {
+  return { x: new Float64Array(x), y: new Float64Array(y), dashed };
+}
+
+function response(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+beforeEach(() => {
+  useFigureComposer.getState().reset();
+  window.vibechem = {
+    engine: () => Promise.resolve(connection),
+  } as unknown as NonNullable<Window["vibechem"]>;
+});
+
+afterEach(() => {
+  delete window.vibechem;
+  vi.restoreAllMocks();
+});
+
+describe("figure composer store", () => {
+  it("starts from the documented defaults", () => {
+    const state = useFigureComposer.getState();
+    expect(initialFigureComposerState()).toEqual({
+      panels: [],
+      template: "single",
+      customWidthMm: 120,
+      customHeightMm: null,
+      dpi: 300,
+      fontPt: 8,
+      linePt: 1,
+      columnsOverride: null,
+      panelLabels: true,
+      provenance: false,
+      maxFileMb: null,
+      format: "tiff",
+      batchFormats: ["tiff", "pdf"],
+      lastExport: null,
+    });
+    expect(state.format).toBe("tiff");
+  });
+
+  it("adds up to 12 panels and ignores extras", () => {
+    const { addPanel } = useFigureComposer.getState();
+    for (let i = 0; i < MAX_FIGURE_PANELS + 3; i++) addPanel(linePanel(`p${String(i)}`));
+    expect(useFigureComposer.getState().panels).toHaveLength(MAX_FIGURE_PANELS);
+    expect(useFigureComposer.getState().panels[0]?.id).toBe("p0");
+    expect(useFigureComposer.getState().panels.at(-1)?.id).toBe("p11");
+  });
+
+  it("reorders panels with movePanel and clamps at the ends", () => {
+    const { addPanel, movePanel } = useFigureComposer.getState();
+    addPanel(linePanel("a"));
+    addPanel(linePanel("b"));
+    addPanel(linePanel("c"));
+    movePanel(2, -1);
+    expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["a", "c", "b"]);
+    movePanel(0, -1);
+    expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["a", "c", "b"]);
+    movePanel(2, 1);
+    expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["a", "c", "b"]);
+    movePanel(0, 1);
+    expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["c", "a", "b"]);
+  });
+
+  it("removes a panel by id and clears all panels", () => {
+    const { addPanel, removePanel, clearPanels } = useFigureComposer.getState();
+    addPanel(linePanel("a"));
+    addPanel(linePanel("b"));
+    removePanel("a");
+    expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["b"]);
+    clearPanels();
+    expect(useFigureComposer.getState().panels).toEqual([]);
+  });
+
+  it("updates settings, toggles batch formats, stores the last export and resets", () => {
+    const state = useFigureComposer.getState();
+    state.setSettings({ template: "double", dpi: 600, fontPt: 7, provenance: true });
+    expect(useFigureComposer.getState()).toMatchObject({
+      template: "double",
+      dpi: 600,
+      fontPt: 7,
+      provenance: true,
+    });
+    useFigureComposer.getState().toggleBatchFormat("tiff");
+    expect(useFigureComposer.getState().batchFormats).toEqual(["pdf"]);
+    useFigureComposer.getState().toggleBatchFormat("svg");
+    expect(useFigureComposer.getState().batchFormats).toEqual(["pdf", "svg"]);
+    const lastExport = {
+      format: "pdf" as const,
+      outputPath: "/tmp/fig.pdf",
+      fileSizeBytes: 1234,
+      warnings: ["FONT_BELOW_6PT"],
+    };
+    useFigureComposer.getState().setLastExport(lastExport);
+    expect(useFigureComposer.getState().lastExport).toEqual(lastExport);
+    useFigureComposer.getState().addPanel(linePanel("a"));
+    useFigureComposer.getState().reset();
+    expect(useFigureComposer.getState().panels).toEqual([]);
+    expect(useFigureComposer.getState().template).toBe("single");
+    expect(useFigureComposer.getState().batchFormats).toEqual(["tiff", "pdf"]);
+    expect(useFigureComposer.getState().lastExport).toBeNull();
+  });
+});
+
+describe("computeLivePreflight", () => {
+  it("computes the single-column default size and pixel grid", () => {
+    const preflight = computeLivePreflight(initialFigureComposerState());
+    expect(preflight).toEqual({
+      widthMm: 85,
+      heightMm: 63.75,
+      widthPx: 1004,
+      heightPx: 753,
+      dpi: 300,
+      minFontPt: 8,
+      columns: 1,
+      rows: 1,
+      warnings: [],
+    });
+  });
+
+  it("uses the template widths and two columns by default", () => {
+    const panels = [linePanel("a"), linePanel("b")];
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), template: "one_and_half", panels }),
+    ).toMatchObject({ widthMm: 130, heightMm: 48.75, columns: 2, rows: 1 });
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), template: "double", panels }),
+    ).toMatchObject({ widthMm: 180, heightMm: 67.5, columns: 2, rows: 1 });
+  });
+
+  it("supports custom size, explicit columns and a fixed height", () => {
+    const panels = Array.from({ length: 5 }, (_, index) => linePanel(`p${String(index)}`));
+    const preflight = computeLivePreflight({
+      ...initialFigureComposerState(),
+      panels,
+      template: "custom",
+      customWidthMm: 120,
+      customHeightMm: 50,
+      dpi: 600,
+      columnsOverride: 3,
+    });
+    expect(preflight).toMatchObject({
+      widthMm: 120,
+      heightMm: 50,
+      columns: 3,
+      rows: 2,
+      dpi: 600,
+      widthPx: 2835,
+      heightPx: 1181,
+    });
+  });
+
+  it("warns live for a font below 6 pt and DPI below 300", () => {
+    expect(computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5.5 }).warnings).toEqual(
+      ["FONT_BELOW_6PT"],
+    );
+    expect(computeLivePreflight({ ...initialFigureComposerState(), dpi: 150 }).warnings).toEqual([
+      "DPI_BELOW_300",
+    ]);
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5, dpi: 299 }).warnings,
+    ).toEqual(["FONT_BELOW_6PT", "DPI_BELOW_300"]);
+  });
+});
+
+describe("specToFigurePanel", () => {
+  it("converts a line chart, drops non-finite points and keeps labels and direction", () => {
+    const spec = explorationSpec({
+      x: new Float64Array([1, Number.NaN, 3, 4]),
+      y: new Float64Array([10, 20, Number.POSITIVE_INFINITY, 40]),
+      xDirection: -1,
+    });
+    const panel = specToFigurePanel(spec, "panel-1");
+    expect(panel).toEqual({
+      id: "panel-1",
+      kind: "line",
+      series: [{ x: [1, 4], y: [10, 40] }],
+      x_label: "Wavenumber (cm⁻¹)",
+      y_label: "Absorbance",
+      title: "Test chart",
+      invert_x: true,
+    });
+  });
+
+  it("uses scatter for point charts but keeps line-only kinds as lines", () => {
+    const points = [{ row: 0, sampleId: "s1", x: 1, y: 2 }];
+    expect(specToFigurePanel(explorationSpec({ kind: "pca_scores", points }), "s")?.kind).toBe(
+      "scatter",
+    );
+    expect(specToFigurePanel(explorationSpec({ kind: "scatter", points }), "s")?.kind).toBe(
+      "scatter",
+    );
+    for (const kind of [
+      "cv_curve",
+      "model_spectra",
+      "correlation_spectrum",
+      "pca_loadings",
+      "pca_variance",
+      "selection_stability",
+      "line",
+    ] as const) {
+      expect(specToFigurePanel(explorationSpec({ kind, points }), kind)?.kind).toBe("line");
+    }
+  });
+
+  it("falls back to spec.points when spec.x is empty", () => {
+    const spec = explorationSpec({
+      kind: "scatter",
+      x: new Float64Array(),
+      y: new Float64Array(),
+      points: [
+        { row: 0, sampleId: "s1", x: 0.5, y: 1.5 },
+        { row: 1, sampleId: "s2", x: 2.5, y: 3.5 },
+      ],
+    });
+    expect(specToFigurePanel(spec, "p")?.series).toEqual([{ x: [0.5, 2.5], y: [1.5, 3.5] }]);
+  });
+
+  it("adds extraLines as series and caps the total at 12 series", () => {
+    const extraLines = Array.from({ length: 14 }, (_, index) =>
+      extraLine([index, index + 1], [index + 10, index + 11]),
+    );
+    const spec = explorationSpec({
+      x: new Float64Array([0]),
+      y: new Float64Array([9]),
+      extraLines,
+    });
+    const panel = specToFigurePanel(spec, "p");
+    expect(panel?.series).toHaveLength(12);
+    expect(panel?.series[0]).toEqual({ x: [0], y: [9] });
+    expect(panel?.series[1]).toEqual({ x: [0, 1], y: [10, 11] });
+    expect(panel?.series[11]).toEqual({ x: [10, 11], y: [20, 21] });
+  });
+
+  it("returns null when no finite points exist", () => {
+    const spec = explorationSpec({
+      x: new Float64Array([Number.NaN]),
+      y: new Float64Array([1]),
+      extraLines: [extraLine([Number.NaN], [1])],
+    });
+    expect(specToFigurePanel(spec, "p")).toBeNull();
+  });
+});
+
+describe("buildFigureOptions", () => {
+  it("omits unset optional fields and strips client-only panel ids", () => {
+    const state = {
+      ...initialFigureComposerState(),
+      panels: [linePanel("p1")],
+    };
+    const options = buildFigureOptions(state);
+    expect(options).toEqual({
+      template: "single",
+      dpi: 300,
+      font_pt: 8,
+      line_pt: 1,
+      panel_labels: true,
+      provenance: false,
+      panels: [
+        {
+          kind: "line",
+          series: [{ x: [0, 1], y: [1, 2] }],
+          x_label: "X",
+          y_label: "Y",
+          title: null,
+          invert_x: false,
+        },
+      ],
+    });
+    expect(options).not.toHaveProperty("width_mm");
+    expect(options).not.toHaveProperty("height_mm");
+    expect(options).not.toHaveProperty("columns");
+    expect(options).not.toHaveProperty("max_file_mb");
+    expect(JSON.stringify(options)).not.toContain('"id"');
+  });
+
+  it("includes custom width, height, columns and max file size only when set", () => {
+    const state = {
+      ...initialFigureComposerState(),
+      panels: [linePanel("p1")],
+      template: "custom" as const,
+      customWidthMm: 140,
+      customHeightMm: 90,
+      columnsOverride: 1,
+      maxFileMb: 12.5,
+    };
+    expect(buildFigureOptions(state)).toMatchObject({
+      template: "custom",
+      width_mm: 140,
+      height_mm: 90,
+      columns: 1,
+      max_file_mb: 12.5,
+    });
+  });
+});
+
+describe("exportFigure and exportFigureBatch", () => {
+  const panel = linePanel("p1");
+
+  it("posts kind=figure with strict options and returns the completed job with preflight", async () => {
+    const preflight = {
+      width_mm: 120,
+      height_mm: 90,
+      width_px: 2835,
+      height_px: 2126,
+      dpi: 600,
+      min_font_pt: 8,
+      file_size_bytes: 42000,
+      warnings: [],
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        response(
+          { export_id: "exp_1", status: "queued", output_path: "C:\\out\\fig.tiff", error: null },
+          202,
+        ),
+      )
+      .mockResolvedValueOnce(
+        response(
+          {
+            export_id: "exp_1",
+            status: "succeeded",
+            output_path: "C:\\out\\fig.tiff",
+            error: null,
+            preflight,
+          },
+          200,
+        ),
+      )
+      .mockResolvedValueOnce(
+        response(
+          {
+            export_id: "exp_1",
+            status: "succeeded",
+            output_path: "C:\\out\\fig.tiff",
+            error: null,
+            preflight,
+          },
+          200,
+        ),
+      );
+    const state = {
+      ...initialFigureComposerState(),
+      panels: [panel],
+      template: "custom" as const,
+      customWidthMm: 120,
+      dpi: 600,
+    };
+    const job = await exportFigure("prj_1", "tiff", "C:\\out\\fig.tiff", state);
+    expect(job.preflight).toEqual(preflight);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    const init = fetchSpy.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({
+      kind: "figure",
+      format: "tiff",
+      output_path: "C:\\out\\fig.tiff",
+      options: buildFigureOptions(state),
+    });
+  });
+
+  it("throws EngineRequestError when the export job fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      response(
+        {
+          export_id: "exp_2",
+          status: "failed",
+          output_path: "/tmp/fig.pdf",
+          error: {
+            type: "https://vibechem.org/errors/request-invalid",
+            title: "Invalid request",
+            status: 422,
+            code: "REQUEST_INVALID",
+            message_key: "errors.request.invalid",
+            params: {},
+          },
+        },
+        202,
+      ),
+    );
+    await expect(
+      exportFigure("prj_1", "pdf", "/tmp/fig.pdf", {
+        ...initialFigureComposerState(),
+        panels: [panel],
+      }),
+    ).rejects.toBeInstanceOf(EngineRequestError);
+  });
+
+  it("exports batch formats sequentially with safe path separators", async () => {
+    const preflight = {
+      width_mm: 85,
+      height_mm: 63.75,
+      width_px: 1004,
+      height_px: 753,
+      dpi: 300,
+      min_font_pt: 8,
+      file_size_bytes: 1000,
+      warnings: [],
+    };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        response(
+          {
+            export_id: "exp_batch",
+            status: "succeeded",
+            output_path: "out",
+            error: null,
+            preflight,
+          },
+          202,
+        ),
+      ),
+    );
+    const state = { ...initialFigureComposerState(), panels: [panel] };
+    const results = await exportFigureBatch("prj_1", "C:\\out", "figure", ["tiff", "pdf"], state);
+    expect(results).toHaveLength(2);
+    expect(results[0]?.preflight).toEqual(preflight);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const bodies = fetchSpy.mock.calls.map((call) =>
+      JSON.parse(String((call[1] as RequestInit).body)),
+    ) as { format: string; output_path: string }[];
+    expect(bodies.map((body) => [body.format, body.output_path])).toEqual([
+      ["tiff", "C:\\out\\figure.tiff"],
+      ["pdf", "C:\\out\\figure.pdf"],
+    ]);
+  });
+
+  it("joins POSIX folder paths without doubling trailing slashes", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        response(
+          {
+            export_id: "exp_3",
+            status: "succeeded",
+            output_path: "/tmp/out/fig.svg",
+            error: null,
+            preflight: null,
+          },
+          202,
+        ),
+      ),
+    );
+    await exportFigureBatch("prj_1", "/tmp/out/", "fig", ["svg"], {
+      ...initialFigureComposerState(),
+      panels: [panel],
+    });
+    const body = JSON.parse(String((fetchSpy.mock.calls[0]?.[1] as RequestInit).body)) as {
+      output_path: string;
+    };
+    expect(body.output_path).toBe("/tmp/out/fig.svg");
+  });
+});
