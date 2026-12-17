@@ -882,6 +882,10 @@ export interface components {
             export_id: string;
             /** Output Path */
             output_path: string;
+            /** Preflight */
+            preflight?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Status
              * @enum {string}

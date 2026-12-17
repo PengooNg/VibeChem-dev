@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/api/exports.py
-"""Project export routes (DATA_MODEL.md §2.9, §3; TASKS.md T4.09b).
+"""Export routes (DATA_MODEL.md §2.9, §3; TASKS.md T4.09b, T6.12a).
 
 Implements ``POST /projects/{project_id}/exports`` and
 ``GET /projects/{project_id}/exports/{export_id}`` for ``kind="project"`` /
 ``format="vcz"`` (zipped project archive; ``options.include_cache`` defaults to
-``False``) and ``kind="model"`` / ``format="vcm"`` (model package, T6.13a: the pipeline
+``False``), ``kind="model"`` / ``format="vcm"`` (model package, T6.13a: the pipeline
 is run on the project's dataset up to ``node_id`` and packaged by
-:func:`~vibechem_engine.formats.package.build_package`). Other export kinds (``report``,
-``python``, ``figure``) return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their Phase 6
-steps land.
+:func:`~vibechem_engine.formats.package.build_package`), ``kind="data"`` (CSV/XLSX
+tables, T6.03b) and ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
+:mod:`vibechem_engine.figures`, T6.12a). The other export kinds (``report``,
+``python``) return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their Phase 6 steps land.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from vibechem_core.errors import VibeChemError, message_key
 from vibechem_core.io import write_table
@@ -38,6 +39,7 @@ from vibechem_engine.api.records import Producer
 from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
+from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_figure
 from vibechem_engine.formats import load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
@@ -70,6 +72,7 @@ class _ExportJob:
     output_path: str
     status: Literal["queued", "running", "succeeded", "failed"] = "queued"
     error: dict[str, Any] | None = None
+    preflight: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -77,6 +80,7 @@ class _ExportJob:
             "status": self.status,
             "output_path": self.output_path,
             "error": self.error,
+            "preflight": self.preflight,
         }
 
 
@@ -161,9 +165,16 @@ class Exports:
         return self.start(project_id, output_path, write)
 
     def start(
-        self, project_id: str, output_path: Path, write: Callable[[], None]
+        self,
+        project_id: str,
+        output_path: Path,
+        write: Callable[[], dict[str, Any] | None],
     ) -> dict[str, Any]:
-        """Run ``write`` in a thread as export ``exp_…``; its errors become the job's problem."""
+        """Run ``write`` in a thread as export ``exp_…``; its errors become the job's problem.
+
+        A writer may return a preflight dict (figure exports); it becomes the job's
+        ``preflight`` on success. Writers returning ``None`` leave it ``None``.
+        """
         export_id = new_id("exp")
         job = _ExportJob(
             export_id=export_id,
@@ -179,8 +190,9 @@ class Exports:
             with self._lock:
                 job.status = "running"
             error: dict[str, Any] | None = None
+            preflight: dict[str, Any] | None = None
             try:
-                write()
+                preflight = write()
             except OSError as err:  # unreadable project file/folder or unwritable target
                 _log.warning("export %s failed: %s", export_id, err)
                 # os.replace names the target second; a missing name means the target
@@ -200,6 +212,7 @@ class Exports:
             status: Literal["succeeded", "failed"] = "failed" if error else "succeeded"
             with self._lock:
                 job.status, job.error = status, error
+                job.preflight = preflight if error is None else None
             self._hub.publish(
                 "export.finished",
                 {"export_id": export_id, "status": status,
@@ -327,6 +340,20 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
         return exports.start(project_id, out_path, write)
 
+    def _start_figure(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
+        """Validate the figure spec now; render and write it in a thread (returns preflight)."""
+        try:
+            spec = FigureSpec.model_validate(body.options)
+        except ValidationError as err:
+            first = err.errors()[0]
+            raise invalid(("body", "options", *first["loc"]), first["msg"]) from None
+        fmt = body.format
+
+        def write() -> dict[str, Any]:
+            return write_figure(spec, fmt, out_path).to_dict()
+
+        return exports.start(project_id, out_path, write)
+
     @router.post(
         "/projects/{project_id}/exports",
         status_code=202,
@@ -337,7 +364,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             project_dir, _ = session.opened(project_id)
         model = (body.kind, body.format) == ("model", "vcm")
         data = body.kind == "data" and body.format in ("csv", "xlsx")
-        if not model and not data and (body.kind, body.format) != ("project", "vcz"):
+        figure = body.kind == "figure" and body.format in FIGURE_FORMATS
+        if not model and not data and not figure and (body.kind, body.format) != ("project", "vcz"):
             raise ApiError(
                 422,
                 EXPORT_FORMAT_UNAVAILABLE,
@@ -359,6 +387,15 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             raise invalid(("body", "output_path"), "A model package file ends in .vcm")
         if data and out_path.suffix.lower() != f".{body.format}":
             raise invalid(("body", "output_path"), "A data export ends in .csv or .xlsx")
+        if figure:
+            suffix = out_path.suffix.lower()
+            match = (
+                suffix in (".tif", ".tiff")
+                if body.format == "tiff"
+                else suffix == f".{body.format}"
+            )
+            if not match:
+                raise invalid(("body", "output_path"), f"A figure export ends in .{body.format}")
         # R103 (b): an archive inside the project could replace project.json
         if not model and out_path.resolve().is_relative_to(project_dir.resolve()):
             raise invalid(("body", "output_path"), "Must be outside the project folder")
@@ -373,6 +410,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             return _start_model(project_id, body, out_path)
         if data:
             return _start_data(project_id, body, out_path)
+        if figure:
+            return _start_figure(project_id, body, out_path)
         include_cache = body.options.get("include_cache", False)
         if not isinstance(include_cache, bool):  # R103 (c): bool("false") is True
             raise invalid(("body", "options", "include_cache"), "Must be true or false")
