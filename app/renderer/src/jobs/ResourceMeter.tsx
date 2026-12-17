@@ -29,7 +29,7 @@ function MeterBar({ id, label, percent, tooltip, highSuffix, ariaLabel }: MeterB
   const tips = useShowTips((s) => s.showStudentTips);
 
   return (
-    <Tooltip.Root {...(tips ? {} : { open: false })}>
+    <Tooltip.Root key={String(tips)} {...(tips ? {} : { open: false })}>
       <Tooltip.Trigger asChild>
         <button
           type="button"

@@ -102,7 +102,7 @@ function Entry({
     </LearnPopover>
   ) : (
     // The student tip is a teaching tooltip: it never opens while the tips are switched off.
-    <Tooltip.Root {...(dragging || !tips ? { open: false } : {})}>
+    <Tooltip.Root key={String(tips)} {...(dragging || !tips ? { open: false } : {})}>
       <Tooltip.Trigger asChild>{button}</Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content

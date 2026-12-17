@@ -33,9 +33,10 @@ interface TipButtonProps {
 
 function Tipped({ tip, children }: TipButtonProps) {
   // The tip explains the button (shortcut or disabled reason); it stays shut with the tips off.
+  // `key`: the root flips between uncontrolled and controlled, which Radix only accepts on a remount.
   const tips = useShowTips((s) => s.showStudentTips);
   return (
-    <Tooltip.Root {...(tips ? {} : { open: false })}>
+    <Tooltip.Root key={String(tips)} {...(tips ? {} : { open: false })}>
       <Tooltip.Trigger asChild>
         {/* Wrapper span ensures hover still opens the tooltip when the inner button is disabled. */}
         <span className="inline-flex">{children}</span>

@@ -90,7 +90,8 @@ describe("BlockLibrary", () => {
 
     // Block without Learn content keeps the plain tooltip.
     const plain = await screen.findByRole("button", { name: "PLS-DA" });
-    fireEvent.focus(plain);
+    // The tips switch remounts the entries, so the buttons are looked up again.
+    fireEvent.focus(screen.getByRole("button", { name: "PLS-DA" }));
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
@@ -184,11 +185,12 @@ describe("BlockLibrary", () => {
     act(() => {
       useShowTips.setState({ showStudentTips: true });
     });
-    fireEvent.focus(plain);
+    // The tips switch remounts the entries, so the buttons are looked up again.
+    fireEvent.focus(screen.getByRole("button", { name: "PLS-DA" }));
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
-    fireEvent.focus(snv);
+    fireEvent.focus(screen.getByRole("button", { name: "SNV" }));
     expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
   });
 
