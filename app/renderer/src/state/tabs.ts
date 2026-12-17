@@ -136,15 +136,13 @@ export const newFromTemplate = (templateId: string, name: string) =>
       .getState()
       .nodes.find((n) => n.data.blockId === "data.dataset")?.data.params?.["dataset_id"];
     const { c, project_id } = await connection();
-    let datasetId: string | null;
-    if (typeof canvasDataset === "string" && canvasDataset !== "") {
-      datasetId = canvasDataset;
-    } else {
-      const { datasets } = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
-        path: { project_id },
-      });
-      datasetId = datasets.at(-1)?.dataset_id ?? null;
-    }
+    // The canvas Dataset block's id counts only when the project has it (a fresh block holds the
+    // placeholder "dataset"); otherwise the project's latest dataset.
+    const { datasets } = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
+      path: { project_id },
+    });
+    const known = datasets.some((d) => d.dataset_id === canvasDataset);
+    const datasetId = known ? (canvasDataset as string) : (datasets.at(-1)?.dataset_id ?? null);
     const doc = await request(c, "post", "/api/v1/projects/{project_id}/pipelines", {
       path: { project_id },
       body: { name, template_id: templateId, dataset_id: datasetId },

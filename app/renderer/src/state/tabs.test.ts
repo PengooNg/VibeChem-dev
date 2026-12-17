@@ -197,7 +197,7 @@ describe("tabs", () => {
   });
 
   it("uses the canvas dataset id and keeps a non-blank previous tab", async () => {
-    store.datasets = [{ dataset_id: "ds_other" }];
+    store.datasets = [{ dataset_id: "ds_canvas" }, { dataset_id: "ds_other" }];
     usePipeline.getState().load({
       ...doc("ppl_1", "One"),
       nodes: [
@@ -224,6 +224,26 @@ describe("tabs", () => {
     expect(store.created?.dataset_id).toBe("ds_canvas");
     expect(store.deleted).toEqual([]);
     expect(useTabs.getState().all.map((t) => t.pipeline_id)).toEqual(["ppl_1", "ppl_2", "ppl_3"]);
+  });
+
+  it("ignores a canvas dataset id the project does not have", async () => {
+    store.datasets = [{ dataset_id: "ds_real" }];
+    usePipeline.getState().load({
+      ...doc("ppl_1", "One"),
+      nodes: [
+        {
+          node_id: "nd_1",
+          block_id: "data.dataset",
+          block_version: "1.0.0",
+          params: { dataset_id: "dataset" },
+          position: { x: 1, y: 2 },
+          label: null,
+        },
+      ],
+    });
+    markSaved();
+    await newFromTemplate("tpl_explore_pca", "Explore: PCA");
+    expect(store.created?.dataset_id).toBe("ds_real");
   });
 
   it("passes null when neither the canvas nor the project names a dataset", async () => {
