@@ -336,3 +336,11 @@ def test_save_as_template_errors(project: Project, monkeypatch: pytest.MonkeyPat
         "PROJECT_PATH_NOT_WRITABLE",
     )
     assert body["params"]["path"] == project.folder.as_posix()
+
+
+def test_create_from_broken_user_template_is_template_file_invalid(project: Project) -> None:
+    folder = project.folder / "templates"
+    folder.mkdir()
+    (folder / "tpl_broken.vct.json").write_text("{", encoding="utf-8")
+    response = create_pipeline(project, "From broken", template_id="tpl_broken")
+    check_error(response, 422, "TEMPLATE_FILE_INVALID")
