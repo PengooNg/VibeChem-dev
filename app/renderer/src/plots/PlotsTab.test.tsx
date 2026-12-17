@@ -8,6 +8,7 @@ import "@/i18n";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
+import { useFigureComposer } from "./figureComposer";
 import { availablePlotKinds } from "./plotAvailability";
 import { PlotsTab } from "./PlotsTab";
 
@@ -250,5 +251,36 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
     renderTab();
     expect(await screen.findByText(/no finite numeric data/)).toBeDefined();
     expect(mockChart).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlotsTab figure composer wiring (T6.12b)", () => {
+  it("adds the rendered exploration spec as a figure panel from the toolbar", () => {
+    outputs.mockReturnValue({
+      list: [
+        results({
+          kind: "nested_cv",
+          leakage_safe: true,
+          y_unit: "%",
+          metrics: { rmsecv: 1.5 },
+          cv_curve: { lv: [1, 2, 3], rmsecv: [2, 1.5, 1.8], n_lv: 2 },
+        }),
+      ],
+    });
+    usePipeline.setState({ nodes: [node("a", true)] as never });
+    useFigureComposer.getState().reset();
+    renderTab();
+
+    expect(screen.getByRole("button", { name: "Add to figure" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Add to figure" }));
+
+    const panels = useFigureComposer.getState().panels;
+    expect(panels).toHaveLength(1);
+    expect(panels[0]?.kind).toBe("line");
+    expect(panels[0]?.title).toBe("CV curve");
+    expect(panels[0]?.series).toHaveLength(1);
+    // The badge is aria-hidden so the button name stays exactly "Add to figure".
+    expect(screen.getByRole("button", { name: "Add to figure" })).toBeDefined();
+    useFigureComposer.getState().reset();
   });
 });
