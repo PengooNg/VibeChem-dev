@@ -16,7 +16,14 @@ export type PlotKind =
   | "pca_loadings"
   | "pca_biplot"
   | "pca_variance"
-  | "dendrogram";
+  | "dendrogram"
+  | "cv_curve"
+  | "influence"
+  | "model_spectra"
+  | "confusion_matrix"
+  | "roc_curve"
+  | "permutation"
+  | "selection_stability";
 
 export const GENERAL_PLOT_KINDS = [
   "scatter",

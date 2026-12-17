@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Diagnostic plots in the bottom-drawer Plots tab (RMSECV vs. latent variables / nested-CV outer folds, leverage & T²/Q influence, model coefficients, VIP and loadings over the spectral axis, confusion matrix heat map, multi-class ROC curves with AUC, permutation Y-randomisation distribution, and CV selection stability map) plus accessible per-type peek sparklines on completed canvas blocks at near zoom (T6.10b).
 - Learn content in English, Japanese and Vietnamese for all 42 remaining blocks across splits, validation, variable selection, models and statistics, completing Learn guides for all 72 registered blocks with KaTeX equations, parameter guidance, spectroscopy uses, limitations and block-verified references, enforced by a full-registry completeness check (T6.18b).
 - Model comparison (`validate.compare`, van der Voet randomisation test with exact small-sample enumeration, paired t-test, Wilcoxon signed-rank test and Holm–Bonferroni correction across sample-ID-paired regression models) and ISO 12099:2010 bias and slope significance tests (`validate.iso12099`) (T6.09b).
 - SIMCA classifier (`model.simca`): one PCA model per class, DD-SIMCA acceptance by default and classic T²/Q limits as an option; a spectrum can be a member of no class or several (`member_<class>` columns, also in cross-validation and test-set results); not yet saveable as a model package (T6.08b).

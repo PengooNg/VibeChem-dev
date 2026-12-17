@@ -64,7 +64,8 @@ export function OutputPreview({ nodeId, position = "bottom" }: OutputPreviewProp
                 {"metrics" in out.summary && (
                   <>
                     <ResultMetrics results={out.summary} outdated={outdated} />
-                    {"rmsecv" in out.summary.metrics && (
+                    {/* `rmsecv` (CV) or `rmsep` (test set): both get the quick scatter buttons (T6.10b). */}
+                    {("rmsecv" in out.summary.metrics || "rmsep" in out.summary.metrics) && (
                       <ValidationPlots
                         key={`${nodeId}:${out.port_id}`}
                         resultKey={out.result_key}

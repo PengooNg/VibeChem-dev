@@ -740,6 +740,21 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** CvCurveSummary */
+        CvCurveSummary: {
+            /** Lv */
+            lv: number[];
+            /** Lv Rule */
+            lv_rule?: string | null;
+            /** N Lv */
+            n_lv?: number | null;
+            /** N Lv Global Min */
+            n_lv_global_min?: number | null;
+            /** Rmsecv */
+            rmsecv: (number | null)[];
+            /** Rmsecv Fold Se */
+            rmsecv_fold_se?: (number | null)[] | null;
+        };
         /** DatasetAxis */
         DatasetAxis: {
             /** Max */
@@ -1253,6 +1268,21 @@ export interface components {
             /** Y Columns */
             y_columns: string[];
         };
+        /** ModelSpectraSummary */
+        ModelSpectraSummary: {
+            /** Axis Unit */
+            axis_unit: string;
+            /** Has Coefficients */
+            has_coefficients: boolean;
+            /** Has Loadings */
+            has_loadings: boolean;
+            /** Has Vip */
+            has_vip: boolean;
+            /** N Components */
+            n_components: number;
+            /** Y Columns */
+            y_columns: string[];
+        };
         /** NativeFallback */
         NativeFallback: {
             data: components["schemas"]["NativeFallbackData"];
@@ -1418,6 +1448,21 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** OuterFoldChoice */
+        OuterFoldChoice: {
+            /** Candidate */
+            candidate: number;
+            /** Chain */
+            chain: string;
+            /** Fold */
+            fold: number;
+            /** Inner Rmsecv */
+            inner_rmsecv?: number | null;
+            /** N Lv */
+            n_lv: number;
+            /** Repeat */
+            repeat: number;
+        };
         /** OutputPort */
         OutputPort: {
             /** Port Id */
@@ -1430,6 +1475,33 @@ export interface components {
         };
         Params: {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PermutationSummary */
+        PermutationSummary: {
+            /** Correlations */
+            correlations: (number | null)[];
+            /** Intercept Cv */
+            intercept_cv?: number | null;
+            /** Intercept Train */
+            intercept_train?: number | null;
+            /** N Lv */
+            n_lv: number;
+            /** N Permutations */
+            n_permutations: number;
+            /** P Value */
+            p_value?: number | null;
+            /** P Value Train */
+            p_value_train?: number | null;
+            /** Score Name */
+            score_name: string;
+            /** Scores Cv */
+            scores_cv: (number | null)[];
+            /** Scores Train */
+            scores_train: (number | null)[];
+            /** Slope Cv */
+            slope_cv?: number | null;
+            /** Slope Train */
+            slope_train?: number | null;
         };
         /** PipelineEntry */
         PipelineEntry: {
@@ -1644,6 +1716,7 @@ export interface components {
         /** ResultsSummary */
         ResultsSummary: {
             confusion?: components["schemas"]["ConfusionSummary"] | null;
+            cv_curve?: components["schemas"]["CvCurveSummary"] | null;
             /** Kind */
             kind: string;
             /** Leakage Safe */
@@ -1652,12 +1725,17 @@ export interface components {
             metrics: {
                 [key: string]: number | null;
             };
+            /** Outer */
+            outer?: components["schemas"]["OuterFoldChoice"][] | null;
             /** Per Column */
             per_column?: {
                 [key: string]: {
                     [key: string]: number | null;
                 };
             } | null;
+            permutation?: components["schemas"]["PermutationSummary"] | null;
+            /** Selections */
+            selections?: components["schemas"]["SelectionFoldEntry"][] | null;
             /** Y Unit */
             y_unit: string | null;
         };
@@ -1853,6 +1931,19 @@ export interface components {
             type: "search_space";
             visible_if?: components["schemas"]["VisibleIf"] | null;
         };
+        /** SelectionFoldEntry */
+        SelectionFoldEntry: {
+            /** Block Id */
+            block_id: string;
+            /** Fold */
+            fold: number;
+            /** Node Id */
+            node_id: string;
+            /** Repeat */
+            repeat: number;
+            /** Selected */
+            selected: number[];
+        };
         /**
          * Settings
          * @description ``GET``/``PUT /settings`` body (DATA_MODEL.md §2.2); ``PUT`` sends the full object.
@@ -1963,6 +2054,7 @@ export interface components {
          * @description ``Model`` and ``Transform``.
          */
         StateSummary: {
+            model_spectra?: components["schemas"]["ModelSpectraSummary"] | null;
             producer: components["schemas"]["Producer"];
             projection?: components["schemas"]["ProjectionSummary"] | null;
         };
@@ -3063,7 +3155,7 @@ export interface operations {
     data_api_v1_projects__project_id__results__result_key__data_get: {
         parameters: {
             query?: {
-                table?: ("predictions" | "candidates" | "loadings") | null;
+                table?: ("predictions" | "candidates" | "loadings" | "model_spectra") | null;
             };
             header?: never;
             path: {

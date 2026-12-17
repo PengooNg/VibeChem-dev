@@ -193,3 +193,16 @@ describe("BlockWidget state ring", () => {
     expect(onParentClick).not.toHaveBeenCalled();
   });
 });
+
+describe("BlockWidget peek sparkline (T6.10b)", () => {
+  it("carries its kind's accessible name, or stays decorative without one", () => {
+    render(<BlockWidget {...PLS} zoom="near" sparklineLabel="Explained variance sparkline" />);
+    const spark = screen.getByRole("img", { name: "Explained variance sparkline" });
+    expect(spark.tagName.toLowerCase()).toBe("svg");
+    expect(spark.getAttribute("aria-label")).toBe("Explained variance sparkline");
+    cleanup();
+    render(<BlockWidget {...PLS} zoom="near" />);
+    expect(screen.queryByRole("img", { name: /sparkline/ })).toBeNull();
+    expect(document.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  });
+});

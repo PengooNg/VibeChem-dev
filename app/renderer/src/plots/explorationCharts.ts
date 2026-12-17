@@ -18,12 +18,16 @@ import { nearestPointIndex } from "./scatterData";
 import { categoricalColour, continuousColour, viridis } from "./palette";
 import { formatValue } from "./units";
 
-export type CartesianPlotKind = Exclude<PlotKind, "heatmap" | "correlation_matrix" | "dendrogram">;
+export type CartesianPlotKind = Exclude<
+  PlotKind,
+  "heatmap" | "correlation_matrix" | "confusion_matrix" | "dendrogram"
+>;
 
 export interface ExtraLine {
   x: Float64Array;
   y: Float64Array;
-  colour?: "primary" | "muted" | "viridis";
+  /** Named token, or a categorical colour index (colour-blind-safe palette). */
+  colour?: "primary" | "muted" | "viridis" | number;
   dashed?: boolean;
 }
 
@@ -138,9 +142,19 @@ export function createExplorationChart(
   };
 
   const isScatter =
-    spec.kind === "scatter" || spec.kind === "pca_scores" || spec.kind === "pca_biplot";
+    spec.kind === "scatter" ||
+    spec.kind === "pca_scores" ||
+    spec.kind === "pca_biplot" ||
+    spec.kind === "influence" ||
+    spec.kind === "permutation";
   const isLine =
-    spec.kind === "line" || spec.kind === "correlation_spectrum" || spec.kind === "pca_loadings";
+    spec.kind === "line" ||
+    spec.kind === "correlation_spectrum" ||
+    spec.kind === "pca_loadings" ||
+    spec.kind === "cv_curve" ||
+    spec.kind === "model_spectra" ||
+    spec.kind === "roc_curve" ||
+    spec.kind === "selection_stability";
   const isBar = spec.kind === "bar" || spec.kind === "pca_variance";
 
   const hooks: uPlot.Hooks.Arrays = {
@@ -322,7 +336,13 @@ export function createExplorationChart(
 
         for (const line of spec.extraLines ?? []) {
           const colour =
-            line.colour === "muted" ? muted : line.colour === "viridis" ? viridis(0.25) : primary;
+            typeof line.colour === "number"
+              ? categoricalColour(line.colour)
+              : line.colour === "muted"
+                ? muted
+                : line.colour === "viridis"
+                  ? viridis(0.25)
+                  : primary;
           drawLine(u, line.x, line.y, colour, line.dashed === true);
         }
 

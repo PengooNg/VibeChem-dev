@@ -1,0 +1,669 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/plots/diagnosticSpec.ts — pure plot models for the T6.10b diagnostic views.
+import type { TFunction } from "i18next";
+
+import type { DecodedTable, Predictions, RocCurves, Schemas } from "@/api/client";
+
+import type { ExplorationChartSpec, ExtraLine } from "./explorationCharts";
+import { column, paddedRange, type PlotKind, type XYPoint } from "./explorationData";
+import type { HeatmapModel } from "./HeatmapCanvas";
+import { axisLabel, formatValue } from "./units";
+
+export type CvCurveSummary = Schemas["CvCurveSummary"];
+export type OuterFoldChoice = Schemas["OuterFoldChoice"];
+export type ModelSpectraSummary = Schemas["ModelSpectraSummary"];
+export type ConfusionSummary = Schemas["ConfusionSummary"];
+export type PermutationSummary = Schemas["PermutationSummary"];
+export type SelectionFoldEntry = Schemas["SelectionFoldEntry"];
+
+const number = (value: number, digits = 4): string =>
+  formatValue(value, digits).replaceAll("-", "−");
+const percent = (value: number): string => `${number(value, 3)} %`;
+const title = (kind: PlotKind, t: TFunction): string => t(`plots.exploration.kind.${kind}`);
+const unitText = (unit: string | null | undefined, t: TFunction): string =>
+  unit == null || unit === "" ? t("plots.exploration.unit_arbitrary") : unit;
+const finiteOr = (value: number | null | undefined): number | undefined =>
+  value != null && Number.isFinite(value) ? value : undefined;
+
+/** One variable's selection frequency across unique CV folds (`(repeat, fold)` pairs). */
+export interface SelectionFrequency {
+  axis: number;
+  count: number;
+  frequency: number;
+  folds: number;
+}
+
+export function selectionStabilityFrequencies(
+  selections: readonly SelectionFoldEntry[],
+): SelectionFrequency[] {
+  const byFold = new Map<string, Set<number>>();
+  for (const entry of selections) {
+    const key = `${String(entry.repeat)}:${String(entry.fold)}`;
+    let selected = byFold.get(key);
+    if (selected === undefined) {
+      selected = new Set<number>();
+      byFold.set(key, selected);
+    }
+    for (const value of entry.selected) {
+      if (typeof value === "number" && Number.isFinite(value)) selected.add(value);
+    }
+  }
+  const folds = byFold.size;
+  const counts = new Map<number, number>();
+  for (const selected of byFold.values()) {
+    for (const value of selected) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return Array.from(counts, ([axis, count]) => ({
+    axis,
+    count,
+    folds,
+    frequency: folds > 0 ? count / folds : 0,
+  })).sort((left, right) => left.axis - right.axis);
+}
+
+export function cvCurveSpec(
+  cvCurve: CvCurveSummary,
+  yUnit: string | null | undefined,
+  t: TFunction,
+): ExplorationChartSpec {
+  const unit = unitText(yUnit, t);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const seX: number[] = [];
+  const seUpper: number[] = [];
+  const seLower: number[] = [];
+  const rangeY: number[] = [];
+  const readouts: string[] = [];
+  const count = Math.min(cvCurve.lv.length, cvCurve.rmsecv.length);
+  const foldSe = cvCurve.rmsecv_fold_se ?? null;
+  for (let i = 0; i < count; i++) {
+    const lv = cvCurve.lv[i];
+    const rmsecv = cvCurve.rmsecv[i];
+    if (lv === undefined || !Number.isFinite(lv)) continue;
+    if (rmsecv == null || !Number.isFinite(rmsecv)) continue;
+    const se = finiteOr(foldSe?.[i]);
+    xs.push(lv);
+    ys.push(rmsecv);
+    rangeY.push(rmsecv);
+    if (se !== undefined) {
+      seX.push(lv);
+      seUpper.push(rmsecv + se);
+      seLower.push(rmsecv - se);
+      rangeY.push(rmsecv + se, rmsecv - se);
+    }
+    const chosen = cvCurve.n_lv != null && lv === cvCurve.n_lv;
+    readouts.push(
+      t("plots.diagnostics.readout_cv", {
+        lv: number(lv),
+        rmsecv: number(rmsecv),
+        se: se === undefined ? "" : t("plots.diagnostics.readout_cv_se", { se: number(se) }),
+        chosen: chosen ? t("plots.diagnostics.chosen_marker") : "",
+      }),
+    );
+  }
+  const chosenLv = cvCurve.n_lv ?? null;
+  let chosenText: string;
+  if (chosenLv === null) {
+    chosenText = t("plots.diagnostics.chosen_lv_unknown");
+  } else {
+    const at = xs.findIndex((lv) => lv === chosenLv);
+    const value = at >= 0 ? ys[at] : undefined;
+    chosenText =
+      value === undefined
+        ? t("plots.diagnostics.chosen_lv_only", { nLv: chosenLv })
+        : t("plots.diagnostics.chosen_lv_value", { nLv: chosenLv, value: number(value) });
+  }
+  const x = Float64Array.from(xs);
+  const y = Float64Array.from(ys);
+  const xRange = paddedRange(x, 0.05);
+  const yRange = paddedRange(rangeY, 0.08);
+  const extraLines: ExtraLine[] =
+    seX.length === 0
+      ? []
+      : [
+          {
+            x: Float64Array.from(seX),
+            y: Float64Array.from(seUpper),
+            colour: "muted",
+            dashed: true,
+          },
+          {
+            x: Float64Array.from(seX),
+            y: Float64Array.from(seLower),
+            colour: "muted",
+            dashed: true,
+          },
+        ];
+  return {
+    kind: "cv_curve",
+    title: title("cv_curve", t),
+    xLabel: t("plots.diagnostics.x_latent_variables"),
+    yLabel: t("plots.diagnostics.y_rmsecv", { unit }),
+    summary: t("plots.diagnostics.summary_cv_curve", {
+      title: title("cv_curve", t),
+      count: xs.length,
+      chosen: chosenText,
+      yMin: number(yRange[0] ?? 0),
+      yMax: number(yRange[1] ?? 1),
+    }),
+    x,
+    y,
+    readouts,
+    xRange,
+    yRange,
+    ...(extraLines.length === 0 ? {} : { extraLines }),
+  };
+}
+
+export function outerFoldSpec(
+  outer: readonly OuterFoldChoice[],
+  yUnit: string | null | undefined,
+  t: TFunction,
+): ExplorationChartSpec {
+  const unit = unitText(yUnit, t);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const readouts: string[] = [];
+  for (const entry of outer) {
+    const inner = entry.inner_rmsecv;
+    if (inner == null || !Number.isFinite(inner)) continue;
+    if (!Number.isFinite(entry.fold)) continue;
+    xs.push(entry.fold);
+    ys.push(inner);
+    readouts.push(
+      t("plots.diagnostics.readout_outer_fold", {
+        fold: entry.fold,
+        repeat: entry.repeat,
+        value: number(inner),
+        nLv: entry.n_lv,
+        chain: entry.chain,
+        candidate: entry.candidate,
+      }),
+    );
+  }
+  const choices =
+    outer.length === 0
+      ? t("plots.diagnostics.none")
+      : outer
+          .map((entry) =>
+            t("plots.diagnostics.outer_choice", {
+              fold: entry.fold,
+              repeat: entry.repeat,
+              nLv: entry.n_lv,
+            }),
+          )
+          .join("; ");
+  const x = Float64Array.from(xs);
+  const y = Float64Array.from(ys);
+  const xRange = paddedRange(x, 0.05);
+  const yRange = paddedRange(y, 0.08);
+  return {
+    kind: "cv_curve",
+    title: title("cv_curve", t),
+    xLabel: t("plots.diagnostics.x_outer_fold"),
+    yLabel: t("plots.diagnostics.y_inner_rmsecv", { unit }),
+    summary: t("plots.diagnostics.summary_outer", {
+      title: title("cv_curve", t),
+      count: outer.length,
+      choices,
+      yMin: number(yRange[0] ?? 0),
+      yMax: number(yRange[1] ?? 1),
+    }),
+    x,
+    y,
+    readouts,
+    xRange,
+    yRange,
+  };
+}
+
+export function influenceSpec(
+  predictions: Predictions,
+  mode: "leverage_residual" | "t2_q",
+  colName: string,
+  yUnit: string | null | undefined,
+  t: TFunction,
+): ExplorationChartSpec {
+  const unit = unitText(yUnit, t);
+  const points: XYPoint[] = [];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const readouts: string[] = [];
+  let xLabel: string;
+  let yLabel: string;
+  let modeLabel: string;
+
+  if (mode === "leverage_residual") {
+    const selected = predictions.columns.find((candidate) => candidate.name === colName);
+    const fallback = selected ?? predictions.columns[0];
+    const residual = fallback?.residual;
+    const usesDmodx = residual === undefined;
+    const yValues = residual ?? predictions.dmodx ?? new Float64Array(0);
+    const xValues = predictions.leverage ?? new Float64Array(0);
+    const count = Math.min(xValues.length, yValues.length);
+    const columnName = fallback?.name ?? colName;
+    xLabel = t("plots.diagnostics.x_leverage");
+    yLabel = usesDmodx
+      ? t("plots.diagnostics.y_dmodx", { unit })
+      : t("plots.diagnostics.y_residual", { unit });
+    modeLabel = t("plots.diagnostics.mode_leverage_residual", { column: columnName });
+    for (let i = 0; i < count; i++) {
+      const x = xValues[i];
+      const y = yValues[i];
+      if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) {
+        continue;
+      }
+      const t2 = finiteOr(predictions.t2?.[i]);
+      const q = finiteOr(predictions.q?.[i]);
+      const sampleId = predictions.sampleIds[i] ?? String(i + 1);
+      points.push({
+        row: i,
+        sampleId,
+        x,
+        y,
+        ...(t2 === undefined ? {} : { t2 }),
+        ...(q === undefined ? {} : { q }),
+      });
+      xs.push(x);
+      ys.push(y);
+      const diagnostics =
+        t2 === undefined && q === undefined
+          ? ""
+          : t("plots.exploration.readout_diagnostics", {
+              t2: t2 === undefined ? "–" : number(t2),
+              q: q === undefined ? "–" : number(q),
+            });
+      readouts.push(
+        t("plots.diagnostics.readout_leverage_residual", {
+          id: sampleId,
+          x: number(x),
+          y: number(y),
+          diagnostics,
+        }),
+      );
+    }
+  } else {
+    const t2Values = predictions.t2 ?? new Float64Array(0);
+    const qValues = predictions.q ?? new Float64Array(0);
+    const count = Math.min(t2Values.length, qValues.length);
+    xLabel = t("plots.diagnostics.x_t2");
+    yLabel = t("plots.diagnostics.y_q");
+    modeLabel = t("plots.diagnostics.mode_t2_q");
+    for (let i = 0; i < count; i++) {
+      const x = t2Values[i];
+      const y = qValues[i];
+      if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) {
+        continue;
+      }
+      const sampleId = predictions.sampleIds[i] ?? String(i + 1);
+      points.push({ row: i, sampleId, x, y, t2: x, q: y });
+      xs.push(x);
+      ys.push(y);
+      readouts.push(
+        t("plots.diagnostics.readout_t2_q", {
+          id: sampleId,
+          t2: number(x),
+          q: number(y),
+        }),
+      );
+    }
+  }
+
+  const xRange = paddedRange(xs, 0.08);
+  const yRange = paddedRange(ys, 0.08, mode === "leverage_residual");
+  const x = Float64Array.from(xs);
+  const y = Float64Array.from(ys);
+  return {
+    kind: "influence",
+    title: title("influence", t),
+    xLabel,
+    yLabel,
+    summary: t("plots.diagnostics.summary_influence", {
+      title: title("influence", t),
+      mode: modeLabel,
+      count: points.length,
+      xLabel,
+      xMin: number(xRange[0] ?? 0),
+      xMax: number(xRange[1] ?? 1),
+      yLabel,
+      yMin: number(yRange[0] ?? 0),
+      yMax: number(yRange[1] ?? 1),
+    }),
+    x,
+    y,
+    points,
+    readouts,
+    xRange,
+    yRange,
+    ...(mode === "leverage_residual" ? { zero: "y" as const } : {}),
+  };
+}
+
+export function modelSpectraSpec(
+  table: DecodedTable,
+  meta: ModelSpectraSummary,
+  mode: "coefficients" | "vip" | "loadings",
+  seriesName: string,
+  t: TFunction,
+): ExplorationChartSpec {
+  const axisColumn = column(table, "axis");
+  const axisValues = axisColumn?.kind === "number" ? axisColumn.values : new Float64Array(0);
+  let metricColumn: (typeof table.columns)[number] | undefined;
+  let seriesLabel: string;
+  if (mode === "coefficients") {
+    const plain = seriesName.startsWith("coef_") ? seriesName.slice(5) : seriesName;
+    const wanted = plain === "" ? undefined : `coef_${plain}`;
+    metricColumn =
+      (wanted === undefined ? undefined : column(table, wanted)) ??
+      table.columns.find((candidate) => candidate.name.startsWith("coef_"));
+    seriesLabel = plain !== "" ? plain : (metricColumn?.name.slice(5) ?? "");
+  } else if (mode === "vip") {
+    metricColumn = column(table, "vip");
+    seriesLabel = t("plots.diagnostics.series_vip");
+  } else {
+    const plain = seriesName.startsWith("loading_") ? seriesName.slice(8) : seriesName;
+    const wanted = plain === "" ? undefined : `loading_${plain}`;
+    metricColumn =
+      (wanted === undefined ? undefined : column(table, wanted)) ??
+      table.columns.find((candidate) => candidate.name.startsWith("loading_"));
+    seriesLabel = plain !== "" ? plain : (metricColumn?.name.slice(8) ?? "");
+  }
+  const metricValues = metricColumn?.kind === "number" ? metricColumn.values : new Float64Array(0);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const readouts: string[] = [];
+  const count = Math.min(axisValues.length, metricValues.length);
+  const xLabel = axisLabel(meta.axis_unit, t, meta.axis_unit === "cm-1");
+  const yLabel =
+    mode === "coefficients"
+      ? t("plots.diagnostics.y_coefficient")
+      : mode === "vip"
+        ? t("plots.diagnostics.y_vip")
+        : t("plots.diagnostics.y_loading", { series: seriesLabel === "" ? "–" : seriesLabel });
+  for (let i = 0; i < count; i++) {
+    const x = axisValues[i];
+    const y = metricValues[i];
+    if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) {
+      continue;
+    }
+    xs.push(x);
+    ys.push(y);
+    readouts.push(
+      t("plots.exploration.readout_values", {
+        xLabel,
+        x: number(x),
+        yLabel,
+        y: number(y),
+      }),
+    );
+  }
+  const x = Float64Array.from(xs);
+  const y = Float64Array.from(ys);
+  const xRange = paddedRange(x, 0.03);
+  const yRange = mode === "vip" ? paddedRange([...ys, 1], 0.08) : paddedRange(ys, 0.08, true);
+  const extraLines: ExtraLine[] =
+    mode === "vip"
+      ? [
+          {
+            x: Float64Array.from([xRange[0], xRange[1]]),
+            y: Float64Array.from([1, 1]),
+            colour: "muted",
+            dashed: true,
+          },
+        ]
+      : [];
+  const baseSummary = t("plots.diagnostics.summary_model_spectra", {
+    title: title("model_spectra", t),
+    series: seriesLabel === "" ? "–" : seriesLabel,
+    count: xs.length,
+    xLabel,
+    xMin: number(xRange[0] ?? 0),
+    xMax: number(xRange[1] ?? 1),
+    yLabel,
+    yMin: number(yRange[0] ?? 0),
+    yMax: number(yRange[1] ?? 1),
+  });
+  const summary =
+    mode === "vip" ? `${baseSummary} ${t("plots.diagnostics.vip_reference_note")}` : baseSummary;
+  return {
+    kind: "model_spectra",
+    title: title("model_spectra", t),
+    xLabel,
+    yLabel,
+    summary,
+    x,
+    y,
+    readouts,
+    xRange,
+    yRange,
+    xDirection: meta.axis_unit === "cm-1" ? -1 : 1,
+    ...(mode === "vip"
+      ? { extraLines }
+      : mode === "coefficients" || mode === "loadings"
+        ? { zero: "y" as const }
+        : {}),
+  };
+}
+
+export function confusionHeatmap(confusion: ConfusionSummary, t: TFunction): HeatmapModel {
+  const classes = confusion.classes;
+  const rows = confusion.matrix.length;
+  const cols = rows > 0 ? Math.max(...confusion.matrix.map((row) => row.length)) : 0;
+  const values = new Float64Array(rows * cols);
+  let min = Infinity;
+  let max = -Infinity;
+  let total = 0;
+  let correct = 0;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const raw = confusion.matrix[row]?.[col];
+      const value = raw != null && Number.isFinite(raw) ? raw : Number.NaN;
+      values[row * cols + col] = value;
+      if (!Number.isFinite(value)) continue;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+      total += value;
+      if (row === col) correct += value;
+    }
+  }
+  const accuracy = total > 0 ? (correct / total) * 100 : Number.NaN;
+  return {
+    values,
+    rows,
+    cols,
+    rowLabels: Array.from({ length: rows }, (_, index) => classes[index] ?? String(index + 1)),
+    colLabels: Array.from({ length: cols }, (_, index) => classes[index] ?? String(index + 1)),
+    sourceRows: rows,
+    sourceCols: cols,
+    min: Number.isFinite(min) ? min : 0,
+    max: Number.isFinite(max) ? max : 1,
+    kind: "confusion_matrix",
+    title: title("confusion_matrix", t),
+    summary: t("plots.diagnostics.summary_confusion", {
+      title: title("confusion_matrix", t),
+      classes: classes.length,
+      total,
+      accuracy: percent(accuracy),
+    }),
+    xLabel: t("plots.diagnostics.x_predicted_class"),
+    yLabel: t("plots.diagnostics.y_true_class"),
+    valueLabel: t("plots.diagnostics.value_count"),
+  };
+}
+
+export function rocCurveSpec(roc: RocCurves, t: TFunction): ExplorationChartSpec {
+  const aucText = (auc: number | null): string =>
+    auc == null || !Number.isFinite(auc) ? "–" : number(auc, 3);
+  const extraLines: ExtraLine[] = roc.curves.map((curve, index) => ({
+    x: curve.fpr,
+    y: curve.tpr,
+    colour: index,
+    dashed: false,
+  }));
+  extraLines.push({
+    x: Float64Array.from([0, 1]),
+    y: Float64Array.from([0, 1]),
+    colour: "muted",
+    dashed: true,
+  });
+  const aucs =
+    roc.curves.length === 0
+      ? t("plots.diagnostics.none")
+      : roc.curves
+          .map((curve) =>
+            t("plots.diagnostics.auc_entry", {
+              className: curve.className,
+              auc: aucText(curve.auc),
+            }),
+          )
+          .join("; ");
+  return {
+    kind: "roc_curve",
+    title: title("roc_curve", t),
+    xLabel: t("plots.diagnostics.x_fpr"),
+    yLabel: t("plots.diagnostics.y_tpr"),
+    summary: t("plots.diagnostics.summary_roc", {
+      title: title("roc_curve", t),
+      count: roc.curves.length,
+      aucs,
+    }),
+    x: new Float64Array(0),
+    y: new Float64Array(0),
+    readouts: roc.curves.map((curve) =>
+      t("plots.diagnostics.readout_roc_class", {
+        className: curve.className,
+        auc: aucText(curve.auc),
+        count: curve.fpr.length,
+      }),
+    ),
+    xRange: [0, 1],
+    yRange: [0, 1],
+    extraLines,
+  };
+}
+
+export function permutationSpec(perm: PermutationSummary, t: TFunction): ExplorationChartSpec {
+  const categories = [t("plots.diagnostics.series_train"), t("plots.diagnostics.series_cv")];
+  const points: XYPoint[] = [];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const readouts: string[] = [];
+  const count = Math.max(perm.correlations.length, perm.scores_train.length, perm.scores_cv.length);
+  for (let i = 0; i < count; i++) {
+    const correlation = finiteOr(perm.correlations[i]);
+    if (correlation === undefined) continue;
+    const x = Math.abs(correlation);
+    for (let seriesIndex = 0; seriesIndex < 2; seriesIndex++) {
+      const y = finiteOr(seriesIndex === 0 ? perm.scores_train[i] : perm.scores_cv[i]);
+      if (y === undefined) continue;
+      points.push({ row: i, sampleId: String(i + 1), x, y, colour: seriesIndex });
+      xs.push(x);
+      ys.push(y);
+      readouts.push(
+        t("plots.diagnostics.readout_permutation", {
+          series: categories[seriesIndex] ?? "",
+          index: i + 1,
+          r: number(x),
+          score: number(y),
+        }),
+      );
+    }
+  }
+  const rangeY = [...ys];
+  const extraLines: ExtraLine[] = [];
+  const addLine = (
+    intercept: number | null | undefined,
+    slope: number | null | undefined,
+    colour: number,
+  ) => {
+    if (
+      intercept == null ||
+      slope == null ||
+      !Number.isFinite(intercept) ||
+      !Number.isFinite(slope)
+    ) {
+      return;
+    }
+    const end = intercept + slope;
+    extraLines.push({
+      x: Float64Array.from([0, 1]),
+      y: Float64Array.from([intercept, end]),
+      colour,
+      dashed: false,
+    });
+    rangeY.push(intercept, end);
+  };
+  addLine(perm.intercept_train, perm.slope_train, 0);
+  addLine(perm.intercept_cv, perm.slope_cv, 1);
+  const pValue = finiteOr(perm.p_value);
+  const interceptCv = finiteOr(perm.intercept_cv);
+  const scoreName = perm.score_name === "" ? t("plots.diagnostics.score_default") : perm.score_name;
+  const x = Float64Array.from(xs);
+  const y = Float64Array.from(ys);
+  const yRange = paddedRange(rangeY, 0.08);
+  return {
+    kind: "permutation",
+    title: title("permutation", t),
+    xLabel: t("plots.diagnostics.x_permutation_correlation"),
+    yLabel: t("plots.diagnostics.y_permutation_score", { score: scoreName }),
+    summary: t("plots.diagnostics.summary_permutation", {
+      title: title("permutation", t),
+      n: perm.n_permutations,
+      pValue: pValue === undefined ? "–" : number(pValue),
+      interceptCv: interceptCv === undefined ? "–" : number(interceptCv),
+    }),
+    x,
+    y,
+    points,
+    colour: { kind: "category", name: t("plots.diagnostics.colour_series"), categories },
+    readouts,
+    xRange: [0, 1],
+    yRange,
+    ...(extraLines.length === 0 ? {} : { extraLines }),
+  };
+}
+
+export function selectionStabilitySpec(
+  selections: readonly SelectionFoldEntry[],
+  axisUnit: string,
+  t: TFunction,
+): ExplorationChartSpec {
+  const frequencies = selectionStabilityFrequencies(selections);
+  const foldCount =
+    frequencies[0]?.folds ??
+    new Set(selections.map((entry) => `${String(entry.repeat)}:${String(entry.fold)}`)).size;
+  const frequent = frequencies.filter(
+    (entry) => entry.folds > 0 && entry.count * 2 >= entry.folds,
+  ).length;
+  const x = Float64Array.from(frequencies, (entry) => entry.axis);
+  const y = Float64Array.from(frequencies, (entry) => entry.frequency);
+  const xLabel = axisLabel(axisUnit, t, axisUnit === "cm-1");
+  const xRange = paddedRange(x, 0.05);
+  return {
+    kind: "selection_stability",
+    title: title("selection_stability", t),
+    xLabel,
+    yLabel: t("plots.diagnostics.y_selection_frequency"),
+    summary: t("plots.diagnostics.summary_selection_stability", {
+      title: title("selection_stability", t),
+      folds: foldCount,
+      variables: frequencies.length,
+      frequent,
+      threshold: percent(50),
+    }),
+    x,
+    y,
+    readouts: frequencies.map((entry) =>
+      t("plots.diagnostics.readout_selection_stability", {
+        xLabel,
+        x: number(entry.axis),
+        frequency: number(entry.frequency),
+        count: entry.count,
+        folds: entry.folds,
+      }),
+    ),
+    xRange,
+    yRange: [0, 1.05],
+    xDirection: axisUnit === "cm-1" ? -1 : 1,
+  };
+}
