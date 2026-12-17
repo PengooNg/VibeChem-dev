@@ -22,7 +22,9 @@ afterEach(() => {
 });
 
 const release = (tag: unknown, status = 200) =>
-  vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ tag_name: tag }, { status })));
+  vi.fn<typeof fetch>(() => Promise.resolve(Response.json([{ tag_name: tag }], { status })));
+const releaseList = (entries: unknown[]) =>
+  vi.fn<typeof fetch>(() => Promise.resolve(Response.json(entries)));
 const check = (fetchFn: typeof fetch, now: () => number = Date.now, allowed = true) =>
   createUpdateCheck({ file, currentVersion: "0.1.0", fetch: fetchFn, allowed, now });
 
@@ -57,14 +59,46 @@ describe("update check", () => {
     expect(await check(release(tag)).status()).toEqual({ enabled: true, newVersion: null });
   });
 
+  it("offers a newer pre-release from the list", async () => {
+    const fetchFn = releaseList([
+      { tag_name: "v0.2.0" },
+      { tag_name: "v0.3.0-rc.1", prerelease: true },
+    ]);
+    expect(await check(fetchFn).status()).toEqual({ enabled: true, newVersion: "0.3.0-rc.1" });
+  });
+
+  it("prefers the release over its own pre-release", async () => {
+    const fetchFn = releaseList([{ tag_name: "v0.3.0-rc.1" }, { tag_name: "v0.3.0" }]);
+    expect(await check(fetchFn).status()).toEqual({ enabled: true, newVersion: "0.3.0" });
+  });
+
+  it("ignores drafts and garbage entries", async () => {
+    const withDraft = releaseList([
+      { tag_name: "v0.4.0", draft: true },
+      null,
+      3,
+      { tag_name: 7 },
+      { tag_name: "nightly" },
+      {},
+      { tag_name: "v0.2.0" },
+    ]);
+    expect(await check(withDraft).status()).toEqual({ enabled: true, newVersion: "0.2.0" });
+  });
+
   it.each<[string, () => Promise<Response>]>([
     ["offline", () => Promise.reject(new TypeError("net::ERR_INTERNET_DISCONNECTED"))],
     ["a timeout", () => Promise.reject(new DOMException("timed out", "TimeoutError"))],
     ["an error status", () => Promise.resolve(Response.json({}, { status: 404 }))],
     ["a body that is not JSON", () => Promise.resolve(new Response("<html>"))],
     ["JSON null", () => Promise.resolve(Response.json(null))],
-    ["a tag that is not text", () => Promise.resolve(Response.json({ tag_name: 3 }))],
-    ["a tag that is not a version", () => Promise.resolve(Response.json({ tag_name: "nightly" }))],
+    ["a single release object", () => Promise.resolve(Response.json({ tag_name: "v0.2.0" }))],
+    ["an empty list", () => Promise.resolve(Response.json([]))],
+    ["only drafts", () => Promise.resolve(Response.json([{ tag_name: "v0.2.0", draft: true }]))],
+    ["a tag that is not text", () => Promise.resolve(Response.json([{ tag_name: 3 }]))],
+    [
+      "a tag that is not a version",
+      () => Promise.resolve(Response.json([{ tag_name: "nightly" }])),
+    ],
   ])("stays quiet on %s", async (_name, answer) => {
     expect(await check(vi.fn(answer)).status()).toEqual({ enabled: true, newVersion: null });
   });
@@ -110,7 +144,7 @@ describe("update check", () => {
     const updates = check(vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
     const running = updates.status();
     await updates.setEnabled(false);
-    answer(Response.json({ tag_name: "v0.2.0" }));
+    answer(Response.json([{ tag_name: "v0.2.0" }]));
     expect(await running).toEqual({ enabled: false, newVersion: null });
     expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ enabled: false });
   });

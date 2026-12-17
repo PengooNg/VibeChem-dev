@@ -67,6 +67,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     language: Literal["en", "ja", "vi"]
+    theme: Literal["daylight", "golden-hour", "moonlight", "campfire"]
     show_student_tips: bool
     cores_to_use: Annotated[int, Field(ge=1)]  # upper bound (logical cores) checked by PUT
     memory_budget_fraction: Annotated[float, Field(ge=0.2, le=0.9)]
@@ -78,6 +79,7 @@ def default_settings() -> Settings:
     """The settings of a new engine process."""
     return Settings(
         language="en",
+        theme="golden-hour",
         show_student_tips=True,
         cores_to_use=default_cores(_cores()[1]),
         memory_budget_fraction=0.7,
