@@ -7,16 +7,30 @@ import { useTranslation } from "react-i18next";
 
 import {
   decodeArrowTable,
+  decodePredictions,
+  decodeRocCurves,
   getEngineConnection,
   request,
   requestArrow,
   type DecodedTable,
+  type Predictions,
+  type RocCurves,
 } from "@/api/client";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 import { DendrogramCanvas } from "./DendrogramCanvas";
+import {
+  confusionHeatmap,
+  cvCurveSpec,
+  influenceSpec,
+  modelSpectraSpec,
+  outerFoldSpec,
+  permutationSpec,
+  rocCurveSpec,
+  selectionStabilitySpec,
+} from "./diagnosticSpec";
 import { ExplorationChart } from "./ExplorationChart";
 import { groupingColumns, numericColumns, type PlotKind } from "./explorationData";
 import {
@@ -31,10 +45,41 @@ import {
   type Projection,
 } from "./explorationSpec";
 import { HeatmapCanvas } from "./HeatmapCanvas";
-import { availablePlotKinds, isTableOutput, outputPort } from "./plotAvailability";
+import {
+  availablePlotKinds,
+  isTableOutput,
+  outputPort,
+  type ExplorationOutput,
+} from "./plotAvailability";
 
 const RESULT = "/api/v1/projects/{project_id}/results/{result_key}" as const;
 const DATA = "/api/v1/projects/{project_id}/results/{result_key}/data" as const;
+const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+
+type InfluenceMode = "leverage_residual" | "t2_q";
+type SpectraSeries = "coefficients" | "vip" | "loadings";
+
+/** Views that read their own diagnostic summaries or tables, not the general output table (T6.10b). */
+function isDiagnosticKind(kind: PlotKind | undefined): boolean {
+  return (
+    kind === "cv_curve" ||
+    kind === "influence" ||
+    kind === "model_spectra" ||
+    kind === "confusion_matrix" ||
+    kind === "roc_curve" ||
+    kind === "permutation" ||
+    kind === "selection_stability"
+  );
+}
+
+/** The spectral axis unit of an upstream output, for selection-stability labels; `""` when unknown. */
+function upstreamAxisUnit(outputs: readonly ExplorationOutput[]): string {
+  for (const output of outputs) {
+    const summary = output.summary;
+    if ("axis" in summary) return summary.axis.unit;
+  }
+  return "";
+}
 
 function Hint({ text }: { text: string }) {
   return (
@@ -87,6 +132,10 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
   const [colourChoice, setColourChoice] = useState<string | null>(null);
   const [pcXChoice, setPcXChoice] = useState<number | null>(null);
   const [pcYChoice, setPcYChoice] = useState<number | null>(null);
+  const [influenceModeChoice, setInfluenceModeChoice] = useState<InfluenceMode | null>(null);
+  const [influenceYChoice, setInfluenceYChoice] = useState<string | null>(null);
+  const [spectraSeriesChoice, setSpectraSeriesChoice] = useState<SpectraSeries | null>(null);
+  const [seriesChoice, setSeriesChoice] = useState<string | null>(null);
 
   const tables = outputs.filter(isTableOutput);
   const scores = outputPort(outputs, "scores") ?? tables[0];
@@ -96,16 +145,25 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
   const dendrogram = outputPort(outputs, "dendrogram");
   const general =
     blockId === "explore.pca" ? scores : blockId === "explore.hierarchical" ? clusters : tables[0];
+  const resultsOut = outputs.find((output) => output.port_type === "Results");
+  const resultsSummary =
+    resultsOut !== undefined && "metrics" in resultsOut.summary ? resultsOut.summary : null;
+  const spectraMeta =
+    model !== undefined && "model_spectra" in model.summary
+      ? (model.summary.model_spectra ?? null)
+      : null;
   const mainOutput =
     kind === "dendrogram"
       ? dendrogram
       : kind === "pca_loadings" || kind === "pca_variance"
         ? undefined
-        : kind === "correlation_spectrum" || kind === "correlation_matrix"
-          ? tables[0]
-          : blockId === "explore.pca" && (kind === "pca_scores" || kind === "pca_biplot")
-            ? scores
-            : general;
+        : isDiagnosticKind(kind)
+          ? undefined
+          : kind === "correlation_spectrum" || kind === "correlation_matrix"
+            ? tables[0]
+            : blockId === "explore.pca" && (kind === "pca_scores" || kind === "pca_biplot")
+              ? scores
+              : general;
   const needsLoadings = kind === "pca_loadings" || kind === "pca_biplot";
   const needsProjection =
     kind === "pca_scores" ||
@@ -113,6 +171,9 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
     kind === "pca_biplot" ||
     kind === "pca_variance";
   const needsClusters = kind === "dendrogram";
+  const needsInfluence = kind === "influence" && resultsOut !== undefined;
+  const needsRoc = kind === "roc_curve" && resultsOut !== undefined;
+  const needsModelSpectra = kind === "model_spectra" && spectraMeta != null;
 
   const main = useQuery({
     queryKey: ["exploration-table", projectId, mainOutput?.result_key],
@@ -155,6 +216,40 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
       return "projection" in result.content ? (result.content.projection ?? null) : null;
     },
   });
+  // T6.10b diagnostics: the scatter preview shares the Inspector's cache; the rest are cheap reads.
+  const influencePredictions = useQuery({
+    queryKey: ["preview-scatter", projectId, resultsOut?.result_key],
+    enabled: needsInfluence && projectId !== undefined,
+    queryFn: async (): Promise<Predictions> =>
+      decodePredictions(
+        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: resultsOut?.result_key ?? "" },
+          query: { view: "scatter" },
+        }),
+      ),
+  });
+  const rocCurves = useQuery({
+    queryKey: ["preview-curve", projectId, resultsOut?.result_key],
+    enabled: needsRoc && projectId !== undefined,
+    queryFn: async (): Promise<RocCurves> =>
+      decodeRocCurves(
+        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: resultsOut?.result_key ?? "" },
+          query: { view: "curve" },
+        }),
+      ),
+  });
+  const modelSpectra = useQuery({
+    queryKey: ["exploration-model-spectra", projectId, model?.result_key],
+    enabled: needsModelSpectra && projectId !== undefined && model !== undefined,
+    queryFn: async (): Promise<DecodedTable> =>
+      decodeArrowTable(
+        await requestArrow(await getEngineConnection(), "get", DATA, {
+          path: { project_id: projectId ?? "", result_key: model?.result_key ?? "" },
+          query: { table: "model_spectra" },
+        }),
+      ),
+  });
 
   if (available.length === 0 || kind === undefined)
     return <Hint text={t("plots.exploration.no_outputs")} />;
@@ -188,16 +283,48 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
     return "";
   };
 
+  // T6.10b diagnostic controls (all validated against the fetched data before use).
+  const axisUnit = upstreamAxisUnit(outputs);
+  const predColumns = influencePredictions.data?.columns ?? [];
+  const influenceMode: InfluenceMode = influenceModeChoice ?? "leverage_residual";
+  const influenceY =
+    influenceYChoice !== null && predColumns.some((col) => col.name === influenceYChoice)
+      ? influenceYChoice
+      : (predColumns[0]?.name ?? "");
+  const seriesOptions: SpectraSeries[] = [];
+  if (spectraMeta?.has_coefficients === true) seriesOptions.push("coefficients");
+  if (spectraMeta?.has_vip === true) seriesOptions.push("vip");
+  if (spectraMeta?.has_loadings === true) seriesOptions.push("loadings");
+  const spectraSeries: SpectraSeries =
+    spectraSeriesChoice !== null && seriesOptions.includes(spectraSeriesChoice)
+      ? spectraSeriesChoice
+      : (seriesOptions[0] ?? "coefficients");
+  const yColumns = spectraMeta?.y_columns ?? [];
+  const coefY =
+    seriesChoice !== null && yColumns.includes(seriesChoice) ? seriesChoice : (yColumns[0] ?? "");
+  const nComponents = spectraMeta?.n_components ?? 0;
+  const chosenComponent = seriesChoice === null ? Number.NaN : Number(seriesChoice);
+  const loadingComponent =
+    Number.isInteger(chosenComponent) && chosenComponent >= 1 && chosenComponent <= nComponents
+      ? chosenComponent
+      : 1;
+
   const loading =
     (mainOutput !== undefined && main.isPending) ||
     (needsLoadings && loadings.isPending) ||
     (needsClusters && clusterTable.isPending) ||
-    (needsProjection && projectionResult.isPending);
+    (needsProjection && projectionResult.isPending) ||
+    (needsInfluence && influencePredictions.isPending) ||
+    (needsRoc && rocCurves.isPending) ||
+    (needsModelSpectra && modelSpectra.isPending);
   const failed =
     (mainOutput !== undefined && main.isError) ||
     (needsLoadings && loadings.isError) ||
     (needsClusters && clusterTable.isError) ||
-    (needsProjection && projectionResult.isError);
+    (needsProjection && projectionResult.isError) ||
+    (needsInfluence && influencePredictions.isError) ||
+    (needsRoc && rocCurves.isError) ||
+    (needsModelSpectra && modelSpectra.isError);
   const projection = projectionResult.data;
 
   let plot: ReactNode = null;
@@ -255,6 +382,90 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
           <Hint text={t("plots.exploration.empty")} />
         ) : (
           <ExplorationChart spec={pcaScoresSpec(table, projection, pcX, pcY, t)} />
+        );
+    } else if (kind === "cv_curve") {
+      const cv = resultsSummary?.cv_curve ?? null;
+      const outer = resultsSummary?.outer ?? null;
+      const yUnit = resultsSummary?.y_unit ?? null;
+      plot =
+        cv != null ? (
+          <ExplorationChart spec={cvCurveSpec(cv, yUnit, t)} />
+        ) : outer != null && outer.length > 0 ? (
+          <ExplorationChart spec={outerFoldSpec(outer, yUnit, t)} />
+        ) : (
+          <Hint text={t("plots.exploration.empty")} />
+        );
+    } else if (kind === "confusion_matrix") {
+      const confusion = resultsSummary?.confusion ?? null;
+      plot =
+        confusion != null ? (
+          <HeatmapCanvas model={confusionHeatmap(confusion, t)} />
+        ) : (
+          <Hint text={t("plots.exploration.empty")} />
+        );
+    } else if (kind === "roc_curve") {
+      const roc = rocCurves.data;
+      plot =
+        roc !== undefined && roc.curves.length > 0 ? (
+          <ExplorationChart spec={rocCurveSpec(roc, t)} />
+        ) : (
+          <Hint text={t("plots.exploration.empty")} />
+        );
+    } else if (kind === "permutation") {
+      const permutation = resultsSummary?.permutation ?? null;
+      plot =
+        permutation != null ? (
+          <ExplorationChart spec={permutationSpec(permutation, t)} />
+        ) : (
+          <Hint text={t("plots.exploration.empty")} />
+        );
+    } else if (kind === "selection_stability") {
+      const selections = resultsSummary?.selections ?? null;
+      plot =
+        selections != null && selections.length > 0 ? (
+          <ExplorationChart spec={selectionStabilitySpec(selections, axisUnit, t)} />
+        ) : (
+          <Hint text={t("plots.exploration.empty")} />
+        );
+    } else if (kind === "influence" && influencePredictions.data !== undefined) {
+      const predictions = influencePredictions.data;
+      // A model without leverage/T²/Q diagnostics gets the empty hint, never a broken chart.
+      const noDiagnostics =
+        (influenceMode === "leverage_residual" && predictions.leverage === undefined) ||
+        (influenceMode === "t2_q" && (predictions.t2 === undefined || predictions.q === undefined));
+      plot = noDiagnostics ? (
+        <Hint text={t("plots.exploration.empty")} />
+      ) : (
+        <ExplorationChart
+          spec={influenceSpec(
+            predictions,
+            influenceMode,
+            influenceY,
+            resultsSummary?.y_unit ?? null,
+            t,
+          )}
+        />
+      );
+    } else if (kind === "model_spectra" && modelSpectra.data !== undefined) {
+      const spectraTable = modelSpectra.data;
+      const meta = spectraMeta;
+      plot =
+        meta == null || spectraTable.numRows === 0 ? (
+          <Hint text={t("plots.exploration.empty")} />
+        ) : (
+          <ExplorationChart
+            spec={modelSpectraSpec(
+              spectraTable,
+              meta,
+              spectraSeries,
+              spectraSeries === "coefficients"
+                ? coefY
+                : spectraSeries === "loadings"
+                  ? String(loadingComponent)
+                  : "",
+              t,
+            )}
+          />
         );
     } else if (
       table !== undefined &&
@@ -370,6 +581,70 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
             {Array.from({ length: pcCount }, (_, index) => (
               <option key={index} value={index}>
                 {t("plots.exploration.pc_short", { component: index + 1 })}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        {kind === "influence" && (
+          <SelectField
+            label={t("plots.diagnostics.influence_mode")}
+            value={influenceMode}
+            onChange={(value) => setInfluenceModeChoice(value as InfluenceMode)}
+          >
+            <option value="leverage_residual">{t("plots.diagnostics.leverage_residual")}</option>
+            <option value="t2_q">{t("plots.diagnostics.t2_q")}</option>
+          </SelectField>
+        )}
+        {kind === "influence" &&
+          influenceMode === "leverage_residual" &&
+          predColumns.length > 1 && (
+            <SelectField
+              label={t("plots.exploration.y_column")}
+              value={influenceY}
+              onChange={setInfluenceYChoice}
+            >
+              {predColumns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        {kind === "model_spectra" && seriesOptions.length > 1 && (
+          <SelectField
+            label={t("plots.diagnostics.colour_series")}
+            value={spectraSeries}
+            onChange={(value) => setSpectraSeriesChoice(value as SpectraSeries)}
+          >
+            {seriesOptions.map((option) => (
+              <option key={option} value={option}>
+                {t(`plots.diagnostics.series_${option}`)}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        {kind === "model_spectra" && spectraSeries === "coefficients" && yColumns.length > 1 && (
+          <SelectField
+            label={t("plots.exploration.y_column")}
+            value={coefY}
+            onChange={setSeriesChoice}
+          >
+            {yColumns.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        {kind === "model_spectra" && spectraSeries === "loadings" && nComponents > 1 && (
+          <SelectField
+            label={t("plots.diagnostics.component")}
+            value={String(loadingComponent)}
+            onChange={setSeriesChoice}
+          >
+            {Array.from({ length: nComponents }, (_, index) => (
+              <option key={index} value={String(index + 1)}>
+                {index + 1}
               </option>
             ))}
           </SelectField>

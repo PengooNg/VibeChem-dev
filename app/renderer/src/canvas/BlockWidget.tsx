@@ -52,6 +52,8 @@ export interface BlockWidgetProps {
   outputs: readonly WidgetPort[];
   /** Mean output spectrum (or metric curve) for the near-zoom sparkline. */
   sparkline?: readonly number[];
+  /** Accessible name of the peek sparkline (`canvas.peek.*`); absent keeps it decorative. */
+  sparklineLabel?: string;
   zoom: Zoom;
   /** Canvas scale the node is drawn at (ports scale by 1/√scale); defaults to the level's own (1 / 0.75 / 0.5). */
   scale?: number;
@@ -218,7 +220,7 @@ function frameStyle(color: string, selected: boolean, bordered = true): CSSPrope
   };
 }
 
-function Sparkline({ values }: { values: readonly number[] }) {
+function Sparkline({ values, label }: { values: readonly number[]; label?: string }) {
   const lo = Math.min(...values);
   const span = Math.max(...values) - lo || 1;
   const step = 100 / Math.max(values.length - 1, 1);
@@ -227,11 +229,21 @@ function Sparkline({ values }: { values: readonly number[] }) {
   );
   return (
     <svg
-      aria-hidden
-      className="text-muted-foreground h-6 w-full"
+      {...(label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
+      className="h-6 w-full"
       viewBox="0 0 100 24"
       preserveAspectRatio="none"
     >
+      {/* One `--border` hairline as the base line; the curve is `currentColor` (`--block-<cls>`). */}
+      <line
+        x1="0"
+        y1="22.5"
+        x2="100"
+        y2="22.5"
+        stroke="var(--border)"
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
       <polyline
         points={points.join(" ")}
         fill="none"
@@ -410,8 +422,11 @@ export function BlockWidget(props: BlockWidgetProps) {
         <PortRows inputs={props.inputs} outputs={props.outputs} slot={props.portSlot} k={k} />
       )}
       {props.sparkline !== undefined && props.sparkline.length > 1 && (
-        <div className="px-3 pb-2">
-          <Sparkline values={props.sparkline} />
+        <div
+          className="px-3 pb-2"
+          style={{ color: `var(--block-${GLYPHS[glyph]?.cls ?? "data"})` }}
+        >
+          <Sparkline values={props.sparkline} label={props.sparklineLabel} />
         </div>
       )}
       {fitMark}

@@ -3,12 +3,16 @@
 //
 // Each port shape is its connection handle. While a connection is being drawn, the ports it
 // may end on are outlined and the others dimmed (`canvas/connection.ts`).
+import { useQuery } from "@tanstack/react-query";
 import { Handle, type NodeProps, Position, useConnection, useStore } from "@xyflow/react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { decodePreview, getEngineConnection, requestArrow } from "@/api/client";
+import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { formatSeconds } from "@/jobs/format";
 import { useBlocks } from "@/library/useBlocks";
+import { meanSd } from "@/plots/spectraStats";
 import { cancelActiveRun, startRun } from "@/state/execution";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -24,6 +28,7 @@ import {
 } from "./BlockWidget";
 import { refusal, toConnection } from "./connection";
 import { NodeMarkers } from "./NodeMarkers";
+import { extractPeekSparkline, PEEK_ARIA_KEYS } from "./peekSparkline";
 import { PORT_SIZE } from "./PortShape";
 import { usePortTypes } from "./usePortTypes";
 
@@ -56,6 +61,46 @@ const roundScale = (scale: number) => Math.round(scale * 100) / 100;
 /** Zoom level of a canvas scale: 100 % near, 75 % middle, 50 % and below far (switch at the midpoints). */
 function zoomLevel(scale: number): Zoom {
   return scale >= 0.875 ? "near" : scale >= 0.625 ? "middle" : "far";
+}
+
+/** Tiny `Spectra` mean preview for a peek sparkline (T6.10b: `width=64`, `max_lines=16`). */
+const PEEK_PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+
+/**
+ * Near zoom on a done node: reads the node's stored outputs for its peek sparkline and accessible
+ * name (T6.10b). Mounted only then, so every other zoom level or state sends no query at all.
+ */
+function NodePeek({
+  nodeId,
+  children,
+}: {
+  nodeId: string;
+  children: (
+    sparkline: readonly number[] | undefined,
+    sparklineLabel: string | undefined,
+  ) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const projectId = useProject((s) => s.project?.project_id);
+  const { list } = useNodeOutputs(nodeId);
+  const summaryPeek = extractPeekSparkline(list);
+  const spectraOut = list.find((output) => output.port_type === "Spectra");
+  // A `Spectra` output has no summary curve: its mean preview completes the peek (error-safe).
+  const mean = useQuery({
+    queryKey: ["peek-mean", projectId, spectraOut?.result_key],
+    enabled: projectId !== undefined && summaryPeek === null && spectraOut !== undefined,
+    queryFn: async (): Promise<number[]> => {
+      const preview = decodePreview(
+        await requestArrow(await getEngineConnection(), "get", PEEK_PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: spectraOut?.result_key ?? "" },
+          query: { view: "spectra", width: 64, max_lines: 16 },
+        }),
+      );
+      return Array.from(preview.mode === "density" ? preview.mean : meanSd(preview.y).mean);
+    },
+  });
+  const peek = summaryPeek ?? extractPeekSparkline(list, mean.data);
+  return <>{children(peek?.values, peek == null ? undefined : t(PEEK_ARIA_KEYS[peek.kind]))}</>;
 }
 
 export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
@@ -120,41 +165,51 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     }
   }
   const hit = portHitInsets(scale);
+  const widget = (sparkline: readonly number[] | undefined, sparklineLabel: string | undefined) => (
+    <BlockWidget
+      glyph={block.block_id}
+      titleKey={block.title_key}
+      summary=""
+      state={state}
+      progress={run?.progress}
+      warning={run?.warning}
+      selected={selected}
+      fitted={block.fitted}
+      inputs={inputs}
+      outputs={outputs}
+      sparkline={sparkline}
+      sparklineLabel={sparklineLabel}
+      zoom={zoom}
+      scale={scale}
+      runControl={runControl}
+      portSlot={(port, side) => {
+        const stacked = (side === "in" ? inputs : outputs).length > 1;
+        return (
+          <Handle
+            id={port.name}
+            type={side === "in" ? "target" : "source"}
+            position={side === "in" ? Position.Left : Position.Right}
+            // Above and below: less where ports of one side are stacked, so areas do not overlap.
+            style={
+              {
+                "--port-hit-x": `${String(hit.x)}px`,
+                "--port-hit-y": `${String(stacked ? hit.yStacked : hit.yAlone)}px`,
+              } as CSSProperties
+            }
+            className={cn(HANDLE, hint(port, side))}
+          />
+        );
+      }}
+    />
+  );
   return (
     <div className="relative">
-      <BlockWidget
-        glyph={block.block_id}
-        titleKey={block.title_key}
-        summary=""
-        state={state}
-        progress={run?.progress}
-        warning={run?.warning}
-        selected={selected}
-        fitted={block.fitted}
-        inputs={inputs}
-        outputs={outputs}
-        zoom={zoom}
-        scale={scale}
-        runControl={runControl}
-        portSlot={(port, side) => {
-          const stacked = (side === "in" ? inputs : outputs).length > 1;
-          return (
-            <Handle
-              id={port.name}
-              type={side === "in" ? "target" : "source"}
-              position={side === "in" ? Position.Left : Position.Right}
-              // Above and below: less where ports of one side are stacked, so areas do not overlap.
-              style={
-                {
-                  "--port-hit-x": `${String(hit.x)}px`,
-                  "--port-hit-y": `${String(stacked ? hit.yStacked : hit.yAlone)}px`,
-                } as CSSProperties
-              }
-              className={cn(HANDLE, hint(port, side))}
-            />
-          );
-        }}
-      />
+      {/* The peek sparkline reads stored outputs: only a done node at near zoom may query (T6.10b). */}
+      {zoom === "near" && state === "done" ? (
+        <NodePeek nodeId={id}>{widget}</NodePeek>
+      ) : (
+        widget(undefined, undefined)
+      )}
       <NodeMarkers
         id={id}
         state={state}
