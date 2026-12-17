@@ -335,10 +335,15 @@ export function App() {
               }}
             />
             {projectId !== undefined && pending === null && isStartCanvas(nodes, edges) && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                <div className="pointer-events-auto flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto">
+              <div
+                className={`pointer-events-none absolute inset-0 flex justify-center p-6 ${
+                  nodeCount === 0 ? "items-center" : "items-end"
+                }`}
+              >
+                {/* Only the panels take pointer events: blocks and wires behind stay clickable. */}
+                <div className="pointer-events-none flex max-h-full w-full max-w-3xl flex-col gap-4">
                   {nodeCount === 0 && (
-                    <div className="bg-surface/90 flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
+                    <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
                       <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
                       {emptyImportError?.projectId === projectId && (
                         <p role="alert" className="text-state-error text-xs">

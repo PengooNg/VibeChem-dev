@@ -39,7 +39,7 @@ export function TemplateCards() {
   return (
     <section
       aria-labelledby="templates-heading"
-      className="bg-surface/90 flex max-w-3xl flex-col gap-3 rounded-lg border p-6"
+      className="bg-surface/90 pointer-events-auto flex max-h-[45vh] max-w-3xl flex-col gap-3 overflow-y-auto rounded-lg border p-6"
     >
       <h2 id="templates-heading" className="text-sm font-semibold">
         {t("templates.heading")}
