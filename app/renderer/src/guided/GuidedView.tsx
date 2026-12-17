@@ -45,11 +45,13 @@ interface StepRowProps {
   title: string;
   selected: boolean;
   issues: readonly Schemas["Issue"][];
+  /** The replicate warning above names this step: it is not "problem free". */
+  flagged: boolean;
   /** Draw the connector line on to the next step. */
   hasNext: boolean;
 }
 
-function StepRow({ node, index, total, title, selected, issues, hasNext }: StepRowProps) {
+function StepRow({ node, index, total, title, selected, issues, flagged, hasNext }: StepRowProps) {
   const { t } = useTranslation();
   const state = useRun((s) => s.nodes[node.id]?.state ?? "idle");
   return (
@@ -114,7 +116,7 @@ function StepRow({ node, index, total, title, selected, issues, hasNext }: StepR
           </span>
         </p>
       ))}
-      {selected && issues.length === 0 && (
+      {selected && issues.length === 0 && !flagged && (
         <p className="text-muted-foreground px-2 pt-1 text-xs">{t("guided.no_issues")}</p>
       )}
     </li>
@@ -220,6 +222,7 @@ export function GuidedView() {
                   title={titleOf(node)}
                   selected={node.id === selectedId}
                   issues={issues.filter((i) => i.node_id === node.id)}
+                  flagged={warnings.some((w) => w.nodeId === node.id)}
                   hasNext={index < steps.length - 1}
                 />
               ))}

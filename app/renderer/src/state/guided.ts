@@ -19,21 +19,6 @@ export interface ReplicateWarning {
   nGroups: number;
 }
 
-/** Translation keys read by the Guided view (kept here so the catalog check sees them). */
-export const GUIDED_KEYS = {
-  mode_label: "guided.mode_label",
-  canvas: "guided.canvas",
-  guided: "guided.guided",
-  title: "guided.title",
-  steps: "guided.steps",
-  step: "guided.step",
-  warnings: "guided.warnings",
-  replicates: "guided.replicates",
-  no_issues: "guided.no_issues",
-  empty: "guided.empty",
-  select_hint: "guided.select_hint",
-} as const;
-
 /** Deterministic tie-break: x, then y, then id. */
 function byPosition(a: PipelineNode, b: PipelineNode): number {
   if (a.position.x !== b.position.x) return a.position.x - b.position.x;
