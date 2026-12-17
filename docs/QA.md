@@ -167,7 +167,7 @@ Use the items that exist at that phase:
 | 7. Cancel a long run; app stays responsive (e2e: `app/e2e/qa-7-cancel.spec.ts`) | 4 |
 | 8. Close and reopen the project; everything is restored (e2e: `app/e2e/qa-8-reopen.spec.ts`; results come back from the cache on the next Run) | 4 |
 | 9. Switch language EN → JA → VI; no missing strings (e2e: `app/e2e/qa-9-language.spec.ts`; missing keys: `pnpm check:i18n`) | 4 |
-| 10. Export a report; numbers and references are correct | 6 |
+| 10. Export a report; numbers and references are correct (e2e: `app/e2e/export.spec.ts` exports the HTML report and the PDF; numbers and references: `packages/engine/tests/api/test_exports_report.py`) | 6 |
 UI review at the gate (every phase that changed `app/`): one Impeccable `audit` + `accessibility-review` over every screen changed in the phase; findings → `docs/RISKS.md` or new steps (docs/TOOLS.md#51-visual-check-by-step-type).
 Write findings as GitHub issues labelled `qa-gate`. S1/S2 findings block the phase merge. `docs/RISKS.md` updated (new rows from the gate audits; reviewed rows get a new "Last reviewed" date).
 
