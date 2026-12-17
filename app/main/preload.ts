@@ -30,11 +30,23 @@ contextBridge.exposeInMainWorld("vibechem", {
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */
   pickModelFile: (title: string, filterName: string): Promise<unknown> =>
     ipcRenderer.invoke("model:pick-file", title, filterName),
-  /** Save-file dialog for project `.vcz`, model `.vcm`, data export or reports: chosen path, or null. */
+  /** Save-file dialog for project `.vcz`, model `.vcm`, data, figure or report exports: chosen path, or null. */
   saveFile: (
     title: string,
     defaultName: string,
-    kind?: "vcz" | "vcm" | "csv" | "xlsx" | "data" | "py" | "html" | "pdf",
+    kind?:
+      | "vcz"
+      | "vcm"
+      | "csv"
+      | "xlsx"
+      | "data"
+      | "py"
+      | "html"
+      | "tiff"
+      | "pdf"
+      | "eps"
+      | "svg"
+      | "png",
   ): Promise<unknown> => ipcRenderer.invoke("project:save-file", title, defaultName, kind),
   /** Temporary HTML path used for a report print-to-PDF export. */
   reportTempPath: (): Promise<unknown> => ipcRenderer.invoke("report:temp-path"),

@@ -321,9 +321,17 @@ void app.whenReady().then(() => {
                   ? [{ name: "Python script", extensions: ["py"] }]
                   : kind === "html"
                     ? [{ name: "HTML report", extensions: ["html"] }]
-                    : kind === "pdf"
-                      ? [{ name: "PDF report", extensions: ["pdf"] }]
-                      : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
+                    : kind === "tiff"
+                      ? [{ name: "TIFF", extensions: ["tiff", "tif"] }]
+                      : kind === "pdf"
+                        ? [{ name: "PDF", extensions: ["pdf"] }]
+                        : kind === "eps"
+                          ? [{ name: "EPS", extensions: ["eps"] }]
+                          : kind === "svg"
+                            ? [{ name: "SVG", extensions: ["svg"] }]
+                            : kind === "png"
+                              ? [{ name: "PNG", extensions: ["png"] }]
+                              : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
       const options: SaveDialogOptions = {
         ...(typeof title === "string" ? { title } : {}),
         ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),

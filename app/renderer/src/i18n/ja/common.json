@@ -1256,6 +1256,7 @@
       "heatmap_readout": "{{row}} × {{col}} · {{value}}",
       "dendrogram_readout": "高さ={{distance}} · クラスター数={{size}} · クラスター={{cluster}}",
       "cluster_mixed": "混合",
+      "add_to_figure": "図に追加",
       "kind": {
         "scatter": "散布図",
         "line": "折れ線",
@@ -1277,6 +1278,48 @@
         "roc_curve": "ROC曲線",
         "permutation": "置換検定",
         "selection_stability": "選択安定性"
+      }
+    },
+    "figure": {
+      "title": "図の編集",
+      "empty": "探索ビューからパネルを追加して図を作成してください。",
+      "template": "テンプレート",
+      "templates": {
+        "single": "1 段組 (85 mm)",
+        "one_and_half": "1.5 段組 (130 mm)",
+        "double": "2 段組 (180 mm)",
+        "custom": "カスタム"
+      },
+      "width": "幅 (mm)",
+      "height": "高さ (mm)",
+      "auto_height": "高さを自動",
+      "dpi": "DPI",
+      "font_size": "フォントサイズ (pt)",
+      "line_width": "線幅 (pt)",
+      "columns": "列数 (自動)",
+      "panel_labels": "パネルラベル",
+      "provenance": "来歴 (.vcp.json)",
+      "max_file_size": "最大ファイルサイズ (MB)",
+      "format": "形式",
+      "batch_formats": "一括形式",
+      "export": "図を書き出す",
+      "batch_export": "一括書き出し",
+      "clear": "クリア",
+      "move_up": "上へ移動",
+      "move_down": "下へ移動",
+      "remove": "削除",
+      "preflight": {
+        "title": "プリフライト",
+        "size": "サイズ",
+        "pixels": "ピクセル",
+        "dpi": "DPI",
+        "font": "フォント",
+        "file_size": "ファイルサイズ"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "フォントサイズが 6 pt 未満です。投稿先で 6 pt 以上が求められる場合があります。",
+        "DPI_BELOW_300": "DPI が 300 未満です。印刷品質が不足する可能性があります。",
+        "FILE_SIZE_ABOVE_LIMIT": "書き出したファイルが最大ファイルサイズを超えています。"
       }
     },
     "signal_absorbance": "吸光度",
@@ -1688,6 +1731,7 @@
     "expand": "ドロワーを展開",
     "spectra": "スペクトル",
     "plots": "プロット",
+    "figure": "図",
     "resize": "ドロワーの高さを変更"
   },
   "jobs": {

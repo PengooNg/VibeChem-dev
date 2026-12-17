@@ -27,6 +27,8 @@ import { ProgressPill } from "./jobs/ProgressPill";
 import { ResourceMeter } from "./jobs/ResourceMeter";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
+import { FigureComposerTab } from "./plots/FigureComposerTab";
+import { useFigureComposer } from "./plots/figureComposer";
 import { PlotsTab } from "./plots/PlotsTab";
 import { SpectraTab } from "./plots/SpectraTab";
 import { resetPredict, togglePredict, usePredict } from "./predict/predictData";
@@ -205,6 +207,7 @@ export function App() {
     void syncTabs();
     closeImport(); // the engine drops an unfinished import when its project closes
     resetPredict(); // predictions belong to the project that ran them
+    useFigureComposer.getState().reset(); // figure panels belong to the project that made them
   }, [projectId]);
   const add = usePipeline((s) => s.add);
   const nodeCount = usePipeline((s) => s.nodes.length);
@@ -232,7 +235,7 @@ export function App() {
   const focusMode = useCanvasView((s) => s.focusMode);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
-  const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "jobs">("spectra");
+  const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "figure" | "jobs">("spectra");
   const [drawerHeight, setDrawerHeight] = useState<number | null>(readDrawerHeight);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
   const drawerDrag = useRef<{ startY: number; startHeight: number } | null>(null);
@@ -352,7 +355,8 @@ export function App() {
               </div>
             )}
           </div>
-          {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a) and Jobs.
+          {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a), the Figure
+              composer (T6.12b) and Jobs.
               Focus mode hides it; its height is remembered (R106 S4 (18)). */}
           {!focusMode && (
             <div className="bg-background relative flex shrink-0 flex-col border-t">
@@ -407,7 +411,7 @@ export function App() {
                   aria-label={t("drawer.title")}
                   className="flex h-full items-center gap-1"
                 >
-                  {(["spectra", "plots"] as const).map((tab) => (
+                  {(["spectra", "plots", "figure"] as const).map((tab) => (
                     <button
                       key={tab}
                       type="button"
@@ -479,6 +483,8 @@ export function App() {
                     <SpectraTab />
                   ) : drawerTab === "plots" ? (
                     <PlotsTab />
+                  ) : drawerTab === "figure" ? (
+                    <FigureComposerTab />
                   ) : (
                     <JobsPanel />
                   )}

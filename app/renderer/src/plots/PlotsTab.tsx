@@ -19,6 +19,7 @@ import {
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { Button } from "@/ui/Button";
 
 import { DendrogramCanvas } from "./DendrogramCanvas";
 import {
@@ -32,6 +33,7 @@ import {
   selectionStabilitySpec,
 } from "./diagnosticSpec";
 import { ExplorationChart } from "./ExplorationChart";
+import type { ExplorationChartSpec } from "./explorationCharts";
 import { groupingColumns, numericColumns, type PlotKind } from "./explorationData";
 import {
   correlationSpectrumSpec,
@@ -44,6 +46,7 @@ import {
   pcaVarianceSpec,
   type Projection,
 } from "./explorationSpec";
+import { MAX_FIGURE_PANELS, specToFigurePanel, useFigureComposer } from "./figureComposer";
 import { HeatmapCanvas } from "./HeatmapCanvas";
 import {
   availablePlotKinds,
@@ -55,6 +58,9 @@ import {
 const RESULT = "/api/v1/projects/{project_id}/results/{result_key}" as const;
 const DATA = "/api/v1/projects/{project_id}/results/{result_key}/data" as const;
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+
+/** Serial for figure-panel ids; the composer store only requires them to be unique. */
+let panelSerial = 0;
 
 type InfluenceMode = "leverage_residual" | "t2_q";
 type SpectraSeries = "coefficients" | "vip" | "loadings";
@@ -250,6 +256,7 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
         }),
       ),
   });
+  const figurePanels = useFigureComposer((state) => state.panels.length);
 
   if (available.length === 0 || kind === undefined)
     return <Hint text={t("plots.exploration.no_outputs")} />;
@@ -327,6 +334,13 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
     (needsModelSpectra && modelSpectra.isError);
   const projection = projectionResult.data;
 
+  // The one rendered convertible spec (T6.12b): "Add to figure" hands it to the composer store.
+  let currentSpec: ExplorationChartSpec | null = null;
+  const chart = (spec: ExplorationChartSpec): ReactNode => {
+    currentSpec = spec;
+    return <ExplorationChart spec={spec} />;
+  };
+
   let plot: ReactNode = null;
   if (!loading && !failed) {
     if ((kind === "heatmap" || kind === "correlation_matrix") && table !== undefined) {
@@ -348,21 +362,21 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
         numeric.length < 2 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart spec={correlationSpectrumSpec(table, t)} />
+          chart(correlationSpectrumSpec(table, t))
         );
     } else if (kind === "pca_variance" && projection != null) {
       plot =
         projection.n_components === 0 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart spec={pcaVarianceSpec(projection, t)} />
+          chart(pcaVarianceSpec(projection, t))
         );
     } else if (kind === "pca_loadings" && loadings.data !== undefined && projection != null) {
       plot =
         loadings.data.numRows === 0 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart spec={pcaLoadingsSpec(loadings.data, projection, pcX, t)} />
+          chart(pcaLoadingsSpec(loadings.data, projection, pcX, t))
         );
     } else if (
       kind === "pca_biplot" &&
@@ -374,14 +388,14 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
         table.numRows === 0 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart spec={pcaBiplotSpec(table, loadings.data, projection, pcX, pcY, t)} />
+          chart(pcaBiplotSpec(table, loadings.data, projection, pcX, pcY, t))
         );
     } else if (kind === "pca_scores" && table !== undefined && projection != null) {
       plot =
         table.numRows === 0 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart spec={pcaScoresSpec(table, projection, pcX, pcY, t)} />
+          chart(pcaScoresSpec(table, projection, pcX, pcY, t))
         );
     } else if (kind === "cv_curve") {
       const cv = resultsSummary?.cv_curve ?? null;
@@ -389,9 +403,9 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
       const yUnit = resultsSummary?.y_unit ?? null;
       plot =
         cv != null ? (
-          <ExplorationChart spec={cvCurveSpec(cv, yUnit, t)} />
+          chart(cvCurveSpec(cv, yUnit, t))
         ) : outer != null && outer.length > 0 ? (
-          <ExplorationChart spec={outerFoldSpec(outer, yUnit, t)} />
+          chart(outerFoldSpec(outer, yUnit, t))
         ) : (
           <Hint text={t("plots.exploration.empty")} />
         );
@@ -407,7 +421,7 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
       const roc = rocCurves.data;
       plot =
         roc !== undefined && roc.curves.length > 0 ? (
-          <ExplorationChart spec={rocCurveSpec(roc, t)} />
+          chart(rocCurveSpec(roc, t))
         ) : (
           <Hint text={t("plots.exploration.empty")} />
         );
@@ -415,7 +429,7 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
       const permutation = resultsSummary?.permutation ?? null;
       plot =
         permutation != null ? (
-          <ExplorationChart spec={permutationSpec(permutation, t)} />
+          chart(permutationSpec(permutation, t))
         ) : (
           <Hint text={t("plots.exploration.empty")} />
         );
@@ -423,7 +437,7 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
       const selections = resultsSummary?.selections ?? null;
       plot =
         selections != null && selections.length > 0 ? (
-          <ExplorationChart spec={selectionStabilitySpec(selections, axisUnit, t)} />
+          chart(selectionStabilitySpec(selections, axisUnit, t))
         ) : (
           <Hint text={t("plots.exploration.empty")} />
         );
@@ -436,15 +450,9 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
       plot = noDiagnostics ? (
         <Hint text={t("plots.exploration.empty")} />
       ) : (
-        <ExplorationChart
-          spec={influenceSpec(
-            predictions,
-            influenceMode,
-            influenceY,
-            resultsSummary?.y_unit ?? null,
-            t,
-          )}
-        />
+        chart(
+          influenceSpec(predictions, influenceMode, influenceY, resultsSummary?.y_unit ?? null, t),
+        )
       );
     } else if (kind === "model_spectra" && modelSpectra.data !== undefined) {
       const spectraTable = modelSpectra.data;
@@ -453,8 +461,8 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
         meta == null || spectraTable.numRows === 0 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart
-            spec={modelSpectraSpec(
+          chart(
+            modelSpectraSpec(
               spectraTable,
               meta,
               spectraSeries,
@@ -464,8 +472,8 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
                   ? String(loadingComponent)
                   : "",
               t,
-            )}
-          />
+            ),
+          )
         );
     } else if (
       table !== undefined &&
@@ -479,9 +487,7 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
         numeric.length === 0 || table.numRows === 0 ? (
           <Hint text={t("plots.exploration.empty")} />
         ) : (
-          <ExplorationChart
-            spec={generalChartSpec(kind, table, { x, y, group, colour: colourChoice }, unitFor, t)}
-          />
+          chart(generalChartSpec(kind, table, { x, y, group, colour: colourChoice }, unitFor, t))
         );
     }
   }
@@ -648,6 +654,28 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
               </option>
             ))}
           </SelectField>
+        )}
+        {currentSpec !== null && (
+          <Button
+            className="min-h-8 px-2 text-xs"
+            disabled={figurePanels >= MAX_FIGURE_PANELS}
+            onClick={() => {
+              const spec = currentSpec;
+              if (spec === null) return;
+              const panel = specToFigurePanel(spec, `panel-${String(panelSerial++)}`);
+              if (panel !== null) useFigureComposer.getState().addPanel(panel);
+            }}
+          >
+            {t("plots.exploration.add_to_figure")}
+            {figurePanels > 0 && (
+              <span
+                aria-hidden
+                className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums"
+              >
+                {figurePanels}
+              </span>
+            )}
+          </Button>
         )}
       </div>
       {loading && <Hint text={t("plots.exploration.loading")} />}
