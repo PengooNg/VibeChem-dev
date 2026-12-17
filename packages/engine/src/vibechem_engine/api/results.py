@@ -145,8 +145,8 @@ def summary(value: object, producer: Producer) -> dict[str, Any]:
     if isinstance(value, Results):
         found = value.predictions or {}
         confusion = None
-        if "class_true" in found and "class_pred" in found:
-            classes = [c.removeprefix("score_") for c in found if c.startswith("score_")]
+        classes = [c.removeprefix("score_") for c in found if c.startswith("score_")]
+        if classes and "class_true" in found and "class_pred" in found:
             matrix = confusion_matrix(found["class_true"], found["class_pred"], classes)
             confusion = {"classes": classes, "matrix": matrix.tolist()}
         return {"kind": value.kind, "metrics": _finite(value.metrics), "y_unit": value.y_unit,

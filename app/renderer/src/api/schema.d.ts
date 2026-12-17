@@ -713,6 +713,13 @@ export interface components {
             /** To */
             to: string;
         };
+        /** ConfusionSummary */
+        ConfusionSummary: {
+            /** Classes */
+            classes: string[];
+            /** Matrix */
+            matrix: number[][];
+        };
         /**
          * CreatePipeline
          * @description ``POST …/pipelines`` body.
@@ -1632,6 +1639,7 @@ export interface components {
         };
         /** ResultsSummary */
         ResultsSummary: {
+            confusion?: components["schemas"]["ConfusionSummary"] | null;
             /** Kind */
             kind: string;
             /** Leakage Safe */
