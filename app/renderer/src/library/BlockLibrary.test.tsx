@@ -3,9 +3,10 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useShowTips } from "@/settings/appSettings";
 import { FAVORITES_KEY, resetLibraryPrefs } from "@/state/libraryPrefs";
 
 import { BlockLibrary } from "./BlockLibrary";
@@ -52,6 +53,7 @@ function renderLibrary(onAdd = vi.fn()) {
 afterEach(() => {
   cleanup();
   request.mockReset();
+  useShowTips.setState({ showStudentTips: true });
   resetLibraryPrefs(); // favourites/recent recorded by an entry would show in the next test
 });
 
@@ -159,6 +161,56 @@ describe("BlockLibrary", () => {
     ]);
     expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "PLS regression" })).toBeNull();
+  });
+
+  it("shows no student tooltip or Learn hover card while tips are off, then shows them when on", async () => {
+    const withoutLearn: BlockSummary = {
+      ...block("model.unregistered", "model"),
+      title_key: "blocks.model.plsda.title",
+      tooltip_key: "blocks.model.plsda.tip",
+    };
+    request.mockResolvedValue({ blocks: [block("preprocess.snv", "preprocess"), withoutLearn] });
+    useShowTips.setState({ showStudentTips: false });
+    renderLibrary();
+
+    const plain = await screen.findByRole("button", { name: "PLS-DA" });
+    fireEvent.focus(plain);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    const snv = screen.getByRole("button", { name: "SNV" });
+    fireEvent.focus(snv);
+    expect(document.querySelector('[data-learn-popover="preprocess.snv"]')).toBeNull();
+    fireEvent.blur(snv);
+
+    act(() => {
+      useShowTips.setState({ showStudentTips: true });
+    });
+    fireEvent.focus(plain);
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "Assigns samples to classes",
+    );
+    fireEvent.focus(snv);
+    expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
+  });
+
+  it("announces an added block in a polite live region, replaces it and clears it (R88 (e))", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    const onAdd = renderLibrary();
+
+    await screen.findByRole("button", { name: "SNV" });
+    fireEvent.click(screen.getByRole("button", { name: "SNV" }));
+    expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
+    const status = screen.getByRole("status");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.textContent).toBe("Added SNV to the pipeline");
+
+    fireEvent.click(screen.getByRole("button", { name: "PLS regression" }));
+    expect(screen.getByRole("status").textContent).toBe("Added PLS regression to the pipeline");
+    await waitFor(
+      () => {
+        expect(screen.getByRole("status").textContent).toBe("");
+      },
+      { timeout: 2500 },
+    );
   });
 
   it("shows an engine failure and loads again on retry", async () => {

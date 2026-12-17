@@ -94,7 +94,8 @@ function Entry({
       blockId={item.blockId}
       title={item.title}
       classLabel={item.classLabel}
-      suppressed={dragging}
+      // Blocks with Learn content show the explanatory hover card, which is a student tip too.
+      suppressed={dragging || !tips}
       onLearnMore={onLearnMore}
     >
       {button}

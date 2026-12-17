@@ -60,7 +60,7 @@ async function open(preview: object = PREVIEW) {
 
 beforeEach(() => {
   mockRequest.mockReset();
-  useImport.setState({ pending: null });
+  useImport.setState({ pending: null, opener: null });
   resetPredict();
   useProject.setState({ project: { project_id: "prj_1" } as never });
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
@@ -162,6 +162,42 @@ describe("import panel", () => {
     });
     expect(usePipeline.getState().nodes).toEqual([]);
     expect(useImport.getState().pending).toBe(newer);
+  });
+
+  it("closes on Esc and gives focus back to the button that opened the import (R127 (b))", async () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Open import";
+    document.body.append(opener);
+    opener.focus();
+    await open();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useImport.getState().pending).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("returns focus to the opener on Cancel (R127 (b))", async () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Open import";
+    document.body.append(opener);
+    opener.focus();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(useImport.getState().pending).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("falls back to the Import button when no opener was remembered (R127 (b))", async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const importButton = document.createElement("button");
+    importButton.setAttribute("aria-label", "Import data");
+    document.body.append(importButton);
+    await open();
+    expect(useImport.getState().opener).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(importButton);
+    importButton.remove();
   });
 
   it("cannot import a file without spectral columns", async () => {
