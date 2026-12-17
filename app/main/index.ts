@@ -149,6 +149,8 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
+    minHeight: 600,
     show: false,
     webPreferences: {
       ...WEB_PREFERENCES,

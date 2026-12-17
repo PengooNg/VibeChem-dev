@@ -4,6 +4,7 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useTranslation } from "react-i18next";
 
+import { useShowTips } from "@/settings/appSettings";
 import { useSystemUsage } from "@/state/run";
 
 import { clampPercent, formatUsageTooltip, ramPercent } from "./format";
@@ -24,9 +25,11 @@ function MeterBar({ id, label, percent, tooltip, highSuffix, ariaLabel }: MeterB
   const ratio = percent === null ? 0 : Math.max(0, Math.min(1, percent / 100));
   const display = percent === null ? "—" : `${String(percent)}%`;
   const accessibleName = high ? `${ariaLabel} (${highSuffix})` : ariaLabel;
+  // The tooltip breaks the usage down; it stays shut while the student tips are off.
+  const tips = useShowTips((s) => s.showStudentTips);
 
   return (
-    <Tooltip.Root>
+    <Tooltip.Root {...(tips ? {} : { open: false })}>
       <Tooltip.Trigger asChild>
         <button
           type="button"

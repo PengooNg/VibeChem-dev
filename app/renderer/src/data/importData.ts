@@ -24,7 +24,10 @@ export interface Pending {
   purpose?: ImportPurpose;
 }
 
-export const useImport = create<{ pending: Pending | null }>()(() => ({ pending: null }));
+export const useImport = create<{ pending: Pending | null; opener: HTMLElement | null }>()(() => ({
+  pending: null,
+  opener: null,
+}));
 
 /** Monotonic version bumped whenever datasets are added/merged so pickers stay fresh. */
 export const useDatasetsVersion = create<{ version: number }>()(() => ({ version: 0 }));
@@ -46,6 +49,13 @@ export async function importFile(
   allFilesFilterName?: string,
 ): Promise<void> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
+  // The element that opened the import (the Import button): Esc and Cancel give it focus back.
+  useImport.setState({
+    opener:
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null,
+  });
   const picked = await window.vibechem.pickDataFile(title, filter, allFilesFilterName);
   if (picked === null) return;
   const paths = Array.isArray(picked) ? picked : [picked];

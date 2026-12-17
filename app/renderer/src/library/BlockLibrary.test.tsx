@@ -72,7 +72,9 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
 
     fireEvent.change(search, { target: { value: "zzz" } });
-    expect(screen.getByRole("status").textContent).toBe("No block matches “zzz”.");
+    // Two status regions exist since R88 (e): the no-match message is the one with the text.
+    const noMatch = screen.getByText("No block matches “zzz”.");
+    expect(noMatch.getAttribute("role")).toBe("status");
   });
 
   it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {

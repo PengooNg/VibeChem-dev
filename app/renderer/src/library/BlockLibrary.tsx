@@ -6,7 +6,7 @@
 // recently used blocks are listed above the class groups (TASKS.md T6.17a).
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Star } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -15,6 +15,7 @@ import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { LearnPopover } from "@/learn/LearnPopover";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
+import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
@@ -35,6 +36,7 @@ function Entry({
 }) {
   const { t } = useTranslation();
   const [dragging, setDragging] = useState(false);
+  const tips = useShowTips((s) => s.showStudentTips);
   const isFav = useLibraryPrefs((s) => s.favorites.includes(item.blockId));
   const starLabel = t(isFav ? "library.star_remove" : "library.star_add", { name: item.title });
   const button = (
@@ -98,7 +100,8 @@ function Entry({
       {button}
     </LearnPopover>
   ) : (
-    <Tooltip.Root {...(dragging ? { open: false } : {})}>
+    // The student tip is a teaching tooltip: it never opens while the tips are switched off.
+    <Tooltip.Root {...(dragging || !tips ? { open: false } : {})}>
       <Tooltip.Trigger asChild>{button}</Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content
@@ -171,11 +174,33 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const favItems = showPrefs ? saved(favorites) : [];
   const recentItems = showPrefs ? saved(recent) : [];
 
+  // R88 (e): one polite live region says what was added, replaced by the next add and cleared.
+  const [announcement, setAnnouncement] = useState("");
+  const announceTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
+    },
+    [],
+  );
+  const addFromLibrary = (blockId: string) => {
+    const item = byId.get(blockId);
+    setAnnouncement(item === undefined ? "" : t("library.added", { name: item.title }));
+    if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
+    announceTimer.current = window.setTimeout(() => {
+      setAnnouncement("");
+    }, 1000);
+    onAdd(blockId);
+  };
+
   return (
     <aside
       aria-label={t("library.title")}
       className="bg-surface flex min-h-0 w-60 shrink-0 flex-col border-r"
     >
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
       <div className="flex flex-col gap-2 border-b p-3">
         <h2 className="text-[13px] font-semibold">{t("library.title")}</h2>
         <input
@@ -223,7 +248,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             <PrefSection
               label={t("library.favorites")}
               items={favItems}
-              onAdd={onAdd}
+              onAdd={addFromLibrary}
               onLearnMore={openLearn}
             />
           )}
@@ -231,7 +256,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             <PrefSection
               label={t("library.recent")}
               items={recentItems}
-              onAdd={onAdd}
+              onAdd={addFromLibrary}
               onLearnMore={openLearn}
             />
           )}
@@ -243,7 +268,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               <ul>
                 {group.items.map((item) => (
                   <li key={item.blockId}>
-                    <Entry item={item} onAdd={onAdd} onLearnMore={openLearn} />
+                    <Entry item={item} onAdd={addFromLibrary} onLearnMore={openLearn} />
                   </li>
                 ))}
               </ul>
