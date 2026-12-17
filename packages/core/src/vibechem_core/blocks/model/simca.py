@@ -7,8 +7,8 @@ Ports:          in  -> spectra     : Spectra (requires classes)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Wold (1976), Pattern Recognit. 8(3), 127-139;
-                Pomerantsev (2008), J. Chemom. 22(11-12), 599-607;
-                Kucheryavskiy, Rodionova & Pomerantsev (2024), Chemom. Intell. Lab. Syst. 253, 105201;
+                Pomerantsev (2008), J. Chemom. 22(11-12), 601-609;
+                Kucheryavskiy, Rodionova & Pomerantsev (2024), J. Chemom. 38(7), e3556;
                 Jackson & Mudholkar (1979), Technometrics 21(3), 341-349;
                 Tracy, Young & Mason (1992), J. Qual. Technol. 24(2), 88-95
 METHODS:        docs/METHODS.md#simca
