@@ -314,8 +314,7 @@ def cross_validate(
             predictions[f"y_pred_{col}"] = scores[:, j]
         fold_lvs = [n_lv] * len(fold_runs) if n_lv_per_fold is None else list(n_lv_per_fold)
         if all(lv >= 1 for lv in fold_lvs) and all(
-            "rotations" in r.state.arrays and "model_type" not in r.state.values
-            for r in fold_runs
+            "rotations" in r.state.arrays and "model_type" not in r.state.values for r in fold_runs
         ):
             diagnostics: list[dict[str, NDArray[np.float64]]] = []
             for r, fold_lv in zip(fold_runs, fold_lvs, strict=True):
