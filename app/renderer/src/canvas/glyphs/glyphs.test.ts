@@ -69,6 +69,7 @@ const REGISTERED = [
   "model.plsda",
   "model.qda",
   "model.ridge",
+  "model.simca",
   "select.cars",
   "select.ipls",
   "select.jackknife",

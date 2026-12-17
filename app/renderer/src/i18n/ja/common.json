@@ -577,6 +577,18 @@
           "metric.options.manhattan": "マンハッタン",
           "metric.options.cosine": "コサイン"
         }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "クラスごとに別々の主成分モデルを当てはめます。スペクトルはどのクラスにも当てはまらないことも、複数のクラスに当てはまることもあります。既定ではデータ駆動の判定を使います。",
+        "search": "SIMCA, DD-SIMCA, ソフト独立モデリング分類, クラスモデリング, 認証, 分類",
+        "params": {
+          "n_components": "クラスごとの主成分の数",
+          "acceptance": "判定ルール",
+          "acceptance.options.dd_simca": "データ駆動 (DD-SIMCA)",
+          "acceptance.options.classic": "従来の T²・Q 限界",
+          "alpha": "第 1 種の誤り (alpha)"
+        }
       }
     },
     "validate": {

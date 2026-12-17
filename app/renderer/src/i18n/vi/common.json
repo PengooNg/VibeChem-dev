@@ -577,6 +577,18 @@
           "metric.options.manhattan": "Manhattan",
           "metric.options.cosine": "Cos"
         }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "Mỗi lớp được mô hình hóa bằng một mô hình thành phần chính riêng. Một phổ có thể không khớp lớp nào hoặc khớp nhiều lớp; mặc định dùng tiêu chuẩn chấp nhận từ dữ liệu.",
+        "search": "SIMCA, DD-SIMCA, mô hình hóa lớp độc lập mềm, mô hình hóa lớp, xác thực, phân loại",
+        "params": {
+          "n_components": "Thành phần chính mỗi lớp",
+          "acceptance": "Quy tắc chấp nhận",
+          "acceptance.options.dd_simca": "Từ dữ liệu (DD-SIMCA)",
+          "acceptance.options.classic": "Giới hạn T² và Q cổ điển",
+          "alpha": "Sai số loại I (alpha)"
+        }
       }
     },
     "validate": {

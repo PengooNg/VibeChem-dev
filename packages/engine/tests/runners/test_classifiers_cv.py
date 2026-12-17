@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/tests/runners/test_classifiers_cv.py
 """End-to-end runner tests for the classifier blocks (``model.lda``, ``model.qda``,
-``model.pca_lda``, ``model.knn``) in ``validate.cv``, ``validate.nested_cv`` and
+``model.pca_lda``, ``model.knn``, ``model.simca``) in ``validate.cv``, ``validate.nested_cv`` and
 ``validate.test_set``."""
 
 from __future__ import annotations
@@ -176,6 +176,7 @@ MODELS: list[tuple[str, dict[str, Any]]] = [
     ("model.qda", {"reg_param": 0.1}),
     ("model.pca_lda", {"n_components": 3, "n_components_mode": "fixed"}),
     ("model.knn", {"n_neighbors": 5}),
+    ("model.simca", {"n_components": 3}),
 ]
 
 
@@ -195,6 +196,12 @@ def test_classifiers_cv_nested_cv_and_test_set(block_id: str, params: dict[str, 
     assert cv_res.predictions is not None
     assert "class_pred" in cv_res.predictions
     assert "score_a" in cv_res.predictions
+    if block_id == "model.simca":
+        assert cv_res.metrics["n_lv"] == 1.0
+        for c in ("a", "b", "c"):
+            member = cv_res.predictions[f"member_{c}"]
+            assert member.dtype == np.bool_
+            assert np.array_equal(member, cv_res.predictions[f"score_{c}"] > 0)
 
     # validate.nested_cv: outer classification metrics are computed and finite
     nested_run = _run(_nested_doc(block_id, params), data)
@@ -206,6 +213,13 @@ def test_classifiers_cv_nested_cv_and_test_set(block_id: str, params: dict[str, 
         assert np.isfinite(nested_res.metrics[key]), (block_id, key, nested_res.metrics[key])
     assert len(nested_res.details["outer"]) == 3
     assert nested_res.details["per_class"].keys() == {"a", "b", "c"}
+    if block_id == "model.simca":
+        assert nested_res.predictions is not None
+        assert np.all(nested_res.predictions["n_lv"] == 1)
+        for c in ("a", "b", "c"):
+            member = nested_res.predictions[f"member_{c}"]
+            assert member.dtype == np.bool_
+            assert np.array_equal(member, nested_res.predictions[f"score_{c}"] > 0)
 
     # validate.test_set: prediction-set classification metrics are computed and finite
     ts_run = _run(_test_set_doc(block_id, params), data)
@@ -219,3 +233,9 @@ def test_classifiers_cv_nested_cv_and_test_set(block_id: str, params: dict[str, 
     assert ts_res.predictions is not None
     assert "class_pred" in ts_res.predictions
     assert np.isfinite(ts_res.metrics["n_lv"])
+    if block_id == "model.simca":
+        assert ts_res.metrics["n_lv"] == 1.0
+        for c in ("a", "b", "c"):
+            member = ts_res.predictions[f"member_{c}"]
+            assert member.dtype == np.bool_
+            assert np.array_equal(member, ts_res.predictions[f"score_{c}"] > 0)

@@ -22,6 +22,7 @@ from vibechem_core.blocks.model.pcr import PCR, PCRParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.model.ridge import Ridge, RidgeParams
+from vibechem_core.blocks.model.simca import SIMCA, SIMCAParams
 from vibechem_core.blocks.validate.cv import (
     VALIDATION_CLASS_MISSING_IN_FOLD,
     VALIDATION_FOLDS_INVALID,
@@ -407,6 +408,36 @@ def test_class_missing_from_a_training_fold_warns_and_scores_zero() -> None:
     assert all(p["class"] == "c" for p in found)
     preds = cast(Any, result.predictions)
     assert (preds["score_c"][preds["class_true"] == "c"] == 0).all()
+
+
+def simca_cv(data: SpectralDataset, folds: FoldSet, **values: Any) -> Results:
+    fit = parse_params(SIMCAParams, {"n_components": 3})
+    fold_runs = [
+        FoldRun(f, SIMCA().fit(data.rows(f.train), fit), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    out = CrossValidation().apply(
+        SIMCA().fit(data, fit), folds, parse_params(CVParams, values), fold_runs
+    )
+    return cast(Results, out["results"])
+
+
+def test_simca_cv_member_columns_equal_score_above_zero() -> None:
+    labels = ["a"] * 8 + ["b"] * 8 + ["c"] * 8
+    data = classes_dataset(labels)
+    folds = kfold(data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", VibeChemWarning)
+        result = simca_cv(data, folds)
+    preds = cast(Any, result.predictions)
+    assert result.metrics["n_lv"] == 1.0
+    for c in ("a", "b", "c"):
+        member = preds[f"member_{c}"]
+        assert member.dtype == np.bool_
+        assert np.array_equal(member, preds[f"score_{c}"] > 0)
+        zero = preds[f"score_{c}"] == 0
+        assert zero.any()
+        assert not member[zero].any()
 
 
 def test_monte_carlo_cv_runs_through_cross_validate_and_matches_sklearn() -> None:

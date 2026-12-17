@@ -8,7 +8,7 @@ Public datasets with published results, used by reference tests (QA.md §3) and 
 | Name | File | Spectra × axis points | Axis | Target | Groups | Licence | Expected values |
 |---|---|---|---|---|---|---|---|
 | `gasoline_nir` | `gasoline_nir.csv` | 60 × 401 | 900–1700 nm, step 2 nm | `octane` (octane number, numeric) | none | factual data from a publication, credited (see below) | `expected/gasoline_nir_pls.json`, `expected/gasoline_nir_splits.json` |
-| `olive_oil_ftir` | `olive_oil_ftir.csv` | 120 × 570 | 798.892–1896.8085 cm⁻¹, step ≈ 1.9295 cm⁻¹ | `country` (Greece, Italy, Portugal, Spain) | `oil` (1–60, two spectra per oil) | CC0-1.0 | `expected/olive_oil_ftir_classification.json` |
+| `olive_oil_ftir` | `olive_oil_ftir.csv` | 120 × 570 | 798.892–1896.8085 cm⁻¹, step ≈ 1.9295 cm⁻¹ | `country` (Greece, Italy, Portugal, Spain) | `oil` (1–60, two spectra per oil) | CC0-1.0 | `expected/olive_oil_ftir_classification.json`, `expected/olive_oil_ftir_simca.json` |
 
 ## gasoline_nir: NIR spectra and octane numbers of 60 gasoline samples
 - **What:** diffuse reflectance NIR spectra, log(1/R), 900–1700 nm in 2 nm steps (401 points), and the octane number of each sample.
@@ -40,3 +40,11 @@ Public datasets with published results, used by reference tests (QA.md §3) and 
 - **File:** copied unchanged from Quan's upload (2026-11-27); Git stores it with LF line endings (`.gitattributes`). SHA-256 of the upload (CRLF) `7289274c9c3907872d251e0f75652ff6b9ab145c7c0145cfbfa6a7effb88194c`, of the stored LF form `f9d1494e98316cea5f52feb9c16adb4bdeb72e3103bfe506351a98d9675da29e`.
 - **Used by tests:** `simpls_pls2.predictions`, `vip_pls1.vip`, `vip_pls2.vip` (`packages/core/tests/blocks/model/test_pls.py`). `simpls_pls2.coefficients`, `simpls_pls2.ols_predictions` and `vip_pls2.vip_hand_formula_on_pls_oscorespls` are informational only. mixOmics stops at its own `tol = 1e-12`, looser than our NIPALS setting (METHODS.md #pls); our VIP PLS2 still agrees to about 1e-12 relative.
 - **Not covered:** VIP of SIMPLS models (MATLAB `plsregress` convention; no R equivalent), so that part stays provisional (RISKS.md).
+
+## DD-SIMCA reference values (`expected/olive_oil_ftir_simca.json`)
+- **What:** values from other software for METHODS.md #simca. No new data: the file refers to `olive_oil_ftir.csv` (its SHA-256 is in the file's `input_sha256`) and holds only computed values.
+- **Software:** ddsimca-py 1.1.0 (PyPI `ddsimca`, MIT, Sergey Kucheryavskiy, github.com/svkucheryavski/ddsimca-py), the Python version of the mda.tools DD-SIMCA web app described in Kucheryavskiy S, Rodionova O, Pomerantsev A (2024) A comprehensive tutorial on Data-Driven SIMCA: Theory and implementation in web. *Journal of Chemometrics* 38(7):e3556. doi:10.1002/cem.3556. Not a project dependency: installed once (2026-12-17) in a throwaway virtual environment outside the repository (Python 3.12.16, numpy 2.5.5, scipy 1.18.1, pandas 3.1.2; recorded in the file's `environment`), run with `python -I` from another directory. No code from the package is copied; its own demo data (the Oregano set of the 2024 paper) is not used.
+- **Calls:** for each country c: `ddsimca(train_c, ncomp=3)` on that country's spectra (defaults `center=True`, `scale=False`), then `m.predict(all_120_spectra, lim_type="classic", alpha=a)` for a = 0.05 and 0.01. Stored per country, at 3 components: `n_train`, `h0`, `Nh`, `q0`, `Nq` (for 1–3 components), the score distance `h`, orthogonal distance `q` and full distance `f` of all 120 spectra (row order of the CSV, `sample_ids`), `f_crit_alpha_<a>` and `accepted_alpha_<a>`.
+- **Format:** JSON with one list per line (reformatted with the Python standard library after the run; values unchanged, the script checked equality). SHA-256 of the stored file: `a4923b37b9c353392f5a8014ddbe6485fcb76f40c0afb86efdace98de73ea39b`.
+- **Check before committing (not a reference test):** the T6.04a `explore.pca` block's T² and Q, with the METHODS.md #simca moments, reproduced every h, q and f to 2.1e-12 relative and every N_h, N_q and decision exactly.
+- **Used by tests:** `packages/core/tests/blocks/model/test_simca.py`.
