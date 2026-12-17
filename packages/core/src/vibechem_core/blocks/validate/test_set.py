@@ -31,7 +31,7 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
 from vibechem_core.blocks.model._classify import predict_classifier_table, simca_membership
-from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.model.pls import PLS, PLSParams, pls_diagnostics, truncate
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Results, SpectralDataset
@@ -175,6 +175,12 @@ class TestSet(Block):
             **{f"y_true_{col}": spectra.y[:, j] for j, col in enumerate(columns)},
             **{f"y_pred_{col}": pred_table[f"y_pred_{col}"] for col in columns},
         }
+        if "rotations" in model.arrays and "model_type" not in model.values:
+            model_state = model
+            if model_state.values.get("tuning_param", "n_components") is not None:
+                model_state = truncate(model_state, int(n_lv))
+            diag = pls_diagnostics(model_state, spectra)
+            predictions.update({name: diag[name] for name in ("t2", "q", "leverage", "dmodx")})
         units: set[str] = set(spectra.y_units or ())
         return Results(
             kind="test_set",
