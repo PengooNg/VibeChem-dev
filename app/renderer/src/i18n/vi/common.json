@@ -1990,5 +1990,18 @@
     "data": {
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
     }
+  },
+  "guided": {
+    "mode_label": "Chế độ xem",
+    "canvas": "Canvas",
+    "guided": "Hướng dẫn",
+    "title": "Chế độ hướng dẫn",
+    "steps": "Các bước",
+    "step": "Bước {{n}} / {{total}}",
+    "warnings": "Những điều cần kiểm tra",
+    "replicates": "Phát hiện mẫu lặp: dữ liệu có {{count}} nhóm, nhưng {{block}} chia các hàng một cách ngẫu nhiên. Hãy dùng CV k phần theo nhóm để các mẫu lặp luôn đi cùng nhau.",
+    "no_issues": "Không tìm thấy vấn đề nào cho bước này.",
+    "empty": "Chưa có bước nào. Hãy bắt đầu từ mẫu hoặc nhập dữ liệu.",
+    "select_hint": "Nhấn Enter để sửa tham số của bước này ở bên phải. Ctrl+Enter chạy toàn bộ quy trình."
   }
 }

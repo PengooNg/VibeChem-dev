@@ -10,6 +10,7 @@ import { LANGUAGES, resources } from "./i18n";
 import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
 import { useExecution } from "./state/execution";
+import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
 
 // uPlot needs a real canvas; the e2e tests cover drawing.
@@ -56,6 +57,16 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  useCanvasView.setState({ mode: "canvas", focusMode: false });
+  usePipeline.setState({
+    meta: null,
+    nodes: [],
+    edges: [],
+    groups: [],
+    frames: [],
+    unplaced: 0,
+    next: 1,
+  });
   useProject.setState({ project: null, save: null, error: null, checked: null });
 });
 
@@ -101,6 +112,74 @@ describe("App", () => {
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
+  });
+
+  it("switches Canvas/Guided from the header without changing the pipeline, undo or save", () => {
+    useCanvasView.setState({ mode: "canvas", focusMode: false });
+    usePipeline.setState({
+      meta: null,
+      nodes: [
+        {
+          id: "nd_1",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "data.dataset", params: { dataset_id: "ds_1" } },
+          selected: true,
+        },
+        {
+          id: "nd_2",
+          type: "library",
+          position: { x: 200, y: 0 },
+          data: { blockId: "preprocess.snv" },
+        },
+      ],
+      edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
+      groups: [
+        {
+          group_id: "grp_1",
+          label: "Prep",
+          node_ids: ["nd_1", "nd_2"],
+          promoted_params: [],
+          collapsed: false,
+        },
+      ],
+      frames: [
+        { frame_id: "frm_1", label: "All", node_ids: ["nd_1", "nd_2"], color: null, notes: null },
+      ],
+      unplaced: 0,
+      next: 3,
+    });
+    useProject.setState({ project: null, save: "saved", error: null, checked: null });
+    renderApp();
+    const snapshot = () => {
+      const { nodes, edges, groups, frames } = usePipeline.getState();
+      return JSON.stringify({ nodes, edges, groups, frames });
+    };
+    const before = snapshot();
+    const historyBefore = usePipeline.temporal.getState().pastStates.length;
+    const saveBefore = useProject.getState().save;
+
+    const canvas = screen.getByRole("button", { name: "Canvas" });
+    const guided = screen.getByRole("button", { name: "Guided" });
+    expect(canvas.getAttribute("aria-pressed")).toBe("true");
+    expect(guided.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(guided);
+    expect(useCanvasView.getState().mode).toBe("guided");
+    expect(guided.getAttribute("aria-pressed")).toBe("true");
+    expect(canvas.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("heading", { name: "Guided mode" })).toBeTruthy();
+    expect(snapshot()).toBe(before);
+    expect(useProject.getState().save).toBe(saveBefore);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(historyBefore);
+
+    fireEvent.click(canvas);
+    expect(useCanvasView.getState().mode).toBe("canvas");
+    expect(canvas.getAttribute("aria-pressed")).toBe("true");
+    expect(guided.getAttribute("aria-pressed")).toBe("false");
+    expect(snapshot()).toBe(before);
+    expect(useProject.getState().save).toBe(saveBefore);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(historyBefore);
   });
 
   it("shows a refused Run's reason in the banner and clears it on Dismiss (R101 (h))", () => {

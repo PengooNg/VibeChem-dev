@@ -1990,5 +1990,18 @@
     "data": {
       "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
     }
+  },
+  "guided": {
+    "mode_label": "View mode",
+    "canvas": "Canvas",
+    "guided": "Guided",
+    "title": "Guided mode",
+    "steps": "Steps",
+    "step": "Step {{n}} of {{total}}",
+    "warnings": "Things to check",
+    "replicates": "Replicates detected: {{count}} groups in the data, but {{block}} splits rows at random. Use Group k-fold so replicates stay together.",
+    "no_issues": "No problems found for this step.",
+    "empty": "No steps yet. Start from a template or import data.",
+    "select_hint": "Press Enter to edit this step's parameters on the right. Ctrl+Enter runs the pipeline."
   }
 }

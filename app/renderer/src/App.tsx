@@ -9,8 +9,10 @@ import {
   FileUp,
   FlaskConical,
   FolderOpen,
+  ListOrdered,
   Maximize2,
   Minimize2,
+  Workflow,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +23,7 @@ import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { TemplateCards } from "./canvas/TemplateCards";
 import { closeImport, importErrorText, importFile, useImport } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
+import { GuidedView } from "./guided/GuidedView";
 import { InspectorDock } from "./inspector/InspectorDock";
 import { ExecutionToolbar } from "./jobs/ExecutionToolbar";
 import { JobsPanel } from "./jobs/JobsPanel";
@@ -260,6 +263,8 @@ export function App() {
   };
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
+  const mode = useCanvasView((s) => s.mode);
+  const guided = mode === "guided";
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "figure" | "jobs">("spectra");
@@ -311,6 +316,38 @@ export function App() {
           <div className="hidden min-[960px]:flex">
             <ResourceMeter />
           </div>
+          <div
+            role="group"
+            aria-label={t("guided.mode_label")}
+            className="flex shrink-0 items-center gap-1"
+          >
+            <Button
+              aria-pressed={mode === "canvas"}
+              aria-label={t("guided.canvas")}
+              title={t("guided.canvas")}
+              onClick={() => {
+                useCanvasView.getState().setMode("canvas");
+              }}
+              className={`size-8 justify-center px-0 ${
+                mode === "canvas" ? "border-primary bg-surface-2 text-foreground" : ""
+              }`}
+            >
+              <Workflow aria-hidden size={16} />
+            </Button>
+            <Button
+              aria-pressed={mode === "guided"}
+              aria-label={t("guided.guided")}
+              title={t("guided.guided")}
+              onClick={() => {
+                useCanvasView.getState().setMode("guided");
+              }}
+              className={`size-8 justify-center px-0 ${
+                mode === "guided" ? "border-primary bg-surface-2 text-foreground" : ""
+              }`}
+            >
+              <ListOrdered aria-hidden size={16} />
+            </Button>
+          </div>
           <Button
             aria-pressed={focusMode}
             aria-label={t(focusMode ? "toolbar.focus_mode_exit" : "toolbar.focus_mode")}
@@ -358,12 +395,17 @@ export function App() {
         <main className="flex min-w-0 flex-1 flex-col">
           <CanvasTabs />
           <div className="relative min-h-48 flex-1">
-            <SkeletonCanvas
-              onInspect={() => {
-                useLearn.getState().openInspector();
-                setFocusInspector((n) => n + 1);
-              }}
-            />
+            {/* The canvas stays mounted in Guided mode (its window shortcuts keep working) but is
+                hidden and inert; the mode is view state only (TASKS.md T6.16). */}
+            <div className={guided ? "hidden" : "contents"} inert={guided}>
+              <SkeletonCanvas
+                onInspect={() => {
+                  useLearn.getState().openInspector();
+                  setFocusInspector((n) => n + 1);
+                }}
+              />
+            </div>
+            {guided && <GuidedView />}
             {projectId !== undefined && pending === null && nodeCount === 0 && (
               // Cards only on a canvas with no block at all: nothing can sit over a block.
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
