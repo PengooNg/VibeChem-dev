@@ -199,7 +199,12 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       aria-label={t("library.title")}
       className="bg-surface flex min-h-0 w-60 shrink-0 flex-col border-r"
     >
-      <span role="status" aria-live="polite" className="sr-only">
+      <span
+        data-testid="library-announce"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
         {announcement}
       </span>
       <div className="flex flex-col gap-2 border-b p-3">

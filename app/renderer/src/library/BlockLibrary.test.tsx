@@ -74,9 +74,7 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
 
     fireEvent.change(search, { target: { value: "zzz" } });
-    // Two status regions exist since R88 (e): the no-match message is the one with the text.
-    const noMatch = screen.getByText("No block matches “zzz”.");
-    expect(noMatch.getAttribute("role")).toBe("status");
+    expect(screen.getByRole("status").textContent).toBe("No block matches “zzz”.");
   });
 
   it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {
@@ -201,15 +199,17 @@ describe("BlockLibrary", () => {
     await screen.findByRole("button", { name: "SNV" });
     fireEvent.click(screen.getByRole("button", { name: "SNV" }));
     expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
-    const status = screen.getByRole("status");
+    const status = screen.getByTestId("library-announce");
     expect(status.getAttribute("aria-live")).toBe("polite");
     expect(status.textContent).toBe("Added SNV to the pipeline");
 
     fireEvent.click(screen.getByRole("button", { name: "PLS regression" }));
-    expect(screen.getByRole("status").textContent).toBe("Added PLS regression to the pipeline");
+    expect(screen.getByTestId("library-announce").textContent).toBe(
+      "Added PLS regression to the pipeline",
+    );
     await waitFor(
       () => {
-        expect(screen.getByRole("status").textContent).toBe("");
+        expect(screen.getByTestId("library-announce").textContent).toBe("");
       },
       { timeout: 2500 },
     );
