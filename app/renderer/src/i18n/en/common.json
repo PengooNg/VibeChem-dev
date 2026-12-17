@@ -577,6 +577,18 @@
           "metric.options.manhattan": "Manhattan",
           "metric.options.cosine": "Cosine"
         }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "Fits a separate principal component model to each class. A spectrum can fit no class or several classes; acceptance is data-driven by default.",
+        "search": "SIMCA, DD-SIMCA, soft independent modelling of class analogy, class modelling, authentication, classification",
+        "params": {
+          "n_components": "Principal components per class",
+          "acceptance": "Acceptance rule",
+          "acceptance.options.dd_simca": "Data-driven (DD-SIMCA)",
+          "acceptance.options.classic": "Classic T² and Q limits",
+          "alpha": "Type I error (alpha)"
+        }
       }
     },
     "validate": {

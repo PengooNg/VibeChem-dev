@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/model/_classify.py
 """Shared helpers for the classifier blocks (``model.lda``, ``model.qda``,
-``model.pca_lda``, ``model.knn``).
+``model.pca_lda``, ``model.knn``, ``model.simca``).
 
 Every classifier state uses the same prediction table as ``model.plsda`` and a small
 model-specific score layout in pure NumPy arrays (ADR-007: no pickle). The
@@ -19,7 +19,7 @@ from sklearn.neighbors import KNeighborsClassifier  # pyright: ignore[reportMiss
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, FittedRows, State
 from vibechem_core.blocks.model.pls import _checked_X, _no_nan  # pyright: ignore[reportPrivateUsage]
-from vibechem_core.data import SpectralDataset
+from vibechem_core.data import Axis, AxisUnit, SpectralDataset
 from vibechem_core.errors import BlockInputError
 
 # Node error: a classifier's training data cannot support the requested model.
@@ -152,7 +152,71 @@ def _scores_for(model_type: str, state: State, X: NDArray[np.float64]) -> NDArra
         )
         model.fit(a["X_train"], a["y_codes"])
         return np.asarray(model.predict_proba(X), dtype=np.float64)
+    if model_type == "simca":
+        return 1.0 - _simca_distances(state, X)[2]
     raise ValueError(f"unknown classifier model_type {model_type!r}")
+
+
+def _simca_distances(
+    state: State, X: NDArray[np.float64]
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    from vibechem_core.blocks.explore.pca import PCA, PCAParams  # noqa: PLC0415
+
+    a = state.arrays
+    classes = cast(list[str], state.values["classes"])
+    G = len(classes)
+    n = int(X.shape[0])
+    data = SpectralDataset(
+        X,
+        Axis(a["axis"], cast(AxisUnit, state.values["axis_unit"])),
+        signal_unit="arbitrary",
+        sample_ids=[f"s{i}" for i in range(n)],
+        row_index=np.arange(n, dtype=np.int64),
+        source_id="model.simca",
+    )
+    components = cast(list[int], state.values["class_n_components"])
+    n_train = cast(list[int], state.values["class_n_train"])
+    t2 = np.empty((n, G), dtype=np.float64)
+    q = np.empty((n, G), dtype=np.float64)
+    for g in range(G):
+        pca_state = State(
+            {
+                "n_components": components[g],
+                "n_train": n_train[g],
+                "axis_unit": state.values["axis_unit"],
+            },
+            {
+                "mean": a[f"mean_{g}"],
+                "loadings": a[f"loadings_{g}"],
+                "eigenvalues": a[f"eigenvalues_{g}"],
+                "axis": a["axis"],
+            },
+        )
+        out = PCA().apply(data, PCAParams(), pca_state)
+        t2[:, g] = out["t2"]
+        q[:, g] = out["q"]
+    if state.values["acceptance"] == "dd_simca":
+        d = (a["n_h"] * t2 / a["h0"] + a["n_q"] * q / a["q0"]) / a["f_crit"]
+    else:
+        d = np.maximum(t2 / a["t2_limit"], q / a["q_limit"])
+    return t2, q, np.asarray(d, dtype=np.float64)
+
+
+def simca_distances(
+    state: State, spectra: SpectralDataset
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Per-class T², Q and relative distance d, each ``(n, G)``, for a SIMCA state."""
+    return _simca_distances(state, _checked_X(spectra, state))
+
+
+def simca_membership(state: State, scores: NDArray[np.float64]) -> dict[str, NDArray[np.bool_]]:
+    """``member_<class>`` columns (``score > 0``, strict) for SIMCA, else empty."""
+    if state.values.get("model_type") != "simca":
+        return {}
+    classes = cast(list[str], state.values["classes"])
+    return {
+        f"member_{c}": np.asarray(scores[:, g] > 0, dtype=np.bool_) for g, c in enumerate(classes)
+    }
 
 
 def predict_classifier_scores(state: State, spectra: SpectralDataset) -> NDArray[np.float64]:

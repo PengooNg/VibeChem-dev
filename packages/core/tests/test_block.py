@@ -485,6 +485,7 @@ def test_default_registry_block_costs() -> None:
         "model.qda",
         "model.pca_lda",
         "model.knn",
+        "model.simca",
         "validate.cv",
         "validate.grid_search",
         "validate.nested_cv",
