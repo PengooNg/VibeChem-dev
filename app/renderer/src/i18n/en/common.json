@@ -1641,6 +1641,7 @@
     }
   },
   "templates": {
+    "new": "New from template",
     "heading": "Start from a template",
     "nodes_one": "{{count}} block",
     "nodes_other": "{{count}} blocks",

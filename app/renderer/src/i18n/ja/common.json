@@ -1641,6 +1641,7 @@
     }
   },
   "templates": {
+    "new": "テンプレートから新規作成",
     "heading": "テンプレートから始める",
     "nodes_one": "{{count}} ブロック",
     "nodes_other": "{{count}} ブロック",

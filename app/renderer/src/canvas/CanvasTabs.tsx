@@ -26,6 +26,8 @@ import {
 } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
+import { TemplateMenu } from "./TemplateMenu";
+
 const ITEM =
   "flex min-h-8 cursor-default items-center rounded-sm px-2 text-[13px] break-words outline-none data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 const ICON_BUTTON =
@@ -193,6 +195,7 @@ export function CanvasTabs() {
       >
         <Plus aria-hidden size={16} />
       </Button>
+      <TemplateMenu />
       {closed.length > 0 && (
         <div
           className="relative"

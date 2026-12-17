@@ -1641,6 +1641,7 @@
     }
   },
   "templates": {
+    "new": "Tạo mới từ mẫu",
     "heading": "Bắt đầu từ mẫu",
     "nodes_one": "{{count}} khối",
     "nodes_other": "{{count}} khối",

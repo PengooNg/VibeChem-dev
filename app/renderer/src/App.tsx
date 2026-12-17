@@ -42,7 +42,7 @@ import { useLibraryPrefs } from "./state/libraryPrefs";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
-import { isStartCanvas, syncTabs, useTabs } from "./state/tabs";
+import { syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
 /** Bottom-drawer height in px, remembered on this machine (R106 S4 (18)). */
@@ -208,9 +208,7 @@ export function App() {
     resetPredict(); // predictions belong to the project that ran them
   }, [projectId]);
   const add = usePipeline((s) => s.add);
-  const nodes = usePipeline((s) => s.nodes);
-  const edges = usePipeline((s) => s.edges);
-  const nodeCount = nodes.length;
+  const nodeCount = usePipeline((s) => s.nodes.length);
   const pending = useImport((s) => s.pending);
   const [emptyImportError, setEmptyImportError] = useState<{
     projectId: string;
@@ -334,32 +332,26 @@ export function App() {
                 setFocusInspector((n) => n + 1);
               }}
             />
-            {projectId !== undefined && pending === null && isStartCanvas(nodes, edges) && (
-              <div
-                className={`pointer-events-none absolute inset-0 flex justify-center p-6 ${
-                  nodeCount === 0 ? "items-center" : "items-end"
-                }`}
-              >
-                {/* Only the panels take pointer events: blocks and wires behind stay clickable. */}
-                <div className="pointer-events-none flex max-h-full w-full max-w-3xl flex-col gap-4">
-                  {nodeCount === 0 && (
-                    <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
-                      <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
-                      {emptyImportError?.projectId === projectId && (
-                        <p role="alert" className="text-state-error text-xs">
-                          {importErrorText(emptyImportError.error, t)}
-                        </p>
-                      )}
-                      <Button
-                        variant="primary"
-                        onClick={() => {
-                          doImport(projectId);
-                        }}
-                      >
-                        {t("import.button")}
-                      </Button>
-                    </div>
-                  )}
+            {projectId !== undefined && pending === null && nodeCount === 0 && (
+              // Cards only on a canvas with no block at all: nothing can sit over a block.
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+                <div className="pointer-events-auto flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto">
+                  <div className="bg-surface/90 flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
+                    <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
+                    {emptyImportError?.projectId === projectId && (
+                      <p role="alert" className="text-state-error text-xs">
+                        {importErrorText(emptyImportError.error, t)}
+                      </p>
+                    )}
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        doImport(projectId);
+                      }}
+                    >
+                      {t("import.button")}
+                    </Button>
+                  </div>
                   <TemplateCards key={projectId} />
                 </div>
               </div>

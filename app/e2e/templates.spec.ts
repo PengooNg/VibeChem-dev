@@ -106,3 +106,30 @@ test("the tab context menu saves a pipeline as a user template", async () => {
       .toMatchObject({ kind: "user", name: "Pipeline 1", n_nodes: 1 });
   });
 });
+
+test("with a block on the canvas no cards cover it; the tab bar starts a template", async () => {
+  test.setTimeout(240_000);
+  await withApp(async (folder, launch) => {
+    const { window } = await launch();
+    const api = await engineApi(window);
+    const { at, datasetId } = await importCsv(api, folder);
+    await seedPipeline(
+      api,
+      at,
+      [node("nd_src", "data.dataset", { dataset_id: datasetId }, 40, 120)],
+      [],
+    );
+    await openProject(window);
+
+    await expect(nodeOnCanvas(window, "nd_src")).toBeVisible({ timeout: 15_000 });
+    await expect(window.getByRole("heading", { name: "Start from a template" })).toBeHidden();
+
+    await window.getByRole("button", { name: "New from template" }).click();
+    await window.getByRole("button", { name: "Explore: PCA" }).click();
+    await expect(nodeOnCanvas(window, "nd_pca")).toBeVisible({ timeout: 15_000 });
+    // The lone Dataset block's tab was the untouched start canvas: the template replaced it.
+    await expect(window.getByRole("tablist", { name: "Pipelines" }).getByRole("tab")).toHaveCount(
+      1,
+    );
+  });
+});
