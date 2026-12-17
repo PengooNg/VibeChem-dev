@@ -29,6 +29,8 @@ from vibechem_engine.api.preview import (
     decimate_minmax,
     density,
     pick_rows,
+    roc,
+    scatter,
     spectra,
     table,
 )
@@ -222,6 +224,87 @@ def test_table_is_cut_to_max_rows() -> None:
     assert read(table([("a", np.arange(n))], "3,7")).column("a").to_pylist() == [3, 7]
 
 
+# --- ROC curves and diagnostic scatter ----------------------------------------------
+
+
+def classification_result() -> Results:
+    # 3-class example: one-hot scores of pred; one-vs-rest AUC by pair counting
+    # a: 11/15, b: 8/12, c: 11/15 (as in core metrics test).
+    truth = np.array(["a", "a", "a", "b", "b", "c", "c", "c"])
+    pred = np.array(["a", "a", "b", "b", "c", "c", "c", "a"])
+    classes = ["a", "b", "c"]
+    scores = (pred[:, None] == np.array(classes)[None, :]).astype(float)
+    return Results(
+        kind="cv",
+        metrics={},
+        predictions={
+            "row_index": np.arange(8),
+            "class_true": truth,
+            "class_pred": pred,
+            **{f"score_{c}": scores[:, g] for g, c in enumerate(classes)},
+        },
+    )
+
+
+def test_roc_preview_concatenates_curves_and_reports_auc_metadata() -> None:
+    got = read(roc(classification_result()))
+    assert got.column_names == ["class", "fpr", "tpr"]
+    assert got.schema.field("class").type == pa.string()
+    assert got.schema.field("fpr").type == pa.float64()
+    assert got.schema.field("tpr").type == pa.float64()
+    meta = {k.decode(): v.decode() for k, v in got.schema.metadata.items()}
+    assert json.loads(meta["auc"]) == pytest.approx({"a": 11 / 15, "b": 8 / 12, "c": 11 / 15})
+    classes = got.column("class").to_pylist()
+    assert classes == sorted(classes, key=["a", "b", "c"].index)  # concatenated in class order
+    assert classes[0] == "a"
+    assert classes[-1] == "c"
+    fpr, tpr = got.column("fpr").to_numpy(), got.column("tpr").to_numpy()
+    for c in ("a", "b", "c"):
+        mine = np.array(classes) == c
+        assert fpr[mine][0] == 0.0
+        assert tpr[mine][0] == 0.0
+        assert fpr[mine][-1] == 1.0
+        assert tpr[mine][-1] == 1.0
+
+
+def test_scatter_appends_diagnostic_columns_only_when_present() -> None:
+    n = 4
+    base = {
+        "row_index": np.arange(n),
+        "sample_id": np.array([f"s{i}" for i in range(n)], dtype=np.str_),
+        "fold": np.zeros(n, dtype=np.int64),
+        "repeat": np.zeros(n, dtype=np.int64),
+        "y_true_y0": np.array([1.0, 2.0, 3.0, 4.0]),
+        "y_pred_y0": np.array([1.5, 2.0, 2.5, 4.0]),
+    }
+    plain = read(scatter(Results(kind="cv", metrics={}, predictions=base)))
+    assert plain.column_names == ["row_index", "sample_id", "fold", "repeat", "y_true_y0",
+                                  "y_pred_y0", "residual_y0"]  # fmt: skip
+    diag_values = {
+        "t2": np.array([0.1, 0.2, 0.3, 0.4]),
+        "q": np.array([1.0, 2.0, 3.0, 4.0]),
+        "leverage": np.array([0.25, 0.3, 0.35, 0.4]),
+        "dmodx": np.array([0.5, 0.6, 0.7, 0.8]),
+    }
+    got = read(scatter(Results(kind="cv", metrics={}, predictions={**base, **diag_values})))
+    assert got.column_names == ["row_index", "sample_id", "fold", "repeat", "y_true_y0",
+                                "y_pred_y0", "residual_y0", "t2", "q", "leverage", "dmodx"]  # fmt: skip
+    for name, values in diag_values.items():
+        assert got.schema.field(name).type == pa.float64()
+        assert got.column(name).to_pylist() == values.tolist()
+
+
+def test_roc_preview_refuses_regression_results() -> None:
+    value = Results(
+        kind="cv",
+        metrics={},
+        predictions={"y_true_y0": np.arange(3.0), "y_pred_y0": np.arange(3.0)},
+    )
+    with pytest.raises(RequestValidationError) as caught:
+        roc(value)
+    assert caught.value.errors()[0]["loc"] == ("query", "view")
+
+
 # --- route -----------------------------------------------------------------------------
 
 executor, project, pipeline = test_runs.executor, test_runs.project, test_runs.pipeline  # fixtures
@@ -285,10 +368,14 @@ def test_scatter_of_a_regression_result_gives_predictions_and_residuals(
     key = key_of(project, pipeline, "nd_cv", "results")
     found = preview_of(project, key, "scatter", view="scatter")
     assert found.column_names == ["row_index", "sample_id", "fold", "repeat", "y_true_octane",
-                                  "y_pred_octane", "residual_octane"]  # fmt: skip
+                                  "y_pred_octane", "residual_octane", "t2", "q", "leverage",
+                                  "dmodx"]  # fmt: skip
     assert json.loads(found.schema.metadata[b"y_columns"]) == ["octane"]
     assert found.column("sample_id").to_pylist() == cv.predictions["sample_id"].tolist()
     assert np.array_equal(found.column("y_pred_octane").to_numpy(), cv.predictions["y_pred_octane"])
+    for name in ("t2", "q", "leverage", "dmodx"):
+        assert found.schema.field(name).type == pa.float64()
+        assert np.array_equal(found.column(name).to_numpy(), cv.predictions[name])
     # One repeat, pooled aggregation: the RMSE of what is sent is the reported RMSECV.
     rmse = np.sqrt(np.mean(residuals_of(found, "octane") ** 2))
     content = read_summary(project, key)["content"]
@@ -329,6 +416,48 @@ def test_pls2_gets_metrics_per_column(project: Project, tmp_path: Path) -> None:
         assert_close(np.mean(residuals_of(found, name)), metrics["bias_cv"], rtol=0, atol=1e-12)
 
 
+def test_curve_and_confusion_of_a_classification_cv_result(
+    project: Project, tmp_path: Path, produced: list[PipelineRun]
+) -> None:
+    header, *lines = CSV.read_text(encoding="utf-8").splitlines()
+    header = header.replace("sample,octane", "sample,grade,octane", 1)
+    rows = []
+    for i, line in enumerate(lines):
+        sample, octane, rest = line.split(",", 2)
+        rows.append(f"{sample},{'a' if i % 2 else 'b'},{octane},{rest}")
+    path = tmp_path / "classes.csv"
+    path.write_text("\n".join([header, *rows]), encoding="utf-8")
+    imported = project.import_csv(path, y=["octane"], metadata=[], class_label="grade")
+    assert imported.status_code == 201, imported.text
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": imported.json()["dataset_id"]}),
+        node("nd_kfold", "validate.kfold", {"k": 4}),
+        node("nd_plsda", "model.plsda", {"n_components": 3}),
+        node("nd_cv", "validate.cv"),
+    ]
+    wires = edges("src.spectra -> kfold.spectra", "src.spectra -> plsda.spectra",
+                  "plsda.model -> cv.model", "kfold.folds -> cv.folds")  # fmt: skip
+    pipelines = Pipelines(project)
+    pipeline_id = _set(pipelines, nodes, wires)
+    doc = project.client.get(f"{pipelines.url}/{pipeline_id}", headers=project.auth).json()
+    ran(project, doc)
+    key = key_of(project, doc, "nd_cv", "results")
+    result = produced[0].output("nd_cv", "results")
+    assert isinstance(result, Results)
+    assert result.predictions is not None
+    confusion = read_summary(project, key)["content"]["confusion"]
+    assert confusion["classes"] == ["a", "b"]
+    matrix = confusion["matrix"]
+    assert len(matrix) == 2
+    assert all(len(row) == 2 for row in matrix)
+    assert np.sum(matrix) == 60
+    got = preview_of(project, key, "curve", view="curve")
+    assert got.column_names == ["class", "fpr", "tpr"]
+    meta = {k.decode(): v.decode() for k, v in got.schema.metadata.items()}
+    assert list(json.loads(meta["auc"])) == ["a", "b"]
+    assert set(got.column("class").to_pylist()) <= {"a", "b"}
+
+
 def test_preview_refusals(project: Project, pipeline: dict[str, Any]) -> None:
     ran(project, pipeline)
     spectra_key = key_of(project, pipeline, "nd_snv", "spectra")
@@ -346,6 +475,16 @@ def test_preview_refusals(project: Project, pipeline: dict[str, Any]) -> None:
     check_error(
         get(project, f"results/{spectra_key}/preview", view="scatter"), 422, "REQUEST_INVALID"
     )
+    # curve is for classification results only (this result is a regression CV)
+    cv_key = key_of(project, pipeline, "nd_cv", "results")
+    body = check_error(
+        get(project, f"results/{cv_key}/preview", view="curve"), 422, "REQUEST_INVALID"
+    )
+    assert body["params"]["errors"][0]["location"] == "query.view"
+    body = check_error(
+        get(project, f"results/{spectra_key}/preview", view="curve"), 422, "REQUEST_INVALID"
+    )
+    assert body["params"]["errors"][0]["location"] == "query.view"
 
 
 @pytest.mark.slow

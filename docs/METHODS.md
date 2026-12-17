@@ -1067,3 +1067,23 @@ Inputs: the CV curve RMSECV(a) and PRESS(a) for a = 0 … A, the fold RMSEs RMSE
 - **Outputs.** `table` (`Table`, all cells finite) + `results` (`Results`, `kind = statistics`).
 - **Implementation.** Wraps `scipy.stats.pearsonr` and `scipy.stats.spearmanr`.
 - **Reference.** `virtanen2020scipy`.
+
+---
+
+<a id="diagnostics"></a>
+### Diagnostics of PLS, PCR and MLR predictions (`pls_diagnostics`), confusion matrix and ROC curves · T6.10a
+*DRAFT (T6.10a): new entry, Quan corrects and approves.*
+- **Definition.** Per-row distance measures of a fitted PLS, PCR or MLR state (same state layout), computed for the validation rows of every CV fold (`validate.cv`) and for the test rows (`validate.test_set`); and the confusion matrix and one-vs-rest ROC curves of a classification `Results`.
+- **Formula.** A = components kept, n = training rows, p = variables, x₀ = (x − x̄)/s (the state's centring and scaling), t = x₀R (R = `rotations`), λₐ = Σᵢ tᵢₐ²/(n − 1) over the training scores, P = `loadings`.
+  - T² = Σₐ tₐ²/λₐ (a component with λₐ = 0 is skipped); leverage h = 1/n + T²/(n − 1).
+  - Q (residual SSX) = ‖x₀ − tPᵀ‖².
+  - Training residual SS: SS(X₀) = Σᵢ tᵢ₁² · ‖p₁‖² / (explained X variance of component 1); SS(E) = max(SS(X₀)(1 − Σₐ explained X variance), 0); s₀ = √(SS(E)/((n − A − 1)(p − A))).
+  - DModX = √(Q/(p − A))/s₀ (Wold et al. 2001 normalisation without the n/(n − A − 1) factor, since the rows are not training rows); NaN for every row when p − A ≤ 0, n − A − 1 ≤ 0 or s₀ = 0.
+  - Confusion matrix C[t, p] and ROC: METHODS.md §8 and scikit-learn `roc_curve(drop_intermediate=False)`, one curve per class against the rest of the samples; a class that is absent or the only class has an empty curve and AUC NaN.
+- **Steps.** 1 `truncate` the fold's state to the chosen LV count (not for MLR) · 2 compute t, T², h, Q, DModX of the validation rows with the fold's model · 3 concatenate in the order of `predictions` and append the columns `t2`, `q`, `leverage`, `dmodx` · 4 nothing is added for classifiers, models without PLS-layout state, or `n_lv_per_fold` (nested CV).
+- **Edge cases.** An MLR state has A = p, so Q ≈ 0 and DModX is NaN. Values from different folds come from different models and are not on one scale of T²; the columns are for plotting each row against its own fold's model.
+- **Reference values.** On the training rows leverage equals 1/n + diag(T(TᵀT)⁻¹Tᵀ) and Q equals the row sums of (X₀ − TPᵀ)² from the training matrix (`T-lib`, independent matrix calculation); confusion matrix, fpr/tpr and AUC against a hand count (`T-lib`).
+- **Tolerance.** `T-lib`.
+- **Implementation.** Own NumPy for T², Q, leverage and DModX (formulas as in o3 `regression/pls.py` `dmodx`, `_residual_ssx`; no code copied); scikit-learn `roc_curve`, `roc_auc_score`, `confusion_matrix`.
+- **Reference.** `wold2001pls`, `fawcett2006roc`.
+

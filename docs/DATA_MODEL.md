@@ -550,6 +550,11 @@ Behaviour for `view=spectra`:
 - A `Results` without `y_true_<col>` columns (classification, or no predictions) → `422 REQUEST_INVALID` (`query.view`).
 - With one repeat and `aggregation = pooled`, √mean(residual²) of a column equals its RMSECV. With repeats or `fold_mean` the reported RMSECV is a mean of RMSEs (METHODS.md §8), so it differs.
 
+*(Proposed T6.10a.)*
+- `content` of a classification `Results` also has `confusion`: `{ "classes": [string, …], "matrix": [[int, …], …] }` (rows = true class, columns = predicted, classes in the order of the `score_<class>` columns, all prediction rows pooled over repeats), otherwise `null`.
+- `view=curve` of a classification `Results` (header value `curve`): one-vs-rest ROC curves; columns `class` (string), `fpr`, `tpr` (float64), the curves of all classes concatenated in class order; schema metadata `auc` = JSON `{ "<class>": number | null }`. A regression `Results` → `422 REQUEST_INVALID` (`query.view`).
+- `predictions` of a regression `validate.cv` or `validate.test_set` result with a PLS, PCR or MLR model also has float64 columns `t2`, `q`, `leverage`, `dmodx` (METHODS.md#diagnostics; not for nested CV); `view=scatter` appends them after the per-Y columns when present.
+
 **`GET …/results/{result_key}/data`** → `200` full data as Arrow IPC (used by table view, export, Python bridge). Above 512 MB → `413 RESULT_TOO_LARGE_USE_EXPORT`.
 *(Proposed T4.02c.)*
 - A key is known when a run of this engine session produced it and its entry (a data source node: its dataset) still exists; otherwise `404 RESULT_NOT_FOUND`. Keys shared by identical nodes name the last producer.

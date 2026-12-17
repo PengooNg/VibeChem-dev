@@ -19,6 +19,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.data import Results, SpectralDataset
+from vibechem_core.metrics import roc_curves
 from vibechem_engine.api.arrow import columns_to_arrow, density_to_arrow, spectra_to_arrow
 from vibechem_engine.api.projects import invalid
 
@@ -29,6 +30,7 @@ __all__ = [
     "decimate_minmax",
     "density",
     "pick_rows",
+    "roc",
     "scatter",
     "spectra",
     "table",
@@ -208,9 +210,39 @@ def table(columns: _Columns, rows: str | None) -> bytes:
     return columns_to_arrow([(name, c[sent]) for name, c in columns], {"n_rows": str(picked.size)})
 
 
+def roc(value: Results) -> bytes:
+    """``view=curve``: one-vs-rest ROC curves of a classification result as columns
+    ``class`` (str), ``fpr`` and ``tpr`` (float64), in class order; schema metadata
+    ``auc`` = JSON ``{class: auc or null}``. ``REQUEST_INVALID`` (``query.view``) for
+    any other result."""
+    found = value.predictions or {}
+    classes = [c.removeprefix("score_") for c in found if c.startswith("score_")]
+    if not classes or "class_true" not in found:
+        raise invalid(("query", "view"), "Only classification results have a curve preview")
+    scores = np.column_stack([found[f"score_{c}"] for c in classes])
+    curves = roc_curves(found["class_true"], scores, classes)
+    class_parts: list[NDArray[Any]] = []
+    fpr_parts: list[NDArray[np.float64]] = []
+    tpr_parts: list[NDArray[np.float64]] = []
+    aucs: dict[str, float | None] = {}
+    for c in classes:
+        fpr, tpr, auc = curves[c]
+        class_parts.append(np.full(fpr.size, c, dtype=np.str_))
+        fpr_parts.append(fpr)
+        tpr_parts.append(tpr)
+        aucs[c] = None if math.isnan(auc) else auc
+    columns: _Columns = [
+        ("class", np.concatenate(class_parts)),
+        ("fpr", np.concatenate(fpr_parts)),
+        ("tpr", np.concatenate(tpr_parts)),
+    ]
+    return columns_to_arrow(columns, {"auc": json.dumps(aucs)})
+
+
 def scatter(value: Results) -> bytes:
     """``view=scatter``: every cross-validated prediction of a regression result, with
-    its residual (predicted - measured, METHODS.md §8) per Y column; schema metadata
+    its residual (predicted - measured, METHODS.md §8) per Y column and, when present,
+    the PLS diagnostic columns ``t2``, ``q``, ``leverage`` and ``dmodx``; schema metadata
     ``y_columns``. ``REQUEST_INVALID`` (``query.view``) for any other result."""
     found = value.predictions or {}
     names = [c.removeprefix("y_true_") for c in found if c.startswith("y_true_")]
@@ -221,5 +253,8 @@ def scatter(value: Results) -> bytes:
         measured, predicted = found[f"y_true_{name}"], found[f"y_pred_{name}"]
         columns += [(f"y_true_{name}", measured), (f"y_pred_{name}", predicted),
                     (f"residual_{name}", predicted - measured)]  # fmt: skip
+    diagnostics = ("t2", "q", "leverage", "dmodx")
+    if all(name in found for name in diagnostics):
+        columns += [(name, np.asarray(found[name], dtype=np.float64)) for name in diagnostics]
     # shortcut: sends every row (a cut would distort the plot); decimate if large sets are slow
     return columns_to_arrow(columns, {"y_columns": json.dumps(names)})

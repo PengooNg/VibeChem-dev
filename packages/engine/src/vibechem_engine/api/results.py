@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict
 
 from vibechem_core.block import State
 from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_core.metrics import confusion_matrix
 from vibechem_engine.api import preview
 from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
 from vibechem_engine.api.models import (
@@ -142,9 +143,16 @@ def summary(value: object, producer: Producer) -> dict[str, Any]:
             "groups_respected": value.groups_respected,
         }
     if isinstance(value, Results):
+        found = value.predictions or {}
+        confusion = None
+        classes = [c.removeprefix("score_") for c in found if c.startswith("score_")]
+        if classes and "class_true" in found and "class_pred" in found:
+            matrix = confusion_matrix(found["class_true"], found["class_pred"], classes)
+            confusion = {"classes": classes, "matrix": matrix.tolist()}
         return {"kind": value.kind, "metrics": _finite(value.metrics), "y_unit": value.y_unit,
                 "leakage_safe": value.leakage_safe,
-                "per_column": _finite(value.details.get("per_column"))}  # fmt: skip
+                "per_column": _finite(value.details.get("per_column")),
+                "confusion": confusion}  # fmt: skip
     table = cast(Mapping[str, Any], value)  # a Table: column -> array
     columns = [(name, np.asarray(column)) for name, column in table.items()]
     return {
@@ -316,6 +324,8 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                                                 x_range=x_range)  # fmt: skip
             elif view == "scatter" and isinstance(value, Results):
                 content, mode = preview.scatter(value), "scatter"
+            elif view == "curve" and isinstance(value, Results):
+                content, mode = preview.roc(value), "curve"
             elif view == "table" and isinstance(value, Results):
                 names = list(value.metrics)
                 metrics = [("metric", np.array(names, dtype=np.str_)),
