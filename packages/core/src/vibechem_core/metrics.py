@@ -23,7 +23,10 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from sklearn.metrics import confusion_matrix as sk_confusion_matrix  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.metrics import roc_auc_score  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.metrics import (  # pyright: ignore[reportMissingTypeStubs]
+    roc_auc_score,  # pyright: ignore[reportUnknownVariableType]
+    roc_curve,  # pyright: ignore[reportUnknownVariableType]
+)
 
 from vibechem_core.errors import ErrorParam, VibeChemWarning
 
@@ -208,6 +211,42 @@ def roc_auc(y_true: ArrayLike, scores: ArrayLike, classes: ArrayLike) -> float:
     class's column, then the unweighted mean (NaN if any class's AUC is undefined).
     """
     return float(np.mean(_auc_per_class(y_true, scores, classes, 4)))
+
+
+def roc_curves(
+    y_true: ArrayLike, scores: ArrayLike, classes: ArrayLike
+) -> dict[str, tuple[NDArray[np.float64], NDArray[np.float64], float]]:
+    """One-vs-rest ROC curve per class in ``classes`` order: ``class -> (fpr, tpr, auc)``.
+
+    ``scores`` has one column per class in ``classes`` order. The curve uses
+    scikit-learn ``roc_curve(drop_intermediate=False)`` and ``roc_auc_score`` against
+    the rest of the samples. A class absent from ``y_true``, or the only class present,
+    gets empty ``fpr``/``tpr`` arrays and a NaN AUC.
+    """
+    _check_labels(classes, y_true)
+    labels = np.asarray(classes)
+    truth = np.asarray(y_true)
+    s = np.asarray(scores, dtype=np.float64)
+    if s.shape != (truth.size, labels.size):
+        raise ValueError(f"scores need shape {(truth.size, labels.size)}, got {s.shape}")
+    curves: dict[str, tuple[NDArray[np.float64], NDArray[np.float64], float]] = {}
+    for g, label in enumerate(labels):
+        positive = truth == label
+        if positive.all() or not positive.any():
+            curves[str(label)] = (
+                np.empty(0, dtype=np.float64),
+                np.empty(0, dtype=np.float64),
+                math.nan,
+            )
+            continue
+        fpr, tpr, _ = roc_curve(positive, s[:, g], drop_intermediate=False)
+        auc = float(roc_auc_score(positive, s[:, g]))  # pyright: ignore[reportUnknownArgumentType]
+        curves[str(label)] = (
+            np.asarray(fpr, dtype=np.float64),
+            np.asarray(tpr, dtype=np.float64),
+            auc,
+        )
+    return curves
 
 
 def _auc_per_class(

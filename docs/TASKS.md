@@ -147,7 +147,7 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.08b SIMCA |
 | [x] T6.09a Statistical test blocks |
 | [x] T6.09b Model comparison and ISO 12099 tests |
-| [ ] T6.10a Diagnostics data: residuals, leverage, influence, confusion matrix, ROC |
+| [x] T6.10a Diagnostics data: residuals, leverage, influence, confusion matrix, ROC |
 | [ ] T6.10b Diagnostic plots and peeks 👁 |
 | [x] T6.11a Exploration plots 👁 |
 | [x] T6.11b Spectra viewer: Quasar-level functions 👁 |

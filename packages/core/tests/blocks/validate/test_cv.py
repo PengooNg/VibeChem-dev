@@ -19,7 +19,7 @@ from vibechem_core.blocks.model.elastic_net import ElasticNet, ElasticNetParams
 from vibechem_core.blocks.model.lasso import Lasso, LassoParams
 from vibechem_core.blocks.model.mlr import MLR
 from vibechem_core.blocks.model.pcr import PCR, PCRParams
-from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.model.pls import PLS, PLSParams, pls_diagnostics, truncate
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.model.ridge import Ridge, RidgeParams
 from vibechem_core.blocks.model.simca import SIMCA, SIMCAParams
@@ -116,6 +116,22 @@ def test_curve_matches_scikit_learn_and_metrics_are_at_the_chosen_lv() -> None:
     assert sorted(result.predictions["row_index"].tolist()) == sorted(data.row_index.tolist())
     assert result.y_unit == "%"
     assert np.isnan(result.details["rmsecv_repeat_sd"])
+
+
+def test_cv_regression_predictions_include_pls_diagnostics_of_each_fold() -> None:
+    data = dataset()
+    folds = kfold(data)
+    state = PLS().fit(data, parse_params(PLSParams, {"n_components": N_LV}))
+    fold_runs = runs(data, folds)
+    result = cast(
+        Results,
+        CrossValidation().apply(state, folds, parse_params(CVParams, {}), fold_runs)["results"],
+    )
+    n_lv = int(result.metrics["n_lv"])
+    preds = cast(dict[str, NDArray[Any]], result.predictions)
+    expected = [pls_diagnostics(truncate(run.state, n_lv), run.validation) for run in fold_runs]
+    for name in ("t2", "q", "leverage", "dmodx"):
+        np.testing.assert_array_equal(preds[name], np.concatenate([d[name] for d in expected]))
 
 
 def test_model_output_predicts_like_a_fit_at_the_chosen_lv() -> None:
@@ -388,6 +404,8 @@ def test_plsda_cv_matches_a_hand_written_scikit_learn_loop() -> None:
     np.testing.assert_array_equal(preds["class_true"], truth[order])
     np.testing.assert_array_equal(preds["class_pred"], pred[order])
     np.testing.assert_allclose(preds["score_b"], s[order, 1], rtol=1e-6, atol=1e-9)
+    assert "t2" not in preds
+    assert "dmodx" not in preds
     assert result.y_unit is None
     assert set(result.details["per_class"]) == {"a", "b", "c"}
 
@@ -540,6 +558,8 @@ def test_penalised_models_cv_have_one_level_and_report_n_lv_one(block_id: str) -
     assert result.details["lv"] == [0, 1]
     assert len(result.details["rmsecv"]) == 2
     assert result.metrics["rmsecv"] == pytest.approx(result.details["rmsecv"][1], rel=1e-12)
+    preds = cast(dict[str, Any], result.predictions)
+    assert not any(name in preds for name in ("t2", "q", "leverage", "dmodx"))
     model = cast(Any, out["model"])
     expected = block.apply(data, params, block.fit(data, params))["y_pred_y0"]
     actual = block.apply(data, params, model)["y_pred_y0"]

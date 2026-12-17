@@ -20,7 +20,7 @@ from vibechem_core.block import (
 )
 from vibechem_core.blocks.explore.pca import PCA, PCAParams
 from vibechem_core.blocks.model.mlr import MLR
-from vibechem_core.blocks.model.pls import PLS, PLSParams, truncate
+from vibechem_core.blocks.model.pls import PLS, PLSParams, pls_diagnostics, truncate
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate.test_set import TestSet, TestSetParams
@@ -86,6 +86,19 @@ def test_test_set_pls1_matches_independent_sklearn_reference() -> None:
     assert res.details["fitted_rows"] == state.fitted_rows.to_dict()
 
 
+def test_test_set_regression_predictions_include_pls_diagnostics() -> None:
+    train, test = _regression_split(n_train=40, n_test=25, k=1)
+    state = PLS().fit(
+        train, parse_params(PLSParams, {"n_components": 3, "n_components_mode": "fixed"})
+    )
+    res = TestSet().apply(state, test, parse_params(TestSetParams, {}))
+    expected = pls_diagnostics(state, test)
+    assert res.predictions is not None
+    for name in ("t2", "q", "leverage", "dmodx"):
+        assert name in res.predictions
+        np.testing.assert_array_equal(res.predictions[name], expected[name])
+
+
 def test_test_set_pls2_and_plsda() -> None:
     train, test = _regression_split(n_train=40, n_test=25, k=2)
     state = PLS().fit(
@@ -124,6 +137,8 @@ def test_test_set_pls2_and_plsda() -> None:
     assert cres.metrics["accuracy_p"] == pytest.approx(1.0)
     assert "sensitivity_micro_p" in cres.metrics
     assert set(cres.details["per_class"]) == {"a", "b"}
+    assert cres.predictions is not None
+    assert "t2" not in cres.predictions
 
 
 def test_test_set_rejects_overlapping_fitted_rows_with_pipeline_leakage() -> None:

@@ -302,12 +302,18 @@ class FoldsSummary(_Out):
     groups_respected: bool
 
 
+class ConfusionSummary(_Out):
+    classes: list[str]
+    matrix: list[list[int]]
+
+
 class ResultsSummary(_Out):
     kind: str
     metrics: dict[str, float | None]
     y_unit: str | None
     leakage_safe: bool
     per_column: dict[str, dict[str, float | None]] | None = None
+    confusion: ConfusionSummary | None = None
 
 
 class TableColumn(_Out):
