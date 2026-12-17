@@ -37,6 +37,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
+from vibechem_core.blocks.model._classify import simca_membership
 from vibechem_core.blocks.model.pls import predict_sweep, truncate
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
 from vibechem_core.errors import BlockInputError, VibeChemWarning
@@ -305,6 +306,7 @@ def cross_validate(
         predictions["class_true"] = np.concatenate([np.asarray(v.classes, dtype=np.str_) for v in validation])  # fmt: skip
         predictions["class_pred"] = labels[scores.argmax(axis=1)]
         predictions.update({f"score_{c}": scores[:, g] for g, c in enumerate(classes)})
+        predictions.update(simca_membership(model, scores))
     else:
         truth = np.concatenate(y_true)
         for j, col in enumerate(columns):

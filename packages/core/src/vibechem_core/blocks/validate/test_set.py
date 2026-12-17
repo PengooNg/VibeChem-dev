@@ -30,7 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
-from vibechem_core.blocks.model._classify import predict_classifier_table
+from vibechem_core.blocks.model._classify import predict_classifier_table, simca_membership
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
@@ -124,6 +124,7 @@ class TestSet(Block):
                 "class_true": truth,
                 "class_pred": pred_table["class_pred"],
                 **{f"score_{c}": scores[:, g] for g, c in enumerate(classes)},
+                **simca_membership(model, scores),
             }
             return Results(
                 kind="test_set",
