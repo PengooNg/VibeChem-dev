@@ -85,8 +85,13 @@ export function createReportPrinter(options: {
       await window.loadFile(report.html);
       const pdf = await window.printToPDF({ printBackground: true, pageSize: "A4" });
       const temporary = `${pdfPath}.tmp`;
-      await fs.writeFile(temporary, pdf);
-      await fs.rename(temporary, pdfPath);
+      try {
+        await fs.writeFile(temporary, pdf);
+        await fs.rename(temporary, pdfPath);
+      } catch (error) {
+        await fs.rm(temporary, { recursive: false, force: true }); // never leave a half-written file
+        throw error;
+      }
     } finally {
       try {
         window.close();

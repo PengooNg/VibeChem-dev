@@ -123,6 +123,15 @@ describe("createReportPrinter", () => {
     await expect(printer.printPdf(target)).rejects.toThrow(/no report/);
   });
 
+  it("removes the temporary PDF file when the rename fails", async () => {
+    const { printer, fs } = setup();
+    const target = join(dirname("/out/a.pdf"), "a.pdf");
+    await printer.tempPath();
+    vi.mocked(fs.rename).mockRejectedValueOnce(new Error("EXDEV"));
+    await expect(printer.printPdf(target)).rejects.toThrow("EXDEV");
+    expect(fs.rm).toHaveBeenCalledWith(`${target}.tmp`, { recursive: false, force: true });
+  });
+
   it("discards the earlier report folder when a new one is prepared or discarded", async () => {
     const { printer, fs } = setup();
     const first = await printer.tempPath();
