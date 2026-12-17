@@ -533,6 +533,7 @@ class ExportStatus(_Out):
     status: Literal["queued", "running", "succeeded", "failed"]
     output_path: str
     error: dict[str, Any] | None = None
+    preflight: dict[str, Any] | None = None
 
 
 class PredictionModel(_Out):

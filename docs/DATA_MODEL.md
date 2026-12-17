@@ -579,14 +579,47 @@ Behaviour for `view=spectra`:
 | `model` | `vcm` | Model package (F-70) |
 | `python` | `py` | Runnable script (F-73) |
 | `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
-| `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
+| `figure` | `svg` \| `png` \| `pdf` \| `eps` \| `tiff` | Publication figure *(T6.12a)*: options are the figure specification below; the engine renders all five formats |
 | `data` | `csv` \| `xlsx` | A dataset or a node's result table as a spreadsheet *(T6.03b)* |
 
 `kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the `default_seed` setting). The export is `failed` with the error as `error` when the run fails.
 
 `kind: data` *(T6.03b)*: one source per request — `options.dataset_id` (a project dataset; unknown → `404 DATASET_NOT_FOUND`), or `options.result_key` (a result a run of this session produced; unknown → `404 RESULT_NOT_FOUND`). A result whose port type is not `Table`, `Spectra`, `Results` or `Folds` (a Model or Transform) → `422 REQUEST_INVALID` at `body.options.result_key`; naming both sources → `422` at `body.options`. `format` is `csv` or `xlsx`, and `output_path` must end in the matching extension; like `project` it must lie outside the project folder (R103 (b)). The columns are the §2.8 table view: a dataset or a Spectra result writes `sample_id`, `group_id`, the y columns, the class column, the metadata columns, one column per axis point named by its axis value and `row_index`; a Table result writes its own columns in order, a Results result its `predictions` table. One header row, one file (a single Excel sheet, `data`). Any other format → `422 EXPORT_FORMAT_UNAVAILABLE`; an unreadable dataset or result or a write error makes the export `failed` with the problem in `error`.
 
-**`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
+`kind: figure` *(proposed T6.12a, F-76)*: `format` is `svg`, `png`, `pdf`, `eps` or `tiff`; `output_path` must end in `.svg`, `.png`, `.pdf`, `.eps`, `.tif` or `.tiff` (matching) and lie outside the project folder (R103 (b)). `pipeline_id` and `node_id` are not used. `options` is the figure specification (a bad value → `422 REQUEST_INVALID` at `body.options.<field>`; unknown fields are refused):
+```json
+{
+  "template": "double",
+  "dpi": 600,
+  "font_pt": 8,
+  "line_pt": 1.0,
+  "columns": 2,
+  "panel_labels": true,
+  "provenance": true,
+  "max_file_mb": 10,
+  "panels": [
+    { "kind": "line", "title": null, "x_label": "Wavenumber (cm⁻¹)", "y_label": "Absorbance", "invert_x": true,
+      "series": [ { "label": "mean", "x": [4000.0, 3998.0], "y": [0.12, 0.13] } ] },
+    { "kind": "scatter", "x_label": "Measured", "y_label": "Predicted",
+      "series": [ { "label": null, "x": [1.0, 2.0], "y": [1.1, 1.9] } ] }
+  ]
+}
+```
+| Field | Rule |
+|---|---|
+| `template` | `single` (85 mm wide), `one_and_half` (130 mm), `double` (180 mm) or `custom` (default `single`). `custom` requires `width_mm` (20 to 500); a template refuses `width_mm` |
+| `width_mm`, `height_mm` | Page size in millimetres. `height_mm` (20 to 600) defaults to `rows × (width_mm ÷ columns) × 0.75`; rows = ⌈panels ÷ columns⌉ |
+| `dpi` | Integer 72 to 1200, default 300. Sets the pixel size and the DPI tag of `tiff` and `png`; in `svg`, `pdf` and `eps` it only feeds the preflight |
+| `font_pt` | All text (ticks, labels, legend, panel labels), 4 to 24 pt, default 8; `line_pt`: line width, 0.25 to 4 pt, default 1.0 |
+| `columns` | Panels per row, 1 to 4; default `min(number of panels, 2)`; panels fill row by row |
+| `panel_labels` | Bold lower-case `a`, `b`, `c`, … at the top left of each panel, default `true` |
+| `panels` | 1 to 12 panels, each `{ "kind": "line" \| "scatter", "series": [ … ], "x_label"?, "y_label"?, "title"?, "invert_x"? (default `false`) }`; a series is `{ "x": [finite numbers], "y": [same length], "label"? }` with 1 to 1 000 000 points, 1 to 12 series per panel; labelled series get a legend |
+| `provenance` | `true` also writes `<output_path>.vcp.json` (e.g. `fig.png.vcp.json`) with `vibechem_version`, the specification and the preflight; default `false` |
+| `max_file_mb` | Optional journal limit in MB (1 MB = 1 048 576 bytes); only feeds a warning |
+
+Rendering: pixel size = `round(width_mm ÷ 25.4 × dpi)` × `round(height_mm ÷ 25.4 × dpi)`, so the physical size in the preflight is the exact pixel size over the DPI (it can differ from the request by less than half a pixel). `tiff` is RGB with LZW compression and the DPI tag; `png` carries the DPI tag; `pdf` and `eps` embed fonts as Type 42 (TrueType; no Type 3 fonts); `svg` has `width` and `height` in `pt` (physical units). The file is written atomically.
+
+**`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem, "preflight": null | preflight }`. `preflight` is set for a succeeded figure export only: `width_mm`, `height_mm` (physical size of the file), `width_px`, `height_px`, `dpi`, `min_font_pt`, `file_size_bytes` (the size of the written file) and `warnings`, a list of `FONT_BELOW_6PT` (`font_pt` < 6), `DPI_BELOW_300` (`tiff` or `png` with `dpi` < 300) and `FILE_SIZE_ABOVE_LIMIT` (`file_size_bytes` above `max_file_mb`). These are advisory ids, not error codes.
 
 ### 2.10 Predictions (Predict mode, F-71)
 **`POST /projects/{project_id}/predictions`** → `202`

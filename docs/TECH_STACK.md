@@ -44,6 +44,8 @@
 | uvicorn | latest | ASGI server |
 | wsproto | `>=1.2,<2` | Pure-Python WebSocket protocol for uvicorn `/events` (MIT, approved Quan 2026-12-08; BUG #128 / R91) |
 | pydantic | 2.13.x | API models, parameter schemas |
+| matplotlib | 3.11.x (`>=3.10`) | Publication figure rendering to SVG, PDF, EPS, PNG (`vibechem_engine/figures.py`, T6.12a; `Figure` object API only, no pyplot; matplotlib licence, PSF-style, GPL-3.0-compatible; approved Quan 2026-12-17; Qt/Tk backends are never imported) |
+| pillow | 13.x (`>=11`) | TIFF with LZW and the DPI tag, PNG (`vibechem_engine/figures.py`, T6.12a; HPND licence; approved Quan 2026-12-17; also a matplotlib dependency) |
 | jinja2 | 3.x | HTML reports |
 Chemometrics libraries (chemotools, pybaselines, kennard-stone…) are **candidates** in §11; each is added to this table only after its TASKS step approves it.
 PDF reports: the engine produces HTML; the desktop app converts to PDF with Chromium's print-to-PDF (no Python PDF dependency). The headless CLI exports HTML only.
