@@ -765,6 +765,26 @@
           "aggregation.options.pooled": "Gộp toàn bộ",
           "aggregation.options.fold_mean": "Trung bình theo fold"
         }
+      },
+      "compare": {
+        "title": "So sánh mô hình",
+        "tip": "So sánh hai hoặc nhiều mô hình theo từng mẫu bằng kiểm định ngẫu nhiên hoá van der Voet, kiểm định t ghép cặp và kiểm định hạng có dấu Wilcoxon, hiệu chỉnh p-value giữa các cặp.",
+        "search": "so sánh, so sánh mô hình, van der Voet, kiểm định t ghép cặp, Wilcoxon, chọn mô hình",
+        "params": {
+          "y_column": "Cột y",
+          "alpha": "Mức ý nghĩa",
+          "n_perm": "Số lần ngẫu nhiên hoá",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "iso12099": {
+        "title": "Kiểm định độ lệch và độ dốc ISO 12099",
+        "tip": "Kiểm định xem bảng dự đoán có độ lệch đáng kể và độ dốc hồi quy tham chiếu theo dự đoán có khác 1 không, theo ISO 12099:2010.",
+        "search": "ISO 12099, độ lệch, độ dốc, hệ số chặn, độ chính xác, tính tuyến tính, kiểm định",
+        "params": {
+          "y_column": "Cột y",
+          "alpha": "Mức ý nghĩa"
+        }
       }
     },
     "split": {
