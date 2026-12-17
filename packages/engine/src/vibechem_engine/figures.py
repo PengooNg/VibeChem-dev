@@ -21,14 +21,14 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Any, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
-import matplotlib as mpl
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
-from matplotlib.typing import RcKeyType
-from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+
+if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays engine start-up
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+    from matplotlib.typing import RcKeyType
 
 __all__ = [
     "FIGURE_FORMATS",
@@ -224,6 +224,8 @@ def _draw_panel(
 
 
 def _encode(fig: Figure, spec: FigureSpec, fmt: str) -> bytes:
+    from PIL import Image  # noqa: PLC0415 — lazy: slows engine start-up
+
     if fmt in ("svg", "png", "pdf", "eps"):
         buf = io.BytesIO()
         fig.savefig(buf, format=fmt, dpi=spec.dpi, facecolor="white")
@@ -249,6 +251,9 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
     """Render ``spec`` to ``fmt`` (``svg``/``png``/``pdf``/``eps``/``tiff``) and preflight it."""
     if fmt not in FIGURE_FORMATS:
         raise ValueError(f"Unknown figure format: {fmt}")
+    import matplotlib as mpl  # noqa: PLC0415 — lazy: slows engine start-up
+    from matplotlib.figure import Figure  # noqa: PLC0415
+
     resolved = spec.resolved()
     width_px = round(resolved.width_mm / 25.4 * spec.dpi)
     height_px = round(resolved.height_mm / 25.4 * spec.dpi)
