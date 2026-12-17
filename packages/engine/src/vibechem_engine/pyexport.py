@@ -49,7 +49,7 @@ def _header(
         lines.append(f"# {name}: {versions[name]}")
     lines += [
         f"# Pipeline: {_one_line(pipeline_name)}",
-        f"# Pipeline ID: {pipeline_id}",
+        f"# Pipeline ID: {_one_line(pipeline_id)}",
         f"# Revision: {revision}",
         f"# Seed: {seed}",
     ]
