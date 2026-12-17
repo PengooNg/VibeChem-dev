@@ -60,6 +60,7 @@ TEXT: dict[str, dict[str, str]] = {
         "label_y_unit": "Y unit",
         "showing_rows": "showing {shown} of {total}",
         "not_a_number": "n/a",
+        "leakage_warning": "Warning: these results were not computed leakage-safe. Validation rows may have influenced fitting, so the numbers below are optimistic.",
         "plot_alt": "Measured versus predicted values",
         "methods_data": "The analysis used {datasets} ({n_samples} samples in total).",
         "methods_steps": "The pipeline applied the following steps in order: {steps}.",
@@ -132,6 +133,7 @@ TEXT: dict[str, dict[str, str]] = {
         "label_y_unit": "Y の単位",
         "showing_rows": "{shown} / {total} 行を表示",
         "not_a_number": "該当なし",
+        "leakage_warning": "警告: この結果はリーク防止の条件を満たしていません。検証データが学習に影響した可能性があり、以下の数値は楽観的です。",
         "plot_alt": "実測値と予測値の散布図",
         "methods_data": "解析には{datasets}、合計{n_samples}サンプルを使用した。",
         "methods_steps": "パイプラインでは次の処理を順に適用した。{steps}。",
@@ -196,6 +198,7 @@ TEXT: dict[str, dict[str, str]] = {
         "label_y_unit": "Đơn vị Y",
         "showing_rows": "đang hiển thị {shown} trên {total}",
         "not_a_number": "không có",
+        "leakage_warning": "Cảnh báo: kết quả này không đảm bảo chống rò rỉ dữ liệu. Dữ liệu kiểm định có thể đã ảnh hưởng đến việc huấn luyện, nên các số liệu dưới đây quá lạc quan.",
         "plot_alt": "Đồ thị giá trị đo và giá trị dự đoán",
         "methods_data": "Phân tích sử dụng {datasets} (tổng cộng {n_samples} mẫu).",
         "methods_steps": "Quy trình đã áp dụng các bước sau theo thứ tự: {steps}.",
@@ -236,6 +239,7 @@ TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ t.title }}</title>
 <style>
+.warning { border: 1px solid currentColor; padding: 0.5em 0.75em; }
   html { font-size: 100%; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -299,6 +303,9 @@ TEMPLATE = """<!DOCTYPE html>
 <h2>{{ t.section_results }}</h2>
 {% if y_unit %}
 <p>{{ t.label_y_unit }}: {{ y_unit }}</p>
+{% endif %}
+{% if not leakage_safe %}
+<p class="warning"><strong>{{ t.leakage_warning }}</strong></p>
 {% endif %}
 {% if metric_rows %}
 <h3>{{ t.section_metrics }}</h3>

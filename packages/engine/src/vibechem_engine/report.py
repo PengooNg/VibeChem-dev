@@ -44,6 +44,9 @@ __all__ = [
 ]
 
 
+SVG_MAX_POINTS = 5000
+
+
 class ReportOptions(BaseModel):
     """The ``options`` of a ``kind: report`` export (strict)."""
 
@@ -198,6 +201,7 @@ def _plots(results: Results, t: Mapping[str, str]) -> list[dict[str, str]]:
     if not predictions:
         return []
     panels: list[dict[str, object]] = []
+    n_points = 0
     for name in predictions:
         if not name.startswith("y_true_"):
             continue
@@ -215,6 +219,7 @@ def _plots(results: Results, t: Mapping[str, str]) -> list[dict[str, str]]:
         finite = np.isfinite(truth) & np.isfinite(pred)
         if not bool(finite.any()):
             continue
+        n_points += int(finite.sum())
         panels.append(
             {
                 "kind": "scatter",
@@ -244,9 +249,12 @@ def _plots(results: Results, t: Mapping[str, str]) -> list[dict[str, str]]:
             "panels": panels,
         }
     )
-    data, _ = render_figure(spec, "svg")
+    # An SVG holds one element per point: past SVG_MAX_POINTS the file would be megabytes
+    fmt = "svg" if n_points <= SVG_MAX_POINTS else "png"
+    data, _ = render_figure(spec, fmt)
     encoded = base64.b64encode(data).decode("ascii")
-    return [{"src": f"data:image/svg+xml;base64,{encoded}", "alt": t["plot_alt"]}]
+    mime = "image/svg+xml" if fmt == "svg" else "image/png"
+    return [{"src": f"data:{mime};base64,{encoded}", "alt": t["plot_alt"]}]
 
 
 def _methods_paragraph(source: ReportSource, t: Mapping[str, str]) -> str:
@@ -369,7 +377,7 @@ def render_report(source: ReportSource, keys: Sequence[str], options: ReportOpti
     if predictions:
         prediction_columns = [str(name) for name in predictions][:12]
         if prediction_columns:
-            total = len(predictions[prediction_columns[0]])
+            total = min(len(predictions[column]) for column in prediction_columns)
             shown = min(200, total)
             showing_rows = t["showing_rows"].format(shown=shown, total=total)
             for index in range(shown):
@@ -402,6 +410,7 @@ def render_report(source: ReportSource, keys: Sequence[str], options: ReportOpti
         step_rows=step_rows,
         metric_rows=metric_rows,
         y_unit=results.y_unit,
+        leakage_safe=results.leakage_safe,
         outer_rows=outer_rows,
         plots=plots,
         prediction_columns=prediction_columns,

@@ -366,3 +366,23 @@ def test_report_options_are_strict() -> None:
 def test_language_literal_options_accepted() -> None:
     lang: Literal["en", "ja", "vi"] = "ja"
     assert _options(language=lang).language == "ja"
+
+
+def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
+    base = _source()
+    n_rows = 6000
+    values = np.linspace(0.0, 1.0, n_rows)
+    predictions = {"y_true_a": values, "y_pred_a": values + 0.01}
+    source = replace(base, results=replace(base.results, predictions=predictions))
+    html = render_report(source, [], _options(include_bibliography=False))
+    assert "data:image/png;base64," in html
+    assert "data:image/svg+xml" not in html
+
+
+def test_a_result_that_is_not_leakage_safe_shows_a_warning_in_every_language() -> None:
+    base = _source()
+    leaky = replace(base, results=replace(base.results, leakage_safe=False))
+    for lang in ("en", "ja", "vi"):
+        options = _options(language=lang, include_bibliography=False)
+        assert TEXT[lang]["leakage_warning"] in render_report(leaky, [], options)
+        assert TEXT[lang]["leakage_warning"] not in render_report(base, [], options)

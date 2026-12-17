@@ -488,17 +488,17 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 finished_at=cast("str | None", snapshot["finished_at"]),
                 cores_used=int(cast(int, snapshot["cores_used"])),
             )
-            versions = {
-                "vibechem-engine": importlib.metadata.version("vibechem-engine"),
-                "vibechem-core": importlib.metadata.version("vibechem-core"),
-                "python": platform.python_version(),
-                "numpy": np.__version__,
-            }
+            versions = {"python": platform.python_version(), "numpy": np.__version__}
+            for dist in ("vibechem-engine", "vibechem-core"):
+                try:
+                    versions[dist] = importlib.metadata.version(dist)
+                except importlib.metadata.PackageNotFoundError:
+                    _log.warning("report: no installed version for %s", dist)
             generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             project_name = project.name
             pipeline_id = stored.pipeline_id
             pipeline_name = stored.name
-            revision = stored.revision
+            revision = int(cast(int, snapshot["revision"]))  # the run's, not the file's now
             node_label = str(node.get("label") or node_id)
             keys = reference_keys(doc, node_id, runs.registry)
 
