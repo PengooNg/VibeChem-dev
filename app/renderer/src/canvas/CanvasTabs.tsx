@@ -18,6 +18,7 @@ import {
   newTab,
   remove,
   rename,
+  saveAsTemplate,
   type Tab,
   type TabMark,
   tabMark,
@@ -156,6 +157,9 @@ export function CanvasTabs() {
                   </ContextMenu.Item>
                   <ContextMenu.Item className={ITEM} onSelect={() => void duplicate(id)}>
                     {t("tabs.duplicate")}
+                  </ContextMenu.Item>
+                  <ContextMenu.Item className={ITEM} onSelect={() => void saveAsTemplate(id)}>
+                    {t("tabs.save_as_template")}
                   </ContextMenu.Item>
                   {open.length > 1 && (
                     <ContextMenu.Item className={ITEM} onSelect={() => void close(id)}>

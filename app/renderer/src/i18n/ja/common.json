@@ -1628,6 +1628,7 @@
     "copy_name": "{{name}}（コピー）",
     "rename": "名前を変更",
     "duplicate": "複製",
+    "save_as_template": "テンプレートとして保存",
     "close": "{{name}} を閉じる",
     "close_item": "タブを閉じる",
     "delete": "パイプラインを削除…",
@@ -1637,6 +1638,28 @@
     "run": {
       "running": "実行中",
       "error": "前回の実行は失敗しました"
+    }
+  },
+  "templates": {
+    "heading": "テンプレートから始める",
+    "nodes_one": "{{count}} ブロック",
+    "nodes_other": "{{count}} ブロック",
+    "task": {
+      "regression": "回帰",
+      "classification": "分類",
+      "exploration": "探索"
+    },
+    "nir_pls": {
+      "title": "NIR 検量線：入れ子 CV 付き PLS",
+      "description": "SNV、1 次微分 Savitzky–Golay、PLS。入れ子交差検証でバイアスなく誤差を見積もります。"
+    },
+    "explore_pca": {
+      "title": "探索：PCA",
+      "description": "SNV のあと PCA で構造と外れ値を確認します。"
+    },
+    "classification_plsda": {
+      "title": "分類：PLS-DA",
+      "description": "SNV、PLS-DA、5 分割交差検証で正解率とクラス別の指標を求めます。"
     }
   },
   "inspector": {

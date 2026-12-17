@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
+import { TemplateCards } from "./canvas/TemplateCards";
 import { closeImport, importErrorText, importFile, useImport } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
 import { InspectorDock } from "./inspector/InspectorDock";
@@ -41,7 +42,7 @@ import { useLibraryPrefs } from "./state/libraryPrefs";
 import { usePipeline } from "./state/pipeline";
 import { newProject, openProject, useAutosave, useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
-import { syncTabs, useTabs } from "./state/tabs";
+import { isStartCanvas, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 
 /** Bottom-drawer height in px, remembered on this machine (R106 S4 (18)). */
@@ -207,7 +208,9 @@ export function App() {
     resetPredict(); // predictions belong to the project that ran them
   }, [projectId]);
   const add = usePipeline((s) => s.add);
-  const nodeCount = usePipeline((s) => s.nodes.length);
+  const nodes = usePipeline((s) => s.nodes);
+  const edges = usePipeline((s) => s.edges);
+  const nodeCount = nodes.length;
   const pending = useImport((s) => s.pending);
   const [emptyImportError, setEmptyImportError] = useState<{
     projectId: string;
@@ -331,23 +334,28 @@ export function App() {
                 setFocusInspector((n) => n + 1);
               }}
             />
-            {projectId !== undefined && nodeCount === 0 && pending === null && (
+            {projectId !== undefined && pending === null && isStartCanvas(nodes, edges) && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                <div className="bg-surface/90 pointer-events-auto flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
-                  <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
-                  {emptyImportError?.projectId === projectId && (
-                    <p role="alert" className="text-state-error text-xs">
-                      {importErrorText(emptyImportError.error, t)}
-                    </p>
+                <div className="pointer-events-auto flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto">
+                  {nodeCount === 0 && (
+                    <div className="bg-surface/90 flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
+                      <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
+                      {emptyImportError?.projectId === projectId && (
+                        <p role="alert" className="text-state-error text-xs">
+                          {importErrorText(emptyImportError.error, t)}
+                        </p>
+                      )}
+                      <Button
+                        variant="primary"
+                        onClick={() => {
+                          doImport(projectId);
+                        }}
+                      >
+                        {t("import.button")}
+                      </Button>
+                    </div>
                   )}
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      doImport(projectId);
-                    }}
-                  >
-                    {t("import.button")}
-                  </Button>
+                  <TemplateCards key={projectId} />
                 </div>
               </div>
             )}

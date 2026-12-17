@@ -5,8 +5,9 @@
 // The canvas (`usePipeline`) holds one pipeline at a time. Leaving a tab saves it, keeps its drawn
 // state (blocks, selection) in memory and shows the other one, so selection survives a switch.
 // Which tabs are open and each tab's viewport are session-only (not in the pipeline
-// file); closing a tab never deletes the pipeline. Templates do not exist yet (DATA_MODEL.md §2.6:
-// `template_id` is null only), so a new tab is blank.
+// file); closing a tab never deletes the pipeline. A new tab starts blank or from a template
+// (`POST …/pipelines` with a `template_id`, DATA_MODEL.md §2.6); starting from a template while
+// the shown tab is still the untouched start canvas replaces that blank tab.
 import { create } from "zustand";
 
 import { type EngineConnection, getEngineConnection, request } from "@/api/client";
@@ -116,6 +117,69 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
 
 /** Show tab `id`. */
 export const activate = (id: string) => guarded(() => show(id));
+
+/** Whether the canvas is still the untouched start canvas: empty, or only unconnected Dataset blocks. */
+export function isStartCanvas(
+  nodes: readonly { data: { blockId: string } }[],
+  edges: readonly unknown[],
+): boolean {
+  return edges.length === 0 && nodes.every((n) => n.data.blockId === "data.dataset");
+}
+
+/** A new pipeline from template `templateId` (named `name`); a blank previous tab is replaced. */
+export const newFromTemplate = (templateId: string, name: string) =>
+  guarded(async () => {
+    if (useProject.getState().project === null) return;
+    const previous = useTabs.getState().active;
+    const previousBlank = isStartCanvas(usePipeline.getState().nodes, usePipeline.getState().edges);
+    const canvasDataset = usePipeline
+      .getState()
+      .nodes.find((n) => n.data.blockId === "data.dataset")?.data.params?.["dataset_id"];
+    const { c, project_id } = await connection();
+    let datasetId: string | null;
+    if (typeof canvasDataset === "string" && canvasDataset !== "") {
+      datasetId = canvasDataset;
+    } else {
+      const { datasets } = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
+        path: { project_id },
+      });
+      datasetId = datasets.at(-1)?.dataset_id ?? null;
+    }
+    const doc = await request(c, "post", "/api/v1/projects/{project_id}/pipelines", {
+      path: { project_id },
+      body: { name, template_id: templateId, dataset_id: datasetId },
+    });
+    useTabs.setState((s) => ({
+      all: [...s.all, { pipeline_id: doc.pipeline_id, name: doc.name }],
+    }));
+    await show(doc.pipeline_id, doc);
+    // Inline remove: `remove` is itself guarded and would wait for this action forever.
+    if (previous === null || previous === doc.pipeline_id || !previousBlank) return;
+    await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+      path: { project_id, pipeline_id: previous },
+    });
+    stash.delete(previous);
+    useTabs.setState((s) => ({
+      all: s.all.filter((t) => t.pipeline_id !== previous),
+      open: s.open.filter((x) => x !== previous),
+    }));
+  });
+
+/** Save pipeline `id` as a user template of the open project (DATA_MODEL.md §2.6). */
+export const saveAsTemplate = (id: string) =>
+  guarded(async () => {
+    await show(id);
+    await flush(); // the engine reads the stored pipeline, not the canvas
+    const tab = useTabs.getState().all.find((t) => t.pipeline_id === id);
+    if (tab === undefined) throw new Error("tab not found");
+    const { c, project_id } = await connection();
+    await request(
+      c,
+      "post",
+      "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/save-as-template",
+      { path: { project_id, pipeline_id: id }, body: { name: tab.name } },
+    );
+  });
 
 /** A new blank pipeline in its own tab. */
 export const newTab = () =>

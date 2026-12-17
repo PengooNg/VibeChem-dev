@@ -11,9 +11,12 @@ import {
   activate,
   close,
   duplicate,
+  isStartCanvas,
+  newFromTemplate,
   newTab,
   remove,
   rename,
+  saveAsTemplate,
   step,
   tabMark,
   syncTabs,
@@ -34,6 +37,13 @@ const doc = (id: string, name: string): PipelineFile => ({
 const store = vi.hoisted(() => ({
   docs: new Map<string, PipelineFile>(),
   deleted: [] as string[],
+  datasets: [] as { dataset_id: string }[],
+  created: null as {
+    name?: string;
+    template_id?: string | null;
+    dataset_id?: string | null;
+  } | null,
+  savedTemplate: null as { id: string; body: { name?: string } | undefined } | null,
 }));
 vi.mock("@/api/client", () => ({
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
@@ -41,15 +51,41 @@ vi.mock("@/api/client", () => ({
     _c: unknown,
     method: string,
     route: string,
-    o: { path?: { pipeline_id?: string }; body?: { name: string } & PipelineFile },
+    o: {
+      path?: { pipeline_id?: string };
+      body?: {
+        name?: string;
+        template_id?: string | null;
+        dataset_id?: string | null;
+      } & PipelineFile;
+    },
   ) => {
     const id = o.path?.pipeline_id ?? "";
+    if (method === "get" && route.endsWith("/datasets"))
+      return Promise.resolve({ datasets: store.datasets });
     if (method === "get" && !route.endsWith("{pipeline_id}"))
       return Promise.resolve({ pipelines: [...store.docs.values()] });
     if (method === "get") return Promise.resolve(store.docs.get(id));
     if (route.endsWith("/validate"))
       return Promise.resolve({ issues: [], leakage_safe: true, stale_nodes: [] });
+    if (route.endsWith("/save-as-template")) {
+      store.savedTemplate = { id, body: o.body };
+      return Promise.resolve({
+        template_id: "tpl_user",
+        kind: "user",
+        title_key: null,
+        name: o.body?.name ?? "",
+        description_key: null,
+        task: null,
+        n_nodes: 0,
+      });
+    }
     if (method === "post") {
+      store.created = {
+        name: o.body?.name,
+        template_id: o.body?.template_id,
+        dataset_id: o.body?.dataset_id,
+      };
       const made = doc(`ppl_${String(store.docs.size + 1)}`, o.body?.name ?? "");
       store.docs.set(made.pipeline_id, made);
       return Promise.resolve(made);
@@ -70,6 +106,9 @@ beforeEach(async () => {
     ["ppl_2", doc("ppl_2", "Two")],
   ]);
   store.deleted = [];
+  store.datasets = [];
+  store.created = null;
+  store.savedTemplate = null;
   useProject.setState({ project: { project_id: "prj_1", name: "p" } as never });
   usePipeline.getState().load(store.docs.get("ppl_1") as PipelineFile);
   await syncTabs();
@@ -141,6 +180,84 @@ describe("tabs", () => {
     expect(useTabs.getState().active).toBe("ppl_1");
     await step(-1);
     expect(useTabs.getState().active).toBe("ppl_2");
+  });
+
+  it("creates a pipeline from a template, falls back to the last dataset and replaces a blank tab", async () => {
+    store.datasets = [{ dataset_id: "ds_1" }, { dataset_id: "ds_2" }];
+    await newFromTemplate("tpl_nir_pls", "NIR calibration");
+    expect(store.created).toEqual({
+      name: "NIR calibration",
+      template_id: "tpl_nir_pls",
+      dataset_id: "ds_2",
+    });
+    expect(useTabs.getState().active).toBe("ppl_3");
+    expect(store.deleted).toEqual(["ppl_1"]);
+    expect(useTabs.getState().all.map((t) => t.pipeline_id)).toEqual(["ppl_2", "ppl_3"]);
+    expect(useTabs.getState().open).toEqual(["ppl_2", "ppl_3"]);
+  });
+
+  it("uses the canvas dataset id and keeps a non-blank previous tab", async () => {
+    store.datasets = [{ dataset_id: "ds_other" }];
+    usePipeline.getState().load({
+      ...doc("ppl_1", "One"),
+      nodes: [
+        {
+          node_id: "nd_1",
+          block_id: "data.dataset",
+          block_version: "1.0.0",
+          params: { dataset_id: "ds_canvas" },
+          position: { x: 1, y: 2 },
+          label: null,
+        },
+        {
+          node_id: "nd_2",
+          block_id: "preprocess.snv",
+          block_version: "1.0.0",
+          params: {},
+          position: { x: 3, y: 2 },
+          label: null,
+        },
+      ],
+    });
+    markSaved();
+    await newFromTemplate("tpl_explore_pca", "Explore: PCA");
+    expect(store.created?.dataset_id).toBe("ds_canvas");
+    expect(store.deleted).toEqual([]);
+    expect(useTabs.getState().all.map((t) => t.pipeline_id)).toEqual(["ppl_1", "ppl_2", "ppl_3"]);
+  });
+
+  it("passes null when neither the canvas nor the project names a dataset", async () => {
+    await newFromTemplate("tpl_classification_plsda", "Classification: PLS-DA");
+    expect(store.created?.dataset_id ?? null).toBeNull();
+    expect(useTabs.getState().active).toBe("ppl_3");
+  });
+
+  it("does nothing without an open project", async () => {
+    useProject.setState({ project: null });
+    await newFromTemplate("tpl_nir_pls", "NIR calibration");
+    expect(store.created).toBeNull();
+  });
+
+  it("saves the shown tab as a template by its tab name", async () => {
+    await saveAsTemplate("ppl_2");
+    expect(useTabs.getState().active).toBe("ppl_2");
+    expect(store.savedTemplate).toEqual({ id: "ppl_2", body: { name: "Two" } });
+  });
+});
+
+describe("isStartCanvas", () => {
+  const nodeOf = (blockId: string) => ({ data: { blockId } });
+
+  it("is true for an empty canvas and only unconnected Dataset blocks", () => {
+    expect(isStartCanvas([], [])).toBe(true);
+    expect(isStartCanvas([nodeOf("data.dataset")], [])).toBe(true);
+    expect(isStartCanvas([nodeOf("data.dataset"), nodeOf("data.dataset")], [])).toBe(true);
+  });
+
+  it("is false once a block is connected or another block exists", () => {
+    expect(isStartCanvas([nodeOf("data.dataset")], [{ id: "eg_1" }])).toBe(false);
+    expect(isStartCanvas([nodeOf("preprocess.snv")], [])).toBe(false);
+    expect(isStartCanvas([nodeOf("data.dataset"), nodeOf("preprocess.snv")], [])).toBe(false);
   });
 });
 
