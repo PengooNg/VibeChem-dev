@@ -11,10 +11,19 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from vibechem_engine.figures import FigureSpec
+from vibechem_engine.figures import FigureSpec, render_figure
 
 from .test_datasets import Project, check_error
 from .test_exports import _wait_export  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _warm_matplotlib() -> None:  # pyright: ignore[reportUnusedFunction]
+    """Pay matplotlib's first-use font cache scan (many seconds on macOS) outside the 5 s export wait."""
+    spec = FigureSpec.model_validate(
+        {"panels": [{"kind": "line", "series": [{"x": [0.0, 1.0], "y": [0.0, 1.0]}]}]}
+    )
+    render_figure(spec, "png")
 
 
 def _options(**changes: Any) -> dict[str, Any]:
