@@ -38,6 +38,7 @@ __all__ = [
     "ResolvedFigure",
     "Series",
     "render_figure",
+    "write_atomic",
     "write_figure",
 ]
 
@@ -306,7 +307,8 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
     return data, preflight
 
 
-def _write_atomic(path: Path, data: bytes) -> None:
+def write_atomic(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` atomically (temporary file in the same folder, then replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}-", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)
@@ -319,10 +321,13 @@ def _write_atomic(path: Path, data: bytes) -> None:
         raise
 
 
+_write_atomic = write_atomic  # previous private name kept working
+
+
 def write_figure(spec: FigureSpec, fmt: str, out_path: Path) -> Preflight:
     """Render ``spec`` and write it to ``out_path`` atomically; add provenance if asked."""
     data, preflight = render_figure(spec, fmt)
-    _write_atomic(out_path, data)
+    write_atomic(out_path, data)
     if spec.provenance:
         document = {
             "kind": "figure",
@@ -332,5 +337,5 @@ def write_figure(spec: FigureSpec, fmt: str, out_path: Path) -> Preflight:
             "preflight": preflight.to_dict(),
         }
         text = json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-        _write_atomic(Path(str(out_path) + ".vcp.json"), text.encode("utf-8"))
+        write_atomic(Path(str(out_path) + ".vcp.json"), text.encode("utf-8"))
     return preflight
