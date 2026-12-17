@@ -13,6 +13,13 @@
     "export_pipeline": "Export pipeline (.vcp.json)",
     "export_project": "Export project (.vcz)",
     "export_project_title": "Export VibeChem project archive",
+    "export_python": "Python script (.py)",
+    "export_python_title": "Export Python script",
+    "export_report_html": "Report (HTML)",
+    "export_report_html_title": "Export HTML report",
+    "export_report_pdf": "Report (PDF)",
+    "export_report_pdf_title": "Export PDF report",
+    "report_disabled": "Select one finished block",
     "stop": "Stop",
     "group": "Group selected blocks",
     "focus_mode": "Focus mode",
@@ -1796,13 +1803,21 @@
     "reload": "Reload",
     "dev_tools": "Developer tools",
     "help": "Help",
-    "copy_diagnostics": "Copy diagnostics"
+    "copy_diagnostics": "Copy diagnostics",
+    "cite_vibechem": "Cite VibeChem"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
     "copied_detail": "Paste them into your bug report. They list versions, error types and run IDs, with no file names or data.",
     "failed": "Diagnostics were not copied",
     "failed_detail": "Try again. If it fails again, restart VibeChem."
+  },
+  "cite": {
+    "title": "Cite VibeChem",
+    "detail": "Copy the citation text or the BibTeX entry for your references. Please also cite the methods listed in your VibeChem report.",
+    "copy_bibtex": "Copy BibTeX",
+    "copy_text": "Copy citation",
+    "close": "Close"
   },
   "update": {
     "available": "VibeChem {{version}} is available.",

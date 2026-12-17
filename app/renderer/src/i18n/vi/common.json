@@ -13,6 +13,13 @@
     "export_pipeline": "Xuất quy trình (.vcp.json)",
     "export_project": "Xuất dự án (.vcz)",
     "export_project_title": "Xuất gói dự án VibeChem",
+    "export_python": "Tập lệnh Python (.py)",
+    "export_python_title": "Xuất tập lệnh Python",
+    "export_report_html": "Báo cáo (HTML)",
+    "export_report_html_title": "Xuất báo cáo HTML",
+    "export_report_pdf": "Báo cáo (PDF)",
+    "export_report_pdf_title": "Xuất báo cáo PDF",
+    "report_disabled": "Chọn một khối đã hoàn tất",
     "stop": "Dừng",
     "group": "Nhóm các khối đã chọn",
     "focus_mode": "Chế độ tập trung",
@@ -1796,13 +1803,21 @@
     "reload": "Tải lại",
     "dev_tools": "Công cụ nhà phát triển",
     "help": "Trợ giúp",
-    "copy_diagnostics": "Sao chép thông tin chẩn đoán"
+    "copy_diagnostics": "Sao chép thông tin chẩn đoán",
+    "cite_vibechem": "Trích dẫn VibeChem"
   },
   "diagnostics": {
     "copied": "Đã sao chép thông tin chẩn đoán",
     "copied_detail": "Hãy dán vào báo cáo lỗi. Thông tin gồm phiên bản, loại lỗi và mã lần chạy, không có tên tệp hay dữ liệu.",
     "failed": "Chưa sao chép được thông tin chẩn đoán",
     "failed_detail": "Hãy thử lại. Nếu vẫn lỗi, hãy khởi động lại VibeChem."
+  },
+  "cite": {
+    "title": "Trích dẫn VibeChem",
+    "detail": "Sao chép văn bản trích dẫn hoặc mục BibTeX cho tài liệu tham khảo. Vui lòng cũng trích dẫn các phương pháp nêu trong báo cáo VibeChem.",
+    "copy_bibtex": "Sao chép BibTeX",
+    "copy_text": "Sao chép trích dẫn",
+    "close": "Đóng"
   },
   "update": {
     "available": "Đã có VibeChem {{version}}.",

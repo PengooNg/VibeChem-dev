@@ -24,8 +24,26 @@ declare global {
       saveFile(
         title: string,
         defaultName: string,
-        kind?: "vcz" | "vcm" | "csv" | "xlsx" | "data" | "tiff" | "pdf" | "eps" | "svg" | "png",
+        kind?:
+          | "vcz"
+          | "vcm"
+          | "csv"
+          | "xlsx"
+          | "data"
+          | "py"
+          | "html"
+          | "tiff"
+          | "pdf"
+          | "eps"
+          | "svg"
+          | "png",
       ): Promise<string | null>;
+      /** Temporary HTML path used for a report print-to-PDF export. */
+      reportTempPath?(): Promise<string>;
+      /** Print the exported HTML report at the temporary path to `pdfPath`. */
+      printReportPdf?(pdfPath: string): Promise<void>;
+      /** Remove the temporary report files after a PDF export succeeds or fails. */
+      discardReport?(): Promise<void>;
       /** File dialog for data file(s) to import: their paths, or null when cancelled. */
       pickDataFile(
         title: string,

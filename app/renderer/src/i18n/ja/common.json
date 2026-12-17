@@ -13,6 +13,13 @@
     "export_pipeline": "パイプラインを書き出し (.vcp.json)",
     "export_project": "プロジェクトを書き出し (.vcz)",
     "export_project_title": "VibeChem プロジェクトアーカイブを書き出し",
+    "export_python": "Python スクリプト (.py)",
+    "export_python_title": "Python スクリプトを書き出し",
+    "export_report_html": "レポート (HTML)",
+    "export_report_html_title": "HTML レポートを書き出し",
+    "export_report_pdf": "レポート (PDF)",
+    "export_report_pdf_title": "PDF レポートを書き出し",
+    "report_disabled": "完了したブロックを1つ選択してください",
     "stop": "停止",
     "group": "選択したブロックをグループ化",
     "focus_mode": "フォーカスモード",
@@ -1796,13 +1803,21 @@
     "reload": "再読み込み",
     "dev_tools": "開発者ツール",
     "help": "ヘルプ",
-    "copy_diagnostics": "診断情報をコピー"
+    "copy_diagnostics": "診断情報をコピー",
+    "cite_vibechem": "VibeChem を引用"
   },
   "diagnostics": {
     "copied": "診断情報をコピーしました",
     "copied_detail": "不具合報告に貼り付けてください。バージョン、エラーの種類、実行 ID が含まれます。ファイル名やデータは含まれません。",
     "failed": "診断情報をコピーできませんでした",
     "failed_detail": "もう一度お試しください。繰り返し失敗する場合は VibeChem を再起動してください。"
+  },
+  "cite": {
+    "title": "VibeChem を引用",
+    "detail": "参考文献に載せる引用文または BibTeX エントリをコピーしてください。VibeChem のレポートに記載された手法も併せて引用してください。",
+    "copy_bibtex": "BibTeX をコピー",
+    "copy_text": "引用文をコピー",
+    "close": "閉じる"
   },
   "update": {
     "available": "VibeChem {{version}} を利用できます。",

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Unit tests for T4.09b execution state: HUD event stream, nextStaleNode, formatClock, auto_run.
 import type { Edge } from "@xyflow/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { EngineEvent } from "@/api/client";
+import { EngineRequestError, type EngineEvent } from "@/api/client";
 
 import { useCanvasView } from "./canvasView";
-import { explainRunRefusal, formatClock, nextStaleNode, runAuto, useExecution } from "./execution";
+import {
+  explainRunRefusal,
+  exportPython,
+  exportReport,
+  exportReportPdf,
+  formatClock,
+  nextStaleNode,
+  runAuto,
+  useExecution,
+} from "./execution";
 import { type PipelineNode, toDocument, usePipeline } from "./pipeline";
 import { computeFingerprint, markSaved, useProject } from "./project";
 import { applyEvent, EMPTY, type RunView } from "./run";
@@ -343,5 +352,227 @@ describe("run refusal (R101 (h))", () => {
     useExecution.getState().setRefusal("execution.refuse.no_selection");
     await runAuto();
     expect(useExecution.getState().refusalKey).toBeNull();
+  });
+});
+
+type VibechemBridge = NonNullable<Window["vibechem"]>;
+
+function stubBridge(overrides: Partial<VibechemBridge> = {}): VibechemBridge {
+  const bridge: VibechemBridge = {
+    engine: vi.fn().mockResolvedValue({ port: 1, token: "t" }),
+    pickFolder: vi.fn().mockResolvedValue(null),
+    pickDataFile: vi.fn().mockResolvedValue(null),
+    saveFile: vi.fn().mockResolvedValue("/tmp/import-test.py"),
+    setTheme: vi.fn().mockResolvedValue(undefined),
+    reportTempPath: vi.fn().mockResolvedValue("/tmp/vibechem-report.html"),
+    printReportPdf: vi.fn().mockResolvedValue(undefined),
+    discardReport: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  };
+  window.vibechem = bridge;
+  return bridge;
+}
+
+describe("pipeline export functions (T6.14b cp2)", () => {
+  beforeEach(() => {
+    requestMock.mockReset();
+    useProject.setState({
+      project: {
+        project_id: "prj_1",
+        name: "Test Project",
+        path: "/tmp/test",
+        format_version: 1,
+        created_at: "2026-12-16T00:00:00Z",
+        updated_at: "2026-12-16T00:00:00Z",
+        datasets: [],
+        pipelines: ["ppl_1"],
+      } as ReturnType<typeof useProject.getState>["project"],
+      checked: null,
+      save: null,
+      error: null,
+    });
+    usePipeline.getState().load(RUN_DOC);
+    markSaved();
+    useExecution.setState({ error: null });
+  });
+
+  afterEach(() => {
+    delete window.vibechem;
+  });
+
+  it("exportPython saves a .py file, posts kind python, and returns the output path", async () => {
+    const saveFile = vi.fn().mockResolvedValue("/tmp/Test.py");
+    stubBridge({ saveFile });
+    requestMock.mockResolvedValue({
+      export_id: "exp_py",
+      status: "succeeded",
+      output_path: "/tmp/Test.py",
+    });
+
+    const result = await exportPython("Export Python script");
+
+    expect(result).toBe("/tmp/Test.py");
+    expect(saveFile).toHaveBeenCalledWith("Export Python script", "Test.py", "py");
+    expect(requestMock).toHaveBeenCalledWith(
+      { port: 1, token: "t" },
+      "post",
+      "/api/v1/projects/{project_id}/exports",
+      {
+        path: { project_id: "prj_1" },
+        body: {
+          kind: "python",
+          format: "py",
+          pipeline_id: "ppl_1",
+          output_path: "/tmp/Test.py",
+          options: {},
+        },
+      },
+    );
+    expect(useExecution.getState().error).toBeNull();
+  });
+
+  it("exportPython does nothing when the save dialog is cancelled", async () => {
+    const saveFile = vi.fn().mockResolvedValue(null);
+    stubBridge({ saveFile });
+
+    const result = await exportPython("Export Python script");
+
+    expect(result).toBeNull();
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it("exportReport posts kind report with the node id and UI language, using the node label in the name", async () => {
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, data: { ...n.data, label: "PLS model" } })),
+    }));
+    markSaved();
+    const saveFile = vi.fn().mockResolvedValue("/tmp/Test-PLS_model.html");
+    stubBridge({ saveFile });
+    requestMock.mockResolvedValue({
+      export_id: "exp_report",
+      status: "succeeded",
+      output_path: "/tmp/Test-PLS_model.html",
+    });
+
+    const result = await exportReport("Export HTML report", "ja", "nd_1");
+
+    expect(result).toBe("/tmp/Test-PLS_model.html");
+    expect(saveFile).toHaveBeenCalledWith("Export HTML report", "Test-PLS_model.html", "html");
+    expect(requestMock).toHaveBeenCalledWith(
+      { port: 1, token: "t" },
+      "post",
+      "/api/v1/projects/{project_id}/exports",
+      {
+        path: { project_id: "prj_1" },
+        body: {
+          kind: "report",
+          format: "html",
+          pipeline_id: "ppl_1",
+          node_id: "nd_1",
+          output_path: "/tmp/Test-PLS_model.html",
+          options: { language: "ja" },
+        },
+      },
+    );
+  });
+
+  it("exportReport falls back to the node id in the file name", async () => {
+    const saveFile = vi.fn().mockResolvedValue("/tmp/Test-nd_1.html");
+    stubBridge({ saveFile });
+    requestMock.mockResolvedValue({
+      export_id: "exp_report",
+      status: "succeeded",
+      output_path: "/tmp/Test-nd_1.html",
+    });
+
+    await exportReport("Export HTML report", "en", "nd_1");
+
+    expect(saveFile).toHaveBeenCalledWith("Export HTML report", "Test-nd_1.html", "html");
+  });
+
+  it("exportReport does nothing when the save dialog is cancelled", async () => {
+    const saveFile = vi.fn().mockResolvedValue(null);
+    stubBridge({ saveFile });
+
+    const result = await exportReport("Export HTML report", "en", "nd_1");
+
+    expect(result).toBeNull();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it("exportReportPdf exports HTML to the temp path, prints the PDF and returns the PDF path", async () => {
+    const saveFile = vi.fn().mockResolvedValue("/tmp/Test-nd_1.pdf");
+    const reportTempPath = vi.fn().mockResolvedValue("/tmp/vibechem-report-1.html");
+    const printReportPdf = vi.fn().mockResolvedValue(undefined);
+    const discardReport = vi.fn().mockResolvedValue(undefined);
+    stubBridge({ saveFile, reportTempPath, printReportPdf, discardReport });
+    requestMock.mockResolvedValue({
+      export_id: "exp_pdf",
+      status: "succeeded",
+      output_path: "/tmp/vibechem-report-1.html",
+    });
+
+    const result = await exportReportPdf("Export PDF report", "vi", "nd_1");
+
+    expect(result).toBe("/tmp/Test-nd_1.pdf");
+    expect(saveFile).toHaveBeenCalledWith("Export PDF report", "Test-nd_1.pdf", "pdf");
+    expect(reportTempPath).toHaveBeenCalledTimes(1);
+    expect(requestMock).toHaveBeenCalledWith(
+      { port: 1, token: "t" },
+      "post",
+      "/api/v1/projects/{project_id}/exports",
+      {
+        path: { project_id: "prj_1" },
+        body: {
+          kind: "report",
+          format: "html",
+          pipeline_id: "ppl_1",
+          node_id: "nd_1",
+          output_path: "/tmp/vibechem-report-1.html",
+          options: { language: "vi" },
+        },
+      },
+    );
+    expect(printReportPdf).toHaveBeenCalledWith("/tmp/Test-nd_1.pdf");
+    expect(discardReport).not.toHaveBeenCalled();
+  });
+
+  it("exportReportPdf discards the temp report and sets the error when the export fails", async () => {
+    const saveFile = vi.fn().mockResolvedValue("/tmp/Test-nd_1.pdf");
+    const reportTempPath = vi.fn().mockResolvedValue("/tmp/vibechem-report-1.html");
+    const printReportPdf = vi.fn().mockResolvedValue(undefined);
+    const discardReport = vi.fn().mockResolvedValue(undefined);
+    stubBridge({ saveFile, reportTempPath, printReportPdf, discardReport });
+    requestMock.mockRejectedValue(new Error("export failed"));
+
+    const result = await exportReportPdf("Export PDF report", "en", "nd_1");
+
+    expect(result).toBeNull();
+    expect(discardReport).toHaveBeenCalledTimes(1);
+    expect(printReportPdf).not.toHaveBeenCalled();
+    expect(useExecution.getState().error).toBeInstanceOf(Error);
+  });
+
+  it("exportReportPdf does nothing when the save dialog is cancelled", async () => {
+    const saveFile = vi.fn().mockResolvedValue(null);
+    const reportTempPath = vi.fn().mockResolvedValue("/tmp/vibechem-report-1.html");
+    const discardReport = vi.fn().mockResolvedValue(undefined);
+    stubBridge({ saveFile, reportTempPath, discardReport });
+
+    const result = await exportReportPdf("Export PDF report", "en", "nd_1");
+
+    expect(result).toBeNull();
+    expect(reportTempPath).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(discardReport).not.toHaveBeenCalled();
+  });
+
+  it("sets EngineRequestError(0) when the desktop bridge is missing", async () => {
+    const result = await exportPython("Export Python script");
+
+    expect(result).toBeNull();
+    expect(useExecution.getState().error).toBeInstanceOf(EngineRequestError);
+    expect((useExecution.getState().error as EngineRequestError).status).toBe(0);
   });
 });
