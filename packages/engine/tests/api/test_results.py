@@ -19,7 +19,7 @@ import vibechem_engine.api.runs as runs_module
 import vibechem_engine.cache as cache_module
 from vibechem_core.block import State
 from vibechem_core.data import FoldSet, Results, SpectralDataset
-from vibechem_engine.api.records import Records, fingerprint
+from vibechem_engine.api.records import Producer, Records, fingerprint
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
@@ -221,6 +221,7 @@ def test_summary_and_data_read_back_equal_to_the_runs_outputs(
     content = read_summary(project, key)["content"]
     assert content["kind"] == "cv"
     assert content["leakage_safe"] is True
+    assert content["confusion"] is None
     assert content["metrics"]["rmsecv"] == cv.metrics["rmsecv"]
     found = table(project, key)
     assert found.column_names == list(cv.predictions)
@@ -246,6 +247,30 @@ def test_summary_and_data_read_back_equal_to_the_runs_outputs(
     found = table(project, key)
     for name, values in predictions.items():
         assert column(found, name).tolist() == values.tolist(), name
+
+
+def test_a_classification_summary_has_the_pooled_confusion_matrix() -> None:
+    # 3-class example: rows true, columns predicted, classes a < b < c.
+    # Confusion by hand: a -> [2, 1, 0]; b -> [0, 1, 1]; c -> [1, 0, 2].
+    truth = np.array(["a", "a", "a", "b", "b", "c", "c", "c"])
+    pred = np.array(["a", "a", "b", "b", "c", "c", "c", "a"])
+    classes = ["a", "b", "c"]
+    scores = (pred[:, None] == np.array(classes)[None, :]).astype(float)
+    value = Results(
+        kind="cv",
+        metrics={},
+        predictions={
+            "class_true": truth,
+            "class_pred": pred,
+            **{f"score_{c}": scores[:, g] for g, c in enumerate(classes)},
+        },
+    )
+    producer = Producer(
+        node_id="nd_cv", block_id="validate.cv", block_version="1.0.0",
+        port_type="Results", params={},
+    )  # fmt: skip
+    content = results_module.summary(value, producer)
+    assert content["confusion"] == {"classes": classes, "matrix": [[2, 1, 0], [0, 1, 1], [1, 0, 2]]}
 
 
 def test_a_pca_model_summary_exposes_projection_and_loadings(
