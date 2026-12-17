@@ -673,7 +673,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "model.simca": {
     cls: "model",
-    provisional: true,
     d: [oval(8, 8, 5.5, 3.5), oval(16, 16, 5.5, 3.5)],
     dots: [
       [6, 8],
