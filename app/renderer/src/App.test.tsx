@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/App.test.tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { LANGUAGES, resources } from "./i18n";
+import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
 import { useExecution } from "./state/execution";
 import { useProject } from "./state/project";
@@ -136,6 +137,27 @@ describe("App", () => {
 
     useProject.setState({ project: { project_id: "prj_2" } as never });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("shows the figure composer in the bottom drawer and resets it on project change", () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Figure" }));
+    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
+
+    act(() => {
+      useFigureComposer.getState().addPanel({
+        id: "p0",
+        kind: "line",
+        series: [{ x: [0, 1], y: [0, 1] }],
+        invert_x: false,
+      });
+    });
+    expect(useFigureComposer.getState().panels).toHaveLength(1);
+
+    act(() => {
+      useProject.setState({ project: { project_id: "prj_9" } as never });
+    });
+    expect(useFigureComposer.getState().panels).toHaveLength(0);
   });
 });
 

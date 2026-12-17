@@ -24,7 +24,19 @@ declare global {
       saveFile(
         title: string,
         defaultName: string,
-        kind?: "vcz" | "vcm" | "csv" | "xlsx" | "data" | "py" | "html" | "pdf",
+        kind?:
+          | "vcz"
+          | "vcm"
+          | "csv"
+          | "xlsx"
+          | "data"
+          | "py"
+          | "html"
+          | "tiff"
+          | "pdf"
+          | "eps"
+          | "svg"
+          | "png",
       ): Promise<string | null>;
       /** Temporary HTML path used for a report print-to-PDF export. */
       reportTempPath?(): Promise<string>;

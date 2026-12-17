@@ -1256,6 +1256,7 @@
       "heatmap_readout": "{{row}} × {{col}} · {{value}}",
       "dendrogram_readout": "độ cao={{distance}} · cỡ cụm={{size}} · cụm={{cluster}}",
       "cluster_mixed": "hỗn hợp",
+      "add_to_figure": "Thêm vào hình vẽ",
       "kind": {
         "scatter": "Phân tán",
         "line": "Đường",
@@ -1277,6 +1278,48 @@
         "roc_curve": "Đường cong ROC",
         "permutation": "Kiểm định hoán vị",
         "selection_stability": "Độ ổn định chọn biến"
+      }
+    },
+    "figure": {
+      "title": "Trình dựng hình vẽ",
+      "empty": "Thêm khung từ chế độ khám phá để bắt đầu tạo hình vẽ.",
+      "template": "Mẫu",
+      "templates": {
+        "single": "Một cột (85 mm)",
+        "one_and_half": "1,5 cột (130 mm)",
+        "double": "Hai cột (180 mm)",
+        "custom": "Tùy chỉnh"
+      },
+      "width": "Chiều rộng (mm)",
+      "height": "Chiều cao (mm)",
+      "auto_height": "Tự động chiều cao",
+      "dpi": "DPI",
+      "font_size": "Cỡ chữ (pt)",
+      "line_width": "Độ rộng nét (pt)",
+      "columns": "Số cột (tự động)",
+      "panel_labels": "Nhãn khung",
+      "provenance": "Nguồn gốc (.vcp.json)",
+      "max_file_size": "Kích thước tệp tối đa (MB)",
+      "format": "Định dạng",
+      "batch_formats": "Định dạng hàng loạt",
+      "export": "Xuất hình vẽ",
+      "batch_export": "Xuất hàng loạt",
+      "clear": "Xóa hết",
+      "move_up": "Di chuyển lên",
+      "move_down": "Di chuyển xuống",
+      "remove": "Xóa",
+      "preflight": {
+        "title": "Kiểm tra trước",
+        "size": "Kích thước",
+        "pixels": "Điểm ảnh",
+        "dpi": "DPI",
+        "font": "Phông chữ",
+        "file_size": "Kích thước tệp"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "Cỡ chữ nhỏ hơn 6 pt; tạp chí có thể yêu cầu tối thiểu 6 pt.",
+        "DPI_BELOW_300": "DPI nhỏ hơn 300; chất lượng in có thể quá thấp.",
+        "FILE_SIZE_ABOVE_LIMIT": "Tệp đã xuất lớn hơn kích thước tệp tối đa."
       }
     },
     "signal_absorbance": "Độ hấp thụ",
@@ -1712,6 +1755,7 @@
     "expand": "Mở rộng ngăn",
     "spectra": "Phổ",
     "plots": "Đồ thị",
+    "figure": "Hình vẽ",
     "resize": "Đổi chiều cao ngăn"
   },
   "jobs": {
