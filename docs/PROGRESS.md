@@ -271,7 +271,7 @@ Recommendation (council, below): **HOLD `phase-6 → main` and the Beta.** Every
 | Blocks without a reference test (target none) | 8 blocks have no `assert_reference` row (R148): `data.average`, `data.impute`, `data.interpolate`, `data.select`, `preprocess.cut`, `validate.monte_carlo`, `validate.repeated_kfold`, `model.simca` (has an independent DD-SIMCA check through `assert_close`) | **no** (8) |
 | Result plots, save model, predict (spine first) | T6.00a/b, T6.04a, T6.13a/b, T6.10a/b; but the package LV count is wrong in `search_max` (R141, S1) | **no** (S1) |
 | No open S1/S2 | S1: #227 (new, R141 and R142, both reproduced). S2 issues #128 and #137 still open (both fixed on `main` since Phase 4; closable, Quan's call since Phase 5) | **no** |
-| Installers on 3 OS (Beta build) | `installers.yml` gate step failed on the phase PR #180 (`gh pr diff` refuses > 300 files, HTTP 406); fixed in #226 (paginated files API). Beta build = installers run on #226 at version 0.2.0 (see the PR checks) | in CI, see #226 |
+| Installers on 3 OS (Beta build) | `installers.yml` gate step failed on the phase PR #180 (`gh pr diff` refuses > 300 files, HTTP 406); fixed in #226 (paginated files API). Beta build = installers run 50185687420 on #226 at version 0.2.0: gate, Windows, Linux, macOS arm64 and macOS Intel all green (packaged smoke tests pass) | yes (pre-fix build; rebuild after #227/R142) |
 | S6/S7 studies | waived by Quan 2026-12-18 (R147) | waived |
 
 **Health summary** (`uv run python scripts/check.py --fast` on `t6-21-phase-gate` = `origin/phase-6` @ `8a3fd2f` + this PR's docs, Windows work PC, 2026-12-18)
@@ -297,7 +297,7 @@ doc refs ........... PASS
 | Open S1/S2 bugs | S1: #227 (new). S2: #128, #137 (fixed on `main`, still open) |
 | Nightly pass rate | last 10 scheduled runs: 2 green (12-10, 12-13), 8 red; Phase 6 reds are runner problems, not code: `full check (macos-intel)` timeouts (`learn/registry.test.ts` 5 s, 12-17) and macOS jobs cancelled without a runner (12-15, 12-16; R09) |
 | Speed-up | unchanged (3.12× at 8 workers, T2.15) |
-| Installer size | see the #226 installers run summary (budget 400 MB; Phase 5: 206 to 252 MB; Phase 6 adds matplotlib, Pillow, jinja2, pybaselines) |
+| Installer size | run 50185687420 (0.2.0): Windows `.exe` 220 MB · macOS arm64 `.dmg` 237 MB · macOS Intel `.dmg` 255 MB · AppImage 273 MB · `.deb` 223 MB (budget 400 MB; Phase 5: 206 to 252 MB; Phase 6 adds matplotlib, Pillow, jinja2, pybaselines) |
 | Estimate accuracy | 37 of 37 steps inside their band (actual ≤ planned + 2); +1 cp in T6.04a, T6.07b, T6.11b, T6.12a, T6.14b (review fixes); T6.13a the only 6-cp step (planned 6) |
 | Reuse ratio | 36 of 37 steps reused, wrapped or ported (97 %); `model.simca` built on our PCA after a REUSE stop (Quan, 2026-12-17) |
 | Stops by code | MISSING_INPUT 2 (T6.07a, T6.06c: OpenCode worker unavailable), REUSE 1 (T6.08b), QUESTION-type approvals 3 (T6.03a D1–D4, T6.10b Option A, T6.04a hard path), HUMAN_STEP 1 (this gate) + S1_BUG 1 (this gate) |
