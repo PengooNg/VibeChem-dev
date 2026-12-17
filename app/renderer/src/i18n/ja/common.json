@@ -1488,6 +1488,7 @@
     "recent": "最近使ったブロック",
     "star_add": "{{name}}をお気に入りに追加",
     "star_remove": "{{name}}をお気に入りから削除",
+    "added": "{{name}} をパイプラインに追加しました",
     "class": {
       "data": "データ",
       "explore": "探索とプロット",
@@ -1536,6 +1537,7 @@
       "vi": "Tiếng Việt"
     },
     "title": "設定",
+    "show_student_tips": "学生向けのヒントを表示する",
     "update_check": "更新を毎日確認する",
     "update_not_saved": "この設定は保存できませんでした。",
     "on": "オン",

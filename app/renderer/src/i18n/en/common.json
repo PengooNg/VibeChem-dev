@@ -1488,6 +1488,7 @@
     "recent": "Recent",
     "star_add": "Add {{name}} to favourites",
     "star_remove": "Remove {{name}} from favourites",
+    "added": "Added {{name}} to the pipeline",
     "class": {
       "data": "Data",
       "explore": "Explore & plot",
@@ -1536,6 +1537,7 @@
       "vi": "Tiếng Việt"
     },
     "title": "Settings",
+    "show_student_tips": "Show tips for students",
     "update_check": "Check for updates daily",
     "update_not_saved": "This setting could not be saved.",
     "on": "On",

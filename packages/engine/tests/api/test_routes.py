@@ -56,6 +56,7 @@ def test_settings_defaults(client: TestClient, auth: dict[str, str]) -> None:
     physical = routes._cores()[1]  # pyright: ignore[reportPrivateUsage]
     assert client.get(f"{V1}/settings", headers=auth).json() == {
         "language": "en",
+        "theme": "golden-hour",
         "show_student_tips": True,
         "cores_to_use": default_cores(physical),
         "memory_budget_fraction": 0.7,
@@ -66,6 +67,7 @@ def test_settings_defaults(client: TestClient, auth: dict[str, str]) -> None:
 
 EXAMPLE = {  # DATA_MODEL.md §2.2
     "language": "ja",
+    "theme": "golden-hour",
     "show_student_tips": True,
     "cores_to_use": 1,
     "memory_budget_fraction": 0.7,
@@ -81,10 +83,19 @@ def test_put_settings_replaces_them(client: TestClient, auth: dict[str, str]) ->
     assert client.get(f"{V1}/settings", headers=auth).json() == EXAMPLE
 
 
+def test_put_settings_round_trips_moonlight(client: TestClient, auth: dict[str, str]) -> None:
+    body = {**EXAMPLE, "theme": "moonlight"}
+    response = client.put(f"{V1}/settings", json=body, headers=auth)
+    assert response.status_code == 200
+    assert response.json() == body
+    assert client.get(f"{V1}/settings", headers=auth).json()["theme"] == "moonlight"
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
         ("language", "de"),
+        ("theme", "neon"),
         ("cores_to_use", 0),
         ("cores_to_use", 100_000),
         ("memory_budget_fraction", 0.95),

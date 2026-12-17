@@ -4,9 +4,11 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export const LATEST_RELEASE_API = "https://api.github.com/repos/PengooNg/VibeChem/releases/latest";
+// The list endpoint includes pre-releases; `/releases/latest` hides them (R112 a).
+export const LATEST_RELEASE_API =
+  "https://api.github.com/repos/PengooNg/VibeChem/releases?per_page=20";
 /** The only page the notice opens: fixed here, so nothing from the network is ever opened. */
-export const RELEASE_PAGE = "https://github.com/PengooNg/VibeChem/releases/latest";
+export const RELEASE_PAGE = "https://github.com/PengooNg/VibeChem/releases";
 
 const DAY_MS = 24 * 3_600_000;
 const TIMEOUT_MS = 10_000;
@@ -78,7 +80,7 @@ export function createUpdateCheck(options: {
     renameSync(`${file}.tmp`, file);
   };
 
-  /** The latest release's version, or null when it cannot be learned (offline, timeout, …). */
+  /** The highest release version, or null when it cannot be learned (offline, timeout, …). */
   const ask = async (): Promise<string | null> => {
     try {
       const response = await options.fetch(LATEST_RELEASE_API, {
@@ -87,9 +89,17 @@ export function createUpdateCheck(options: {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-      const tag = ((await response.json()) as { tag_name?: unknown } | null)?.tag_name;
-      if (typeof tag !== "string" || !VERSION.test(tag)) throw new Error("no version in answer");
-      return tag.replace(/^v/, "");
+      const body: unknown = await response.json();
+      if (!Array.isArray(body)) throw new Error("no version in answer");
+      let best: string | null = null;
+      for (const entry of body as ({ draft?: unknown; tag_name?: unknown } | null)[]) {
+        if (entry === null || typeof entry !== "object" || entry.draft === true) continue;
+        const tag = entry.tag_name;
+        if (typeof tag !== "string" || !VERSION.test(tag)) continue;
+        if (best === null || isNewer(tag, best)) best = tag;
+      }
+      if (best === null) throw new Error("no version in answer");
+      return best.replace(/^v/, "");
     } catch (error) {
       console.warn("[update] check failed", error);
       return null;

@@ -22,6 +22,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
 
 const SETTINGS: Schemas["Settings"] = {
   language: "en",
+  theme: "golden-hour",
   show_student_tips: true,
   cores_to_use: 3,
   memory_budget_fraction: 0.7,

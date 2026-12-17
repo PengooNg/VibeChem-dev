@@ -3,7 +3,7 @@
 // picked file, correctable before the import. A docked panel in the Inspector's place, never a
 // modal (UI_GUIDE.md §0 C11).
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Schemas } from "@/api/client";
@@ -19,6 +19,7 @@ import {
   setRole,
   type Settings,
   suggestedColumns,
+  useImport,
 } from "./importData";
 
 const FIELD =
@@ -45,6 +46,45 @@ export function ImportPanel({ pending }: { pending: Pending }) {
     setSettings((s) => ({ ...s, ...patch }));
   };
 
+  // R127 (b): Esc closes like Cancel, and either gives focus back to the element that opened the
+  // import (remembered when it opened), else to the Import button — never to `body`.
+  const panel = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const returnFocus = useCallback(() => {
+    const back =
+      opener.current ??
+      document.querySelector<HTMLElement>(
+        `[aria-label="${t("import.button").replaceAll('"', '\\"')}"]`,
+      );
+    back?.focus();
+  }, [t]);
+  const cancel = useCallback(() => {
+    closeImport();
+    returnFocus();
+  }, [returnFocus]);
+  useEffect(() => {
+    // Remembered once, when the import opens: the autofocus lands inside the panel itself and the
+    // opener is the element outside it (the Import button) that started the import.
+    const active = document.activeElement;
+    opener.current =
+      useImport.getState().opener ??
+      (active instanceof HTMLElement &&
+      active !== document.body &&
+      panel.current !== null &&
+      !panel.current.contains(active)
+        ? active
+        : null);
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [cancel]);
+
   const leftOutColumns = (() => {
     if (spectral === null) return [] as string[];
     const cols = preview.columns ?? [];
@@ -69,6 +109,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
     mutationFn: () => commitImport(pending, settings),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["datasets", pending.projectId] });
+      returnFocus(); // the panel closed with the import: the opener gets focus back
     },
   });
 
@@ -88,6 +129,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
 
   return (
     <aside
+      ref={panel}
       aria-labelledby={titleId}
       className="bg-surface z-(--z-panel) flex h-full w-80 shrink-0 flex-col border-l"
     >
@@ -259,7 +301,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button onClick={closeImport} disabled={commit.isPending}>
+            <Button onClick={cancel} disabled={commit.isPending}>
               {t("import.cancel")}
             </Button>
             <Button

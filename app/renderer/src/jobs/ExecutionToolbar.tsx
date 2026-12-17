@@ -7,6 +7,7 @@ import { Download, Group, Play, SkipForward, Square, StepForward, Zap } from "lu
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useShowTips } from "@/settings/appSettings";
 import { groupable, groupSelection, selectedTargets, useCanvasView } from "@/state/canvasView";
 import {
   cancelActiveRun,
@@ -31,8 +32,11 @@ interface TipButtonProps {
 }
 
 function Tipped({ tip, children }: TipButtonProps) {
+  // The tip explains the button (shortcut or disabled reason); it stays shut with the tips off.
+  // `key`: the root flips between uncontrolled and controlled, which Radix only accepts on a remount.
+  const tips = useShowTips((s) => s.showStudentTips);
   return (
-    <Tooltip.Root>
+    <Tooltip.Root key={String(tips)} {...(tips ? {} : { open: false })}>
       <Tooltip.Trigger asChild>
         {/* Wrapper span ensures hover still opens the tooltip when the inner button is disabled. */}
         <span className="inline-flex">{children}</span>

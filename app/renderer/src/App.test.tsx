@@ -56,6 +56,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  useProject.setState({ project: null, save: null, error: null, checked: null });
 });
 
 describe("App", () => {
@@ -137,6 +138,43 @@ describe("App", () => {
 
     useProject.setState({ project: { project_id: "prj_2" } as never });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("dismisses a project-bar import error, and a later save failure stays visible beside it (R127 (a))", async () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never, save: null, error: null });
+    renderApp();
+    const bar = screen.getByRole("banner");
+    fireEvent.click(within(bar).getByRole("button", { name: "Import data" }));
+    const openAlert = await within(bar).findByRole("alert");
+    expect(openAlert.textContent).toContain("Cannot reach the engine");
+
+    // A save failure that arrives later is shown next to the import error, never hidden behind it.
+    act(() => {
+      useProject.setState({ save: "failed", error: new EngineRequestError(500) });
+    });
+    const alerts = within(bar).getAllByRole("alert");
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]?.textContent).toContain("Cannot reach the engine");
+    expect(alerts[1]?.textContent).toBe("The engine returned an error (HTTP 500).");
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => {
+      expect(within(bar).queryByText(/Cannot reach the engine/)).toBeNull();
+    });
+    expect(within(bar).getByRole("alert").textContent).toBe(
+      "The engine returned an error (HTTP 500).",
+    );
+  });
+
+  it("closes Settings on Esc and gives focus back to the Settings button (R127 (b))", () => {
+    renderApp();
+    const button = screen.getByRole("button", { name: "Settings" });
+    fireEvent.click(button);
+    expect(screen.getByRole("group", { name: "Settings" })).toBeDefined();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    expect(document.activeElement).toBe(button);
   });
 
   it("shows the figure composer in the bottom drawer and resets it on project change", () => {

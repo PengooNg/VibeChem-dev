@@ -12,7 +12,7 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "./api/errorText";
@@ -34,6 +34,7 @@ import { PlotsTab } from "./plots/PlotsTab";
 import { SpectraTab } from "./plots/SpectraTab";
 import { resetPredict, togglePredict, usePredict } from "./predict/predictData";
 import { PredictPanel } from "./predict/PredictPanel";
+import { useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
 import { SettingsMenu } from "./settings/SettingsMenu";
 import { UpdateNotice } from "./settings/UpdateNotice";
@@ -103,24 +104,33 @@ function ProjectBar() {
       ),
   });
   useAutosave();
-  const failure = (save === "failed" ? error : null) ?? pick.error;
-  // The file just picked comes first: an older save error would hide why nothing opened.
-  const message =
+  // R127 (a): the import/open error is dismissible and clears when a new action starts or the
+  // project changes. A later save failure sits next to it, never hidden behind it, and both are
+  // rendered in the language of the moment.
+  const openErrorText =
     read.error !== null
       ? importErrorText(read.error, t)
-      : failure !== null
-        ? errorText(failure, t)
+      : pick.error !== null
+        ? errorText(pick.error, t)
         : null;
+  const saveErrorText = save === "failed" && error !== null ? errorText(error, t) : null;
+  // `reset` of a mutation is stable: the callback changes identity only if the hook remounts.
+  const { reset: resetRead } = read;
+  const { reset: resetPick } = pick;
+  const clearErrors = useCallback(() => {
+    resetRead();
+    resetPick();
+  }, [resetRead, resetPick]);
+  useEffect(() => {
+    clearErrors(); // the errors of the old project are not this project's (R127 (a))
+  }, [project?.project_id, clearErrors]);
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
+    <div className="flex min-w-[11rem] flex-1 items-center gap-2">
       <span className="text-muted-foreground min-w-0 truncate">
         {project === null ? t("project.none") : project.name}
       </span>
       {save !== null && (
-        <span
-          role="status"
-          className="text-muted-foreground text-xs whitespace-nowrap tabular-nums"
-        >
+        <span role="status" className="text-muted-foreground text-xs truncate tabular-nums">
           {t(`project.save.${save}`)}
         </span>
       )}
@@ -131,6 +141,7 @@ function ProjectBar() {
           title={t(`project.${kind}`)}
           disabled={pick.isPending}
           onClick={() => {
+            clearErrors();
             pick.mutate(kind);
           }}
           className="w-8 shrink-0 justify-center px-0"
@@ -147,7 +158,10 @@ function ProjectBar() {
         title={t(project === null ? "import.button_disabled" : "import.button")}
         disabled={project === null || read.isPending}
         onClick={() => {
-          if (project !== null) read.mutate(project.project_id);
+          if (project !== null) {
+            clearErrors();
+            read.mutate(project.project_id);
+          }
         }}
         className="w-8 shrink-0 justify-center px-0"
       >
@@ -165,9 +179,21 @@ function ProjectBar() {
       >
         <FlaskConical aria-hidden size={16} />
       </Button>
-      {message !== null && (
-        <p role="alert" title={message} className="text-state-error truncate">
-          {message}
+      {openErrorText !== null && (
+        <p
+          role="alert"
+          title={openErrorText}
+          className="text-state-error flex min-w-0 items-center"
+        >
+          <span className="truncate">{openErrorText}</span>
+          <Button onClick={clearErrors} className="shrink-0 px-2">
+            {t("engine.dismiss")}
+          </Button>
+        </p>
+      )}
+      {saveErrorText !== null && (
+        <p role="alert" title={saveErrorText} className="text-state-error truncate">
+          {saveErrorText}
         </p>
       )}
     </div>
@@ -250,6 +276,7 @@ export function App() {
       : DRAWER_DEFAULT_HEIGHT);
   useEngineEvents();
   useEngineRecovery();
+  useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
   useDiagnosticsContext();
   const activeJobs = useRun(
     (s) =>
@@ -263,8 +290,10 @@ export function App() {
 
   return (
     <div className="flex h-screen flex-col">
-      {/* `gap-2 px-3` and the truncating slots keep every top-bar control inside 800 px (R101 (i)). */}
-      <header className="bg-surface flex h-12 shrink-0 items-center gap-2 border-b px-3">
+      {/* `gap-2 px-3` and the truncating slots keep every top-bar control inside 800 px (R101 (i)).
+          At 640 CSS px (200 % zoom) the bar wraps to a second row instead of overlapping and
+          hides the secondary meters below 960 px (R127 (c)). */}
+      <header className="bg-surface flex h-auto min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3">
         <h1 className="shrink-0 text-sm font-semibold">{t("app.name")}</h1>
         <ProjectBar />
         <ProgressPill
@@ -276,7 +305,7 @@ export function App() {
             setDrawerOpen(true);
           }}
         />
-        <div className="flex shrink-0 items-center justify-end gap-2">
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
           <ExecutionToolbar />
           <span aria-hidden className="bg-border hidden h-5 w-px min-[960px]:block" />
           <div className="hidden min-[960px]:flex">

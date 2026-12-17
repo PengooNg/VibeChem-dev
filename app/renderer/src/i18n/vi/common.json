@@ -1488,6 +1488,7 @@
     "recent": "Khối dùng gần đây",
     "star_add": "Thêm {{name}} vào mục yêu thích",
     "star_remove": "Bỏ {{name}} khỏi mục yêu thích",
+    "added": "Đã thêm {{name}} vào quy trình",
     "class": {
       "data": "Dữ liệu",
       "explore": "Khám phá và đồ thị",
@@ -1536,6 +1537,7 @@
       "vi": "Tiếng Việt"
     },
     "title": "Cài đặt",
+    "show_student_tips": "Hiển thị gợi ý cho sinh viên",
     "update_check": "Kiểm tra bản cập nhật hằng ngày",
     "update_not_saved": "Không lưu được cài đặt này.",
     "on": "Bật",

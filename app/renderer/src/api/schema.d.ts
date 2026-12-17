@@ -2008,6 +2008,11 @@ export interface components {
             memory_budget_fraction: number;
             /** Show Student Tips */
             show_student_tips: boolean;
+            /**
+             * Theme
+             * @enum {string}
+             */
+            theme: "daylight" | "golden-hour" | "moonlight" | "campfire";
         };
         /** SourceFile */
         SourceFile: {

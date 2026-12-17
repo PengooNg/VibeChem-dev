@@ -173,6 +173,7 @@
 ```json
 {
   "language": "ja",
+  "theme": "golden-hour",
   "show_student_tips": true,
   "cores_to_use": 7,
   "memory_budget_fraction": 0.7,
@@ -180,7 +181,8 @@
   "default_seed": 20261117
 }
 ```
-Validation: `language` ∈ {`en`,`ja`,`vi`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`.
+Validation: `language` ∈ {`en`,`ja`,`vi`}; `theme` ∈ {`daylight`,`golden-hour`,`moonlight`,`campfire`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`.
+The engine keeps settings for the life of the process; the app saves `theme` and `show_student_tips` on this machine and sends them again after every engine start.
 
 ### 2.3 Blocks and port types
 
