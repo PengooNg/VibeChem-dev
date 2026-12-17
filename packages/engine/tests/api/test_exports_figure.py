@@ -187,10 +187,7 @@ def test_unavailable_export_kinds_and_formats_stay_unavailable(
 ) -> None:
     proj = Project(client, auth, tmp_path / "unavailable.vibechem")
     out = tmp_path / "out"
-    for kind, fmt, path in (
-        ("python", "py", out.with_suffix(".py")),
-        ("figure", "jpg", out.with_suffix(".jpg")),
-    ):
+    for kind, fmt, path in (("figure", "jpg", out.with_suffix(".jpg")),):
         body = check_error(
             _post_body(
                 proj,

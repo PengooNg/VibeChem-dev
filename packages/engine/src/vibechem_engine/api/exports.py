@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/api/exports.py
-"""Export routes (DATA_MODEL.md §2.9, §3; TASKS.md T4.09b, T6.12a, T6.14a).
+"""Export routes (DATA_MODEL.md §2.9, §3; TASKS.md T4.09b, T6.12a, T6.14a, T6.14b).
 
 Implements ``POST /projects/{project_id}/exports`` and
 ``GET /projects/{project_id}/exports/{export_id}`` for ``kind="project"`` /
@@ -9,10 +9,11 @@ Implements ``POST /projects/{project_id}/exports`` and
 is run on the project's dataset up to ``node_id`` and packaged by
 :func:`~vibechem_engine.formats.package.build_package`), ``kind="data"`` (CSV/XLSX
 tables, T6.03b), ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
-:mod:`vibechem_engine.figures`, T6.12a) and ``kind="report"`` / ``format="html"``
-(one self-contained HTML report via :mod:`vibechem_engine.report`, T6.14a). The
-other export kinds (``python``) return ``422 EXPORT_FORMAT_UNAVAILABLE`` until their
-Phase 6 steps land.
+:mod:`vibechem_engine.figures`, T6.12a), ``kind="report"`` / ``format="html"``
+(one self-contained HTML report via :mod:`vibechem_engine.report`, T6.14a) and
+``kind="python"`` / ``format="py"`` (a runnable script of the stored pipeline via
+:mod:`vibechem_engine.pyexport`, T6.14b). Other kinds/formats return
+``422 EXPORT_FORMAT_UNAVAILABLE``.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from vibechem_engine.formats.package import PackageError, build_package, check_e
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
+from vibechem_engine.pyexport import PythonOptions, render_script
 from vibechem_engine.report import (
     ReportDataset,
     ReportOptions,
@@ -116,6 +118,17 @@ def _problem(status: int, code: str, title: str, params: dict[str, Any]) -> dict
         "message_key": message_key(code),
         "params": params,
     }
+
+
+def _versions() -> dict[str, str]:
+    """Python, numpy and the installed VibeChem package versions."""
+    versions = {"python": platform.python_version(), "numpy": np.__version__}
+    for dist in ("vibechem-engine", "vibechem-core"):
+        try:
+            versions[dist] = importlib.metadata.version(dist)
+        except importlib.metadata.PackageNotFoundError:
+            _log.warning("no installed version for %s", dist)
+    return versions
 
 
 def _write_project_vcz(project_dir: Path, output_path: Path, *, include_cache: bool) -> None:
@@ -488,12 +501,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 finished_at=cast("str | None", snapshot["finished_at"]),
                 cores_used=int(cast(int, snapshot["cores_used"])),
             )
-            versions = {"python": platform.python_version(), "numpy": np.__version__}
-            for dist in ("vibechem-engine", "vibechem-core"):
-                try:
-                    versions[dist] = importlib.metadata.version(dist)
-                except importlib.metadata.PackageNotFoundError:
-                    _log.warning("report: no installed version for %s", dist)
+            versions = _versions()
             generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             project_name = project.name
             pipeline_id = stored.pipeline_id
@@ -525,6 +533,41 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
         return exports.start(project_id, out_path, write)
 
+    def _start_python(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
+        """Check a Python export now (``422`` at the request field), write it in a thread."""
+        with session.lock:
+            path, project = session.opened(project_id)
+            if body.pipeline_id is None or body.pipeline_id not in project.pipelines:
+                raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
+            stored = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json")
+            doc = stored.model_dump(mode="json")
+            try:
+                options = PythonOptions.model_validate(body.options)
+            except ValidationError as err:
+                first = err.errors()[0]
+                raise invalid(("body", "options", *first["loc"]), first["msg"]) from None
+            settings = session.settings
+            seed = settings.default_seed if options.seed is None else options.seed
+            versions = _versions()
+            pipeline_name = stored.name
+            pipeline_id = stored.pipeline_id
+            revision = stored.revision
+        project_dir = path
+
+        def write() -> None:
+            script = render_script(
+                doc,
+                project_dir=project_dir,
+                seed=seed,
+                versions=versions,
+                pipeline_name=pipeline_name,
+                pipeline_id=pipeline_id,
+                revision=revision,
+            )
+            write_atomic(out_path, script.encode("utf-8"))
+
+        return exports.start(project_id, out_path, write)
+
     @router.post(
         "/projects/{project_id}/exports",
         status_code=202,
@@ -537,11 +580,13 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         data = body.kind == "data" and body.format in ("csv", "xlsx")
         figure = body.kind == "figure" and body.format in FIGURE_FORMATS
         report = (body.kind, body.format) == ("report", "html")
+        python = (body.kind, body.format) == ("python", "py")
         if (
             not model
             and not data
             and not figure
             and not report
+            and not python
             and (body.kind, body.format) != ("project", "vcz")
         ):
             raise ApiError(
@@ -567,6 +612,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             raise invalid(("body", "output_path"), "A data export ends in .csv or .xlsx")
         if report and out_path.suffix.lower() not in (".html", ".htm"):
             raise invalid(("body", "output_path"), "A report export ends in .html")
+        if python and out_path.suffix.lower() != ".py":
+            raise invalid(("body", "output_path"), "A Python export ends in .py")
         if figure:
             suffix = out_path.suffix.lower()
             match = (
@@ -594,6 +641,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             return _start_figure(project_id, body, out_path)
         if report:
             return _start_report(project_id, body, out_path)
+        if python:
+            return _start_python(project_id, body, out_path)
         include_cache = body.options.get("include_cache", False)
         if not isinstance(include_cache, bool):  # R103 (c): bool("false") is True
             raise invalid(("body", "options", "include_cache"), "Must be true or false")

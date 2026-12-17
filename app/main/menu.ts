@@ -15,6 +15,7 @@ export function isMenuLanguage(value: unknown): value is MenuLanguage {
 }
 
 const DIALOG = { en: en.diagnostics, ja: ja.diagnostics, vi: vi.diagnostics };
+const CITE = { en: en.cite, ja: ja.cite, vi: vi.cite };
 
 /** The text of the box that says whether "Copy diagnostics" worked. */
 export function diagnosticsMessage(
@@ -29,12 +30,34 @@ export function diagnosticsMessage(
   };
 }
 
+export interface CiteStrings {
+  title: string;
+  detail: string;
+  copyBibtex: string;
+  copyText: string;
+  close: string;
+}
+
+/** The text of the box behind "Help → Cite VibeChem". */
+export function citeStrings(language: MenuLanguage): CiteStrings {
+  const strings: Record<string, string> = CITE[language];
+  const t = (key: string): string => strings[key.slice("cite.".length)] ?? key;
+  return {
+    title: t("cite.title"),
+    detail: t("cite.detail"),
+    copyBibtex: t("cite.copy_bibtex"),
+    copyText: t("cite.copy_text"),
+    close: t("cite.close"),
+  };
+}
+
 /** Roles give each entry its platform behaviour and shortcut; `development` adds reload and dev tools. */
 export function menuTemplate(
   language: MenuLanguage,
   platform: NodeJS.Platform,
   development: boolean,
   copyDiagnostics: () => void,
+  citeVibeChem: () => void,
 ): MenuItemConstructorOptions[] {
   const strings: Record<string, string> = STRINGS[language];
   const t = (key: string): string => strings[key.slice("app_menu.".length)] ?? key;
@@ -101,7 +124,10 @@ export function menuTemplate(
     {
       role: "help",
       label: t("app_menu.help"),
-      submenu: [{ label: t("app_menu.copy_diagnostics"), click: copyDiagnostics }],
+      submenu: [
+        { label: t("app_menu.copy_diagnostics"), click: copyDiagnostics },
+        { label: t("app_menu.cite_vibechem"), click: citeVibeChem },
+      ],
     },
   ];
 }

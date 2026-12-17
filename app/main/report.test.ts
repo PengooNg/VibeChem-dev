@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/main/report.test.ts
+// @vitest-environment node
+import { dirname, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  createReportPrinter,
+  type ReportFs,
+  type ReportWindow,
+  type ReportWindowOptions,
+} from "./report";
+
+const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+
+function setup(options: { htmlExists?: boolean; printError?: Error } = {}) {
+  let counter = 0;
+  const files = new Map<string, Uint8Array>();
+  const fs: ReportFs = {
+    mkdtemp: vi.fn(async (prefix: string) => {
+      counter += 1;
+      return `${prefix}${String(counter)}`;
+    }),
+    exists: vi.fn(async () => options.htmlExists ?? true),
+    writeFile: vi.fn(async (path: string, data: Uint8Array) => {
+      files.set(path, data);
+    }),
+    rename: vi.fn(async (from: string, to: string) => {
+      const data = files.get(from);
+      if (data === undefined) throw new Error(`missing ${from}`);
+      files.delete(from);
+      files.set(to, data);
+    }),
+    rm: vi.fn(async () => undefined),
+  };
+  const createdOptions: ReportWindowOptions[] = [];
+  const window: ReportWindow = {
+    loadFile: vi.fn(async () => undefined),
+    printToPDF: vi.fn(async () => {
+      if (options.printError !== undefined) throw options.printError;
+      return PDF;
+    }),
+    close: vi.fn(),
+  };
+  const createWindow = vi.fn((windowOptions: ReportWindowOptions): ReportWindow => {
+    createdOptions.push(windowOptions);
+    return window;
+  });
+  const printer = createReportPrinter({ fs, tmp: "/tmp", createWindow });
+  return { printer, fs, window, createWindow, createdOptions, files };
+}
+
+describe("createReportPrinter", () => {
+  it("prints the prepared HTML to the target PDF in a locked-down hidden window", async () => {
+    const { printer, fs, window, createdOptions, files } = setup();
+    const html = await printer.tempPath();
+    const target = join(process.cwd(), "report.pdf");
+
+    await printer.printPdf(target);
+
+    expect(window.loadFile).toHaveBeenCalledWith(html);
+    expect(window.printToPDF).toHaveBeenCalledWith({ printBackground: true, pageSize: "A4" });
+    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(createdOptions).toHaveLength(1);
+    expect(createdOptions[0]?.show).toBe(false);
+    expect(createdOptions[0]?.webPreferences).toMatchObject({
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      javascript: false,
+      webSecurity: true,
+    });
+    expect(fs.writeFile).toHaveBeenCalledWith(`${target}.tmp`, PDF);
+    expect(fs.rename).toHaveBeenCalledWith(`${target}.tmp`, target);
+    expect(files.get(target)).toBe(PDF);
+    expect(files.has(`${target}.tmp`)).toBe(false);
+    expect(fs.rm).toHaveBeenCalledWith(dirname(html), { recursive: true, force: true });
+    await expect(printer.printPdf(target)).rejects.toThrow(/no report/);
+  });
+
+  it("accepts an upper-case .PDF extension", async () => {
+    const { printer, fs, files } = setup();
+    await printer.tempPath();
+    const target = join(process.cwd(), "REPORT.PDF");
+    await printer.printPdf(target);
+    expect(files.get(target)).toBe(PDF);
+    expect(fs.rename).toHaveBeenCalledWith(`${target}.tmp`, target);
+  });
+
+  it("refuses to print with no prepared report", async () => {
+    const { printer, createWindow } = setup();
+    await expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow(/no report/);
+    expect(createWindow).not.toHaveBeenCalled();
+  });
+
+  it("refuses a report whose HTML file is missing", async () => {
+    const { printer, createWindow, fs } = setup({ htmlExists: false });
+    const html = await printer.tempPath();
+    await expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow(/missing/);
+    expect(fs.exists).toHaveBeenCalledWith(html);
+    expect(createWindow).not.toHaveBeenCalled();
+  });
+
+  it("refuses a target that is not a .pdf path or is relative", async () => {
+    const { printer, createWindow } = setup();
+    await printer.tempPath();
+    await expect(printer.printPdf(join(process.cwd(), "report.txt"))).rejects.toThrow(/\.pdf/);
+    await expect(printer.printPdf("report.pdf")).rejects.toThrow(/absolute/);
+    await expect(printer.printPdf(42)).rejects.toThrow(/absolute/);
+    expect(createWindow).not.toHaveBeenCalled();
+  });
+
+  it("closes the window and removes the temp folder when printToPDF rejects", async () => {
+    const { printer, fs, window, files } = setup({ printError: new Error("printer offline") });
+    const html = await printer.tempPath();
+    const target = join(process.cwd(), "report.pdf");
+
+    await expect(printer.printPdf(target)).rejects.toThrow("printer offline");
+
+    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(fs.rm).toHaveBeenCalledWith(dirname(html), { recursive: true, force: true });
+    expect(files.size).toBe(0);
+    await expect(printer.printPdf(target)).rejects.toThrow(/no report/);
+  });
+
+  it("removes the temporary PDF file when the rename fails", async () => {
+    const { printer, fs } = setup();
+    const target = join(dirname("/out/a.pdf"), "a.pdf");
+    await printer.tempPath();
+    vi.mocked(fs.rename).mockRejectedValueOnce(new Error("EXDEV"));
+    await expect(printer.printPdf(target)).rejects.toThrow("EXDEV");
+    expect(fs.rm).toHaveBeenCalledWith(`${target}.tmp`, { recursive: false, force: true });
+  });
+
+  it("discards the earlier report folder when a new one is prepared or discarded", async () => {
+    const { printer, fs } = setup();
+    const first = await printer.tempPath();
+    const second = await printer.tempPath();
+    expect(dirname(second)).not.toBe(dirname(first));
+    expect(fs.rm).toHaveBeenCalledWith(dirname(first), { recursive: true, force: true });
+
+    await printer.discard();
+    expect(fs.rm).toHaveBeenCalledWith(dirname(second), { recursive: true, force: true });
+
+    const rmCalls = (fs.rm as ReturnType<typeof vi.fn>).mock.calls.length;
+    await printer.discard();
+    expect((fs.rm as ReturnType<typeof vi.fn>).mock.calls.length).toBe(rmCalls);
+  });
+});
