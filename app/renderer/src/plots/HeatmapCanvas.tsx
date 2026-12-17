@@ -10,7 +10,7 @@ import { viridis } from "./palette";
 import { formatValue } from "./units";
 
 export interface HeatmapModel extends TableMatrix {
-  kind: "heatmap" | "correlation_matrix";
+  kind: "heatmap" | "correlation_matrix" | "confusion_matrix";
   title: string;
   summary: string;
   xLabel: string;

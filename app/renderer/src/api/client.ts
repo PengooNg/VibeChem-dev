@@ -366,6 +366,11 @@ export interface Predictions {
     predicted: Float64Array;
     residual: Float64Array;
   }[];
+  /** Optional per-row PLS/PCR/MLR diagnostics (T6.10a). */
+  t2?: Float64Array;
+  q?: Float64Array;
+  leverage?: Float64Array;
+  dmodx?: Float64Array;
 }
 
 export function decodePredictions(bytes: Uint8Array): Predictions {
@@ -375,6 +380,8 @@ export function decodePredictions(bytes: Uint8Array): Predictions {
     if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
     return values;
   };
+  const optionalFloats = (name: string): Float64Array | undefined =>
+    table.getChild(name) === null ? undefined : floats(name);
   const names = table.schema.metadata.get("y_columns");
   if (names === undefined) throw new Error("Arrow metadata y_columns is missing");
   const cells = (name: string): unknown[] => {
@@ -382,6 +389,10 @@ export function decodePredictions(bytes: Uint8Array): Predictions {
     if (column === null) throw new Error(`Arrow column ${name} is missing`);
     return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
   };
+  const t2 = optionalFloats("t2");
+  const q = optionalFloats("q");
+  const leverage = optionalFloats("leverage");
+  const dmodx = optionalFloats("dmodx");
   return {
     sampleIds: cells("sample_id").map(String),
     repeats: cells("repeat").map(Number),
@@ -390,6 +401,59 @@ export function decodePredictions(bytes: Uint8Array): Predictions {
       measured: floats(`y_true_${name}`),
       predicted: floats(`y_pred_${name}`),
       residual: floats(`residual_${name}`),
+    })),
+    ...(t2 === undefined ? {} : { t2 }),
+    ...(q === undefined ? {} : { q }),
+    ...(leverage === undefined ? {} : { leverage }),
+    ...(dmodx === undefined ? {} : { dmodx }),
+  };
+}
+
+/** One class's one-vs-rest ROC curve (`GET …/preview?view=curve`, T6.10a). */
+export interface RocClassCurve {
+  className: string;
+  fpr: Float64Array;
+  tpr: Float64Array;
+  auc: number | null;
+}
+
+/** One-vs-rest ROC curves of a classification result, grouped in class order. */
+export interface RocCurves {
+  curves: RocClassCurve[];
+}
+
+export function decodeRocCurves(bytes: Uint8Array): RocCurves {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  const aucText = table.schema.metadata.get("auc");
+  if (aucText === undefined) throw new Error("Arrow metadata auc is missing");
+  const aucs = JSON.parse(aucText) as Record<string, number | null>;
+  const classes = cells("class").map(String);
+  const fpr = floats("fpr");
+  const tpr = floats("tpr");
+  const grouped = new Map<string, { fpr: number[]; tpr: number[] }>();
+  for (let i = 0; i < table.numRows; i++) {
+    const className = classes[i] ?? "";
+    const entry = grouped.get(className) ?? { fpr: [], tpr: [] };
+    entry.fpr.push(fpr[i] ?? Number.NaN);
+    entry.tpr.push(tpr[i] ?? Number.NaN);
+    grouped.set(className, entry);
+  }
+  return {
+    curves: Array.from(grouped, ([className, values]) => ({
+      className,
+      fpr: Float64Array.from(values.fpr),
+      tpr: Float64Array.from(values.tpr),
+      auc: aucs[className] ?? null,
     })),
   };
 }

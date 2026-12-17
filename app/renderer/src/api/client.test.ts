@@ -11,6 +11,7 @@ import {
   decodePredictions,
   decodePredictionTable,
   decodePreview,
+  decodeRocCurves,
   decodeSpectra,
   EngineRequestError,
   getEngineConnection,
@@ -353,17 +354,84 @@ describe("decodePredictions", () => {
   it("reads sample IDs and one set of values per Y column", () => {
     const sent = table();
     sent.schema.metadata.set("y_columns", '["octane"]');
-    const { sampleIds, repeats, columns } = decodePredictions(tableToIPC(sent, "stream"));
+    const decoded = decodePredictions(tableToIPC(sent, "stream"));
+    const { sampleIds, repeats, columns } = decoded;
     expect(sampleIds).toEqual(["a", "b"]);
     expect(repeats).toEqual([0, 1]);
     expect(columns.map((c) => c.name)).toEqual(["octane"]);
     expect(Array.from(columns[0]?.measured ?? [])).toEqual([85, 86]);
     expect(Array.from(columns[0]?.predicted ?? [])).toEqual([85.5, 85]);
     expect(Array.from(columns[0]?.residual ?? [])).toEqual([0.5, -1]);
+    // Older answers without the diagnostic columns stay valid.
+    expect(decoded.t2).toBeUndefined();
+    expect(decoded.q).toBeUndefined();
+    expect(decoded.leverage).toBeUndefined();
+    expect(decoded.dmodx).toBeUndefined();
+  });
+
+  it("reads the optional T², Q, leverage and DModX diagnostics when present", () => {
+    const sent = tableFromArrays({
+      sample_id: ["a", "b"],
+      repeat: new BigInt64Array([0n, 1n]),
+      y_true_octane: new Float64Array([85, 86]),
+      y_pred_octane: new Float64Array([85.5, 85]),
+      residual_octane: new Float64Array([0.5, -1]),
+      t2: new Float64Array([1.5, 2.5]),
+      q: new Float64Array([0.01, 0.02]),
+      leverage: new Float64Array([0.4, 0.6]),
+      dmodx: new Float64Array([0.3, 0.7]),
+    });
+    sent.schema.metadata.set("y_columns", '["octane"]');
+    const decoded = decodePredictions(tableToIPC(sent, "stream"));
+    expect(Array.from(decoded.t2 ?? [])).toEqual([1.5, 2.5]);
+    expect(Array.from(decoded.q ?? [])).toEqual([0.01, 0.02]);
+    expect(Array.from(decoded.leverage ?? [])).toEqual([0.4, 0.6]);
+    expect(Array.from(decoded.dmodx ?? [])).toEqual([0.3, 0.7]);
   });
 
   it("fails on an answer without the Y column names", () => {
     expect(() => decodePredictions(tableToIPC(table(), "stream"))).toThrow(/y_columns/);
+  });
+});
+
+describe("decodeRocCurves", () => {
+  it("groups one-vs-rest curves by class in class order and reads AUC metadata", () => {
+    const sent = tableFromArrays({
+      class: ["A", "A", "B", "B", "B"],
+      fpr: new Float64Array([0, 1, 0, 0.5, 1]),
+      tpr: new Float64Array([0, 1, 0, 0.8, 1]),
+    });
+    sent.schema.metadata.set("auc", JSON.stringify({ A: 1, B: 0.875 }));
+    const decoded = decodeRocCurves(tableToIPC(sent, "stream"));
+    expect(decoded.curves.map((curve) => curve.className)).toEqual(["A", "B"]);
+    expect(Array.from(decoded.curves[0]?.fpr ?? [])).toEqual([0, 1]);
+    expect(Array.from(decoded.curves[0]?.tpr ?? [])).toEqual([0, 1]);
+    expect(decoded.curves[0]?.auc).toBe(1);
+    expect(Array.from(decoded.curves[1]?.fpr ?? [])).toEqual([0, 0.5, 1]);
+    expect(Array.from(decoded.curves[1]?.tpr ?? [])).toEqual([0, 0.8, 1]);
+    expect(decoded.curves[1]?.auc).toBe(0.875);
+  });
+
+  it("maps null or missing AUC values to null and keeps first-seen class order", () => {
+    const sent = tableFromArrays({
+      class: ["B", "A", "B"],
+      fpr: new Float64Array([0, 0, 1]),
+      tpr: new Float64Array([0, 0, 1]),
+    });
+    sent.schema.metadata.set("auc", JSON.stringify({ A: 0.5, B: null }));
+    const decoded = decodeRocCurves(tableToIPC(sent, "stream"));
+    expect(decoded.curves.map((curve) => curve.className)).toEqual(["B", "A"]);
+    expect(decoded.curves[0]?.auc).toBeNull();
+    expect(decoded.curves[1]?.auc).toBe(0.5);
+  });
+
+  it("fails on an answer without the auc metadata", () => {
+    const sent = tableFromArrays({
+      class: ["A"],
+      fpr: new Float64Array([0]),
+      tpr: new Float64Array([0]),
+    });
+    expect(() => decodeRocCurves(tableToIPC(sent, "stream"))).toThrow(/auc/);
   });
 });
 

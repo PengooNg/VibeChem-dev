@@ -6,6 +6,12 @@ import { GENERAL_PLOT_KINDS, type PlotKind } from "./explorationData";
 
 export type ExplorationOutput = Schemas["NodeOutput"];
 
+function isResultsSummary(
+  summary: ExplorationOutput["summary"],
+): summary is Schemas["ResultsSummary"] {
+  return "metrics" in summary || "kind" in summary;
+}
+
 export function isTableOutput(output: ExplorationOutput): boolean {
   return output.port_type === "Table" || output.port_type === "Spectra";
 }
@@ -56,6 +62,28 @@ export function availablePlotKinds(
     }
   } else if (tables.length > 0) {
     for (const kind of GENERAL_PLOT_KINDS) add(kind);
+  }
+  for (const output of outputs) {
+    const summary = output.summary;
+    if (isResultsSummary(summary)) {
+      if (summary.cv_curve != null || (summary.outer != null && summary.outer.length > 0)) {
+        add("cv_curve");
+      }
+      if ("rmsecv" in summary.metrics || "rmsep" in summary.metrics) add("influence");
+      if (summary.confusion != null) {
+        add("confusion_matrix");
+        add("roc_curve");
+      }
+      if (summary.permutation != null) add("permutation");
+      if (summary.selections != null && summary.selections.length > 0) add("selection_stability");
+    }
+    if (
+      output.port_type === "Model" &&
+      "model_spectra" in summary &&
+      summary.model_spectra != null
+    ) {
+      add("model_spectra");
+    }
   }
   return kinds;
 }
