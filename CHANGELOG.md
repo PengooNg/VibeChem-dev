@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Learn content in English, Japanese and Vietnamese for all 42 remaining blocks across splits, validation, variable selection, models and statistics, completing Learn guides for all 72 registered blocks with KaTeX equations, parameter guidance, spectroscopy uses, limitations and block-verified references, enforced by a full-registry completeness check (T6.18b).
 - Model comparison (`validate.compare`, van der Voet randomisation test with exact small-sample enumeration, paired t-test, Wilcoxon signed-rank test and Holm–Bonferroni correction across sample-ID-paired regression models) and ISO 12099:2010 bias and slope significance tests (`validate.iso12099`) (T6.09b).
 - SIMCA classifier (`model.simca`): one PCA model per class, DD-SIMCA acceptance by default and classic T²/Q limits as an option; a spectrum can be a member of no class or several (`member_<class>` columns, also in cross-validation and test-set results); not yet saveable as a model package (T6.08b).
 - Regression models ridge (`model.ridge`), lasso (`model.lasso`) and elastic net (`model.elastic_net`) with tunable penalty strength `alpha` (and `l1_ratio` for elastic net) in grid search and nested cross-validation, and a warning when a coordinate-descent fit reaches `max_iter` (`BLOCK_SOLVER_NOT_CONVERGED`). They cannot be saved as a model package yet (T6.07b).
