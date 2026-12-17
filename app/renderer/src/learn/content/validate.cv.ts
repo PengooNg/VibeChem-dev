@@ -13,7 +13,7 @@ const validateCvLearn: LearnContent = {
   },
   math: [
     {
-      tex: String.raw`\mathrm{RMSECV}(a) = \sqrt{\frac{1}{n}\sum_{r=1}^{R}\sum_{i=1}^{n} e_{i,r}(a)^2}, \qquad \mathrm{PRESS}(a) = \sum_{r=1}^{R}\sum_{i=1}^{n} e_{i,r}(a)^2`,
+      tex: String.raw`\mathrm{PRESS}_r(a) = \sum_{i=1}^{n} e_{i,r}(a)^2, \qquad \mathrm{RMSECV}(a) = \frac{1}{R}\sum_{r=1}^{R}\sqrt{\frac{\mathrm{PRESS}_r(a)}{n}}`,
       display: true,
       symbols: [
         {
@@ -21,7 +21,7 @@ const validateCvLearn: LearnContent = {
           meaningKey: "blocks.validate.cv.sym.RMSECV_a",
         },
         {
-          symbol: String.raw`\mathrm{PRESS}(a)`,
+          symbol: String.raw`\mathrm{PRESS}_r(a)`,
           meaningKey: "blocks.validate.cv.sym.PRESS_a",
         },
         {

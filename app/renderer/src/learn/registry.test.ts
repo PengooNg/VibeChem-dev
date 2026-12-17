@@ -21,38 +21,24 @@ import {
 } from "./registry";
 import type { LearnContent } from "./types";
 
-const COVERED_CLASSES = ["data", "preprocess", "explore"] as const;
+let cachedCoreBlocks: Readonly<Record<string, readonly string[]>> | null = null;
 
-const EXTRA_PILOT_BLOCKS: Readonly<Record<string, readonly string[]>> = {
-  "model.pls": [
-    "wold1984collinearity",
-    "geladi1986pls",
-    "hoskuldsson1988",
-    "wold2001pls",
-    "mevik2007pls",
-    "dejong1993simpls",
-    "wold1993vip",
-    "pedregosa2011sklearn",
-  ],
-};
-
-function loadCoreBlocksByClass(
-  classes: readonly string[],
-): Readonly<Record<string, readonly string[]>> {
+function loadCoreBlocks(): Readonly<Record<string, readonly string[]>> {
+  if (cachedCoreBlocks !== null) return cachedCoreBlocks;
   const repoRoot = resolve(import.meta.dirname, "../../../..");
   const script = [
-    "import json, sys",
+    "import json",
     "from vibechem_core.blocks import default_registry",
-    "wanted = set(sys.argv[1:])",
     "r = default_registry()",
-    "out = {m.block_id: list(m.references) for m in r.metadata() if m.block_class in wanted}",
+    "out = {m.block_id: list(m.references) for m in r.metadata()}",
     "print(json.dumps(out))",
-  ].join("; ");
-  const raw = execFileSync("uv", ["run", "python", "-c", script, ...classes], {
+  ].join("\n");
+  const raw = execFileSync("uv", ["run", "python", "-c", script], {
     cwd: repoRoot,
     encoding: "utf8",
   });
-  return JSON.parse(raw) as Record<string, string[]>;
+  cachedCoreBlocks = JSON.parse(raw) as Record<string, string[]>;
+  return cachedCoreBlocks;
 }
 
 const SAMPLE: LearnContent = {
@@ -101,10 +87,10 @@ afterEach(() => {
 });
 
 describe("learn registry", () => {
-  it("registers every data, preprocess and explore block and returns null for unknown ones", async () => {
-    const coreBlocks = loadCoreBlocksByClass(COVERED_CLASSES);
-    const expectedIds = [...Object.keys(coreBlocks), ...Object.keys(EXTRA_PILOT_BLOCKS)];
-    expect(Object.keys(coreBlocks).length).toBeGreaterThanOrEqual(29);
+  it("registers every block in vibechem_core and returns null for unknown ones", async () => {
+    const coreBlocks = loadCoreBlocks();
+    const expectedIds = Object.keys(coreBlocks);
+    expect(expectedIds.length).toBeGreaterThanOrEqual(72);
 
     const registered = listLearnBlockIds();
     for (const blockId of expectedIds) {
@@ -129,15 +115,12 @@ describe("learn registry", () => {
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
-  it("validates refs, KaTeX formulas, empty slots, and EN/JA/VI completeness for all covered blocks", async () => {
+  it("validates refs, KaTeX formulas, empty slots, and EN/JA/VI completeness for all core blocks", async () => {
     const enKeys = collectLeafKeys(enLearn);
     expect(collectLeafKeys(jaLearn)).toEqual(enKeys);
     expect(collectLeafKeys(viLearn)).toEqual(enKeys);
 
-    const allBlocks: Record<string, readonly string[]> = {
-      ...loadCoreBlocksByClass(COVERED_CLASSES),
-      ...EXTRA_PILOT_BLOCKS,
-    };
+    const allBlocks = loadCoreBlocks();
 
     for (const [blockId, expectedRefs] of Object.entries(allBlocks)) {
       const content = await loadLearnContent(blockId);
@@ -146,8 +129,8 @@ describe("learn registry", () => {
       expect(loaded.blockId).toBe(blockId);
       expect(loaded.animation).toBeUndefined();
       expect(loaded.demo).toBeUndefined();
-      expect(loaded.uses.length, `missing uses for ${blockId}`).toBeGreaterThan(0);
-      expect(loaded.limits.length, `missing limits for ${blockId}`).toBeGreaterThan(0);
+      expect(loaded.uses.length, `missing uses for ${blockId}`).toBeGreaterThanOrEqual(2);
+      expect(loaded.limits.length, `missing limits for ${blockId}`).toBeGreaterThanOrEqual(2);
       expect(loaded.refs, `mismatched refs for ${blockId}`).toEqual(expectedRefs);
 
       for (const item of loaded.math) {
@@ -177,5 +160,5 @@ describe("learn registry", () => {
         }
       }
     }
-  });
+  }, 30_000);
 });
