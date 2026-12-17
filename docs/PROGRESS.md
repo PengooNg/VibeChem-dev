@@ -6,10 +6,11 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 6 | `phase-6` | #180 | T6.12b Figure composer screen 👁 | next ready in phase-6 | 2026-12-17 | work-pc |
+| 6 | `phase-6` | #180 | T6.16 Guided mode 👁 | T6.21 gate #226 prepared: STOPPED S1_BUG + HUMAN_STEP (fix #227 first) | 2026-12-18 | work-pc |
 
 ## Needs you
 <!-- One line per open item: date · step · stop code · exact action · PR. Remove the line when resolved (move it to Stops with "resolved"). -->
+- 2026-12-18 · T6.21 · S1_BUG + HUMAN_STEP · Phase 6 gate review ("Phase gates" below, decisions 1–7): approve the fix for S1 #227 (R141, model package uses the maximum LV count) and R142, merge gate PR #226 into `phase-6`; after the BUG PR, QA §9.1 items 1–10 on the installed Beta, publish the Beta, merge `phase-6 → main` (#180) · #226
 - 2026-12-11 · T5.07 · noted · **post-gate actions only** (the gate itself merged 2026-12-11, #177): download the Alpha installers before 2026-12-25 (R120); QA §9.1 items 1–9 + OS warning screenshots on the installed build; `phase-5 → main` (#165) only after T5.05d and 3 green nightlies · #177
 - 2026-12-11 · T5.05 · noted · nightly e2e green on `phase-5` 3 nights in a row: checked at T5.07, 1 of 3 so far (2026-12-10); recheck from 2026-12-13 · R113 · #172
 - ~~2026-12-09 · T4.08b · CI_RED · packaged app on macOS/Linux fails every run (joblib's loky workers not routed by `loky_freeze_support`, issue #157, R102); approve a BUG fix PR for `executor/freeze.py` first, then re-run #156 checks; also decide on the flaky Windows timing in `spectra-viewer.spec.ts` (T4.08a, < 100 ms) · #156~~ resolved: Decision by Quan, BUG PR #158 merged (Antigravity review: merge as is; follow-ups in R03), redraw bound 250 ms on CI only
@@ -24,6 +25,7 @@
 ## Step log
 | Date | Step | Result | PR | Size est → actual (cp) | Reuse decision | Notes | Model |
 |---|---|---|---|---|---|---|---|
+| 2026-12-18 | T6.21 | Phase 6 gate prepared, **stopped S1_BUG + HUMAN_STEP**: gate report ("Phase gates"), risk review by area, ADR-005 review (72 blocks, 0 custom panels, keep), audits (mle-reviewer block on S1 #227, silent-failure-hunter QA §8, ponytail-audit/debt, production-audit 79/100, `/audit-ui full`), council HOLD; new risks R141–R148, R122 closed. T6.19/T6.20 waived by Quan (2026-12-18). Beta version 0.2.0 + CHANGELOG section; first-launch guide EN/JA/VI reaches Import data, templates and Guided; installers gate fixed for PRs with more than 300 files; step-log PR numbers fixed (T6.14a #220, T6.14b #221, T6.15 #223, T6.17b #224). | #226 | M: 3 → 3 | reuse: gate audits and installers workflow; no new dependency | S1 #227 and R142 must be fixed before the Beta; Quan merges #226 and #180 | Model: opus (solo) |
 | 2026-12-18 | T6.16 | Guided mode: the pipeline as a vertical stepper (`guided/GuidedView.tsx`, `state/guided.ts` topological order and replicate warnings, `canvasView.mode`), header Canvas/Guided switch, hidden but mounted canvas so Ctrl+Enter still runs. Steps select their block and the Inspector dock edits it; engine `validate` issues are listed per step; a replicate warning appears when a dataset with groups feeds a group-blind fold block (`validate.kfold`, `venetian_blinds`, `contiguous_blocks`, `repeated_kfold`, `monte_carlo` with `group_aware` off), computed in the UI because the engine raises `VALIDATION_GROUPS_IGNORED` only at run time. The mode is view state: Canvas to Guided to Canvas leaves the saved pipeline and its revision identical (e2e). EN/JA/VI strings. Tests: state and component unit tests, `app/e2e/guided.spec.ts` (olive-oil data with groups, keyboard only: template, warning, Ctrl+Enter run, all steps Done). Review R2 plus audit-ui style probe over 4 themes x EN/JA/VI x 800x600 and 1280x800: Guided view has no overflow or overlap; the probe's C1/C1b fails are in older screens (library favourite stars 32x21, drawer collapse 32x31, library hover popover) and are not new. Open: Guided mode cannot draw edges (blocks added from the library stay unconnected until Canvas mode). | #225 | M: 4 → 4 | reuse: pipeline state, Inspector dock, validate issues, template cards | Model: sonnet → deepseek-v4.1-flash + mimo-v2.6-pro |
 | 2026-12-17 | T6.15 | Pipeline templates: template file format (`formats/template.py`, DATA_MODEL §6.7, `templates/<tpl_id>.vct.json` in the open project for user templates), three built-in templates in `vibechem_engine/templates.py` (NIR PLS with nested CV, PCA exploration, PLS-DA classification), `GET /templates`, `POST …/pipelines` with `template_id` and optional `dataset_id`, `POST …/save-as-template`, codes `TEMPLATE_NOT_FOUND` / `TEMPLATE_FILE_INVALID`. UI: "Start from a template" cards on a start canvas (empty or only Dataset blocks; replaces the blank tab), tab menu Save as template, EN/JA/VI i18n. Tests: every built-in validates and runs on a reference data set (gasoline, olive oil with classes and groups); `app/e2e/templates.spec.ts` (CSV, template, run, HTML report). `schema.d.ts` regenerated, intended; no golden change. Review R1: path safety checked (ids server-made or regex-checked before any file access); the canvas dataset id is used only when the project has it. Open: user templates live in the project folder, not per user. | #223 | M: 3 → 3 | reuse: pipeline file format and create route | Model: sonnet → deepseek-v4.1-flash |
 | 2026-12-17 | T6.12b | Publication figure composer screen (`figureComposer.ts`, `FigureComposerTab.tsx`, `PlotsTab.tsx` "Add to figure", `App.tsx` "Figure" bottom-drawer tab, Electron `project:save-file` IPC figure formats, EN/JA/VI i18n, `e2e/figure-composer.spec.ts`): compose 1–12 panels from any exploration or diagnostic plot into journal templates (`single` 85 mm, `one_and_half` 130 mm, `double` 180 mm, or `custom` width/height) with auto/manual columns, DPI, font/line pt, bold panel labels (`a`, `b`, …), optional `.vcp.json` provenance, reorder/remove/clear controls, scaled live `role="img"` page preview with real SVG traces, live preflight readout (mm, px, DPI, font pt, post-export file size, immediate `FONT_BELOW_6PT` / `DPI_BELOW_300` / `FILE_SIZE_ABOVE_LIMIT` warnings), and single + batch export to TIFF, PDF, EPS, SVG, and PNG via T6.12a engine API. | #222 | M: 3 → 3 | reuse T6.12a `POST …/exports` (`kind="figure"`), `pollExport`, `ExplorationChartSpec`, Electron `project:save-file` / `project:pick-folder` IPC; no new dependency | Master R2 review (`ponytail-review` + `silent-failure-hunter`): 0 findings; Impeccable `detect` 0 hits on `app/renderer/src/plots/`; `e2e/figure-composer.spec.ts` PASS (10.1 s: 2-panel single-column real TIFF + PDF export + live font/DPI warnings) | `neon` → `deepseek-v4.1-flash` + `mimo-v2.6-pro` |
@@ -187,6 +189,7 @@
 ## Stops
 | Date | Step | Code | What was needed | Resolved (date, how) |
 |---|---|---|---|---|
+| 2026-12-18 | T6.21 | S1_BUG, HUMAN_STEP | Gate mle-reviewer: model package predicts with the maximum LV count in `search_max` (S1 #227, R141, reproduced) and suspected S1 in test-set replay (R142); Phase 6 gate review, QA §9.1 items 1–10 on the Beta, merges | open |
 | 2026-12-16 | T6.07a | MISSING_INPUT | A usable OpenCode worker model (deepseek-v4-pro missing from T3 Code / blocked) | resolved 2026-12-16: Decision by Quan: deepseek-v4.1-flash for cp2–cp4, Master fixes reference failures itself |
 | 2026-12-11 | T5.07 | HUMAN_STEP | Phase 5 gate review and decisions 1–7; merge the gate PR; QA §9.1 items 1–9 on the installed Alpha | gate resolved 2026-12-11: Quan merged #177 (approves T5.05d, the Phase 6 detail and folding T5.06 into Phase 7); the manual QA items on the installed Alpha stay open in **Needs you** |
 | 2026-12-10 | T5.03 | MISSING_INPUT | Screenshots of the OS warning dialogs (no Mac, no clean Windows VM); decision on the R93 attribution link, which fails `/audit-ui` C1 | resolved 2026-12-11: merge without screenshots (taken at T5.07); hit area enlarged |
@@ -223,6 +226,7 @@
 <!-- Log hidden resource signals on any stop, retry loop (>1 attempt on same cause), compaction, quota switch, false gate deny, empty reviewer diff, or tool miss (docs/rules/WORKFLOW.md#stop-safely-never-mid-section). Reviewed at every phase gate (docs/QA.md#11-health-metrics-tracked-per-phase-in-the-gate-report). -->
 | Date | Step / PR | Platform & Model | Signal | Symptom & cost | Fix / follow-up |
 |---|---|---|---|---|---|
+| 2026-12-18 | T6.21 gate / #226 | Claude (`opus`) | `ci-flake` + `false-deny` ×2 | The installers gate step failed on the phase PR #180 (`gh pr diff` refuses PRs with more than 300 files, HTTP 406), so the phase PR never built installers; the permission gate refused an awk program (`$3 ~ /T6/`) and a sed address (`/^\| R122 \|/s/…/`) as paths outside the project. | Gate step now uses the paginated files API (#226); scripts written to `.cache/gate/` instead. |
 | 2026-12-17 | T6.08b / #214 | Claude (`opus`) → OpenCode (`deepseek-v4-pro` → `deepseek-v4.1-flash`) | `tool-miss` | `pick_model.py` chose `deepseek-v4-pro`, but the OpenCode account blocks models hosted in China, so the worker could not start; Quan ordered `deepseek-v4.1-flash` for every checkpoint (one probe, no code lost). Same cause as the T6.06c row. | `pick_model.py` could skip China-hosted workers while the account setting is off, or Quan enables it. |
 | 2026-12-16 | T6.07b | Claude (`sonnet`) → OpenCode (`deepseek-v4.1-flash`) | `tool-miss` | `delegate_task` reported completed twice while the worker was still waiting on its own background `check.py`; it woke again later, so Master and worker ran `check.py` on one shared checkout and `reports/reference_report.md` was committed with duplicated rows. | Briefs tell workers to run commands in the foreground and not to run the full `check.py`; the Master regenerates the report. |
 | 2026-12-16 | T6.07a | Claude (`opus`) → OpenCode (`deepseek-v4-pro`) | `tool-miss` | `delegate_task` failed: `Model unavailable: opencode-go/deepseek-v4-pro`. `opencode models` (CLI) lists it, but T3 Code's OpenCode catalog shows no `opencode-go/*` model. Stopped `MISSING_INPUT` after cp1 (specs). | Quan refreshes the OpenCode provider in T3 Code (or orders master solo). |
@@ -254,6 +258,100 @@
 
 ## Phase gates
 <!-- Gate report per docs/rules/WORKFLOW.md#phase-end: exit criteria + evidence, health summary, estimate accuracy, reuse ratio, ADR recommendations, QA §9.1 items, open issues, Quan's decision. -->
+
+### Phase 6 gate — P0 breadth = Beta (demo v0) (prepared 2026-12-18, T6.21)
+**Quan's decision:** pending. Decided before the gate (2026-12-18): T6.19 (S6 study) and T6.20 (S7 study) are **waived**, not needed; they are marked waived (not done) in TASKS.md and dropped from T6.21's depends list (R147).
+Recommendation (council, below): **HOLD `phase-6 → main` and the Beta.** Every automated check is green and every P0 row and parity task has a block or screen, but the gate mle-reviewer found a **confirmed S1**: a model package predicts with the maximum LV count, not the one CV chose (R141, issue #227), on the default settings and the built-in templates. A second suspected S1 depends on wiring (R142). S1 blocks the phase merge (QA §9.1, §10). The gate PR (#226: report, risks, waiver, guide, version 0.2.0, installers fix) can be merged into `phase-6` now; it changes no engine code.
+
+**Exit criteria and evidence** (Run order: "Beta = demo v0")
+| Criterion | Evidence | Met |
+|---|---|---|
+| Every P0 catalog row has a block or screen | 65 of 65 P0 rows of FUNCTION_CATALOG.md map to a registered block (72 blocks) or a screen; checked by an Explore helper, the two misses it reported verified by hand (chain grid search = `validate.grid_search` candidate chains, Engel 2013; stability map = T6.06c/T6.10b `selections`); LV rules `global_min`, `one_se`, `ttest`, `wold`, `haaland_thomas`, `van_der_voet` | yes |
+| Every Appendix A parity task has a block or screen | 17 of 17 in v1.0 scope (atmospheric correction is v1.1) | yes |
+| Blocks without a reference test (target none) | 8 blocks have no `assert_reference` row (R148): `data.average`, `data.impute`, `data.interpolate`, `data.select`, `preprocess.cut`, `validate.monte_carlo`, `validate.repeated_kfold`, `model.simca` (has an independent DD-SIMCA check through `assert_close`) | **no** (8) |
+| Result plots, save model, predict (spine first) | T6.00a/b, T6.04a, T6.13a/b, T6.10a/b; but the package LV count is wrong in `search_max` (R141, S1) | **no** (S1) |
+| No open S1/S2 | S1: #227 (new, R141) and the suspected R142. S2 issues #128 and #137 still open (both fixed on `main` since Phase 4; closable, Quan's call since Phase 5) | **no** |
+| Installers on 3 OS (Beta build) | `installers.yml` gate step failed on the phase PR #180 (`gh pr diff` refuses > 300 files, HTTP 406); fixed in #226 (paginated files API). Beta build = installers run on #226 at version 0.2.0 (see the PR checks) | in CI, see #226 |
+| S6/S7 studies | waived by Quan 2026-12-18 (R147) | waived |
+
+**Health summary** (`uv run python scripts/check.py --fast` on `t6-21-phase-gate` = `origin/phase-6` @ `8a3fd2f` + this PR's docs, Windows work PC, 2026-12-18)
+```
+VibeChem health summary
+format/lint ........ PASS
+types .............. PASS
+boundaries ......... PASS
+tests .............. PASS  (2317 passed, 0 failed) (app: 795 passed, 0 failed)
+reference report ... PASS  (481/481 within tolerance)
+leakage suite ...... PASS  (31 passed, 0 failed)
+golden pipeline .... PASS  (no node changed)
+coverage ........... PASS  core 98% | engine 94% | native 92%
+doc refs ........... PASS
+```
+
+**Health metrics (QA.md §11)**
+| Metric | Phase 6 value |
+|---|---|
+| Tests passing on 3 OS | every Phase 6 step PR merged green; `phase-6` CI green at T6.17b (run 50081783129) |
+| Coverage | core 98 % · engine 94 % (96 % at Phase 5) · native 92 %; tests 2,317 (1,593) incl. app 795 (382) |
+| Blocks with reference tests / total | 63 of 72 registered blocks have an `assert_reference` row (23 blocks at Phase 5); the others are the 8 in R148 and the `data.dataset` source; reference report 481/481 (280/280) |
+| Open S1/S2 bugs | S1: #227 (new). S2: #128, #137 (fixed on `main`, still open) |
+| Nightly pass rate | last 10 scheduled runs: 2 green (12-10, 12-13), 8 red; Phase 6 reds are runner problems, not code: `full check (macos-intel)` timeouts (`learn/registry.test.ts` 5 s, 12-17) and macOS jobs cancelled without a runner (12-15, 12-16; R09) |
+| Speed-up | unchanged (3.12× at 8 workers, T2.15) |
+| Installer size | see the #226 installers run summary (budget 400 MB; Phase 5: 206 to 252 MB; Phase 6 adds matplotlib, Pillow, jinja2, pybaselines) |
+| Estimate accuracy | 37 of 37 steps inside their band (actual ≤ planned + 2); +1 cp in T6.04a, T6.07b, T6.11b, T6.12a, T6.14b (review fixes); T6.13a the only 6-cp step (planned 6) |
+| Reuse ratio | 36 of 37 steps reused, wrapped or ported (97 %); `model.simca` built on our PCA after a REUSE stop (Quan, 2026-12-17) |
+| Stops by code | MISSING_INPUT 2 (T6.07a, T6.06c: OpenCode worker unavailable), REUSE 1 (T6.08b), QUESTION-type approvals 3 (T6.03a D1–D4, T6.10b Option A, T6.04a hard path), HUMAN_STEP 1 (this gate) + S1_BUG 1 (this gate) |
+| Harness & resource signals | 14 Phase 6 rows: 8 `tool-miss`, 5 `false-deny`, 2 `quota`, 1 `ci-flake`, 1 `process-drift`, 1 `stop` (some rows carry two); reviewed below |
+
+**Estimate vs actual (checkpoints)**, every Phase 6 step: T6.00a 3→3 · T6.00b 4→4 · T6.04a 4→5 · T6.13a 6→6 · T6.13b 4→4 · T6.01a 4→4 · T6.01b 4→4 · T6.02 4→4 · T6.03a 4→4 · T6.03b 4→4 · T6.03c 4→4 · T6.04b 4→4 · T6.05a 4→4 · T6.05b 2→2 · T6.06a 3→3 · T6.06b 4→4 · T6.06c 3→3 · T6.07a 4→4 · T6.07b 2→3 · T6.08a 4→4 · T6.08b 4→4 · T6.09a 4→4 · T6.09b 3→3 · T6.10a 4→4 · T6.10b 4→4 · T6.11a 4→4 · T6.11b 4→5 · T6.12a 3→4 · T6.12b 3→3 · T6.14a 3→3 · T6.14b 4→5 · T6.15 3→3 · T6.16 4→4 · T6.17a 4→4 · T6.17b 4→4 · T6.18a 3→3 · T6.18b 3→3 · T6.19, T6.20 waived · T6.21 3→3.
+
+**Risk review** (RISKS.md by area; new rows R141–R148 from this gate)
+| Area | Open | Notes |
+|---|---|---|
+| engine | 34 (+R141, R142, R144 new) | R141 S1 and R142 suspected S1 block the Beta; R140 (`validate.compare` gets one input, fails loudly), R136/R138 (some models cannot be packaged), R133 (package refits), R132 (Q limit in-sample), R139 (fold warnings dropped) are Beta limits to tell testers |
+| methods | 6 (+R143) | permutation test blind to groups, ISO 12099 small-n warnings, MLR rank rule (R137), empty selection under permutation (R135) |
+| core | 10 | data-handling choices (R134), PCA wrong-kind wiring (R131); no new finding |
+| app | 17 (+R146) | Phase 4/5 UI rows still open (R93, R94, R106, R127 rest); Guided mode cannot draw connections (R146 a) |
+| app/main | 2 (+R144 e) | report PDF window without a timeout |
+| packaging/release | 7 (R122 closed here) | R119 empty releases page, R120 artifacts expire and need a login, R111 guide never followed on a real machine, R56/R110 bundle |
+| native | 3 | R73, R77, R125: unchanged; **no native code changed in Phase 6** (`packages/native` diff empty), so no cpp-reviewer run; Phase 3 KS kernel still the only kernel, called with 1 thread (R72) |
+| CI/e2e, tooling, dependencies | 4 · 7 · 1 | R129 macOS cancel flake; R42 required checks; gate false denies (R07, R08) |
+- **Open ADRs:** ADR-011 (two run lanes) and ADR-012 (pipeline format v2) still read *Proposed* although both are implemented and in use since Phase 4; recommended: accept both (decision 4).
+- **Architecture changes since Phase 0:** ADR-010 coded warnings (Phase 1), D-026 nested runs share the scheduler and D-027 shared dataset handles (Phase 2), native KS kernel with fallback (Phase 3), ADR-011 run lanes and ADR-012 format v2 (Phase 4), Electron supervision and security lock (Phase 5). Phase 6 adds no new pattern: figure export renders with matplotlib inside the engine export pool, the PDF report is printed by the desktop app (as ARCHITECTURE v0.3 says), templates and model packages are files in the project folder (ADR-006, ADR-007), Guided mode is view state over the same pipeline.
+- **ADR-005 review** (custom panels, now that range candidates exist): 72 blocks, **0 custom block panels**. The range blocks (`preprocess.cut`, `explore.integrate` with `ranges` and `baseline_ranges`) use the schema-driven `wavelength_ranges` field: the schema was extended, as the ADR asks. The only hand-built Inspector panel (`RegionPanel`) edits canvas groups and frames, not a block. Recommended: keep ADR-005 as is; brushing a range on the spectra viewer into a `wavelength_ranges` field would be the first custom panel (well under the 10 % line); review again with imaging ROI drawing. Recorded as *proposed* in ARCHITECTURE.md.
+
+**For Quan's gate review (decisions)**
+1. **S1 #227 / R141 (blocks the Beta and `phase-6 → main`).** Recommended: a `[BUG #227]` PR into `phase-6`: package the model state truncated to the `n_lv` of the CV / grid-search / nested-CV node that consumes it (as `validate.cv` already does) and record it in the manifest; refuse a `search_max` model with no such consumer (clear error: "set the model size to fixed or connect it to a validation block"). Regression test: package prediction = CV-truncated prediction on gasoline. Same PR: `validate.test_set` fed straight by a `search_max` model (R143 b).
+2. **R142 (suspected S1, test-set replay).** Recommended: in the same or a second BUG PR, compare the training chain with the test branch and fail loudly when they differ; first a failing test with the `snv → autoscale` example.
+3. **Beta build after the fixes:** re-run the installers on `phase-6` after the BUG PR(s), then QA §9.1 items 1–10 on that installed build. Version is 0.2.0 from this PR (decision: keep 0.2.0, or name it differently before you publish).
+4. **ADRs:** accept ADR-011 and ADR-012 (implemented and used since Phase 4); accept the ADR-005 review (keep as is).
+5. **Beta limits to publish with the release notes** (no wrong numbers, each fails loudly or is a missing feature): R140 model comparison with 2+ models fails, R136/R138 some models cannot be saved, R133 package refits instead of reusing the run, R132 Q limit in-sample, R146 Guided mode cannot draw connections.
+6. **R148 reference rows** and the S3 items of R143/R144: fold into Phase 7 Track 7C (debt), not blocking.
+7. **Issues to close:** #128 and #137 (fixed on `main` since Phase 4; Phase 5 decision 5 left them to you).
+
+**Gate audits** (findings → `docs/RISKS.md` R140–R148; R103, R119, R120, R126 reviewed; R122 closed)
+- **mle-reviewer** (core + engine Phase 6 diff, 77 targeted tests run): **block**. S1 R141 (package LV count), suspected S1 R142 (test-set replay), S2/S3 R143 b, S3 R143 a (permutation ignores groups), S4 R143 c, d. Sound: fold refit and leakage rules, selection inside folds, seeds (SeedSequence per task, fold and permutation), applicability limits from training rows only, metric formulas (bias, SEP ddof 1, RPD, ISO slope, ROC/AUC via scikit-learn, Phipson–Smyth p-values). The Master reproduced R141: gasoline, SNV → PLS 10 → 5-fold CV chose 4 LV, the package used 10, predictions of 20 new rows differ by up to 1.03 octane units (RMSECV about 0.25).
+- **silent-failure-hunter** (QA §8 infrastructure checklist): items 1 boundaries, 3 resources, 4 DATA_MODEL, 6 dependencies **pass**; 2 typed errors and 5 cross-platform **fail on S3** (R144 a–e: hostile `.vcm` entry name gives a 500, export poll gives up at 60 s while the job runs on, damaged cache reads as not found, `.vcz` skips symlinks silently, PDF window without a timeout); 8 S4 items in R144.
+- **cpp-reviewer:** not run, `packages/native` unchanged in Phase 6.
+- **ponytail-audit** (whole repo, deep on Phase 6): **healthy, nothing blocks**; should fix R103 h, i (unchanged), duplicate `write_atomic` with different fsync behaviour (R145 a), `_sha256` duplicate (R126); lean: glyph prototypes about 1,700 lines (R126 a). **ponytail-debt:** 13 `shortcut:` markers (11 at Phase 5 by the same grep, 2 new), 0 without a trigger, 1 maybe due (R145 b).
+- **production-audit** (Beta for a small tester group): **79/100, launchable with caveats once S1 is fixed.** S3: guide stops before Import (R122, fixed here), download path (R119, R120), version still 0.1.0 (fixed here: 0.2.0 + CHANGELOG section), Beta limits for testers (decision 5). New IPC handlers, the report PDF window, engine exports, new dependencies (matplotlib, Pillow, jinja2, pybaselines, `@dagrejs/dagre`: all in TECH_STACK §1/§11) and the licence collection: no defect.
+- **UI review** (`/audit-ui full` + Impeccable `audit` + accessibility-review): UI_REVIEW_PENDING
+
+**Harness feedback review** (`#harness-feedback`, 14 Phase 6 rows, plus 1 from this gate)
+- **OpenCode worker availability is the new main cost** (6 rows: T6.02, T6.06c, T6.07a, T6.07b, T6.08b `tool-miss`; T6.11b `quota`; T6.03a lost a session to a provider 429): China-hosted models blocked by the account setting, models missing from T3 Code's catalog, 5-hour limits. Proposed: `pick_model.py` skips China-hosted workers while the setting is off, and the Master pre-flights one worker call before writing packets.
+- **Permission gate false denies continue** (5 rows, plus 2 at this gate: `$3 ~ /T6/` in awk and a `sed` address `/^\| R122 \|/s/…/` read as paths). Same proposal as Phase 5 (Quan-only `permission_gate.py`): skip quoted program text and heredoc bodies when looking for paths.
+- **`delegate_task` reports completion while the worker still runs** (T6.07b): workers now run commands in the foreground and never the full `check.py`.
+- **Process drift** (stabilization PR): `merge_step.py` hardening against cancelled required checks, direct commits to `phase-*`, duplicate TASKS.md step ids, unreviewed HARD_PATHS merges is still proposed (Quan-only file).
+- **This gate:** the installers gate step could not list the files of a PR with more than 300 files, so the phase PR never built installers (fixed here); step-log rows had `#TBD`/`#PR` instead of PR numbers (T6.14a, T6.14b, T6.15, T6.17b; fixed here), the same drift as the T4.12 row.
+
+**Council go/no-go** (Architect, Skeptic, Pragmatist, Critic: all four **HOLD**)
+HOLD `phase-6 → main` and the Beta until: (1) a BUG PR fixes R141 (#227) with a regression test; (2) R142 is fixed or shown not to happen; (3) installers green on 3 OS at the fixed `phase-6` head and QA §9.1 items 1–10 pass on that installed build.
+Strongest point (Skeptic, Critic): the green checks are a weak signal here: nothing exercises package prediction against the CV-chosen LV count, so add that test before the fix. Critic: consider "refuse `search_max` without a validation consumer" as the safe interim if truncation takes longer (adopted in decision 1).
+
+**QA.md §9.1 items for this phase (Quan, on his machine, about 30 min, after the S1 fix)**
+Install the Beta from the installers run of the fixed `phase-6` head and check items 1 (starts within 5 s), 2 (reference pipeline matches the reference report), 3 (1 vs all cores, same metrics), 4 (leaky pipeline blocked), 5 (Import data, roles suggested), 6 (change one parameter, only downstream re-runs), 7 (cancel a long run, app responsive), 8 (close and reopen, restored), 9 (EN → JA → VI, no missing strings), 10 (export a report: numbers and references correct). Also, still open from Phase 4/5: follow the first-launch guide on one OS and take the OS warning-dialog screenshots (R111 a). Findings as `qa-gate` issues; S1/S2 block the phase merge. Then publish the Beta (R119/R120: a pre-release on the release repo, or hand the files out with `LICENSE` and the source link) and merge `phase-6 → main`.
+
+**Next phase:** Phase 7 — Internal alpha (Quan). Its steps are generated at intake from Quan's workbook (TASKS.md Tracks 7A–7C), so nothing is detailed now; Track 7C takes R143–R148 and the earlier debt rows.
 
 ### Phase 5 gate — Desktop hardening = Alpha (prepared 2026-12-11, T5.07)
 **Quan's decision:** pending. Notes received 2026-12-11: Phase 6 is features and UI/UX on the existing layout, with result plots, save model and predict early; Phase 7 is Quan's internal alpha (feedback table left blank); v1.0 moves to Phase 8; no participant sheets or questionnaire for T5.06, Quan runs feedback sessions alone. TASKS.md v1.6 applies them. Decisions 3, 6 and 8 below are updated to match.
