@@ -294,6 +294,28 @@
   note      = {Edition details and the RMSECV definition page checked by Quan 2026-11-25}
 }
 
+@article{rajalahti2009selectivity,
+  author  = {Rajalahti, Tarja and Arneberg, Reidar and Berven, Frode S. and Myhr, Kjell-Morten and Ulvik, Rune J. and Kvalheim, Olav M.},
+  title   = {Biomarker discovery in mass spectral profiles by means of selectivity ratio plot},
+  journal = {Chemometrics and Intelligent Laboratory Systems},
+  year    = {2009},
+  volume  = {95},
+  number  = {1},
+  pages   = {35--48},
+  doi     = {10.1016/j.chemolab.2008.08.004}
+}
+
+@article{martens2000jackknife,
+  author  = {Martens, Harald and Martens, Magni},
+  title   = {Modified Jack-knife estimation of parameter uncertainty in bilinear modelling by partial least squares regression ({PLSR})},
+  journal = {Food Quality and Preference},
+  year    = {2000},
+  volume  = {11},
+  number  = {1--2},
+  pages   = {5--16},
+  doi     = {10.1016/S0950-3293(99)00039-7}
+}
+
 @article{fawcett2006roc,
   author  = {Fawcett, Tom},
   title   = {An introduction to {ROC} analysis},
@@ -439,4 +461,381 @@
   year    = {2009},
   doi     = {10.1002/cem.1225},
   note    = {double (nested) CV for PLS: the number of components chosen in the inner loop, prediction errors from the outer loop; added T2.10d}
+}
+
+@article{wold1987pca,
+  author  = {Wold, S. and Esbensen, K. and Geladi, P.},
+  title   = {Principal component analysis},
+  journal = {Chemometrics and Intelligent Laboratory Systems},
+  volume  = {2},
+  number  = {1--3},
+  pages   = {37--52},
+  year    = {1987},
+  doi     = {10.1016/0169-7439(87)80084-9},
+  note    = {PCA tutorial for chemometrics; added T6.04a}
+}
+
+@article{jackson1979q,
+  author  = {Jackson, J. E. and Mudholkar, G. S.},
+  title   = {Control procedures for residuals associated with principal component analysis},
+  journal = {Technometrics},
+  volume  = {21},
+  number  = {3},
+  pages   = {341--349},
+  year    = {1979},
+  doi     = {10.1080/00401706.1979.10489779},
+  note    = {Q (SPE) limit from the residual eigenvalues; added T6.04a}
+}
+
+@article{tracy1992t2,
+  author  = {Tracy, N. D. and Young, J. C. and Mason, R. L.},
+  title   = {Multivariate control charts for individual observations},
+  journal = {Journal of Quality Technology},
+  volume  = {24},
+  number  = {2},
+  pages   = {88--95},
+  year    = {1992},
+  doi     = {10.1080/00224065.1992.12015232},
+  note    = {Beta distribution of T2 for the rows the mean and covariance were estimated from, F for new rows; added T6.04a}
+}
+
+@article{box1954,
+  author  = {Box, G. E. P.},
+  title   = {Some theorems on quadratic forms applied in the study of analysis of variance problems, {I}. Effect of inequality of variance in the one-way classification},
+  journal = {The Annals of Mathematical Statistics},
+  volume  = {25},
+  number  = {2},
+  pages   = {290--302},
+  year    = {1954},
+  doi     = {10.1214/aoms/1177728786},
+  note    = {g chi-square approximation of a quadratic form; Q-limit fallback; added T6.04a}
+}
+
+@article{nomikos1995,
+  author  = {Nomikos, P. and MacGregor, J. F.},
+  title   = {Multivariate {SPC} charts for monitoring batch processes},
+  journal = {Technometrics},
+  volume  = {37},
+  number  = {1},
+  pages   = {41--59},
+  year    = {1995},
+  doi     = {10.1080/00401706.1995.10485888},
+  note    = {SPE limit by the g chi-square approximation; added T6.04a}
+}
+
+@article{kubelka1931,
+  author  = {Kubelka, P. and Munk, F.},
+  title   = {Ein Beitrag zur Optik der Farbanstriche},
+  journal = {Zeitschrift f{\"u}r Technische Physik},
+  volume  = {12},
+  pages   = {593--601},
+  year    = {1931},
+  note    = {remission function f(R) = (1 - R)^2 / (2R); added T6.01a}
+}
+
+@article{martens1991emsc,
+  author  = {Martens, Harald and Stark, Edward},
+  title   = {Extended multiplicative signal correction and spectral interference subtraction: new preprocessing methods for near infrared spectroscopy},
+  journal = {Journal of Pharmaceutical and Biomedical Analysis},
+  volume  = {9},
+  number  = {8},
+  pages   = {625--635},
+  year    = {1991},
+  doi     = {10.1016/0731-7085(91)80188-F},
+  note    = {EMSC; added T6.01b}
+}
+
+@article{afseth2012emsc,
+  author  = {Afseth, Nils Kristian and Kohler, Achim},
+  title   = {Extended multiplicative signal correction in vibrational spectroscopy, a tutorial},
+  journal = {Chemometrics and Intelligent Laboratory Systems},
+  volume  = {117},
+  pages   = {92--99},
+  year    = {2012},
+  doi     = {10.1016/j.chemolab.2012.03.004},
+  note    = {basic EMSC model with a polynomial baseline; added T6.01b}
+}
+
+@article{whitaker2018despike,
+  author  = {Whitaker, Darren A. and Hayes, Kevin},
+  title   = {A simple algorithm for despiking Raman spectra},
+  journal = {Chemometrics and Intelligent Laboratory Systems},
+  volume  = {179},
+  pages   = {82--84},
+  year    = {2018},
+  doi     = {10.1016/j.chemolab.2018.06.009},
+  note    = {modified z-score of the spectrum; added T6.01b}
+}
+
+@article{cocalopez2024spike,
+  author  = {Coca-L{\'o}pez, Nicol{\'a}s},
+  title   = {An intuitive approach for spike removal in Raman spectra based on peak prominence and width},
+  journal = {Analytica Chimica Acta},
+  year    = {2024},
+  doi     = {10.1016/j.aca.2024.342312},
+  note    = {spike detection by peak width, replacement by interpolation; added T6.01b}
+}
+
+@techreport{eilers2005asls,
+  author      = {Eilers, Paul H. C. and Boelens, Hans F. M.},
+  title       = {Baseline correction with asymmetric least squares smoothing},
+  institution = {Leiden University Medical Centre},
+  year        = {2005},
+  note        = {asymmetric least squares (AsLS); added T6.02}
+}
+
+@article{zhang2010airpls,
+  author  = {Zhang, Zhi-Min and Chen, Shan and Liang, Yi-Zeng},
+  title   = {Baseline correction using adaptive iteratively reweighted penalized least squares},
+  journal = {Analyst},
+  volume  = {135},
+  number  = {5},
+  pages   = {1138--1146},
+  year    = {2010},
+  doi     = {10.1039/b922045c},
+  note    = {airPLS adaptive weights; added T6.02}
+}
+
+@article{ryan1988snip,
+  author  = {Ryan, C. G. and Clayton, E. and Griffin, W. L. and Sie, S. H. and Cousens, D. R.},
+  title   = {SNIP, a statistics-sensitive background treatment for the quantitative analysis of PIXE spectra in geoscience applications},
+  journal = {Nuclear Instruments and Methods in Physics Research Section B},
+  volume  = {34},
+  number  = {3},
+  pages   = {396--402},
+  year    = {1988},
+  doi     = {10.1016/0168-583X(88)90063-8},
+  note    = {SNIP background estimation; added T6.02}
+}
+
+@article{morhac2008snip,
+  author  = {Morh{\'a}{\v{c}}, Miroslav and Kliman, J. and Matou{\v{s}}ek, V. and Veselsk{\'y}, M. and Turzo, I.},
+  title   = {Peak clipping algorithms for background estimation in spectroscopic data},
+  journal = {Applied Spectroscopy},
+  volume  = {62},
+  number  = {1},
+  pages   = {91--106},
+  year    = {2008},
+  doi     = {10.1366/000370208783412762},
+  note    = {peak-clipping (SNIP) background estimation; added T6.02}
+}
+
+@article{ward1963hierarchical,
+  author  = {Ward, Joe H.},
+  title   = {Hierarchical grouping to optimize an objective function},
+  journal = {Journal of the American Statistical Association},
+  volume  = {58},
+  number  = {301},
+  pages   = {236--244},
+  year    = {1963},
+  doi     = {10.1080/01621459.1963.10500845},
+  note    = {Ward minimum-variance hierarchical clustering; added T6.04b}
+}
+
+@article{lloyd1982kmeans,
+  author  = {Lloyd, Stuart P.},
+  title   = {Least squares quantization in {PCM}},
+  journal = {IEEE Transactions on Information Theory},
+  volume  = {28},
+  number  = {2},
+  pages   = {129--137},
+  year    = {1982},
+  doi     = {10.1109/TIT.1982.1056489},
+  note    = {Lloyd k-means algorithm; added T6.04b}
+}
+
+@inproceedings{arthur2007kmeanspp,
+  author    = {Arthur, David and Vassilvitskii, Sergei},
+  title     = {k-means++: The advantages of careful seeding},
+  booktitle = {Proceedings of the Eighteenth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)},
+  pages     = {1027--1035},
+  year      = {2007},
+  note      = {k-means++ centroid seeding; added T6.04b}
+}
+
+@article{xu2001mccv,
+  author  = {Xu, Qing-Song and Liang, Yi-Zeng},
+  title   = {Monte {Carlo} cross validation},
+  journal = {Chemometrics and Intelligent Laboratory Systems},
+  volume  = {56},
+  number  = {1},
+  pages   = {1--11},
+  year    = {2001},
+  doi     = {10.1016/S0169-7439(00)00122-2},
+  note    = {Monte-Carlo cross-validation (repeated random subsampling); added T6.05a}
+}
+
+@article{lindgren1996permutation,
+  author  = {Lindgren, Fredrik and Hansen, Bj{\"o}rn and Karcher, Walter and Wold, Svante},
+  title   = {Model validation by permutation tests: applications to variable selection},
+  journal = {Journal of Chemometrics},
+  volume  = {10},
+  number  = {5--6},
+  pages   = {521--532},
+  year    = {1996},
+  doi     = {10.1002/(SICI)1099-128X(199609)10:5/6<521::AID-CEM448>3.0.CO;2-J},
+  note    = {Y-randomisation permutation plot (R2/Q2 vs correlation and intercept lines); added T6.05b}
+}
+
+@article{phipson2010permutation,
+  author  = {Phipson, Belinda and Smyth, Gordon K.},
+  title   = {Permutation {P}-values should never be zero: calculating exact {P}-values when permutations are randomly drawn},
+  journal = {Statistical Applications in Genetics and Molecular Biology},
+  volume  = {9},
+  number  = {1},
+  pages   = {Article 39},
+  year    = {2010},
+  doi     = {10.2202/1544-6115.1585},
+  note    = {Exact Monte-Carlo permutation p-value (1 + b) / (B + 1); added T6.05b}
+}
+
+@article{norgaard2000ipls,
+  author  = {N{\o}rgaard, Lars and Saudland, A. and Wagner, J. and Nielsen, J. P. and Munck, L. and Engelsen, S. B.},
+  title   = {Interval partial least-squares regression ({iPLS}): a comparative chemometric study with an example from near-infrared spectroscopy},
+  journal = {Applied Spectroscopy},
+  volume  = {54},
+  number  = {3},
+  pages   = {413--419},
+  year    = {2000},
+  note    = {interval PLS; added T6.06b}
+}
+
+@article{leardi2004ipls,
+  author  = {Leardi, Riccardo and N{\o}rgaard, Lars},
+  title   = {Sequential application of backward interval partial least squares and genetic algorithms for the selection of relevant spectral regions},
+  journal = {Journal of Chemometrics},
+  volume  = {18},
+  number  = {11},
+  pages   = {486--497},
+  year    = {2004},
+  note    = {backward interval PLS; added T6.06b}
+}
+
+@article{araujo2001spa,
+  author  = {Ara{\'u}jo, M{\'a}rio C{\'e}sar Ugulino and Saldanha, Teresa Cristina Bezerra and Galv{\~a}o, Roberto Kawakami Harrop and Yoneyama, Takashi and Chame, Henrique Caldas and Visani, Valeria},
+  title   = {The successive projections algorithm for variable selection in spectroscopic multicomponent analysis},
+  journal = {Chemometrics and Intelligent Laboratory Systems},
+  volume  = {57},
+  number  = {2},
+  pages   = {65--73},
+  year    = {2001},
+  note    = {successive projections algorithm; added T6.06b}
+}
+
+@article{li2009cars,
+  author  = {Li, Hongdong and Liang, Yizeng and Xu, Qingsong and Cao, Dongsheng},
+  title   = {Key wavelengths screening using competitive adaptive reweighted sampling method for multivariate calibration},
+  journal = {Analytica Chimica Acta},
+  volume  = {648},
+  number  = {1},
+  pages   = {77--84},
+  year    = {2009},
+  note    = {competitive adaptive reweighted sampling; added T6.06b}
+}
+
+@article{ambroise2002selection,
+  author  = {Ambroise, C. and McLachlan, G. J.},
+  title   = {Selection bias in gene extraction on the basis of microarray gene-expression data},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {99},
+  number  = {10},
+  pages   = {6562--6566},
+  year    = {2002},
+  doi     = {10.1073/pnas.102102699},
+  note    = {variable selection outside cross-validation gives optimistic error estimates; added T6.06c}
+}
+
+@article{massy1965pcr,
+  author  = {Massy, William F.},
+  title   = {Principal Components Regression in Exploratory Statistical Research},
+  journal = {Journal of the American Statistical Association},
+  year    = {1965},
+  volume  = {60},
+  number  = {309},
+  pages   = {234--256},
+  doi     = {10.1080/01621459.1965.10480787},
+  note    = {Cited for PCR, T6.07a}
+}
+
+@book{draper1998regression,
+  author    = {Draper, Norman R. and Smith, Harry},
+  title     = {Applied Regression Analysis},
+  edition   = {3},
+  publisher = {Wiley},
+  address   = {New York},
+  year      = {1998},
+  doi       = {10.1002/9781118625590},
+  note      = {Cited for MLR, T6.07a}
+}
+
+@article{hoerl1970ridge,
+  author  = {Hoerl, Arthur E. and Kennard, Robert W.},
+  title   = {Ridge Regression: Biased Estimation for Nonorthogonal Problems},
+  journal = {Technometrics},
+  year    = {1970},
+  volume  = {12},
+  number  = {1},
+  pages   = {55--67},
+  doi     = {10.1080/00401706.1970.10488634},
+  note    = {Cited for Ridge, T6.07b}
+}
+
+@article{tibshirani1996lasso,
+  author  = {Tibshirani, Robert},
+  title   = {Regression Shrinkage and Selection via the Lasso},
+  journal = {Journal of the Royal Statistical Society: Series B},
+  year    = {1996},
+  volume  = {58},
+  number  = {1},
+  pages   = {267--288},
+  doi     = {10.1111/j.2517-6161.1996.tb02080.x},
+  note    = {Cited for Lasso, T6.07b}
+}
+
+@article{zou2005elasticnet,
+  author  = {Zou, Hui and Hastie, Trevor},
+  title   = {Regularization and Variable Selection via the Elastic Net},
+  journal = {Journal of the Royal Statistical Society: Series B},
+  year    = {2005},
+  volume  = {67},
+  number  = {2},
+  pages   = {301--320},
+  doi     = {10.1111/j.1467-9868.2005.00503.x},
+  note    = {Cited for Elastic Net, T6.07b}
+}
+
+@article{wold1976simca,
+  author  = {Wold, Svante},
+  title   = {Pattern recognition by means of disjoint principal components models},
+  journal = {Pattern Recognition},
+  year    = {1976},
+  volume  = {8},
+  number  = {3},
+  pages   = {127--139},
+  doi     = {10.1016/0031-3203(76)90014-5},
+  note    = {Cited for SIMCA, T6.08b}
+}
+
+@article{pomerantsev2008ddsimca,
+  author  = {Pomerantsev, Alexey L.},
+  title   = {Acceptance areas for multivariate classification derived by projection methods},
+  journal = {Journal of Chemometrics},
+  year    = {2008},
+  volume  = {22},
+  number  = {11--12},
+  pages   = {601--609},
+  doi     = {10.1002/cem.1147},
+  note    = {Cited for DD-SIMCA, T6.08b}
+}
+
+@article{kucheryavskiy2024ddsimca,
+  author  = {Kucheryavskiy, Sergey and Rodionova, Oxana and Pomerantsev, Alexey},
+  title   = {A comprehensive tutorial on Data-Driven {SIMCA}: Theory and implementation in web},
+  journal = {Journal of Chemometrics},
+  year    = {2024},
+  volume  = {38},
+  number  = {7},
+  pages   = {e3556},
+  doi     = {10.1002/cem.3556},
+  note    = {Cited for DD-SIMCA and its reference software (ddsimca-py), T6.08b}
 }

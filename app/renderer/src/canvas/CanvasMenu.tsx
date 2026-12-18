@@ -2,11 +2,11 @@
 // app/renderer/src/canvas/CanvasMenu.tsx — right-click menus of the canvas (UI_GUIDE.md §8).
 //
 // On a block of the drawn pipeline: Run to here, auto-run, Duplicate, Learn, Delete. On the empty
-// canvas: Add block…, Fit. Elsewhere (edges, minimap, controls) no menu opens. Non-modal (§0 C11),
-// on the menu layer (§0 C10).
+// canvas: Add block…, Fit, Auto-layout. Elsewhere (edges, minimap, controls) no menu opens.
+// Non-modal (§0 C11), on the menu layer (§0 C10).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { XYPosition } from "@xyflow/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 type Target = { kind: "block"; id: string } | { kind: "canvas"; at: XYPosition };
@@ -26,6 +26,8 @@ interface CanvasMenuProps {
   /** Open the block picker at a point in window px. */
   onAddBlock: (at: XYPosition) => void;
   onFit: () => void;
+  /** Auto-layout the drawn pipeline (T6.17a). */
+  onAutoLayout: () => void;
 }
 
 const ITEM =
@@ -42,15 +44,27 @@ export function CanvasMenu({
   onDelete,
   onAddBlock,
   onFit,
+  onAutoLayout,
 }: CanvasMenuProps) {
   const { t } = useTranslation();
   const [target, setTarget] = useState<Target | null>(null);
+  // R127 (b): when the menu closes by a choice or Esc, focus goes back to the element that opened
+  // it, else to the canvas pane — never `body`. One exception: "Add block…" opens the picker, whose
+  // search field takes the focus itself.
+  const opener = useRef<HTMLElement | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const pickerPicked = useRef(false);
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>
         <div
+          ref={pane}
+          tabIndex={-1}
           className="h-full"
           onContextMenu={(event) => {
+            const active = document.activeElement;
+            opener.current =
+              active instanceof HTMLElement && active !== document.body ? active : null;
             const el = event.target instanceof Element ? event.target : null;
             const id = el?.closest(".react-flow__node")?.getAttribute("data-id") ?? null;
             if (id !== null && isDrawn(id)) setTarget({ kind: "block", id });
@@ -66,9 +80,13 @@ export function CanvasMenu({
         <ContextMenu.Content
           aria-label={t(target?.kind === "block" ? "menu.block" : "menu.canvas")}
           collisionPadding={8}
-          // Focus stays where the chosen action puts it (the picker's search field).
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            if (!pickerPicked.current) {
+              // The opener may be gone with its node: then the pane takes the focus (R127 (b)).
+              (opener.current?.isConnected === true ? opener.current : pane.current)?.focus();
+            }
+            pickerPicked.current = false;
           }}
           className="bg-surface z-(--z-popover) min-w-44 max-w-72 rounded-lg border p-1 shadow-float"
         >
@@ -131,6 +149,7 @@ export function CanvasMenu({
               <ContextMenu.Item
                 className={ITEM}
                 onSelect={() => {
+                  pickerPicked.current = true; // the picker's search field takes the focus
                   onAddBlock(target.at);
                 }}
               >
@@ -138,6 +157,9 @@ export function CanvasMenu({
               </ContextMenu.Item>
               <ContextMenu.Item className={ITEM} onSelect={onFit}>
                 {t("menu.fit")}
+              </ContextMenu.Item>
+              <ContextMenu.Item className={ITEM} onSelect={onAutoLayout}>
+                {t("menu.auto_layout")}
               </ContextMenu.Item>
             </>
           )}

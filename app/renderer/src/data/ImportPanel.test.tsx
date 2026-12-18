@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import { EngineRequestError } from "@/api/client";
+import { resetPredict, usePredict } from "@/predict/predictData";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
@@ -23,7 +24,8 @@ const PREVIEW = {
   detected_format: "csv",
   n_rows: 60,
   n_columns: 404,
-  preview_rows: [],
+  columns: ["sample", "octane", "year", "origin", "900", "1498", "1700"],
+  preview_rows: [["sample-01", "92.1", "2021", "lab", "0.1", "0.2", "0.3"]],
   suggested_roles: {
     sample_id: "sample",
     group_id: null,
@@ -58,7 +60,8 @@ async function open(preview: object = PREVIEW) {
 
 beforeEach(() => {
   mockRequest.mockReset();
-  useImport.setState({ pending: null });
+  useImport.setState({ pending: null, opener: null });
+  resetPredict();
   useProject.setState({ project: { project_id: "prj_1" } as never });
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
 });
@@ -78,6 +81,7 @@ describe("import panel", () => {
     expect(select("sample").value).toBe("sample_id");
     expect(select("octane").value).toBe("y");
     expect(select("origin").value).toBe("metadata");
+    expect(screen.getByText("sample-01")).toBeTruthy();
     expect(screen.getByText(/Repeated sample IDs: 3\./)).toBeTruthy();
 
     choose("year", "ignore");
@@ -134,7 +138,7 @@ describe("import panel", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Last column" }), {
       target: { value: "1498" },
     });
-    expect(screen.getByText(/are not imported/)).toBeTruthy();
+    expect(screen.getByText(/left out of the spectral range: 1700/)).toBeTruthy();
   });
 
   it("cannot be cancelled mid-import, and adds no block to another project", async () => {
@@ -160,6 +164,42 @@ describe("import panel", () => {
     expect(useImport.getState().pending).toBe(newer);
   });
 
+  it("closes on Esc and gives focus back to the button that opened the import (R127 (b))", async () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Open import";
+    document.body.append(opener);
+    opener.focus();
+    await open();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useImport.getState().pending).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("returns focus to the opener on Cancel (R127 (b))", async () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Open import";
+    document.body.append(opener);
+    opener.focus();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(useImport.getState().pending).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("falls back to the Import button when no opener was remembered (R127 (b))", async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const importButton = document.createElement("button");
+    importButton.setAttribute("aria-label", "Import data");
+    document.body.append(importButton);
+    await open();
+    expect(useImport.getState().opener).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(importButton);
+    importButton.remove();
+  });
+
   it("cannot import a file without spectral columns", async () => {
     await open({
       ...PREVIEW,
@@ -167,5 +207,27 @@ describe("import panel", () => {
     });
     expect(screen.getByRole("alert").textContent).toContain("No spectral columns");
     expect(screen.getByRole("button", { name: "Import" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("selects the dataset in Predict mode without adding a canvas block when purpose is predict", async () => {
+    window.vibechem = {
+      pickDataFile: () => Promise.resolve("C:\\data\\unknowns.csv"),
+    } as unknown as NonNullable<Window["vibechem"]>;
+    mockRequest.mockResolvedValueOnce(PREVIEW);
+    await importFile("prj_1", "title", "CSV", "predict");
+    const pending = useImport.getState().pending;
+    if (pending === null) throw new Error("no pending import");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ImportPanel pending={pending} />
+      </QueryClientProvider>,
+    );
+    mockRequest.mockResolvedValueOnce({ dataset_id: "ds_pred" });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => {
+      expect(useImport.getState().pending).toBeNull();
+    });
+    expect(usePredict.getState().datasetId).toBe("ds_pred");
+    expect(usePipeline.getState().nodes).toEqual([]);
   });
 });

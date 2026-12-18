@@ -36,6 +36,7 @@ __all__ = [
     "NodeOutputs",
     "PipelineList",
     "PortTypes",
+    "PredictionResult",
     "Problem",
     "ProjectManifest",
     "ResultSummary",
@@ -43,6 +44,8 @@ __all__ = [
     "RunSnapshot",
     "StartedRun",
     "SystemInfo",
+    "TemplateEntry",
+    "TemplateList",
     "Validation",
     "arrow",
     "documented",
@@ -169,6 +172,7 @@ class ImportPreview(_Out):
     detected_format: str
     n_rows: int
     n_columns: int
+    columns: list[str]
     preview_rows: list[list[str]]
     suggested_roles: SuggestedRoles
     warnings: list[CodedWarning]
@@ -204,6 +208,17 @@ class DatasetInfo(_Out):
     created_at: str
 
 
+class MergeReport(_Out):
+    matched: int
+    unmatched_dataset: list[str]
+    unmatched_table: list[str]
+    columns: list[str]
+
+
+class MergedDataset(DatasetInfo):
+    merge: MergeReport
+
+
 class DatasetList(_Out):
     datasets: list[DatasetInfo]
 
@@ -231,6 +246,20 @@ class Issue(_Out):
     params: Params
 
 
+class TemplateEntry(_Out):
+    template_id: str
+    kind: Literal["builtin", "user"]
+    title_key: str | None
+    name: str | None
+    description_key: str | None
+    task: Literal["regression", "classification", "exploration"] | None
+    n_nodes: int
+
+
+class TemplateList(_Out):
+    templates: list[TemplateEntry]
+
+
 class Validation(_Out):
     valid: bool
     issues: list[Issue]
@@ -248,10 +277,31 @@ class Producer(_Out):
     params: Params
 
 
+class ProjectionSummary(_Out):
+    n_components: int
+    axis_unit: str
+    explained_variance_ratio: list[float | None]
+    eigenvalues: list[float | None]
+    t2_limit_calibration: float | None = None
+    t2_limit_new: float | None = None
+    q_limit: float | None = None
+
+
+class ModelSpectraSummary(_Out):
+    axis_unit: str
+    n_components: int
+    y_columns: list[str]
+    has_coefficients: bool
+    has_vip: bool
+    has_loadings: bool
+
+
 class StateSummary(_Out):
     """``Model`` and ``Transform``."""
 
     producer: Producer
+    projection: ProjectionSummary | None = None
+    model_spectra: ModelSpectraSummary | None = None
 
 
 class SummaryAxis(_Out):
@@ -278,11 +328,63 @@ class FoldsSummary(_Out):
     groups_respected: bool
 
 
+class ConfusionSummary(_Out):
+    classes: list[str]
+    matrix: list[list[int]]
+
+
+class CvCurveSummary(_Out):
+    lv: list[int]
+    rmsecv: list[float | None]
+    rmsecv_fold_se: list[float | None] | None = None
+    n_lv: int | None = None
+    n_lv_global_min: int | None = None
+    lv_rule: str | None = None
+
+
+class OuterFoldChoice(_Out):
+    fold: int
+    repeat: int
+    candidate: int
+    chain: str
+    n_lv: int
+    inner_rmsecv: float | None = None
+
+
+class PermutationSummary(_Out):
+    score_name: str
+    n_permutations: int
+    n_lv: int
+    correlations: list[float | None]
+    scores_train: list[float | None]
+    scores_cv: list[float | None]
+    intercept_train: float | None = None
+    slope_train: float | None = None
+    intercept_cv: float | None = None
+    slope_cv: float | None = None
+    p_value: float | None = None
+    p_value_train: float | None = None
+
+
+class SelectionFoldEntry(_Out):
+    node_id: str
+    block_id: str
+    fold: int
+    repeat: int
+    selected: list[float]
+
+
 class ResultsSummary(_Out):
     kind: str
     metrics: dict[str, float | None]
     y_unit: str | None
     leakage_safe: bool
+    per_column: dict[str, dict[str, float | None]] | None = None
+    confusion: ConfusionSummary | None = None
+    cv_curve: CvCurveSummary | None = None
+    outer: list[OuterFoldChoice] | None = None
+    permutation: PermutationSummary | None = None
+    selections: list[SelectionFoldEntry] | None = None
 
 
 class TableColumn(_Out):
@@ -502,6 +604,29 @@ class ExportStatus(_Out):
     status: Literal["queued", "running", "succeeded", "failed"]
     output_path: str
     error: dict[str, Any] | None = None
+    preflight: dict[str, Any] | None = None
+
+
+class PredictionModel(_Out):
+    name: str
+    vibechem_version: str
+    trained_at: str
+
+
+class PredictionApplicability(_Out):
+    n_samples: int
+    n_outside_t2: int
+    n_outside_q: int
+    axis_check: Literal["ok"]
+    y_range_warning: bool
+
+
+class PredictionResult(_Out):
+    prediction_id: str
+    status: Literal["succeeded"]
+    model: PredictionModel
+    result_key: str
+    applicability: PredictionApplicability
 
 
 class ExportFinishedData(_Out):

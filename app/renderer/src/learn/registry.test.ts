@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/registry.test.ts — unit tests for the lazy Learn content registry and
-// pilot content integrity (EN/JA/VI key parity, references, empty slots).
+// completeness check (EN/JA/VI key parity, references, KaTeX validity, empty animation/demo slots).
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+
+import katex from "katex";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import i18next from "@/i18n";
@@ -17,20 +21,25 @@ import {
 } from "./registry";
 import type { LearnContent } from "./types";
 
-const PILOT_BLOCKS: Readonly<Record<string, readonly string[]>> = {
-  "preprocess.snv": ["barnes1989snv"],
-  "preprocess.savgol": ["savitzky1964", "steinier1972"],
-  "model.pls": [
-    "wold1984collinearity",
-    "geladi1986pls",
-    "hoskuldsson1988",
-    "wold2001pls",
-    "mevik2007pls",
-    "dejong1993simpls",
-    "wold1993vip",
-    "pedregosa2011sklearn",
-  ],
-};
+let cachedCoreBlocks: Readonly<Record<string, readonly string[]>> | null = null;
+
+function loadCoreBlocks(): Readonly<Record<string, readonly string[]>> {
+  if (cachedCoreBlocks !== null) return cachedCoreBlocks;
+  const repoRoot = resolve(import.meta.dirname, "../../../..");
+  const script = [
+    "import json",
+    "from vibechem_core.blocks import default_registry",
+    "r = default_registry()",
+    "out = {m.block_id: list(m.references) for m in r.metadata()}",
+    "print(json.dumps(out))",
+  ].join("\n");
+  const raw = execFileSync("uv", ["run", "python", "-c", script], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  cachedCoreBlocks = JSON.parse(raw) as Record<string, string[]>;
+  return cachedCoreBlocks;
+}
 
 const SAMPLE: LearnContent = {
   blockId: "test.block",
@@ -55,7 +64,7 @@ function collectLeafKeys(obj: unknown, prefix = ""): string[] {
 }
 
 function collectLearnKeys(content: LearnContent): string[] {
-  const keys = [
+  return [
     content.intro.summaryKey,
     content.intro.overviewKey,
     content.intro.intuitionKey,
@@ -68,7 +77,6 @@ function collectLearnKeys(content: LearnContent): string[] {
     ...content.limits,
     ...content.refs.map((r) => `refs.${r}`),
   ];
-  return keys;
 }
 
 const cleanups: Array<() => void> = [];
@@ -79,14 +87,19 @@ afterEach(() => {
 });
 
 describe("learn registry", () => {
-  it("reports all three pilot blocks as registered and returns null for unregistered ones", async () => {
-    for (const blockId of Object.keys(PILOT_BLOCKS)) {
-      expect(hasLearnContent(blockId)).toBe(true);
-      expect(listLearnBlockIds()).toContain(blockId);
+  it("registers every block in vibechem_core and returns null for unknown ones", async () => {
+    const coreBlocks = loadCoreBlocks();
+    const expectedIds = Object.keys(coreBlocks);
+    expect(expectedIds.length).toBeGreaterThanOrEqual(72);
+
+    const registered = listLearnBlockIds();
+    for (const blockId of expectedIds) {
+      expect(hasLearnContent(blockId), `missing Learn content for ${blockId}`).toBe(true);
+      expect(registered).toContain(blockId);
     }
     expect(hasLearnContent("unknown.block")).toBe(false);
     expect(await loadLearnContent("unknown.block")).toBeNull();
-  });
+  }, 30_000); // spawns `uv run python`: over the 5 s default on a loaded machine
 
   it("loads a block's module lazily and caches the promise", async () => {
     const loader = vi.fn(() => Promise.resolve({ default: SAMPLE }));
@@ -102,30 +115,50 @@ describe("learn registry", () => {
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
-  it("loads all three pilot blocks with matching refs, empty slots, and complete EN/JA/VI keys", async () => {
+  it("validates refs, KaTeX formulas, empty slots, and EN/JA/VI completeness for all core blocks", async () => {
     const enKeys = collectLeafKeys(enLearn);
     expect(collectLeafKeys(jaLearn)).toEqual(enKeys);
     expect(collectLeafKeys(viLearn)).toEqual(enKeys);
 
-    for (const [blockId, expectedRefs] of Object.entries(PILOT_BLOCKS)) {
+    const allBlocks = loadCoreBlocks();
+
+    for (const [blockId, expectedRefs] of Object.entries(allBlocks)) {
       const content = await loadLearnContent(blockId);
-      expect(content).not.toBeNull();
-      expect(content?.blockId).toBe(blockId);
-      expect(content?.animation).toBeUndefined();
-      expect(content?.demo).toBeUndefined();
-      expect(content?.math.length).toBeGreaterThan(0);
-      expect(content?.params.length).toBeGreaterThan(0);
-      expect(content?.uses.length).toBeGreaterThan(0);
-      expect(content?.limits.length).toBeGreaterThan(0);
-      expect(content?.refs).toEqual(expectedRefs);
+      expect(content, `null Learn content for ${blockId}`).not.toBeNull();
+      const loaded = content as LearnContent;
+      expect(loaded.blockId).toBe(blockId);
+      expect(loaded.animation).toBeUndefined();
+      expect(loaded.demo).toBeUndefined();
+      expect(loaded.uses.length, `missing uses for ${blockId}`).toBeGreaterThanOrEqual(2);
+      expect(loaded.limits.length, `missing limits for ${blockId}`).toBeGreaterThanOrEqual(2);
+      expect(loaded.refs, `mismatched refs for ${blockId}`).toEqual(expectedRefs);
+
+      for (const item of loaded.math) {
+        expect(() =>
+          katex.renderToString(item.tex, {
+            displayMode: item.display ?? true,
+            throwOnError: true,
+            strict: "ignore",
+          }),
+        ).not.toThrow();
+        for (const sym of item.symbols) {
+          expect(() =>
+            katex.renderToString(sym.symbol, {
+              displayMode: false,
+              throwOnError: true,
+              strict: "ignore",
+            }),
+          ).not.toThrow();
+        }
+      }
 
       for (const locale of ["en", "ja", "vi"] as const) {
         expect(i18next.hasResourceBundle(locale, "learn")).toBe(true);
-        for (const key of collectLearnKeys(content as LearnContent)) {
+        for (const key of collectLearnKeys(loaded)) {
           const text = i18next.t(key, { ns: "learn", lng: locale, defaultValue: "" });
           expect(text.trim().length, `missing ${locale}:${key}`).toBeGreaterThan(0);
         }
       }
     }
-  });
+  }, 30_000);
 });

@@ -26,6 +26,7 @@ import hashlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -69,7 +70,16 @@ class KennardStoneParams(SplitParams):
     variance: float = Param(0.99, min=0.01, max=1.0, visible_if=("space", ("pca",)))
 
 
-def distance_space(X: NDArray[np.float64], params: KennardStoneParams) -> NDArray[np.float64]:
+class SpaceParams(Protocol):
+    """Parameter objects with ``space`` and ``variance`` for :func:`distance_space`."""
+
+    @property
+    def space(self) -> str: ...
+    @property
+    def variance(self) -> float: ...
+
+
+def distance_space(X: NDArray[np.float64], params: SpaceParams) -> NDArray[np.float64]:
     """Raw rows, or PCA scores of the centred rows with the fewest components whose
     explained variance exceeds ``variance`` (scikit-learn's rule; all components at 1)."""
     if params.space == "x":

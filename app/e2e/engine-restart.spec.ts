@@ -35,10 +35,16 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
     }, folder);
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
-    await library.getByRole("button", { name: "PLS regression" }).press("Enter");
+    await library
+      .getByRole("button", { name: "Savitzky–Golay", exact: true })
+      .first()
+      .press("Enter", {
+        timeout: 90_000,
+      });
+    await library
+      .getByRole("button", { name: "PLS regression", exact: true })
+      .first()
+      .press("Enter");
     await window.getByRole("button", { name: "New project" }).click();
     await expect(window.getByRole("status")).toHaveText("Saved");
     const pipelines = join(folder, "pipelines");
@@ -64,7 +70,10 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
     await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toBeVisible();
     // The new engine holds the project: a change is saved into the same folder.
     await window.getByRole("button", { name: "Dismiss" }).click();
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter");
+    await library
+      .getByRole("button", { name: "Savitzky–Golay", exact: true })
+      .first()
+      .press("Enter");
     await expect(window.getByRole("status")).toHaveText("Saved");
     await expect.poll(async () => (await file()) !== saved).toBe(true);
   } finally {

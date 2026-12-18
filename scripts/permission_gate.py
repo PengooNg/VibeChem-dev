@@ -34,8 +34,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-ALLOWED_MCP_PREFIXES = ("mcp__context7__", "mcp__claude_ai_Claude_Docs__")
-ALLOWED_MCP_SERVERS = ("context7",)
+ALLOWED_MCP_PREFIXES = ("mcp__context7__", "mcp__claude_ai_Claude_Docs__", "mcp__t3-code__")
+ALLOWED_MCP_SERVERS = ("context7", "t3-code")
 FORBIDDEN_SKILLS = frozenset(
     {
         "ship",

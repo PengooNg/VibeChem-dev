@@ -27,7 +27,7 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any, NoReturn, cast
@@ -140,16 +140,48 @@ def spectra_output(meta: BlockMeta) -> str | None:
     return next((p.port_id for p in meta.outputs if p.port_type == "Spectra"), None)
 
 
-def candidate_chains(space: SearchSpace, registry: Registry) -> list[Chain]:
+def is_model_block(meta: BlockMeta) -> bool:
+    """True when ``meta`` is a predictive/model block (first input ``Spectra``, ``Model`` output)."""
+    if not meta.inputs or meta.inputs[0].port_type != "Spectra":
+        return False
+    return any(p.port_type == "Model" for p in meta.outputs)
+
+
+@dataclass(frozen=True)
+class _ModelOverride:
+    """One model hyperparameter override from a ``search_space`` slot."""
+
+    slot: int
+    option: int
+    params: Mapping[str, JSONValue]
+
+
+def candidate_chains(
+    space: SearchSpace,
+    registry: Registry,
+    *,
+    model_block_id: str | None = None,
+    model_params: Mapping[str, object] | None = None,
+) -> list[Chain]:
     """Steps 1-2: the candidate chains of ``space``, deduplicated, in product order.
+
+    When ``model_block_id`` is given (the wired model block of ``validate.grid_search`` or
+    ``validate.nested_cv``), slots may also include options for that model block to tune
+    model hyperparameters alongside preprocessing steps. Multiple model slots merge their
+    explicit parameter overrides onto ``model_params`` in slot order and are validated
+    against the model's ``params_type``, appearing as one canonical trailing entry in the
+    returned chain. When no slot carries a model option, chains contain only preprocessing
+    steps (identical to earlier versions).
 
     Raises ``ParamError`` ``BLOCK_PARAM_INVALID`` (``param_id`` = ``search_space``,
     ``slot``, ``option``) for an unknown block (``reason`` ``unknown_block``), a block
-    that is not a Spectra step (``not_a_spectra_step``) or bad option params (the
-    option's own ``reason``, its ``param_id`` as ``value``).
+    that is not a Spectra step or matching model block (``not_a_spectra_step``) or bad
+    option params (the option's own ``reason``, its ``param_id`` as ``value``).
     """
     # Step 1: every option checked against the registry, params filled with defaults
-    slots: list[list[SearchOption | None]] = []
+    slots: list[list[SearchOption | _ModelOverride | None]] = []
+    has_model_options = False
+    base_model_params: dict[str, object] = dict(model_params or {})
     for s, slot in enumerate(space.slots):
         slots.append([])
         for o, option in enumerate(slot):
@@ -160,7 +192,20 @@ def candidate_chains(space: SearchSpace, registry: Registry) -> list[Chain]:
             if option.block_id not in registry:
                 _invalid("unknown_block", option.block_id, where)
             block = registry.get(option.block_id)
-            if spectra_output(block.metadata()) is None:
+            meta = block.metadata()
+            if (
+                model_block_id is not None
+                and option.block_id == model_block_id
+                and is_model_block(meta)
+            ):
+                try:
+                    parse_params(block.params_type, {**base_model_params, **option.params})
+                except ParamError as exc:
+                    _invalid(str(exc.params.get("reason")), exc.params.get("param_id"), where)
+                has_model_options = True
+                slots[-1].append(_ModelOverride(s, o, option.params))
+                continue
+            if spectra_output(meta) is None:
                 _invalid("not_a_spectra_step", option.block_id, where)
             try:
                 parsed: object = parse_params(block.params_type, option.params)  # pyright: ignore[reportUnknownVariableType]
@@ -169,11 +214,34 @@ def candidate_chains(space: SearchSpace, registry: Registry) -> list[Chain]:
             full = json.loads(json.dumps(dataclasses.asdict(cast(Any, parsed))))  # tuples -> lists
             slots[-1].append(SearchOption(option.block_id, cast(dict[str, JSONValue], full)))
 
-    # Step 2: fixed-order product (last slot fastest), null steps dropped; equal chains
-    # (same blocks and full params in the same order) kept once, the first one
+    # Step 2: fixed-order product (last slot fastest), null steps dropped; model overrides
+    # merged onto base_model_params; equal chains kept once, the first one
+    model_block = registry.get(model_block_id) if has_model_options and model_block_id else None
     chains: dict[str, Chain] = {}
     for combo in itertools.product(*slots):
-        chain = tuple(o for o in combo if o is not None)
+        prep: list[SearchOption] = []
+        overrides: list[_ModelOverride] = []
+        for item in combo:
+            if isinstance(item, _ModelOverride):
+                overrides.append(item)
+            elif item is not None:
+                prep.append(item)
+        if model_block is not None and model_block_id is not None:
+            merged: dict[str, object] = dict(base_model_params)
+            for ov in overrides:
+                merged.update(ov.params)
+            try:
+                parsed_model: object = parse_params(model_block.params_type, merged)  # pyright: ignore[reportUnknownVariableType]
+            except ParamError as exc:
+                last = overrides[-1] if overrides else _ModelOverride(0, 0, {})
+                _invalid(
+                    str(exc.params.get("reason")),
+                    exc.params.get("param_id"),
+                    {"slot": last.slot, "option": last.option},
+                )
+            full_model = json.loads(json.dumps(dataclasses.asdict(cast(Any, parsed_model))))
+            prep.append(SearchOption(model_block_id, cast(dict[str, JSONValue], full_model)))
+        chain = tuple(prep)
         chains.setdefault(chain_label(chain), chain)
     return list(chains.values())
 

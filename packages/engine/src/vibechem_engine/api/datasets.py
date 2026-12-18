@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import math
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -27,8 +27,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
 from vibechem_core.errors import ErrorParam
-from vibechem_core.io import TableImport, read_files
-from vibechem_engine.api.models import DatasetInfo, DatasetList, ImportPreview, documented
+from vibechem_core.io import TableImport, merge_metadata, read_files
+from vibechem_engine.api.models import (
+    DatasetInfo,
+    DatasetList,
+    ImportPreview,
+    MergedDataset,
+    documented,
+)
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
@@ -40,6 +46,7 @@ from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
     DATASET_VALUES_NOT_FINITE,
     dataset_info,
+    load_dataset,
     save_dataset,
 )
 
@@ -90,6 +97,26 @@ class Commit(BaseModel):
     roles: Roles
     # shortcut: no interpolation yet, only null; add the target axis with the interpolation step.
     interpolate_to: None = None
+
+
+class MergeOptions(BaseModel):
+    """``options`` of the metadata-merge body (§2.5)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sample_id: str | None = None
+    metadata: list[str] | None = None
+
+
+class MergeMetadata(BaseModel):
+    """``POST …/datasets/{dataset_id}/metadata`` body (§2.5)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    paths: Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
+    format_hint: Literal[
+        "auto", "csv", "tsv", "xlsx", "jcamp", "spc", "spa", "perkinelmer", "wdf", "opus"
+    ] = "auto"
+    name: Annotated[str, Field(min_length=1)]
+    options: MergeOptions = MergeOptions()
 
 
 @dataclass(frozen=True)
@@ -150,8 +177,10 @@ def _check_roles(table: TableImport, roles: Roles) -> list[str]:
     return spectral
 
 
-def _not_finite(role: str, columns: list[str], values: NDArray[np.float64]) -> ApiError | None:
-    bad = ~np.isfinite(values)
+def _not_finite(
+    role: str, columns: list[str], values: NDArray[np.float64], *, allow_nan: bool = False
+) -> ApiError | None:
+    bad = np.isinf(values) if allow_nan else ~np.isfinite(values)
     if not bad.any():
         return None
     column = columns[int(np.flatnonzero(bad.any(axis=0))[0])]
@@ -167,7 +196,11 @@ def _dataset(table: TableImport, roles: Roles, dataset_id: str) -> SpectralDatas
     spectral = _check_roles(table, roles)
     X = np.column_stack([table.columns[c] for c in spectral]).astype(np.float64)
     y = np.column_stack([table.columns[c] for c in roles.y]).astype(np.float64) if roles.y else None
-    error = _not_finite("X", spectral, X) or (y is not None and _not_finite("y", roles.y, y))
+    # D4 / N1 (Quan 2026-12-14): allow NaN in X so data.impute and data.interpolate can consume
+    # imported datasets; still reject +/-inf in X and any non-finite value in y.
+    error = _not_finite("X", spectral, X, allow_nan=True) or (
+        y is not None and _not_finite("y", roles.y, y, allow_nan=False)
+    )
     if error:
         raise error
 
@@ -267,6 +300,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             "detected_format": table.detected_format,
             "n_rows": table.n_rows,
             "n_columns": table.n_columns,
+            "columns": list(table.columns),
             "preview_rows": [
                 [_cell(c[i].item()) for c in columns]
                 for i in range(min(PREVIEW_ROWS, table.n_rows))
@@ -302,6 +336,95 @@ def make_datasets_router(session: Session) -> APIRouter:
                 raise
             del session.imports[import_id]
             return info
+
+    @router.post(
+        "/projects/{project_id}/datasets/{dataset_id}/metadata",
+        status_code=201,
+        **documented(MergedDataset, 201),
+    )
+    def merge_metadata_route(  # pyright: ignore[reportUnusedFunction]
+        project_id: str, dataset_id: str, body: MergeMetadata
+    ) -> dict[str, Any]:
+        """Merge a metadata table into a new dataset (§2.5 metadata merge, T6.03b)."""
+        with session.lock:
+            path = known(project_id, dataset_id)
+            project = session.opened(project_id)[1]
+            paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
+            try:
+                table = read_files(paths, body.format_hint)
+                source_files = [{"path": p.as_posix(), "sha256": _sha256(p)} for p in paths]
+            except OSError as exc:
+                raise invalid(
+                    ("body", "paths"), f"Cannot read {exc.filename}: {exc.strerror}"
+                ) from exc
+            sample_column = (
+                body.options.sample_id
+                if body.options.sample_id is not None
+                else table.suggested_roles["sample_id"]
+            )
+            if sample_column is None:
+                raise invalid(("body", "options", "sample_id"), "Name the table's sample-ID column")
+            if body.options.metadata is not None:
+                columns = list(body.options.metadata)
+            else:
+                spectral_info = table.suggested_roles["spectral_columns"]
+                all_names = list(table.columns)
+                spectral_set: set[str] = (
+                    set(
+                        all_names[
+                            all_names.index(spectral_info["from"]) : all_names.index(
+                                spectral_info["to"]
+                            )
+                            + 1
+                        ]
+                    )
+                    if spectral_info is not None
+                    else set()
+                )
+                columns = [c for c in all_names if c != sample_column and c not in spectral_set]
+            if not columns:
+                raise invalid(("body", "options", "metadata"), "Name at least one metadata column")
+            if len(set(columns)) != len(columns):
+                raise invalid(("body", "options", "metadata"), "A column is named twice")
+            data = load_dataset(path, dataset_id)
+            try:
+                result = merge_metadata(
+                    data.sample_ids,
+                    data.metadata,
+                    table,
+                    sample_id_column=sample_column,
+                    metadata_columns=columns,
+                )
+            except ValueError as exc:
+                raise invalid(("body", "options"), str(exc)) from exc
+            merged_id = new_id("ds")
+            merged = replace(data, metadata=result.metadata, source_id=merged_id)
+            info = dataset_info(path, dataset_id)
+            info.update(
+                dataset_id=merged_id,
+                name=body.name,
+                metadata_columns=list(result.metadata),
+                source_files=[*info["source_files"], *source_files],
+                created_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            )
+            try:
+                saved = save_dataset(path, merged_id, merged, info)
+            except OSError as exc:
+                raise not_writable(path, exc) from exc
+            try:
+                session.save(datasets=(*project.datasets, merged_id))
+            except ApiError:
+                shutil.rmtree(path / "data" / merged_id, ignore_errors=True)
+                raise
+            return {
+                **saved,
+                "merge": {
+                    "matched": result.matched,
+                    "unmatched_dataset": list(result.unmatched_dataset),
+                    "unmatched_table": list(result.unmatched_table),
+                    "columns": list(columns),
+                },
+            }
 
     @router.get("/projects/{project_id}/datasets", **documented(DatasetList))
     def datasets(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]

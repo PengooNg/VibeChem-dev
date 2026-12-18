@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/state/canvasView.ts — what the canvas shows beyond the pipeline itself: the group
-// being entered and the group or frame selected (T4.13b). Not saved and not in undo history.
+// being entered, the group or frame selected (T4.13b), focus mode and the canvas/guided view mode
+// (T6.16). Not saved and not in undo history.
 import { create } from "zustand";
 
 import { type Frame, type Group, type PipelineNode, usePipeline } from "./pipeline";
@@ -15,14 +16,23 @@ interface CanvasViewState {
   entered: string | null;
   /** The group or frame the Inspector shows, when no block is selected. */
   region: Region | null;
+  /** Hide secondary chrome so the canvas and its blocks get the room (TASKS.md T6.17a). */
+  focusMode: boolean;
+  /** The pipeline shown as the canvas or as the vertical guided stepper (T6.16). */
+  mode: "canvas" | "guided";
   enter: (groupId: string) => void;
   leave: () => void;
   select: (region: Region | null) => void;
+  toggleFocusMode: () => void;
+  setFocusMode: (on: boolean) => void;
+  setMode: (mode: "canvas" | "guided") => void;
 }
 
 export const useCanvasView = create<CanvasViewState>()((set) => ({
   entered: null,
   region: null,
+  focusMode: false,
+  mode: "canvas",
   enter: (groupId) => {
     set({ entered: groupId, region: null });
   },
@@ -31,6 +41,15 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   },
   select: (region) => {
     set({ region });
+  },
+  toggleFocusMode: () => {
+    set((s) => ({ focusMode: !s.focusMode }));
+  },
+  setFocusMode: (on) => {
+    set({ focusMode: on });
+  },
+  setMode: (mode) => {
+    set({ mode });
   },
 }));
 

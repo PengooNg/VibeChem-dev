@@ -13,8 +13,17 @@
     "export_pipeline": "パイプラインを書き出し (.vcp.json)",
     "export_project": "プロジェクトを書き出し (.vcz)",
     "export_project_title": "VibeChem プロジェクトアーカイブを書き出し",
+    "export_python": "Python スクリプト (.py)",
+    "export_python_title": "Python スクリプトを書き出し",
+    "export_report_html": "レポート (HTML)",
+    "export_report_html_title": "HTML レポートを書き出し",
+    "export_report_pdf": "レポート (PDF)",
+    "export_report_pdf_title": "PDF レポートを書き出し",
+    "report_disabled": "完了したブロックを1つ選択してください",
     "stop": "停止",
     "group": "選択したブロックをグループ化",
+    "focus_mode": "フォーカスモード",
+    "focus_mode_exit": "フォーカスモードを終了",
     "tip": {
       "group": "選択したブロックをグループ化  Ctrl+G",
       "group_disabled": "グループに入っていないブロックを2つ以上選択してください",
@@ -27,6 +36,13 @@
       "export": "パイプラインを書き出し",
       "stop": "実行を停止",
       "stop_disabled": "手動実行は進行中ではありません"
+    }
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "先にプロジェクトを開くか作成してください。",
+      "empty_pipeline": "先にパイプラインへブロックを追加してください。",
+      "no_selection": "先にブロック、グループ、フレームを選択してください。"
     }
   },
   "hud": {
@@ -50,7 +66,15 @@
     "run_block": "{{name}} を実行",
     "run_block_est": "{{name}} を実行 · 約 {{est}}",
     "stop_block": "{{name}} を停止",
-    "edge_label": "{{from}} から {{to}} への接続"
+    "edge_label": "{{from}} から {{to}} への接続",
+    "peek": {
+      "spectra": "スペクトルのスパークライン",
+      "cv_curve": "交差検証曲線のスパークライン",
+      "variance": "説明分散のスパークライン",
+      "permutation": "置換分布のスパークライン",
+      "stability": "選択安定性のスパークライン",
+      "metrics": "指標曲線のスパークライン"
+    }
   },
   "state": {
     "idle": "未実行",
@@ -68,6 +92,84 @@
         "search": "データ, スペクトル, 読み込み, インポート, サンプル",
         "params": {
           "dataset_id": "データセット"
+        }
+      },
+      "select": {
+        "title": "行・列の選択と除外",
+        "tip": "サンプルIDで行を、波長範囲で軸点を残すか除くかを選びます。理由を入力すると履歴に記録され、除外したサンプルも説明付きで残ります。",
+        "search": "select, exclude, rows, columns, 選択, 除外, 行, 列, サンプルID",
+        "params": {
+          "row_mode": "行の選択",
+          "row_mode.options.include": "一覧の行を残す",
+          "row_mode.options.exclude": "一覧の行を除く",
+          "row_sample_ids": "サンプルID（カンマ区切り）",
+          "column_mode": "列の選択",
+          "column_mode.options.all": "すべて残す",
+          "column_mode.options.include": "範囲内を残す",
+          "column_mode.options.exclude": "範囲内を除く",
+          "column_ranges": "波長範囲",
+          "reason": "理由（履歴に記録）"
+        }
+      },
+      "interpolate": {
+        "title": "補間／リサンプル",
+        "tip": "各スペクトルを新しい軸で再評価します。対象軸は接続したデータセットの軸か、等間隔のリンスペースです。欠測区間は橋渡しされません。データ範囲外は埋め方設定に従います。",
+        "search": "interpolate, resample, axis, linspace, 補間, リサンプル, 軸, 等間隔",
+        "params": {
+          "target": "対象軸",
+          "target.options.second_input": "接続したデータセットの軸",
+          "target.options.linspace": "等間隔（linspace）",
+          "start": "開始",
+          "stop": "終了",
+          "n_points": "点数",
+          "kind": "補間方法",
+          "kind.options.linear": "線形",
+          "kind.options.nearest": "最近傍",
+          "kind.options.cubic": "3次",
+          "fill_mode": "データ範囲外の扱い",
+          "fill_mode.options.extrapolate": "外挿",
+          "fill_mode.options.nan": "欠測のまま（NaN）",
+          "fill_mode.options.edge": "端の値で埋める"
+        }
+      },
+      "average": {
+        "title": "繰り返しの平均",
+        "tip": "各グループの繰り返しスペクトルを、グループごとに1行へ平均（または中央値）します。グループID・クラス・メタデータ列・サンプルID・全行でまとめられ、混在クラスの扱いも選べます。",
+        "search": "average, replicates, group, mean, median, 平均, 中央値, グループ, 繰り返し",
+        "params": {
+          "method": "方法",
+          "method.options.mean": "平均",
+          "method.options.median": "中央値",
+          "group_by": "グループ化基準",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_by.options.sample_id": "サンプル ID",
+          "group_by.options.all": "すべての行（1スペクトル）",
+          "group_column": "メタデータ列",
+          "class_conflict": "グループ内のクラス混在",
+          "class_conflict.options.drop": "クラスを削除",
+          "class_conflict.options.majority": "多数決",
+          "class_conflict.options.first": "最初の行のクラス",
+          "class_conflict.options.error": "エラーで止める"
+        }
+      },
+      "impute": {
+        "title": "欠測値",
+        "tip": "スペクトルの欠測値（NaN）を処理します。学習行から統計量で埋めるか、該当する行・列を除くか、エラーで止めるかを選べます。学習行のみで適合するため、検証データが漏れることはありません。",
+        "search": "missing, NaN, impute, 欠測値, 補完, 埋める, 除く",
+        "params": {
+          "action": "処理",
+          "action.options.impute": "統計量で埋める",
+          "action.options.remove_rows": "行を除く",
+          "action.options.remove_columns": "列を除く",
+          "action.options.error": "エラーで止める",
+          "strategy": "埋め方の統計量",
+          "strategy.options.mean": "平均",
+          "strategy.options.median": "中央値",
+          "strategy.options.most_frequent": "最頻値",
+          "strategy.options.constant": "定数",
+          "fill_value": "埋め込み値"
         }
       }
     },
@@ -112,6 +214,25 @@
           "degree": "多項式の次数"
         }
       },
+      "baseline": {
+        "title": "ベースライン補正",
+        "tip": "各スペクトルの滑らかなバックグラウンドを見積もって差し引きます。多項式・AsLS・airPLS は滑らかな曲線を当てはめ、SNIP はピークを反復的に切り落とし、ラバーバンドは下側の凸包を、リニアは両端点を通る直線を使います。",
+        "search": "ベースライン, バックグラウンド, 多項式, ALS, AsLS, airPLS, SNIP, ラバーバンド, 凸包, リニア, 補正",
+        "params": {
+          "method": "方法",
+          "method.options.polynomial": "多項式",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "ラバーバンド",
+          "method.options.linear": "リニア",
+          "poly_order": "多項式の次数",
+          "lam": "滑らかさ λ",
+          "p": "非対称性 p",
+          "iterations": "反復回数",
+          "window": "半窓幅 (点)"
+        }
+      },
       "cut": {
         "title": "波長範囲の切り出し",
         "tip": "スペクトル軸のうち、指定した範囲だけを残します。ノイズの多い領域や情報のない領域を除くときに使います。",
@@ -149,6 +270,201 @@
           "target.options.X": "スペクトル (X)",
           "target.options.y": "参照値 (y)"
         }
+      },
+      "smooth": {
+        "title": "平滑化",
+        "tip": "各点をガウス重み付き平均、移動平均、または近傍の中央値で置き換えてノイズを減らします。中央値は鋭いバンドを保ち、孤立したスパイクの除去に最も向いています。",
+        "search": "平滑化, スムージング, ガウス, 移動平均, 平均フィルタ, メディアンフィルタ, 中央値, ノイズ除去",
+        "params": {
+          "method": "方法",
+          "method.options.gaussian": "ガウス",
+          "method.options.moving_average": "移動平均",
+          "method.options.median": "中央値",
+          "sigma": "幅 σ (点)",
+          "window": "窓幅 (点)"
+        }
+      },
+      "convert": {
+        "title": "信号の変換",
+        "tip": "透過率を吸光度 (−log T) に、またはその逆に変換します。反射率は log(1/R) または Kubelka–Munk に変換します。値は割合で与えてください。パーセントのデータは先に「シフトとスケール」で 0.01 倍してください。",
+        "search": "吸光度, 透過率, 反射率, log(1/R), Kubelka-Munk, KM, 変換, 単位",
+        "params": {
+          "conversion": "変換",
+          "conversion.options.transmittance_to_absorbance": "透過率 → 吸光度",
+          "conversion.options.absorbance_to_transmittance": "吸光度 → 透過率",
+          "conversion.options.reflectance_to_log_inverse": "反射率 → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "反射率 → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "シフトとスケール",
+        "tip": "すべての値に係数を掛け、オフセットを加えます。単位の変更に使います (例: パーセントを割合にするには係数 0.01)。",
+        "search": "シフト, スケール, オフセット, 係数, パーセント, 単位",
+        "params": {
+          "offset": "オフセット",
+          "scale": "係数"
+        }
+      },
+      "range_scale": {
+        "title": "レンジスケーリング",
+        "tip": "各変数を中心化し、範囲 (最大値 − 最小値) で割ります。どちらも学習用の行から求めます。オートスケーリングと同様に、小さな信号と大きな信号を同程度に扱います。",
+        "search": "レンジスケーリング, 範囲, スケーリング, 最大最小",
+        "params": {
+          "target": "適用先",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)"
+        }
+      },
+      "normalise": {
+        "title": "正規化",
+        "tip": "各スペクトルを 1 つの数 (和、最大値、最小値、メタデータ値) で割ります。サンプル間で総信号量を比較可能にしたいときに使います。",
+        "search": "正規化, normalize, 面積, 和, 最大値, 最小値, メタデータ, スケール",
+        "params": {
+          "method": "手法",
+          "method.options.vector": "ベクトル (単位長)",
+          "method.options.min_max": "最小–最大",
+          "method.options.area": "面積 (和)",
+          "method.options.attribute": "メタデータ値",
+          "attribute": "メタデータキー"
+        }
+      },
+      "normalise_reference": {
+        "title": "基準スペクトルで正規化",
+        "tip": "各スペクトルを基準スペクトル (既定では学習用平均) で点ごとに割ります。相対的な形状が重要で、絶対レベルが変動するときに使います。",
+        "search": "基準スペクトルで正規化, normalize, 点ごと, ベクトル正規化"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "拡張乗算散乱補正: 各スペクトルを基準スペクトルと多項式基準線、および任意の干渉項にフィットさせます。散乱、基準線、既知の干渉を同時に補正したいときに使います。",
+        "search": "EMSC, 拡張乗算散乱補正, 散乱, 基準線, 多項式, 干渉",
+        "params": {
+          "order": "多項式の次数",
+          "scaling": "基準を各スペクトルにスケーリング"
+        }
+      },
+      "despike": {
+        "title": "スパイク除去",
+        "tip": "ラマンや LIBS スペクトルのコズミックスパイクを検出して置き換えます。2 つの手法: Whitaker & Hayes (2018) は一次差分の修正 z スコアを用い、Coca-López (2024) は狭いピークを見つけます。いずれもスパイク以外の点は元のまま保ちます。",
+        "search": "スパイク, コズミックレイ, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, アーチファクト",
+        "params": {
+          "method": "手法",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (差分の z スコア)",
+          "method.options.coca_lopez": "Coca-López (ピーク幅)",
+          "threshold": "修正 z スコア閾値",
+          "window": "置換窓幅 (点数)",
+          "width": "スパイクの最大幅 (軸単位)",
+          "prominence": "最小ピーク prominences"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA ノイズ除去",
+        "tip": "学習データの最初の N 主成分から各スペクトルを再構成し、主にノイズを含む高次の成分を捨てます。学習用行でフィットし、すべてに適用します。信号が低ランクでノイズが多くの小さな成分に分散しているときに使います。",
+        "search": "PCA, ノイズ除去, 主成分, ノイズ, 再構成, 次元削減",
+        "params": {
+          "n_components": "主成分の数"
+        }
+      }
+    },
+    "explore": {
+      "pca": {
+        "title": "PCA（主成分分析）",
+        "tip": "スペクトル間の変動の大部分を説明する少数の方向を求めます。グループ、傾向、外れたサンプル（T² と Q）の確認に使います。",
+        "search": "PCA, 主成分分析, スコア, ローディング, T², ホテリング, Q 残差, 外れ値",
+        "params": {
+          "n_components": "主成分の数（PC）",
+          "confidence": "管理限界の信頼水準"
+        }
+      },
+      "hierarchical": {
+        "title": "階層的クラスタリング",
+        "tip": "似たスペクトルを段階的に樹形図（デンドログラム）へまとめ、クラスター数または結合高さで分割します。",
+        "search": "階層的クラスタリング, HCA, デンドログラム, 樹形図, ウォード法, リンケージ",
+        "params": {
+          "linkage": "リンケージ法",
+          "linkage.options.ward": "ウォード法（最小分散）",
+          "linkage.options.average": "群平均法（UPGMA）",
+          "linkage.options.complete": "最長距離法（完全連結）",
+          "linkage.options.single": "最短距離法（単連結）",
+          "linkage.options.weighted": "重み付き平均法（WPGMA）",
+          "metric": "距離指標",
+          "metric.options.euclidean": "ユークリッド距離",
+          "metric.options.correlation": "相関距離（1 − r）",
+          "metric.options.cosine": "コサイン距離",
+          "metric.options.cityblock": "マンハッタン距離",
+          "cut_mode": "分割基準",
+          "cut_mode.options.n_clusters": "クラスター数",
+          "cut_mode.options.height": "結合高さ",
+          "n_clusters": "クラスター数",
+          "height": "カット高さ",
+          "optimal_ordering": "最適な葉の並び替え"
+        }
+      },
+      "kmeans": {
+        "title": "k-Means クラスタリング",
+        "tip": "学習した重心に基づいてスペクトルを k 個のクラスターに分割します。重心は学習行のみで学習されるため、新しいスペクトルにも再学習なしで割り当てられます。",
+        "search": "k-means, k平均法, クラスタリング, 重心, 教師なし",
+        "params": {
+          "n_clusters": "クラスター数（k）",
+          "init": "初期化法",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "ランダム",
+          "n_init": "初期値リスタート数",
+          "max_iter": "最大反復回数",
+          "seed": "乱数シード"
+        }
+      },
+      "correlation": {
+        "title": "相関分析",
+        "tip": "各波長と応答 Y のピアソンまたはスピアマン相関（相関スペクトル）、あるいはサンプル間・波長間の相関行列を計算します。",
+        "search": "相関, ピアソン, スピアマン, 相関スペクトル, ヒートマップ, 相関行列",
+        "params": {
+          "mode": "計算対象",
+          "mode.options.spectrum": "波長と Y（相関スペクトル）",
+          "mode.options.samples": "サンプル間（相関行列）",
+          "mode.options.variables": "波長間（相関行列）",
+          "method": "相関係数",
+          "method.options.pearson": "ピアソン（線形）",
+          "method.options.spearman": "スピアマン（順位）"
+        }
+      },
+      "snr": {
+        "title": "グループ別 SNR",
+        "tip": "各グループの繰り返しスペクトルから信号対雑音比（平均 ÷ 標準偏差）、平均、または標準偏差を波長ごとに計算します。",
+        "search": "SNR, 信号対雑音比, ノイズ, 繰り返し測定, 標準偏差, 品質",
+        "params": {
+          "output": "出力スペクトル",
+          "output.options.snr": "信号対雑音比（平均 / SD）",
+          "output.options.mean": "グループ平均",
+          "output.options.std": "グループ標準偏差",
+          "group_by": "グループ分け",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_by.options.all": "全行（1 グループ）",
+          "group_column": "メタデータ列",
+          "ddof": "自由度（ddof）",
+          "ddof.options.0": "0（母標準偏差）",
+          "ddof.options.1": "1（標本標準偏差）"
+        }
+      },
+      "integrate": {
+        "title": "バンド積分",
+        "tip": "指定した波長範囲ごとに各スペクトルのバンド面積、ピーク高さ、ピーク位置、または最近傍波長の強度を求めます。",
+        "search": "積分, バンド積分, ピーク面積, ピーク高さ, ピーク位置, 台形則",
+        "params": {
+          "method": "計算項目",
+          "method.options.area_baseline": "直線ベースライン上の面積",
+          "method.options.area_baseline_abs": "ベースラインからの絶対面積",
+          "method.options.area_separate_baseline": "別指定ベースライン上の面積",
+          "method.options.area_zero": "ゼロ基準の面積",
+          "method.options.peak_height_baseline": "ベースライン上のピーク高さ",
+          "method.options.peak_height_zero": "ゼロ基準のピーク高さ",
+          "method.options.peak_position_baseline": "ピーク位置（ベースライン補正後）",
+          "method.options.peak_position_zero": "ピーク位置（ゼロ基準）",
+          "method.options.value_at": "最近傍波長の値",
+          "ranges": "波長バンド",
+          "baseline_ranges": "ベースライン基準範囲"
+        }
       }
     },
     "model": {
@@ -176,6 +492,117 @@
           "n_components_mode": "LV 数の決め方",
           "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
           "n_components_mode.options.fixed": "この数で固定"
+        }
+      },
+      "pcr": {
+        "title": "主成分回帰 (PCR)",
+        "tip": "スペクトルの主成分（変動の大きい方向）を取り出し、その上で線形回帰を行うことで基準値を予測します。シンプルで安定した校正モデルです。",
+        "search": "PCR, 主成分回帰, PCA 回帰, 回帰, 検量線",
+        "params": {
+          "n_components": "主成分 (PC) の数",
+          "n_components_mode": "主成分の決め方",
+          "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
+          "n_components_mode.options.fixed": "この数で固定"
+        }
+      },
+      "mlr": {
+        "title": "重回帰分析 (MLR)",
+        "tip": "波長ごとに係数を1つ持つ直線式をあてはめます。訓練サンプル数より変数の数が少ない必要があるため、先に変数を選択するか範囲を切り出してください。",
+        "search": "MLR, 重回帰, 最小二乗法, OLS, 回帰",
+        "params": {}
+      },
+      "ridge": {
+        "title": "リッジ回帰",
+        "tip": "回帰係数を L2 ペナルティで小さく抑えた直線モデルで基準値を予測します。相関の高い波長が多くても扱えます。ペナルティの強さ（alpha）はグリッドサーチまたは入れ子交差検証で選ぶのが最適です。サンプル数より波長が多い場合も使えます。",
+        "search": "リッジ, Ridge, L2, 正則化回帰, 回帰, 検量線",
+        "params": {
+          "alpha": "ペナルティの強さ (alpha)"
+        }
+      },
+      "lasso": {
+        "title": "ラッソ回帰",
+        "tip": "L1 ペナルティで弱い係数を厳密に 0 にし、少数の波長だけを選ぶ直線モデルで基準値を予測します。ペナルティの強さ（alpha）はグリッドサーチまたは入れ子交差検証で選ぶのが最適です。",
+        "search": "ラッソ, Lasso, L1, スパース回帰, 変数選択, 回帰, 検量線",
+        "params": {
+          "alpha": "ペナルティの強さ (alpha)",
+          "max_iter": "最大反復回数"
+        }
+      },
+      "elastic_net": {
+        "title": "エラスティックネット回帰",
+        "tip": "ラッソとリッジのペナルティを混ぜた直線モデルで基準値を予測します。係数を 0 に抑えつつ、相関の高い波長を共有できます。ペナルティの強さ（alpha）と L1 の割合（l1_ratio）はグリッドサーチまたは入れ子交差検証で選ぶのが最適です。",
+        "search": "エラスティックネット, Elastic Net, L1, L2, 正則化回帰, スパース, 回帰, 検量線",
+        "params": {
+          "alpha": "ペナルティの強さ (alpha)",
+          "l1_ratio": "L1 の割合 (l1_ratio)",
+          "max_iter": "最大反復回数"
+        }
+      },
+      "lda": {
+        "title": "線形判別分析 (LDA)",
+        "tip": "クラスごとの線形スコアから直線的な境界で分類します。よく分かれたグループのためのシンプルな分類器です。",
+        "search": "LDA, 線形判別分析, 分類, 判別",
+        "params": {
+          "solver": "ソルバー",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "最小二乗",
+          "solver.options.eigen": "固有値分解",
+          "shrinkage": "縮小推定",
+          "shrinkage.options.none": "なし",
+          "shrinkage.options.auto": "自動 (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "二次判別分析 (QDA)",
+        "tip": "クラスごとに異なる共分散行列で曲線的な境界を作ります。各クラスに十分なサンプル数が必要です。",
+        "search": "QDA, 二次判別分析, 分類, 判別",
+        "params": {
+          "reg_param": "正則化 (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "スペクトルを主成分に射影し、線形判別分析でクラスを分けます。主成分数は検証で選びます。",
+        "search": "PCA-LDA, 主成分判別分析, 分類, 次元削減",
+        "params": {
+          "n_components": "主成分 (PC) の数",
+          "n_components_mode": "PC の決め方",
+          "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
+          "n_components_mode.options.fixed": "この数で固定",
+          "solver": "ソルバー",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "最小二乗",
+          "solver.options.eigen": "固有値分解",
+          "shrinkage": "縮小推定",
+          "shrinkage.options.none": "なし",
+          "shrinkage.options.auto": "自動 (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k 近傍法 (kNN)",
+        "tip": "各スペクトルを、最も近い k 個の訓練スペクトルで最も多いクラスに割り当てます。シンプルですがデータの尺度に敏感です。",
+        "search": "kNN, k 近傍法, 分類, 距離",
+        "params": {
+          "n_neighbors": "近傍数 (k)",
+          "weights": "投票の重み",
+          "weights.options.uniform": "等しい重み",
+          "weights.options.distance": "距離の逆数",
+          "metric": "距離指標",
+          "metric.options.euclidean": "ユークリッド",
+          "metric.options.manhattan": "マンハッタン",
+          "metric.options.cosine": "コサイン"
+        }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "クラスごとに別々の主成分モデルを当てはめます。スペクトルはどのクラスにも当てはまらないことも、複数のクラスに当てはまることもあります。既定ではデータ駆動の判定を使います。",
+        "search": "SIMCA, DD-SIMCA, ソフト独立モデリング分類, クラスモデリング, 認証, 分類",
+        "params": {
+          "n_components": "クラスごとの主成分の数",
+          "acceptance": "判定ルール",
+          "acceptance.options.dd_simca": "データ駆動 (DD-SIMCA)",
+          "acceptance.options.classic": "従来の T²・Q 限界",
+          "alpha": "第 1 種の誤り (alpha)"
         }
       }
     },
@@ -310,6 +737,69 @@
           "n_jobs": "並列ワーカー数",
           "inner_folds": "内側のフォールド"
         }
+      },
+      "monte_carlo": {
+        "title": "モンテカルロ CV",
+        "tip": "一定の割合で訓練・検証へのランダム分割を何度も繰り返します。グループ保持を有効にすると同じグループを分けません。",
+        "search": "MCCV, モンテカルロ, シャッフル分割, ランダム分割, 交差検証, CV",
+        "params": {
+          "n_splits": "分割回数",
+          "size_by": "検証セットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "検証の割合",
+          "n_test": "検証のサンプル数",
+          "group_aware": "グループを分けない",
+          "seed": "乱数シード"
+        }
+      },
+      "test_set": {
+        "title": "外部テストセット検証",
+        "tip": "学習済みモデルを再学習せずに外部または保留テストスペクトルへ適用して評価します。訓練行との重複がある場合は拒否します。",
+        "search": "外部検証, テストセット, ホールドアウト, RMSEP, 予測誤差",
+        "params": {
+          "micro_metrics": "マイクロ平均の指標",
+          "severe_imbalance_ratio": "深刻なクラス不均衡の比"
+        }
+      },
+      "permutation": {
+        "title": "置換検定",
+        "tip": "目的変数を繰り返しシャッフルして各フォールドで再学習し、モデルが偶然を上回るかを調べます。少量またはノイズの多いデータでの過学習の確認に使います。",
+        "search": "置換検定, パーミュテーション, Yランダム化, 過学習, 検証",
+        "params": {
+          "n_permutations": "置換回数",
+          "seed": "乱数シード",
+          "lv_rule": "潜在変数数の選択規則",
+          "lv_rule.options.global_min": "最小値",
+          "lv_rule.options.one_se": "1 標準誤差則",
+          "lv_rule.options.ttest": "対応のある t 検定",
+          "lv_rule.options.wold": "Wold の R 基準",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F 検定",
+          "lv_rule.options.van_der_voet": "Van der Voet ランダム化検定",
+          "aggregation": "フォールドのまとめ方",
+          "aggregation.options.pooled": "全体をまとめる",
+          "aggregation.options.fold_mean": "フォールド平均"
+        }
+      },
+      "compare": {
+        "title": "モデル比較",
+        "tip": "2 つ以上のモデルをサンプルごとに van der Voet のランダム化検定、対応のある t 検定、Wilcoxon 符号順位検定で比較し、ペア間で p 値を補正します。",
+        "search": "比較, モデル比較, van der Voet, 対応のある t 検定, Wilcoxon, モデル選択",
+        "params": {
+          "y_column": "y の列",
+          "alpha": "有意水準",
+          "n_perm": "ランダム化の回数",
+          "seed": "乱数シード"
+        }
+      },
+      "iso12099": {
+        "title": "ISO 12099 バイアス・傾き検定",
+        "tip": "ISO 12099:2010 に従い、予測表に有意なバイアスがあるか、また予測値に対する基準値の回帰直線の傾きが 1 と異なるかを検定します。",
+        "search": "ISO 12099, バイアス, 傾き, 切片, 精度, 直線性, 検証",
+        "params": {
+          "y_column": "y の列",
+          "alpha": "有意水準"
+        }
       }
     },
     "split": {
@@ -371,6 +861,285 @@
           "n_bins": "y の区間数",
           "seed": "乱数シード"
         }
+      },
+      "duplex": {
+        "title": "Duplex 分割",
+        "tip": "最も離れた点を交互に選び、訓練セットとテストセットの両方がスペクトル空間を均等に覆うように分割します（Snee 1977）。",
+        "search": "Duplex, Snee, 訓練, テスト, 分割",
+        "params": {
+          "size_by": "テストセットの大きさ",
+          "size_by.options.fraction": "割合",
+          "size_by.options.count": "個数",
+          "test_fraction": "テストの割合",
+          "n_test": "テストのサンプル数",
+          "group_aware": "グループを分けない",
+          "space": "距離の空間",
+          "space.options.x": "スペクトル (X)",
+          "space.options.pca": "PCA スコア",
+          "variance": "PCA の累積寄与率"
+        }
+      },
+      "by_group": {
+        "title": "グループ別分割",
+        "tip": "バッチや反復などのグループ単位で、指定名またはランダム抽出によりテストセットを取り出します。",
+        "search": "グループ分割, バッチ保留, 訓練, テスト, 分割",
+        "params": {
+          "group_by": "グループ化の方法",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "メタデータ列名",
+          "select_by": "テストグループの選択方法",
+          "select_by.options.groups": "グループ名を指定",
+          "select_by.options.fraction": "割合",
+          "select_by.options.count": "個数",
+          "test_groups": "テストグループ名",
+          "test_fraction": "テストグループの割合",
+          "n_test": "テストグループ数",
+          "seed": "乱数シード"
+        }
+      },
+      "by_column": {
+        "title": "指定列による分割",
+        "tip": "既存のメタデータ列の値（例: train / test）で行を分割します。グループ保持が有効な場合はグループをまたぐ分割を拒否します。",
+        "search": "列分割, ユーザー列, メタデータ分割, 既定分割, ホールドアウト",
+        "params": {
+          "column": "分割に使う列",
+          "train_value": "訓練ラベル",
+          "test_value": "テストラベル",
+          "group_aware": "グループを分けない"
+        }
+      }
+    },
+    "select": {
+      "vip": {
+        "title": "VIP による変数選択",
+        "tip": "学習用スペクトルで当てはめた PLS モデルの VIP スコアがしきい値を超える波長を残します。しきい値を下回る波長は取り除かれます。",
+        "search": "VIP, 変数重要度, 変数選択, 波長選択, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "threshold": "VIP のしきい値"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "選択比による変数選択",
+        "tip": "PLS モデルのターゲット投影が各波長をどれだけ説明するかを比率で評価し、F 検定の臨界値または設定した選択比を超える波長を残します。",
+        "search": "選択比, ターゲット投影, SR, F 検定, 変数選択, 波長選択",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "criterion": "判定方法",
+          "criterion.options.f_test": "F 検定",
+          "criterion.options.threshold": "選択比しきい値",
+          "alpha": "有意水準（F 検定）",
+          "threshold": "選択比のしきい値"
+        }
+      },
+      "jackknife": {
+        "title": "ジャックナイフ検定による変数選択",
+        "tip": "各波長の PLS 係数を、交差検証の区間を順に除外して求めたジャックナイフ標準誤差（グループは分割しません）と比べ、検定値がしきい値を超える波長を残します。",
+        "search": "ジャックナイフ, 不確実性検定, 変数選択, 波長選択, 除外検証, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "t_threshold": "|t| のしきい値",
+          "iterative": "有意でない変数を段階的に取り除く"
+        }
+      },
+      "ipls": {
+        "title": "区間 PLS による変数選択",
+        "tip": "波長を連続した区間に分け、交差検証の PLS 誤差が良くなる間だけ、前方では区間を 1 つずつ加え、後方では 1 つずつ除いて選びます（グループがあればグループ単位で分割）。",
+        "search": "iPLS, 区間 PLS, 区間選択, 前方選択, 後方選択, 波長選択, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "n_intervals": "区間の数",
+          "direction": "探索の向き",
+          "direction.options.forward": "前方（区間を加える）",
+          "direction.options.backward": "後方（区間を除く）"
+        }
+      },
+      "spa": {
+        "title": "逐次投影法による変数選択",
+        "tip": "相関の小さい波長を順に投影して鎖を作り、交差検証の MLR 誤差が最も小さい鎖と長さを選びます。",
+        "search": "SPA, 逐次投影法, 共線性, 変数選択, 波長選択, MLR",
+        "params": {
+          "n_segments": "交差検証の分割数",
+          "max_variables": "鎖の最大変数数"
+        }
+      },
+      "cars": {
+        "title": "競合適応重み付きサンプリング",
+        "tip": "ランダムな PLS 当てはめを繰り返し、係数の大きさで波長を順位付けして競争的に抽出し、交差検証誤差が最も小さい部分集合を残します。",
+        "search": "CARS, 競合適応重み付きサンプリング, モンテカルロ, サンプリング, 波長選択, PLS",
+        "params": {
+          "n_components": "潜在変数 (LV) の数",
+          "n_components_mode": "LV の選び方",
+          "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
+          "n_components_mode.options.fixed": "この数で固定",
+          "n_segments": "交差検証の分割数",
+          "n_runs": "モンテカルロ試行回数",
+          "sample_ratio": "1 回に選ぶ単位の割合",
+          "seed": "乱数シード"
+        }
+      }
+    },
+    "stats": {
+      "describe": {
+        "title": "記述統計",
+        "tip": "選択した系列をグループごとに要約します: 平均、標準偏差、標準誤差、t 信頼区間、中央値、四分位数、範囲、歪度、尖度。",
+        "search": "記述統計, 要約, 統計, 平均, 標準偏差, 中央値, 四分位数, 信頼区間, 歪度, 尖度",
+        "params": {
+          "target": "系列",
+          "target.options.y": "Y 値",
+          "target.options.metadata": "メタデータ列",
+          "target.options.wavelength": "波長列",
+          "column": "列",
+          "wavelength": "波長",
+          "group_by": "グループ化",
+          "group_by.options.all": "すべての行 (1 グループ)",
+          "group_by.options.classes": "クラス",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "グループのメタデータ列",
+          "confidence": "信頼水準"
+        }
+      },
+      "normality": {
+        "title": "正規性と分散の検定",
+        "tip": "各グループの正規性を Shapiro-Wilk で、またはグループ間の分散の等質性を Levene 検定 (中央値・平均・トリム平均) で検定します。",
+        "search": "正規性, Shapiro-Wilk, Levene, 分散, 等質性, 検定",
+        "params": {
+          "target": "系列",
+          "target.options.y": "Y 値",
+          "target.options.metadata": "メタデータ列",
+          "target.options.wavelength": "波長列",
+          "column": "列",
+          "wavelength": "波長",
+          "group_by": "グループ化",
+          "group_by.options.classes": "クラス",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "グループのメタデータ列",
+          "alpha": "有意水準 (alpha)",
+          "group_by.options.all": "すべての行 (1 グループ)",
+          "test": "検定",
+          "test.options.shapiro": "Shapiro-Wilk 正規性",
+          "test.options.levene": "Levene 分散の等質性",
+          "center": "Levene の中心",
+          "center.options.median": "中央値 (Brown-Forsythe)",
+          "center.options.mean": "平均",
+          "center.options.trimmed": "トリム平均"
+        }
+      },
+      "group_tests": {
+        "title": "パラメトリック群検定",
+        "tip": "1 標本・独立 2 標本 (Welch または Student)・対応のある t 検定、I/II/III 型平方和の一元・二元配置分散分析、および任意で Tukey HSD 多重比較を実行します。",
+        "search": "t 検定, ANOVA, 分散分析, Tukey HSD, 群比較, パラメトリック, Welch, Student",
+        "params": {
+          "target": "系列",
+          "target.options.y": "Y 値",
+          "target.options.metadata": "メタデータ列",
+          "target.options.wavelength": "波長列",
+          "column": "列",
+          "wavelength": "波長",
+          "group_by": "グループ化",
+          "group_by.options.classes": "クラス",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "グループのメタデータ列",
+          "alpha": "有意水準 (alpha)",
+          "test": "検定",
+          "test.options.ttest_1samp": "1 標本 t 検定",
+          "test.options.ttest_ind": "独立 2 標本 t 検定",
+          "test.options.ttest_paired": "対応のある t 検定",
+          "test.options.anova_oneway": "一元配置分散分析",
+          "test.options.anova_twoway": "二元配置分散分析",
+          "factor_b_by": "第 2 因子 (B) の指定",
+          "factor_b_by.options.classes": "クラス",
+          "factor_b_by.options.group_ids": "グループ ID",
+          "factor_b_by.options.metadata": "メタデータ列",
+          "factor_b_column": "因子 B のメタデータ列",
+          "popmean": "母平均 (mu)",
+          "equal_var": "等分散を仮定 (Student)",
+          "alternative": "対立仮説",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "より小さい",
+          "alternative.options.greater": "より大きい",
+          "ss_type": "平方和の型",
+          "ss_type.options.1": "I 型 (逐次)",
+          "ss_type.options.2": "II 型 (階層)",
+          "ss_type.options.3": "III 型 (周辺, 和ゼロ)",
+          "tukey_hsd": "Tukey HSD 多重比較"
+        }
+      },
+      "rank_tests": {
+        "title": "順位検定",
+        "tip": "ノンパラメトリック比較: Mann-Whitney U、Wilcoxon 符号付き順位、Kruskal-Wallis H。",
+        "search": "順位, ノンパラメトリック, Mann-Whitney, Wilcoxon, Kruskal-Wallis, 中央値",
+        "params": {
+          "target": "系列",
+          "target.options.y": "Y 値",
+          "target.options.metadata": "メタデータ列",
+          "target.options.wavelength": "波長列",
+          "column": "列",
+          "wavelength": "波長",
+          "group_by": "グループ化",
+          "group_by.options.classes": "クラス",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "グループのメタデータ列",
+          "alpha": "有意水準 (alpha)",
+          "test": "検定",
+          "test.options.mann_whitney": "Mann-Whitney U",
+          "test.options.wilcoxon": "Wilcoxon 符号付き順位",
+          "test.options.kruskal": "Kruskal-Wallis H",
+          "alternative": "対立仮説",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "より小さい",
+          "alternative.options.greater": "より大きい"
+        }
+      },
+      "correlation": {
+        "title": "相関検定",
+        "tip": "選択した 2 つの系列 (Y 列、メタデータ列、波長列) の関連を Pearson または Spearman 相関で検定します。",
+        "search": "相関, Pearson, Spearman, 関連, 有意性, p 値",
+        "params": {
+          "method": "相関手法",
+          "method.options.pearson": "Pearson (線形)",
+          "method.options.spearman": "Spearman (順位)",
+          "x_target": "X 系列",
+          "x_target.options.y": "Y 値",
+          "x_target.options.metadata": "メタデータ列",
+          "x_target.options.wavelength": "波長列",
+          "x_column": "X 列",
+          "x_wavelength": "X 波長",
+          "y_target": "Y 系列",
+          "y_target.options.y": "Y 値",
+          "y_target.options.metadata": "メタデータ列",
+          "y_target.options.wavelength": "波長列",
+          "y_column": "Y 列",
+          "y_wavelength": "Y 波長",
+          "alternative": "対立仮説",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "より小さい",
+          "alternative.options.greater": "より大きい",
+          "confidence": "信頼水準",
+          "alpha": "有意水準 (alpha)"
+        }
       }
     }
   },
@@ -379,6 +1148,7 @@
     "axis_cm1": "波数 (cm⁻¹)",
     "axis_um": "波長 (µm)",
     "axis_index": "点の番号",
+    "axis_reversed": "{{axis}}（逆順）",
     "viewer": {
       "mode": "表示モード",
       "lines": "線",
@@ -394,13 +1164,228 @@
       "loading": "スペクトルを読み込み中…",
       "failed": "スペクトルのプレビューを読み込めませんでした。",
       "label": "スペクトルのグラフ: {{x}} に対する {{y}}",
-      "summary": "スペクトル {{count}} 本、{{x}} {{from}}〜{{to}}、{{y}} {{min}}〜{{max}}。"
+      "summary": "スペクトル {{count}} 本、{{x}} {{from}}〜{{to}}、{{y}} {{min}}〜{{max}}。",
+      "zoom_in": "拡大",
+      "zoom_out": "縮小",
+      "invert_x": "X 軸を反転",
+      "mean_sd": "平均 ± SD",
+      "peak_labels": "ピークのラベル",
+      "rows": "行",
+      "selected_count": "{{count}} 件を選択中",
+      "clear_selection": "選択を解除",
+      "rows_truncated": "{{total}} 行のうち最初の {{shown}} 行を表示しています。",
+      "colour_by": "色分け",
+      "colour_none": "なし",
+      "resolution": "表示解像度",
+      "resolution_auto": "自動",
+      "output_picker": "スペクトル出力"
+    },
+    "validation": {
+      "pred_vs_meas": "予測値 vs 実測値",
+      "residuals": "残差",
+      "measured": "実測値",
+      "predicted": "予測値",
+      "residual": "残差",
+      "measured_short": "実測",
+      "predicted_short": "予測",
+      "residual_short": "残差",
+      "repeat": "反復 {{repeat}}",
+      "y_column": "応答変数 (y)",
+      "loading": "予測プロットを読み込み中…",
+      "failed": "予測プロットを読み込めませんでした。",
+      "empty": "プロットする交差検証の予測値がありません。",
+      "hover_hint": "点にポインターを置くとサンプル ID と値を表示します。ドラッグで拡大、ダブルクリックでリセット。",
+      "pred_vs_meas_label": "予測値と実測値 ({{column}})",
+      "residuals_label": "予測値に対する残差 ({{column}})",
+      "pred_vs_meas_summary": "{{column}} の交差検証予測 {{count}} 点。実測値 {{xMin}}〜{{xMax}}、予測値 {{yMin}}〜{{yMax}}、1:1 基準線あり。",
+      "residuals_summary": "{{column}} の交差検証残差 {{count}} 点。予測値 {{xMin}}〜{{xMax}}、残差 {{yMin}}〜{{yMax}}、ゼロ基準線あり。"
+    },
+    "exploration": {
+      "no_selection": "ブロックを 1 つ選んで実行すると、出力を探索できます。",
+      "no_outputs": "選択したブロックにはプロットできる保存済み出力がありません。",
+      "loading": "プロットデータを読み込み中…",
+      "failed": "探索プロットを読み込めないか、描画できませんでした。",
+      "empty": "この出力にはプロットできる有限の数値データがありません。",
+      "plot_type": "プロットの種類",
+      "x_column": "X",
+      "y_column": "Y",
+      "value_column": "値",
+      "group_column": "グループ",
+      "colour_column": "色分け",
+      "no_group": "グループなし",
+      "no_colour": "色分けなし",
+      "counts": "度数",
+      "pc": "主成分",
+      "pc_x": "主成分 X",
+      "pc_y": "主成分 Y",
+      "pc_short": "PC {{component}}",
+      "all_samples": "すべてのサンプル",
+      "unit_arbitrary": "任意単位",
+      "axis_quantity": "{{name}} ({{unit}})",
+      "group_axis": "グループ (ラベル)",
+      "count_axis": "度数 (サンプル)",
+      "density_unit": "密度 (1 / {{unit}})",
+      "density_arbitrary": "密度 (任意単位)",
+      "variables_column": "変数 (列)",
+      "variables_row": "変数 (行)",
+      "samples_row": "サンプル (行)",
+      "value_axis": "値 (任意単位)",
+      "correlation_axis": "ピアソン相関 r (1)",
+      "pc_axis": "PC {{component}} スコア (任意単位; {{variance}})",
+      "pc_axis_unknown": "PC {{component}} スコア (任意単位)",
+      "pc_loading_axis": "PC {{component}} ローディング (任意単位)",
+      "pc_index_axis": "主成分 (番号)",
+      "variance_axis": "説明分散 (%)",
+      "reversed_axis": "{{axis}} · 反転",
+      "leaf_axis": "サンプル (葉の順序)",
+      "distance_axis": "連結距離 (任意単位)",
+      "hover_hint": "プロット上にポインターを置くと値を読み取れます。",
+      "summary_xy": "{{title}}: {{count}} 点。{{xLabel}} は {{xMin}}〜{{xMax}}、{{yLabel}} は {{yMin}}〜{{yMax}}。",
+      "summary_groups": "{{title}}: {{groups}} グループ、{{count}} 観測値。{{yLabel}} は {{yMin}}〜{{yMax}}。",
+      "summary_matrix": "{{title}}: {{rows}} 行 × {{cols}} 列を {{shownRows}} × {{shownCols}} セルで表示。{{valueLabel}} は {{min}}〜{{max}}。",
+      "summary_biplot_vectors": "スケール済みローディングベクトルを {{count}} 本表示。",
+      "summary_variance": "{{title}}: {{components}} 成分。累積説明分散は {{cumulative}}。",
+      "summary_dendrogram": "{{title}}: 葉 {{leaves}} 個、併合 {{merges}} 回。最大連結距離は {{distance}}。",
+      "readout_xy": "{{id}} · {{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_values": "{{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_diagnostics": " · T²={{t2}} · Q={{q}}",
+      "readout_histogram": "{{from}}〜{{to}} · n={{count}} · 密度={{density}}",
+      "readout_box": "{{group}} · n={{count}} · ひげ {{lower}}〜{{upper}} · Q1={{q1}} · 中央値={{median}} · Q3={{q3}} · 外れ値={{outliers}}",
+      "readout_bar": "{{group}} · 平均={{mean}} · SD={{sd}} · n={{count}}",
+      "readout_variance": "{{component}} · 個別={{individual}} · 累積={{cumulative}}",
+      "heatmap_readout": "{{row}} × {{col}} · {{value}}",
+      "dendrogram_readout": "高さ={{distance}} · クラスター数={{size}} · クラスター={{cluster}}",
+      "cluster_mixed": "混合",
+      "add_to_figure": "図に追加",
+      "kind": {
+        "scatter": "散布図",
+        "line": "折れ線",
+        "box_violin": "箱ひげ・バイオリン",
+        "histogram_kde": "ヒストグラム・KDE",
+        "bar": "棒グラフ",
+        "heatmap": "ヒートマップ",
+        "correlation_spectrum": "相関スペクトル",
+        "correlation_matrix": "相関行列",
+        "pca_scores": "PCA スコア",
+        "pca_loadings": "PCA ローディング",
+        "pca_biplot": "PCA バイプロット",
+        "pca_variance": "PCA 説明分散",
+        "dendrogram": "デンドログラム",
+        "cv_curve": "CV曲線",
+        "influence": "影響度",
+        "model_spectra": "モデルスペクトル",
+        "confusion_matrix": "混同行列",
+        "roc_curve": "ROC曲線",
+        "permutation": "置換検定",
+        "selection_stability": "選択安定性"
+      }
+    },
+    "figure": {
+      "title": "図の編集",
+      "empty": "探索ビューからパネルを追加して図を作成してください。",
+      "template": "テンプレート",
+      "templates": {
+        "single": "1 段組 (85 mm)",
+        "one_and_half": "1.5 段組 (130 mm)",
+        "double": "2 段組 (180 mm)",
+        "custom": "カスタム"
+      },
+      "width": "幅 (mm)",
+      "height": "高さ (mm)",
+      "auto_height": "高さを自動",
+      "dpi": "DPI",
+      "font_size": "フォントサイズ (pt)",
+      "line_width": "線幅 (pt)",
+      "columns": "列数 (自動)",
+      "panel_labels": "パネルラベル",
+      "provenance": "来歴 (.vcp.json)",
+      "max_file_size": "最大ファイルサイズ (MB)",
+      "format": "形式",
+      "batch_formats": "一括形式",
+      "export": "図を書き出す",
+      "batch_export": "一括書き出し",
+      "clear": "クリア",
+      "move_up": "上へ移動",
+      "move_down": "下へ移動",
+      "remove": "削除",
+      "preflight": {
+        "title": "プリフライト",
+        "size": "サイズ",
+        "pixels": "ピクセル",
+        "dpi": "DPI",
+        "font": "フォント",
+        "file_size": "ファイルサイズ"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "フォントサイズが 6 pt 未満です。投稿先で 6 pt 以上が求められる場合があります。",
+        "DPI_BELOW_300": "DPI が 300 未満です。印刷品質が不足する可能性があります。",
+        "FILE_SIZE_ABOVE_LIMIT": "書き出したファイルが最大ファイルサイズを超えています。"
+      }
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
     "signal_transmittance": "透過率",
     "signal_counts": "強度 (カウント)",
-    "signal_arbitrary": "強度 (任意単位)"
+    "signal_arbitrary": "強度 (任意単位)",
+    "diagnostics": {
+      "x_latent_variables": "潜在変数 (数)",
+      "y_rmsecv": "RMSECV ({{unit}})",
+      "summary_cv_curve": "{{title}}: {{count}} 個の潜在変数点。{{chosen}}。RMSECV は {{yMin}}〜{{yMax}}。",
+      "readout_cv": "LV {{lv}} · RMSECV={{rmsecv}}{{se}}{{chosen}}",
+      "readout_cv_se": " · SE={{se}}",
+      "chosen_marker": " · 選択済み",
+      "chosen_lv_value": "選択された潜在変数 {{nLv}} (RMSECV {{value}})",
+      "chosen_lv_only": "選択された潜在変数 {{nLv}}",
+      "chosen_lv_unknown": "選択された潜在変数は未記録",
+      "x_outer_fold": "外側フォールド (番号)",
+      "y_inner_rmsecv": "内側 RMSECV ({{unit}})",
+      "summary_outer": "{{title}}: 外側フォールド {{count}} 個。選択された潜在変数: {{choices}}。内側 RMSECV は {{yMin}}〜{{yMax}}。",
+      "outer_choice": "フォールド {{fold}}（反復 {{repeat}}）→ {{nLv}}",
+      "readout_outer_fold": "フォールド {{fold}}（反復 {{repeat}}） · 内側 RMSECV={{value}} · 選択 LV={{nLv}} · {{chain}}（候補 {{candidate}}）",
+      "none": "なし",
+      "x_leverage": "レバレッジ (h)",
+      "y_residual": "残差 ({{unit}})",
+      "y_dmodx": "DModX ({{unit}})",
+      "x_t2": "ホテリングの T² (任意単位)",
+      "y_q": "Q 残差 (任意単位)",
+      "influence_mode": "影響ビュー",
+      "leverage_residual": "レバレッジ対残差",
+      "t2_q": "T² 対 Q",
+      "mode_leverage_residual": "レバレッジ対残差 ({{column}})",
+      "mode_t2_q": "T² 対 Q",
+      "summary_influence": "{{title}}（{{mode}}）: {{count}} サンプル。{{xLabel}} は {{xMin}}〜{{xMax}}、{{yLabel}} は {{yMin}}〜{{yMax}}。",
+      "readout_leverage_residual": "{{id}} · レバレッジ={{x}} · 残差={{y}}{{diagnostics}}",
+      "readout_t2_q": "{{id}} · T²={{t2}} · Q={{q}}",
+      "y_coefficient": "回帰係数 (任意単位)",
+      "y_vip": "VIP スコア (任意単位)",
+      "y_loading": "ローディング {{series}} (任意単位)",
+      "series_coefficients": "係数",
+      "series_vip": "VIP",
+      "series_loadings": "ローディング",
+      "component": "コンポーネント",
+      "summary_model_spectra": "{{title}}: {{series}} — {{count}} 点。{{xLabel}} は {{xMin}}〜{{xMax}}、{{yLabel}} は {{yMin}}〜{{yMax}}。",
+      "vip_reference_note": "破線は VIP = 1 を示します。",
+      "x_predicted_class": "予測クラス",
+      "y_true_class": "真のクラス",
+      "value_count": "件数 (サンプル)",
+      "summary_confusion": "{{title}}: {{classes}} クラス、{{total}} サンプル。全体正解率は {{accuracy}}。",
+      "x_fpr": "偽陽性率 (1)",
+      "y_tpr": "真陽性率 (1)",
+      "auc_entry": "{{className}}={{auc}}",
+      "summary_roc": "{{title}}: {{count}} クラス。AUC {{aucs}}。",
+      "readout_roc_class": "{{className}} · AUC={{auc}} · {{count}} 点",
+      "x_permutation_correlation": "|r(Y, Y_perm)| (1)",
+      "y_permutation_score": "{{score}} (任意単位)",
+      "score_default": "スコア",
+      "colour_series": "系列",
+      "series_train": "学習",
+      "series_cv": "CV",
+      "summary_permutation": "{{title}}: {{n}} 回の置換。p = {{pValue}}、CV 切片 = {{interceptCv}}。",
+      "readout_permutation": "{{series}} · 置換 {{index}} · |r|={{r}} · スコア={{score}}",
+      "y_selection_frequency": "選択頻度 (0–1)",
+      "summary_selection_stability": "{{title}}: 交差検証フォールド {{folds}} 個、選択された一意な変数 {{variables}} 個、全フォールドの {{threshold}} 以上で選択された変数 {{frequent}} 個。",
+      "readout_selection_stability": "{{xLabel}}={{x}} · 頻度={{frequency}}（{{count}} / {{folds}} フォールド）"
+    }
   },
   "errors": {
     "engine": {
@@ -418,7 +1403,8 @@
       "conversion_unsupported": "{{from_type}} の出力を {{to_type}} の入力に変換することはまだできません。",
       "block_version_mismatch": "このブロックは、インストールされている版と合わない版で保存されています。削除して追加し直してください。",
       "folds_source_mismatch": "分割（folds）とモデルは同じデータセットから作る必要があります。",
-      "leakage": "学習するステップが検証データやテストデータを使ってしまいます。このステップの前でデータを分割してください。"
+      "leakage": "学習するステップが検証データやテストデータを使ってしまいます。このステップの前でデータを分割してください。",
+      "test_branch_mismatch": "テストスペクトルがモデルの学習時の前処理の先頭部分を通っていないため、前処理を適用できません。学習: {{expected}}／テスト側: {{found}}。テスト行をテストセットに直接つなぐか、同じ最初のステップを通してください。"
     },
     "project": {
       "path_not_empty": "このフォルダーは空ではありません。新しいプロジェクトには空のフォルダーを選んでください。",
@@ -445,12 +1431,14 @@
         "serial_too_large": "1 ワーカーでは探索が大きすぎます。n_jobs を増やしてください。"
       },
       "constant_spectra": "平坦な (分散ゼロの) スペクトルがあるため、スケーリングできません。その行を除くか、インポートを確認してください。",
-      "msc_slope_invalid": "MSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "msc_slope_invalid": "MSC/EMSC: 参照スペクトルに対する傾きが 0 以下のスペクトルがあります。その行を確認するか、代わりに SNV を使ってください。",
+      "values_not_positive": "値が 0 以下のスペクトルがあるため、変換すると無限大になります。その行を確認するか、パーセントのデータは先に「シフトとスケール」で変換してください。",
       "missing_values": "入力に欠損値があります (入力 {{port_id}})。欠損値のある行を除いてください。",
       "constant_response": "参照値 (y) がすべて同じため、モデル化できません。参照値の列を確認してください。",
       "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",
       "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。同じデータセットから来る入力を接続してください。",
-      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。"
+      "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。",
+      "selection_empty": "選択基準を満たす変数がありません。しきい値を下げるか、データを確認してください。"
     },
     "run": {
       "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。",
@@ -481,7 +1469,13 @@
       }
     },
     "dataset": {
+      "not_found": "このデータセットは開いているプロジェクトにありません。",
       "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。"
+    },
+    "model": {
+      "axis_mismatch": "データセットのスペクトル軸がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。",
+      "signal_unit_mismatch": "データセットの信号の単位がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。先にデータを {{expected}} に変換してください。",
+      "package_invalid": "このモデルパッケージは読み込めません。有効な VibeChem の .vcm ファイルか確認してください。"
     }
   },
   "library": {
@@ -492,6 +1486,11 @@
     "retry": "再試行",
     "empty": "エンジンにブロックがありません。",
     "no_match": "「{{query}}」に一致するブロックはありません。",
+    "favorites": "お気に入り",
+    "recent": "最近使ったブロック",
+    "star_add": "{{name}}をお気に入りに追加",
+    "star_remove": "{{name}}をお気に入りから削除",
+    "added": "{{name}} をパイプラインに追加しました",
     "class": {
       "data": "データ",
       "explore": "探索とプロット",
@@ -540,6 +1539,7 @@
       "vi": "Tiếng Việt"
     },
     "title": "設定",
+    "show_student_tips": "学生向けのヒントを表示する",
     "update_check": "更新を毎日確認する",
     "update_not_saved": "この設定は保存できませんでした。",
     "on": "オン",
@@ -607,6 +1607,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "新しいパイプラインタブ · 次のタブ"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "フォーカスモードを切り替え"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "パイプラインを自動レイアウト"
     }
   },
   "picker": {
@@ -614,7 +1622,9 @@
     "palette": "コマンドパレット",
     "search": "ブロックとコマンドを検索",
     "empty": "一致するものはありません。",
-    "commands": "コマンド"
+    "commands": "コマンド",
+    "auto_layout": "パイプラインを自動整列",
+    "focus_mode": "フォーカスモード"
   },
   "commands": {
     "run": "実行",
@@ -627,6 +1637,7 @@
     "canvas": "キャンバスの操作",
     "add_block": "ブロックを追加…",
     "fit": "すべてのブロックを表示",
+    "auto_layout": "自動整列",
     "learn": "学習",
     "duplicate": "複製",
     "delete": "削除",
@@ -664,6 +1675,7 @@
     "copy_name": "{{name}}（コピー）",
     "rename": "名前を変更",
     "duplicate": "複製",
+    "save_as_template": "テンプレートとして保存",
     "close": "{{name}} を閉じる",
     "close_item": "タブを閉じる",
     "delete": "パイプラインを削除…",
@@ -673,6 +1685,29 @@
     "run": {
       "running": "実行中",
       "error": "前回の実行は失敗しました"
+    }
+  },
+  "templates": {
+    "new": "テンプレートから新規作成",
+    "heading": "テンプレートから始める",
+    "nodes_one": "{{count}} ブロック",
+    "nodes_other": "{{count}} ブロック",
+    "task": {
+      "regression": "回帰",
+      "classification": "分類",
+      "exploration": "探索"
+    },
+    "nir_pls": {
+      "title": "NIR 検量線：入れ子 CV 付き PLS",
+      "description": "SNV、1 次微分 Savitzky–Golay、PLS。入れ子交差検証でバイアスなく誤差を見積もります。"
+    },
+    "explore_pca": {
+      "title": "探索：PCA",
+      "description": "SNV のあと PCA で構造と外れ値を確認します。"
+    },
+    "classification_plsda": {
+      "title": "分類：PLS-DA",
+      "description": "SNV、PLS-DA、5 分割交差検証で正解率とクラス別の指標を求めます。"
     }
   },
   "inspector": {
@@ -714,19 +1749,24 @@
     "range_remove": "範囲を削除",
     "output_title": "出力プレビュー",
     "output_empty": "このブロックを実行すると出力をプレビューできます。",
-    "output_shape": "{{rows, number}} × {{cols, number}}"
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "(データセットなし)"
   },
   "drawer": {
     "title": "下部ドロワー",
     "jobs": "ジョブ",
     "collapse": "ドロワーを折りたたむ",
     "expand": "ドロワーを展開",
-    "spectra": "スペクトル"
+    "spectra": "スペクトル",
+    "plots": "プロット",
+    "figure": "図",
+    "resize": "ドロワーの高さを変更"
   },
   "jobs": {
     "title": "ジョブ",
     "active_count": "{{count}} 件実行中",
-    "summary": "このセッションの実行：{{count}} 件",
+    "summary_one": "このセッションの実行：{{count}} 件",
+    "summary_other": "このセッションの実行：{{count}} 件",
     "no_project": "プロジェクトを開くと実行状況を確認・管理できます。",
     "loading": "実行履歴を読み込み中…",
     "empty": "このセッションではまだ実行がありません。",
@@ -791,13 +1831,21 @@
     "reload": "再読み込み",
     "dev_tools": "開発者ツール",
     "help": "ヘルプ",
-    "copy_diagnostics": "診断情報をコピー"
+    "copy_diagnostics": "診断情報をコピー",
+    "cite_vibechem": "VibeChem を引用"
   },
   "diagnostics": {
     "copied": "診断情報をコピーしました",
     "copied_detail": "不具合報告に貼り付けてください。バージョン、エラーの種類、実行 ID が含まれます。ファイル名やデータは含まれません。",
     "failed": "診断情報をコピーできませんでした",
     "failed_detail": "もう一度お試しください。繰り返し失敗する場合は VibeChem を再起動してください。"
+  },
+  "cite": {
+    "title": "VibeChem を引用",
+    "detail": "参考文献に載せる引用文または BibTeX エントリをコピーしてください。VibeChem のレポートに記載された手法も併せて引用してください。",
+    "copy_bibtex": "BibTeX をコピー",
+    "copy_text": "引用文をコピー",
+    "close": "閉じる"
   },
   "update": {
     "available": "VibeChem {{version}} を利用できます。",
@@ -809,7 +1857,8 @@
     "button": "データを読み込む",
     "button_disabled": "データを読み込む（先にプロジェクトを開くか作成してください）",
     "pick_title": "データファイルを選択",
-    "pick_filter": "表データ（CSV、TSV、テキスト）",
+    "pick_filter": "データファイル (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "すべてのファイル",
     "title": "データの読み込み",
     "shape": "{{rows, number}} 行 × {{columns, number}} 列",
     "name": "データセット名",
@@ -841,12 +1890,30 @@
     },
     "cancel": "キャンセル",
     "submit": "読み込む",
-    "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。"
+    "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。",
+    "empty_hint": "データセットを読み込んでパイプラインを作成します。",
+    "preview": "先頭の行をプレビュー",
+    "range_changed_columns": "スペクトル範囲外の列: {{columns}}{{more}}",
+    "merge_metadata": "メタデータを結合…",
+    "pick_merge_title": "結合するメタデータ表を選択",
+    "merged_name": "{{name}} + メタデータ",
+    "merge_sample_id": "サンプル ID 列",
+    "merge_columns": "結合する列",
+    "merge_confirm": "結合",
+    "merge_cancel": "キャンセル",
+    "merge_no_columns": "サンプル ID 列と、少なくとも 1 つのメタデータ列を選んでください。",
+    "merge_unmatched": "メタデータを結合しました（一致しない ID: {{count}} 件）。",
+    "merge_ok": "メタデータを結合しました。",
+    "export_data": "データを書き出し…",
+    "export_title": "データセットを書き出し",
+    "export_ok": "データを書き出しました。"
   },
   "metrics": {
     "title": "検証指標",
     "undefined": "計算できません",
     "outdated": "この値は最新でない可能性があります。更新するにはパイプラインを実行してください。",
+    "column_select": "応答変数 (y)",
+    "overall": "全体",
     "names": {
       "rmsecv": "予測誤差（RMSECV）",
       "r2cv": "R²（交差検証）",
@@ -868,7 +1935,75 @@
       "sensitivity_micro_cv": "感度（マイクロ平均）",
       "specificity_micro_cv": "特異度（マイクロ平均）",
       "auc_micro_cv": "ROC AUC（マイクロ平均）",
-      "class_ratio_cv": "最大クラス／最小クラス"
+      "class_ratio_cv": "最大クラス／最小クラス",
+      "p_value": "置換 p 値（交差検証）",
+      "p_value_train": "置換 p 値（校正）",
+      "score_cv": "元のスコア（交差検証）",
+      "score_train": "元のスコア（校正）",
+      "intercept_train": "切片（校正）",
+      "n_permutations": "置換回数"
     }
+  },
+  "predict": {
+    "button": "予測",
+    "button_disabled": "予測（先にプロジェクトを開くか作成してください）",
+    "title": "予測",
+    "close": "予測パネルを閉じる",
+    "setup_label": "モデルとデータセット",
+    "results_label": "予測結果",
+    "save_model": "モデルを保存",
+    "saving_model": "モデルを保存しています…",
+    "save_title": "モデルパッケージを保存（.vcm）",
+    "saved_model": "{{file}} に保存しました",
+    "model_label": "モデルパッケージ（.vcm）",
+    "choose_model": "モデルを選択…",
+    "no_model": "モデルが選択されていません",
+    "pick_model_title": "モデルパッケージを選択",
+    "pick_model_filter": "VibeChem モデルパッケージ（.vcm）",
+    "dataset_label": "データセット",
+    "datasets_loading": "データセットを読み込んでいます…",
+    "no_datasets": "このプロジェクトにデータセットがありません",
+    "dataset_option": "{{name}}（{{rows, number}} × {{cols, number}}）",
+    "import_csv": "CSV を読み込む…",
+    "run": "予測を実行",
+    "running": "予測しています…",
+    "empty_hint": "保存したモデルパッケージとデータセットを選び、「予測を実行」を押すと予測値と適用範囲を確認できます。",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "{{total, number}} 件すべてのサンプルが適用範囲内です",
+    "flagged_summary": "{{total, number}} 件中 {{flagged, number}} 件のサンプルに警告があります",
+    "flagged_counts": "T² 超過: {{t2, number}} · Q 超過: {{q, number}}",
+    "y_range_warning": "学習 Y の範囲外",
+    "flagged_only": "警告のみ表示（{{count, number}}）",
+    "export_csv": "CSV を書き出す",
+    "table_label": "予測結果の一覧",
+    "col_sample": "サンプル",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "適用範囲",
+    "in_domain": "範囲内",
+    "flag_t2": "T² 超過",
+    "flag_q": "Q 超過",
+    "flag_y_range": "Y 範囲外"
+  },
+  "warnings": {
+    "block": {
+      "selection_insignificant_kept": "残った変数のうち {{count}} 個はジャックナイフ検定を満たしません。取り除いても交差検証が改善しなかったためです。"
+    },
+    "data": {
+      "missing_values_removed": "実行前に欠測値を含むスペクトルを {{count}} 件除外しました。"
+    }
+  },
+  "guided": {
+    "mode_label": "表示モード",
+    "canvas": "キャンバス",
+    "guided": "ガイド付き",
+    "title": "ガイド付きモード",
+    "steps": "ステップ",
+    "step": "ステップ {{n}} / {{total}}",
+    "warnings": "確認事項",
+    "replicates": "反復が検出されました: データに {{count}} 個のグループがありますが、{{block}} は行を無作為に分割します。反復が同じグループに残るよう、グループk分割交差検証を使用してください。",
+    "no_issues": "このステップに問題は見つかりませんでした。",
+    "empty": "まだステップがありません。テンプレートから始めるか、データをインポートしてください。",
+    "select_hint": "Enter キーを押すと、右側でこのステップのパラメータを編集できます。Ctrl+Enter でパイプラインを実行します。"
   }
 }

@@ -73,6 +73,28 @@ describe("NodeMarkers", () => {
     expect(screen.queryByText(/Data here/)).toBeNull();
   });
 
+  it("hides 'Data here' on non-furthest done blocks even when outputs are cached (e.g. by NodePeek)", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["outputs", "prj_1", "ppl_1", "nd_1"], {
+      node_id: "nd_1",
+      state: "done",
+      outputs: [
+        {
+          port_id: "spectra",
+          port_type: "Spectra",
+          result_key: "res_1",
+          summary: { shape: [60, 401] },
+        },
+      ],
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <NodeMarkers id="nd_1" state="done" validates={false} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/Data here/)).toBeNull();
+  });
+
   it("shows the leakage badge on validation blocks only while validate says it is safe", () => {
     show("nd_9", true);
     expect(screen.getByText("Leakage-safe").querySelector("svg")).not.toBeNull(); // drawn check

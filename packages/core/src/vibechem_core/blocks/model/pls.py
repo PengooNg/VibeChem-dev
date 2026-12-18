@@ -32,9 +32,10 @@ VIP of every variable from the state. The predictions table has the columns
 
 from __future__ import annotations
 
+import math
 import warnings
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -44,6 +45,7 @@ from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
     BLOCK_PARAM_INVALID,
     Block,
+    FittedRows,
     Param,
     State,
     port,
@@ -106,6 +108,7 @@ class PLS(Block):
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PLSParams
     implementation = ("scikit-learn", "sklearn.cross_decomposition.PLSRegression")
+    tuning_param: ClassVar[str | None] = "n_components"
 
     def fit(
         self, spectra: SpectralDataset, params: PLSParams, y_transform: State | None = None
@@ -176,6 +179,7 @@ class PLS(Block):
                 "y_transform": bool(inverse),
             },
             arrays,
+            fitted_rows=FittedRows.from_spectra(spectra),
         )
 
     def apply(
@@ -199,12 +203,65 @@ def predict_sweep(state: State, spectra: SpectralDataset) -> NDArray[np.float64]
     Index ``a`` holds y_a = y_mean + (x - x_mean) R[:, :a] Q[:, :a]' (METHODS.md
     #pls-lv-sweep); ``a = 0`` is the training mean. Original Y units, as ``apply``.
     """
+    if "model_type" in state.values:
+        from vibechem_core.blocks.model._classify import (  # noqa: PLC0415
+            predict_classifier_sweep,
+        )
+
+        return predict_classifier_sweep(state, spectra)
     X = _checked_X(spectra, state)
     a = state.arrays
+    if state.values.get("tuning_param", "n_components") is None:
+        mean = np.broadcast_to(a["y_mean"], (X.shape[0], a["y_mean"].shape[0]))
+        full = a["y_mean"] + (X - a["x_mean"]) @ a["coefficients"]
+        return np.stack([mean, full])
     t = ((X - a["x_mean"]) / a["x_std"]) @ a["rotations"]  # (n, A) scores of the new rows
     steps = t[:, :, None] * a["y_loadings"].T[None, :, :] * a["y_std"]  # (n, A, k)
     cumulative = np.concatenate([np.zeros_like(steps[:, :1]), steps.cumsum(axis=1)], axis=1)
     return _to_original_units(state, a["y_mean"] + cumulative.transpose(1, 0, 2))
+
+
+def pls_diagnostics(state: State, spectra: SpectralDataset) -> dict[str, NDArray[np.float64]]:
+    """Per-row diagnostics of a PLS, PCR or MLR state: ``t2``, ``q``, ``leverage``, ``dmodx``.
+
+    With A = state n_components, n = training rows (``scores.shape[0]``), p = variables:
+    x0 = (X - x_mean) / x_std; t = x0 @ rotations; var_a = sum_i scores_ia^2 / (n - 1);
+    t2 = sum_a t_a^2 / var_a (components with var_a == 0 are skipped);
+    leverage = 1/n + t2/(n - 1);
+    q = ||x0 - t @ loadings.T||^2 per row (residual SSX);
+    ss_x0 = sum_i scores_i0^2 * sum_j loadings_j0^2 / x_explained[0];
+    ss_e = max(ss_x0 * (1 - sum_a x_explained[a]), 0);
+    s0 = sqrt(ss_e / ((n - A - 1) * (p - A)));
+    dmodx = sqrt(q / (p - A)) / s0, NaN for every row if p - A <= 0 or n - A - 1 <= 0
+    or s0 <= 0.
+    """
+    X = _checked_X(spectra, state)
+    a = state.arrays
+    A = int(cast(int, state.values["n_components"]))
+    scores = np.asarray(a["scores"], dtype=np.float64)
+    loadings = np.asarray(a["loadings"], dtype=np.float64)
+    rotations = np.asarray(a["rotations"], dtype=np.float64)
+    x_explained = np.asarray(a["x_explained"], dtype=np.float64)
+    n, p = scores.shape[0], X.shape[1]
+    x0 = (X - a["x_mean"]) / a["x_std"]
+    t = x0 @ rotations
+    var = (scores**2).sum(axis=0) / (n - 1)
+    t2 = np.where(var > 0, t**2 / np.where(var > 0, var, 1.0), 0.0).sum(axis=1)
+    leverage = 1 / n + t2 / (n - 1)
+    q = ((x0 - t @ loadings.T) ** 2).sum(axis=1)
+    ss_x0 = float((scores[:, 0] ** 2).sum() * (loadings[:, 0] ** 2).sum() / x_explained[0])
+    ss_e = max(ss_x0 * (1.0 - float(x_explained.sum())), 0.0)
+    dmodx = np.full(X.shape[0], np.nan, dtype=np.float64)
+    if p - A > 0 and n - A - 1 > 0:
+        s0 = math.sqrt(ss_e / ((n - A - 1) * (p - A)))
+        if s0 > 0:
+            dmodx = np.sqrt(q / (p - A)) / s0
+    return {
+        "t2": np.asarray(t2, dtype=np.float64),
+        "q": np.asarray(q, dtype=np.float64),
+        "leverage": np.asarray(leverage, dtype=np.float64),
+        "dmodx": np.asarray(dmodx, dtype=np.float64),
+    }
 
 
 _COMPONENT_ARRAYS = (
@@ -224,14 +281,24 @@ def truncate(state: State, n_lv: int) -> State:
     Components are fitted one after another, so this equals a refit with
     ``n_components = n_lv`` on the same rows (METHODS.md#pls-lv-sweep).
     """
+    if "model_type" in state.values:
+        from vibechem_core.blocks.model._classify import (  # noqa: PLC0415
+            truncate_classifier,
+        )
+
+        return truncate_classifier(state, n_lv)
     n_fitted = cast(int, state.values["n_components"])
+    if state.values.get("tuning_param", "n_components") is None:
+        if n_lv != 1:
+            raise ValueError(f"n_lv must be 1, got {n_lv}")
+        return state
     if not 1 <= n_lv <= n_fitted:
         raise ValueError(f"n_lv must be in 1 ... {n_fitted}, got {n_lv}")
     a = dict(state.arrays)
     for name in _COMPONENT_ARRAYS:
         a[name] = a[name][..., :n_lv]
     a["coefficients"] = (a["rotations"] @ a["y_loadings"].T) * a["y_std"] / a["x_std"][:, None]
-    return State({**state.values, "n_components": n_lv}, a)
+    return State({**state.values, "n_components": n_lv}, a, fitted_rows=state.fitted_rows)
 
 
 def vip(state: State, n_lv: int | None = None) -> NDArray[np.float64]:

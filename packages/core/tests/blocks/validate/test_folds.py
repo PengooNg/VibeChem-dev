@@ -22,6 +22,8 @@ from vibechem_core.blocks.validate.folds import (
     GroupKFold,
     KFold,
     LeaveOneOut,
+    MonteCarloCV,
+    MonteCarloParams,
     RepeatedKFold,
     RepeatedKFoldParams,
     ShuffledFoldParams,
@@ -215,3 +217,56 @@ def test_grouped_schemes_need_every_group_label(groups: list[str] | None) -> Non
     if groups is not None:
         with pytest.raises(BlockInputError):
             run("loo", data)
+
+
+def test_monte_carlo_cv_properties_reproducibility_and_group_awareness() -> None:
+    ds = make_dataset(12)
+    params = parse_params(MonteCarloParams, {"n_splits": 8, "test_fraction": 0.25, "seed": 5})
+    a = MonteCarloCV().apply(ds, params)
+    b = MonteCarloCV().apply(ds, params)
+    assert a.scheme == "monte_carlo"
+    assert a.n_folds == 1
+    assert a.n_repeats == 8
+    assert a.groups_respected is True
+    assert a.seed == 5
+    for fa, fb in zip(a.folds, b.folds, strict=True):
+        assert fa.train.tolist() == fb.train.tolist()
+        assert fa.validation.tolist() == fb.validation.tolist()
+        assert fa.validation.size == 3
+        assert fa.train.size == 9
+        assert np.intersect1d(fa.train, fa.validation).size == 0
+
+    # Group-aware keeps every group intact in every split
+    groups = ["g0", "g0", "g1", "g1", "g2", "g2", "g3", "g3", "g4", "g4", "g5", "g5"]
+    gds = make_dataset(12, groups)
+    gfolds = MonteCarloCV().apply(
+        gds,
+        parse_params(
+            MonteCarloParams, {"n_splits": 10, "size_by": "count", "n_test": 2, "group_aware": True}
+        ),
+    )
+    assert gfolds.groups_respected is True
+    pos_of = {int(r): i for i, r in enumerate(gds.row_index.tolist())}
+    for f in gfolds.folds:
+        assert f.validation.size == 4
+        tr_g = {groups[pos_of[int(r)]] for r in f.train.tolist()}
+        va_g = {groups[pos_of[int(r)]] for r in f.validation.tolist()}
+        assert tr_g.isdisjoint(va_g)
+        assert len(va_g) == 2
+
+    # group_aware = False flags groups_respected = False
+    raw = MonteCarloCV().apply(
+        gds,
+        parse_params(
+            MonteCarloParams, {"n_splits": 5, "test_fraction": 0.25, "group_aware": False}
+        ),
+    )
+    assert raw.groups_respected is False
+
+    # Out-of-bounds n_test rejected
+    with pytest.raises(ParamError) as err:
+        MonteCarloCV().apply(
+            gds,
+            parse_params(MonteCarloParams, {"n_splits": 5, "size_by": "count", "n_test": 6}),
+        )
+    assert err.value.code == BLOCK_PARAM_INVALID

@@ -227,13 +227,6 @@ def test_put_checks_the_document(
         assert body["params"]["location"] == location
 
 
-def test_template_ids_are_not_accepted_yet(project: Project, pipelines: Pipelines) -> None:
-    response = project.client.post(
-        pipelines.url, json={"name": "x", "template_id": "tpl_nir_pls"}, headers=project.auth
-    )
-    check_error(response, 422, "REQUEST_INVALID")
-
-
 def test_v1_pipeline_put_upgrades_to_v2_and_get_leaves_disk_unchanged(
     project: Project, pipelines: Pipelines
 ) -> None:

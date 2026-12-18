@@ -10,12 +10,17 @@ from typing import Any
 import pytest
 
 from vibechem_core.block import Block, port
+from vibechem_core.blocks.data.impute import Impute
+from vibechem_core.blocks.explore.kmeans import KMeans
+from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.scaling import MeanCentre
 from vibechem_core.blocks.preprocess.snv import SNV
 from vibechem_core.blocks.split.random_split import RandomSplit
+from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.folds import KFold
+from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 
@@ -59,7 +64,22 @@ class CV(Block):
 
 
 REGISTRY = Registry()
-for _block in (Source, Predict, CV, SNV, MSC, MeanCentre, PLS, RandomSplit, KFold):
+for _block in (
+    Source,
+    Predict,
+    CV,
+    SNV,
+    MSC,
+    MeanCentre,
+    PLS,
+    PCA,
+    KMeans,
+    RandomSplit,
+    KFold,
+    CrossValidation,
+    TestSet,
+    Impute,
+):
     REGISTRY.register(_block)
 
 BLOCKS = {
@@ -67,10 +87,15 @@ BLOCKS = {
     "src2": "test.source",
     "pred": "test.predict",
     "cv": "test.cv",
+    "cv_real": "validate.cv",
+    "test_set": "validate.test_set",
     "snv": "preprocess.snv",
     "msc": "preprocess.msc",
     "centre": "preprocess.mean_centre",
+    "impute": "data.impute",
     "pls": "model.pls",
+    "pca": "explore.pca",
+    "kmeans": "explore.kmeans",
     "split": "split.random",
     "split2": "split.random",
     "kfold": "validate.kfold",

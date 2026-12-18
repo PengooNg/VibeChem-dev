@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import math
 import warnings
 from pathlib import Path
 from typing import Any
@@ -16,16 +17,19 @@ from vibechem_core.block import (
     BLOCK_INPUT_AXIS_MISMATCH,
     BLOCK_INPUT_REQUIREMENT_MISSING,
     BLOCK_PARAM_INVALID,
+    State,
     load_state,
     parse_params,
     save_state,
 )
+from vibechem_core.blocks.model.pcr import PCR, PCRParams
 from vibechem_core.blocks.model.pls import (
     BLOCK_PLS_COMPONENTS_CAPPED,
     BLOCK_PLS_EQUIVALENT_MLR,
     BLOCK_PLS_PRECISION_LOST,
     PLS,
     PLSParams,
+    pls_diagnostics,
     predict_sweep,
     truncate,
     vip,
@@ -378,6 +382,69 @@ def test_vip_pls2_sums_over_y_columns() -> None:
     one = vip(PLS().fit(make_dataset(X, y), params(n_components=4)))
     two = vip(PLS().fit(make_dataset(X, np.column_stack([y, y])), params(n_components=4)))
     iterative(two, one, "PLS2 [y, y] = PLS1 y")
+
+
+def test_pls_diagnostics_match_independent_matrix_calculation() -> None:
+    X, y = random_data(30, 8, 1, seed=16)
+    data = make_dataset(X, y)
+    state = PLS().fit(data, params(n_components=2))
+    diag = pls_diagnostics(state, data)
+    assert list(diag) == ["t2", "q", "leverage", "dmodx"]
+    assert all(v.shape == (30,) for v in diag.values())
+    a = state.arrays
+    n = X.shape[0]
+    T, P = a["scores"], a["loadings"]
+    x0 = (X - a["x_mean"]) / a["x_std"]
+    # Hat matrix of the scores: H = T (T'T)^-1 T'; leverage = 1/n + diag(H)
+    hat_diag = np.diag(T @ np.linalg.solve(T.T @ T, T.T))
+    leverage = 1 / n + hat_diag
+    lib(diag["leverage"], leverage, "leverage")
+    lib(diag["t2"], (n - 1) * (leverage - 1 / n), "t2")
+    lib(diag["q"], ((x0 - T @ P.T) ** 2).sum(axis=1), "q")
+    ss_x0 = float((T[:, 0] ** 2).sum() * (P[:, 0] ** 2).sum() / a["x_explained"][0])
+    ss_e = ss_x0 * (1 - float(a["x_explained"].sum()))
+    lib(diag["q"].sum(), ss_e, "sum(q) = residual SS")
+    assert np.isfinite(diag["dmodx"]).all()
+
+
+def test_pls_diagnostics_dmodx_matches_hand_calculation() -> None:
+    # Tiny state: n = 4 training rows, p = 2 variables, A = 1; scores [1, 2, 3, 4],
+    # loadings [1, 0]', rotations [1, 0]', x_explained = [0.6], centre 0, scale 1.
+    # var_1 = (1 + 4 + 9 + 16) / 3 = 10; scores of X = [[1, 2], [2, 0]] are t = [1, 2].
+    # t2 = [1/10, 4/10]; leverage = 1/4 + t2/3 = [17/60, 23/60].
+    # q = ||x0 - t p'||^2: rows [1, 2] -> [0, 2]^2 = 4; [2, 0] -> [0, 0] = 0.
+    # ss_x0 = 30 * 1 / 0.6 = 50; ss_e = 50 * (1 - 0.6) = 20.
+    # s0 = sqrt(20 / ((4 - 1 - 1) * (2 - 1))) = sqrt(10); dmodx = sqrt(q / 1) / sqrt(10).
+    X = np.array([[1.0, 2.0], [2.0, 0.0]])
+    data = make_dataset(X, np.arange(2.0))
+    state = State(
+        {"n_components": 1, "axis_unit": "nm", "y_transform": False},
+        {
+            "x_mean": np.zeros(2),
+            "x_std": np.ones(2),
+            "rotations": np.array([[1.0], [0.0]]),
+            "loadings": np.array([[1.0], [0.0]]),
+            "scores": np.array([[1.0], [2.0], [3.0], [4.0]]),
+            "x_explained": np.array([0.6]),
+            "axis": data.axis.values,
+        },
+    )
+    diag = pls_diagnostics(state, data)
+    lib(diag["t2"], [1 / 10, 4 / 10], "t2")
+    lib(diag["leverage"], [17 / 60, 23 / 60], "leverage")
+    lib(diag["q"], [4.0, 0.0], "q")
+    lib(diag["dmodx"], [2 / math.sqrt(10), 0.0], "dmodx")
+
+
+def test_pls_diagnostics_pcr_with_all_components_has_zero_q() -> None:
+    X, y = random_data(25, 5, 1, seed=17)
+    data = make_dataset(X, y)
+    state = PCR().fit(
+        data, parse_params(PCRParams, {"n_components": 5, "n_components_mode": "fixed"})
+    )
+    diag = pls_diagnostics(state, data)
+    assert np.abs(diag["q"]).max() < 1e-20
+    assert np.isnan(diag["dmodx"]).all()  # p - A = 0
 
 
 def test_simpls_stops_when_no_covariance_is_left() -> None:

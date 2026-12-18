@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -133,6 +134,41 @@ def test_collect_licenses_copies_texts_and_notices_and_refuses_missing(
     with pytest.raises(SystemExit, match=r"npm c-1\.0\.0"):
         build_engine.collect_licenses(dest, app)
     assert (dest / "LICENSE").is_file()  # a refused run leaves the earlier folder alone
+
+
+def test_pyinstaller_args_collect_pybaselines_submodules() -> None:
+    args = build_engine.pyinstaller_args()
+    pairs = list(itertools.pairwise(args))
+    assert ("--collect-submodules", "pybaselines") in pairs
+
+
+def test_pyinstaller_args_exclude_matplotlib_gui_backends_and_tests() -> None:
+    args = build_engine.pyinstaller_args()
+    excluded = {b for a, b in itertools.pairwise(args) if a == "--exclude-module"}
+    assert {
+        "tkinter",
+        "matplotlib.tests",
+        "matplotlib.backends.backend_qt",
+        "matplotlib.backends.backend_qt5",
+        "matplotlib.backends.backend_qt5agg",
+        "matplotlib.backends.backend_qt5cairo",
+        "matplotlib.backends.backend_qtagg",
+        "matplotlib.backends.backend_qtcairo",
+        "matplotlib.backends.backend_tkagg",
+        "matplotlib.backends.backend_tkcairo",
+        "matplotlib.backends._backend_tk",
+        "matplotlib.backends.backend_wx",
+        "matplotlib.backends.backend_wxagg",
+        "matplotlib.backends.backend_wxcairo",
+        "matplotlib.backends._backend_gtk",
+        "matplotlib.backends.backend_gtk3",
+        "matplotlib.backends.backend_gtk3agg",
+        "matplotlib.backends.backend_gtk3cairo",
+        "matplotlib.backends.backend_gtk4",
+        "matplotlib.backends.backend_gtk4agg",
+        "matplotlib.backends.backend_gtk4cairo",
+        "matplotlib.backends.backend_cairo",
+    } <= excluded
 
 
 def test_python_dists_is_the_engine_runtime_closure() -> None:

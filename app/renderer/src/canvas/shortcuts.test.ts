@@ -15,6 +15,10 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("y", { ctrlKey: true }))).toBe("redo");
     expect(shortcutFor(press("g", { ctrlKey: true }))).toBe("group");
     expect(shortcutFor(press("G", { ctrlKey: true, shiftKey: true }))).toBe("ungroup");
+    expect(shortcutFor(press("F", { ctrlKey: true, shiftKey: true }))).toBe("focus-mode");
+    expect(shortcutFor(press("f", { metaKey: true, shiftKey: true }))).toBe("focus-mode");
+    expect(shortcutFor(press("L", { ctrlKey: true, shiftKey: true }))).toBe("auto-layout");
+    expect(shortcutFor(press("l", { metaKey: true, shiftKey: true }))).toBe("auto-layout");
     expect(shortcutFor(press("g"))).toBeNull();
     expect(shortcutFor(press("f"))).toBe("fit");
     expect(shortcutFor(press("F", { shiftKey: true }))).toBe("fit-selection");

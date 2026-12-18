@@ -14,8 +14,8 @@ describe("usePipeline", () => {
     const { nodes, edges } = usePipeline.getState();
     expect(nodes.map((n) => n.position)).toEqual([
       { x: 5, y: 6 },
-      { x: 0, y: 90 },
       { x: 220, y: 90 },
+      { x: 440, y: 90 },
     ]);
     const ids = [...nodes.map((n) => n.id), ...edges.map((e) => e.id)];
     expect(new Set(ids).size).toBe(4);
@@ -123,6 +123,15 @@ describe("undo history (UI_GUIDE.md §8)", () => {
     history().redo();
     expect(ids()).toEqual(["nd_1", "nd_2"]);
     expect(state().edges).toHaveLength(1);
+  });
+
+  it("places a clicked block in a free grid slot instead of on an existing block", () => {
+    state().add("preprocess.snv", { x: 0, y: 90 });
+    state().add("model.pls");
+    expect(state().nodes[1]?.position).toEqual({ x: 220, y: 90 });
+    expect(state().unplaced).toBe(2);
+    state().add("model.pls");
+    expect(state().nodes[2]?.position).toEqual({ x: 440, y: 90 });
   });
 
   it("records no entry for selection or measured sizes", () => {

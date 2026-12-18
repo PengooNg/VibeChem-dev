@@ -20,12 +20,41 @@ contextBridge.exposeInMainWorld("vibechem", {
   },
   /** Folder dialog for a new or existing project: the path, or null when cancelled. */
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
-  /** File dialog for the data file to import (CSV/TSV): the path, or null when cancelled. */
-  pickDataFile: (title: string, filterName: string): Promise<unknown> =>
-    ipcRenderer.invoke("data:pick-file", title, filterName),
-  /** Save-file dialog for project `.vcz` archive: the chosen path, or null when cancelled. */
-  saveFile: (title: string, defaultName: string): Promise<unknown> =>
-    ipcRenderer.invoke("project:save-file", title, defaultName),
+  /** File dialog for data file(s) to import: the path(s), or null when cancelled. */
+  pickDataFile: (
+    title: string,
+    filterName: string,
+    allFilesFilterName?: string,
+  ): Promise<unknown> =>
+    ipcRenderer.invoke("data:pick-file", title, filterName, allFilesFilterName),
+  /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */
+  pickModelFile: (title: string, filterName: string): Promise<unknown> =>
+    ipcRenderer.invoke("model:pick-file", title, filterName),
+  /** Save-file dialog for project `.vcz`, model `.vcm`, data, figure or report exports: chosen path, or null. */
+  saveFile: (
+    title: string,
+    defaultName: string,
+    kind?:
+      | "vcz"
+      | "vcm"
+      | "csv"
+      | "xlsx"
+      | "data"
+      | "py"
+      | "html"
+      | "tiff"
+      | "pdf"
+      | "eps"
+      | "svg"
+      | "png",
+  ): Promise<unknown> => ipcRenderer.invoke("project:save-file", title, defaultName, kind),
+  /** Temporary HTML path used for a report print-to-PDF export. */
+  reportTempPath: (): Promise<unknown> => ipcRenderer.invoke("report:temp-path"),
+  /** Print the exported HTML report at the temporary path to `pdfPath`. */
+  printReportPdf: (pdfPath: string): Promise<unknown> =>
+    ipcRenderer.invoke("report:print-pdf", pdfPath),
+  /** Remove the temporary report files after a PDF export succeeds or fails. */
+  discardReport: (): Promise<unknown> => ipcRenderer.invoke("report:discard"),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */

@@ -130,7 +130,7 @@ describe("LearnPanel", () => {
 
   it("shows unavailable state for a block without Learn content", async () => {
     mockRequest.mockResolvedValue({ blocks: [] });
-    renderPanel("preprocess.detrend");
+    renderPanel("unknown.block");
     expect(await screen.findByText(/not written yet/i)).toBeDefined();
   });
 });

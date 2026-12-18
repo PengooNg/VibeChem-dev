@@ -7,10 +7,12 @@ import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
+import { setPredictDatasetId } from "@/predict/predictData";
 import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 export type Preview = Schemas["ImportPreview"];
+export type ImportPurpose = "canvas" | "predict";
 
 /** A file the engine has read and not yet imported; only one at a time. */
 export interface Pending {
@@ -18,28 +20,57 @@ export interface Pending {
   /** File name without folder and extension: the suggested dataset name. */
   name: string;
   preview: Preview;
+  /** Where the imported dataset goes: canvas (default) adds a Dataset block; predict selects it. */
+  purpose?: ImportPurpose;
 }
 
-export const useImport = create<{ pending: Pending | null }>()(() => ({ pending: null }));
+export const useImport = create<{ pending: Pending | null; opener: HTMLElement | null }>()(() => ({
+  pending: null,
+  opener: null,
+}));
+
+/** Monotonic version bumped whenever datasets are added/merged so pickers stay fresh. */
+export const useDatasetsVersion = create<{ version: number }>()(() => ({ version: 0 }));
+
+export const notifyDatasetsChanged = (): void => {
+  useDatasetsVersion.setState((s) => ({ version: s.version + 1 }));
+};
 
 export const closeImport = (): void => {
   useImport.setState({ pending: null });
 };
 
-/** Ask for a file and have the engine read it; nothing happens when the dialog is cancelled. */
-export async function importFile(projectId: string, title: string, filter: string): Promise<void> {
+/** Ask for file(s) and have the engine read them; nothing happens when the dialog is cancelled. */
+export async function importFile(
+  projectId: string,
+  title: string,
+  filter: string,
+  purpose: ImportPurpose = "canvas",
+  allFilesFilterName?: string,
+): Promise<void> {
   if (window.vibechem === undefined) throw new EngineRequestError(0);
-  const path = await window.vibechem.pickDataFile(title, filter);
-  if (path === null) return;
+  // The element that opened the import (the Import button): Esc and Cancel give it focus back.
+  useImport.setState({
+    opener:
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null,
+  });
+  const picked = await window.vibechem.pickDataFile(title, filter, allFilesFilterName);
+  if (picked === null) return;
+  const paths = Array.isArray(picked) ? picked : [picked];
+  if (paths.length === 0) return;
   closeImport(); // if the new file cannot be read, the old one must not look like it
   const c = await getEngineConnection();
   const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
     path: { project_id: projectId },
-    body: { paths: [path], format_hint: "auto" },
+    body: { paths, format_hint: "auto" },
   });
-  const file = path.split(/[\\/]/).pop() ?? path;
+  const file = (paths[0] ?? "data").split(/[\\/]/).pop() ?? paths[0] ?? "data";
+  const base = file.replace(/\.[^.]+$/, "") || file;
+  const name = paths.length === 1 ? base : `${base} +${paths.length - 1}`;
   useImport.setState({
-    pending: { projectId, name: file.replace(/\.[^.]+$/, "") || file, preview },
+    pending: { projectId, name, preview, purpose },
   });
 }
 
@@ -117,8 +148,13 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
     },
   );
   if (useImport.getState().pending === pending) closeImport(); // not a file picked meanwhile
+  notifyDatasetsChanged();
   // Another project was opened meanwhile: its canvas must not get this project's dataset.
   if (useProject.getState().project?.project_id !== pending.projectId) return;
+  if (pending.purpose === "predict") {
+    setPredictDatasetId(dataset.dataset_id);
+    return;
+  }
   startBatch(); // the block and its dataset are one undo step
   const id = usePipeline.getState().add("data.dataset");
   usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);

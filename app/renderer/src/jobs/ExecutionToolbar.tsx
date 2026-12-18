@@ -7,13 +7,18 @@ import { Download, Group, Play, SkipForward, Square, StepForward, Zap } from "lu
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useShowTips } from "@/settings/appSettings";
 import { groupable, groupSelection, selectedTargets, useCanvasView } from "@/state/canvasView";
 import {
   cancelActiveRun,
   exportPipelineJson,
   exportProjectVcz,
+  exportPython,
+  exportReport,
+  exportReportPdf,
   nextStaleNode,
   startRun,
+  uiLanguage,
   useExecution,
 } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
@@ -27,8 +32,11 @@ interface TipButtonProps {
 }
 
 function Tipped({ tip, children }: TipButtonProps) {
+  // The tip explains the button (shortcut or disabled reason); it stays shut with the tips off.
+  // `key`: the root flips between uncontrolled and controlled, which Radix only accepts on a remount.
+  const tips = useShowTips((s) => s.showStudentTips);
   return (
-    <Tooltip.Root>
+    <Tooltip.Root key={String(tips)} {...(tips ? {} : { open: false })}>
       <Tooltip.Trigger asChild>
         {/* Wrapper span ensures hover still opens the tooltip when the inner button is disabled. */}
         <span className="inline-flex">{children}</span>
@@ -82,6 +90,11 @@ export function ExecutionToolbar() {
 
   const hasRealPipeline = project !== null && nodes.length > 0;
   const selectedIds = [...selectedTargets(nodes, groups, frames, region)];
+  const singleSelectedId = selectedIds.length === 1 ? (selectedIds[0] ?? null) : null;
+  const reportNodeId =
+    singleSelectedId !== null && nodeStates[singleSelectedId]?.state === "done"
+      ? singleSelectedId
+      : null;
   const canGroup = groupable({ nodes, groups }).length >= 2;
   const nextId = hasRealPipeline
     ? nextStaleNode(nodes, edges, checked?.staleNodes ?? [], nodeStates)
@@ -214,6 +227,67 @@ export function ExecutionToolbar() {
                 className="text-foreground hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-default items-center rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 {t("toolbar.export_project")}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!hasRealPipeline}
+                onClick={() => {
+                  void exportPython(t("toolbar.export_python_title"));
+                  setExportOpen(false);
+                }}
+                className="text-foreground hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-default flex-col items-start justify-center rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 disabled:text-muted-foreground disabled:hover:bg-transparent"
+              >
+                <span>{t("toolbar.export_python")}</span>
+                {!hasRealPipeline && (
+                  <span className="text-muted-foreground text-[0.6875rem] leading-tight">
+                    {t("execution.refuse.empty_pipeline")}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={reportNodeId === null}
+                onClick={() => {
+                  if (reportNodeId === null) return;
+                  void exportReport(
+                    t("toolbar.export_report_html_title"),
+                    uiLanguage(),
+                    reportNodeId,
+                  );
+                  setExportOpen(false);
+                }}
+                className="text-foreground hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-default flex-col items-start justify-center rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 disabled:text-muted-foreground disabled:hover:bg-transparent"
+              >
+                <span>{t("toolbar.export_report_html")}</span>
+                {reportNodeId === null && (
+                  <span className="text-muted-foreground text-[0.6875rem] leading-tight">
+                    {t("toolbar.report_disabled")}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={reportNodeId === null}
+                onClick={() => {
+                  if (reportNodeId === null) return;
+                  void exportReportPdf(
+                    t("toolbar.export_report_pdf_title"),
+                    uiLanguage(),
+                    reportNodeId,
+                  );
+                  setExportOpen(false);
+                }}
+                className="text-foreground hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-default flex-col items-start justify-center rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 disabled:text-muted-foreground disabled:hover:bg-transparent"
+              >
+                <span>{t("toolbar.export_report_pdf")}</span>
+                {reportNodeId === null && (
+                  <span className="text-muted-foreground text-[0.6875rem] leading-tight">
+                    {t("toolbar.report_disabled")}
+                  </span>
+                )}
               </button>
             </div>
           )}

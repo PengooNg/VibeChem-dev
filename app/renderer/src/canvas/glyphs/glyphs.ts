@@ -76,12 +76,10 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "data.select": {
     cls: "data",
-    provisional: true,
     d: ["M3 5h12v14H3zM3 9.7h12M3 14.3h12M9 5v14", "m17.5 10.5 3.5 3.5m0-3.5-3.5 3.5"],
   },
-  "data.resample": {
+  "data.interpolate": {
     cls: "data",
-    provisional: true,
     d: ["M3 16c3 0 4-9 9-9s6 9 9 9", "M6 19v2M12 19v2M18 19v2"],
     dots: [
       [6, 11.6],
@@ -89,9 +87,8 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [18, 11.6],
     ],
   },
-  "data.average_replicates": {
+  "data.average": {
     cls: "data",
-    provisional: true,
     d: ["M8 6c2 0 2 6 4 6-2 0-2 6-4 6", ring(17.5, 12, 3)],
     dots: [
       [4.5, 6],
@@ -100,16 +97,14 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [17.5, 12, 1],
     ],
   },
-  "data.missing": {
+  "data.impute": {
     cls: "data",
-    provisional: true,
     d: [TABLE, ring(12, 12, 1.6), "m10.5 13.5 3-3"],
   },
 
   // §3, §14 Exploration, plotting, diagnostics — violet
   "explore.pca": {
     cls: "explore",
-    provisional: true,
     d: ["M4 20 20 4", "m9 9 6 6"],
     dots: [
       [7, 15],
@@ -125,9 +120,8 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     provisional: true,
     d: [AXES, "M8.5 17v-5M12.5 17V8M16.5 17v-6"],
   },
-  "explore.heatmap": {
+  "explore.correlation": {
     cls: "explore",
-    provisional: true,
     d: ["M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"],
     dots: [
       [6, 6, 2],
@@ -143,7 +137,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "explore.snr": {
     cls: "explore",
-    provisional: true,
     d: [
       "M3 18l1.5-1 1.5 1 1.5-1 1.5 1",
       "M9 18c1.2 0 1.6-13 2.5-13s1.3 13 2.5 13l1.5-1 1.5 1",
@@ -152,10 +145,22 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       "m18 16.5 1.5 1.5 1.5-1.5",
     ],
   },
-  "explore.cluster": {
+  "explore.hierarchical": {
     cls: "explore",
-    provisional: true,
     d: ["M4 21v-5h4v5", "M13 21v-8h6v8", "M6 16V7h10v6", "M11 7V3"],
+  },
+  "explore.kmeans": {
+    cls: "explore",
+    d: [ring(7.5, 8.5, 4), ring(16.5, 8.5, 4), ring(12, 16.5, 4)],
+    dots: [
+      [7.5, 8.5],
+      [16.5, 8.5],
+      [12, 16.5],
+    ],
+  },
+  "explore.integrate": {
+    cls: "explore",
+    d: ["M3 18c3 0 5-12 9-12s6 12 9 12", "M3 18h18", "M8.5 11V18M12 6.5V18M15.5 11V18"],
   },
   "explore.coefficients": {
     cls: "explore",
@@ -196,7 +201,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.smooth": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 9l2-2 2 3 2-4 2 4 2-3 2 3 2-2 2 2 2-1", "M6 20c3 0 4-6 6-6s3 6 6 6"],
   },
   "preprocess.median": {
@@ -227,7 +231,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.emsc": {
     cls: "preprocess",
-    provisional: true,
     d: [
       "M3 16c1.5 0 2-10 3.5-10S8 16 10 16",
       "M3 16c1.5 0 2-5 3.5-5S8 16 10 16",
@@ -242,7 +245,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.baseline": {
     cls: "preprocess",
-    provisional: true,
     d: [FLOOR_PEAKS, "M3 18c6 0 12-1 18-4"],
   },
   "preprocess.snip": {
@@ -252,17 +254,14 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "preprocess.normalise": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 18c3 0 4-12 6-12s3 12 6 12", "M19 6v12", "M17.5 6h3M17.5 18h3"],
   },
-  "preprocess.integrate": {
+  "preprocess.normalise_reference": {
     cls: "preprocess",
-    provisional: true,
-    d: ["M3 18c3 0 5-12 9-12s6 12 9 12", "M3 18h18", "M8.5 11V18M12 6.5V18M15.5 11V18"],
+    d: ["M3 18c3 0 4-12 6-12s3 12 6 12", "M19 6v12", "M17.5 6h3M17.5 18h3", "M3 12h4M17 12h4"],
   },
   "preprocess.despike": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 16c3 0 4-5 7-5 1 0 1.5-.5 2-7 .5 6.5 1 7 2 7 3 0 4 5 7 5", "m15.5 3 3 3m0-3-3 3"],
   },
   "preprocess.mean_centre": {
@@ -283,14 +282,20 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     cls: "preprocess",
     d: [CROSS, oval(12, 12, 7.5, 4)],
   },
-  "preprocess.absorbance": {
+  "preprocess.range_scale": {
     cls: "preprocess",
-    provisional: true,
+    d: [CROSS, "M6 6h12v12H6z"],
+  },
+  "preprocess.convert": {
+    cls: "preprocess",
     d: ["M3 7c1.5 0 2 9 3.5 9S8 7 10 7", ARROW_R, "M15 17c1.5 0 2-9 3-9s1.5 9 3 9"],
+  },
+  "preprocess.shift_scale": {
+    cls: "preprocess",
+    d: ["M3 19c1.5 0 2-4 3.5-4S8 19 10 19", ARROW_R, "M15 14c1.5 0 2-9 3-9s1.5 9 3 9", "M15 19h6"],
   },
   "preprocess.pca_denoise": {
     cls: "preprocess",
-    provisional: true,
     d: ["M3 8l2-2.5 2 3 2-3 2 3 2-3 2 3 2-3 2 3 2-2", "M3 17c3 0 3-3 6-3s3 3 6 3 3-3 6-3"],
     dots: [[12, 11.5, 1]],
   },
@@ -331,6 +336,36 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [11, 12],
       [14, 10],
       [12, 16],
+    ],
+  },
+  "split.duplex": {
+    cls: "split",
+    d: [ring(6, 6, 2.3), ring(18, 18, 2.3), "M6 18 18 6"],
+    dots: [
+      [6, 6],
+      [18, 18],
+      [6, 18, 1.5],
+      [18, 6, 1.5],
+      [12, 12],
+    ],
+  },
+  "split.by_group": {
+    cls: "split",
+    d: ["M12 3v18", "M3.5 14.5v1.5h5v-1.5", "M15.5 14.5v1.5h5v-1.5"],
+    dots: [
+      [4.75, 11.5],
+      [7.25, 11.5],
+      [16.75, 11.5],
+      [19.25, 11.5],
+    ],
+  },
+  "split.by_column": {
+    cls: "split",
+    d: ["M3 5h8v14H3zM3 9.7h8M3 14.3h8", "M14 5h7v14h-7zM14 9.7h7M14 14.3h7"],
+    dots: [
+      [7, 7.35, 1.1],
+      [17.5, 12, 1.1],
+      [17.5, 16.65, 1.1],
     ],
   },
 
@@ -399,6 +434,18 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [19.75, 11],
     ],
   },
+  "validate.monte_carlo": {
+    cls: "split",
+    d: [CV_ROWS, "M16.5 3.5a2.5 2.5 0 1 1-1.8 4.2"],
+    dots: [
+      [5.5, 6, 1.6],
+      [11.5, 6, 1.6],
+      [8.5, 12, 1.6],
+      [17.5, 12, 1.6],
+      [6.5, 18, 1.6],
+      [15.5, 18, 1.6],
+    ],
+  },
   "validate.cv": {
     cls: "split",
     d: [
@@ -422,7 +469,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "validate.test_set": {
     cls: "split",
-    provisional: true,
     d: ["M3 8h8v8H3z", "M12.5 12h3.5m-1.3-1.5 1.5 1.5-1.5 1.5"],
     dots: [
       [19, 8.5],
@@ -434,13 +480,25 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "validate.permutation": {
     cls: "split",
-    provisional: true,
     d: [
       "M3 7h4c4 0 6 10 10 10h3",
       "M3 17h4c4 0 6-10 10-10h3",
       "m18.5 5 2 2-2 2",
       "m18.5 15 2 2-2 2",
     ],
+  },
+  "validate.compare": {
+    cls: "split",
+    d: [
+      "M3 6h7v5H3z",
+      "M3 14h7v5H3z",
+      "M13 9h8m-2.2-2.2L21 9l-2.2 2.2",
+      "M21 16h-8m2.2-2.2L13 16l2.2 2.2",
+    ],
+  },
+  "validate.iso12099": {
+    cls: "split",
+    d: ["M4 3v17h17", "M6 18L20 4", "M8 16.5L19 5.5", "M6 6h4M16 18h3"],
   },
   "validate.grid_search": {
     cls: "split",
@@ -476,16 +534,41 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   // §8 Variable selection — pink
   "select.vip": {
     cls: "select",
-    provisional: true,
     d: ["M5 20v-5M8 20V8M11 20v-4M14 20V6M17 20v-7M20 20v-3", "M3 11h18"],
   },
-  "select.intervals": {
+  "select.selectivity_ratio": {
     cls: "select",
-    provisional: true,
+    d: ["M4 7h6M4 12h10M4 17h4", "M15 4v16"],
+  },
+  "select.jackknife": {
+    cls: "select",
+    d: ["M3 17c3 0 3.5-8 6-8s3.5 8 6 8 3.5-5 6-5", "M7 5v3M12 3v3M17 5v3"],
+  },
+  "select.ipls": {
+    cls: "select",
     d: [
       "M3 15c2 0 3-7 5-7s3 8 5 8 3-6 5-6 2 2 3 2",
       "M3 20h18M7.5 18.5v3M12 18.5v3M16.5 18.5v3",
       "M7.5 4h4.5v13H7.5z",
+    ],
+  },
+  "select.spa": {
+    cls: "select",
+    d: ["M3 19c2 0 2.5-6 5-6s3 7 5 7 3-5 5-5 2 2 3 2", "M5 4v15", "M5 9l6-4 3 4"],
+    dots: [
+      [5, 9],
+      [11, 5],
+      [14, 9],
+    ],
+  },
+  "select.cars": {
+    cls: "select",
+    d: ["M4 20V4", "M4 20h16", "M7 16l3-4 3 3 4-8", "M14 7h3v3"],
+    dots: [
+      [7, 16],
+      [10, 12],
+      [13, 15],
+      [17, 7],
     ],
   },
   "select.stability": {
@@ -517,14 +600,78 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
       [19.5, 15, 1.8],
     ],
   },
-  "model.linear": {
+  "model.mlr": {
     cls: "model",
-    provisional: true,
     d: [AXES, "M6 18 20 6", "M9 12.3v3.1M14 13.1v-1.4M17 6.5v2"],
     dots: [
       [9, 12.3],
       [14, 13.1],
       [17, 6.5],
+    ],
+  },
+  "model.ridge": {
+    cls: "model",
+    d: [AXES, "M6 17c2-6 4.5-9 7-9s5 3 7 9"],
+  },
+  "model.lasso": {
+    cls: "model",
+    d: [AXES, "M13 6l4.5 5-4.5 5-4.5-5z"],
+  },
+  "model.elastic_net": {
+    cls: "model",
+    d: [AXES, ring(13, 11, 4.2), "M13 6.8l3.2 4.2-3.2 4.2-3.2-4.2z"],
+  },
+  "model.pcr": {
+    cls: "model",
+    d: ["M4 20 20 4", "m9 9 6 6", "M6 18 21 9"],
+    dots: [
+      [7, 15],
+      [10, 15.5],
+      [9, 11.5],
+      [14.5, 11],
+      [15, 7.5],
+      [17.5, 9],
+    ],
+  },
+  "model.lda": {
+    cls: "model",
+    d: [AXES, "M5 16 19 7"],
+    dots: [
+      [8, 9],
+      [10, 14],
+      [15, 8],
+      [16, 13],
+    ],
+  },
+  "model.qda": {
+    cls: "model",
+    d: [AXES, "M5 7c4 0 3 10 7 10s3-9 7-9"],
+    dots: [
+      [7, 12],
+      [9, 15],
+      [15, 10],
+      [17, 14],
+    ],
+  },
+  "model.pca_lda": {
+    cls: "model",
+    d: ["M4 20 20 4", "M7 8 17 16", "M6 16l4-3"],
+    dots: [
+      [6, 15],
+      [8.5, 12],
+      [14, 13],
+      [16, 9],
+    ],
+  },
+  "model.knn": {
+    cls: "model",
+    d: ["M5 18 11 12l4 4", "M14 8 20 5"],
+    dots: [
+      [5, 18],
+      [11, 12],
+      [15, 16],
+      [17, 6],
+      [19, 5],
     ],
   },
   "model.classifier": {
@@ -539,7 +686,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "model.simca": {
     cls: "model",
-    provisional: true,
     d: [oval(8, 8, 5.5, 3.5), oval(16, 16, 5.5, 3.5)],
     dots: [
       [6, 8],
@@ -552,7 +698,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   // §13 Statistical testing — lime
   "stats.describe": {
     cls: "stats",
-    provisional: true,
     d: ["M5 6v8M3.5 6h3M3.5 14h3", "M12 9v10M10.5 9h3M10.5 19h3", "M19 4v7M17.5 4h3M17.5 11h3"],
     dots: [
       [5, 10, 1.6],
@@ -562,17 +707,14 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "stats.normality": {
     cls: "stats",
-    provisional: true,
     d: ["M3 19c4 0 5-14 9-14s5 14 9 14", "M3 19h18", "M7.5 19v-4M10 19V9M14 19V9M16.5 19v-4"],
   },
   "stats.group_tests": {
     cls: "stats",
-    provisional: true,
     d: ["M4 9h5v8H4zM6.5 5v4M6.5 17v3M4 13h5", "M15 5h5v7h-5zM17.5 3v2M17.5 12v4M15 8.5h5"],
   },
   "stats.rank_tests": {
     cls: "stats",
-    provisional: true,
     d: ["M3 20h4v-4h5v-4h4V8h5"],
     dots: [
       [5, 18],
@@ -583,7 +725,6 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
   "stats.correlation": {
     cls: "stats",
-    provisional: true,
     d: ["M5.6 18.4A9 4 -45 0 1 18.4 5.6 9 4 -45 0 1 5.6 18.4z"],
     dots: [
       [8, 15],

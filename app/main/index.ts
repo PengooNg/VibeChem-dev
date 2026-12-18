@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
-import { availableParallelism, release } from "node:os";
+import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { availableParallelism, release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -22,6 +23,7 @@ import {
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
+import { citationBibtex, citationText } from "./cite";
 import { buildDiagnostics, engineVersions, readErrors, runContext } from "./diagnostics";
 import {
   devEngineCommand,
@@ -33,7 +35,14 @@ import {
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
-import { diagnosticsMessage, isMenuLanguage, type MenuLanguage, menuTemplate } from "./menu";
+import {
+  citeStrings,
+  diagnosticsMessage,
+  isMenuLanguage,
+  type MenuLanguage,
+  menuTemplate,
+} from "./menu";
+import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
@@ -94,10 +103,35 @@ async function copyDiagnostics(language: MenuLanguage): Promise<void> {
   });
 }
 
-function showMenu(language: MenuLanguage): void {
-  const template = menuTemplate(language, process.platform, !app.isPackaged, () => {
-    void copyDiagnostics(language);
+/** Help → Cite VibeChem (TASKS.md T6.14b): copies the citation or its BibTeX entry. */
+async function citeVibeChem(language: MenuLanguage): Promise<void> {
+  const strings = citeStrings(language);
+  const version = app.getVersion();
+  const year = new Date().getFullYear();
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    message: strings.title,
+    detail: `${citationText(version, year)}\n\n${strings.detail}`,
+    buttons: [strings.copyBibtex, strings.copyText, strings.close],
+    cancelId: 2,
+    defaultId: 0,
   });
+  if (response === 0) clipboard.writeText(citationBibtex(version, year));
+  else if (response === 1) clipboard.writeText(citationText(version, year));
+}
+
+function showMenu(language: MenuLanguage): void {
+  const template = menuTemplate(
+    language,
+    process.platform,
+    !app.isPackaged,
+    () => {
+      void copyDiagnostics(language);
+    },
+    () => {
+      void citeVibeChem(language);
+    },
+  );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -115,6 +149,8 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
+    minHeight: 600,
     show: false,
     webPreferences: {
       ...WEB_PREFERENCES,
@@ -184,49 +220,132 @@ void app.whenReady().then(() => {
     }
     return engine === null ? Promise.reject(new Error("engine not started")) : engine.connection();
   });
-  // The chosen path, or null when cancelled; the engine checks what is in it.
-  const pickPath = async (event: IpcMainInvokeEvent, options: OpenDialogOptions) => {
+  // The chosen path(s), or null when cancelled; the engine checks what is in it.
+  const pickPaths = async (
+    event: IpcMainInvokeEvent,
+    options: OpenDialogOptions,
+    multiple = false,
+  ): Promise<string[] | string | null> => {
     const window = BrowserWindow.fromWebContents(event.sender);
     const result = await (window === null
       ? dialog.showOpenDialog(options)
       : dialog.showOpenDialog(window, options));
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return multiple ? result.filePaths : (result.filePaths[0] ?? null);
   };
   ipcMain.handle("project:pick-folder", (event, title: unknown) => {
     if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
-    return pickPath(event, {
+    return pickPaths(event, {
       ...(typeof title === "string" ? { title } : {}),
       properties: ["openDirectory", "createDirectory", "promptToCreate"],
     });
   });
-  ipcMain.handle("data:pick-file", (event, title: unknown, filterName: unknown) => {
-    if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
-    return pickPath(event, {
+  ipcMain.handle(
+    "data:pick-file",
+    (event, title: unknown, filterName: unknown, allFilesFilterName: unknown) => {
+      if (!trusted(event)) throw new Error("data:pick-file refused for an untrusted page");
+      return pickPaths(
+        event,
+        {
+          ...(typeof title === "string" ? { title } : {}),
+          properties: ["openFile", "multiSelections"],
+          filters: [
+            {
+              name: typeof filterName === "string" ? filterName : "Data files",
+              extensions: [
+                "csv",
+                "tsv",
+                "txt",
+                "xlsx",
+                "jdx",
+                "dx",
+                "jcamp",
+                "spc",
+                "spa",
+                "sp",
+                "wdf",
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+              ],
+            },
+            {
+              name: typeof allFilesFilterName === "string" ? allFilesFilterName : "All files",
+              extensions: ["*"],
+            },
+          ],
+        },
+        true,
+      );
+    },
+  );
+  ipcMain.handle("model:pick-file", (event, title: unknown, filterName: unknown) => {
+    if (!trusted(event)) throw new Error("model:pick-file refused for an untrusted page");
+    return pickPaths(event, {
       ...(typeof title === "string" ? { title } : {}),
       properties: ["openFile"],
       filters: [
         {
-          name: typeof filterName === "string" ? filterName : "CSV",
-          extensions: ["csv", "tsv", "txt"],
+          name: typeof filterName === "string" ? filterName : "VibeChem model package",
+          extensions: ["vcm"],
         },
       ],
     });
   });
-  // Save dialog for project `.vcz` export (TASKS.md T4.09b; TECH_STACK.md §10 trusted page only).
-  ipcMain.handle("project:save-file", async (event, title: unknown, defaultName: unknown) => {
-    if (!trusted(event)) throw new Error("project:save-file refused for an untrusted page");
-    const safeDefault = typeof defaultName === "string" ? basename(defaultName) : "";
-    const options: SaveDialogOptions = {
-      ...(typeof title === "string" ? { title } : {}),
-      ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
-      filters: [{ name: "VibeChem project archive", extensions: ["vcz"] }],
-    };
-    const window = BrowserWindow.fromWebContents(event.sender);
-    const result = await (window === null
-      ? dialog.showSaveDialog(options)
-      : dialog.showSaveDialog(window, options));
-    return result.canceled ? null : (result.filePath ?? null);
-  });
+  // Save dialog for project `.vcz` archive, model package `.vcm`, data export, or Python/HTML/PDF
+  // export (TASKS.md T4.09b, T6.13b, T6.03c, T6.14b; TECH_STACK.md §10 trusted page only).
+  // Allowed extensions come from a fixed allowlist.
+  ipcMain.handle(
+    "project:save-file",
+    async (event, title: unknown, defaultName: unknown, kind: unknown) => {
+      if (!trusted(event)) throw new Error("project:save-file refused for an untrusted page");
+      const safeDefault = typeof defaultName === "string" ? basename(defaultName) : "";
+      const filters =
+        kind === "vcm"
+          ? [{ name: "VibeChem model package", extensions: ["vcm"] }]
+          : kind === "data"
+            ? [
+                { name: "CSV", extensions: ["csv"] },
+                { name: "Excel", extensions: ["xlsx"] },
+              ]
+            : kind === "csv"
+              ? [{ name: "CSV", extensions: ["csv"] }]
+              : kind === "xlsx"
+                ? [{ name: "Excel", extensions: ["xlsx"] }]
+                : kind === "py"
+                  ? [{ name: "Python script", extensions: ["py"] }]
+                  : kind === "html"
+                    ? [{ name: "HTML report", extensions: ["html"] }]
+                    : kind === "tiff"
+                      ? [{ name: "TIFF", extensions: ["tiff", "tif"] }]
+                      : kind === "pdf"
+                        ? [{ name: "PDF", extensions: ["pdf"] }]
+                        : kind === "eps"
+                          ? [{ name: "EPS", extensions: ["eps"] }]
+                          : kind === "svg"
+                            ? [{ name: "SVG", extensions: ["svg"] }]
+                            : kind === "png"
+                              ? [{ name: "PNG", extensions: ["png"] }]
+                              : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
+      const options: SaveDialogOptions = {
+        ...(typeof title === "string" ? { title } : {}),
+        ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
+        filters,
+      };
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const result = await (window === null
+        ? dialog.showSaveDialog(options)
+        : dialog.showSaveDialog(window, options));
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+  );
   // The menu follows the language of the page (preload.ts watches `<html lang>`).
   ipcMain.on("menu:language", (event, language: unknown) => {
     if (trusted(event) && isMenuLanguage(language)) showMenu(language);
@@ -237,6 +356,48 @@ void app.whenReady().then(() => {
     if (!trusted(event)) throw new Error("theme:set refused for an untrusted page");
     if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
     nativeTheme.themeSource = mode;
+  });
+
+  // Report PDF (TASKS.md T6.14b; DATA_MODEL.md §2.9): the engine's HTML is printed to PDF in a
+  // hidden window with JavaScript off, so nothing in it can reach the network.
+  const reports = createReportPrinter({
+    tmp: tmpdir(),
+    fs: {
+      mkdtemp: (prefix) => mkdtemp(prefix),
+      exists: (path) =>
+        access(path).then(
+          () => true,
+          () => false,
+        ),
+      writeFile: (path, data) => writeFile(path, data),
+      rename: (from, to) => rename(from, to),
+      rm: (path, options) => rm(path, options),
+    },
+    createWindow: ({ show, webPreferences }) => {
+      const window = new BrowserWindow({ show, webPreferences });
+      return {
+        loadFile: (file) => window.loadFile(file),
+        printToPDF: (options) => window.webContents.printToPDF(options),
+        close: () => {
+          if (!window.isDestroyed()) window.close();
+        },
+      };
+    },
+  });
+  app.on("before-quit", () => {
+    void reports.discard();
+  });
+  ipcMain.handle("report:temp-path", (event) => {
+    if (!trusted(event)) throw new Error("report:temp-path refused for an untrusted page");
+    return reports.tempPath();
+  });
+  ipcMain.handle("report:print-pdf", (event, pdfPath: unknown) => {
+    if (!trusted(event)) throw new Error("report:print-pdf refused for an untrusted page");
+    return reports.printPdf(pdfPath);
+  });
+  ipcMain.handle("report:discard", (event) => {
+    if (!trusted(event)) throw new Error("report:discard refused for an untrusted page");
+    return reports.discard();
   });
 
   // The page reports what it is running; only engine ids are kept.

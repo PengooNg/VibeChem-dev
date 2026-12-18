@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/scaling.py
 """
-Block:          Mean-centring, autoscaling and Pareto scaling (column scalings)
+Block:          Mean-centring, autoscaling, Pareto and range scaling (column scalings)
 Class:          preprocess
 Ports:          in  -> spectra   : Spectra
                 out -> spectra   : Spectra
                 out -> transform : Transform
 Reference:      van den Berg et al. (2006), BMC Genomics 7, 142
-METHODS:        docs/METHODS.md#mean-centre, #autoscale, #pareto, #y-scaling
+METHODS:        docs/METHODS.md#mean-centre, #autoscale, #pareto, #range-scale, #y-scaling
 Implementation: own NumPy code (StandardScaler uses ddof 0, METHODS.md N2)
 Fitted:         Yes (column means and SDs learned in ``fit`` from training rows only)
 Reviewer:       Quan
 
-The three blocks share one implementation: x~ = (x - mean) / s**power with s the
-training column SD (ddof 1) and power 0 (mean-centring), 1 (autoscaling) or 0.5
-(Pareto). The ``# Step`` numbers follow METHODS.md#autoscale; mean-centring skips
-Steps 2-3. ``target = y`` scales the responses instead of X (METHODS.md#y-scaling);
+The four blocks share one implementation: x~ = (x - mean) / spread with spread = s**power,
+s the training column SD (ddof 1) and power 0 (mean-centring), 1 (autoscaling) or 0.5
+(Pareto), or spread = max - min of the training column (range scaling). The ``# Step``
+numbers follow METHODS.md#autoscale; mean-centring skips Steps 2-3. ``target = y`` scales the responses instead of X (METHODS.md#y-scaling);
 :func:`inverse_y` maps scaled predictions back to original Y units.
 """
 
@@ -54,8 +54,8 @@ class _ColumnScaling(Block):
         # Step 1: Column means of the training rows
         mean = values.mean(axis=0)
 
-        # Step 2: Column SDs (ddof 1), raised to ``power``. Step 3: a column whose
-        # training values are all equal (also n = 1) gets scale 1, with a warning (N3)
+        # Step 2: Column spread (SD with ddof 1 raised to ``power``, or the range). Step 3: a
+        # column whose training values are all equal (also n = 1) gets scale 1, with a warning (N3)
         scale = np.ones_like(mean)
         if self.power:
             flat = np.ptp(values, axis=0) == 0
@@ -64,7 +64,7 @@ class _ColumnScaling(Block):
                 warnings.warn(
                     VibeChemWarning(BLOCK_CONSTANT_COLUMNS, {"columns": columns}), stacklevel=2
                 )
-            scale[~flat] = values[:, ~flat].std(axis=0, ddof=1) ** self.power
+            scale[~flat] = self._spread(values[:, ~flat])
 
         if params.target == "X":
             return State(
@@ -74,6 +74,9 @@ class _ColumnScaling(Block):
         return State(
             {"target": "y", "y_columns": list(spectra.y_columns)}, {"mean": mean, "scale": scale}
         )
+
+    def _spread(self, values: NDArray[np.float64]) -> NDArray[np.float64]:
+        return values.std(axis=0, ddof=1) ** self.power
 
     def apply(
         self,
@@ -110,6 +113,15 @@ class Pareto(_ColumnScaling):
     block_id = "preprocess.pareto"
     icon = "glyph-pareto"
     power = 0.5
+
+
+class RangeScale(_ColumnScaling):
+    block_id = "preprocess.range_scale"
+    icon = "glyph-range-scale"
+    power = 1.0  # any non-zero value: the spread is the range, not a power of the SD
+
+    def _spread(self, values: NDArray[np.float64]) -> NDArray[np.float64]:
+        return np.ptp(values, axis=0)
 
 
 def inverse_y(state: State, y_scaled: NDArray[np.float64]) -> NDArray[np.float64]:

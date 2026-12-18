@@ -44,9 +44,12 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     // While it runs, tab 2 is shown and edited.
     await tabs.getByRole("tab").nth(1).click();
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
+    await library
+      .getByRole("button", { name: "Savitzky–Golay", exact: true })
+      .first()
+      .press("Enter", {
+        timeout: 90_000,
+      });
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
     await expect(canvas.locator('.react-flow__node[data-id="nd_snv"]')).toHaveCount(0);

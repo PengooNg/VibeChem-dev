@@ -45,13 +45,14 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    const snvButton = library.getByRole("button", { name: "SNV" });
+    const snvButton = library.getByRole("button", { name: "SNV", exact: true }).first();
     await expect(snvButton).toBeVisible({ timeout: 90_000 });
 
     const viewport = window.locator(".react-flow__viewport");
     await expect(viewport).toBeVisible();
     const initialTransform = await viewport.getAttribute("style");
 
+    await snvButton.scrollIntoViewIfNeeded();
     const snvBox = await snvButton.boundingBox();
     expect(snvBox).not.toBeNull();
     const cx = (snvBox?.x ?? 0) + (snvBox?.width ?? 0) / 2;
@@ -91,7 +92,7 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
       { blockId: "preprocess.savgol", name: "Savitzky–Golay" },
       { blockId: "model.pls", name: "PLS regression" },
     ]) {
-      const btn = library.getByRole("button", { name: pilot.name });
+      const btn = library.getByRole("button", { name: pilot.name, exact: true }).first();
       await btn.scrollIntoViewIfNeeded();
       const box = await btn.boundingBox();
       expect(box).not.toBeNull();

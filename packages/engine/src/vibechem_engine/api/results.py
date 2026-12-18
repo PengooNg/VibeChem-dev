@@ -23,7 +23,9 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
 from vibechem_core.block import State
+from vibechem_core.blocks.model.pls import vip
 from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_core.metrics import confusion_matrix
 from vibechem_engine.api import preview
 from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
 from vibechem_engine.api.models import (
@@ -90,11 +92,132 @@ def _finite(value: Any) -> Any:
     return value
 
 
+def _finite_float(value: Any) -> float | None:
+    """``value`` as a float, or ``None`` when absent or non-finite."""
+    if value is None:
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _model_spectra(state: State) -> dict[str, Any] | None:
+    """``StateSummary.model_spectra`` of a model state, else ``None`` (DATA_MODEL.md §2.8)."""
+    arrays = state.arrays
+    if "axis" not in arrays or not ("coefficients" in arrays or "loadings" in arrays):
+        return None
+    if _projection(state) is not None:
+        return None
+    n_components = int(cast(int, state.values.get("n_components", 0)))
+    names = state.values.get("y_columns") or state.values.get("classes") or []
+    return {
+        "axis_unit": str(state.values.get("axis_unit", "index")),
+        "n_components": n_components,
+        "y_columns": [str(name) for name in cast(list[Any], names)],
+        "has_coefficients": "coefficients" in arrays,
+        "has_vip": all(k in arrays for k in ("weights", "scores", "y_loadings"))
+        and n_components >= 1,
+        "has_loadings": "loadings" in arrays,
+    }
+
+
+def _projection(state: State) -> dict[str, Any] | None:
+    """``StateSummary.projection`` of a projection state, else ``None`` (DATA_MODEL.md §2.8)."""
+    arrays = state.arrays
+    if not all(name in arrays for name in ("loadings", "explained_variance_ratio", "eigenvalues")):
+        return None
+    loadings = np.asarray(arrays["loadings"])
+    n_components = state.values.get("n_components", loadings.shape[1])
+    return {
+        "n_components": int(cast(int, n_components)),
+        "axis_unit": str(state.values.get("axis_unit", "")),
+        "explained_variance_ratio": _finite(
+            np.asarray(arrays["explained_variance_ratio"]).tolist()
+        ),
+        "eigenvalues": _finite(np.asarray(arrays["eigenvalues"]).tolist()),
+        "t2_limit_calibration": _finite(state.values.get("t2_limit_calibration")),
+        "t2_limit_new": _finite(state.values.get("t2_limit_new")),
+        "q_limit": _finite(state.values.get("q_limit")),
+    }
+
+
+def _result_diagnostics(value: Results) -> dict[str, Any]:
+    """The read-only diagnostic payloads of a ``Results`` summary (DATA_MODEL.md §2.8)."""
+    details = value.details
+    cv_curve = None
+    if "lv" in details and "rmsecv" in details:
+        se = details.get("rmsecv_fold_se")
+        global_min = details.get("n_lv_global_min")
+        lv_rule = details.get("lv_rule")
+        n_lv = _finite_float(value.metrics.get("n_lv"))
+        cv_curve = {
+            "lv": [int(x) for x in details["lv"]],
+            "rmsecv": _finite([float(x) for x in details["rmsecv"]]),
+            "rmsecv_fold_se": None if se is None else _finite([float(x) for x in se]),
+            "n_lv": None if n_lv is None else int(n_lv),
+            "n_lv_global_min": None if global_min is None else int(global_min),
+            "lv_rule": None if lv_rule is None else str(lv_rule),
+        }
+    outer = None
+    if isinstance(details.get("outer"), list):
+        outer = [
+            {
+                "fold": int(e["fold"]),
+                "repeat": int(e["repeat"]),
+                "candidate": int(e["candidate"]),
+                "chain": str(e["chain"]),
+                "n_lv": int(e["n_lv"]),
+                "inner_rmsecv": _finite_float(e.get("inner_rmsecv")),
+            }
+            for e in cast(list[Mapping[str, Any]], details["outer"])
+        ]
+    permutation = None
+    if value.kind == "permutation" and "correlations" in details:
+        permutation = {
+            "score_name": str(details.get("score_name", "")),
+            "n_permutations": int(details["n_permutations"]),
+            "n_lv": int(details["n_lv"]),
+            "correlations": _finite([float(x) for x in details["correlations"]]),
+            "scores_train": _finite([float(x) for x in details["scores_train"]]),
+            "scores_cv": _finite([float(x) for x in details["scores_cv"]]),
+            "intercept_train": _finite_float(details.get("intercept_train")),
+            "slope_train": _finite_float(details.get("slope_train")),
+            "intercept_cv": _finite_float(details.get("intercept_cv")),
+            "slope_cv": _finite_float(details.get("slope_cv")),
+            "p_value": _finite_float(details.get("p_value")),
+            "p_value_train": _finite_float(details.get("p_value_train")),
+        }
+    selections = None
+    if isinstance(details.get("selections"), list):
+        selections = [
+            {
+                "node_id": str(e["node_id"]),
+                "block_id": str(e["block_id"]),
+                "fold": int(e["fold"]),
+                "repeat": int(e["repeat"]),
+                "selected": [float(x) for x in e["selected"]],
+            }
+            for e in cast(list[Mapping[str, Any]], details["selections"])
+        ]
+    return {
+        "cv_curve": cv_curve,
+        "outer": outer,
+        "permutation": permutation,
+        "selections": selections,
+    }
+
+
 def summary(value: object, producer: Producer) -> dict[str, Any]:
     """The type-specific ``content`` of a result summary (DATA_MODEL.md §4.2)."""
     if isinstance(value, State):  # Model / Transform: the cached State holds no more
-        return {"producer": {"block_id": producer.block_id,
-                "block_version": producer.block_version, "params": dict(producer.params)}}  # fmt: skip
+        return {
+            "producer": {
+                "block_id": producer.block_id,
+                "block_version": producer.block_version,
+                "params": dict(producer.params),
+            },
+            "projection": _projection(value),
+            "model_spectra": _model_spectra(value),
+        }
     if isinstance(value, SpectralDataset):
         axis = value.axis
         return {
@@ -116,8 +239,16 @@ def summary(value: object, producer: Producer) -> dict[str, Any]:
             "groups_respected": value.groups_respected,
         }
     if isinstance(value, Results):
+        found = value.predictions or {}
+        confusion = None
+        classes = [c.removeprefix("score_") for c in found if c.startswith("score_")]
+        if classes and "class_true" in found and "class_pred" in found:
+            matrix = confusion_matrix(found["class_true"], found["class_pred"], classes)
+            confusion = {"classes": classes, "matrix": matrix.tolist()}
         return {"kind": value.kind, "metrics": _finite(value.metrics), "y_unit": value.y_unit,
-                "leakage_safe": value.leakage_safe}  # fmt: skip
+                "leakage_safe": value.leakage_safe,
+                "per_column": _finite(value.details.get("per_column")),
+                "confusion": confusion, **_result_diagnostics(value)}  # fmt: skip
     table = cast(Mapping[str, Any], value)  # a Table: column -> array
     columns = [(name, np.asarray(column)) for name, column in table.items()]
     return {
@@ -132,14 +263,58 @@ def data_columns(value: object, table: str | None) -> _Columns:
     a ``Results`` table. ``REQUEST_INVALID`` for a result without that table."""
     if isinstance(value, Results):
         name = table or "predictions"
+        if name not in ("predictions", "candidates"):
+            raise invalid(("query", "table"), f"This result has no {name} table")
         found = value.candidates if name == "candidates" else value.predictions
         if found is None:
             raise invalid(("query", "table"), f"This result has no {name} table")
         return list(found.items())
+    if isinstance(value, State):
+        if table == "loadings":
+            arrays = value.arrays
+            if _projection(value) is not None and "axis" in arrays:
+                loadings = np.asarray(arrays["loadings"], dtype=np.float64)
+                axis = np.asarray(arrays["axis"], dtype=np.float64)
+                return [
+                    ("axis", axis),
+                    *(
+                        (f"pc_{i + 1}", np.asarray(loadings[:, i], dtype=np.float64))
+                        for i in range(loadings.shape[1])
+                    ),
+                ]
+            raise invalid(("query", "table"), "This result has no loadings table")
+        if table == "model_spectra":
+            spectra = _model_spectra(value)
+            if spectra is None:
+                raise invalid(("query", "table"), "This result has no model_spectra table")
+            arrays = value.arrays
+            columns: _Columns = [("axis", np.asarray(arrays["axis"], dtype=np.float64))]
+            if "coefficients" in arrays:
+                coef = np.asarray(arrays["coefficients"], dtype=np.float64)
+                if coef.ndim == 1:
+                    coef = coef.reshape(-1, 1)
+                raw_names = value.values.get("y_columns") or value.values.get("classes") or []
+                names = [str(n) for n in cast(list[Any], raw_names)]
+                if len(names) != coef.shape[1]:
+                    names = [f"y_{i}" for i in range(coef.shape[1])]
+                columns += [
+                    (f"coef_{name}", np.asarray(coef[:, i], dtype=np.float64))
+                    for i, name in enumerate(names)
+                ]
+            if spectra["has_vip"]:
+                columns.append(("vip", np.asarray(vip(value), dtype=np.float64)))
+            if "loadings" in arrays:
+                loadings = np.asarray(arrays["loadings"], dtype=np.float64)
+                if loadings.ndim == 1:
+                    loadings = loadings.reshape(-1, 1)
+                columns += [
+                    (f"loading_{i + 1}", np.asarray(loadings[:, i], dtype=np.float64))
+                    for i in range(loadings.shape[1])
+                ]
+            return columns
+        raise invalid(("path", "result_key"), "A Model or Transform has no table")
     if table is not None:
         raise invalid(("query", "table"), "Only Results have named tables")
-    if isinstance(value, State):
-        raise invalid(("path", "result_key"), "A Model or Transform has no table")
     if isinstance(value, SpectralDataset):  # the §4.4 table view, plus row_index
         columns: _Columns = [("sample_id", np.array(value.sample_ids, dtype=np.str_))]
         if value.group_ids is not None:
@@ -197,7 +372,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         The caller holds ``session.lock``."""
         path, project = session.opened(project_id)
         with runs.lock:
-            producer = runs.records.producers.get(key)
+            producer = runs.records.producers.get((project_id, key))
         if producer is None:
             raise gone(key)
         if producer.dataset_id is not None:
@@ -238,7 +413,9 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         "/projects/{project_id}/results/{result_key}/data", response_class=Response, **arrow()
     )
     def data(  # pyright: ignore[reportUnusedFunction]
-        project_id: str, result_key: str, table: Literal["predictions", "candidates"] | None = None
+        project_id: str,
+        result_key: str,
+        table: Literal["predictions", "candidates", "loadings", "model_spectra"] | None = None,
     ) -> Response:
         with session.lock:
             path, producer, size, _ = known(project_id, result_key)
@@ -270,6 +447,10 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 content, mode = preview.spectra(value, width=width, rows=rows,
                                                 max_lines=max_lines, color_by=color_by,
                                                 x_range=x_range)  # fmt: skip
+            elif view == "scatter" and isinstance(value, Results):
+                content, mode = preview.scatter(value), "scatter"
+            elif view == "curve" and isinstance(value, Results):
+                content, mode = preview.roc(value), "curve"
             elif view == "table" and isinstance(value, Results):
                 names = list(value.metrics)
                 metrics = [("metric", np.array(names, dtype=np.str_)),
@@ -328,7 +509,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 assert record is not None
                 key = port.result_key
                 value = None if key is None else read(path, key, record.dataset_id)
-                producer = None if key is None else runs.records.producers.get(key)
+                producer = None if key is None else runs.records.producers.get((project_id, key))
                 if value is None or producer is None:
                     state = "stale" if state == "done" else state
                     continue

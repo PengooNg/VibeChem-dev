@@ -18,6 +18,8 @@ export type Action =
   | "duplicate"
   | "group"
   | "ungroup"
+  | "focus-mode"
+  | "auto-layout"
   | "new-tab"
   | "next-tab"
   | "prev-tab"
@@ -43,6 +45,8 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
     if (key === "y" && event.ctrlKey) return "redo";
     if (key === "tab") return event.shiftKey ? "prev-tab" : "next-tab";
     if (key === "g") return event.shiftKey ? "ungroup" : "group";
+    if (key === "f" && event.shiftKey) return "focus-mode";
+    if (key === "l" && event.shiftKey) return "auto-layout";
     if (event.shiftKey) return null;
     if (key === "t") return "new-tab";
     if (key === "k") return "palette";

@@ -26,6 +26,7 @@ const ROWS = [
   "tabs",
   "sheet",
 ] as const;
+const VIEW_ROWS = ["focus_mode", "auto_layout"] as const;
 
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -72,6 +73,16 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
                 </td>
                 <td className="text-muted-foreground py-1.5 align-top break-words">
                   {t(`shortcuts.rows.${row}.action`)}
+                </td>
+              </tr>
+            ))}
+            {VIEW_ROWS.map((row) => (
+              <tr key={row} className="border-b last:border-b-0">
+                <td className="py-1.5 pr-3 align-top font-mono break-words whitespace-pre-line">
+                  {t(`shortcuts.${row}.keys`)}
+                </td>
+                <td className="text-muted-foreground py-1.5 align-top break-words">
+                  {t(`shortcuts.${row}.action`)}
                 </td>
               </tr>
             ))}

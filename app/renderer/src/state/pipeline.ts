@@ -92,6 +92,10 @@ interface PipelineState {
 }
 
 const COLUMNS = 3;
+/** Fallback block size and clear space when placing a clicked block in a free grid slot. */
+const NODE_SIZE = { width: 192, height: 112 };
+const SLOT_PADDING = 20;
+const SLOT = { stepX: 220, stepY: 170, top: 90 };
 /** How far a duplicate lands from its original, canvas px (lower right, so both stay visible). */
 const DUPLICATE_OFFSET = 24;
 /** Undo entries kept (TASKS.md T4.06e). */
@@ -132,6 +136,30 @@ const same = (a: Tracked, b: Tracked) => JSON.stringify(a) === JSON.stringify(b)
 /** Number after the last `_` of an id (`nd_12` → 12), or 0. */
 const serial = (id: string) => Number(/_(\d+)$/.exec(id)?.[1] ?? 0);
 
+/** Whether a block at `slot` overlaps any block already on the canvas (padded clear space). */
+function slotFree(slot: number, nodes: readonly PipelineNode[]): boolean {
+  const x = (slot % COLUMNS) * SLOT.stepX;
+  const y = SLOT.top + Math.floor(slot / COLUMNS) * SLOT.stepY;
+  const left = x - SLOT_PADDING;
+  const right = x + NODE_SIZE.width + SLOT_PADDING;
+  const top = y - SLOT_PADDING;
+  const bottom = y + NODE_SIZE.height + SLOT_PADDING;
+  return nodes.every((n) => {
+    const width = n.measured?.width ?? NODE_SIZE.width;
+    const height = n.measured?.height ?? NODE_SIZE.height;
+    const nx = n.position.x;
+    const ny = n.position.y;
+    return nx >= right || nx + width <= left || ny >= bottom || ny + height <= top;
+  });
+}
+
+/** First grid slot from 0 that does not overlap any existing block. */
+function firstFreeSlot(nodes: readonly PipelineNode[]): number {
+  let slot = 0;
+  while (!slotFree(slot, nodes)) slot += 1;
+  return slot;
+}
+
 export const usePipeline = create<PipelineState>()(
   temporal(
     (set, get) => ({
@@ -145,10 +173,10 @@ export const usePipeline = create<PipelineState>()(
       add: (blockId, position) => {
         const id = `nd_${String(get().next)}`;
         set((s) => {
-          const slot = s.unplaced;
+          const slot = position === undefined ? firstFreeSlot(s.nodes) : s.unplaced;
           const at = position ?? {
-            x: (slot % COLUMNS) * 220,
-            y: 90 + Math.floor(slot / COLUMNS) * 170,
+            x: (slot % COLUMNS) * SLOT.stepX,
+            y: SLOT.top + Math.floor(slot / COLUMNS) * SLOT.stepY,
           };
           const node: PipelineNode = {
             id,

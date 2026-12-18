@@ -43,10 +43,16 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
   try {
     const window = await roomy(first);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    await library.getByRole("button", { name: "Savitzky–Golay" }).press("Enter", {
-      timeout: 90_000,
-    });
-    await library.getByRole("button", { name: "PLS regression" }).press("Enter");
+    await library
+      .getByRole("button", { name: "Savitzky–Golay", exact: true })
+      .first()
+      .press("Enter", {
+        timeout: 90_000,
+      });
+    await library
+      .getByRole("button", { name: "PLS regression", exact: true })
+      .first()
+      .press("Enter");
     const canvas = window.locator(".react-flow");
     const port = (block: string, side: "source" | "target") =>
       canvas

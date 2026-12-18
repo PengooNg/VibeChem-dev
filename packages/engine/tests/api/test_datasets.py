@@ -52,6 +52,12 @@ class Project:
         inspected = self.inspect(path).json()
         return self.commit(inspected["import_id"], roles(inspected, **changes))
 
+    def merge(self, dataset_id: str, table: Path, **extra: Any) -> Any:
+        body = {"paths": [str(table)], "name": "Merged", **extra}
+        return self.client.post(
+            f"{self.url}/datasets/{dataset_id}/metadata", json=body, headers=self.auth
+        )
+
 
 def roles(inspected: dict[str, Any], **changes: Any) -> dict[str, Any]:
     """The suggested roles as a commit body (axis unit and signal unit confirmed)."""
@@ -79,6 +85,9 @@ def test_inspect_previews_the_file_and_suggests_roles(project: Project) -> None:
     assert (body["detected_format"], body["n_rows"], body["n_columns"]) == ("csv", 60, 403)
     assert len(body["preview_rows"]) == 10
     assert body["preview_rows"][0][:2] == ["1", "85.3"]  # numeric cells written back as text
+    assert body["columns"][:2] == ["sample", "octane"]
+    assert len(body["columns"]) == body["n_columns"]
+    assert all(len(row) == len(body["columns"]) for row in body["preview_rows"])
     assert body["suggested_roles"] == {
         "sample_id": "sample", "group_id": None, "y": ["octane"], "class_label": None,
         "metadata": [],
@@ -136,6 +145,96 @@ def test_the_same_data_gives_the_same_result_key(project: Project) -> None:
     assert other["result_key"] != first["result_key"]
 
 
+def metadata_table(
+    tmp_path: Path, rows: list[tuple[str, ...]], header: str = "sample,origin,batch"
+) -> Path:
+    table = tmp_path / "lab.csv"
+    table.write_text("\n".join([header, *(",".join(row) for row in rows)]) + "\n", encoding="utf-8")
+    return table
+
+
+def test_merge_adds_metadata_by_sample_id_and_keeps_the_source(
+    project: Project, tmp_path: Path
+) -> None:
+    source = project.import_csv().json()
+    table = metadata_table(tmp_path, [("60", "FR", "A"), ("1", "DE", "B"), ("999", "XX", "C")])
+    response = project.merge(
+        source["dataset_id"],
+        table,
+        name="Gasoline NIR + lab",
+        options={"metadata": ["origin", "batch"]},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["dataset_id"] != source["dataset_id"]
+    assert body["name"] == "Gasoline NIR + lab"
+    assert body["metadata_columns"] == ["origin", "batch"]
+    assert body["merge"] == {
+        "matched": 2,
+        "unmatched_dataset": [str(i) for i in range(2, 60)],
+        "unmatched_table": ["999"],
+        "columns": ["origin", "batch"],
+    }
+    assert [f["path"] for f in body["source_files"]] == [CSV.as_posix(), table.as_posix()]
+
+    merged = load_dataset(project.folder, body["dataset_id"])
+    assert merged.metadata is not None
+    assert merged.metadata["origin"].tolist()[0] == "DE"  # sample 1 → DE, by ID
+    assert merged.metadata["origin"].tolist()[59] == "FR"  # sample 60 → FR, never by position
+    assert merged.metadata["batch"].tolist()[0] == "B"
+    assert merged.metadata["batch"].tolist()[59] == "A"
+    assert list(merged.metadata["origin"][1:59]) == [""] * 58
+    # the source dataset is unchanged, and both are listed
+    assert load_dataset(project.folder, source["dataset_id"]).metadata is None
+    listed = project.client.get(f"{project.url}/datasets", headers=project.auth).json()
+    assert [d["dataset_id"] for d in listed["datasets"]] == [
+        source["dataset_id"],
+        body["dataset_id"],
+    ]
+
+
+def test_merge_takes_the_suggested_sample_id_and_metadata_columns(
+    project: Project, tmp_path: Path
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    table = metadata_table(tmp_path, [("1", "FR")], header="sample,origin")
+    body = project.merge(dataset_id, table).json()
+    assert body["metadata_columns"] == ["origin"]
+    assert body["merge"]["matched"] == 1
+
+    # Numeric-only metadata CSVs also merge cleanly when options.metadata is omitted.
+    numeric_table = tmp_path / "num_meta.csv"
+    numeric_table.write_text("sample,temp,batch_num\n1,22.5,10\n2,23.1,20\n", encoding="utf-8")
+    body_num = project.merge(dataset_id, numeric_table).json()
+    assert body_num["metadata_columns"] == ["temp", "batch_num"]
+    assert body_num["merge"]["matched"] == 2
+
+
+def test_merge_refuses_bad_tables_and_unknown_datasets(project: Project, tmp_path: Path) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    duplicate = metadata_table(tmp_path, [("1", "FR", "A"), ("1", "DE", "B")])
+    body = check_error(
+        project.merge(dataset_id, duplicate, options={"metadata": ["origin"]}),
+        422,
+        "REQUEST_INVALID",
+    )
+    assert body["params"]["errors"][0]["location"] == "body.options"
+    assert "Duplicate sample IDs" in body["params"]["errors"][0]["detail"]
+    one = metadata_table(tmp_path, [("1", "FR", "A")])
+    cases: list[dict[str, Any]] = [
+        {"metadata": ["nope"]},
+        {"sample_id": "nope"},
+        {"metadata": []},
+        {"metadata": ["origin", "origin"]},
+    ]
+    for options in cases:
+        body = check_error(project.merge(dataset_id, one, options=options), 422, "REQUEST_INVALID")
+        assert body["params"]["errors"][0]["location"].startswith("body.options")
+    check_error(
+        project.merge("ds_0", one, options={"metadata": ["origin"]}), 404, "DATASET_NOT_FOUND"
+    )
+
+
 def _with_gap(tmp_path: Path, column: int) -> Path:
     lines = CSV.read_text(encoding="utf-8").splitlines()
     for row in (3, 7):
@@ -147,16 +246,16 @@ def _with_gap(tmp_path: Path, column: int) -> Path:
     return path
 
 
-@pytest.mark.parametrize(("column", "role", "name"), [(12, "X", "920"), (1, "y", "octane")])
-def test_non_finite_values_are_refused_at_commit(
-    project: Project, tmp_path: Path, column: int, role: str, name: str
-) -> None:
-    body = check_error(
-        project.import_csv(_with_gap(tmp_path, column)), 422, "DATASET_VALUES_NOT_FINITE"
-    )
-    assert body["params"] == {"role": role, "count": 2, "column": name}
-    assert list((project.folder / "data").iterdir()) == []
-    assert project.client.get(project.url, headers=project.auth).json()["datasets"] == []
+def test_nan_in_x_commits_while_nan_in_y_is_refused(project: Project, tmp_path: Path) -> None:
+    # D4 / N1 (Quan 2026-12-14): NaN in X commits cleanly so data.impute / data.interpolate can run.
+    ok = project.import_csv(_with_gap(tmp_path, 12))
+    assert ok.status_code == 201
+    loaded = load_dataset(project.folder, ok.json()["dataset_id"])
+    assert int(np.isnan(loaded.X).sum()) == 2
+
+    # Non-finite Y is still rejected at commit.
+    body = check_error(project.import_csv(_with_gap(tmp_path, 1)), 422, "DATASET_VALUES_NOT_FINITE")
+    assert body["params"] == {"role": "y", "count": 2, "column": "octane"}
 
 
 @pytest.mark.parametrize(

@@ -14,9 +14,15 @@ from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.metrics import accuracy_score, recall_score, roc_auc_score  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import parse_params
-from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.block import NoParams, parse_params
+from vibechem_core.blocks.model.elastic_net import ElasticNet, ElasticNetParams
+from vibechem_core.blocks.model.lasso import Lasso, LassoParams
+from vibechem_core.blocks.model.mlr import MLR
+from vibechem_core.blocks.model.pcr import PCR, PCRParams
+from vibechem_core.blocks.model.pls import PLS, PLSParams, pls_diagnostics, truncate
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
+from vibechem_core.blocks.model.ridge import Ridge, RidgeParams
+from vibechem_core.blocks.model.simca import SIMCA, SIMCAParams
 from vibechem_core.blocks.validate.cv import (
     VALIDATION_CLASS_MISSING_IN_FOLD,
     VALIDATION_FOLDS_INVALID,
@@ -28,6 +34,8 @@ from vibechem_core.blocks.validate.cv import (
 )
 from vibechem_core.blocks.validate.folds import (
     KFold,
+    MonteCarloCV,
+    MonteCarloParams,
     RepeatedKFold,
     RepeatedKFoldParams,
     ShuffledFoldParams,
@@ -108,6 +116,22 @@ def test_curve_matches_scikit_learn_and_metrics_are_at_the_chosen_lv() -> None:
     assert sorted(result.predictions["row_index"].tolist()) == sorted(data.row_index.tolist())
     assert result.y_unit == "%"
     assert np.isnan(result.details["rmsecv_repeat_sd"])
+
+
+def test_cv_regression_predictions_include_pls_diagnostics_of_each_fold() -> None:
+    data = dataset()
+    folds = kfold(data)
+    state = PLS().fit(data, parse_params(PLSParams, {"n_components": N_LV}))
+    fold_runs = runs(data, folds)
+    result = cast(
+        Results,
+        CrossValidation().apply(state, folds, parse_params(CVParams, {}), fold_runs)["results"],
+    )
+    n_lv = int(result.metrics["n_lv"])
+    preds = cast(dict[str, NDArray[Any]], result.predictions)
+    expected = [pls_diagnostics(truncate(run.state, n_lv), run.validation) for run in fold_runs]
+    for name in ("t2", "q", "leverage", "dmodx"):
+        np.testing.assert_array_equal(preds[name], np.concatenate([d[name] for d in expected]))
 
 
 def test_model_output_predicts_like_a_fit_at_the_chosen_lv() -> None:
@@ -380,6 +404,8 @@ def test_plsda_cv_matches_a_hand_written_scikit_learn_loop() -> None:
     np.testing.assert_array_equal(preds["class_true"], truth[order])
     np.testing.assert_array_equal(preds["class_pred"], pred[order])
     np.testing.assert_allclose(preds["score_b"], s[order, 1], rtol=1e-6, atol=1e-9)
+    assert "t2" not in preds
+    assert "dmodx" not in preds
     assert result.y_unit is None
     assert set(result.details["per_class"]) == {"a", "b", "c"}
 
@@ -400,3 +426,141 @@ def test_class_missing_from_a_training_fold_warns_and_scores_zero() -> None:
     assert all(p["class"] == "c" for p in found)
     preds = cast(Any, result.predictions)
     assert (preds["score_c"][preds["class_true"] == "c"] == 0).all()
+
+
+def simca_cv(data: SpectralDataset, folds: FoldSet, **values: Any) -> Results:
+    fit = parse_params(SIMCAParams, {"n_components": 3})
+    fold_runs = [
+        FoldRun(f, SIMCA().fit(data.rows(f.train), fit), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    out = CrossValidation().apply(
+        SIMCA().fit(data, fit), folds, parse_params(CVParams, values), fold_runs
+    )
+    return cast(Results, out["results"])
+
+
+def test_simca_cv_member_columns_equal_score_above_zero() -> None:
+    labels = ["a"] * 8 + ["b"] * 8 + ["c"] * 8
+    data = classes_dataset(labels)
+    folds = kfold(data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", VibeChemWarning)
+        result = simca_cv(data, folds)
+    preds = cast(Any, result.predictions)
+    assert result.metrics["n_lv"] == 1.0
+    for c in ("a", "b", "c"):
+        member = preds[f"member_{c}"]
+        assert member.dtype == np.bool_
+        assert np.array_equal(member, preds[f"score_{c}"] > 0)
+        zero = preds[f"score_{c}"] == 0
+        assert zero.any()
+        assert not member[zero].any()
+
+
+def test_monte_carlo_cv_runs_through_cross_validate_and_matches_sklearn() -> None:
+    data = dataset(n=80)  # 25% -> 20 validation rows per split (ISO 12099 minimum for SECV)
+    folds = MonteCarloCV().apply(
+        data, parse_params(MonteCarloParams, {"n_splits": 6, "test_fraction": 0.25, "seed": 7})
+    )
+    result = cv(data, folds, lv_rule="one_se")
+    position = {r: i for i, r in enumerate(data.row_index.tolist())}
+    y = cast(NDArray[np.float64], data.y)[:, 0]
+    expected_curve: list[float] = []
+    for a in range(1, N_LV + 1):
+        split_rmses: list[float] = []
+        for f in folds.folds:
+            tr = [position[r] for r in f.train.tolist()]
+            va = [position[r] for r in f.validation.tolist()]
+            pls: Any = PLSRegression(n_components=a, scale=False)
+            pls.fit(data.X[tr], y[tr])
+            pred: NDArray[np.float64] = pls.predict(data.X[va]).ravel()
+            split_rmses.append(float(np.sqrt(((pred - y[va]) ** 2).mean())))
+        expected_curve.append(float(np.mean(split_rmses)))
+    np.testing.assert_allclose(result.details["rmsecv"][1:], expected_curve, rtol=1e-10, atol=1e-12)
+    assert np.isfinite(result.details["rmsecv_repeat_sd"])
+    # Also verify row-residual rules (van_der_voet) work on non-partition Monte-Carlo folds
+    state = PLS().fit(data, parse_params(PLSParams, {"n_components": N_LV}))
+    out_vdv = CrossValidation().apply(
+        state,
+        folds,
+        parse_params(CVParams, {"lv_rule": "van_der_voet", "n_randomisations": 199}),
+        runs(data, folds),
+        rng=np.random.default_rng(1),
+    )
+    assert 1 <= int(cast(Results, out_vdv["results"]).metrics["n_lv"]) <= N_LV
+
+
+def test_pcr_cv_picks_an_lv_count_and_model_output_is_a_refit_at_n_lv() -> None:
+    data = dataset()
+    folds = kfold(data)
+    pcr = parse_params(PCRParams, {"n_components": N_LV})
+    fold_runs = [
+        FoldRun(f, PCR().fit(data.rows(f.train), pcr), data.rows(f.validation)) for f in folds.folds
+    ]
+    out = CrossValidation().apply(PCR().fit(data, pcr), folds, parse_params(CVParams, {}), fold_runs)  # fmt: skip
+    result = cast(Results, out["results"])
+    n_lv = int(result.metrics["n_lv"])
+    assert 1 <= n_lv <= N_LV
+    assert result.details["lv"] == list(range(N_LV + 1))
+    assert n_lv == 1 + int(np.argmin(result.details["rmsecv"][1:]))
+    refit = PCR().fit(
+        data, parse_params(PCRParams, {"n_components": n_lv, "n_components_mode": "fixed"})
+    )
+    actual = PCR().apply(data, parse_params(PCRParams, {}), cast(Any, out["model"]))["y_pred_y0"]
+    expected = PCR().apply(data, parse_params(PCRParams, {}), refit)["y_pred_y0"]
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib
+
+
+def test_mlr_cv_has_one_level_and_reports_n_lv_one() -> None:
+    data = dataset()
+    folds = kfold(data)
+    fold_runs = [
+        FoldRun(f, MLR().fit(data.rows(f.train), NoParams()), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    out = CrossValidation().apply(
+        MLR().fit(data, NoParams()), folds, parse_params(CVParams, {}), fold_runs
+    )
+    result = cast(Results, out["results"])
+    assert result.metrics["n_lv"] == 1
+    assert result.details["lv"] == [0, 1]
+    assert len(result.details["rmsecv"]) == 2
+    assert result.metrics["rmsecv"] == pytest.approx(result.details["rmsecv"][1], rel=1e-12)
+    model = cast(Any, out["model"])
+    expected = MLR().apply(data, NoParams(), MLR().fit(data, NoParams()))["y_pred_y0"]
+    actual = MLR().apply(data, NoParams(), model)["y_pred_y0"]
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib
+
+
+def penalised_model(block_id: str) -> tuple[Any, Any]:
+    if block_id == "model.ridge":
+        return Ridge(), parse_params(RidgeParams, {"alpha": 0.5})
+    if block_id == "model.lasso":
+        return Lasso(), parse_params(LassoParams, {"alpha": 0.05})
+    return ElasticNet(), parse_params(ElasticNetParams, {"alpha": 0.05, "l1_ratio": 0.5})
+
+
+@pytest.mark.parametrize("block_id", ["model.ridge", "model.lasso", "model.elastic_net"])
+def test_penalised_models_cv_have_one_level_and_report_n_lv_one(block_id: str) -> None:
+    data = dataset()
+    folds = kfold(data)
+    block, params = penalised_model(block_id)
+    fold_runs = [
+        FoldRun(f, block.fit(data.rows(f.train), params), data.rows(f.validation))
+        for f in folds.folds
+    ]
+    out = CrossValidation().apply(
+        block.fit(data, params), folds, parse_params(CVParams, {}), fold_runs
+    )
+    result = cast(Results, out["results"])
+    assert result.metrics["n_lv"] == 1
+    assert result.details["lv"] == [0, 1]
+    assert len(result.details["rmsecv"]) == 2
+    assert result.metrics["rmsecv"] == pytest.approx(result.details["rmsecv"][1], rel=1e-12)
+    preds = cast(dict[str, Any], result.predictions)
+    assert not any(name in preds for name in ("t2", "q", "leverage", "dmodx"))
+    model = cast(Any, out["model"])
+    expected = block.apply(data, params, block.fit(data, params))["y_pred_y0"]
+    actual = block.apply(data, params, model)["y_pred_y0"]
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)  # T-lib

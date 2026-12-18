@@ -38,23 +38,24 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
     const window = await roomy(app);
     expect(window.url()).toBe("app://vibechem/index.html");
 
-    await seedSnvProject(window, folder);
+    await seedSnvProject(window, folder, { baseline: true });
     // Opening and running go through the page: the engine accepted the app origin (CORS + Origin check).
     await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     await window.getByRole("button", { name: "Run", exact: true }).click();
-    const snv = window.locator('.react-flow__node[data-id="nd_snv"]');
-    await expect(snv.locator('[data-state="done"]'))
+    // The baseline node runs pybaselines inside the frozen engine (T6.02).
+    const last = window.locator('.react-flow__node[data-id="nd_baseline"]');
+    await expect(last.locator('[data-state="done"]'))
       .toBeVisible({ timeout: 90_000 })
       .catch(async (error: unknown) => {
         // Say what the app showed: an engine error in the app bar, or the node's state.
         const alerts = await window.getByRole("alert").allTextContents();
-        const state = await snv
+        const state = await last
           .locator("[data-state]")
           .getAttribute("data-state")
           .catch(() => null);
         throw new Error(
-          `SNV not done (state ${String(state)}; alerts ${JSON.stringify(alerts)})
+          `Baseline not done (state ${String(state)}; alerts ${JSON.stringify(alerts)})
 ${stderr}`,
           { cause: error },
         );

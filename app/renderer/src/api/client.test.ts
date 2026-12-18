@@ -7,7 +7,11 @@ import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  decodeArrowTable,
+  decodePredictions,
+  decodePredictionTable,
   decodePreview,
+  decodeRocCurves,
   decodeSpectra,
   EngineRequestError,
   getEngineConnection,
@@ -270,5 +274,200 @@ describe("decodePreview", () => {
     expect(Array.from(preview.x)).toEqual([900, 902, 904]);
     expect(Array.from(preview.y[0] ?? [])).toEqual([1, 2, 3]);
     expect(preview.rows).toEqual([4]);
+  });
+});
+
+describe("decodeArrowTable", () => {
+  const columnOf = (decoded: ReturnType<typeof decodeArrowTable>, name: string) => {
+    const found = decoded.columns.find((column) => column.name === name);
+    if (found === undefined) throw new Error(`missing column ${name}`);
+    return found;
+  };
+  const numbers = (decoded: ReturnType<typeof decodeArrowTable>, name: string) => {
+    const column = columnOf(decoded, name);
+    if (column.kind !== "number") throw new Error(`expected number column ${name}`);
+    return Array.from(column.values);
+  };
+
+  it("decodes float, int/bigint, string and boolean columns", () => {
+    const sent = tableFromArrays({
+      axis: new Float64Array([900, 902, 904]),
+      row_index: new BigInt64Array([0n, 1n, 2n]),
+      count32: new Int32Array([-1, 0, 2]),
+      sample_id: ["a", "bb", "ccc"],
+      flag: [true, false, true],
+    });
+    const decoded = decodeArrowTable(tableToIPC(sent, "stream"));
+    expect(decoded.numRows).toBe(3);
+    expect(decoded.columns.map((column) => [column.name, column.kind])).toEqual([
+      ["axis", "number"],
+      ["row_index", "number"],
+      ["count32", "number"],
+      ["sample_id", "string"],
+      ["flag", "boolean"],
+    ]);
+    expect(numbers(decoded, "axis")).toEqual([900, 902, 904]);
+    expect(numbers(decoded, "row_index")).toEqual([0, 1, 2]);
+    expect(numbers(decoded, "count32")).toEqual([-1, 0, 2]);
+    const strings = columnOf(decoded, "sample_id");
+    expect(strings.kind === "string" && strings.values).toEqual(["a", "bb", "ccc"]);
+    const booleans = columnOf(decoded, "flag");
+    expect(booleans.kind === "boolean" && booleans.values).toEqual([true, false, true]);
+  });
+
+  it("maps numeric nulls to NaN", () => {
+    const sent = tableFromArrays({ x: [1.5, null, 3.5] });
+    const decoded = decodeArrowTable(tableToIPC(sent, "stream"));
+    const column = columnOf(decoded, "x");
+    if (column.kind !== "number") throw new Error("expected a number column");
+    expect(column.values).toBeInstanceOf(Float64Array);
+    expect(column.values.length).toBe(3);
+    expect(column.values[0]).toBe(1.5);
+    expect(Number.isNaN(column.values[1] ?? 0)).toBe(true);
+    expect(column.values[2]).toBe(3.5);
+  });
+
+  it("decodes an empty table", () => {
+    const empty = decodeArrowTable(tableToIPC(tableFromArrays({}), "stream"));
+    expect(empty).toEqual({ numRows: 0, columns: [] });
+    const noRows = decodeArrowTable(
+      tableToIPC(tableFromArrays({ axis: new Float64Array(0) }), "stream"),
+    );
+    expect(noRows.numRows).toBe(0);
+    expect(noRows.columns).toHaveLength(1);
+    expect(noRows.columns[0]?.name).toBe("axis");
+    expect(noRows.columns[0]?.kind).toBe("number");
+    expect(numbers(noRows, "axis")).toEqual([]);
+  });
+});
+
+describe("decodePredictions", () => {
+  const table = () =>
+    tableFromArrays({
+      sample_id: ["a", "b"],
+      repeat: new BigInt64Array([0n, 1n]),
+      y_true_octane: new Float64Array([85, 86]),
+      y_pred_octane: new Float64Array([85.5, 85]),
+      residual_octane: new Float64Array([0.5, -1]),
+    });
+
+  it("reads sample IDs and one set of values per Y column", () => {
+    const sent = table();
+    sent.schema.metadata.set("y_columns", '["octane"]');
+    const decoded = decodePredictions(tableToIPC(sent, "stream"));
+    const { sampleIds, repeats, columns } = decoded;
+    expect(sampleIds).toEqual(["a", "b"]);
+    expect(repeats).toEqual([0, 1]);
+    expect(columns.map((c) => c.name)).toEqual(["octane"]);
+    expect(Array.from(columns[0]?.measured ?? [])).toEqual([85, 86]);
+    expect(Array.from(columns[0]?.predicted ?? [])).toEqual([85.5, 85]);
+    expect(Array.from(columns[0]?.residual ?? [])).toEqual([0.5, -1]);
+    // Older answers without the diagnostic columns stay valid.
+    expect(decoded.t2).toBeUndefined();
+    expect(decoded.q).toBeUndefined();
+    expect(decoded.leverage).toBeUndefined();
+    expect(decoded.dmodx).toBeUndefined();
+  });
+
+  it("reads the optional T², Q, leverage and DModX diagnostics when present", () => {
+    const sent = tableFromArrays({
+      sample_id: ["a", "b"],
+      repeat: new BigInt64Array([0n, 1n]),
+      y_true_octane: new Float64Array([85, 86]),
+      y_pred_octane: new Float64Array([85.5, 85]),
+      residual_octane: new Float64Array([0.5, -1]),
+      t2: new Float64Array([1.5, 2.5]),
+      q: new Float64Array([0.01, 0.02]),
+      leverage: new Float64Array([0.4, 0.6]),
+      dmodx: new Float64Array([0.3, 0.7]),
+    });
+    sent.schema.metadata.set("y_columns", '["octane"]');
+    const decoded = decodePredictions(tableToIPC(sent, "stream"));
+    expect(Array.from(decoded.t2 ?? [])).toEqual([1.5, 2.5]);
+    expect(Array.from(decoded.q ?? [])).toEqual([0.01, 0.02]);
+    expect(Array.from(decoded.leverage ?? [])).toEqual([0.4, 0.6]);
+    expect(Array.from(decoded.dmodx ?? [])).toEqual([0.3, 0.7]);
+  });
+
+  it("fails on an answer without the Y column names", () => {
+    expect(() => decodePredictions(tableToIPC(table(), "stream"))).toThrow(/y_columns/);
+  });
+});
+
+describe("decodeRocCurves", () => {
+  it("groups one-vs-rest curves by class in class order and reads AUC metadata", () => {
+    const sent = tableFromArrays({
+      class: ["A", "A", "B", "B", "B"],
+      fpr: new Float64Array([0, 1, 0, 0.5, 1]),
+      tpr: new Float64Array([0, 1, 0, 0.8, 1]),
+    });
+    sent.schema.metadata.set("auc", JSON.stringify({ A: 1, B: 0.875 }));
+    const decoded = decodeRocCurves(tableToIPC(sent, "stream"));
+    expect(decoded.curves.map((curve) => curve.className)).toEqual(["A", "B"]);
+    expect(Array.from(decoded.curves[0]?.fpr ?? [])).toEqual([0, 1]);
+    expect(Array.from(decoded.curves[0]?.tpr ?? [])).toEqual([0, 1]);
+    expect(decoded.curves[0]?.auc).toBe(1);
+    expect(Array.from(decoded.curves[1]?.fpr ?? [])).toEqual([0, 0.5, 1]);
+    expect(Array.from(decoded.curves[1]?.tpr ?? [])).toEqual([0, 0.8, 1]);
+    expect(decoded.curves[1]?.auc).toBe(0.875);
+  });
+
+  it("maps null or missing AUC values to null and keeps first-seen class order", () => {
+    const sent = tableFromArrays({
+      class: ["B", "A", "B"],
+      fpr: new Float64Array([0, 0, 1]),
+      tpr: new Float64Array([0, 0, 1]),
+    });
+    sent.schema.metadata.set("auc", JSON.stringify({ A: 0.5, B: null }));
+    const decoded = decodeRocCurves(tableToIPC(sent, "stream"));
+    expect(decoded.curves.map((curve) => curve.className)).toEqual(["B", "A"]);
+    expect(decoded.curves[0]?.auc).toBeNull();
+    expect(decoded.curves[1]?.auc).toBe(0.5);
+  });
+
+  it("fails on an answer without the auc metadata", () => {
+    const sent = tableFromArrays({
+      class: ["A"],
+      fpr: new Float64Array([0]),
+      tpr: new Float64Array([0]),
+    });
+    expect(() => decodeRocCurves(tableToIPC(sent, "stream"))).toThrow(/auc/);
+  });
+});
+
+describe("decodePredictionTable", () => {
+  it("reads sample IDs, multiple y_pred_ columns, T2, Q and applicability booleans", () => {
+    const sent = tableFromArrays({
+      row_index: new BigInt64Array([0n, 1n]),
+      sample_id: ["u1", "u2"],
+      y_pred_octane: new Float64Array([88.1, 91.4]),
+      y_pred_cetane: new Float64Array([42.0, 45.5]),
+      t2: new Float64Array([1.1, 22.3]),
+      q: new Float64Array([0.005, 0.8]),
+      outside_t2: [false, true],
+      outside_q: [false, true],
+      outside_y_range: [false, true],
+    });
+    const decoded = decodePredictionTable(tableToIPC(sent, "stream"));
+    expect(decoded.sampleIds).toEqual(["u1", "u2"]);
+    expect(decoded.columns.map((c) => c.name)).toEqual(["octane", "cetane"]);
+    expect(Array.from(decoded.columns[0]?.values ?? [])).toEqual([88.1, 91.4]);
+    expect(Array.from(decoded.t2)).toEqual([1.1, 22.3]);
+    expect(Array.from(decoded.q)).toEqual([0.005, 0.8]);
+    expect(decoded.outsideT2).toEqual([false, true]);
+    expect(decoded.outsideQ).toEqual([false, true]);
+    expect(decoded.outsideYRange).toEqual([false, true]);
+  });
+
+  it("throws when no y_pred_ column is present", () => {
+    const sent = tableFromArrays({
+      sample_id: ["u1"],
+      t2: new Float64Array([1.0]),
+      q: new Float64Array([0.1]),
+      outside_t2: [false],
+      outside_q: [false],
+      outside_y_range: [false],
+    });
+    expect(() => decodePredictionTable(tableToIPC(sent, "stream"))).toThrow(/y_pred_/);
   });
 });

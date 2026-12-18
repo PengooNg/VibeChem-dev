@@ -13,8 +13,17 @@
     "export_pipeline": "Xuất quy trình (.vcp.json)",
     "export_project": "Xuất dự án (.vcz)",
     "export_project_title": "Xuất gói dự án VibeChem",
+    "export_python": "Tập lệnh Python (.py)",
+    "export_python_title": "Xuất tập lệnh Python",
+    "export_report_html": "Báo cáo (HTML)",
+    "export_report_html_title": "Xuất báo cáo HTML",
+    "export_report_pdf": "Báo cáo (PDF)",
+    "export_report_pdf_title": "Xuất báo cáo PDF",
+    "report_disabled": "Chọn một khối đã hoàn tất",
     "stop": "Dừng",
     "group": "Nhóm các khối đã chọn",
+    "focus_mode": "Chế độ tập trung",
+    "focus_mode_exit": "Thoát chế độ tập trung",
     "tip": {
       "group": "Nhóm các khối đã chọn  Ctrl+G",
       "group_disabled": "Chọn từ hai khối trở lên chưa thuộc nhóm nào",
@@ -27,6 +36,13 @@
       "export": "Xuất quy trình",
       "stop": "Dừng chạy",
       "stop_disabled": "Không có lần chạy thủ công nào đang hoạt động"
+    }
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "Hãy mở hoặc tạo dự án trước.",
+      "empty_pipeline": "Hãy thêm khối vào quy trình trước.",
+      "no_selection": "Hãy chọn một khối, nhóm hoặc khung trước."
     }
   },
   "hud": {
@@ -50,7 +66,15 @@
     "run_block": "Chạy {{name}}",
     "run_block_est": "Chạy {{name}} · ~{{est}}",
     "stop_block": "Dừng {{name}}",
-    "edge_label": "Kết nối từ {{from}} đến {{to}}"
+    "edge_label": "Kết nối từ {{from}} đến {{to}}",
+    "peek": {
+      "spectra": "Biểu đồ thu nhỏ phổ",
+      "cv_curve": "Biểu đồ thu nhỏ đường cong kiểm định chéo",
+      "variance": "Biểu đồ thu nhỏ phương sai giải thích",
+      "permutation": "Biểu đồ thu nhỏ phân bố hoán vị",
+      "stability": "Biểu đồ thu nhỏ độ ổn định chọn biến",
+      "metrics": "Biểu đồ thu nhỏ đường cong chỉ số"
+    }
   },
   "state": {
     "idle": "Chưa chạy",
@@ -68,6 +92,84 @@
         "search": "dữ liệu, phổ, nhập, bảng, mẫu",
         "params": {
           "dataset_id": "Bộ dữ liệu"
+        }
+      },
+      "select": {
+        "title": "Chọn / loại trừ hàng và cột",
+        "tip": "Giữ hoặc loại bỏ hàng theo ID mẫu và các điểm trục theo khoảng bước sóng. Lý do bạn nhập được ghi vào lịch sử dữ liệu, nên các mẫu bị loại trừ vẫn được giải thích.",
+        "search": "select, exclude, rows, columns, chọn, loại trừ, hàng, cột, ID mẫu",
+        "params": {
+          "row_mode": "Chọn hàng",
+          "row_mode.options.include": "Giữ các hàng đã liệt kê",
+          "row_mode.options.exclude": "Loại bỏ các hàng đã liệt kê",
+          "row_sample_ids": "ID mẫu (phân cách bằng dấu phẩy)",
+          "column_mode": "Chọn cột",
+          "column_mode.options.all": "Giữ tất cả",
+          "column_mode.options.include": "Giữ các khoảng",
+          "column_mode.options.exclude": "Loại bỏ các khoảng",
+          "column_ranges": "Khoảng bước sóng",
+          "reason": "Lý do (ghi vào lịch sử)"
+        }
+      },
+      "interpolate": {
+        "title": "Nội suy / lấy mẫu lại",
+        "tip": "Đánh giá lại mỗi phổ trên một trục mới — trục của tập dữ liệu được kết nối hoặc một linspace đều. Các điểm trong khoảng thiếu dữ liệu không được bắc cầu; ngoài phạm vi dữ liệu, cách điền sẽ quyết định.",
+        "search": "interpolate, resample, axis, linspace, nội suy, trục, lấy mẫu lại",
+        "params": {
+          "target": "Trục đích",
+          "target.options.second_input": "Trục của tập dữ liệu đã kết nối",
+          "target.options.linspace": "Đều nhau (linspace)",
+          "start": "Bắt đầu",
+          "stop": "Kết thúc",
+          "n_points": "Số điểm",
+          "kind": "Nội suy",
+          "kind.options.linear": "Tuyến tính",
+          "kind.options.nearest": "Gần nhất",
+          "kind.options.cubic": "Bậc ba",
+          "fill_mode": "Ngoài phạm vi dữ liệu",
+          "fill_mode.options.extrapolate": "Ngoại suy",
+          "fill_mode.options.nan": "Để trống (NaN)",
+          "fill_mode.options.edge": "Giá trị mép gần nhất"
+        }
+      },
+      "average": {
+        "title": "Trung bình các lặp lại",
+        "tip": "Trung bình các phổ lặp lại của mỗi nhóm thành một hàng cho mỗi nhóm (trung bình hoặc trung vị). Có thể gom theo ID nhóm, lớp, cột metadata, ID mẫu hoặc tất cả hàng, và chọn cách xử lý khi lớp trong nhóm không đồng nhất.",
+        "search": "average, replicates, group, mean, median, trung bình, trung vị, nhóm",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.mean": "Trung bình",
+          "method.options.median": "Trung vị",
+          "group_by": "Gom nhóm theo",
+          "group_by.options.group_ids": "ID nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột metadata",
+          "group_by.options.sample_id": "ID mẫu",
+          "group_by.options.all": "Tất cả hàng (một phổ)",
+          "group_column": "Cột metadata",
+          "class_conflict": "Lớp không đồng nhất trong nhóm",
+          "class_conflict.options.drop": "Bỏ lớp",
+          "class_conflict.options.majority": "Lớp đa số",
+          "class_conflict.options.first": "Lớp của phần tử đầu",
+          "class_conflict.options.error": "Dừng với lỗi"
+        }
+      },
+      "impute": {
+        "title": "Giá trị thiếu",
+        "tip": "Xử lý các giá trị thiếu (NaN) trong phổ: điền từ các hàng huấn luyện, loại bỏ hàng hoặc cột bị ảnh hưởng, hoặc dừng với lỗi. Chỉ khớp trên các hàng huấn luyện, nên dữ liệu kiểm định không bao giờ rò rỉ vào.",
+        "search": "missing, NaN, impute, giá trị thiếu, điền, loại bỏ",
+        "params": {
+          "action": "Hành động",
+          "action.options.impute": "Điền bằng thống kê",
+          "action.options.remove_rows": "Loại bỏ hàng",
+          "action.options.remove_columns": "Loại bỏ cột",
+          "action.options.error": "Dừng với lỗi",
+          "strategy": "Thống kê điền",
+          "strategy.options.mean": "Trung bình",
+          "strategy.options.median": "Trung vị",
+          "strategy.options.most_frequent": "Thường gặp nhất",
+          "strategy.options.constant": "Hằng số",
+          "fill_value": "Giá trị điền"
         }
       }
     },
@@ -112,6 +214,25 @@
           "degree": "Bậc đa thức"
         }
       },
+      "baseline": {
+        "title": "Hiệu chỉnh đường nền",
+        "tip": "Ước lượng nền trơn dưới mỗi phổ rồi trừ đi. Đa thức, AsLS và airPLS khớp một đường cong trơn; SNIP cắt đỉnh lặp lại; rubber band lấy bao lồi dưới và linear dùng đường thẳng qua hai điểm đầu cuối.",
+        "search": "đường nền, nền, đa thức, ALS, AsLS, airPLS, SNIP, rubber band, bao lồi, tuyến tính, hiệu chỉnh",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.polynomial": "Đa thức",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "Rubber band",
+          "method.options.linear": "Tuyến tính",
+          "poly_order": "Bậc đa thức",
+          "lam": "Độ trơn λ",
+          "p": "Độ bất đối xứng p",
+          "iterations": "Số lần lặp",
+          "window": "Nửa cửa sổ (điểm)"
+        }
+      },
       "cut": {
         "title": "Cắt vùng phổ",
         "tip": "Chỉ giữ lại các khoảng đã chọn trên trục phổ. Dùng để bỏ những vùng nhiễu hoặc không mang thông tin.",
@@ -149,6 +270,201 @@
           "target.options.X": "Phổ (X)",
           "target.options.y": "Giá trị tham chiếu (y)"
         }
+      },
+      "smooth": {
+        "title": "Làm trơn",
+        "tip": "Giảm nhiễu bằng cách thay mỗi điểm bằng trung bình có trọng số Gauss, trung bình trượt hoặc trung vị của các điểm lân cận. Trung vị giữ được các dải hẹp và loại bỏ gai đơn lẻ tốt nhất.",
+        "search": "làm trơn, làm mượt, Gauss, trung bình trượt, lọc trung bình, lọc trung vị, nhiễu, khử nhiễu",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.gaussian": "Gauss",
+          "method.options.moving_average": "Trung bình trượt",
+          "method.options.median": "Trung vị",
+          "sigma": "Độ rộng σ (điểm)",
+          "window": "Cửa sổ (điểm)"
+        }
+      },
+      "convert": {
+        "title": "Chuyển đổi tín hiệu",
+        "tip": "Chuyển độ truyền qua thành độ hấp thụ (−log T) và ngược lại, hoặc độ phản xạ thành log(1/R) hay Kubelka–Munk. Giá trị phải là phân số; dữ liệu phần trăm cần nhân 0,01 trước bằng khối Dịch và nhân.",
+        "search": "độ hấp thụ, độ truyền qua, độ phản xạ, log(1/R), Kubelka-Munk, KM, chuyển đổi, đơn vị",
+        "params": {
+          "conversion": "Chuyển đổi",
+          "conversion.options.transmittance_to_absorbance": "Truyền qua → hấp thụ",
+          "conversion.options.absorbance_to_transmittance": "Hấp thụ → truyền qua",
+          "conversion.options.reflectance_to_log_inverse": "Phản xạ → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "Phản xạ → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "Dịch và nhân",
+        "tip": "Nhân mọi giá trị với một hệ số rồi cộng thêm một độ lệch. Dùng để đổi đơn vị, ví dụ từ phần trăm sang phân số với hệ số 0,01.",
+        "search": "dịch, nhân, độ lệch, hệ số, phần trăm, đơn vị",
+        "params": {
+          "offset": "Độ lệch",
+          "scale": "Hệ số"
+        }
+      },
+      "range_scale": {
+        "title": "Chuẩn hóa theo khoảng",
+        "tip": "Trừ trung bình rồi chia từng biến cho khoảng biến thiên (lớn nhất − nhỏ nhất), cả hai học từ các hàng huấn luyện. Giống chuẩn hóa thang đo, tín hiệu nhỏ và lớn có trọng số tương đương.",
+        "search": "chuẩn hóa theo khoảng, khoảng, chuẩn hóa, lớn nhất nhỏ nhất",
+        "params": {
+          "target": "Áp dụng cho",
+          "target.options.X": "Phổ (X)",
+          "target.options.y": "Giá trị tham chiếu (y)"
+        }
+      },
+      "normalise": {
+        "title": "Chuẩn hóa",
+        "tip": "Chia từng phổ cho một số: tổng, giá trị lớn nhất, nhỏ nhất hoặc một giá trị metadata. Dùng khi muốn tổng tín hiệu so sánh được giữa các mẫu.",
+        "search": "chuẩn hóa, normalize, diện tích, tổng, lớn nhất, nhỏ nhất, metadata, tỷ lệ",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.vector": "Vector (độ dài đơn vị)",
+          "method.options.min_max": "Tối thiểu–tối đa",
+          "method.options.area": "Diện tích (tổng)",
+          "method.options.attribute": "Giá trị metadata",
+          "attribute": "Khóa metadata"
+        }
+      },
+      "normalise_reference": {
+        "title": "Chuẩn hóa theo phổ tham chiếu",
+        "tip": "Chia từng điểm của phổ cho phổ tham chiếu (mặc định là trung bình huấn luyện, hoặc một phổ tùy chỉnh). Dùng khi hình dạng tương đối quan trọng nhưng mức độ tuyệt đối biến thiên.",
+        "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, chuẩn hóa vector"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: khớp từng phổ với phổ tham chiếu cộng thêm đường cơ sở đa thức và các hạng nhiễu tùy chọn. Dùng khi cần hiệu chỉnh cùng lúc 산란, đường cơ sở và nhiễu đã biết.",
+        "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, 산란, đường cơ sở, đa thức, nhiễu",
+        "params": {
+          "order": "Bậc đa thức",
+          "scaling": "Tỷ lệ phổ tham chiếu theo từng phổ"
+        }
+      },
+      "despike": {
+        "title": "Loại bỏ spike",
+        "tip": "Phát hiện và thay thế spike nhiễu cosmic-ray trong phổ Raman hoặc LIBS. Hai phương pháp: Whitaker & Hayes (2018) dùng z-score sửa đổi của sai phân bậc nhất; Coca-López (2024) tìm các đỉnh hẹp. Cả hai đều giữ nguyên các điểm không phải spike.",
+        "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, nhiễu",
+        "params": {
+          "method": "Phương pháp",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (z-score sai phân)",
+          "method.options.coca_lopez": "Coca-López (độ rộng đỉnh)",
+          "threshold": "Ngưỡng z-score sửa đổi",
+          "window": "Cửa sổ thay thế (điểm)",
+          "width": "Độ rộng spike tối đa (đơn vị trục)",
+          "prominence": "Độ nổi bật đỉnh tối thiểu"
+        }
+      },
+      "pca_denoise": {
+        "title": "Khử nhiễu PCA",
+        "tip": "Tái tạo từng phổ từ N thành phần chính đầu tiên của dữ liệu huấn luyện, loại bỏ các thành phần cao hơn chủ yếu là nhiễu. Fit trên hàng huấn luyện, áp dụng cho tất cả. Dùng khi tín hiệu có rank thấp và nhiễu phân tán trên nhiều thành phần nhỏ.",
+        "search": "PCA, khử nhiễu, thành phần chính, nhiễu, tái tạo, giảm chiều",
+        "params": {
+          "n_components": "Thành phần chính"
+        }
+      }
+    },
+    "explore": {
+      "pca": {
+        "title": "PCA",
+        "tip": "Tìm vài hướng giải thích phần lớn sự khác biệt giữa các phổ. Dùng để xem nhóm, xu hướng và mẫu bất thường (T² và Q).",
+        "search": "PCA, phân tích thành phần chính, điểm, hệ số tải, T², Hotelling, phần dư Q, mẫu ngoại lai",
+        "params": {
+          "n_components": "Số thành phần chính (PC)",
+          "confidence": "Mức tin cậy của giới hạn"
+        }
+      },
+      "hierarchical": {
+        "title": "Phân cụm phân cấp",
+        "tip": "Nhóm dần các phổ giống nhau thành cây dendrogram và cắt thành các cụm theo số cụm hoặc độ cao gộp.",
+        "search": "phân cụm phân cấp, HCA, dendrogram, cây phân cụm, ward, liên kết",
+        "params": {
+          "linkage": "Phương pháp liên kết",
+          "linkage.options.ward": "Ward (phương sai nhỏ nhất)",
+          "linkage.options.average": "Trung bình (UPGMA)",
+          "linkage.options.complete": "Liên kết đầy đủ (lớn nhất)",
+          "linkage.options.single": "Liên kết đơn (nhỏ nhất)",
+          "linkage.options.weighted": "Trung bình có trọng số (WPGMA)",
+          "metric": "Khoảng cách",
+          "metric.options.euclidean": "Euclid",
+          "metric.options.correlation": "Tương quan (1 − r)",
+          "metric.options.cosine": "Cosin",
+          "metric.options.cityblock": "Manhattan (cityblock)",
+          "cut_mode": "Cắt cây theo",
+          "cut_mode.options.n_clusters": "Số cụm",
+          "cut_mode.options.height": "Độ cao gộp",
+          "n_clusters": "Số cụm",
+          "height": "Độ cao cắt",
+          "optimal_ordering": "Sắp xếp lá tối ưu"
+        }
+      },
+      "kmeans": {
+        "title": "Phân cụm k-Means",
+        "tip": "Chia phổ thành k cụm quanh các tâm cụm đã học. Tâm cụm chỉ học trên các dòng huấn luyện nên phổ mới được gán cụm mà không cần huấn luyện lại.",
+        "search": "k-means, kmeans, phân cụm, tâm cụm, không giám sát",
+        "params": {
+          "n_clusters": "Số cụm (k)",
+          "init": "Khởi tạo",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "Ngẫu nhiên",
+          "n_init": "Số lần khởi chạy (n_init)",
+          "max_iter": "Số vòng lặp tối đa",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "correlation": {
+        "title": "Tương quan",
+        "tip": "Tính tương quan Pearson hoặc Spearman giữa từng bước sóng và Y (phổ tương quan), hoặc ma trận tương quan giữa các mẫu hay giữa các bước sóng.",
+        "search": "tương quan, pearson, spearman, phổ tương quan, bản đồ nhiệt, ma trận",
+        "params": {
+          "mode": "Đối tượng tương quan",
+          "mode.options.spectrum": "Bước sóng với Y (phổ tương quan)",
+          "mode.options.samples": "Mẫu với mẫu (ma trận)",
+          "mode.options.variables": "Bước sóng với bước sóng (ma trận)",
+          "method": "Phương pháp tương quan",
+          "method.options.pearson": "Pearson (tuyến tính)",
+          "method.options.spearman": "Spearman (thứ hạng)"
+        }
+      },
+      "snr": {
+        "title": "SNR theo nhóm",
+        "tip": "Tính tỷ số tín hiệu trên nhiễu (trung bình chia độ lệch chuẩn), giá trị trung bình hoặc độ lệch chuẩn theo từng nhóm mẫu lặp.",
+        "search": "SNR, tín hiệu trên nhiễu, nhiễu, mẫu lặp, độ lệch chuẩn, chất lượng",
+        "params": {
+          "output": "Phổ đầu ra",
+          "output.options.snr": "Tỷ số tín hiệu trên nhiễu (TB / SD)",
+          "output.options.mean": "Trung bình nhóm",
+          "output.options.std": "Độ lệch chuẩn nhóm",
+          "group_by": "Nhóm theo",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_by.options.all": "Tất cả các dòng (một nhóm)",
+          "group_column": "Cột siêu dữ liệu",
+          "ddof": "Bậc tự do (ddof)",
+          "ddof.options.0": "0 (tổng thể)",
+          "ddof.options.1": "1 (mẫu)"
+        }
+      },
+      "integrate": {
+        "title": "Tích phân dải phổ",
+        "tip": "Đo diện tích dải phổ, chiều cao đỉnh, vị trí đỉnh hoặc cường độ tại bước sóng cho từng phổ trên một hoặc nhiều vùng phổ.",
+        "search": "tích phân, diện tích đỉnh, chiều cao đỉnh, vị trí đỉnh, dải phổ, hình thang",
+        "params": {
+          "method": "Đại lượng đo",
+          "method.options.area_baseline": "Diện tích trên đường nền thẳng",
+          "method.options.area_baseline_abs": "Diện tích tuyệt đối từ đường nền",
+          "method.options.area_separate_baseline": "Diện tích trên đường nền riêng",
+          "method.options.area_zero": "Diện tích từ mức 0",
+          "method.options.peak_height_baseline": "Chiều cao đỉnh trên đường nền",
+          "method.options.peak_height_zero": "Chiều cao đỉnh từ mức 0",
+          "method.options.peak_position_baseline": "Vị trí đỉnh (đã trừ đường nền)",
+          "method.options.peak_position_zero": "Vị trí đỉnh (từ mức 0)",
+          "method.options.value_at": "Giá trị tại bước sóng gần nhất",
+          "ranges": "Các dải phổ",
+          "baseline_ranges": "Khoảng neo đường nền"
+        }
       }
     },
     "model": {
@@ -176,6 +492,117 @@
           "n_components_mode": "Cách chọn số LV",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này"
+        }
+      },
+      "pcr": {
+        "title": "Hồi quy thành phần chính (PCR)",
+        "tip": "Dự đoán giá trị tham chiếu từ phổ bằng các thành phần chính: trước tiên tìm các hướng biến thiên chính của phổ, rồi khớp một hồi quy tuyến tính trên đó. Mô hình hiệu chuẩn đơn giản và ổn định.",
+        "search": "PCR, hồi quy thành phần chính, hồi quy PCA, hồi quy, hiệu chuẩn",
+        "params": {
+          "n_components": "Số thành phần chính (PC)",
+          "n_components_mode": "Cách chọn số PC",
+          "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này"
+        }
+      },
+      "mlr": {
+        "title": "Hồi quy tuyến tính bội (MLR)",
+        "tip": "Khớp một phương trình đường thẳng với một hệ số cho mỗi bước sóng và một hệ số chặn. Cần ít biến hơn số mẫu huấn luyện, vì vậy hãy chọn hoặc cắt biến trước.",
+        "search": "MLR, hồi quy tuyến tính bội, bình phương tối thiểu, OLS, hồi quy",
+        "params": {}
+      },
+      "ridge": {
+        "title": "Hồi quy Ridge",
+        "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng có các hệ số được giữ nhỏ nhờ phạt L2, nên xử lý được nhiều bước sóng tương quan. Độ mạnh của phạt (alpha) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau; cho phép nhiều bước sóng hơn số mẫu.",
+        "search": "Ridge, hồi quy ridge, L2, hồi quy có điều chuẩn, hồi quy, hiệu chuẩn",
+        "params": {
+          "alpha": "Độ mạnh phạt (alpha)"
+        }
+      },
+      "lasso": {
+        "title": "Hồi quy Lasso",
+        "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng có phạt L1 đưa các hệ số yếu về đúng 0, chỉ giữ lại một vài bước sóng. Độ mạnh của phạt (alpha) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
+        "search": "Lasso, L1, hồi quy thưa, chọn biến, hồi quy, hiệu chuẩn",
+        "params": {
+          "alpha": "Độ mạnh phạt (alpha)",
+          "max_iter": "Số lần lặp tối đa"
+        }
+      },
+      "elastic_net": {
+        "title": "Hồi quy Elastic Net",
+        "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng kết hợp phạt Lasso và Ridge, giữ một số hệ số bằng 0 đồng thời chia sẻ các bước sóng tương quan. Độ mạnh của phạt (alpha) và tỷ lệ L1 (l1_ratio) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
+        "search": "Elastic Net, L1, L2, hồi quy có điều chuẩn, thưa, hồi quy, hiệu chuẩn",
+        "params": {
+          "alpha": "Độ mạnh phạt (alpha)",
+          "l1_ratio": "Tỷ lệ L1 (l1_ratio)",
+          "max_iter": "Số lần lặp tối đa"
+        }
+      },
+      "lda": {
+        "title": "Phân tích phân biệt tuyến tính (LDA)",
+        "tip": "Phân tách các lớp bằng đường ranh giới thẳng từ một điểm tuyến tính cho mỗi lớp. Bộ phân loại đơn giản cho các nhóm tách biệt rõ.",
+        "search": "LDA, phân tích phân biệt tuyến tính, phân loại, phân biệt",
+        "params": {
+          "solver": "Bộ giải",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Bình phương tối thiểu",
+          "solver.options.eigen": "Phân tích trị riêng",
+          "shrinkage": "Co ngót",
+          "shrinkage.options.none": "Không",
+          "shrinkage.options.auto": "Tự động (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "Phân tích phân biệt bậc hai (QDA)",
+        "tip": "Phân tách mỗi lớp bằng ma trận hiệp phương sai riêng, tạo ranh giới cong. Cần đủ mẫu cho mỗi lớp.",
+        "search": "QDA, phân tích phân biệt bậc hai, phân loại, phân biệt",
+        "params": {
+          "reg_param": "Điều chuẩn (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "Chiếu phổ lên các thành phần chính rồi phân tách các lớp bằng phân tích phân biệt tuyến tính. Chọn số thành phần theo kiểm định.",
+        "search": "PCA-LDA, phân tích phân biệt thành phần chính, phân loại, giảm chiều",
+        "params": {
+          "n_components": "Thành phần chính (PC)",
+          "n_components_mode": "Cách chọn PC",
+          "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "solver": "Bộ giải",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Bình phương tối thiểu",
+          "solver.options.eigen": "Phân tích trị riêng",
+          "shrinkage": "Co ngót",
+          "shrinkage.options.none": "Không",
+          "shrinkage.options.auto": "Tự động (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k lân cận gần nhất (kNN)",
+        "tip": "Gán mỗi phổ vào lớp chiếm đa số trong k phổ huấn luyện gần nhất. Đơn giản nhưng nhạy cảm với thang đo dữ liệu.",
+        "search": "kNN, k lân cận gần nhất, phân loại, khoảng cách",
+        "params": {
+          "n_neighbors": "Số lân cận (k)",
+          "weights": "Trọng số bầu chọn",
+          "weights.options.uniform": "Trọng số bằng nhau",
+          "weights.options.distance": "Nghịch đảo khoảng cách",
+          "metric": "Thước đo khoảng cách",
+          "metric.options.euclidean": "Euclid",
+          "metric.options.manhattan": "Manhattan",
+          "metric.options.cosine": "Cos"
+        }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "Mỗi lớp được mô hình hóa bằng một mô hình thành phần chính riêng. Một phổ có thể không khớp lớp nào hoặc khớp nhiều lớp; mặc định dùng tiêu chuẩn chấp nhận từ dữ liệu.",
+        "search": "SIMCA, DD-SIMCA, mô hình hóa lớp độc lập mềm, mô hình hóa lớp, xác thực, phân loại",
+        "params": {
+          "n_components": "Thành phần chính mỗi lớp",
+          "acceptance": "Quy tắc chấp nhận",
+          "acceptance.options.dd_simca": "Từ dữ liệu (DD-SIMCA)",
+          "acceptance.options.classic": "Giới hạn T² và Q cổ điển",
+          "alpha": "Sai số loại I (alpha)"
         }
       }
     },
@@ -310,6 +737,69 @@
           "n_jobs": "Số tiến trình song song",
           "inner_folds": "Fold bên trong"
         }
+      },
+      "monte_carlo": {
+        "title": "Kiểm định chéo Monte-Carlo",
+        "tip": "Rút nhiều lần chia huấn luyện/kiểm định ngẫu nhiên độc lập với tỉ lệ cố định. Giữ nguyên nhóm khi bật tuỳ chọn giữ nhóm.",
+        "search": "MCCV, Monte Carlo, chia ngẫu nhiên lặp lại, kiểm định chéo, CV",
+        "params": {
+          "n_splits": "Số lần chia",
+          "size_by": "Kích thước tập kiểm định theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm định",
+          "n_test": "Số mẫu kiểm định",
+          "group_aware": "Giữ nguyên nhóm",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "test_set": {
+        "title": "Kiểm tra tập ngoài",
+        "tip": "Đánh giá mô hình đã khớp trên tập phổ kiểm tra độc lập mà không khớp lại. Từ chối mọi trùng lặp với các dòng huấn luyện.",
+        "search": "tập ngoài, tập kiểm tra, holdout, RMSEP, sai số dự đoán, kiểm định",
+        "params": {
+          "micro_metrics": "Chỉ số trung bình vi mô",
+          "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng"
+        }
+      },
+      "permutation": {
+        "title": "Kiểm định hoán vị",
+        "tip": "Trộn ngẫu nhiên giá trị tham chiếu nhiều lần và khớp lại quy trình trên từng fold để kiểm tra mô hình có vượt ngẫu nhiên không. Dùng để phát hiện quá khớp trên dữ liệu nhỏ hoặc nhiễu.",
+        "search": "hoán vị, permutation, ngẫu nhiên hoá Y, Y-randomisation, quá khớp, kiểm định",
+        "params": {
+          "n_permutations": "Số lần hoán vị",
+          "seed": "Hạt giống ngẫu nhiên",
+          "lv_rule": "Quy tắc chọn số biến ẩn",
+          "lv_rule.options.global_min": "Cực tiểu toàn cục",
+          "lv_rule.options.one_se": "Quy tắc một sai số chuẩn",
+          "lv_rule.options.ttest": "Kiểm định t ghép cặp",
+          "lv_rule.options.wold": "Tiêu chuẩn R của Wold",
+          "lv_rule.options.haaland_thomas": "Kiểm định F Haaland–Thomas",
+          "lv_rule.options.van_der_voet": "Kiểm định ngẫu nhiên hoá Van der Voet",
+          "aggregation": "Gộp các fold",
+          "aggregation.options.pooled": "Gộp toàn bộ",
+          "aggregation.options.fold_mean": "Trung bình theo fold"
+        }
+      },
+      "compare": {
+        "title": "So sánh mô hình",
+        "tip": "So sánh hai hoặc nhiều mô hình theo từng mẫu bằng kiểm định ngẫu nhiên hoá van der Voet, kiểm định t ghép cặp và kiểm định hạng có dấu Wilcoxon, hiệu chỉnh p-value giữa các cặp.",
+        "search": "so sánh, so sánh mô hình, van der Voet, kiểm định t ghép cặp, Wilcoxon, chọn mô hình",
+        "params": {
+          "y_column": "Cột y",
+          "alpha": "Mức ý nghĩa",
+          "n_perm": "Số lần ngẫu nhiên hoá",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "iso12099": {
+        "title": "Kiểm định độ lệch và độ dốc ISO 12099",
+        "tip": "Kiểm định xem bảng dự đoán có độ lệch đáng kể và độ dốc hồi quy tham chiếu theo dự đoán có khác 1 không, theo ISO 12099:2010.",
+        "search": "ISO 12099, độ lệch, độ dốc, hệ số chặn, độ chính xác, tính tuyến tính, kiểm định",
+        "params": {
+          "y_column": "Cột y",
+          "alpha": "Mức ý nghĩa"
+        }
       }
     },
     "split": {
@@ -371,6 +861,285 @@
           "n_bins": "Số khoảng của y",
           "seed": "Hạt giống ngẫu nhiên"
         }
+      },
+      "duplex": {
+        "title": "Chia Duplex",
+        "tip": "Tạo cả tập huấn luyện và tập kiểm tra cùng phủ đều không gian phổ bằng cách chọn luân phiên các điểm xa nhất (Snee 1977).",
+        "search": "Duplex, Snee, chia huấn luyện kiểm tra, hiệu chuẩn",
+        "params": {
+          "size_by": "Kích thước tập kiểm tra theo",
+          "size_by.options.fraction": "Tỉ lệ",
+          "size_by.options.count": "Số lượng",
+          "test_fraction": "Tỉ lệ kiểm tra",
+          "n_test": "Số mẫu kiểm tra",
+          "group_aware": "Giữ nguyên nhóm",
+          "space": "Không gian khoảng cách",
+          "space.options.x": "Phổ (X)",
+          "space.options.pca": "Điểm PCA",
+          "variance": "Phương sai PCA giữ lại"
+        }
+      },
+      "by_group": {
+        "title": "Chia theo nhóm",
+        "tip": "Giữ nguyên từng nhóm (lô, mẫu lặp hoặc cột siêu dữ liệu) theo tên chỉ định hoặc rút ngẫu nhiên để không nhóm nào bị tách đôi.",
+        "search": "chia theo nhóm, giữ lại lô, huấn luyện, kiểm tra",
+        "params": {
+          "group_by": "Nhóm theo",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Tên cột siêu dữ liệu",
+          "select_by": "Chọn nhóm kiểm tra theo",
+          "select_by.options.groups": "Tên nhóm chỉ định",
+          "select_by.options.fraction": "Tỉ lệ",
+          "select_by.options.count": "Số lượng",
+          "test_groups": "Tên các nhóm kiểm tra",
+          "test_fraction": "Tỉ lệ nhóm kiểm tra",
+          "n_test": "Số nhóm kiểm tra",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      },
+      "by_column": {
+        "title": "Chia theo cột",
+        "tip": "Chia các dòng dựa trên cột siêu dữ liệu có sẵn (ví dụ nhãn train và test). Từ chối tách đôi nhóm khi bật giữ nguyên nhóm.",
+        "search": "chia theo cột, cột người dùng, siêu dữ liệu, chia cố định",
+        "params": {
+          "column": "Cột phân chia",
+          "train_value": "Nhãn huấn luyện",
+          "test_value": "Nhãn kiểm tra",
+          "group_aware": "Giữ nguyên nhóm"
+        }
+      }
+    },
+    "select": {
+      "vip": {
+        "title": "Chọn biến bằng VIP",
+        "tip": "Giữ các bước sóng có điểm VIP cao hơn ngưỡng, dựa trên mô hình PLS khớp với phổ huấn luyện. Các bước sóng dưới ngưỡng bị loại bỏ.",
+        "search": "VIP, tầm quan trọng biến, chọn biến, chọn bước sóng, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "threshold": "Ngưỡng VIP"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "Chọn biến theo tỉ số chọn lọc",
+        "tip": "Đánh giá mỗi bước sóng bằng tỉ số giữa phần được mô hình PLS giải thích theo phép chiếu mục tiêu và phần dư, giữ các bước sóng vượt giá trị tới hạn F hoặc ngưỡng tỉ số đặt trước.",
+        "search": "tỉ số chọn lọc, chiếu mục tiêu, SR, kiểm định F, chọn biến, chọn bước sóng",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "criterion": "Cách xác định ngưỡng",
+          "criterion.options.f_test": "Kiểm định F",
+          "criterion.options.threshold": "Tỉ số chọn lọc cố định",
+          "alpha": "Mức ý nghĩa (kiểm định F)",
+          "threshold": "Ngưỡng tỉ số chọn lọc"
+        }
+      },
+      "jackknife": {
+        "title": "Chọn biến bằng kiểm định jackknife",
+        "tip": "So sánh hệ số PLS của từng bước sóng với sai số chuẩn jackknife khi bỏ lần lượt từng đoạn kiểm định chéo (các nhóm được giữ nguyên), giữ các bước sóng có giá trị kiểm định vượt ngưỡng.",
+        "search": "jackknife, kiểm định bất định, chọn biến, chọn bước sóng, bỏ từng mẫu, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "t_threshold": "Ngưỡng |t|",
+          "iterative": "Loại dần các biến không có ý nghĩa"
+        }
+      },
+      "ipls": {
+        "title": "Chọn biến bằng PLS theo khoảng",
+        "tip": "Chia các bước sóng thành các khoảng liên tiếp rồi thêm dần từng khoảng (tiến) hoặc bỏ dần từng khoảng (lùi) khi sai số PLS kiểm định chéo giảm, dùng nhóm làm đơn vị chia khi có nhóm.",
+        "search": "iPLS, PLS theo khoảng, chọn khoảng, chọn tiến, chọn lùi, chọn bước sóng, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "n_intervals": "Số khoảng",
+          "direction": "Hướng tìm",
+          "direction.options.forward": "Tiến (thêm khoảng)",
+          "direction.options.backward": "Lùi (bỏ khoảng)"
+        }
+      },
+      "spa": {
+        "title": "Chọn biến bằng phép chiếu liên tiếp",
+        "tip": "Xây dựng các dãy bước sóng ít tương quan nhất bằng cách chiếu lần lượt, rồi giữ dãy và độ dài có sai số MLR kiểm định chéo nhỏ nhất.",
+        "search": "SPA, phép chiếu liên tiếp, đa cộng tuyến, chọn biến, chọn bước sóng, MLR",
+        "params": {
+          "n_segments": "Số đoạn kiểm định chéo",
+          "max_variables": "Số biến tối đa trong dãy"
+        }
+      },
+      "cars": {
+        "title": "Lấy mẫu cạnh tranh thích nghi có trọng số",
+        "tip": "Lặp lại nhiều lần khớp PLS ngẫu nhiên, xếp hạng bước sóng theo độ lớn hệ số và bốc chọn cạnh tranh, giữ tập con có sai số kiểm định chéo nhỏ nhất.",
+        "search": "CARS, lấy mẫu cạnh tranh có trọng số, Monte Carlo, lấy mẫu, chọn bước sóng, PLS",
+        "params": {
+          "n_components": "Số biến tiềm ẩn (LV)",
+          "n_components_mode": "Cách chọn LV",
+          "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
+          "n_components_mode.options.fixed": "Dùng đúng số này",
+          "n_segments": "Số đoạn kiểm định chéo",
+          "n_runs": "Số lần chạy Monte Carlo",
+          "sample_ratio": "Tỉ lệ đơn vị mỗi lần",
+          "seed": "Hạt giống ngẫu nhiên"
+        }
+      }
+    },
+    "stats": {
+      "describe": {
+        "title": "Thống kê mô tả",
+        "tip": "Tóm tắt chuỗi được chọn theo nhóm: trung bình, độ lệch chuẩn, sai số chuẩn, khoảng tin cậy t, trung vị, tứ phân vị, khoảng biến thiên, độ lệch và độ nhọn.",
+        "search": "mô tả, tóm tắt, thống kê, trung bình, độ lệch chuẩn, trung vị, tứ phân vị, khoảng tin cậy, độ lệch, độ nhọn",
+        "params": {
+          "target": "Chuỗi",
+          "target.options.y": "Giá trị Y",
+          "target.options.metadata": "Cột siêu dữ liệu",
+          "target.options.wavelength": "Cột bước sóng",
+          "column": "Cột",
+          "wavelength": "Bước sóng",
+          "group_by": "Phân nhóm theo",
+          "group_by.options.all": "Tất cả hàng (một nhóm)",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Cột siêu dữ liệu nhóm",
+          "confidence": "Mức tin cậy"
+        }
+      },
+      "normality": {
+        "title": "Kiểm định chuẩn tắc và phương sai",
+        "tip": "Kiểm tra tính chuẩn tắc của từng nhóm bằng Shapiro-Wilk, hoặc tính đồng nhất phương sai bằng kiểm định Levene (tâm trung vị, trung bình hoặc cắt gọt).",
+        "search": "chuẩn tắc, Shapiro-Wilk, Levene, phương sai, đồng nhất, kiểm định",
+        "params": {
+          "target": "Chuỗi",
+          "target.options.y": "Giá trị Y",
+          "target.options.metadata": "Cột siêu dữ liệu",
+          "target.options.wavelength": "Cột bước sóng",
+          "column": "Cột",
+          "wavelength": "Bước sóng",
+          "group_by": "Phân nhóm theo",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Cột siêu dữ liệu nhóm",
+          "alpha": "Mức ý nghĩa (alpha)",
+          "group_by.options.all": "Tất cả hàng (một nhóm)",
+          "test": "Kiểm định",
+          "test.options.shapiro": "Chuẩn tắc Shapiro-Wilk",
+          "test.options.levene": "Đồng nhất phương sai Levene",
+          "center": "Tâm Levene",
+          "center.options.median": "Trung vị (Brown-Forsythe)",
+          "center.options.mean": "Trung bình",
+          "center.options.trimmed": "Trung bình cắt gọt"
+        }
+      },
+      "group_tests": {
+        "title": "Kiểm định nhóm tham số",
+        "tip": "Chạy kiểm định t một mẫu, hai mẫu độc lập (Welch hoặc Student) hoặc theo cặp, ANOVA một chiều hoặc hai chiều với tổng bình phương loại I/II/III, và so sánh Tukey HSD tùy chọn.",
+        "search": "kiểm định t, ANOVA, Tukey HSD, so sánh nhóm, tham số, Welch, Student",
+        "params": {
+          "target": "Chuỗi",
+          "target.options.y": "Giá trị Y",
+          "target.options.metadata": "Cột siêu dữ liệu",
+          "target.options.wavelength": "Cột bước sóng",
+          "column": "Cột",
+          "wavelength": "Bước sóng",
+          "group_by": "Phân nhóm theo",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Cột siêu dữ liệu nhóm",
+          "alpha": "Mức ý nghĩa (alpha)",
+          "test": "Kiểm định",
+          "test.options.ttest_1samp": "Kiểm định t một mẫu",
+          "test.options.ttest_ind": "Kiểm định t hai mẫu độc lập",
+          "test.options.ttest_paired": "Kiểm định t theo cặp",
+          "test.options.anova_oneway": "ANOVA một chiều",
+          "test.options.anova_twoway": "ANOVA hai chiều",
+          "factor_b_by": "Nhân tố thứ hai (B) theo",
+          "factor_b_by.options.classes": "Lớp",
+          "factor_b_by.options.group_ids": "Mã nhóm",
+          "factor_b_by.options.metadata": "Cột siêu dữ liệu",
+          "factor_b_column": "Cột siêu dữ liệu nhân tố B",
+          "popmean": "Trung bình tổng thể (mu)",
+          "equal_var": "Giả định phương sai bằng nhau (Student)",
+          "alternative": "Giả thuyết đối",
+          "alternative.options.two-sided": "Hai phía",
+          "alternative.options.less": "Nhỏ hơn",
+          "alternative.options.greater": "Lớn hơn",
+          "ss_type": "Loại tổng bình phương",
+          "ss_type.options.1": "Loại I (tuần tự)",
+          "ss_type.options.2": "Loại II (theo thứ bậc)",
+          "ss_type.options.3": "Loại III (biên, tổng bằng 0)",
+          "tukey_hsd": "So sánh từng cặp Tukey HSD"
+        }
+      },
+      "rank_tests": {
+        "title": "Kiểm định thứ hạng",
+        "tip": "So sánh phi tham số: Mann-Whitney U, Wilcoxon dấu-thứ hạng, hoặc Kruskal-Wallis H.",
+        "search": "thứ hạng, phi tham số, Mann-Whitney, Wilcoxon, Kruskal-Wallis, trung vị",
+        "params": {
+          "target": "Chuỗi",
+          "target.options.y": "Giá trị Y",
+          "target.options.metadata": "Cột siêu dữ liệu",
+          "target.options.wavelength": "Cột bước sóng",
+          "column": "Cột",
+          "wavelength": "Bước sóng",
+          "group_by": "Phân nhóm theo",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Cột siêu dữ liệu nhóm",
+          "alpha": "Mức ý nghĩa (alpha)",
+          "test": "Kiểm định",
+          "test.options.mann_whitney": "Mann-Whitney U",
+          "test.options.wilcoxon": "Wilcoxon dấu-thứ hạng",
+          "test.options.kruskal": "Kruskal-Wallis H",
+          "alternative": "Giả thuyết đối",
+          "alternative.options.two-sided": "Hai phía",
+          "alternative.options.less": "Nhỏ hơn",
+          "alternative.options.greater": "Lớn hơn"
+        }
+      },
+      "correlation": {
+        "title": "Kiểm định tương quan",
+        "tip": "Kiểm tra mối liên hệ giữa hai chuỗi được chọn (cột Y, cột siêu dữ liệu hoặc cột bước sóng) bằng tương quan Pearson hoặc Spearman.",
+        "search": "tương quan, Pearson, Spearman, liên hệ, ý nghĩa, giá trị p",
+        "params": {
+          "method": "Phương pháp tương quan",
+          "method.options.pearson": "Pearson (tuyến tính)",
+          "method.options.spearman": "Spearman (thứ hạng)",
+          "x_target": "Chuỗi X",
+          "x_target.options.y": "Giá trị Y",
+          "x_target.options.metadata": "Cột siêu dữ liệu",
+          "x_target.options.wavelength": "Cột bước sóng",
+          "x_column": "Cột X",
+          "x_wavelength": "Bước sóng X",
+          "y_target": "Chuỗi Y",
+          "y_target.options.y": "Giá trị Y",
+          "y_target.options.metadata": "Cột siêu dữ liệu",
+          "y_target.options.wavelength": "Cột bước sóng",
+          "y_column": "Cột Y",
+          "y_wavelength": "Bước sóng Y",
+          "alternative": "Giả thuyết đối",
+          "alternative.options.two-sided": "Hai phía",
+          "alternative.options.less": "Nhỏ hơn",
+          "alternative.options.greater": "Lớn hơn",
+          "confidence": "Mức tin cậy",
+          "alpha": "Mức ý nghĩa (alpha)"
+        }
       }
     }
   },
@@ -379,6 +1148,7 @@
     "axis_cm1": "Số sóng (cm⁻¹)",
     "axis_um": "Bước sóng (µm)",
     "axis_index": "Chỉ số điểm",
+    "axis_reversed": "{{axis}} (đảo chiều)",
     "viewer": {
       "mode": "Chế độ hiển thị",
       "lines": "Đường",
@@ -394,13 +1164,228 @@
       "loading": "Đang tải phổ…",
       "failed": "Không tải được bản xem trước phổ.",
       "label": "Đồ thị phổ: {{y}} theo {{x}}",
-      "summary": "{{count}} phổ, {{x}} từ {{from}} đến {{to}}; {{y}} từ {{min}} đến {{max}}."
+      "summary": "{{count}} phổ, {{x}} từ {{from}} đến {{to}}; {{y}} từ {{min}} đến {{max}}.",
+      "zoom_in": "Phóng to",
+      "zoom_out": "Thu nhỏ",
+      "invert_x": "Đảo trục X",
+      "mean_sd": "Trung bình ± SD",
+      "peak_labels": "Nhãn đỉnh",
+      "rows": "Hàng",
+      "selected_count": "Đã chọn {{count}}",
+      "clear_selection": "Bỏ chọn",
+      "rows_truncated": "Hiển thị {{shown}} hàng đầu trong {{total}} hàng.",
+      "colour_by": "Tô màu theo",
+      "colour_none": "Không",
+      "resolution": "Độ phân giải hiển thị",
+      "resolution_auto": "Tự động",
+      "output_picker": "Đầu ra phổ"
+    },
+    "validation": {
+      "pred_vs_meas": "Dự đoán so với đo đạc",
+      "residuals": "Phần dư",
+      "measured": "Giá trị đo",
+      "predicted": "Giá trị dự đoán",
+      "residual": "Phần dư",
+      "measured_short": "Đo",
+      "predicted_short": "Dự đoán",
+      "residual_short": "Phần dư",
+      "repeat": "lần lặp {{repeat}}",
+      "y_column": "Biến đáp ứng (y)",
+      "loading": "Đang tải đồ thị dự đoán…",
+      "failed": "Không tải được đồ thị dự đoán.",
+      "empty": "Không có giá trị dự đoán kiểm định chéo để vẽ.",
+      "hover_hint": "Di chuột vào một điểm để xem mã mẫu và giá trị. Kéo để phóng to, nhấp đúp để đặt lại.",
+      "pred_vs_meas_label": "Giá trị dự đoán so với giá trị đo ({{column}})",
+      "residuals_label": "Phần dư theo giá trị dự đoán ({{column}})",
+      "pred_vs_meas_summary": "{{count}} điểm dự đoán kiểm định chéo cho {{column}}: giá trị đo từ {{xMin}} đến {{xMax}}, dự đoán từ {{yMin}} đến {{yMax}}, có đường chuẩn 1:1.",
+      "residuals_summary": "{{count}} điểm phần dư kiểm định chéo cho {{column}}: dự đoán từ {{xMin}} đến {{xMax}}, phần dư từ {{yMin}} đến {{yMax}}, có đường chuẩn bằng 0."
+    },
+    "exploration": {
+      "no_selection": "Chọn một khối và chạy khối đó để khám phá các đầu ra.",
+      "no_outputs": "Khối đã chọn không có đầu ra đã lưu nào có thể vẽ.",
+      "loading": "Đang tải dữ liệu đồ thị…",
+      "failed": "Không tải hoặc vẽ được đồ thị khám phá.",
+      "empty": "Đầu ra này không có dữ liệu số hữu hạn để vẽ.",
+      "plot_type": "Loại đồ thị",
+      "x_column": "X",
+      "y_column": "Y",
+      "value_column": "Giá trị",
+      "group_column": "Nhóm",
+      "colour_column": "Tô màu theo",
+      "no_group": "Không nhóm",
+      "no_colour": "Không tô màu",
+      "counts": "Tần số",
+      "pc": "Thành phần chính",
+      "pc_x": "PC trục X",
+      "pc_y": "PC trục Y",
+      "pc_short": "PC {{component}}",
+      "all_samples": "Tất cả mẫu",
+      "unit_arbitrary": "đơn vị tuỳ ý",
+      "axis_quantity": "{{name}} ({{unit}})",
+      "group_axis": "Nhóm (nhãn)",
+      "count_axis": "Tần số (mẫu)",
+      "density_unit": "Mật độ (1 / {{unit}})",
+      "density_arbitrary": "Mật độ (đơn vị tuỳ ý)",
+      "variables_column": "Biến (cột)",
+      "variables_row": "Biến (hàng)",
+      "samples_row": "Mẫu (hàng)",
+      "value_axis": "Giá trị (đơn vị tuỳ ý)",
+      "correlation_axis": "Tương quan Pearson r (1)",
+      "pc_axis": "Điểm PC {{component}} (đơn vị tuỳ ý; {{variance}})",
+      "pc_axis_unknown": "Điểm PC {{component}} (đơn vị tuỳ ý)",
+      "pc_loading_axis": "Tải PC {{component}} (đơn vị tuỳ ý)",
+      "pc_index_axis": "Thành phần chính (chỉ số)",
+      "variance_axis": "Phương sai giải thích (%)",
+      "reversed_axis": "{{axis}} · đảo chiều",
+      "leaf_axis": "Mẫu (thứ tự lá)",
+      "distance_axis": "Khoảng cách liên kết (đơn vị tuỳ ý)",
+      "hover_hint": "Di chuột trên đồ thị để đọc giá trị.",
+      "summary_xy": "{{title}}: {{count}} điểm. {{xLabel}} từ {{xMin}} đến {{xMax}}; {{yLabel}} từ {{yMin}} đến {{yMax}}.",
+      "summary_groups": "{{title}}: {{count}} quan trắc trong {{groups}} nhóm. {{yLabel}} từ {{yMin}} đến {{yMax}}.",
+      "summary_matrix": "{{title}}: {{rows}} hàng × {{cols}} cột, hiển thị thành {{shownRows}} × {{shownCols}} ô. {{valueLabel}} từ {{min}} đến {{max}}.",
+      "summary_biplot_vectors": "Hiển thị {{count}} vectơ tải đã co giãn.",
+      "summary_variance": "{{title}}: {{components}} thành phần. Phương sai giải thích tích luỹ là {{cumulative}}.",
+      "summary_dendrogram": "{{title}}: {{leaves}} lá và {{merges}} lần hợp nhất. Khoảng cách liên kết lớn nhất là {{distance}}.",
+      "readout_xy": "{{id}} · {{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_values": "{{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_diagnostics": " · T²={{t2}} · Q={{q}}",
+      "readout_histogram": "{{from}} đến {{to}} · n={{count}} · mật độ={{density}}",
+      "readout_box": "{{group}} · n={{count}} · râu {{lower}} đến {{upper}} · Q1={{q1}} · trung vị={{median}} · Q3={{q3}} · ngoại lai={{outliers}}",
+      "readout_bar": "{{group}} · trung bình={{mean}} · SD={{sd}} · n={{count}}",
+      "readout_variance": "{{component}} · riêng={{individual}} · tích luỹ={{cumulative}}",
+      "heatmap_readout": "{{row}} × {{col}} · {{value}}",
+      "dendrogram_readout": "độ cao={{distance}} · cỡ cụm={{size}} · cụm={{cluster}}",
+      "cluster_mixed": "hỗn hợp",
+      "add_to_figure": "Thêm vào hình vẽ",
+      "kind": {
+        "scatter": "Phân tán",
+        "line": "Đường",
+        "box_violin": "Hộp và violin",
+        "histogram_kde": "Histogram và KDE",
+        "bar": "Cột",
+        "heatmap": "Bản đồ nhiệt",
+        "correlation_spectrum": "Phổ tương quan",
+        "correlation_matrix": "Ma trận tương quan",
+        "pca_scores": "Điểm PCA",
+        "pca_loadings": "Tải PCA",
+        "pca_biplot": "Biplot PCA",
+        "pca_variance": "Phương sai giải thích PCA",
+        "dendrogram": "Dendrogram",
+        "cv_curve": "Đường cong CV",
+        "influence": "Mức ảnh hưởng",
+        "model_spectra": "Phổ mô hình",
+        "confusion_matrix": "Ma trận nhầm lẫn",
+        "roc_curve": "Đường cong ROC",
+        "permutation": "Kiểm định hoán vị",
+        "selection_stability": "Độ ổn định chọn biến"
+      }
+    },
+    "figure": {
+      "title": "Trình dựng hình vẽ",
+      "empty": "Thêm khung từ chế độ khám phá để bắt đầu tạo hình vẽ.",
+      "template": "Mẫu",
+      "templates": {
+        "single": "Một cột (85 mm)",
+        "one_and_half": "1,5 cột (130 mm)",
+        "double": "Hai cột (180 mm)",
+        "custom": "Tùy chỉnh"
+      },
+      "width": "Chiều rộng (mm)",
+      "height": "Chiều cao (mm)",
+      "auto_height": "Tự động chiều cao",
+      "dpi": "DPI",
+      "font_size": "Cỡ chữ (pt)",
+      "line_width": "Độ rộng nét (pt)",
+      "columns": "Số cột (tự động)",
+      "panel_labels": "Nhãn khung",
+      "provenance": "Nguồn gốc (.vcp.json)",
+      "max_file_size": "Kích thước tệp tối đa (MB)",
+      "format": "Định dạng",
+      "batch_formats": "Định dạng hàng loạt",
+      "export": "Xuất hình vẽ",
+      "batch_export": "Xuất hàng loạt",
+      "clear": "Xóa hết",
+      "move_up": "Di chuyển lên",
+      "move_down": "Di chuyển xuống",
+      "remove": "Xóa",
+      "preflight": {
+        "title": "Kiểm tra trước",
+        "size": "Kích thước",
+        "pixels": "Điểm ảnh",
+        "dpi": "DPI",
+        "font": "Phông chữ",
+        "file_size": "Kích thước tệp"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "Cỡ chữ nhỏ hơn 6 pt; tạp chí có thể yêu cầu tối thiểu 6 pt.",
+        "DPI_BELOW_300": "DPI nhỏ hơn 300; chất lượng in có thể quá thấp.",
+        "FILE_SIZE_ABOVE_LIMIT": "Tệp đã xuất lớn hơn kích thước tệp tối đa."
+      }
     },
     "signal_absorbance": "Độ hấp thụ",
     "signal_reflectance": "Độ phản xạ",
     "signal_transmittance": "Độ truyền qua",
     "signal_counts": "Cường độ (số đếm)",
-    "signal_arbitrary": "Cường độ (đơn vị tuỳ ý)"
+    "signal_arbitrary": "Cường độ (đơn vị tuỳ ý)",
+    "diagnostics": {
+      "x_latent_variables": "Biến ẩn (số lượng)",
+      "y_rmsecv": "RMSECV ({{unit}})",
+      "summary_cv_curve": "{{title}}: {{count}} điểm biến ẩn; {{chosen}}. RMSECV từ {{yMin}} đến {{yMax}}.",
+      "readout_cv": "LV {{lv}} · RMSECV={{rmsecv}}{{se}}{{chosen}}",
+      "readout_cv_se": " · SE={{se}}",
+      "chosen_marker": " · đã chọn",
+      "chosen_lv_value": "đã chọn {{nLv}} biến ẩn (RMSECV {{value}})",
+      "chosen_lv_only": "đã chọn {{nLv}} biến ẩn",
+      "chosen_lv_unknown": "chưa ghi số biến ẩn được chọn",
+      "x_outer_fold": "Fold ngoài (chỉ số)",
+      "y_inner_rmsecv": "RMSECV bên trong ({{unit}})",
+      "summary_outer": "{{title}}: {{count}} fold ngoài. Biến ẩn được chọn: {{choices}}. RMSECV bên trong từ {{yMin}} đến {{yMax}}.",
+      "outer_choice": "fold {{fold}} (lặp {{repeat}}) → {{nLv}}",
+      "readout_outer_fold": "fold {{fold}} (lặp {{repeat}}) · RMSECV bên trong={{value}} · LV được chọn={{nLv}} · {{chain}} (ứng viên {{candidate}})",
+      "none": "không có",
+      "x_leverage": "Đòn bẩy (h)",
+      "y_residual": "Phần dư ({{unit}})",
+      "y_dmodx": "DModX ({{unit}})",
+      "x_t2": "T² Hotelling (đơn vị tuỳ ý)",
+      "y_q": "Phần dư Q (đơn vị tuỳ ý)",
+      "influence_mode": "Chế độ ảnh hưởng",
+      "leverage_residual": "Đòn bẩy so với phần dư",
+      "t2_q": "T² so với Q",
+      "mode_leverage_residual": "đòn bẩy so với phần dư ({{column}})",
+      "mode_t2_q": "T² so với Q",
+      "summary_influence": "{{title}} ({{mode}}): {{count}} mẫu. {{xLabel}} từ {{xMin}} đến {{xMax}}; {{yLabel}} từ {{yMin}} đến {{yMax}}.",
+      "readout_leverage_residual": "{{id}} · đòn bẩy={{x}} · phần dư={{y}}{{diagnostics}}",
+      "readout_t2_q": "{{id}} · T²={{t2}} · Q={{q}}",
+      "y_coefficient": "Hệ số hồi quy (đơn vị tuỳ ý)",
+      "y_vip": "Điểm VIP (đơn vị tuỳ ý)",
+      "y_loading": "Tải {{series}} (đơn vị tuỳ ý)",
+      "series_coefficients": "Hệ số",
+      "series_vip": "VIP",
+      "series_loadings": "Tải trọng",
+      "component": "Thành phần",
+      "summary_model_spectra": "{{title}}: {{series}} — {{count}} điểm. {{xLabel}} từ {{xMin}} đến {{xMax}}; {{yLabel}} từ {{yMin}} đến {{yMax}}.",
+      "vip_reference_note": "Đường nét đứt đánh dấu VIP = 1.",
+      "x_predicted_class": "Lớp dự đoán",
+      "y_true_class": "Lớp thật",
+      "value_count": "Số lượng (mẫu)",
+      "summary_confusion": "{{title}}: {{classes}} lớp, {{total}} mẫu. Độ chính xác tổng thể {{accuracy}}.",
+      "x_fpr": "Tỷ lệ dương tính giả (1)",
+      "y_tpr": "Tỷ lệ dương tính thật (1)",
+      "auc_entry": "{{className}}={{auc}}",
+      "summary_roc": "{{title}}: {{count}} lớp. AUC {{aucs}}.",
+      "readout_roc_class": "{{className}} · AUC={{auc}} · {{count}} điểm",
+      "x_permutation_correlation": "|r(Y, Y_perm)| (1)",
+      "y_permutation_score": "{{score}} (đơn vị tuỳ ý)",
+      "score_default": "Điểm số",
+      "colour_series": "Chuỗi",
+      "series_train": "Huấn luyện",
+      "series_cv": "CV",
+      "summary_permutation": "{{title}}: {{n}} lần hoán vị; p = {{pValue}}; hệ số chặn CV = {{interceptCv}}.",
+      "readout_permutation": "{{series}} · hoán vị {{index}} · |r|={{r}} · điểm={{score}}",
+      "y_selection_frequency": "Tần suất chọn (0–1)",
+      "summary_selection_stability": "{{title}}: {{folds}} fold kiểm định chéo; {{variables}} biến duy nhất được chọn; {{frequent}} biến được chọn trong ít nhất {{threshold}} số fold.",
+      "readout_selection_stability": "{{xLabel}}={{x}} · tần suất={{frequency}} ({{count}} / {{folds}} fold)"
+    }
   },
   "errors": {
     "engine": {
@@ -418,7 +1403,8 @@
       "conversion_unsupported": "chưa thể chuyển đầu ra {{from_type}} thành đầu vào {{to_type}}.",
       "block_version_mismatch": "khối này được lưu bằng phiên bản không khớp với phiên bản đã cài. Hãy xóa khối rồi thêm lại.",
       "folds_source_mismatch": "các phần chia (folds) và mô hình phải đến từ cùng một tập dữ liệu.",
-      "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này."
+      "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này.",
+      "test_branch_mismatch": "Phổ thử không đi qua phần đầu của chuỗi tiền xử lý khi huấn luyện mô hình, nên không thể áp dụng chuỗi đó. Huấn luyện: {{expected}}; nhánh thử: {{found}}. Hãy nối trực tiếp các hàng thử vào khối tập thử, hoặc cho chúng qua cùng các bước đầu."
     },
     "project": {
       "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
@@ -445,12 +1431,14 @@
         "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
       },
       "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
-      "msc_slope_invalid": "MSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "msc_slope_invalid": "MSC/EMSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
+      "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm, nên phép chuyển đổi sẽ cho giá trị vô hạn. Hãy kiểm tra các hàng đó, hoặc đổi từ phần trăm bằng khối Dịch và nhân trước.",
       "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu.",
       "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
       "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
       "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
-      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng."
+      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng.",
+      "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
@@ -481,7 +1469,13 @@
       }
     },
     "dataset": {
+      "not_found": "Bộ dữ liệu này không có trong dự án đang mở.",
       "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó."
+    },
+    "model": {
+      "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}.",
+      "signal_unit_mismatch": "Đơn vị tín hiệu của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}. Hãy chuyển dữ liệu sang {{expected}} trước.",
+      "package_invalid": "Không tải được gói mô hình này. Hãy kiểm tra tệp .vcm của VibeChem."
     }
   },
   "library": {
@@ -492,6 +1486,11 @@
     "retry": "Thử lại",
     "empty": "Bộ máy tính không có khối nào.",
     "no_match": "Không có khối nào khớp với “{{query}}”.",
+    "favorites": "Yêu thích",
+    "recent": "Khối dùng gần đây",
+    "star_add": "Thêm {{name}} vào mục yêu thích",
+    "star_remove": "Bỏ {{name}} khỏi mục yêu thích",
+    "added": "Đã thêm {{name}} vào quy trình",
     "class": {
       "data": "Dữ liệu",
       "explore": "Khám phá và đồ thị",
@@ -540,6 +1539,7 @@
       "vi": "Tiếng Việt"
     },
     "title": "Cài đặt",
+    "show_student_tips": "Hiển thị gợi ý cho sinh viên",
     "update_check": "Kiểm tra bản cập nhật hằng ngày",
     "update_not_saved": "Không lưu được cài đặt này.",
     "on": "Bật",
@@ -607,6 +1607,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "Thẻ quy trình mới · thẻ kế tiếp"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "Bật/tắt chế độ tập trung"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "Tự động sắp xếp quy trình"
     }
   },
   "picker": {
@@ -614,7 +1622,9 @@
     "palette": "Bảng lệnh",
     "search": "Tìm khối và lệnh",
     "empty": "Không có kết quả phù hợp.",
-    "commands": "Lệnh"
+    "commands": "Lệnh",
+    "auto_layout": "Tự động sắp xếp sơ đồ",
+    "focus_mode": "Chế độ tập trung"
   },
   "commands": {
     "run": "Chạy",
@@ -627,6 +1637,7 @@
     "canvas": "Thao tác trên canvas",
     "add_block": "Thêm khối…",
     "fit": "Hiển thị vừa tất cả các khối",
+    "auto_layout": "Tự động sắp xếp",
     "learn": "Tìm hiểu",
     "duplicate": "Nhân bản",
     "delete": "Xóa",
@@ -664,6 +1675,7 @@
     "copy_name": "{{name}} (bản sao)",
     "rename": "Đổi tên",
     "duplicate": "Nhân bản",
+    "save_as_template": "Lưu làm mẫu",
     "close": "Đóng {{name}}",
     "close_item": "Đóng thẻ",
     "delete": "Xóa quy trình…",
@@ -673,6 +1685,29 @@
     "run": {
       "running": "Đang chạy",
       "error": "Lần chạy trước thất bại"
+    }
+  },
+  "templates": {
+    "new": "Tạo mới từ mẫu",
+    "heading": "Bắt đầu từ mẫu",
+    "nodes_one": "{{count}} khối",
+    "nodes_other": "{{count}} khối",
+    "task": {
+      "regression": "Hồi quy",
+      "classification": "Phân loại",
+      "exploration": "Khám phá"
+    },
+    "nir_pls": {
+      "title": "Hiệu chuẩn NIR: PLS với kiểm định chéo lồng nhau",
+      "description": "SNV, đạo hàm bậc một Savitzky–Golay, PLS; kiểm định chéo lồng nhau ước lượng sai số không thiên lệch."
+    },
+    "explore_pca": {
+      "title": "Khám phá: PCA",
+      "description": "SNV rồi PCA để xem cấu trúc và các mẫu ngoại lai."
+    },
+    "classification_plsda": {
+      "title": "Phân loại: PLS-DA",
+      "description": "SNV, PLS-DA, kiểm định chéo 5 fold với độ chính xác và chỉ số từng lớp."
     }
   },
   "inspector": {
@@ -714,19 +1749,24 @@
     "range_remove": "Xóa khoảng",
     "output_title": "Xem trước đầu ra",
     "output_empty": "Chạy khối này để xem trước đầu ra.",
-    "output_shape": "{{rows, number}} × {{cols, number}}"
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "(không có bộ dữ liệu)"
   },
   "drawer": {
     "title": "Ngăn dưới",
     "jobs": "Tác vụ",
     "collapse": "Thu gọn ngăn",
     "expand": "Mở rộng ngăn",
-    "spectra": "Phổ"
+    "spectra": "Phổ",
+    "plots": "Đồ thị",
+    "figure": "Hình vẽ",
+    "resize": "Đổi chiều cao ngăn"
   },
   "jobs": {
     "title": "Tác vụ",
     "active_count": "{{count}} đang chạy",
-    "summary": "{{count}} lần chạy trong phiên này",
+    "summary_one": "{{count}} lần chạy trong phiên này",
+    "summary_other": "{{count}} lần chạy trong phiên này",
     "no_project": "Mở một dự án để xem và quản lý các lần chạy.",
     "loading": "Đang tải danh sách chạy…",
     "empty": "Chưa có lần chạy nào trong phiên này.",
@@ -791,13 +1831,21 @@
     "reload": "Tải lại",
     "dev_tools": "Công cụ nhà phát triển",
     "help": "Trợ giúp",
-    "copy_diagnostics": "Sao chép thông tin chẩn đoán"
+    "copy_diagnostics": "Sao chép thông tin chẩn đoán",
+    "cite_vibechem": "Trích dẫn VibeChem"
   },
   "diagnostics": {
     "copied": "Đã sao chép thông tin chẩn đoán",
     "copied_detail": "Hãy dán vào báo cáo lỗi. Thông tin gồm phiên bản, loại lỗi và mã lần chạy, không có tên tệp hay dữ liệu.",
     "failed": "Chưa sao chép được thông tin chẩn đoán",
     "failed_detail": "Hãy thử lại. Nếu vẫn lỗi, hãy khởi động lại VibeChem."
+  },
+  "cite": {
+    "title": "Trích dẫn VibeChem",
+    "detail": "Sao chép văn bản trích dẫn hoặc mục BibTeX cho tài liệu tham khảo. Vui lòng cũng trích dẫn các phương pháp nêu trong báo cáo VibeChem.",
+    "copy_bibtex": "Sao chép BibTeX",
+    "copy_text": "Sao chép trích dẫn",
+    "close": "Đóng"
   },
   "update": {
     "available": "Đã có VibeChem {{version}}.",
@@ -809,7 +1857,8 @@
     "button": "Nhập dữ liệu",
     "button_disabled": "Nhập dữ liệu (hãy mở hoặc tạo dự án trước)",
     "pick_title": "Chọn tệp dữ liệu",
-    "pick_filter": "Bảng dữ liệu (CSV, TSV, văn bản)",
+    "pick_filter": "Tệp dữ liệu (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "Tất cả tệp",
     "title": "Nhập dữ liệu",
     "shape": "{{rows, number}} hàng × {{columns, number}} cột",
     "name": "Tên bộ dữ liệu",
@@ -841,12 +1890,30 @@
     },
     "cancel": "Hủy",
     "submit": "Nhập",
-    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập."
+    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập.",
+    "empty_hint": "Nhập dữ liệu để bắt đầu xây dựng pipeline.",
+    "preview": "Xem trước (các dòng đầu)",
+    "range_changed_columns": "Các cột bị bỏ khỏi dải phổ: {{columns}}{{more}}",
+    "merge_metadata": "Gộp metadata…",
+    "pick_merge_title": "Chọn bảng metadata",
+    "merged_name": "{{name}} + metadata",
+    "merge_sample_id": "Cột ID mẫu",
+    "merge_columns": "Các cột cần gộp",
+    "merge_confirm": "Gộp",
+    "merge_cancel": "Hủy",
+    "merge_no_columns": "Hãy chọn cột ID mẫu và ít nhất một cột metadata.",
+    "merge_unmatched": "Đã gộp metadata ({{count}} ID không khớp).",
+    "merge_ok": "Đã gộp metadata.",
+    "export_data": "Xuất dữ liệu…",
+    "export_title": "Xuất bộ dữ liệu",
+    "export_ok": "Đã xuất dữ liệu."
   },
   "metrics": {
     "title": "Chỉ số kiểm định",
     "undefined": "Không tính được",
     "outdated": "Các số này có thể đã cũ. Hãy chạy pipeline để cập nhật.",
+    "column_select": "Biến đáp ứng (y)",
+    "overall": "Tổng thể",
     "names": {
       "rmsecv": "Sai số dự đoán (RMSECV)",
       "r2cv": "R² (kiểm định chéo)",
@@ -868,7 +1935,75 @@
       "sensitivity_micro_cv": "Độ nhạy (trung bình vi mô)",
       "specificity_micro_cv": "Độ đặc hiệu (trung bình vi mô)",
       "auc_micro_cv": "ROC AUC (trung bình vi mô)",
-      "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất"
+      "class_ratio_cv": "Lớp lớn nhất / lớp nhỏ nhất",
+      "p_value": "Giá trị p hoán vị (kiểm định chéo)",
+      "p_value_train": "Giá trị p hoán vị (hiệu chuẩn)",
+      "score_cv": "Điểm gốc (kiểm định chéo)",
+      "score_train": "Điểm gốc (hiệu chuẩn)",
+      "intercept_train": "Hệ số chặn (hiệu chuẩn)",
+      "n_permutations": "Số lần hoán vị"
     }
+  },
+  "predict": {
+    "button": "Dự đoán",
+    "button_disabled": "Dự đoán (hãy mở hoặc tạo dự án trước)",
+    "title": "Dự đoán",
+    "close": "Đóng bảng dự đoán",
+    "setup_label": "Mô hình và bộ dữ liệu",
+    "results_label": "Kết quả dự đoán",
+    "save_model": "Lưu mô hình",
+    "saving_model": "Đang lưu mô hình…",
+    "save_title": "Lưu gói mô hình (.vcm)",
+    "saved_model": "Đã lưu vào {{file}}",
+    "model_label": "Gói mô hình (.vcm)",
+    "choose_model": "Chọn mô hình…",
+    "no_model": "Chưa chọn mô hình",
+    "pick_model_title": "Chọn gói mô hình",
+    "pick_model_filter": "Gói mô hình VibeChem (.vcm)",
+    "dataset_label": "Bộ dữ liệu",
+    "datasets_loading": "Đang tải danh sách bộ dữ liệu…",
+    "no_datasets": "Chưa có bộ dữ liệu nào trong dự án này",
+    "dataset_option": "{{name}} ({{rows, number}} × {{cols, number}})",
+    "import_csv": "Nhập CSV…",
+    "run": "Dự đoán",
+    "running": "Đang dự đoán…",
+    "empty_hint": "Chọn gói mô hình đã lưu và một bộ dữ liệu, rồi bấm Dự đoán để tính giá trị và kiểm tra miền áp dụng.",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "Cả {{total, number}} mẫu đều nằm trong miền áp dụng",
+    "flagged_summary": "{{flagged, number}} trên {{total, number}} mẫu bị cảnh báo",
+    "flagged_counts": "Vượt T²: {{t2, number}} · Vượt Q: {{q, number}}",
+    "y_range_warning": "Ngoài khoảng Y huấn luyện",
+    "flagged_only": "Chỉ mẫu cảnh báo ({{count, number}})",
+    "export_csv": "Xuất CSV",
+    "table_label": "Bảng dự đoán",
+    "col_sample": "Mẫu",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "Miền áp dụng",
+    "in_domain": "Trong miền",
+    "flag_t2": "Vượt T²",
+    "flag_q": "Vượt Q",
+    "flag_y_range": "Ngoài khoảng Y"
+  },
+  "warnings": {
+    "block": {
+      "selection_insignificant_kept": "{{count}} biến được giữ lại không đạt kiểm định jackknife vì loại chúng không cải thiện kết quả kiểm định chéo."
+    },
+    "data": {
+      "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
+    }
+  },
+  "guided": {
+    "mode_label": "Chế độ xem",
+    "canvas": "Canvas",
+    "guided": "Hướng dẫn",
+    "title": "Chế độ hướng dẫn",
+    "steps": "Các bước",
+    "step": "Bước {{n}} / {{total}}",
+    "warnings": "Những điều cần kiểm tra",
+    "replicates": "Phát hiện mẫu lặp: dữ liệu có {{count}} nhóm, nhưng {{block}} chia các hàng một cách ngẫu nhiên. Hãy dùng CV k phần theo nhóm để các mẫu lặp luôn đi cùng nhau.",
+    "no_issues": "Không tìm thấy vấn đề nào cho bước này.",
+    "empty": "Chưa có bước nào. Hãy bắt đầu từ mẫu hoặc nhập dữ liệu.",
+    "select_hint": "Nhấn Enter để sửa tham số của bước này ở bên phải. Ctrl+Enter chạy toàn bộ quy trình."
   }
 }

@@ -471,11 +471,31 @@ def test_valid_block_and_block_class_override() -> None:
 
 def test_default_registry_block_costs() -> None:
     expected_heavy = {
+        "explore.hierarchical",
+        "explore.kmeans",
+        "explore.pca",
         "model.pls",
         "model.plsda",
+        "model.pcr",
+        "model.mlr",
+        "model.ridge",
+        "model.lasso",
+        "model.elastic_net",
+        "model.lda",
+        "model.qda",
+        "model.pca_lda",
+        "model.knn",
+        "model.simca",
         "validate.cv",
         "validate.grid_search",
         "validate.nested_cv",
+        "validate.permutation",
+        "select.vip",
+        "select.selectivity_ratio",
+        "select.jackknife",
+        "select.ipls",
+        "select.spa",
+        "select.cars",
     }
     heavy = {m.block_id for m in default_registry().metadata() if m.cost == "heavy"}
     assert heavy == expected_heavy

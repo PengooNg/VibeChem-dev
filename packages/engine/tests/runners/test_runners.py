@@ -21,10 +21,19 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.decomposition import PCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.linear_model import LinearRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from sklearn.pipeline import make_pipeline  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from threadpoolctl import threadpool_limits  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, State, port
+from vibechem_core.blocks.model.elastic_net import ElasticNet
+from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED, Lasso
+from vibechem_core.blocks.model.mlr import MLR
+from vibechem_core.blocks.model.pcr import PCR
 from vibechem_core.blocks.model.pls import PLS
+from vibechem_core.blocks.model.ridge import Ridge
+from vibechem_core.blocks.preprocess.cut import Cut
 from vibechem_core.blocks.preprocess.scaling import Autoscale
 from vibechem_core.blocks.preprocess.snv import SNV
 from vibechem_core.blocks.validate import grid_search
@@ -66,8 +75,8 @@ for _block in (Source, SNV, Autoscale, PLS, ContiguousBlocks, KFold, LeaveOneOut
 
 
 class ThreadExecutor:
-    def __init__(self) -> None:
-        self._pool = ThreadPoolExecutor(2)
+    def __init__(self, workers: int = 2) -> None:
+        self._pool = ThreadPoolExecutor(workers)
         self._lock = threading.Lock()
 
     @property
@@ -490,3 +499,255 @@ def test_a_full_run_and_a_cut_run_draw_the_same_folds(gasoline: SpectralDataset)
         for out in (full, from_block, auto)
     ]
     assert rows[0] == rows[1] == rows[2]
+
+
+ANY_MODEL_REGISTRY = Registry()
+for _block in (
+    Source,
+    SNV,
+    Autoscale,
+    Cut,
+    PLS,
+    PCR,
+    MLR,
+    Ridge,
+    Lasso,
+    ElasticNet,
+    ContiguousBlocks,
+    KFold,
+    LeaveOneOut,
+    CrossValidation,
+    GridSearch,
+):
+    ANY_MODEL_REGISTRY.register(_block)
+
+
+def model_pipeline(
+    model_block: str,
+    model_params: dict[str, Any],
+    pre_block: str | None = None,
+    pre_params: dict[str, Any] | None = None,
+    *,
+    validation_block: str = "validate.cv",
+    validation_params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    nodes: list[dict[str, Any]] = [
+        {"node_id": "src", "block_id": "test.source", "params": {}},
+        {"node_id": "folds", "block_id": "validate.contiguous_blocks", "params": {"k": 5}},
+        {"node_id": "mdl", "block_id": model_block, "params": model_params},
+        {"node_id": "cv", "block_id": validation_block, "params": validation_params or {}},
+    ]
+    edges: list[tuple[str, str, str, str]] = [
+        ("src", "spectra", "folds", "spectra"),
+        ("mdl", "model", "cv", "model"),
+        ("folds", "folds", "cv", "folds"),
+    ]
+    if pre_block is not None:
+        nodes.append({"node_id": "pre", "block_id": pre_block, "params": pre_params or {}})
+        edges += [("src", "spectra", "pre", "spectra"), ("pre", "spectra", "mdl", "spectra")]
+    else:
+        edges.append(("src", "spectra", "mdl", "spectra"))
+    return {
+        "nodes": nodes,
+        "edges": [
+            {"edge_id": f"eg_{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+            for i, (a, ap, b, bp) in enumerate(edges)
+        ],
+    }
+
+
+def run_model(doc: dict[str, Any], data: SpectralDataset) -> PipelineRun:
+    compiled = compile_pipeline(doc, ANY_MODEL_REGISTRY)
+    return run_pipeline(
+        compiled, doc, ANY_MODEL_REGISTRY, {"src": {"spectra": data}}, ThreadExecutor(), root_seed=7
+    )
+
+
+def test_cv_runner_runs_with_pcr_and_matches_sklearn_kfold_loop(
+    gasoline: SpectralDataset,
+) -> None:
+    out = run_model(model_pipeline("model.pcr", {"n_components": 10}), gasoline)
+    got = results(out)
+    assert got.details["lv"] == list(range(11))
+    folds = cast(FoldSet, out.output("folds", "folds"))
+    position = {r: i for i, r in enumerate(gasoline.row_index.tolist())}
+    y = cast(NDArray[np.float64], gasoline.y)[:, 0]
+    curve: list[float] = []
+    for a in range(1, 11):
+        sse = 0.0
+        for f in folds.folds:
+            tr = [position[r] for r in f.train.tolist()]
+            va = [position[r] for r in f.validation.tolist()]
+            model: Any = make_pipeline(PCA(n_components=a, svd_solver="full"), LinearRegression())
+            pred = np.asarray(model.fit(gasoline.X[tr], y[tr]).predict(gasoline.X[va])).ravel()
+            sse += float(((pred - y[va]) ** 2).sum())
+        curve.append(np.sqrt(sse / y.size))
+    np.testing.assert_allclose(got.details["rmsecv"][1:], curve, rtol=1e-10, atol=1e-12)  # T-lib
+    n_lv = int(got.metrics["n_lv"])
+    assert_reference(
+        method="CV runner RMSECV (PCR)",
+        dataset=f"gasoline_nir rows 1-50, 5-fold, {n_lv} PC",
+        actual=got.details["rmsecv"][n_lv],
+        expected=curve[n_lv - 1],
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand-written scikit-learn PCA(full) + LinearRegression KFold loop",
+    )  # fmt: skip
+    assert cast(State, out.output("cv", "model")).values["n_components"] == n_lv
+
+
+def test_cv_runner_runs_with_mlr_and_matches_sklearn_kfold_loop(
+    gasoline: SpectralDataset,
+) -> None:
+    doc = model_pipeline(
+        "model.mlr",
+        {},
+        pre_block="preprocess.cut",
+        pre_params={"ranges": [[900.0, 908.0]]},
+    )
+    out = run_model(doc, gasoline)
+    got = results(out)
+    assert got.details["lv"] == [0, 1]
+    assert int(got.metrics["n_lv"]) == 1
+    folds = cast(FoldSet, out.output("folds", "folds"))
+    position = {r: i for i, r in enumerate(gasoline.row_index.tolist())}
+    y = cast(NDArray[np.float64], gasoline.y)[:, 0]
+    X = gasoline.X[:, :5]  # preprocess.cut 900-908 nm: 5 axis points
+    sse = 0.0
+    for f in folds.folds:
+        tr = [position[r] for r in f.train.tolist()]
+        va = [position[r] for r in f.validation.tolist()]
+        model: Any = LinearRegression()
+        model.fit(X[tr], y[tr])
+        pred = np.asarray(model.predict(X[va])).ravel()
+        sse += float(((pred - y[va]) ** 2).sum())
+    expected = float(np.sqrt(sse / y.size))
+    np.testing.assert_allclose(got.details["rmsecv"][1], expected, rtol=1e-10, atol=1e-12)  # T-lib
+    np.testing.assert_allclose(got.metrics["rmsecv"], expected, rtol=1e-10, atol=1e-12)  # T-lib
+    assert_reference(
+        method="CV runner RMSECV (MLR)",
+        dataset="gasoline_nir rows 1-50, 5-fold, 900-908 nm",
+        actual=got.metrics["rmsecv"],
+        expected=expected,
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand-written scikit-learn LinearRegression KFold loop",
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(("max_iter", "not_converged"), [(1, True), (10000, False)])
+def test_grid_search_reports_non_convergence_of_a_candidate(
+    gasoline: SpectralDataset, max_iter: int, not_converged: bool
+) -> None:
+    space = [[{"block_id": "model.lasso", "params": {"alpha": 0.01, "max_iter": max_iter}}]]
+    doc = model_pipeline(
+        "model.lasso",
+        {"alpha": 0.01, "max_iter": max_iter},
+        validation_block="validate.grid_search",
+        validation_params={"search_space": space},
+    )
+    compiled = compile_pipeline(doc, ANY_MODEL_REGISTRY)
+    out = run_pipeline(
+        compiled,
+        doc,
+        ANY_MODEL_REGISTRY,
+        {"src": {"spectra": gasoline}},
+        ThreadExecutor(1),
+        root_seed=7,
+    )
+    assert out.status == "succeeded", out.errors
+    codes = [w.code for w in out.outputs["cv:run"].warnings if isinstance(w, VibeChemWarning)]
+    assert (BLOCK_SOLVER_NOT_CONVERGED in codes) is not_converged
+
+
+@pytest.mark.parametrize(
+    ("model_block", "alphas", "l1_ratios"),
+    [
+        ("model.ridge", (0.01, 1.0), None),
+        ("model.lasso", (0.01, 1.0), None),
+        ("model.elastic_net", (0.01, 1.0), (0.2, 0.8)),
+    ],
+)
+def test_grid_search_tunes_penalised_model_options(
+    gasoline: SpectralDataset,
+    model_block: str,
+    alphas: tuple[float, ...],
+    l1_ratios: tuple[float, ...] | None,
+) -> None:
+    space: list[list[dict[str, Any]]] = [
+        [{"block_id": model_block, "params": {"alpha": alpha}} for alpha in alphas]
+    ]
+    if l1_ratios is not None:
+        space.append([{"block_id": model_block, "params": {"l1_ratio": rho}} for rho in l1_ratios])
+    doc = model_pipeline(
+        model_block,
+        {"alpha": alphas[0]},
+        validation_block="validate.grid_search",
+        validation_params={"search_space": space},
+    )
+    out = run_model(doc, gasoline)
+    got = results(out)
+    assert got.kind == "search"
+    table = cast(dict[str, Any], got.candidates)
+    combos: list[tuple[float, ...]] = (
+        [(alpha,) for alpha in alphas]
+        if l1_ratios is None
+        else [(alpha, rho) for alpha in alphas for rho in l1_ratios]
+    )
+    chains = [json.loads(label) for label in table["chain"]]
+    assert all(len(chain) == 1 and chain[0]["block_id"] == model_block for chain in chains)
+    params_list = [chain[0]["params"] for chain in chains]
+    assert len(params_list) == len(combos)
+    for params, combo in zip(params_list, combos, strict=True):
+        assert params["alpha"] == combo[0]
+        if l1_ratios is not None:
+            assert params["l1_ratio"] == combo[1]
+    best = int(got.details["best"])
+    assert best == int(np.argmin(table["rmsecv_at_n_lv"]))
+    best_chain = json.loads(got.details["best_chain"])
+    assert best_chain == chains[best]
+    assert best_chain[0]["params"] == params_list[best]
+    assert len({round(float(v), 12) for v in table["rmsecv"]}) > 1
+
+
+def test_a_multiple_input_gets_every_edge_in_edge_order(gasoline: SpectralDataset) -> None:
+    """Bug #229 (R140): ``validate.compare`` got only the last edge's Results, not a list."""
+    from vibechem_core.block import parse_params  # noqa: PLC0415
+    from vibechem_core.blocks.validate.compare import (  # noqa: PLC0415
+        ModelComparison,
+        ModelComparisonParams,
+    )
+
+    registry = Registry()
+    for block in (Source, PLS, ContiguousBlocks, CrossValidation, ModelComparison):
+        registry.register(block)
+    doc = pipeline("validate.contiguous_blocks", {"k": 5}, pre=None)
+    doc["nodes"] += [
+        {"node_id": "pls2", "block_id": "model.pls", "params": {"n_components": 2, "n_components_mode": "fixed"}},
+        {"node_id": "cv2", "block_id": "validate.cv", "params": {}},
+        {"node_id": "cmp", "block_id": "validate.compare", "params": {}},
+    ]  # fmt: skip
+    wires = [("src", "spectra", "pls2", "spectra"), ("pls2", "model", "cv2", "model"),
+             ("folds", "folds", "cv2", "folds"), ("cv2", "results", "cmp", "results"),
+             ("cv", "results", "cmp", "results")]  # fmt: skip
+    doc["edges"] += [
+        {"edge_id": f"eg_m{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate(wires)
+    ]
+    out = run_pipeline(compile_pipeline(doc, registry), doc, registry,
+                       {"src": {"spectra": gasoline}}, ThreadExecutor(), root_seed=7)  # fmt: skip
+    assert out.status == "succeeded", out.errors
+    pair = [cast(Results, out.output(n, "results")) for n in ("cv2", "cv")]  # edge order
+    want = ModelComparison().apply(
+        pair, parse_params(ModelComparisonParams, {}), rng=np.random.default_rng(0)
+    )
+    got = cast(dict[str, NDArray[Any]], out.output("cmp", "table"))
+    assert got.keys() == want["table"].keys()
+    for column in (
+        "model_a",
+        "model_b",
+        "n_samples",
+        "ttest_p_value",
+        "wilcoxon_p_value",
+    ):  # no draw
+        np.testing.assert_array_equal(got[column], want["table"][column])

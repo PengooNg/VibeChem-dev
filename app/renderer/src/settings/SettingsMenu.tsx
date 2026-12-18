@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (UI_GUIDE.md §5): Theme,
-// Language and the update check in one small non-modal panel, so the progress pill keeps its room
-// at 1280 px (R106 (3)).
+// Language, the student tips and the update check in one small non-modal panel, so the progress
+// pill keeps its room at 1280 px (R106 (3)).
 import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
+import { TipsToggle } from "./TipsToggle";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
 
 export function SettingsMenu() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -21,7 +23,10 @@ export function SettingsMenu() {
       if (box.current !== null && !box.current.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        button.current?.focus(); // R127 (b): keyboard focus lands back on the settings button
+      }
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -34,6 +39,7 @@ export function SettingsMenu() {
   return (
     <div ref={box} className="relative">
       <button
+        ref={button}
         type="button"
         aria-label={t("settings.title")}
         title={t("settings.title")}
@@ -54,6 +60,7 @@ export function SettingsMenu() {
         >
           <ThemeSelect />
           <LanguageSelect />
+          <TipsToggle />
           <UpdateCheckSetting />
         </div>
       )}

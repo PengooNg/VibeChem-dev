@@ -28,6 +28,7 @@ from vibechem_core.metrics import (
     fold_rmse,
     regression_metrics,
     roc_auc,
+    roc_curves,
     sensitivity,
     specificity,
 )
@@ -273,6 +274,45 @@ def test_roc_auc_matches_pair_counting() -> None:
                        [0.0, 0.2, -0.5, 0.4, 0.3, 0.7]]).T  # fmt: skip
     auc = roc_auc(true, scores, ["a", "b", "c"])
     hand("Metric ROC-AUC (macro one-vs-rest)", "pair counting, 3 classes", auc, (7 + 7.5 + 7) / 24)
+
+
+def test_roc_curves_match_hand_count() -> None:
+    # 6 samples, classes n < p. Score of p: n 0.1, 0.5, 0.2; p 0.4, 0.9, 0.3.
+    # Thresholds 0.9, 0.5, 0.4, 0.3, 0.2, 0.1 give (fpr, tpr) after (0, 0):
+    # (0, 1/3), (1/3, 1/3), (1/3, 2/3), (1/3, 1), (2/3, 1), (1, 1).
+    # AUC by pair counting: 7 of 9 positive-negative pairs ordered right = 7/9.
+    # Class n with score 1 - score_p: same 7/9 (positives 0.9, 0.8, 0.5).
+    truth = np.array(["n", "n", "n", "p", "p", "p"])
+    score_p = np.array([0.1, 0.5, 0.2, 0.4, 0.9, 0.3])
+    scores = np.column_stack([1.0 - score_p, score_p])
+    curves = roc_curves(truth, scores, ["n", "p"])
+    assert list(curves) == ["n", "p"]
+    fpr, tpr, auc = curves["p"]
+    exact(fpr, [0, 0, 1 / 3, 1 / 3, 1 / 3, 2 / 3, 1], "p fpr")
+    exact(tpr, [0, 1 / 3, 1 / 3, 2 / 3, 1, 1, 1], "p tpr")
+    hand("Metric ROC curve AUC (binary)", "pair count, 6 samples", auc, 7 / 9)
+    hand("Metric ROC curve AUC (binary, other class)", "pair count, 6 samples",
+         curves["n"][2], 7 / 9)  # fmt: skip
+
+    # One-vs-rest per class: a 7/8, b 7.5/8 (one tie), c 7/8; mean = roc_auc.
+    true = np.array(["a", "a", "b", "b", "c", "c"])
+    scores = np.array([[0.9, 0.6, 0.7, 0.1, 0.2, 0.3],
+                       [0.1, 0.2, 0.8, 0.5, 0.5, 0.0],
+                       [0.0, 0.2, -0.5, 0.4, 0.3, 0.7]]).T  # fmt: skip
+    three = roc_curves(true, scores, ["a", "b", "c"])
+    exact([v[2] for v in three.values()], [7 / 8, 7.5 / 8, 7 / 8], "one-vs-rest AUC")
+    exact(float(np.mean([v[2] for v in three.values()])),
+          roc_auc(true, scores, ["a", "b", "c"]), "mean AUC equals roc_auc")  # fmt: skip
+
+    # A class absent or the only class: empty curves and NaN AUC.
+    absent = roc_curves(np.array(["a", "b"]), np.eye(3)[:2], ["a", "b", "c"])
+    fpr, tpr, auc = absent["c"]
+    assert fpr.shape == tpr.shape == (0,)
+    assert math.isnan(auc)
+    only = roc_curves(np.array(["a", "a"]), np.ones((2, 1)), ["a"])
+    fpr, tpr, auc = only["a"]
+    assert fpr.shape == tpr.shape == (0,)
+    assert math.isnan(auc)
 
 
 def test_absent_class_gives_nan_with_coded_warnings() -> None:

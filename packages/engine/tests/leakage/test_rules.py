@@ -132,6 +132,84 @@ LEAKY = {
         "pls",
         "y_transform",
     ),
+    # an imputer fitted once on all rows before the hold-out split saw the test rows (T6.03a)
+    "imputer_fitted_before_holdout_split": (
+        [
+            "src.spectra -> impute.spectra",
+            "impute.spectra -> split.spectra",
+            "split.train -> pls.spectra",
+            "pls.model -> pred.model",
+            "split.test -> pred.spectra",
+        ],
+        "impute",
+        None,
+    ),
+    # a PCA fitted on all rows judges the test rows with limits it learned from them (T6.04a)
+    "pca_fitted_on_all_rows_applied_to_test": (
+        [
+            "src.spectra -> pca.spectra",
+            "src.spectra -> split.spectra",
+            "pca.model -> pred.model",
+            "split.test -> pred.spectra",
+        ],
+        "pred",
+        "model",
+    ),
+    # a k-Means fitted on all rows assigns test rows using centroids learned from them (T6.04b)
+    "kmeans_fitted_on_all_rows_applied_to_test": (
+        [
+            "src.spectra -> kmeans.spectra",
+            "src.spectra -> split.spectra",
+            "kmeans.model -> pred.model",
+            "split.test -> pred.spectra",
+        ],
+        "pred",
+        "model",
+    ),
+    # validate.test_set: unsplit dataset wired directly to both model and test_set (T6.05a)
+    "test_set_unsplit_same_dataset": (
+        [
+            "src.spectra -> pls.spectra",
+            "pls.model -> test_set.model",
+            "src.spectra -> test_set.spectra",
+        ],
+        "test_set",
+        "model",
+    ),
+    # validate.test_set: model evaluated on its own training half (T6.05a)
+    "test_set_train_on_train": (
+        [
+            "src.spectra -> split.spectra",
+            "split.train -> pls.spectra",
+            "pls.model -> test_set.model",
+            "split.train -> test_set.spectra",
+        ],
+        "test_set",
+        "model",
+    ),
+    # validate.test_set: model fitted on all rows evaluated on split.test (T6.05a)
+    "test_set_model_fitted_on_all_rows": (
+        [
+            "src.spectra -> pls.spectra",
+            "src.spectra -> split.spectra",
+            "pls.model -> test_set.model",
+            "split.test -> test_set.spectra",
+        ],
+        "test_set",
+        "model",
+    ),
+    # validate.test_set: model trained on split1.train evaluated on a different split2.test (T6.05a)
+    "test_set_mismatched_splits": (
+        [
+            "src.spectra -> split.spectra",
+            "src.spectra -> split2.spectra",
+            "split.train -> pls.spectra",
+            "pls.model -> test_set.model",
+            "split2.test -> test_set.spectra",
+        ],
+        "test_set",
+        "model",
+    ),
 }
 
 
@@ -164,6 +242,19 @@ SAFE = {
         "kfold.folds -> cv.folds",
     ],
     "msc_reference_from_train_in_holdout": [*_HOLDOUT, "split.train -> msc.reference"],
+    "pca_fitted_on_train_applied_to_test": [
+        "src.spectra -> split.spectra",
+        "split.train -> pca.spectra",
+        "pca.model -> pred.model",
+        "split.test -> pred.spectra",
+    ],
+    "imputer_inside_the_folds": [
+        "src.spectra -> kfold.spectra",
+        "src.spectra -> impute.spectra",
+        "impute.spectra -> pls.spectra",
+        "pls.model -> cv.model",
+        "kfold.folds -> cv.folds",
+    ],
     "y_transform_inside_the_folds": [
         "src.spectra -> kfold.spectra",
         "src.spectra -> centre.spectra",
@@ -171,6 +262,35 @@ SAFE = {
         "src.spectra -> pls.spectra",
         "pls.model -> cv.model",
         "kfold.folds -> cv.folds",
+    ],
+    "kmeans_fitted_on_train_applied_to_test": [
+        "src.spectra -> split.spectra",
+        "split.train -> kmeans.spectra",
+        "kmeans.model -> pred.model",
+        "split.test -> pred.spectra",
+    ],
+    "test_set_holdout_split": [
+        "src.spectra -> split.spectra",
+        "split.train -> msc.spectra",
+        "msc.spectra -> pls.spectra",
+        "pls.model -> test_set.model",
+        "split.test -> test_set.spectra",
+    ],
+    "test_set_after_cv_on_train": [
+        "src.spectra -> split.spectra",
+        "split.train -> kfold.spectra",
+        "split.train -> msc.spectra",
+        "msc.spectra -> pls.spectra",
+        "pls.model -> cv_real.model",
+        "kfold.folds -> cv_real.folds",
+        "cv_real.model -> test_set.model",
+        "split.test -> test_set.spectra",
+    ],
+    "test_set_external_dataset": [
+        "src.spectra -> msc.spectra",
+        "msc.spectra -> pls.spectra",
+        "pls.model -> test_set.model",
+        "src2.spectra -> test_set.spectra",
     ],
 }
 

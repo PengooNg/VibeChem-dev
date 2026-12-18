@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/core/src/vibechem_core/blocks/preprocess/shift_scale.py
+# Ported from quasars/orange-spectroscopy orangecontrib/spectroscopy/preprocess/__init__.py
+# (ShiftAndScale) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c (GPL-3.0-or-later).
+# Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
+# Changes: Orange Table plumbing replaced by SpectralDataset.
+"""
+Block:          Shift and scale (intensity)
+Class:          preprocess
+Ports:          in  -> spectra : Spectra
+                out -> spectra : Spectra
+Reference:      — (unit change and fixed offset; behaviour as orange-spectroscopy ``ShiftAndScale``)
+METHODS:        docs/METHODS.md#shift-scale
+Implementation: port of orange-spectroscopy ShiftAndScale (one NumPy line)
+Fitted:         No (point-wise transform; safe inside CV without refitting)
+Reviewer:       Quan
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from vibechem_core.block import Block, Param, port
+from vibechem_core.data import SpectralDataset
+
+
+@dataclass(frozen=True)
+class ShiftScaleParams:
+    offset: float = Param(0.0)
+    scale: float = Param(1.0)
+
+
+class ShiftScale(Block):
+    block_id = "preprocess.shift_scale"
+    version = "1.0.0"
+    icon = "glyph-shift-scale"
+    fitted = False
+    inputs = (port("spectra", "Spectra"),)
+    outputs = (port("spectra", "Spectra"),)
+    params_type = ShiftScaleParams
+
+    def apply(self, spectra: SpectralDataset, params: ShiftScaleParams) -> SpectralDataset:
+        # Step 1: scale * x + offset on the whole matrix
+        X_new = params.scale * spectra.X + params.offset
+        step = f"ShiftScale(offset={params.offset:g}, scale={params.scale:g})"
+        return spectra.with_X(X_new, step=step)

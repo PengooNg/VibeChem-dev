@@ -4,9 +4,14 @@
 // help, "Reset to default", and blocking errors vs non-blocking warnings from `validate`.
 import type { TFunction } from "i18next";
 import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { type RefObject, useId, useState } from "react";
+import { type RefObject, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { getEngineConnection, request } from "@/api/client";
+import { errorText } from "@/api/errorText";
+import { pollExport } from "@/api/exportPoll";
+import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
+import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -59,6 +64,350 @@ function parseNumeric(raw: string, integer: boolean): { ok: true; value: number 
   if (!Number.isFinite(n)) return { ok: false };
   if (integer && !Number.isInteger(n)) return { ok: false };
   return { ok: true, value: n };
+}
+
+async function loadProjectDatasets(projectId: string) {
+  const c = await getEngineConnection();
+  const data = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
+    path: { project_id: projectId },
+  });
+  return data.datasets ?? [];
+}
+
+interface MergeDraft {
+  paths: string[];
+  columns: string[];
+  sampleId: string;
+  selected: string[];
+}
+
+function defaultMergeColumns(
+  columns: readonly string[],
+  sampleId: string,
+  spectral: { from: string; to: string } | null,
+): string[] {
+  const spectralSet = new Set<string>();
+  if (spectral !== null) {
+    const lo = columns.indexOf(spectral.from);
+    const hi = columns.indexOf(spectral.to);
+    if (lo >= 0 && hi >= 0) {
+      const [start, end] = lo <= hi ? [lo, hi] : [hi, lo];
+      for (let i = start; i <= end; i++) {
+        const col = columns[i];
+        if (col !== undefined) spectralSet.add(col);
+      }
+    }
+  }
+  return columns.filter((col) => col !== sampleId && !spectralSet.has(col));
+}
+
+function DatasetIdSelect({
+  id,
+  value,
+  onChange,
+  hasError,
+  inputRef,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  hasError: boolean;
+  inputRef?: RefObject<HTMLSelectElement | null>;
+}) {
+  const { t } = useTranslation();
+  const projectId = useProject((s) => s.project?.project_id);
+  const datasetsVersion = useDatasetsVersion((s) => s.version);
+  const [busy, setBusy] = useState<"merge" | "export" | null>(null);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [mergeDraft, setMergeDraft] = useState<MergeDraft | null>(null);
+  const [datasetItems, setDatasetItems] = useState<{
+    projectId: string;
+    items: Array<{ dataset_id: string; name: string; n_samples: number; n_variables: number }>;
+  } | null>(null);
+  const items =
+    datasetItems !== null && datasetItems.projectId === projectId ? datasetItems.items : [];
+
+  useEffect(() => {
+    if (projectId === undefined) return;
+    let cancelled = false;
+    void loadProjectDatasets(projectId)
+      .then((datasets) => {
+        if (!cancelled) {
+          setDatasetItems({ projectId, items: datasets });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setMsg({
+            kind: "error",
+            text: errorText(error instanceof Error ? error : new Error(String(error)), t),
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, datasetsVersion, t]);
+
+  const known = items.some((d) => d.dataset_id === value);
+
+  const pickMergeFile = async () => {
+    if (projectId === undefined || value === "" || window.vibechem === undefined) return;
+    setBusy("merge");
+    setMsg(null);
+    try {
+      const picked = await window.vibechem.pickDataFile(
+        t("import.pick_merge_title"),
+        t("import.pick_filter"),
+        t("import.pick_all_files"),
+      );
+      if (picked === null) return;
+      const paths = Array.isArray(picked) ? picked : [picked];
+      if (paths.length === 0) return;
+      const c = await getEngineConnection();
+      const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
+        path: { project_id: projectId },
+        body: { paths, format_hint: "auto" },
+      });
+      if (useProject.getState().project?.project_id !== projectId) return;
+      const columns = preview.columns ?? [];
+      const sampleId = preview.suggested_roles.sample_id ?? columns[0] ?? "";
+      const selected = defaultMergeColumns(
+        columns,
+        sampleId,
+        preview.suggested_roles.spectral_columns,
+      );
+      setMergeDraft({ paths, columns, sampleId, selected });
+    } catch (e) {
+      setMsg({
+        kind: "error",
+        text: errorText(e instanceof Error ? e : new Error(String(e)), t),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const confirmMerge = async () => {
+    if (projectId === undefined || value === "" || mergeDraft === null) return;
+    const cols = mergeDraft.selected.filter((col) => col !== mergeDraft.sampleId);
+    if (mergeDraft.sampleId === "" || cols.length === 0) {
+      setMsg({ kind: "error", text: t("import.merge_no_columns") });
+      return;
+    }
+    setBusy("merge");
+    setMsg(null);
+    try {
+      const baseName = items.find((d) => d.dataset_id === value)?.name ?? value;
+      const c = await getEngineConnection();
+      const merged = await request(
+        c,
+        "post",
+        "/api/v1/projects/{project_id}/datasets/{dataset_id}/metadata",
+        {
+          path: { project_id: projectId, dataset_id: value },
+          body: {
+            paths: mergeDraft.paths,
+            format_hint: "auto",
+            name: t("import.merged_name", { name: baseName }),
+            options: { sample_id: mergeDraft.sampleId, metadata: cols },
+          },
+        },
+      );
+      if (useProject.getState().project?.project_id !== projectId) return;
+      setDatasetItems((current) => ({
+        projectId,
+        items: [...(current?.projectId === projectId ? current.items : []), merged],
+      }));
+      notifyDatasetsChanged();
+      onChange(merged.dataset_id);
+      setMergeDraft(null);
+      const report = merged.merge;
+      const miss = report.unmatched_dataset.length + report.unmatched_table.length;
+      setMsg({
+        kind: "ok",
+        text: miss > 0 ? t("import.merge_unmatched", { count: miss }) : t("import.merge_ok"),
+      });
+    } catch (e) {
+      setMsg({
+        kind: "error",
+        text: errorText(e instanceof Error ? e : new Error(String(e)), t),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const exportData = async () => {
+    if (projectId === undefined || value === "" || window.vibechem === undefined) return;
+    const base = items.find((d) => d.dataset_id === value)?.name ?? "dataset";
+    setBusy("export");
+    setMsg(null);
+    try {
+      const path = await window.vibechem.saveFile(t("import.export_title"), `${base}.csv`, "data");
+      if (path === null) return;
+      const format = path.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
+      const c = await getEngineConnection();
+      const job = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
+        path: { project_id: projectId },
+        body: {
+          kind: "data",
+          format,
+          output_path: path,
+          options: { dataset_id: value, result_key: null },
+        },
+      });
+      await pollExport(c, projectId, job);
+      if (useProject.getState().project?.project_id !== projectId) return;
+      setMsg({ kind: "ok", text: t("import.export_ok") });
+    } catch (e) {
+      setMsg({
+        kind: "error",
+        text: errorText(e instanceof Error ? e : new Error(String(e)), t),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <select
+        id={id}
+        ref={inputRef}
+        aria-invalid={hasError}
+        disabled={busy !== null}
+        value={value}
+        onChange={(event) => {
+          setMergeDraft(null);
+          onChange(event.target.value);
+        }}
+        className={cn(
+          "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-default rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
+          hasError && "border-state-error",
+        )}
+      >
+        <option value="">{t("inspector.dataset_none")}</option>
+        {!known && value !== "" && <option value={value}>{value}</option>}
+        {items.map((d) => (
+          <option key={d.dataset_id} value={d.dataset_id}>
+            {d.name} ({d.n_samples} × {d.n_variables})
+          </option>
+        ))}
+      </select>
+      <div className="flex gap-1.5">
+        <Button
+          disabled={value === "" || busy !== null}
+          onClick={() => void pickMergeFile()}
+          className="text-xs"
+        >
+          {t("import.merge_metadata")}
+        </Button>
+        <Button
+          disabled={value === "" || busy !== null}
+          onClick={() => void exportData()}
+          className="text-xs"
+        >
+          {t("import.export_data")}
+        </Button>
+      </div>
+      {mergeDraft !== null && (
+        <div className="bg-surface-2 flex flex-col gap-2 rounded-md border p-2 text-xs">
+          <label className="flex flex-col gap-1 font-medium">
+            {t("import.merge_sample_id")}
+            <select
+              className="bg-surface text-foreground h-7 rounded border px-1.5 text-xs"
+              value={mergeDraft.sampleId}
+              disabled={busy !== null}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setMergeDraft((cur) =>
+                  cur === null
+                    ? null
+                    : {
+                        ...cur,
+                        sampleId: nextId,
+                        selected: cur.selected.filter((c) => c !== nextId),
+                      },
+                );
+              }}
+            >
+              {mergeDraft.columns.map((col, idx) => (
+                <option key={`${String(idx)}-${col}`} value={col}>
+                  {col}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset className="flex flex-col gap-1">
+            <legend className="mb-0.5 font-medium">{t("import.merge_columns")}</legend>
+            <div className="flex max-h-28 flex-col gap-1 overflow-y-auto">
+              {mergeDraft.columns
+                .filter((col) => col !== mergeDraft.sampleId)
+                .map((col, idx) => {
+                  const checked = mergeDraft.selected.includes(col);
+                  return (
+                    <label
+                      key={`${String(idx)}-${col}`}
+                      className="flex cursor-default items-center gap-1.5"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={busy !== null}
+                        onChange={(event) => {
+                          const on = event.target.checked;
+                          setMergeDraft((cur) =>
+                            cur === null
+                              ? null
+                              : {
+                                  ...cur,
+                                  selected: on
+                                    ? [...cur.selected, col]
+                                    : cur.selected.filter((c) => c !== col),
+                                },
+                          );
+                        }}
+                      />
+                      <span className="truncate font-mono">{col}</span>
+                    </label>
+                  );
+                })}
+            </div>
+          </fieldset>
+          <div className="flex gap-1.5">
+            <Button
+              disabled={busy !== null}
+              onClick={() => void confirmMerge()}
+              className="text-xs"
+            >
+              {t("import.merge_confirm")}
+            </Button>
+            <Button
+              disabled={busy !== null}
+              onClick={() => {
+                setMergeDraft(null);
+              }}
+              className="text-xs"
+            >
+              {t("import.merge_cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+      {msg !== null && (
+        <p
+          role={msg.kind === "error" ? "alert" : "status"}
+          className={cn(
+            "text-xs tabular-nums",
+            msg.kind === "error" ? "text-state-error" : "text-muted-foreground",
+          )}
+        >
+          {msg.text}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export interface ParamFieldProps {
@@ -235,6 +584,19 @@ export function ParamField({
         );
       }
       case "string":
+        if (param.param_id === "dataset_id") {
+          return (
+            <DatasetIdSelect
+              id={fieldId}
+              value={typeof value === "string" ? value : ""}
+              onChange={(next) => {
+                onChange(next);
+              }}
+              hasError={hasError}
+              inputRef={firstInputRef as RefObject<HTMLSelectElement | null> | undefined}
+            />
+          );
+        }
         return (
           <input
             id={fieldId}

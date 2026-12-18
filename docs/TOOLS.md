@@ -165,19 +165,22 @@ Every tool call goes through `scripts/permission_gate.py` (a PreToolUse hook in 
 - Quan can still run anything himself with the `!` prefix.
 
 ## 6. Dual-platform setup
-_(Antigravity + T3 Code · added 2026-12-08, updated 2026-12-10 for 70/30 Parallel)_
+_(Master/Worker Orchestration · updated 2026-12-16)_
 
 | Item | Path | Purpose |
 |---|---|---|
-| Antigravity instructions | `AGENTS.md` | Mirrors `CLAUDE.md` hard rules, precedents, >90% quota gate, 70/30 Parallel & Contingency-A modes, and parity rules for Claude-only tools |
-| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test`, `caveman`) so vendored skills stay single-source; step-specific skills use `disable-model-invocation: true` |
-| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr,mock-test}/SKILL.md` | Drop-in workflow skills for Gemini 4 Neon (Lane B & Contingency A execution, `HARD_PATHS` review), Gemini 4 Hydrogen (i18n/screenshots/`/audit-ui quick`/status), and `/mock-test` |
-| Antigravity permission + quiet-test hook | `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | `PreToolUse` adapter wrapping `scripts/permission_gate.py` and `.claude/hooks/quiet_tests.py` (with `VIBECHEM_AGY_MODE=readonly` support for review threads) |
+| Claude instructions | `CLAUDE.md` | Master orchestration rules for Claude Code (`Opus 5.5` on truly hard steps, `Sonnet 5.5` default) |
+| Antigravity & OpenCode entry | `AGENTS.md` | Master orchestration rules for Antigravity (`Gemini 4 Neon` + `Gemini 4 Hydrogen`) plus OpenCode Worker Override banner |
+| Coding worker contract | `docs/rules/WORKER.md` | Lean execution rules + mandatory CSS scale units (`px`/`%`/`rem`/`em`/`ch`) and shared-meter guardrails for OpenCode Go workers (`deepseek-v4.1-flash`, `mimo-v2.6-pro`, `deepseek-v4-pro`, escalation-only `minimax-m4`) |
+| Shared skill mount | `.agents/skills.json` | Mounts `.claude/skills/` (excluding Claude-only `/phase`, `/step`, `/resume`, `/status`, `/bug`, `/mock-test`, `caveman`) so vendored skills stay single-source |
+| Antigravity workflow skills | `.agents/skills/{step,resume,phase,status,bug,review-pr,mock-test}/SKILL.md` | Workflow skills for `next step` / `contingency` execution on Neon, Hydrogen visual sweeps/CI logs, and optional on-demand `/review-pr` |
+| Permission + quiet-test hooks | `.claude/settings.json`, `scripts/permission_gate.py`, `.agents/hooks.json`, `.agents/hooks/agy_gate.py` | PreToolUse realm, release-repo, and quiet-test enforcement (note: Quan-only allowlist required for `t3-code` MCP `delegate_task`) |
 
-**Tool parity on Antigravity:**
+**Tool parity & delegation flow:**
 - **Context7 MCP:** active on both platforms (`context7` in `.mcp.json`, `context7_context7` in Antigravity).
-- **Claude-only tools (`Humanizer`, `/security-review`) and `.claude/agents/*`:** unavailable as Claude plugins on Antigravity; `AGENTS.md` embeds the exact security-checklist, prose-cleanup, and `.claude/agents/*.md` sequential review rules so Gemini 4 Neon performs identically in Lane B and Contingency A.
-- **Antigravity extras:** native browser inspection complements `@playwright/cli` for live visual/ergonomic inspection. Keep `AGENTS.md` and `.agents/` excluded from `PengooNg/VibeChem` public release exports.
+- **Master → Worker dispatch (`delegate_task`) & Master-Solo override:** Masters read specs, write a self-contained Execution Packet in `.cache/worker-briefs/<step-id>.md` (splitting tests/i18n/e2e onto `deepseek-v4.1-flash`), and auto-delegate coding to the selected OpenCode Go model via T3 `delegate_task` (`--contingency` bypasses Master selection). When OpenCode Go hits its limit or Quan instructs a Master to replace the worker directly, the Master codes solo with zero config changes.
+- **Claude-only tools (`Humanizer`, `/security-review`) and `.claude/agents/*`:** `AGENTS.md` embeds the exact security checklist, prose cleanup, and sequential review rules when Antigravity acts as Master.
+- **No mandatory cross-platform Neon stop:** Master-reviews-Worker satisfies author ≠ judge; `AGENTS.md` and `.agents/` stay excluded from `PengooNg/VibeChem` public release exports.
 
 ### 6.1 Three-layer reproducible UX/UI build frame
 1. **Layer 1 — Deterministic craft & a11y (every `app/` PR):** `/audit-ui quick` (`probe.js` for UI_GUIDE §0 C1–C16 + Impeccable `detect`), plus automated `@axe-core/playwright` checks in `app/e2e/` where wired.

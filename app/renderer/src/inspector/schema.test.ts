@@ -60,6 +60,41 @@ describe("inspector schema helpers", () => {
     expect(isVisible(CONDITIONAL, {})).toBe(false);
   });
 
+  it("evaluates visible_if transitively when allParams is passed", () => {
+    const action: ParamSpec = {
+      type: "enum",
+      param_id: "action",
+      default: "impute",
+      choices: ["impute", "remove_rows", "error"],
+      label_key: "k1",
+      tooltip_key: "t1",
+      advanced: false,
+    };
+    const strategy: ParamSpec = {
+      type: "enum",
+      param_id: "strategy",
+      default: "mean",
+      choices: ["mean", "constant"],
+      label_key: "k2",
+      tooltip_key: "t2",
+      advanced: false,
+      visible_if: { param_id: "action", values: ["impute"] },
+    };
+    const fillValue: ParamSpec = {
+      type: "float",
+      param_id: "fill_value",
+      default: 0,
+      label_key: "k3",
+      tooltip_key: "t3",
+      advanced: false,
+      visible_if: { param_id: "strategy", values: ["constant"] },
+    };
+    const all = [action, strategy, fillValue];
+    expect(isVisible(fillValue, { action: "impute", strategy: "constant" }, all)).toBe(true);
+    expect(isVisible(fillValue, { action: "remove_rows", strategy: "constant" }, all)).toBe(false);
+    expect(isVisible(fillValue, { action: "error", strategy: "constant" }, all)).toBe(false);
+  });
+
   it("merges defaults with stored node params", () => {
     const vals = resolvedValues([INT_ODD, INT_CONSTRAINED], { window: 15 });
     expect(vals).toEqual({ window: 15, polyorder: 2 });

@@ -2,8 +2,8 @@
 // app/renderer/src/data/ImportPanel.tsx — the import screen: the suggested column roles of a
 // picked file, correctable before the import. A docked panel in the Inspector's place, never a
 // modal (UI_GUIDE.md §0 C11).
-import { useMutation } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Schemas } from "@/api/client";
@@ -19,6 +19,7 @@ import {
   setRole,
   type Settings,
   suggestedColumns,
+  useImport,
 } from "./importData";
 
 const FIELD =
@@ -44,7 +45,73 @@ export function ImportPanel({ pending }: { pending: Pending }) {
   const change = (patch: Partial<Settings>) => {
     setSettings((s) => ({ ...s, ...patch }));
   };
-  const commit = useMutation({ mutationFn: () => commitImport(pending, settings) });
+
+  // R127 (b): Esc closes like Cancel, and either gives focus back to the element that opened the
+  // import (remembered when it opened), else to the Import button — never to `body`.
+  const panel = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const returnFocus = useCallback(() => {
+    const back =
+      opener.current ??
+      document.querySelector<HTMLElement>(
+        `[aria-label="${t("import.button").replaceAll('"', '\\"')}"]`,
+      );
+    back?.focus();
+  }, [t]);
+  const cancel = useCallback(() => {
+    closeImport();
+    returnFocus();
+  }, [returnFocus]);
+  useEffect(() => {
+    // Remembered once, when the import opens: the autofocus lands inside the panel itself and the
+    // opener is the element outside it (the Import button) that started the import.
+    const active = document.activeElement;
+    opener.current =
+      useImport.getState().opener ??
+      (active instanceof HTMLElement &&
+      active !== document.body &&
+      panel.current !== null &&
+      !panel.current.contains(active)
+        ? active
+        : null);
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [cancel]);
+
+  const leftOutColumns = (() => {
+    if (spectral === null) return [] as string[];
+    const cols = preview.columns ?? [];
+    const fromIdx = cols.indexOf(settings.from.trim());
+    const toIdx = cols.indexOf(settings.to.trim());
+    const origFrom = cols.indexOf(spectral.from);
+    const origTo = cols.indexOf(spectral.to);
+    if (fromIdx < 0 || toIdx < 0 || origFrom < 0 || origTo < 0) return [] as string[];
+    const [lo, hi] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
+    const [oLo, oHi] = origFrom <= origTo ? [origFrom, origTo] : [origTo, origFrom];
+    const out: string[] = [];
+    for (let i = oLo; i <= oHi; i++) {
+      if (i < lo || i > hi) {
+        const name = cols[i];
+        if (name !== undefined) out.push(name);
+      }
+    }
+    return out;
+  })();
+  const queryClient = useQueryClient();
+  const commit = useMutation({
+    mutationFn: () => commitImport(pending, settings),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["datasets", pending.projectId] });
+      returnFocus(); // the panel closed with the import: the opener gets focus back
+    },
+  });
 
   const text = (field: "name" | "from" | "to", label: string) => (
     <label className="flex min-w-0 flex-col gap-1 text-xs font-medium">
@@ -62,6 +129,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
 
   return (
     <aside
+      ref={panel}
       aria-labelledby={titleId}
       className="bg-surface z-(--z-panel) flex h-full w-80 shrink-0 flex-col border-l"
     >
@@ -90,6 +158,51 @@ export function ImportPanel({ pending }: { pending: Pending }) {
             <p role="alert" className="text-state-error text-xs">
               {t("import.no_spectra")}
             </p>
+          )}
+          {(preview.columns?.length ?? 0) > 0 && (preview.preview_rows?.length ?? 0) > 0 && (
+            <section className="flex flex-col gap-1.5">
+              <h3 className="text-xs font-semibold">{t("import.preview")}</h3>
+              <div className="max-h-40 overflow-auto rounded-md border">
+                <table className="min-w-full border-collapse text-xs">
+                  <thead className="bg-surface-2 sticky top-0">
+                    <tr>
+                      {(preview.columns ?? []).slice(0, 12).map((name, idx) => (
+                        <th
+                          key={`${String(idx)}-${name}`}
+                          className={`max-w-24 truncate border-b px-2 py-1 text-left font-medium ${
+                            name.trim() !== "" && Number.isFinite(Number(name))
+                              ? "font-mono tabular-nums"
+                              : ""
+                          }`}
+                          title={name}
+                        >
+                          {name}
+                        </th>
+                      ))}
+                      {(preview.columns?.length ?? 0) > 12 && (
+                        <th className="border-b px-2 py-1 text-left font-medium">…</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(preview.preview_rows ?? []).slice(0, 8).map((row, i) => (
+                      <tr key={i} className="odd:bg-surface">
+                        {row.slice(0, 12).map((cell, j) => (
+                          <td
+                            key={j}
+                            className="max-w-24 truncate border-b px-2 py-1 font-mono tabular-nums"
+                            title={cell}
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                        {row.length > 12 && <td className="border-b px-2 py-1">…</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           )}
           {text("name", t("import.name"))}
           {settings.columns.length > 0 && (
@@ -137,8 +250,13 @@ export function ImportPanel({ pending }: { pending: Pending }) {
                 {text("to", t("import.to"))}
               </div>
               {(settings.from.trim() !== spectral.from || settings.to.trim() !== spectral.to) && (
-                <p role="status" className="text-state-warning text-xs">
-                  {t("import.range_changed")}
+                <p role="status" className="text-state-warning text-xs tabular-nums">
+                  {leftOutColumns.length > 0
+                    ? t("import.range_changed_columns", {
+                        columns: leftOutColumns.slice(0, 8).join(", "),
+                        more: leftOutColumns.length > 8 ? ` +${leftOutColumns.length - 8}` : "",
+                      })
+                    : t("import.range_changed")}
                 </p>
               )}
               <label className="flex flex-col gap-1 text-xs font-medium">
@@ -183,7 +301,7 @@ export function ImportPanel({ pending }: { pending: Pending }) {
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button onClick={closeImport} disabled={commit.isPending}>
+            <Button onClick={cancel} disabled={commit.isPending}>
               {t("import.cancel")}
             </Button>
             <Button

@@ -3,7 +3,7 @@
 //
 // Paths, parameters, bodies, responses and events come from the generated OpenAPI types
 // (`schema.d.ts`, `pnpm gen:api`); `pnpm typecheck` fails when that file is stale.
-import { tableFromIPC } from "apache-arrow";
+import { tableFromIPC, Type } from "apache-arrow";
 
 import type { components, paths } from "./schema";
 
@@ -21,9 +21,37 @@ declare global {
       /** Calls `listener` on an engine restart (`restarting`, `restarted`, `failed`); returns the unsubscribe. */
       onEngineStatus?(listener: (status: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
-      saveFile(title: string, defaultName: string): Promise<string | null>;
-      /** File dialog for the data file to import: its path, or null when cancelled. */
-      pickDataFile(title: string, filterName: string): Promise<string | null>;
+      saveFile(
+        title: string,
+        defaultName: string,
+        kind?:
+          | "vcz"
+          | "vcm"
+          | "csv"
+          | "xlsx"
+          | "data"
+          | "py"
+          | "html"
+          | "tiff"
+          | "pdf"
+          | "eps"
+          | "svg"
+          | "png",
+      ): Promise<string | null>;
+      /** Temporary HTML path used for a report print-to-PDF export. */
+      reportTempPath?(): Promise<string>;
+      /** Print the exported HTML report at the temporary path to `pdfPath`. */
+      printReportPdf?(pdfPath: string): Promise<void>;
+      /** Remove the temporary report files after a PDF export succeeds or fails. */
+      discardReport?(): Promise<void>;
+      /** File dialog for data file(s) to import: their paths, or null when cancelled. */
+      pickDataFile(
+        title: string,
+        filterName: string,
+        allFilesFilterName?: string,
+      ): Promise<string | string[] | null>;
+      /** File dialog for a saved model package (.vcm): its path, or null when cancelled. */
+      pickModelFile?(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
       /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */
@@ -224,6 +252,52 @@ export function decodeSpectra(bytes: Uint8Array): Spectra {
   return { x, y: yNames.map(column), rows };
 }
 
+/** One column of a decoded Arrow table (DATA_MODEL.md §2.8). */
+export type DecodedColumn =
+  | { name: string; kind: "number"; values: Float64Array }
+  | { name: string; kind: "string"; values: string[] }
+  | { name: string; kind: "boolean"; values: boolean[] };
+
+/** A generic Arrow IPC table: every column in schema order. */
+export interface DecodedTable {
+  numRows: number;
+  columns: DecodedColumn[];
+}
+
+/**
+ * Decode any Arrow IPC stream into plain columns: Float64/Float32/Int64/Int32/Uint*
+ * become `Float64Array` (integers and bigints through `Number(...)`, nulls as `NaN`),
+ * booleans `boolean[]`, and strings or anything else `string[]`.
+ */
+export function decodeArrowTable(bytes: Uint8Array): DecodedTable {
+  const table = tableFromIPC(bytes);
+  const { numRows } = table;
+  const columns = table.schema.fields.map((field, index): DecodedColumn => {
+    const vector = table.getChildAt(index);
+    const typeId = field.type.typeId;
+    if (typeId === Type.Float || typeId === Type.Int) {
+      const values = new Float64Array(numRows);
+      for (let i = 0; i < numRows; i++) {
+        const value: unknown = vector?.get(i);
+        values[i] = value === null || value === undefined ? Number.NaN : Number(value);
+      }
+      return { name: field.name, kind: "number", values };
+    }
+    if (typeId === Type.Bool) {
+      const values: boolean[] = [];
+      for (let i = 0; i < numRows; i++) values.push(Boolean(vector?.get(i)));
+      return { name: field.name, kind: "boolean", values };
+    }
+    const values: string[] = [];
+    for (let i = 0; i < numRows; i++) {
+      const value: unknown = vector?.get(i);
+      values.push(value === null || value === undefined ? "" : String(value));
+    }
+    return { name: field.name, kind: "string", values };
+  });
+  return { numRows, columns };
+}
+
 /** Density preview (DATA_MODEL.md §2.8): one row per pixel column, `bins` counts each, bin 0 = lowest y. */
 export interface Density {
   x: Float32Array;
@@ -295,5 +369,150 @@ export function decodePreview(bytes: Uint8Array): SpectraPreview {
     yMin: meta("y_min"),
     yMax: meta("y_max"),
     nSpectra: meta("n_spectra"),
+  };
+}
+
+/** A `view=scatter` preview (DATA_MODEL.md §2.8): the cross-validated predictions of a regression
+ *  result; `residual` = predicted − measured. */
+export interface Predictions {
+  sampleIds: string[];
+  /** The CV repeat of each row: with repeated CV a sample ID appears once per repeat. */
+  repeats: number[];
+  columns: {
+    name: string;
+    measured: Float64Array;
+    predicted: Float64Array;
+    residual: Float64Array;
+  }[];
+  /** Optional per-row PLS/PCR/MLR diagnostics (T6.10a). */
+  t2?: Float64Array;
+  q?: Float64Array;
+  leverage?: Float64Array;
+  dmodx?: Float64Array;
+}
+
+export function decodePredictions(bytes: Uint8Array): Predictions {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const optionalFloats = (name: string): Float64Array | undefined =>
+    table.getChild(name) === null ? undefined : floats(name);
+  const names = table.schema.metadata.get("y_columns");
+  if (names === undefined) throw new Error("Arrow metadata y_columns is missing");
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  const t2 = optionalFloats("t2");
+  const q = optionalFloats("q");
+  const leverage = optionalFloats("leverage");
+  const dmodx = optionalFloats("dmodx");
+  return {
+    sampleIds: cells("sample_id").map(String),
+    repeats: cells("repeat").map(Number),
+    columns: (JSON.parse(names) as string[]).map((name) => ({
+      name,
+      measured: floats(`y_true_${name}`),
+      predicted: floats(`y_pred_${name}`),
+      residual: floats(`residual_${name}`),
+    })),
+    ...(t2 === undefined ? {} : { t2 }),
+    ...(q === undefined ? {} : { q }),
+    ...(leverage === undefined ? {} : { leverage }),
+    ...(dmodx === undefined ? {} : { dmodx }),
+  };
+}
+
+/** One class's one-vs-rest ROC curve (`GET …/preview?view=curve`, T6.10a). */
+export interface RocClassCurve {
+  className: string;
+  fpr: Float64Array;
+  tpr: Float64Array;
+  auc: number | null;
+}
+
+/** One-vs-rest ROC curves of a classification result, grouped in class order. */
+export interface RocCurves {
+  curves: RocClassCurve[];
+}
+
+export function decodeRocCurves(bytes: Uint8Array): RocCurves {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  const aucText = table.schema.metadata.get("auc");
+  if (aucText === undefined) throw new Error("Arrow metadata auc is missing");
+  const aucs = JSON.parse(aucText) as Record<string, number | null>;
+  const classes = cells("class").map(String);
+  const fpr = floats("fpr");
+  const tpr = floats("tpr");
+  const grouped = new Map<string, { fpr: number[]; tpr: number[] }>();
+  for (let i = 0; i < table.numRows; i++) {
+    const className = classes[i] ?? "";
+    const entry = grouped.get(className) ?? { fpr: [], tpr: [] };
+    entry.fpr.push(fpr[i] ?? Number.NaN);
+    entry.tpr.push(tpr[i] ?? Number.NaN);
+    grouped.set(className, entry);
+  }
+  return {
+    curves: Array.from(grouped, ([className, values]) => ({
+      className,
+      fpr: Float64Array.from(values.fpr),
+      tpr: Float64Array.from(values.tpr),
+      auc: aucs[className] ?? null,
+    })),
+  };
+}
+
+/** A Predict mode result table (DATA_MODEL.md §2.10, `GET …/results/{key}/data`). */
+export interface PredictionTable {
+  sampleIds: string[];
+  columns: { name: string; values: Float64Array }[];
+  t2: Float64Array;
+  q: Float64Array;
+  outsideT2: boolean[];
+  outsideQ: boolean[];
+  outsideYRange: boolean[];
+}
+
+export function decodePredictionTable(bytes: Uint8Array): PredictionTable {
+  const table = tableFromIPC(bytes);
+  const floats = (name: string): Float64Array => {
+    const values: unknown = table.getChild(name)?.toArray();
+    if (!(values instanceof Float64Array)) throw new Error(`Arrow column ${name} is not float64`);
+    return values;
+  };
+  const cells = (name: string): unknown[] => {
+    const column = table.getChild(name);
+    if (column === null) throw new Error(`Arrow column ${name} is missing`);
+    return Array.from({ length: table.numRows }, (_, i) => column.get(i) as unknown);
+  };
+  const yFields = table.schema.fields
+    .map((field) => field.name)
+    .filter((name) => name.startsWith("y_pred_"));
+  if (yFields.length === 0) throw new Error("Arrow table has no y_pred_ columns");
+  return {
+    sampleIds: cells("sample_id").map(String),
+    columns: yFields.map((field) => ({
+      name: field.slice("y_pred_".length),
+      values: floats(field),
+    })),
+    t2: floats("t2"),
+    q: floats("q"),
+    outsideT2: cells("outside_t2").map(Boolean),
+    outsideQ: cells("outside_q").map(Boolean),
+    outsideYRange: cells("outside_y_range").map(Boolean),
   };
 }

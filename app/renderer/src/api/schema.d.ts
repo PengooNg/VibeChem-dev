@@ -209,6 +209,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/datasets/{dataset_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Metadata Route
+         * @description Merge a metadata table into a new dataset (§2.5 metadata merge, T6.03b).
+         */
+        post: operations["merge_metadata_route_api_v1_projects__project_id__datasets__dataset_id__metadata_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/exports": {
         parameters: {
             query?: never;
@@ -331,6 +351,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/save-as-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save As Template */
+        post: operations["save_as_template_api_v1_projects__project_id__pipelines__pipeline_id__save_as_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/validate": {
         parameters: {
             query?: never;
@@ -342,6 +379,40 @@ export interface paths {
         put?: never;
         /** Validate */
         post: operations["validate_api_v1_projects__project_id__pipelines__pipeline_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_projects__project_id__predictions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/predictions/{prediction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__predictions__prediction_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -462,6 +533,23 @@ export interface paths {
         };
         /** System */
         get: operations["system_api_v1_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["templates_api_v1_templates_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -659,15 +747,24 @@ export interface components {
             /** To */
             to: string;
         };
+        /** ConfusionSummary */
+        ConfusionSummary: {
+            /** Classes */
+            classes: string[];
+            /** Matrix */
+            matrix: number[][];
+        };
         /**
          * CreatePipeline
          * @description ``POST …/pipelines`` body.
          */
         CreatePipeline: {
+            /** Dataset Id */
+            dataset_id?: string | null;
             /** Name */
             name: string;
             /** Template Id */
-            template_id?: null;
+            template_id?: string | null;
         };
         /**
          * CreateProject
@@ -678,6 +775,21 @@ export interface components {
             name: string;
             /** Path */
             path: string;
+        };
+        /** CvCurveSummary */
+        CvCurveSummary: {
+            /** Lv */
+            lv: number[];
+            /** Lv Rule */
+            lv_rule?: string | null;
+            /** N Lv */
+            n_lv?: number | null;
+            /** N Lv Global Min */
+            n_lv_global_min?: number | null;
+            /** Rmsecv */
+            rmsecv: (number | null)[];
+            /** Rmsecv Fold Se */
+            rmsecv_fold_se?: (number | null)[] | null;
         };
         /** DatasetAxis */
         DatasetAxis: {
@@ -799,7 +911,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "project" | "report" | "model" | "python" | "figure";
+            kind: "project" | "report" | "model" | "python" | "figure" | "data";
             /** Node Id */
             node_id?: string | null;
             /** Options */
@@ -821,6 +933,10 @@ export interface components {
             export_id: string;
             /** Output Path */
             output_path: string;
+            /** Preflight */
+            preflight?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Status
              * @enum {string}
@@ -939,6 +1055,8 @@ export interface components {
         };
         /** ImportPreview */
         ImportPreview: {
+            /** Columns */
+            columns: string[];
             /** Detected Format */
             detected_format: string;
             /** Import Id */
@@ -1116,6 +1234,91 @@ export interface components {
             /** Old Workers */
             old_workers: number;
         };
+        /**
+         * MergeMetadata
+         * @description ``POST …/datasets/{dataset_id}/metadata`` body (§2.5).
+         */
+        MergeMetadata: {
+            /**
+             * Format Hint
+             * @default auto
+             * @enum {string}
+             */
+            format_hint?: "auto" | "csv" | "tsv" | "xlsx" | "jcamp" | "spc" | "spa" | "perkinelmer" | "wdf" | "opus";
+            /** Name */
+            name: string;
+            /** @default {} */
+            options?: components["schemas"]["MergeOptions"];
+            /** Paths */
+            paths: string[];
+        };
+        /**
+         * MergeOptions
+         * @description ``options`` of the metadata-merge body (§2.5).
+         */
+        MergeOptions: {
+            /** Metadata */
+            metadata?: string[] | null;
+            /** Sample Id */
+            sample_id?: string | null;
+        };
+        /** MergeReport */
+        MergeReport: {
+            /** Columns */
+            columns: string[];
+            /** Matched */
+            matched: number;
+            /** Unmatched Dataset */
+            unmatched_dataset: string[];
+            /** Unmatched Table */
+            unmatched_table: string[];
+        };
+        /** MergedDataset */
+        MergedDataset: {
+            axis: components["schemas"]["DatasetAxis"];
+            /** Class Columns */
+            class_columns: string[];
+            /** Created At */
+            created_at: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Has Groups */
+            has_groups: boolean;
+            merge: components["schemas"]["MergeReport"];
+            /** Metadata Columns */
+            metadata_columns: string[];
+            /** N Groups */
+            n_groups: number;
+            /** N Samples */
+            n_samples: number;
+            /** N Variables */
+            n_variables: number;
+            /** Name */
+            name: string;
+            /** Result Key */
+            result_key: string;
+            /** Signal Unit */
+            signal_unit: string;
+            /** Source Files */
+            source_files: components["schemas"]["SourceFile"][];
+            /** Y Columns */
+            y_columns: string[];
+        };
+        /** ModelSpectraSummary */
+        ModelSpectraSummary: {
+            /** Axis Unit */
+            axis_unit: string;
+            /** Has Coefficients */
+            has_coefficients: boolean;
+            /** Has Loadings */
+            has_loadings: boolean;
+            /** Has Vip */
+            has_vip: boolean;
+            /** N Components */
+            n_components: number;
+            /** Y Columns */
+            y_columns: string[];
+        };
         /** NativeFallback */
         NativeFallback: {
             data: components["schemas"]["NativeFallbackData"];
@@ -1281,6 +1484,21 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** OuterFoldChoice */
+        OuterFoldChoice: {
+            /** Candidate */
+            candidate: number;
+            /** Chain */
+            chain: string;
+            /** Fold */
+            fold: number;
+            /** Inner Rmsecv */
+            inner_rmsecv?: number | null;
+            /** N Lv */
+            n_lv: number;
+            /** Repeat */
+            repeat: number;
+        };
         /** OutputPort */
         OutputPort: {
             /** Port Id */
@@ -1293,6 +1511,33 @@ export interface components {
         };
         Params: {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PermutationSummary */
+        PermutationSummary: {
+            /** Correlations */
+            correlations: (number | null)[];
+            /** Intercept Cv */
+            intercept_cv?: number | null;
+            /** Intercept Train */
+            intercept_train?: number | null;
+            /** N Lv */
+            n_lv: number;
+            /** N Permutations */
+            n_permutations: number;
+            /** P Value */
+            p_value?: number | null;
+            /** P Value Train */
+            p_value_train?: number | null;
+            /** Score Name */
+            score_name: string;
+            /** Scores Cv */
+            scores_cv: (number | null)[];
+            /** Scores Train */
+            scores_train: (number | null)[];
+            /** Slope Cv */
+            slope_cv?: number | null;
+            /** Slope Train */
+            slope_train?: number | null;
         };
         /** PipelineEntry */
         PipelineEntry: {
@@ -1365,6 +1610,45 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** PredictionApplicability */
+        PredictionApplicability: {
+            /**
+             * Axis Check
+             * @constant
+             */
+            axis_check: "ok";
+            /** N Outside Q */
+            n_outside_q: number;
+            /** N Outside T2 */
+            n_outside_t2: number;
+            /** N Samples */
+            n_samples: number;
+            /** Y Range Warning */
+            y_range_warning: boolean;
+        };
+        /** PredictionModel */
+        PredictionModel: {
+            /** Name */
+            name: string;
+            /** Trained At */
+            trained_at: string;
+            /** Vibechem Version */
+            vibechem_version: string;
+        };
+        /** PredictionResult */
+        PredictionResult: {
+            applicability: components["schemas"]["PredictionApplicability"];
+            model: components["schemas"]["PredictionModel"];
+            /** Prediction Id */
+            prediction_id: string;
+            /** Result Key */
+            result_key: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "succeeded";
+        };
         /**
          * Problem
          * @description Every error response (``application/problem+json``).
@@ -1419,6 +1703,23 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** ProjectionSummary */
+        ProjectionSummary: {
+            /** Axis Unit */
+            axis_unit: string;
+            /** Eigenvalues */
+            eigenvalues: (number | null)[];
+            /** Explained Variance Ratio */
+            explained_variance_ratio: (number | null)[];
+            /** N Components */
+            n_components: number;
+            /** Q Limit */
+            q_limit?: number | null;
+            /** T2 Limit Calibration */
+            t2_limit_calibration?: number | null;
+            /** T2 Limit New */
+            t2_limit_new?: number | null;
+        };
         /** PromotedParam */
         PromotedParam: {
             /** Node Id */
@@ -1450,6 +1751,8 @@ export interface components {
         };
         /** ResultsSummary */
         ResultsSummary: {
+            confusion?: components["schemas"]["ConfusionSummary"] | null;
+            cv_curve?: components["schemas"]["CvCurveSummary"] | null;
             /** Kind */
             kind: string;
             /** Leakage Safe */
@@ -1458,6 +1761,17 @@ export interface components {
             metrics: {
                 [key: string]: number | null;
             };
+            /** Outer */
+            outer?: components["schemas"]["OuterFoldChoice"][] | null;
+            /** Per Column */
+            per_column?: {
+                [key: string]: {
+                    [key: string]: number | null;
+                };
+            } | null;
+            permutation?: components["schemas"]["PermutationSummary"] | null;
+            /** Selections */
+            selections?: components["schemas"]["SelectionFoldEntry"][] | null;
             /** Y Unit */
             y_unit: string | null;
         };
@@ -1618,6 +1932,14 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /**
+         * SaveAsTemplate
+         * @description ``POST …/pipelines/{pipeline_id}/save-as-template`` body.
+         */
+        SaveAsTemplate: {
+            /** Name */
+            name: string;
+        };
         Scalar: string | number | boolean;
         /**
          * SearchOption
@@ -1653,6 +1975,19 @@ export interface components {
             type: "search_space";
             visible_if?: components["schemas"]["VisibleIf"] | null;
         };
+        /** SelectionFoldEntry */
+        SelectionFoldEntry: {
+            /** Block Id */
+            block_id: string;
+            /** Fold */
+            fold: number;
+            /** Node Id */
+            node_id: string;
+            /** Repeat */
+            repeat: number;
+            /** Selected */
+            selected: number[];
+        };
         /**
          * Settings
          * @description ``GET``/``PUT /settings`` body (DATA_MODEL.md §2.2); ``PUT`` sends the full object.
@@ -1673,6 +2008,11 @@ export interface components {
             memory_budget_fraction: number;
             /** Show Student Tips */
             show_student_tips: boolean;
+            /**
+             * Theme
+             * @enum {string}
+             */
+            theme: "daylight" | "golden-hour" | "moonlight" | "campfire";
         };
         /** SourceFile */
         SourceFile: {
@@ -1706,6 +2046,13 @@ export interface components {
             from: string;
             /** To */
             to: string;
+        };
+        /** StartPrediction */
+        StartPrediction: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Model Path */
+            model_path: string;
         };
         /**
          * StartRun
@@ -1756,7 +2103,9 @@ export interface components {
          * @description ``Model`` and ``Transform``.
          */
         StateSummary: {
+            model_spectra?: components["schemas"]["ModelSpectraSummary"] | null;
             producer: components["schemas"]["Producer"];
+            projection?: components["schemas"]["ProjectionSummary"] | null;
         };
         /** StringParam */
         StringParam: {
@@ -1884,6 +2233,31 @@ export interface components {
             columns: components["schemas"]["TableColumn"][];
             /** Shape */
             shape: number[];
+        };
+        /** TemplateEntry */
+        TemplateEntry: {
+            /** Description Key */
+            description_key: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "builtin" | "user";
+            /** N Nodes */
+            n_nodes: number;
+            /** Name */
+            name: string | null;
+            /** Task */
+            task: ("regression" | "classification" | "exploration") | null;
+            /** Template Id */
+            template_id: string;
+            /** Title Key */
+            title_key: string | null;
+        };
+        /** TemplateList */
+        TemplateList: {
+            /** Templates */
+            templates: components["schemas"]["TemplateEntry"][];
         };
         /** Validation */
         Validation: {
@@ -2348,6 +2722,42 @@ export interface operations {
             };
         };
     };
+    merge_metadata_route_api_v1_projects__project_id__datasets__dataset_id__metadata_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeMetadata"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedDataset"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     create_export_api_v1_projects__project_id__exports_post: {
         parameters: {
             query?: never;
@@ -2685,6 +3095,42 @@ export interface operations {
             };
         };
     };
+    save_as_template_api_v1_projects__project_id__pipelines__pipeline_id__save_as_template_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAsTemplate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     validate_api_v1_projects__project_id__pipelines__pipeline_id__validate_post: {
         parameters: {
             query?: never;
@@ -2704,6 +3150,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Validation"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_api_v1_projects__project_id__predictions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartPrediction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictionResult"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_api_v1_projects__project_id__predictions__prediction_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                prediction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictionResult"];
                 };
             };
             /** @description Error (problem details) */
@@ -2752,7 +3265,7 @@ export interface operations {
     data_api_v1_projects__project_id__results__result_key__data_get: {
         parameters: {
             query?: {
-                table?: ("predictions" | "candidates") | null;
+                table?: ("predictions" | "candidates" | "loadings" | "model_spectra") | null;
             };
             header?: never;
             path: {
@@ -3030,6 +3543,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    templates_api_v1_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateList"];
                 };
             };
             /** @description Error (problem details) */

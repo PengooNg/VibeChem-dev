@@ -173,14 +173,16 @@
 ```json
 {
   "language": "ja",
+  "theme": "golden-hour",
   "show_student_tips": true,
   "cores_to_use": 7,
   "memory_budget_fraction": 0.7,
   "cache_cap_bytes": 5368709120,
-  "default_seed": 20261117
+  "default_seed": 69
 }
 ```
-Validation: `language` ∈ {`en`,`ja`,`vi`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`.
+Validation: `language` ∈ {`en`,`ja`,`vi`}; `theme` ∈ {`daylight`,`golden-hour`,`moonlight`,`campfire`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`. `default_seed` is `69` in a new engine process *(R150 a)*.
+The engine keeps settings for the life of the process; the app saves `theme` and `show_student_tips` on this machine and sends them again after every engine start.
 
 ### 2.3 Blocks and port types
 
@@ -294,7 +296,8 @@ Response:
   "detected_format": "csv",
   "n_rows": 240,
   "n_columns": 1562,
-  "preview_rows": [ ["S001", "A", "0.12", "0.31", "…"] ],
+  "columns": ["Sample", "Batch", "Adulteration_pct", "Origin", "1100", "1100.9", "…"],
+  "preview_rows": [ ["S001", "A", "0.12", "FR", "-0.050", "…"] ],
   "suggested_roles": {
     "sample_id": "Sample",
     "group_id": "Batch",
@@ -307,6 +310,7 @@ Response:
   "needs_interpolation": false
 }
 ```
+`columns` lists every column of the import in file order and is parallel to each `preview_rows` entry (R114 (a), T6.03b): the import screen shows the names above the cells and which columns each role leaves out.
 `format_hint`: `auto` | `csv` | `tsv` | `xlsx` | `jcamp` | `spc` | `spa` | `perkinelmer` | `wdf` | `opus` *(the last four proposed T1.06b)*. Role suggestions and parsing rules for CSV/TSV/Excel (comment lines, headerless axis + spectra files, the spectral column run, the axis-unit guess) are documented in `vibechem_core/io/table.py` (T1.05); JCAMP-DX (`.jdx`, `.dx`, `.jcamp`) and Galactic SPC (`.spc`) rules in `vibechem_core/io/jcamp.py` and `io/spc.py` (T1.06), Thermo OMNIC SPA (`.spa`), PerkinElmer (`.sp`), Renishaw WiRE (`.wdf`) and Bruker OPUS (`.0`, `.1`, …) rules in `io/spa.py`, `io/perkinelmer.py`, `io/wdf.py` and `io/opus.py` (T1.06b; maps and data series → `IMPORT_FILE_INVALID` reason `unsupported`; the OPUS data block is the file's first unless the reader's `block` option asks for absorbance, sample or reference — not yet an API field): one row per spectrum (per SPC subfile, per WDF spectrum), a `title` text column, spectral columns named by their axis value, the axis unit taken from the file when it is nm, cm⁻¹ or µm. `axis_unit` is a guess the user confirms at commit. Multiple paths are concatenated (Multifile behaviour, `vibechem_core/io/multifile.py`): a `source_file` text column first, columns matched by name, spectral columns by axis value on the union axis; axis mismatch (also between the subfiles of one SPC file) → warning `IMPORT_AXIS_MISMATCH` + `needs_interpolation: true` *(proposed T1.06)*.
 
 **Step 2 — `POST /projects/{project_id}/imports/{import_id}/commit`** → `201` dataset
@@ -348,7 +352,25 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
 `DELETE` → `204`; used by a pipeline → `409 DATASET_IN_USE` unless `?force=true`.
 **`GET …/datasets`** → `200` `{ "datasets": [ <dataset object> ] }` in project order.
 
-*(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. A spectral or Y cell that is empty, NaN or infinite → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 over a header line (sorted-key JSON of `axis_unit`, `signal_unit`, `y_columns`, `y_units`, `class_column`, then a newline) and the stored arrays in §6.2 order (for each: `"<name> <dtype> <shape>\n"` then its C-order bytes), so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
+*(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. *(Updated 2026-12-14, D4 / METHODS.md N1):* `NaN` (empty/non-numeric) cells in spectral `X` are allowed at commit so `data.impute` and `data.interpolate` can process them; `±inf` in `X` and any empty, `NaN`, or infinite cell in `y` → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 over a header line (sorted-key JSON of `axis_unit`, `signal_unit`, `y_columns`, `y_units`, `class_column`, then a newline) and the stored arrays in §6.2 order (for each: `"<name> <dtype> <shape>\n"` then its C-order bytes), so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
+
+**Metadata merge** *(proposed T6.03b)* — `POST /projects/{project_id}/datasets/{dataset_id}/metadata` → `201` dataset
+```json
+{
+  "paths": ["D:/data/lab_results.csv"],
+  "format_hint": "auto",
+  "name": "Honey NIR 2026 + lab results",
+  "options": {
+    "sample_id": "Sample",
+    "metadata": ["Origin", "Harvest_date"]
+  }
+}
+```
+The table is read like an import (same readers, `format_hint`, `source_files`). `options.sample_id` names its sample-ID column (default: the reader's suggestion, where the table has one; `null` → `422 REQUEST_INVALID` at `body.options.sample_id`); `options.metadata` lists the columns to add (default: every column the reader suggests as metadata). Merge rules:
+- Rows pair by **sample ID only**, never by position. Every dataset sample ID must appear at most once in the table (`IMPORT_DUPLICATE_SAMPLE_IDS` otherwise); a repeated ID is a `422 REQUEST_INVALID`.
+- IDs present on one side only are reported, never guessed: response `merge.unmatched_dataset` (samples of the dataset with no table row; they get NaN in a merged numeric column and `""` in a merged text column, and keep every other metadata column) and `merge.unmatched_table` (table rows with no dataset sample; they are not added).
+- A merged column is replaced for the whole dataset: matched samples take the table value, unmatched samples the NaN/`""` above. Metadata columns not in `options.metadata` stay unchanged.
+- Datasets are immutable (§6.2), so a merge writes a **new** dataset (`data/<new_dataset_id>/`) with the merged metadata and returns its dataset object plus `merge: { "matched": 238, "unmatched_dataset": ["S004"], "unmatched_table": ["S999"], "columns": ["Origin", "Harvest_date"] }`. The source dataset is unchanged.
 
 ### 2.6 Pipelines
 Full pipeline document (exact schema in §6; this is its API shape):
@@ -374,10 +396,24 @@ Full pipeline document (exact schema in §6; this is its API shape):
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `POST …/pipelines` | `{ "name": "…", "template_id": "tpl_nir_pls" \| null }` | `201` pipeline |
+| `POST …/pipelines` | `{ "name": "…", "template_id": "tpl_nir_pls" \| null, "dataset_id": "ds_…" \| null }` | `201` pipeline |
 | `GET …/pipelines` | — | `200` `{ "pipelines": [ {pipeline_id, name, revision, updated_at} ] }` |
 | `PUT …/pipelines/{id}` | full pipeline, header `If-Match: 12` | `200` pipeline with `revision: 13`; stale revision → `409 PIPELINE_REVISION_CONFLICT` |
 | `DELETE …/pipelines/{id}` | — | `204` (running → `409 PIPELINE_RUNNING`) |
+
+**`GET /templates`** *(proposed T6.15)* → `200`
+```json
+{ "templates": [
+  { "template_id": "tpl_nir_pls", "kind": "builtin", "title_key": "templates.nir_pls.title",
+    "name": null, "description_key": "templates.nir_pls.description", "task": "regression", "n_nodes": 6 },
+  { "template_id": "tpl_01JD…", "kind": "user", "title_key": null, "name": "My PLS",
+    "description_key": null, "task": null, "n_nodes": 5 } ] }
+```
+Built-ins first (order: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda`), then the open project's user templates sorted by file name (ULIDs sort by creation). With no project open only the built-ins are listed. A user template file that cannot be read or fails validation is skipped and logged (warning, naming the file); it never fails the list. `task` is `regression | classification | exploration | null`.
+
+**`POST …/pipelines`** *(proposed T6.15)* body `{ "name": "…", "template_id": "tpl_…" | null, "dataset_id": "ds_…" | null }` → `201` pipeline. `template_id: null` creates a blank pipeline. `dataset_id` is optional (default `null`) and needs a `template_id` (`422 REQUEST_INVALID` at `body.dataset_id`). Unknown `template_id` → `404 TEMPLATE_NOT_FOUND` (`params.template_id`); unknown `dataset_id` → `404 DATASET_NOT_FOUND` (`params.dataset_id`). When `dataset_id` is given every `data.dataset` node of the template gets `params.dataset_id = dataset_id`; when not, those nodes keep the placeholder `"dataset"` (the block default). The new pipeline copies the template's nodes, edges, groups and frames unchanged otherwise (same node ids; ids are per pipeline), `revision 0`, `format_version 2`, a fresh `pipeline_id`, the given `name`, `created_at = updated_at = now`.
+
+**`POST …/pipelines/{pipeline_id}/save-as-template`** *(proposed T6.15)* body `{ "name": "…" }` (non-empty; unknown keys rejected) → `201` one template entry (shape of a `GET /templates` entry, `kind: "user"`). Reads the stored pipeline, writes `<project>/templates/<template_id>.vct.json` (folder created on first use; atomic write; `template_id` fresh `tpl_…`) with `name` = body name, `task` null, copying nodes, edges, groups and frames, and resetting every `data.dataset` node's `params.dataset_id` to `"dataset"` (a template must not name a project dataset). Unknown pipeline → `404 PIPELINE_NOT_FOUND`. Write failure → `422 PROJECT_PATH_NOT_WRITABLE` like other project writes.
 
 The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything; it only marks changed nodes `stale`.
 
@@ -397,7 +433,7 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
-*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d)*; a `light` block with `est_s > 2` counts as heavy for auto-run. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` takes `template_id: null` only until `/templates` exists. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d)*; a `light` block with `est_s > 2` counts as heavy for auto-run. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` accepts the ids listed by `GET /templates` as `template_id`. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -450,7 +486,7 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
   "status": "running",
   "started_at": "2026-11-17T06:03:00Z",
   "finished_at": null,
-  "seed": 20261117,
+  "seed": 69,
   "cores_used": 7,
   "progress": { "done_tasks": 512, "total_tasks": 930, "eta_s": 41 },
   "nodes": [
@@ -481,6 +517,32 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
 }
 ```
 
+*(Proposed T6.00a.)* `content` of a `Results` also has `per_column`: `{ "<Y column>": { "<metric>": number | null } }`, the METHODS.md §8 CV metrics of every Y column in its original units, for a multi-column regression (PLS2) from `validate.cv` or `validate.nested_cv`; otherwise `null` (one Y column: `metrics` already are that column's; classification; `validate.grid_search`, which does not store them). With PLS2, `metrics.rmsecv` is in fitted units when Y was scaled (METHODS.md N28).
+
+*(Proposed T6.06c.)* `details` of a `Results` also has `selections` when a variable-selection block (`select.*`) is re-fitted per fold (METHODS.md#selection-in-cv): a list with one entry per fold and selection node, in fold order (the `Folds` order) and then in the refit subgraph's topological order: `{ "node_id": string, "block_id": string, "fold": int, "repeat": int, "selected": [number, …] }`, where `selected` = the axis values (in the selection input's axis unit, ascending as on that axis) of the variables that node's fold state kept. Written by `validate.cv`, `validate.permutation` (the unpermuted folds) and `validate.nested_cv` (the outer folds, from the branch each outer fold chose); `validate.grid_search` carries the entries of its best candidate's branch. `node_id` of a selection step inside a search candidate is the generated id `<search>.c<i>.s<j>`. Without a selection block in the re-fitted subgraph the key is absent. This is the data of the stability map (how often each variable was selected over the folds).
+
+*(Proposed T6.11a.)* `content` of a `Model` or `Transform` also has `projection`: when its cached `State` holds projection arrays (`loadings`, `explained_variance_ratio`, `eigenvalues`, `axis` — e.g. `explore.pca`), it is:
+```json
+{
+  "n_components": 5,
+  "axis_unit": "nm",
+  "explained_variance_ratio": [0.72, 0.18],
+  "eigenvalues": [12.3, 3.1],
+  "t2_limit_calibration": 9.45,
+  "t2_limit_new": 10.12,
+  "q_limit": 0.042
+}
+```
+Non-finite values are `null`. Non-projection `Model`/`Transform` states have `projection: null` (default `None`).
+
+*(Proposed T6.10b.)* `content` of a `Results` also has the read-only diagnostic payloads below (each `null` when its source is absent; non-finite numbers are `null`):
+- `cv_curve`: when `details` holds `lv` and `rmsecv`: `{ "lv": [int, …], "rmsecv": [number | null, …], "rmsecv_fold_se": [number | null, …] | null, "n_lv": int | null, "n_lv_global_min": int | null, "lv_rule": string | null }`; `n_lv` is `metrics.n_lv`, `rmsecv_fold_se` is `null` when `details` has no `rmsecv_fold_se`.
+- `outer`: when `details` holds `outer` (a `validate.nested_cv` result): one `{ "fold": int, "repeat": int, "candidate": int, "chain": string, "n_lv": int, "inner_rmsecv": number | null }` per outer fold, in fold order.
+- `permutation`: when `kind` is `"permutation"` and `details` holds `correlations`: `{ "score_name": string, "n_permutations": int, "n_lv": int, "correlations": [number | null, …], "scores_train": [number | null, …], "scores_cv": [number | null, …], "intercept_train": number | null, "slope_train": number | null, "intercept_cv": number | null, "slope_cv": number | null, "p_value": number | null, "p_value_train": number | null }`, with the unpermuted model at index 0 of the lists.
+- `selections`: when `details` holds `selections` (T6.06c): `[{ "node_id": string, "block_id": string, "fold": int, "repeat": int, "selected": [number, …] }, …]` in the order of `details.selections` (the selection stability map data).
+
+*(Proposed T6.10b.)* `content` of a `Model` or `Transform` also has `model_spectra`: when its cached `State` holds `axis` and either `coefficients` or `loadings`, and is not a projection state (`projection` is `null`), it is `{ "axis_unit": string, "n_components": int, "y_columns": [string, …], "has_coefficients": bool, "has_vip": bool, "has_loadings": bool }` (`y_columns` falls back to `classes` or `[]`; `has_vip` = `weights`, `scores` and `y_loadings` present with `n_components >= 1`); otherwise `null`.
+
 **`GET …/results/{result_key}/preview`** → `200` Arrow IPC
 Query parameters:
 | Param | Values | Default |
@@ -498,18 +560,30 @@ Behaviour for `view=spectra`:
 - Response header `X-VibeChem-Preview-Mode: lines | density`.
 
 *(Proposed T4.04.)*
-- Views in v1: `spectra` (default for `Spectra`) and `table` (default for `Table`, `Folds`, `Results`; also `Spectra`). `scatter`, `image`, `curve`, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
+- Views in v1: `spectra` (default for `Spectra`), `table` (default for `Table`, `Folds`, `Results`; also `Spectra`) and `scatter` (regression `Results` only, below). `image`, `curve`, `scatter` of anything else, and any view of a `Model`/`Transform` → `422 REQUEST_INVALID` (`location` `query.view`) until the steps that draw them. Unknown key → `404 RESULT_NOT_FOUND` (as §2.8 summary). Header value `table` for the table view.
 - `rows`: comma list of 0-based row indices and inclusive ranges, e.g. `0,3,10-19`; used sorted, each row once; malformed or out of range → `422 REQUEST_INVALID` (`query.rows`). `n` above = the number of picked rows. Caps: `width` 64–4096, `max_lines` 1–2000 (default 500); otherwise `422`.
 - `x_range` keeps the axis points with `min ≤ x ≤ max`; malformed or no point inside → `422` (`query.x_range`).
 - Lines: `y_{i}` is named by the sample's 0-based row `i` in the result; decimation = min/max per bucket of two pixels, both kept in order of occurrence at the bucket's first and last `x`; NaN only where the whole bucket is NaN. `color_by` names a Y, class or metadata column (else `422`, `query.color_by`, in both modes); its values go to the schema metadata `color_by` and `color` (JSON list in `y_{i}` column order, non-finite → `null`). `color_by` and `x_range` do not apply to the table view.
 - Density: over the picked rows; **no selected-row lines** in this response (with `n > max_lines` they cannot all be lines): the UI overlays a selection with a second request `rows=<selection>` (lines mode). One row per pixel column (`min(width, points)` rows; point `j` of `p` goes to column `j·width // p`): `x`, `mean`, `sd_lo`, `sd_hi` (float32, averaged per column; `sd` with `ddof=1`), `density` = fixed-size list of 256 uint16 counts (bin 0 = lowest y, equal bins over the finite min..max, saturating at 65535). Non-finite values are left out of counts, mean and SD (NaN where a column has none). Schema metadata `y_min`, `y_max` (`nan` when no value is finite), `n_spectra`.
 - Table: the `…/data` columns (§2.8 data) of the picked rows, first 1,000 rows; schema metadata `n_rows` = rows picked before the cut. `Results`: its metrics as columns `metric` (string), `value` (float64; non-finite stays NaN); `rows` does not apply.
 
+*(Proposed T6.00a.)* `view=scatter` of a regression `Results` (header value `scatter`): the data of the predicted-vs-measured and residual plots.
+- One row per cross-validated prediction, in the order of `predictions` (with repeated CV a sample has one row per repeat): `row_index` (int64), `sample_id` (string), `fold`, `repeat` (int64), then for every Y column `y_true_<col>` (measured), `y_pred_<col>` (predicted) and `residual_<col>` = predicted − measured (METHODS.md §8), float64, in original Y units.
+- Schema metadata `y_columns` = JSON list of the Y column names, in that order.
+- All rows are sent; `rows`, `width`, `color_by`, `max_lines` and `x_range` do not apply.
+- A `Results` without `y_true_<col>` columns (classification, or no predictions) → `422 REQUEST_INVALID` (`query.view`).
+- With one repeat and `aggregation = pooled`, √mean(residual²) of a column equals its RMSECV. With repeats or `fold_mean` the reported RMSECV is a mean of RMSEs (METHODS.md §8), so it differs.
+
+*(Proposed T6.10a.)*
+- `content` of a classification `Results` also has `confusion`: `{ "classes": [string, …], "matrix": [[int, …], …] }` (rows = true class, columns = predicted, classes in the order of the `score_<class>` columns, all prediction rows pooled over repeats), otherwise `null`.
+- `view=curve` of a classification `Results` (header value `curve`): one-vs-rest ROC curves; columns `class` (string), `fpr`, `tpr` (float64), the curves of all classes concatenated in class order; schema metadata `auc` = JSON `{ "<class>": number | null }`. A regression `Results` → `422 REQUEST_INVALID` (`query.view`).
+- `predictions` of a regression `validate.cv` or `validate.test_set` result with a PLS, PCR or MLR model also has float64 columns `t2`, `q`, `leverage`, `dmodx` (METHODS.md#diagnostics; not for nested CV); `view=scatter` appends them after the per-Y columns when present.
+
 **`GET …/results/{result_key}/data`** → `200` full data as Arrow IPC (used by table view, export, Python bridge). Above 512 MB → `413 RESULT_TOO_LARGE_USE_EXPORT`.
 *(Proposed T4.02c.)*
 - A key is known when a run of this engine session produced it and its entry (a data source node: its dataset) still exists; otherwise `404 RESULT_NOT_FOUND`. Keys shared by identical nodes name the last producer.
 - Summary: `created_at` = when the cache entry (or dataset) was written; `size_bytes` = its stored data files; non-finite metrics are `null`; `Model`/`Transform` `content` is `{ "producer": { "block_id", "block_version", "params" } }` only (the cached state holds no `kind` or `n_fitted`, §4.2).
-- Data columns, with their stored dtypes: `Spectra` = the §4.4 table view (`sample_id`, `group_id`?, Y columns, class column, metadata columns, one float64 column per axis value, named by the value as a float, e.g. `"1100.0"`) then `row_index`; a user column with a fixed column's name appears twice. `Table`: its columns. `Results`: `predictions`, or the table named by `?table=predictions|candidates`. `Folds`: `fold`, `repeat`, `part` (`train` | `validation`), `row_index`. `Model`/`Transform`, a missing `Results` table, or `table` on another type → `422 REQUEST_INVALID`. The 512 MB limit (512 × 1024² bytes) applies to the stored size; `params`: `result_key`, `size_bytes`, `max_bytes`.
+- Data columns, with their stored dtypes: `Spectra` = the §4.4 table view (`sample_id`, `group_id`?, Y columns, class column, metadata columns, one float64 column per axis value, named by the value as a float, e.g. `"1100.0"`) then `row_index`; a user column with a fixed column's name appears twice. `Table`: its columns. `Results`: `predictions`, or the table named by `?table=predictions|candidates`. `Folds`: `fold`, `repeat`, `part` (`train` | `validation`), `row_index`. *(Proposed T6.11a.)* `?table=loadings` on a projection `Model` whose `State` holds `loadings` (2-D shape `(p, A)`), `axis` (1-D length `p`), `explained_variance_ratio` and `eigenvalues` → `axis` (`float64`) and `pc_1` … `pc_<A>` (`float64`). *(Proposed T6.10b.)* `?table=model_spectra` on a `Model` whose `State` has a non-null `model_spectra` summary → `axis` (`float64`); when `has_coefficients`, `coef_<Y column>` for each Y column (or `coef_y_<i>` when the names do not match the coefficient count; 1-D coefficients count as one column); when `has_vip`, `vip` (`float64`, `vibechem_core.blocks.model.pls.vip(state)`); when `has_loadings`, `loading_1` … `loading_<A>` (`float64`). Any other `table` on `Model`/`Transform`, or `?table=loadings` on a non-projection `State`, `?table=model_spectra` on a `State` without a `model_spectra` summary, a missing `Results` table, or `table` on another type → `422 REQUEST_INVALID`. The 512 MB limit (512 × 1024² bytes) applies to the stored size; `params`: `result_key`, `size_bytes`, `max_bytes`.
 
 ### 2.9 Exports
 **`POST /projects/{project_id}/exports`** → `202`
@@ -525,13 +599,55 @@ Behaviour for `view=spectra`:
 ```
 | `kind` | `format` | Output |
 |---|---|---|
-| `report` | `html` | Report with methods paragraph + references (F-72, F-75). **PDF:** the desktop app converts the HTML with print-to-PDF; requesting `pdf` from the engine directly → `422 EXPORT_FORMAT_UNAVAILABLE` |
+| `report` | `html` | Report with methods paragraph + references (F-72, F-75; *T6.14a*, below). **PDF:** the desktop app converts the HTML with print-to-PDF; requesting `pdf` from the engine directly → `422 EXPORT_FORMAT_UNAVAILABLE` |
 | `model` | `vcm` | Model package (F-70) |
 | `python` | `py` | Runnable script (F-73) |
 | `project` | `vcz` | Zipped project; option `include_cache: false` (a JSON boolean, else `422 REQUEST_INVALID` at `body.options.include_cache`). An `output_path` in the project folder → `422 REQUEST_INVALID` (`body.output_path`); a project file or folder that cannot be read, or a target that cannot be written → export `failed` with `PROJECT_PATH_NOT_WRITABLE` (`params.path` = the failing path, `params.detail`) *(T5.00, R103)* |
-| `figure` | `svg` \| `png` | Publication figure (options: `width_mm`, `dpi`); PDF figures via the desktop app as above |
+| `figure` | `svg` \| `png` \| `pdf` \| `eps` \| `tiff` | Publication figure *(T6.12a)*: options are the figure specification below; the engine renders all five formats |
+| `data` | `csv` \| `xlsx` | A dataset or a node's result table as a spreadsheet *(T6.03b)* |
 
-**`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem }`
+`kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the seed of the newest finished run of this pipeline in this engine session that computed the node, else the `default_seed` setting; the seed used is written to the manifest `seed`, *R150 a*). The export is `failed` with the error as `error` when the run fails.
+
+`kind: python` *(T6.14b, F-73)*: `pipeline_id` is required (`422 REQUEST_INVALID` at `body.pipeline_id`), `format` is `py`, `node_id` is ignored, `output_path` ends in `.py` and lies outside the project folder (R103 (b)). `options` (unknown fields refused, a bad value → `422` at `body.options.<field>`): `seed` (integer, 0 or more; default: the `default_seed` setting). The file is one runnable script of the whole stored pipeline: a comment header (engine and core versions, pipeline name, id and revision, seed), the pipeline document as a JSON string, `SEED`, and `PROJECT_DIR` (the absolute path of the project folder, replaced by the first command-line argument). `python script.py [PROJECT_DIR]` loads each dataset of the pipeline from `PROJECT_DIR/data/<dataset_id>/`, runs it with `vibechem.Pipeline.run(seed=SEED)` and prints one JSON object to stdout, `{"<node_id>": {"kind": …, "metrics": {…}}}`, for every node with a `Results` output; a run that does not succeed writes the errors to stderr and exits with status 1. The same seed gives the same metrics as a run in the app. No dataset is copied: the script needs the project folder (for example the unzipped `.vcz`) and an installed `vibechem`.
+
+`kind: data` *(T6.03b)*: one source per request — `options.dataset_id` (a project dataset; unknown → `404 DATASET_NOT_FOUND`), or `options.result_key` (a result a run of this session produced; unknown → `404 RESULT_NOT_FOUND`). A result whose port type is not `Table`, `Spectra`, `Results` or `Folds` (a Model or Transform) → `422 REQUEST_INVALID` at `body.options.result_key`; naming both sources → `422` at `body.options`. `format` is `csv` or `xlsx`, and `output_path` must end in the matching extension; like `project` it must lie outside the project folder (R103 (b)). The columns are the §2.8 table view: a dataset or a Spectra result writes `sample_id`, `group_id`, the y columns, the class column, the metadata columns, one column per axis point named by its axis value and `row_index`; a Table result writes its own columns in order, a Results result its `predictions` table. One header row, one file (a single Excel sheet, `data`). Any other format → `422 EXPORT_FORMAT_UNAVAILABLE`; an unreadable dataset or result or a write error makes the export `failed` with the problem in `error`.
+
+`kind: report` *(T6.14a, F-72, F-74, F-75)*: `pipeline_id` and `node_id` are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`) and name a node of that pipeline with a `Results` output whose results are current in this engine session (state `done`: never run, stale, running, failed or no `Results` output → `422 REQUEST_INVALID` at `body.node_id`). `format` is `html`; `output_path` ends in `.html` or `.htm` and lies outside the project folder (R103 (b)); `pdf` → `422 EXPORT_FORMAT_UNAVAILABLE`. `options` (unknown fields refused, a bad value → `422` at `body.options.<field>`): `language` (`en` default, `ja`, `vi`), `include_methods_paragraph` (default `true`), `include_bibliography` (default `true`), `bib_format` (`bibtex` default, `ris`). The file is one self-contained HTML document: inline CSS, plots as `data:` images (SVG, or PNG above 5 000 points), a Content-Security-Policy meta tag that forbids every other load, no script, no link, DOIs as text; every value is HTML-escaped. It holds: provenance (VibeChem engine and core versions, Python, NumPy; run id, revision, seed, start, finish, cores of the latest finished run that computed the node; pipeline name, id and revision; each dataset with its content hash `res_<sha256>`; each step upstream of the node with block id, version and parameters), the metrics of the `Results` (8 significant digits; a warning first when `leakage_safe` is false; a `candidates` table is not included), the outer-fold table of a nested CV, measured-versus-predicted plots (up to 4 `y_true_*`/`y_pred_*` pairs), the first 200 rows of the predictions, a methods paragraph (datasets, steps with their citations, validation kind with fold count, seed and version) and a bibliography. The bibliography lists exactly the references of the blocks upstream of the node and the blocks their parameters name (a `search_space` or `inner_folds` option; `validate.nested_cv` also names `validate.grid_search`), in order of first use, as a formatted list plus a `<pre>` of the BibTeX or RIS entries; the entries come from `vibechem_core/references.bib`, a copy of `docs/references.bib` that a test keeps identical. A block that cites a key missing from the file makes the export `failed` (`ENGINE_INTERNAL_ERROR`), never a shorter list. The report text is in the requested language; plot axis labels are the column names.
+
+`kind: figure` *(proposed T6.12a, F-76)*: `format` is `svg`, `png`, `pdf`, `eps` or `tiff`; `output_path` must end in `.svg`, `.png`, `.pdf`, `.eps`, `.tif` or `.tiff` (matching) and lie outside the project folder (R103 (b)). `pipeline_id` and `node_id` are not used. `options` is the figure specification (a bad value → `422 REQUEST_INVALID` at `body.options.<field>`; unknown fields are refused):
+```json
+{
+  "template": "double",
+  "dpi": 600,
+  "font_pt": 8,
+  "line_pt": 1.0,
+  "columns": 2,
+  "panel_labels": true,
+  "provenance": true,
+  "max_file_mb": 10,
+  "panels": [
+    { "kind": "line", "title": null, "x_label": "Wavenumber (cm⁻¹)", "y_label": "Absorbance", "invert_x": true,
+      "series": [ { "label": "mean", "x": [4000.0, 3998.0], "y": [0.12, 0.13] } ] },
+    { "kind": "scatter", "x_label": "Measured", "y_label": "Predicted",
+      "series": [ { "label": null, "x": [1.0, 2.0], "y": [1.1, 1.9] } ] }
+  ]
+}
+```
+| Field | Rule |
+|---|---|
+| `template` | `single` (85 mm wide), `one_and_half` (130 mm), `double` (180 mm) or `custom` (default `single`). `custom` requires `width_mm` (20 to 500); a template refuses `width_mm` |
+| `width_mm`, `height_mm` | Page size in millimetres. `height_mm` (20 to 600) defaults to `rows × (width_mm ÷ columns) × 0.75`; rows = ⌈panels ÷ columns⌉ |
+| `dpi` | Integer 72 to 1200, default 300. Sets the pixel size and the DPI tag of `tiff` and `png`; in `svg`, `pdf` and `eps` it only feeds the preflight |
+| `font_pt` | All text (ticks, labels, legend, panel labels), 4 to 24 pt, default 8; `line_pt`: line width, 0.25 to 4 pt, default 1.0 |
+| `columns` | Panels per row, 1 to 4; default `min(number of panels, 2)`; panels fill row by row |
+| `panel_labels` | Bold lower-case `a`, `b`, `c`, … at the top left of each panel, default `true` |
+| `panels` | 1 to 12 panels, each `{ "kind": "line" \| "scatter", "series": [ … ], "x_label"?, "y_label"?, "title"?, "invert_x"? (default `false`) }`; a series is `{ "x": [finite numbers], "y": [same length], "label"? }` with 1 to 1 000 000 points, 1 to 12 series per panel; labelled series get a legend |
+| `provenance` | `true` also writes `<output_path>.vcp.json` (e.g. `fig.png.vcp.json`) with `vibechem_version`, the specification and the preflight; default `false` |
+| `max_file_mb` | Optional journal limit in MB (1 MB = 1 048 576 bytes); only feeds a warning |
+
+Rendering: pixel size = `round(width_mm ÷ 25.4 × dpi)` × `round(height_mm ÷ 25.4 × dpi)`, so the physical size in the preflight is the exact pixel size over the DPI (it can differ from the request by less than half a pixel). `tiff` is RGB with LZW compression and the DPI tag; `png` carries the DPI tag; `pdf` and `eps` embed fonts as Type 42 (TrueType; no Type 3 fonts); `svg` has `width` and `height` in `pt` (physical units). The file is written atomically.
+
+**`GET …/exports/{export_id}`** → `{ "export_id", "status": "queued|running|succeeded|failed", "output_path", "error": null | problem, "preflight": null | preflight }`. `preflight` is set for a succeeded figure export only: `width_mm`, `height_mm` (physical size of the file), `width_px`, `height_px`, `dpi`, `min_font_pt`, `file_size_bytes` (the size of the written file) and `warnings`, a list of `FONT_BELOW_6PT` (`font_pt` < 6), `DPI_BELOW_300` (`tiff` or `png` with `dpi` < 300) and `FILE_SIZE_ABOVE_LIMIT` (`file_size_bytes` above `max_file_mb`). These are advisory ids, not error codes.
 
 ### 2.10 Predictions (Predict mode, F-71)
 **`POST /projects/{project_id}/predictions`** → `202`
@@ -554,7 +670,8 @@ Behaviour for `view=spectra`:
   }
 }
 ```
-Axis mismatch the model can't handle → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found`. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
+`applicability` fields *(T6.13a)*: `n_samples`; `n_outside_t2` and `n_outside_q` count the rows above the T² and Q limits of §6.4; `axis_check` is `"ok"` (an axis mismatch is an error, below); `y_range_warning` as §6.4. The result `result_key` is a `Table` (§4.2) with the columns `row_index`, `sample_id`, `y_pred_<column>`, `t2`, `q`, `outside_t2`, `outside_q`, `outside_y_range` (booleans per row). `dataset_id` must be a dataset of the project (`404 DATASET_NOT_FOUND`); a `model_path` that is not an absolute path to a file → `422 REQUEST_INVALID` (`body.model_path`). The prediction runs inside the POST (a package and one dataset are small next to a run), which returns `202`; the first GET already shows `succeeded`. A package or axis error is returned by the POST itself.
+Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Data in another `signal_unit` than the training data → `422 MODEL_SIGNAL_UNIT_MISMATCH` with `params.expected` / `params.found` (the two units) *(bug #228)*. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
 
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
@@ -637,6 +754,8 @@ Fields are the logical content; storage in the cache is `.npy` for arrays and Ar
 | `spatial` | `{ "height": int, "width": int, "pixel": int64[n], "cube_id": str }` \| null | Set only when the rows were unfolded from an `ImageCube` (§4.4); `pixel` = row-major pixel index |
 | `history` | str[] | Applied steps, e.g. `"SNV(ddof=1)"` |
 
+**Averaged rows (`data.average`, T6.03a; updated D3 Quan 2026-12-14; METHODS.md#average).** One row per group, in first-appearance order of the chosen `group_by` key (`group_ids`, `classes`, a `metadata` column `group_column`, `sample_id`, or `all`): `sample_id` = the group label, `row_index` = the first member's `row_index`, `group_ids` = the group label, `spatial` = null (averaged pixels have no position). `y` and numeric metadata are aggregated like `X` (integer metadata widens to `float64`; RISKS.md R134); mixed `classes` follow `class_conflict` (`drop`, `majority`, `first`, or `error`).
+
 Result summary `content` (§2.8): `{ "shape": [n, p], "axis": {unit, min, max}, "signal_unit", "y_columns", "has_classes", "has_groups", "has_spatial" }`.
 
 **`Table`**
@@ -661,6 +780,7 @@ Summary `content`: `{ "shape": [n, m], "columns": [...] }`.
 | `fitted_rows` | `{ "source_id": str, "row_index_sha256": str, "n": int }` | Fingerprint of the training rows; lets the leakage audit (T2.05) and reports prove what a state was fitted on |
 
 Summary `content`: `{ "kind", "producer", "n_fitted": n, ... block-specific (e.g. "n_lv") }`.
+`model.simca` *(proposed T6.08b)* is kind `classification` (≥ 2 classes; class membership is in the `member_<class>` prediction columns, METHODS.md#simca); `one_class` stays for single-class authentication models (DD-SIMCA one-class, FUNCTION_CATALOG.md §10, P1).
 
 **`Folds`**
 | Field | Type | Notes |
@@ -681,12 +801,12 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 | `kind` | `cv` \| `nested_cv` \| `test_set` \| `permutation` \| `search` \| `statistics` | |
 | `metrics` | object: name → number | Names from METHODS.md §8, one per metric and set (e.g. `rmsecv`, `r2cv`, `bias_cv`, `rpd_cv`, `rss_c`); original Y units |
 | `y_unit` | str \| null | |
-| `predictions` | Table \| null | Columns `row_index`, `sample_id`, `fold`, `repeat`, `y_true_<col>`, `y_pred_<col>` (classification: `class_true`, `class_pred`, `score_<class>`) |
+| `predictions` | Table \| null | Columns `row_index`, `sample_id`, `fold`, `repeat`, `y_true_<col>`, `y_pred_<col>` (classification: `class_true`, `class_pred`, `score_<class>`; SIMCA also `member_<class>` (bool), *proposed T6.08b*, METHODS.md#simca) |
 | `candidates` | Table \| null | `search` / `nested_cv`: one row per parameter candidate with its metrics |
 | `leakage_safe` | bool | Copied from validation (§2.6) |
 | `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution) |
 
-Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind`.
+Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind` and `per_column` (§2.8, proposed T6.00a).
 Core: `vibechem_core.data.Results` (same fields; `predictions` and `candidates` are column name → NumPy array mappings like every core table) *(proposed T2.10a)*. Classification metric names: METHODS.md §8 (N22, proposed T2.10a).
 
 **`ImageCube`** (P2; the type is fixed now so imaging blocks need no format change)
@@ -742,8 +862,16 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 | Domain adaptation (di-PLS) | `source: Spectra` (`requires: ["y"]`) · `target: Spectra` (`axis_match: source`, Y not needed) | `model: Model` |
 | Prediction map (`imaging.predict_map`) | `cube: ImageCube` · `model: Model` | `map: ImageCube` (one band per predicted Y column / class score) |
 | PLS regression (`model.pls`) *(accepted, Quan 2026-11-26)* | `spectra: Spectra` (`requires: ["y"]`) · `y_transform: Transform` (optional; a y scaling fitted with `target = y`, kept in the model state so every prediction is mapped back to original Y units, METHODS.md §1) | `predictions: Table` (`row_index`, `sample_id`, `y_pred_<col>` with all fitted LVs) · `model: Model` (`kind: regression`; state holds means, W, P, Q, R, T, B, explained variance and the `algorithm` (`nipals` / `simpls`; for SIMPLS, W = R with unit columns, METHODS.md#simpls); LV sweep and VIP from the state (VIP, algorithm: decided, Quan 2026-11-26)) |
+| PCR (`model.pcr`) *(proposed T6.07a)* | `spectra: Spectra` (`requires: ["y"]`) | `predictions: Table` (as `model.pls`) · `model: Model` (`kind: regression`; state with the `model.pls` array names: `x_mean`, `y_mean`, `x_std` = 1, `y_std` = 1, `weights` = `loadings` = `rotations` = PCA loadings V (p × A), `y_loadings` Q, `scores` T, `coefficients` B, `x_explained`, `y_explained`, `axis`; values `n_components`, `y_columns`, `axis_unit`, `y_transform` = false; LV sweep from the state, METHODS.md#pcr). Params: `n_components`, `n_components_mode` |
+| MLR (`model.mlr`) *(proposed T6.07a)* | `spectra: Spectra` (`requires: ["y"]`) | `predictions: Table` (as `model.pls`) · `model: Model` (`kind: regression`; the PCR state with all p components plus value `tuning_param` = null: no tuning parameter, no LV sweep, METHODS.md#mlr). No params |
+| Ridge (`model.ridge`) *(proposed T6.07b)* | `spectra: Spectra` (`requires: ["y"]`) | `predictions: Table` (as `model.pls`) · `model: Model` (`kind: regression`; state `x_mean`, `y_mean`, `x_std` = 1, `y_std` = 1, `coefficients`, `axis`; values `n_components` = 1, `tuning_param` = null, `y_columns`, `axis_unit`, `y_transform` = false; no LV sweep, METHODS.md#ridge). Params: `alpha` |
+| Lasso (`model.lasso`) *(proposed T6.07b)* | `spectra: Spectra` (`requires: ["y"]`) | `predictions: Table` (as `model.pls`) · `model: Model` (`kind: regression`; state `x_mean`, `y_mean`, `x_std` = 1, `y_std` = 1, `coefficients`, `axis`; values `n_components` = 1, `tuning_param` = null, `y_columns`, `axis_unit`, `y_transform` = false; no LV sweep, METHODS.md#lasso). Params: `alpha`, `max_iter` |
+| Elastic Net (`model.elastic_net`) *(proposed T6.07b)* | `spectra: Spectra` (`requires: ["y"]`) | `predictions: Table` (as `model.pls`) · `model: Model` (`kind: regression`; state `x_mean`, `y_mean`, `x_std` = 1, `y_std` = 1, `coefficients`, `axis`; values `n_components` = 1, `tuning_param` = null, `y_columns`, `axis_unit`, `y_transform` = false; no LV sweep, METHODS.md#elastic-net). Params: `alpha`, `l1_ratio`, `max_iter` |
 | Cross-validation (`validate.cv`) *(proposed T2.10a)* | `model: Model` (`refit_per_fold: true`; PLS1, PLS2, PLS-DA from T2.10b, METHODS.md N28, N29) · `folds: Folds` | `results: Results` (`kind: cv`, METHODS.md#cv; LV curve in `details`) · `model: Model` (the input model cut to the chosen LV count = a refit at n_lv, METHODS.md#cv step 7; T2.10b). Params: `aggregation`, `lv_rule` (`global_min`, `one_se`, `ttest`, `wold`, `haaland_thomas`, `van_der_voet`), `alpha`, `wold_threshold`, `f_alpha`, `randomisation_alpha`, `n_randomisations`, `micro_metrics`, `severe_imbalance_ratio`, `y_variance_ratio` (METHODS.md#cv). The engine runner hands the block the per-fold states and validation spectra |
 | Preprocessing grid search (`validate.grid_search`) *(proposed T2.10c)* | `model: Model` (`refit_per_fold: true`; the model block every candidate copies) · `folds: Folds` (shared by every candidate) | `results: Results` (`kind: search`, METHODS.md#grid-search: `candidates` table with `candidate`, `chain`, the CV metric names, `rmsecv_at_n_lv`; `metrics`/`predictions` of the best candidate; `details.best`, `best_chain`, `n_candidates`, `criterion`). No `model` output (§4.7 point 4). Params: `search_space` (§5.2), `n_jobs` (§5.3 note) and the `validate.cv` params. Size caps N ≤ 1000 candidates, M ≤ 1000 LV counts, N·M ≤ 50000 (METHODS.md N31). The engine runner runs each candidate as a `validate.cv` branch (chain between the node feeding the model block's first input and a copy of the model block; generated node ids `<search>.c<i>`, `.s<j>`, `.model`) and hands the branches' `Results` to the block |
+| PCA (`explore.pca`) *(proposed T6.04a)* | `spectra: Spectra` | `scores: Table` (`row_index`, `sample_id`, `pc_1` … `pc_<A>`, `t2`, `q`, `leverage`; one row per input row, training or new) · `model: Model` (`kind: projection`; state holds `mean`, `loadings` (p × A), `eigenvalues` and `explained_variance_ratio` of all min(n, p) components, `n_train`, `confidence` and the limits `t2_limit_calibration` (Beta), `t2_limit_new` (F), `q_limit` (Jackson–Mudholkar or Box), METHODS.md#pca, N33, N34) |
+| Variable selection (`select.vip`, `select.selectivity_ratio`, `select.jackknife`) *(proposed T6.06a)* | `spectra: Spectra` (`requires: ["y"]`; `selectivity_ratio` and `jackknife` need exactly one y column) | `spectra: Spectra` (input restricted to the `keep` columns and their axis points; carry `row_index`, `sample_id`, y, groups, classes and metadata unchanged) · `scores: Table` (one row per input variable: `axis` float64, `score` float64, `selected` bool; jackknife also `coefficient`, `std_error` float64; no `row_index`, no `sample_id`) · `transform: Transform` (state arrays `axis`, `keep` int64 column indices ascending, `score`; jackknife also `coefficient`, `std_error`; values `method`, `axis_unit`, `n_lv`; `fit` records `fitted_rows`; `apply` checks axis and uses the training `keep` without refit). Params: `n_components`, `n_components_mode`, `n_segments` (fixed-segment scorer, METHODS.md#subset-scorer), VIP `threshold` (METHODS.md#vip-selection), selectivity ratio `criterion`, `alpha`, `threshold` (METHODS.md#selectivity-ratio), jackknife `t_threshold`, `iterative` (METHODS.md#jackknife) |
+| Interval, projection and sampling selection (`select.ipls`, `select.spa`, `select.cars`) *(proposed T6.06b)* | `spectra: Spectra` (`requires: ["y"]`; `spa` and `cars` need exactly one y column) | As the variable-selection row above (same ports, `apply` and state layout; `method` ∈ `ipls`, `spa`, `cars`; `spa` has no `n_lv`). `scores` extra columns: `ipls` `interval` int64 · `spa` `order` int64 (1-based, 0 = not selected). `cars` state also holds `run_n_variables`, `run_rmsecv` and `seed`. Params: METHODS.md#ipls, #spa, #cars |
 | Refold (`imaging.refold`) | `spectra: Spectra` (`requires: ["spatial"]`) | `cube: ImageCube` |
 | ROI / mask (`imaging.roi`) | `cube: ImageCube` | `cube: ImageCube` (with `mask`) · `mean_spectra: Spectra` (one row per ROI) |
 
@@ -753,7 +881,7 @@ Reference port layouts (block ids indicative; the blocks themselves are P1/P2):
 - A fitted block has the usual data outputs plus an optional state output (`model: Model` or `transform: Transform`). Inside a pipeline the compiler splits it into fit and apply tasks (ARCHITECTURE.md §3.2); the state port exists so a state can be applied to other data or exported.
 - **Split and fold blocks** take `spectra: Spectra` and output `folds: Folds`. Hold-out splits (random, KS, SPXY) also output `train: Spectra` and `test: Spectra` for convenience; both carry `row_index`, so a later `fit` on `test` rows is still detected.
 - **Validation blocks** (CV, nested CV, permutation, grid search) take `model: Model` with `refit_per_fold: true` and `folds: Folds`, and output `results: Results` and `model: Model` (refit on all training rows). The compiler re-runs the whole upstream subgraph between the dataset node and the `model` port once per fold, with every `fit` task restricted to that fold's `train` rows and `apply` tasks run on train and validation rows. The `Folds` and the model's subgraph must come from the same source dataset → `PIPELINE_FOLDS_SOURCE_MISMATCH`. Exact scope (compiler, T2.04): the fold source is the `Spectra` stream feeding the block that produced the `folds` input (e.g. a hold-out `train` output when the folds are made on it); the re-fitted subgraph is every node downstream of that stream that feeds the `refit_per_fold` port. A `refit_per_fold` source that is not downstream of the fold source → `PIPELINE_FOLDS_SOURCE_MISMATCH`; a fitted block upstream of the fold source (fitted once on rows that are some fold's validation rows) → `PIPELINE_LEAKAGE` on that node, so fold blocks go on the data before any fitted preprocessing. Fold rows are selected by `row_index` (`SpectralDataset.rows`), never by position. A fitted block upstream of a block whose `train`/`test` output is used is `PIPELINE_LEAKAGE` too (fitted on the test rows). Row provenance (T2.05, `engine/compiler/leakage.py`): every node without input edges is a data source, identified by `block_id` + `params`; an output port named `train` or `test` (hold-out splits) and, inside a fold, the fold source stream narrow the rows a stream holds. The first declared input of a fitted block holds its training rows. Any other fit input from the same source must hold a subset of them, and no fit input may hold `test` rows; inside a fold every fit input from the fold source's dataset must be the fold's `train` rows; otherwise → `PIPELINE_LEAKAGE` on that node and port (e.g. MSC `reference` from the unsplit dataset, a `y_transform` fitted on all rows). Inputs from another source are allowed. Nested CV *(T2.10d, decided by Quan 2026-11-28)*: the inner folds are the scheme parameter `inner_folds` (`block_ref`, §5.2) of `validate.nested_cv`, run on each outer fold's training rows of the fold source stream, never a `Folds` input made on all rows; each inner run is compiled as its own pipeline, so these rules apply inside it too (METHODS.md#nested-cv). `validate.nested_cv` has no `model` output (§4.7 point 5).
-- **External test set** (`validate.test_set`): `model: Model` (`refit_per_fold: false`, applied as is) · `spectra: Spectra` (`requires: ["y"]` or `["classes"]`) → `results: Results`. If the test rows overlap `Model.fitted_rows` → `PIPELINE_LEAKAGE`. Checked statically (T2.05): a `Model`/`Transform` input whose state did not pass the split's `train` output, on a node that also receives that split's `test` rows → `PIPELINE_LEAKAGE` on the state port; the run-time `fitted_rows` check comes with the block.
+- **External test set** (`validate.test_set`): `model: Model` (`refit_per_fold: false`, applied as is) · `spectra: Spectra` (`requires: ["y"]` or `["classes"]`) → `results: Results`. If the test rows overlap `Model.fitted_rows` → `PIPELINE_LEAKAGE`. Replay *(bug #227, RISKS R142)*: blocks on the test branch (between `split.*:test` or a `data.dataset` and `spectra`) must be the first blocks of the model's training chain (same `block_id`, `params` and output port, none fitted); the engine applies the rest of the chain to the test spectra with the training states. Any other test branch, or a `model` input not fed by a model trained on `Spectra` (e.g. a grid search's model), → `PIPELINE_TEST_BRANCH_MISMATCH` on the node at run time. Checked statically (T2.05): a `Model`/`Transform` input whose state did not pass the split's `train` output, on a node that also receives that split's `test` rows → `PIPELINE_LEAKAGE` on the state port; the run-time `fitted_rows` check comes with the block.
 - **Container blocks (UI_GUIDE §6).** A nested-CV or grid-search container on the canvas is a drawing of a validation block plus the subgraph feeding its `refit_per_fold` port; it is not a separate port type. How the pipeline file records which nodes sit inside a frame is decided in T2.03 (§6).
 
 ### 4.7 Open points for review
@@ -801,7 +929,7 @@ Optional fields, present only when set:
 | `wavelength_range` | `[low, high]` in the unit of the input spectral axis; checked against the axis at run time | — | *reserved* |
 | `wavelength_ranges` | `[[a, b], ...]`: at least one pair of finite numbers in the unit of the input spectral axis, each pair in either order (stored as `[min, max]` when parsed); checked against the axis at run time by the block: no axis point selected → `BLOCK_PARAM_INVALID` reason `constraint` | — | implemented *(T1.07)* |
 | `column_ref` | string: a column name of the input data | `roles`: subset of `y`, `class`, `group`, `metadata` the column may have | *reserved* |
-| `list` | array of scalars | `item_type` (`int`\|`float`\|`string`), `min_items`, `max_items` | *reserved* |
+| `list` | array of scalars | `item_type` (`int`\|`float`\|`string`), `min_items`, `max_items` | *reserved* *(deferred in Phase 6 per D1, Quan 2026-12-14: `data.select.row_sample_ids` uses comma-separated `string`, `data.interpolate` uses `second_input` or linspace; see RISKS.md R134 to upgrade when implemented)* |
 | `search_space` | `[[option, ...], ...]`: a non-empty list of slots, each a non-empty list; an option is `null` (skip the slot) or `{ "block_id": str, "params": object }` (`params` optional, default `{}`; no other keys). Block ids and option params are checked against the registry when the search runs (§5.3) | — | *proposed T2.10c* (`validate.grid_search`, METHODS.md#grid-search) |
 | `block_ref` | `{ "block_id": str, "params": object }` (`params` optional, default `{}`; no other keys): one registered block and its parameter values; the block and its params are checked against the registry when the node runs (§5.3) | — | *proposed T2.10d* (`validate.nested_cv` `inner_folds`, METHODS.md#nested-cv) |
 A reserved type is implemented (and this table updated to "implemented") in the step of the first block that needs it.
@@ -850,7 +978,7 @@ Code: `vibechem_engine.formats` (pydantic models, `load_*`/`save_*`, `read_model
 | `zip`, `entry`, `state` | see §6.4 | Model packages only |
 
 ### 6.2 Project folder and `project.json`
-Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (dataset storage: defined by the project/dataset step) · `pipelines/<pipeline_id>.vcp.json` · `cache/` (index and entries: T2.06) · `models/*.vcm` · `reports/`. All references inside the folder are relative (ADR-006).
+Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (dataset storage: defined by the project/dataset step) · `pipelines/<pipeline_id>.vcp.json` · `templates/<template_id>.vct.json` (user templates, created on first use) · `cache/` (index and entries: T2.06) · `models/*.vcm` · `reports/`. All references inside the folder are relative (ADR-006).
 
 `project.json` (format 1):
 | Field | Type | Notes |
@@ -902,9 +1030,30 @@ State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {
 | `name` | str, non-empty | §2.10 `model.name` |
 | `vibechem_version` | str | App version that wrote it |
 | `trained_at` | timestamp | |
-| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model; which nodes, and the applicability-domain content, are defined by the export / predict steps (F-70, F-71) |
+| `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model (*T6.13a*, below) |
 | `states` | `[{node_id, block_id, block_version}]` | One per fitted node; `states[i]` is stored in `states/<i>/`. Each must match a pipeline node's `block_id` and `block_version`, `node_id` unique — so a state can never be given to another block (RISKS R35) |
-Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total declared uncompressed size > 2 GiB or `manifest.json` > 16 MiB → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
+| `seed` | int ≥ 0, or absent | *(proposed R150 a)* The random seed the export ran the pipeline with: the export option `seed`, else the seed of the run the user viewed, else the `default_seed` setting. Running the same pipeline on the same data with this seed gives the same fit. Absent in packages written before 0.2.1 |
+| `applicability` | object or `null` | *(T6.13a)* The applicability domain of the model (below). Optional in the file; `predict` refuses a package without it (`reason: applicability`) |
+
+**What a package holds (T6.13a, `kind: model`, PLS).** The exported node (`model.pls`, and from T6.07a `model.pcr` and `model.mlr`, which share its state layout; DModX in T6.10a) and every node upstream of it. Allowed upstream blocks: one `data.dataset` node, `preprocess.*` blocks and `split.*` blocks. A split block is not stored: the edge from its `train` output is wired to the split's own input, so new data replaces the whole front of the pipeline (`folds` and `test` outputs cannot feed the model). Any other upstream block, a second data source, another model block, a block that scales Y (`target = y`; it needs Y at prediction and moves the Y range into scaled units), or a block that draws random numbers (the package would not repeat its draw) → the export is refused (`422 REQUEST_INVALID`, `body.node_id`). A model with `n_components_mode = search_max` (`n_components` is only the most LVs the search tries) must feed exactly one `validate.cv`: the package stores that node's `model` output, the refit cut to the LV count CV chose, and `applicability.n_components` records it; without one such CV node the export is refused the same way *(bug #227, RISKS R141)*. `states` holds one state per fitted node of the package (the fit on the training rows of the pipeline run); every node's `block_version` is the installed block's version. Prediction refuses a package whose nodes are not exactly the model and its data and preprocess ancestors (`reason: pipeline`), whose upstream nodes scale Y (`target = y`, `reason: pipeline`), whose state arrays are not finite or have `x_std` ≤ 0 (`reason: state`), and data with `NaN` cells (`BLOCK_MISSING_VALUES`) unless every immediate downstream node of `input_node` is `data.impute` or `data.interpolate` (D4 / METHODS.md N1); a NaN or infinite T², Q or prediction counts as outside. At prediction the data source node is replaced by the new dataset and the nodes run in graph order with their stored states; `summary.n_samples` reports the post-preprocessing row count fed to the model.
+
+`applicability` (strict JSON, no NaN):
+| Field | Type | Notes |
+|---|---|---|
+| `model_node` | `NodeId` | The model node (PLS, PCR or MLR); its `predictions` output is the prediction |
+| `input_node` | `NodeId` | The data source node the new dataset replaces |
+| `n_train` | int ≥ 3 | Rows the PLS was fitted on |
+| `n_components` | int ≥ 1 | Latent variables of the PLS state (for `search_max`, the count `validate.cv` chose) |
+| `confidence` | float in (0.5, 1) | Confidence of both limits (default 0.95, export option `confidence`) |
+| `axis` | `{unit, values}` | Axis of the data source dataset the model was trained on; `unit` ∈ §4.1 axis units, `values` finite, strictly monotonic |
+| `signal_unit` | str, non-empty, or absent | *(proposed bug #228)* `signal_unit` (§4.1) of the data source dataset the model was trained on. New data in another unit → `422 MODEL_SIGNAL_UNIT_MISMATCH` (`params.expected`, `found`); convert it first. Absent in packages written before 0.2.0: `predict` refuses them (`MODEL_PACKAGE_INVALID`, `reason: applicability`), export the model again |
+| `y_columns`, `y_min`, `y_max` | `str[]`, `float[]`, `float[]` | Training Y range per column, original units, equal lengths |
+| `t2_limit` | float > 0 | Hotelling T² limit for new rows in PLS score space: A(n−1)(n+1)/(n(n−A))·F(confidence; A, n−A) (METHODS.md N33 limit of `explore.pca`) |
+| `q_limit` | float > 0 or null | Jackson–Mudholkar limit of Q on the residual eigenvalues of the training X (the `explore.pca` rule, N34); null when the model's components span X (MLR: Q is 0 for every row), and then no row is outside Q *(null proposed T6.07a)* |
+| `q_limit_approximated` | bool | `true` when Jackson–Mudholkar was undefined and Box's χ² limit was used (N34) |
+T² uses the training score variances (`scores` of the PLS state, ddof 1); Q is the squared residual of the scaled, centred X after the scores, `‖x₀ − t Pᵀ‖²`. A sample is *outside T²* / *outside Q* when its value is above the limit. `y_range_warning` is true when any predicted value is below `y_min` or above `y_max`.
+
+Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total actual streamed/declared uncompressed size > 2 GiB, `manifest.json` > 16 MiB, or any `states/<i>/state.json` > 16 MiB (R52 closed) → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` v1.0/v2.0/v3.0 header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. When a package is *used* to predict, also `reason: pipeline` (the embedded pipeline has error issues, a block is not installed or has another MAJOR version: `detail`), `reason: applicability` (missing, or not consistent with the states: axis length, Y columns, `model_node` or `input_node` not in the pipeline) and `reason: state` (a state lacks an array a block needs, or its arrays do not fit: `index`, `detail`). The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
 
 ### 6.5 Versions and migrations
 `vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`: 2, `project`: 1, `model`: 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Pipeline v1 → v2 adds `groups: []`, `frames: []`, and `notes: null` on each node (rejecting v1 documents that already contain those keys). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
@@ -920,6 +1069,22 @@ cache/entries/<64 hex>/entry.json       {"entry_version": 1, "key": "res_…", "
 cache/tmp/                              staging; an entry is written here and renamed into entries/
 ```
 There is no global index file: the index is the set of `entry.json` files, read when the cache is opened (`tmp/` is emptied then). `size_bytes` = the data files (not `entry.json`); recency (LRU) = the `entry.json` modification time, set on every put and hit. After a put, least recently used entries are deleted until the total is ≤ `cache_cap_bytes` (§2.2 settings), never the entry just written; the freed bytes are the `cache.evicted` event's `freed_bytes`. An entry whose `entry.json` is invalid, whose folder name differs from its key, or whose file fails its checksum or `load_state` is deleted and counts as a miss (recompute, ARCHITECTURE §3.6).
+
+### 6.7 Template file `templates/<template_id>.vct.json` *(proposed T6.15)*
+Format **1**; also the shape of the built-in templates in the engine package (`vibechem_engine.templates`).
+| Field | Type | Notes |
+|---|---|---|
+| `format_version` | `1` | |
+| `template_id` | `tpl_` + `[0-9A-Za-z_]+` | built-ins: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda` |
+| `title_key` | str or null | i18n key of a built-in's title |
+| `name` | str, non-empty or null | user template name |
+| `description_key` | str or null | i18n key of a built-in's description |
+| `task` | `regression \| classification \| exploration` or null | |
+| `nodes` | node[] | exactly as §6.3 |
+| `edges` | edge[] | exactly as §6.3 |
+| `groups` | group[] | default `[]`; exactly as §6.3 |
+| `frames` | frame[] | default `[]`; exactly as §6.3 |
+Exactly one of `title_key` and `name` is set (built-ins use `title_key`, user templates `name`). The node, edge, group and frame objects and their cross-checks are those of §6.3: unique ids, every edge, group and frame names existing nodes (RISKS R50), no node in more than one group, promoted params inside their group. Invalid → `TEMPLATE_FILE_INVALID`.
 
 ## 7. Error codes catalogue
 Each code is defined in exactly one module (listed), so searching for a code finds its origin (QA.md §5). This table is the single registry of codes, errors and warnings alike (ARCHITECTURE.md ADR-010). Rows marked *warning* use the translation key `warnings.<area>.<name>` instead of `errors.<area>.<name>`; a block warning (*warning (node)*) is raised as `VibeChemWarning` and does not stop the node.
@@ -952,11 +1117,14 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_BLOCK_VERSION_MISMATCH` | 422 (validate issue) | `engine/pipeline` | A node's `block_version` has another MAJOR version than the installed block (`params.block_id`, `found`, `installed`): parameters or results may differ, so it cannot run *(proposed T4.01b, R71 c)* |
 | `PIPELINE_BLOCK_VERSION_CHANGED` | warning (validate issue) | `engine/pipeline` | Same MAJOR, other MINOR or PATCH (`params.block_id`, `found`, `installed`); runs with the installed block *(proposed T4.01b, R71 c)* |
 | `PIPELINE_NOT_FOUND` | 404 | `engine/api` | No pipeline with this id in the open project (`params.pipeline_id`) *(proposed T4.01b)* |
+| `TEMPLATE_NOT_FOUND` | 404 | `engine/api` | No built-in or user template with this id (`params.template_id`) *(proposed T6.15)* |
 | `IMPORT_NOT_FOUND` | 404 | `engine/api` | Commit of an `import_id` that was never inspected, was already committed, or belongs to a closed project (`params.import_id`) *(proposed T4.01b)* |
 | `DATASET_NOT_FOUND` | 404 | `engine/project` | No dataset with this id in the open project (`params.dataset_id`) *(proposed T4.01b)* |
-| `DATASET_VALUES_NOT_FINITE` | 422 | `engine/project` | Commit refused: a spectral cell or a Y cell is empty, NaN or infinite (`params.role` ∈ `X`, `y`; `params.count` cells; `params.column` the first such column) — fix the file or leave the column out of Y (RISKS R74) *(proposed T4.01b)* |
+| `DATASET_VALUES_NOT_FINITE` | 422 | `engine/project` | Commit refused: a spectral `X` cell is `±inf` or a `y` cell is empty, `NaN`, or infinite (`params.role` ∈ `X`, `y`; `params.count` cells; `params.column` the first such column) — fix the file or leave the column out of Y (RISKS R74; `NaN` in `X` allowed since D4, 2026-12-14) |
+| `DATA_MISSING_VALUES_REMOVED` | warning (node) | `engine/runners` | Engine run-entry N1 guard (METHODS.md N1, D4 2026-12-14): rows with `NaN` in `X` were removed once at pipeline entry because an immediate downstream block is neither `data.impute` nor `data.interpolate` (`params.count`, `params.sample_ids`) |
 | `PIPELINE_FOLDS_SOURCE_MISMATCH` | 422 | `engine/compiler` | Folds and the re-fitted subgraph come from different datasets (§4.6) |
 | `PIPELINE_LEAKAGE` | 422 | `engine/compiler` | Fit step would see validation/test data |
+| `PIPELINE_TEST_BRANCH_MISMATCH` | 422 (node error) | `engine/runners` | `validate.test_set`: the test spectra's branch is not the start of the model's training chain, so the remaining preprocessing cannot be replayed (§4.6; `params.port_id`, `expected` and `found`: the block ids of the training chain and of the test branch, `" > "`-joined, or `"none"`) *(proposed bug #227, RISKS R142)* |
 | `PIPELINE_RUNNING` | 409 | `engine/api` | Change blocked during run |
 | `RUN_ALREADY_ACTIVE` | 409 | `engine/scheduler` | Run already active on this pipeline/project |
 | `RUN_NOT_FOUND` | 404 | `engine/api` | No run with this id in the open project during this engine session (`params.run_id`) *(proposed T4.02b)* |
@@ -965,25 +1133,40 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `RESULT_NOT_FOUND` | 404 | `engine/api` | No readable result with this key from a run of this engine session (`params.result_key`) *(proposed T4.02c)* |
 | `RESULT_TOO_LARGE_USE_EXPORT` | 413 | `engine/api` | Use export for very large data |
 | `EXPORT_FORMAT_UNAVAILABLE` | 422 | `engine/api` | Format needs the desktop app (e.g. PDF) |
-| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4) |
+| `MODEL_PACKAGE_INVALID` | 422 | `engine/formats` | Bad or unsafe model file (`params.reason`, §6.4; `pipeline`, `applicability` and `state` also when predicting, T6.13a) |
 | `PIPELINE_FILE_INVALID` | 422 | `engine/formats` | A pipeline file breaks §6.3 (`params.reason`, §6.1) *(proposed T2.03)* |
+| `TEMPLATE_FILE_INVALID` | 422 | `engine/formats` | A template file breaks §6.7 (`params.reason`, §6.1) *(proposed T6.15)* |
 | `PROJECT_FILE_INVALID` | 422 | `engine/formats` | `project.json` breaks §6.2 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `MODEL_AXIS_MISMATCH` | 422 | `engine/formats` | New data's axis doesn't match the model |
+| `MODEL_SIGNAL_UNIT_MISMATCH` | 422 | `engine/formats` | New data's `signal_unit` is not the one the model was trained on (`params.expected`, `found`; §6.4 `applicability.signal_unit`) *(proposed bug #228)* |
 | `VALIDATION_GROUPS_IGNORED` | warning | `core/blocks/validate` | Groups exist but CV ignores them (`params.n_groups`); raised by `validate.cv` when its `Folds` have `groups_respected = false` *(moved from `engine/graph`, T2.10a; hold-out splits still open, R25)* |
 | `VALIDATION_CLASS_MISSING_IN_FOLD` | warning | `core/blocks/validate` | PLS-DA CV: a class of the model is absent from a fold's training rows, so that fold predicts 0 for it (`params.class`, `params.fold`, `params.repeat`; METHODS.md N29) *(proposed T2.10b, for Quan)* |
 | `VALIDATION_Y_SCALES_DIFFER` | warning | `core/blocks/validate` | Unscaled PLS2 CV (fitted Y scale 1 for every column: `scale` = false and no `y_transform`, or one that only centres): largest / smallest Y column variance `params.ratio` > `params.threshold` (parameter `y_variance_ratio`, default 10, a heuristic), so the largest column dominates the summed PRESS that picks the LV count (METHODS.md N28) *(proposed T2.10b, for Quan)* |
 | `VALIDATION_SEARCH_PARALLEL_ONLY` | warning | `core/blocks/validate` | Grid search above the serial limit: N·M = `params.n_iterations` > 1000, run only because `params.workers` (> 1) workers share it; on the search node; the engine runner checks it before any branch is built and adds it to the search node's warnings (METHODS.md N31) *(proposed T2.10c, Quan 2026-11-28 option A)* |
 | `VALIDATION_FOLDS_INVALID` | node error | `core/blocks/validate` | CV `Folds` are not a partition: a row is predicted twice (`params.reason` = `duplicate_prediction`) or never (`missing_prediction`) in repeat `params.repeat` (METHODS.md N23) *(proposed T2.10a)* |
 | `BLOCK_CONSTANT_SPECTRA` | node error | `core/blocks/preprocess` | A spectrum has zero variance (e.g. SNV cannot scale it): `params.rows` (row positions), or `params.reference` (`mean`/`input`) when the MSC reference is constant *(params proposed T1.07)* |
-| `BLOCK_MSC_SLOPE_INVALID` | node error | `core/blocks/preprocess` | MSC: a spectrum's fitted slope on the reference is ≤ 0 (anti-correlated or constant spectrum); `params.rows` *(proposed T1.07)* |
+| `BLOCK_MSC_SLOPE_INVALID` | node error | `core/blocks/preprocess` | MSC/EMSC: a spectrum's fitted slope on the reference is ≤ 0 (anti-correlated or constant spectrum); `params.rows` *(proposed T1.07)* |
 | `BLOCK_AXIS_NOT_UNIFORM` | warning (node) | `core/blocks/preprocess` | Savitzky–Golay: the axis steps deviate by more than 1 % from the mean step, so derivatives are taken per point (`params.max_deviation`: largest relative deviation, e.g. `0.46`) *(proposed T1.08)* |
-| `BLOCK_CONSTANT_COLUMNS` | warning (node) | `core/blocks/preprocess` | Autoscaling/Pareto: training columns with zero variance are centred and left unscaled (scale 1) (`params.columns`: column positions in X, or in y with `target = y`) *(proposed T1.09)* |
-| `BLOCK_MISSING_VALUES` | node error | `core/blocks/split` | Guard error (METHODS.md N1, N14): a block received NaN in X or in a used y, which only direct Python API calls can cause (the engine removes such rows at entry); `params.port_id`. Raised by the split blocks and `model.pls` (T1.12a); other blocks do not check yet *(proposed T1.10)* |
+| `BLOCK_DIVISOR_INVALID` | node error | `core/blocks/preprocess` | Normalisation: the number a spectrum would be divided by is 0, not finite, or not positive where it must be: a spectrum's area (≤ 0), the value of the attribute column (≤ 0), or a point of the reference spectrum (0 or not finite); `params.rows` (row positions) for the first two, `params.points` (axis positions) for the reference *(proposed T6.01b)* |
+| `BLOCK_CONSTANT_COLUMNS` | warning (node) | `core/blocks/preprocess` | Autoscaling/Pareto/range scaling: training columns with zero variance are centred and left unscaled (scale 1) (`params.columns`: column positions in X, or in y with `target = y`) *(proposed T1.09)* |
+| `BLOCK_VALUES_NOT_POSITIVE` | node error | `core/blocks/preprocess` | Signal conversion: a spectrum has a value ≤ 0 where the formula takes a logarithm or divides by it (transmittance → absorbance, log(1/R), Kubelka–Munk), so the result would be infinite or undefined; `params.rows` (row positions) (METHODS.md#convert) *(proposed T6.01a)* |
+| `BLOCK_MISSING_VALUES` | node error | `core/blocks/split` | Guard error (METHODS.md N1, N14): a block received `NaN` in `X` (or in a used `y`), all rows had `NaN` at N1 entry, `data.impute` (`action = error`, non-constant all-NaN training column, or `remove_columns` kept column still containing `NaN` at apply time), or `predict()` received `NaN` without an immediate `data.impute`/`data.interpolate` block; `params.port_id` |
 | `BLOCK_CONSTANT_RESPONSE` | node error | `core/blocks/split` | SPXY: every response value is equal (with `group_aware`: every group-mean value, BUG #58), so the y term of the joint distance is undefined (METHODS.md N13; no fall-back to Kennard–Stone); `params.port_id` *(proposed T1.10)*. PLS (`model.pls`): every training y column is constant *(proposed T1.12a)* |
 | `BLOCK_PLS_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | PLS with `n_components_mode = search_max`: the searched maximum LV count is above n_min = min(n_train − 1, p) and was capped (`params.from`, `params.to`) (Quan 2026-11-26) *(proposed T1.12a)* |
 | `BLOCK_PLS_EQUIVALENT_MLR` | warning (node) | `core/blocks/model` | PLS fitted with n_min = min(n_train − 1, p) components: equivalent to multiple linear regression (least squares, no latent-variable regularisation; with p ≥ n the training rows are fitted exactly) (`params.n_components`) (Quan 2026-11-26) *(proposed T1.12a)* |
 | `BLOCK_SPLIT_STRATUM_TOO_SMALL` | warning (node) | `core/blocks/split` | Stratified random split: strata with fewer than 2 sampling units are put in training (`params.strata`: stratum labels — class names, or y-bin numbers from 0) *(proposed T1.10)* |
 | `BLOCK_PLS_PRECISION_LOST` | warning (node) | `core/blocks/model` | PLS with `algorithm = simpls`: the scores of the first `params.n_components` components deviate from orthonormal by more than 1e-6 (`params.max_deviation`: largest deviation), so the components from that LV count on are dropped (set to 0; predictions for more LVs equal those for one LV fewer); NIPALS keeps them (METHODS.md#simpls) (decided, Quan 2026-11-26) |
+| `BLOCK_PCA_COMPONENTS_CAPPED` | warning (node) | `core/blocks/explore` | PCA: `n_components` is above n_max = min(n_train − 2, p − 1) and was capped (`params.from`, `params.to`) (METHODS.md N33) *(proposed T6.04a)* |
+| `BLOCK_PCA_Q_LIMIT_APPROXIMATED` | warning (node) | `core/blocks/explore` | PCA: the Jackson–Mudholkar Q limit is undefined (h₀ ≤ 0, `params.h0`), so the limit is Box's g·χ² approximation (METHODS.md N34) *(proposed T6.04a)* |
+| `BLOCK_PCR_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | PCR with `n_components_mode = search_max`: `n_components` is above n_min = min(n_train − 1, p, rank of the centred X) and was capped (`params.from`, `params.to`) (METHODS.md#pcr, N35) *(proposed T6.07a)* |
+| `BLOCK_MLR_UNDERDETERMINED` | node error | `core/blocks/model` | MLR: the centred training X has rank below its number of variables (more variables than training rows minus one, or collinear columns), so least squares has no unique solution (`params.n_train`, `params.n_variables`, `params.rank`); select variables first (METHODS.md#mlr, N35) *(proposed T6.07a)* |
+| `BLOCK_SOLVER_NOT_CONVERGED` | warning (node) | `core/blocks/model` | Lasso or Elastic Net: the coordinate descent reached `params.max_iter` before meeting its tolerance; the last coefficients are used (METHODS.md#lasso, N36) *(proposed T6.07b)* |
+| `BLOCK_CLASS_TOO_SMALL` | node error | `core/blocks/model` | Classifier (`model.lda`, `model.qda`, `model.pca_lda`, `model.knn`, `model.simca` *(T6.08b: ≥ 3 rows per class)*): training data cannot support the model (`params.reason` ∈ `too_few_classes`, `class_too_small`, `singular_covariance`, `too_few_samples`, plus `minimum`, `found`, `class_name`) (METHODS.md#classifiers) *(proposed T6.08a)* |
+| `BLOCK_PCA_LDA_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | PCA-LDA with `n_components_mode = search_max`: `n_components` is above n_min = min(n_train − 1, p, rank of the centred X) and was capped (`params.from`, `params.to`) (METHODS.md#classifiers) *(proposed T6.08a)* |
+| `BLOCK_SIMCA_COMPONENTS_CAPPED` | warning (node) | `core/blocks/model` | SIMCA: `n_components` is above a class's n_max = min(n_class − 2, p − 1) and that class model was fitted with n_max components (`params.class_name`, `params.from`, `params.to`) (METHODS.md#simca) *(proposed T6.08b)* |
+| `BLOCK_SELECTION_EMPTY` | node error | `core/blocks/select` | Variable selection (`select.vip`, `select.selectivity_ratio`, `select.jackknife`): no variable passed the selection criterion (score/threshold or the absolute t test, or the first iterative jackknife test found nothing significant), so the `spectra` output would have no columns (`params.port_id`, `params.method` ∈ `vip`, `selectivity_ratio`, `jackknife`, `spa` (no usable chain); METHODS.md#vip-selection) *(proposed T6.06a)* |
+| `BLOCK_SELECTION_INSIGNIFICANT_KEPT` | warning (node) | `core/blocks/select` | Iterative jackknife (`iterative = true`): `params.count` of the kept variables have |t| ≤ `t_threshold`, because removing them did not improve RMSECV or nothing was significant in a later iteration (METHODS.md#jackknife) *(proposed T6.06a)* |
+| `BLOCK_STATS_INSUFFICIENT_SAMPLES` | node error | `core/blocks/stats` | Statistical test (`stats.*`) cannot be computed without producing a silent NaN: `params.test` and `params.reason` ∈ `too_few_samples`, `too_few_groups`, `wrong_group_count`, `empty_cell`, `zero_df`, `zero_variance`, `unequal_pair_lengths` (plus context such as `minimum`, `found`, `group`, `factor`) (METHODS.md §12) *(proposed T6.09a)* |
 | `METRIC_UNDEFINED` | warning | `core/metrics` | A metric cannot be computed for the set and is NaN (METHODS.md §8): `params.metric` (result name, e.g. `secv`, or `sensitivity`/`specificity`/`auc` with `params.class`), `params.reason` ∈ `n_lt_2`, `constant_y`, `constant_prediction` (slope/intercept), `zero_rmse` (RPD/RPIQ of a perfect fit), `class_absent`, `only_class` |
 | `METRIC_FEW_SAMPLES` | warning | `core/metrics` | CV or test set smaller than ISO 12099:2010 asks for: `params.metric` (`secv`/`sep` with `params.minimum` 20, `bias_cv`/`bias_p` with 10), `params.n` |
 | `METRIC_CLASSES_SEVERELY_UNBALANCED` | warning | `core/metrics` | The true classes of a classification set are severely unbalanced: class ratio (largest / smallest class count, metric `class_ratio_*`) `params.ratio` > `params.threshold` (parameter `severe_imbalance_ratio`, default 20); `params.set` ∈ `c`, `cv`, `p`. Macro and weighted means are always reported, the warning only flags the ratio (METHODS.md N22, N27) *(proposed T2.10a, for Quan; raised from T2.10b)* |

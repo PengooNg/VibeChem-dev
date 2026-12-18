@@ -45,6 +45,7 @@ __all__ = [
     "PipelineFile",
     "Position",
     "PromotedParam",
+    "check_references",
     "load_pipeline",
     "save_pipeline",
 ]
@@ -146,6 +147,36 @@ class Frame(StrictModel):
         return node_ids
 
 
+def check_references(
+    nodes: tuple[Node, ...],
+    edges: tuple[Edge, ...],
+    groups: tuple[Group, ...],
+    frames: tuple[Frame, ...],
+) -> None:
+    """Cross-checks shared by ``PipelineFile`` and ``TemplateFile`` (DATA_MODEL.md §6.3).
+
+    Every edge, group and frame names existing nodes (RISKS.md R50) and no node belongs
+    to more than one group.
+    """
+    known = {n.node_id for n in nodes}
+    for edge in edges:
+        for node_id in (edge.from_node, edge.to_node):
+            if node_id not in known:
+                raise ValueError(f"edge {edge.edge_id} names unknown node {node_id}")
+    grouped: set[str] = set()
+    for group in groups:
+        for node_id in group.node_ids:
+            if node_id not in known:
+                raise ValueError(f"group {group.group_id} names unknown node {node_id}")
+            if node_id in grouped:
+                raise ValueError(f"node {node_id} belongs to more than one group")
+            grouped.add(node_id)
+    for frame in frames:
+        for node_id in frame.node_ids:
+            if node_id not in known:
+                raise ValueError(f"frame {frame.frame_id} names unknown node {node_id}")
+
+
 class PipelineFile(StrictModel):
     format_version: Literal[2]
     pipeline_id: Annotated[str, Field(pattern=id_pattern("ppl"))]
@@ -188,23 +219,7 @@ class PipelineFile(StrictModel):
 
     @model_validator(mode="after")
     def _validate_references(self) -> PipelineFile:
-        known = {n.node_id for n in self.nodes}
-        for edge in self.edges:
-            for node_id in (edge.from_node, edge.to_node):
-                if node_id not in known:
-                    raise ValueError(f"edge {edge.edge_id} names unknown node {node_id}")
-        grouped: set[str] = set()
-        for group in self.groups:
-            for node_id in group.node_ids:
-                if node_id not in known:
-                    raise ValueError(f"group {group.group_id} names unknown node {node_id}")
-                if node_id in grouped:
-                    raise ValueError(f"node {node_id} belongs to more than one group")
-                grouped.add(node_id)
-        for frame in self.frames:
-            for node_id in frame.node_ids:
-                if node_id not in known:
-                    raise ValueError(f"frame {frame.frame_id} names unknown node {node_id}")
+        check_references(self.nodes, self.edges, self.groups, self.frames)
         return self
 
 

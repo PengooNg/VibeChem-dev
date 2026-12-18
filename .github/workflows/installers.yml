@@ -64,7 +64,8 @@ jobs:
           if [ "$EVENT" = push ] || [ "$HAS_LABEL" = true ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          files=$(gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only)
+          # The files API pages up to 3000 files; `gh pr diff` fails above 300 (the phase PR).
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
           if printf '%s\n' "$files" | grep -Eq '^(app/|packages/engine/|packages/native/|scripts/build_engine\.py$|scripts/smoke_engine\.py$|testdata/|pyproject\.toml$|uv\.lock$|\.github/workflows/installers\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else

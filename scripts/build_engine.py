@@ -57,6 +57,31 @@ UNUSED_ARROW = re.compile(
 )
 # Sources and import libraries for compiling against a package; never read at run time.
 BUILD_ONLY_SUFFIXES = {".lib", ".pyx", ".pxd", ".pxi"}
+# matplotlib renders figures with Agg and the vector backends only; its tests and the Qt, Tk,
+# wx, GTK and Cairo GUI backends are never imported (its PyInstaller hook collects mpl-data).
+UNUSED_MATPLOTLIB = (
+    "matplotlib.tests",
+    "matplotlib.backends.backend_cairo",
+    "matplotlib.backends.backend_gtk3",
+    "matplotlib.backends.backend_gtk3agg",
+    "matplotlib.backends.backend_gtk3cairo",
+    "matplotlib.backends.backend_gtk4",
+    "matplotlib.backends.backend_gtk4agg",
+    "matplotlib.backends.backend_gtk4cairo",
+    "matplotlib.backends._backend_gtk",
+    "matplotlib.backends.backend_qt",
+    "matplotlib.backends.backend_qt5",
+    "matplotlib.backends.backend_qt5agg",
+    "matplotlib.backends.backend_qt5cairo",
+    "matplotlib.backends.backend_qtagg",
+    "matplotlib.backends.backend_qtcairo",
+    "matplotlib.backends.backend_tkagg",
+    "matplotlib.backends.backend_tkcairo",
+    "matplotlib.backends._backend_tk",
+    "matplotlib.backends.backend_wx",
+    "matplotlib.backends.backend_wxagg",
+    "matplotlib.backends.backend_wxcairo",
+)
 # Licence folder shipped beside the app resources (R117); see collect_licenses().
 LICENSES = BUILD / "licenses"
 NANOBIND_LICENSE = REPO / "packages" / "native" / "third_party" / "nanobind" / "LICENSE"
@@ -97,6 +122,9 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         # loky_freeze_support() imports joblib's vendored loky helpers by name (issue #157).
         "--collect-submodules",
         "joblib.externals.loky.backend",
+        # pybaselines dispatches to method modules by name (T6.02 baseline block).
+        "--collect-submodules",
+        "pybaselines",
         # Package data read via importlib.resources (validate/default_search_space.json).
         "--collect-data",
         "vibechem_core",
@@ -108,6 +136,8 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         "vibechem_native",
         "--add-binary",
         f"{native_extension()}{os.pathsep}vibechem_native",
+        # matplotlib's GUI backends and tests are never imported (mpl-data comes from its hook).
+        *[arg for module in UNUSED_MATPLOTLIB for arg in ("--exclude-module", module)],
         # Not used at run time (pulled in by optional imports of numpy/pyarrow).
         *("--exclude-module", "tkinter"),
         *("--exclude-module", "pytest"),

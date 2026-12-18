@@ -22,11 +22,12 @@ vi.mock("@/api/client", async (importOriginal) => ({
 
 const SETTINGS: Schemas["Settings"] = {
   language: "en",
+  theme: "golden-hour",
   show_student_tips: true,
   cores_to_use: 3,
   memory_budget_fraction: 0.7,
   cache_cap_bytes: 5_368_709_120,
-  default_seed: 20261117,
+  default_seed: 69,
 };
 
 const SYSTEM: Schemas["SystemInfo"] = {

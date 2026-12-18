@@ -2,12 +2,13 @@
 // app/renderer/src/learn/LearnPopover.tsx — hover-intent Learn popover for blocks with Learn
 // content (UI_GUIDE.md §0 C8, §7, §7.1).
 //
-// Uses Radix HoverCard (`openDelay 400`, `closeDelay 150`) with pointer grace area. Dragging the
+// Uses Radix HoverCard (`openDelay 400`, `closeDelay 150`) with pointer grace area. Keyboard
+// focus opens the popover at once and moving focus into it keeps it open (C8). Dragging the
 // trigger closes and suppresses the popover (C8). The optional `animation` slot is omitted from
 // the DOM while empty (UI_GUIDE.md §7.1).
 import * as HoverCard from "@radix-ui/react-hover-card";
 import { ArrowUpRight } from "lucide-react";
-import { type ComponentType, type ReactElement, useEffect, useState } from "react";
+import { type ComponentType, type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
@@ -72,6 +73,8 @@ export function LearnPopover({
   const { t } = useTranslation("learn");
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState<LearnContent | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const pointerDownRef = useRef(false);
   const effectiveOpen = suppressed ? false : open;
 
   useEffect(() => {
@@ -97,9 +100,39 @@ export function LearnPopover({
       openDelay={LEARN_OPEN_DELAY_MS}
       closeDelay={LEARN_CLOSE_DELAY_MS}
     >
-      <HoverCard.Trigger asChild>{children}</HoverCard.Trigger>
+      {/* C8: keyboard focus opens at once (hover keeps the 400 ms delay), and focus moving into
+          the card keeps it open (Radix would close on the trigger's blur). */}
+      <HoverCard.Trigger
+        asChild
+        onPointerDown={() => {
+          // A click or drag start focuses the button; suppress immediate focus-open and close any
+          // open card so it never intercepts the drop on the canvas (UI_GUIDE.md §0 C8).
+          pointerDownRef.current = true;
+          setOpen(false);
+        }}
+        onPointerUp={() => {
+          pointerDownRef.current = false;
+        }}
+        onFocus={() => {
+          if (pointerDownRef.current) {
+            pointerDownRef.current = false;
+            return;
+          }
+          if (!suppressed) setOpen(true);
+        }}
+        onBlur={(event) => {
+          pointerDownRef.current = false;
+          const next = event.relatedTarget;
+          if (next instanceof Node && contentRef.current?.contains(next) === true) {
+            event.preventDefault();
+          }
+        }}
+      >
+        {children}
+      </HoverCard.Trigger>
       <HoverCard.Portal>
         <HoverCard.Content
+          ref={contentRef}
           side="right"
           align="start"
           sideOffset={8}

@@ -13,8 +13,17 @@
     "export_pipeline": "Export pipeline (.vcp.json)",
     "export_project": "Export project (.vcz)",
     "export_project_title": "Export VibeChem project archive",
+    "export_python": "Python script (.py)",
+    "export_python_title": "Export Python script",
+    "export_report_html": "Report (HTML)",
+    "export_report_html_title": "Export HTML report",
+    "export_report_pdf": "Report (PDF)",
+    "export_report_pdf_title": "Export PDF report",
+    "report_disabled": "Select one finished block",
     "stop": "Stop",
     "group": "Group selected blocks",
+    "focus_mode": "Focus mode",
+    "focus_mode_exit": "Leave focus mode",
     "tip": {
       "group": "Group selected blocks  Ctrl+G",
       "group_disabled": "Select two or more blocks that are not in a group",
@@ -27,6 +36,13 @@
       "export": "Export pipeline",
       "stop": "Stop run",
       "stop_disabled": "No manual run active"
+    }
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "Open or create a project first.",
+      "empty_pipeline": "Add blocks to the pipeline first.",
+      "no_selection": "Select a block, group or frame first."
     }
   },
   "hud": {
@@ -50,7 +66,15 @@
     "run_block": "Run {{name}}",
     "run_block_est": "Run {{name}} · ~{{est}}",
     "stop_block": "Stop {{name}}",
-    "edge_label": "Connection from {{from}} to {{to}}"
+    "edge_label": "Connection from {{from}} to {{to}}",
+    "peek": {
+      "spectra": "Spectrum sparkline",
+      "cv_curve": "Cross-validation curve sparkline",
+      "variance": "Explained variance sparkline",
+      "permutation": "Permutation distribution sparkline",
+      "stability": "Selection stability sparkline",
+      "metrics": "Metric curve sparkline"
+    }
   },
   "state": {
     "idle": "Not run yet",
@@ -68,6 +92,84 @@
         "search": "data, spectra, import, table, samples",
         "params": {
           "dataset_id": "Dataset"
+        }
+      },
+      "select": {
+        "title": "Select rows / columns",
+        "tip": "Keeps or drops rows by sample ID and axis points by wavelength range. The reason you give is written into the dataset history, so excluded samples stay explained.",
+        "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
+        "params": {
+          "row_mode": "Row selection",
+          "row_mode.options.include": "Keep listed rows",
+          "row_mode.options.exclude": "Drop listed rows",
+          "row_sample_ids": "Sample IDs (comma-separated)",
+          "column_mode": "Column selection",
+          "column_mode.options.all": "Keep all",
+          "column_mode.options.include": "Keep ranges",
+          "column_mode.options.exclude": "Drop ranges",
+          "column_ranges": "Wavelength ranges",
+          "reason": "Reason (logged in history)"
+        }
+      },
+      "interpolate": {
+        "title": "Interpolate / resample",
+        "tip": "Re-evaluates every spectrum on a new axis — the axis of a connected dataset or an evenly spaced linspace. Points inside a missing-data gap are not bridged; outside the data range the fill mode decides.",
+        "search": "interpolate, resample, axis, grid, linspace, common axis",
+        "params": {
+          "target": "Target axis",
+          "target.options.second_input": "Axis of connected dataset",
+          "target.options.linspace": "Evenly spaced (linspace)",
+          "start": "Start",
+          "stop": "Stop",
+          "n_points": "Points",
+          "kind": "Interpolation",
+          "kind.options.linear": "Linear",
+          "kind.options.nearest": "Nearest",
+          "kind.options.cubic": "Cubic",
+          "fill_mode": "Outside the data range",
+          "fill_mode.options.extrapolate": "Extrapolate",
+          "fill_mode.options.nan": "Leave missing (NaN)",
+          "fill_mode.options.edge": "Nearest edge value"
+        }
+      },
+      "average": {
+        "title": "Average replicates",
+        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). You can group by group IDs, classes, a metadata column, sample ID, or all rows, and choose how mixed classes are resolved.",
+        "search": "average, replicates, group, mean, median, collapse",
+        "params": {
+          "method": "Method",
+          "method.options.mean": "Mean",
+          "method.options.median": "Median",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_by.options.sample_id": "Sample ID",
+          "group_by.options.all": "All rows (one spectrum)",
+          "group_column": "Metadata column",
+          "class_conflict": "Mixed classes in group",
+          "class_conflict.options.drop": "Drop classes",
+          "class_conflict.options.majority": "Majority class",
+          "class_conflict.options.first": "First member's class",
+          "class_conflict.options.error": "Stop with error"
+        }
+      },
+      "impute": {
+        "title": "Missing values",
+        "tip": "Handles missing values (NaN) in the spectra: fills them from the training rows, drops the affected rows or columns, or stops with an error. Fitted on training rows only, so validation data never leaks in.",
+        "search": "missing, NaN, impute, fill, gap, drop rows, drop columns, detect",
+        "params": {
+          "action": "Action",
+          "action.options.impute": "Fill with statistic",
+          "action.options.remove_rows": "Drop rows",
+          "action.options.remove_columns": "Drop columns",
+          "action.options.error": "Stop with error",
+          "strategy": "Fill statistic",
+          "strategy.options.mean": "Mean",
+          "strategy.options.median": "Median",
+          "strategy.options.most_frequent": "Most frequent",
+          "strategy.options.constant": "Constant",
+          "fill_value": "Fill value"
         }
       }
     },
@@ -112,6 +214,25 @@
           "degree": "Polynomial degree"
         }
       },
+      "baseline": {
+        "title": "Baseline correction",
+        "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
+        "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
+        "params": {
+          "method": "Method",
+          "method.options.polynomial": "Polynomial",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "Rubber band",
+          "method.options.linear": "Linear",
+          "poly_order": "Polynomial order",
+          "lam": "Smoothness λ",
+          "p": "Asymmetry p",
+          "iterations": "Iterations",
+          "window": "Half-window (points)"
+        }
+      },
       "cut": {
         "title": "Range cut",
         "tip": "Keeps only the chosen ranges of the spectral axis. Use it to drop noisy or uninformative regions.",
@@ -149,6 +270,201 @@
           "target.options.X": "Spectra (X)",
           "target.options.y": "Reference values (y)"
         }
+      },
+      "smooth": {
+        "title": "Smoothing",
+        "tip": "Reduces noise by replacing each point with a Gaussian-weighted mean, a moving average or the median of its neighbours. The median keeps sharp bands and removes isolated spikes best.",
+        "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
+        "params": {
+          "method": "Method",
+          "method.options.gaussian": "Gaussian",
+          "method.options.moving_average": "Moving average",
+          "method.options.median": "Median",
+          "sigma": "Width σ (points)",
+          "window": "Window (points)"
+        }
+      },
+      "convert": {
+        "title": "Signal conversion",
+        "tip": "Converts transmittance to absorbance (−log T) and back, or reflectance to log(1/R) or Kubelka–Munk. Values must be fractions; scale percent data by 0.01 first with Shift and scale.",
+        "search": "absorbance, transmittance, reflectance, log(1/R), Kubelka-Munk, KM, convert, units",
+        "params": {
+          "conversion": "Conversion",
+          "conversion.options.transmittance_to_absorbance": "Transmittance → absorbance",
+          "conversion.options.absorbance_to_transmittance": "Absorbance → transmittance",
+          "conversion.options.reflectance_to_log_inverse": "Reflectance → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "Reflectance → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "Shift and scale",
+        "tip": "Multiplies every value by a factor and adds an offset. Use it to change units, for example percent to fraction with factor 0.01.",
+        "search": "shift, scale, offset, multiply, factor, percent, units",
+        "params": {
+          "offset": "Offset",
+          "scale": "Factor"
+        }
+      },
+      "range_scale": {
+        "title": "Range scaling",
+        "tip": "Centres each variable and divides it by its range (maximum − minimum), both learned from the training rows. Like autoscaling, it gives small and large signals similar weight.",
+        "search": "range scaling, range, scaling, max-min, span",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
+      },
+      "normalise": {
+        "title": "Normalise",
+        "tip": "Divides every spectrum by a single number: its sum, its maximum, its minimum or a metadata value. Use it when the total signal should be comparable across samples.",
+        "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
+        "params": {
+          "method": "Method",
+          "method.options.vector": "Vector (unit length)",
+          "method.options.min_max": "Min–max",
+          "method.options.area": "Area (sum)",
+          "method.options.attribute": "Metadata value",
+          "attribute": "Metadata key"
+        }
+      },
+      "normalise_reference": {
+        "title": "Normalise by reference",
+        "tip": "Divides every spectrum point-by-point by a reference spectrum (the training mean by default, or a supplied reference). Use it when the same relative shape matters but absolute levels vary.",
+        "search": "normalise by reference, normalize, pointwise, vector normalisation"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
+        "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
+        "params": {
+          "order": "Polynomial order",
+          "scaling": "Scale reference to each spectrum"
+        }
+      },
+      "despike": {
+        "title": "Spike removal",
+        "tip": "Detects and replaces cosmic-ray spikes in Raman or LIBS spectra. Two methods: Whitaker & Hayes (2018) uses modified z-scores of the first differences; Coca-López (2024) finds narrow peaks. Both leave non-spike points exactly as they were.",
+        "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, artifact",
+        "params": {
+          "method": "Method",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (z-score of differences)",
+          "method.options.coca_lopez": "Coca-López (peak width)",
+          "threshold": "Modified z-score threshold",
+          "window": "Replacement window (points)",
+          "width": "Maximum spike width (axis units)",
+          "prominence": "Minimum peak prominence"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA denoise",
+        "tip": "Reconstructs each spectrum from the first N principal components of the training data, discarding higher components that are mostly noise. Fitted on the training rows, applied to all. Use it when the signal is low-rank and noise is spread over many small components.",
+        "search": "PCA, denoise, principal component, noise, reconstruction, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components"
+        }
+      }
+    },
+    "explore": {
+      "pca": {
+        "title": "PCA",
+        "tip": "Finds the few directions that explain most of the variation between spectra. Use it to see groups, trends and unusual samples (T² and Q).",
+        "search": "PCA, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "confidence": "Confidence level of the limits"
+        }
+      },
+      "hierarchical": {
+        "title": "Hierarchical clustering",
+        "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
+        "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
+        "params": {
+          "linkage": "Linkage method",
+          "linkage.options.ward": "Ward (minimum variance)",
+          "linkage.options.average": "Average (UPGMA)",
+          "linkage.options.complete": "Complete (maximum)",
+          "linkage.options.single": "Single (minimum)",
+          "linkage.options.weighted": "Weighted (WPGMA)",
+          "metric": "Distance metric",
+          "metric.options.euclidean": "Euclidean",
+          "metric.options.correlation": "Correlation (1 − r)",
+          "metric.options.cosine": "Cosine",
+          "metric.options.cityblock": "Manhattan (cityblock)",
+          "cut_mode": "Cut tree by",
+          "cut_mode.options.n_clusters": "Number of clusters",
+          "cut_mode.options.height": "Merge height",
+          "n_clusters": "Clusters",
+          "height": "Cut height",
+          "optimal_ordering": "Optimal leaf ordering"
+        }
+      },
+      "kmeans": {
+        "title": "k-Means clustering",
+        "tip": "Partitions spectra into k clusters around learned centroids. Centroids are fitted on training rows only, so new spectra can be assigned without refitting.",
+        "search": "k-means, kmeans, clustering, centroids, partition, unsupervised",
+        "params": {
+          "n_clusters": "Clusters (k)",
+          "init": "Initialisation",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "Random",
+          "n_init": "Restarts (n_init)",
+          "max_iter": "Maximum iterations",
+          "seed": "Random seed"
+        }
+      },
+      "correlation": {
+        "title": "Correlation",
+        "tip": "Computes Pearson or Spearman correlation between every wavelength and Y (correlation spectrum), or correlation matrices between samples or wavelengths.",
+        "search": "correlation, pearson, spearman, correlation spectrum, heatmap, matrix, r",
+        "params": {
+          "mode": "Correlation target",
+          "mode.options.spectrum": "Wavelengths vs Y (spectrum)",
+          "mode.options.samples": "Samples vs samples (matrix)",
+          "mode.options.variables": "Wavelengths vs wavelengths (matrix)",
+          "method": "Correlation method",
+          "method.options.pearson": "Pearson (linear)",
+          "method.options.spearman": "Spearman (rank)"
+        }
+      },
+      "snr": {
+        "title": "SNR per group",
+        "tip": "Computes the signal-to-noise ratio (mean divided by SD), mean, or SD across replicate spectra in each group.",
+        "search": "SNR, signal to noise, noise, replicates, standard deviation, quality",
+        "params": {
+          "output": "Output spectrum",
+          "output.options.snr": "Signal-to-noise ratio (mean / SD)",
+          "output.options.mean": "Group mean",
+          "output.options.std": "Group SD",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_by.options.all": "All rows (one group)",
+          "group_column": "Metadata column",
+          "ddof": "Degrees of freedom (ddof)",
+          "ddof.options.0": "0 (population)",
+          "ddof.options.1": "1 (sample)"
+        }
+      },
+      "integrate": {
+        "title": "Band integration",
+        "tip": "Measures band area, peak height, peak position, or intensity at a wavelength for each spectrum over one or more spectral ranges.",
+        "search": "integrate, band integration, peak area, peak height, peak position, trapezoid",
+        "params": {
+          "method": "Measurement",
+          "method.options.area_baseline": "Area above linear baseline",
+          "method.options.area_baseline_abs": "Absolute area from baseline",
+          "method.options.area_separate_baseline": "Area above separate baseline",
+          "method.options.area_zero": "Area from zero",
+          "method.options.peak_height_baseline": "Peak height above baseline",
+          "method.options.peak_height_zero": "Peak height from zero",
+          "method.options.peak_position_baseline": "Peak position (baseline subtracted)",
+          "method.options.peak_position_zero": "Peak position (from zero)",
+          "method.options.value_at": "Value at nearest wavelength",
+          "ranges": "Spectral bands",
+          "baseline_ranges": "Baseline anchor ranges"
+        }
       }
     },
     "model": {
@@ -176,6 +492,117 @@
           "n_components_mode": "LV choice",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number"
+        }
+      },
+      "pcr": {
+        "title": "Principal component regression",
+        "tip": "Predicts reference values from spectra with principal components: first it finds the main directions of variation in the spectra, then fits a linear regression on them. A simple, stable calibration model.",
+        "search": "PCR, principal component regression, PCA regression, regression, calibration",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "n_components_mode": "PC choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number"
+        }
+      },
+      "mlr": {
+        "title": "Multiple linear regression",
+        "tip": "Fits a straight-line equation with one coefficient per wavelength and an intercept. It needs fewer wavelength variables than training samples, so select or cut the variables first.",
+        "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
+        "params": {}
+      },
+      "ridge": {
+        "title": "Ridge regression",
+        "tip": "Predicts reference values with a straight-line model whose coefficients are kept small by an L2 penalty, so it copes with many correlated wavelengths. The penalty strength (alpha) is best chosen by grid search or nested cross-validation; more wavelengths than samples is allowed.",
+        "search": "Ridge, ridge regression, L2, regularised regression, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)"
+        }
+      },
+      "lasso": {
+        "title": "Lasso regression",
+        "tip": "Predicts reference values with a straight-line model whose L1 penalty sets weak coefficients to exactly zero, selecting a few wavelengths. The penalty strength (alpha) is best chosen by grid search or nested cross-validation.",
+        "search": "Lasso, L1, sparse regression, variable selection, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)",
+          "max_iter": "Maximum iterations"
+        }
+      },
+      "elastic_net": {
+        "title": "Elastic Net regression",
+        "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
+        "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)",
+          "l1_ratio": "L1 share (l1_ratio)",
+          "max_iter": "Maximum iterations"
+        }
+      },
+      "lda": {
+        "title": "Linear discriminant analysis",
+        "tip": "Separates classes with straight boundaries from one linear score per class. A simple classifier for well-separated groups.",
+        "search": "LDA, linear discriminant analysis, classification, discriminant",
+        "params": {
+          "solver": "Solver",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Least squares",
+          "solver.options.eigen": "Eigenvalue decomposition",
+          "shrinkage": "Shrinkage",
+          "shrinkage.options.none": "None",
+          "shrinkage.options.auto": "Automatic (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "Quadratic discriminant analysis",
+        "tip": "Separates each class with its own covariance matrix, giving curved boundaries. Needs enough samples per class.",
+        "search": "QDA, quadratic discriminant analysis, classification, discriminant",
+        "params": {
+          "reg_param": "Regularisation (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "Projects spectra on principal components, then separates the classes with linear discriminant analysis. Tune the number of components by validation.",
+        "search": "PCA-LDA, principal component discriminant analysis, classification, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "n_components_mode": "PC choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "solver": "Solver",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Least squares",
+          "solver.options.eigen": "Eigenvalue decomposition",
+          "shrinkage": "Shrinkage",
+          "shrinkage.options.none": "None",
+          "shrinkage.options.auto": "Automatic (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k-nearest neighbours",
+        "tip": "Assigns each spectrum to the class most common among its k nearest training spectra. Simple and local, but sensitive to scaling.",
+        "search": "kNN, k-nearest neighbours, classification, distance",
+        "params": {
+          "n_neighbors": "Neighbours (k)",
+          "weights": "Vote weights",
+          "weights.options.uniform": "Equal weights",
+          "weights.options.distance": "Inverse distance",
+          "metric": "Distance metric",
+          "metric.options.euclidean": "Euclidean",
+          "metric.options.manhattan": "Manhattan",
+          "metric.options.cosine": "Cosine"
+        }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "Fits a separate principal component model to each class. A spectrum can fit no class or several classes; acceptance is data-driven by default.",
+        "search": "SIMCA, DD-SIMCA, soft independent modelling of class analogy, class modelling, authentication, classification",
+        "params": {
+          "n_components": "Principal components per class",
+          "acceptance": "Acceptance rule",
+          "acceptance.options.dd_simca": "Data-driven (DD-SIMCA)",
+          "acceptance.options.classic": "Classic T² and Q limits",
+          "alpha": "Type I error (alpha)"
         }
       }
     },
@@ -310,6 +737,69 @@
           "n_jobs": "Parallel workers",
           "inner_folds": "Inner folds"
         }
+      },
+      "monte_carlo": {
+        "title": "Monte-Carlo CV",
+        "tip": "Draws many independent random train/validation splits with a fixed test share. Keeps whole groups together when group-aware is on.",
+        "search": "MCCV, Monte Carlo, shuffle split, repeated random subsampling, CV",
+        "params": {
+          "n_splits": "Number of splits",
+          "size_by": "Validation set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Validation fraction",
+          "n_test": "Validation samples",
+          "group_aware": "Keep groups together",
+          "seed": "Random seed"
+        }
+      },
+      "test_set": {
+        "title": "External test set",
+        "tip": "Evaluates a fitted model on held-out or external test spectra without refitting it. Rejects any overlap with the model's training rows.",
+        "search": "external, test set, holdout, RMSEP, prediction error, validation",
+        "params": {
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio"
+        }
+      },
+      "permutation": {
+        "title": "Permutation test",
+        "tip": "Shuffles the reference values repeatedly and refits the pipeline on each fold to check whether the model beats chance. Use it to rule out overfitting on small or noisy data.",
+        "search": "permutation, Y-randomisation, Y-scrambling, randomisation, overfitting, validation",
+        "params": {
+          "n_permutations": "Permutations",
+          "seed": "Random seed",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds"
+        }
+      },
+      "compare": {
+        "title": "Model comparison",
+        "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
+        "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
+        "params": {
+          "y_column": "y column",
+          "alpha": "Significance level",
+          "n_perm": "Randomisations",
+          "seed": "Random seed"
+        }
+      },
+      "iso12099": {
+        "title": "ISO 12099 bias and slope tests",
+        "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
+        "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
+        "params": {
+          "y_column": "y column",
+          "alpha": "Significance level"
+        }
       }
     },
     "split": {
@@ -371,6 +861,285 @@
           "n_bins": "y bins",
           "seed": "Random seed"
         }
+      },
+      "duplex": {
+        "title": "Duplex split",
+        "tip": "Builds training and test sets that both cover the spectral space by alternating farthest-point picks (Snee 1977).",
+        "search": "Duplex, Snee, train test split, calibration, validation",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
+      },
+      "by_group": {
+        "title": "Split by group",
+        "tip": "Holds out whole groups (batches, replicates or metadata groups) by name or by seeded random draw so no group spans training and test.",
+        "search": "group split, batch holdout, leave batch out, train test split",
+        "params": {
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
+          "select_by": "Choose test groups by",
+          "select_by.options.groups": "Named groups",
+          "select_by.options.fraction": "Fraction",
+          "select_by.options.count": "Count",
+          "test_groups": "Test group names",
+          "test_fraction": "Test group fraction",
+          "n_test": "Test groups",
+          "seed": "Random seed"
+        }
+      },
+      "by_column": {
+        "title": "Split by column",
+        "tip": "Splits rows using an existing metadata column (for example train and test labels). Refuses splits that break a replicate group when group-aware is on.",
+        "search": "column split, user column, metadata split, predefined split, holdout",
+        "params": {
+          "column": "Split column",
+          "train_value": "Training label",
+          "test_value": "Test label",
+          "group_aware": "Keep groups together"
+        }
+      }
+    },
+    "select": {
+      "vip": {
+        "title": "Variable selection by VIP",
+        "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
+        "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "threshold": "VIP threshold"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "Selectivity ratio selection",
+        "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
+        "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "criterion": "Threshold rule",
+          "criterion.options.f_test": "F-test",
+          "criterion.options.threshold": "Fixed selectivity ratio",
+          "alpha": "Significance level (F-test)",
+          "threshold": "Selectivity ratio threshold"
+        }
+      },
+      "jackknife": {
+        "title": "Jackknife selection",
+        "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
+        "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "t_threshold": "|t| threshold",
+          "iterative": "Remove insignificant variables step by step"
+        }
+      },
+      "ipls": {
+        "title": "Interval PLS selection",
+        "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
+        "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "n_intervals": "Number of intervals",
+          "direction": "Search direction",
+          "direction.options.forward": "Forward (add intervals)",
+          "direction.options.backward": "Backward (remove intervals)"
+        }
+      },
+      "spa": {
+        "title": "Successive projections selection",
+        "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
+        "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
+        "params": {
+          "n_segments": "Cross-validation segments",
+          "max_variables": "Maximum variables in a chain"
+        }
+      },
+      "cars": {
+        "title": "Competitive adaptive reweighted sampling",
+        "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
+        "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "n_runs": "Monte-Carlo runs",
+          "sample_ratio": "Fraction of units per run",
+          "seed": "Random seed"
+        }
+      }
+    },
+    "stats": {
+      "describe": {
+        "title": "Descriptive statistics",
+        "tip": "Summarises the selected series by group: mean, standard deviation, standard error, t confidence interval, median, quartiles, range, skewness and kurtosis.",
+        "search": "describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.all": "All rows (one group)",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "confidence": "Confidence level"
+        }
+      },
+      "normality": {
+        "title": "Normality and variance tests",
+        "tip": "Tests normality of each group with Shapiro-Wilk, or homogeneity of group variances with Levene's test (median, mean or trimmed center).",
+        "search": "normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "alpha": "Significance level (alpha)",
+          "group_by.options.all": "All rows (one group)",
+          "test": "Test",
+          "test.options.shapiro": "Shapiro-Wilk normality",
+          "test.options.levene": "Levene variance homogeneity",
+          "center": "Levene center",
+          "center.options.median": "Median (Brown-Forsythe)",
+          "center.options.mean": "Mean",
+          "center.options.trimmed": "Trimmed mean"
+        }
+      },
+      "group_tests": {
+        "title": "Parametric group tests",
+        "tip": "Runs one-sample, independent (Welch or Student) or paired t-tests, one-way or two-way ANOVA with Type I/II/III sums of squares, and optional Tukey HSD comparisons.",
+        "search": "t-test, ANOVA, Tukey HSD, group comparison, parametric, Welch, Student",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "alpha": "Significance level (alpha)",
+          "test": "Test",
+          "test.options.ttest_1samp": "One-sample t-test",
+          "test.options.ttest_ind": "Independent two-sample t-test",
+          "test.options.ttest_paired": "Paired t-test",
+          "test.options.anova_oneway": "One-way ANOVA",
+          "test.options.anova_twoway": "Two-way ANOVA",
+          "factor_b_by": "Second factor (B) by",
+          "factor_b_by.options.classes": "Classes",
+          "factor_b_by.options.group_ids": "Group IDs",
+          "factor_b_by.options.metadata": "Metadata column",
+          "factor_b_column": "Factor B metadata column",
+          "popmean": "Population mean (mu)",
+          "equal_var": "Assume equal variances (Student)",
+          "alternative": "Alternative hypothesis",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less than",
+          "alternative.options.greater": "Greater than",
+          "ss_type": "Sum of squares type",
+          "ss_type.options.1": "Type I (sequential)",
+          "ss_type.options.2": "Type II (hierarchical)",
+          "ss_type.options.3": "Type III (marginal, sum-to-zero)",
+          "tukey_hsd": "Tukey HSD pairwise comparisons"
+        }
+      },
+      "rank_tests": {
+        "title": "Rank tests",
+        "tip": "Non-parametric comparisons: Mann-Whitney U, Wilcoxon signed-rank, or Kruskal-Wallis H.",
+        "search": "rank, non-parametric, Mann-Whitney, Wilcoxon, Kruskal-Wallis, median",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "alpha": "Significance level (alpha)",
+          "test": "Test",
+          "test.options.mann_whitney": "Mann-Whitney U",
+          "test.options.wilcoxon": "Wilcoxon signed-rank",
+          "test.options.kruskal": "Kruskal-Wallis H",
+          "alternative": "Alternative hypothesis",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less than",
+          "alternative.options.greater": "Greater than"
+        }
+      },
+      "correlation": {
+        "title": "Correlation test",
+        "tip": "Tests the association between two chosen series (Y columns, metadata or wavelength columns) with Pearson or Spearman correlation.",
+        "search": "correlation, Pearson, Spearman, association, significance, p-value",
+        "params": {
+          "method": "Correlation method",
+          "method.options.pearson": "Pearson (linear)",
+          "method.options.spearman": "Spearman (rank)",
+          "x_target": "X series",
+          "x_target.options.y": "Y values",
+          "x_target.options.metadata": "Metadata column",
+          "x_target.options.wavelength": "Wavelength column",
+          "x_column": "X column",
+          "x_wavelength": "X wavelength",
+          "y_target": "Y series",
+          "y_target.options.y": "Y values",
+          "y_target.options.metadata": "Metadata column",
+          "y_target.options.wavelength": "Wavelength column",
+          "y_column": "Y column",
+          "y_wavelength": "Y wavelength",
+          "alternative": "Alternative hypothesis",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less than",
+          "alternative.options.greater": "Greater than",
+          "confidence": "Confidence level",
+          "alpha": "Significance level (alpha)"
+        }
       }
     }
   },
@@ -379,6 +1148,7 @@
     "axis_cm1": "Wavenumber (cm⁻¹)",
     "axis_um": "Wavelength (µm)",
     "axis_index": "Point index",
+    "axis_reversed": "{{axis}} (reversed)",
     "viewer": {
       "mode": "Display mode",
       "lines": "Lines",
@@ -394,13 +1164,228 @@
       "loading": "Loading spectra…",
       "failed": "Could not load the spectra preview.",
       "label": "Spectra plot: {{y}} against {{x}}",
-      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}."
+      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}.",
+      "zoom_in": "Zoom in",
+      "zoom_out": "Zoom out",
+      "invert_x": "Invert X",
+      "mean_sd": "Mean ± SD",
+      "peak_labels": "Peak labels",
+      "rows": "Rows",
+      "selected_count": "{{count}} selected",
+      "clear_selection": "Clear selection",
+      "rows_truncated": "Showing the first {{shown}} of {{total}} rows.",
+      "colour_by": "Colour by",
+      "colour_none": "None",
+      "resolution": "Display resolution",
+      "resolution_auto": "Auto",
+      "output_picker": "Spectra output"
+    },
+    "validation": {
+      "pred_vs_meas": "Predicted vs measured",
+      "residuals": "Residuals",
+      "measured": "Measured",
+      "predicted": "Predicted",
+      "residual": "Residual",
+      "measured_short": "Measured",
+      "predicted_short": "Predicted",
+      "residual_short": "Residual",
+      "repeat": "repeat {{repeat}}",
+      "y_column": "Response (y)",
+      "loading": "Loading prediction plots…",
+      "failed": "Could not load the prediction plots.",
+      "empty": "No cross-validated predictions to plot.",
+      "hover_hint": "Move over a point to read its sample ID and values. Drag to zoom, double-click to reset.",
+      "pred_vs_meas_label": "Predicted against measured ({{column}})",
+      "residuals_label": "Residuals against predicted ({{column}})",
+      "pred_vs_meas_summary": "{{count}} cross-validated predictions for {{column}}: measured {{xMin}} to {{xMax}}, predicted {{yMin}} to {{yMax}}, with the 1:1 reference line.",
+      "residuals_summary": "{{count}} cross-validated residuals for {{column}}: predicted {{xMin}} to {{xMax}}, residual {{yMin}} to {{yMax}}, with the zero-error line."
+    },
+    "exploration": {
+      "no_selection": "Select one block and run it to explore its outputs.",
+      "no_outputs": "The selected block has no stored outputs that can be plotted.",
+      "loading": "Loading plot data…",
+      "failed": "Could not load or draw the exploration plot.",
+      "empty": "This output has no finite numeric data to plot.",
+      "plot_type": "Plot type",
+      "x_column": "X",
+      "y_column": "Y",
+      "value_column": "Value",
+      "group_column": "Group",
+      "colour_column": "Colour by",
+      "no_group": "No group",
+      "no_colour": "No colour",
+      "counts": "Counts",
+      "pc": "Principal component",
+      "pc_x": "PC X",
+      "pc_y": "PC Y",
+      "pc_short": "PC {{component}}",
+      "all_samples": "All samples",
+      "unit_arbitrary": "a.u.",
+      "axis_quantity": "{{name}} ({{unit}})",
+      "group_axis": "Group (label)",
+      "count_axis": "Count (samples)",
+      "density_unit": "Density (1 / {{unit}})",
+      "density_arbitrary": "Density (a.u.)",
+      "variables_column": "Variables (column)",
+      "variables_row": "Variables (row)",
+      "samples_row": "Samples (row)",
+      "value_axis": "Value (a.u.)",
+      "correlation_axis": "Pearson correlation r (1)",
+      "pc_axis": "PC {{component}} score (a.u.; {{variance}})",
+      "pc_axis_unknown": "PC {{component}} score (a.u.)",
+      "pc_loading_axis": "PC {{component}} loading (a.u.)",
+      "pc_index_axis": "Principal component (index)",
+      "variance_axis": "Explained variance (%)",
+      "reversed_axis": "{{axis}} · reversed",
+      "leaf_axis": "Samples (leaf order)",
+      "distance_axis": "Linkage distance (a.u.)",
+      "hover_hint": "Move over the plot to read values.",
+      "summary_xy": "{{title}}: {{count}} points. {{xLabel}} ranges from {{xMin}} to {{xMax}}; {{yLabel}} ranges from {{yMin}} to {{yMax}}.",
+      "summary_groups": "{{title}}: {{count}} observations in {{groups}} groups. {{yLabel}} ranges from {{yMin}} to {{yMax}}.",
+      "summary_matrix": "{{title}}: {{rows}} rows × {{cols}} columns, shown as {{shownRows}} × {{shownCols}} cells. {{valueLabel}} ranges from {{min}} to {{max}}.",
+      "summary_biplot_vectors": "{{count}} scaled loading vectors are shown.",
+      "summary_variance": "{{title}}: {{components}} components. Cumulative explained variance is {{cumulative}}.",
+      "summary_dendrogram": "{{title}}: {{leaves}} leaves and {{merges}} merges. Maximum linkage distance is {{distance}}.",
+      "readout_xy": "{{id}} · {{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_values": "{{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_diagnostics": " · T²={{t2}} · Q={{q}}",
+      "readout_histogram": "{{from}} to {{to}} · n={{count}} · density={{density}}",
+      "readout_box": "{{group}} · n={{count}} · whiskers {{lower}} to {{upper}} · Q1={{q1}} · median={{median}} · Q3={{q3}} · outliers={{outliers}}",
+      "readout_bar": "{{group}} · mean={{mean}} · SD={{sd}} · n={{count}}",
+      "readout_variance": "{{component}} · individual={{individual}} · cumulative={{cumulative}}",
+      "heatmap_readout": "{{row}} × {{col}} · {{value}}",
+      "dendrogram_readout": "height={{distance}} · cluster size={{size}} · cluster={{cluster}}",
+      "cluster_mixed": "mixed",
+      "add_to_figure": "Add to figure",
+      "kind": {
+        "scatter": "Scatter",
+        "line": "Line",
+        "box_violin": "Box & violin",
+        "histogram_kde": "Histogram & KDE",
+        "bar": "Bar",
+        "heatmap": "Heat map",
+        "correlation_spectrum": "Correlation spectrum",
+        "correlation_matrix": "Correlation matrix",
+        "pca_scores": "PCA scores",
+        "pca_loadings": "PCA loadings",
+        "pca_biplot": "PCA biplot",
+        "pca_variance": "PCA explained variance",
+        "dendrogram": "Dendrogram",
+        "cv_curve": "CV curve",
+        "influence": "Influence",
+        "model_spectra": "Model spectra",
+        "confusion_matrix": "Confusion matrix",
+        "roc_curve": "ROC curve",
+        "permutation": "Permutation test",
+        "selection_stability": "Selection stability"
+      }
+    },
+    "figure": {
+      "title": "Figure composer",
+      "empty": "Add a panel from the exploration view to start a figure.",
+      "template": "Template",
+      "templates": {
+        "single": "Single column (85 mm)",
+        "one_and_half": "1.5 columns (130 mm)",
+        "double": "Double column (180 mm)",
+        "custom": "Custom"
+      },
+      "width": "Width (mm)",
+      "height": "Height (mm)",
+      "auto_height": "Auto height",
+      "dpi": "DPI",
+      "font_size": "Font size (pt)",
+      "line_width": "Line width (pt)",
+      "columns": "Columns (auto)",
+      "panel_labels": "Panel labels",
+      "provenance": "Provenance (.vcp.json)",
+      "max_file_size": "Max file size (MB)",
+      "format": "Format",
+      "batch_formats": "Batch formats",
+      "export": "Export figure",
+      "batch_export": "Batch export",
+      "clear": "Clear",
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "remove": "Remove",
+      "preflight": {
+        "title": "Preflight",
+        "size": "Size",
+        "pixels": "Pixels",
+        "dpi": "DPI",
+        "font": "Font",
+        "file_size": "File size"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "Font size is below 6 pt; journals may require at least 6 pt.",
+        "DPI_BELOW_300": "DPI is below 300; print quality may be too low.",
+        "FILE_SIZE_ABOVE_LIMIT": "The exported file is larger than the maximum file size."
+      }
     },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
     "signal_transmittance": "Transmittance",
     "signal_counts": "Intensity (counts)",
-    "signal_arbitrary": "Intensity (a.u.)"
+    "signal_arbitrary": "Intensity (a.u.)",
+    "diagnostics": {
+      "x_latent_variables": "Latent variables (count)",
+      "y_rmsecv": "RMSECV ({{unit}})",
+      "summary_cv_curve": "{{title}}: {{count}} latent-variable points; {{chosen}}. RMSECV ranges from {{yMin}} to {{yMax}}.",
+      "readout_cv": "LV {{lv}} · RMSECV={{rmsecv}}{{se}}{{chosen}}",
+      "readout_cv_se": " · SE={{se}}",
+      "chosen_marker": " · chosen",
+      "chosen_lv_value": "chosen {{nLv}} latent variables (RMSECV {{value}})",
+      "chosen_lv_only": "chosen {{nLv}} latent variables",
+      "chosen_lv_unknown": "chosen latent variables not recorded",
+      "x_outer_fold": "Outer fold (index)",
+      "y_inner_rmsecv": "Inner RMSECV ({{unit}})",
+      "summary_outer": "{{title}}: {{count}} outer folds. Chosen latent variables: {{choices}}. Inner RMSECV ranges from {{yMin}} to {{yMax}}.",
+      "outer_choice": "fold {{fold}} (repeat {{repeat}}) → {{nLv}}",
+      "readout_outer_fold": "fold {{fold}} (repeat {{repeat}}) · inner RMSECV={{value}} · chosen LV={{nLv}} · {{chain}} (candidate {{candidate}})",
+      "none": "none",
+      "x_leverage": "Leverage (h)",
+      "y_residual": "Residual ({{unit}})",
+      "y_dmodx": "DModX ({{unit}})",
+      "x_t2": "Hotelling's T² (a.u.)",
+      "y_q": "Q residual (a.u.)",
+      "influence_mode": "Influence view",
+      "leverage_residual": "Leverage vs residual",
+      "t2_q": "T² vs Q",
+      "mode_leverage_residual": "leverage vs residual ({{column}})",
+      "mode_t2_q": "T² vs Q",
+      "summary_influence": "{{title}} ({{mode}}): {{count}} samples. {{xLabel}} ranges from {{xMin}} to {{xMax}}; {{yLabel}} ranges from {{yMin}} to {{yMax}}.",
+      "readout_leverage_residual": "{{id}} · leverage={{x}} · residual={{y}}{{diagnostics}}",
+      "readout_t2_q": "{{id}} · T²={{t2}} · Q={{q}}",
+      "y_coefficient": "Regression coefficient (a.u.)",
+      "y_vip": "VIP score (a.u.)",
+      "y_loading": "Loading {{series}} (a.u.)",
+      "series_coefficients": "Coefficients",
+      "series_vip": "VIP",
+      "series_loadings": "Loadings",
+      "component": "Component",
+      "summary_model_spectra": "{{title}}: {{series}} — {{count}} points. {{xLabel}} ranges from {{xMin}} to {{xMax}}; {{yLabel}} ranges from {{yMin}} to {{yMax}}.",
+      "vip_reference_note": "The dashed line marks VIP = 1.",
+      "x_predicted_class": "Predicted class",
+      "y_true_class": "True class",
+      "value_count": "Count (samples)",
+      "summary_confusion": "{{title}}: {{classes}} classes, {{total}} samples. Overall accuracy {{accuracy}}.",
+      "x_fpr": "False positive rate (1)",
+      "y_tpr": "True positive rate (1)",
+      "auc_entry": "{{className}}={{auc}}",
+      "summary_roc": "{{title}}: {{count}} classes. AUC {{aucs}}.",
+      "readout_roc_class": "{{className}} · AUC={{auc}} · {{count}} points",
+      "x_permutation_correlation": "|r(Y, Y_perm)| (1)",
+      "y_permutation_score": "{{score}} (a.u.)",
+      "score_default": "Score",
+      "colour_series": "Series",
+      "series_train": "Train",
+      "series_cv": "CV",
+      "summary_permutation": "{{title}}: {{n}} permutations; p = {{pValue}}; CV intercept = {{interceptCv}}.",
+      "readout_permutation": "{{series}} · permutation {{index}} · |r|={{r}} · score={{score}}",
+      "y_selection_frequency": "Selection frequency (0–1)",
+      "summary_selection_stability": "{{title}}: {{folds}} cross-validation folds; {{variables}} unique variables selected; {{frequent}} selected in at least {{threshold}} of folds.",
+      "readout_selection_stability": "{{xLabel}}={{x}} · frequency={{frequency}} ({{count}} / {{folds}} folds)"
+    }
   },
   "errors": {
     "engine": {
@@ -418,7 +1403,8 @@
       "conversion_unsupported": "a {{from_type}} output cannot be turned into a {{to_type}} input yet.",
       "block_version_mismatch": "this block was saved with a version that does not match the installed one. Delete it and add it again.",
       "folds_source_mismatch": "the folds and the model must come from the same dataset.",
-      "leakage": "a fitted step would learn from validation or test data. Split the data before this step."
+      "leakage": "a fitted step would learn from validation or test data. Split the data before this step.",
+      "test_branch_mismatch": "The test spectra do not pass through the start of the model's training preprocessing, so it cannot be applied to them. Training: {{expected}}; test branch: {{found}}. Connect the test rows straight to the test set, or give them the same first steps."
     },
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
@@ -445,12 +1431,14 @@
         "serial_too_large": "Search is too large for a single worker; increase n_jobs."
       },
       "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
-      "msc_slope_invalid": "MSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "msc_slope_invalid": "MSC/EMSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
+      "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or convert from percent with Shift and scale first.",
       "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values.",
       "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
       "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
-      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range."
+      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range.",
+      "selection_empty": "No variable passed the selection rule. Lower the threshold or check the data."
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
@@ -481,7 +1469,13 @@
       }
     },
     "dataset": {
+      "not_found": "This dataset is not in the open project.",
       "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column."
+    },
+    "model": {
+      "axis_mismatch": "The dataset's spectral axis does not match the model. Expected {{expected}}; found {{found}}.",
+      "signal_unit_mismatch": "The dataset's signal unit does not match the model. Expected {{expected}}; found {{found}}. Convert the data to {{expected}} first.",
+      "package_invalid": "This model package cannot be loaded. Check that it is a valid VibeChem .vcm file."
     }
   },
   "library": {
@@ -492,6 +1486,11 @@
     "retry": "Try again",
     "empty": "The engine lists no blocks.",
     "no_match": "No block matches “{{query}}”.",
+    "favorites": "Favourites",
+    "recent": "Recent",
+    "star_add": "Add {{name}} to favourites",
+    "star_remove": "Remove {{name}} from favourites",
+    "added": "Added {{name}} to the pipeline",
     "class": {
       "data": "Data",
       "explore": "Explore & plot",
@@ -540,6 +1539,7 @@
       "vi": "Tiếng Việt"
     },
     "title": "Settings",
+    "show_student_tips": "Show tips for students",
     "update_check": "Check for updates daily",
     "update_not_saved": "This setting could not be saved.",
     "on": "On",
@@ -607,6 +1607,14 @@
         "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
         "action": "New pipeline tab · next tab"
       }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "Toggle focus mode"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "Auto-layout the pipeline"
     }
   },
   "picker": {
@@ -614,7 +1622,9 @@
     "palette": "Command palette",
     "search": "Search blocks and commands",
     "empty": "Nothing matches.",
-    "commands": "Commands"
+    "commands": "Commands",
+    "auto_layout": "Auto-layout the pipeline",
+    "focus_mode": "Focus mode"
   },
   "commands": {
     "run": "Run",
@@ -627,6 +1637,7 @@
     "canvas": "Canvas actions",
     "add_block": "Add block…",
     "fit": "Fit all blocks in view",
+    "auto_layout": "Auto-layout",
     "learn": "Learn",
     "duplicate": "Duplicate",
     "delete": "Delete",
@@ -664,6 +1675,7 @@
     "copy_name": "{{name}} (copy)",
     "rename": "Rename",
     "duplicate": "Duplicate",
+    "save_as_template": "Save as template",
     "close": "Close {{name}}",
     "close_item": "Close tab",
     "delete": "Delete pipeline…",
@@ -673,6 +1685,29 @@
     "run": {
       "running": "Running",
       "error": "Last run failed"
+    }
+  },
+  "templates": {
+    "new": "New from template",
+    "heading": "Start from a template",
+    "nodes_one": "{{count}} block",
+    "nodes_other": "{{count}} blocks",
+    "task": {
+      "regression": "Regression",
+      "classification": "Classification",
+      "exploration": "Exploration"
+    },
+    "nir_pls": {
+      "title": "NIR calibration: PLS with nested CV",
+      "description": "SNV, first-derivative Savitzky-Golay, PLS; nested cross-validation estimates the error without bias."
+    },
+    "explore_pca": {
+      "title": "Explore: PCA",
+      "description": "SNV then PCA to see structure and outliers."
+    },
+    "classification_plsda": {
+      "title": "Classification: PLS-DA",
+      "description": "SNV, PLS-DA, 5-fold cross-validation with accuracy and per-class metrics."
     }
   },
   "inspector": {
@@ -714,19 +1749,24 @@
     "range_remove": "Remove range",
     "output_title": "Output preview",
     "output_empty": "Run this block to preview its output.",
-    "output_shape": "{{rows, number}} × {{cols, number}}"
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "(no dataset)"
   },
   "drawer": {
     "title": "Bottom drawer",
     "jobs": "Jobs",
     "collapse": "Collapse drawer",
     "expand": "Expand drawer",
-    "spectra": "Spectra"
+    "spectra": "Spectra",
+    "plots": "Plots",
+    "figure": "Figure",
+    "resize": "Resize drawer"
   },
   "jobs": {
     "title": "Jobs",
     "active_count": "{{count}} running",
-    "summary": "{{count}} runs in this session",
+    "summary_one": "{{count}} run in this session",
+    "summary_other": "{{count}} runs in this session",
     "no_project": "Open a project to view and manage runs.",
     "loading": "Loading runs…",
     "empty": "No runs in this session yet.",
@@ -791,13 +1831,21 @@
     "reload": "Reload",
     "dev_tools": "Developer tools",
     "help": "Help",
-    "copy_diagnostics": "Copy diagnostics"
+    "copy_diagnostics": "Copy diagnostics",
+    "cite_vibechem": "Cite VibeChem"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
     "copied_detail": "Paste them into your bug report. They list versions, error types and run IDs, with no file names or data.",
     "failed": "Diagnostics were not copied",
     "failed_detail": "Try again. If it fails again, restart VibeChem."
+  },
+  "cite": {
+    "title": "Cite VibeChem",
+    "detail": "Copy the citation text or the BibTeX entry for your references. Please also cite the methods listed in your VibeChem report.",
+    "copy_bibtex": "Copy BibTeX",
+    "copy_text": "Copy citation",
+    "close": "Close"
   },
   "update": {
     "available": "VibeChem {{version}} is available.",
@@ -809,7 +1857,8 @@
     "button": "Import data",
     "button_disabled": "Import data (open or create a project first)",
     "pick_title": "Choose a data file",
-    "pick_filter": "Tables (CSV, TSV, text)",
+    "pick_filter": "Data files (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
+    "pick_all_files": "All files",
     "title": "Import data",
     "shape": "{{rows, number}} rows × {{columns, number}} columns",
     "name": "Dataset name",
@@ -841,12 +1890,30 @@
     },
     "cancel": "Cancel",
     "submit": "Import",
-    "range_changed": "Spectral columns outside the first and last column are not imported."
+    "range_changed": "Spectral columns outside the first and last column are not imported.",
+    "empty_hint": "Import a dataset to start building your pipeline.",
+    "preview": "Preview (first rows)",
+    "range_changed_columns": "Columns left out of the spectral range: {{columns}}{{more}}.",
+    "merge_metadata": "Merge metadata…",
+    "pick_merge_title": "Choose a metadata table",
+    "merged_name": "{{name}} + metadata",
+    "merge_sample_id": "Sample ID column",
+    "merge_columns": "Columns to merge",
+    "merge_confirm": "Merge",
+    "merge_cancel": "Cancel",
+    "merge_no_columns": "Select a sample ID column and at least one metadata column.",
+    "merge_unmatched": "Merge done ({{count}} unmatched ID(s) reported).",
+    "merge_ok": "Metadata merged.",
+    "export_data": "Export data…",
+    "export_title": "Export dataset",
+    "export_ok": "Data exported."
   },
   "metrics": {
     "title": "Validation metrics",
     "undefined": "Cannot be computed",
     "outdated": "These numbers may be out of date. Run the pipeline to update them.",
+    "column_select": "Response (y)",
+    "overall": "Overall",
     "names": {
       "rmsecv": "Prediction error (RMSECV)",
       "r2cv": "R² (cross-validation)",
@@ -868,7 +1935,75 @@
       "sensitivity_micro_cv": "Sensitivity (micro average)",
       "specificity_micro_cv": "Specificity (micro average)",
       "auc_micro_cv": "ROC AUC (micro average)",
-      "class_ratio_cv": "Largest / smallest class"
+      "class_ratio_cv": "Largest / smallest class",
+      "p_value": "Permutation p-value (CV)",
+      "p_value_train": "Permutation p-value (calibration)",
+      "score_cv": "Original score (CV)",
+      "score_train": "Original score (calibration)",
+      "intercept_train": "Intercept (calibration)",
+      "n_permutations": "Permutations"
     }
+  },
+  "predict": {
+    "button": "Predict",
+    "button_disabled": "Predict (open or create a project first)",
+    "title": "Predict",
+    "close": "Close predict panel",
+    "setup_label": "Model and dataset",
+    "results_label": "Prediction results",
+    "save_model": "Save model",
+    "saving_model": "Saving model…",
+    "save_title": "Save model package (.vcm)",
+    "saved_model": "Saved to {{file}}",
+    "model_label": "Model package (.vcm)",
+    "choose_model": "Choose model…",
+    "no_model": "No model selected",
+    "pick_model_title": "Choose a model package",
+    "pick_model_filter": "VibeChem model package (.vcm)",
+    "dataset_label": "Dataset",
+    "datasets_loading": "Loading datasets…",
+    "no_datasets": "No datasets in this project yet",
+    "dataset_option": "{{name}} ({{rows, number}} × {{cols, number}})",
+    "import_csv": "Import CSV…",
+    "run": "Predict",
+    "running": "Predicting…",
+    "empty_hint": "Choose a saved model package and a dataset, then select Predict to calculate values and check applicability.",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "All {{total, number}} samples within applicability domain",
+    "flagged_summary": "{{flagged, number}} of {{total, number}} samples flagged",
+    "flagged_counts": "Outside T²: {{t2, number}} · Outside Q: {{q, number}}",
+    "y_range_warning": "Outside training Y range",
+    "flagged_only": "Flagged only ({{count, number}})",
+    "export_csv": "Export CSV",
+    "table_label": "Predictions",
+    "col_sample": "Sample",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "Applicability",
+    "in_domain": "In domain",
+    "flag_t2": "Outside T²",
+    "flag_q": "Outside Q",
+    "flag_y_range": "Outside Y range"
+  },
+  "warnings": {
+    "block": {
+      "selection_insignificant_kept": "{{count}} kept variables do not pass the jackknife test, because removing them did not improve cross-validation."
+    },
+    "data": {
+      "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
+    }
+  },
+  "guided": {
+    "mode_label": "View mode",
+    "canvas": "Canvas",
+    "guided": "Guided",
+    "title": "Guided mode",
+    "steps": "Steps",
+    "step": "Step {{n}} of {{total}}",
+    "warnings": "Things to check",
+    "replicates": "Replicates detected: {{count}} groups in the data, but {{block}} splits rows at random. Use Group k-fold so replicates stay together.",
+    "no_issues": "No problems found for this step.",
+    "empty": "No steps yet. Start from a template or import data.",
+    "select_hint": "Press Enter to edit this step's parameters on the right. Ctrl+Enter runs the pipeline."
   }
 }

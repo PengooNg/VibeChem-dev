@@ -46,7 +46,8 @@
   --focus: #24427a;
   --state-done: #16a34a;
   --state-error: #b8322a;
-  --state-warning: #a86f12;
+  /* Warning text needs 4.5:1 on --surface and --bg (R127 (d)): darkened from #a86f12, hue kept. */
+  --state-warning: #9b6711;
   --shadow-float: 0 4px 16px rgb(31 29 26 / 0.12);
 
   /* §2.2 Block classes: glyph tint only (OKLCH L 0.55 / C 0.125). */
@@ -112,7 +113,8 @@
   --focus: #3d5afe;
   --state-done: #16a34a;
   --state-error: #c62828;
-  --state-warning: #b26a00;
+  /* Warning text needs 4.5:1 on --surface and --bg (R127 (d)): darkened from #b26a00, hue kept. */
+  --state-warning: #a46200;
   --shadow-float: 0 4px 16px rgb(17 20 24 / 0.12);
 
   --block-data: #0479b2;

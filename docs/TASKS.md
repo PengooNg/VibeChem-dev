@@ -1,6 +1,8 @@
 # VibeChem — Tasks
 
-> Status: v1.6 · Last updated: 2026-12-11
+> Status: v1.8 · Last updated: 2026-12-16
+> v1.8: Shared-meter OpenCode Go routing (2026-12-16): retired `kimi-k3.1-pro`/`qwen4-max`/`glm-5.4`; `deepseek-v4.1-flash` defaults backend/non-👁 UI/Learn/tests/e2e, `mimo-v2.6-pro` handles 👁 UI/Phase 7 CSS, `deepseek-v4-pro`/`minimax-m4` reserved for `HARD_PATHS`/escalations; added zero-config **Master-Solo override** when OpenCode is exhausted or commanded by Quan.
+> v1.7: Master/Worker orchestration sync (2026-12-16): `T6.07a`/`T6.08b` tagged `⚑opus` (narrowed `HARD_PATHS`); Phase 7 structured around competitor feature-gap Excel intake (Track 7A), exhaustive resize/scaling break-testing (Track 7B), and gate/debt sweep (Track 7C); Phase 8 outline gains Master/Worker routing preview.
 > v1.6: Quan's notes at the T5.07 review (2026-12-11): Phase 6 builds on the existing layout (no rebuild) and starts with result plots, save model and predict (new T6.00a, T6.00b; T6.04a, T6.13a, T6.13b moved up); Phase 7 is Quan's internal alpha, left blank; the v1.0 release is Phase 8. Folding T5.06 into Phase 7 is *proposed* (approved by merging the gate PR).
 > v1.5: Phase 6 detailed at the T5.07 gate (*proposed* until Quan merges the gate PR): T6.01a–T6.21. T5.05d (licence texts + versions, R117/R121) *proposed* at the same gate.
 > v1.4: T5.00b split (estimate L): grid search progress + cancel (R106 (2)) moved to the new step T5.00c, which needs Quan's approval of `runners/__init__.py`.
@@ -118,49 +120,49 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T5.05b Minimal CSV import screen 👁 |
 | [x] T5.05c Show validation metrics in the Inspector 👁 |
 | [x] T5.05d Ship licence texts and align versions |
-| [ ] T5.07 Phase gate 👤 |
+| [x] T5.07 Phase gate 👤 (Quan: merged #177, 2026-12-11) |
 
-| Phase 6 *(proposed, T5.07)* |
+| Phase 6 *(approved at T5.07, #177)* |
 |---|
-| [ ] T6.00a Predictions and residuals from a model run |
-| [ ] T6.00b Predicted-vs-measured and residual plots 👁 |
-| [ ] T6.04a PCA with T² and Q |
-| [ ] T6.13a Model package and prediction with applicability domain 🔒 |
-| [ ] T6.13b Predict mode screen 👁 |
-| [ ] T6.01a Smoothing, signal conversion and scaling blocks |
-| [ ] T6.01b Normalisations, EMSC, spike removal and PCA denoising |
-| [ ] T6.02 Baseline correction blocks |
-| [ ] T6.03a Data handling blocks |
-| [ ] T6.03b Metadata merge, multi-file import and data export (engine) |
-| [ ] T6.03c Import screen: all formats, preview and dataset picker 👁 |
-| [ ] T6.04b Clustering, correlation, SNR and band integration |
-| [ ] T6.05a Remaining splits and validation schemes |
-| [ ] T6.05b Permutation test |
-| [ ] T6.06a Variable importance: VIP, selectivity ratio, jackknife |
-| [ ] T6.06b iPLS, SPA and CARS |
-| [ ] T6.06c Selection inside cross-validation and stability map |
-| [ ] T6.07a PCR and MLR, validation runners for any regression model |
-| [ ] T6.07b Ridge, Lasso and Elastic Net |
-| [ ] T6.08a LDA, QDA, PCA-LDA and kNN |
-| [ ] T6.08b SIMCA |
-| [ ] T6.09a Statistical test blocks |
-| [ ] T6.09b Model comparison and ISO 12099 tests |
-| [ ] T6.10a Diagnostics data: residuals, leverage, influence, confusion matrix, ROC |
-| [ ] T6.10b Diagnostic plots and peeks 👁 |
-| [ ] T6.11a Exploration plots 👁 |
-| [ ] T6.11b Spectra viewer: Quasar-level functions 👁 |
-| [ ] T6.12a Figure export: TIFF, EPS, PDF, SVG, PNG (engine) |
-| [ ] T6.12b Figure composer screen 👁 |
-| [ ] T6.14a Report, methods paragraph and bibliography (engine) 🔒 |
-| [ ] T6.14b Python export and export buttons |
-| [ ] T6.15 Pipeline templates |
-| [ ] T6.16 Guided mode 👁 |
-| [ ] T6.17a Canvas: favourites, focus mode, auto-layout and open UI defects 👁 |
-| [ ] T6.17b Settings panel, student tips and accessibility limits 👁 |
-| [ ] T6.18a Learn content: data, preprocessing and exploration blocks |
-| [ ] T6.18b Learn content: splits, validation, selection, models and statistics |
-| [ ] T6.19 S6 study 👤 |
-| [ ] T6.20 S7 study 👤 |
+| [x] T6.00a Predictions and residuals from a model run |
+| [x] T6.00b Predicted-vs-measured and residual plots 👁 |
+| [x] T6.04a PCA with T² and Q |
+| [x] T6.13a Model package and prediction with applicability domain 🔒 |
+| [x] T6.13b Predict mode screen 👁 |
+| [x] T6.01a Smoothing, signal conversion and scaling blocks |
+| [x] T6.01b Normalisations, EMSC, spike removal and PCA denoising |
+| [x] T6.02 Baseline correction blocks |
+| [x] T6.03a Data handling blocks |
+| [x] T6.03b Metadata merge, multi-file import and data export (engine) |
+| [x] T6.03c Import screen: all formats, preview and dataset picker 👁 |
+| [x] T6.04b Clustering, correlation, SNR and band integration |
+| [x] T6.05a Remaining splits and validation schemes |
+| [x] T6.05b Permutation test |
+| [x] T6.06a Variable importance: VIP, selectivity ratio, jackknife |
+| [x] T6.06b iPLS, SPA and CARS |
+| [x] T6.06c Selection inside cross-validation and stability map |
+| [x] T6.07a PCR and MLR, validation runners for any regression model |
+| [x] T6.07b Ridge, Lasso and Elastic Net |
+| [x] T6.08a LDA, QDA, PCA-LDA and kNN |
+| [x] T6.08b SIMCA |
+| [x] T6.09a Statistical test blocks |
+| [x] T6.09b Model comparison and ISO 12099 tests |
+| [x] T6.10a Diagnostics data: residuals, leverage, influence, confusion matrix, ROC |
+| [x] T6.10b Diagnostic plots and peeks 👁 |
+| [x] T6.11a Exploration plots 👁 |
+| [x] T6.11b Spectra viewer: Quasar-level functions 👁 |
+| [x] T6.12a Figure export: TIFF, EPS, PDF, SVG, PNG (engine) |
+| [x] T6.12b Figure composer screen 👁 |
+| [x] T6.14a Report, methods paragraph and bibliography (engine) 🔒 |
+| [x] T6.14b Python export and export buttons |
+| [x] T6.15 Pipeline templates |
+| [x] T6.16 Guided mode 👁 |
+| [x] T6.17a Canvas: favourites, focus mode, auto-layout and open UI defects 👁 |
+| [x] T6.17b Settings panel, student tips and accessibility limits 👁 |
+| [x] T6.18a Learn content: data, preprocessing and exploration blocks |
+| [x] T6.18b Learn content: splits, validation, selection, models and statistics |
+| [–] T6.19 S6 study 👤 (waived by Quan 2026-12-18, not run) |
+| [–] T6.20 S7 study 👤 (waived by Quan 2026-12-18, not run) |
 | [ ] T6.21 Phase 6 gate (= demo v0) 👤 |
 
 Phases 7 and 8: see the end of this file; their status rows are added when they are detailed.
@@ -1044,7 +1046,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** selection blocks are re-fitted in every fold, including nested CV and grid search; the results record which variables each fold selected, as the data for the stability map. VibeChem offers no "select once on all rows" mode unless Quan asks for one.
 - **Done when:** a leakage test shows that no validation row reaches a selection fit; on pure-noise data the RMSECV with selection inside CV is not better than the null model; per-fold selections are in `Results.details` and match separate runs on each fold.
 
-### T6.07a · PCR and MLR, validation runners for any regression model · Size M · depends T6.04a
+### T6.07a · PCR and MLR, validation runners for any regression model · Size M · depends T6.04a · ⚑opus
 - **Read:** FUNCTION_CATALOG.md §9; DATA_MODEL.md §4.2, §4.5, §4.6; METHODS.md §6, §9
 - **Reuse:** scikit-learn `PCA` + `LinearRegression` pipeline; the existing CV, grid-search and nested-CV runners
 - **Files:** `packages/core/src/vibechem_core/blocks/model/`, `packages/core/src/vibechem_core/blocks/validate/`, `packages/engine/src/vibechem_engine/runners/`, their tests, `docs/METHODS.md`, `app/renderer/src/` (glyphs, i18n)
@@ -1065,7 +1067,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Do:** four classifier blocks with the same prediction columns as PLS-DA, usable in CV and nested CV.
 - **Done when:** LDA decision values match a hand calculation on a two-class example and kNN matches a brute-force distance search; a class with too few samples gives a typed error; metrics appear for each block in a CV run.
 
-### T6.08b · SIMCA · Size M · depends T6.04a, T6.08a
+### T6.08b · SIMCA · Size M · depends T6.04a, T6.08a · ⚑opus
 - **Read:** FUNCTION_CATALOG.md §10; DATA_MODEL.md §4.2 (`Model`, kind `one_class`)
 - **Reuse:** search for a maintained GPL-compatible SIMCA package first; otherwise build on the T6.04a PCA and its limits. Building from scratch needs Quan's approval after the search.
 - **Files:** `packages/core/src/vibechem_core/blocks/model/`, `packages/core/tests/`, `packages/engine/src/vibechem_engine/runners/`, `docs/METHODS.md`, `docs/DATA_MODEL.md` (prediction columns), `app/renderer/src/` (glyphs, i18n)
@@ -1185,6 +1187,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Done when:** the T6.18a check covers every registered block and passes.
 
 ### T6.19 · S6 study 👤 · Size S · depends T6.15, T6.16, T6.13b, T6.14b
+**Waived by Quan (2026-12-18): not needed; not run and not done.** Quan's own testing in Phase 7 (Track 7A/7B) takes its place.
 - **Read:** PRD §7; the S6 protocol from Quan (it lives in his project notes, not in this repository)
 - **Reuse:** —
 - **Files:** `docs/research/`
@@ -1192,20 +1195,44 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Done when:** the results are recorded in `docs/research/` and each finding is an issue or a RISKS.md row.
 
 ### T6.20 · S7 study 👤 · Size S · depends T6.15, T6.16, T6.13b, T6.14b
+**Waived by Quan (2026-12-18): not needed; not run and not done.**
 - **Read:** PRD §7; the S7 protocol from Quan (not in this repository)
 - **Reuse:** the T6.19 test kit
 - **Files:** `docs/research/`
 - **Do:** as T6.19, for S7.
 - **Done when:** the results are recorded in `docs/research/` and each finding is an issue or a RISKS.md row.
 
-### T6.21 · Phase 6 gate (= demo v0) 👤 · Size M · depends T6.11b, T6.12b, T6.17a, T6.17b, T6.18b, T6.19, T6.20
+### T6.21 · Phase 6 gate (= demo v0) 👤 · Size M · depends T6.11b, T6.12b, T6.17a, T6.17b, T6.18b
+The two study steps (S6, S7) were dropped from this list when Quan waived them on 2026-12-18.
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md; RISKS.md; ARCHITECTURE.md §7 (ADRs); PRD §7 and Appendix A
 - **Reuse:** `production-audit`, `/audit-ui full`, `council`; the installers workflow
 - **Do:** gate report; check every P0 catalog row and every Appendix A parity task against a block or screen, and list the blocks without a reference test (target none); **risk review** (RISKS.md grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3); **ADR-005 review** (custom panels, now that range-brushing candidates exist); build the Beta installers.
 - **Done when:** the phase PR is ready and the installers run is green on 3 OS. 👤 Quan: QA §9.1 items 1–10 on the installed Beta build, publishes the Beta release, and merges `phase-6 → main`.
 
 ## Phase 7 — Internal alpha (Quan)
-*Decided by Quan, 2026-12-11.* Quan tests the app, breaks it, improves details and runs feedback sessions in their own way; no test kit, participant sheets or questionnaire are prepared. Findings go in the table below; steps are written from it when Quan hands it over. The table is left blank on purpose.
+*Decided by Quan, 2026-12-11; structured 2026-12-16.* Quan tests rival software, breaks VibeChem's UI/UX exhaustively (especially live resize, DPI zoom, and scaling), and hands over findings; no participant sheets or questionnaire are prepared. Detailed `T7.01`–`T7.xx` steps are generated at intake from the tracks below.
+
+### Notes from Quan, from R150 (2026-12-18), for the Phase 7 intake
+Phase 7 steps are generated at intake; these are inputs for it, not steps. R150 (a) is fixed (the model export uses the seed of the run the user viewed; default seed 69).
+- (b) A `search_max` model that feeds two `validate.cv` nodes cannot be exported. This is a UX design question about exporting more than one model. Quan decides in Phase 7.
+- (c) A `search_max` model fed straight into `validate.test_set` with no CV is scored at the maximum LV count. That is model building with no validation, which is bad practice by the user. Decide in Phase 7 whether a warning is enough.
+- (d) The package has no `y_units`. Quan will find a way that does not ask the user for the unit every time and is not too rigid. Do not implement it and do not add a prompt before that.
+- (e) Latent today. If a block whose input port takes many wires (for example a merge or concatenate-spectra block) is ever added upstream of a saved model or a test-set replay, the package replay (`formats/package.py` `_apply_nodes`) and `runners/test_set.py` would keep only the last wire, silently. Fix when needed: one shared helper that gathers every wire of a port into a list, used by the runner, the package and the replay; a `multiple` port with no wire gets `[]`.
+
+### Track 7A — Competitor feature-gap Excel intake & Master judgment
+- **Intake file:** Quan places an `.xlsx` workbook in `docs/research/` (or `.cache/phase7/` while private) with two sheets:
+  - `Feature_Gaps`: `ID` · `Reference Software` · `Area` · `Feature Description` · `Why It Matters` · `Quan Priority` · `Notes / Screenshot Ref`
+  - `UI_UX_Breaks`: `ID` · `Screen / Flow` · `Window Size / Zoom / Theme / Lang` · `What Broke` · `Expected Behavior` · `Severity (S1–S4)` · `Screenshot Ref`
+- **Master triage:** Masters parse the workbook with `openpyxl`, evaluate scientific value, `docs/ARCHITECTURE.md` / existing-layout fit, reuse ladder + GPL-3.0 compatibility, size (`S`/`M`/`L`), and installer bundle budget, then present a Verdict Table (**Accept into `T7.xx`** · **Defer to v1.1+** · **Reject or alternative**).
+- **Routing:** Approved backend/algorithm steps go to `deepseek-v4.1-flash` (`1×` default; `deepseek-v4-pro` on `HARD_PATHS`/`⚑opus`/escalation) under `Sonnet`/`Opus`; approved UI/UX steps go to `deepseek-v4.1-flash` (tests/wiring/i18n) + `mimo-v2.6-pro` (visual/CSS/plots, `minimax-m4` escalation-only) under `Neon` — or Master solo if OpenCode is exhausted.
+
+### Track 7B — Exhaustive UI/UX break-testing (resize, scaling & stress)
+- **Automated break matrix (`app/e2e/layout-stress.spec.ts`):** Built/maintained by `deepseek-v4.1-flash` (`1×` Playwright/test worker) and verified by `Hydrogen` across `800×600`, `1024×640`, `1280×800`, `1920×1080`, `2560×1440`, live dynamic shrink → expand, `125% / 150% / 200%` zoom, 4 themes × EN/JA/VI, simultaneous open panels, and worst-case data (`0` rows, `1` row, `2,000` spectra, 60-char IDs). Enforces `docs/UI_GUIDE.md#01-responsive-layout-and-scale-units` (`px` / `%` / `rem` / `em` / `ch`, `ResizeObserver`, `min-w-0`, Electron `minWidth`/`minHeight`, zero clipping/C1b overlap, zero `body` focus drops).
+- **Root-cause batches:** `Neon` groups Quan's `UI_UX_Breaks` findings by shared root cause (ponytail bug rule) and delegates regression tests to `deepseek-v4.1-flash` and visual/CSS reflow fixes to `mimo-v2.6-pro` (`minimax-m4` escalation-only, or `Neon` solo when OpenCode is exhausted).
+
+### Track 7C — Deferred debt & Phase 7 gate (`T7.99` 👤)
+- **Debt sweep:** Fold surfaced debt (`R122` EN/JA/VI first-launch guide refresh, `R125` native KS thread latch/NaN guard, `R124` coded engine error logs, `R108` grid-search compile/cache speed) as needed.
+- **Gate (`T7.99` 👤):** `mle-reviewer`, `ponytail-audit`, `production-audit`, full `layout-stress.spec.ts`, and `/audit-ui full`, then Quan merges `phase-7 → main`.
 
 | # | What I saw | What I want | Priority | Status |
 |---|---|---|---|---|
@@ -1213,3 +1240,5 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 
 ## Phase 8 — v1.0 release (outline)
 T8.01 release workflow + Zenodo · T8.02 docs site · T8.03 feedback channels · T8.04 JOSS paper draft 👤 · T8.05 SignPath application 👤 · T8.06 release checklist (QA §9.2) 👤 · S8 analysis.
+
+- **Master/Worker routing preview:** `T8.01` release workflow + Zenodo (`Master` + `deepseek-v4.1-flash`) · `T8.02` docs site (`Master` + `mimo-v2.6-pro` layout + `deepseek-v4.1-flash` EN/JA/VI drafts) · `T8.03` feedback channels (`Master` + `deepseek-v4.1-flash`) · `T8.04` JOSS paper 👤 / `T8.05` SignPath 👤 / `T8.06` release checklist (QA §9.2) 👤 / `S8` analysis (`Master` + `Hydrogen` + Quan). (Master runs solo without config changes if OpenCode is exhausted or Quan asks.)

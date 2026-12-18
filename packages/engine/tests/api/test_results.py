@@ -9,7 +9,7 @@ import importlib
 import threading
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -17,14 +17,16 @@ import pytest
 import vibechem_engine.api.results as results_module
 import vibechem_engine.api.runs as runs_module
 import vibechem_engine.cache as cache_module
+from vibechem_core.block import State
+from vibechem_core.blocks.model.pls import vip
 from vibechem_core.data import FoldSet, Results, SpectralDataset
-from vibechem_engine.api.records import Records, fingerprint
+from vibechem_engine.api.records import Producer, Records, fingerprint
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
 from . import test_runs
 from .test_datasets import Project, check_error
-from .test_pipelines import REGISTRY, Pipelines
+from .test_pipelines import REGISTRY, Pipelines, edges, node
 from .test_runs import Executor, finished, started
 
 pa: Any = importlib.import_module("pyarrow")  # no type information
@@ -220,6 +222,7 @@ def test_summary_and_data_read_back_equal_to_the_runs_outputs(
     content = read_summary(project, key)["content"]
     assert content["kind"] == "cv"
     assert content["leakage_safe"] is True
+    assert content["confusion"] is None
     assert content["metrics"]["rmsecv"] == cv.metrics["rmsecv"]
     found = table(project, key)
     assert found.column_names == list(cv.predictions)
@@ -247,6 +250,76 @@ def test_summary_and_data_read_back_equal_to_the_runs_outputs(
         assert column(found, name).tolist() == values.tolist(), name
 
 
+def test_a_classification_summary_has_the_pooled_confusion_matrix() -> None:
+    # 3-class example: rows true, columns predicted, classes a < b < c.
+    # Confusion by hand: a -> [2, 1, 0]; b -> [0, 1, 1]; c -> [1, 0, 2].
+    truth = np.array(["a", "a", "a", "b", "b", "c", "c", "c"])
+    pred = np.array(["a", "a", "b", "b", "c", "c", "c", "a"])
+    classes = ["a", "b", "c"]
+    scores = (pred[:, None] == np.array(classes)[None, :]).astype(float)
+    value = Results(
+        kind="cv",
+        metrics={},
+        predictions={
+            "class_true": truth,
+            "class_pred": pred,
+            **{f"score_{c}": scores[:, g] for g, c in enumerate(classes)},
+        },
+    )
+    producer = Producer(
+        node_id="nd_cv", block_id="validate.cv", block_version="1.0.0",
+        port_type="Results", params={},
+    )  # fmt: skip
+    content = results_module.summary(value, producer)
+    assert content["confusion"] == {"classes": classes, "matrix": [[2, 1, 0], [0, 1, 1], [1, 0, 2]]}
+
+
+def test_a_pca_model_summary_exposes_projection_and_loadings(
+    project: Project, produced: list[PipelineRun]
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+        node("nd_snv", "preprocess.snv"),
+        node("nd_pca", "explore.pca", {"n_components": 2}),
+    ]
+    wires = edges("src.spectra -> snv.spectra", "snv.spectra -> pca.spectra")
+    pipelines = Pipelines(project)
+    created = pipelines.create()
+    reply = pipelines.put(created, created["revision"], nodes=nodes, edges=wires)
+    assert reply.status_code == 200, reply.text
+    doc: dict[str, Any] = reply.json()
+    ran(project, doc)
+    state = produced[0].state("nd_pca")
+    assert isinstance(state, State)
+    key = key_of(project, doc, "nd_pca", "model")
+
+    content = read_summary(project, key)["content"]
+    assert content["model_spectra"] is None
+    projection = content["projection"]
+    assert projection["n_components"] == 2
+    assert projection["axis_unit"] == state.values["axis_unit"]
+    assert projection["explained_variance_ratio"] == pytest.approx(
+        state.arrays["explained_variance_ratio"].tolist()
+    )
+    assert projection["eigenvalues"] == pytest.approx(state.arrays["eigenvalues"].tolist())
+    for name in ("t2_limit_calibration", "t2_limit_new", "q_limit"):
+        assert projection[name] == pytest.approx(state.values[name])
+
+    loadings = state.arrays["loadings"]
+    axis = state.arrays["axis"]
+    found = table(project, key, table="loadings")
+    assert found.column_names == ["axis", "pc_1", "pc_2"]
+    assert column(found, "axis").tolist() == pytest.approx(axis.tolist())
+    for i in range(loadings.shape[1]):
+        assert column(found, f"pc_{i + 1}").tolist() == pytest.approx(loadings[:, i].tolist())
+    body = check_error(get(project, f"results/{key}/data"), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "path.result_key"
+    body = check_error(get(project, f"results/{key}/data", table="model_spectra"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
+
+
 def test_a_data_nodes_result_is_the_dataset(project: Project, pipeline: dict[str, Any]) -> None:
     ran(project, pipeline)
     key = key_of(project, pipeline, "nd_src", "spectra")
@@ -266,10 +339,18 @@ def test_result_refusals(
         check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
     ran(project, pipeline)
     model = key_of(project, pipeline, "nd_pls", "model")
-    assert read_summary(project, model)["content"]["producer"]["params"] == {"n_components": 3}
+    summary = read_summary(project, model)["content"]
+    assert summary["producer"]["params"] == {"n_components": 3}
+    assert summary["projection"] is None
     check_error(get(project, f"results/{model}/data"), 422, "REQUEST_INVALID")
+    body = check_error(get(project, f"results/{model}/data", table="loadings"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
     cv = key_of(project, pipeline, "nd_cv", "results")
     body = check_error(get(project, f"results/{cv}/data", table="candidates"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"
+    body = check_error(get(project, f"results/{cv}/data", table="loadings"), 422,
                        "REQUEST_INVALID")  # fmt: skip
     assert body["params"]["errors"][0]["location"] == "query.table"
     snv = key_of(project, pipeline, "nd_snv", "spectra")
@@ -447,3 +528,184 @@ def test_a_nested_cv_node_fingerprint_follows_the_seed() -> None:
            "edges": []}  # fmt: skip
     assert fingerprint(doc, "nd_n", REGISTRY, 1) != fingerprint(doc, "nd_n", REGISTRY, 2)
     assert fingerprint(doc, "nd_s", REGISTRY, 1) == fingerprint(doc, "nd_s", REGISTRY, 2)
+
+
+def custom_pipeline(
+    project: Project, nodes: list[dict[str, Any]], wires: list[dict[str, Any]]
+) -> dict[str, Any]:
+    pipelines = Pipelines(project)
+    created = pipelines.create()
+    reply = pipelines.put(created, created["revision"], nodes=nodes, edges=wires)
+    assert reply.status_code == 200, reply.text
+    body: dict[str, Any] = reply.json()
+    return body
+
+
+def test_a_cv_summary_has_the_rmsecv_curve(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    value = produced[0].output("nd_cv", "results")
+    assert isinstance(value, Results)
+    key = key_of(project, pipeline, "nd_cv", "results")
+    content = read_summary(project, key)["content"]
+    curve = content["cv_curve"]
+    assert curve["lv"] == [int(x) for x in value.details["lv"]]
+    assert curve["rmsecv"] == pytest.approx(value.details["rmsecv"])
+    assert curve["rmsecv_fold_se"] == pytest.approx(value.details["rmsecv_fold_se"])
+    assert curve["n_lv"] == int(value.metrics["n_lv"])
+    assert curve["n_lv_global_min"] == int(value.details["n_lv_global_min"])
+    assert curve["lv_rule"] == value.details["lv_rule"] == "global_min"
+    assert content["outer"] is None
+    assert content["permutation"] is None
+    assert content["selections"] is None
+
+
+def test_a_nested_cv_summary_has_outer_choices_and_selections(
+    project: Project, produced: list[PipelineRun]
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+        node("nd_sel", "select.vip", {"n_components": 2, "n_components_mode": "fixed",
+                                      "threshold": 1.0}),
+        node("nd_kfold", "validate.kfold", {"k": 3}),
+        node("nd_pls", "model.pls", {"n_components": 2}),
+        node("nd_ncv", "validate.nested_cv", {
+            "n_jobs": 1, "inner_folds": {"block_id": "validate.contiguous_blocks",
+                                          "params": {"k": 2}}}),
+    ]  # fmt: skip
+    wires = edges("src.spectra -> kfold.spectra", "src.spectra -> sel.spectra",
+                  "sel.spectra -> pls.spectra", "pls.model -> ncv.model",
+                  "kfold.folds -> ncv.folds")  # fmt: skip
+    doc = custom_pipeline(project, nodes, wires)
+    ran(project, doc)
+    value = produced[0].output("nd_ncv", "results")
+    assert isinstance(value, Results)
+    content = read_summary(project, key_of(project, doc, "nd_ncv", "results"))["content"]
+    assert content["cv_curve"] is None
+    expected_outer = value.details["outer"]
+    assert len(content["outer"]) == len(expected_outer) == 3
+    for found, expected in zip(content["outer"], expected_outer, strict=True):
+        for name in ("fold", "repeat", "candidate", "chain", "n_lv"):
+            assert found[name] == expected[name], name
+        assert found["inner_rmsecv"] == pytest.approx(expected["inner_rmsecv"])
+    expected_selections = value.details["selections"]
+    assert content["selections"] == [
+        {"node_id": e["node_id"], "block_id": e["block_id"], "fold": e["fold"],
+         "repeat": e["repeat"], "selected": [float(x) for x in e["selected"]]}
+        for e in expected_selections
+    ]  # fmt: skip
+    assert content["selections"]
+    assert {e["node_id"] for e in content["selections"]} == {"nd_sel"}
+
+
+def test_a_permutation_summary_has_the_null_distribution(
+    project: Project, produced: list[PipelineRun]
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+        node("nd_kfold", "validate.kfold", {"k": 3}),
+        node("nd_pls", "model.pls", {"n_components": 2}),
+        node("nd_perm", "validate.permutation", {"n_permutations": 8, "seed": 7}),
+    ]
+    wires = edges("src.spectra -> kfold.spectra", "src.spectra -> pls.spectra",
+                  "pls.model -> perm.model", "kfold.folds -> perm.folds")  # fmt: skip
+    doc = custom_pipeline(project, nodes, wires)
+    ran(project, doc)
+    value = produced[0].output("nd_perm", "results")
+    assert isinstance(value, Results)
+    content = read_summary(project, key_of(project, doc, "nd_perm", "results"))["content"]
+    assert content["kind"] == "permutation"
+    perm = content["permutation"]
+    details = value.details
+    assert perm["score_name"] == details["score_name"]
+    assert perm["n_permutations"] == 8 == details["n_permutations"]
+    assert perm["n_lv"] == int(details["n_lv"])
+    assert perm["correlations"] == pytest.approx(details["correlations"])
+    assert perm["scores_train"] == pytest.approx(details["scores_train"])
+    assert perm["scores_cv"] == pytest.approx(details["scores_cv"])
+    for name in ("intercept_train", "slope_train", "intercept_cv", "slope_cv",
+                 "p_value", "p_value_train"):  # fmt: skip
+        assert perm[name] == pytest.approx(details[name])
+    assert content["cv_curve"] is None
+    assert content["outer"] is None
+    assert content["selections"] is None
+
+
+def test_a_pls_model_summary_and_table_expose_its_spectral_profiles(
+    project: Project, pipeline: dict[str, Any], produced: list[PipelineRun]
+) -> None:
+    ran(project, pipeline)
+    state = produced[0].state("nd_pls")
+    assert isinstance(state, State)
+    key = key_of(project, pipeline, "nd_pls", "model")
+    y_columns = [str(c) for c in cast(list[Any], state.values["y_columns"])]
+    assert read_summary(project, key)["content"]["model_spectra"] == {
+        "axis_unit": str(state.values["axis_unit"]),
+        "n_components": 3,
+        "y_columns": y_columns,
+        "has_coefficients": True,
+        "has_vip": True,
+        "has_loadings": True,
+    }
+    found = table(project, key, table="model_spectra")
+    assert found.column_names == ["axis", *(f"coef_{c}" for c in y_columns), "vip",
+                                  "loading_1", "loading_2", "loading_3"]  # fmt: skip
+    assert column(found, "axis").tolist() == pytest.approx(state.arrays["axis"].tolist())
+    coefficients = state.arrays["coefficients"]
+    for i, name in enumerate(y_columns):
+        assert column(found, f"coef_{name}").tolist() == pytest.approx(coefficients[:, i].tolist())
+    assert column(found, "vip").tolist() == pytest.approx(vip(state).tolist())
+    for i in range(3):
+        assert column(found, f"loading_{i + 1}").tolist() == pytest.approx(
+            state.arrays["loadings"][:, i].tolist()
+        )
+
+
+def test_a_ridge_model_summary_and_table_expose_coefficients(
+    project: Project, produced: list[PipelineRun]
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+        node("nd_ridge", "model.ridge", {}),
+    ]
+    wires = edges("src.spectra -> ridge.spectra")
+    doc = custom_pipeline(project, nodes, wires)
+    ran(project, doc)
+    state = produced[0].state("nd_ridge")
+    assert isinstance(state, State)
+    key = key_of(project, doc, "nd_ridge", "model")
+    y_columns = [str(c) for c in cast(list[Any], state.values["y_columns"])]
+    assert read_summary(project, key)["content"]["model_spectra"] == {
+        "axis_unit": str(state.values["axis_unit"]),
+        "n_components": 1,
+        "y_columns": y_columns,
+        "has_coefficients": True,
+        "has_vip": False,
+        "has_loadings": False,
+    }
+    found = table(project, key, table="model_spectra")
+    assert found.column_names == ["axis", *(f"coef_{c}" for c in y_columns)]
+    assert column(found, "axis").tolist() == pytest.approx(state.arrays["axis"].tolist())
+    coefficients = state.arrays["coefficients"]
+    for i, name in enumerate(y_columns):
+        assert column(found, f"coef_{name}").tolist() == pytest.approx(coefficients[:, i].tolist())
+
+
+def test_a_non_model_state_has_no_model_spectra_table(project: Project) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+        node("nd_scale", "preprocess.mean_centre", {}),
+    ]
+    wires = edges("src.spectra -> scale.spectra")
+    doc = custom_pipeline(project, nodes, wires)
+    ran(project, doc)
+    key = key_of(project, doc, "nd_scale", "transform")
+    assert read_summary(project, key)["content"]["model_spectra"] is None
+    body = check_error(get(project, f"results/{key}/data", table="model_spectra"), 422,
+                       "REQUEST_INVALID")  # fmt: skip
+    assert body["params"]["errors"][0]["location"] == "query.table"

@@ -13,6 +13,12 @@ import pytest
 from pydantic import ValidationError
 
 from vibechem_core.block import Block
+from vibechem_core.blocks.explore.correlation import Correlation
+from vibechem_core.blocks.explore.hierarchical import HierarchicalClustering
+from vibechem_core.blocks.explore.integrate import BandIntegration
+from vibechem_core.blocks.explore.kmeans import KMeans
+from vibechem_core.blocks.explore.pca import PCA
+from vibechem_core.blocks.explore.snr import SNR
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.preprocess.cut import Cut
@@ -21,6 +27,9 @@ from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.savgol import SavitzkyGolay
 from vibechem_core.blocks.preprocess.scaling import Autoscale, MeanCentre, Pareto
 from vibechem_core.blocks.preprocess.snv import SNV
+from vibechem_core.blocks.split.by_column import SplitByColumn
+from vibechem_core.blocks.split.by_group import SplitByGroup
+from vibechem_core.blocks.split.duplex import Duplex
 from vibechem_core.blocks.split.kennard_stone import KennardStone
 from vibechem_core.blocks.split.random_split import RandomSplit
 from vibechem_core.blocks.split.spxy import SPXY
@@ -30,11 +39,14 @@ from vibechem_core.blocks.validate.folds import (
     GroupKFold,
     KFold,
     LeaveOneOut,
+    MonteCarloCV,
     RepeatedKFold,
     VenetianBlinds,
 )
 from vibechem_core.blocks.validate.grid_search import GridSearch
 from vibechem_core.blocks.validate.nested_cv import NestedCV
+from vibechem_core.blocks.validate.permutation import PermutationTest
+from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.testing import DummyCenter, DummyOffset, DummySchema
 from vibechem_engine.api.schemas import BlockDetail, EnumParam, IntParam, WavelengthRangesParam
 
@@ -44,9 +56,19 @@ from vibechem_engine.api.schemas import BlockDetail, EnumParam, IntParam, Wavele
     [
         *(DummyOffset, DummyCenter, DummySchema, Cut, SNV, MSC, Detrend, SavitzkyGolay),
         *(MeanCentre, Autoscale, Pareto, RandomSplit, KennardStone, SPXY),
+        *(Duplex, SplitByGroup, SplitByColumn),
         *(KFold, VenetianBlinds, ContiguousBlocks, LeaveOneOut, RepeatedKFold, GroupKFold),
+        MonteCarloCV,
+        PermutationTest,
+        TestSet,
         PLS,
         PLSDA,
+        PCA,
+        HierarchicalClustering,
+        KMeans,
+        Correlation,
+        SNR,
+        BandIntegration,
         CrossValidation,
         GridSearch,  # search_space parameter (T2.10c)
         NestedCV,  # block_ref parameter (T2.10d)

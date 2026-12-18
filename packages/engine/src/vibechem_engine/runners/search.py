@@ -78,17 +78,31 @@ def expand_search(
     search = by_id[node_id]
     raw: Mapping[str, Any] = search.get("params", {})
     params = cast(GridSearchParams, parse_params(registry.get(search["block_id"]).params_type, raw))
-    chains = candidate_chains(params.search_space, registry)
 
     def into(node: str, port: str) -> dict[str, Any]:
         return next(e for e in edges if e["to_node"] == node and e["to_port"] == port)
 
     model_edge, folds_edge = into(node_id, "model"), into(node_id, "folds")
     model = by_id[model_edge["from_node"]]
-    # M = the model's maximum LV count (N31); a bad value is the model node's own error later
-    default_lv = getattr(registry.get(model["block_id"]).params_type(), "n_components", 1)
-    n_lv = model.get("params", {}).get("n_components", default_lv)
-    m = n_lv if type(n_lv) is int else 1
+    chains = candidate_chains(
+        params.search_space,
+        registry,
+        model_block_id=model["block_id"],
+        model_params=model.get("params", {}),
+    )
+    # M = largest maximum LV count across candidates (N31); a bad value fails on the model node
+    tuning = getattr(registry.get(model["block_id"]), "tuning_param", None)
+    m = 1
+    if tuning is not None:
+        default_lv = getattr(registry.get(model["block_id"]).params_type(), tuning, 1)
+        base_lv = model.get("params", {}).get(tuning, default_lv)
+        m = base_lv if type(base_lv) is int else 1
+        for chain in chains:
+            for step in chain:
+                if step.block_id == model["block_id"]:
+                    cand_lv = step.params.get(tuning, m)
+                    if type(cand_lv) is int and cand_lv > m:
+                        m = cand_lv
     check_search_size(len(chains), m)
     workers = min(effective_jobs(params.n_jobs, cpu_count), max_workers)
     warning = check_serial(len(chains) * m, workers)
@@ -102,7 +116,9 @@ def expand_search(
         cand = f"{node_id}.c{i}"
         added: list[tuple[str, str, str, str]] = []
         prev: tuple[str, str] = (feed["from_node"], feed["from_port"])
-        for j, step in enumerate(chain):
+        prep_steps = [s for s in chain if s.block_id != model["block_id"]]
+        model_step = next((s for s in chain if s.block_id == model["block_id"]), None)
+        for j, step in enumerate(prep_steps):
             step_id, meta = f"{cand}.s{j}", registry.meta(step.block_id)
             nodes.append(
                 {"node_id": step_id, "block_id": step.block_id, "params": dict(step.params)}
@@ -110,7 +126,12 @@ def expand_search(
             added.append((prev[0], prev[1], step_id, meta.inputs[0].port_id))
             prev = (step_id, str(spectra_output(meta)))
         model_id = f"{cand}.model"
-        nodes.append({**model, "node_id": model_id})
+        model_node = (
+            {**model, "node_id": model_id, "params": dict(model_step.params)}
+            if model_step is not None
+            else {**model, "node_id": model_id}
+        )
+        nodes.append(model_node)
         added.append((prev[0], prev[1], model_id, first))
         added += [(e["from_node"], e["from_port"], model_id, e["to_port"]) for e in others]
         nodes.append({"node_id": cand, "block_id": CrossValidation.block_id, "params": cv_params})

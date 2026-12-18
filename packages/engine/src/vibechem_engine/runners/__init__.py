@@ -12,7 +12,9 @@ in stages, because a validation node's fold tasks exist only once its ``Folds`` 
    R40);
 3. each validation node in this process, with the keyword ``fold_runs``: per fold, the
    state feeding its ``refit_per_fold`` port and that model's first input on the fold's
-   validation rows (METHODS.md#cv);
+   validation rows (METHODS.md#cv); when a ``select.*`` node is re-fitted per fold, the
+   node's ``Results.details`` gets ``selections``: per fold, the variables each selection
+   node kept (a search gets its best branch's; METHODS.md#selection-in-cv);
 4. the tasks downstream of validation nodes.
 
 A ``validate.grid_search`` node (T2.10c) is first expanded into one ``validate.cv``
@@ -83,12 +85,26 @@ from typing import Any, cast
 
 import numpy as np
 
-from vibechem_core.block import Block, State, parse_params
+from vibechem_core.block import Block, FittedRows, State, parse_params
+from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED
+from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
+from vibechem_core.blocks.validate.permutation import (
+    PermutationBaseline,
+    PermutationParams,
+    PermutationScore,
+    prepare_permutation,
+)
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import (
+    BlockInputError,
+    ErrorParam,
+    ParamError,
+    VibeChemError,
+    VibeChemWarning,
+)
 from vibechem_core.registry import Registry
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import (
@@ -110,8 +126,17 @@ from vibechem_engine.runners.nested import (
     inner_pipeline,
     inner_search_id,
 )
+from vibechem_engine.runners.permutation import (
+    PERMUTATION,
+    build_permutation_job,
+    execute_permutation,
+    fixed_model_lv,
+    full_model_input,
+    permutation_root_seed,
+)
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
 from vibechem_engine.runners.shared import Sharer, unpack
+from vibechem_engine.runners.test_set import TEST_SET, ReplayStep, apply_replay, replay_steps
 from vibechem_engine.scheduler import (
     Emit,
     Job,
@@ -122,9 +147,21 @@ from vibechem_engine.scheduler import (
     run_jobs,
 )
 
-__all__ = ["PipelineRun", "TaskOutput", "execute_fold", "execute_task", "run_pipeline"]
+__all__ = [
+    "DATA_MISSING_VALUES_REMOVED",
+    "PipelineRun",
+    "TaskOutput",
+    "execute_fold",
+    "execute_task",
+    "run_pipeline",
+]
+
+DATA_MISSING_VALUES_REMOVED = "DATA_MISSING_VALUES_REMOVED"
+_NAN_HANDLING_BLOCKS = frozenset({"data.impute", "data.interpolate"})
+_SELECT = "select."  # block-id prefix of the variable-selection blocks
 
 _log = logging.getLogger(__name__)
+_MULTI = "#"  # "<port_id>#<edge index>": one edge into a ``multiple=True`` input (R140)
 _FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the task that raised
 
 type _Batch = tuple[list[Job], int, int | None]  # one stage: jobs, root seed, core budget
@@ -151,6 +188,9 @@ class _Spec:
     values: Mapping[str, object]
     fold: tuple[int, int] | None
     part: str | None
+    replay: (
+        tuple[ReplayStep, ...] | VibeChemError
+    ) = ()  # an error: the test branch cannot be replayed
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +227,10 @@ def execute_task(
     kwargs: dict[str, Any] = {k: unpack(v, memo) for k, v in spec.values.items()}
     for port_id, position, output in spec.inputs:
         kwargs[port_id] = deps[position].values[output]
+    for key in sorted(
+        (k for k in kwargs if _MULTI in k), key=lambda k: int(k.rpartition(_MULTI)[2])
+    ):
+        kwargs.setdefault(key.rpartition(_MULTI)[0], []).append(kwargs.pop(key))
     if spec.kind == "select":
         assert spec.part in ("train", "validation")
         fold: Fold = kwargs["fold"]  # _one_fold put the task's own fold here
@@ -195,6 +239,11 @@ def execute_task(
     assert spec.block is not None
     block = spec.block()
     params: object = parse_params(block.params_type, spec.params)  # pyright: ignore[reportUnknownVariableType]
+    replay_warnings: list[Warning] = []
+    if isinstance(spec.replay, VibeChemError):
+        raise spec.replay
+    if spec.replay and isinstance(kwargs.get("spectra"), SpectralDataset):
+        kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
     method = block.fit if spec.kind == "fit" else block.apply
     if "rng" in inspect.signature(method).parameters:
         # a block's own ``seed`` parameter (fold and split blocks) must still change the draw
@@ -204,8 +253,17 @@ def execute_task(
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result: Any = method(**kwargs, params=params)
-    raised = tuple(w.message for w in caught if isinstance(w.message, Warning))
+    raised = (
+        *replay_warnings,
+        *(w.message for w in caught if isinstance(w.message, Warning)),
+    )
     if spec.kind == "fit":
+        if isinstance(result, State) and result.fitted_rows is None:
+            meta = spec.block.metadata()
+            if meta.inputs:
+                first_val = kwargs.get(meta.inputs[0].port_id)
+                if isinstance(first_val, SpectralDataset):
+                    result = result.with_fitted_rows(FittedRows.from_spectra(first_val))
         return TaskOutput({STATE: result}, raised)
     data_ports = output_names(Task("", "", "run", ()), spec.block.metadata())
     if len(data_ports) > 1:  # a block with several data outputs returns a dict by port_id
@@ -234,6 +292,58 @@ def execute_fold(
     return local
 
 
+def _apply_n1_missing_guard(
+    pipeline: Mapping[str, Any],
+    sources: Mapping[str, Mapping[str, object]],
+    source_keys: Mapping[str, Mapping[str, str]] | None,
+) -> tuple[
+    dict[str, dict[str, object]],
+    dict[str, dict[str, str]] | None,
+    dict[str, tuple[Warning, ...]],
+    dict[str, BaseException],
+]:
+    """METHODS.md N1: drop rows with NaN in X at pipeline entry unless every direct consumer
+    handles NaNs (``data.impute`` or ``data.interpolate``)."""
+    node_blocks = {n["node_id"]: n["block_id"] for n in pipeline["nodes"]}
+    effective: dict[str, dict[str, object]] = {n: dict(v) for n, v in sources.items()}
+    keys = None if source_keys is None else {n: dict(v) for n, v in source_keys.items()}
+    warns: dict[str, tuple[Warning, ...]] = {}
+    errors: dict[str, BaseException] = {}
+    for node_id, ports in effective.items():
+        spectra = ports.get("spectra")
+        if not isinstance(spectra, SpectralDataset) or not np.isnan(spectra.X).any():
+            continue
+        consumers = [
+            node_blocks[e["to_node"]]
+            for e in pipeline["edges"]
+            if e["from_node"] == node_id
+            and e["from_port"] == "spectra"
+            and e["to_node"] in node_blocks
+        ]
+        if consumers and all(bid in _NAN_HANDLING_BLOCKS for bid in consumers):
+            continue
+        has_nan = np.isnan(spectra.X).any(axis=1)
+        keep = np.flatnonzero(~has_nan)
+        if keep.size == 0:
+            errors[f"{node_id}:run"] = BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+            continue
+        removed_ids: list[ErrorParam] = [
+            spectra.sample_ids[int(i)] for i in np.flatnonzero(has_nan)
+        ]
+        step = f"RemoveMissing(removed={len(removed_ids)})"
+        ports["spectra"] = replace(spectra.subset(keep), history=(*spectra.history, step))
+        warns[node_id] = (
+            VibeChemWarning(
+                DATA_MISSING_VALUES_REMOVED,
+                {"count": len(removed_ids), "sample_ids": removed_ids},
+            ),
+        )
+        if keys is not None and node_id in keys and "spectra" in keys[node_id]:
+            orig = keys[node_id]["spectra"]
+            keys[node_id]["spectra"] = "res_" + hashlib.sha256(f"{orig}:n1".encode()).hexdigest()
+    return effective, keys, warns, errors
+
+
 def run_pipeline(
     compiled: CompiledPipeline,
     pipeline: Mapping[str, Any],
@@ -260,17 +370,27 @@ def run_pipeline(
     candidates) has error issues (it has no tasks then), or when ``source_keys`` does not
     key exactly the outputs in ``sources``.
     """
+    effective_sources, effective_keys, source_warnings, source_errors = _apply_n1_missing_guard(
+        pipeline, sources, source_keys
+    )
     rc = None
     if cache is not None:
-        keys = source_keys or {}
-        if {n: set(p) for n, p in keys.items()} != {n: set(p) for n, p in sources.items()}:
+        keys = effective_keys or {}
+        if {n: set(p) for n, p in keys.items()} != {
+            n: set(p) for n, p in effective_sources.items()
+        }:
             raise ValueError("source_keys must key exactly the outputs in sources")
         rc = RunCache(cache, keys)
     events = None if emit is None else RunEvents(emit, list(pipeline["nodes"]))
     if events is not None:
-        events.start(list(sources))
+        events.start(list(effective_sources))
+    if source_errors:
+        failed_run = PipelineRun("failed", {}, source_errors)
+        if events is not None:
+            events.finish(failed_run)
+        return failed_run
     sharer = Sharer(executor)
-    steps = _steps(compiled, pipeline, registry, sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel)  # fmt: skip
+    steps = _steps(compiled, pipeline, registry, effective_sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel, source_warnings=source_warnings)  # fmt: skip
     result: RunResult | None = None
     try:
         while True:
@@ -308,6 +428,7 @@ def _steps(
     reuse: bool = True,
     events: RunEvents | None = None,
     cancel: threading.Event | None = None,
+    source_warnings: Mapping[str, tuple[Warning, ...]] | None = None,
 ) -> _Steps[PipelineRun]:
     """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result."""
     if any(i.severity == "error" for i in compiled.issues):
@@ -336,8 +457,10 @@ def _steps(
     nodes = {n["node_id"]: n for n in pipeline["nodes"]}
     data = [v.X for out in sources.values() for v in out.values() if isinstance(v, SpectralDataset)]
     job_bytes = estimate_memory(*data)  # a task holds at most the source data plus one copy
+    warns_by_node = source_warnings or {}
     done: dict[str, TaskOutput] = {
-        f"{node_id}:run": TaskOutput(dict(values)) for node_id, values in sources.items()
+        f"{node_id}:run": TaskOutput(dict(values), warns_by_node.get(node_id, ()))
+        for node_id, values in sources.items()
     }
     errors: dict[str, BaseException] = {}
     seeds = task_seeds(root_seed, 5)  # one root per stage, the last for the inner sub-runs
@@ -364,7 +487,14 @@ def _steps(
         deps: list[str] = []
         inputs: list[tuple[str, int, str]] = []
         values: dict[str, object] = {}
-        for i in task.inputs:
+        node = nodes[task.node_id]
+        block = None if task.kind == "select" else registry.get(node["block_id"])
+        multiple: set[str] = (
+            set() if block is None else {p.port_id for p in block.metadata().inputs if p.multiple}
+        )
+        for k, i in enumerate(task.inputs):
+            # a multiple input gets one key per edge, gathered in edge order by execute_task (R140)
+            key = f"{i.port_id}{_MULTI}{k}" if i.port_id in multiple else i.port_id
             if i.rule is not None:
                 # shortcut: implicit port views (DATA_MODEL §4.4) are not executed yet; validate refuses
                 # them (PIPELINE_CONVERSION_UNSUPPORTED, R71 b); execute them with the first block that needs one.
@@ -372,11 +502,15 @@ def _steps(
             if i.task_id in stage:
                 if i.task_id not in deps:
                     deps.append(i.task_id)
-                inputs.append((i.port_id, deps.index(i.task_id), i.output))
+                inputs.append((key, deps.index(i.task_id), i.output))
             else:
-                values[i.port_id] = done[i.task_id].values[i.output]
-        node = nodes[task.node_id]
-        block = None if task.kind == "select" else registry.get(node["block_id"])
+                values[key] = done[i.task_id].values[i.output]
+        replay: tuple[ReplayStep, ...] | VibeChemError = ()
+        if task.kind == "run" and node["block_id"] == TEST_SET:
+            try:
+                replay = replay_steps(task.node_id, pipeline, registry, done, sharer)
+            except VibeChemError as exc:  # raised by the task, so the run reports it on the node
+                replay = exc
         return (
             _Spec(
                 block,
@@ -386,6 +520,7 @@ def _steps(
                 values,
                 task.fold,
                 task.part,
+                replay,
             ),
             tuple(deps),
         )
@@ -497,8 +632,11 @@ def _steps(
         ]
         return min(budgets, default=None)
 
-    # Stage 1: top-level tasks that do not need a validation node
-    held = {f"{node_id}:run" for node_id in compiled.fold_plans}
+    # Stage 1: top-level tasks that do not need a validation node (validate.test_set runs
+    # in Stage 4 so every upstream fit state and validate.cv model is already in ``done``)
+    held = {f"{node_id}:run" for node_id in compiled.fold_plans} | {
+        t.task_id for t in compiled.tasks if nodes[t.node_id]["block_id"] == TEST_SET
+    }
     for task in compiled.tasks:
         if any(i.task_id in held for i in task.inputs):
             held.add(task.task_id)
@@ -515,10 +653,14 @@ def _steps(
     fold_roots = {n: _named_seed(seeds[1], n) for n in stage3}
     inner_seeds = {n: _named_seed(seeds[4], n) for n in nested}
     by_id = {t.task_id: t for t in compiled.tasks}
+    # entries stored before T6.06c lack details.selections: never serve them
+    selecting = any(n["block_id"].startswith(_SELECT) for n in pipeline["nodes"])
     for node_id in stage3:  # validation nodes first: a search's key holds its branches' keys
         if cancelled():
             return failed("cancelled")
         extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
+        if selecting:
+            extra["selections"] = 1
         if node_id in nested:
             # its branches never run as top-level tasks, so their block versions go in here
             ids = [n["block_id"] for n in pipeline["nodes"] if _in_branch(n["node_id"], [node_id])]
@@ -580,6 +722,105 @@ def _steps(
     if (status := (yield from run_folds(expanded, seeds[1]))) != "succeeded":
         return failed(status)
 
+    # Stage 2b: parallel permutations for validate.permutation nodes (T6.05b)
+    perm_nodes = [
+        n for n in validation if nodes[n]["block_id"] == PERMUTATION and f"{n}:run" not in done
+    ]
+    perm_baselines: dict[str, PermutationBaseline] = {}
+    perm_full_inputs: dict[str, SpectralDataset] = {}
+    perm_fold_runs: dict[str, list[FoldRun]] = {}
+    perm_warnings: dict[str, tuple[Warning, ...]] = {}
+    perm_roots: dict[str, int] = {}
+    perm_counts: dict[str, int] = {}
+    perm_scores: dict[str, list[PermutationScore]] = {}
+    if perm_nodes:
+        if events is not None:
+            events.later(waiting())
+        perm_jobs: list[Job] = []
+        for node_id in perm_nodes:
+            if cancelled():
+                return failed("cancelled")
+            plan = compiled.fold_plans[node_id]
+            task = by_id[f"{node_id}:run"]
+            node_state(node_id, "running")
+            try:
+                parsed_p = parse_params(PermutationParams, nodes[node_id].get("params", {}))
+                s_perm, _ = spec(task, {})
+                model_state = cast(State, s_perm.values["model"])
+                folds_val = cast(FoldSet, s_perm.values["folds"])
+                runs = [
+                    _fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]
+                ]
+                full_in = full_model_input(plan, compiled.tasks, done, registry, nodes)
+                p_root = permutation_root_seed(node_seeds[node_id], parsed_p.seed)
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    baseline = prepare_permutation(
+                        model_state,
+                        folds_val,
+                        parsed_p,
+                        runs,
+                        full_in,
+                        rng=np.random.default_rng(p_root),
+                        fixed_n_lv=fixed_model_lv(plan, nodes, model_state),
+                    )
+                p_job = build_permutation_job(
+                    plan,
+                    pipeline,
+                    registry,
+                    done,
+                    sharer,
+                    n_lv=baseline.n_lv,
+                    is_classification=baseline.is_classification,
+                    params=parsed_p,
+                )
+            except Exception as exc:  # noqa: BLE001  (a node error of the permutation node)
+                _log.exception("permutation node %s failed during baseline setup", node_id)
+                errors[task.task_id] = exc
+                node_state(node_id, "error", error_state(node_id, exc))
+                return failed("failed")
+            perm_baselines[node_id] = baseline
+            perm_full_inputs[node_id] = full_in
+            perm_fold_runs[node_id] = runs
+            perm_warnings[node_id] = tuple(
+                w.message for w in caught if isinstance(w.message, Warning)
+            )
+            perm_roots[node_id] = p_root
+            perm_counts[node_id] = parsed_p.n_permutations
+            for b, p_seed in enumerate(task_seeds(p_root, parsed_p.n_permutations)):
+                perm_jobs.append(
+                    Job(
+                        f"{node_id}:perm/{b}",
+                        node_id,
+                        _seeded,
+                        (p_seed, execute_permutation, p_job),
+                        memory_bytes=job_bytes,
+                    )
+                )
+        if events is not None:
+            events.hold(perm_nodes)
+        try:
+            perm_result = yield (perm_jobs, seeds[2], None)
+        finally:
+            if events is not None:
+                events.hold(())
+        if perm_result.status != "succeeded":
+            for node_id in perm_nodes:
+                prefix = f"{node_id}:perm/"
+                for b in range(perm_counts[node_id]):
+                    if (err := perm_result.errors.get(f"{prefix}{b}")) is not None:
+                        errors.setdefault(f"{node_id}:run", err)
+                        break
+            errors.update(perm_result.errors)
+            return failed(perm_result.status)
+        if cancelled():
+            return failed("cancelled")
+        for node_id in perm_nodes:
+            perm_scores[node_id] = [
+                cast(PermutationScore, perm_result.results[f"{node_id}:perm/{b}"])
+                for b in range(perm_counts[node_id])
+            ]
+
     # Stage 3: validation nodes, here, with their fold runs; searches after their branches
     if events is not None:
         events.later(waiting())  # without the nodes loaded from the cache
@@ -592,6 +833,8 @@ def _steps(
         node_state(node_id, "running")
         try:
             s, _ = spec(task, {})
+            # a grid search has no fold tasks of its own: it takes its best branch's
+            selections = _selections(expanded.get(node_id, []), done, nodes)
             if node_id in nested:
                 runs = [
                     _fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]
@@ -599,15 +842,34 @@ def _steps(
                 values = {**s.values, "fold_runs": runs, "choices": choices[node_id]}
                 out = execute_task(node_seed, replace(s, values=values))
                 search = searches[node_id]
-                found = (*_first(search), *inner_warnings[node_id], *out.warnings)
+                found = (
+                    *_first(search),
+                    *inner_warnings[node_id],
+                    *out.warnings,
+                    *_unconverged(node_id, done),
+                )
                 unique = tuple({str(w): w for w in found}.values())
-                store(task.task_id, TaskOutput(out.values, unique))
+                store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             elif node_id in searches:
-                store(task.task_id, _search_output(node_seed, s, searches[node_id], done))
+                store(task.task_id, _search_output(node_seed, node_id, s, searches[node_id], done))
+            elif node_id in perm_baselines:
+                values = {
+                    **s.values,
+                    "fold_runs": perm_fold_runs[node_id],
+                    "full_spectra": perm_full_inputs[node_id],
+                    "permutation_scores": perm_scores[node_id],
+                    "baseline": perm_baselines[node_id],
+                    "effective_seed": perm_roots[node_id],
+                }
+                out = execute_task(node_seed, replace(s, values=values))
+                found = (*perm_warnings[node_id], *out.warnings)
+                unique = tuple({str(w): w for w in found}.values())
+                store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             else:
                 runs = [_fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]]  # fmt: skip
                 values = {**s.values, "fold_runs": runs}
-                store(task.task_id, execute_task(node_seed, replace(s, values=values)))
+                out = execute_task(node_seed, replace(s, values=values))
+                store(task.task_id, _with_selections(out, selections))
         except Exception as exc:  # noqa: BLE001  (a node error, as the scheduler records worker failures)
             _log.exception("validation node %s failed", node_id)
             errors[task.task_id] = exc
@@ -638,6 +900,18 @@ def _ids(search: Search) -> list[str]:
 
 def _first(search: Search) -> tuple[Warning, ...]:
     return () if search.warning is None else (search.warning,)
+
+
+def _unconverged(node_id: str, done: Mapping[str, TaskOutput]) -> tuple[Warning, ...]:
+    """The ``BLOCK_SOLVER_NOT_CONVERGED`` warnings of the candidate fits of ``node_id``."""
+    prefix = f"{node_id}.c"
+    return tuple(
+        w
+        for task_id, out in done.items()
+        if task_id.startswith(prefix)
+        for w in out.warnings
+        if isinstance(w, VibeChemWarning) and w.code == BLOCK_SOLVER_NOT_CONVERGED
+    )
 
 
 def _inner_runs(
@@ -781,16 +1055,61 @@ def _in_branch(task_id: str, branches: list[str]) -> bool:
 
 
 def _search_output(
-    seed: int, spec: _Spec, search: Search, done: Mapping[str, TaskOutput]
+    seed: int, node_id: str, spec: _Spec, search: Search, done: Mapping[str, TaskOutput]
 ) -> TaskOutput:
     """Run a search node on its branches' results; its warnings (serial limit first)
-    plus theirs, once each."""
+    plus theirs and its candidates' non-convergence, once each."""
     outs = [done[f"{cv}:run"] for _, cv in search.branches]
     results = [cast(Results, o.values["results"]) for o in outs]
     candidates = [(chain, r) for (chain, _), r in zip(search.branches, results, strict=True)]
     out = execute_task(seed, replace(spec, values={**spec.values, "candidates": candidates}))
-    unique = {str(w): w for w in (*_first(search), *(w for o in (out, *outs) for w in o.warnings))}
-    return TaskOutput(out.values, tuple(unique.values()))
+    unique = {
+        str(w): w
+        for w in (
+            *_first(search),
+            *(w for o in (out, *outs) for w in o.warnings),
+            *_unconverged(node_id, done),
+        )
+    }
+    best = int(cast(Results, out.values["results"]).details["best"])
+    chosen = results[best].details.get("selections")
+    return _with_selections(TaskOutput(out.values, tuple(unique.values())), chosen)
+
+
+def _selections(
+    groups: Sequence[tuple[Fold, FoldTasks]],
+    done: Mapping[str, TaskOutput],
+    nodes: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Per fold (in ``Folds`` order) and selection node (task order), the axis values its
+    fold state kept: ``details.selections`` (DATA_MODEL.md §2.8, METHODS.md#selection-in-cv)."""
+    found: list[dict[str, Any]] = []
+    for fold, ft in groups:
+        for t in ft.tasks:
+            block_id = str(nodes[t.node_id]["block_id"])
+            if t.kind != "fit" or not block_id.startswith(_SELECT):
+                continue
+            state = cast(State, done[t.task_id].values[STATE])
+            selected = state.arrays["axis"][state.arrays["keep"]]
+            found.append(
+                {
+                    "node_id": t.node_id,
+                    "block_id": block_id,
+                    "fold": int(fold.fold),
+                    "repeat": int(fold.repeat),
+                    "selected": [float(v) for v in selected],
+                }
+            )
+    return found
+
+
+def _with_selections(out: TaskOutput, selections: list[dict[str, Any]] | None) -> TaskOutput:
+    """``out`` with ``selections`` added to its ``Results.details`` (unchanged when empty)."""
+    if not selections:
+        return out
+    results = cast(Results, out.values["results"])
+    details = {**results.details, "selections": selections}
+    return TaskOutput({**out.values, "results": replace(results, details=details)}, out.warnings)
 
 
 def _fold_run(

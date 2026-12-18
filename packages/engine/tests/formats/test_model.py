@@ -217,3 +217,112 @@ def test_embedded_v1_pipeline_migrates_to_v2(tmp_path: Path) -> None:
     assert pkg.manifest.pipeline.format_version == 2
     assert pkg.manifest.pipeline.groups == ()
     assert pkg.manifest.pipeline.frames == ()
+
+
+APPLICABILITY: dict[str, Any] = {
+    "model_node": "nd_b", "input_node": "nd_b", "n_train": 20, "n_components": 3,
+    "confidence": 0.95, "axis": {"unit": "nm", "values": [1100.0, 1102.0, 1104.0]},
+    "y_columns": ["octane"], "y_min": [85.0], "y_max": [89.5],
+    "t2_limit": 9.1, "q_limit": 0.4, "q_limit_approximated": False,
+}  # fmt: skip
+
+
+def test_applicability_round_trips_in_the_manifest(tmp_path: Path) -> None:
+    manifest = ModelManifest.model_validate_json(
+        json.dumps({**MANIFEST, "applicability": APPLICABILITY})
+    )
+    path = tmp_path / "m.vcm"
+    write_model(ModelPackage(manifest, [STATE]), path)
+    assert read_model(path).manifest.applicability == manifest.applicability
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"y_min": [1.0, 2.0]},  # one value per column
+        {"y_min": [90.0]},  # above y_max
+        {"axis": {"unit": "nm", "values": [1.0, 3.0, 2.0]}},  # not monotonic
+        {"t2_limit": 0.0},
+        {"q_limit": float("nan")},
+        {"confidence": 1.0},
+        {"extra": 1},
+    ],
+)
+def test_bad_applicability_is_a_schema_error(change: dict[str, Any]) -> None:
+    doc = {**MANIFEST, "applicability": {**APPLICABILITY, **change}}
+    with pytest.raises(ValueError):  # noqa: PT011  (pydantic ValidationError)
+        ModelManifest.model_validate(doc)
+
+
+def test_manifest_seed_is_optional_and_must_be_nonnegative(tmp_path: Path) -> None:
+    # packages written before 0.2.1 have no seed
+    old = read_model(zip_with(tmp_path, GOOD_STATE))
+    assert old.manifest.seed is None
+    manifest = ModelManifest.model_validate_json(json.dumps({**MANIFEST, "seed": 7}))
+    assert manifest.seed == 7
+    params = params_of(zip_with(tmp_path, GOOD_STATE, {**MANIFEST, "seed": -1}))
+    assert params["reason"] == "schema"
+
+
+def test_applicability_accepts_null_q_limit_and_refuses_nan() -> None:
+    manifest = ModelManifest.model_validate_json(
+        json.dumps({**MANIFEST, "applicability": {**APPLICABILITY, "q_limit": None}})
+    )
+    assert manifest.applicability is not None
+    assert manifest.applicability.q_limit is None
+    with pytest.raises(ValueError):  # noqa: PT011  (pydantic ValidationError)
+        ModelManifest.model_validate_json(
+            json.dumps({**MANIFEST, "applicability": {**APPLICABILITY, "q_limit": float("nan")}})
+        )
+
+
+def test_rejects_deflated_zip_bomb_with_spoofed_file_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A deflated entry with a spoofed tiny declared file_size must never expand into RAM:
+    # rejected either by streaming size cap (too_large) or CRC/header mismatch (zip).
+    monkeypatch.setattr("vibechem_engine.formats.model.MAX_MODEL_BYTES", 2_048)
+    path = tmp_path / "deflated.vcm"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("manifest.json", json.dumps(MANIFEST))
+        zf.writestr("states/0/state.json", GOOD_STATE["states/0/state.json"])
+        zf.writestr("states/0/arrays/0.npy", b"\x00" * 50_000)
+    raw = bytearray(path.read_bytes())
+    needle = (50_000).to_bytes(4, "little")
+    patched = raw.replace(needle, (10).to_bytes(4, "little"))
+    assert patched != raw
+    bombed = tmp_path / "bomb.vcm"
+    bombed.write_bytes(bytes(patched))
+    params = params_of(bombed)
+    assert params["reason"] in ("too_large", "zip")
+
+    # Even if a zip reader yields more bytes than declared, _read_bounded caps actual bytes.
+    from vibechem_engine.formats.model import (  # noqa: PLC0415
+        _read_bounded,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    class _FakeZip:
+        def open(self, _info: object, _mode: str = "r") -> io.BytesIO:
+            return io.BytesIO(b"\x00" * 10_000)
+
+    with pytest.raises(FormatError) as exc:
+        _read_bounded(_FakeZip(), zipfile.ZipInfo("x"), max_bytes=1_024, budget=10_000)  # type: ignore[arg-type]
+    assert exc.value.params["reason"] == "too_large"
+    assert exc.value.params["limit"] == 1_024
+
+
+def test_rejects_oversized_state_json_r52(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vibechem_engine.formats.model.MAX_JSON_BYTES", 1_024)
+    big_state = json.dumps({"values": {"pad": "x" * 2_000}, "arrays": []}).encode()
+    path = zip_with(tmp_path, {"states/0/state.json": big_state})
+    params = params_of(path)
+    assert params["reason"] == "too_large"
+
+
+def test_rejects_forged_npy_v3_0_huge_shape(tmp_path: Path) -> None:
+    header = b"{'descr': '<f8', 'fortran_order': False, 'shape': (1000000000,), }"
+    npy_v3 = b"\x93NUMPY\x03\x00" + len(header).to_bytes(4, "little") + header + b"\x00" * 8
+    entries = {**GOOD_STATE, "states/0/arrays/0.npy": npy_v3}
+    params = params_of(zip_with(tmp_path, entries))
+    assert params["reason"] == "state"
+    assert params["index"] == 0

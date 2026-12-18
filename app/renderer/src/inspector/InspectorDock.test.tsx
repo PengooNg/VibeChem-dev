@@ -13,6 +13,7 @@ import { InspectorDock } from "./InspectorDock";
 import type { BlockDetail } from "./schema";
 
 const mockRequest = vi.hoisted(() => vi.fn());
+const mockSaveModel = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -20,9 +21,20 @@ vi.mock("@/api/client", async (importOriginal) => ({
   request: mockRequest,
 }));
 
+vi.mock("@/predict/predictData", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  saveModelPackage: mockSaveModel,
+}));
+
 vi.mock("@/plots/SpectraOutput", () => ({
   SpectraOutput: ({ resultKey, yLabel }: { resultKey: string; yLabel: string }) => (
     <div data-testid="inspector-plot">{`${yLabel}: ${resultKey}`}</div>
+  ),
+}));
+
+vi.mock("@/plots/ValidationPlots", () => ({
+  ValidationPlots: ({ resultKey }: { resultKey: string }) => (
+    <div data-testid="validation-plots">{resultKey}</div>
   ),
 }));
 
@@ -78,6 +90,7 @@ function renderDock(focusSignal = 0) {
 
 beforeEach(() => {
   mockRequest.mockReset();
+  mockSaveModel.mockReset();
   usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
   useProject.setState({ project: null, save: null, error: null, checked: null });
   useRun.setState(EMPTY);
@@ -257,5 +270,105 @@ describe("InspectorDock", () => {
     expect(screen.getByRole("tab", { name: "Learn" }).getAttribute("aria-selected")).toBe("true");
     // Selection on the canvas stays untouched.
     expect(usePipeline.getState().nodes[0]?.selected).toBe(true);
+  });
+
+  it("shows validation metrics above the parameter form on Results-producing blocks (R116 a)", async () => {
+    const NCV_DETAIL: BlockDetail = {
+      ...SAVGOL_DETAIL,
+      block_id: "validate.nested_cv",
+      block_class: "validate",
+      title_key: "blocks.validate.nested_cv.title",
+      outputs: [{ port_id: "results", port_type: "Results" }],
+    };
+    mockRequest.mockImplementation((_c: unknown, _m: unknown, route: string) => {
+      if (route === "/api/v1/blocks/{block_id}") return Promise.resolve(NCV_DETAIL);
+      return Promise.resolve({
+        node_id: "nd_1",
+        state: "done",
+        outputs: [
+          {
+            port_id: "results",
+            port_type: "Results",
+            result_key: "res_ncv",
+            summary: {
+              kind: "nested_cv",
+              y_unit: "%",
+              leakage_safe: true,
+              metrics: { rmsecv: 0.25, r2cv: 0.98 },
+            },
+          },
+        ],
+      });
+    });
+
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    useRun.setState({
+      seq: 1,
+      nodes: { nd_1: { state: "done", warning: false, stored: true } },
+    });
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl_1" } as never,
+      nodes: [
+        {
+          id: "nd_1",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "validate.nested_cv" },
+          selected: true,
+        },
+      ],
+    });
+
+    const { container } = renderDock();
+    const metricsEl = await screen.findByText("Prediction error (RMSECV)");
+    const paramEl = container.querySelector('[data-param-id="window"]');
+    expect(paramEl).not.toBeNull();
+    // Metrics appear before the parameter form in DOM order.
+    expect(
+      metricsEl.compareDocumentPosition(paramEl as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByTestId("validation-plots").textContent).toBe("res_ncv");
+  });
+
+  it("shows Save model on model.pls and reports the saved filename", async () => {
+    const PLS_DETAIL: BlockDetail = {
+      ...SAVGOL_DETAIL,
+      block_id: "model.pls",
+      block_class: "model",
+      title_key: "blocks.model.pls.title",
+      outputs: [{ port_id: "model", port_type: "Model" }],
+      params: [],
+    };
+    mockRequest.mockImplementation((_c: unknown, _m: unknown, route: string) => {
+      if (route === "/api/v1/blocks/{block_id}") return Promise.resolve(PLS_DETAIL);
+      return Promise.resolve({ node_id: "nd_pls", state: "done", outputs: [] });
+    });
+    mockSaveModel.mockResolvedValue("C:\\models\\gasoline.vcm");
+
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl_1" } as never,
+      nodes: [
+        {
+          id: "nd_pls",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "model.pls" },
+          selected: true,
+        },
+      ],
+    });
+
+    renderDock();
+    const button = await screen.findByRole("button", { name: "Save model" });
+    fireEvent.click(button);
+    expect((await screen.findByRole("status")).textContent).toBe("Saved to gasoline.vcm");
+    expect(mockSaveModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "prj_1",
+        pipelineId: "ppl_1",
+        nodeId: "nd_pls",
+      }),
+    );
   });
 });

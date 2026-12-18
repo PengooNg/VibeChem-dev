@@ -40,6 +40,7 @@ function useShape(id: string, enabled: boolean) {
         { path: { project_id: projectId ?? "", pipeline_id: pipelineId ?? "", node_id: id } },
       ),
   });
+  if (!enabled) return undefined;
   for (const o of outputs.data?.outputs ?? []) {
     const shape = "shape" in o.summary ? o.summary.shape : [];
     if (shape.length === 2) return { rows: shape[0] ?? 0, cols: shape[1] ?? 0 };

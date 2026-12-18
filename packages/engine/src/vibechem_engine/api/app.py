@@ -3,8 +3,8 @@
 """FastAPI application factory for the engine API (DATA_MODEL.md §2).
 
 Routes under ``/api/v1``: system, settings, blocks and port types (``routes.py``),
-projects (``projects.py``), imports and datasets (``datasets.py``), pipelines (``pipelines.py``), runs
-(``runs.py``), node outputs, results and cache (``results.py``), exports (``exports.py``) and the
+projects (``projects.py``), imports and datasets (``datasets.py``), templates (``templates.py``), pipelines (``pipelines.py``), runs
+(``runs.py``), node outputs, results and cache (``results.py``), exports (``exports.py``), predictions (``predictions.py``) and the
 ``/events`` WebSocket (``events.py``). Every error is problem+json (``errors.py``).
 """
 
@@ -20,11 +20,13 @@ from vibechem_engine.api.events import EventHub, make_events_router
 from vibechem_engine.api.exports import Exports, make_exports_router
 from vibechem_engine.api.openapi import install_openapi
 from vibechem_engine.api.pipelines import make_pipelines_router
+from vibechem_engine.api.predictions import make_predictions_router
 from vibechem_engine.api.projects import Session, make_projects_router
 from vibechem_engine.api.results import make_results_router
 from vibechem_engine.api.routes import make_router
 from vibechem_engine.api.runs import Runs, make_runs_router
 from vibechem_engine.api.security import install_security
+from vibechem_engine.api.templates import make_templates_router
 
 __all__ = ["API_PREFIX", "create_app"]
 
@@ -54,10 +56,12 @@ def create_app(token: str, *, dev: bool = False) -> FastAPI:
     app.include_router(make_router(registry, session), prefix=API_PREFIX)
     app.include_router(make_projects_router(session), prefix=API_PREFIX)
     app.include_router(make_datasets_router(session), prefix=API_PREFIX)
+    app.include_router(make_templates_router(session), prefix=API_PREFIX)
     app.include_router(make_pipelines_router(session, runs.stale_nodes), prefix=API_PREFIX)
     app.include_router(make_runs_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_results_router(session, runs), prefix=API_PREFIX)
-    app.include_router(make_exports_router(session, exports), prefix=API_PREFIX)
+    app.include_router(make_exports_router(session, runs, exports), prefix=API_PREFIX)
+    app.include_router(make_predictions_router(session, runs), prefix=API_PREFIX)
     app.include_router(make_events_router(hub, token), prefix=API_PREFIX)
     install_openapi(app)
     return app

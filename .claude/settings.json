@@ -36,6 +36,7 @@
       "WebSearch",
       "WebFetch",
       "mcp__context7__*",
+      "mcp__t3-code__*",
       "Bash(pnpm --dir app exec playwright-cli *)",
       "Bash(playwright-cli *)",
       "Bash(npx playwright-cli *)",
