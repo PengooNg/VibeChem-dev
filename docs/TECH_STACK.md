@@ -108,6 +108,7 @@ Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif
 | Vitest 5 (T4.11b: 5.1.2) + Testing Library + jsdom | Component/unit tests |
 | `@playwright/test` (Electron mode) | End-to-end tests of the desktop app |
 | `@playwright/cli` | Agent browser control for visual checks (token-efficient; replaces Playwright MCP) |
+| `@axe-core/playwright` (`4.14.1`) | Automated WCAG 2.1 AA accessibility scans inside Electron Playwright E2E tests (MIT; dev-only, Phase 7) |
 
 ### 1.7 CI and repository services
 GitHub Actions standard runners (`ubuntu-latest`, `windows-latest`, `macos-latest` = Apple Silicon, `macos-15-intel` = Intel), Dependabot (monthly grouped updates + security alerts), secret scanning + push protection, rulesets (§8.1), CODEOWNERS, issue forms, Zenodo integration (at release).
