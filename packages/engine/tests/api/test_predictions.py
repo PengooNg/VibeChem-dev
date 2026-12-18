@@ -36,7 +36,7 @@ def pipeline(project: Project) -> dict[str, Any]:
         node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
         node("nd_spl", "split.random", {"seed": 2}),
         node("nd_snv", "preprocess.snv"),
-        node("nd_pls", "model.pls", {"n_components": 3}),
+        node("nd_pls", "model.pls", {"n_components": 3, "n_components_mode": "fixed"}),
     ]
     wires = edges("src.spectra -> spl.spectra", "spl.train -> snv.spectra", "snv.spectra -> pls.spectra")  # fmt: skip
     pipelines = Pipelines(project)

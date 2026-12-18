@@ -181,7 +181,7 @@ class _Spec:
     values: Mapping[str, object]
     fold: tuple[int, int] | None
     part: str | None
-    replay: tuple[ReplayStep, ...] = ()
+    replay: tuple[ReplayStep, ...] | BlockInputError = ()  # an error: the test branch cannot be replayed
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +227,8 @@ def execute_task(
     block = spec.block()
     params: object = parse_params(block.params_type, spec.params)  # pyright: ignore[reportUnknownVariableType]
     replay_warnings: list[Warning] = []
+    if isinstance(spec.replay, BlockInputError):
+        raise spec.replay
     if spec.replay and isinstance(kwargs.get("spectra"), SpectralDataset):
         kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
     method = block.fit if spec.kind == "fit" else block.apply
@@ -485,11 +487,12 @@ def _steps(
                 values[i.port_id] = done[i.task_id].values[i.output]
         node = nodes[task.node_id]
         block = None if task.kind == "select" else registry.get(node["block_id"])
-        replay = (
-            replay_steps(task.node_id, pipeline, registry, done, sharer)
-            if task.kind == "run" and node["block_id"] == TEST_SET
-            else ()
-        )
+        replay: tuple[ReplayStep, ...] | BlockInputError = ()
+        if task.kind == "run" and node["block_id"] == TEST_SET:
+            try:
+                replay = replay_steps(task.node_id, pipeline, registry, done, sharer)
+            except BlockInputError as exc:  # raised by the task, so the run reports it on the node
+                replay = exc
         return (
             _Spec(
                 block,

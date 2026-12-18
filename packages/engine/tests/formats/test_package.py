@@ -91,7 +91,7 @@ def _doc(*extra: tuple[str, str, dict[str, Any]], split: bool = True) -> dict[st
     nodes: list[dict[str, Any]] = [
         _node("nd_src", "data.dataset", {"dataset_id": "gas"}),
         _node("nd_snv", "preprocess.snv", {}),
-        _node("nd_pls", "model.pls", {"n_components": 4}),
+        _node("nd_pls", "model.pls", {"n_components": 4, "n_components_mode": "fixed"}),
     ]
     wires = [("nd_src", "spectra", "nd_snv", "spectra"), ("nd_snv", "spectra", "nd_pls", "spectra")]
     if split:
@@ -477,7 +477,7 @@ def _narrow_gasoline(n: int = 40) -> SpectralDataset:
 
 
 def test_pcr_package_prediction_equals_the_pipeline(tmp_path: Path) -> None:
-    flat, data = _model_doc("model.pcr", {"n_components": 4}), _gasoline()
+    flat, data = _model_doc("model.pcr", {"n_components": 4, "n_components_mode": "fixed"}), _gasoline()
     package = build_package(flat, "nd_pls", data, name="pcr", executor=_inline())
     write_model(package, tmp_path / "pcr.vcm")
     run = Pipeline(flat).run({"gas": data}, executor=_inline())
