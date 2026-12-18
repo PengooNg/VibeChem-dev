@@ -254,6 +254,16 @@ def test_bad_applicability_is_a_schema_error(change: dict[str, Any]) -> None:
         ModelManifest.model_validate(doc)
 
 
+def test_manifest_seed_is_optional_and_must_be_nonnegative(tmp_path: Path) -> None:
+    # packages written before 0.2.1 have no seed
+    old = read_model(zip_with(tmp_path, GOOD_STATE))
+    assert old.manifest.seed is None
+    manifest = ModelManifest.model_validate_json(json.dumps({**MANIFEST, "seed": 7}))
+    assert manifest.seed == 7
+    params = params_of(zip_with(tmp_path, GOOD_STATE, {**MANIFEST, "seed": -1}))
+    assert params["reason"] == "schema"
+
+
 def test_applicability_accepts_null_q_limit_and_refuses_nan() -> None:
     manifest = ModelManifest.model_validate_json(
         json.dumps({**MANIFEST, "applicability": {**APPLICABILITY, "q_limit": None}})

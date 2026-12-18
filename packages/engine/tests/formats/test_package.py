@@ -135,6 +135,11 @@ def test_package_holds_the_model_and_its_ancestors_without_the_split(
     assert ad.q_limit > 0
 
 
+def test_build_package_records_the_seed_in_the_manifest() -> None:
+    package = build_package(_doc(), "nd_pls", _gasoline(), name="gas", seed=7, executor=_inline())
+    assert package.manifest.seed == 7
+
+
 def test_prediction_equals_the_pipeline_that_made_the_model(tmp_path: Path) -> None:
     flat, data = _doc(split=False), _gasoline()
     package = build_package(flat, "nd_pls", data, name="gas", executor=_inline())

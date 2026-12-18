@@ -84,7 +84,7 @@ def default_settings() -> Settings:
         cores_to_use=default_cores(_cores()[1]),
         memory_budget_fraction=0.7,
         cache_cap_bytes=5 * 1024**3,
-        default_seed=20261117,
+        default_seed=69,
     )
 
 

@@ -18,7 +18,7 @@ const CURRENT = {
   cores_to_use: 2,
   memory_budget_fraction: 0.7,
   cache_cap_bytes: 1_000_000,
-  default_seed: 20261117,
+  default_seed: 69,
 };
 
 async function loadAppSettings() {

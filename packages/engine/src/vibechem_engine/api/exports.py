@@ -319,6 +319,22 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
     """Create the ``/projects/{project_id}/exports`` router (DATA_MODEL.md §2.9)."""
     router = APIRouter()
 
+    def _latest_snapshot(project_id: str, pipeline_id: str, node_id: str) -> dict[str, Any] | None:
+        """Snapshot of the newest finished run of ``pipeline_id`` with ``node_id`` done."""
+        with runs.lock:
+            run = next(
+                (
+                    candidate
+                    for candidate in reversed(list(runs.runs.values()))
+                    if candidate.project_id == project_id
+                    and candidate.pipeline_id == pipeline_id
+                    and not candidate.active()
+                    and candidate.nodes.get(node_id, {}).get("state") == "done"
+                ),
+                None,
+            )
+            return None if run is None else run.snapshot()
+
     def _start_data(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
         """Check a data export now (``422``/``404`` at the request field), run it in a thread."""
         with session.lock:
@@ -383,9 +399,13 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise invalid(
                     ("body", "options", "confidence"), "Must be a number above 0.5 and below 1"
                 )
-            seed = options.get("seed", session.settings.default_seed)
-            if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
-                raise invalid(("body", "options", "seed"), "Must be an integer, 0 or more")
+            if "seed" in options:
+                seed = options["seed"]
+                if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+                    raise invalid(("body", "options", "seed"), "Must be an integer, 0 or more")
+            else:
+                snapshot = _latest_snapshot(project_id, body.pipeline_id, body.node_id)
+                seed = session.settings.default_seed if snapshot is None else int(snapshot["seed"])
             name = options.get("name", out_path.stem)
             if not isinstance(name, str) or not name:
                 raise invalid(("body", "options", "name"), "Must be a non-empty string")
@@ -439,19 +459,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise invalid(("body", "options", *first["loc"]), first["msg"]) from None
             settings = session.settings
             cap_bytes = settings.cache_cap_bytes
-            with runs.lock:
-                run = next(
-                    (
-                        candidate
-                        for candidate in reversed(list(runs.runs.values()))
-                        if candidate.project_id == project_id
-                        and candidate.pipeline_id == stored.pipeline_id
-                        and not candidate.active()
-                        and candidate.nodes.get(node_id, {}).get("state") == "done"
-                    ),
-                    None,
-                )
-                snapshot = None if run is None else run.snapshot()
+            snapshot = _latest_snapshot(project_id, stored.pipeline_id, node_id)
             seed = settings.default_seed if snapshot is None else int(snapshot["seed"])
             state, record = runs.node_view(path, project, doc, node_id, cap_bytes, seed)
             if state != "done":

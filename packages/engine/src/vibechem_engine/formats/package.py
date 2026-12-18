@@ -250,6 +250,7 @@ def build_package(
             trained_at=now,
             pipeline=pipeline,
             states=tuple(entries),
+            seed=seed,
             applicability=_applicability(state, train, data, node_id, plan.input_node, confidence),
         )
     except ValidationError as exc:
