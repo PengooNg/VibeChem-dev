@@ -117,6 +117,56 @@ def test_test_set_replays_upstream_fitted_msc_without_refitting() -> None:
     assert res.metrics["rmsep"] == pytest.approx(expected_rmsep, rel=1e-12, abs=1e-12)
 
 
+def _branch_doc(test_branch: list[tuple[str, str]]) -> dict[str, Any]:
+    """split.train -> snv -> autoscale -> pls; split.test -> ``test_branch`` -> test_set."""
+    nodes = [
+        _node("src", "data.dataset", {"dataset_id": "cal"}),
+        _node("split", "split.random", {"test_fraction": 0.25, "seed": 3}),
+        _node("snv", "preprocess.snv", {}),
+        _node("auto", "preprocess.autoscale", {}),
+        _node("pls", "model.pls", {"n_components": 3, "n_components_mode": "fixed"}),
+        _node("ts", "validate.test_set", {}),
+    ]
+    wires = [
+        ("src", "spectra", "split", "spectra"),
+        ("split", "train", "snv", "spectra"),
+        ("snv", "spectra", "auto", "spectra"),
+        ("auto", "spectra", "pls", "spectra"),
+        ("pls", "model", "ts", "model"),
+    ]
+    prev = ("split", "test")
+    for node_id, block_id in test_branch:
+        nodes.append(_node(node_id, block_id, {}))
+        wires.append((*prev, node_id, "spectra"))
+        prev = (node_id, "spectra")
+    wires.append((*prev, "ts", "spectra"))
+    return _doc(nodes, wires)
+
+
+def test_a_test_branch_with_part_of_the_training_chain_gets_the_rest_replayed() -> None:
+    """Bug #227 (R142): test spectra through ``snv`` only were never autoscaled."""
+    ds = _spectra(n=80, p=12)
+
+    def rmsep(branch: list[tuple[str, str]]) -> float:
+        pipe = Pipeline(_branch_doc(branch))
+        run = pipe.run({"cal": ds}, seed=0, max_workers=1)
+        assert run.status == "succeeded", dict(run.errors)
+        return results_of(run, pipe)["ts"].metrics["rmsep"]
+
+    direct = rmsep([])
+    assert rmsep([("t_snv", "preprocess.snv")]) == pytest.approx(direct, rel=1e-12, abs=1e-12)
+
+
+def test_a_test_branch_that_differs_from_the_training_chain_fails_loudly() -> None:
+    """Bug #227 (R142): a test branch the training chain does not start with cannot be replayed."""
+    pipe = Pipeline(_branch_doc([("t_det", "preprocess.detrend")]))
+    run = pipe.run({"cal": _spectra(n=80, p=12)}, seed=0, max_workers=1)
+    assert run.status == "failed"
+    err = run.errors["ts:run"]
+    assert isinstance(err, BlockInputError)
+    assert err.code == "PIPELINE_TEST_BRANCH_MISMATCH"
+
+
 def test_test_set_after_cv_and_cache_preserves_fitted_rows(tmp_path: Path) -> None:
     ds = _spectra(n=80, p=12)
     doc = _doc(

@@ -16,6 +16,8 @@ import numpy as np
 import pytest
 
 from vibechem_core.block import State
+from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.preprocess.snv import SNV, SNVParams
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import VibeChemError
 from vibechem_core.reference_datasets import load_reference_dataset
@@ -504,6 +506,39 @@ def test_mlr_package_prediction_equals_the_pipeline_and_has_no_q_limit(tmp_path:
     assert np.isfinite(prediction.table["q"]).all()
     assert not prediction.table["outside_q"].any()
     assert prediction.summary["n_outside_q"] == 0
+
+
+def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
+    """Bug #227 (R141): the package predicted with all ``n_components`` LV, not CV's choice."""
+    doc = _doc(("nd_kf", "validate.kfold", {"k": 5}), ("nd_cv", "validate.cv", {}), split=False)
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 10}
+    doc["edges"] += [
+        {"edge_id": f"eg_{9 + i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate([("nd_src", "spectra", "nd_kf", "spectra"),
+                                            ("nd_pls", "model", "nd_cv", "model"),
+                                            ("nd_kf", "folds", "nd_cv", "folds")])
+    ]  # fmt: skip
+    data, new = _gasoline(40), _gasoline(20, 40)
+    package = build_package(doc, "nd_pls", data, name="gas", executor=_inline())
+    run = Pipeline(doc).run({"gas": data}, executor=_inline())
+    chosen = cast(State, run.output("nd_cv", "model"))
+    n_lv = int(chosen.values["n_components"])
+    assert n_lv < 10  # else the test shows nothing
+    ad = package.manifest.applicability
+    assert ad is not None
+    assert ad.n_components == n_lv
+    snv = SNV().apply(new, SNVParams())
+    want = PLS().apply(snv, PLSParams(), chosen)["y_pred_octane"]
+    got = predict(package, new).table["y_pred_octane"]
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-10)
+
+
+def test_a_search_max_model_without_a_cv_to_pick_its_lv_count_is_refused() -> None:
+    doc = _doc(split=False)
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 4}
+    with pytest.raises(PackageError, match="search_max") as raised:
+        check_exportable(doc, "nd_pls")
+    assert raised.value.location == "node_id"
 
 
 def test_pcr_with_zero_training_residual_but_fewer_than_p_components_is_refused() -> None:
