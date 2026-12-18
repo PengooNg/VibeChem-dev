@@ -741,5 +741,7 @@ def test_a_multiple_input_gets_every_edge_in_edge_order(gasoline: SpectralDatase
     want = ModelComparison().apply(
         pair, parse_params(ModelComparisonParams, {}), rng=np.random.default_rng(0)
     )
-    got = cast(Results, out.output("cmp", "results"))
-    assert got.details["models"] == want["results"].details["models"]
+    got = cast(dict[str, NDArray[Any]], out.output("cmp", "table"))
+    assert got.keys() == want["table"].keys()
+    for column in ("model_a", "model_b", "n_samples", "ttest_p_value", "wilcoxon_p_value"):  # no draw
+        np.testing.assert_array_equal(got[column], want["table"][column])
