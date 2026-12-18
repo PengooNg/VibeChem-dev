@@ -33,6 +33,19 @@
     "axis": {
      "$ref": "#/$defs/AxisSpec"
     },
+    "signal_unit": {
+     "anyOf": [
+      {
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Signal Unit"
+    },
     "y_columns": {
      "items": {
       "type": "string"

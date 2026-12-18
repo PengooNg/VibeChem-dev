@@ -5,8 +5,9 @@
 When a user wires ``split.test`` (or a separate external ``data.dataset``) directly into
 ``validate.test_set.spectra`` while the model's training branch has preprocessing blocks
 (e.g. SNV, MSC, autoscale, impute), those blocks must be applied to the test spectra using
-the states already fitted on the training branch (never refitted). If the user already
-placed preprocessing blocks on the test branch itself, no replay is performed.
+the states already fitted on the training branch (never refitted). Blocks the user already
+placed on the test branch must be the first blocks of the training chain; only the rest is
+replayed, and any other test branch is an error (RISKS R142).
 """
 
 from __future__ import annotations
@@ -20,14 +21,16 @@ from vibechem_core.block import Block, State, parse_params
 from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.test_set import TestSet
 from vibechem_core.data import SpectralDataset
+from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, Task
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
 
-__all__ = ["TEST_SET", "ReplayStep", "apply_replay", "replay_steps"]
+__all__ = ["TEST_BRANCH_MISMATCH", "TEST_SET", "ReplayStep", "apply_replay", "replay_steps"]
 
 TEST_SET = TestSet.block_id
+TEST_BRANCH_MISMATCH = "PIPELINE_TEST_BRANCH_MISMATCH"
 _STATE_TYPES = frozenset({"Model", "Transform"})
 
 
@@ -66,13 +69,28 @@ def replay_steps(
     done: Mapping[str, Any],
     sharer: Sharer,
 ) -> tuple[ReplayStep, ...]:
-    """Ordered upstream preprocessing steps between the split/source boundary and the
-    model's first input, or ``()`` when the test spectra need no replay."""
+    """The training-branch preprocessing steps the test spectra have not been through yet.
+
+    The test branch (from ``split.*:test`` or a ``data.dataset`` to the ``spectra`` input)
+    must hold the first steps of the training chain (same blocks and parameters, none
+    fitted); the rest of the chain is returned, ``()`` when the branch holds all of it.
+    Any other test branch raises ``PIPELINE_TEST_BRANCH_MISMATCH`` (RISKS R142): the test
+    rows would reach the model processed otherwise than the training rows.
+    """
     nodes = {n["node_id"]: n for n in pipeline["nodes"]}
     edges = list(pipeline["edges"])
 
     def into(nid: str, port: str) -> dict[str, Any] | None:
         return next((e for e in edges if e["to_node"] == nid and e["to_port"] == port), None)
+
+    def chain_ids(chain: list[tuple[str, str]]) -> str:
+        return " > ".join(str(nodes[n]["block_id"]) for n, _ in chain) or "none"
+
+    def mismatch(train: list[tuple[str, str]], test: list[tuple[str, str]]) -> BlockInputError:
+        return BlockInputError(
+            TEST_BRANCH_MISMATCH,
+            {"port_id": "spectra", "expected": chain_ids(train), "found": chain_ids(test)},
+        )
 
     model_edge = into(node_id, "model")
     spectra_edge = into(node_id, "spectra")
@@ -84,56 +102,105 @@ def replay_steps(
     while nodes[model_node]["block_id"] == CrossValidation.block_id:
         inner = into(model_node, "model")
         if inner is None:
-            return ()
+            raise mismatch([], [])
         model_node = str(inner["from_node"])
-
-    spec_src = str(spectra_edge["from_node"])
-    spec_port = str(spectra_edge["from_port"])
-    spec_block = str(nodes[spec_src]["block_id"])
-    same_split = spec_block.startswith("split.") and spec_port == "test"
-    external_ds = spec_block == "data.dataset"
-    if not same_split and not external_ds:
-        return ()
-
     model_meta = registry.meta(nodes[model_node]["block_id"])
-    if not model_meta.inputs:
-        return ()
-    cur_edge = into(model_node, model_meta.inputs[0].port_id)
-    chain: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    reached_boundary = False
+    if not model_meta.inputs or model_meta.inputs[0].port_type != "Spectra":
+        # e.g. a grid search's model: the training chain it chose is not in the graph
+        found = str(nodes[model_node]["block_id"])
+        raise BlockInputError(
+            TEST_BRANCH_MISMATCH, {"port_id": "model", "expected": "model.*", "found": found}
+        )
 
-    while cur_edge is not None:
-        src = str(cur_edge["from_node"])
-        out_port = str(cur_edge["from_port"])
-        if same_split and src == spec_src and out_port == "train":
-            reached_boundary = True
-            break
+    # Step 1: the test branch, upstream from the test_set input to its row source
+    test: list[tuple[str, str]] = []
+    edge: dict[str, Any] | None = spectra_edge
+    boundary: tuple[str, str] | None = (
+        None  # (node_id, "test") of a split, or (node_id, "") of a dataset
+    )
+    while edge is not None:
+        src, out_port = str(edge["from_node"]), str(edge["from_port"])
         block_id = str(nodes[src]["block_id"])
-        if external_ds and block_id == "data.dataset":
-            reached_boundary = True
+        if block_id.startswith("split.") and out_port == "test":
+            boundary = (src, "test")
+            break
+        if block_id == "data.dataset":
+            boundary = (src, "")
+            break
+        meta = registry.meta(block_id)
+        if any(src == n for n, _ in test) or not meta.inputs or meta.inputs[0].port_type != "Spectra":  # fmt: skip
+            break
+        test.append((src, out_port))
+        edge = into(src, meta.inputs[0].port_id)
+
+    if boundary is None:  # the test rows come from no split test output or dataset
+        raise BlockInputError(
+            TEST_BRANCH_MISMATCH,
+            {
+                "port_id": "spectra",
+                "expected": "split.*:test or data.dataset",
+                "found": chain_ids(test),
+            },
+        )
+
+    # Step 2: the training chain, upstream from the model's first input to the same split's
+    # train output (or to a data.dataset for an external test set); splits on the way are skipped
+    train: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    reached = False
+    edge = into(model_node, model_meta.inputs[0].port_id)
+    while edge is not None:
+        src, out_port = str(edge["from_node"]), str(edge["from_port"])
+        block_id = str(nodes[src]["block_id"])
+        if boundary[1] == "test" and src == boundary[0] and out_port == "train":
+            reached = True
+            break
+        if boundary[1] == "" and block_id == "data.dataset":
+            reached = True
             break
         if src in seen:
-            return ()
+            break
         seen.add(src)
         meta = registry.meta(block_id)
-        if block_id.startswith("split."):
-            if not external_ds:
-                return ()
-            # External dataset: skip past split blocks on the calibration branch
-            cur_edge = into(src, meta.inputs[0].port_id) if meta.inputs else None
-            continue
-        if not meta.inputs or meta.inputs[0].port_type != "Spectra":
-            return ()
-        chain.append((src, out_port))
-        cur_edge = into(src, meta.inputs[0].port_id)
+        if not meta.inputs:
+            break
+        if not block_id.startswith("split."):
+            if meta.inputs[0].port_type != "Spectra":
+                break
+            train.append((src, out_port))
+        edge = into(src, meta.inputs[0].port_id)
 
-    if not reached_boundary or not chain:
-        return ()
+    train.reverse()
+    test.reverse()
+    if not reached or len(test) > len(train):
+        raise mismatch(train, test)
 
-    chain.reverse()
+    # Step 3: the test branch must be the start of the training chain, with no fitted block
+    def params_of(nid: str) -> object:
+        block = registry.get(nodes[nid]["block_id"])
+        return parse_params(block.params_type, nodes[nid].get("params", {}))  # pyright: ignore[reportUnknownVariableType]
+
+    def side_inputs(nid: str) -> dict[str, tuple[str, str]]:  # e.g. a reference spectrum
+        first = registry.meta(nodes[nid]["block_id"]).inputs[0].port_id
+        return {
+            str(e["to_port"]): (str(e["from_node"]), str(e["from_port"]))
+            for e in edges
+            if e["to_node"] == nid and e["to_port"] != first
+        }
+
+    for (t_id, t_port), (c_id, c_port) in zip(test, train, strict=False):
+        t_block = str(nodes[t_id]["block_id"])
+        if (
+            t_block != nodes[c_id]["block_id"]
+            or t_port != c_port
+            or registry.meta(t_block).fitted
+            or params_of(t_id) != params_of(c_id)
+            or side_inputs(t_id) != side_inputs(c_id)
+        ):
+            raise mismatch(train, test)
+
     steps: list[ReplayStep] = []
-    for nid, out_port in chain:
+    for nid, out_port in train[len(test) :]:
         block = registry.get(nodes[nid]["block_id"])
         meta = block.metadata()
         first_port = meta.inputs[0].port_id

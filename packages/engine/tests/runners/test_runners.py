@@ -708,3 +708,46 @@ def test_grid_search_tunes_penalised_model_options(
     assert best_chain == chains[best]
     assert best_chain[0]["params"] == params_list[best]
     assert len({round(float(v), 12) for v in table["rmsecv"]}) > 1
+
+
+def test_a_multiple_input_gets_every_edge_in_edge_order(gasoline: SpectralDataset) -> None:
+    """Bug #229 (R140): ``validate.compare`` got only the last edge's Results, not a list."""
+    from vibechem_core.block import parse_params  # noqa: PLC0415
+    from vibechem_core.blocks.validate.compare import (  # noqa: PLC0415
+        ModelComparison,
+        ModelComparisonParams,
+    )
+
+    registry = Registry()
+    for block in (Source, PLS, ContiguousBlocks, CrossValidation, ModelComparison):
+        registry.register(block)
+    doc = pipeline("validate.contiguous_blocks", {"k": 5}, pre=None)
+    doc["nodes"] += [
+        {"node_id": "pls2", "block_id": "model.pls", "params": {"n_components": 2, "n_components_mode": "fixed"}},
+        {"node_id": "cv2", "block_id": "validate.cv", "params": {}},
+        {"node_id": "cmp", "block_id": "validate.compare", "params": {}},
+    ]  # fmt: skip
+    wires = [("src", "spectra", "pls2", "spectra"), ("pls2", "model", "cv2", "model"),
+             ("folds", "folds", "cv2", "folds"), ("cv2", "results", "cmp", "results"),
+             ("cv", "results", "cmp", "results")]  # fmt: skip
+    doc["edges"] += [
+        {"edge_id": f"eg_m{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate(wires)
+    ]
+    out = run_pipeline(compile_pipeline(doc, registry), doc, registry,
+                       {"src": {"spectra": gasoline}}, ThreadExecutor(), root_seed=7)  # fmt: skip
+    assert out.status == "succeeded", out.errors
+    pair = [cast(Results, out.output(n, "results")) for n in ("cv2", "cv")]  # edge order
+    want = ModelComparison().apply(
+        pair, parse_params(ModelComparisonParams, {}), rng=np.random.default_rng(0)
+    )
+    got = cast(dict[str, NDArray[Any]], out.output("cmp", "table"))
+    assert got.keys() == want["table"].keys()
+    for column in (
+        "model_a",
+        "model_b",
+        "n_samples",
+        "ttest_p_value",
+        "wilcoxon_p_value",
+    ):  # no draw
+        np.testing.assert_array_equal(got[column], want["table"][column])

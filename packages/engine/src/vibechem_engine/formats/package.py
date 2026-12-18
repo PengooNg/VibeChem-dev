@@ -54,6 +54,7 @@ from vibechem_engine.runners.cached import output_names
 
 __all__ = [
     "MODEL_AXIS_MISMATCH",
+    "MODEL_SIGNAL_UNIT_MISMATCH",
     "PackageError",
     "Prediction",
     "build_package",
@@ -64,7 +65,9 @@ __all__ = [
 _log = logging.getLogger(__name__)
 
 MODEL_AXIS_MISMATCH = "MODEL_AXIS_MISMATCH"
+MODEL_SIGNAL_UNIT_MISMATCH = "MODEL_SIGNAL_UNIT_MISMATCH"
 EXPORTABLE_MODELS = frozenset({"model.pls", "model.pcr", "model.mlr"})
+_CV_BLOCK = "validate.cv"
 _UPSTREAM_CLASSES = frozenset({"data", "preprocess", "split"})
 _STATE_TYPES = frozenset({"Model", "Transform"})
 _PLS_ARRAYS = ("x_mean", "x_std", "y_mean", "coefficients", "loadings", "rotations", "scores")
@@ -86,6 +89,7 @@ class _Plan:
     input_node: str
     dataset_id: str
     train_edge: Mapping[str, Any]  # the edge into the model node's ``spectra`` input
+    lv_picker: str | None  # the validate.cv node whose ``model`` output is packaged (search_max)
 
 
 @dataclass(frozen=True)
@@ -145,7 +149,42 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
     if len(fed) != 1 or not isinstance(dataset_id, str) or not dataset_id:
         raise PackageError("The model needs one spectra input and a data source with a dataset", "node_id")  # fmt: skip
     train_edge = fed[0]
-    return _Plan(cut, package_doc, sources[0], dataset_id, train_edge)
+    picker = _lv_picker(doc, node, nodes, registry)
+    if picker is not None:  # run the CV too: its model output is the one at the chosen LV count
+        run_keep = ancestors(doc["edges"], picker)
+        cut = {
+            **doc,
+            "nodes": [n for n in doc["nodes"] if n["node_id"] in run_keep],
+            "edges": [e for e in doc["edges"] if e["to_node"] in run_keep],
+        }
+    return _Plan(cut, package_doc, sources[0], dataset_id, train_edge, picker)
+
+
+def _lv_picker(
+    doc: Mapping[str, Any], node: Mapping[str, Any], nodes: Mapping[str, Any], registry: Registry
+) -> str | None:
+    """The ``validate.cv`` node that picks a ``search_max`` model's LV count (RISKS R141).
+
+    In ``search_max`` mode ``n_components`` is only the most the search tries, so the
+    model's own state holds too many components; ``None`` for a fixed count.
+    """
+    default = getattr(registry.get(node["block_id"]).params_type(), "n_components_mode", "fixed")
+    if node.get("params", {}).get("n_components_mode", default) != "search_max":
+        return None
+    pickers = {
+        e["to_node"]
+        for e in doc["edges"]
+        if e["from_node"] == node["node_id"]
+        and e["from_port"] == "model"
+        and nodes[e["to_node"]]["block_id"] == _CV_BLOCK
+    }
+    if len(pickers) != 1:
+        raise PackageError(
+            "n_components_mode is search_max: wire the model into one validate.cv to pick "
+            "the LV count, or set n_components_mode to fixed",
+            "node_id",
+        )
+    return pickers.pop()
 
 
 def _takes_rng(block: type[Block]) -> bool:
@@ -183,16 +222,21 @@ def build_package(
     nodes: list[dict[str, Any]] = []
     entries: list[StateEntry] = []
     states: list[State] = []
+    # Step 1: a search_max model is packaged as its CV refit, cut to the LV count CV chose
+    state = (
+        run.state(node_id)
+        if plan.lv_picker is None
+        else cast(State, run.output(plan.lv_picker, "model"))
+    )
     for node in plan.package_doc["nodes"]:
         meta = registry.meta(node["block_id"])
         nodes.append({**node, "block_version": meta.version})
         if meta.fitted:
             entries.append(StateEntry(node_id=node["node_id"], block_id=meta.block_id, block_version=meta.version))  # fmt: skip
-            states.append(run.state(node["node_id"]))
+            states.append(state if node["node_id"] == node_id else run.state(node["node_id"]))
     train = cast(
         SpectralDataset, run.output(plan.train_edge["from_node"], plan.train_edge["from_port"])
     )
-    state = run.state(node_id)
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         # canvas groups and frames name nodes of the whole pipeline: the package keeps none (ADR-012)
@@ -206,9 +250,7 @@ def build_package(
             trained_at=now,
             pipeline=pipeline,
             states=tuple(entries),
-            applicability=_applicability(
-                state, train, data.axis, node_id, plan.input_node, confidence
-            ),
+            applicability=_applicability(state, train, data, node_id, plan.input_node, confidence),
         )
     except ValidationError as exc:
         raise PackageError(f"The package is not valid: {exc.errors()[0]['msg']}") from None
@@ -216,7 +258,7 @@ def build_package(
 
 
 def _applicability(
-    state: State, train: SpectralDataset, axis: Axis, model_node: str, input_node: str,
+    state: State, train: SpectralDataset, data: SpectralDataset, model_node: str, input_node: str,
     confidence: float,
 ) -> Applicability:  # fmt: skip
     a = state.arrays
@@ -259,7 +301,8 @@ def _applicability(
         approximated = any(isinstance(w.message, VibeChemWarning) for w in caught)
     return Applicability(
         model_node=model_node, input_node=input_node, n_train=n, n_components=n_lv,
-        confidence=confidence, axis=AxisSpec(unit=axis.unit, values=tuple(map(float, axis.values))),
+        confidence=confidence, axis=AxisSpec(unit=data.axis.unit, values=tuple(map(float, data.axis.values))),
+        signal_unit=data.signal_unit,
         y_columns=tuple(cast(list[str], state.values["y_columns"])),
         y_min=tuple(map(float, train.y.min(axis=0))), y_max=tuple(map(float, train.y.max(axis=0))),
         t2_limit=t2_limit, q_limit=q_limit, q_limit_approximated=approximated,
@@ -281,6 +324,10 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     ad = m.applicability
     if ad is None:
         raise _invalid("applicability", detail="the package has no applicability domain")
+    if ad.signal_unit is None:  # written before 0.2.0: the data's unit cannot be checked (#228)
+        raise _invalid(
+            "applicability", detail="the package has no signal_unit; export the model again"
+        )
     doc = m.pipeline.model_dump(mode="json")
     try:
         issues = [i for i in Pipeline(doc, registry).validate() if i.severity == "error"]
@@ -336,7 +383,8 @@ def predict(
 ) -> Prediction:
     """Predict ``data`` with ``package`` and flag the rows outside its applicability domain.
 
-    Raises ``FormatError``: ``MODEL_AXIS_MISMATCH`` for another axis, ``MODEL_PACKAGE_INVALID``
+    Raises ``FormatError``: ``MODEL_AXIS_MISMATCH`` for another axis,
+    ``MODEL_SIGNAL_UNIT_MISMATCH`` for another signal unit, ``MODEL_PACKAGE_INVALID``
     for a package that cannot be used.
     """
     registry = registry or default_registry()
@@ -361,6 +409,10 @@ def predict(
     if not same:
         raise FormatError(
             MODEL_AXIS_MISMATCH, {"expected": _describe(expected), "found": _describe(data.axis)}
+        )
+    if data.signal_unit != ad.signal_unit:
+        raise FormatError(
+            MODEL_SIGNAL_UNIT_MISMATCH, {"expected": str(ad.signal_unit), "found": data.signal_unit}
         )
     if np.isinf(data.X).any():
         raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})

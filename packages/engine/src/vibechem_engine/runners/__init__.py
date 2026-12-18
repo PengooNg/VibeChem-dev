@@ -98,7 +98,13 @@ from vibechem_core.blocks.validate.permutation import (
     prepare_permutation,
 )
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
+from vibechem_core.errors import (
+    BlockInputError,
+    ErrorParam,
+    ParamError,
+    VibeChemError,
+    VibeChemWarning,
+)
 from vibechem_core.registry import Registry
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import (
@@ -155,6 +161,7 @@ _NAN_HANDLING_BLOCKS = frozenset({"data.impute", "data.interpolate"})
 _SELECT = "select."  # block-id prefix of the variable-selection blocks
 
 _log = logging.getLogger(__name__)
+_MULTI = "#"  # "<port_id>#<edge index>": one edge into a ``multiple=True`` input (R140)
 _FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the task that raised
 
 type _Batch = tuple[list[Job], int, int | None]  # one stage: jobs, root seed, core budget
@@ -181,7 +188,9 @@ class _Spec:
     values: Mapping[str, object]
     fold: tuple[int, int] | None
     part: str | None
-    replay: tuple[ReplayStep, ...] = ()
+    replay: (
+        tuple[ReplayStep, ...] | VibeChemError
+    ) = ()  # an error: the test branch cannot be replayed
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,6 +227,10 @@ def execute_task(
     kwargs: dict[str, Any] = {k: unpack(v, memo) for k, v in spec.values.items()}
     for port_id, position, output in spec.inputs:
         kwargs[port_id] = deps[position].values[output]
+    for key in sorted(
+        (k for k in kwargs if _MULTI in k), key=lambda k: int(k.rpartition(_MULTI)[2])
+    ):
+        kwargs.setdefault(key.rpartition(_MULTI)[0], []).append(kwargs.pop(key))
     if spec.kind == "select":
         assert spec.part in ("train", "validation")
         fold: Fold = kwargs["fold"]  # _one_fold put the task's own fold here
@@ -227,6 +240,8 @@ def execute_task(
     block = spec.block()
     params: object = parse_params(block.params_type, spec.params)  # pyright: ignore[reportUnknownVariableType]
     replay_warnings: list[Warning] = []
+    if isinstance(spec.replay, VibeChemError):
+        raise spec.replay
     if spec.replay and isinstance(kwargs.get("spectra"), SpectralDataset):
         kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
     method = block.fit if spec.kind == "fit" else block.apply
@@ -472,7 +487,14 @@ def _steps(
         deps: list[str] = []
         inputs: list[tuple[str, int, str]] = []
         values: dict[str, object] = {}
-        for i in task.inputs:
+        node = nodes[task.node_id]
+        block = None if task.kind == "select" else registry.get(node["block_id"])
+        multiple: set[str] = (
+            set() if block is None else {p.port_id for p in block.metadata().inputs if p.multiple}
+        )
+        for k, i in enumerate(task.inputs):
+            # a multiple input gets one key per edge, gathered in edge order by execute_task (R140)
+            key = f"{i.port_id}{_MULTI}{k}" if i.port_id in multiple else i.port_id
             if i.rule is not None:
                 # shortcut: implicit port views (DATA_MODEL §4.4) are not executed yet; validate refuses
                 # them (PIPELINE_CONVERSION_UNSUPPORTED, R71 b); execute them with the first block that needs one.
@@ -480,16 +502,15 @@ def _steps(
             if i.task_id in stage:
                 if i.task_id not in deps:
                     deps.append(i.task_id)
-                inputs.append((i.port_id, deps.index(i.task_id), i.output))
+                inputs.append((key, deps.index(i.task_id), i.output))
             else:
-                values[i.port_id] = done[i.task_id].values[i.output]
-        node = nodes[task.node_id]
-        block = None if task.kind == "select" else registry.get(node["block_id"])
-        replay = (
-            replay_steps(task.node_id, pipeline, registry, done, sharer)
-            if task.kind == "run" and node["block_id"] == TEST_SET
-            else ()
-        )
+                values[key] = done[i.task_id].values[i.output]
+        replay: tuple[ReplayStep, ...] | VibeChemError = ()
+        if task.kind == "run" and node["block_id"] == TEST_SET:
+            try:
+                replay = replay_steps(task.node_id, pipeline, registry, done, sharer)
+            except VibeChemError as exc:  # raised by the task, so the run reports it on the node
+                replay = exc
         return (
             _Spec(
                 block,

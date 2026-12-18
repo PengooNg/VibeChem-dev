@@ -189,7 +189,7 @@ def _snv_pls(tmp_path: Path) -> Path:
     doc["nodes"] = [
         _node("nd_a", "data.dataset", {"dataset_id": "gas"}),
         _node("nd_s", "preprocess.snv", {}),
-        _node("nd_p", "model.pls", {"n_components": 3}),
+        _node("nd_p", "model.pls", {"n_components": 3, "n_components_mode": "fixed"}),
     ]
     doc["edges"] = [
         {

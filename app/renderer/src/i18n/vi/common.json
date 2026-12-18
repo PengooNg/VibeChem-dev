@@ -1403,7 +1403,8 @@
       "conversion_unsupported": "chưa thể chuyển đầu ra {{from_type}} thành đầu vào {{to_type}}.",
       "block_version_mismatch": "khối này được lưu bằng phiên bản không khớp với phiên bản đã cài. Hãy xóa khối rồi thêm lại.",
       "folds_source_mismatch": "các phần chia (folds) và mô hình phải đến từ cùng một tập dữ liệu.",
-      "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này."
+      "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này.",
+      "test_branch_mismatch": "Phổ thử không đi qua phần đầu của chuỗi tiền xử lý khi huấn luyện mô hình, nên không thể áp dụng chuỗi đó. Huấn luyện: {{expected}}; nhánh thử: {{found}}. Hãy nối trực tiếp các hàng thử vào khối tập thử, hoặc cho chúng qua cùng các bước đầu."
     },
     "project": {
       "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
@@ -1473,6 +1474,7 @@
     },
     "model": {
       "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}.",
+      "signal_unit_mismatch": "Đơn vị tín hiệu của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}. Hãy chuyển dữ liệu sang {{expected}} trước.",
       "package_invalid": "Không tải được gói mô hình này. Hãy kiểm tra tệp .vcm của VibeChem."
     }
   },

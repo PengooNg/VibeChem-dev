@@ -103,6 +103,8 @@ class Applicability(StrictModel):
     n_components: Annotated[int, Field(ge=1)]
     confidence: Annotated[float, Field(gt=0.5, lt=1)]
     axis: AxisSpec
+    # bug #228: the training data's signal unit; None in packages written before 0.2.0
+    signal_unit: Annotated[str, Field(min_length=1)] | None = None
     y_columns: Annotated[tuple[str, ...], Field(min_length=1)]
     y_min: tuple[float, ...]
     y_max: tuple[float, ...]

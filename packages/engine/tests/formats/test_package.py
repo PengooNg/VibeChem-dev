@@ -16,6 +16,8 @@ import numpy as np
 import pytest
 
 from vibechem_core.block import State
+from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.preprocess.snv import SNV, SNVParams
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import VibeChemError
 from vibechem_core.reference_datasets import load_reference_dataset
@@ -89,7 +91,7 @@ def _doc(*extra: tuple[str, str, dict[str, Any]], split: bool = True) -> dict[st
     nodes: list[dict[str, Any]] = [
         _node("nd_src", "data.dataset", {"dataset_id": "gas"}),
         _node("nd_snv", "preprocess.snv", {}),
-        _node("nd_pls", "model.pls", {"n_components": 4}),
+        _node("nd_pls", "model.pls", {"n_components": 4, "n_components_mode": "fixed"}),
     ]
     wires = [("nd_src", "spectra", "nd_snv", "spectra"), ("nd_snv", "spectra", "nd_pls", "spectra")]
     if split:
@@ -475,7 +477,10 @@ def _narrow_gasoline(n: int = 40) -> SpectralDataset:
 
 
 def test_pcr_package_prediction_equals_the_pipeline(tmp_path: Path) -> None:
-    flat, data = _model_doc("model.pcr", {"n_components": 4}), _gasoline()
+    flat, data = (
+        _model_doc("model.pcr", {"n_components": 4, "n_components_mode": "fixed"}),
+        _gasoline(),
+    )
     package = build_package(flat, "nd_pls", data, name="pcr", executor=_inline())
     write_model(package, tmp_path / "pcr.vcm")
     run = Pipeline(flat).run({"gas": data}, executor=_inline())
@@ -506,9 +511,74 @@ def test_mlr_package_prediction_equals_the_pipeline_and_has_no_q_limit(tmp_path:
     assert prediction.summary["n_outside_q"] == 0
 
 
+def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
+    """Bug #227 (R141): the package predicted with all ``n_components`` LV, not CV's choice."""
+    doc = _doc(("nd_kf", "validate.kfold", {"k": 5}), ("nd_cv", "validate.cv", {}), split=False)
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 10}
+    doc["edges"] += [
+        {"edge_id": f"eg_{9 + i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
+        for i, (a, ap, b, bp) in enumerate([("nd_src", "spectra", "nd_kf", "spectra"),
+                                            ("nd_pls", "model", "nd_cv", "model"),
+                                            ("nd_kf", "folds", "nd_cv", "folds")])
+    ]  # fmt: skip
+    data, new = _gasoline(40), _gasoline(20, 40)
+    package = build_package(doc, "nd_pls", data, name="gas", executor=_inline())
+    run = Pipeline(doc).run({"gas": data}, executor=_inline())
+    chosen = cast(State, run.output("nd_cv", "model"))
+    n_lv = cast(int, chosen.values["n_components"])
+    assert n_lv < 10  # else the test shows nothing
+    ad = package.manifest.applicability
+    assert ad is not None
+    assert ad.n_components == n_lv
+    snv = SNV().apply(new, SNVParams())
+    want = PLS().apply(snv, PLSParams(), chosen)["y_pred_octane"]
+    got = predict(package, new).table["y_pred_octane"]
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-10)
+
+
+def test_a_search_max_model_without_a_cv_to_pick_its_lv_count_is_refused() -> None:
+    doc = _doc(split=False)
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 4}
+    with pytest.raises(PackageError, match="search_max") as raised:
+        check_exportable(doc, "nd_pls")
+    assert raised.value.location == "node_id"
+
+
 def test_pcr_with_zero_training_residual_but_fewer_than_p_components_is_refused() -> None:
     # A = n - 1 < p: the training rows leave no X residual, yet new rows can leave X's span,
     # so the package must not drop its Q limit (DATA_MODEL §6.4)
     flat = _model_doc("model.pcr", {"n_components": 9, "n_components_mode": "fixed"})
     with pytest.raises(PackageError, match="do not span X"):
         build_package(flat, "nd_pls", _gasoline(10), name="pcr", executor=_inline())
+
+
+def test_data_in_another_signal_unit_is_model_signal_unit_mismatch(
+    built: tuple[ModelPackage, dict[str, Any]],
+) -> None:
+    """Bug #228: an absorbance model predicted reflectance data with no error."""
+    package, _ = built
+    ad = package.manifest.applicability
+    assert ad is not None
+    assert ad.signal_unit == "absorbance"
+    new = _gasoline(3, 0)
+    reflectance = SpectralDataset(
+        new.X, new.axis, signal_unit="reflectance", sample_ids=new.sample_ids,
+        row_index=new.row_index, source_id="r",
+    )  # fmt: skip
+    with pytest.raises(FormatError) as raised:
+        predict(package, reflectance)
+    assert raised.value.code == "MODEL_SIGNAL_UNIT_MISMATCH"
+    assert raised.value.params == {"expected": "absorbance", "found": "reflectance"}
+
+
+def test_a_package_without_a_signal_unit_is_model_package_invalid(
+    built: tuple[ModelPackage, dict[str, Any]], tmp_path: Path
+) -> None:
+    """Bug #228: packages written before the field existed cannot be checked, so they are refused."""
+    package, _ = built
+    write_model(package, tmp_path / "m.vcm")
+    old = read_model(_rewrite(tmp_path / "m.vcm", lambda d: d["applicability"].pop("signal_unit")))
+    with pytest.raises(FormatError) as raised:
+        predict(old, _gasoline(3, 0))
+    assert raised.value.code == "MODEL_PACKAGE_INVALID"
+    assert raised.value.params["reason"] == "applicability"
