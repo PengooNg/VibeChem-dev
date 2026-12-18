@@ -54,6 +54,7 @@ from vibechem_engine.runners.cached import output_names
 
 __all__ = [
     "MODEL_AXIS_MISMATCH",
+    "MODEL_SIGNAL_UNIT_MISMATCH",
     "PackageError",
     "Prediction",
     "build_package",
@@ -64,6 +65,7 @@ __all__ = [
 _log = logging.getLogger(__name__)
 
 MODEL_AXIS_MISMATCH = "MODEL_AXIS_MISMATCH"
+MODEL_SIGNAL_UNIT_MISMATCH = "MODEL_SIGNAL_UNIT_MISMATCH"
 EXPORTABLE_MODELS = frozenset({"model.pls", "model.pcr", "model.mlr"})
 _CV_BLOCK = "validate.cv"
 _UPSTREAM_CLASSES = frozenset({"data", "preprocess", "split"})
@@ -250,7 +252,7 @@ def build_package(
             states=tuple(entries),
             applicability=_applicability(
                 state, train, data.axis, node_id, plan.input_node, confidence
-            ),
+            ).model_copy(update={"signal_unit": data.signal_unit}),
         )
     except ValidationError as exc:
         raise PackageError(f"The package is not valid: {exc.errors()[0]['msg']}") from None
@@ -323,6 +325,10 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     ad = m.applicability
     if ad is None:
         raise _invalid("applicability", detail="the package has no applicability domain")
+    if ad.signal_unit is None:  # written before 0.2.0: the data's unit cannot be checked (#228)
+        raise _invalid(
+            "applicability", detail="the package has no signal_unit; export the model again"
+        )
     doc = m.pipeline.model_dump(mode="json")
     try:
         issues = [i for i in Pipeline(doc, registry).validate() if i.severity == "error"]
@@ -378,7 +384,8 @@ def predict(
 ) -> Prediction:
     """Predict ``data`` with ``package`` and flag the rows outside its applicability domain.
 
-    Raises ``FormatError``: ``MODEL_AXIS_MISMATCH`` for another axis, ``MODEL_PACKAGE_INVALID``
+    Raises ``FormatError``: ``MODEL_AXIS_MISMATCH`` for another axis,
+    ``MODEL_SIGNAL_UNIT_MISMATCH`` for another signal unit, ``MODEL_PACKAGE_INVALID``
     for a package that cannot be used.
     """
     registry = registry or default_registry()
@@ -403,6 +410,10 @@ def predict(
     if not same:
         raise FormatError(
             MODEL_AXIS_MISMATCH, {"expected": _describe(expected), "found": _describe(data.axis)}
+        )
+    if data.signal_unit != ad.signal_unit:
+        raise FormatError(
+            MODEL_SIGNAL_UNIT_MISMATCH, {"expected": str(ad.signal_unit), "found": data.signal_unit}
         )
     if np.isinf(data.X).any():
         raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})

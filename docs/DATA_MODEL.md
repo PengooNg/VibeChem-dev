@@ -671,7 +671,7 @@ Rendering: pixel size = `round(width_mm ÷ 25.4 × dpi)` × `round(height_mm ÷ 
 }
 ```
 `applicability` fields *(T6.13a)*: `n_samples`; `n_outside_t2` and `n_outside_q` count the rows above the T² and Q limits of §6.4; `axis_check` is `"ok"` (an axis mismatch is an error, below); `y_range_warning` as §6.4. The result `result_key` is a `Table` (§4.2) with the columns `row_index`, `sample_id`, `y_pred_<column>`, `t2`, `q`, `outside_t2`, `outside_q`, `outside_y_range` (booleans per row). `dataset_id` must be a dataset of the project (`404 DATASET_NOT_FOUND`); a `model_path` that is not an absolute path to a file → `422 REQUEST_INVALID` (`body.model_path`). The prediction runs inside the POST (a package and one dataset are small next to a run), which returns `202`; the first GET already shows `succeeded`. A package or axis error is returned by the POST itself.
-Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
+Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Data in another `signal_unit` than the training data → `422 MODEL_SIGNAL_UNIT_MISMATCH` with `params.expected` / `params.found` (the two units) *(bug #228)*. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
 
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
@@ -1045,6 +1045,7 @@ State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {
 | `n_components` | int ≥ 1 | Latent variables of the PLS state (for `search_max`, the count `validate.cv` chose) |
 | `confidence` | float in (0.5, 1) | Confidence of both limits (default 0.95, export option `confidence`) |
 | `axis` | `{unit, values}` | Axis of the data source dataset the model was trained on; `unit` ∈ §4.1 axis units, `values` finite, strictly monotonic |
+| `signal_unit` | str, non-empty, or absent | *(proposed bug #228)* `signal_unit` (§4.1) of the data source dataset the model was trained on. New data in another unit → `422 MODEL_SIGNAL_UNIT_MISMATCH` (`params.expected`, `found`); convert it first. Absent in packages written before 0.2.0: `predict` refuses them (`MODEL_PACKAGE_INVALID`, `reason: applicability`), export the model again |
 | `y_columns`, `y_min`, `y_max` | `str[]`, `float[]`, `float[]` | Training Y range per column, original units, equal lengths |
 | `t2_limit` | float > 0 | Hotelling T² limit for new rows in PLS score space: A(n−1)(n+1)/(n(n−A))·F(confidence; A, n−A) (METHODS.md N33 limit of `explore.pca`) |
 | `q_limit` | float > 0 or null | Jackson–Mudholkar limit of Q on the residual eigenvalues of the training X (the `explore.pca` rule, N34); null when the model's components span X (MLR: Q is 0 for every row), and then no row is outside Q *(null proposed T6.07a)* |
@@ -1136,6 +1137,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `TEMPLATE_FILE_INVALID` | 422 | `engine/formats` | A template file breaks §6.7 (`params.reason`, §6.1) *(proposed T6.15)* |
 | `PROJECT_FILE_INVALID` | 422 | `engine/formats` | `project.json` breaks §6.2 (`params.reason`, §6.1) *(proposed T2.03)* |
 | `MODEL_AXIS_MISMATCH` | 422 | `engine/formats` | New data's axis doesn't match the model |
+| `MODEL_SIGNAL_UNIT_MISMATCH` | 422 | `engine/formats` | New data's `signal_unit` is not the one the model was trained on (`params.expected`, `found`; §6.4 `applicability.signal_unit`) *(proposed bug #228)* |
 | `VALIDATION_GROUPS_IGNORED` | warning | `core/blocks/validate` | Groups exist but CV ignores them (`params.n_groups`); raised by `validate.cv` when its `Folds` have `groups_respected = false` *(moved from `engine/graph`, T2.10a; hold-out splits still open, R25)* |
 | `VALIDATION_CLASS_MISSING_IN_FOLD` | warning | `core/blocks/validate` | PLS-DA CV: a class of the model is absent from a fold's training rows, so that fold predicts 0 for it (`params.class`, `params.fold`, `params.repeat`; METHODS.md N29) *(proposed T2.10b, for Quan)* |
 | `VALIDATION_Y_SCALES_DIFFER` | warning | `core/blocks/validate` | Unscaled PLS2 CV (fitted Y scale 1 for every column: `scale` = false and no `y_transform`, or one that only centres): largest / smallest Y column variance `params.ratio` > `params.threshold` (parameter `y_variance_ratio`, default 10, a heuristic), so the largest column dominates the summed PRESS that picks the LV count (METHODS.md N28) *(proposed T2.10b, for Quan)* |

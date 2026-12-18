@@ -1474,6 +1474,7 @@
     },
     "model": {
       "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}.",
+      "signal_unit_mismatch": "Đơn vị tín hiệu của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}. Hãy chuyển dữ liệu sang {{expected}} trước.",
       "package_invalid": "Không tải được gói mô hình này. Hãy kiểm tra tệp .vcm của VibeChem."
     }
   },

@@ -1474,6 +1474,7 @@
     },
     "model": {
       "axis_mismatch": "The dataset's spectral axis does not match the model. Expected {{expected}}; found {{found}}.",
+      "signal_unit_mismatch": "The dataset's signal unit does not match the model. Expected {{expected}}; found {{found}}. Convert the data to {{expected}} first.",
       "package_invalid": "This model package cannot be loaded. Check that it is a valid VibeChem .vcm file."
     }
   },

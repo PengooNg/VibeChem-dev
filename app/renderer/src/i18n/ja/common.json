@@ -1474,6 +1474,7 @@
     },
     "model": {
       "axis_mismatch": "データセットのスペクトル軸がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。",
+      "signal_unit_mismatch": "データセットの信号の単位がモデルと一致しません。モデル: {{expected}}／データ: {{found}}。先にデータを {{expected}} に変換してください。",
       "package_invalid": "このモデルパッケージは読み込めません。有効な VibeChem の .vcm ファイルか確認してください。"
     }
   },
