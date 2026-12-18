@@ -1212,6 +1212,13 @@ The two study steps (S6, S7) were dropped from this list when Quan waived them o
 ## Phase 7 — Internal alpha (Quan)
 *Decided by Quan, 2026-12-11; structured 2026-12-16.* Quan tests rival software, breaks VibeChem's UI/UX exhaustively (especially live resize, DPI zoom, and scaling), and hands over findings; no participant sheets or questionnaire are prepared. Detailed `T7.01`–`T7.xx` steps are generated at intake from the tracks below.
 
+### Notes from Quan, from R150 (2026-12-18), for the Phase 7 intake
+Phase 7 steps are generated at intake; these are inputs for it, not steps. R150 (a) is fixed (the model export uses the seed of the run the user viewed; default seed 69).
+- (b) A `search_max` model that feeds two `validate.cv` nodes cannot be exported. This is a UX design question about exporting more than one model. Quan decides in Phase 7.
+- (c) A `search_max` model fed straight into `validate.test_set` with no CV is scored at the maximum LV count. That is model building with no validation, which is bad practice by the user. Decide in Phase 7 whether a warning is enough.
+- (d) The package has no `y_units`. Quan will find a way that does not ask the user for the unit every time and is not too rigid. Do not implement it and do not add a prompt before that.
+- (e) Latent today. If a block whose input port takes many wires (for example a merge or concatenate-spectra block) is ever added upstream of a saved model or a test-set replay, the package replay (`formats/package.py` `_apply_nodes`) and `runners/test_set.py` would keep only the last wire, silently. Fix when needed: one shared helper that gathers every wire of a port into a list, used by the runner, the package and the replay; a `multiple` port with no wire gets `[]`.
+
 ### Track 7A — Competitor feature-gap Excel intake & Master judgment
 - **Intake file:** Quan places an `.xlsx` workbook in `docs/research/` (or `.cache/phase7/` while private) with two sheets:
   - `Feature_Gaps`: `ID` · `Reference Software` · `Area` · `Feature Description` · `Why It Matters` · `Quan Priority` · `Notes / Screenshot Ref`

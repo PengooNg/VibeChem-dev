@@ -178,10 +178,10 @@
   "cores_to_use": 7,
   "memory_budget_fraction": 0.7,
   "cache_cap_bytes": 5368709120,
-  "default_seed": 20261117
+  "default_seed": 69
 }
 ```
-Validation: `language` ∈ {`en`,`ja`,`vi`}; `theme` ∈ {`daylight`,`golden-hour`,`moonlight`,`campfire`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`.
+Validation: `language` ∈ {`en`,`ja`,`vi`}; `theme` ∈ {`daylight`,`golden-hour`,`moonlight`,`campfire`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`. `default_seed` is `69` in a new engine process *(R150 a)*.
 The engine keeps settings for the life of the process; the app saves `theme` and `show_student_tips` on this machine and sends them again after every engine start.
 
 ### 2.3 Blocks and port types
@@ -486,7 +486,7 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
   "status": "running",
   "started_at": "2026-11-17T06:03:00Z",
   "finished_at": null,
-  "seed": 20261117,
+  "seed": 69,
   "cores_used": 7,
   "progress": { "done_tasks": 512, "total_tasks": 930, "eta_s": 41 },
   "nodes": [
@@ -606,7 +606,7 @@ Behaviour for `view=spectra`:
 | `figure` | `svg` \| `png` \| `pdf` \| `eps` \| `tiff` | Publication figure *(T6.12a)*: options are the figure specification below; the engine renders all five formats |
 | `data` | `csv` \| `xlsx` | A dataset or a node's result table as a spreadsheet *(T6.03b)* |
 
-`kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the `default_seed` setting). The export is `failed` with the error as `error` when the run fails.
+`kind: model` *(T6.13a)*: `pipeline_id` and `node_id` (the model node) are required (`422 REQUEST_INVALID` at `body.pipeline_id` / `body.node_id`), `format` is `vcm`. The engine runs the pipeline up to that node on the project's datasets and writes the package of §6.4. `options`: `name` (default: the file name without `.vcm`), `confidence` (default 0.95, in (0.5, 1)), `seed` (default: the seed of the newest finished run of this pipeline in this engine session that computed the node, else the `default_seed` setting; the seed used is written to the manifest `seed`, *R150 a*). The export is `failed` with the error as `error` when the run fails.
 
 `kind: python` *(T6.14b, F-73)*: `pipeline_id` is required (`422 REQUEST_INVALID` at `body.pipeline_id`), `format` is `py`, `node_id` is ignored, `output_path` ends in `.py` and lies outside the project folder (R103 (b)). `options` (unknown fields refused, a bad value → `422` at `body.options.<field>`): `seed` (integer, 0 or more; default: the `default_seed` setting). The file is one runnable script of the whole stored pipeline: a comment header (engine and core versions, pipeline name, id and revision, seed), the pipeline document as a JSON string, `SEED`, and `PROJECT_DIR` (the absolute path of the project folder, replaced by the first command-line argument). `python script.py [PROJECT_DIR]` loads each dataset of the pipeline from `PROJECT_DIR/data/<dataset_id>/`, runs it with `vibechem.Pipeline.run(seed=SEED)` and prints one JSON object to stdout, `{"<node_id>": {"kind": …, "metrics": {…}}}`, for every node with a `Results` output; a run that does not succeed writes the errors to stderr and exits with status 1. The same seed gives the same metrics as a run in the app. No dataset is copied: the script needs the project folder (for example the unzipped `.vcz`) and an installed `vibechem`.
 
@@ -1032,6 +1032,7 @@ State layout (T1.02b, adopted): `state.json` = `{"state_version": 1, "values": {
 | `trained_at` | timestamp | |
 | `pipeline` | pipeline document (§6.3) | The nodes needed to apply the model (*T6.13a*, below) |
 | `states` | `[{node_id, block_id, block_version}]` | One per fitted node; `states[i]` is stored in `states/<i>/`. Each must match a pipeline node's `block_id` and `block_version`, `node_id` unique — so a state can never be given to another block (RISKS R35) |
+| `seed` | int ≥ 0, or absent | *(proposed R150 a)* The random seed the export ran the pipeline with: the export option `seed`, else the seed of the run the user viewed, else the `default_seed` setting. Running the same pipeline on the same data with this seed gives the same fit. Absent in packages written before 0.2.1 |
 | `applicability` | object or `null` | *(T6.13a)* The applicability domain of the model (below). Optional in the file; `predict` refuses a package without it (`reason: applicability`) |
 
 **What a package holds (T6.13a, `kind: model`, PLS).** The exported node (`model.pls`, and from T6.07a `model.pcr` and `model.mlr`, which share its state layout; DModX in T6.10a) and every node upstream of it. Allowed upstream blocks: one `data.dataset` node, `preprocess.*` blocks and `split.*` blocks. A split block is not stored: the edge from its `train` output is wired to the split's own input, so new data replaces the whole front of the pipeline (`folds` and `test` outputs cannot feed the model). Any other upstream block, a second data source, another model block, a block that scales Y (`target = y`; it needs Y at prediction and moves the Y range into scaled units), or a block that draws random numbers (the package would not repeat its draw) → the export is refused (`422 REQUEST_INVALID`, `body.node_id`). A model with `n_components_mode = search_max` (`n_components` is only the most LVs the search tries) must feed exactly one `validate.cv`: the package stores that node's `model` output, the refit cut to the LV count CV chose, and `applicability.n_components` records it; without one such CV node the export is refused the same way *(bug #227, RISKS R141)*. `states` holds one state per fitted node of the package (the fit on the training rows of the pipeline run); every node's `block_version` is the installed block's version. Prediction refuses a package whose nodes are not exactly the model and its data and preprocess ancestors (`reason: pipeline`), whose upstream nodes scale Y (`target = y`, `reason: pipeline`), whose state arrays are not finite or have `x_std` ≤ 0 (`reason: state`), and data with `NaN` cells (`BLOCK_MISSING_VALUES`) unless every immediate downstream node of `input_node` is `data.impute` or `data.interpolate` (D4 / METHODS.md N1); a NaN or infinite T², Q or prediction counts as outside. At prediction the data source node is replaced by the new dataset and the nodes run in graph order with their stored states; `summary.n_samples` reports the post-preprocessing row count fed to the model.
