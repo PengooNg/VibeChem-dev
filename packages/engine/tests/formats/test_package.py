@@ -547,3 +547,35 @@ def test_pcr_with_zero_training_residual_but_fewer_than_p_components_is_refused(
     flat = _model_doc("model.pcr", {"n_components": 9, "n_components_mode": "fixed"})
     with pytest.raises(PackageError, match="do not span X"):
         build_package(flat, "nd_pls", _gasoline(10), name="pcr", executor=_inline())
+
+
+def test_data_in_another_signal_unit_is_model_signal_unit_mismatch(
+    built: tuple[ModelPackage, dict[str, Any]],
+) -> None:
+    """Bug #228: an absorbance model predicted reflectance data with no error."""
+    package, _ = built
+    ad = package.manifest.applicability
+    assert ad is not None
+    assert ad.signal_unit == "absorbance"
+    new = _gasoline(3, 0)
+    reflectance = SpectralDataset(
+        new.X, new.axis, signal_unit="reflectance", sample_ids=new.sample_ids,
+        row_index=new.row_index, source_id="r",
+    )  # fmt: skip
+    with pytest.raises(FormatError) as raised:
+        predict(package, reflectance)
+    assert raised.value.code == "MODEL_SIGNAL_UNIT_MISMATCH"
+    assert raised.value.params == {"expected": "absorbance", "found": "reflectance"}
+
+
+def test_a_package_without_a_signal_unit_is_model_package_invalid(
+    built: tuple[ModelPackage, dict[str, Any]], tmp_path: Path
+) -> None:
+    """Bug #228: packages written before the field existed cannot be checked, so they are refused."""
+    package, _ = built
+    write_model(package, tmp_path / "m.vcm")
+    old = read_model(_rewrite(tmp_path / "m.vcm", lambda d: d["applicability"].pop("signal_unit")))
+    with pytest.raises(FormatError) as raised:
+        predict(old, _gasoline(3, 0))
+    assert raised.value.code == "MODEL_PACKAGE_INVALID"
+    assert raised.value.params["reason"] == "applicability"
