@@ -62,4 +62,6 @@ Cửa sổ đầu tiên trông như dưới đây. Để bắt đầu, bấm **D
 
 ![Cửa sổ đầu tiên của VibeChem: danh sách khối bên trái, vùng vẽ trống, dòng "Chưa mở dự án" phía trên](img/first-window.vi.png)
 
+Tiếp theo, bấm **Nhập dữ liệu** trên thanh trên cùng và chọn tệp phổ của bạn; VibeChem hiện bản xem trước và gợi ý vai trò cho từng cột. Trên vùng vẽ trống, **Bắt đầu từ mẫu** tạo sẵn một quy trình (ví dụ NIR PLS với kiểm định chéo lồng nhau) quanh dữ liệu của bạn. Nếu bạn thích danh sách từng bước hơn vùng vẽ, chuyển chế độ xem ở phía trên từ **Canvas** sang **Hướng dẫn**.
+
 Bạn có thể đổi ngôn ngữ ở biểu tượng bánh răng góc trên bên phải.

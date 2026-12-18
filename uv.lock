@@ -1965,7 +1965,7 @@ wheels = [
 
 [[package]]
 name = "vibechem-core"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "brukeropus" },
@@ -1990,7 +1990,7 @@ requires-dist = [
 
 [[package]]
 name = "vibechem-engine"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/engine" }
 dependencies = [
     { name = "fastapi" },
@@ -2027,7 +2027,7 @@ requires-dist = [
 
 [[package]]
 name = "vibechem-native"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/native" }
 dependencies = [
     { name = "numpy" },

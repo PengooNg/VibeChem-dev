@@ -161,8 +161,8 @@ Phase 4 order from T4.06r to T4.13b: revise 261206, approved by Quan 2026-12-06 
 | [x] T6.17b Settings panel, student tips and accessibility limits 👁 |
 | [x] T6.18a Learn content: data, preprocessing and exploration blocks |
 | [x] T6.18b Learn content: splits, validation, selection, models and statistics |
-| [ ] T6.19 S6 study 👤 |
-| [ ] T6.20 S7 study 👤 |
+| [–] T6.19 S6 study 👤 (waived by Quan 2026-12-18, not run) |
+| [–] T6.20 S7 study 👤 (waived by Quan 2026-12-18, not run) |
 | [ ] T6.21 Phase 6 gate (= demo v0) 👤 |
 
 Phases 7 and 8: see the end of this file; their status rows are added when they are detailed.
@@ -1187,6 +1187,7 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Done when:** the T6.18a check covers every registered block and passes.
 
 ### T6.19 · S6 study 👤 · Size S · depends T6.15, T6.16, T6.13b, T6.14b
+**Waived by Quan (2026-12-18): not needed; not run and not done.** Quan's own testing in Phase 7 (Track 7A/7B) takes its place.
 - **Read:** PRD §7; the S6 protocol from Quan (it lives in his project notes, not in this repository)
 - **Reuse:** —
 - **Files:** `docs/research/`
@@ -1194,13 +1195,15 @@ _T4.03 (Size L by its plan: 5 checkpoints) is split into T4.03a (engine models t
 - **Done when:** the results are recorded in `docs/research/` and each finding is an issue or a RISKS.md row.
 
 ### T6.20 · S7 study 👤 · Size S · depends T6.15, T6.16, T6.13b, T6.14b
+**Waived by Quan (2026-12-18): not needed; not run and not done.**
 - **Read:** PRD §7; the S7 protocol from Quan (not in this repository)
 - **Reuse:** the T6.19 test kit
 - **Files:** `docs/research/`
 - **Do:** as T6.19, for S7.
 - **Done when:** the results are recorded in `docs/research/` and each finding is an issue or a RISKS.md row.
 
-### T6.21 · Phase 6 gate (= demo v0) 👤 · Size M · depends T6.11b, T6.12b, T6.17a, T6.17b, T6.18b, T6.19, T6.20
+### T6.21 · Phase 6 gate (= demo v0) 👤 · Size M · depends T6.11b, T6.12b, T6.17a, T6.17b, T6.18b
+The two study steps (S6, S7) were dropped from this list when Quan waived them on 2026-12-18.
 - **Read:** docs/rules/WORKFLOW.md#phase-end; QA.md §9.1; PROGRESS.md; RISKS.md; ARCHITECTURE.md §7 (ADRs); PRD §7 and Appendix A
 - **Reuse:** `production-audit`, `/audit-ui full`, `council`; the installers workflow
 - **Do:** gate report; check every P0 catalog row and every Appendix A parity task against a block or screen, and list the blocks without a reference test (target none); **risk review** (RISKS.md grouped by area, open ADRs, architecture changes since Phase 0, native kernels from Phase 3); **ADR-005 review** (custom panels, now that range-brushing candidates exist); build the Beta installers.
