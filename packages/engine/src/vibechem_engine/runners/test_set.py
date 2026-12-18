@@ -115,7 +115,9 @@ def replay_steps(
     # Step 1: the test branch, upstream from the test_set input to its row source
     test: list[tuple[str, str]] = []
     edge: dict[str, Any] | None = spectra_edge
-    boundary: tuple[str, str] | None = None  # (node_id, "test") of a split, or (node_id, "") of a dataset
+    boundary: tuple[str, str] | None = (
+        None  # (node_id, "test") of a split, or (node_id, "") of a dataset
+    )
     while edge is not None:
         src, out_port = str(edge["from_node"]), str(edge["from_port"])
         block_id = str(nodes[src]["block_id"])
@@ -134,7 +136,11 @@ def replay_steps(
     if boundary is None:  # the test rows come from no split test output or dataset
         raise BlockInputError(
             TEST_BRANCH_MISMATCH,
-            {"port_id": "spectra", "expected": "split.*:test or data.dataset", "found": chain_ids(test)},
+            {
+                "port_id": "spectra",
+                "expected": "split.*:test or data.dataset",
+                "found": chain_ids(test),
+            },
         )
 
     # Step 2: the training chain, upstream from the model's first input to the same split's

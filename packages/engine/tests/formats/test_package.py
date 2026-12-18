@@ -477,7 +477,10 @@ def _narrow_gasoline(n: int = 40) -> SpectralDataset:
 
 
 def test_pcr_package_prediction_equals_the_pipeline(tmp_path: Path) -> None:
-    flat, data = _model_doc("model.pcr", {"n_components": 4, "n_components_mode": "fixed"}), _gasoline()
+    flat, data = (
+        _model_doc("model.pcr", {"n_components": 4, "n_components_mode": "fixed"}),
+        _gasoline(),
+    )
     package = build_package(flat, "nd_pls", data, name="pcr", executor=_inline())
     write_model(package, tmp_path / "pcr.vcm")
     run = Pipeline(flat).run({"gas": data}, executor=_inline())
@@ -522,7 +525,7 @@ def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
     package = build_package(doc, "nd_pls", data, name="gas", executor=_inline())
     run = Pipeline(doc).run({"gas": data}, executor=_inline())
     chosen = cast(State, run.output("nd_cv", "model"))
-    n_lv = int(chosen.values["n_components"])
+    n_lv = cast(int, chosen.values["n_components"])
     assert n_lv < 10  # else the test shows nothing
     ad = package.manifest.applicability
     assert ad is not None

@@ -134,12 +134,12 @@ def _branch_doc(test_branch: list[tuple[str, str]]) -> dict[str, Any]:
         ("auto", "spectra", "pls", "spectra"),
         ("pls", "model", "ts", "model"),
     ]
-    prev = ("split", "test")
+    prev, port = "split", "test"
     for node_id, block_id in test_branch:
         nodes.append(_node(node_id, block_id, {}))
-        wires.append((*prev, node_id, "spectra"))
-        prev = (node_id, "spectra")
-    wires.append((*prev, "ts", "spectra"))
+        wires.append((prev, port, node_id, "spectra"))
+        prev, port = node_id, "spectra"
+    wires.append((prev, port, "ts", "spectra"))
     return _doc(nodes, wires)
 
 

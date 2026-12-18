@@ -98,7 +98,13 @@ from vibechem_core.blocks.validate.permutation import (
     prepare_permutation,
 )
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemError, VibeChemWarning
+from vibechem_core.errors import (
+    BlockInputError,
+    ErrorParam,
+    ParamError,
+    VibeChemError,
+    VibeChemWarning,
+)
 from vibechem_core.registry import Registry
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import (
@@ -182,7 +188,9 @@ class _Spec:
     values: Mapping[str, object]
     fold: tuple[int, int] | None
     part: str | None
-    replay: tuple[ReplayStep, ...] | VibeChemError = ()  # an error: the test branch cannot be replayed
+    replay: (
+        tuple[ReplayStep, ...] | VibeChemError
+    ) = ()  # an error: the test branch cannot be replayed
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,7 +227,9 @@ def execute_task(
     kwargs: dict[str, Any] = {k: unpack(v, memo) for k, v in spec.values.items()}
     for port_id, position, output in spec.inputs:
         kwargs[port_id] = deps[position].values[output]
-    for key in sorted((k for k in kwargs if _MULTI in k), key=lambda k: int(k.rpartition(_MULTI)[2])):
+    for key in sorted(
+        (k for k in kwargs if _MULTI in k), key=lambda k: int(k.rpartition(_MULTI)[2])
+    ):
         kwargs.setdefault(key.rpartition(_MULTI)[0], []).append(kwargs.pop(key))
     if spec.kind == "select":
         assert spec.part in ("train", "validation")
@@ -479,7 +489,9 @@ def _steps(
         values: dict[str, object] = {}
         node = nodes[task.node_id]
         block = None if task.kind == "select" else registry.get(node["block_id"])
-        multiple = set() if block is None else {p.port_id for p in block.metadata().inputs if p.multiple}
+        multiple: set[str] = (
+            set() if block is None else {p.port_id for p in block.metadata().inputs if p.multiple}
+        )
         for k, i in enumerate(task.inputs):
             # a multiple input gets one key per edge, gathered in edge order by execute_task (R140)
             key = f"{i.port_id}{_MULTI}{k}" if i.port_id in multiple else i.port_id
