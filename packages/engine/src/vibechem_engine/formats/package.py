@@ -250,9 +250,7 @@ def build_package(
             trained_at=now,
             pipeline=pipeline,
             states=tuple(entries),
-            applicability=_applicability(
-                state, train, data, node_id, plan.input_node, confidence
-            ),
+            applicability=_applicability(state, train, data, node_id, plan.input_node, confidence),
         )
     except ValidationError as exc:
         raise PackageError(f"The package is not valid: {exc.errors()[0]['msg']}") from None
