@@ -8,10 +8,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 import vibechem_engine.api.runs as runs_module
 from vibechem_engine.formats import read_model
+from vibechem_engine.pipeline import Pipeline
+from vibechem_engine.project.datasets import load_dataset
 
 from .test_datasets import CSV, Project, check_error
 from .test_pipelines import Pipelines, _set, edges, node  # pyright: ignore[reportPrivateUsage]
@@ -59,6 +62,86 @@ def _wait(project: Project, export_id: str) -> dict[str, Any]:
             return body
         time.sleep(0.05)
     raise AssertionError("export did not finish")
+
+
+def _run_to_done(project: Project, doc: dict[str, Any], **body: Any) -> None:
+    payload = {"pipeline_id": doc["pipeline_id"], "revision": doc["revision"], **body}
+    response = project.client.post(f"{project.url}/runs", json=payload, headers=project.auth)
+    assert response.status_code == 202, response.text
+    run_id = response.json()["run_id"]
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        state = project.client.get(f"{project.url}/runs/{run_id}", headers=project.auth).json()
+        if state["status"] not in ("queued", "running"):
+            assert state["status"] == "succeeded", state
+            return
+        time.sleep(0.05)
+    raise AssertionError("run did not finish")
+
+
+def _direct_arrays(
+    project: Project, doc: dict[str, Any], seed: int, tmp_path: Path
+) -> dict[str, np.ndarray[Any, Any]]:
+    dataset_id = next(
+        n["params"]["dataset_id"] for n in doc["nodes"] if n["block_id"] == "data.dataset"
+    )
+    executor = Executor(1, tmp_path)
+    try:
+        run = Pipeline(doc).run(
+            {dataset_id: load_dataset(project.folder, dataset_id)},
+            seed=seed,
+            executor=executor,
+        )
+    finally:
+        executor.shutdown()
+    assert run.status == "succeeded", run.errors
+    return dict(run.state("nd_pls").arrays)
+
+
+def _model_arrays(package: Any) -> dict[str, np.ndarray[Any, Any]]:
+    index = [s.node_id for s in package.manifest.states].index("nd_pls")
+    return dict(package.states[index].arrays)
+
+
+def test_model_export_without_a_run_uses_the_default_seed_69(
+    project: Project, pipeline: dict[str, Any], tmp_path: Path
+) -> None:
+    out = tmp_path / "fresh.vcm"
+    response = _export(project, pipeline, out)
+    assert response.status_code == 202, response.text
+    assert _wait(project, response.json()["export_id"])["status"] == "succeeded"
+    assert read_model(out).manifest.seed == 69
+
+
+def test_model_export_uses_the_seed_of_the_newest_finished_run(
+    project: Project, pipeline: dict[str, Any], tmp_path: Path
+) -> None:
+    _run_to_done(project, pipeline, seed=7)
+    out = tmp_path / "run7.vcm"
+    response = _export(project, pipeline, out)
+    assert response.status_code == 202, response.text
+    assert _wait(project, response.json()["export_id"])["status"] == "succeeded"
+    package = read_model(out)
+    assert package.manifest.seed == 7
+
+    got = _model_arrays(package)
+    want_7 = _direct_arrays(project, pipeline, 7, tmp_path)
+    want_69 = _direct_arrays(project, pipeline, 69, tmp_path)
+    assert set(got) == set(want_7)
+    for name, array in want_7.items():
+        np.testing.assert_allclose(got[name], array, rtol=0, atol=1e-12)
+    assert any(not np.array_equal(got[name], want_69[name]) for name in got)
+
+
+def test_model_export_options_seed_wins_over_the_run_seed(
+    project: Project, pipeline: dict[str, Any], tmp_path: Path
+) -> None:
+    _run_to_done(project, pipeline, seed=7)
+    out = tmp_path / "opt11.vcm"
+    response = _export(project, pipeline, out, options={"seed": 11})
+    assert response.status_code == 202, response.text
+    assert _wait(project, response.json()["export_id"])["status"] == "succeeded"
+    assert read_model(out).manifest.seed == 11
 
 
 def test_export_then_predict_flags_nothing_for_the_training_data_and_serves_the_table(

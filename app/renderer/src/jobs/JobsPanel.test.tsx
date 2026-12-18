@@ -27,7 +27,7 @@ const SETTINGS: Schemas["Settings"] = {
   cores_to_use: 3,
   memory_budget_fraction: 0.7,
   cache_cap_bytes: 5_368_709_120,
-  default_seed: 20261117,
+  default_seed: 69,
 };
 
 const SYSTEM: Schemas["SystemInfo"] = {

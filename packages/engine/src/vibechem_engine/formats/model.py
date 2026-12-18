@@ -129,6 +129,7 @@ class ModelManifest(StrictModel):
     trained_at: Timestamp
     pipeline: PipelineFile
     states: tuple[StateEntry, ...]
+    seed: Annotated[int, Field(ge=0)] | None = None
     applicability: Applicability | None = None
 
     @model_validator(mode="after")

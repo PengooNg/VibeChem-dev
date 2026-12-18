@@ -61,7 +61,7 @@ def test_settings_defaults(client: TestClient, auth: dict[str, str]) -> None:
         "cores_to_use": default_cores(physical),
         "memory_budget_fraction": 0.7,
         "cache_cap_bytes": 5368709120,
-        "default_seed": 20261117,
+        "default_seed": 69,
     }
 
 
@@ -72,7 +72,7 @@ EXAMPLE = {  # DATA_MODEL.md §2.2
     "cores_to_use": 1,
     "memory_budget_fraction": 0.7,
     "cache_cap_bytes": 5368709120,
-    "default_seed": 20261117,
+    "default_seed": 69,
 }
 
 

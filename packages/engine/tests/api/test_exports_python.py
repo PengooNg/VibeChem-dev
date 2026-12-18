@@ -173,4 +173,4 @@ def test_python_export_default_seed_and_refusals(
     done = _wait_export(proj, response.json()["export_id"])
     assert done["status"] == "succeeded", done
     assert out.is_file()
-    assert "# Seed: 20261117" in out.read_text(encoding="utf-8")
+    assert "# Seed: 69" in out.read_text(encoding="utf-8")
