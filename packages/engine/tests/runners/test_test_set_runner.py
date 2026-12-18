@@ -167,6 +167,36 @@ def test_a_test_branch_that_differs_from_the_training_chain_fails_loudly() -> No
     assert err.code == "PIPELINE_TEST_BRANCH_MISMATCH"
 
 
+def test_a_test_branch_block_with_another_side_input_fails_loudly() -> None:
+    """Bug #227 (R142, review): same block and params, but its reference comes from the test rows."""
+    doc = _doc(
+        [
+            _node("src", "data.dataset", {"dataset_id": "cal"}),
+            _node("split", "split.random", {"test_fraction": 0.25, "seed": 3}),
+            _node("nr", "preprocess.normalise_reference", {}),
+            _node("t_nr", "preprocess.normalise_reference", {}),
+            _node("pls", "model.pls", {"n_components": 3, "n_components_mode": "fixed"}),
+            _node("ts", "validate.test_set", {}),
+        ],
+        [
+            ("src", "spectra", "split", "spectra"),
+            ("split", "train", "nr", "spectra"),
+            ("split", "train", "nr", "reference"),
+            ("nr", "spectra", "pls", "spectra"),
+            ("pls", "model", "ts", "model"),
+            ("split", "test", "t_nr", "spectra"),
+            ("split", "test", "t_nr", "reference"),
+            ("t_nr", "spectra", "ts", "spectra"),
+        ],
+    )
+    pipe = Pipeline(doc)
+    run = pipe.run({"cal": _spectra(n=80, p=12)}, seed=0, max_workers=1)
+    assert run.status == "failed", dict(run.errors)
+    err = run.errors["ts:run"]
+    assert isinstance(err, BlockInputError)
+    assert err.code == "PIPELINE_TEST_BRANCH_MISMATCH"
+
+
 def test_test_set_after_cv_and_cache_preserves_fitted_rows(tmp_path: Path) -> None:
     ds = _spectra(n=80, p=12)
     doc = _doc(

@@ -98,7 +98,7 @@ from vibechem_core.blocks.validate.permutation import (
     prepare_permutation,
 )
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
+from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import (
@@ -181,7 +181,7 @@ class _Spec:
     values: Mapping[str, object]
     fold: tuple[int, int] | None
     part: str | None
-    replay: tuple[ReplayStep, ...] | BlockInputError = ()  # an error: the test branch cannot be replayed
+    replay: tuple[ReplayStep, ...] | VibeChemError = ()  # an error: the test branch cannot be replayed
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,7 +227,7 @@ def execute_task(
     block = spec.block()
     params: object = parse_params(block.params_type, spec.params)  # pyright: ignore[reportUnknownVariableType]
     replay_warnings: list[Warning] = []
-    if isinstance(spec.replay, BlockInputError):
+    if isinstance(spec.replay, VibeChemError):
         raise spec.replay
     if spec.replay and isinstance(kwargs.get("spectra"), SpectralDataset):
         kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
@@ -487,11 +487,11 @@ def _steps(
                 values[i.port_id] = done[i.task_id].values[i.output]
         node = nodes[task.node_id]
         block = None if task.kind == "select" else registry.get(node["block_id"])
-        replay: tuple[ReplayStep, ...] | BlockInputError = ()
+        replay: tuple[ReplayStep, ...] | VibeChemError = ()
         if task.kind == "run" and node["block_id"] == TEST_SET:
             try:
                 replay = replay_steps(task.node_id, pipeline, registry, done, sharer)
-            except BlockInputError as exc:  # raised by the task, so the run reports it on the node
+            except VibeChemError as exc:  # raised by the task, so the run reports it on the node
                 replay = exc
         return (
             _Spec(

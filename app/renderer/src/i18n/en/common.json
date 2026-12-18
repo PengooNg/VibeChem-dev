@@ -1403,7 +1403,8 @@
       "conversion_unsupported": "a {{from_type}} output cannot be turned into a {{to_type}} input yet.",
       "block_version_mismatch": "this block was saved with a version that does not match the installed one. Delete it and add it again.",
       "folds_source_mismatch": "the folds and the model must come from the same dataset.",
-      "leakage": "a fitted step would learn from validation or test data. Split the data before this step."
+      "leakage": "a fitted step would learn from validation or test data. Split the data before this step.",
+      "test_branch_mismatch": "The test spectra do not pass through the start of the model's training preprocessing, so it cannot be applied to them. Training: {{expected}}; test branch: {{found}}. Connect the test rows straight to the test set, or give them the same first steps."
     },
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",

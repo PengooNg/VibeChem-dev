@@ -102,7 +102,7 @@ def replay_steps(
     while nodes[model_node]["block_id"] == CrossValidation.block_id:
         inner = into(model_node, "model")
         if inner is None:
-            return ()
+            raise mismatch([], [])
         model_node = str(inner["from_node"])
     model_meta = registry.meta(nodes[model_node]["block_id"])
     if not model_meta.inputs or model_meta.inputs[0].port_type != "Spectra":
@@ -131,13 +131,19 @@ def replay_steps(
         test.append((src, out_port))
         edge = into(src, meta.inputs[0].port_id)
 
+    if boundary is None:  # the test rows come from no split test output or dataset
+        raise BlockInputError(
+            TEST_BRANCH_MISMATCH,
+            {"port_id": "spectra", "expected": "split.*:test or data.dataset", "found": chain_ids(test)},
+        )
+
     # Step 2: the training chain, upstream from the model's first input to the same split's
     # train output (or to a data.dataset for an external test set); splits on the way are skipped
     train: list[tuple[str, str]] = []
     seen: set[str] = set()
     reached = False
     edge = into(model_node, model_meta.inputs[0].port_id)
-    while edge is not None and boundary is not None:
+    while edge is not None:
         src, out_port = str(edge["from_node"]), str(edge["from_port"])
         block_id = str(nodes[src]["block_id"])
         if boundary[1] == "test" and src == boundary[0] and out_port == "train":
@@ -168,6 +174,14 @@ def replay_steps(
         block = registry.get(nodes[nid]["block_id"])
         return parse_params(block.params_type, nodes[nid].get("params", {}))  # pyright: ignore[reportUnknownVariableType]
 
+    def side_inputs(nid: str) -> dict[str, tuple[str, str]]:  # e.g. a reference spectrum
+        first = registry.meta(nodes[nid]["block_id"]).inputs[0].port_id
+        return {
+            str(e["to_port"]): (str(e["from_node"]), str(e["from_port"]))
+            for e in edges
+            if e["to_node"] == nid and e["to_port"] != first
+        }
+
     for (t_id, t_port), (c_id, c_port) in zip(test, train, strict=False):
         t_block = str(nodes[t_id]["block_id"])
         if (
@@ -175,6 +189,7 @@ def replay_steps(
             or t_port != c_port
             or registry.meta(t_block).fitted
             or params_of(t_id) != params_of(c_id)
+            or side_inputs(t_id) != side_inputs(c_id)
         ):
             raise mismatch(train, test)
 
