@@ -251,8 +251,8 @@ def build_package(
             pipeline=pipeline,
             states=tuple(entries),
             applicability=_applicability(
-                state, train, data.axis, node_id, plan.input_node, confidence
-            ).model_copy(update={"signal_unit": data.signal_unit}),
+                state, train, data, node_id, plan.input_node, confidence
+            ),
         )
     except ValidationError as exc:
         raise PackageError(f"The package is not valid: {exc.errors()[0]['msg']}") from None
@@ -260,7 +260,7 @@ def build_package(
 
 
 def _applicability(
-    state: State, train: SpectralDataset, axis: Axis, model_node: str, input_node: str,
+    state: State, train: SpectralDataset, data: SpectralDataset, model_node: str, input_node: str,
     confidence: float,
 ) -> Applicability:  # fmt: skip
     a = state.arrays
@@ -303,7 +303,8 @@ def _applicability(
         approximated = any(isinstance(w.message, VibeChemWarning) for w in caught)
     return Applicability(
         model_node=model_node, input_node=input_node, n_train=n, n_components=n_lv,
-        confidence=confidence, axis=AxisSpec(unit=axis.unit, values=tuple(map(float, axis.values))),
+        confidence=confidence, axis=AxisSpec(unit=data.axis.unit, values=tuple(map(float, data.axis.values))),
+        signal_unit=data.signal_unit,
         y_columns=tuple(cast(list[str], state.values["y_columns"])),
         y_min=tuple(map(float, train.y.min(axis=0))), y_max=tuple(map(float, train.y.max(axis=0))),
         t2_limit=t2_limit, q_limit=q_limit, q_limit_approximated=approximated,
