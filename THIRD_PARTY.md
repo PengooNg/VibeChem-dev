@@ -50,6 +50,8 @@ Quasar is the first port source for spectroscopy algorithms and readers (ARCHITE
 |---|---|---|---|
 | https://github.com/quasars/orange-spectroscopy | `df9246d7d6d7537b18ef5852e30c6ce212ebc92c` (release 0.9.4, 2026-11-20) | GPL-3.0-or-later (Copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors) | Code it vendors keeps its own licence and must be credited too: `utils/spc/` (Rohan Isaac's `spc`, GPL-3.0, commit f35b90f), `utils/specio/` (BSD-3, Guillaume Lemaitre 2017 + Diamond Light Source), `utils/pymca5/` (MIT, ESRF), `utils/skimage/` (BSD-3, scikit-image 0.25.2), `preprocess/als/baseline.py` (LGPL-3.0-or-later, M. Wieser / irfpy — not ported, wrapped `pybaselines` instead) |
 | https://github.com/biolab/orange3 | `562b03c91319acd75282799edfd33bd01231bef6` (2026-11-20) | GPL-3.0+ (Copyright (c) 2016 Bioinformatics Laboratory, University of Ljubljana, Faculty of Computer and Information Science) | Non-widget code only, plus the compute function `permutation()` in `Orange/widgets/evaluate/owpermutationplot.py` |
+| https://github.com/PengooNg/orange-spectroscopy | `1a24f0d91a900824e8976a1c6c702381b7020a2f` (2026-12-18) | GPL-3.0-or-later | Quan's fork of `quasars/orange-spectroscopy` (Phase 7+ algorithm/formula reference and port source; same upstream third-party notices apply) |
+| https://github.com/PengooNg/orange3 | `47e80d626900a579c8562da5b6f0d4f00db3ebfe` (2026-12-18) | GPL-3.0+ | Quan's fork of `biolab/orange3` (Phase 7+ non-widget algorithm/formula reference and port source) |
 
 ## Bundled assets (fonts, icons, data)
 

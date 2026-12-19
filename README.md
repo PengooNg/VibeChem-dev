@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/brand/logo-title.svg" alt="VibeChem" width="240" />
+</p>
+
 # VibeChem
 
 A free, open-source desktop app for chemometrics on vibrational and hyperspectral spectra. You build an analysis by connecting blocks on a canvas.
