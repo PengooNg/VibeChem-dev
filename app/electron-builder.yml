@@ -6,6 +6,7 @@ appId: org.vibechem.app
 productName: VibeChem
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 directories:
+  buildResources: build
   output: dist
 # The renderer and main process are bundled by electron-vite; node_modules are not needed
 # (every package is a devDependency, so electron-builder copies none).

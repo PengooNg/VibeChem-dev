@@ -276,6 +276,15 @@ describe("App", () => {
     });
     expect(useFigureComposer.getState().panels).toHaveLength(0);
   });
+
+  it("renders the brand logo beside the VibeChem heading without duplicating the accessible name", () => {
+    renderApp();
+    const heading = screen.getByRole("heading", { name: "VibeChem" });
+    const img = heading.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("aria-hidden")).toBe("true");
+    expect(img?.getAttribute("src")).toBeTruthy();
+  });
 });
 
 describe("i18n string files", () => {

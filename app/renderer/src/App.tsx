@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "./api/errorText";
+import logoUrl from "./assets/logo.svg";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { TemplateCards } from "./canvas/TemplateCards";
@@ -299,7 +300,10 @@ export function App() {
           At 640 CSS px (200 % zoom) the bar wraps to a second row instead of overlapping and
           hides the secondary meters below 960 px (R127 (c)). */}
       <header className="bg-surface flex h-auto min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3">
-        <h1 className="shrink-0 text-sm font-semibold">{t("app.name")}</h1>
+        <h1 className="flex shrink-0 items-center gap-1.5 text-sm font-semibold">
+          <img src={logoUrl} alt="" aria-hidden className="h-5 w-5 shrink-0" />
+          {t("app.name")}
+        </h1>
         <ProjectBar />
         <ProgressPill
           onFocusNode={(nodeId) => {

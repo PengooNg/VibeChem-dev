@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
+import { existsSync } from "node:fs";
 import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -145,13 +146,24 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+function windowIconPath(): string | undefined {
+  if (process.platform === "darwin") return undefined;
+  const candidates = [
+    join(import.meta.dirname, "../renderer/icon.png"),
+    join(app.getAppPath(), "renderer/public/icon.png"),
+  ];
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
 function createWindow(): void {
+  const icon = windowIconPath();
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
     minHeight: 600,
     show: false,
+    ...(icon !== undefined ? { icon } : {}),
     webPreferences: {
       ...WEB_PREFERENCES,
       preload: join(import.meta.dirname, "../preload/index.cjs"),
