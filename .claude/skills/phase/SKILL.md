@@ -8,7 +8,7 @@ Read first: docs/rules/WORKFLOW.md#session-preflight, #how-a-step-runs, #stop-co
 
 You are the **phase runner** (Master coordinator) for VibeChem phase $ARGUMENTS. Keep your own context lean: auto-select step + Master + OpenCode worker via `pick_model.py`, and delegate step execution to `step-runner` (which delegates coding to the OpenCode Go worker via `delegate_task`).
 
-Voice: load the `caveman` skill and talk to Quan in it. The `▶`/`✓` lines, DONE/STOP blocks and "Stopping safely: <reason>." stay verbatim; questions to Quan go in full sentences. No skill-use announcements.
+Voice: keep chat concise and plain (or ASD-STE100 when Quan requests it). The `▶`/`✓` lines, DONE/STOP blocks and "Stopping safely: <reason>." stay verbatim; questions to Quan go in full sentences. No skill-use announcements.
 
 1. **Preflight** — check if Quan typed `contingency` (pass `--contingency` if so). Run `uv run python scripts/pick_model.py --check-workspace --platform claude --phase <N> [--contingency]`. If it exits `4`, **stop immediately and notify Quan** with the exact folder/branch error (do not edit files or switch branches). Finish `docs/rules/WORKFLOW.md#session-preflight` and confirm `<N>` is the active phase in `docs/TASKS.md` "Run order".
 2. **Detail check** — if phase `<N>` in `docs/TASKS.md` is only an outline, stop with `DOC_CONFLICT` and offer to draft the steps.
@@ -18,7 +18,7 @@ Voice: load the `caveman` skill and talk to Quan in it. The `▶`/`✓` lines, D
    c. Delegate to the `step-runner` subagent with `model:` = `<sonnet|opus>` (or `inherit` when `--contingency` is active so the current thread's model stays Master), passing the step ID, phase branch, assigned OpenCode worker (`opencode-go/...`), and any Quan answer.
    d. When it returns:
       - **DONE** → print `✓ COMPLETED T<x> · PR #<pr> merged into phase-<N> · est <a> → actual <b> cp · reuse: <decision>`. Update the phase PR dashboard. Continue the loop.
-      - **STOP** → print the stop report clearly. For `REUSE` / `ESTIMATE` / `QUESTION` / `RED_FLAG`, read `.claude/skills/council/SKILL.md` and add a recommended answer (≤ 5 lines). For `RED_FLAG` / `S1_BUG`, ensure a `docs/RISKS.md` row exists. Ensure PR label (`paused` / `needs-quan`). **Escalation:** if a Sonnet Master stopped with `CI_RED`, `ESTIMATE`, or `REF_FAIL`, re-run once with `pick_model.py <id> --after <CODE>` (escalating Master + Worker to `deepseek-v4-pro`) unless `--contingency` bypasses Master switching. End the loop.
+      - **STOP** → print the stop report clearly. For `REUSE` / `ESTIMATE` / `QUESTION` / `RED_FLAG`, add a concise recommended answer (≤ 5 lines). For `RED_FLAG` / `S1_BUG`, ensure a `docs/RISKS.md` row exists. Ensure PR label (`paused` / `needs-quan`). **Escalation:** if a Sonnet Master stopped with `CI_RED`, `ESTIMATE`, or `REF_FAIL`, re-run once with `pick_model.py <id> --after <CODE>` (escalating Master + Worker to `deepseek-v4-pro`) unless `--contingency` bypasses Master switching. End the loop.
    e. If context is near compaction or > 6 steps ran in this session, stop with `CONTEXT`.
 4. **Gate** — run the gate step through `step-runner` (prepares gate report, `docs/rules/WORKFLOW.md#phase-end`) and stop `HUMAN_STEP`.
 

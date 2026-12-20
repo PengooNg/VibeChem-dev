@@ -1,6 +1,6 @@
 # AGENTS.md — rules for Antigravity & OpenCode on VibeChem
 
-> v1.3 · 2026-12-16 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
+> v1.4 · 2026-12-20 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Phase 0–6 details live in `docs/archive/`. Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
 
 > **OpenCode Execution Worker Override:** If you are an OpenCode Go subagent (`deepseek-*`, `mimo-*`, `minimax-*`, `kimi-*`, `qwen*`, `glm-*`) dispatched by a Master, follow `docs/rules/WORKER.md` and your Execution Packet ONLY. Ignore Antigravity Master workflow rules below.
 
@@ -10,18 +10,17 @@ Owner and only human reviewer: **Quan**.
 
 ## Precedence
 1. **Fixed mechanics**: `.agents/hooks.json` + `.agents/hooks/agy_gate.py` (wrapping `scripts/permission_gate.py` + `.claude/hooks/quiet_tests.py`), `scripts/merge_step.py`, branch protection, `T<x> cpN:` prefix, and `scripts/pick_model.py`.
-2. **Quan's decisions**: D1–D6 (tooling v0.5), R1–R5 (2026-11-27), and Master/Worker orchestration (2026-12-15).
-3. **ponytail and ECC** (mounted from `.claude/skills/` via `.agents/skills.json`, and `.claude/agents/` checklists).
-4. Everything else: this file, `docs/rules/*`, `docs/TOOLS.md`, `docs/QA.md`, `docs/UI_GUIDE.md`, and the other docs. Details: docs/rules/PRECEDENCE.md.
+2. **Quan's decisions**: D1–D6 (tooling v0.5, revised 2026-12-20), R1–R5 (2026-11-27), and Phase 7 Master/Worker scheme (2026-12-20).
+3. **ponytail and ECC reviewer agents** (mounted from `.claude/skills/` via `.agents/skills.json`, and `.claude/agents/` checklists).
+4. Everything else: this file, `docs/rules/*`, `docs/TOOLS.md`, `docs/QA.md`, `docs/UI_GUIDE.md`, Taste Skill, Emil Kowalski's skills. Details: docs/rules/PRECEDENCE.md.
 
-## Master / Worker Orchestration (`next step` & `contingency`)
-- **Master role (Gemini 4 Neon):** read full specs, write `.cache/worker-briefs/<step-id>.md`, auto-delegate coding via `delegate_task` (`docs/rules/WORKER.md`), review diffs, verify `check.py --fast`, update docs, and merge (unless 👤).
-- **`next step`:** run `uv run python scripts/pick_model.py --next <N> --platform antigravity` (or `<step-id> --info --platform antigravity`) to auto-pick step, Master tier (`neon` default; `neon (high)` ONLY for `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation), and shared-meter OpenCode Go worker (`deepseek-v4.1-flash`, `mimo-v2.6-pro`, `deepseek-v4-pro`, escalation-only `minimax-m4`).
-- **`contingency`:** pass `--contingency` to bypass auto-Master selection and run orchestration on the current thread's model while still delegating to the OpenCode worker.
-- **Master-Solo override:** if OpenCode Go hits its limit or Quan commands Neon to replace the worker directly, implement the step solo with zero config changes and log `Model: <master> (solo)` in `docs/PROGRESS.md`.
-- **Gemini 4 Hydrogen:** runs 4-theme × 3-locale × multi-viewport (`800×600`–`2560×1440`, `200%` zoom) visual sweeps, `/audit-ui`, i18n checks, CI log triage, and `/status`.
-- **No 90% quota gate & no mandatory cross-platform Neon stop:** Master-reviews-Worker already ensures author ≠ judge; `HARD_PATHS` merge stops are retired (only 👤 steps stop `HUMAN_STEP`).
-- **Voice:** Keep chat concise; never put caveman phrasing inside files (docs/rules/PRECEDENCE.md#voice). Fixed `▶`/`✓`/DONE/STOP/`Status:` formats stay verbatim.
+## Phase 7 Master / Worker Orchestration & Evaluation Scheme
+- **Branch & single PR:** Phase 7 stays on `t7-phase7-work` targeting `phase-7` (PR #232). Never push directly to `phase-7` or `main`.
+- **Master (Gemini 4 Neon):** read specs, write one-page `.cache/worker-briefs/<id>.md`, swarm **only** `opencode-go/deepseek-v4.1-flash` (`1×`, max 3–4 concurrent disjoint worktrees; serial when stacked). Never swarm Pro or MiniMax. Escalate after 2 failed Flash retries directly to Claude Sonnet 5.5 (UI/TS/review) or Opus 5.5 (core/math/architecture/security).
+- **Two-tier evaluation:** Workers run fast 10–20 s area proxies (`vitest <file>` + `tsc`, or `pytest <file>` + `ruff` + `pyright`) and return a 7-field short report (`Task ID`, `Task Name`, `Status`, `How`, `Why`, `Checks`, `Ref`). Master runs full `scripts/check.py --fast` + one Claude Sonnet/Opus audit + `/audit-ui full` (**Taste Skill** + **Emil Kowalski's 4 skills** + `@axe-core/playwright`) **once per section** before pushing one checkpoint.
+- **Outside Phase 7 / Master-Solo:** `uv run python scripts/pick_model.py --next <N> --platform antigravity`; `--contingency` keeps current thread as Master; Master-Solo logs `Model: <master> (solo)` in `docs/PROGRESS.md`.
+- **Gemini 4 Hydrogen:** multi-theme × locale × viewport (`800×600`–`2560×1440`, `200%` zoom) visual sweeps, `/audit-ui`, i18n checks, CI triage, and `/status`.
+- **Voice:** Keep chat concise (use ASD-STE100 when requested); never put shorthand inside files (docs/rules/PRECEDENCE.md#voice). Fixed `▶`/`✓`/DONE/STOP/`Status:` formats stay verbatim.
 
 ## Verification & Parity Rules
 - **TDD & verification:** Write a failing test first for non-trivial logic; debug via root-cause reproduction (`docs/QA.md#6-bug-protocol`); never claim DONE/ready/fixed without running `uv run python scripts/check.py --fast` and observing 0 failures.

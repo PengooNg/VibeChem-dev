@@ -80,6 +80,13 @@ Four themes, same token names, chosen in settings (T4.06h; first start follows t
 Components read tokens only. Contrast numbers are checked per theme; the exceptions in C1 and §2.3 apply to all four.
 *Built in T4.06h (2026-12-06):* `data-theme="daylight|golden-hour|moonlight|campfire"` on the root; values in `app/renderer/src/ui/tokens.css` (daylight and moonlight = the direction A values of §1.1 and the T4.06r prototype; class hues as §2.2). The choice is kept on this machine (renderer storage), the window chrome follows it (light or dark), and the theme setting sits in the top bar until a settings panel exists. Contrast on `--surface` (daylight / moonlight): `--text` 18.5 / 14.9, `--text-muted` 6.0 / 7.0 (5.3 / 6.4 on `--surface-2`), `--primary` 18.5 / 14.9, `--focus` 5.1 / 7.2, `--state-error` 5.6 / 5.1, `--state-warning` 4.2 / 8.8, `--node-border-selected` 6.0 / 7.0, class hues ≥ 4.4 / ≥ 7.9, `--state-ring` 2.1 / 2.4 (the §2.3 exception).
 
+### 1.3 Phase 7 Color Principle & Visual Reset Criteria
+*Added 2026-12-20 (Quan's Phase 7 UI/UX reset intake).* Apply these rules when resetting `tokens.css` and shared components in Phase 7:
+- **60-30-10 balance:** 60% calm neutral canvas (`--bg`), 30% distinctly stepped panel and card surfaces (`--surface`, `--surface-2`) with crisp borders, and 10% restrained brand accent derived from the VibeChem prism logo (`#FF157F` → `#714892` → `#007BA7`).
+- **WCAG AA contrast across all 4 themes:** text `>= 4.5:1`; UI controls, borders, and state rings `>= 3.0:1` (retiring the v0.7 `2.0:1` ring contrast waiver in Phase 7).
+- **Tactile radii & calm spring motion:** concentric `8 px / 6 px / 4 px` radii (matching §0 C2) and interruptible spring transitions where helpful (honoring `prefers-reduced-motion`).
+- **Overlap choice gate:** When multiple UI asset or component sources overlap (including `UI-sources.xlsx` and free MIT kits), compare options clearly and ask Quan before locking final tokens or components.
+
 ### 2.1 Neutrals (UI chrome) — A+B warm ramp
 *Accepted by Quan, 2026-12-06 (T4.06r change 2).* Values from §1.1; was Tailwind zinc.
 | Token | Light | Dark | Use |
@@ -236,7 +243,7 @@ Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/
 - Settings → "Show tips for students" (default on); expert mode hides them.
 - All tooltip text in EN/JA/VI; stored as i18n keys referenced by the block definition, not hard-coded in components. EN source text is edited with ux-copy and Humanizer.
 - **Learn popover** (blocks with Learn content; others keep the plain tooltip): opens by hover intent (§0 C8). Content order: title · class · one sentence · *animation slot (Quan's design; hidden while empty)* · intuition line · one practical use · "Learn more".
-- **Learn tab** in the right dock (§5). Sections, in this order, **unnumbered** (Impeccable bans decorative section numbers): Overview · Intuition · Mathematics (KaTeX, every symbol defined) · *Interactive demo (Quan's design; hidden while empty)* · Spectroscopy use (NIR/IR/Raman; illustrative or cited) · Parameters (default, range, unit, effect) · Limitations and pitfalls · References (from the block's `references` only, F-75; never invented). Opening it never changes viewport, zoom or selection (§0 C11).
+- **Learn tab** in the right dock (§5). Sections, in this order, **unnumbered** (Taste Skill bans decorative section numbers): Overview · Intuition · Mathematics (KaTeX, every symbol defined) · *Interactive demo (Quan's design; hidden while empty)* · Spectroscopy use (NIR/IR/Raman; illustrative or cited) · Parameters (default, range, unit, effect) · Limitations and pitfalls · References (from the block's `references` only, F-75; never invented). Opening it never changes viewport, zoom or selection (§0 C11).
 - Learn content lives in the renderer (`app/renderer/src/learn/`), i18n namespace `learn`; it loads lazily per block.
 
 ### 7.1 Learn animations — reserved for Quan
@@ -282,4 +289,4 @@ Style reference: 3Blue1Brown. The contract is `LearnAnimation` in `app/renderer/
 - Respect `prefers-reduced-motion`.
 
 ## 10. Design tools and precedence
-This file is the **only** design specification. Impeccable, ui-ux-pro-max and Emil Kowalski's skills (TOOLS.md) help apply and review it; when they disagree with this file, this file wins and the disagreement becomes a proposed change here, **except Impeccable's bans** (`.claude/skills/impeccable/reference/craft-floor.md`, "Refuse"): a ban hit is never silently kept — it goes to Quan as a proposed change here. The `audit-ui` skill (`.claude/skills/audit-ui/`) measures screens against §0 and runs Impeccable `detect` on every audit. No PRODUCT.md, DESIGN.md or other design docs are created.
+This file is the **only** design specification. **Emil Kowalski's 4 skills** (`break-ui`, `review-animations`, `animation-performance`, `prototype`), **Taste Skill** (`.claude/skills/taste-skill/SKILL.md`), and **`audit-ui`** (`.claude/skills/audit-ui/` `probe.js` + `@axe-core/playwright`) help critique and verify it (TOOLS.md). When a skill disagrees with this file, this file wins and the disagreement becomes a proposed change here for Quan. No separate PRODUCT.md or DESIGN.md files are created. When multiple UI component sources overlap, ask Quan before locking the final choice.

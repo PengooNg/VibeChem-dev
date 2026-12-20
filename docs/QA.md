@@ -130,7 +130,9 @@ Review depth scales with **risk, step cost, and diff size** so small, low-risk c
 |---|---|---|
 | **R0 — Small / Low-risk** | `Size S`, diff ≤ 150 changed lines (excluding lockfiles/generated schemas), no `HARD_PATHS`, not 🔒/👁/`S1_BUG`, no error-handling/I/O/async/subprocess changes | **`ponytail-review` only** (single pass on `git diff origin/<phase-branch>...HEAD`). Skip `silent-failure-hunter` and specialist agents. |
 | **R1 — Standard** | `Size M`, OR diff > 150 changed lines, OR touches error-handling/I/O/async/subprocess boundaries in `packages/` or `scripts/`, OR `app/` non-👁 UI change | **`ponytail-review` + `silent-failure-hunter`** (for `packages/` or `scripts/`). Add `cpp-reviewer` only if `packages/native/**` C++/CMake changed; add `/audit-ui quick` + screenshots only if `app/renderer/**` changed. |
-| **R2 — High-risk** | `HARD_PATHS` (`pick_model.py --check-diff` lists matched paths), `Size L`, `⚑opus`, 🔒, 👁, `S1_BUG`, T2.05, or phase gate | **Full touched-area stack:** `ponytail-review` + `silent-failure-hunter` + area specialists (`cpp-reviewer` on `packages/native/**`, `mle-reviewer` on leakage/splits/metrics/gates, `/security-review` on 🔒, `/audit-ui full` + `break-ui` on 👁 + `Hydrogen` multi-viewport/theme/locale sweep). Worker implementation + Master review satisfies author ≠ judge; separate Neon `/review-pr` is optional on demand. |
+| **R2 — High-risk** | `HARD_PATHS` (`pick_model.py --check-diff` lists matched paths), `Size L`, `⚑opus`, 🔒, 👁, `S1_BUG`, T2.05, or phase gate | **Full touched-area stack:** `ponytail-review` + `silent-failure-hunter` + area specialists (`cpp-reviewer` on `packages/native/**`, `mle-reviewer` on leakage/splits/metrics/gates, `/security-review` on 🔒, `/audit-ui full` + `break-ui` + `taste-skill` on 👁 + `Hydrogen` multi-viewport/theme/locale sweep). Worker implementation + Master review satisfies author ≠ judge; separate Neon `/review-pr` is optional on demand. |
+
+*Phase 7 batching (`t7-phase7-work`, PR #232):* Workers run fast 10–20 s area proxy checks inside each micro-task; Master runs full `scripts/check.py --fast` plus one Claude Sonnet/Opus audit and `/audit-ui full` once per completed **section** before pushing one checkpoint to PR #232.
 
 **Who reviews what**
 Quan is the only human reviewer: everything goes to him (CODEOWNERS), and he spot-checks merged steps and reviews fully at the phase gate. The agent lenses above cover what a second reviewer would; open findings from any tier go into `docs/RISKS.md`.
@@ -168,7 +170,7 @@ Use the items that exist at that phase:
 | 8. Close and reopen the project; everything is restored (e2e: `app/e2e/qa-8-reopen.spec.ts`; results come back from the cache on the next Run) | 4 |
 | 9. Switch language EN → JA → VI; no missing strings (e2e: `app/e2e/qa-9-language.spec.ts`; missing keys: `pnpm check:i18n`) | 4 |
 | 10. Export a report; numbers and references are correct (e2e: `app/e2e/export.spec.ts` exports the HTML report and the PDF; numbers and references: `packages/engine/tests/api/test_exports_report.py`) | 6 |
-UI review at the gate (every phase that changed `app/`): one Impeccable `audit` + `accessibility-review` over every screen changed in the phase; findings → `docs/RISKS.md` or new steps (docs/TOOLS.md#51-visual-check-by-step-type).
+UI review at the gate (every phase that changed `app/`): `/audit-ui full` (Emil Kowalski's skills + Taste Skill + `@axe-core/playwright`) over every screen changed in the phase; findings → `docs/RISKS.md` or new steps (docs/TOOLS.md#51-visual-check-by-step-type).
 Write findings as GitHub issues labelled `qa-gate`. S1/S2 findings block the phase merge. `docs/RISKS.md` updated (new rows from the gate audits; reviewed rows get a new "Last reviewed" date).
 
 ### 9.2 Release (on clean machines/VMs for each OS)

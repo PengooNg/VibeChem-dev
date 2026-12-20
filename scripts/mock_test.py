@@ -238,6 +238,10 @@ def _route_preview(root: Path, step_id: str, *, platform: str, contingency: bool
     tasks_text = tasks_file.read_text(encoding="utf-8")
     block = pick_mod.step_block(tasks_text, step_id)
     if block is None:
+        archived_tasks = root / "docs" / "archive" / "TASKS-phases-0-6.md"
+        if archived_tasks.is_file():
+            block = pick_mod.step_block(archived_tasks.read_text(encoding="utf-8"), step_id)
+    if block is None:
         msg = f"unknown step ({step_id})"
         return {"master": msg, "worker": msg, "hard_path": msg, "reviewer": msg}
     heading, files = block

@@ -78,5 +78,5 @@ An **L** estimate: split the step into `T<x>a`, `T<x>b` … in TASKS.md (same fo
 - The best option has a licence, maintenance or size concern.
 - Your estimate is more than double the size given in TASKS.md.
 - The reuse decision changes the architecture or adds a native dependency.
-For a `REUSE` stop the phase runner reads `.claude/skills/council/SKILL.md` and drafts the recommended answer (≤ 5 lines).
+For a `REUSE` stop the phase runner drafts a concise recommended answer (≤ 5 lines) for Quan.
 Adding a pure-Python dependency that is already listed as a candidate in TECH_STACK.md §11 for this step, with an acceptable licence and no concern above, does **not** need a stop: approve it in the PR (and add a `docs/RISKS.md` row if a concern stays open).
