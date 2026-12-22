@@ -197,41 +197,34 @@ describe("tabs", () => {
     expect(store.deleted).toEqual(["ppl_1"]);
   });
 
-  it("moves the file to the bin before the engine removes the pipeline", async () => {
+  it("moves a backup copy to the bin before the engine removes the pipeline", async () => {
     const trash = withBin(() => Promise.resolve(true));
     await close("ppl_2");
-    expect(trash).toHaveBeenCalledWith("demo-project", "ppl_2");
+    expect(trash).toHaveBeenCalledWith("demo-project", "ppl_2", "Two");
     expect(store.log).toEqual(["trash ppl_2", "delete ppl_2"]);
     expect(useTabs.getState().open).toEqual(["ppl_1"]);
   });
 
-  it("takes a 404 as removed once the file is in the bin", async () => {
+  it("keeps the tab and shows the error when the engine cannot remove it (including 404)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     withBin(() => Promise.resolve(true));
     store.deleteError = new EngineRequestError(404);
     await close("ppl_2");
-    expect(useTabs.getState().open).toEqual(["ppl_1"]);
-    expect(useTabs.getState().error).toBeNull();
-  });
-
-  it("keeps the tab and shows the error when the engine cannot remove it", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    store.deleteError = new EngineRequestError(404); // nothing was moved to the bin
-    await close("ppl_2");
     expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2"]);
     expect(useTabs.getState().error).toBe(store.deleteError);
-    withBin(() => Promise.resolve(true));
     store.deleteError = new EngineRequestError(500);
     await close("ppl_2");
     expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2"]);
     expect(useTabs.getState().error).toBe(store.deleteError);
   });
 
-  it("still removes the pipeline when the bin refuses the file", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("keeps the tab and refuses permanent deletion when the bin rejects the copy", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     withBin(() => Promise.reject(new Error("no bin")));
     await close("ppl_2");
-    expect(warn).toHaveBeenCalled();
-    expect(store.deleted).toEqual(["ppl_2"]);
+    expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2"]);
+    expect(useTabs.getState().error?.message).toBe("no bin");
+    expect(store.deleted).toEqual([]);
   });
 
   it("knows an empty tab, and never calls an unseen one empty", async () => {

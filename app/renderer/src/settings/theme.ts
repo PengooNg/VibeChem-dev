@@ -31,8 +31,12 @@ export function isDarkTheme(theme: Theme): boolean {
 
 /** The saved choice (with legacy migration); on first start follows OS dark/light preference. */
 export function initialTheme(): Theme {
-  const saved = normalizeTheme(localStorage.getItem(KEY));
-  if (saved !== null) return saved;
+  try {
+    const saved = normalizeTheme(localStorage.getItem(KEY));
+    if (saved !== null) return saved;
+  } catch {
+    // Private or unavailable storage: fall back to the OS preference.
+  }
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "moonlight" : "daylight";
 }
 
@@ -92,7 +96,11 @@ export function setTheme(theme: Theme, options: RevealOrigin = {}): void {
   const update = (): void => {
     useTheme.setState({ theme });
     apply(theme);
-    localStorage.setItem(KEY, theme);
+    try {
+      localStorage.setItem(KEY, theme);
+    } catch {
+      // Private or unavailable storage: keep the in-memory theme and repaint plots.
+    }
     // Canvases do not follow CSS: repaint them before the browser takes the new snapshot.
     flushThemeRedraws();
     if (requested === theme) requested = null;

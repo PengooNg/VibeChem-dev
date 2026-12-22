@@ -17,7 +17,7 @@ import i18n from "@/i18n";
 import { useCoresSetting } from "@/jobs/useJobs";
 import { useLearn } from "@/learn/state";
 import { LIBRARY_SEARCH_ID } from "@/library/dragType";
-import { isDarkTheme, setTheme, useTheme } from "@/settings/theme";
+import { toggleTheme } from "@/settings/theme";
 import { loadUpdate, openDownloadPage, useUpdate } from "@/settings/update";
 
 import { selectedTargets, useCanvasView } from "./canvasView";
@@ -60,7 +60,7 @@ const NOT_TEXT = ["button", "checkbox", "color", "file", "image", "radio", "rang
   .concat("reset", "submit")
   .map((type) => `:not([type="${type}"])`)
   .join("");
-const EDITABLE = `input${NOT_TEXT}, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]`;
+const EDITABLE = `input${NOT_TEXT}, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"]`;
 
 /** Whether typing goes into `el`, so that Edit commands mean its text. */
 export function isEditableElement(el: Element | null): boolean {
@@ -549,7 +549,7 @@ const DEFINITIONS = {
     labelKey: "app_menu.toggle_theme",
     defaultLabel: "Switch between day and night",
     execute: () => {
-      setTheme(isDarkTheme(useTheme.getState().theme) ? "daylight" : "moonlight");
+      toggleTheme();
     },
   },
 
@@ -790,6 +790,7 @@ const ARRANGE: readonly unknown[] = ["align-left", "align-top", "distribute-h", 
 /** Run a `menu:command` message of the native menu (main/menu.ts `MenuCommand`). */
 export function runMenuCommand(message: unknown): void {
   if (typeof message !== "object" || message === null) return;
+  if (document.querySelector('[aria-modal="true"]') !== null) return;
   const { id, how, cores, keys } = message as Record<string, unknown>;
   if (typeof id !== "string" || !Object.hasOwn(COMMANDS, id)) return;
   const { menu, text } = COMMANDS[id as CommandId];

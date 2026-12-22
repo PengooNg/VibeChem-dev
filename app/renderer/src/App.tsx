@@ -16,6 +16,7 @@ import { InspectorDock } from "./inspector/InspectorDock";
 import { JobsPanel } from "./jobs/JobsPanel";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
+import { LIBRARY_SEARCH_ID } from "./library/dragType";
 import { FigureComposerTab } from "./plots/FigureComposerTab";
 import { useFigureComposer } from "./plots/figureComposer";
 import { PlotsTab } from "./plots/PlotsTab";
@@ -29,7 +30,6 @@ import { useCanvasView } from "./state/canvasView";
 import { registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
-import { useLibraryPrefs } from "./state/libraryPrefs";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
@@ -163,6 +163,17 @@ export function App() {
       registerCommandHandler("view.toggle_drawer", () => {
         setDrawerOpen((open) => !open);
       }),
+      registerCommandHandler("edit.find_block", () => {
+        useCanvasView.getState().setFocusMode(false);
+        setShowLibrary(true);
+        window.requestAnimationFrame(() => {
+          const input = document.getElementById(LIBRARY_SEARCH_ID);
+          if (input instanceof HTMLInputElement) {
+            input.focus();
+            input.select();
+          }
+        });
+      }),
       registerCommandHandler("edit.settings", () => {
         const button = document.querySelector<HTMLButtonElement>(
           `button[aria-label="${CSS.escape(t("settings.title"))}"]`,
@@ -220,7 +231,6 @@ export function App() {
           <BlockLibrary
             onAdd={(blockId) => {
               add(blockId);
-              useLibraryPrefs.getState().recordRecent(blockId);
             }}
           />
         )}

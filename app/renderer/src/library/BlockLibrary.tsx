@@ -235,6 +235,8 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const [recentOpen, setRecentOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const suppressRecentOnFocus = useRef(false);
   // Sections glide only after a pointer click on a banner; the keyboard and searching are instant.
   const [glide, setGlide] = useState(false);
   const reducedMotion = useReducedMotion();
@@ -292,6 +294,10 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
         <div
           className="relative border-b p-3"
           onFocus={() => {
+            if (suppressRecentOnFocus.current) {
+              suppressRecentOnFocus.current = false;
+              return;
+            }
             setRecentOpen(true);
           }}
           onBlur={(event) => {
@@ -303,10 +309,17 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             if (!stays) setRecentOpen(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setRecentOpen(false);
+            if (event.key === "Escape") {
+              if (document.activeElement !== searchInputRef.current) {
+                suppressRecentOnFocus.current = true;
+                searchInputRef.current?.focus();
+              }
+              setRecentOpen(false);
+            }
           }}
         >
           <input
+            ref={searchInputRef}
             id={LIBRARY_SEARCH_ID}
             type="search"
             value={query}

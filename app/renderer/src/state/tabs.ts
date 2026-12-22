@@ -11,12 +11,7 @@
 // the shown tab is still the untouched start canvas replaces that blank tab.
 import { create } from "zustand";
 
-import {
-  type EngineConnection,
-  EngineRequestError,
-  getEngineConnection,
-  request,
-} from "@/api/client";
+import { type EngineConnection, getEngineConnection, request } from "@/api/client";
 import i18n from "@/i18n";
 
 import { currentDocument, flush, markSaved, useProject, validate } from "./project";
@@ -270,19 +265,12 @@ export function isTabEmpty(id: string): boolean {
   return nodes?.length === 0;
 }
 
-/** Move the file of pipeline `id` to the system bin; false when that is not possible. */
-async function trashFile(id: string): Promise<boolean> {
-  const bridge = window.vibechem as
-    | { trashPipelineFile?: (projectPath: string, pipelineId: string) => Promise<boolean> }
-    | undefined;
+/** Move a backup copy of pipeline `id` to the system bin; propagates failure so no file is lost silently. */
+async function trashFile(id: string, displayName?: string): Promise<boolean> {
+  const trash = window.vibechem?.trashPipelineFile;
   const path = useProject.getState().project?.path;
-  if (bridge?.trashPipelineFile === undefined || path === undefined) return false;
-  try {
-    return await bridge.trashPipelineFile(path, id);
-  } catch (error) {
-    console.warn("[tabs] pipeline file not moved to the bin", error);
-    return false;
-  }
+  if (trash === undefined || path === undefined) return false;
+  return await trash(path, id, displayName);
 }
 
 /** Remove pipeline `id` from the project (the caller has confirmed). The last pipeline stays. */
@@ -295,12 +283,10 @@ export const remove = (id: string) =>
       await show(neighbour(open, id) ?? (all.find((t) => t.pipeline_id !== id) as Tab).pipeline_id);
     }
     const { c, project_id } = await connection();
-    const trashed = await trashFile(id);
+    const tab = useTabs.getState().all.find((t) => t.pipeline_id === id);
+    await trashFile(id, tab?.name);
     await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
       path: { project_id, pipeline_id: id },
-    }).catch((error: unknown) => {
-      // 404 after the file went to the bin: already gone, as wanted.
-      if (!(trashed && error instanceof EngineRequestError && error.status === 404)) throw error;
     });
     stash.delete(id);
     useTabs.setState((s) => ({

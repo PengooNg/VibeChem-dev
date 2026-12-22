@@ -58,9 +58,10 @@ function RunStopButton() {
         aria-label={label}
         disabled={disabled}
         onClick={(event) => {
+          // Ignore the second click of a double-click on Run or Stop (REVIEW-S3 S5).
+          if (event.detail > 1) return;
           if (!running) void startRun({ targets: [], lane: "manual" });
-          // The second click of a double click on Run is not a Stop.
-          else if (event.detail < 2) void cancelActiveRun();
+          else void cancelActiveRun();
         }}
         // `text-primary-foreground` is white by day; at night the red is light and needs dark text.
         className={`relative min-w-20 overflow-hidden ${running ? "bg-state-error" : ""}`}

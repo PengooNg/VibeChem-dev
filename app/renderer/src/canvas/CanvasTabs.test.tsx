@@ -158,7 +158,7 @@ describe("notch", () => {
 describe("width and overflow (U03)", () => {
   it("shrinks tabs from 176 px as the bar fills", () => {
     show(6);
-    expect(shell("Tab 1")?.style.width).toBe("155px"); // (1000 - 68) / 6
+    expect(shell("Tab 1")?.style.width).toBe("154px"); // (1000 - 72) / 6
     act(() => {
       resize(1400);
     });
@@ -172,7 +172,7 @@ describe("width and overflow (U03)", () => {
     expect(shown).toHaveLength(7);
     for (const element of shown) expect(parseInt(element.style.width)).toBeGreaterThanOrEqual(96);
     // Tabs, overflow button and the new-pipeline pair all fit the bar.
-    expect(shown.length * parseInt(shown[0]?.style.width ?? "") + 56 + 68).toBeLessThanOrEqual(800);
+    expect(shown.length * parseInt(shown[0]?.style.width ?? "") + 56 + 72).toBeLessThanOrEqual(800);
 
     const more = screen.getByRole("button", { name: "More pipelines: 5" });
     expect(more.textContent).toBe("+5");

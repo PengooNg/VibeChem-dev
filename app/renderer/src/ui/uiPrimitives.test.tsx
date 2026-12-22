@@ -70,13 +70,14 @@ describe("Switch", () => {
 describe("settings switches", () => {
   it("ThemeSelect turns Night on, revealing from the centre of its switch", () => {
     themeModule.setTheme("daylight");
-    const setTheme = vi.spyOn(themeModule, "setTheme");
+    const toggleTheme = vi.spyOn(themeModule, "toggleTheme");
     render(<ThemeSelect />);
     const control = screen.getByRole("switch", { name: "Night theme" });
     expect(control.getAttribute("aria-checked")).toBe("false");
     control.getBoundingClientRect = () => new DOMRect(100, 40, 44, 32);
     fireEvent.click(control);
-    expect(setTheme).toHaveBeenCalledWith("moonlight", { x: 122, y: 56 });
+    expect(toggleTheme).toHaveBeenCalledWith({ x: 122, y: 56 });
+    expect(themeModule.useTheme.getState().theme).toBe("moonlight");
     expect(control.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(control);
     expect(themeModule.useTheme.getState().theme).toBe("daylight");

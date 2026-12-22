@@ -79,7 +79,7 @@ describe("isEditableElement", () => {
     ["<input>", true],
     ['<input type="number">', true],
     ["<textarea></textarea>", true],
-    ["<select></select>", true],
+    ["<select></select>", false],
     ['<div contenteditable="true"></div>', true],
     ['<div role="textbox"></div>', true],
     ['<input type="checkbox">', false],

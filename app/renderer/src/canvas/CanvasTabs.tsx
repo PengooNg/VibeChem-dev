@@ -50,7 +50,7 @@ const BAR_HEIGHT = 40;
 /** Radius of the notch's corners and of the fillets that join it to the canvas. */
 const NOTCH_R = 8;
 /** Room kept for `+` and `▾` (with the gap before them), and for the overflow button. */
-const NEW_WIDTH = 68;
+const NEW_WIDTH = 72;
 const MORE_WIDTH = 56;
 /** Bar width until it is measured. */
 const UNMEASURED = 1024;
@@ -215,6 +215,10 @@ function CloseDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/40 p-4 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none starting:opacity-0">
           <Dialog.Content
+            aria-modal="true"
+            onKeyDown={(event) => {
+              event.stopPropagation();
+            }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               focusTab(tab.pipeline_id);
@@ -439,6 +443,12 @@ export function CanvasTabs() {
                           setRenaming(id);
                         }}
                         onKeyDown={(event) => {
+                          if (event.key === "Delete") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            requestClose(tab);
+                            return;
+                          }
                           const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
                           if (!event.altKey || by === undefined) return;
                           event.preventDefault();
@@ -517,7 +527,14 @@ export function CanvasTabs() {
                 >
                   <button
                     type="button"
+                    tabIndex={-1}
                     aria-label={t("tabs.close", { name: tab.name })}
+                    onMouseDown={(event) => {
+                      if (event.button === 1) event.preventDefault();
+                    }}
+                    onAuxClick={(event) => {
+                      if (event.button === 1) requestClose(tab);
+                    }}
                     onClick={() => {
                       requestClose(tab);
                     }}

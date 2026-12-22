@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -54,6 +54,7 @@ import {
 import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createSettingsStore, replaySettings } from "./settings";
+import { trashPipelineCopy } from "./trashPipeline";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
 let engine: SupervisedEngine | null = null;
@@ -433,36 +434,22 @@ void app.whenReady().then(() => {
     if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
     nativeTheme.themeSource = mode;
   });
-  // Stage 3.4: move a closed pipeline file to the OS trash/bin so a mistake can be recovered.
+  // Stage 3.4: move a backup copy of a closed pipeline file to the OS trash/bin (REVIEW-S3 B1/B2/S2).
   ipcMain.handle(
     "pipeline:trash-file",
-    async (event, projectPath: unknown, pipelineId: unknown): Promise<boolean> => {
+    async (
+      event,
+      projectPath: unknown,
+      pipelineId: unknown,
+      displayName?: unknown,
+    ): Promise<boolean> => {
       if (!trusted(event)) throw new Error("pipeline:trash-file refused for an untrusted page");
-      if (
-        typeof projectPath !== "string" ||
-        !isAbsolute(projectPath) ||
-        typeof pipelineId !== "string" ||
-        !/^[a-zA-Z0-9_-]{1,128}$/.test(pipelineId)
-      ) {
-        throw new Error("pipeline:trash-file: invalid project path or pipeline id");
-      }
-      if (!existsSync(join(projectPath, "project.json"))) {
-        throw new Error("pipeline:trash-file: not a VibeChem project folder");
-      }
-      const pipelinesDir = join(projectPath, "pipelines");
-      const file = join(pipelinesDir, `${pipelineId}.vcp.json`);
-      if (!existsSync(file)) return false;
-      const stat = lstatSync(file);
-      if (!stat.isFile() || stat.isSymbolicLink()) {
-        throw new Error("pipeline:trash-file: target is not a regular pipeline file");
-      }
-      const realDir = realpathSync(pipelinesDir);
-      const realFile = realpathSync(file);
-      if (!realFile.startsWith(`${realDir}${sep}`)) {
-        throw new Error("pipeline:trash-file: path escaped project pipelines folder");
-      }
-      await shell.trashItem(realFile);
-      return true;
+      return trashPipelineCopy(
+        projectPath,
+        pipelineId,
+        (file) => shell.trashItem(file),
+        displayName,
+      );
     },
   );
 

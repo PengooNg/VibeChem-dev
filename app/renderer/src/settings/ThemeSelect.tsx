@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Switch } from "@/ui/Switch";
 
-import { isDarkTheme, setTheme, useTheme } from "./theme";
+import { isDarkTheme, toggleTheme, useTheme } from "./theme";
 
 export function ThemeSelect() {
   const { t } = useTranslation();
@@ -22,12 +22,9 @@ export function ThemeSelect() {
           ref={pill}
           aria-label={t("settings.night_theme", { defaultValue: "Night theme" })}
           checked={night}
-          onCheckedChange={(on) => {
+          onCheckedChange={() => {
             const box = pill.current?.getBoundingClientRect();
-            setTheme(
-              on ? "moonlight" : "daylight",
-              box && { x: box.left + box.width / 2, y: box.top + box.height / 2 },
-            );
+            toggleTheme(box && { x: box.left + box.width / 2, y: box.top + box.height / 2 });
           }}
         />
         <Moon aria-hidden size={16} className={night ? "text-foreground" : ""} />

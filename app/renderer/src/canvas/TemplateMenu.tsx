@@ -100,7 +100,7 @@ export function TemplateMenu() {
         <Button
           aria-label={t("templates.new")}
           title={t("templates.new")}
-          className="group w-7 justify-center rounded-l-none border-0 px-0 focus-visible:z-10"
+          className="group w-8 justify-center rounded-l-none border-0 px-0 focus-visible:z-10"
         >
           <ChevronDown
             aria-hidden
