@@ -175,6 +175,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
             block_id: "model.pls",
             block_version: "1.1.0",
             params: { n_components: 5 },
+            auto_run: false,
             position: { x: 440, y: 240 },
             label: null,
           },
