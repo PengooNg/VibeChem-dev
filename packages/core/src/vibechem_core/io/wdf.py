@@ -36,8 +36,10 @@ Rules
 -----
 - The file is a chain of blocks: 4-byte name, int32 id, int64 size (header
   included), data from byte 16. The first block must be ``WDF1`` of size 512.
-  A block that runs past the end of the file is corrupt only when its data
-  is read (WiRE files may end inside an unused last block).
+  The blocks must fill the file: a file that ends inside a block is truncated and
+  refused (``corrupt``), even when the spectra are still there. Only a last block that
+  is not read may lack its final 2 bytes, as in some files WiRE writes. A file cut
+  exactly between two blocks cannot be told from a complete one.
 - ``WDF1`` gives the points per spectrum (byte 0x3C), the number of spectra
   measured (``count``, byte 0x48; may be below the capacity of an unfinished
   measurement), the x-list length (byte 0x58), the measurement type (byte 0x84)
@@ -68,6 +70,7 @@ from vibechem_core.io.table import IMPORT_FILE_INVALID, TableImport, spectra_imp
 _BLOCK = struct.Struct("<4siq")
 _HEADER_SIZE = 512
 _DATA_OFFSET = 16
+_MAX_MISSING_BYTES = 2
 _MAPPING = 3
 _UNITS = {1: "cm-1", 3: "nm", 5: "um"}
 
@@ -94,6 +97,8 @@ def read_wdf(path: str | Path) -> TableImport:
             raise _invalid("corrupt")
         blocks.setdefault(name, (position, size))
         position += size
+    if not len(content) <= position <= len(content) + _MAX_MISSING_BYTES:
+        raise _invalid("corrupt")  # truncated: the last block, or its header, is cut
     if blocks.get(b"WDF1") != (0, _HEADER_SIZE) or b"XLST" not in blocks or b"DATA" not in blocks:
         raise _invalid("corrupt")
     # Step 2: WDF1 header.
