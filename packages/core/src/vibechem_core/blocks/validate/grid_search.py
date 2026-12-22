@@ -70,9 +70,9 @@ DEFAULT_SEARCH_SPACE = _default_space()
 MAX_CANDIDATES = 1000
 MAX_LV = 1000
 MAX_ITERATIONS = 50_000  # N * M
-MAX_SERIAL_ITERATIONS = 1000  # N * M one worker may run (N31, option A)
+MAX_SERIAL_ITERATIONS = 1000  # N * M above which a search on several workers warns
 
-# Warning: N * M is above the serial limit; the search runs only on several workers
+# Warning: N * M is above the serial limit and the search runs on several workers
 # (``n_iterations``, ``workers``).
 VALIDATION_SEARCH_PARALLEL_ONLY = "VALIDATION_SEARCH_PARALLEL_ONLY"
 
@@ -115,18 +115,15 @@ def check_search_size(n_candidates: int, n_lv: int) -> None:
 
 
 def check_serial(n_iterations: int, workers: int) -> VibeChemWarning | None:
-    """Serial limit of N31 (Quan, option A) for a search of ``n_iterations`` (N * M) on
-    ``workers`` workers: above 1000 with one worker ``ParamError`` ``BLOCK_PARAM_INVALID``
-    (``param_id`` ``n_jobs``, ``reason`` ``serial_too_large``, ``n_iterations``,
-    ``workers``, ``limit``); above 1000 with several the warning to raise on the search
-    node; else ``None``."""
-    if n_iterations <= MAX_SERIAL_ITERATIONS:
+    """The warning to raise on the search node for ``n_iterations`` (N * M) above 1000 on
+    several ``workers``, else ``None``. One worker is never refused (T3): the default
+    search must run on any computer, and :func:`check_search_size` caps every search
+    whatever the number of cores."""
+    if n_iterations <= MAX_SERIAL_ITERATIONS or workers <= 1:
         return None
-    params: dict[str, ErrorParam] = {"n_iterations": n_iterations, "workers": workers}
-    if workers <= 1:
-        reason: dict[str, ErrorParam] = {"param_id": "n_jobs", "reason": "serial_too_large"}
-        raise ParamError(BLOCK_PARAM_INVALID, {**reason, **params, "limit": MAX_SERIAL_ITERATIONS})
-    return VibeChemWarning(VALIDATION_SEARCH_PARALLEL_ONLY, params)
+    return VibeChemWarning(
+        VALIDATION_SEARCH_PARALLEL_ONLY, {"n_iterations": n_iterations, "workers": workers}
+    )
 
 
 def spectra_output(meta: BlockMeta) -> str | None:
