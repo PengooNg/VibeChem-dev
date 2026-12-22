@@ -500,6 +500,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             with session.lock:
                 known(project_id, dataset_id)  # 404 if it was deleted meanwhile
             raise
+        reserved = [*data.y_columns, *([data.class_column] if data.class_column else [])]
         try:
             result = merge_metadata(
                 data.sample_ids,
@@ -507,6 +508,7 @@ def make_datasets_router(session: Session) -> APIRouter:
                 table,
                 sample_id_column=sample_column,
                 metadata_columns=columns,
+                reserved_columns=reserved,
             )
         except ValueError as exc:
             raise invalid(("body", "options"), str(exc)) from exc
