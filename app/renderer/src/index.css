@@ -90,6 +90,11 @@
   body {
     @apply bg-background text-foreground font-sans text-sm;
   }
+  /* Cursor map (plan_phase7.md §4): editable text only; disabled and read-only fields keep theirs. */
+  input:read-write,
+  textarea:read-write {
+    cursor: text;
+  }
 }
 
 /* Queued ring: dashes turn once per 4.8 s, still under reduced motion (UI_GUIDE.md §0 C7). */
@@ -117,10 +122,22 @@
   stroke-width: 2;
 }
 
-/* C9 cursor map: a drag on a fixed block pans the canvas (`grab`); an incompatible port under a
-   wire refuses it; buttons keep the default cursor. */
-.react-flow .react-flow__node {
+/* Cursor map (plan_phase7.md §4): the pane pans, a block moves (a fixed one pans the canvas), a port
+   starts a wire and refuses an incompatible one. React Flow's own rules load later, hence the
+   doubled classes. */
+.react-flow .react-flow__pane.draggable,
+.react-flow .react-flow__node.react-flow__node {
   cursor: grab;
+}
+.react-flow .react-flow__node.react-flow__node.draggable {
+  cursor: move;
+}
+.react-flow .react-flow__pane.draggable:active,
+.react-flow .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+.react-flow .react-flow__handle.react-flow__handle {
+  cursor: crosshair;
 }
 .react-flow .react-flow__handle.connectingto:not(.valid) {
   cursor: not-allowed;
@@ -159,7 +176,7 @@
   width: 32px;
   height: 32px;
   padding: 8px;
-  cursor: default;
+  cursor: pointer;
 }
 .react-flow .react-flow__controls-button:first-child {
   border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
@@ -187,6 +204,31 @@
   align-items: center;
   min-height: 32px; /* C1 hit area */
   color: var(--text-muted);
+}
+
+/* Menus grow from their trigger (ui/SplitButton.tsx); Radix waits for the exit to end. */
+.menu-pop {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu-pop[data-state="open"] {
+    animation: menu-pop-in var(--dur-2) var(--ease-out);
+  }
+  .menu-pop[data-state="closed"] {
+    animation: menu-pop-out var(--dur-2) var(--ease-out) forwards;
+  }
+}
+@keyframes menu-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes menu-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 /* Stage 3 §4: circular theme reveal via View Transitions API (250 ms; 150 ms fade under reduced motion). */

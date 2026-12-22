@@ -7,9 +7,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
-import { useTheme } from "@/settings/theme";
 
-import { categoricalColour, viridis } from "./palette";
+import { categoricalColour, rebuildChart, registerThemeRedraw, viridis } from "./palette";
 import {
   createSpectraChart,
   type ChartDisplay,
@@ -83,8 +82,6 @@ export function SpectraViewer({
   const invertX = invertChoice?.unit === xUnit ? invertChoice.on : defaultInvertX(xUnit);
   const [showMeanSd, setShowMeanSd] = useState(false);
   const [showPeaks, setShowPeaks] = useState(false);
-  // uPlot paints on a canvas: redraw with the new token colours when the theme changes (§2.4).
-  const theme = useTheme((s) => s.theme);
   const xLabel = axisLabel(xUnit, t, invertX);
   const x = unitSymbol(xUnit);
 
@@ -148,31 +145,41 @@ export function SpectraViewer({
   useEffect(() => {
     const element = container.current;
     if (element === null) return;
-    const built = createSpectraChart(element, {
-      preview,
-      overlay,
-      xLabel,
-      yLabel,
-      width: element.clientWidth,
-      height: chartHeight(),
-      invertX,
-      onReadout: setReadout,
-      onSelectRow: toggleRow,
-      formatPeak: (value) => `${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`,
-    });
-    built.setDisplay(displayRef.current);
+    const build = (): SpectraChart => {
+      const next = createSpectraChart(element, {
+        preview,
+        overlay,
+        xLabel,
+        yLabel,
+        width: element.clientWidth,
+        height: chartHeight(),
+        invertX,
+        onReadout: setReadout,
+        onSelectRow: toggleRow,
+        formatPeak: (value) => `${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`,
+      });
+      next.setDisplay(displayRef.current);
+      return next;
+    };
+    let built = build();
     chart.current = built;
+    // uPlot paints on a canvas: redraw with the new token colours when the theme changes (§2.4).
+    const unregister = registerThemeRedraw(() => {
+      built = rebuildChart(built, build);
+      chart.current = built;
+    });
     // Follow the panel width.
     const observer = new ResizeObserver(() => {
       built.plot.setSize({ width: element.clientWidth, height: chartHeight() });
     });
     observer.observe(element);
     return () => {
+      unregister();
       observer.disconnect();
       chart.current = null;
       built.destroy();
     };
-  }, [preview, overlay, xLabel, yLabel, theme, invertX, toggleRow, x]);
+  }, [preview, overlay, xLabel, yLabel, invertX, toggleRow, x]);
 
   // A selected row stays in view when the chart, not the list, made the selection.
   useEffect(() => {
