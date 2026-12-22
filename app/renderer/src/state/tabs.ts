@@ -158,16 +158,25 @@ export const newFromTemplate = (templateId: string, name: string) =>
     });
     addTab(doc);
     await show(doc.pipeline_id, doc);
-    // Inline remove: `remove` is itself guarded and would wait for this action forever.
-    if (previous === null || previous === doc.pipeline_id || !previousBlank) return;
-    await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
-      path: { project_id, pipeline_id: previous },
-    });
-    stash.delete(previous);
-    useTabs.setState((s) => ({
-      all: s.all.filter((t) => t.pipeline_id !== previous),
-      open: s.open.filter((x) => x !== previous),
-    }));
+    if (previous !== null && previous !== doc.pipeline_id && previousBlank) {
+      // Inline remove: `remove` is itself guarded and would wait for this action forever.
+      await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+        path: { project_id, pipeline_id: previous },
+      });
+      stash.delete(previous);
+      useTabs.setState((s) => ({
+        all: s.all.filter((t) => t.pipeline_id !== previous),
+        open: s.open.filter((x) => x !== previous),
+      }));
+    }
+    if (datasetId === null) return;
+    // The template has its data: Auto-run computes it at once (F-05). No save starts that run,
+    // because the canvas already equals what the engine holds.
+    await validate();
+    const shown = usePipeline.getState().meta?.pipeline_id;
+    if (shown !== doc.pipeline_id || useProject.getState().checked?.valid !== true) return;
+    const { runAuto } = await import("./execution");
+    void runAuto();
   });
 
 /** Save pipeline `id` as a user template of the open project (DATA_MODEL.md §2.6). */

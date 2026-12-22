@@ -51,7 +51,11 @@ const store = vi.hoisted(() => ({
     dataset_id?: string | null;
   } | null,
   savedTemplate: null as { id: string; body: { name?: string } | undefined } | null,
+  /** What `POST …/validate` answers. */
+  validate: () => Promise.resolve<{ valid?: boolean }>({}),
 }));
+const runAuto = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("./execution", () => ({ runAuto }));
 vi.mock("@/api/client", () => ({
   EngineRequestError: class extends Error {
     constructor(readonly status: number) {
@@ -79,7 +83,9 @@ vi.mock("@/api/client", () => ({
       return Promise.resolve({ pipelines: [...store.docs.values()] });
     if (method === "get") return Promise.resolve(store.docs.get(id));
     if (route.endsWith("/validate"))
-      return Promise.resolve({ issues: [], leakage_safe: true, stale_nodes: [] });
+      return store
+        .validate()
+        .then((v) => ({ issues: [], leakage_safe: true, stale_nodes: [], ...v }));
     if (route.endsWith("/save-as-template")) {
       store.savedTemplate = { id, body: o.body };
       return Promise.resolve({
@@ -125,6 +131,8 @@ beforeEach(async () => {
   store.datasets = [];
   store.created = null;
   store.savedTemplate = null;
+  store.validate = () => Promise.resolve({});
+  runAuto.mockClear();
   useProject.setState({
     project: { project_id: "prj_1", name: "p", path: "demo-project" } as never,
   });
@@ -345,6 +353,47 @@ describe("tabs", () => {
     await newFromTemplate("tpl_classification_plsda", "Classification: PLS-DA");
     expect(store.created?.dataset_id ?? null).toBeNull();
     expect(useTabs.getState().active).toBe("ppl_3");
+  });
+
+  it("auto-runs a template bound to a dataset once it is validated (F-05)", async () => {
+    store.datasets = [{ dataset_id: "ds_1" }];
+    let answer: (v: { valid: boolean }) => void = () => undefined;
+    const answered = new Promise<{ valid: boolean }>((resolve) => {
+      answer = resolve;
+    });
+    const asked = vi.fn(() => answered);
+    markSaved(); // else leaving the tab saves it, and that waits for the answer too
+    store.validate = asked;
+    const opened = newFromTemplate("tpl_nir_pls", "NIR calibration");
+    await vi.waitFor(() => {
+      expect(asked).toHaveBeenCalled();
+      expect(store.deleted).toEqual(["ppl_1"]);
+    });
+    expect(runAuto).not.toHaveBeenCalled();
+    answer({ valid: true });
+    await opened;
+    expect(runAuto).toHaveBeenCalledOnce();
+  });
+
+  it("auto-runs a template also when the previous tab is kept (F-05)", async () => {
+    store.datasets = [{ dataset_id: "ds_1" }];
+    store.validate = () => Promise.resolve({ valid: true });
+    usePipeline.getState().load({ ...doc("ppl_1", "One"), nodes: [block("nd_1")] });
+    markSaved();
+    await newFromTemplate("tpl_nir_pls", "NIR calibration");
+    expect(store.deleted).toEqual([]);
+    expect(runAuto).toHaveBeenCalledOnce();
+  });
+
+  it("does not auto-run a template without a dataset, an invalid one, or a tab switch", async () => {
+    store.validate = () => Promise.resolve({ valid: true });
+    await newFromTemplate("tpl_nir_pls", "No data");
+    await activate("ppl_2");
+    store.datasets = [{ dataset_id: "ds_1" }];
+    store.validate = () => Promise.resolve({ valid: false });
+    await newFromTemplate("tpl_nir_pls", "Invalid");
+    expect(store.created?.dataset_id).toBe("ds_1");
+    expect(runAuto).not.toHaveBeenCalled();
   });
 
   it("does nothing without an open project", async () => {

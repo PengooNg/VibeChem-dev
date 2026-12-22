@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/importData.ts — the two-step import (DATA_MODEL.md §2.5): pick a file,
-// let the engine read it, keep it until the user confirms the column roles, then add the new
-// dataset to the canvas as a Dataset block.
+// let the engine read it, keep it until the user confirms the column roles, then put the new
+// dataset on the canvas: in the empty Dataset blocks (a template opened before its data), else in a
+// new one.
 import type { TFunction } from "i18next";
 import { create } from "zustand";
 
@@ -20,7 +21,7 @@ export interface Pending {
   /** File name without folder and extension: the suggested dataset name. */
   name: string;
   preview: Preview;
-  /** Where the imported dataset goes: canvas (default) adds a Dataset block; predict selects it. */
+  /** Where the imported dataset goes: canvas (default) fills or adds a Dataset block; predict selects it. */
   purpose?: ImportPurpose;
 }
 
@@ -121,6 +122,22 @@ export interface Settings {
   signalUnit: string;
 }
 
+/** Add a Dataset block that holds `datasetId`, as one undo step. */
+export function addDatasetBlock(datasetId: string): void {
+  startBatch();
+  const id = usePipeline.getState().add("data.dataset");
+  usePipeline.getState().setParam(id, "dataset_id", datasetId);
+  endBatch();
+}
+
+/** Ids of the Dataset blocks with no dataset yet; "dataset" is the block's placeholder (§2.6). */
+function emptyDatasetBlocks(): string[] {
+  return usePipeline.getState().nodes.flatMap(({ id, data }) => {
+    const dataset = data.params?.["dataset_id"];
+    return data.blockId === "data.dataset" && (!dataset || dataset === "dataset") ? [id] : [];
+  });
+}
+
 /** Step 2: create the dataset, then put it on the canvas. */
 export async function commitImport(pending: Pending, s: Settings): Promise<void> {
   const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
@@ -155,9 +172,13 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
     setPredictDatasetId(dataset.dataset_id);
     return;
   }
-  startBatch(); // the block and its dataset are one undo step
-  const id = usePipeline.getState().add("data.dataset");
-  usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
+  const empty = emptyDatasetBlocks();
+  if (empty.length === 0) {
+    addDatasetBlock(dataset.dataset_id);
+    return;
+  }
+  startBatch();
+  for (const id of empty) usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
   endBatch();
 }
 
