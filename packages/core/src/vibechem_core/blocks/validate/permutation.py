@@ -40,7 +40,7 @@ from numpy.typing import NDArray
 from scipy.stats import rankdata  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
-from vibechem_core.blocks.model.pls import predict_sweep
+from vibechem_core.blocks.model.pls import original_y, predict_sweep
 from vibechem_core.blocks.select import BLOCK_SELECTION_EMPTY
 from vibechem_core.blocks.validate.cv import CVParams, FoldRun, cross_validate
 from vibechem_core.data import FoldSet, Results, SpectralDataset
@@ -231,9 +231,10 @@ def score_calibration(model: State, spectra: SpectralDataset, n_lv: int) -> tupl
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "model", "requirement": "y"}
         )
+    y_true = original_y(model, spectra)
     r2_values = [
-        regression_metrics(spectra.y[:, j], pred[:, j], "c")["r2c"]
-        for j in range(spectra.y.shape[1])
+        regression_metrics(y_true[:, j], pred[:, j], "c")["r2c"]
+        for j in range(y_true.shape[1])
     ]
     return float(np.mean(r2_values)), "r2"
 

@@ -318,3 +318,21 @@ def test_tiny_but_real_x_variation_still_fits() -> None:
     data = synthetic()
     small = replace(data, X=1.0 + 1e-6 * data.X)
     assert PLS().fit(small, PLSParams(n_components=2)).values["n_components"] == 2
+
+
+def test_t1_permutation_score_calibration_matches_raw_and_autoscaled_y() -> None:
+    from vibechem_core.blocks.preprocess.scaling import Autoscale, ScalingParams
+    from vibechem_core.blocks.validate.permutation import score_calibration
+
+    raw = synthetic()
+    y_params = ScalingParams(target="y")
+    y_state = Autoscale().fit(raw, y_params)
+    scaled = Autoscale().apply(raw, y_params, y_state)
+
+    raw_model = PLS().fit(raw, PLSParams(n_components=2))
+    scaled_model = PLS().fit(scaled, PLSParams(n_components=2), y_transform=y_state)
+
+    r2_raw, kind_raw = score_calibration(raw_model, raw, n_lv=2)
+    r2_scaled, kind_scaled = score_calibration(scaled_model, scaled, n_lv=2)
+    assert kind_raw == kind_scaled == "r2"
+    assert r2_scaled == pytest.approx(r2_raw, abs=1e-9)
