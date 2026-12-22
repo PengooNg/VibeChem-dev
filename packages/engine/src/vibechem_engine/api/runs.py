@@ -7,11 +7,13 @@
 datasets (``data/<dataset_id>/``, their stored ``result_key`` as source keys, R55 b),
 opens the project's result cache (``cache/``, cap from the settings) and calls
 :func:`~vibechem_engine.runners.run_pipeline` with the memory budget
-(``memory_budget_fraction`` times the available memory) on its own process pool. Its node and
+(``memory_budget_fraction`` times the available memory) on the project's warm process pool
+(``Runs.pools``, kept between runs; a small run uses one worker). Its node and
 progress events and ``run.finished`` go to the :class:`~vibechem_engine.api.events.EventHub`
 and into the run's snapshot (``GET …/runs/{run_id}``). One run per open project at a
 time (``409 RUN_ALREADY_ACTIVE``): the cache folder has one owner. Closing the project
-cancels its run and waits for it.
+cancels its run, waits for it and stops the pool, and so does the end of the app. A run that
+fails without a failed node sends its reason as a coded ``log`` event (R124).
 
 :class:`Runs` also keeps what the runs produced (:mod:`.records`, T4.02c): the results
 routes and ``stale_nodes`` of the validate route read it.
@@ -20,20 +22,28 @@ routes and ``stale_nodes`` of the validate route read it.
 from __future__ import annotations
 
 import logging
-import tempfile
 import threading
 import time
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import psutil
-from fastapi import APIRouter
+from fastapi import APIRouter, FastAPI
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_core.errors import VibeChemError
 from vibechem_core.registry import Registry
-from vibechem_engine.api.estimates import AUTO_RUN_HEAVY_THRESHOLD_S, estimate_pipeline
+from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR
+from vibechem_engine.api.estimates import (
+    AUTO_RUN_HEAVY_THRESHOLD_S,
+    _fold_count,  # pyright: ignore[reportPrivateUsage]
+    estimate_pipeline,
+)
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import (
     CancelledRun,
@@ -48,12 +58,15 @@ from vibechem_engine.api.records import NodeRecord, Records, cut, fingerprint
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
-from vibechem_engine.executor import Executor, ProcessExecutor
+from vibechem_engine.executor import ProcessExecutor, WarmPools
 from vibechem_engine.formats import PipelineFile, ProjectFile, load_pipeline
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
+from vibechem_engine.runners.nested import NESTED_CV
+from vibechem_engine.runners.permutation import PERMUTATION
+from vibechem_engine.runners.search import GRID_SEARCH
 
 __all__ = [
     "RUN_ALREADY_ACTIVE",
@@ -69,7 +82,8 @@ _log = logging.getLogger(__name__)
 RUN_ALREADY_ACTIVE = "RUN_ALREADY_ACTIVE"
 RUN_NOT_FOUND = "RUN_NOT_FOUND"
 RUN_PIPELINE_INVALID = "RUN_PIPELINE_INVALID"
-_JOIN_TIMEOUT_S = 60.0  # the scheduler kills stuck workers after 5 s; this is a backstop
+_JOIN_TIMEOUT_S = 60.0  # the scheduler kills stuck workers within 1 s; this is a backstop
+_SMALL_RUN_FITS = 50  # below this (and when quick) a run does not pay for several workers
 
 make_executor: Any = ProcessExecutor
 """``(max_workers, spill_dir) -> Executor`` for a run; tests swap in an in-process one."""
@@ -140,6 +154,32 @@ def _auto_filter(
     }
 
 
+def _small(
+    doc: Mapping[str, Any], estimates: Mapping[str, float | None], registry: Registry, rows: int
+) -> bool:
+    """Whether one worker runs ``doc`` about as fast as several, their start included: under
+    ``_SMALL_RUN_FITS`` tasks and about 2 s of work. ``rows``: samples of the largest dataset."""
+    nodes = {n["node_id"]: n for n in doc["nodes"]}
+    # Searches keep the pool asked for: their serial limit and warning (N31) read its size.
+    if {n["block_id"] for n in doc["nodes"]} & {GRID_SEARCH, NESTED_CV, PERMUTATION}:
+        return False
+    fits = len(nodes)
+    for edge in doc["edges"]:
+        if edge["to_port"] == "folds":
+            source = nodes[edge["from_node"]]
+            folds = _fold_count(source["block_id"], source.get("params", {}), rows)
+            if folds is None:
+                return False
+            fits += folds
+    unknown = [n["block_id"] for i, n in nodes.items() if estimates.get(i) is None]
+    seconds = sum(s for s in estimates.values() if s is not None)
+    return (
+        fits < _SMALL_RUN_FITS
+        and seconds <= AUTO_RUN_HEAVY_THRESHOLD_S
+        and all(registry.meta(b).cost == "light" for b in unknown)
+    )
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -164,6 +204,7 @@ class _Run:
     )
     nodes: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
     last_seq: int | None = None
+    failure: str | None = None  # code of a failure outside the nodes (R124)
     cancel: threading.Event = field(default_factory=threading.Event)
     thread: threading.Thread | None = None
 
@@ -196,6 +237,7 @@ class Runs:
         self.runs: dict[str, _Run] = {}  # start order
         self.caches: dict[Path, ResultCache] = {}
         self.records = Records()
+        self.pools = WarmPools()
 
     def emit(self, run: _Run, kind: str, data: dict[str, Any]) -> int:
         """Publish one event of ``run`` and apply it to the run's snapshot."""
@@ -211,6 +253,19 @@ class Runs:
                 kind, data, project_id=run.project_id, run_id=run.run_id
             )
             return run.last_seq
+
+    def fail(self, run: _Run, message: str, cause: BaseException | None = None) -> None:
+        """Log and publish why ``run`` fails although no node does (R124)."""
+        trace_id = new_id("tr")
+        _log.error("run %s failed: %s (%s)", run.run_id, message, trace_id, exc_info=cause)
+        if cause is not None:
+            message = f"{message}: {cause!r}"
+        coded = isinstance(cause, VibeChemError)
+        error = cause if coded else VibeChemError(ENGINE_INTERNAL_ERROR, {"detail": message})
+        run.failure = error.code
+        self.emit(run, "log", {"level": "error", "message": message, "trace_id": trace_id,
+                               "code": error.code, "message_key": error.message_key,
+                               "params": dict(error.params)})  # fmt: skip
 
     def open_cache(self, path: Path, cap_bytes: int) -> ResultCache:
         """The project's result cache (one instance until the project closes); ``OSError``
@@ -278,16 +333,20 @@ class Runs:
         ]
 
     def stop_all(self) -> None:
-        """Cancel every active run, wait for them, forget the project's runs and cache."""
+        """Cancel every active run, wait for them, stop the workers, forget the project's
+        runs and cache."""
         with self.lock:
             active = [r for r in self.runs.values() if r.active()]
         for run in active:
             run.cancel.set()
+        stuck = False
         for run in active:
             if run.thread is not None:
                 run.thread.join(_JOIN_TIMEOUT_S)
                 if run.thread.is_alive():
+                    stuck = True
                     _log.error("run %s did not stop within %s s", run.run_id, _JOIN_TIMEOUT_S)
+        self.pools.close(kill=stuck)
         with self.lock:
             self.runs.clear()
             self.caches.clear()
@@ -295,7 +354,8 @@ class Runs:
 
 
 def _work(
-    runs: Runs, run: _Run, path: Path, compiled: CompiledPipeline, doc: dict[str, Any],
+    runs: Runs, run: _Run, path: Path, project: ProjectFile, compiled: CompiledPipeline,
+    doc: dict[str, Any],
     datasets: dict[str, str],
     reuse: bool, settings: Any, wait_for: tuple[threading.Thread, ...] = (),
 ) -> None:  # fmt: skip
@@ -304,15 +364,7 @@ def _work(
     for prev in wait_for:
         prev.join(_JOIN_TIMEOUT_S)
         if prev.is_alive():
-            _log.error(
-                "run %s: preempted run %s did not stop within %s s",
-                run.run_id,
-                prev.name,
-                _JOIN_TIMEOUT_S,
-            )
-            runs.emit(
-                run, "log", {"level": "error", "message": f"Previous run {prev.name} did not stop"}
-            )
+            runs.fail(run, f"Previous run {prev.name} did not stop within {_JOIN_TIMEOUT_S} s")
             with runs.lock:
                 run.status, run.finished_at = "failed", _now()
             runs.emit(
@@ -346,34 +398,30 @@ def _work(
             keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
             budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
             cache = runs.cache(path, settings.cache_cap_bytes)
-            # R103 (e): a spill file a worker still holds (Windows) must not fail the run
-            with tempfile.TemporaryDirectory(
-                prefix="vibechem_run_", ignore_cleanup_errors=True
-            ) as spill:
-                pool: Executor = make_executor(run.cores, Path(spill))
-                try:
-                    out = run_pipeline(
-                        compiled, doc, runs.registry, sources, pool,
-                        root_seed=run.seed, cache=cache, source_keys=None if cache is None else keys,
-                        memory_budget_bytes=budget, reuse=reuse,
-                        emit=emit, cancel=run.cancel,
-                    )  # fmt: skip
-                finally:
-                    pool.shutdown()
-            if Path(spill).exists():
-                _log.warning("run %s: spill folder %s not removed", run.run_id, spill)
+            rows = max((d["spectra"].n_samples for d in sources.values()), default=0)
+            estimates = estimate_pipeline(path, project, doc, runs.registry)
+            if run.cores > 1 and _small(doc, estimates, runs.registry, rows):
+                with runs.lock:
+                    run.cores = 1
+            pool = runs.pools.get(run.cores, make_executor)
+            out = run_pipeline(
+                compiled, doc, runs.registry, sources, pool,
+                root_seed=run.seed, cache=cache, source_keys=None if cache is None else keys,
+                memory_budget_bytes=budget, reuse=reuse,
+                emit=emit, cancel=run.cancel,
+            )  # fmt: skip
             status = (
                 "cancelled" if run.cancel.is_set() and out.status == "succeeded" else out.status
             )
     except Exception as exc:  # noqa: BLE001  (an engine bug or unreadable data: the run fails, the engine stays up)
-        _log.exception("run %s failed outside its nodes", run.run_id)
-        runs.emit(run, "log", {"level": "error", "message": f"Run failed: {exc!r}"})
+        runs.fail(run, "Run failed", exc)
+        runs.pools.close(kill=True)  # whatever broke, the next run starts on fresh workers
         with runs.lock:
             unfinished = [n for n, s in run.nodes.items() if s["state"] in ("queued", "running")]
         for node_id in unfinished:  # R58 a: no spinner left behind
             runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
     finally:  # always: an active run that never ends would block the project (409)
-        recorded = True
+        unrecorded: Exception | None = None
         with runs.lock:  # results are listed from the moment the run is no longer active
             try:
                 states = {n: str(s["state"]) for n, s in run.nodes.items()}
@@ -387,19 +435,19 @@ def _work(
                     run.seed,
                     project_id=run.project_id,
                 )
-            except Exception:  # noqa: BLE001  (an engine bug: the run must still end)
-                _log.exception("run %s: its results were not recorded", run.run_id)
+            except Exception as exc:  # noqa: BLE001  (an engine bug: the run must still end)
                 runs.records.drop(run.pipeline_id)  # a half-made record must not read as done
-                recorded, status = False, "failed"
+                unrecorded, status = exc, "failed"
             run.status, run.finished_at = status, _now()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
             done = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "done"]
-        if not recorded:  # emit takes the lock
-            runs.emit(
-                run, "log", {"level": "error", "message": "The run's results were not recorded"}
-            )
+        if unrecorded is not None:  # emit takes the lock
+            runs.fail(run, "The run's results were not recorded", unrecorded)
             for node_id in done:  # their results are gone with the records
                 runs.emit(run, "node.state", {"node_id": node_id, "state": "stale"})
+        if status == "failed" and not failed and run.failure is None:
+            cause = None if out is None else next(iter(out.errors.values()), None)
+            runs.fail(run, "The run failed without a failed node", cause)
         cached = None if out is None else len(out.cached)
         duration = round(time.monotonic() - started, 3)
         runs.emit(run, "run.finished", {"status": status, "duration_s": duration,
@@ -408,7 +456,13 @@ def _work(
 
 def make_runs_router(session: Session, runs: Runs) -> APIRouter:
     """Router for the §2.7 run routes of the open project in ``session``."""
-    router = APIRouter()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        yield
+        await run_in_threadpool(runs.stop_all)  # the app ends: no run and no worker outlives it
+
+    router = APIRouter(lifespan=lifespan)
     registry = runs.registry
     session.on_close.append(runs.stop_all)
 
@@ -477,7 +531,7 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
                               "revision": run.revision, "planned_tasks": planned, "cached_tasks": None})  # fmt: skip
             run.thread = threading.Thread(
                 target=_work,
-                args=(runs, run, path, compiled, doc, datasets, reuse, settings, tuple(wait_for)),
+                args=(runs, run, path, project, compiled, doc, datasets, reuse, settings, tuple(wait_for)),
                 name=f"vibechem-{run.run_id}", daemon=True,
             )  # fmt: skip
             run.thread.start()

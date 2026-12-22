@@ -8,7 +8,8 @@ OpenBLAS, OpenMP, MKL and Accelerate are set to 1 before anything loads (this al
 SciPy's own OpenBLAS, loaded later), and threadpoolctl caps what NumPy loaded. :meth:`ProcessExecutor.share`
 saves a large array once as ``.npy``; workers open it memory-mapped instead of receiving a
 pickled copy per task. :func:`task_seeds` gives each task its own seed from the run's
-root seed. The scheduler (T2.08) owns the core budget and the task order; other
+root seed. :class:`WarmPools` keeps a project's pools between runs (T7.02). The scheduler
+(T2.08) owns the core budget and the task order; other
 executors (Dask, Ray, HPC) implement :class:`Executor`.
 """
 # loky and threadpoolctl ship no type information.
@@ -17,8 +18,12 @@ executors (Dask, Ray, HPC) implement :class:`Executor`.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import logging
+import os
+import tempfile
+import threading
 import uuid
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -29,6 +34,7 @@ from typing import Protocol, Self, cast
 
 import loky
 import numpy as np
+import psutil
 from loky.process_executor import TerminatedWorkerError
 from numpy.typing import NDArray
 from threadpoolctl import threadpool_limits
@@ -41,6 +47,7 @@ __all__ = [
     "MappedArray",
     "ProcessExecutor",
     "TerminatedWorkerError",
+    "WarmPools",
     "default_workers",
     "loky_freeze_support",
     "task_seeds",
@@ -106,9 +113,19 @@ def task_seeds(root_seed: int, n_tasks: int) -> list[int]:
     return [int(child.generate_state(1, np.uint64)[0] >> 11) for child in children]
 
 
-def _init_worker() -> None:
-    """loky initializer: cap BLAS and OpenMP at one thread in this worker."""
+def _exit_with(parent: int) -> None:
+    """End this worker when the process ``parent`` has ended."""
+    with contextlib.suppress(psutil.NoSuchProcess):
+        psutil.Process(parent).wait()
+    os._exit(1)
+
+
+def _init_worker(parent: int) -> None:
+    """loky initializer: cap BLAS and OpenMP at one thread in this worker, and tie its life to
+    ``parent``: a killed engine (how the desktop app stops it on Windows) runs no clean-up, and
+    its warm workers would stay for the whole idle timeout."""
     global _limiter  # noqa: PLW0603
+    threading.Thread(target=_exit_with, args=(parent,), daemon=True).start()
     # threadpoolctl only limits libraries already loaded (spike finding 2).
     importlib.import_module("numpy")
     _limiter = threadpool_limits(limits=1)
@@ -143,6 +160,7 @@ class ProcessExecutor:
             max_workers=self._max_workers,
             timeout=self._idle_timeout,
             initializer=_init_worker,
+            initargs=(os.getpid(),),
             env=_WORKER_ENV,
         )
 
@@ -225,3 +243,53 @@ class ProcessExecutor:
         tb: TracebackType | None,
     ) -> None:
         self.shutdown(kill=exc is not None)  # an error: don't run the rest of the queue
+
+
+class WarmPools:
+    """The worker pools of the open project, kept between runs (T7.02, A9).
+
+    At most two: one worker for small runs and one pool of the core count last asked for.
+    One run uses them at a time. Workers idle for 5 minutes exit (``idle_timeout`` of
+    :class:`ProcessExecutor`); :meth:`close` ends them at once.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._pools: dict[int, tuple[Executor, tempfile.TemporaryDirectory[str]]] = {}
+
+    def get(self, max_workers: int, make: Callable[[int, Path], Executor]) -> Executor:
+        """The warm pool of ``max_workers``, else a new one from ``make(max_workers, spill_dir)``;
+        a new multi-worker pool replaces the one of another core count."""
+        with self._lock:
+            if max_workers not in self._pools:
+                if max_workers > 1:
+                    for other in [n for n in self._pools if n > 1]:
+                        self._close(other)
+                # R103 (e): a file a worker still holds (Windows) must not fail anything
+                spill = tempfile.TemporaryDirectory(
+                    prefix="vibechem_run_", ignore_cleanup_errors=True
+                )
+                self._pools[max_workers] = make(max_workers, Path(spill.name)), spill
+            pool, spill = self._pools[max_workers]
+            for left in Path(spill.name).glob("*.npy"):  # held by a killed worker at the time
+                with contextlib.suppress(OSError):
+                    left.unlink()
+            return pool
+
+    def close(self, *, kill: bool = False) -> None:
+        """Stop every pool and delete its shared files; ``kill`` does not wait for its tasks."""
+        with self._lock:
+            for n in list(self._pools):
+                self._close(n, kill=kill)
+
+    def _close(self, max_workers: int, *, kill: bool = False) -> None:
+        pool, spill = self._pools.pop(max_workers)
+        try:
+            if kill:
+                pool.restart()
+            pool.shutdown()
+        except Exception:  # noqa: BLE001  (logged; the next run gets a new pool either way)
+            _log.exception("could not stop the pool of %d workers", max_workers)
+        spill.cleanup()
+        if Path(spill.name).exists():
+            _log.warning("spill folder %s not removed", spill.name)
