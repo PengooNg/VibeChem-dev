@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Canvas tabs (TASKS.md T4.06g): switching keeps each pipeline's blocks and selection, closing
-// keeps the pipeline, delete asks the engine.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// Canvas tabs (TASKS.md T4.06g, plan_phase7.md §2.3): switching keeps each pipeline's blocks and
+// selection, closing removes the pipeline (file to the system bin first), tabs can be reordered.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EngineRequestError } from "@/api/client";
 
 import type { PipelineFile } from "./pipeline";
 import { usePipeline } from "./pipeline";
@@ -12,10 +14,12 @@ import {
   close,
   duplicate,
   isStartCanvas,
+  isTabEmpty,
   newFromTemplate,
   newTab,
   remove,
   rename,
+  reorderTabs,
   saveAsTemplate,
   step,
   tabMark,
@@ -37,6 +41,9 @@ const doc = (id: string, name: string): PipelineFile => ({
 const store = vi.hoisted(() => ({
   docs: new Map<string, PipelineFile>(),
   deleted: [] as string[],
+  /** What DELETE and the bin did, in order. */
+  log: [] as string[],
+  deleteError: null as Error | null,
   datasets: [] as { dataset_id: string }[],
   created: null as {
     name?: string;
@@ -46,6 +53,11 @@ const store = vi.hoisted(() => ({
   savedTemplate: null as { id: string; body: { name?: string } | undefined } | null,
 }));
 vi.mock("@/api/client", () => ({
+  EngineRequestError: class extends Error {
+    constructor(readonly status: number) {
+      super(String(status));
+    }
+  },
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: (
     _c: unknown,
@@ -94,6 +106,8 @@ vi.mock("@/api/client", () => ({
       store.docs.set(id, o.body as PipelineFile);
       return Promise.resolve(o.body);
     }
+    store.log.push(`delete ${id}`);
+    if (store.deleteError !== null) return Promise.reject(store.deleteError);
     store.deleted.push(id);
     store.docs.delete(id);
     return Promise.resolve(undefined);
@@ -106,12 +120,40 @@ beforeEach(async () => {
     ["ppl_2", doc("ppl_2", "Two")],
   ]);
   store.deleted = [];
+  store.log = [];
+  store.deleteError = null;
   store.datasets = [];
   store.created = null;
   store.savedTemplate = null;
-  useProject.setState({ project: { project_id: "prj_1", name: "p" } as never });
+  useProject.setState({
+    project: { project_id: "prj_1", name: "p", path: "demo-project" } as never,
+  });
   usePipeline.getState().load(store.docs.get("ppl_1") as PipelineFile);
   await syncTabs();
+});
+
+afterEach(() => {
+  delete window.vibechem;
+  vi.restoreAllMocks();
+});
+
+/** Install a main process that offers `trashPipelineFile`. */
+function withBin(answer: () => Promise<boolean>) {
+  const trash = vi.fn((_path: string, id: string) => {
+    store.log.push(`trash ${id}`);
+    return answer();
+  });
+  window.vibechem = { trashPipelineFile: trash } as never;
+  return trash;
+}
+
+const block = (id: string): PipelineFile["nodes"][number] => ({
+  node_id: id,
+  block_id: "preprocess.snv",
+  block_version: "1.0.0",
+  params: {},
+  position: { x: 1, y: 2 },
+  label: null,
 });
 
 describe("tabs", () => {
@@ -144,13 +186,73 @@ describe("tabs", () => {
     expect(node?.selected).toBe(true);
   });
 
-  it("closes without deleting and keeps the last tab", async () => {
+  it("closing removes the pipeline and keeps the last tab", async () => {
     await close("ppl_1");
     expect(useTabs.getState().open).toEqual(["ppl_2"]);
     expect(useTabs.getState().active).toBe("ppl_2");
-    expect(useTabs.getState().all).toHaveLength(2);
+    expect(useTabs.getState().all).toHaveLength(1);
+    expect(store.deleted).toEqual(["ppl_1"]);
     await close("ppl_2");
     expect(useTabs.getState().open).toEqual(["ppl_2"]);
+    expect(store.deleted).toEqual(["ppl_1"]);
+  });
+
+  it("moves the file to the bin before the engine removes the pipeline", async () => {
+    const trash = withBin(() => Promise.resolve(true));
+    await close("ppl_2");
+    expect(trash).toHaveBeenCalledWith("demo-project", "ppl_2");
+    expect(store.log).toEqual(["trash ppl_2", "delete ppl_2"]);
+    expect(useTabs.getState().open).toEqual(["ppl_1"]);
+  });
+
+  it("takes a 404 as removed once the file is in the bin", async () => {
+    withBin(() => Promise.resolve(true));
+    store.deleteError = new EngineRequestError(404);
+    await close("ppl_2");
+    expect(useTabs.getState().open).toEqual(["ppl_1"]);
+    expect(useTabs.getState().error).toBeNull();
+  });
+
+  it("keeps the tab and shows the error when the engine cannot remove it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    store.deleteError = new EngineRequestError(404); // nothing was moved to the bin
+    await close("ppl_2");
+    expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2"]);
+    expect(useTabs.getState().error).toBe(store.deleteError);
+    withBin(() => Promise.resolve(true));
+    store.deleteError = new EngineRequestError(500);
+    await close("ppl_2");
+    expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2"]);
+    expect(useTabs.getState().error).toBe(store.deleteError);
+  });
+
+  it("still removes the pipeline when the bin refuses the file", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    withBin(() => Promise.reject(new Error("no bin")));
+    await close("ppl_2");
+    expect(warn).toHaveBeenCalled();
+    expect(store.deleted).toEqual(["ppl_2"]);
+  });
+
+  it("knows an empty tab, and never calls an unseen one empty", async () => {
+    expect(isTabEmpty("ppl_1")).toBe(true);
+    expect(isTabEmpty("ppl_2")).toBe(false); // not loaded yet: unknown
+    usePipeline.getState().load({ ...doc("ppl_1", "One"), nodes: [block("nd_1")] });
+    markSaved();
+    expect(isTabEmpty("ppl_1")).toBe(false);
+    await activate("ppl_2");
+    expect(isTabEmpty("ppl_2")).toBe(true);
+    expect(isTabEmpty("ppl_1")).toBe(false); // kept in memory with its block
+    await activate("ppl_1");
+    expect(isTabEmpty("ppl_2")).toBe(true);
+  });
+
+  it("reorders tabs, ignoring unknown ids and keeping tabs that are not named", async () => {
+    await newTab();
+    reorderTabs(["ppl_3", "ppl_1", "ppl_2"]);
+    expect(useTabs.getState().open).toEqual(["ppl_3", "ppl_1", "ppl_2"]);
+    reorderTabs(["ppl_2", "gone"]);
+    expect(useTabs.getState().open).toEqual(["ppl_2", "ppl_3", "ppl_1"]);
   });
 
   it("makes a blank tab, renames and duplicates", async () => {
