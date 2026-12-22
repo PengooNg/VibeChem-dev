@@ -10,7 +10,7 @@ import { useBlocks } from "@/library/useBlocks";
 import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 
-import { pillText } from "./format";
+import { pillText, runFailureText } from "./format";
 
 const DONE_VISIBLE_MS = 4000;
 const SEARCH_BLOCKS = new Set(["validate.grid_search", "validate.nested_cv"]);
@@ -78,10 +78,15 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const targetBlock = blocks?.find((b) => b.block_id === targetNode?.data.blockId);
   const nodeTitle =
     targetNode?.data.label ??
-    (targetBlock !== undefined ? t(targetBlock.title_key) : (targetNodeId ?? t("hud.pipeline")));
+    (targetBlock !== undefined ? t(targetBlock.title_key) : t("hud.pipeline"));
 
   const isDoneHidden = hud.kind === "done" && hiddenDoneRunId === (hud.runId ?? "__done__");
   const text = isDoneHidden ? null : pillText(hud, nodeTitle, elapsedS, t);
+  // The pill truncates; hovering it shows the whole reason, and Jobs lists it.
+  const reason =
+    hud.kind === "error" && hud.failure !== null
+      ? runFailureText(hud.failure, hud.failedNodeId !== null, t)
+      : undefined;
 
   return (
     // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
@@ -95,6 +100,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
         <button
           type="button"
           data-testid="progress-pill"
+          title={reason}
           onClick={() => {
             if (hud.kind === "running") {
               const runKey = hud.runId ?? "__running__";
@@ -110,7 +116,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
               onOpenJobs();
             }
           }}
-          className={`bg-surface-2 hover:bg-surface focus-visible:outline-focus relative flex h-8 max-w-full cursor-default items-center gap-2 overflow-hidden rounded-full border px-3 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          className={`bg-surface-2 hover:bg-surface focus-visible:outline-focus relative flex h-8 max-w-full cursor-pointer items-center gap-2 overflow-hidden rounded-full border px-3 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
             hud.kind === "error"
               ? "border-state-error text-state-error"
               : "border-border text-foreground"

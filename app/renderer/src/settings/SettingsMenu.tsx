@@ -1,15 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (UI_GUIDE.md §5): Theme,
-// Language, the student tips and the update check in one small non-modal panel, so the progress
-// pill keeps its room at 1280 px (R106 (3)).
+// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (DC-14): theme, language,
+// Auto-run, the student tips, the update check and the CPU cores in one small non-modal panel.
+// Every on/off setting is a Switch.
 import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import { CoresControl } from "@/jobs/JobsPanel";
+import { useExecution } from "@/state/execution";
+import { Switch } from "@/ui/Switch";
 
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
 import { TipsToggle } from "./TipsToggle";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
+
+function AutoRunToggle() {
+  const { t } = useTranslation();
+  const autoRun = useExecution((s) => s.autoRun);
+  const setAutoRunEnabled = useExecution((s) => s.setAutoRunEnabled);
+  return (
+    <label className="text-muted-foreground flex items-center justify-between gap-2">
+      {t("toolbar.auto_run", { defaultValue: "Auto-run" })}
+      <Switch checked={autoRun} onCheckedChange={setAutoRunEnabled} />
+    </label>
+  );
+}
 
 export function SettingsMenu() {
   const { t } = useTranslation();
@@ -47,7 +63,7 @@ export function SettingsMenu() {
         onClick={() => {
           setOpen((o) => !o);
         }}
-        className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <Settings aria-hidden size={16} />
       </button>
@@ -56,12 +72,14 @@ export function SettingsMenu() {
           role="group"
           aria-label={t("settings.title")}
           data-layer="float"
-          className="bg-surface border-border absolute right-0 z-(--z-popover) mt-1 flex w-64 flex-col gap-2 rounded-md border p-2 text-xs shadow-float"
+          className="bg-surface border-border absolute right-0 z-(--z-popover) mt-1 flex w-72 flex-col gap-2 rounded-md border p-2 text-xs shadow-float"
         >
           <ThemeSelect />
           <LanguageSelect />
+          <AutoRunToggle />
           <TipsToggle />
           <UpdateCheckSetting />
+          <CoresControl />
         </div>
       )}
     </div>

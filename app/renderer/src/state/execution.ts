@@ -26,11 +26,14 @@ interface ExecutionState {
   error: Error | null;
   /** Why a Run action refused to start (R101 (h)); `null` when there is nothing to explain. */
   refusalKey: string | null;
+  /** Stop has switched Auto-run off; shown until dismissed or Auto-run is on again. */
+  stoppedAutoRunNotice: boolean;
   toggleAutoRun: () => void;
   setAutoRunEnabled: (enabled: boolean) => void;
   requestFocusNode: (nodeId: string) => void;
   setRefusal: (key: string | null) => void;
   clearError: () => void;
+  dismissStoppedNotice: () => void;
 }
 
 export const useExecution = create<ExecutionState>()((set) => ({
@@ -39,11 +42,12 @@ export const useExecution = create<ExecutionState>()((set) => ({
   focusNodeRequest: null,
   error: null,
   refusalKey: null,
+  stoppedAutoRunNotice: false,
   toggleAutoRun: () => {
-    set((s) => ({ autoRun: !s.autoRun }));
+    set((s) => ({ autoRun: !s.autoRun, stoppedAutoRunNotice: false }));
   },
   setAutoRunEnabled: (enabled) => {
-    set({ autoRun: enabled });
+    set({ autoRun: enabled, stoppedAutoRunNotice: false });
   },
   requestFocusNode: (nodeId) => {
     set((s) => ({ focusNodeRequest: { nodeId, seq: (s.focusNodeRequest?.seq ?? 0) + 1 } }));
@@ -53,6 +57,9 @@ export const useExecution = create<ExecutionState>()((set) => ({
   },
   clearError: () => {
     set({ error: null, refusalKey: null });
+  },
+  dismissStoppedNotice: () => {
+    set({ stoppedAutoRunNotice: false });
   },
 }));
 
@@ -212,8 +219,14 @@ export function explainRunRefusal(kind: "all" | "selected"): string | null {
   return key;
 }
 
-/** Cancel the active manual run (or a specific runId). */
+/**
+ * Stop: cancel the active manual run (or a specific runId) and switch Auto-run off, so the next
+ * edit does not start the work again. The same for the top bar, the menu and a block's own Stop.
+ */
 export async function cancelActiveRun(runId?: string): Promise<void> {
+  if (useExecution.getState().autoRun) {
+    useExecution.setState({ autoRun: false, stoppedAutoRunNotice: true });
+  }
   const project = useProject.getState().project;
   if (project === null) return;
   const targetId =

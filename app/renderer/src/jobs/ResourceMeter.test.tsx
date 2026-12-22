@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/jobs/ResourceMeter.test.tsx — unit tests with recorded `system.usage` events
 // (TASKS.md T4.09c): initial state, GPU present, no GPU, > 90% warning, multi-GPU, formatting.
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
 import { type SystemUsage, useSystemUsage } from "@/state/run";
 
 import { clampPercent, formatGb, formatUsageTooltip, ramPercent } from "./format";
 import { ResourceMeter } from "./ResourceMeter";
+
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => new Promise(() => undefined),
+}));
 
 const GB = 1024 ** 3;
 
@@ -87,68 +93,68 @@ describe("ResourceMeter formatting helpers", () => {
 });
 
 describe("ResourceMeter component", () => {
+  const chip = () => screen.getByRole("button");
+
   it("shows waiting placeholders before the first system.usage event", () => {
     render(<ResourceMeter />);
-    const cpu = screen.getByTestId("meter-cpu");
-    const ram = screen.getByTestId("meter-ram");
-    expect(cpu.textContent).toContain("—");
-    expect(ram.textContent).toContain("—");
-    expect(cpu.getAttribute("data-warning")).toBe("false");
+    expect(screen.getByTestId("meter-cpu").textContent).toBe("CPU —");
+    expect(screen.getByTestId("meter-ram").textContent).toBe("RAM —");
+    expect(screen.getByTestId("meter-cpu").getAttribute("data-warning")).toBe("false");
     expect(screen.queryByTestId("meter-gpu-0")).toBeNull();
+    expect(chip().getAttribute("aria-label")).toBe(
+      "System resources: CPU: waiting for data · RAM: waiting for data",
+    );
   });
 
-  it("renders CPU, RAM and GPU bars from a recorded system.usage event", () => {
-    useSystemUsage.setState({ usage: WITH_GPU });
-    render(<ResourceMeter />);
-    const cpu = screen.getByTestId("meter-cpu");
-    const ram = screen.getByTestId("meter-ram");
-    const gpu = screen.getByTestId("meter-gpu-0");
-    expect(cpu.textContent).toContain("63%");
-    expect(ram.textContent).toContain("28%");
-    expect(gpu.textContent).toContain("41%");
-    expect(cpu.getAttribute("data-warning")).toBe("false");
-    expect(ram.getAttribute("data-warning")).toBe("false");
-    expect(gpu.getAttribute("data-warning")).toBe("false");
-  });
-
-  it("hides GPU bars when gpus is empty", () => {
+  it("is one plain chip: one button, one name that holds what it shows, no battery (U18)", () => {
     useSystemUsage.setState({ usage: NO_GPU });
     render(<ResourceMeter />);
-    expect(screen.getByTestId("meter-cpu").textContent).toContain("25%");
-    expect(screen.getByTestId("meter-ram").textContent).toContain("25%");
+    expect(chip().textContent).toBe("CPU 25% · RAM 25%");
+    expect(chip().getAttribute("aria-label")).toBe("System resources: CPU 25% · RAM 25%");
+    expect(chip().querySelector("button, svg, [style]")).toBeNull();
     expect(screen.queryByTestId("meter-gpu-0")).toBeNull();
   });
 
-  it("switches to warning state above 90% with visible numbers and accessible suffix", () => {
-    useSystemUsage.setState({ usage: HIGH_LOAD });
+  it("adds each GPU", () => {
+    useSystemUsage.setState({ usage: WITH_GPU });
+    const { unmount } = render(<ResourceMeter />);
+    expect(chip().textContent).toBe("CPU 63% · RAM 28% · GPU 41%");
+    unmount();
+    useSystemUsage.setState({ usage: { ...WITH_GPU, gpus: [...WITH_GPU.gpus, ...WITH_GPU.gpus] } });
     render(<ResourceMeter />);
-    const cpu = screen.getByTestId("meter-cpu");
-    const ram = screen.getByTestId("meter-ram");
-    const gpu = screen.getByTestId("meter-gpu-0");
-    expect(cpu.getAttribute("data-warning")).toBe("true");
-    expect(ram.getAttribute("data-warning")).toBe("true");
-    expect(gpu.getAttribute("data-warning")).toBe("true");
-    expect(cpu.getAttribute("aria-label")).toContain("94%");
-    expect(cpu.getAttribute("aria-label")).toContain("high usage");
+    expect(screen.getByTestId("meter-gpu-0").textContent).toBe("GPU 1 41%");
+    expect(screen.getByTestId("meter-gpu-1").textContent).toBe("GPU 2 41%");
   });
 
-  it("renders one bar per GPU when multiple GPUs are reported", () => {
-    useSystemUsage.setState({
-      usage: {
-        ...WITH_GPU,
-        gpus: [
-          ...WITH_GPU.gpus,
-          {
-            name: "RTX 4090",
-            util_percent: 12,
-            mem_used_bytes: 2 * GB,
-            mem_total_bytes: 24 * GB,
-          },
-        ],
-      },
-    });
+  it("marks usage above 90% on the chip and in its name", () => {
+    useSystemUsage.setState({ usage: HIGH_LOAD });
     render(<ResourceMeter />);
-    expect(screen.getByTestId("meter-gpu-0").textContent).toContain("GPU 1");
-    expect(screen.getByTestId("meter-gpu-1").textContent).toContain("GPU 2");
+    for (const id of ["meter-cpu", "meter-ram", "meter-gpu-0"]) {
+      expect(screen.getByTestId(id).getAttribute("data-warning")).toBe("true");
+    }
+    expect(chip().getAttribute("aria-label")).toContain("CPU 94% (high usage)");
+  });
+
+  it("opens the usage, the cores and the runs; Escape closes it and returns the focus", async () => {
+    useSystemUsage.setState({ usage: WITH_GPU });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ResourceMeter />
+      </QueryClientProvider>,
+    );
+    const button = chip();
+    fireEvent.click(button);
+    const popover = screen.getByRole("dialog", { name: "System resources" });
+    expect(within(popover).getByText("CPU 63 % · 7 / 8 cores")).toBeDefined();
+    expect(within(popover).getByText("GPU RTX 4070 41 % · 3.2 / 12 GB")).toBeDefined();
+    expect(within(popover).getByLabelText("CPU cores to use")).toBeDefined();
+    expect(within(popover).getByRole("region", { name: "Jobs" })).toBeDefined();
+    fireEvent.keyDown(popover, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button);
+    });
   });
 });

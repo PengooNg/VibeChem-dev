@@ -4,20 +4,21 @@
 import { Cpu, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { errorText, nodeErrorText } from "@/api/errorText";
+import { errorText } from "@/api/errorText";
 import { useProject } from "@/state/project";
 import type { JobRun } from "@/state/run";
 import { useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
-import { defaultCores, formatSeconds, progressPercent } from "./format";
+import { defaultCores, formatSeconds, jobPercent, runFailureText } from "./format";
 import { useCancelRun, useCoresSetting, useRuns } from "./useJobs";
 
 function isActive(status: JobRun["status"]): boolean {
   return status === "queued" || status === "running" || status === "cancelling";
 }
 
-function CoresControl() {
+/** "CPU cores to use", in the Jobs panel and in Settings. */
+export function CoresControl() {
   const { t } = useTranslation();
   const { logicalCores, physicalCores, coresToUse, isLoading, isSaving, error, setCores } =
     useCoresSetting();
@@ -28,9 +29,11 @@ function CoresControl() {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
-        <Cpu aria-hidden size={14} />
-        <span>{t("jobs.cores_label")}</span>
+      <label className="text-muted-foreground flex grow items-center justify-between gap-1.5 text-xs">
+        <span className="flex items-center gap-1.5">
+          <Cpu aria-hidden size={14} />
+          {t("jobs.cores_label")}
+        </span>
         <select
           aria-label={t("jobs.cores_label")}
           value={value}
@@ -67,7 +70,9 @@ interface JobRowProps {
 function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
   const { t } = useTranslation();
   const active = isActive(job.status);
-  const pct = progressPercent(job.doneTasks, job.totalTasks);
+  const pct = jobPercent(job.status, job.doneTasks, job.totalTasks);
+  const counted =
+    job.totalTasks > 0 && (job.status !== "succeeded" || job.doneTasks >= job.totalTasks);
   // Every counted task is done but the run is not: more tasks follow, or it is saving (C16).
   const finishing = active && job.totalTasks > 0 && job.doneTasks >= job.totalTasks;
   const cancelling = job.status === "cancelling" || cancellingId === job.runId;
@@ -92,7 +97,11 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
           <span className={statusColor}>{t(`jobs.status.${job.status}`)}</span>
           {job.coresUsed !== null && (
             <span className="text-muted-foreground tabular-nums">
-              {t("jobs.cores_used", { count: job.coresUsed })}
+              {t("jobs.cores_count", {
+                count: job.coresUsed,
+                defaultValue_one: "{{count}} core",
+                defaultValue_other: "{{count}} cores",
+              })}
             </span>
           )}
         </div>
@@ -117,7 +126,7 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
           <span className="text-muted-foreground w-24 shrink-0 text-right tabular-nums">
             {finishing
               ? "—"
-              : job.totalTasks > 0
+              : counted
                 ? `${String(job.doneTasks)} / ${String(job.totalTasks)}`
                 : `${String(pct)} %`}
           </span>
@@ -131,7 +140,7 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
         </div>
         {job.status === "failed" && job.failure !== null && (
           <p className="text-state-error mt-1" data-testid="job-error">
-            {nodeErrorText(job.failure, t)}
+            {runFailureText(job.failure, job.failedNodes.length > 0, t)}
           </p>
         )}
       </div>
@@ -205,7 +214,7 @@ export function JobsPanel() {
             <JobRow
               key={job.runId}
               job={job}
-              pipelineName={pipelineNames.get(job.pipelineId) ?? job.runId}
+              pipelineName={pipelineNames.get(job.pipelineId) ?? t("hud.pipeline")}
               onCancel={(id) => {
                 cancel.mutate(id);
               }}
