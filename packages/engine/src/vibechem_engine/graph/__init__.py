@@ -4,7 +4,13 @@
 
 :func:`validate_graph` checks every edge and input against the blocks' port
 declarations and returns all problems as :class:`GraphIssue` items, the ``issues`` of
-``POST …/validate``. Checks that need data (rows, axes, Y) run when a block runs.
+``POST …/validate``. Checks that need the data itself (rows, axes) run when a block runs.
+
+Two checks return the run-time code ``BLOCK_INPUT_REQUIREMENT_MISSING`` before the run:
+:func:`unsupervised_model_issues` (PCA or k-means model into a validation block) and
+:func:`target_issues` (dataset without the Y or classes a block ``requires``). They are not
+part of :func:`validate_graph`: the graph is well formed, so it still compiles and the
+leakage rules still run.
 
 An unknown ``block_id`` is ``PIPELINE_BLOCK_UNKNOWN`` and an edge port the block does
 not have is ``PIPELINE_PORT_UNKNOWN`` (R50); edges touching an unknown block are skipped.
@@ -19,14 +25,14 @@ pipeline file rejects at load (T2.03), so it raises ``ValueError``. A missing ke
 from __future__ import annotations
 
 import graphlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from vibechem_core.block import BlockMeta
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta
 from vibechem_core.errors import ErrorParam, message_key
 from vibechem_core.registry import Registry
-from vibechem_engine.ports import is_compatible
+from vibechem_engine.ports import is_compatible, refuses_unsupervised_model
 
 __all__ = [
     "PIPELINE_BLOCK_UNKNOWN",
@@ -36,6 +42,8 @@ __all__ = [
     "PIPELINE_PORT_UNKNOWN",
     "PIPELINE_REQUIRED_INPUT_MISSING",
     "GraphIssue",
+    "target_issues",
+    "unsupervised_model_issues",
     "validate_graph",
 ]
 
@@ -45,6 +53,8 @@ PIPELINE_CYCLE = "PIPELINE_CYCLE"
 PIPELINE_INPUT_MULTIPLE_EDGES = "PIPELINE_INPUT_MULTIPLE_EDGES"
 PIPELINE_BLOCK_UNKNOWN = "PIPELINE_BLOCK_UNKNOWN"
 PIPELINE_PORT_UNKNOWN = "PIPELINE_PORT_UNKNOWN"
+
+_TARGETS = frozenset({"y", "classes"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,3 +157,80 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
         cycle: list[str] = err.args[1]
         issues.append(GraphIssue(PIPELINE_CYCLE, cycle[0]))
     return issues
+
+
+def _known_metas(pipeline: Mapping[str, Any], registry: Registry) -> dict[str, BlockMeta]:
+    return {
+        n["node_id"]: registry.meta(n["block_id"])
+        for n in pipeline["nodes"]
+        if n["block_id"] in registry
+    }
+
+
+def unsupervised_model_issues(pipeline: Mapping[str, Any], registry: Registry) -> list[GraphIssue]:
+    """Edges that feed an unsupervised model to a validation block, in edge order."""
+    metas = _known_metas(pipeline, registry)
+    return [
+        GraphIssue(
+            BLOCK_INPUT_REQUIREMENT_MISSING,
+            e["to_node"],
+            e["to_port"],
+            {"port_id": e["to_port"], "requirement": "predictive_model"},
+        )
+        for e in pipeline["edges"]
+        if e["from_node"] in metas
+        and e["to_node"] in metas
+        and refuses_unsupervised_model(
+            metas[e["from_node"]], e["from_port"], metas[e["to_node"]], e["to_port"]
+        )
+    ]
+
+
+def target_issues(
+    pipeline: Mapping[str, Any], registry: Registry, sources: Mapping[str, Collection[str]]
+) -> list[GraphIssue]:
+    """Inputs that ``requires`` ``y`` or ``classes`` no upstream dataset has, in node order.
+
+    ``sources`` gives, by ``node_id``, what a data node's dataset has (``"y"``,
+    ``"classes"``). Blocks may drop these but never create them, so a stream has at most
+    what its ``Spectra`` inputs have together. A stream from a node with no such input and
+    no entry in ``sources`` is unknown and never reported. ``groups`` is not checked:
+    ``explore.snr`` creates it.
+    """
+    metas = _known_metas(pipeline, registry)
+    feeds: dict[tuple[str, str], set[str]] = {}
+    before: dict[str, set[str]] = {node_id: set() for node_id in metas}
+    for e in pipeline["edges"]:
+        src, dst = e["from_node"], e["to_node"]
+        if src not in metas or dst not in metas:
+            continue
+        from_type = _port_types(metas[src], "outputs").get(e["from_port"])
+        to_type = _port_types(metas[dst], "inputs").get(e["to_port"])
+        if from_type == to_type == "Spectra":
+            feeds.setdefault((dst, e["to_port"]), set()).add(src)
+            before[dst].add(src)
+    try:
+        order = tuple(graphlib.TopologicalSorter(before).static_order())
+    except graphlib.CycleError:
+        return []  # PIPELINE_CYCLE comes from validate_graph
+    has: dict[str, frozenset[str]] = {}
+    for node_id in order:
+        if node_id in sources:
+            has[node_id] = frozenset(sources[node_id])
+        else:
+            streams = [has[src] for src in before[node_id]]
+            has[node_id] = frozenset().union(*streams) if streams else _TARGETS
+    return [
+        GraphIssue(
+            BLOCK_INPUT_REQUIREMENT_MISSING,
+            node_id,
+            p.port_id,
+            {"port_id": p.port_id, "requirement": requirement},
+        )
+        for node_id, meta in metas.items()
+        for p in meta.inputs
+        if (node_id, p.port_id) in feeds
+        for requirement in p.requires
+        if requirement in _TARGETS
+        and not any(requirement in has[src] for src in feeds[node_id, p.port_id])
+    ]

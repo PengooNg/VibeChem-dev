@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +23,7 @@ from vibechem_core.registry import Registry
 from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.executor import Executor, ProcessExecutor, default_workers
 from vibechem_engine.formats import PipelineFile, load_pipeline
-from vibechem_engine.graph import GraphIssue
+from vibechem_engine.graph import GraphIssue, target_issues, unsupervised_model_issues
 from vibechem_engine.ports import edge_rule, is_compatible
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
@@ -46,8 +46,9 @@ DATASET_BLOCK = "data.dataset"
 """``block_id`` of the data source block (DATA_MODEL.md §2.3)."""
 
 
-class PipelineInvalid(ValueError):
-    """The pipeline has an error issue; nothing ran."""
+class PipelineInvalid(VibeChemError, ValueError):
+    """The pipeline has an error issue; nothing ran. ``code`` and ``params`` are those of the
+    first one."""
 
 
 class DataMismatch(ValueError):
@@ -80,13 +81,15 @@ class Pipeline:
     @property
     def dataset_ids(self) -> tuple[str, ...]:
         """``dataset_id`` of every ``data.dataset`` node, sorted, without repeats."""
-        return tuple(
-            sorted({str(n.get("params", {}).get("dataset_id", "dataset")) for n in self._sources()})
-        )
+        return tuple(sorted({_dataset_id(n) for n in self._sources()}))
 
-    def validate(self) -> list[GraphIssue]:
+    def validate(self, contents: Mapping[str, Collection[str]] | None = None) -> list[GraphIssue]:
         """Every problem found without running: blocks, versions, parameters, ports, cycles,
-        implicit conversions, leakage.
+        implicit conversions, leakage, unsupervised models in validation blocks.
+
+        ``contents`` says what each dataset has (``"y"``, ``"classes"``), by ``dataset_id``;
+        with it, a block that needs a target its dataset lacks is an issue too. A dataset
+        that is not listed is not judged.
 
         Raises ``ValueError`` when the document is malformed (as ``compile_pipeline`` does).
         """
@@ -106,7 +109,13 @@ class Pipeline:
                 issues.append(GraphIssue(error.code, node["node_id"], params=error.params))
         issues += self._promoted_param_issues(nodes_by_id)
         compiled = compile_pipeline(self.document, self.registry)
-        return issues + list(compiled.issues) + self._conversion_issues()
+        issues += [*compiled.issues, *self._conversion_issues()]
+        issues += unsupervised_model_issues(self.document, self.registry)
+        known = contents or {}
+        sources = {
+            n["node_id"]: known[d] for n in self._sources() if (d := _dataset_id(n)) in known
+        }
+        return issues + target_issues(self.document, self.registry, sources)
 
     def _promoted_param_issues(
         self, nodes_by_id: Mapping[str, Mapping[str, Any]]
@@ -181,15 +190,15 @@ class Pipeline:
         unused = sorted(set(data) - set(self.dataset_ids))
         if missing or unused:
             raise DataMismatch(f"data missing for {missing}, not used by any node: {unused}")
-        errors = [i for i in self.validate() if i.severity == "error"]
+        contents = {dataset_id: _targets(dataset) for dataset_id, dataset in data.items()}
+        errors = [i for i in self.validate(contents) if i.severity == "error"]
         if errors:
             codes = ", ".join(sorted({i.code for i in errors}))
-            raise PipelineInvalid(f"pipeline is invalid: {codes}")
+            invalid = PipelineInvalid(errors[0].code, errors[0].params)
+            invalid.args = (f"pipeline is invalid: {codes}",)
+            raise invalid
         compiled = compile_pipeline(self.document, self.registry)
-        sources = {
-            n["node_id"]: {"spectra": data[str(n.get("params", {}).get("dataset_id", "dataset"))]}
-            for n in self._sources()
-        }
+        sources = {n["node_id"]: {"spectra": data[_dataset_id(n)]} for n in self._sources()}
         if executor is not None:
             return run_pipeline(
                 compiled, self.document, self.registry, sources, executor, root_seed=seed
@@ -203,6 +212,16 @@ class Pipeline:
 
     def _sources(self) -> list[Mapping[str, Any]]:
         return [n for n in self.document["nodes"] if n["block_id"] == DATASET_BLOCK]
+
+
+def _dataset_id(node: Mapping[str, Any]) -> str:
+    return str(node.get("params", {}).get("dataset_id", "dataset"))
+
+
+def _targets(data: SpectralDataset) -> set[str]:
+    """The targets ``data`` has, as ``Pipeline.validate`` takes them."""
+    present = {"y": data.y is not None, "classes": data.classes is not None}
+    return {name for name, found in present.items() if found}
 
 
 def _version_issues(node: Mapping[str, Any], installed: str) -> list[GraphIssue]:
