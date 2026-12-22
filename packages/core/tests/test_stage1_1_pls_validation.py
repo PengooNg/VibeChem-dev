@@ -34,6 +34,7 @@ from vibechem_core.blocks.preprocess.scaling import (
 from vibechem_core.blocks.validate.cv import CrossValidation, CVParams, FoldRun
 from vibechem_core.blocks.validate.folds import KFold, ShuffledFoldParams
 from vibechem_core.blocks.validate.nested_cv import InnerChoice, NestedCV, NestedCVParams
+from vibechem_core.blocks.validate.permutation import score_calibration
 from vibechem_core.blocks.validate.test_set import TestSet, TestSetParams
 from vibechem_core.data import Axis, FoldSet, Results, SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
@@ -321,9 +322,6 @@ def test_tiny_but_real_x_variation_still_fits() -> None:
 
 
 def test_t1_permutation_score_calibration_matches_raw_and_autoscaled_y() -> None:
-    from vibechem_core.blocks.preprocess.scaling import Autoscale, ScalingParams
-    from vibechem_core.blocks.validate.permutation import score_calibration
-
     raw = synthetic()
     y_params = ScalingParams(target="y")
     y_state = Autoscale().fit(raw, y_params)
