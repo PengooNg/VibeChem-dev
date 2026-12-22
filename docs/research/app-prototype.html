@@ -28,7 +28,7 @@
   --sh:0 10px 28px rgb(0 0 0 / .55);
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 "IBM Plex Sans",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 "IBM Plex Sans",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--border);background:var(--surface);border-radius:var(--r-ctrl);height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;transition:transform 140ms var(--ease-out),background-color 140ms ease,border-color 140ms ease}
 button:hover{background:var(--s2)}
@@ -46,11 +46,11 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;st
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-new(root){clip-path:circle(0px at var(--tx,95%) var(--ty,28px));animation:vt-reveal 250ms var(--ease-out) forwards}
-@keyframes vt-reveal{to{clip-path:circle(150vmax at var(--tx,95%) var(--ty,28px))}}
+@keyframes vt-reveal{to{clip-path:circle(2400px at var(--tx,95%) var(--ty,28px))}}
 @media(prefers-reduced-motion:reduce){::view-transition-new(root){clip-path:none;animation:vt-fade 150ms ease forwards}@keyframes vt-fade{from{opacity:0}to{opacity:1}}}
 
 /* App frame */
-.app{display:flex;flex-direction:column;height:100vh;width:100vw}
+.app{display:flex;flex-direction:column;height:760px;width:100%;overflow:hidden}
 .menubar{height:28px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 8px;gap:2px;font-size:12.5px;user-select:none;position:relative;z-index:50}
 .menubar .mbtn{height:24px;padding:0 8px;border:0;border-radius:4px;background:none;font-size:12.5px}
 .menubar .mbtn:hover,.menubar .mbtn[aria-expanded=true]{background:var(--s2)}
@@ -1083,7 +1083,7 @@ function renderBlockPanel(id){
         <svg id="sg-prev" viewBox="0 0 380 130" width="100%"></svg>
       </div>`;
     const drawPrev=()=>{
-      const pts=(amp,ph,sh)=>{let s="";for(let i=0;i<=60;i++){const x=10+i*6,t=i/60,y=65-amp*Math.sin(t*Math.PI*3+ph)*Math.exp(-((t-.52)*2.4)**2)+sh;s+=(i?"L":"M")+f(x)+" "+f(y);}return s;};
+      const pts=(amp,ph,sh)=>{let s="";for(let i=0;i<=60;i++){const x=10+i*6,t=i/60,y=65-amp*Math.sin(t*Math.PI*3+ph)*Math.exp(-(((t-.52)*2.4)**2))+sh;s+=(i?"L":"M")+f(x)+" "+f(y);}return s;};
       const smooth=1-(sgWin-5)/45;
       const aft=sgDeriv===0?pts(38*smooth,0,0):sgDeriv===1?pts(32*smooth,1.4,4):pts(28*smooth,2.9,-2);
       $("sg-prev").innerHTML=`<path d="${pts(42,0,0)}" fill="none" stroke="var(--nb)" stroke-width="1.3"/><path d="${aft}" fill="none" stroke="var(--prep)" stroke-width="1.8"/>`;
@@ -1142,7 +1142,7 @@ function drawPlot(){
     let paths="";
     for(let k=0;k<8;k++){
       let d="";
-      for(let i=0;i<=50;i++){const x=40+i*8,t=(i+off*.4)/50,y=140-48*Math.exp(-((t-.45)*4)**2)-26*Math.exp(-((t-.78)*6)**2)+(k-3.5)*4;d+=(i?"L":"M")+f(x)+" "+f(y);}
+      for(let i=0;i<=50;i++){const x=40+i*8,t=(i+off*.4)/50,y=140-48*Math.exp(-(((t-.45)*4)**2))-26*Math.exp(-(((t-.78)*6)**2))+(k-3.5)*4;d+=(i?"L":"M")+f(x)+" "+f(y);}
       paths+=`<path d="${d}" fill="none" stroke="${k<4?"var(--data)":"var(--prep)"}" stroke-opacity=".75" stroke-width="1.3"/>`;
     }
     svg.innerHTML=`<path d="M40 20V185H440" fill="none" stroke="var(--nb)"/>${paths}<text x="240" y="208" text-anchor="middle" font-size="11.5" fill="var(--muted)">Wavelength (nm)</text><text x="14" y="105" transform="rotate(-90 14 105)" text-anchor="middle" font-size="11.5" fill="var(--muted)">Absorbance</text>`;
