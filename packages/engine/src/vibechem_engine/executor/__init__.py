@@ -114,9 +114,17 @@ def task_seeds(root_seed: int, n_tasks: int) -> list[int]:
 
 
 def _exit_with(parent: int) -> None:
-    """End this worker when the process ``parent`` has ended."""
-    with contextlib.suppress(psutil.NoSuchProcess):
-        psutil.Process(parent).wait()
+    """End this worker when the process ``parent`` has ended (including POSIX zombies)."""
+    with contextlib.suppress(psutil.NoSuchProcess, psutil.ZombieProcess):
+        proc = psutil.Process(parent)
+        while True:
+            if proc.status() == psutil.STATUS_ZOMBIE:
+                break
+            try:
+                proc.wait(timeout=0.25)
+                break
+            except psutil.TimeoutExpired:
+                continue
     os._exit(1)
 
 
