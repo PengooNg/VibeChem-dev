@@ -14,12 +14,15 @@ Fitted:         No (row-wise transform; safe inside CV without refitting)
 Reviewer:       Quan
 
 ``sigma`` (Gaussian) and ``window`` (moving average, median) are in axis points, like
-the Savitzky-Golay window. Edges repeat the edge value. Quasar's NaN interpolation is
+the Savitzky-Golay window; a ``window`` longer than the spectrum is refused, and an axis whose
+steps deviate by more than 1 % from the mean step gives the warning ``BLOCK_AXIS_NOT_UNIFORM``
+(the smoothing width then varies along the axis). Edges repeat the edge value. Quasar's NaN interpolation is
 not ported: blocks never receive NaN (METHODS.md N1).
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import cast
 
@@ -30,8 +33,14 @@ from scipy.ndimage import (  # pyright: ignore[reportMissingTypeStubs]
     uniform_filter1d,  # pyright: ignore[reportUnknownVariableType]
 )
 
-from vibechem_core.block import Block, Param, port
+from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
+from vibechem_core.blocks.preprocess import (
+    BLOCK_AXIS_NOT_UNIFORM,
+    MAX_SPACING_DEVIATION,
+    spacing_deviation,
+)
 from vibechem_core.data import SpectralDataset
+from vibechem_core.errors import ParamError, VibeChemWarning
 
 METHODS = ("gaussian", "moving_average", "median")
 
@@ -57,6 +66,17 @@ class Smooth(Block):
 
     def apply(self, spectra: SpectralDataset, params: SmoothParams) -> SpectralDataset:
         X = spectra.X
+        if params.method != "gaussian" and params.window > spectra.n_variables:
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {"param_id": "window", "reason": "constraint", "value": params.window},
+            )
+        deviation = spacing_deviation(spectra.axis.values) if spectra.n_variables > 1 else 0.0
+        if deviation > MAX_SPACING_DEVIATION:
+            warnings.warn(
+                VibeChemWarning(BLOCK_AXIS_NOT_UNIFORM, {"max_deviation": deviation}),
+                stacklevel=2,
+            )
 
         # Step 1: Pad each spectrum by repeating its edge values (mode "nearest", inside the
         # SciPy call). Step 2: Filter every spectrum along the axis with the chosen kernel

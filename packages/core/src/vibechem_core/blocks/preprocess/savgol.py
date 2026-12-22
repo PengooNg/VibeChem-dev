@@ -32,12 +32,15 @@ import numpy as np
 from scipy.signal import savgol_filter  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
-from vibechem_core.blocks.preprocess import BLOCK_AXIS_NOT_UNIFORM
+from vibechem_core.blocks.preprocess import (
+    BLOCK_AXIS_NOT_UNIFORM,
+    MAX_SPACING_DEVIATION,
+    spacing_deviation,
+)
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import ParamError, VibeChemWarning
 
 MODES = ("interp", "nearest", "mirror", "constant", "wrap")
-MAX_SPACING_DEVIATION = 0.01  # relative; METHODS.md N4
 
 
 @dataclass(frozen=True)
@@ -72,7 +75,7 @@ class SavitzkyGolay(Block):
         # Step 1: Spacing check (N4): steps within 1 % of the mean signed step -> use the
         # mean step (derivatives per axis unit, Q3); otherwise per point, with a warning
         mean_step = float(lam[-1] - lam[0]) / (lam.size - 1)
-        deviation = float(np.abs(np.diff(lam) - mean_step).max()) / abs(mean_step)
+        deviation = spacing_deviation(lam)
         if deviation <= MAX_SPACING_DEVIATION:
             delta = mean_step
             delta_text = f"{delta:.6g} {spectra.axis.unit}"

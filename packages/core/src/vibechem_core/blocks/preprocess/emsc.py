@@ -92,9 +92,27 @@ class EMSC(Block):
         m = source.X.mean(axis=0)
         kind = "mean" if reference is None else "input"
 
+        # At a high order the powers of u are no longer independent in double precision: name the
+        # order, not the reference (a constant reference is reported as such at any order)
+        poly = _polynomial(spectra.axis.values, params.order)
+        rank = int(np.linalg.matrix_rank(poly))
+        if rank < params.order + 1 and np.ptp(m) > 0:
+            highest = rank - 1
+            while np.linalg.matrix_rank(np.column_stack([poly[:, : highest + 1], m])) < highest + 2:
+                highest -= 1
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {
+                    "param_id": "order",
+                    "reason": "constraint",
+                    "constraint": f"order <= {highest}",
+                    "value": params.order,
+                },
+            )
+
         # A constant reference, or one that is a polynomial of degree <= order, lies in the span
         # of the baseline terms, so its coefficient b cannot be told from them
-        design = np.column_stack([_polynomial(spectra.axis.values, params.order), m])
+        design = np.column_stack([poly, m])
         if np.linalg.matrix_rank(design) < params.order + 2:
             raise BlockInputError(BLOCK_CONSTANT_SPECTRA, {"reference": kind})
 

@@ -38,6 +38,7 @@ from vibechem_core.blocks.split import (
     SplitParams,
     holdout,
     n_test_units,
+    require_two_groups,
     sampling_units,
     unit_means,
 )
@@ -153,6 +154,7 @@ class Duplex(Block):
     def apply(self, spectra: SpectralDataset, params: DuplexParams) -> SplitOutputs:
         units = sampling_units(spectra, params.group_aware)
         X = unit_means(spectra.X, units)
+        require_two_groups(X.shape[0], params.group_aware and spectra.group_ids is not None)
         n_test = n_test_units(params, X.shape[0])
 
         # Step 1: Distance space z (raw X or PCA scores of all split rows) and chunked Gram rows

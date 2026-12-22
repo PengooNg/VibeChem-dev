@@ -6,7 +6,7 @@
 # Changes: Orange Table/Qt widget plumbing and bottleneck replaced by SpectralDataset
 # and plain NumPy; grouping supports group_ids, classes, a metadata column or all rows;
 # ddof defaults to 1 (METHODS.md §1, option 0 matches osp); zero-SD or insufficient
-# replicate counts yield NaN instead of inf.
+# replicate counts yield NaN instead of inf, with a coded warning.
 """
 Block:          Signal-to-noise ratio (SNR), mean or SD per group
 Class:          explore
@@ -22,11 +22,15 @@ Reviewer:       Quan
 Outputs one spectrum per group in first-appearance order: ``mean / std`` (``snr``),
 ``mean``, or ``std`` per wavelength, with ``sample_id`` and ``group_id`` set to the
 group label, ``row_index`` from the first member, and metadata column ``n_replicates``.
+Undefined values are ``NaN`` with a warning: ``METRIC_UNDEFINED`` (``n_lt_2``, the groups in
+``class``) for groups of one spectrum, ``BLOCK_CONSTANT_COLUMNS`` for wavelengths where the
+replicates of a group are all equal (SD 0, so no SNR).
 """
 
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 from typing import cast
 
@@ -39,9 +43,11 @@ from vibechem_core.block import (
     Param,
     port,
 )
+from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_COLUMNS
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
+from vibechem_core.metrics import METRIC_UNDEFINED
 
 OUTPUTS = ("snr", "mean", "std")
 GROUP_BY = ("group_ids", "classes", "metadata", "all")
@@ -127,22 +133,44 @@ class SNR(Block):
         groups = _groups(spectra, params)
         n_groups, p = len(groups), spectra.n_variables
         out = np.full((n_groups, p), np.nan, dtype=np.float64)
+        single: list[str] = []
+        flat = np.zeros(p, dtype=bool)
 
         # Step 2: Per group compute mean, std (ddof) or mean / std (NaN where count <= ddof or std == 0)
-        for r, (_, idx) in enumerate(groups):
+        for r, (label, idx) in enumerate(groups):
             subset = X[idx]
             mean = subset.mean(axis=0)
             if params.output == "mean":
                 out[r] = mean
                 continue
             if len(idx) <= params.ddof:
+                single.append(label)
                 continue
             sd = subset.std(axis=0, ddof=params.ddof)
+            sd[np.ptp(subset, axis=0) == 0] = 0.0  # a rounded mean leaves an SD > 0
             if params.output == "std":
                 out[r] = sd
             else:
+                if len(idx) < 2:
+                    single.append(label)
+                else:
+                    flat |= sd == 0.0
                 with np.errstate(divide="ignore", invalid="ignore"):
                     out[r] = np.where(sd > 0.0, mean / sd, np.nan)
+
+        if single:
+            warnings.warn(
+                VibeChemWarning(
+                    METRIC_UNDEFINED,
+                    {"metric": params.output, "reason": "n_lt_2", "class": ", ".join(single)},
+                ),
+                stacklevel=2,
+            )
+        if flat.any():
+            columns: list[ErrorParam] = [int(j) for j in np.flatnonzero(flat)]
+            warnings.warn(
+                VibeChemWarning(BLOCK_CONSTANT_COLUMNS, {"columns": columns}), stacklevel=2
+            )
 
         # Step 3: Build one output spectrum per group on the same spectral axis
         labels = [label for label, _ in groups]

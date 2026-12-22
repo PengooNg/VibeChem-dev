@@ -20,10 +20,13 @@ Reviewer:       Quan
 
 Transmittance T and reflectance R are fractions (1 = all light); percent data go through
 ``preprocess.shift_scale`` (scale 0.01) first. The output ``signal_unit`` names the result.
+A conversion from T or R warns ``MODEL_SIGNAL_UNIT_MISMATCH`` when the input's ``signal_unit``
+says it is already converted (absorbance, log(1/R), Kubelka-Munk); other units pass silently.
 """
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
@@ -33,7 +36,10 @@ from numpy.typing import NDArray
 from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.preprocess import BLOCK_VALUES_NOT_POSITIVE
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import BlockInputError, ErrorParam
+from vibechem_core.errors import BlockInputError, ErrorParam, VibeChemWarning
+
+# Warning: the input's signal unit is not the one the conversion starts from.
+MODEL_SIGNAL_UNIT_MISMATCH = "MODEL_SIGNAL_UNIT_MISMATCH"
 
 type _Formula = Callable[[NDArray[np.float64]], NDArray[np.float64]]
 
@@ -44,6 +50,7 @@ CONVERSIONS: dict[str, tuple[_Formula, str, bool]] = {
     "reflectance_to_log_inverse": (lambda r: -np.log10(r), "log(1/R)", True),
     "reflectance_to_kubelka_munk": (lambda r: (1.0 - r) ** 2 / (2.0 * r), "kubelka_munk", True),
 }
+_CONVERTED_UNITS = frozenset({"absorbance", "log(1/r)", "kubelka_munk"})  # lower case
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,14 @@ class Convert(Block):
     def apply(self, spectra: SpectralDataset, params: ConvertParams) -> SpectralDataset:
         formula, unit, positive_only = CONVERSIONS[params.conversion]
         X = spectra.X
+        source = params.conversion.partition("_to_")[0]
+        if source != "absorbance" and spectra.signal_unit.strip().lower() in _CONVERTED_UNITS:
+            warnings.warn(
+                VibeChemWarning(
+                    MODEL_SIGNAL_UNIT_MISMATCH, {"expected": source, "found": spectra.signal_unit}
+                ),
+                stacklevel=2,
+            )
 
         # Step 1: A logarithm or division by a value <= 0 is infinite or undefined.
         # Only reject rows where the problematic values would actually be used.

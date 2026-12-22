@@ -44,7 +44,7 @@ from sklearn.model_selection import ShuffleSplit as SkShuffleSplit  # pyright: i
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, NoParams, Param, port
 from vibechem_core.blocks import group_codes
-from vibechem_core.blocks.split import n_test_units
+from vibechem_core.blocks.split import n_test_units, require_two_groups
 from vibechem_core.data import Fold, FoldSet, SpectralDataset
 from vibechem_core.errors import ParamError
 
@@ -323,6 +323,7 @@ class MonteCarloCV(Block):
             group_codes(spectra) if params.group_aware and spectra.group_ids is not None else None
         )
         n_units = int(groups.max()) + 1 if groups is not None else spectra.n_samples
+        require_two_groups(n_units, groups is not None)
         n_test = n_test_units(params, n_units)
 
         # Step 2: Draw n_splits independent random hold-out splits with scikit-learn

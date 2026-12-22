@@ -45,6 +45,7 @@ from vibechem_core.blocks.split import (
     SplitParams,
     holdout,
     n_test_units,
+    require_two_groups,
     sampling_units,
     unit_means,
 )
@@ -109,6 +110,7 @@ class RandomSplit(Block):
     ) -> SplitOutputs:
         units = sampling_units(spectra, params.group_aware)
         n_units = int(units.max()) + 1
+        require_two_groups(n_units, params.group_aware and spectra.group_ids is not None)
         pool = np.arange(n_units)
 
         # Step 1: Strata = classes, y quantile bins, or none; strata with < 2 units go to training

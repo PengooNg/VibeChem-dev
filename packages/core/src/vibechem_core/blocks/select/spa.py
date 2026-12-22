@@ -94,6 +94,16 @@ class SPA(Block):
         if np.ptp(y) == 0:
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         scorer = SubsetScorer(spectra, params.n_segments, 1, "fixed")
+        if params.n_segments > spectra.n_samples:
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {
+                    "param_id": "n_segments",
+                    "reason": "constraint",
+                    "constraint": f"n_segments <= {spectra.n_samples}",
+                    "value": params.n_segments,
+                },
+            )
         p = spectra.n_variables
         M = min(params.max_variables, p, scorer.min_train_size - 1)
 

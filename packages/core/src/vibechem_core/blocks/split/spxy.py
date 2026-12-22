@@ -31,6 +31,7 @@ from vibechem_core.blocks.split import (
     SplitOutputs,
     holdout,
     n_test_units,
+    require_two_groups,
     sampling_units,
     unit_means,
 )
@@ -64,6 +65,7 @@ class SPXY(Block):
             )
         units = sampling_units(spectra, params.group_aware)
         X, y = unit_means(spectra.X, units), unit_means(spectra.y, units)
+        require_two_groups(X.shape[0], params.group_aware and spectra.group_ids is not None)
         n_test = n_test_units(params, X.shape[0])
 
         # Step 1: d_x on the Kennard-Stone distance space (rows on demand, no n x n matrix)

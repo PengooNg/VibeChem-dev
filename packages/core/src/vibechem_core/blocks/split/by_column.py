@@ -87,7 +87,12 @@ class SplitByColumn(Block):
             if lbl not in (train_label, test_label):
                 raise ParamError(
                     BLOCK_PARAM_INVALID,
-                    {"param_id": "column", "reason": "constraint", "value": lbl},
+                    {
+                        "param_id": "column",
+                        "reason": "constraint",
+                        "constraint": f"every row is {train_label!r} or {test_label!r}",
+                        "value": lbl,
+                    },
                 )
         is_test = np.array([lbl == test_label for lbl in labels], dtype=bool)
         if not is_test.any() or is_test.all():
