@@ -37,10 +37,10 @@ export function pillText(
   return t("hud.stopped_at", { block: nodeTitle });
 }
 
-/** Default "CPU cores to use" matching the engine's `default_cores(physical)` (Quan 2026-12-02). */
+/** Default "CPU cores to use" matching the engine's `default_cores(physical)` (Stage 2.3 / A10). */
 export function defaultCores(physicalCores: number): number {
   const p = Math.max(1, Math.floor(physicalCores));
-  return p > 10 ? p - 10 : Math.max(1, Math.min(3, p));
+  return Math.max(1, Math.min(8, Math.floor(p / 3)));
 }
 
 /** Progress percentage clamped to [0, 100], rounded down; 0 when total is 0. */

@@ -6,11 +6,11 @@ import { defaultCores, formatSeconds, progressPercent } from "./format";
 
 describe("jobs/format", () => {
   it("computes default cores matching the engine's physical-core rule", () => {
-    expect(defaultCores(24)).toBe(14);
-    expect(defaultCores(16)).toBe(6);
-    expect(defaultCores(10)).toBe(3);
-    expect(defaultCores(4)).toBe(3);
-    expect(defaultCores(2)).toBe(2);
+    expect(defaultCores(24)).toBe(8);
+    expect(defaultCores(12)).toBe(4);
+    expect(defaultCores(8)).toBe(2);
+    expect(defaultCores(6)).toBe(2);
+    expect(defaultCores(4)).toBe(1);
     expect(defaultCores(1)).toBe(1);
   });
 
