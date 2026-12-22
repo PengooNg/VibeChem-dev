@@ -24,9 +24,11 @@ n_min the block does not run. A fit with exactly n_min components warns
 gives the predictions for every LV count 0 ... A from the same fit. When the
 ``y_transform`` input (a scaling block fitted with ``target = y``) is connected, the
 state keeps its mean and scale and every prediction is mapped back to original Y
-units (METHODS.md §1, #y-scaling). ``algorithm = simpls`` fits de Jong's SIMPLS with the
-same parameters and rules (same predictions as NIPALS for PLS1); :func:`vip` gives the
-VIP of every variable from the state. The predictions table has the columns
+units (METHODS.md §1, #y-scaling); :func:`original_y` maps the scaled y of the model's
+input back the same way, so validation compares both in original units.
+``algorithm = simpls`` fits de Jong's SIMPLS with the same parameters and rules (same
+predictions as NIPALS for PLS1); :func:`vip` gives the VIP of every variable from the
+state. The predictions table has the columns
 ``row_index``, ``sample_id`` and ``y_pred_<column>`` (DATA_MODEL.md §4.2 ``Results``).
 """
 
@@ -126,6 +128,18 @@ class PLS(Block):
             )
         if bool((np.ptp(y, axis=0) == 0).all()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
+        # Constant X: centring leaves only rounding noise relative to the raw X (the rank
+        # rule of ``model.pcr``, which raises the same error)
+        noise = np.linalg.norm(X) * max(X.shape) * np.finfo(np.float64).eps
+        if np.linalg.norm(X - X.mean(axis=0)) <= noise:
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {
+                    "param_id": "n_components",
+                    "reason": "constraint",
+                    "constraint": "n_train >= 2 and rank(X) >= 1",
+                },
+            )
         inverse = _inverse_arrays(y_transform, spectra.y_columns, y)
         if capped:
             warnings.warn(
@@ -172,6 +186,7 @@ class PLS(Block):
         return State(
             {
                 "n_components": n_lv,
+                "n_components_mode": params.n_components_mode,
                 "scale": params.scale,
                 "algorithm": params.algorithm,
                 "y_columns": list(spectra.y_columns),
@@ -279,7 +294,8 @@ def truncate(state: State, n_lv: int) -> State:
     """The state with its first ``n_lv`` components, B = R Q' rebuilt from them.
 
     Components are fitted one after another, so this equals a refit with
-    ``n_components = n_lv`` on the same rows (METHODS.md#pls-lv-sweep).
+    ``n_components = n_lv`` on the same rows (METHODS.md#pls-lv-sweep), and the state says
+    so: ``n_components_mode`` is ``fixed``, the LV count is a chosen one.
     """
     if "model_type" in state.values:
         from vibechem_core.blocks.model._classify import (  # noqa: PLC0415
@@ -298,7 +314,8 @@ def truncate(state: State, n_lv: int) -> State:
     for name in _COMPONENT_ARRAYS:
         a[name] = a[name][..., :n_lv]
     a["coefficients"] = (a["rotations"] @ a["y_loadings"].T) * a["y_std"] / a["x_std"][:, None]
-    return State({**state.values, "n_components": n_lv}, a, fitted_rows=state.fitted_rows)
+    values = {**state.values, "n_components": n_lv, "n_components_mode": "fixed"}
+    return State(values, a, fitted_rows=state.fitted_rows)
 
 
 def vip(state: State, n_lv: int | None = None) -> NDArray[np.float64]:
@@ -415,22 +432,31 @@ def _response(spectra: SpectralDataset) -> NDArray[np.float64]:
 def _inverse_arrays(
     y_transform: State | None, y_columns: tuple[str, ...], y: NDArray[np.float64]
 ) -> dict[str, NDArray[np.float64]]:
-    """Mean and scale of a ``target = y`` scaling state fitted on these rows' y."""
+    """Mean and scale of a ``target = y`` scaling state fitted on these rows' y.
+
+    ``BLOCK_INPUT_REQUIREMENT_MISSING`` on ``y_transform`` says what is wrong in
+    ``requirement``: ``y_scaling_transform`` (not a y scaling of these columns) or
+    ``y_scaled_by_transform`` (the spectra did not come through this scaling).
+    """
     if y_transform is None:
         return {}
     params: dict[str, ErrorParam] = {
         "port_id": "y_transform",
-        "requirement": "y",
+        "requirement": "y_scaling_transform",
         "expected": ", ".join(y_columns),
     }
-    if y_transform.values.get("target") != "y" or y_transform.values.get("y_columns") != list(
-        y_columns
+    # A direct API call can pass anything here, e.g. the spectra (the engine checks port types)
+    if (
+        not isinstance(y_transform, State)  # pyright: ignore[reportUnnecessaryIsInstance]
+        or y_transform.values.get("target") != "y"
+        or y_transform.values.get("y_columns") != list(y_columns)
     ):
         raise BlockInputError(BLOCK_INPUT_REQUIREMENT_MISSING, params)
     mean, scale = y_transform.arrays["mean"], y_transform.arrays["scale"]
     # Every y scaling centres with its training mean: a y that is not centred here was
     # not scaled by this transform on these rows (raw y, or a scaler fitted on other rows).
     if (np.abs(y.mean(axis=0)) * scale > 1e-9 * (np.abs(mean) + scale)).any():
+        params["requirement"] = "y_scaled_by_transform"
         raise BlockInputError(BLOCK_INPUT_REQUIREMENT_MISSING, params)
     return {"y_inverse_mean": mean, "y_inverse_scale": scale}
 
@@ -439,6 +465,16 @@ def _to_original_units(state: State, y: NDArray[np.float64]) -> NDArray[np.float
     if not state.values["y_transform"]:
         return y
     return y * state.arrays["y_inverse_scale"] + state.arrays["y_inverse_mean"]
+
+
+def original_y(state: State, spectra: SpectralDataset) -> NDArray[np.float64]:
+    """The y of ``spectra`` in original Y units, the units of the state's predictions.
+
+    ``spectra`` is what the model takes as input, so with a ``y_transform`` its y was
+    scaled by that transform; the state's own (training-row) mean and scale undo it.
+    """
+    y = _response(spectra)
+    return _to_original_units(state, y) if state.values.get("y_transform") else y
 
 
 def _checked_X(spectra: SpectralDataset, state: State) -> NDArray[np.float64]:

@@ -98,7 +98,7 @@ class PCR(Block):
             a = n_min
 
         # Steps 3-4: Y loadings on the orthogonal scores, then store the PCR state
-        return _pcr_state(spectra, pca, a)
+        return _pcr_state(spectra, pca, a, params.n_components_mode)
 
     def apply(
         self,
@@ -127,7 +127,7 @@ def _fit_pca(X: NDArray[np.float64]) -> tuple[Any, int]:
     return pca, int((singular > noise).sum())
 
 
-def _pcr_state(spectra: SpectralDataset, pca: Any, n_lv: int) -> State:
+def _pcr_state(spectra: SpectralDataset, pca: Any, n_lv: int, mode: str = "fixed") -> State:
     """Steps 1-4 of METHODS.md#pcr: PCR state in the ``model.pls`` array layout."""
     y = _response(spectra)
     X = _no_nan(spectra.X, y)
@@ -164,6 +164,7 @@ def _pcr_state(spectra: SpectralDataset, pca: Any, n_lv: int) -> State:
     return State(
         {
             "n_components": n_lv,
+            "n_components_mode": mode,
             "y_columns": list(spectra.y_columns),
             "axis_unit": spectra.axis.unit,
             "y_transform": False,
