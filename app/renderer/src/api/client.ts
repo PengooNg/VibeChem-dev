@@ -54,6 +54,8 @@ declare global {
       pickModelFile?(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
+      /** Move a closed pipeline file to the system trash/bin (Stage 3.4). */
+      trashPipelineFile?(projectPath: string, pipelineId: string): Promise<boolean>;
       /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */
       updateStatus?(): Promise<{ enabled: boolean; newVersion: string | null }>;
       setUpdateCheck?(enabled: boolean): Promise<{ enabled: boolean; newVersion: string | null }>;

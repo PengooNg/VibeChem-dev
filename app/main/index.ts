@@ -433,6 +433,25 @@ void app.whenReady().then(() => {
     if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
     nativeTheme.themeSource = mode;
   });
+  // Stage 3.4: move a closed pipeline file to the OS trash/bin so a mistake can be recovered.
+  ipcMain.handle(
+    "pipeline:trash-file",
+    async (event, projectPath: unknown, pipelineId: unknown): Promise<boolean> => {
+      if (!trusted(event)) throw new Error("pipeline:trash-file refused for an untrusted page");
+      if (
+        typeof projectPath !== "string" ||
+        projectPath.length === 0 ||
+        typeof pipelineId !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,128}$/.test(pipelineId)
+      ) {
+        throw new Error("pipeline:trash-file: invalid project path or pipeline id");
+      }
+      const file = join(projectPath, "pipelines", `${pipelineId}.vcp.json`);
+      if (!existsSync(file)) return false;
+      await shell.trashItem(file);
+      return true;
+    },
+  );
 
   // Report PDF (TASKS.md T6.14b; DATA_MODEL.md §2.9): the engine's HTML is printed to PDF in a
   // hidden window with JavaScript off, so nothing in it can reach the network.

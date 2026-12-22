@@ -57,6 +57,9 @@ contextBridge.exposeInMainWorld("vibechem", {
   discardReport: (): Promise<unknown> => ipcRenderer.invoke("report:discard"),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
+  /** Move a closed pipeline file to the system trash/bin (Stage 3.4). */
+  trashPipelineFile: (projectPath: string, pipelineId: string): Promise<boolean> =>
+    ipcRenderer.invoke("pipeline:trash-file", projectPath, pipelineId) as Promise<boolean>,
   /** Keeps changed computing settings for the next engine start (R79). */
   saveSettings: (values: unknown): Promise<unknown> => ipcRenderer.invoke("settings:save", values),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */
