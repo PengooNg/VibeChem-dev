@@ -315,7 +315,11 @@ def _text_rows(text: str, delimiter: str | None) -> tuple[list[list[str]], str |
         lines = [line for line in lines if not line.lstrip().startswith(";")]
     if delimiter is None:
         return [line.split() for line in lines], None
-    return list(csv.reader(lines, delimiter=delimiter)), delimiter
+    # Chunk csv.reader so C-level parsing releases the GIL between slices on large tables.
+    out: list[list[str]] = []
+    for start in range(0, len(lines), 100):
+        out.extend(csv.reader(lines[start : start + 100], delimiter=delimiter))
+    return out, delimiter
 
 
 def _file_delimiter(lines: Sequence[str]) -> str | None:
