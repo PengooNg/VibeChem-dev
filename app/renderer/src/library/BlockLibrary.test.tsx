@@ -4,10 +4,17 @@ import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useShowTips } from "@/settings/appSettings";
-import { FAVORITES_KEY, resetLibraryPrefs } from "@/state/libraryPrefs";
+import {
+  COLLAPSED_KEY,
+  FAVORITES_KEY,
+  resetLibraryPrefs,
+  useLibraryPrefs,
+} from "@/state/libraryPrefs";
+import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
 
 import { BlockLibrary } from "./BlockLibrary";
 import { BLOCK_DRAG_TYPE } from "./dragType";
@@ -19,6 +26,20 @@ vi.mock("@/api/client", async (importOriginal) => ({
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request,
 }));
+
+// The transition in use is the `custom` value of `AnimatePresence`; jsdom has no layout to animate.
+const motionSpy = vi.hoisted(() => ({ transition: undefined as unknown, reduced: false }));
+vi.mock("motion/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("motion/react")>();
+  return {
+    ...actual,
+    useReducedMotion: () => motionSpy.reduced,
+    AnimatePresence: (props: ComponentProps<typeof actual.AnimatePresence>) => {
+      motionSpy.transition = props.custom;
+      return <actual.AnimatePresence {...props} />;
+    },
+  };
+});
 
 const block = (blockId: string, blockClass: string): BlockSummary => ({
   block_id: blockId,
@@ -51,7 +72,9 @@ function renderLibrary(onAdd = vi.fn()) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
+  motionSpy.reduced = false;
   request.mockReset();
   useShowTips.setState({ showStudentTips: true });
   resetLibraryPrefs(); // favourites/recent recorded by an entry would show in the next test
@@ -137,29 +160,230 @@ describe("BlockLibrary", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it("lists a clicked block under Recent and hides Favourites/Recent while searching", async () => {
+  it("lists recent blocks only while the empty search box has the focus", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
 
     await screen.findByRole("button", { name: "SNV" });
-    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add PLS regression to favourites" }));
-    expect(screen.getByRole("region", { name: "Favourites" })).toBeDefined();
-
     fireEvent.click(screen.getByRole("button", { name: "SNV" }));
-    expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
-    const recent = screen.getByRole("region", { name: "Recent" });
-    expect(within(recent).getByRole("button", { name: "SNV" })).toBeDefined();
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    // Idle: favourites stay, recent blocks do not show.
+    expect(screen.getByRole("region", { name: "Favourites" })).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
 
     const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    act(() => {
+      search.focus();
+    });
+    const recent = screen.getByRole("region", { name: "Recent" });
+    const row = within(recent).getByRole("button", { name: "SNV" });
+    // Moving on to a recent block keeps the list, so a click on it lands.
+    act(() => {
+      row.focus();
+    });
+    fireEvent.click(row);
+    expect(onAdd).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
+    act(() => {
+      row.blur();
+    });
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+
+    act(() => {
+      search.focus();
+    });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+
     fireEvent.change(search, { target: { value: "scatter" } });
     expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "Preprocess",
     ]);
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
+  });
+
+  it("keeps Recent open while the focus is in the Learn card of a recent block", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    act(() => {
+      screen.getByRole("searchbox").focus();
+    });
+    const recent = () => screen.queryByRole("region", { name: "Recent" });
+    const list = recent();
+    if (list === null) throw new Error("no recent list");
+    act(() => {
+      within(list).getByRole("button", { name: "SNV" }).focus();
+    });
+    const more = await screen.findByRole("button", { name: "Learn more" });
+    act(() => {
+      more.focus();
+    });
+    expect(recent()).not.toBeNull();
+    fireEvent.click(more);
+    expect(recent()).toBeNull();
+  });
+
+  it("has a search-only header with the short placeholder", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    expect(search.getAttribute("placeholder")).toBe("Search (/)");
+    expect(search.id).toBe("library-search");
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.queryByText("Drag a block onto the canvas, or click it.")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
+  });
+
+  it("colours each section banner by its class, with text-only block rows", async () => {
+    request.mockResolvedValue({
+      blocks: [...BLOCKS, block("validate.kfold", "validate"), block("plots.x", "plots")],
+    });
+    renderLibrary();
+    const banner = await screen.findByRole("button", { name: "Model" });
+    const color = (name: string) => screen.getByRole("button", { name }).getAttribute("style");
+    expect(color("Model")).toContain("var(--banner-model, var(--banner-data))");
+    expect(color("Validate")).toContain("var(--banner-validation, var(--banner-data))");
+    expect(color("plots")).toContain("var(--banner-plots, var(--banner-data))");
+    for (const name of ["text-white", "min-h-8", "w-full", "cursor-pointer"])
+      expect(banner.classList).toContain(name);
+    for (const name of ["SNV", "PLS regression", "PLS-DA"])
+      expect(screen.getByRole("button", { name }).querySelector("svg")).toBeNull();
+  });
+
+  it("folds a section, remembers it, and opens it while searching", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    const banner = await screen.findByRole("button", { name: "Preprocess" });
+    expect(banner.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(banner);
+    expect(banner.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: "PLS regression" })).toBeDefined();
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual(["preprocess"]);
+
+    // A new mount reads the same folded state.
+    cleanup();
+    renderLibrary();
+    await screen.findByRole("button", { name: "PLS regression" });
+    expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "scatter" } });
     expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "PLS regression" })).toBeNull();
+    const open = screen.getByRole("button", { name: "Preprocess" });
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(open); // no effect while searching
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual(["preprocess"]);
+
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+    });
+  });
+
+  it("glides a section only for a pointer click without reduced motion", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    const banner = await screen.findByRole("button", { name: "Model" });
+    fireEvent.click(banner, { detail: 1 });
+    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    fireEvent.click(banner, { detail: 0 }); // Enter or Space
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+    fireEvent.click(banner, { detail: 1 });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "pls" } });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    motionSpy.reduced = true;
+    fireEvent.click(screen.getByRole("button", { name: "Model" }), { detail: 1 });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+  });
+
+  it("hides an unset star until its row is hovered or focused, and always shows a set one", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    const star = await screen.findByRole("button", { name: "Add SNV to favourites" });
+    for (const name of [
+      "opacity-0",
+      "group-hover:opacity-100",
+      "group-focus-within:opacity-100",
+      "focus-visible:opacity-100",
+      "min-h-8",
+      "min-w-8",
+      "cursor-pointer",
+    ])
+      expect(star.classList).toContain(name);
+    expect(star.parentElement?.classList).toContain("group");
+    fireEvent.click(star);
+    for (const set of screen.getAllByRole("button", { name: "Remove SNV from favourites" })) {
+      expect(set.classList).toContain("opacity-100");
+      expect(set.classList).not.toContain("opacity-0");
+    }
+  });
+
+  it("opens no tip on a fast pointer sweep, and one after 400 ms of rest", async () => {
+    const plain = (blockId: string, name: string): BlockSummary => ({
+      ...block(blockId, "model"),
+      title_key: `blocks.model.${name}.title`,
+      tooltip_key: `blocks.model.${name}.tip`,
+    });
+    request.mockResolvedValue({
+      blocks: [block("preprocess.snv", "preprocess"), plain("x.a", "plsda"), plain("x.b", "pls")],
+    });
+    renderLibrary();
+    const snv = await screen.findByRole("button", { name: "SNV" });
+    const first = screen.getByRole("button", { name: "PLS-DA" });
+    const second = screen.getByRole("button", { name: "PLS regression" });
+    const learnCard = () => document.querySelector('[data-learn-popover="preprocess.snv"]');
+    vi.useFakeTimers();
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const enter = (row: HTMLElement) => {
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      fireEvent.pointerMove(row, { pointerType: "mouse" });
+    };
+    const leave = (row: HTMLElement) => fireEvent.pointerLeave(row, { pointerType: "mouse" });
+
+    for (const row of [snv, first, second]) {
+      enter(row);
+      await wait(120);
+      leave(row);
+    }
+    await wait(1000);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(learnCard()).toBeNull();
+
+    enter(first);
+    await wait(390);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await wait(20);
+    expect(screen.getByRole("tooltip").textContent).toContain("Assigns samples to classes");
+    // The neighbour opens at once after that.
+    leave(first);
+    await wait(0);
+    // The first move leaves the open tip's grace area; the next one counts for the new row.
+    fireEvent.pointerMove(second, { pointerType: "mouse", clientX: 500, clientY: 500 });
+    await wait(0);
+    fireEvent.pointerMove(second, { pointerType: "mouse", clientX: 500, clientY: 501 });
+    await wait(0);
+    expect(screen.getByRole("tooltip").textContent).not.toContain("Assigns samples to classes");
+    leave(second);
+    await wait(1000);
+
+    enter(snv);
+    await wait(390);
+    expect(learnCard()).toBeNull();
+    await wait(20);
+    expect(learnCard()).not.toBeNull();
+    vi.useRealTimers();
+    expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
   });
 
   it("shows no student tooltip or Learn hover card while tips are off, then shows them when on", async () => {

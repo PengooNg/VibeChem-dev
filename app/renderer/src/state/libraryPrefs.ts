@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/state/libraryPrefs.ts — favourite and recently used blocks, remembered on this
-// machine (TASKS.md T6.17a). Storage failures never throw, as in `settings/theme.ts`.
+// app/renderer/src/state/libraryPrefs.ts — favourite and recently used blocks and collapsed library
+// sections, remembered on this machine (TASKS.md T6.17a, DC-15). Storage failures never throw, as in `settings/theme.ts`.
 import { create } from "zustand";
 
 export const FAVORITES_KEY = "vibechem.favorites";
 export const RECENT_KEY = "vibechem.recentBlocks";
+export const COLLAPSED_KEY = "vibechem.collapsedSections";
 /** How many recently used blocks are kept (most recent first). */
 export const MAX_RECENT = 6;
 
@@ -30,26 +31,39 @@ function writeList(key: string, list: readonly string[]): void {
   }
 }
 
-/** The saved favourites and recent blocks, for the store's initial state and tests. */
-export function loadLibraryPrefs(): { favorites: string[]; recent: string[] } {
-  return { favorites: readList(FAVORITES_KEY), recent: readList(RECENT_KEY).slice(0, MAX_RECENT) };
+/** The saved preferences, for the store's initial state and tests. */
+export function loadLibraryPrefs(): Pick<
+  LibraryPrefsState,
+  "favorites" | "recent" | "collapsedSections"
+> {
+  return {
+    favorites: readList(FAVORITES_KEY),
+    recent: readList(RECENT_KEY).slice(0, MAX_RECENT),
+    collapsedSections: readList(COLLAPSED_KEY),
+  };
 }
 
 interface LibraryPrefsState {
   favorites: string[];
   /** Most recently used first, at most `MAX_RECENT`. */
   recent: string[];
+  /** Ids (block classes) of the library sections folded by the user; all others are open. */
+  collapsedSections: string[];
   toggleFavorite: (blockId: string) => void;
   recordRecent: (blockId: string) => void;
   isFavorite: (blockId: string) => boolean;
+  toggleSection: (id: string) => void;
+  isSectionCollapsed: (id: string) => boolean;
 }
+
+/** `list` without `id` if it is there, else with it at the end. */
+const toggled = (list: readonly string[], id: string): string[] =>
+  list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 
 export const useLibraryPrefs = create<LibraryPrefsState>()((set, get) => ({
   ...loadLibraryPrefs(),
   toggleFavorite: (blockId) => {
-    const favorites = get().favorites.includes(blockId)
-      ? get().favorites.filter((id) => id !== blockId)
-      : [...get().favorites, blockId];
+    const favorites = toggled(get().favorites, blockId);
     writeList(FAVORITES_KEY, favorites);
     set({ favorites });
   },
@@ -59,6 +73,12 @@ export const useLibraryPrefs = create<LibraryPrefsState>()((set, get) => ({
     set({ recent });
   },
   isFavorite: (blockId) => get().favorites.includes(blockId),
+  toggleSection: (id) => {
+    const collapsedSections = toggled(get().collapsedSections, id);
+    writeList(COLLAPSED_KEY, collapsedSections);
+    set({ collapsedSections });
+  },
+  isSectionCollapsed: (id) => get().collapsedSections.includes(id),
 }));
 
 /** Forget saved and in-memory preferences (tests). */
@@ -66,8 +86,9 @@ export function resetLibraryPrefs(): void {
   try {
     localStorage.removeItem(FAVORITES_KEY);
     localStorage.removeItem(RECENT_KEY);
+    localStorage.removeItem(COLLAPSED_KEY);
   } catch {
     // Storage unavailable: resetting the in-memory state below is enough.
   }
-  useLibraryPrefs.setState({ favorites: [], recent: [] });
+  useLibraryPrefs.setState({ favorites: [], recent: [], collapsedSections: [] });
 }

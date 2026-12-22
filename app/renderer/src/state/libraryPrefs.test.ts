@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Library preferences: favourites and recent blocks, persisted locally (TASKS.md T6.17a).
+// Library preferences: favourites, recent blocks and collapsed sections, persisted locally
+// (TASKS.md T6.17a, DC-15).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  COLLAPSED_KEY,
   FAVORITES_KEY,
   loadLibraryPrefs,
   MAX_RECENT,
@@ -50,10 +52,30 @@ describe("useLibraryPrefs", () => {
     ]);
   });
 
+  it("toggles collapsed sections, persists them and forgets them on reset", () => {
+    const store = useLibraryPrefs.getState();
+    expect(store.isSectionCollapsed("model")).toBe(false);
+    store.toggleSection("model");
+    store.toggleSection("data");
+    expect(useLibraryPrefs.getState().isSectionCollapsed("model")).toBe(true);
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual(["model", "data"]);
+    expect(loadLibraryPrefs().collapsedSections).toEqual(["model", "data"]);
+    store.toggleSection("model");
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual(["data"]);
+    resetLibraryPrefs();
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual([]);
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+  });
+
   it("reads saved lists and ignores broken storage", () => {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(["preprocess.snv", 7]));
     localStorage.setItem(RECENT_KEY, "{not json");
-    expect(loadLibraryPrefs()).toEqual({ favorites: ["preprocess.snv"], recent: [] });
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(["model", null]));
+    expect(loadLibraryPrefs()).toEqual({
+      favorites: ["preprocess.snv"],
+      recent: [],
+      collapsedSections: ["model"],
+    });
     localStorage.setItem(FAVORITES_KEY, JSON.stringify({ not: "a list" }));
     expect(loadLibraryPrefs().favorites).toEqual([]);
   });
@@ -65,7 +87,9 @@ describe("useLibraryPrefs", () => {
     try {
       expect(() => {
         useLibraryPrefs.getState().toggleFavorite("preprocess.snv");
+        useLibraryPrefs.getState().toggleSection("model");
       }).not.toThrow();
+      expect(useLibraryPrefs.getState().collapsedSections).toEqual(["model"]);
       expect(useLibraryPrefs.getState().favorites).toEqual(["preprocess.snv"]);
     } finally {
       spy.mockRestore();

@@ -6,7 +6,10 @@ export interface LibraryItem {
   blockId: string;
   blockClass: string;
   classLabel: string;
+  /** Full name, shown in the menu. */
   title: string;
+  /** Short name shown on the node card, when it differs from the full name; search finds both. */
+  shortTitle?: string;
   tip: string;
   /** Comma-separated search aliases (`search_key`, DATA_MODEL.md §2.3). */
   aliases: string;
@@ -49,10 +52,11 @@ function abbreviates(needle: string, term: string): boolean {
   return i === needle.length;
 }
 
-/** Every query word is in the entry's texts, or abbreviates its title or one alias. */
+/** Every query word is in the entry's texts, or abbreviates one of its names or aliases. */
 function matches(item: LibraryItem, words: readonly string[]): boolean {
-  const text = fold([item.title, item.aliases, item.tip, item.classLabel, item.blockId].join("\n"));
-  const terms = [item.title, ...item.aliases.split(",")].map((t) => fold(t.trim()));
+  const names = [item.title, item.shortTitle ?? ""];
+  const text = fold([...names, item.aliases, item.tip, item.classLabel, item.blockId].join("\n"));
+  const terms = [...names, ...item.aliases.split(",")].map((t) => fold(t.trim()));
   return words.every((w) => text.includes(w) || terms.some((t) => abbreviates(w, t)));
 }
 
