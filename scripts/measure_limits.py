@@ -39,6 +39,7 @@ import sys
 import time
 import warnings
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import date
 from multiprocessing.connection import Connection
@@ -149,6 +150,32 @@ def synthetic_dataset(n: int, p: int) -> SpectralDataset:
     )
 
 
+class _InlineExecutor:
+    """Runs every task in the calling thread for single-core timing."""
+
+    max_workers = 1
+
+    def submit(self, fn: Any, /, *args: object) -> Future[Any]:
+        future: Future[Any] = Future()
+        try:
+            future.set_result(fn(*args))
+        except Exception as exc:  # noqa: BLE001 (handed to the caller through the future)
+            future.set_exception(exc)
+        return future
+
+    def share(self, array: Any, *, min_bytes: int = 0) -> Any:  # noqa: ARG002
+        return array
+
+    def release(self, shared: Any) -> None:
+        pass
+
+    def restart(self) -> None:
+        pass
+
+    def shutdown(self) -> None:
+        pass
+
+
 def _task(case: Case, data: SpectralDataset) -> Callable[[], object]:
     """The call to time: one fit, or one validation run of PLS inside this process."""
     if not case.block_id.startswith("validate."):
@@ -158,7 +185,6 @@ def _task(case: Case, data: SpectralDataset) -> Callable[[], object]:
         fitted = block()
         return lambda: fitted.fit(data, params)  # type: ignore[attr-defined]
 
-    from bench import InlineExecutor  # noqa: PLC0415 (loads the engine: validation cases only)
     from vibechem_engine.pipeline import Pipeline  # noqa: PLC0415
 
     def node(node_id: str, block_id: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -187,7 +213,7 @@ def _task(case: Case, data: SpectralDataset) -> Callable[[], object]:
     )
 
     def run() -> None:
-        done = pipeline.run({"limits": data}, executor=cast(Any, InlineExecutor()))
+        done = pipeline.run({"limits": data}, executor=cast(Any, _InlineExecutor()))
         if done.status != "succeeded":
             raise RuntimeError(f"{case.block_id}: run {done.status}: {dict(done.errors)}")
 

@@ -113,13 +113,9 @@ class Engine:
         self.workers = workers
 
     def call(self, method: str, path: str, **body: Any) -> Any:
-        response = self.client.request(
-            method, f"{V1}{path}", json=body or None, headers=AUTH
-        )
+        response = self.client.request(method, f"{V1}{path}", json=body or None, headers=AUTH)
         if response.status_code >= 400:
-            raise RuntimeError(
-                f"{method} {path} -> {response.status_code}: {response.text[:300]}"
-            )
+            raise RuntimeError(f"{method} {path} -> {response.status_code}: {response.text[:300]}")
         return response
 
     def health(self) -> None:
@@ -185,9 +181,7 @@ class Engine:
             headers=headers,
         )
         if response.status_code != 200:
-            raise RuntimeError(
-                f"PUT pipeline -> {response.status_code}: {response.text[:300]}"
-            )
+            raise RuntimeError(f"PUT pipeline -> {response.status_code}: {response.text[:300]}")
         return dict(response.json())
 
     def update_node_param(
@@ -235,9 +229,7 @@ class Engine:
             snap = self.snapshot(run_id)
             if snap["status"] in ("succeeded", "failed", "cancelled"):
                 raise RuntimeError(f"cancel workload ended before cancel: {snap['status']}")
-            states = {
-                str(node["node_id"]): str(node["state"]) for node in snap.get("nodes", [])
-            }
+            states = {str(node["node_id"]): str(node["state"]) for node in snap.get("nodes", [])}
             if snap["status"] == "running" and states.get(node_id) == "running":
                 return snap
             time.sleep(0.005)
@@ -273,9 +265,7 @@ def open_engine(workdir: Path, workers: int) -> Generator[Engine, None, None]:
             f"{V1}/projects", json={"path": str(folder), "name": "Bench"}, headers=AUTH
         )
         if response.status_code != 201:
-            raise RuntimeError(
-                f"create project -> {response.status_code}: {response.text[:300]}"
-            )
+            raise RuntimeError(f"create project -> {response.status_code}: {response.text[:300]}")
         project_id = str(response.json()["project_id"])
         engine = Engine(client, f"/projects/{project_id}", workers)
         try:
@@ -347,9 +337,7 @@ def measure_startup(repeats: int) -> list[Metric]:
     ]
 
 
-def _import_job(
-    engine: Engine, csv_path: Path, box: dict[str, Any], done: threading.Event
-) -> None:
+def _import_job(engine: Engine, csv_path: Path, box: dict[str, Any], done: threading.Event) -> None:
     try:
         box["inspected"] = engine.inspect(csv_path)
     except BaseException as exc:  # noqa: BLE001 (re-raised in the main thread)
@@ -420,9 +408,7 @@ def measure_import(
 
 def measure_nir_template(engine: Engine, dataset_id: str, repeats: int) -> Metric:
     """Warm second run of the NIR template after changing the SG window."""
-    doc = engine.create_pipeline(
-        "nir_template", template_id="tpl_nir_pls", dataset_id=dataset_id
-    )
+    doc = engine.create_pipeline("nir_template", template_id="tpl_nir_pls", dataset_id=dataset_id)
     engine.timed_run(doc, mode="full")  # first run warms the pool
     samples: list[float] = []
     for trial in range(repeats):
@@ -438,9 +424,7 @@ def measure_nir_template(engine: Engine, dataset_id: str, repeats: int) -> Metri
     )
 
 
-def _node(
-    node_id: str, block_id: str, params: dict[str, Any] | None = None
-) -> dict[str, Any]:
+def _node(node_id: str, block_id: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     from vibechem_core.blocks import default_registry  # noqa: PLC0415
 
     registry = default_registry()
@@ -529,9 +513,7 @@ def measure_cancel(engine: Engine, dataset_id: str, repeats: int) -> Metric:
         elapsed = time.perf_counter() - started
         if snap["status"] != "cancelled":
             raise RuntimeError(f"run ended {snap['status']} instead of cancelled")
-        active = {
-            str(node["state"]) for node in snap.get("nodes", [])
-        } & {"queued", "running"}
+        active = {str(node["state"]) for node in snap.get("nodes", [])} & {"queued", "running"}
         if active:
             raise RuntimeError(f"cancelled run still has active nodes: {sorted(active)}")
         samples.append(elapsed)
@@ -554,9 +536,7 @@ def measure_all(settings: Settings, workdir: Path) -> list[Metric]:
 
     csv_path = workdir / f"table_{IMPORT_ROWS}x{IMPORT_COLS}.csv"
     write_bench_table(csv_path, IMPORT_ROWS, IMPORT_COLS, settings.seed)
-    csv_notes = (
-        f"{IMPORT_ROWS}x{IMPORT_COLS} CSV ({csv_path.stat().st_size / 1e6:.1f} MB)"
-    )
+    csv_notes = f"{IMPORT_ROWS}x{IMPORT_COLS} CSV ({csv_path.stat().st_size / 1e6:.1f} MB)"
     if settings.quick:
         xlsx_rows, xlsx_cols = QUICK_EXCEL_ROWS, QUICK_EXCEL_COLS
         xlsx_notes = f"quick smoke {xlsx_rows}x{xlsx_cols} Excel"
@@ -677,8 +657,7 @@ def format_table(report: dict[str, Any]) -> str:
     ]
     for row in rows:
         lines.append(
-            f"{row[0]:<{width}}  {row[1]:>7}  {row[2]:>8}  "
-            f"{row[3]:>8}  {row[4]:<6}  {row[5]}"
+            f"{row[0]:<{width}}  {row[1]:>7}  {row[2]:>8}  {row[3]:>8}  {row[4]:<6}  {row[5]}"
         )
     lines.extend(["", f"OVERALL: {'PASS' if report['passed'] else 'FAIL'}"])
     return "\n".join(lines)
@@ -711,12 +690,8 @@ def write_report(report: dict[str, Any], path: Path) -> None:
                         metric["name"],
                         metric["label"],
                         f"{metric['limit_s']:.6f}",
-                        ""
-                        if metric["median_s"] is None
-                        else f"{metric['median_s']:.6f}",
-                        ""
-                        if metric["max_s"] is None
-                        else f"{metric['max_s']:.6f}",
+                        "" if metric["median_s"] is None else f"{metric['median_s']:.6f}",
+                        "" if metric["max_s"] is None else f"{metric['max_s']:.6f}",
                         "PASS" if metric["passed"] else "FAIL",
                         ";".join(f"{s:.6f}" for s in metric["samples_s"]),
                         metric["notes"],
@@ -783,9 +758,7 @@ def main(argv: list[str] | None = None) -> int:
         repeats=int(repeats),
         seed=int(args.seed),
     )
-    with tempfile.TemporaryDirectory(
-        prefix="vibechem_bench_", ignore_cleanup_errors=True
-    ) as tmp:
+    with tempfile.TemporaryDirectory(prefix="vibechem_bench_", ignore_cleanup_errors=True) as tmp:
         metrics = measure_all(settings, Path(tmp))
     report = make_report(settings, metrics)
     if args.json_stdout:
