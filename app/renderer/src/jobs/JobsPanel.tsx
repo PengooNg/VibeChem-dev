@@ -42,7 +42,7 @@ export function CoresControl() {
             const next = Number(event.target.value);
             if (Number.isInteger(next) && next >= 1) setCores(next);
           }}
-          className="bg-surface text-foreground focus-visible:outline-focus h-8 cursor-default rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-36 cursor-pointer rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {options.map((n) => (
             <option key={n} value={n}>

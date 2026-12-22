@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -440,15 +440,28 @@ void app.whenReady().then(() => {
       if (!trusted(event)) throw new Error("pipeline:trash-file refused for an untrusted page");
       if (
         typeof projectPath !== "string" ||
-        projectPath.length === 0 ||
+        !isAbsolute(projectPath) ||
         typeof pipelineId !== "string" ||
         !/^[a-zA-Z0-9_-]{1,128}$/.test(pipelineId)
       ) {
         throw new Error("pipeline:trash-file: invalid project path or pipeline id");
       }
-      const file = join(projectPath, "pipelines", `${pipelineId}.vcp.json`);
+      if (!existsSync(join(projectPath, "project.json"))) {
+        throw new Error("pipeline:trash-file: not a VibeChem project folder");
+      }
+      const pipelinesDir = join(projectPath, "pipelines");
+      const file = join(pipelinesDir, `${pipelineId}.vcp.json`);
       if (!existsSync(file)) return false;
-      await shell.trashItem(file);
+      const stat = lstatSync(file);
+      if (!stat.isFile() || stat.isSymbolicLink()) {
+        throw new Error("pipeline:trash-file: target is not a regular pipeline file");
+      }
+      const realDir = realpathSync(pipelinesDir);
+      const realFile = realpathSync(file);
+      if (!realFile.startsWith(`${realDir}${sep}`)) {
+        throw new Error("pipeline:trash-file: path escaped project pipelines folder");
+      }
+      await shell.trashItem(realFile);
       return true;
     },
   );

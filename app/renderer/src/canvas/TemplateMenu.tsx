@@ -4,7 +4,6 @@
 // with no block, so once a block exists this menu is the way to a template.
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown } from "lucide-react";
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -55,22 +54,17 @@ function MiniPipeline({ entry }: { entry: TemplateEntry }) {
 
 function Item({ entry }: { entry: TemplateEntry }) {
   const { t } = useTranslation();
-  const id = useId();
   const title = templateTitle(entry, t);
   return (
     <DropdownMenu.Item
       textValue={title}
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-answer`}
       onSelect={() => void newFromTemplate(entry.template_id, title)}
       className="data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-start gap-3 rounded-sm px-2 py-1.5 text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
     >
       <MiniPipeline entry={entry} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span id={`${id}-title`} className="font-medium break-words">
-          {title}
-        </span>
-        <span id={`${id}-answer`} className="text-muted-foreground text-xs break-words">
+        <span className="font-medium break-words">{title}</span>
+        <span className="text-muted-foreground text-xs break-words">
           {entry.task === null
             ? t("templates.nodes", { count: entry.n_nodes })
             : t(`templates.answer.${entry.task}`, { defaultValue: ANSWER[entry.task] })}

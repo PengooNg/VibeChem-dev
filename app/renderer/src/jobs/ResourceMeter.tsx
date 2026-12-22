@@ -67,7 +67,11 @@ export function ResourceMeter() {
                       className={high ? "text-state-warning font-semibold" : undefined}
                     >
                       {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
-                      <span className="inline-block w-[4ch] text-right font-mono tabular-nums">
+                      <span
+                        className={`inline-block text-right font-mono tabular-nums ${
+                          percent === null ? "w-auto px-0.5" : "w-[4ch]"
+                        }`}
+                      >
                         {percent === null ? "—" : `${String(percent)}%`}
                       </span>
                     </span>

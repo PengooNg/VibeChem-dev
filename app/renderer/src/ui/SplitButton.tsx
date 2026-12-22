@@ -54,6 +54,7 @@ export function SplitButton({
               HALF,
               "group w-8 min-w-8 justify-center rounded-l-none px-0",
               variant === "primary" ? "border-primary-foreground/30 border-l" : "border-l-0",
+              main.disabled === true && !menuDisabled && "opacity-75 hover:opacity-90",
             )}
           >
             <ChevronDown
@@ -69,7 +70,7 @@ export function SplitButton({
             sideOffset={4}
             collisionPadding={8}
             data-layer="float"
-            className="menu-pop bg-surface text-foreground shadow-float z-(--z-popover) max-w-80 min-w-48 rounded-lg border p-1"
+            className="menu-pop bg-surface text-foreground shadow-float z-(--z-popover) max-w-96 min-w-60 rounded-lg border p-1"
           >
             {items.map((item) => (
               <Fragment key={item.label}>
@@ -83,7 +84,7 @@ export function SplitButton({
                     item.onSelect();
                   }}
                   className={cn(
-                    "data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    "data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-4 rounded-sm px-2 py-1 text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
                     item.destructive === true && "text-state-error",
                     item.disabled === true && "text-muted-foreground cursor-not-allowed",
                   )}
@@ -105,7 +106,7 @@ export function SplitButton({
                     )}
                   </span>
                   {item.shortcut !== undefined && (
-                    <kbd className="text-muted-foreground shrink-0 font-mono text-xs">
+                    <kbd className="text-muted-foreground shrink-0 pl-2 font-mono text-xs">
                       {item.shortcut}
                     </kbd>
                   )}

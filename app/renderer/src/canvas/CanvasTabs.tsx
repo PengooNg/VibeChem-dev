@@ -381,12 +381,7 @@ export function CanvasTabs() {
   return (
     <div ref={bar} className="bg-surface relative flex h-10 min-w-0 shrink-0 items-center pl-2">
       <div aria-hidden className="bg-border absolute inset-x-0 bottom-0 h-px" />
-      <div
-        role="tablist"
-        aria-label={t("tabs.label")}
-        className="relative h-10 shrink-0"
-        style={{ width: visible.length * tabWidth }}
-      >
+      <div className="relative h-10 shrink-0" style={{ width: visible.length * tabWidth }}>
         {active !== null && visible.includes(active) && (
           <motion.div
             {...motionOf(active)}
@@ -396,123 +391,145 @@ export function CanvasTabs() {
             <Notch width={tabWidth} />
           </motion.div>
         )}
-        {visible.flatMap(tabOf).map((tab) => {
-          const id = tab.pipeline_id;
-          const selected = id === active;
-          return (
-            <ContextMenu.Root key={id} modal={false}>
-              <ContextMenu.Trigger asChild>
+        <div role="tablist" aria-label={t("tabs.label")} className="relative h-10">
+          {visible.flatMap(tabOf).map((tab) => {
+            const id = tab.pipeline_id;
+            const selected = id === active;
+            const closable = all.length > 1 && renaming !== id;
+            return (
+              <ContextMenu.Root key={id} modal={false}>
+                <ContextMenu.Trigger asChild>
+                  <motion.div
+                    {...motionOf(id)}
+                    data-testid="canvas-tab"
+                    onMouseDown={(event) => {
+                      if (event.button === 1) event.preventDefault(); // no autoscroll
+                    }}
+                    onAuxClick={(event) => {
+                      if (event.button === 1) requestClose(tab);
+                    }}
+                    className={`absolute bottom-0 left-0 flex h-9 items-center select-none ${
+                      drag?.id === id ? "z-10" : ""
+                    }`}
+                    style={{ width: tabWidth }}
+                  >
+                    {renaming === id ? (
+                      <Rename
+                        tab={tab}
+                        onDone={() => {
+                          setRenaming(null);
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        role="tab"
+                        id={tabElementId(id)}
+                        aria-selected={selected}
+                        title={tab.name}
+                        onPointerDown={(event) => {
+                          startDrag(event, id);
+                        }}
+                        onClick={(event) => {
+                          // `detail` is 0 for a key press, which is never the end of a drag.
+                          if (dragged.current && event.detail > 0) return;
+                          void activate(id);
+                        }}
+                        onDoubleClick={() => {
+                          setRenaming(id);
+                        }}
+                        onKeyDown={(event) => {
+                          const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+                          if (!event.altKey || by === undefined) return;
+                          event.preventDefault();
+                          reorderTabs(moved(visible, id, target(id, by * tabWidth)));
+                        }}
+                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] ${
+                          closable ? "pr-8" : "pr-2.5"
+                        } ${FOCUS} ${
+                          selected
+                            ? "font-semibold"
+                            : "text-muted-foreground hover:bg-surface-2 font-medium"
+                        }`}
+                      >
+                        <Mark state={tabMark(jobs, id)} />
+                        <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
+                          {tab.name}
+                        </span>
+                      </button>
+                    )}
+                  </motion.div>
+                </ContextMenu.Trigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Content
+                    aria-label={t("tabs.menu", { name: tab.name })}
+                    collisionPadding={8}
+                    className="bg-surface shadow-float z-(--z-popover) max-w-72 min-w-44 rounded-lg border p-1"
+                  >
+                    <ContextMenu.Item
+                      className={ITEM}
+                      onSelect={() => {
+                        void activate(id).then(() => {
+                          setRenaming(id);
+                        });
+                      }}
+                    >
+                      {t("tabs.rename")}
+                    </ContextMenu.Item>
+                    <ContextMenu.Item className={ITEM} onSelect={() => void duplicate(id)}>
+                      {t("tabs.duplicate")}
+                    </ContextMenu.Item>
+                    <ContextMenu.Item className={ITEM} onSelect={() => void saveAsTemplate(id)}>
+                      {t("tabs.save_as_template")}
+                    </ContextMenu.Item>
+                    {all.length > 1 && (
+                      <>
+                        <ContextMenu.Separator className="bg-border my-1 h-px" />
+                        <ContextMenu.Item
+                          className={`${ITEM} text-state-error`}
+                          onSelect={() => {
+                            requestClose(tab);
+                          }}
+                        >
+                          {t("tabs.close_item")}
+                        </ContextMenu.Item>
+                      </>
+                    )}
+                  </ContextMenu.Content>
+                </ContextMenu.Portal>
+              </ContextMenu.Root>
+            );
+          })}
+        </div>
+        {all.length > 1 && (
+          <div className="pointer-events-none absolute inset-0">
+            {visible.flatMap(tabOf).map((tab) => {
+              const id = tab.pipeline_id;
+              if (renaming === id) return null;
+              return (
                 <motion.div
+                  key={id}
                   {...motionOf(id)}
-                  data-testid="canvas-tab"
-                  onMouseDown={(event) => {
-                    if (event.button === 1) event.preventDefault(); // no autoscroll
-                  }}
-                  onAuxClick={(event) => {
-                    if (event.button === 1) requestClose(tab);
-                  }}
-                  className={`absolute bottom-0 left-0 flex h-9 items-center select-none ${
-                    drag?.id === id ? "z-10" : ""
+                  className={`pointer-events-none absolute bottom-0 left-0 flex h-9 items-center justify-end pr-0.5 ${
+                    drag?.id === id ? "z-20" : ""
                   }`}
                   style={{ width: tabWidth }}
                 >
-                  {renaming === id ? (
-                    <Rename
-                      tab={tab}
-                      onDone={() => {
-                        setRenaming(null);
-                      }}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      role="tab"
-                      id={tabElementId(id)}
-                      aria-selected={selected}
-                      title={tab.name}
-                      onPointerDown={(event) => {
-                        startDrag(event, id);
-                      }}
-                      onClick={(event) => {
-                        // `detail` is 0 for a key press, which is never the end of a drag.
-                        if (dragged.current && event.detail > 0) return;
-                        void activate(id);
-                      }}
-                      onDoubleClick={() => {
-                        setRenaming(id);
-                      }}
-                      onKeyDown={(event) => {
-                        const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-                        if (!event.altKey || by === undefined) return;
-                        event.preventDefault();
-                        reorderTabs(moved(visible, id, target(id, by * tabWidth)));
-                      }}
-                      className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pl-3 text-[13px] ${FOCUS} ${
-                        selected
-                          ? "font-semibold"
-                          : "text-muted-foreground hover:bg-surface-2 font-medium"
-                      }`}
-                    >
-                      <Mark state={tabMark(jobs, id)} />
-                      <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
-                        {tab.name}
-                      </span>
-                    </button>
-                  )}
-                  {all.length > 1 && renaming !== id && (
-                    <button
-                      type="button"
-                      aria-label={t("tabs.close", { name: tab.name })}
-                      onClick={() => {
-                        requestClose(tab);
-                      }}
-                      className={`hover:bg-surface-2 text-muted-foreground inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md ${FOCUS}`}
-                    >
-                      <X aria-hidden size={14} />
-                    </button>
-                  )}
-                </motion.div>
-              </ContextMenu.Trigger>
-              <ContextMenu.Portal>
-                <ContextMenu.Content
-                  aria-label={t("tabs.menu", { name: tab.name })}
-                  collisionPadding={8}
-                  className="bg-surface shadow-float z-(--z-popover) max-w-72 min-w-44 rounded-lg border p-1"
-                >
-                  <ContextMenu.Item
-                    className={ITEM}
-                    onSelect={() => {
-                      void activate(id).then(() => {
-                        setRenaming(id);
-                      });
+                  <button
+                    type="button"
+                    aria-label={t("tabs.close", { name: tab.name })}
+                    onClick={() => {
+                      requestClose(tab);
                     }}
+                    className={`hover:bg-surface-2 text-muted-foreground pointer-events-auto inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md ${FOCUS}`}
                   >
-                    {t("tabs.rename")}
-                  </ContextMenu.Item>
-                  <ContextMenu.Item className={ITEM} onSelect={() => void duplicate(id)}>
-                    {t("tabs.duplicate")}
-                  </ContextMenu.Item>
-                  <ContextMenu.Item className={ITEM} onSelect={() => void saveAsTemplate(id)}>
-                    {t("tabs.save_as_template")}
-                  </ContextMenu.Item>
-                  {all.length > 1 && (
-                    <>
-                      <ContextMenu.Separator className="bg-border my-1 h-px" />
-                      <ContextMenu.Item
-                        className={`${ITEM} text-state-error`}
-                        onSelect={() => {
-                          requestClose(tab);
-                        }}
-                      >
-                        {t("tabs.close_item")}
-                      </ContextMenu.Item>
-                    </>
-                  )}
-                </ContextMenu.Content>
-              </ContextMenu.Portal>
-            </ContextMenu.Root>
-          );
-        })}
+                    <X aria-hidden size={14} />
+                  </button>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
       </div>
       {hidden.length > 0 && <MoreTabs tabs={hidden} />}
       <div className="ml-2 flex shrink-0 items-center">

@@ -81,7 +81,7 @@ describe("TemplateMenu", () => {
     fireEvent.pointerDown(trigger(), { button: 0 });
     // A user's name is shown as text, never as markup.
     expect(await screen.findByText("<b>My PLS</b>")).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Explore: PCA" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Explore: PCA/ }));
     expect(openTemplate).toHaveBeenCalledWith("tpl_explore_pca", "Explore: PCA");
     await waitFor(() => {
       expect(screen.queryByRole("menu")).toBeNull();
@@ -92,10 +92,10 @@ describe("TemplateMenu", () => {
     render(<TemplateMenu />);
     fireEvent.pointerDown(trigger(), { button: 0 });
     const pls = await screen.findByRole("menuitem", {
-      name: "NIR calibration: PLS with nested CV",
+      name: /NIR calibration: PLS with nested CV/,
     });
-    const pca = screen.getByRole("menuitem", { name: "Explore: PCA" });
-    const own = screen.getByRole("menuitem", { name: "<b>My PLS</b>" });
+    const pca = screen.getByRole("menuitem", { name: /Explore: PCA/ });
+    const own = screen.getByRole("menuitem", { name: /<b>My PLS<\/b>/ });
     // Data → preprocess → model → validate; exploring ends at the third step.
     expect(pls.querySelectorAll("svg rect")).toHaveLength(4);
     expect(pca.querySelectorAll("svg rect")).toHaveLength(3);
