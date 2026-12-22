@@ -113,6 +113,39 @@ describe("JobsPanel", () => {
     expect(screen.getByText("ETA —")).toBeDefined();
   });
 
+  it("shows a cached run as done, one core as one, and never a raw run id (F-14)", () => {
+    useProject.setState({
+      project: { project_id: "prj_1" } as ReturnType<typeof useProject.getState>["project"],
+      save: "saved",
+      error: null,
+    });
+    const job = {
+      runId: "run_0d9c",
+      pipelineId: "ppl_gone",
+      status: "succeeded" as const,
+      doneTasks: 0,
+      totalTasks: 0,
+      etaS: null,
+      coresUsed: 1,
+      startedAt: null,
+      finishedAt: null,
+      durationS: 0.1,
+      cachedTasks: 3,
+      failedNodes: [],
+      failure: null,
+    };
+    useRun.setState({ ...EMPTY, jobs: { run_0d9c: job } });
+    requestMock.mockImplementation(() => new Promise(() => undefined));
+
+    renderPanel();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+    expect(screen.getByText("100 %")).toBeDefined();
+    expect(screen.queryByText("0 %")).toBeNull();
+    expect(screen.getByText("1 core")).toBeDefined();
+    expect(screen.getByText("Pipeline")).toBeDefined();
+    expect(screen.queryByText(/run_0d9c/)).toBeNull();
+  });
+
   it("shows live progress and ETA from WebSocket events and cancels via DELETE", async () => {
     useProject.setState({
       project: {

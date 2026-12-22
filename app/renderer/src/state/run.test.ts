@@ -319,3 +319,79 @@ describe("failure reason (R106 (1))", () => {
     expect(snap.jobs["run_2"]?.failure?.code).toBe("RUN_OUT_OF_MEMORY");
   });
 });
+
+describe("a run that fails without a failed node (R124)", () => {
+  const started = () =>
+    event("run.started", {
+      pipeline_id: "ppl_1",
+      revision: 1,
+      planned_tasks: 1,
+      cached_tasks: null,
+    });
+  const logged = () =>
+    event("log", {
+      level: "error",
+      message: "The run's results were not recorded",
+      code: "ENGINE_INTERNAL_ERROR",
+      message_key: "errors.engine.internal_error",
+      params: { detail: "disk full" },
+      trace_id: "tr_1",
+    });
+  const finished = (status: string, failed_nodes: string[] = []) =>
+    event("run.finished", { status, duration_s: 1, cached_tasks: 0, failed_nodes });
+  const failure = {
+    code: "ENGINE_INTERNAL_ERROR",
+    messageKey: "errors.engine.internal_error",
+    params: { detail: "disk full" },
+  };
+
+  it("keeps the logged reason with the job and the HUD, and blames no block", () => {
+    const view = replay([
+      started(),
+      state("nd_pls", "running"),
+      state("nd_pls", "done"),
+      logged(),
+      finished("failed"),
+    ]);
+    expect(view.jobs["run_1"]).toMatchObject({ status: "failed", failure });
+    expect(view.hud).toMatchObject({ kind: "error", failedNodeId: null, failure });
+  });
+
+  it("prefers the failed node's own error", () => {
+    const view = replay([
+      started(),
+      event("node.state", { node_id: "nd_pls", state: "error", code: "RUN_OUT_OF_MEMORY" }),
+      logged(),
+      finished("failed", ["nd_pls"]),
+    ]);
+    expect(view.jobs["run_1"]?.failure?.code).toBe("RUN_OUT_OF_MEMORY");
+    expect(view.hud).toMatchObject({
+      failedNodeId: "nd_pls",
+      failure: { code: "RUN_OUT_OF_MEMORY" },
+    });
+  });
+
+  it("drops the reason when the run succeeds after all, and at the next run", () => {
+    const succeeded = replay([started(), logged(), finished("succeeded")]);
+    expect(succeeded.jobs["run_1"]?.failure).toBeNull();
+    expect(succeeded.hud.failure).toBeNull();
+    const again = replay([started(), logged(), finished("failed"), started()]);
+    expect(again.jobs["run_1"]?.failure).toBeNull();
+    expect(again.hud.failure).toBeNull();
+  });
+
+  it("survives a snapshot, which does not carry it", () => {
+    const view = applySnapshot(replay([started(), logged(), finished("failed")]), {
+      run_id: "run_1",
+      status: "failed",
+      nodes: [{ node_id: "nd_pls", state: "stale" }],
+      last_seq: 900,
+    });
+    expect(view.jobs["run_1"]?.failure).toEqual(failure);
+  });
+
+  it("ignores an error log that belongs to no run", () => {
+    const log = { ...logged(), run_id: null } as EngineEvent;
+    expect(applyEvent(EMPTY, log, PROJECT).jobs).toEqual({});
+  });
+});

@@ -54,7 +54,7 @@ export interface JobRun {
   durationS: number | null;
   cachedTasks: number | null;
   failedNodes: readonly string[];
-  /** Why the run failed: the first failed node's error, kept with the job (R106 (1)). */
+  /** Why the run failed: the first failed node's error (R106 (1)), else its error log (R124). */
   failure: NodeError | null;
 }
 
@@ -71,6 +71,8 @@ export interface HudState {
   runNodes: readonly string[];
   doneNodes: readonly string[];
   failedNodeId: string | null;
+  /** Why the run failed; without a `failedNodeId` no block is to blame (R124). */
+  failure: NodeError | null;
 }
 
 export const EMPTY_HUD: HudState = {
@@ -84,6 +86,7 @@ export const EMPTY_HUD: HudState = {
   runNodes: [],
   doneNodes: [],
   failedNodeId: null,
+  failure: null,
 };
 
 export interface RunView {
@@ -203,8 +206,16 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       });
     }
     case "run.finished": {
+      const prev = event.run_id === null ? undefined : next.jobs[event.run_id];
+      const failure =
+        event.data.status === "failed"
+          ? (next.nodes[event.data.failed_nodes[0] ?? ""]?.error ?? prev?.failure ?? null)
+          : null;
+      // A logged reason without a failed node blames no block (R124).
       const failedNodeId =
-        event.data.failed_nodes[0] ?? next.hud.failedNodeId ?? next.hud.activeNodeId;
+        event.data.failed_nodes[0] ??
+        next.hud.failedNodeId ??
+        (failure === null ? next.hud.activeNodeId : null);
       const nextHud: HudState =
         event.data.status === "succeeded"
           ? {
@@ -222,11 +233,11 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
                 activeNodeProgress: null,
                 etaS: null,
                 failedNodeId,
+                failure,
               }
             : { ...EMPTY_HUD };
       const withHud: RunView = { ...next, hud: nextHud };
       if (event.run_id === null) return withHud;
-      const prev = withHud.jobs[event.run_id];
       const total = prev?.totalTasks ?? 0;
       return setJob(withHud, event.run_id, {
         status: event.data.status,
@@ -239,10 +250,7 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
         durationS: event.data.duration_s,
         cachedTasks: event.data.cached_tasks,
         failedNodes: event.data.failed_nodes,
-        failure:
-          event.data.status === "failed"
-            ? (withHud.nodes[event.data.failed_nodes[0] ?? ""]?.error ?? null)
-            : null,
+        failure,
       });
     }
     case "node.state": {
@@ -298,6 +306,10 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       };
     }
     case "log": {
+      // Why the run is about to fail although no node did; `run.finished` follows (R124).
+      if (event.data.level === "error" && event.run_id !== null) {
+        return setJob(next, event.run_id, { failure: nodeError(event.data) });
+      }
       const node = event.data.node_id;
       return event.data.level === "warning" && typeof node === "string"
         ? setNode(next, node, { warning: true })
@@ -318,6 +330,7 @@ export function applySnapshot(
   if (snapshot.run_id !== undefined) {
     const prev = next.jobs[snapshot.run_id];
     const active = snapshot.status === "queued" || snapshot.status === "running";
+    const failed = failedOf(snapshot.nodes);
     next = setJob(next, snapshot.run_id, {
       pipelineId: snapshot.pipeline_id ?? prev?.pipelineId ?? "",
       status:
@@ -330,7 +343,10 @@ export function applySnapshot(
       coresUsed: snapshot.cores_used ?? prev?.coresUsed ?? null,
       startedAt: snapshot.started_at ?? prev?.startedAt ?? null,
       finishedAt: snapshot.finished_at ?? prev?.finishedAt ?? null,
-      ...(snapshot.status === "failed" ? failedOf(snapshot.nodes) : {}),
+      // A snapshot does not carry a failure outside the nodes: keep the logged one (R124).
+      ...(snapshot.status === "failed"
+        ? { ...failed, failure: failed.failure ?? prev?.failure ?? null }
+        : {}),
     });
   }
   for (const n of snapshot.nodes) {
