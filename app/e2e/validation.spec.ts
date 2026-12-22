@@ -7,7 +7,7 @@
 import { expect, test } from "@playwright/test";
 
 import { drawEdge, inspect } from "./pointer";
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import { autoRunOff, engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
 import { edge, engineApi, importCsv, node, seedPipeline } from "./seed";
 
 interface Outputs {
@@ -36,7 +36,7 @@ test("a missing wire is named, then metrics show without scrolling and both vali
       ],
     );
     // Auto-run would start its own run when the wire is drawn.
-    await window.getByRole("button", { name: "Auto-run light blocks: on" }).click();
+    await autoRunOff(window);
     await openProject(window);
 
     await window.getByRole("button", { name: "Run", exact: true }).click();

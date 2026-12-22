@@ -10,6 +10,7 @@ import { _electron as electron, type ElectronApplication, expect, test } from "@
 
 import { RENDERER_PORT } from "../playwright.config";
 import { drawEdge, roomy } from "./pointer";
+import { clickNewProject, clickOpenProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -62,7 +63,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
     await drawEdge(window, port("Savitzky–Golay", "source"), port("PLS regression", "target"));
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
 
-    await window.getByRole("button", { name: "New project" }).click();
+    await clickNewProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved");
     await expect.poll(async () => (await pipelineFile(folder)) ?? "").toContain('"eg_');
     saved = (await pipelineFile(folder)) ?? "";
@@ -76,7 +77,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
   const second = await launch(folder);
   try {
     const window = await roomy(second);
-    await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
+    await clickOpenProject(window, { timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved");
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();

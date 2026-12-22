@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/execution.spec.ts — T4.09b e2e: auto-run on SG edit updates SNV without pressing Run,
-// heavy PLS waits until its ring ▶ is clicked, auto-run off prevents auto-run, Run to selected
-// computes only that branch, Stop cancels an active manual run, toolbar tooltips & accessible names.
+// PLS, set to wait for Run, waits until its ring ▶ is clicked, auto-run off prevents auto-run, Run → Run
+// to selected computes only that branch, toolbar tooltips & accessible names. Stop is in
+// stage3-frame.spec.ts.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -11,6 +12,7 @@ import { _electron as electron, type ElectronApplication, expect, test } from "@
 
 import { RENDERER_PORT } from "../playwright.config";
 import { inspect, roomy } from "./pointer";
+import { autoRunOff, autoRunSwitch, clickAppMenu, clickOpenProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const REPO_DIR = resolve(APP_DIR, "..");
@@ -41,7 +43,7 @@ async function launch(folder: string): Promise<ElectronApplication> {
   return app;
 }
 
-test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and toolbar tooltips", async () => {
+test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar tooltips", async () => {
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-exec-"));
   const app = await launch(folder);
   try {
@@ -51,11 +53,10 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     const toolbar = window.getByRole("toolbar", { name: "Execution controls" });
     const runBtn = toolbar.getByRole("button", { name: "Run", exact: true });
     await expect(runBtn).toBeVisible({ timeout: 90_000 });
-    await expect(toolbar.getByRole("button", { name: "Run to selected" })).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: "Run next block" })).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: "Auto-run light blocks: on" })).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: "Export" })).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(autoRunSwitch(window)).toBeChecked();
+    // One button is Run or Stop (DC-14): nothing runs, so there is no Stop.
+    await expect(toolbar.getByRole("button")).toHaveCount(1);
+    await expect(runBtn).toBeDisabled();
     // No project yet: Run is disabled and its tooltip says why.
     await runBtn.hover();
     await expect(window.getByRole("tooltip")).toContainText("Open a project and add blocks first", {
@@ -64,7 +65,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
 
     // Seed a project, dataset, and two-branch pipeline via the engine API, then close it so the UI
     // opens it cleanly once (no close/reopen race on the same project):
-    //   Branch A: Dataset -> Savitzky–Golay -> SNV -> PLS regression (heavy)
+    //   Branch A: Dataset -> Savitzky–Golay -> SNV -> PLS regression (waits for Run)
     //   Branch B: Dataset -> Detrend
     const conn = await getEngine(window);
     const apiBase = `http://127.0.0.1:${String(conn.port)}/api/v1`;
@@ -177,6 +178,8 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
             params: { n_components: 5 },
             position: { x: 440, y: 240 },
             label: null,
+            // One PLS fit is light enough for auto-run (plan_phase7.md §6.6): pinned to wait.
+            auto_run: false,
           },
           {
             node_id: "nd_detrend",
@@ -226,7 +229,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await window.getByRole("button", { name: "Collapse drawer" }).click();
 
     // Open the seeded project cleanly once in the UI.
-    await window.getByRole("button", { name: "Open project" }).click();
+    await clickOpenProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     const canvas = window.locator(".react-flow");
@@ -237,7 +240,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await expect(sgNode).toBeVisible({ timeout: 15_000 });
 
     // 1. Select SG (clicking its title, never its state ring) and edit window in Inspector ->
-    // auto-run updates SNV without pressing Run, while heavy PLS waits.
+    // auto-run updates SNV without pressing Run, while PLS waits.
     const inspector = window.getByRole("complementary", { name: "Inspector" });
     const windowInput = inspector.locator('[data-param-id="window"] input');
     await inspect(window, sgNode.getByText("Savitzky–Golay"), windowInput);
@@ -251,19 +254,18 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, Stop, and to
     await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
 
     // 3. Turn Auto-run OFF, reopen SG in Inspector and edit window -> SNV becomes stale and does NOT auto-run.
-    await toolbar.getByRole("button", { name: "Auto-run light blocks: on" }).click();
-    await expect(toolbar.getByRole("button", { name: "Auto-run light blocks: off" })).toBeVisible();
+    await autoRunOff(window);
     await sgNode.getByText("Savitzky–Golay").dblclick();
     await windowInput.fill("13");
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible({ timeout: 10_000 });
     await window.waitForTimeout(1200);
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible();
 
-    // 4. Collapse Inspector so SNV is unobstructed on small screens, select SNV and click "Run to selected" ->
+    // 4. Collapse Inspector so SNV is unobstructed on small screens, select SNV and pick Run → Run to selected ->
     // SNV runs to Done while PLS stays stale.
     await window.getByRole("button", { name: "Collapse inspector" }).click();
     await snvNode.getByText("SNV").click();
-    await toolbar.getByRole("button", { name: "Run to selected" }).click();
+    await clickAppMenu(app, "run.selected");
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
     await expect(plsNode.locator('[data-state="stale"]')).toBeVisible();
     await expect(detrendNode).toBeVisible();

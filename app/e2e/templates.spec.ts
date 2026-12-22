@@ -9,7 +9,15 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import {
+  autoRunOff,
+  engineEvents,
+  nodeOnCanvas,
+  openProject,
+  pickInMenu,
+  runAll,
+  withApp,
+} from "./qa";
 import { engineApi, importCsv, node, seedPipeline } from "./seed";
 
 test("start from the NIR PLS template, run nested CV and export its HTML report", async () => {
@@ -26,7 +34,7 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
     await expect(window.getByRole("heading", { name: "Start from a template" })).toBeVisible({
       timeout: 15_000,
     });
-    await window.getByRole("button", { name: "Auto-run light blocks: on" }).click();
+    await autoRunOff(window);
     await window
       .getByRole("button", {
         name: "NIR calibration: PLS with nested CV",
@@ -58,13 +66,8 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
         dialog.showSaveDialog = (() =>
           Promise.resolve({ canceled: false, filePath: chosen })) as typeof dialog.showSaveDialog;
       }, htmlPath);
-      const toolbar = window.getByRole("toolbar", { name: "Execution controls" });
-      await toolbar.getByRole("button", { name: "Export" }).click();
-      const menu = window.getByRole("menu", { name: "Export" });
-      await expect(menu).toBeVisible();
-      await menu.getByRole("menuitem", { name: /Report \(HTML\)/ }).click();
+      await pickInMenu(window, "Save and export options", "Export HTML report");
       await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
-      await expect(menu).toBeHidden();
       const html = readFileSync(htmlPath, "utf8");
       expect(html).toContain("<td>rmsecv</td>");
       expect(html).toContain("Bibliography");
@@ -124,8 +127,7 @@ test("with a block on the canvas no cards cover it; the tab bar starts a templat
     await expect(nodeOnCanvas(window, "nd_src")).toBeVisible({ timeout: 15_000 });
     await expect(window.getByRole("heading", { name: "Start from a template" })).toBeHidden();
 
-    await window.getByRole("button", { name: "New from template" }).click();
-    await window.getByRole("button", { name: "Explore: PCA" }).click();
+    await pickInMenu(window, "New from template", "Explore: PCA");
     await expect(nodeOnCanvas(window, "nd_pca")).toBeVisible({ timeout: 15_000 });
     // The lone Dataset block's tab was the untouched start canvas: the template replaced it.
     await expect(window.getByRole("tablist", { name: "Pipelines" }).getByRole("tab")).toHaveCount(

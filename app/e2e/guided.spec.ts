@@ -46,6 +46,10 @@ async function importOliveOil(api: Api, folder: string): Promise<{ projectId: st
 }
 
 test("guided mode: keyboard template, replicate warning, Ctrl+Enter run, unchanged saved pipeline", async () => {
+  // Stage 3.3 took the Canvas | Guided switch out of the top bar and no menu item or shortcut
+  // replaces it yet, so no user can reach GuidedView. Stage 4.4 brings an entry back: point
+  // `guidedButton` and `canvasButton` at it and drop this line.
+  test.skip(true, "Guided mode has no entry in the UI until Stage 4.4");
   test.setTimeout(240_000);
   await withApp(async (folder, launch) => {
     const { window } = await launch();

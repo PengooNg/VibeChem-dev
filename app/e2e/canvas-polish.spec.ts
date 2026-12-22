@@ -10,6 +10,7 @@ import { _electron as electron, expect, type Locator, type Page, test } from "@p
 
 import { RENDERER_PORT } from "../playwright.config";
 import { box, drawEdge, roomy } from "./pointer";
+import { clickAppMenu } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -100,20 +101,12 @@ test("focus mode hides the block library and bottom drawer, then restores them",
     });
     await expect(drawer).toBeVisible();
 
-    const focus = window.getByRole("button", { name: "Focus mode" });
-    await expect(focus).toHaveAttribute("aria-pressed", "false");
-    await focus.click();
-
-    const exit = window.getByRole("button", { name: "Leave focus mode" });
-    await expect(exit).toHaveAttribute("aria-pressed", "true");
+    // In with the shortcut, out with View → Focus mode.
+    await window.keyboard.press("ControlOrMeta+Shift+F");
     await expect(library).toHaveCount(0);
     await expect(drawer).toHaveCount(0);
 
-    await exit.click();
-    await expect(window.getByRole("button", { name: "Focus mode" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    await clickAppMenu(app, "view.focus_mode");
     await expect(library).toBeVisible();
     await expect(drawer).toBeVisible();
   } finally {

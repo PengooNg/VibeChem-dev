@@ -13,6 +13,7 @@ import { _electron as electron, type ElectronApplication, expect, test } from "@
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickNewProject, clickOpenProject } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -82,7 +83,7 @@ test("a suspended engine is noticed, restarted and the project reopened", async 
       .getByRole("button", { name: "Savitzky–Golay", exact: true })
       .first()
       .press("Enter", { timeout: 90_000 });
-    await window.getByRole("button", { name: "New project" }).click();
+    await clickNewProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved");
 
     const hung = await enginePid(app);
@@ -113,7 +114,7 @@ test("an engine that crashes during a run is back within 10 s", async () => {
   try {
     const window = await roomy(app);
     await seedSnvProject(window, folder, { longRun: true });
-    await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
+    await clickOpenProject(window, { timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     const pid = await enginePid(app);
     const idle = engineProcesses(pid, "list").length;

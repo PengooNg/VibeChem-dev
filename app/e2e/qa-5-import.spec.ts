@@ -4,13 +4,13 @@
 // sample id, octane, 900–1700 nm). Only the system file dialogs are answered by the test.
 import { expect, test } from "@playwright/test";
 
-import { withApp } from "./qa";
+import { clickNewProject, withApp } from "./qa";
 import { GASOLINE_CSV } from "./seed";
 
 test("the reference CSV gets the right suggested roles and runs in the app", async () => {
   await withApp(async (_folder, launch) => {
     const { app, window } = await launch();
-    await window.getByRole("button", { name: "New project" }).click();
+    await clickNewProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 30_000 });
 
     await app.evaluate(({ dialog }, chosen) => {

@@ -25,6 +25,8 @@ test("cancelling a long run: the app answers within 1 s and the run ends cancell
         timeout: 30_000,
       })
       .toBe("cancelled");
-    await expect(window.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
+    // The one button is Run again.
+    await expect(window.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+    await expect(window.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
   });
 });

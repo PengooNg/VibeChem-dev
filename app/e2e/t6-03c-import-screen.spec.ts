@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { withApp } from "./qa";
+import { clickNewProject, withApp } from "./qa";
 
 const JCAMP_A = resolveJcamp("ethanol2.jdx");
 
@@ -14,7 +14,7 @@ function resolveJcamp(name: string): string {
 test("import two JCAMP files together, merge metadata CSV, delete Dataset block and pick dataset again", async () => {
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
-    await window.getByRole("button", { name: "New project" }).click();
+    await clickNewProject(window);
     await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
       timeout: 30_000,
     });

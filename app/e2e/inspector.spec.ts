@@ -11,6 +11,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickNewProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -27,7 +28,7 @@ test("inspector edits parameters live, shows BLOCK_PARAM_INVALID on bad values, 
         Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, folder);
     const window = await roomy(app);
-    await window.getByRole("button", { name: "New project" }).click({ timeout: 90_000 });
+    await clickNewProject(window, { timeout: 90_000 });
 
     const library = window.getByRole("complementary", { name: "Blocks" });
     const inspector = window.getByRole("complementary", { name: "Inspector" });
