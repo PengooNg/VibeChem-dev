@@ -43,6 +43,7 @@ from vibechem_engine.api.estimates import (
     AUTO_RUN_HEAVY_THRESHOLD_S,
     _fold_count,  # pyright: ignore[reportPrivateUsage]
     estimate_pipeline,
+    pipeline_limits,
 )
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import (
@@ -105,8 +106,8 @@ class StartRun(BaseModel):
 def _auto_filter(
     doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry
 ) -> dict[str, Any]:
-    """Keep only nodes eligible for the ``auto`` lane whose parents are also kept (§2.7, §8.2–8.4)."""
-    estimates = estimate_pipeline(path, project, doc, registry)
+    """Keep only nodes eligible for the ``auto`` lane whose parents are also kept (§6.6)."""
+    limits = pipeline_limits(path, project, doc, registry)
     nodes = {n["node_id"]: n for n in doc["nodes"]}
     parents: dict[str, list[str]] = {nid: [] for nid in nodes}
     children: dict[str, list[str]] = {nid: [] for nid in nodes}
@@ -134,10 +135,8 @@ def _auto_filter(
         elif bid == DATASET_BLOCK:
             eligible = True
         elif bid in registry:
-            est = estimates.get(nid)
-            eligible = registry.meta(bid).cost == "light" and (
-                est is None or est <= AUTO_RUN_HEAVY_THRESHOLD_S
-            )
+            node_limit = limits.get(nid)
+            eligible = node_limit is not None and node_limit.auto_run_eligible
         else:
             eligible = False
         if eligible and all(p in keep for p in parents[nid]):

@@ -142,7 +142,7 @@ LIMITS: Mapping[str, BlockLimit] = {
     "select.selectivity_ratio": BlockLimit(weight=_fixed(15)),
     "select.jackknife": BlockLimit(weight=_fixed(20)),
     "select.cars": BlockLimit(("n_runs",), weight=lambda q, _n, _p: 25 * q.n_runs / 50),
-    "select.ipls": BlockLimit(("n_intervals",), weight=lambda q, _n, _p: 90 * q.n_intervals / 20),
+    "select.ipls": BlockLimit(("n_intervals",), weight=lambda q, _n, _p: 285 * q.n_intervals / 20),
     "select.spa": BlockLimit(weight=lambda _q, _n, p: 2 * p),
     # Repeats the fit of its model chain
     "validate.cv": BlockLimit(fits=_cv_fits, fits_limit=1000),

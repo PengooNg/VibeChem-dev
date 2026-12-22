@@ -134,6 +134,17 @@ def test_spa_grows_with_the_square_of_the_variables(
     assert (got.fits, got.values, got.wait_reason) == (1, values, reason)
 
 
+@pytest.mark.parametrize(
+    ("shape", "values", "reason"),
+    [((60, 400), 6_840_000, None), ((500, 1500), 213_750_000, "values")],
+)
+def test_ipls_auto_runs_small_and_waits_large(
+    tmp_path: Path, shape: tuple[int, int], values: int, reason: str | None
+) -> None:
+    got = _limits(tmp_path, shape, ("select.ipls", {}))
+    assert (got.fits, got.values, got.wait_reason) == (1, values, reason)
+
+
 # --- Fits ----------------------------------------------------------------------------------
 
 
@@ -205,8 +216,8 @@ def test_every_fold_block_has_a_fold_count_from_its_own_defaults() -> None:
         ("select.jackknife", {}, 60, 400, 20),
         ("select.cars", {}, 60, 400, 25),
         ("select.cars", {"n_runs": 100}, 60, 400, 50),
-        ("select.ipls", {}, 60, 400, 90),
-        ("select.ipls", {"n_intervals": 10}, 60, 400, 45),
+        ("select.ipls", {}, 60, 400, 285),
+        ("select.ipls", {"n_intervals": 10}, 60, 400, 142.5),
         ("select.spa", {}, 60, 400, 800),
         ("preprocess.snv", {}, 60, 400, 0),
     ],
