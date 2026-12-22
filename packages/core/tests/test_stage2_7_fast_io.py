@@ -440,6 +440,7 @@ def best_time(path: Path) -> tuple[float, TableImport]:
     return min(times), result
 
 
+@pytest.mark.slow
 def test_large_xlsx_is_read_within_2_seconds(tmp_path: Path) -> None:
     header, rows = spectra()
     seconds, result = best_time(workbook(tmp_path / "a.xlsx", {"data": grid(header, *rows)}))
@@ -448,6 +449,7 @@ def test_large_xlsx_is_read_within_2_seconds(tmp_path: Path) -> None:
     assert seconds <= 2.0
 
 
+@pytest.mark.slow
 def test_large_csv_is_read_within_1_second(tmp_path: Path) -> None:
     header, rows = spectra()
     buffer = io.StringIO()
