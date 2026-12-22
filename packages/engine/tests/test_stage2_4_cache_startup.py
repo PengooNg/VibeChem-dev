@@ -40,18 +40,8 @@ executor, project, pipeline = test_runs.executor, test_runs.project, test_runs.p
 KEY = "res_" + "1" * 64
 
 # Modules outside the Stage 2.4 file list that still import scikit-learn at the top.
-# Only remove names: once no module does, create_app() must start without sklearn.
-STILL_EAGER = {
-    "blocks/data/impute.py",
-    "blocks/explore/kmeans.py",
-    "blocks/explore/pca.py",
-    "blocks/model/pcr.py",
-    "blocks/model/pls.py",
-    "blocks/preprocess/pca_denoise.py",
-    "blocks/split/random_split.py",
-    "blocks/validate/folds.py",
-    "metrics.py",
-}
+# Empty: once no module does, create_app() must start without sklearn.
+STILL_EAGER: set[str] = set()
 
 _opened: Counter[str] | None = None
 

@@ -30,7 +30,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.decomposition import PCA as SklearnPCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import (
     BLOCK_PARAM_INVALID,
@@ -116,6 +115,8 @@ class PCR(Block):
 
 def _fit_pca(X: NDArray[np.float64]) -> tuple[Any, int]:
     """Scikit-learn full-SVD PCA of ``X`` and its numerical rank (the ``explore.pca`` rule)."""
+    from sklearn.decomposition import PCA as SklearnPCA  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     pca: Any = SklearnPCA(svd_solver="full")
     # A constant X has zero total variance: sklearn's explained_variance_ratio_ (unused here)
     # divides 0/0; the rank below is 0 and the caller raises the typed error instead

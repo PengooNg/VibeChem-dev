@@ -34,13 +34,6 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.model_selection import GroupKFold as SkGroupKFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.model_selection import GroupShuffleSplit as SkGroupShuffleSplit  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.model_selection import KFold as SkKFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.model_selection import LeaveOneGroupOut  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.model_selection import LeaveOneOut as SkLeaveOneOut  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.model_selection import RepeatedKFold as SkRepeatedKFold  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.model_selection import ShuffleSplit as SkShuffleSplit  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, NoParams, Param, port
 from vibechem_core.blocks import group_codes
@@ -153,6 +146,8 @@ class KFold(Block):
 
         # Step 1: Optionally shuffle the rows with the Generator, then cut them into k
         # near-equal folds (the first n mod k folds one row larger)
+        from sklearn.model_selection import KFold as SkKFold  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         if params.shuffle:
             drawn, seed = _seeds(params.seed, rng)
             splitter = SkKFold(n_splits=params.k, shuffle=True, random_state=drawn)
@@ -226,6 +221,9 @@ class LeaveOneOut(Block):
 
         # Step 1: One fold per row, or with groups one fold per group (groups in
         # sorted label order)
+        from sklearn.model_selection import LeaveOneGroupOut  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+        from sklearn.model_selection import LeaveOneOut as SkLeaveOneOut  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         if groups is None:
             validation, k = _sk_validation(SkLeaveOneOut(), n), n
         else:
@@ -257,6 +255,8 @@ class RepeatedKFold(Block):
 
         # Step 1: k-fold on a new shuffle of the rows, repeated r times (each repeat a
         # full partition; scikit-learn yields repeat after repeat)
+        from sklearn.model_selection import RepeatedKFold as SkRepeatedKFold  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         drawn, seed = _seeds(params.seed, rng)
         splitter = SkRepeatedKFold(n_splits=params.k, n_repeats=params.repeats, random_state=drawn)
         validation = _sk_validation(splitter, n)
@@ -287,6 +287,8 @@ class GroupKFold(Block):
 
         # Step 1: Assign whole groups to k folds: shuffled groups cut into k near-equal
         # sets of groups, or unshuffled the largest group to the lightest fold first
+        from sklearn.model_selection import GroupKFold as SkGroupKFold  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         if params.shuffle:
             drawn, seed = _seeds(params.seed, rng)
             splitter = SkGroupKFold(n_splits=params.k, shuffle=True, random_state=drawn)
@@ -327,6 +329,9 @@ class MonteCarloCV(Block):
         n_test = n_test_units(params, n_units)
 
         # Step 2: Draw n_splits independent random hold-out splits with scikit-learn
+        from sklearn.model_selection import GroupShuffleSplit as SkGroupShuffleSplit  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+        from sklearn.model_selection import ShuffleSplit as SkShuffleSplit  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         drawn, seed = _seeds(params.seed, rng)
         if groups is not None:
             splitter: Any = SkGroupShuffleSplit(

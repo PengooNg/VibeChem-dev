@@ -26,7 +26,6 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 import numpy as np
-from sklearn.impute import SimpleImputer  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import check_axis
@@ -73,6 +72,8 @@ class Impute(Block):
             return State({"action": params.action})
         if params.strategy != "constant" and np.isnan(spectra.X).all(axis=0).any():
             raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+        from sklearn.impute import SimpleImputer  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         imputer = SimpleImputer(
             strategy=params.strategy,
             fill_value=params.fill_value if params.strategy == "constant" else None,

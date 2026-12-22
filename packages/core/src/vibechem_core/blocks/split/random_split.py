@@ -29,7 +29,6 @@ from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.model_selection import train_test_split  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -143,6 +142,8 @@ class RandomSplit(Block):
         generator = np.random.default_rng(params.seed) if rng is None else rng
         seed = int(generator.integers(2**32))
         stratify = None if labels is None else labels[pool]
+        from sklearn.model_selection import train_test_split  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         _, test_pos = cast(
             "list[NDArray[np.intp]]",
             train_test_split(pool, test_size=n_test, random_state=seed, stratify=stratify),

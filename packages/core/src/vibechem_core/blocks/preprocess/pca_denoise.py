@@ -30,7 +30,6 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from sklearn.decomposition import PCA as SklearnPCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import check_axis
@@ -69,6 +68,8 @@ class PCADenoise(Block):
 
         # Step 1: Centre X with the training mean. Step 2: Full SVD (scikit-learn), keep the
         # first A loadings (p x A)
+        from sklearn.decomposition import PCA as SklearnPCA  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         pca: Any = SklearnPCA(n_components=params.n_components, svd_solver="full")
         pca.fit(X)
         return State(

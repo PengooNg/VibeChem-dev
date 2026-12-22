@@ -41,7 +41,6 @@ from typing import Any, ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -159,6 +158,8 @@ class PLS(Block):
             fit = _simpls(X, y, n_lv, params.scale)
         else:
             # tol bounds the squared change of w: 1e-20 is |dw| < 1e-10 (1e-06 stopped PLS2 early, #60)
+            from sklearn.cross_decomposition import PLSRegression  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
             pls: Any = PLSRegression(
                 n_components=n_lv, scale=params.scale, max_iter=10_000, tol=1e-20
             )
