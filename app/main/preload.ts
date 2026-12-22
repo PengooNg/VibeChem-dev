@@ -66,6 +66,24 @@ contextBridge.exposeInMainWorld("vibechem", {
     ipcRenderer.invoke("update:set-enabled", enabled),
   /** Opens the release page in the browser. */
   openDownloadPage: (): Promise<unknown> => ipcRenderer.invoke("update:open-page"),
+  /** Calls `listener` for each command picked in the native menu; returns the way to stop it. */
+  onMenuCommand: (listener: (command: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, command: unknown): void => {
+      listener(command);
+    };
+    ipcRenderer.on("menu:command", handler);
+    return () => {
+      ipcRenderer.removeListener("menu:command", handler);
+    };
+  },
+  /** Which commands the native menu shows as enabled and checked, and its undo labels. */
+  syncMenuState: (state: unknown): void => {
+    ipcRenderer.send("menu:sync-state", state);
+  },
+  /** Chromium's own text editing, for the text field that has the focus. */
+  nativeEdit: (
+    action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll",
+  ): Promise<unknown> => ipcRenderer.invoke("edit:native", action),
   /** The run and node ids now on screen, for Help → Copy diagnostics. */
   setRunContext: (context: unknown): void => {
     ipcRenderer.send("diagnostics:context", context);
