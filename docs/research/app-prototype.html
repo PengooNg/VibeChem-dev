@@ -6,24 +6,24 @@
 <title>VibeChem — Phase 7 Full Interface Prototype (Stage 0)</title>
 <style>
 :root{
-  --bg:#f7f8fa;--surface:#ffffff;--s2:#eef0f3;--s3:#e3e7ec;
-  --border:#d5dae1;--nb:#b7bec8;--text:#111418;--muted:#555e6a;
-  --focus:#2f4ef5;--primary:#2f4ef5;--primary-fg:#ffffff;
-  --err:#c62828;--warn:#965600;--ok:#0f7b4c;--hint:#6d3fd4;
-  --data:#0479b2;--prep:#008874;--model:#556cba;--plot:#7d5eaf;--split:#9b6500;--val:#7d5eaf;--group:#9b6500;
-  --kd:#0479b2;--km:#9b6500;--kf:#555e6a;
-  --sh:0 8px 24px rgb(17 20 24 / .12);
+  --bg:#f6f5f2;--surface:#ffffff;--s2:#efeee9;--s3:#e5e3dc;
+  --border:#d7d5ce;--nb:#b5b3aa;--text:#121518;--muted:#555d66;
+  --focus:#0f6e7a;--primary:#0f6e7a;--primary-fg:#ffffff;
+  --err:#c62828;--warn:#965600;--ok:#157a54;--hint:#6d3fd4;
+  --data:#0369a1;--prep:#15805b;--model:#4f5bd5;--plot:#7c4dbd;--split:#9b6500;--val:#7c4dbd;--group:#9b6500;
+  --kd:#0369a1;--km:#9b6500;--kf:#555d66;
+  --sh:0 8px 24px rgb(18 21 24 / .12);
   --ease-out:cubic-bezier(.23,1,.32,1);
   --ease-drawer:cubic-bezier(.32,.72,0,1);
   --ease-move:cubic-bezier(.77,0,.175,1);
   --r-card:15px;--r-pill:8px;--r-ctrl:6px;
 }
 [data-theme=night]{
-  --bg:#0e1013;--surface:#15181c;--s2:#1d2127;--s3:#262b33;
-  --border:#2c323b;--nb:#4b5360;--text:#e9edf2;--muted:#9aa3af;
-  --focus:#8c9eff;--primary:#6d85ff;--primary-fg:#0b0d12;
-  --err:#f0605d;--warn:#f0ad3a;--ok:#47c98f;--hint:#b794ff;
-  --data:#67bbf3;--prep:#4ac9b4;--model:#95adfb;--plot:#bca0ef;--split:#dca657;--val:#bca0ef;--group:#dca657;
+  --bg:#0d1014;--surface:#14181e;--s2:#1c222a;--s3:#252c36;
+  --border:#2c3540;--nb:#4b5563;--text:#e9edf2;--muted:#9aa3af;
+  --focus:#4ec4d1;--primary:#4ec4d1;--primary-fg:#081417;
+  --err:#f0605d;--warn:#f0ad3a;--ok:#45cca0;--hint:#b794ff;
+  --data:#67bbf3;--prep:#45cca0;--model:#95adfb;--plot:#c0a0f5;--split:#dca657;--val:#c0a0f5;--group:#dca657;
   --kd:#67bbf3;--km:#dca657;--kf:#9aa3af;
   --sh:0 10px 28px rgb(0 0 0 / .55);
 }
@@ -54,9 +54,6 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;st
 .menubar{height:28px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 8px;gap:2px;font-size:12.5px;user-select:none;position:relative;z-index:50}
 .menubar .mbtn{height:24px;padding:0 8px;border:0;border-radius:4px;background:none;font-size:12.5px}
 .menubar .mbtn:hover,.menubar .mbtn[aria-expanded=true]{background:var(--s2)}
-.proto-switcher{margin-left:auto;display:flex;align-items:center;gap:3px;background:var(--s2);padding:2px;border-radius:6px}
-.proto-switcher button{height:22px;padding:0 8px;border:0;background:transparent;font-size:12px;color:var(--muted);border-radius:4px}
-.proto-switcher button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .1)}
 
 .topbar{min-height:44px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:6px 12px;flex-wrap:wrap;z-index:40}
 .brand-dot{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;background:linear-gradient(135deg,#ff157f 0%,#714892 52%,#007ba7 100%);color:#fff;font:700 11px/1 system-ui}
@@ -82,9 +79,14 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;st
 .pop hr{border:0;border-top:1px solid var(--border);margin:4px 0}
 .pop .k{color:var(--muted);font-size:11.5px;font-family:"IBM Plex Mono",monospace}
 
-/* Views */
-.view{display:none;flex:1;min-height:0;position:relative}
-.view.on{display:flex}
+/* Views & in-app sheet overlays */
+.view{display:flex;flex:1;min-height:0;position:relative}
+.overlay-bg{position:fixed;inset:0;background:rgb(12 16 20 / .46);display:none;place-items:center;z-index:80;padding:18px}
+.overlay-bg.on{display:grid}
+.overlay-panel{width:min(1020px,96vw);max-height:700px;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:var(--sh);display:flex;flex-direction:column;overflow:hidden;animation:m-in 190ms var(--ease-out)}
+.overlay-hd{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border)}
+.overlay-hd b{font-size:14px}
+.overlay-body{overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 
 /* Workspace layout */
 .ws{width:100%;height:100%;display:flex;min-height:0}
@@ -246,14 +248,6 @@ table.tbl tr:hover td{background:var(--s2)}
     <button class="mbtn" data-menu="run">Run</button>
     <button class="mbtn" data-menu="window">Window</button>
     <button class="mbtn" data-menu="help">Help</button>
-
-    <div class="proto-switcher" role="tablist" aria-label="Prototype views">
-      <button role="tab" class="on" data-view="ws">Workspace</button>
-      <button role="tab" data-view="imp">Import</button>
-      <button role="tab" data-view="plt">Plots &amp; Reports</button>
-      <button role="tab" data-view="set">Start &amp; Preferences</button>
-      <button role="tab" data-view="doc">Docs &amp; Hints</button>
-    </div>
   </nav>
 
   <!-- 2. TOP BAR (§2.2) -->
@@ -374,7 +368,7 @@ table.tbl tr:hover td{background:var(--s2)}
               <b id="bp-title">Savitzky–Golay</b>
               <span class="muted" style="font-size:12px" id="bp-sub">Live preview on 20 spectra · full 60 on release</span>
               <div class="spacer"></div>
-              <button class="ghost" style="height:24px;font-size:12px" onclick="switchView('doc')">? Docs</button>
+              <button class="ghost" style="height:24px;font-size:12px" onclick="openOverlay('doc')">? Docs</button>
               <button class="ghost" style="height:24px;font-size:12px" onclick="flash('Expanded panel to separate window')">Expand</button>
               <button class="ghost ico" style="height:24px;width:24px" onclick="document.getElementById('bpanel').classList.remove('on')" aria-label="Close block panel">×</button>
             </div>
@@ -399,10 +393,14 @@ table.tbl tr:hover td{background:var(--s2)}
     </div>
   </section>
 
-  <!-- VIEW 2: IMPORT (§7) -->
-  <section class="view" id="view-imp">
-    <div class="page">
-      <div class="sheet">
+  <!-- OVERLAY: IMPORT (§7) -->
+  <div class="overlay-bg" id="ov-imp" role="dialog" aria-modal="true" aria-label="Import data">
+    <div class="overlay-panel">
+      <div class="overlay-hd">
+        <b>Import data</b>
+        <button class="ghost ico" style="height:26px;width:26px" onclick="closeOverlays()" aria-label="Close import">×</button>
+      </div>
+      <div class="overlay-body">
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
             <div>
@@ -410,8 +408,8 @@ table.tbl tr:hover td{background:var(--s2)}
               <span class="muted" style="font-size:12.5px">Reading stays on this computer. Table cells edit roles directly.</span>
             </div>
             <div style="display:flex;gap:8px">
-              <button onclick="switchView('ws')">Cancel (Esc)</button>
-              <button class="primary" onclick="flash('Imported 60 samples × 401 variables');switchView('ws')">Import 2 sheets</button>
+              <button onclick="closeOverlays()">Cancel (Esc)</button>
+              <button class="primary" onclick="flash('Imported 60 samples × 401 variables');closeOverlays()">Import 2 sheets</button>
             </div>
           </div>
 
@@ -478,12 +476,16 @@ table.tbl tr:hover td{background:var(--s2)}
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- VIEW 3: PLOTS & REPORTS (§10) -->
-  <section class="view" id="view-plt">
-    <div class="page">
-      <div class="sheet">
+  <!-- OVERLAY: PLOTS & REPORTS (§10) -->
+  <div class="overlay-bg" id="ov-plt" role="dialog" aria-modal="true" aria-label="Plots and reports">
+    <div class="overlay-panel">
+      <div class="overlay-hd">
+        <b>Plots, Figure Export &amp; Reports</b>
+        <button class="ghost ico" style="height:26px;width:26px" onclick="closeOverlays()" aria-label="Close plots">×</button>
+      </div>
+      <div class="overlay-body">
         <div class="grid2">
           <!-- Plot block window (§10) -->
           <div class="card">
@@ -547,30 +549,34 @@ table.tbl tr:hover td{background:var(--s2)}
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- VIEW 4: START & PREFERENCES (§3.2–§3.4, §6.6, §12.3) -->
-  <section class="view" id="view-set">
-    <div class="page">
-      <div class="sheet">
+  <!-- OVERLAY: START & PREFERENCES (§3.2–§3.4, §6.6, §12.3) -->
+  <div class="overlay-bg" id="ov-set" role="dialog" aria-modal="true" aria-label="Start and preferences">
+    <div class="overlay-panel">
+      <div class="overlay-hd">
+        <b>Start Screen, Templates &amp; Preferences</b>
+        <button class="ghost ico" style="height:26px;width:26px" onclick="closeOverlays()" aria-label="Close preferences">×</button>
+      </div>
+      <div class="overlay-body">
         <div class="card">
           <h2>Start screen (empty canvas)</h2>
           <div class="grid3">
             <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
               <h3>Import or reuse data</h3>
               <p class="muted" style="font-size:12.5px;margin:0 0 8px">Project already holds <b>gasoline_nir.xlsx</b> (60 × 401).</p>
-              <button class="primary" onclick="switchView('imp')">Import new file</button>
+              <button class="primary" onclick="openOverlay('imp')">Import new file</button>
             </div>
             <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
               <h3>Templates</h3>
               <p class="muted" style="font-size:12.5px;margin:0 0 8px">NIR Regression: Data → SNV → SG → PLSR → Validation (5-fold).</p>
-              <button onclick="switchView('ws');flash('Loaded template with project data and started auto-run')">Open NIR template</button>
+              <button onclick="closeOverlays();flash('Loaded template with project data and started auto-run')">Open NIR template</button>
             </div>
             <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
               <h3>Recent projects</h3>
               <div style="font-size:12.5px;display:flex;flex-direction:column;gap:4px">
-                <a href="#" onclick="switchView('ws');return false" style="color:var(--primary)">Gasoline Octane (today)</a>
-                <a href="#" onclick="switchView('ws');return false" style="color:var(--primary)">Olive Oil FTIR (yesterday)</a>
+                <a href="#" onclick="closeOverlays();return false" style="color:var(--primary)">Gasoline Octane (today)</a>
+                <a href="#" onclick="closeOverlays();return false" style="color:var(--primary)">Olive Oil FTIR (yesterday)</a>
               </div>
             </div>
           </div>
@@ -607,12 +613,16 @@ table.tbl tr:hover td{background:var(--s2)}
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- VIEW 5: DOCS & HINTS (§3.4, §11.1) -->
-  <section class="view" id="view-doc">
-    <div class="page">
-      <div class="sheet">
+  <!-- OVERLAY: DOCS & HINTS (§3.4, §11.1) -->
+  <div class="overlay-bg" id="ov-doc" role="dialog" aria-modal="true" aria-label="Documentation and hints">
+    <div class="overlay-panel">
+      <div class="overlay-hd">
+        <b>Documentation &amp; First-use Hints</b>
+        <button class="ghost ico" style="height:26px;width:26px" onclick="closeOverlays()" aria-label="Close docs">×</button>
+      </div>
+      <div class="overlay-body">
         <div class="grid2">
           <div class="card">
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px">
@@ -652,7 +662,7 @@ table.tbl tr:hover td{background:var(--s2)}
         </div>
       </div>
     </div>
-  </section>
+  </div>
 </div>
 
 <!-- Shared popover menu & close-tab dialog -->
@@ -678,16 +688,20 @@ function flash(msg){
   $("top-status").textContent=msg;
 }
 
-/* ---- 1. View switching (no animation on keyboard) ---- */
-function switchView(id){
-  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+id));
-  document.querySelectorAll(".proto-switcher button").forEach(b=>b.classList.toggle("on",b.dataset.view===id));
+/* ---- 1. Overlay modals opened from real app chrome ---- */
+function closeOverlays(){
+  document.querySelectorAll(".overlay-bg").forEach(v=>v.classList.remove("on"));
+}
+function openOverlay(id){
+  closeOverlays();
+  const el=$("ov-"+id);
+  if(el) el.classList.add("on");
   if(id==="plt") drawPlot();
   if(id==="doc") drawKfold(kfRound);
 }
-document.querySelectorAll(".proto-switcher button").forEach(b=>b.onclick=()=>switchView(b.dataset.view));
-$("btn-import").onclick=()=>switchView("imp");
-$("btn-tpl").onclick=()=>switchView("set");
+document.querySelectorAll(".overlay-bg").forEach(bg=>bg.onclick=e=>{if(e.target===bg) closeOverlays();});
+$("btn-import").onclick=()=>openOverlay("imp");
+$("btn-tpl").onclick=()=>openOverlay("set");
 
 /* ---- 2. Day / Night circular 250ms View Transition (§4) ---- */
 $("btn-theme").onclick=e=>{
@@ -764,10 +778,10 @@ document.addEventListener("click",e=>{
   pop.querySelectorAll("button").forEach(b=>b.onclick=()=>{
     const tx=b.firstChild.textContent;
     pop.classList.remove("on");
-    if(tx.includes("Import")) switchView("imp");
-    else if(tx.includes("Preferences")||tx.includes("preferences")) switchView("set");
-    else if(tx.includes("Documentation")) switchView("doc");
-    else if(tx.includes("report")||tx.includes("Figure")) switchView("plt");
+    if(tx.includes("Import")) openOverlay("imp");
+    else if(tx.includes("Preferences")||tx.includes("preferences")||tx.includes("New project")) openOverlay("set");
+    else if(tx.includes("Documentation")) openOverlay("doc");
+    else if(tx.includes("report")||tx.includes("Figure")) openOverlay("plt");
     else flash(tx);
   });
   pop.classList.add("on");
@@ -882,7 +896,7 @@ function renderLib(q=""){
       tipTimer=setTimeout(()=>{
         const r=el.getBoundingClientRect(),t=$("lib-tip");
         t.style.left=(r.right+8)+"px";t.style.top=Math.max(40,r.top-8)+"px";
-        t.innerHTML=`<b>${el.dataset.full}</b><p>${el.dataset.desc}</p><a onclick="switchView('doc');$('lib-tip').classList.remove('on')">See more →</a>`;
+        t.innerHTML=`<b>${el.dataset.full}</b><p>${el.dataset.desc}</p><a onclick="openOverlay('doc');$('lib-tip').classList.remove('on')">See more →</a>`;
         t.classList.add("on");
       },400);
     };
@@ -1199,7 +1213,7 @@ function startHint(){
 document.addEventListener("keydown",e=>{
   if(e.target.matches("input,textarea,select")) return;
   if(e.key==="/"){e.preventDefault();$("lib-q").focus();}
-  if(e.key==="Escape"){pop.classList.remove("on");closeModal();$("lib-tip").classList.remove("on");}
+  if(e.key==="Escape"){pop.classList.remove("on");closeModal();closeOverlays();$("lib-tip").classList.remove("on");}
 });
 
 /* Boot */
