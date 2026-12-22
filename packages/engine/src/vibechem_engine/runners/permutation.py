@@ -29,6 +29,7 @@ from vibechem_core.blocks.validate.permutation import (
     permute_target,
     score_calibration,
     score_cv_runs,
+    score_round,
     target_correlation,
 )
 from vibechem_core.data import FoldSet, SpectralDataset
@@ -335,9 +336,7 @@ def execute_permutation(perm_seed: int, job: PermutationJob) -> PermutationScore
     perm_source, _ = permute_target(source, perm_rng)
     corr = target_correlation(source, perm_source, is_classification=job.is_classification)
 
-    # Original unpermuted run already logged node-level warnings (e.g. VALIDATION_GROUPS_IGNORED).
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
+    def _score() -> tuple[float, float]:
         full_state, full_input = _run_subgraph(perm_source, None, job, external, perm_seed, "full")
         score_tr, _ = score_calibration(full_state, full_input, job.n_lv)
 
@@ -350,5 +349,9 @@ def execute_permutation(perm_seed: int, job: PermutationJob) -> PermutationScore
             )
             fold_runs.append(FoldRun(fold, f_state, f_val))
         score_cv, _ = score_cv_runs(full_state, folds, fold_runs, job.n_lv, job.params)
+        return score_tr, score_cv
 
-    return PermutationScore(correlation=corr, score_train=score_tr, score_cv=score_cv)
+    # Original unpermuted run already logged node-level warnings (e.g. VALIDATION_GROUPS_IGNORED).
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return score_round(corr, _score)

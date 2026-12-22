@@ -165,13 +165,10 @@ def test_n_jobs_default_is_all_cores_minus_ten_and_at_least_one() -> None:
     assert dict(err.value.params)["reason"] == "constraint"
 
 
-def test_serial_limit_refuses_one_worker_and_warns_with_several() -> None:
+def test_serial_limit_allows_one_worker_and_warns_with_several() -> None:
     assert check_serial(1000, 1) is None  # at the limit: serial is fine
     assert check_serial(1000, 8) is None
-    with pytest.raises(ParamError) as err:
-        check_serial(1001, 1)
-    assert dict(err.value.params) == {"param_id": "n_jobs", "reason": "serial_too_large",
-                                      "n_iterations": 1001, "workers": 1, "limit": 1000}  # fmt: skip
+    assert check_serial(1001, 1) is None  # T3: one worker is never refused above 1000
     warning = check_serial(1001, 4)
     assert isinstance(warning, VibeChemWarning)
     assert warning.code == "VALIDATION_SEARCH_PARALLEL_ONLY"

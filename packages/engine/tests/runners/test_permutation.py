@@ -527,3 +527,25 @@ def test_permutation_runs_with_ridge() -> None:
     assert 1.0 / (b + 1) - 1e-12 <= res.metrics["p_value"] <= 1.0
     assert len(res.details["correlations"]) == b + 1
     assert res.details["correlations"][0] == 1.0
+
+
+@pytest.mark.parametrize("selector", ["select.jackknife", "select.selectivity_ratio"])
+def test_permutation_r135_empty_selection_counts_as_failed_round(selector: str) -> None:
+    """R135: empty variable selection on shuffled Y counts as a failed round and warns."""
+    b = 9
+    doc = _perm_pipeline(n_permutations=b, seed=42, pre_block=selector)
+    out = run_pipeline(
+        compile_pipeline(doc, REGISTRY),
+        doc,
+        REGISTRY,
+        {"src": {"spectra": _gasoline_dataset()}},
+        ThreadExecutor(),
+        root_seed=17,
+    )
+    assert out.status == "succeeded", out.errors
+    res = cast(Results, out.output("perm", "results"))
+    assert res.kind == "permutation"
+    assert res.metrics["p_value"] == pytest.approx(1.0 / (b + 1), abs=1e-12)
+    warn_codes = [w.code for w in out.outputs["perm:run"].warnings]
+    if selector == "select.jackknife":
+        assert "BLOCK_SELECTION_EMPTY" in warn_codes
