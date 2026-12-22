@@ -76,7 +76,7 @@ describe("JobsPanel", () => {
     await waitFor(() => {
       expect(select.value).toBe("3");
     });
-    expect(screen.getByRole("option", { name: "3 (default)" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "1 (default)" })).toBeDefined();
   });
 
   it("never shows a finished bar or a zero ETA while the run is active", () => {

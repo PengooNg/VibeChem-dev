@@ -350,6 +350,7 @@
           "method": "Phương pháp",
           "method.options.whitaker_hayes": "Whitaker & Hayes (z-score sai phân)",
           "method.options.coca_lopez": "Coca-López (độ rộng đỉnh)",
+          "max_width": "Độ rộng spike tối đa (kênh)",
           "threshold": "Ngưỡng z-score sửa đổi",
           "window": "Cửa sổ thay thế (điểm)",
           "width": "Độ rộng spike tối đa (đơn vị trục)",

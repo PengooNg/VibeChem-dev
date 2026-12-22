@@ -350,6 +350,7 @@
           "method": "Method",
           "method.options.whitaker_hayes": "Whitaker & Hayes (z-score of differences)",
           "method.options.coca_lopez": "Coca-López (peak width)",
+          "max_width": "Max spike width (channels)",
           "threshold": "Modified z-score threshold",
           "window": "Replacement window (points)",
           "width": "Maximum spike width (axis units)",

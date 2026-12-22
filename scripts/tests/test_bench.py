@@ -45,9 +45,7 @@ def test_quick_mode_uses_one_repeat_and_full_mode_uses_five(
 ) -> None:
     seen: list[bench.Settings] = []
 
-    def fake_measure(
-        settings: bench.Settings, _workdir: Path
-    ) -> list[bench.Metric]:
+    def fake_measure(settings: bench.Settings, _workdir: Path) -> list[bench.Metric]:
         seen.append(settings)
         return [_metric()]
 
@@ -69,9 +67,7 @@ def test_explicit_repeats_override_mode_default(
 ) -> None:
     seen: list[bench.Settings] = []
 
-    def fake_measure(
-        settings: bench.Settings, _workdir: Path
-    ) -> list[bench.Metric]:
+    def fake_measure(settings: bench.Settings, _workdir: Path) -> list[bench.Metric]:
         seen.append(settings)
         return [_metric()]
 
@@ -89,9 +85,7 @@ def test_check_flag_controls_exit_code_and_table_shows_each_result(
         _metric("snv_second_run", 0.2, (0.05,)),
     ]
 
-    def fake_measure(
-        _settings: bench.Settings, _workdir: Path
-    ) -> list[bench.Metric]:
+    def fake_measure(_settings: bench.Settings, _workdir: Path) -> list[bench.Metric]:
         return failing
 
     monkeypatch.setattr(bench, "measure_all", fake_measure)
@@ -107,9 +101,7 @@ def test_check_flag_controls_exit_code_and_table_shows_each_result(
     assert bench.main(["--quick", "--check"]) == 1
     capsys.readouterr()
 
-    def passing(
-        _settings: bench.Settings, _workdir: Path
-    ) -> list[bench.Metric]:
+    def passing(_settings: bench.Settings, _workdir: Path) -> list[bench.Metric]:
         return [_metric()]
 
     monkeypatch.setattr(bench, "measure_all", passing)
@@ -125,20 +117,14 @@ def test_json_stdout_and_output_reports_are_valid(
         _metric("first", 0.5, (0.1, 0.2)),
         _metric("second", 0.2, (0.05, 0.5)),
     ]
-    def fake_measure(
-        _settings: bench.Settings, _workdir: Path
-    ) -> list[bench.Metric]:
+
+    def fake_measure(_settings: bench.Settings, _workdir: Path) -> list[bench.Metric]:
         return metrics
 
     monkeypatch.setattr(bench, "measure_all", fake_measure)
 
     json_out = tmp_path / "report.json"
-    assert (
-        bench.main(
-            ["--quick", "--json", "--check", "--output", str(json_out)]
-        )
-        == 1
-    )
+    assert bench.main(["--quick", "--json", "--check", "--output", str(json_out)]) == 1
     stdout_json = capsys.readouterr().out
     report = json.loads(stdout_json)
     assert report["mode"] == "quick"
@@ -161,9 +147,8 @@ def test_csv_output_writes_one_clean_row_per_metric(
         _metric("first", 0.5, (0.1, 0.2)),
         _metric("second", 0.2, (0.05, 0.5)),
     ]
-    def fake_measure(
-        _settings: bench.Settings, _workdir: Path
-    ) -> list[bench.Metric]:
+
+    def fake_measure(_settings: bench.Settings, _workdir: Path) -> list[bench.Metric]:
         return metrics
 
     monkeypatch.setattr(bench, "measure_all", fake_measure)

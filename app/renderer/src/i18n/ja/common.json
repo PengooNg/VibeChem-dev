@@ -350,6 +350,7 @@
           "method": "手法",
           "method.options.whitaker_hayes": "Whitaker & Hayes (差分の z スコア)",
           "method.options.coca_lopez": "Coca-López (ピーク幅)",
+          "max_width": "最大スパイク幅（チャネル数）",
           "threshold": "修正 z スコア閾値",
           "window": "置換窓幅 (点数)",
           "width": "スパイクの最大幅 (軸単位)",
