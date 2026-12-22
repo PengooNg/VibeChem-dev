@@ -51,7 +51,7 @@ from vibechem_engine.formats.model import (
     StateEntry,
 )
 from vibechem_engine.formats.pipeline import PipelineFile
-from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
+from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline, PipelineInvalid
 from vibechem_engine.runners.cached import output_names
 
 __all__ = [
@@ -236,7 +236,10 @@ def build_package(
     if not 0.5 < confidence < 1:
         raise PackageError("confidence must be above 0.5 and below 1")
     plan = _plan(doc, node_id, registry)
-    run = Pipeline(plan.doc, registry).run({plan.dataset_id: data}, seed=seed, executor=executor)
+    try:
+        run = Pipeline(plan.doc, registry).run({plan.dataset_id: data}, seed=seed, executor=executor)
+    except PipelineInvalid as exc:
+        raise PackageError(str(exc)) from exc
     if run.status != "succeeded":
         first = next(iter(run.errors.items()), None)
         raise PackageError(f"The run {run.status}" + ("" if first is None else f": {first[0]}: {first[1]!r}"))  # fmt: skip
