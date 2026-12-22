@@ -3,10 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useTheme } from "@/settings/theme";
-
 import type { dendrogramGeometry } from "./explorationData";
-import { categoricalColour } from "./palette";
+import { categoricalColour, registerThemeRedraw } from "./palette";
 import { formatValue } from "./units";
 
 export interface DendrogramModel {
@@ -45,7 +43,6 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
   const layout = useRef<Layout>({ left: 0, top: 0, width: 0, height: 0 });
   const [readout, setReadout] = useState<string | null>(null);
   const summaryId = useId();
-  const theme = useTheme((state) => state.theme);
   const { geometry } = model;
 
   useEffect(() => {
@@ -142,8 +139,12 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [geometry, model.xLabel, model.yLabel, theme]);
+    const unregister = registerThemeRedraw(draw);
+    return () => {
+      unregister();
+      observer.disconnect();
+    };
+  }, [geometry, model.xLabel, model.yLabel]);
 
   return (
     <div className="flex min-w-0 flex-col gap-1">

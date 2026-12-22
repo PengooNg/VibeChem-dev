@@ -7,8 +7,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Predictions } from "@/api/client";
-import { useTheme } from "@/settings/theme";
 
+import { rebuildChart, registerThemeRedraw } from "./palette";
 import type { ScatterChart } from "./scatterChart";
 import { buildScatterSeries, type ScatterKind, type ScatterPoint } from "./scatterData";
 import { formatValue } from "./units";
@@ -34,7 +34,6 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
   const chart = useRef<ScatterChart | null>(null);
   const [readout, setReadout] = useState<ScatterPoint | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const theme = useTheme((s) => s.theme);
   const summaryId = useId();
   const unit = yUnit ?? "";
 
@@ -61,19 +60,27 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
     let cancelled = false;
     let built: ScatterChart | null = null;
     let observer: ResizeObserver | null = null;
+    let unregister: (() => void) | null = null;
     void import("./scatterChart")
       .then(({ createScatterChart }) => {
         if (cancelled) return;
-        built = createScatterChart(element, {
-          kind,
-          series,
-          xLabel,
-          yLabel,
-          width: element.clientWidth,
-          height: HEIGHT,
-          onReadout: setReadout,
+        const build = (): ScatterChart =>
+          createScatterChart(element, {
+            kind,
+            series,
+            xLabel,
+            yLabel,
+            width: element.clientWidth,
+            height: HEIGHT,
+            onReadout: setReadout,
+          });
+        let current = build();
+        built = chart.current = current;
+        unregister = registerThemeRedraw(() => {
+          current = rebuildChart(current, build);
+          built = chart.current = current;
+          setReadout(null);
         });
-        chart.current = built;
         observer = new ResizeObserver(() => {
           if (element.clientWidth > 0) {
             built?.plot.setSize({ width: element.clientWidth, height: HEIGHT });
@@ -86,11 +93,12 @@ export function ScatterPlot({ kind, sampleIds, repeats, column, yUnit }: Scatter
       });
     return () => {
       cancelled = true;
+      unregister?.();
       observer?.disconnect();
       chart.current = null;
       built?.destroy();
     };
-  }, [kind, series, xLabel, yLabel, theme]);
+  }, [kind, series, xLabel, yLabel]);
 
   if (loadFailed) {
     return (

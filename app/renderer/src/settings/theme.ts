@@ -4,6 +4,8 @@
 // and synced to Electron nativeTheme.
 import { create } from "zustand";
 
+import { flushThemeRedraws } from "@/plots/palette";
+
 export const THEMES = ["daylight", "moonlight"] as const;
 export type Theme = (typeof THEMES)[number];
 
@@ -50,9 +52,73 @@ export function startTheme(): void {
   apply(theme);
 }
 
-/** Applies and persists a theme choice. */
-export function setTheme(theme: Theme): void {
-  useTheme.setState({ theme });
-  apply(theme);
-  localStorage.setItem(KEY, theme);
+/** Where the reveal starts, in viewport px. */
+export interface RevealOrigin {
+  x?: number;
+  y?: number;
+}
+
+/** The choice the browser has not applied yet: it runs the update a moment after `setTheme`. */
+let requested: Theme | null = null;
+/** The running reveal; an older one that it cut short must not clean up after it. */
+let reveal: ViewTransition | null = null;
+
+function clearReveal(): void {
+  const root = document.documentElement;
+  delete root.dataset["themeTransition"];
+  for (const name of ["x", "y", "r"]) root.style.removeProperty(`--theme-reveal-${name}`);
+}
+
+/** Tells index.css which animation to run: a fade, or a circle that reaches the farthest corner. */
+function prepareReveal({ x, y }: RevealOrigin): void {
+  clearReveal();
+  const root = document.documentElement;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    root.dataset["themeTransition"] = "fade";
+  } else if (x !== undefined && y !== undefined) {
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+    root.style.setProperty("--theme-reveal-x", `${String(x)}px`);
+    root.style.setProperty("--theme-reveal-y", `${String(y)}px`);
+    root.style.setProperty("--theme-reveal-r", `${String(radius)}px`);
+    root.dataset["themeTransition"] = "circle";
+  }
+}
+
+/** Applies and persists a theme choice, revealed from `options` where the browser can animate it. */
+export function setTheme(theme: Theme, options: RevealOrigin = {}): void {
+  const update = (): void => {
+    useTheme.setState({ theme });
+    apply(theme);
+    localStorage.setItem(KEY, theme);
+    // Canvases do not follow CSS: repaint them before the browser takes the new snapshot.
+    flushThemeRedraws();
+    if (requested === theme) requested = null;
+  };
+  if (typeof document.startViewTransition !== "function") {
+    update();
+    return;
+  }
+  requested = theme;
+  prepareReveal(options);
+  const transition = document.startViewTransition(update);
+  reveal = transition;
+  const settled = (): void => {
+    if (reveal !== transition) return;
+    reveal = null;
+    clearReveal();
+  };
+  // `ready` rejects with an AbortError when a newer reveal cuts this one short; a failed `update`
+  // still surfaces through `updateCallbackDone`.
+  transition.ready.catch(() => undefined);
+  transition.finished.then(settled, settled);
+}
+
+/** Switches between Day and Night; returns the theme now chosen. */
+export function toggleTheme(options?: RevealOrigin): Theme {
+  const next = isDarkTheme(requested ?? useTheme.getState().theme) ? "daylight" : "moonlight";
+  setTheme(next, options);
+  return next;
 }

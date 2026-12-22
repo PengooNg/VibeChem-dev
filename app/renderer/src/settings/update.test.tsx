@@ -50,9 +50,9 @@ describe("update notice", () => {
     bridge({ setUpdateCheck: () => new Promise<never>(() => undefined) });
     useUpdate.setState({ status: { enabled: false, newVersion: null } });
     render(<UpdateCheckSetting />);
-    const box = screen.getByRole<HTMLSelectElement>("combobox");
-    fireEvent.change(box, { target: { value: "on" } });
-    expect(box.value).toBe("on");
+    const box = screen.getByRole("switch");
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-checked")).toBe("true");
   });
 
   it("switches the check off, and says so when that cannot be saved", async () => {
@@ -60,18 +60,16 @@ describe("update notice", () => {
     bridge({ setUpdateCheck });
     useUpdate.setState({ status: { enabled: true, newVersion: null } });
     render(<UpdateCheckSetting />);
-    const box = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: /Check for updates daily/,
-    });
-    fireEvent.change(box, { target: { value: "off" } });
+    const box = screen.getByRole("switch", { name: /Check for updates daily/ });
+    fireEvent.click(box);
     expect(setUpdateCheck).toHaveBeenCalledWith(false);
-    await vi.waitFor(() => expect(box.value).toBe("off"));
+    await vi.waitFor(() => expect(box.getAttribute("aria-checked")).toBe("false"));
 
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     bridge({ setUpdateCheck: () => Promise.reject(new Error("read-only disk")) });
-    fireEvent.change(box, { target: { value: "on" } });
+    fireEvent.click(box);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(box.value).toBe("off"); // back to what is saved
+    expect(box.getAttribute("aria-checked")).toBe("false"); // back to what is saved
   });
 });
 

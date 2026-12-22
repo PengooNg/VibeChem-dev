@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Colour-blind-safe categorical colours and a viridis-family sequential ramp (UI_GUIDE §2.4).
+// Colour-blind-safe categorical colours and a viridis-family sequential ramp (UI_GUIDE §2.4), and
+// the registry that repaints the canvas plots when the theme changes (plan_phase7.md §4).
+import type uPlot from "uplot";
+
 const CATEGORICAL = [
   "#0072B2",
   "#E69F00",
@@ -45,4 +48,42 @@ export function viridis(value: number, alpha = 1): string {
 
 export function continuousColour(value: number, min: number, max: number): string {
   return viridis(max > min ? (value - min) / (max - min) : 0.5);
+}
+
+const themeRedraws = new Set<() => void>();
+
+/** Registers a synchronous repaint for theme changes; returns the way to unregister it. */
+export function registerThemeRedraw(listener: () => void): () => void {
+  themeRedraws.add(listener);
+  return () => {
+    themeRedraws.delete(listener);
+  };
+}
+
+/** Repaints every registered plot now; a plot that fails never keeps the others in old colours. */
+export function flushThemeRedraws(): void {
+  for (const listener of [...themeRedraws]) {
+    try {
+      listener();
+    } catch (error) {
+      console.error("[theme] a plot was not repainted", error);
+    }
+  }
+}
+
+/** Replaces a uPlot chart, whose colours are fixed when it is built, at the same zoom. */
+export function rebuildChart<C extends { plot: uPlot; destroy: () => void }>(
+  previous: C,
+  build: () => C,
+): C {
+  const next = build();
+  // `batch` paints before it returns; a plain build waits for a microtask.
+  next.plot.batch(() => {
+    for (const key of ["x", "y"]) {
+      const { min, max } = previous.plot.scales[key] ?? {};
+      if (typeof min === "number" && typeof max === "number") next.plot.setScale(key, { min, max });
+    }
+  });
+  previous.destroy();
+  return next;
 }
