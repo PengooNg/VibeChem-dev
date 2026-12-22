@@ -139,7 +139,7 @@ def test_separate_baseline_matches_hand_calculation_and_validates_ranges() -> No
             {
                 "method": "area_separate_baseline",
                 "ranges": [[101.0, 103.0], [102.0, 104.0]],
-                "baseline_ranges": [[100.0, 104.0]],
+                "baseline_ranges": [[100.0, 104.0], [100.0, 104.0]],
             },
         ),
     )
