@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VibeChem — Phase 7 Full Interface Prototype (Stage 0)</title>
+<style>
+:root{
+  --bg:#f7f8fa;--surface:#ffffff;--s2:#eef0f3;--s3:#e3e7ec;
+  --border:#d5dae1;--nb:#b7bec8;--text:#111418;--muted:#555e6a;
+  --focus:#2f4ef5;--primary:#2f4ef5;--primary-fg:#ffffff;
+  --err:#c62828;--warn:#965600;--ok:#0f7b4c;--hint:#6d3fd4;
+  --data:#0479b2;--prep:#008874;--model:#556cba;--plot:#7d5eaf;--split:#9b6500;--val:#7d5eaf;--group:#9b6500;
+  --kd:#0479b2;--km:#9b6500;--kf:#555e6a;
+  --sh:0 8px 24px rgb(17 20 24 / .12);
+  --ease-out:cubic-bezier(.23,1,.32,1);
+  --ease-drawer:cubic-bezier(.32,.72,0,1);
+  --ease-move:cubic-bezier(.77,0,.175,1);
+  --r-card:15px;--r-pill:8px;--r-ctrl:6px;
+}
+[data-theme=night]{
+  --bg:#0e1013;--surface:#15181c;--s2:#1d2127;--s3:#262b33;
+  --border:#2c323b;--nb:#4b5360;--text:#e9edf2;--muted:#9aa3af;
+  --focus:#8c9eff;--primary:#6d85ff;--primary-fg:#0b0d12;
+  --err:#f0605d;--warn:#f0ad3a;--ok:#47c98f;--hint:#b794ff;
+  --data:#67bbf3;--prep:#4ac9b4;--model:#95adfb;--plot:#bca0ef;--split:#dca657;--val:#bca0ef;--group:#dca657;
+  --kd:#67bbf3;--km:#dca657;--kf:#9aa3af;
+  --sh:0 10px 28px rgb(0 0 0 / .55);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 "IBM Plex Sans",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--border);background:var(--surface);border-radius:var(--r-ctrl);height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;transition:transform 140ms var(--ease-out),background-color 140ms ease,border-color 140ms ease}
+button:hover{background:var(--s2)}
+button:active{transform:scale(.98)}
+button.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-fg);font-weight:600}
+button.primary:hover{filter:brightness(1.06)}
+button.danger{background:var(--err);border-color:var(--err);color:#fff;font-weight:600}
+button.ghost{border-color:transparent;background:transparent}
+button.ghost:hover{background:var(--s2)}
+button.ico{width:30px;padding:0;justify-content:center}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){clip-path:circle(0px at var(--tx,95%) var(--ty,28px));animation:vt-reveal 250ms var(--ease-out) forwards}
+@keyframes vt-reveal{to{clip-path:circle(150vmax at var(--tx,95%) var(--ty,28px))}}
+@media(prefers-reduced-motion:reduce){::view-transition-new(root){clip-path:none;animation:vt-fade 150ms ease forwards}@keyframes vt-fade{from{opacity:0}to{opacity:1}}}
+
+/* App frame */
+.app{display:flex;flex-direction:column;height:100vh;width:100vw}
+.menubar{height:28px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 8px;gap:2px;font-size:12.5px;user-select:none;position:relative;z-index:50}
+.menubar .mbtn{height:24px;padding:0 8px;border:0;border-radius:4px;background:none;font-size:12.5px}
+.menubar .mbtn:hover,.menubar .mbtn[aria-expanded=true]{background:var(--s2)}
+.proto-switcher{margin-left:auto;display:flex;align-items:center;gap:3px;background:var(--s2);padding:2px;border-radius:6px}
+.proto-switcher button{height:22px;padding:0 8px;border:0;background:transparent;font-size:12px;color:var(--muted);border-radius:4px}
+.proto-switcher button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .1)}
+
+.topbar{min-height:44px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:6px 12px;flex-wrap:wrap;z-index:40}
+.brand-dot{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;background:linear-gradient(135deg,#ff157f 0%,#714892 52%,#007ba7 100%);color:#fff;font:700 11px/1 system-ui}
+.proj-pill{display:inline-flex;align-items:center;gap:6px;padding:0 8px;height:30px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+.proj-pill:hover{background:var(--s2);border-color:var(--border)}
+.proj-pill b{font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-chip{font-size:12px;color:var(--muted);padding:0 6px;min-width:11ch}
+.spacer{flex:1;min-width:8px}
+.switch-wrap{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;padding:0 6px;height:30px;border-radius:6px}
+.switch-wrap:hover{background:var(--s2)}
+.switch{width:32px;height:18px;border-radius:99px;background:var(--nb);position:relative;transition:background-color 160ms var(--ease-out);border:0;padding:0}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform 160ms var(--ease-out)}
+.switch[aria-checked=true]{background:var(--ok)}
+.switch[aria-checked=true]::after{transform:translateX(14px)}
+.cpu-chip{height:30px;padding:0 9px;border-radius:6px;border:1px solid var(--border);background:var(--s2);font-size:12px;display:inline-flex;align-items:center;gap:7px}
+.moon{display:none}[data-theme=night] .moon{display:block}[data-theme=night] .sun{display:none}
+
+/* Dropdown / Popover */
+.pop{position:fixed;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--sh);padding:5px;min-width:190px;z-index:90;opacity:0;transform:scale(.96);pointer-events:none;transition:opacity 160ms var(--ease-out),transform 160ms var(--ease-out);transform-origin:top left}
+.pop.on{opacity:1;transform:none;pointer-events:auto}
+.pop button{width:100%;justify-content:space-between;border:0;background:none;height:28px;padding:0 8px;font-size:12.5px;border-radius:5px}
+.pop button:hover{background:var(--s2)}
+.pop hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+.pop .k{color:var(--muted);font-size:11.5px;font-family:"IBM Plex Mono",monospace}
+
+/* Views */
+.view{display:none;flex:1;min-height:0;position:relative}
+.view.on{display:flex}
+
+/* Workspace layout */
+.ws{width:100%;height:100%;display:flex;min-height:0}
+.lib{width:228px;min-width:190px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;transition:width 220ms var(--ease-drawer);z-index:20;flex-shrink:0}
+.lib.slim{width:52px;min-width:52px}
+.lib-search{padding:8px;border-bottom:1px solid var(--border)}
+.lib-search input{width:100%;height:30px;padding:0 9px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:13px}
+.lib-list{flex:1;overflow-y:auto;padding:6px}
+.lib-cat{margin-bottom:6px}
+.lib-cat-hd{width:100%;height:26px;border:0;background:none;padding:0 6px;justify-content:space-between;font-size:12px;font-weight:600;border-radius:5px}
+.lib-cat-hd .dot-c{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+.lib-item{display:flex;align-items:center;gap:8px;padding:0 7px;height:30px;border-radius:6px;cursor:grab;font-size:12.5px;position:relative}
+.lib-item:hover,.lib-item:focus-visible{background:var(--s2);outline:none}
+.lib-item .lbl-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-item .star{opacity:0;border:0;background:none;width:22px;height:22px;padding:0;justify-content:center;color:var(--muted)}
+.lib-item:hover .star,.lib-item:focus-within .star,.lib-item .star.pinned{opacity:1}
+.lib-item .star.pinned{color:var(--warn)}
+.lib.slim .lib-search,.lib.slim .lbl-name,.lib.slim .star,.lib.slim .lib-cat-hd span:last-child{display:none}
+.lib-tip{position:fixed;width:248px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--sh);padding:10px 12px;z-index:95;font-size:12.5px;opacity:0;transform:scale(.96);pointer-events:none;transition:opacity 150ms var(--ease-out),transform 150ms var(--ease-out);transform-origin:left center}
+.lib-tip.on{opacity:1;transform:none;pointer-events:auto}
+.lib-tip b{display:block;margin-bottom:4px;font-size:13px}
+.lib-tip p{margin:0 0 8px;color:var(--muted);line-height:1.45}
+.lib-tip a{color:var(--primary);font-weight:600;text-decoration:none;cursor:pointer}
+
+/* Center column: Morphing tabs + Canvas + Block panel */
+.center{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.tab-rail{height:38px;background:var(--s2);border-bottom:1px solid var(--border);position:relative;display:flex;align-items:flex-end;padding:0 8px;gap:4px;flex-shrink:0;overflow:hidden}
+.tab-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.tab-svg path{fill:var(--bg);stroke:var(--border);stroke-width:1}
+.ptab{position:relative;z-index:2;height:31px;min-width:96px;max-width:176px;flex:0 1 156px;border:0;background:transparent;border-radius:10px 10px 0 0;padding:0 10px;justify-content:space-between;font-size:12.5px;color:var(--muted);transition:color 140ms ease}
+.ptab.on{color:var(--text);font-weight:600}
+.ptab .tname{overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,#000 82%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);flex:1;text-align:left}
+.ptab .tx{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;opacity:.65;font-size:13px}
+.ptab .tx:hover{background:var(--s3);opacity:1}
+.tab-add{position:relative;z-index:2;height:26px;width:26px;padding:0;margin-bottom:4px;border:0;background:transparent;justify-content:center;color:var(--muted)}
+.tab-add:hover{background:var(--s3);color:var(--text)}
+.tab-tpl{position:relative;z-index:2;margin-left:auto;margin-bottom:4px;height:26px;font-size:12px}
+
+/* Canvas area */
+.stage{flex:1;position:relative;overflow:hidden;background:var(--bg) radial-gradient(var(--border) 1px,transparent 1px) 0 0/20px 20px}
+.live{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+.canvas-modebar{position:absolute;top:10px;left:12px;display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:3px;z-index:15}
+.canvas-modebar button{height:26px;padding:0 9px;border:0;background:none;font-size:12px;color:var(--muted)}
+.canvas-modebar button.on{background:var(--s2);color:var(--text);font-weight:600}
+.selbar{position:absolute;top:52px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:4px;box-shadow:var(--sh);z-index:22;opacity:0;pointer-events:none;transition:opacity 160ms var(--ease-out),transform 160ms var(--ease-out)}
+.selbar.on{opacity:1;pointer-events:auto}
+.selbar button{height:26px;padding:0 8px;border:0;background:none;font-size:12px}
+.selbar button:hover{background:var(--s2)}
+.stop-banner{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--warn);border-radius:8px;padding:6px 10px;box-shadow:var(--sh);display:none;align-items:center;gap:10px;font-size:12.5px;z-index:30}
+.stop-banner.on{display:flex}
+
+/* Canvas controls & minimap */
+.c-nav{position:absolute;right:14px;bottom:14px;display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:3px;z-index:18}
+.c-nav button{width:28px;height:28px;padding:0;border:0;background:none;justify-content:center}
+.c-nav button:hover,.c-nav button[aria-pressed=true]{background:var(--s2)}
+.c-nav button[aria-pressed=true]{background:var(--primary);color:var(--primary-fg)}
+.minimap{position:absolute;right:14px;bottom:54px;width:120px;height:80px;background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;z-index:17;transition:transform 180ms var(--ease-out);transform-origin:bottom right}
+.minimap:hover{transform:scale(1.38);box-shadow:var(--sh)}
+
+/* Bottom-center Block panel (§8) */
+.bpanel{position:absolute;left:14px;bottom:14px;width:min(680px,calc(100% - 28px));max-height:270px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh);z-index:25;display:flex;flex-direction:column;transform:translateY(16px);opacity:0;pointer-events:none;transition:transform 240ms var(--ease-drawer),opacity 180ms var(--ease-out)}
+.bpanel.on{transform:none;opacity:1;pointer-events:auto}
+.bpanel-hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border)}
+.bpanel-hd b{font-size:13.5px}
+.bpanel-body{display:grid;grid-template-columns:250px 1fr;min-height:190px;overflow:hidden}
+.bp-left{padding:10px 12px;border-right:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.bp-right{padding:10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;background:color-mix(in oklab,var(--bg) 55%,var(--surface))}
+.field label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:3px}
+.field input[type=range]{width:100%;accent-color:var(--primary)}
+.seg{display:inline-flex;gap:2px;background:var(--s2);padding:2px;border-radius:6px}
+.seg button{height:24px;padding:0 8px;border:0;background:none;font-size:12px;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .12)}
+
+/* Floating Right Drawer (§9) */
+.rdrawer{position:absolute;top:10px;right:12px;width:390px;max-width:calc(100% - 24px);max-height:70%;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh);z-index:26;display:flex;flex-direction:column;transition:width 220ms var(--ease-drawer),opacity 180ms ease}
+.rdrawer.closed{width:42px;max-height:210px}
+.rd-tabs{display:flex;align-items:center;gap:2px;padding:6px;border-bottom:1px solid var(--border)}
+.rdrawer.closed .rd-tabs{flex-direction:column;border-bottom:0}
+.rd-tab{height:28px;padding:0 8px;border:0;background:none;font-size:12px;color:var(--muted);border-radius:6px}
+.rd-tab.on{background:var(--s2);color:var(--text);font-weight:600}
+.rd-badge{background:var(--warn);color:#fff;border-radius:99px;font-size:10.5px;padding:0 5px;line-height:16px}
+.rd-body{padding:10px 12px;overflow-y:auto;flex:1;font-size:12.5px}
+.rdrawer.closed .rd-body,.rdrawer.closed .rd-lbl{display:none}
+table.tbl{border-collapse:collapse;width:100%;font-size:12px}
+table.tbl th{text-align:left;color:var(--muted);font-weight:500;padding:5px 6px;border-bottom:1px solid var(--border)}
+table.tbl td{padding:6px;border-top:1px solid var(--border);vertical-align:middle}
+table.tbl tr:hover td{background:var(--s2)}
+.r{text-align:right!important}
+
+/* Prototype SVG node/arc/pill styles (from Quan's approved prototype_phase7.html) */
+.data{--c:var(--data)}.prep{--c:var(--prep)}.model{--c:var(--model)}.plot{--c:var(--plot)}.split{--c:var(--split)}
+.gl{fill:none;stroke:var(--c);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.gl .d{fill:var(--c);stroke:none}
+.body{fill:var(--surface);stroke:var(--nb);stroke-width:1.25;stroke-linejoin:round}
+.seam{fill:none;stroke-width:1.2;stroke-linecap:round}
+.nm{font:600 12px "IBM Plex Sans",sans-serif;fill:var(--text);text-anchor:middle}
+.st{font:11.5px "IBM Plex Sans",sans-serif;fill:var(--text)}
+.sv{font:11px "IBM Plex Mono",monospace;fill:var(--muted);text-anchor:end;font-variant-numeric:tabular-nums}
+.node{cursor:grab}.node:active{cursor:grabbing}.node:hover .body{stroke:var(--muted)}.node.sel .body{stroke:var(--focus);stroke-width:2}
+.port{cursor:crosshair}.arc{fill:none;stroke:var(--kd);stroke-width:2;stroke-linecap:round;stroke-opacity:.6;stroke-dasharray:4 5;transition:stroke-dasharray 240ms var(--ease-out),stroke-width 120ms ease,stroke-opacity 240ms ease}
+.on .arc,.arc.on{stroke-dasharray:9 0;stroke-opacity:1}
+.port:hover .arc{stroke-width:3.2;stroke-opacity:1}
+.hit{fill:none;stroke:transparent;stroke-width:24;stroke-linecap:round}
+.dot{fill:var(--kd)}.w{fill:none;stroke:var(--kd);stroke-width:1.6;stroke-linecap:round}
+.tree{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.pill{cursor:pointer}.pr{fill:transparent}.pill:hover .pr{fill:var(--s2)}
+.knob{cursor:pointer}.kb{fill:var(--surface);stroke:var(--nb);stroke-width:1.2;transition:fill 120ms}.kp{stroke:var(--text);stroke-width:1.6;stroke-linecap:round}
+.knob:hover .kb{fill:var(--focus);stroke:var(--focus)}.knob:hover .kp{stroke:var(--primary-fg)}
+.pt{fill:none;stroke:var(--border);stroke-width:3;stroke-linecap:round}
+.pf{fill:none;stroke:var(--focus);stroke-width:3;stroke-linecap:round}
+.mark circle{fill:var(--surface);stroke:var(--m);stroke-width:1.5}
+.mark path,.mark rect{fill:none;stroke:var(--m);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.go{cursor:pointer}.play{fill:var(--c);stroke:var(--c);stroke-width:1.5;stroke-linejoin:round;opacity:0;transition:opacity 120ms}
+.go:hover .play{opacity:1}.go:hover .gl{opacity:0}
+.pale .gl{opacity:.35}
+.grp-frame{fill:color-mix(in oklab,var(--split) 6%,var(--bg));stroke:var(--split);stroke-width:1.4;stroke-dasharray:6 5}
+.grp-lit .grp-frame{stroke-width:2.3}
+.gt{font:600 12px "IBM Plex Sans",sans-serif;fill:var(--text)}.gc{font:11.5px "IBM Plex Sans",sans-serif;fill:var(--muted);text-anchor:end}
+.fork{fill:none;stroke:var(--muted);stroke-width:1.2}
+.note-box{fill:var(--surface);stroke:var(--border);rx:6}
+.note-txt{font:12.5px "IBM Plex Sans",sans-serif;fill:var(--text)}
+
+/* Sub-views (Import, Plots, Start/Settings, Docs) */
+.page{flex:1;overflow-y:auto;padding:20px 24px;display:flex;justify-content:center}
+.sheet{width:100%;max-width:1040px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px}
+.card h2{margin:0 0 10px;font-size:16px}
+.card h3{margin:0 0 8px;font-size:13.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}.bpanel-body{grid-template-columns:1fr}.rdrawer{width:310px}}
+.role-chip{border-radius:5px;padding:2px 7px;font-size:11.5px;font-weight:600;border:1px solid transparent;display:inline-flex;align-items:center;gap:4px}
+.r-id{background:color-mix(in oklab,var(--data) 14%,var(--surface));color:var(--data)}
+.r-rep{background:color-mix(in oklab,var(--split) 15%,var(--surface));color:var(--split)}
+.r-y{background:color-mix(in oklab,var(--model) 15%,var(--surface));color:var(--model)}
+.r-x{background:color-mix(in oklab,var(--prep) 15%,var(--surface));color:var(--prep)}
+.r-fac{background:color-mix(in oklab,var(--plot) 15%,var(--surface));color:var(--plot)}
+.r-skip{background:var(--s2);color:var(--muted)}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;background:rgb(0 0 0 / .42);display:none;place-items:center;z-index:100}
+.modal-bg.on{display:grid}
+.modal{width:min(420px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh);padding:16px;animation:m-in 200ms var(--ease-out)}
+@keyframes m-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+
+/* First-use Hint popup (§3.4) */
+.hint-pop{position:relative;width:300px;background:var(--surface);border:1px solid var(--hint);border-radius:8px;padding:10px 12px;box-shadow:var(--sh);font-size:12.5px}
+.hint-bar{height:3px;background:var(--s2);border-radius:2px;overflow:hidden;margin-top:8px}
+.hint-fill{height:100%;background:var(--hint);width:100%;transition:width 100ms linear}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 1. MENU BAR (§2.1) -->
+  <nav class="menubar" aria-label="Application menu">
+    <button class="mbtn" data-menu="file">File</button>
+    <button class="mbtn" data-menu="edit">Edit</button>
+    <button class="mbtn" data-menu="view">View</button>
+    <button class="mbtn" data-menu="block">Block</button>
+    <button class="mbtn" data-menu="run">Run</button>
+    <button class="mbtn" data-menu="window">Window</button>
+    <button class="mbtn" data-menu="help">Help</button>
+
+    <div class="proto-switcher" role="tablist" aria-label="Prototype views">
+      <button role="tab" class="on" data-view="ws">Workspace</button>
+      <button role="tab" data-view="imp">Import</button>
+      <button role="tab" data-view="plt">Plots &amp; Reports</button>
+      <button role="tab" data-view="set">Start &amp; Preferences</button>
+      <button role="tab" data-view="doc">Docs &amp; Hints</button>
+    </div>
+  </nav>
+
+  <!-- 2. TOP BAR (§2.2) -->
+  <header class="topbar">
+    <button class="primary" id="btn-import" title="Import files, folders, sample info, or apply a saved model">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      Import data ▾
+    </button>
+    <button id="btn-open"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Open ▾</button>
+    <button id="btn-save"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5Z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg>Save ▾</button>
+
+    <div class="proj-pill" id="proj-pill" tabindex="0" role="button" title="Click to rename or show folder">
+      <span class="brand-dot" aria-hidden="true">V</span>
+      <b>Gasoline Octane</b>
+      <span class="muted">· Saved</span>
+    </div>
+    <span class="status-chip num" id="top-status">Ready · 60 × 401</span>
+
+    <div class="spacer"></div>
+
+    <label class="switch-wrap" title="Compute small changes automatically">
+      <span>Auto-run</span>
+      <button type="button" class="switch" id="sw-auto" role="switch" aria-checked="true" aria-label="Auto-run"></button>
+    </label>
+    <button class="primary" id="btn-run" style="min-width:74px;justify-content:center">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7Z" fill="currentColor" stroke="none"/></svg>
+      <span>Run</span>
+    </button>
+    <button id="btn-export" data-menu="export">Export ▾</button>
+    <button class="cpu-chip num" id="btn-cpu" data-menu="cpu" aria-label="CPU 12 percent, RAM 1.4 gigabytes, 2 of 8 cores">
+      <span>CPU 12%</span><span class="muted">·</span><span>1.4 GB</span>
+    </button>
+    <button class="ico" id="btn-theme" aria-label="Switch day and night theme" title="Day / Night (250 ms)">
+      <svg class="ic sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>
+      <svg class="ic moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+    </button>
+    <button class="ico" id="btn-gear" data-menu="gear" aria-label="Quick preferences" title="Preferences">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
+    </button>
+  </header>
+
+  <!-- VIEW 1: WORKSPACE (§2.3, §5, §6, §8, §9) -->
+  <section class="view on" id="view-ws">
+    <div class="ws">
+      <!-- Block Menu (§5) -->
+      <aside class="lib" id="lib" aria-label="Block menu">
+        <div class="lib-search">
+          <input id="lib-q" type="search" placeholder="Search blocks (/)" aria-label="Search blocks">
+        </div>
+        <div class="lib-list" id="lib-list"></div>
+      </aside>
+
+      <!-- Center: Morphing tabs + Canvas + Block panel + Right drawer -->
+      <div class="center">
+        <div class="tab-rail" id="tab-rail" role="tablist" aria-label="Pipeline tabs">
+          <svg class="tab-svg" id="tab-svg" aria-hidden="true"><path id="tab-path"/></svg>
+          <button class="ptab on" data-tab="t1"><span class="tname">NIR Octane</span><span class="tx" title="Close tab">×</span></button>
+          <button class="ptab" data-tab="t2"><span class="tname">Compare 6 models</span><span class="tx" title="Close tab">×</span></button>
+          <button class="ptab" data-tab="t3"><span class="tname">Olive Oil FTIR</span><span class="tx" title="Close tab">×</span></button>
+          <button class="tab-add" id="tab-add" aria-label="New pipeline tab" title="New pipeline tab (Ctrl+T)">+</button>
+          <button class="tab-tpl" id="btn-tpl">Templates</button>
+        </div>
+
+        <div class="stage" id="stage">
+          <!-- Canvas scene switcher (lets Quan inspect normal, groups, wait-for-run, locked) -->
+          <div class="canvas-modebar" role="group" aria-label="Canvas examples">
+            <button class="on" data-scene="pipeline">Standard pipeline</button>
+            <button data-scene="groups">Groups (Best / One / All)</button>
+            <button data-scene="states">4 States + Wait limit</button>
+          </div>
+
+          <!-- Selection bar (§6.1) -->
+          <div class="selbar" id="selbar" role="toolbar" aria-label="Selected blocks">
+            <span class="muted" style="font-size:12px;padding:0 6px" id="sel-cnt">2 selected</span>
+            <button onclick="flash('Aligned horizontally')">Align</button>
+            <button onclick="flash('Duplicated 2 blocks')">Duplicate</button>
+            <button onclick="flash('Grouped into Best of')">Group ▾</button>
+            <button onclick="flash('Wired models into Validation')">Validation</button>
+            <button class="ghost" style="color:var(--err)" onclick="flash('Deleted (Ctrl+Z to undo)')">Delete</button>
+          </div>
+
+          <!-- Stop notice (§6.5) -->
+          <div class="stop-banner" id="stop-banner" role="status">
+            <span>Stopped. Auto-run is now off.</span>
+            <button onclick="turnAutoOn()">Turn back on</button>
+            <button class="ghost" onclick="document.getElementById('stop-banner').classList.remove('on')">×</button>
+          </div>
+
+          <!-- Interactive SVG Canvas (§6.1–§6.7) -->
+          <svg class="live" id="canvas" viewBox="0 0 1120 460" aria-label="Pipeline canvas"></svg>
+
+          <!-- Minimap (§6.1) -->
+          <div class="minimap" title="Minimap (hover to enlarge)">
+            <svg viewBox="0 0 120 80" width="120" height="80">
+              <rect x="6" y="30" width="16" height="9" rx="2" fill="var(--data)" opacity=".7"/>
+              <rect x="28" y="30" width="16" height="9" rx="2" fill="var(--prep)" opacity=".7"/>
+              <rect x="50" y="30" width="16" height="9" rx="2" fill="var(--prep)" opacity=".7"/>
+              <rect x="72" y="30" width="16" height="9" rx="2" fill="var(--model)" opacity=".7"/>
+              <rect x="94" y="28" width="18" height="18" rx="2" fill="var(--plot)" opacity=".7"/>
+              <rect x="3" y="14" width="114" height="52" rx="3" fill="none" stroke="var(--focus)" stroke-width="1.2"/>
+            </svg>
+          </div>
+
+          <!-- Canvas controls (§6.1) -->
+          <div class="c-nav" role="toolbar" aria-label="Canvas controls">
+            <button title="Zoom out" onclick="flash('Zoom 85%')"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+            <button title="Zoom in" onclick="flash('Zoom 115%')"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button title="Fit (10% padding)" onclick="flash('Fit all with 10% padding')"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+            <button title="Tidy up" onclick="flash('Tidy layout applied (1 undo step)')"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h6v4H4zM14 5h6v4h-6zM14 15h6v4h-6zM10 9h2v8h2M12 7h2"/></svg></button>
+            <button title="Hand tool (Space+drag)" id="btn-hand" aria-pressed="false" onclick="togglePress(this)"><svg class="ic" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10V5a2 2 0 0 0-4 0v8l-1.5-1.5a2 2 0 0 0-2.8 2.8L7 20h9a4 4 0 0 0 4-4v-5a2 2 0 0 0-2-2Z"/></svg></button>
+            <button title="Focus mode" id="btn-focus" aria-pressed="false" onclick="toggleFocus(this)"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+            <button title="Notes: click canvas for text or arrow" id="btn-note" aria-pressed="false" onclick="toggleNoteMode(this)"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4Z"/></svg></button>
+          </div>
+
+          <!-- Block Panel (§8) -->
+          <div class="bpanel on" id="bpanel" aria-label="Block panel">
+            <div class="bpanel-hd">
+              <b id="bp-title">Savitzky–Golay</b>
+              <span class="muted" style="font-size:12px" id="bp-sub">Live preview on 20 spectra · full 60 on release</span>
+              <div class="spacer"></div>
+              <button class="ghost" style="height:24px;font-size:12px" onclick="switchView('doc')">? Docs</button>
+              <button class="ghost" style="height:24px;font-size:12px" onclick="flash('Expanded panel to separate window')">Expand</button>
+              <button class="ghost ico" style="height:24px;width:24px" onclick="document.getElementById('bpanel').classList.remove('on')" aria-label="Close block panel">×</button>
+            </div>
+            <div class="bpanel-body" id="bp-body"></div>
+          </div>
+
+          <!-- Floating Right Drawer (§9) -->
+          <aside class="rdrawer" id="rdrawer" aria-label="Right drawer">
+            <div class="rd-tabs">
+              <button class="rd-tab" data-rd="data"><span class="rd-lbl">Data</span></button>
+              <button class="rd-tab on" data-rd="results"><span class="rd-lbl">Results</span></button>
+              <button class="rd-tab" data-rd="problems"><span class="rd-lbl">Problems</span> <span class="rd-badge">2</span></button>
+              <button class="rd-tab" data-rd="suggest"><span class="rd-lbl">Suggest</span></button>
+              <div class="spacer"></div>
+              <button class="ghost ico" style="height:24px;width:24px" id="rd-pop" title="Pop out to window" onclick="flash('Opened Results in separate window')"><svg class="ic" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14 20 4M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg></button>
+              <button class="ghost ico" style="height:24px;width:24px" id="rd-toggle" title="Collapse drawer" onclick="document.getElementById('rdrawer').classList.toggle('closed')">⟩</button>
+            </div>
+            <div class="rd-body" id="rd-body"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: IMPORT (§7) -->
+  <section class="view" id="view-imp">
+    <div class="page">
+      <div class="sheet">
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <div>
+              <h2 style="margin:0">Import data</h2>
+              <span class="muted" style="font-size:12.5px">Reading stays on this computer. Table cells edit roles directly.</span>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button onclick="switchView('ws')">Cancel (Esc)</button>
+              <button class="primary" onclick="flash('Imported 60 samples × 401 variables');switchView('ws')">Import 2 sheets</button>
+            </div>
+          </div>
+
+          <div class="grid2" style="margin-bottom:12px">
+            <div style="border:1px dashed var(--nb);border-radius:8px;padding:12px;background:var(--bg)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <b>gasoline_nir.xlsx</b>
+                <span class="muted num" style="font-size:12px">Excel · 1.1 s (calamine)</span>
+              </div>
+              <div style="display:flex;gap:12px;font-size:12.5px;flex-wrap:wrap">
+                <label><input type="checkbox" checked> Calibration (60 × 401)</label>
+                <label><input type="checkbox" checked> External_Check (20 × 401)</label>
+                <button class="ghost" style="height:24px;font-size:12px;color:var(--primary)" onclick="flash('Applied column roles to all matching sheets')">Apply to all matching sheets</button>
+              </div>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <span>Orientation:</span>
+                <div class="seg"><button class="on">Samples in rows</button><button>Samples in columns</button></div>
+              </div>
+              <div class="muted">Detected: decimal point (<code>.</code>) · UTF-8 · 60 samples × 401 variables · 1 target · 0 missing</div>
+            </div>
+          </div>
+
+          <!-- Table IS the editor (§7.2) -->
+          <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px">
+            <table class="tbl">
+              <thead>
+                <tr style="background:var(--s2)">
+                  <th>Role ▸</th>
+                  <th><span class="role-chip r-id">ID ▾</span></th>
+                  <th><span class="role-chip r-rep">Replicate ▾</span></th>
+                  <th><span class="role-chip r-y">Target Y ▾</span></th>
+                  <th><span class="role-chip r-x">Features X (401 cols) ▾</span></th>
+                  <th><span class="role-chip r-fac">Factor ▾</span></th>
+                  <th><span class="role-chip r-skip">Skip ▾</span></th>
+                </tr>
+                <tr style="background:var(--surface);font-size:11.5px">
+                  <td class="muted">Type / Info</td>
+                  <td>text · 0 dup</td>
+                  <td>category · 30 grp</td>
+                  <td>number · 83.4–89.6</td>
+                  <td>number × 401 · 900…1700 nm</td>
+                  <td>category · 3 lots</td>
+                  <td class="muted">text · skipped</td>
+                </tr>
+              </thead>
+              <tbody class="num">
+                <tr><td class="muted">1</td><td>G-01</td><td>Batch A</td><td>85.30</td><td><svg width="110" height="20" viewBox="0 0 110 20"><path d="M2 16Q28 15 44 6T84 12T108 5" fill="none" stroke="var(--prep)" stroke-width="1.4"/></svg></td><td>North</td><td class="muted">ok</td></tr>
+                <tr><td class="muted">2</td><td>G-02</td><td>Batch A</td><td>85.25</td><td><svg width="110" height="20" viewBox="0 0 110 20"><path d="M2 15Q28 14 44 5T84 11T108 4" fill="none" stroke="var(--prep)" stroke-width="1.4"/></svg></td><td>North</td><td class="muted">ok</td></tr>
+                <tr><td class="muted">3</td><td>G-03</td><td>Batch B</td><td>88.45</td><td><svg width="110" height="20" viewBox="0 0 110 20"><path d="M2 17Q28 13 44 4T84 13T108 7" fill="none" stroke="var(--prep)" stroke-width="1.4"/></svg></td><td>South</td><td class="muted">recheck</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Spectral range slider (§7.4) -->
+          <div style="margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px">
+            <b>Range 1 (NIR):</b>
+            <input type="range" min="900" max="1300" value="900" id="imp-lo" style="width:140px;accent-color:var(--prep)">
+            <span class="num" id="imp-rng">900 – 1700 nm (401 cols)</span>
+            <input type="range" min="1300" max="1700" value="1700" id="imp-hi" style="width:140px;accent-color:var(--prep)">
+            <button style="height:26px;font-size:12px" onclick="flash('Added overlapping Range 2 as second output port on Dataset')">+ Add range</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: PLOTS & REPORTS (§10) -->
+  <section class="view" id="view-plt">
+    <div class="page">
+      <div class="sheet">
+        <div class="grid2">
+          <!-- Plot block window (§10) -->
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+              <div class="seg" id="plot-kind">
+                <button class="on" data-pk="spectra">Spectra</button>
+                <button data-pk="scatter">Scatter (PCA)</button>
+                <button data-pk="box">Box plot</button>
+              </div>
+              <button style="height:26px;font-size:12px" id="btn-lock-view" aria-pressed="false" onclick="togglePress(this)">Lock view</button>
+            </div>
+            <svg id="plot-svg" viewBox="0 0 460 220" width="100%" style="background:var(--bg);border:1px solid var(--border);border-radius:8px"></svg>
+            <div style="margin-top:8px;display:flex;align-items:center;gap:10px;font-size:12px">
+              <span class="muted">Window:</span>
+              <input type="range" min="0" max="60" value="0" id="plt-win" style="flex:1;accent-color:var(--primary)">
+              <span class="muted">Y-scale fixed</span>
+            </div>
+            <details style="margin-top:8px;font-size:12.5px">
+              <summary style="cursor:pointer;color:var(--muted)">Style (font, palette, legend, axis titles)</summary>
+              <div style="padding-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+                <select><option>Okabe–Ito (colour-blind safe)</option><option>Viridis</option></select>
+                <select><option>IBM Plex Sans · 8 pt</option><option>Helvetica · 7 pt</option></select>
+              </div>
+            </details>
+          </div>
+
+          <!-- Figure Export & Report (§10.1, §10.2) -->
+          <div class="card" style="display:flex;flex-direction:column;gap:12px">
+            <div>
+              <h3>Figure export — journal presets</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                <select id="pub-sel">
+                  <option value="Elsevier|90|190|300">Elsevier (90 / 190 mm · 7 pt min)</option>
+                  <option value="ACS|84.7|177.8|600">ACS (84.7 / 177.8 mm · 4.5 pt min)</option>
+                  <option value="RSC|83|171|300">RSC (83 / 171 mm)</option>
+                  <option value="Nature|89|183|300">Nature (89 / 183 mm · 5–7 pt)</option>
+                  <option value="Wiley|80|180|300">Wiley (80 / 180 mm)</option>
+                  <option value="MDPI|85|175|600">MDPI (600 dpi · embedded fonts)</option>
+                </select>
+                <div class="seg" id="col-seg"><button class="on" data-c="1">1 col</button><button data-c="2">2 col</button></div>
+              </div>
+              <div class="num" id="pub-out" style="font-size:12.5px;padding:8px;border-radius:6px;background:var(--s2)">
+                Width: 90.0 mm · Format: PDF / SVG recommended · 300 dpi · Font 7 pt OK
+              </div>
+            </div>
+            <hr style="border:0;border-top:1px solid var(--border);margin:0">
+            <div>
+              <h3>Report builder</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:12.5px">
+                <div class="seg"><button class="on">Summary</button><button>Full</button><button>Methods text</button></div>
+                <div class="seg"><button class="on">.html</button><button>.pdf</button><button>.md</button><button>.txt</button></div>
+              </div>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-bottom:8px">
+                <label><input type="checkbox" checked> Canvas image</label>
+                <label><input type="checkbox" checked> Tables &amp; warnings</label>
+                <label><input type="checkbox" checked> Seed &amp; versions</label>
+              </div>
+              <button class="primary" onclick="flash('Generated self-contained offline HTML report')">Export report</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: START & PREFERENCES (§3.2–§3.4, §6.6, §12.3) -->
+  <section class="view" id="view-set">
+    <div class="page">
+      <div class="sheet">
+        <div class="card">
+          <h2>Start screen (empty canvas)</h2>
+          <div class="grid3">
+            <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
+              <h3>Import or reuse data</h3>
+              <p class="muted" style="font-size:12.5px;margin:0 0 8px">Project already holds <b>gasoline_nir.xlsx</b> (60 × 401).</p>
+              <button class="primary" onclick="switchView('imp')">Import new file</button>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
+              <h3>Templates</h3>
+              <p class="muted" style="font-size:12.5px;margin:0 0 8px">NIR Regression: Data → SNV → SG → PLSR → Validation (5-fold).</p>
+              <button onclick="switchView('ws');flash('Loaded template with project data and started auto-run')">Open NIR template</button>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
+              <h3>Recent projects</h3>
+              <div style="font-size:12.5px;display:flex;flex-direction:column;gap:4px">
+                <a href="#" onclick="switchView('ws');return false" style="color:var(--primary)">Gasoline Octane (today)</a>
+                <a href="#" onclick="switchView('ws');return false" style="color:var(--primary)">Olive Oil FTIR (yesterday)</a>
+              </div>
+            </div>
+          </div>
+          <p class="muted" style="font-size:12px;margin:10px 0 0">Shared computer? <a href="#" onclick="flash('Opened profile creator');return false" style="color:var(--primary)">Create a profile</a> (saves import setups, validation defaults, figure style, and language — never locks files).</p>
+        </div>
+
+        <div class="card">
+          <h2>Preferences (persisted across engine restarts — R79)</h2>
+          <div class="grid2" style="font-size:13px">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="field">
+                <label><span>CPU cores <span title="How many parts of your processor VibeChem may use at once. Auto uses one third of physical cores (max 8)." style="display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--border);font-size:11px;cursor:help">?</span></span><span class="num" id="core-lbl">Auto (8 of 24)</span></label>
+                <input type="range" min="1" max="16" value="8" oninput="document.getElementById('core-lbl').textContent=this.value+' of 24'">
+              </div>
+              <div class="field">
+                <label><span>Auto-run limit (§6.6)</span><span class="num">100M values</span></label>
+                <div class="seg"><button>Low</button><button class="on">Medium</button><button>High</button><button>No limit</button></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="field">
+                <label><span>Language &amp; decimal sign</span></label>
+                <div style="display:flex;gap:8px">
+                  <select id="lang-sel"><option>English (.)</option><option>中文 (.)</option><option>日本語 (.)</option><option>Tiếng Việt (,)</option></select>
+                  <button onclick="flash('Loaded translation CSV preview')">Load CSV…</button>
+                </div>
+              </div>
+              <div class="field">
+                <label><span>Random seed</span><span class="num">69</span></label>
+                <input type="number" value="69" style="height:30px;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);width:120px">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 5: DOCS & HINTS (§3.4, §11.1) -->
+  <section class="view" id="view-doc">
+    <div class="page">
+      <div class="sheet">
+        <div class="grid2">
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px">
+              <button class="ico" title="Back">←</button>
+              <button class="ico" title="Forward">→</button>
+              <input type="search" placeholder="Search 72 method pages" style="flex:1;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg)">
+            </div>
+            <h2>K-fold Cross-Validation</h2>
+            <p style="font-size:13px;line-height:1.55;margin:0 0 10px">Splits samples into <i>k</i> equal parts. Each part acts once as the validation set while the other <i>k − 1</i> parts fit the model. Use grouped folds whenever samples have replicates.</p>
+            <!-- 3b1b-inspired calm SVG animation (§11.1) -->
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px">
+                <span class="num" id="kf-step">Round 1 of 5 · Fold 1 judges</span>
+                <div style="display:flex;gap:6px">
+                  <button style="height:24px;font-size:12px" onclick="stepKfold()">Step</button>
+                  <button style="height:24px;font-size:12px" onclick="playKfold()">Replay</button>
+                </div>
+              </div>
+              <svg id="kf-svg" viewBox="0 0 420 76" width="100%"></svg>
+            </div>
+            <details style="margin-top:10px;font-size:12.5px">
+              <summary style="cursor:pointer;color:var(--muted)">Formula (folded by default)</summary>
+              <p class="num" style="margin:6px 0 0">RMSECV = sqrt( (1 / n) * sum_i (y_i - y_hat_i)^2 )</p>
+            </details>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:12px">
+            <h2>First-use hints (§3.4)</h2>
+            <p class="muted" style="font-size:12.5px;margin:0">One sentence beside the feature, own hint colour, 8 s countdown that pauses on hover. Shown once per profile, never while dragging.</p>
+            <div class="hint-pop" id="hint-box" onmouseenter="hintPaused=true" onmouseleave="hintPaused=false">
+              <b>Double-click any node</b>
+              <p style="margin:4px 0 0;color:var(--muted)">Opens settings and live preview side by side at the bottom of the canvas.</p>
+              <div class="hint-bar"><div class="hint-fill" id="hint-fill"></div></div>
+            </div>
+            <div><button onclick="startHint()">Replay 8 s hint</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Shared popover menu & close-tab dialog -->
+<div class="pop" id="pop" role="menu"></div>
+<div class="lib-tip" id="lib-tip"></div>
+<div class="modal-bg" id="close-modal" role="dialog" aria-modal="true" aria-labelledby="cm-title">
+  <div class="modal">
+    <h3 id="cm-title" style="margin:0 0 8px">Close tab?</h3>
+    <p class="muted" id="cm-body" style="margin:0 0 14px;font-size:13px">Its pipeline goes to the bin. Unsaved results are lost.</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button onclick="closeModal()">Cancel</button>
+      <button class="danger" id="cm-confirm">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const f=n=>n.toFixed(2),lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const REDUCE=matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+function flash(msg){
+  $("top-status").textContent=msg;
+}
+
+/* ---- 1. View switching (no animation on keyboard) ---- */
+function switchView(id){
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+id));
+  document.querySelectorAll(".proto-switcher button").forEach(b=>b.classList.toggle("on",b.dataset.view===id));
+  if(id==="plt") drawPlot();
+  if(id==="doc") drawKfold(kfRound);
+}
+document.querySelectorAll(".proto-switcher button").forEach(b=>b.onclick=()=>switchView(b.dataset.view));
+$("btn-import").onclick=()=>switchView("imp");
+$("btn-tpl").onclick=()=>switchView("set");
+
+/* ---- 2. Day / Night circular 250ms View Transition (§4) ---- */
+$("btn-theme").onclick=e=>{
+  const r=document.documentElement;
+  const rect=e.currentTarget.getBoundingClientRect();
+  r.style.setProperty("--tx",(rect.left+rect.width/2)+"px");
+  r.style.setProperty("--ty",(rect.top+rect.height/2)+"px");
+  const next=r.dataset.theme==="day"?"night":"day";
+  const apply=()=>{r.dataset.theme=next;drawPlot();renderBlockPanel(activeNodeId);};
+  if(document.startViewTransition) document.startViewTransition(apply);
+  else apply();
+};
+
+/* ---- 3. Topbar Auto-run & Run/Stop (§6.5) ---- */
+let autoRun=true,running=false,runTimer=null,runProg=0;
+function setAuto(v){autoRun=v;$("sw-auto").setAttribute("aria-checked",String(v));}
+$("sw-auto").onclick=()=>setAuto(!autoRun);
+function turnAutoOn(){setAuto(true);$("stop-banner").classList.remove("on");flash("Auto-run on");}
+
+function toggleRun(){
+  const btn=$("btn-run");
+  if(running){
+    clearInterval(runTimer);running=false;runProg=0;
+    btn.classList.remove("danger");btn.classList.add("primary");
+    btn.innerHTML='<svg class="ic" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7Z" fill="currentColor" stroke="none"/></svg><span>Run</span>';
+    setAuto(false);
+    $("stop-banner").classList.add("on");
+    flash("Stopped (< 1 s)");
+    drawCanvas();
+    return;
+  }
+  running=true;runProg=0;
+  $("stop-banner").classList.remove("on");
+  btn.classList.remove("primary");btn.classList.add("danger");
+  btn.innerHTML='<svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg><span>Stop</span>';
+  runTimer=setInterval(()=>{
+    runProg+=0.1;
+    flash(`Running · ${Math.min(36,Math.round(runProg*36))} of 36`);
+    drawCanvas();
+    if(runProg>=1){
+      clearInterval(runTimer);running=false;runProg=0;
+      btn.classList.remove("danger");btn.classList.add("primary");
+      btn.innerHTML='<svg class="ic" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7Z" fill="currentColor" stroke="none"/></svg><span>Run</span>';
+      flash("Done · RMSECV 0.205");
+      drawCanvas();
+    }
+  },160);
+}
+$("btn-run").onclick=toggleRun;
+
+/* ---- 4. Menus & Popovers (§2.1, §2.2) ---- */
+const MENUS={
+  file:[["New project","Ctrl+N"],["Open…","Ctrl+O"],["Import data…","Ctrl+I"],["Save","Ctrl+S"],["Export ▸",""],["Switch profile",""],["Quit","Alt+F4"]],
+  edit:[["Undo delete SNV","Ctrl+Z"],["Redo","Ctrl+Y"],["Duplicate","Ctrl+D"],["Delete","Del"],["Select all","Ctrl+A"],["Find block","/"],["Preferences","Ctrl+,"]],
+  view:[["Toggle block menu",""],["Toggle right drawer",""],["Fit canvas","F"],["Focus mode",""],["Day / Night",""]],
+  block:[["Open block panel","Enter"],["Change data source",""],["Always wait for Run",""],["Documentation","?"]],
+  run:[["Run everything","Ctrl+Enter"],["Run this block",""],["Stop","Esc"],["Auto-run",""],["CPU cores: Auto (8)",""]],
+  window:[["Pop out Data",""],["Pop out Results",""],["Bring all back",""]],
+  help:[["Documentation",""],["Shortcuts","?"],["Copy diagnostics",""],["Report a problem",""],["About VibeChem",""]],
+  export:[["HTML / PDF report",""],["Python script (.py)",""],["Saved model (.vcm)",""],["Figure (PDF / TIFF)",""],["Project copy (.vcz)",""]],
+  cpu:[["CPU: 12% · 2 / 8 cores",""],["RAM: 1.4 / 16.0 GB",""],["Active jobs: 0",""],["Open Computing preferences…",""]],
+  gear:[["Language: English",""],["Tooltips: On",""],["Auto-run: On",""],["All preferences…",""]]
+};
+const pop=$("pop");
+document.addEventListener("click",e=>{
+  const trig=e.target.closest("[data-menu]");
+  if(!trig){pop.classList.remove("on");document.querySelectorAll(".mbtn").forEach(b=>b.setAttribute("aria-expanded","false"));return;}
+  e.stopPropagation();
+  const key=trig.dataset.menu,items=MENUS[key]||[];
+  const rect=trig.getBoundingClientRect();
+  pop.style.left=Math.min(rect.left,innerWidth-210)+"px";
+  pop.style.top=(rect.bottom+4)+"px";
+  pop.innerHTML=items.map(([l,k])=>`<button type="button"><span>${l}</span><span class="k">${k}</span></button>`).join("");
+  pop.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    const tx=b.firstChild.textContent;
+    pop.classList.remove("on");
+    if(tx.includes("Import")) switchView("imp");
+    else if(tx.includes("Preferences")||tx.includes("preferences")) switchView("set");
+    else if(tx.includes("Documentation")) switchView("doc");
+    else if(tx.includes("report")||tx.includes("Figure")) switchView("plt");
+    else flash(tx);
+  });
+  pop.classList.add("on");
+  if(trig.classList.contains("mbtn")) trig.setAttribute("aria-expanded","true");
+});
+
+/* ---- 5. Morphing Tabs (§2.3, beUI liquidTabPath) ---- */
+function updateMorphTab(){
+  const rail=$("tab-rail"),active=rail.querySelector(".ptab.on");
+  if(!active) return;
+  const rw=rail.clientWidth,rh=rail.clientHeight;
+  const ar=active.getBoundingClientRect(),rr=rail.getBoundingClientRect();
+  const L=ar.left-rr.left,W=ar.width,R=10,J=10,top=7,bot=rh;
+  const lj=Math.max(0,L-J),rj=Math.min(rw,L+W+J);
+  const d=`M0 ${bot}H${f(lj)}C${f(lj+J*.55)} ${bot} ${f(L)} ${f(bot-J*.45)} ${f(L)} ${f(bot-J)}V${top+R}Q${f(L)} ${top} ${f(L+R)} ${top}H${f(L+W-R)}Q${f(L+W)} ${top} ${f(L+W)} ${top+R}V${f(bot-J)}C${f(L+W)} ${f(bot-J*.45)} ${f(rj-J*.55)} ${bot} ${f(rj)} ${bot}H${rw}V${bot+2}H0Z`;
+  $("tab-svg").setAttribute("viewBox",`0 0 ${rw} ${rh}`);
+  $("tab-path").setAttribute("d",d);
+}
+let pendingCloseTab=null;
+function bindTabs(){
+  $("tab-rail").querySelectorAll(".ptab").forEach(t=>{
+    t.onclick=e=>{
+      if(e.target.classList.contains("tx")){
+        pendingCloseTab=t;
+        $("cm-title").textContent=`Close ${t.querySelector(".tname").textContent}?`;
+        $("close-modal").classList.add("on");
+        return;
+      }
+      $("tab-rail").querySelectorAll(".ptab").forEach(x=>x.classList.remove("on"));
+      t.classList.add("on");
+      updateMorphTab();
+      if(t.dataset.tab==="t2"){activeScene="groups";drawCanvas();}
+      else if(t.dataset.tab==="t3"){activeScene="states";drawCanvas();}
+      else{activeScene="pipeline";drawCanvas();}
+      document.querySelectorAll(".canvas-modebar button").forEach(b=>b.classList.toggle("on",b.dataset.scene===activeScene));
+    };
+  });
+}
+$("cm-confirm").onclick=()=>{
+  if(pendingCloseTab&&$("tab-rail").querySelectorAll(".ptab").length>1){
+    const wasOn=pendingCloseTab.classList.contains("on");
+    pendingCloseTab.remove();
+    if(wasOn) $("tab-rail").querySelector(".ptab")?.classList.add("on");
+    updateMorphTab();
+    flash("Moved pipeline to system bin");
+  }
+  closeModal();
+};
+function closeModal(){$("close-modal").classList.remove("on");pendingCloseTab=null;}
+$("tab-add").onclick=()=>{
+  const n=$("tab-rail").querySelectorAll(".ptab").length+1;
+  const b=document.createElement("button");
+  b.className="ptab";b.dataset.tab="t"+n;
+  b.innerHTML=`<span class="tname">Pipeline ${n}</span><span class="tx" title="Close tab">×</span>`;
+  $("tab-rail").insertBefore(b,$("tab-add"));
+  bindTabs();b.click();
+};
+window.addEventListener("resize",updateMorphTab);
+
+/* ---- 6. Block Menu (§5, 400ms hover intent) ---- */
+const LIB=[
+  {cat:"Data",color:"var(--data)",items:[
+    ["Dataset","Dataset","Loads an imported dataset or changes the data source."],
+    ["Transform columns","Transform","Applies log, root, or power transform to X or Y columns."],
+  ]},
+  {cat:"Preprocess",color:"var(--prep)",items:[
+    ["Standard normal variate","SNV","Centres and scales each spectrum to remove scatter offset and slope."],
+    ["Savitzky–Golay","Savitzky–Golay","Smooths spectra and computes 1st or 2nd derivatives on the real axis."],
+    ["Scale","Scale","Mean centre, autoscale, Pareto, range, or shift and scale."],
+  ]},
+  {cat:"Model",color:"var(--model)",items:[
+    ["Partial least squares regression","PLSR","Projects X and Y onto latent variables. Works with collinear spectra."],
+    ["Ridge regression","Ridge","L2-regularised linear model tuned by penalty alpha."],
+  ]},
+  {cat:"Validation",color:"var(--val)",items:[
+    ["Validation","Validation","One node for folds, test set, and permutation tests. Chooses open settings."],
+    ["5-fold cross-validation","5-fold","Drop on Validation or a model to add a 5-fold test pill."],
+    ["Test set","Test set","Holds out samples once to judge final error (RMSEP)."],
+    ["Permutation test","Permutation","Shuffles Y to test whether model error beats chance (p-value)."],
+  ]},
+  {cat:"Groups",color:"var(--group)",items:[
+    ["Best of","Best of","Tries any order and optional skipping. Scaling stays last by default."],
+    ["One of","One of","Uses exactly one member per combination (OR)."],
+    ["All of","All of","Uses all members in left-to-right order as one unit (AND)."],
+  ]},
+  {cat:"Plots",color:"var(--plot)",items:[
+    ["Spectra","Spectra","Overlays spectra coloured by group with mean ± SD and range slider."],
+    ["Scatter plot","Scatter","Plots any two columns, PCA scores, or predicted vs measured."],
+    ["Combine plots","Combine plots","Joins Figure ports into a multi-panel publication figure."],
+  ]},
+];
+const pinned=new Set(["SNV","PLSR","Validation"]);
+let tipTimer=null;
+function renderLib(q=""){
+  const ql=q.trim().toLowerCase();
+  const root=$("lib-list");
+  root.innerHTML=LIB.map(g=>{
+    const rows=g.items.filter(([full,sh])=>!ql||full.toLowerCase().includes(ql)||sh.toLowerCase().includes(ql));
+    if(!rows.length) return "";
+    return `<div class="lib-cat"><button class="lib-cat-hd" type="button"><span><span class="dot-c" style="background:${g.color}"></span>${g.cat}</span><span class="muted">▾</span></button>${rows.map(([full,sh,desc])=>`<div class="lib-item" tabindex="0" data-short="${sh}" data-full="${full}" data-desc="${desc}"><span class="lbl-name">${full}</span><button class="star ${pinned.has(sh)?"pinned":""}" type="button" aria-label="Star ${full}">★</button></div>`).join("")}</div>`;
+  }).join("");
+  root.querySelectorAll(".lib-item").forEach(el=>{
+    el.querySelector(".star").onclick=e=>{
+      e.stopPropagation();
+      const s=el.dataset.short;
+      if(pinned.has(s)) pinned.delete(s); else pinned.add(s);
+      renderLib($("lib-q").value);
+    };
+    el.onclick=()=>flash(`Added ${el.dataset.short} to canvas (Ctrl+Z removes)`);
+    el.onmouseenter=()=>{
+      clearTimeout(tipTimer);
+      tipTimer=setTimeout(()=>{
+        const r=el.getBoundingClientRect(),t=$("lib-tip");
+        t.style.left=(r.right+8)+"px";t.style.top=Math.max(40,r.top-8)+"px";
+        t.innerHTML=`<b>${el.dataset.full}</b><p>${el.dataset.desc}</p><a onclick="switchView('doc');$('lib-tip').classList.remove('on')">See more →</a>`;
+        t.classList.add("on");
+      },400);
+    };
+    el.onmouseleave=()=>{clearTimeout(tipTimer);setTimeout(()=>{if(!$("lib-tip").matches(":hover")) $("lib-tip").classList.remove("on");},150);};
+  });
+}
+$("lib-tip").onmouseleave=()=>$("lib-tip").classList.remove("on");
+$("lib-q").oninput=e=>renderLib(e.target.value);
+
+/* ---- 7. Interactive Canvas (Quan's exact node/arc/pill/group/state geometry) ---- */
+const G_={
+  data:["data",'<path d="M4 3v17h17"/><path d="M7 16c2 0 2.5-8 4.5-8S14 14 16 14s2-4 4-4"/>'],
+  snv:["prep",'<path d="M3 5c2 0 2.5 2 4 2s2-2 3-2"/><path d="M3 9c2 0 2.5 2 4 2s2-2 3-2"/><path d="M3 13c2 0 2.5 2 4 2s2-2 3-2"/><path d="M11 12h2.5m-1.2-1.5 1.5 1.5-1.5 1.5"/><path d="M16 11c1.5 0 1.8 2 3 2s1.5-2 2.5-2"/><path d="M16 13c1.5 0 1.8 2 3 2s1.5-2 2.5-2"/>'],
+  sg:["prep",'<path d="M3 17c3 0 4-9 9-9s6 9 9 9"/><path d="M8 6V4h8v2"/><circle class="d" cx="9.5" cy="9.5" r="1"/><circle class="d" cx="12" cy="8" r="1"/><circle class="d" cx="14.5" cy="9.5" r="1"/>'],
+  auto:["prep",'<path d="M4 20V4"/><path d="M4 12h16"/><path d="M8 8v8"/><path d="M12 6v12"/><path d="M16 9v6"/>'],
+  pls:["model",'<path d="M3 4h6v16H3z"/><path d="M18 4h3v16h-3z"/><path d="M9 9h9M9 15h9"/><circle class="d" cx="13.5" cy="9" r="1.6"/><circle class="d" cx="13.5" cy="15" r="1.6"/>'],
+  val:["plot",'<path d="M12 4a8 8 0 1 0 8 8h-8Z"/><path d="M15.5 3.8a8 8 0 0 1 4.7 4.7h-4.7Z"/>'],
+  msc:["prep",'<path d="M3 6c3 0 3 4 6 4s3-4 6-4"/><path d="M3 14c3 0 3 4 6 4s3-4 6-4"/><path d="M17 10h4"/>'],
+  ridge:["model",'<path d="M4 20V4"/><path d="M4 20h16"/><path d="M7 16c4-1 8-5 12-10"/>'],
+};
+const CH=58,R=15,r=8,SMALL=112,WIDE=156,OPEN=28,IN=5,G=6;
+const glyph=(k,x,y)=>`<svg class="gl ${G_[k][0]}" x="${f(x)}" y="${y}" width="24" height="24" viewBox="0 0 24 24">${G_[k][1]}</svg>`;
+function shape(w,n,t=1){
+  const lv=[{x0:0,x1:w,y:CH,r:R}];for(let i=0;i<n;i++) lv.push({x0:IN,x1:w-IN,y:CH+(i+1)*lerp(6,OPEN,t),r});
+  const side=s=>{const X=(l,d)=>s>0?l.x1-d:l.x0+d,o=[];for(let i=0;i<n;i++){const a=lv[i],b=lv[i+1],q=a.r,d=Math.abs(X(b,0)-X(a,0)),dy=q-Math.sqrt(q*q-(q-d)*(q-d)),jy=lerp(a.y-dy,a.y,t),jx=lerp(d,d+r,t);o.push({j:[X(a,jx),jy],c1:[X(a,0),lerp(a.y-q*.55,a.y-q*.28,t)],c2:[lerp(X(a,Math.max(0,d-2)),X(a,q*.35),t),lerp(jy-2,a.y,t)],up:a.y-q,ux:X(a,0),l1:[X(b,r*.45*t),jy],l2:[X(b,0),jy+r*.45*t],lo:[X(b,0),jy+lerp(.01,r,t)]});}return o;};
+  const A=side(1),B=side(-1),z=lv[n];
+  let p=`M${R} 0H${f(w-R)}Q${f(w)} 0 ${f(w)} ${R}`;
+  A.forEach(o=>p+=`V${f(Math.max(o.up,0))}C${o.c1.map(f)} ${o.c2.map(f)} ${o.j.map(f)}C${o.l1.map(f)} ${o.l2.map(f)} ${o.lo.map(f)}`);
+  p+=`V${f(z.y-z.r)}Q${f(z.x1)} ${f(z.y)} ${f(z.x1-z.r)} ${f(z.y)}H${f(z.x0+z.r)}Q${f(z.x0)} ${f(z.y)} ${f(z.x0)} ${f(z.y-z.r)}`;
+  [...B].reverse().forEach(o=>p+=`V${f(o.lo[1])}C${o.l2.map(f)} ${o.l1.map(f)} ${o.j.map(f)}C${o.c2.map(f)} ${o.c1.map(f)} ${f(o.ux)} ${f(o.up)}`);
+  p+=`V${R}Q0 0 ${R} 0Z`;
+  const seams=lv.slice(0,n).map((a,i)=>{const L=B[i].j,Q=A[i].j,k=lerp(a.r,a.r+4,t);return `M${L.map(f)}Q${f(lerp(L[0]+(a.x0+k-L[0])*.4,a.x0+k-4,t))} ${f(a.y)} ${f(a.x0+k)} ${f(a.y)}H${f(a.x1-k)}Q${f(lerp(Q[0]+(a.x1-k-Q[0])*.4,a.x1-k+4,t))} ${f(a.y)} ${Q.map(f)}`;});
+  return{p,seams,lv,h:z.y};
+}
+function outline(w,side,H=CH){const q=R+G,A=50*Math.PI/180,al=q*A,st=H-2*R,L=2*al+st;return u=>{const d=u*L;let x,y;if(d<al){const a=A-d/q;x=w-R+q*Math.cos(a);y=R-q*Math.sin(a)}else if(d<al+st){x=w+G;y=R+d-al}else{const a=(d-al-st)/q;x=w-R+q*Math.cos(a);y=H-R+q*Math.sin(a)}return[side=="o"?x:w-x,y];};}
+const arc=(w,s,H=CH)=>{const P=outline(w,s,H),o=[];for(let k=0;k<=28;k++)o.push(P(k/28).map(f));return"M"+o.join("L");};
+const curve=(a,b)=>{const m=Math.max(24,Math.abs(b[0]-a[0])*.48);return`M${a.map(f)}C${f(a[0]+m)} ${f(a[1])} ${f(b[0]-m)} ${f(b[1])} ${b.map(f)}`;};
+const MARK={
+  warn:["var(--warn)",'<path d="M0 -5.2 5.4 4.2H-5.4Z"/><path d="M0 -1.6V1.2M0 2.7V2.8"/>'],
+  lock:["var(--err)",'<rect x="-4" y="-.8" width="8" height="5.6" rx="1.3"/><path d="M-2.4 -.8V-2.6a2.4 2.4 0 0 1 4.8 0V-.8"/>'],
+  wait:["var(--focus)",'<path d="M-2.2 -3.8 4 0-2.2 3.8Z"/>']
+};
+function nodeSVG(n){
+  const open=n.pills&&n.pills.length&&n.open;
+  const w=open?WIDE:SMALL,t=open?1:0,cnt=n.pills?n.pills.length:0;
+  const s=shape(w,cnt,t);
+  let h=`<g class="node ${n.sel?"sel":""} ${n.pale?"pale":""}" data-nid="${n.id}" transform="translate(${f(n.x)} ${f(n.y)})">`;
+  if(n.i) h+=`<g class="port ${n.ic?"on":""}"><path class="arc" d="${arc(w,"i")}"/><path class="hit" d="${arc(w,"i")}"/>${n.ic?`<circle class="dot" cx="${-G}" cy="${CH/2}" r="3.9"/>`:""}</g>`;
+  if(n.o) h+=`<g class="port ${n.oc?"on":""}"><path class="arc" d="${arc(w,"o")}"/><path class="hit" d="${arc(w,"o")}"/>${n.oc?`<circle class="dot" cx="${w+G}" cy="${CH/2}" r="3.9"/>`:""}</g>`;
+  h+=`<path class="body" d="${s.p}"/>`;
+  if(running&&n.id==="val") h+=`<path class="pt" d="${s.p}"/><path class="pf" d="${s.p}" pathLength="100" stroke-dasharray="${f(runProg*100)} 200"/>`;
+  s.seams.forEach(d=>h+=`<path class="seam" d="${d}" stroke="${t?"var(--muted)":"var(--nb)"}" stroke-dasharray="6 ${t?6:0}"/>`);
+  if(open){
+    n.pills.forEach((p,i)=>{
+      const y=s.lv[i].y,m=y+OPEN/2,ind=p.lv?40:26;
+      const x0=13,x1=27,last=!n.pills.slice(i+1).some(q=>!q.lv),top=y-(i?0:7);
+      let td=!p.lv?(last?`M${x0} ${f(top)}V${f(m-4)}q0 4 4 4h4`:`M${x0} ${f(top)}V${f(y+OPEN)}M${x0} ${f(m)}h8`):((!last?`M${x0} ${f(y)}V${f(y+OPEN)}`:"")+`M${x1} ${f(y-6)}V${f(m-4)}q0 4 4 4h4`);
+      h+=`<g class="pill" data-pill="${p.label}"><rect class="pr" x="${IN+3}" y="${f(y+3)}" width="${f(w-2*IN-6)}" height="${OPEN-6}" rx="6"/><path class="tree" d="${td}"/><text class="st" x="${ind}" y="${f(m+4)}">${p.label}</text><text class="sv" x="${f(w-IN-12)}" y="${f(m+4)}">${p.val}</text></g>`;
+    });
+  }
+  if(n.i){
+    h+=`<g class="go" data-runnode="${n.id}"><title>Run ${n.name}</title>${glyph(n.g,w/2-12,8)}<path class="play" d="M${f(w/2-5)} 12.5 ${f(w/2+8)} 20 ${f(w/2-5)} 27.5Z"/></g>`;
+  }else{
+    h+=glyph(n.g,w/2-12,8);
+  }
+  h+=`<text class="nm" x="${f(w/2)}" y="47">${n.name}</text>`;
+  if(n.chip) h+=`<g transform="translate(${f(w/2-30)} -22)"><rect width="60" height="17" rx="4" fill="var(--s2)" stroke="var(--border)"/><text x="30" y="12" text-anchor="middle" font-size="10.5" fill="var(--text)">${n.chip}</text></g>`;
+  if(n.mark&&MARK[n.mark]) h+=`<g class="mark" transform="translate(${f(w-22)} 0)" style="--m:${MARK[n.mark][0]}"><title>${n.markTip||n.mark}</title><circle r="10"/>${MARK[n.mark][1]}</g>`;
+  h+="</g>";
+  return h;
+}
+
+let activeScene="pipeline",activeNodeId="sg",noteMode=false;
+const PILLS_OPEN={sg:false,pls:true,val:true};
+const notes=[{x:370,y:24,text:"Gasoline NIR · double-click any node for panel"}];
+
+function drawCanvas(){
+  const svg=$("canvas");
+  let out="";
+  if(activeScene==="pipeline"){
+    const nodes=[
+      {id:"data",x:44,y:106,g:"data",name:"Dataset",o:1,oc:1},
+      {id:"snv",x:206,y:106,g:"snv",name:"SNV",i:1,o:1,ic:1,oc:1},
+      {id:"sg",x:368,y:106,g:"sg",name:"Savitzky–Golay",i:1,o:1,ic:1,oc:1,open:PILLS_OPEN.sg,pills:[{label:"Window",val:"5, 15, 25"}],sel:activeNodeId==="sg"},
+      {id:"pls",x:560,y:106,g:"pls",name:"PLSR",i:1,o:1,ic:1,oc:1,open:PILLS_OPEN.pls,chip:"Y: Octane",pills:[{label:"LV",val:"1–20"}],sel:activeNodeId==="pls"},
+      {id:"val",x:786,y:106,g:"val",name:"Validation",i:1,o:1,ic:1,oc:0,open:PILLS_OPEN.val,pills:[{label:"5-fold",val:"RMSECV"},{label:"5-fold",val:"LV",lv:1},{label:"Permutation",val:"p-value"}],sel:activeNodeId==="val"},
+    ];
+    const byId=Object.fromEntries(nodes.map(n=>[n.id,n]));
+    const nw=n=>(n.pills&&n.pills.length&&n.open)?WIDE:SMALL;
+    [["data","snv"],["snv","sg"],["sg","pls"],["pls","val"]].forEach(([a,b])=>{
+      const A=byId[a],B=byId[b];
+      out+=`<path class="w" d="${curve([A.x+nw(A)+G,A.y+CH/2],[B.x-G,B.y+CH/2])}"/>`;
+    });
+    nodes.forEach(n=>out+=nodeSVG(n));
+    notes.forEach(nt=>{
+      out+=`<g transform="translate(${nt.x} ${nt.y})"><rect class="note-box" width="310" height="28"/><text class="note-txt" x="10" y="18">${nt.text}</text></g>`;
+    });
+  }else if(activeScene==="groups"){
+    out+=`<g transform="translate(150 64)"><rect class="grp-frame" width="186" height="162" rx="15"/><text class="gt" x="14" y="22">One of</text><text class="gc" x="172" y="22">2 options</text><path class="arc on" d="${arc(186,"i",162)}"/><path class="arc on" d="${arc(186,"o",162)}"/></g>`;
+    out+=`<g transform="translate(384 64)"><rect class="grp-frame" width="320" height="162" rx="15"/><text class="gt" x="14" y="22">Best of</text><text class="gc" x="306" y="22">12 combinations</text><path class="arc on" d="${arc(320,"i",162)}"/><path class="arc on" d="${arc(320,"o",162)}"/></g>`;
+    out+=`<path class="w" d="${curve([112+16+G,145],[150-G,145])}"/><path class="w" d="${curve([336+G,145],[384-G,145])}"/><path class="w" d="${curve([704+G,145],[754-G,145])}"/><path class="w" d="${curve([754+WIDE+G,145],[950-G,145])}"/>`;
+    out+=nodeSVG({id:"data",x:16,y:116,g:"data",name:"Dataset",o:1,oc:1});
+    out+=nodeSVG({id:"snv",x:187,y:96,g:"snv",name:"SNV"});
+    out+=nodeSVG({id:"msc",x:187,y:160,g:"msc",name:"MSC"});
+    out+=nodeSVG({id:"sg",x:402,y:106,g:"sg",name:"Savitzky–Golay",open:true,pills:[{label:"Window",val:"5, 15, 25"}]});
+    out+=nodeSVG({id:"auto",x:574,y:106,g:"auto",name:"Scale"});
+    out+=nodeSVG({id:"pls",x:754,y:116,g:"pls",name:"PLSR",i:1,o:1,ic:1,oc:1,open:true,pills:[{label:"LV",val:"1–20"}]});
+    out+=nodeSVG({id:"val",x:950,y:116,g:"val",name:"Validation",i:1,ic:1,open:true,pills:[{label:"5-fold",val:"RMSECV"},{label:"5-fold",val:"5 choices",lv:1}]});
+  }else{
+    out+=`<text x="64" y="76" class="gt">Running (manual)</text><text x="274" y="76" class="gt">Wait for Run (limit)</text><text x="514" y="76" class="gt">Warning</text><text x="720" y="76" class="gt">Locked</text><text x="900" y="76" class="gt">Downstream (pale)</text>`;
+    const s1=shape(SMALL,0,0).p;
+    out+=`<g transform="translate(64 96)">${nodeSVG({id:"r1",x:0,y:0,g:"pls",name:"PLSR",i:1,o:1,ic:1,oc:1})}<path class="pt" d="${s1}"/><path class="pf" d="${s1}" pathLength="100" stroke-dasharray="62 200"/></g>`;
+    out+=nodeSVG({id:"w1",x:274,y:96,g:"val",name:"Validation",i:1,ic:1,mark:"wait",markTip:"1,260 models. Limit: 500. Click to run."});
+    out+=`<text x="274" y="176" font-size="11.5" fill="var(--muted)">1,260 models · Limit: 500</text>`;
+    out+=nodeSVG({id:"wa1",x:514,y:96,g:"pls",name:"PLSR",i:1,o:1,ic:1,oc:1,mark:"warn",markTip:"LV not chosen yet. Add Validation or fix LV."});
+    out+=`<text x="514" y="176" font-size="11.5" fill="var(--muted)">LV not chosen yet</text>`;
+    out+=nodeSVG({id:"l1",x:720,y:96,g:"snv",name:"SNV",i:1,o:1,ic:0,oc:1,mark:"lock",markTip:"Connect data"});
+    out+=`<text x="720" y="176" font-size="11.5" fill="var(--err)">Connect data</text>`;
+    out+=`<path class="w" d="${curve([720+SMALL+G,125],[900-G,125])}"/>`;
+    out+=nodeSVG({id:"p1",x:900,y:96,g:"pls",name:"PLSR",i:1,ic:1,pale:true});
+    out+=`<text x="900" y="176" font-size="11.5" fill="var(--muted)">Waiting for SNV</text>`;
+  }
+  svg.innerHTML=out;
+  svg.querySelectorAll(".node").forEach(el=>{
+    el.onclick=e=>{
+      if(e.target.closest("[data-runnode]")){flash(`Running ${el.dataset.nid}…`);return;}
+      const id=el.dataset.nid;
+      if(e.shiftKey){$("selbar").classList.toggle("on");return;}
+      if(id in PILLS_OPEN){PILLS_OPEN[id]=!PILLS_OPEN[id];drawCanvas();}
+      activeNodeId=id;renderBlockPanel(id);
+    };
+    el.ondblclick=()=>{
+      activeNodeId=el.dataset.nid;
+      $("bpanel").classList.add("on");
+      renderBlockPanel(activeNodeId);
+    };
+  });
+}
+document.querySelectorAll(".canvas-modebar button").forEach(b=>b.onclick=()=>{
+  activeScene=b.dataset.scene;
+  document.querySelectorAll(".canvas-modebar button").forEach(x=>x.classList.toggle("on",x===b));
+  drawCanvas();
+});
+function togglePress(b){b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));}
+function toggleFocus(b){togglePress(b);$("lib").classList.toggle("slim");$("rdrawer").classList.toggle("closed");}
+function toggleNoteMode(b){togglePress(b);noteMode=b.getAttribute("aria-pressed")==="true";flash(noteMode?"Click canvas to add a text note":"Note tool off");}
+$("canvas").addEventListener("click",e=>{
+  if(!noteMode||e.target.closest(".node")) return;
+  const r=$("canvas").getBoundingClientRect();
+  notes.push({x:Math.round((e.clientX-r.left)*(1120/r.width)),y:Math.round((e.clientY-r.top)*(460/r.height)),text:"New note — saved with project"});
+  noteMode=false;$("btn-note").setAttribute("aria-pressed","false");
+  drawCanvas();
+});
+
+/* ---- 8. Block Panel (§8, live preview on slider) ---- */
+let sgWin=15,sgDeriv=1;
+function renderBlockPanel(id){
+  const body=$("bp-body");
+  if(id==="val"){
+    $("bp-title").textContent="Validation";
+    $("bp-sub").textContent="Runs by itself up to 399 rounds with this data (60 × 401)";
+    body.innerHTML=`
+      <div class="bp-left">
+        <div class="field"><label><span>Outer test</span><span class="num">5-fold</span></label><div class="seg"><button class="on">5-fold</button><button>By group</button><button>Test set</button></div></div>
+        <div class="field"><label><span>Inner test (chooses)</span><span class="num">5-fold</span></label><div class="seg"><button class="on">5-fold</button><button>None</button></div></div>
+        <div class="num muted" style="font-size:12px">Fits: <b>(5 + 1) × (5 × 1 + 1) = 36</b> · Auto-run</div>
+      </div>
+      <div class="bp-right">
+        <div style="font-size:12px;font-weight:600">Sample job map (Learn · Choose · Judge)</div>
+        <svg viewBox="0 0 360 110" width="100%">
+          ${[0,1,2,3,4].map(f=>`<text x="4" y="${20+f*20}" font-size="11" fill="var(--muted)">F${f+1}</text>${[0,1,2,3,4].map(c=>`<rect x="${30+c*62}" y="${9+f*20}" width="56" height="14" rx="3" fill="${c===f?"var(--plot)":c===(f+1)%5?"color-mix(in oklab,var(--split) 38%,var(--surface))":"var(--border)"}"/>`).join("")}`).join("")}
+        </svg>
+      </div>`;
+  }else if(id==="pls"){
+    $("bp-title").textContent="Partial least squares regression (PLSR)";
+    $("bp-sub").textContent="Last result · 6 LVs chosen by Validation · RMSECV 0.205";
+    body.innerHTML=`
+      <div class="bp-left">
+        <div class="field"><label><span>Latent variables (LV)</span><span class="num">1 to 20</span></label><div class="seg"><button class="on">Try 1–20</button><button>Fixed</button></div></div>
+        <div class="field"><label><span>Target column (Y)</span></label><select style="height:28px;border:1px solid var(--border);border-radius:6px;background:var(--bg)"><option>Octane (%)</option></select></div>
+        <details style="font-size:12px"><summary style="cursor:pointer;color:var(--muted)">More settings</summary><div class="muted" style="padding-top:4px">Algorithm: SIMPLS (default)</div></details>
+      </div>
+      <div class="bp-right num">
+        <div style="display:flex;gap:14px"><div><span class="muted">RMSECV</span><div style="font-size:18px;font-weight:700">0.205</div></div><div><span class="muted">R²CV</span><div style="font-size:18px;font-weight:700">0.982</div></div><div><span class="muted">LVs</span><div style="font-size:18px;font-weight:700">6</div></div></div>
+        <div class="muted" style="font-size:12px">Outer error shown. Inner choosing error: 0.198.</div>
+      </div>`;
+  }else{
+    $("bp-title").textContent="Savitzky–Golay";
+    $("bp-sub").textContent="Live preview on 20 spectra · full 60 on release (< 150 ms)";
+    body.innerHTML=`
+      <div class="bp-left">
+        <div class="field"><label><span>Window (odd)</span><span class="num" id="sg-wv">${sgWin}</span></label><input type="range" min="5" max="35" step="2" value="${sgWin}" id="sg-w"></div>
+        <div class="field"><label><span>Derivative</span><span class="num">${sgDeriv}</span></label><div class="seg" id="sg-d"><button class="${sgDeriv===0?"on":""}" data-d="0">0</button><button class="${sgDeriv===1?"on":""}" data-d="1">1st</button><button class="${sgDeriv===2?"on":""}" data-d="2">2nd</button></div></div>
+        <details style="font-size:12px"><summary style="cursor:pointer;color:var(--muted)">More settings</summary><div class="muted" style="padding-top:4px">Polynomial order: 2 · Try several: off</div></details>
+      </div>
+      <div class="bp-right">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px" class="muted"><span>Before (grey) vs After (teal)</span><span class="num">900–1700 nm</span></div>
+        <svg id="sg-prev" viewBox="0 0 380 130" width="100%"></svg>
+      </div>`;
+    const drawPrev=()=>{
+      const pts=(amp,ph,sh)=>{let s="";for(let i=0;i<=60;i++){const x=10+i*6,t=i/60,y=65-amp*Math.sin(t*Math.PI*3+ph)*Math.exp(-((t-.52)*2.4)**2)+sh;s+=(i?"L":"M")+f(x)+" "+f(y);}return s;};
+      const smooth=1-(sgWin-5)/45;
+      const aft=sgDeriv===0?pts(38*smooth,0,0):sgDeriv===1?pts(32*smooth,1.4,4):pts(28*smooth,2.9,-2);
+      $("sg-prev").innerHTML=`<path d="${pts(42,0,0)}" fill="none" stroke="var(--nb)" stroke-width="1.3"/><path d="${aft}" fill="none" stroke="var(--prep)" stroke-width="1.8"/>`;
+    };
+    drawPrev();
+    $("sg-w").oninput=e=>{sgWin=+e.target.value;$("sg-wv").textContent=sgWin;drawPrev();};
+    $("sg-d").querySelectorAll("button").forEach(b=>b.onclick=()=>{sgDeriv=+b.dataset.d;renderBlockPanel("sg");});
+  }
+}
+
+/* ---- 9. Right Drawer (§9, real 6-model gasoline Compare models) ---- */
+const CMP_ROWS=[
+  {name:"PLSR",prep:"SNV + SG",folds:[.240,.198,.183,.211,.190],r:.2054,p:null},
+  {name:"PLSR",prep:"SNV",folds:[.229,.230,.188,.262,.164],r:.2173,p:1.0},
+  {name:"PCR",prep:"SNV",folds:[.225,.252,.176,.274,.163],r:.2223,p:1.0},
+  {name:"PLSR",prep:"no preprocessing",folds:[.212,.244,.181,.224,.246],r:.2228,p:1.0},
+  {name:"Elastic net",prep:"SNV",folds:[.228,.255,.198,.316,.122],r:.2327,p:1.0},
+  {name:"Ridge",prep:"SNV",folds:[.307,.338,.234,.205,.252],r:.2718,p:.10},
+];
+function renderDrawer(tab){
+  const body=$("rd-body");
+  if(tab==="results"){
+    const sx=v=>6+clamp(v/.4,0,1)*98;
+    body.innerHTML=`
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div class="seg"><button>This block</button><button class="on">Compare models</button></div>
+        <span class="muted num" style="font-size:11.5px">5-fold · Octane (60)</span>
+      </div>
+      <div style="font-weight:600;margin-bottom:8px">No model is clearly better than the others (p ≥ 0.10).</div>
+      <table class="tbl"><thead><tr><th>Model</th><th>Folds (0–0.4)</th><th class="r">RMSECV</th><th class="r">p</th></tr></thead>
+      <tbody>${CMP_ROWS.map(q=>`<tr><td><b>${q.name}</b><div class="muted" style="font-size:11px">${q.prep}</div></td><td><svg width="110" height="20" viewBox="0 0 110 20"><path d="M6 10H104" stroke="var(--border)" stroke-width="1.5"/>${q.folds.map(v=>`<circle cx="${f(sx(v))}" cy="10" r="3.2" fill="var(--model)" fill-opacity=".6"/>`).join("")}<path d="M${f(sx(q.r))} 3V17" stroke="var(--text)" stroke-width="2"/></svg></td><td class="r num"><b>${q.r.toFixed(3)}</b></td><td class="r num">${q.p==null?"best":q.p.toFixed(2)}</td></tr>`).join("")}</tbody></table>`;
+  }else if(tab==="data"){
+    body.innerHTML=`<table class="tbl"><thead><tr><th>Name</th><th>Shape</th><th>Range / Missing</th></tr></thead><tbody class="num"><tr><td><b>gasoline_nir</b></td><td>60 × 401</td><td>900–1700 nm · 0 NaN</td></tr><tr><td><b>Octane (Y)</b></td><td>60 × 1</td><td>83.4–89.6 · 0 NaN</td></tr><tr><td><b>SNV out</b></td><td>60 × 401</td><td>−2.4 to +3.1</td></tr></tbody></table>`;
+  }else if(tab==="problems"){
+    body.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px"><div style="padding:8px;border-radius:6px;border:1px solid var(--warn)"><b>Warning · PLSR</b><div class="muted">Same folds choose and judge. Add inner folds.</div><button style="height:24px;font-size:11.5px;margin-top:6px" onclick="flash('Added inner 5-fold pill')">Add inner folds</button></div><div style="padding:8px;border-radius:6px;border:1px solid var(--err)"><b>Locked · SNV (State demo)</b><div class="muted">Connect data to run this block.</div></div></div>`;
+  }else{
+    body.innerHTML=`<div style="padding:8px;border-radius:6px;border:1px solid var(--border)"><b>Consider · Grouped folds</b><div class="muted" style="margin:4px 0">Replicate column detected. Grouped 5-fold prevents replicate leakage.</div><button style="height:24px;font-size:11.5px" onclick="flash('Switched Validation to By group')">Apply</button></div>`;
+  }
+}
+document.querySelectorAll(".rd-tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".rd-tab").forEach(x=>x.classList.remove("on"));
+  b.classList.add("on");
+  $("rdrawer").classList.remove("closed");
+  renderDrawer(b.dataset.rd);
+});
+
+/* ---- 10. Import range & Plots & Export ---- */
+function updImpRange(){const a=+$("imp-lo").value,b=+$("imp-hi").value;$("imp-rng").textContent=`${a} – ${b} nm (${Math.round((b-a)/2)+1} cols)`;}
+$("imp-lo").oninput=updImpRange;$("imp-hi").oninput=updImpRange;
+
+let plotKind="spectra";
+function drawPlot(){
+  const svg=$("plot-svg");if(!svg)return;
+  const off=+$("plt-win").value;
+  if(plotKind==="spectra"){
+    let paths="";
+    for(let k=0;k<8;k++){
+      let d="";
+      for(let i=0;i<=50;i++){const x=40+i*8,t=(i+off*.4)/50,y=140-48*Math.exp(-((t-.45)*4)**2)-26*Math.exp(-((t-.78)*6)**2)+(k-3.5)*4;d+=(i?"L":"M")+f(x)+" "+f(y);}
+      paths+=`<path d="${d}" fill="none" stroke="${k<4?"var(--data)":"var(--prep)"}" stroke-opacity=".75" stroke-width="1.3"/>`;
+    }
+    svg.innerHTML=`<path d="M40 20V185H440" fill="none" stroke="var(--nb)"/>${paths}<text x="240" y="208" text-anchor="middle" font-size="11.5" fill="var(--muted)">Wavelength (nm)</text><text x="14" y="105" transform="rotate(-90 14 105)" text-anchor="middle" font-size="11.5" fill="var(--muted)">Absorbance</text>`;
+  }else if(plotKind==="scatter"){
+    const pts=[[90,150,0],[115,138,0],[135,126,0],[180,108,1],[210,94,1],[250,82,1],[310,64,2],[350,52,2],[380,44,2]];
+    svg.innerHTML=`<path d="M40 20V185H440" fill="none" stroke="var(--nb)"/><path d="M70 164L400 36" stroke="var(--border)" stroke-dasharray="4 4"/>${pts.map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="5" fill="${c===0?"var(--data)":c===1?"var(--prep)":"var(--model)"}"/>`).join("")}<text x="240" y="208" text-anchor="middle" font-size="11.5" fill="var(--muted)">Measured Octane (%)</text>`;
+  }else{
+    svg.innerHTML=`<path d="M40 20V185H440" fill="none" stroke="var(--nb)"/>${[[120,65,55,"var(--data)","North"],[240,95,48,"var(--prep)","South"],[360,52,60,"var(--model)","East"]].map(([x,y,h,c,l])=>`<path d="M${x} ${y-18}V${y+h+18}M${x-14} ${y-18}H${x+14}M${x-14} ${y+h+18}H${x+14}" stroke="${c}" stroke-width="1.5"/><rect x="${x-22}" y="${y}" width="44" height="${h}" rx="4" fill="color-mix(in oklab,${c} 20%,var(--surface))" stroke="${c}" stroke-width="1.5"/><path d="M${x-22} ${y+h/2}H${x+22}" stroke="${c}" stroke-width="2"/><text x="${x}" y="205" text-anchor="middle" font-size="11.5" fill="var(--muted)">${l}</text>`).join("")}`;
+  }
+}
+$("plot-kind").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  plotKind=b.dataset.pk;
+  $("plot-kind").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+  drawPlot();
+});
+$("plt-win").oninput=drawPlot;
+
+let pubCol=1;
+function updPub(){
+  const [name,c1,c2,dpi]=$("pub-sel").value.split("|");
+  const w=pubCol===1?c1:c2;
+  $("pub-out").textContent=`${name} · Width: ${w} mm (${pubCol} col) · PDF / SVG recommended · ${dpi} dpi · Font 7 pt OK`;
+}
+$("pub-sel").onchange=updPub;
+$("col-seg").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  pubCol=+b.dataset.c;
+  $("col-seg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+  updPub();
+});
+
+/* ---- 11. Docs 3b1b k-fold animation & 8s Hint (§3.4, §11.1) ---- */
+let kfRound=0,kfInt=null;
+function drawKfold(r){
+  const svg=$("kf-svg");if(!svg)return;
+  $("kf-step").textContent=`Round ${r+1} of 5 · Fold ${r+1} judges (purple), others learn`;
+  svg.innerHTML=[0,1,2,3,4].map(i=>`<g transform="translate(${8+i*82} 14)"><rect width="74" height="44" rx="8" fill="${i===r?"var(--plot)":"var(--s2)"}" stroke="${i===r?"var(--plot)":"var(--nb)"}" stroke-width="1.4" style="transition:fill 220ms var(--ease-out)"/><text x="37" y="27" text-anchor="middle" font-size="12.5" font-weight="600" fill="${i===r?"#fff":"var(--text)"}">Fold ${i+1}</text></g>`).join("");
+}
+function stepKfold(){kfRound=(kfRound+1)%5;drawKfold(kfRound);}
+function playKfold(){clearInterval(kfInt);kfRound=0;drawKfold(0);kfInt=setInterval(()=>{kfRound++;if(kfRound>=5){clearInterval(kfInt);kfRound=4;return;}drawKfold(kfRound);},650);}
+
+let hintPct=100,hintPaused=false,hintInt=null;
+function startHint(){
+  clearInterval(hintInt);hintPct=100;
+  $("hint-fill").style.width="100%";
+  hintInt=setInterval(()=>{
+    if(hintPaused)return;
+    hintPct=Math.max(0,hintPct-1.25);
+    $("hint-fill").style.width=hintPct+"%";
+    if(hintPct<=0) clearInterval(hintInt);
+  },100);
+}
+
+/* Keyboard shortcuts (§0 C12) */
+document.addEventListener("keydown",e=>{
+  if(e.target.matches("input,textarea,select")) return;
+  if(e.key==="/"){e.preventDefault();$("lib-q").focus();}
+  if(e.key==="Escape"){pop.classList.remove("on");closeModal();$("lib-tip").classList.remove("on");}
+});
+
+/* Boot */
+bindTabs();
+renderLib();
+drawCanvas();
+renderBlockPanel("sg");
+renderDrawer("results");
+drawPlot();
+drawKfold(0);
+startHint();
+requestAnimationFrame(updateMorphTab);
+</script>
+</body>
+</html>
