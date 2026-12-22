@@ -1,0 +1,48 @@
+Key,Place,English,Chinese,Japanese,Vietnamese,Status,Note
+term.pipeline,UI/Canvas,Pipeline,流程,パイプライン,Quy trình (Pipeline),draft,Everything on one canvas tab (plan §0.6)
+term.block,UI/Menu,Block,模块,ブロック,Khối (Block),draft,A kind of step in the block menu
+term.node,UI/Canvas,Node,节点,ノード,Nút (Node),draft,One step placed on the canvas
+term.pill,UI/Canvas,Pill,胶囊项,ピル,Thẻ con (Pill),draft,A row hanging under a node (values to try or validation test)
+term.test,UI/Validation,Test,验证测试,テスト,Kiểm định (Test),draft,A pill under Validation (folds, test set, permutation)
+term.group,UI/Canvas,Group,分组,グループ,Nhóm (Group),draft,A frame around nodes: Best of, One of, All of
+term.group.best_of,UI/Canvas,Best of,择优组合,最適組合せ,Tốt nhất trong (Best of),draft,Any order; steps may be left out (plan §6.7)
+term.group.one_of,UI/Canvas,One of,任选其一,いずれか1つ,Một trong (One of),draft,Exactly one member is used (OR)
+term.group.all_of,UI/Canvas,All of,全部顺序执行,すべて順番に,Tất cả theo thứ tự (All of),draft,All members used in order as one unit (AND)
+term.way,UI/Validation,Way,路径,経路,Nhánh (Way),draft,Nodes from Dataset to one model
+term.combination,UI/Validation,Combination,组合,組合せ,Tổ hợp,draft,One complete way with all settings fixed (e.g. "36 combinations")
+term.learn,UI/Validation,Learn,训练,学習,Học (Train),draft,Fits the model on training rows (plan §6.3)
+term.choose,UI/Validation,Choose,优选,選択,Chọn (Select),draft,Picks the best option / hyperparameter / group winner
+term.judge,UI/Validation,Judge,评估,評価,Đánh giá (Evaluate),draft,Measures the outer unbiased error of the chosen model
+term.lv,UI/Model,LV (Latent variables),潜变量 (LV),潜在変数 (LV),LV (Biến ẩn),draft,Number of components in PLS; keep LV in VI
+term.dataset,UI/Import,Dataset,数据集,データセット,Bộ dữ liệu (Dataset),draft,Plain term replacing raw "spectra" where general chemistry applies
+term.features_x,UI/Import,Features (X),特征 (X),特徴量 (X),Biến đặc trưng (X),draft,Measurements used to predict (plan §7.2)
+term.target_y,UI/Import,Target (Y),目标值 (Y),目的変数 (Y),Biến mục tiêu (Y),draft,Number or class to predict
+term.sample_id,UI/Import,ID,样品编号,サンプルID,Mã mẫu (ID),draft,Unique row name
+term.replicate,UI/Import,Replicate,重复测定,反復測定,Mẫu lặp (Replicate),draft,Rows measured on the same sample; enables grouped validation
+term.factor,UI/Import,Factor,因子,因子,Yếu tố (Factor),draft,Experimental condition to compare (e.g. cultivar, farm)
+term.info,UI/Import,Info,备注信息,補助情報,Thông tin (Info),draft,Labels, colours and filters only; never calculated with
+term.skip,UI/Import,Skip,忽略,スキップ,Bỏ qua,draft,Column not imported
+term.validation,UI/Validation,Validation,验证,検証,Kiểm định (Validation),draft,Single node holding folds, test set and permutation tests
+term.folds,UI/Validation,Folds,折,フォールド,Chia nếp (Folds),draft,Cross-validation partition
+term.test_set,UI/Validation,Test set,测试集,テストセット,Tập kiểm tra (Test set),draft,Held-out samples used only to judge
+term.permutation,UI/Validation,Permutation,置换检验,置換検定,Kiểm định hoán vị (Permutation),draft,Y-randomization significance test
+term.compare_models,UI/Drawer,Compare models,模型比较,モデル比較,So sánh mô hình,draft,Results drawer view comparing models wired into one Validation node
+term.state.running,UI/Status,Running,运行中,実行中,Đang chạy,draft,Manual run in progress (filling node outline)
+term.state.wait_for_run,UI/Status,Wait for Run,等待运行,実行待ち,Chờ chạy (Wait for Run),draft,Paused above fixed limit, low memory, auto-run off, or user hold
+term.state.warning,UI/Status,Warning,警告,警告,Cảnh báo,draft,Ran, but something deserves a look (amber triangle badge)
+term.state.locked,UI/Status,Locked,已锁定,ロック,Bị khóa (Locked),draft,Cannot run: input missing or failed (red lock badge with fix text)
+term.auto_run,UI/TopBar,Auto-run,自动运行,自動実行,Tự động chạy,draft,Switch in top bar; Stop turns auto-run off
+term.more_settings,UI/Panel,More settings,更多设置,詳細設定,Thêm tùy chọn,draft,Secondary parameters folded below essential controls
+term.apply_saved_model,UI/TopBar,Apply a saved model,应用已保存模型,保存済みモデルを適用,Áp dụng mô hình đã lưu,draft,Replaces old Predict mode button (plan §2.2)
+term.profile,UI/Settings,Profile,配置文件,プロファイル,Hồ sơ (Profile),draft,Named set of defaults (import, validation, figure, language)
+term.use_this,UI/Validation,Use this,采用此方案,これを採用,Dùng phương án này,draft,Replaces groups on a way with plain fixed nodes of the winner
+term.rmsecv,UI/Metrics,RMSECV,交叉验证均方根误差 (RMSECV),RMSECV,RMSECV,draft,Keep RMSECV acronym in all 4 languages; explain in tooltip
+term.rmsep,UI/Metrics,RMSEP,预测均方根误差 (RMSEP),RMSEP,RMSEP,draft,Keep RMSEP acronym in all 4 languages; explain in tooltip
+term.snv,UI/Blocks,SNV (Standard normal variate),标准正态变量变换 (SNV),SNV（標準正規変量）,SNV,draft,Full name in menu; short name SNV on node
+term.msc,UI/Blocks,MSC (Multiplicative scatter correction),多元散射校正 (MSC),MSC（乗法散乱補正）,MSC,draft,Full name in menu; short name MSC on node
+term.savgol,UI/Blocks,Savitzky–Golay,Savitzky–Golay 滤波求导,Savitzky–Golay,Savitzky–Golay,draft,Keep proper name across locales
+term.plsr,UI/Blocks,PLSR (Partial least squares regression),偏最小二乘回归 (PLSR),PLSR（部分最小二乗回帰）,PLSR,draft,Full name in menu; short name PLSR on node
+term.plsda,UI/Blocks,PLS-DA (Partial least squares discriminant analysis),偏最小二乘判别分析 (PLS-DA),PLS-DA（部分最小二乗判別分析）,PLS-DA,draft,Full name in menu; short name PLS-DA on node
+term.scale,UI/Blocks,Scale,缩放,スケーリング,Chuẩn hóa tỷ lệ (Scale),draft,Unified scaling block (mean centre, autoscale, Pareto, range, shift & scale)
+term.transform_columns,UI/Blocks,Transform columns,列变换,列変換,Biến đổi cột,draft,Column transforms: log, root, power (plan §6.2)
+term.combine_plots,UI/Blocks,Combine plots,合并图表,プロット結合,Ghép biểu đồ,draft,Joins Figure ports into a multi-panel publication figure

@@ -27,7 +27,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
   | buttons | `default` (desktop convention); links `pointer` |
   | disabled control | `not-allowed` |
 - **C10 Layers.** z-index only from `--z-*`: canvas 0 · canvas overlays (minimap, floating bar, HUD) 10 · docked panels 20 · dock overlay 30 · popover/menu 40 · tooltip 50 · toast 60 · modal 70. A tooltip never shows while a modal is open.
-- **C11 Non-modal first.** Only a destructive confirm and file dialogs may be modal. Learn, Inspector, Jobs and logs never block the canvas.
+- **C11 Non-modal first.** Only a destructive confirm, file dialogs, and the Phase 7 Import table editor (§1.4, `plan_phase7.md` §7.1) may be modal. Learn/Docs, Block panel, Right drawer, and logs never block the canvas.
 - **C12 Keyboard.** Shortcut table §8. Every shortcut is ignored while focus is in an editable field or an IME composition is active (`event.isComposing`, JA input).
 - **C13 Focus.** Every focusable element shows a 2 px `--focus` ring with 2 px offset on `:focus-visible`. Never `outline: none` without a replacement.
 - **C14 Optical alignment.** Triangle icons (Run, play) shift 1 px right in their box; icons in circles are centred on their visual mass, not their box.
@@ -81,11 +81,16 @@ Components read tokens only. Contrast numbers are checked per theme; the excepti
 *Built in T4.06h (2026-12-06):* `data-theme="daylight|golden-hour|moonlight|campfire"` on the root; values in `app/renderer/src/ui/tokens.css` (daylight and moonlight = the direction A values of §1.1 and the T4.06r prototype; class hues as §2.2). The choice is kept on this machine (renderer storage), the window chrome follows it (light or dark), and the theme setting sits in the top bar until a settings panel exists. Contrast on `--surface` (daylight / moonlight): `--text` 18.5 / 14.9, `--text-muted` 6.0 / 7.0 (5.3 / 6.4 on `--surface-2`), `--primary` 18.5 / 14.9, `--focus` 5.1 / 7.2, `--state-error` 5.6 / 5.1, `--state-warning` 4.2 / 8.8, `--node-border-selected` 6.0 / 7.0, class hues ≥ 4.4 / ≥ 7.9, `--state-ring` 2.1 / 2.4 (the §2.3 exception).
 
 ### 1.3 Phase 7 Color Principle & Visual Reset Criteria
-*Added 2026-12-20 (Quan's Phase 7 UI/UX reset intake).* Apply these rules when resetting `tokens.css` and shared components in Phase 7:
-- **60-30-10 balance:** 60% calm neutral canvas (`--bg`), 30% distinctly stepped panel and card surfaces (`--surface`, `--surface-2`) with crisp borders, and 10% restrained brand accent derived from the VibeChem prism logo (`#FF157F` → `#714892` → `#007BA7`).
-- **WCAG AA contrast across all 4 themes:** text `>= 4.5:1`; UI controls, borders, and state rings `>= 3.0:1` (retiring the v0.7 `2.0:1` ring contrast waiver in Phase 7).
-- **Tactile radii & calm spring motion:** concentric `8 px / 6 px / 4 px` radii (matching §0 C2) and interruptible spring transitions where helpful (honoring `prefers-reduced-motion`).
-- **Overlap choice gate:** When multiple UI asset or component sources overlap (including `UI-sources.xlsx` and free MIT kits), compare options clearly and ask Quan before locking final tokens or components.
+*Added 2026-12-20; finalized 2026-12-22 (`plan_phase7.md` §1–§11, §14.2).* Apply these rules across Stages 0 and 3–10:
+- **Two themes (Day and Night):** Built from Daylight and Moonlight (retiring Golden Hour and Campfire). Circular theme transition (250 ms via `document.startViewTransition`, redrawing canvas plots first; 150 ms fade under `prefers-reduced-motion`).
+- **60-30-10 balance & WCAG AA:** 60% calm neutral canvas (`--bg`), 30% distinctly stepped surfaces (`--surface`, `--surface-2`), 10% restrained brand accent. Text `>= 4.5:1`; hover, pressed, selected, focus, and UI controls `>= 3.0:1` (retiring the v0.7 `2.0:1` ring contrast waiver).
+- **Phase 7 Window & Canvas layout (superseding §5, §6, §8 in Stages 3–8):**
+  - Full menu bar + simplified top bar (`Import data`, `Open`, `Save`, Project name, `Auto-run`, single `Run`/`Stop`, `Export`, `CPU · RAM`, Day/Night toggle, `Settings`), morphing pipeline tabs (beUI MIT reference), left Block menu (search only, Groups + Validation sections), floating Right drawer (`Data`, `Results` + `Compare models`, `Docs`, `Problems`, `Suggestions`), bottom-centre side-by-side **Block panel** (settings beside live preview/result), and free canvas **Notes** (text box + arrow). Guided mode, Predict mode, and bottom drawer are retired.
+  - **Canvas interaction:** Left-drag selects; pan with middle button, Space+drag, hand tool, or trackpad two-finger; pinch zooms.
+  - **Node card & one arc:** `112 × 58 px` card (`15 px` corner radius, pills `8 px` radius, superseding §0 C2 `4 px` block radius), 24 px icon + centred short name inside, flat 1 px border, zero icon ring. One smooth arc (`6 px` outside card, `24 px` hit width at every zoom) per side with centred `7.8 px` dots and solid `1.6 px` wires (retiring `PortShape.tsx` shapes). Hovering the icon turns it into Play; clicking the card folds/opens pills.
+  - **Four status states (superseding §2.3 icon rings):** `Running` (3 px clockwise filling node outline on manual runs only; auto-run dims the logo quietly), `Wait for Run` (blue play badge), `Warning` (amber triangle badge), `Locked` (red lock badge with actionable text). Finished/normal nodes have no mark; never-run nodes have a pale icon.
+  - **Motion:** Chrome transitions `<= 300 ms`, no bounce/overshoot, zero animation on keyboard-initiated actions, curves `cubic-bezier(0.23,1,0.32,1)` (ease-out), `cubic-bezier(0.32,0.72,0,1)` (drawer), `cubic-bezier(0.77,0,0.175,1)` (on-screen movement).
+- **Prototype gate (`plan_phase7.md` §14.2):** All visible UI changes go into one single interactive `app-prototype.html` and receive Quan's explicit approval before Stage 3–10 `ui/` code begins.
 
 ### 2.1 Neutrals (UI chrome) — A+B warm ramp
 *Accepted by Quan, 2026-12-06 (T4.06r change 2).* Values from §1.1; was Tailwind zinc.
