@@ -390,5 +390,9 @@ def test_measure_limits_stops_long_cases_and_reports_weights_that_are_off(
         assert worker.measure(script.Case("select.ipls", 60, 400)) is None
         monkeypatch.setattr(script, "TIMEOUT_S", 60.0)
         assert worker.measure(script.Case("model.pls", 60, 40)) > 0  # a new process took over
+        # The blocks that need n > p can be fitted at every size of a full run
+        for case in script.cases(script.SIZES):
+            if case.block_id in ("model.mlr", "model.qda"):
+                assert worker.measure(case) > 0
     finally:
         worker.close()

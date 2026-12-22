@@ -38,7 +38,7 @@ import statistics
 import sys
 import time
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from multiprocessing.connection import Connection
@@ -103,7 +103,7 @@ class Row:
             c.block_id, c.n, c.p, c.setting, self.fits,
             "" if self.seconds is None else f"{self.seconds:.6f}",
             "" if self.weight is None else f"{self.weight:.3f}",
-            f"{values:.3f}",
+            f"{values:.6f}",
         )  # fmt: skip
 
 
@@ -112,7 +112,7 @@ def cases(sizes: Sequence[tuple[int, int]]) -> list[Case]:
     found: list[Case] = []
     for n, p in sizes:
         for block_id in LIMITS:
-            fewer = {"model.mlr": n // 2, "model.qda": n // 6}.get(block_id, p)
+            fewer = {"model.mlr": n // 2, "model.qda": n // 12}.get(block_id, p)
             params = SETTINGS.get(block_id, {})
             found.append(Case(block_id, n, min(p, fewer), params))
     # The reference of every shape first: the weights divide by it
@@ -252,11 +252,11 @@ class Worker:
         self.connection.close()
 
 
-def measure(sizes: Sequence[tuple[int, int]]) -> list[Row]:
+def measure(sizes: Sequence[tuple[int, int]]) -> Iterator[Row]:
+    """Time every case, printing and yielding each row as soon as it is known."""
     registry = default_registry()
     reference: dict[tuple[int, int], float] = {}
     stopped: set[str] = set()
-    rows: list[Row] = []
     worker = Worker()
     try:
         for case in cases(sizes):
@@ -273,16 +273,15 @@ def measure(sizes: Sequence[tuple[int, int]]) -> list[Row]:
                 weight = 1.0
             else:
                 weight = seconds / fits / reference[case.n, case.p]
-            rows.append(Row(case, fits, seconds, weight, table))
             shown = (
                 f"stopped (> {TIMEOUT_S:.0f} s here or at a smaller size)"
                 if seconds is None
                 else f"{seconds:9.4f} s  weight {weight:7.2f}  table {table:7.2f}"
             )
             print(f"{case.block_id:26} {case.n:5}x{case.p:<5} fits {fits:4}  {shown}", flush=True)
+            yield Row(case, fits, seconds, weight, table)
     finally:
         worker.close()
-    return rows
 
 
 def deviations(rows: Sequence[Row]) -> list[Row]:
@@ -305,12 +304,15 @@ def main(argv: list[str] | None = None) -> int:
     name = f"limits_{date.today().isoformat()}{'_quick' if args.quick else ''}.csv"
     out: Path = args.out or Path(__file__).resolve().parents[1] / "reports" / name
 
-    rows = measure(SIZES[:1] if args.quick else SIZES)
+    rows: list[Row] = []
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(COLUMNS)
-        writer.writerows(r.cells() for r in rows)
+        for row in measure(SIZES[:1] if args.quick else SIZES):
+            writer.writerow(row.cells())
+            file.flush()  # a long run that breaks off keeps what it measured
+            rows.append(row)
     print(f"wrote {out}")
 
     if args.verify:
