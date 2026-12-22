@@ -31,7 +31,7 @@ const doc = (id: string, name: string): PipelineFile => ({
   pipeline_id: id,
   name,
   revision: 1,
-  format_version: 2,
+  format_version: 3,
   nodes: [],
   edges: [],
   created_at: "2026-12-07T00:00:00Z",

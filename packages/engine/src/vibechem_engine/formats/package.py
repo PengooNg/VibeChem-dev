@@ -273,9 +273,18 @@ def build_package(
         )
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
-        # canvas groups and frames name nodes of the whole pipeline: the package keeps none (ADR-012)
+        # canvas groups, frames and annotations name/decorate the whole pipeline: the package keeps none (ADR-012)
         pipeline = PipelineFile.model_validate_json(
-            json.dumps({**plan.package_doc, "nodes": nodes, "groups": [], "frames": []})
+            json.dumps(
+                {
+                    **plan.package_doc,
+                    "format_version": 3,
+                    "nodes": nodes,
+                    "groups": [],
+                    "frames": [],
+                    "annotations": [],
+                }
+            )
         )
         manifest = ModelManifest(
             format_version=1,

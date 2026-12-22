@@ -42,7 +42,10 @@ export type PipelineNode = Node<
   "library"
 >;
 /** The saved document's own fields; `null` while no project pipeline is open. */
-export type PipelineMeta = Omit<PipelineFile, "nodes" | "edges" | "groups" | "frames">;
+export type PipelineMeta = Omit<
+  PipelineFile,
+  "nodes" | "edges" | "groups" | "frames" | "annotations"
+>;
 /** Longest note the file format accepts (DATA_MODEL.md §6.3). */
 export const NOTE_MAX = 2000;
 
@@ -349,7 +352,7 @@ export const usePipeline = create<PipelineState>()(
           nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, notes } } : n)),
         }));
       },
-      load: ({ nodes, edges, groups = [], frames = [], ...meta }) => {
+      load: ({ nodes, edges, groups = [], frames = [], annotations: _annotations = [], ...meta }) => {
         const ids = [
           ...nodes.map((n) => n.node_id),
           ...edges.map((e) => e.edge_id),

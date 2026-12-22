@@ -101,7 +101,7 @@ describe("request", () => {
   it("sends required headers and the body as JSON", async () => {
     const fetchFn = answer("{}");
     const body = {
-      format_version: 2,
+      format_version: 3,
       pipeline_id: "pl_1",
       name: "n",
       revision: 12,

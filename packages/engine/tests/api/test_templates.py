@@ -83,7 +83,7 @@ def project(client: TestClient, auth: dict[str, str], tmp_path: Path) -> Project
 def test_list_without_project_shows_builtins(client: TestClient, auth: dict[str, str]) -> None:
     response = client.get(f"{V1}/templates", headers=auth)
     assert response.status_code == 200, response.text
-    assert response.json() == {"templates": BUILTINS}
+    assert response.json() == {"templates": BUILTINS, "warnings": []}
 
 
 def test_list_with_project_lists_user_templates_sorted_by_file_name(
@@ -142,6 +142,10 @@ def test_broken_user_template_is_skipped_and_logged(
     messages = " ".join(record.getMessage() for record in caplog.records)
     assert "tpl_badjson.vct.json" in messages
     assert "tpl_badschema.vct.json" in messages
+    assert response.json()["warnings"] == [
+        {"file": "tpl_badjson.vct.json", "reason": "json"},
+        {"file": "tpl_badschema.vct.json", "reason": "schema"},
+    ]
 
 
 def test_create_from_template_without_dataset(project: Project) -> None:
@@ -150,12 +154,13 @@ def test_create_from_template_without_dataset(project: Project) -> None:
     doc = response.json()
     template = _builtin("tpl_nir_pls")
     assert doc["pipeline_id"].startswith("ppl_")
-    assert (doc["format_version"], doc["revision"], doc["name"]) == (2, 0, "NIR PLS")
+    assert (doc["format_version"], doc["revision"], doc["name"]) == (3, 0, "NIR PLS")
     assert doc["created_at"] == doc["updated_at"]
     assert doc["nodes"] == [n.model_dump(mode="json") for n in template.nodes]
     assert doc["edges"] == [e.model_dump(mode="json") for e in template.edges]
     assert doc["groups"] == []
     assert doc["frames"] == []
+    assert doc["annotations"] == []
     source = next(n for n in doc["nodes"] if n["block_id"] == "data.dataset")
     assert source["params"] == {"dataset_id": "dataset"}
     file = project.folder / "pipelines" / f"{doc['pipeline_id']}.vcp.json"

@@ -45,18 +45,25 @@ def summary(template: TemplateFile) -> dict[str, Any]:
     }
 
 
-def user_templates(path: Path) -> list[TemplateFile]:
-    """The project's readable, valid user templates, sorted by file name."""
+def user_templates(path: Path) -> tuple[list[TemplateFile], list[dict[str, str]]]:
+    """The project's readable, valid user templates (sorted by file name) and skipped warnings."""
     folder = path / "templates"
     if not folder.is_dir():
-        return []
+        return [], []
     found: list[TemplateFile] = []
+    warnings: list[dict[str, str]] = []
     for file in sorted(folder.glob("*.vct.json"), key=lambda item: item.name):
         try:
             found.append(load_template(file))
         except (OSError, FormatError) as exc:
             logger.warning("Skipping template file %s: %s", file, exc)
-    return found
+            reason = (
+                str(exc.params.get("reason", "invalid"))
+                if isinstance(exc, FormatError)
+                else "read_error"
+            )
+            warnings.append({"file": file.name, "reason": reason})
+    return found, warnings
 
 
 def find_template(
@@ -82,7 +89,10 @@ def make_templates_router(session: Session) -> APIRouter:
     def templates() -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             current = session.current
-            user = user_templates(current[0]) if current is not None else []
-        return {"templates": [summary(t) for t in (*builtin_templates(), *user)]}
+            user, warnings = user_templates(current[0]) if current is not None else ([], [])
+        return {
+            "templates": [summary(t) for t in (*builtin_templates(), *user)],
+            "warnings": warnings,
+        }
 
     return router

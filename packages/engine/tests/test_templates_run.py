@@ -33,7 +33,7 @@ def _pipeline(template_id: str) -> Pipeline:
     template = next(t for t in builtin_templates() if t.template_id == template_id)
     content: dict[str, Any] = instantiate(template, "ds")
     doc = PipelineFile(
-        format_version=2,
+        format_version=3,
         pipeline_id="ppl_tplrun",
         name=template_id,
         revision=0,

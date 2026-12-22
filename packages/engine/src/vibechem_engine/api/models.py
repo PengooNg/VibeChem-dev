@@ -42,6 +42,7 @@ __all__ = [
     "ResultSummary",
     "RunList",
     "RunSnapshot",
+    "SkippedTemplate",
     "StartedRun",
     "SystemInfo",
     "TemplateEntry",
@@ -256,8 +257,14 @@ class TemplateEntry(_Out):
     n_nodes: int
 
 
+class SkippedTemplate(_Out):
+    file: str
+    reason: str
+
+
 class TemplateList(_Out):
     templates: list[TemplateEntry]
+    warnings: list[SkippedTemplate]
 
 
 class Validation(_Out):

@@ -204,7 +204,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                 content = instantiate(template, body.dataset_id)
             stamp = _now()
             pipeline = PipelineFile(
-                format_version=2,
+                format_version=3,
                 pipeline_id=new_id("ppl"),
                 name=body.name,
                 revision=0,

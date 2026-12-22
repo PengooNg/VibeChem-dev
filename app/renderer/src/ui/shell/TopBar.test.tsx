@@ -45,7 +45,7 @@ const DOC = {
   pipeline_id: "ppl_1",
   name: "My Demo",
   revision: 1,
-  format_version: 2 as const,
+  format_version: 3 as const,
   created_at: "2026-12-16T00:00:00Z",
   updated_at: "2026-12-16T00:00:00Z",
   groups: [],
