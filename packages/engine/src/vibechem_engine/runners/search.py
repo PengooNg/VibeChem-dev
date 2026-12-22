@@ -47,11 +47,13 @@ _CV_PARAMS = frozenset(f.name for f in dataclasses.fields(CVParams))
 class Search:
     """One expanded search: per candidate its chain and its ``validate.cv`` node id, in
     candidate order; ``workers`` = the core budget of the stages with its branch tasks;
-    ``warning`` = ``VALIDATION_SEARCH_PARALLEL_ONLY`` for the search node, if raised."""
+    ``warning`` = ``VALIDATION_SEARCH_PARALLEL_ONLY`` for the search node, if raised;
+    ``generated`` = every added node by id, with the ``validate.cv`` node id of its candidate."""
 
     branches: list[tuple[Chain, str]]
     workers: int
     warning: VibeChemWarning | None
+    generated: dict[str, str]
 
 
 def expand_search(
@@ -112,8 +114,9 @@ def expand_search(
     cv_params = {k: v for k, v in raw.items() if k in _CV_PARAMS}
 
     branches: list[tuple[Chain, str]] = []
+    generated: dict[str, str] = {}
     for i, chain in enumerate(chains):
-        cand = f"{node_id}.c{i}"
+        cand, start = f"{node_id}.c{i}", len(nodes)
         added: list[tuple[str, str, str, str]] = []
         prev: tuple[str, str] = (feed["from_node"], feed["from_port"])
         prep_steps = [s for s in chain if s.block_id != model["block_id"]]
@@ -148,4 +151,6 @@ def expand_search(
             for k, (a, ap, b, bp) in enumerate(added)
         ]
         branches.append((chain, cand))
-    return {**pipeline, "nodes": nodes, "edges": edges}, Search(branches, workers, warning)
+        generated.update((n["node_id"], cand) for n in nodes[start:])
+    expanded = {**pipeline, "nodes": nodes, "edges": edges}
+    return expanded, Search(branches, workers, warning, generated)

@@ -49,9 +49,11 @@ __all__ = [
     "PIPELINE_LEAKAGE",
     "FoldScope",
     "ancestors",
+    "edges_into",
     "fitted_before",
     "row_leaks",
     "split_nodes",
+    "upstream",
 ]
 
 PIPELINE_LEAKAGE = "PIPELINE_LEAKAGE"
@@ -73,27 +75,40 @@ class FoldScope:
     nodes: frozenset[str]
 
 
-def ancestors(edges: Sequence[Edge], node_id: str) -> set[str]:
-    """``node_id`` and every node upstream of it."""
+def edges_into(edges: Iterable[Edge]) -> dict[str, list[Edge]]:
+    """The edges by the node they enter, in edge order (nodes without inputs are absent)."""
+    into: dict[str, list[Edge]] = {}
+    for e in edges:
+        into.setdefault(e["to_node"], []).append(e)
+    return into
+
+
+def upstream(into: Mapping[str, Sequence[Edge]], nodes: Iterable[str]) -> set[str]:
+    """``nodes`` and every node upstream of them; ``into`` from :func:`edges_into`."""
     seen: set[str] = set()
-    frontier = [node_id]
+    frontier = list(nodes)
     while frontier:
         n = frontier.pop()
         if n not in seen:
             seen.add(n)
-            frontier += [e["from_node"] for e in edges if e["to_node"] == n]
+            frontier += [e["from_node"] for e in into.get(n, ())]
     return seen
+
+
+def ancestors(edges: Sequence[Edge], node_id: str) -> set[str]:
+    """``node_id`` and every node upstream of it."""
+    return upstream(edges_into(edges), [node_id])
 
 
 def fitted_before(
     metas: Mapping[str, BlockMeta],
-    edges: Sequence[Edge],
-    order: Sequence[str],
+    into: Mapping[str, Sequence[Edge]],
+    rank: Mapping[str, int],
     nodes: Iterable[str],
 ) -> list[GraphIssue]:
-    """Rule 1 for fold source or split ``nodes``."""
-    upstream = set[str]().union(*(ancestors(edges, n) for n in nodes))
-    return [GraphIssue(PIPELINE_LEAKAGE, n) for n in order if n in upstream and metas[n].fitted]
+    """Rule 1 for fold source or split ``nodes``; ``rank`` = topological position."""
+    fitted = [n for n in upstream(into, nodes) if metas[n].fitted]
+    return [GraphIssue(PIPELINE_LEAKAGE, n) for n in sorted(fitted, key=rank.__getitem__)]
 
 
 def split_nodes(edges: Sequence[Edge]) -> set[str]:
@@ -103,30 +118,32 @@ def split_nodes(edges: Sequence[Edge]) -> set[str]:
 
 def row_leaks(
     metas: Mapping[str, BlockMeta],
-    edges: Sequence[Edge],
-    order: Sequence[str],
+    into: Mapping[str, Sequence[Edge]],
+    rank: Mapping[str, int],
     scopes: Sequence[FoldScope],
     sources: Mapping[str, str],
 ) -> list[GraphIssue]:
-    """Rule 2 outside the folds and in every fold scope, in topological order.
+    """Rule 2 outside the folds and in every fold scope, in topological order (``rank``).
 
     ``sources`` maps every node to its dataset identity (used for nodes without inputs).
     """
-    into: dict[str, list[Edge]] = {n: [] for n in metas}
-    for e in edges:
-        into[e["to_node"]].append(e)
-
-    outer = _Tagger(metas, into, order, sources, None, None)
+    outer = _Tagger(metas, into, sorted(metas, key=rank.__getitem__), sources, None, None)
     found: set[tuple[str, str]] = set()
     for tagger, nodes in [
         (outer, frozenset(metas)),
-        *((_Tagger(metas, into, order, sources, s, outer), s.nodes) for s in scopes),
+        # only the scope's own nodes: the others keep their outer tags (R108: linear in scopes)
+        *(
+            (
+                _Tagger(metas, into, sorted(s.nodes, key=rank.__getitem__), sources, s, outer),
+                s.nodes,
+            )
+            for s in scopes
+        ),
     ]:
         for n in nodes:
             tagged = tagger.inputs(n)
             fit_leaks = tagger.leaky_ports(n, tagged) if metas[n].fitted else []
             found |= {(n, p) for p in [*fit_leaks, *_stale_states(metas[n], tagged)]}
-    rank = {n: i for i, n in enumerate(order)}
     return [
         GraphIssue(PIPELINE_LEAKAGE, n, p)
         for n, p in sorted(found, key=lambda f: (rank[f[0]], f[1]))
@@ -141,7 +158,7 @@ class _Tagger:
     def __init__(
         self,
         metas: Mapping[str, BlockMeta],
-        into: Mapping[str, list[Edge]],
+        into: Mapping[str, Sequence[Edge]],
         order: Sequence[str],
         sources: Mapping[str, str],
         scope: FoldScope | None,
@@ -159,7 +176,8 @@ class _Tagger:
 
     def inputs(self, node: str) -> list[tuple[str, frozenset[Tag]]]:
         return [
-            (e["to_port"], self.stream(e["from_node"], e["from_port"])) for e in self.into[node]
+            (e["to_port"], self.stream(e["from_node"], e["from_port"]))
+            for e in self.into.get(node, ())
         ]
 
     def leaky_ports(self, node: str, inputs: Sequence[tuple[str, frozenset[Tag]]]) -> list[str]:
@@ -167,7 +185,7 @@ class _Tagger:
 
     def node_tags(self, node: str) -> frozenset[Tag]:
         if node not in self.memo:
-            if not self.into[node]:
+            if not self.into.get(node):
                 self.memo[node] = frozenset({(self.sources[node], ())})
             else:
                 tagged = self.inputs(node)

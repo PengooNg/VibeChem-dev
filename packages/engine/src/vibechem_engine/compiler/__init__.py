@@ -41,10 +41,11 @@ from vibechem_core.registry import Registry
 from vibechem_engine.compiler.leakage import (
     PIPELINE_LEAKAGE,
     FoldScope,
-    ancestors,
+    edges_into,
     fitted_before,
     row_leaks,
     split_nodes,
+    upstream,
 )
 from vibechem_engine.graph import GraphIssue, validate_graph
 from vibechem_engine.ports import RuleName, edge_rule
@@ -101,16 +102,16 @@ class Task:
 @dataclass(frozen=True, slots=True)
 class _Graph:
     metas: Mapping[str, BlockMeta]
-    edges: tuple[Edge, ...]
-    order: tuple[str, ...]  # topological
+    incoming: Mapping[str, Sequence[Edge]]  # by node, in edge order
+    rank: Mapping[str, int]  # node -> topological position, in that order
 
     def port_type(self, node_id: str, port_id: str, direction: Literal["inputs", "outputs"]) -> str:
         return next(
             p.port_type for p in getattr(self.metas[node_id], direction) if p.port_id == port_id
         )
 
-    def into(self, node_id: str) -> list[Edge]:
-        return [e for e in self.edges if e["to_node"] == node_id]
+    def into(self, node_id: str) -> Sequence[Edge]:
+        return self.incoming.get(node_id, ())
 
     def wire(self, edge: Edge, producer: Producer, port_id: str | None = None) -> TaskInput:
         src, port = edge["from_node"], edge["from_port"]
@@ -202,7 +203,7 @@ class FoldPlan:
         for node_id in self.nodes:
             edges = g.into(node_id)
 
-            def inputs(part: Part | None, edges: list[Edge] = edges) -> tuple[TaskInput, ...]:
+            def inputs(part: Part | None, edges: Sequence[Edge] = edges) -> tuple[TaskInput, ...]:
                 assert part is not None  # every fold task sees one part
                 return tuple(g.wire(e, producer(part)) for e in edges)
 
@@ -263,10 +264,11 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
     predecessors: dict[str, set[str]] = {node_id: set() for node_id in metas}
     for e in edges:
         predecessors[e["to_node"]].add(e["from_node"])
-    g = _Graph(metas, edges, tuple(graphlib.TopologicalSorter(predecessors).static_order()))
+    order = graphlib.TopologicalSorter(predecessors).static_order()
+    g = _Graph(metas, edges_into(edges), {n: i for i, n in enumerate(order)})
 
     tasks: list[Task] = []
-    for node_id in g.order:
+    for node_id in g.rank:
         wired = tuple(g.wire(e, g.top) for e in g.into(node_id))
         tasks += g.node_tasks(
             node_id, lambda _p, w=wired: w, lambda k, _p, n=node_id: f"{n}:{k}", (None,), None
@@ -288,8 +290,8 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
         n["node_id"]: json.dumps([n["block_id"], n.get("params", {})], sort_keys=True)
         for n in pipeline["nodes"]
     }
-    issues += fitted_before(metas, edges, g.order, split_nodes(edges))
-    issues += row_leaks(metas, edges, g.order, [p.scope() for p in plans.values()], sources)
+    issues += fitted_before(metas, g.incoming, g.rank, split_nodes(edges))
+    issues += row_leaks(metas, g.incoming, g.rank, [p.scope() for p in plans.values()], sources)
     issues = list({(i.code, i.node_id, i.port_id): i for i in issues}.values())
     if any(i.severity == "error" for i in issues):
         return CompiledPipeline((), {}, tuple(issues))
@@ -309,27 +311,28 @@ def _fold_plan(g: _Graph, node_id: str, refit: Edge) -> FoldPlan | list[GraphIss
         raise ValueError(f"folds producer {producer!r} must have exactly one Spectra input edge")
     source_key = (spectra[0]["from_node"], spectra[0]["from_port"])
 
-    downstream: set[str] = set()
-    frontier = [e["to_node"] for e in g.edges if (e["from_node"], e["from_port"]) == source_key]
-    while frontier:
-        n = frontier.pop()
-        if n not in downstream:
-            downstream.add(n)
-            frontier += [e["to_node"] for e in g.edges if e["from_node"] == n]
-    if refit["from_node"] not in downstream:
+    # The refit subgraph: what lies between the source stream and the refit port. Walked from
+    # the port upwards, so other branches of a search are never visited (R108).
+    nodes: dict[str, None] = {}
+    for n in sorted(upstream(g.incoming, [refit["from_node"]]), key=g.rank.__getitem__):
+        if any(
+            (e["from_node"], e["from_port"]) == source_key or e["from_node"] in nodes
+            for e in g.into(n)
+        ):
+            nodes[n] = None
+    if refit["from_node"] not in nodes:
         return [GraphIssue(PIPELINE_FOLDS_SOURCE_MISMATCH, node_id, refit["to_port"])]
 
-    leaky = fitted_before(g.metas, g.edges, g.order, [source_key[0]])
+    leaky = fitted_before(g.metas, g.incoming, g.rank, [source_key[0]])
     if leaky:
         return leaky
 
-    upstream = ancestors(g.edges, refit["from_node"])
     return FoldPlan(
         node_id=node_id,
         port_id=refit["to_port"],
         source=g.wire(spectra[0], g.top, "data"),
         folds=g.wire(folds_edge, g.top, "folds"),
-        nodes=tuple(n for n in g.order if n in downstream and n in upstream),
+        nodes=tuple(nodes),
         refit_edge=refit,
         _graph=g,
         _source_key=source_key,
