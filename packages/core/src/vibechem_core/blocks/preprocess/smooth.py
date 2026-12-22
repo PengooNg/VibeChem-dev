@@ -56,7 +56,7 @@ class SmoothParams:
 
 class Smooth(Block):
     block_id = "preprocess.smooth"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-smooth"
     references = ("virtanen2020scipy",)
     fitted = False

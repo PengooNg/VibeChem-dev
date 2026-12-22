@@ -118,7 +118,7 @@ def _unique_name(base: str, used: set[str]) -> str:
 
 class Correlation(Block):
     block_id = "explore.correlation"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-correlation"
     references = ("virtanen2020scipy",)
     fitted = False

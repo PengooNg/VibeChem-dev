@@ -61,7 +61,7 @@ class PCRParams:
 
 class PCR(Block):
     block_id = "model.pcr"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-pcr"
     references = ("massy1965pcr", "martens1989", "mevik2007pls", "pedregosa2011sklearn")
     fitted = True

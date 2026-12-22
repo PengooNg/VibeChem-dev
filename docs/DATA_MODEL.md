@@ -1213,7 +1213,7 @@ Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is
 Each contract below lands in its named Phase 7 stage and supersedes the matching earlier section where noted.
 
 ### 9.1 Persistent settings (`userData/settings.json`, Stage 2.3 / R79)
-- Stored atomically by Electron main (`app/main/settings.ts`), schema-versioned (`version: 1`, `active_profile`, `profiles[name]`), and replayed to `PUT /settings` on every engine start/restart (`cores_to_use`, `memory_budget_fraction`, `cache_cap_bytes`, `default_seed`).
+- Stored atomically by Electron main (`app/main/settings.ts`), schema-versioned (`schema_version: 1`, `profiles[name]`, default profile `"default"`), and replayed to `PUT /settings` on every engine start/restart (`cores_to_use`, `memory_budget_fraction`, `cache_cap_bytes`, `default_seed`).
 - Default cores (§2.2 / A10): `clamp(physical_cores // 3, 1, 8)`, capped further when machine/free RAM is low.
 
 ### 9.2 Import roles, multi-sheet Excel, and multi-output Data nodes (Stages 1.4, 2.2, 5.1)

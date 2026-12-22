@@ -739,8 +739,39 @@ def _is_sample_row(rows: Sequence[Sequence[Cell]]) -> bool:
         column = [_finite_number(row[0]) for row in rows]
         if all(a is not None and b is not None and b - a == 1 for a, b in pairwise(column)):
             return True
+    # A long strictly monotonic numeric header run (e.g. Raman cm-1 over counts or um over A)
+    # is a real spectral axis, never an unlabelled sample row.
+    if _has_long_monotonic_run(first, min_length=10):
+        return False
     has_decimals = not all(value.is_integer() for value in numbers.values())
     return has_decimals and all(like_values_under(i) for i in numbers)
+
+
+def _has_long_monotonic_run(header: Sequence[str], *, min_length: int) -> bool:
+    """True when ``header`` holds at least ``min_length`` adjacent strictly ordered numbers."""
+    run = 0
+    direction = 0.0
+    previous: float | None = None
+    for cell in header:
+        value = _finite_number(cell)
+        if value is None:
+            run, direction, previous = 0, 0.0, None
+            continue
+        if previous is None:
+            run, direction, previous = 1, 0.0, value
+            continue
+        step = float(np.sign(value - previous))
+        if step == 0.0:
+            run, direction, previous = 1, 0.0, value
+        elif direction in (0.0, step):
+            run += 1
+            direction = step
+            previous = value
+            if run >= min_length:
+                return True
+        else:
+            run, direction, previous = 2, step, value
+    return False
 
 
 def _axis_order_warnings(header: Sequence[str], spectral: range) -> list[ImportWarning]:

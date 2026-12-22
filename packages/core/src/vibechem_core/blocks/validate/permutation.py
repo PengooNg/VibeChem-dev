@@ -313,7 +313,7 @@ def prepare_permutation(
 
 class PermutationTest(Block):
     block_id = "validate.permutation"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-permutation"
     references = ("lindgren1996permutation", "phipson2010permutation", "stone1974cv")
     fitted = False

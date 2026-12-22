@@ -88,7 +88,7 @@ class PLSParams:
 
 class PLS(Block):
     block_id = "model.pls"
-    version = "1.1.0"
+    version = "1.1.1"
     icon = "glyph-pls"
     references = (
         "wold1984collinearity",

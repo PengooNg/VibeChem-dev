@@ -60,7 +60,7 @@ class ConvertParams:
 
 class Convert(Block):
     block_id = "preprocess.convert"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-convert"
     references = ("kubelka1931",)
     fitted = False

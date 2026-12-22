@@ -400,3 +400,33 @@ def test_normalize_numeric_ids_is_opt_in() -> None:
 def test_normalize_never_joins_two_different_ids(ids: list[str], table_ids: list[str]) -> None:
     with pytest.raises(ValueError, match="leading zeros"):
         merge(ids, table_ids, normalize_numeric_ids=True)
+
+
+@pytest.mark.parametrize("first_header", ["", "Spectrum"])
+def test_raman_counts_and_micrometre_axes_are_not_mistaken_for_sample_rows(
+    tmp_path: Path, first_header: str
+) -> None:
+    # Blocker 2 regression: Raman shifts (400..1800 cm-1) over counts ~1000 and
+    # micrometre axes (0.4..2.5 um) over absorbance have decimal headers matching
+    # the scale of the data rows, but form long strictly monotonic spectral axes.
+    shifts = [f"{400.5 + i * 25.0:.1f}" for i in range(20)]
+    raman_rows = [f"{first_header}," + ",".join(shifts)]
+    for r in range(6):
+        vals = ",".join(f"{950.0 + r * 12.0 + i * 3.0:.1f}" for i in range(20))
+        raman_rows.append(f"R{r},{vals}")
+    raman = tmp_path / f"raman_{first_header or 'blank'}.csv"
+    raman.write_text("\n".join(raman_rows) + "\n", encoding="utf-8")
+    out_r = read_table(raman)
+    spec_r = out_r.suggested_roles["spectral_columns"]
+    assert spec_r is not None and spec_r["count"] == 20
+
+    um_axis = [f"{0.40 + i * 0.10:.2f}" for i in range(15)]
+    um_rows = [f"{first_header}," + ",".join(um_axis)]
+    for r in range(5):
+        vals = ",".join(f"{0.45 + r * 0.05 + i * 0.08:.2f}" for i in range(15))
+        um_rows.append(f"U{r},{vals}")
+    um_file = tmp_path / f"um_{first_header or 'blank'}.csv"
+    um_file.write_text("\n".join(um_rows) + "\n", encoding="utf-8")
+    out_u = read_table(um_file)
+    spec_u = out_u.suggested_roles["spectral_columns"]
+    assert spec_u is not None and spec_u["count"] == 15

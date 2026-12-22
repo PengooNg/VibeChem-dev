@@ -83,7 +83,7 @@ class CVParams:
 
 class CrossValidation(Block):
     block_id = "validate.cv"
-    version = "1.1.0"
+    version = "1.1.1"
     icon = "glyph-cv"
     references = (
         "stone1974cv",
