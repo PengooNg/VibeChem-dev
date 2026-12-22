@@ -2,14 +2,15 @@
 // app/renderer/src/canvas/SkeletonCanvas.tsx — pipeline canvas: blocks from the library, typed
 // connections (UI_GUIDE.md §6, §8). The file keeps its walking-skeleton name (T4.08b removed the
 // fixed Dataset → SNV blocks).
-// Navigation (T4.06e): minimap and zoom controls, §8 shortcuts, undo/redo of the drawn pipeline.
+// Navigation (T4.06e): minimap and canvas controls, §8 shortcuts, undo/redo of the drawn pipeline.
+// A drag on the empty canvas draws a selection box; the hand tool, Space or the middle button pan.
 // Insert (T4.06f): quick insert from a dropped wire or a double-click, and the `Ctrl/⌘+K` palette,
 // both through `BlockPicker`; right-click menus (`CanvasMenu`) and the selection bar.
 import "@xyflow/react/dist/style.css";
 
+import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   Background,
-  Controls,
   type Dimensions,
   type FinalConnectionState,
   type HandleType,
@@ -17,10 +18,26 @@ import {
   type NodeChange,
   ReactFlow,
   type ReactFlowInstance,
+  type Rect,
+  SelectionMode,
+  useReactFlow,
+  useStore,
   type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import {
+  ChevronRight,
+  Focus,
+  Hand,
+  Map as MapIcon,
+  Maximize,
+  MoveUpRight,
+  Network,
+  Pencil,
+  Type,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -35,9 +52,10 @@ import {
   ungroupSelection,
   useCanvasView,
 } from "@/state/canvasView";
+import { registerCommandHandler } from "@/state/commands";
 import { explainRunRefusal, startRun, useExecution } from "@/state/execution";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
-import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
+import { addSmart, endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
@@ -46,13 +64,14 @@ import { arrange } from "./arrange";
 import { autoLayout } from "./autoLayout";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
+import { CanvasNotes } from "./CanvasNotes";
 import { matchingPort, refusal, refusalText, toConnection } from "./connection";
 import { GLYPHS } from "./glyphs/glyphs";
 import { GroupNode } from "./GroupNode";
 import { groupView, type ViewNode } from "./groupView";
 import { LibraryNode } from "./LibraryNode";
 import { RegionNode } from "./RegionNode";
-import { SelectionBar } from "./SelectionBar";
+import { Action, SelectionBar, TIP_DELAY_MS } from "./SelectionBar";
 import { ignoredKey, useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { usePortTypes } from "./usePortTypes";
@@ -64,14 +83,27 @@ const NODE_TYPES = {
   collapsedGroup: GroupNode,
   region: RegionNode,
 };
-const FIT = { padding: 0.4, maxZoom: 1.25 };
+const FIT = { padding: 0.1, maxZoom: 1.25 };
 /** `Del` (UI_GUIDE.md §8) as well as React Flow's default `Backspace`. */
 const DELETE_KEYS = ["Backspace", "Delete"];
 /** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
-/** Smaller than React Flow's 200 × 150: the canvas shares the window with the drawer. */
-const MINIMAP_SIZE = { width: 160, height: 100 };
+const NO_WATERMARK = { hideAttribution: true };
+/** Small at rest; under the pointer it grows to 168 × 112 px (`hover:scale-140`). */
+const MINIMAP_SIZE = { width: 120, height: 80 };
+/** A canvas narrower than this has no room for the minimap, px. */
+const MINIMAP_MIN_CANVAS = 900;
+/** Block size assumed until it is measured, canvas px. */
+const UNMEASURED = { width: 192, height: 112 };
+/**
+ * The selection box in the theme's own colour, and no pointing hand on a canvas that selects (React
+ * Flow's default; C9: nothing to press there).
+ */
+const CANVAS =
+  "[--xy-selection-background-color:color-mix(in_oklab,var(--focus)_8%,transparent)] [--xy-selection-border:1px_solid_var(--focus)] [&_.selection]:cursor-default!";
+/** The middle button always pans; the left one draws a selection box. */
+const PAN_BUTTONS = [1];
 
 /** The picker's box (`w-72`, `max-h-80`) and its margin to the canvas edge, px. */
 const PICKER = { width: 288, height: 320, margin: 8 };
@@ -95,6 +127,134 @@ function minimapColor(node: CanvasNode): string {
   if (node.type === "region") return "transparent";
   const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
+}
+
+function rectOf(n: PipelineNode): Rect {
+  const { width = UNMEASURED.width, height = UNMEASURED.height } = n.measured ?? {};
+  return { ...n.position, width, height };
+}
+
+/** The box around blocks, canvas px. */
+function boundsOf(nodes: readonly PipelineNode[]): Rect {
+  const rects = nodes.map(rectOf);
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((r) => r.x + r.width)) - x,
+    height: Math.max(...rects.map((r) => r.y + r.height)) - y,
+  };
+}
+
+/** Whether the canvas is wide enough for the minimap (React Flow observes the size of its box). */
+const useMinimapFits = () => useStore((s) => s.width >= MINIMAP_MIN_CANVAS);
+
+function Overview() {
+  const shown = useCanvasView((s) => s.minimapVisible);
+  if (!useMinimapFits() || !shown) return null;
+  return (
+    <MiniMap
+      position="bottom-right"
+      nodeColor={minimapColor}
+      nodeBorderRadius={2}
+      style={{ ...MINIMAP_SIZE, margin: 12, pointerEvents: "auto" }}
+      className="origin-bottom-right transition-[scale] duration-(--dur-2) ease-(--ease-out) hover:scale-140 motion-reduce:transition-none"
+    />
+  );
+}
+
+const DIVIDER = <span aria-hidden className="bg-border mx-1 h-5 w-px" />;
+const TOGGLE = "aria-pressed:bg-surface-2 aria-pressed:text-primary";
+
+/** The bar at the bottom left: zoom, fit, tidy up, and the canvas tools and modes. */
+function CanvasControls({
+  onFit,
+  onTidy,
+  canNote,
+}: {
+  onFit: () => void;
+  onTidy: () => void;
+  canNote: boolean;
+}) {
+  const { t } = useTranslation();
+  const { zoomIn, zoomOut } = useReactFlow();
+  const { tool, handMode, focusMode, minimapVisible } = useCanvasView();
+  const { setTool, toggleHandMode, toggleFocusMode, toggleMinimap } = useCanvasView.getState();
+  const mapFits = useMinimapFits();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const showNotes = notesOpen && canNote;
+  return (
+    <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
+      <div
+        role="toolbar"
+        aria-label={t("canvas.controls")}
+        className="bg-surface absolute bottom-3 left-3 z-(--z-overlay) flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-lg border p-1"
+      >
+        <Action label={t("canvas.zoom_in")} icon={ZoomIn} onClick={() => void zoomIn()} />
+        <Action label={t("canvas.zoom_out")} icon={ZoomOut} onClick={() => void zoomOut()} />
+        <Action label={t("canvas.fit_view")} icon={Maximize} onClick={onFit} />
+        <Action
+          label={t("canvas.tidy", { defaultValue: "Tidy up" })}
+          icon={Network}
+          onClick={onTidy}
+        />
+        {DIVIDER}
+        <Action
+          label={t("canvas.hand_tool", { defaultValue: "Hand tool" })}
+          icon={Hand}
+          aria-pressed={handMode}
+          onClick={toggleHandMode}
+          className={TOGGLE}
+        />
+        <Action
+          label={t("toolbar.focus_mode")}
+          icon={Focus}
+          aria-pressed={focusMode}
+          onClick={toggleFocusMode}
+          className={TOGGLE}
+        />
+        <Action
+          label={t("canvas.minimap")}
+          icon={MapIcon}
+          aria-pressed={minimapVisible && mapFits}
+          disabled={!mapFits}
+          onClick={toggleMinimap}
+          className={TOGGLE}
+        />
+        {DIVIDER}
+        <Action
+          label={t("canvas.notes_tool", { defaultValue: "Notes" })}
+          icon={Pencil}
+          aria-expanded={showNotes}
+          disabled={!canNote}
+          onClick={() => {
+            setNotesOpen(!showNotes);
+            setTool("select");
+          }}
+          className="aria-expanded:bg-surface-2"
+        />
+        {showNotes &&
+          (
+            [
+              ["text", t("canvas.notes_text", { defaultValue: "Text box" }), Type],
+              ["arrow", t("canvas.notes_arrow", { defaultValue: "Arrow" }), MoveUpRight],
+            ] as const
+          ).map(([kind, label, icon]) => (
+            <Action
+              key={kind}
+              label={label}
+              icon={icon}
+              aria-pressed={tool === kind}
+              onClick={() => {
+                setTool(tool === kind ? "select" : kind);
+              }}
+              className={TOGGLE}
+            />
+          ))}
+      </div>
+    </Tooltip.Provider>
+  );
 }
 
 interface SkeletonCanvasProps {
@@ -123,7 +283,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const project = useProject((s) => s.project);
   const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
-  const { entered, region, focusMode } = useCanvasView();
+  const { entered, region, focusMode, handMode } = useCanvasView();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
@@ -230,6 +390,27 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     "auto-layout": runAutoLayout,
   });
 
+  useEffect(
+    () => registerCommandHandler("view.toggle_minimap", useCanvasView.getState().toggleMinimap),
+    [],
+  );
+  // Where a block added without a drop point goes (`addSmart`); unknown while the canvas is hidden.
+  useEffect(() => {
+    useCanvasView.setState({
+      center: () => {
+        const box = pane.current?.getBoundingClientRect();
+        if (box === undefined || box.width === 0) return undefined;
+        return flow.current?.screenToFlowPosition({
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+        });
+      },
+    });
+    return () => {
+      useCanvasView.setState({ center: null });
+    };
+  }, []);
+
   // Centre on a node when the Run HUD progress pill is clicked (TASKS.md T4.09b).
   useEffect(() => {
     if (focusNodeRequest === null) return;
@@ -257,7 +438,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
 
   // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
   useEffect(() => {
-    useCanvasView.setState({ entered: null, region: null });
+    useCanvasView.setState({ entered: null, region: null, notes: [], tool: "select" });
   }, [active]);
   useEffect(() => {
     if (entered !== null && inGroup === null) useCanvasView.getState().leave();
@@ -292,10 +473,24 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     };
   }, [inGroup, insert, palette, sheet]);
 
-  // A block added without a drop point may land outside the view: bring everything into view.
+  // A block added without a drop point may land outside the view: bring everything into view then.
+  // One that can be seen leaves the view alone, except the first, which a fit centres.
   useEffect(() => {
     if (unplaced === 0) return;
-    const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));
+    const frame = requestAnimationFrame(() => {
+      const { nodes: all } = usePipeline.getState();
+      const added = all.at(-1);
+      const box = pane.current?.getBoundingClientRect();
+      if (flow.current === null || added === undefined || box === undefined) return;
+      const { x, y, width, height } = rectOf(added);
+      const { x: left, y: top, zoom } = flow.current.getViewport();
+      const seen =
+        x * zoom + left >= 0 &&
+        y * zoom + top >= 0 &&
+        (x + width) * zoom + left <= box.width &&
+        (y + height) * zoom + top <= box.height;
+      if (all.length === 1 || !seen) void flow.current.fitView(FIT);
+    });
     return () => {
       cancelAnimationFrame(frame);
     };
@@ -498,6 +693,13 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         onDelete={endBatch}
         deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
+        selectionOnDrag
+        selectionMode={SelectionMode.Partial}
+        panOnDrag={handMode ? true : PAN_BUTTONS}
+        panOnScroll
+        zoomOnPinch
+        proOptions={NO_WATERMARK}
+        className={CANVAS}
         onDoubleClick={(event) => {
           if (
             event.target instanceof Element &&
@@ -507,10 +709,6 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
           }
         }}
         ariaLabelConfig={{
-          "controls.ariaLabel": t("canvas.controls"),
-          "controls.zoomIn.ariaLabel": t("canvas.zoom_in"),
-          "controls.zoomOut.ariaLabel": t("canvas.zoom_out"),
-          "controls.fitView.ariaLabel": t("canvas.fit_view"),
           "minimap.ariaLabel": t("canvas.minimap"),
         }}
         connectionRadius={SNAP_RADIUS}
@@ -538,6 +736,9 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         onNodeClick={(_, node) => {
           if (node.type === "library") useCanvasView.getState().select(null);
         }}
+        onSelectionStart={() => {
+          useCanvasView.getState().select(null);
+        }}
         onPaneClick={() => {
           useCanvasView.getState().select(null);
         }}
@@ -563,13 +764,9 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         }}
       >
         <Background gap={16} size={1} color="var(--border)" />
-        <MiniMap
-          position="bottom-right"
-          nodeColor={minimapColor}
-          nodeBorderRadius={2}
-          style={MINIMAP_SIZE}
-        />
-        <Controls position="bottom-right" showInteractive={false} fitViewOptions={FIT} />
+        {inGroup === null && <CanvasNotes />}
+        <Overview />
+        <CanvasControls onFit={fitAll} onTidy={runAutoLayout} canNote={inGroup === null} />
         {sheet && (
           <ShortcutSheet
             onClose={() => {
@@ -599,6 +796,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         )}
         {chosen.length >= 2 && inGroup === null && (
           <SelectionBar
+            bounds={boundsOf(chosen)}
             count={chosen.length}
             canGroup={groupable({ nodes, groups }).length >= 2}
             onGroup={() => {
@@ -644,7 +842,8 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
             commands={commands}
             onPick={(blockId) => {
               useLibraryPrefs.getState().recordRecent(blockId);
-              add(blockId);
+              const center = useCanvasView.getState().center?.();
+              addSmart(blockId, { blocks: blocks ?? [], compatibility, center });
             }}
             onClose={closePalette}
             style={{ left: "50%", top: 12, translate: "-50% 0" }}

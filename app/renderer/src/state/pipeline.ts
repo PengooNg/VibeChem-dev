@@ -4,9 +4,10 @@
 // Nodes and edges are kept in React Flow's own shapes (the usual zustand + React Flow pattern);
 // node ids `nd_<n>` and edge ids `eg_<n>` follow DATA_MODEL.md §2.6. `load` and `toDocument`
 // convert from and to the saved pipeline document (§2.6, §6.3), keeping what the canvas does not
-// edit (params, labels, block versions) so a reload is unchanged.
+// edit (params, labels, block versions) so a reload is unchanged. Free canvas notes keep the file's
+// own shape (`annotations`, ids `nt_<n>`).
 //
-// Undo/redo (UI_GUIDE.md §8) is zundo's `temporal` history over the drawn nodes and edges only:
+// Undo/redo (UI_GUIDE.md §8) is zundo's `temporal` history over what the user draws only:
 // selection, measured sizes and `meta` are not history. A drag or a delete is one entry
 // (`startBatch` / `endBatch`); `load` starts a fresh history.
 import {
@@ -23,10 +24,18 @@ import { temporal } from "zundo";
 import { create } from "zustand";
 
 import type { Schemas } from "@/api/client";
+import { type Compatibility, matchingPort, refusal } from "@/canvas/connection";
+import type { BlockSummary } from "@/library/useBlocks";
 
 export type PipelineFile = Schemas["PipelineFile"];
 export type Group = Schemas["Group"];
 export type Frame = Schemas["Frame"];
+/** A free note on the canvas: a text box or an arrow (DATA_MODEL.md §6.3). */
+export type Annotation = NonNullable<PipelineFile["annotations"]>[number];
+export type TextAnnotation = Extract<Annotation, { kind: "text" }>;
+export type ArrowAnnotation = Extract<Annotation, { kind: "arrow" }>;
+type AnnotationPatch =
+  Partial<Omit<TextAnnotation, "id" | "kind">> | Partial<Omit<ArrowAnnotation, "id" | "kind">>;
 type Params = PipelineFile["nodes"][number]["params"];
 
 export type PipelineNode = Node<
@@ -57,6 +66,8 @@ interface PipelineState {
   groups: Group[];
   /** Labelled regions drawn behind blocks. */
   frames: Frame[];
+  /** Free text boxes and arrows; they never change what a run computes. */
+  annotations: Annotation[];
   /** Blocks added without a drop point so far; they fill a grid under the skeleton pipeline. */
   unplaced: number;
   next: number;
@@ -90,6 +101,17 @@ interface PipelineState {
   removeFrame: (frameId: string) => void;
   /** Set a block's note; blank text removes it. */
   setNote: (nodeId: string, text: string) => void;
+  /** Add a text box with its top left at `at`; returns its id. */
+  addTextNote: (at: XYPosition, text?: string) => string;
+  /** Add an arrow that points at `to`; returns its id. */
+  addArrowNote: (from: XYPosition, to: XYPosition) => string;
+  /** Move or edit one note; a text box given blank text goes away. */
+  updateAnnotation: (id: string, patch: AnnotationPatch) => void;
+  removeAnnotations: (ids: readonly string[]) => void;
+  /** Copy notes a little lower right; returns the new ids. */
+  duplicateAnnotations: (ids: readonly string[]) => string[];
+  /** The same for notes that may no longer be on this canvas (the clipboard). */
+  pasteAnnotations: (notes: readonly Annotation[]) => string[];
   /** Replace the canvas with a saved pipeline. */
   load: (doc: PipelineFile) => void;
 }
@@ -105,10 +127,11 @@ const DUPLICATE_OFFSET = 24;
 const HISTORY_LIMIT = 100;
 
 /** What undo restores: the parts of nodes and edges the user changes. */
-type Tracked = Pick<PipelineState, "nodes" | "edges" | "groups" | "frames">;
-const tracked = ({ nodes, edges, groups, frames }: Tracked): Tracked => ({
+type Tracked = Pick<PipelineState, "nodes" | "edges" | "groups" | "frames" | "annotations">;
+const tracked = ({ nodes, edges, groups, frames, annotations }: Tracked): Tracked => ({
   groups,
   frames,
+  annotations,
   nodes: nodes.map(({ id, type, position, data }) => ({ id, type, position, data })),
   edges: edges.map(({ id, source, sourceHandle, target, targetHandle }) => ({
     id,
@@ -139,28 +162,63 @@ const same = (a: Tracked, b: Tracked) => JSON.stringify(a) === JSON.stringify(b)
 /** Number after the last `_` of an id (`nd_12` → 12), or 0. */
 const serial = (id: string) => Number(/_(\d+)$/.exec(id)?.[1] ?? 0);
 
-/** Whether a block at `slot` overlaps any block already on the canvas (padded clear space). */
-function slotFree(slot: number, nodes: readonly PipelineNode[]): boolean {
-  const x = (slot % COLUMNS) * SLOT.stepX;
-  const y = SLOT.top + Math.floor(slot / COLUMNS) * SLOT.stepY;
+/** A note moved by `dx`, `dy` canvas px. */
+export function shiftNote(note: Annotation, dx: number, dy: number): Annotation {
+  if (note.kind === "text") return { ...note, x: note.x + dx, y: note.y + dy };
+  return {
+    ...note,
+    x1: note.x1 + dx,
+    y1: note.y1 + dy,
+    x2: note.x2 + dx,
+    y2: note.y2 + dy,
+  };
+}
+
+/** The blocks that a new block at (`x`, `y`) would overlap (padded clear space). */
+function blocksAt({ x, y }: XYPosition, nodes: readonly PipelineNode[]): PipelineNode[] {
   const left = x - SLOT_PADDING;
   const right = x + NODE_SIZE.width + SLOT_PADDING;
   const top = y - SLOT_PADDING;
   const bottom = y + NODE_SIZE.height + SLOT_PADDING;
-  return nodes.every((n) => {
+  return nodes.filter((n) => {
     const width = n.measured?.width ?? NODE_SIZE.width;
     const height = n.measured?.height ?? NODE_SIZE.height;
     const nx = n.position.x;
     const ny = n.position.y;
-    return nx >= right || nx + width <= left || ny >= bottom || ny + height <= top;
+    return nx < right && nx + width > left && ny < bottom && ny + height > top;
   });
 }
+
+const slotPosition = (slot: number): XYPosition => ({
+  x: (slot % COLUMNS) * SLOT.stepX,
+  y: SLOT.top + Math.floor(slot / COLUMNS) * SLOT.stepY,
+});
 
 /** First grid slot from 0 that does not overlap any existing block. */
 function firstFreeSlot(nodes: readonly PipelineNode[]): number {
   let slot = 0;
-  while (!slotFree(slot, nodes)) slot += 1;
+  while (blocksAt(slotPosition(slot), nodes).length > 0) slot += 1;
   return slot;
+}
+
+/** The free place nearest `center`: the block centred on it, else in rings of grid steps around it. */
+function freeAround(center: XYPosition, nodes: readonly PipelineNode[]): XYPosition {
+  for (let ring = 0; ; ring += 1) {
+    const free: { at: XYPosition; far: number }[] = [];
+    for (let row = ring; row >= -ring; row -= 1) {
+      for (let column = ring; column >= -ring; column -= 1) {
+        if (Math.max(Math.abs(row), Math.abs(column)) !== ring) continue; // an inner ring: tried
+        const [dx, dy] = [column * SLOT.stepX, row * SLOT.stepY];
+        const at = {
+          x: Math.round(center.x - NODE_SIZE.width / 2 + dx),
+          y: Math.round(center.y - NODE_SIZE.height / 2 + dy),
+        };
+        if (blocksAt(at, nodes).length === 0) free.push({ at, far: Math.hypot(dx, dy) });
+      }
+    }
+    const [nearest] = free.sort((a, b) => a.far - b.far);
+    if (nearest !== undefined) return nearest.at;
+  }
 }
 
 export const usePipeline = create<PipelineState>()(
@@ -171,16 +229,14 @@ export const usePipeline = create<PipelineState>()(
       edges: [],
       groups: [],
       frames: [],
+      annotations: [],
       unplaced: 0,
       next: 1,
       add: (blockId, position) => {
         const id = `nd_${String(get().next)}`;
         set((s) => {
           const slot = position === undefined ? firstFreeSlot(s.nodes) : s.unplaced;
-          const at = position ?? {
-            x: (slot % COLUMNS) * SLOT.stepX,
-            y: SLOT.top + Math.floor(slot / COLUMNS) * SLOT.stepY,
-          };
+          const at = position ?? slotPosition(slot);
           const node: PipelineNode = {
             id,
             type: "library",
@@ -352,17 +408,67 @@ export const usePipeline = create<PipelineState>()(
           nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, notes } } : n)),
         }));
       },
-      load: ({ nodes, edges, groups = [], frames = [], annotations: _annotations = [], ...meta }) => {
+      addTextNote: (at, text = "") => {
+        const id = `nt_${String(get().next)}`;
+        const note: Annotation = {
+          id,
+          kind: "text",
+          x: at.x,
+          y: at.y,
+          text: text.slice(0, NOTE_MAX),
+        };
+        set((s) => ({ annotations: [...s.annotations, note], next: s.next + 1 }));
+        return id;
+      },
+      addArrowNote: (from, to) => {
+        const id = `nt_${String(get().next)}`;
+        const note: Annotation = { id, kind: "arrow", x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+        set((s) => ({ annotations: [...s.annotations, note], next: s.next + 1 }));
+        return id;
+      },
+      updateAnnotation: (id, patch) => {
+        const text = "text" in patch ? patch.text : undefined;
+        if (text?.trim() === "") {
+          get().removeAnnotations([id]);
+          return;
+        }
+        const change = text === undefined ? patch : { ...patch, text: text.slice(0, NOTE_MAX) };
+        set((s) => ({
+          annotations: s.annotations.map((a) =>
+            a.id === id ? ({ ...a, ...change } as Annotation) : a,
+          ),
+        }));
+      },
+      removeAnnotations: (ids) => {
+        set((s) => ({ annotations: s.annotations.filter((a) => !ids.includes(a.id)) }));
+      },
+      duplicateAnnotations: (ids) =>
+        get().pasteAnnotations(get().annotations.filter((a) => ids.includes(a.id))),
+      pasteAnnotations: (notes) => {
+        const first = get().next;
+        const copies = notes.map((a, i) => ({
+          ...shiftNote(a, DUPLICATE_OFFSET, DUPLICATE_OFFSET),
+          id: `nt_${String(first + i)}`,
+        }));
+        set((s) => ({
+          annotations: [...s.annotations, ...copies],
+          next: s.next + copies.length,
+        }));
+        return copies.map((a) => a.id);
+      },
+      load: ({ nodes, edges, groups = [], frames = [], annotations = [], ...meta }) => {
         const ids = [
           ...nodes.map((n) => n.node_id),
           ...edges.map((e) => e.edge_id),
           ...groups.map((g) => g.group_id),
           ...frames.map((f) => f.frame_id),
+          ...annotations.map((a) => a.id),
         ];
         set({
           meta,
           groups,
           frames,
+          annotations,
           nodes: nodes.map((n) => ({
             id: n.node_id,
             type: "library",
@@ -418,6 +524,69 @@ export function endBatch(): void {
   }));
 }
 
+/** How far right of the selected block a new one lands, canvas px, at least. */
+const BESIDE = 170;
+
+/**
+ * Add a block the user did not drop at a point, as one undo entry. With one block selected it goes
+ * to the right of it (lower when that place is taken), wired on when exactly one output of that
+ * block fits; else to the free place nearest `center` (the middle of the view), or without one to
+ * the grid. Returns its id.
+ */
+export function addSmart(
+  blockId: string,
+  {
+    blocks,
+    compatibility,
+    center,
+  }: {
+    blocks: readonly BlockSummary[];
+    compatibility: readonly Compatibility[];
+    center?: XYPosition;
+  },
+): string {
+  const { nodes, add, connect } = usePipeline.getState();
+  const [from, ...others] = nodes.filter((n) => n.selected === true);
+  if (from === undefined || others.length > 0) {
+    if (center === undefined) return add(blockId);
+    const id = add(blockId, freeAround(center, nodes));
+    usePipeline.setState((s) => ({ unplaced: s.unplaced + 1 }));
+    return id;
+  }
+  const width = from.measured?.width ?? NODE_SIZE.width;
+  const at = {
+    x: from.position.x + Math.max(BESIDE, width + SLOT_PADDING),
+    y: from.position.y,
+  };
+  for (let taken = blocksAt(at, nodes); taken.length > 0; taken = blocksAt(at, nodes)) {
+    at.y = Math.max(
+      ...taken.map((n) => n.position.y + (n.measured?.height ?? NODE_SIZE.height) + SLOT_PADDING),
+    );
+  }
+  startBatch();
+  const id = add(blockId, at);
+  usePipeline.setState((s) => ({ unplaced: s.unplaced + 1 }));
+  const block = blocks.find((b) => b.block_id === blockId);
+  const outputs = blocks.find((b) => b.block_id === from.data.blockId)?.outputs ?? [];
+  const now = usePipeline.getState();
+  const wires = outputs.flatMap((output) => {
+    const input =
+      block === undefined ? null : matchingPort(block, "source", output.port_type, compatibility);
+    if (input === null) return [];
+    const wire = {
+      source: from.id,
+      sourceHandle: output.port_id,
+      target: id,
+      targetHandle: input,
+    };
+    return refusal(wire, now.nodes, now.edges, blocks, compatibility) === null ? [wire] : [];
+  });
+  const [wire] = wires;
+  if (wire !== undefined && wires.length === 1) connect(wire);
+  endBatch();
+  return id;
+}
+
 /**
  * The pipeline document of the canvas (DATA_MODEL.md §2.6); `null` without an open pipeline or
  * while a new block's version is unknown. `versions`: `block_id` → version from `/blocks`.
@@ -429,7 +598,8 @@ export function toDocument(
     edges,
     groups,
     frames,
-  }: Pick<PipelineState, "meta" | "nodes" | "edges" | "groups" | "frames">,
+    annotations,
+  }: Pick<PipelineState, "meta" | "nodes" | "edges" | "groups" | "frames" | "annotations">,
   versions: Readonly<Record<string, string>>,
 ): PipelineFile | null {
   if (meta === null) return null;
@@ -452,6 +622,7 @@ export function toDocument(
     ...meta,
     groups,
     frames,
+    ...(annotations.length > 0 ? { annotations } : {}), // absent means none (§6.3)
     nodes: out,
     edges: edges.map((e) => ({
       edge_id: e.id,

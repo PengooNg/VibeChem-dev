@@ -30,6 +30,12 @@ export interface ParamFormProps {
   promote?: { isPromoted: (paramId: string) => boolean; toggle: (paramId: string) => void };
 }
 
+/**
+ * The last double-click a form answered. Kept outside the component: the form also appears after
+ * the double-click (the Docs tab was open, or the block's detail was loading) and must still answer.
+ */
+let answeredFocus = 0;
+
 export function ParamForm({
   nodeId,
   detail,
@@ -45,8 +51,11 @@ export function ParamForm({
   const firstInputRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    // Only a new double-click takes the focus; picking another block never does (F-10).
+    if (focusSignal === answeredFocus) return;
+    answeredFocus = focusSignal;
     if (focusSignal > 0) firstInputRef.current?.focus();
-  }, [focusSignal, nodeId]);
+  }, [focusSignal]);
 
   const values = resolvedValues(detail.params, storedParams);
   const visible = detail.params.filter((p) => isVisible(p, values, detail.params));
