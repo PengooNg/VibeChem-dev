@@ -28,7 +28,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.model._classify import (
@@ -83,6 +82,8 @@ class QDA(Block):
     tuning_param: ClassVar[str | None] = None
 
     def fit(self, spectra: SpectralDataset, params: QDAParams) -> State:
+        from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         # Step 1: Check class labels, finite X and at least two samples per class
         X, codes, names, _ = class_data(spectra, min_per_class=2)
         G = len(names)

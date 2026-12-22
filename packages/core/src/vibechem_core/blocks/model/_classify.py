@@ -14,8 +14,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.discriminant_analysis import LinearDiscriminantAnalysis  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.neighbors import KNeighborsClassifier  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -81,6 +79,8 @@ def fit_linear(
     for ``svd`` only: ``lsqr`` and ``eigen`` measure from X = 0, which adds a term to all
     class scores of a row that differs between rows and ruins the one-vs-rest AUC.
     """
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     if solver == "svd" and shrinkage != "none":
         raise ParamError(
             BLOCK_PARAM_INVALID,
@@ -166,6 +166,8 @@ def _scores_for(model_type: str, state: State, X: NDArray[np.float64]) -> NDArra
             dtype=np.float64,
         )
     if model_type == "knn":
+        from sklearn.neighbors import KNeighborsClassifier  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         a = state.arrays
         model: Any = KNeighborsClassifier(
             n_neighbors=int(cast(int, state.values["n_neighbors"])),

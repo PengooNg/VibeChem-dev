@@ -27,7 +27,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.linear_model import Ridge as SklearnRidge  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, FittedRows, Param, State, port
 from vibechem_core.blocks.model.pls import (
@@ -60,6 +59,8 @@ class Ridge(Block):
     tuning_param: ClassVar[str | None] = None
 
     def fit(self, spectra: SpectralDataset, params: RidgeParams) -> State:
+        from sklearn.linear_model import Ridge as SklearnRidge  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         y = _response(spectra)
         X = _no_nan(spectra.X, y)
         if bool((np.ptp(y, axis=0) == 0).all()):
