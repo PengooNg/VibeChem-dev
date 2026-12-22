@@ -205,3 +205,73 @@ describe("ParamForm — behaviour", () => {
     expect(screen.getByText("Default")).toBeDefined();
   });
 });
+
+describe("ParamForm — focus and issue text (F-10, U06)", () => {
+  // Written out, not from the registry: only the first field matters here.
+  const block = {
+    block_id: "preprocess.savgol",
+    params: [
+      {
+        param_id: "window",
+        type: "int",
+        default: 15,
+        label_key: "params.window",
+        tooltip_key: "params.window_tip",
+        advanced: false,
+      },
+    ],
+  } as unknown as BlockDetail;
+  const form = (nodeId: string, focusSignal: number, issues: Issue[] = []) => (
+    <>
+      <button type="button">canvas</button>
+      <ParamForm
+        nodeId={nodeId}
+        detail={block}
+        storedParams={{}}
+        issues={issues}
+        onChange={vi.fn()}
+        onReset={vi.fn()}
+        focusSignal={focusSignal}
+      />
+    </>
+  );
+  const canvas = () => screen.getByRole("button", { name: "canvas" });
+  const field = (container: HTMLElement) =>
+    container.querySelector('[data-param-id="window"] input');
+
+  it("focuses the first field on a double-click only, not when another block is picked", () => {
+    const { container, rerender } = render(form("nd_1", 0));
+    canvas().focus();
+    rerender(form("nd_1", 1)); // double-click
+    expect(document.activeElement).toBe(field(container));
+    canvas().focus();
+    rerender(form("nd_2", 1)); // single click on another block
+    expect(document.activeElement).toBe(canvas());
+    rerender(form("nd_2", 2));
+    expect(document.activeElement).toBe(field(container));
+  });
+
+  it("focuses a form that appears after the double-click, once", () => {
+    const first = render(form("nd_1", 0));
+    first.unmount(); // e.g. the Docs tab is shown, or the block's detail is loading
+    const second = render(form("nd_1", 1));
+    expect(document.activeElement).toBe(field(second.container));
+    second.unmount();
+    const third = render(form("nd_2", 1));
+    expect(document.activeElement).not.toBe(field(third.container));
+  });
+
+  it("names the port in an issue text", () => {
+    const issue = (severity: "error" | "warning"): Issue => ({
+      code: "PIPELINE_REQUIRED_INPUT_MISSING",
+      message_key: "errors.pipeline.required_input_missing",
+      node_id: "nd_1",
+      port_id: "spectra",
+      severity,
+      params: { param_id: "window" },
+    });
+    render(form("nd_1", 0, [issue("error"), issue("warning")]));
+    expect(screen.getByRole("alert").textContent).toContain("“spectra”");
+    expect(document.body.textContent).not.toContain("{{port}}");
+  });
+});

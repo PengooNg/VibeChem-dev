@@ -468,6 +468,15 @@ export function ParamField({
       defaultValue: t("errors.block.param_invalid", { reason }),
     });
 
+  // Port messages name the port; an issue carries it beside its params (U06).
+  const issueText = (issue: Issue): string =>
+    t(issue.message_key, {
+      port: issue.port_id,
+      to_port: issue.port_id,
+      ...issue.params,
+      defaultValue: issue.code,
+    });
+
   const errorMessages: string[] = [];
   const seenReasons = new Set<string>();
   for (const issue of engineErrors) {
@@ -478,16 +487,14 @@ export function ParamField({
     const text =
       issue.code === "BLOCK_PARAM_INVALID" && reason !== ""
         ? formatReason(reason, constraint)
-        : t(issue.message_key, { ...issue.params, defaultValue: issue.code });
+        : issueText(issue);
     errorMessages.push(text);
   }
   if (localError !== null && !seenReasons.has(localError.reason)) {
     errorMessages.push(formatReason(localError.reason, localError.constraint));
   }
 
-  const warningMessages = engineWarnings.map((issue) =>
-    t(issue.message_key, { ...issue.params, defaultValue: issue.code }),
-  );
+  const warningMessages = engineWarnings.map(issueText);
   const hasError = errorMessages.length > 0;
 
   const handleReset = () => {

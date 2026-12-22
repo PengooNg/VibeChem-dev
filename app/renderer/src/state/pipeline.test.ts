@@ -2,7 +2,17 @@
 // Pipeline store: placing blocks and drawing edges.
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { endBatch, type PipelineFile, startBatch, toDocument, usePipeline } from "./pipeline";
+import type { BlockSummary } from "@/library/useBlocks";
+
+import {
+  addSmart,
+  endBatch,
+  NOTE_MAX,
+  type PipelineFile,
+  startBatch,
+  toDocument,
+  usePipeline,
+} from "./pipeline";
 
 describe("usePipeline", () => {
   it("keeps drop points, puts clicked blocks on a grid, and gives unique ids", () => {
@@ -331,6 +341,139 @@ describe("undo history (UI_GUIDE.md §8)", () => {
       expect(state().nodes[0]?.data.notes).toHaveLength(2000);
       state().setNote("nd_1", "  ");
       expect(state().nodes[0]?.data.notes).toBeNull();
+    });
+  });
+
+  describe("free canvas notes (annotations)", () => {
+    const at = { x: 10, y: 20 };
+    const to = { x: 110, y: 70 };
+
+    it("adds, edits, removes and undoes text boxes and arrows, one entry each", () => {
+      const text = state().addTextNote(at, "check the baseline");
+      const arrow = state().addArrowNote(at, to);
+      expect(state().annotations).toEqual([
+        { id: "nt_1", kind: "text", x: 10, y: 20, text: "check the baseline" },
+        { id: "nt_2", kind: "arrow", x1: 10, y1: 20, x2: 110, y2: 70 },
+      ]);
+      state().updateAnnotation(arrow, { x2: 200 });
+      state().removeAnnotations([text]);
+      expect(state().annotations).toEqual([
+        { id: arrow, kind: "arrow", x1: 10, y1: 20, x2: 200, y2: 70 },
+      ]);
+      expect(history().pastStates).toHaveLength(4);
+      history().undo();
+      history().undo();
+      expect(state().annotations).toMatchObject([{ id: text }, { id: arrow, x2: 110 }]);
+      history().undo();
+      history().undo();
+      expect(state().annotations).toEqual([]);
+      history().redo();
+      expect(state().annotations).toMatchObject([{ id: text }]);
+    });
+
+    it("drops a text box whose text is edited to blank, and caps a long one", () => {
+      const id = state().addTextNote(at, "x".repeat(NOTE_MAX + 5));
+      expect(state().annotations[0]).toMatchObject({ text: "x".repeat(NOTE_MAX) });
+      state().updateAnnotation(id, { text: "y".repeat(NOTE_MAX + 5) });
+      expect(state().annotations[0]).toMatchObject({ text: "y".repeat(NOTE_MAX) });
+      state().updateAnnotation(id, { text: " \n " });
+      expect(state().annotations).toEqual([]);
+    });
+
+    it("duplicates notes a little lower right under new ids, in one entry", () => {
+      const ids = [state().addTextNote(at, "a"), state().addArrowNote(at, to)];
+      expect(state().duplicateAnnotations(ids)).toEqual(["nt_3", "nt_4"]);
+      expect(state().annotations.slice(2)).toEqual([
+        { id: "nt_3", kind: "text", x: 34, y: 44, text: "a" },
+        { id: "nt_4", kind: "arrow", x1: 34, y1: 44, x2: 134, y2: 94 },
+      ]);
+      history().undo();
+      expect(state().annotations).toHaveLength(2);
+    });
+
+    it("saves and loads notes, and never reuses their ids", () => {
+      const doc: PipelineFile = {
+        ...empty,
+        groups: [],
+        frames: [],
+        annotations: [{ id: "nt_12", kind: "text", x: 1, y: 2, text: "keep" }],
+      };
+      state().load(doc);
+      expect(toDocument(state(), {})).toEqual(doc);
+      expect(state().addArrowNote(at, to)).toBe("nt_13");
+      state().load(empty);
+      expect(state().annotations).toEqual([]);
+    });
+  });
+
+  describe("smart placement", () => {
+    const port = (port_id: string, port_type: string) =>
+      ({ port_id, port_type, required: true, multiple: false }) as never;
+    const block = (block_id: string, inputs: never[], outputs: never[]) =>
+      ({ block_id, inputs, outputs }) as unknown as BlockSummary;
+    const spectra = port("spectra", "Spectra");
+    const blocks = [
+      block("data.dataset", [], [spectra]),
+      block("preprocess.snv", [spectra], [spectra]),
+      block("split.random", [spectra], [port("train", "Spectra"), port("test", "Spectra")]),
+      block("model.pls", [spectra], [port("model", "Model")]),
+    ];
+    const smart = (id: string, center?: { x: number; y: number }) =>
+      addSmart(id, { blocks, compatibility: [], center });
+    const pick = (id: string) => {
+      state().onNodesChange([{ type: "select", id, selected: true }]);
+    };
+    const place = (id: string) => state().nodes.find((n) => n.id === id)?.position;
+
+    it("puts the block right of the one selected and connects it, in one entry", () => {
+      const from = state().add("preprocess.snv", { x: 100, y: 50 });
+      pick(from);
+      const before = history().pastStates.length;
+      const id = smart("model.pls");
+      // Unmeasured blocks count as 192 px wide: 170 px would overlap the selected one.
+      expect(place(id)).toEqual({ x: 312, y: 50 });
+      expect(state().edges).toMatchObject([
+        { source: from, sourceHandle: "spectra", target: id, targetHandle: "spectra" },
+      ]);
+      expect(history().pastStates).toHaveLength(before + 1);
+      history().undo();
+      expect(state().nodes).toHaveLength(1);
+      expect(state().edges).toEqual([]);
+    });
+
+    it("steps 170 px from a narrow block, and down past what is there", () => {
+      const from = state().add("preprocess.snv", { x: 0, y: 0 });
+      state().onNodesChange([
+        { type: "dimensions", id: from, dimensions: { width: 100, height: 60 } },
+      ]);
+      pick(from);
+      const first = smart("model.pls");
+      const second = smart("model.pls");
+      expect(place(first)).toEqual({ x: 170, y: 0 });
+      expect(place(second)).toEqual({ x: 170, y: 132 }); // 112 px block + 20 px
+    });
+
+    it("does not guess between two outputs, or wire a block that takes nothing", () => {
+      const from = state().add("split.random", { x: 0, y: 0 });
+      pick(from);
+      smart("model.pls");
+      smart("data.dataset");
+      expect(state().nodes).toHaveLength(3);
+      expect(state().edges).toEqual([]);
+    });
+
+    it("takes the free place nearest the centre of the view", () => {
+      const center = { x: 1000, y: 800 };
+      const first = smart("preprocess.snv", center);
+      expect(place(first)).toEqual({ x: 904, y: 744 }); // centred on it
+      const second = place(smart("preprocess.snv", center));
+      expect(second).toEqual({ x: 904, y: 914 }); // one row away is nearer than one column
+      expect(state().edges).toEqual([]);
+    });
+
+    it("falls back to the grid without a centre", () => {
+      expect(place(smart("preprocess.snv"))).toEqual({ x: 0, y: 90 });
+      expect(place(smart("preprocess.snv"))).toEqual({ x: 220, y: 90 });
     });
   });
 });
