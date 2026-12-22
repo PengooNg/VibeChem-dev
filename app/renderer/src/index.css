@@ -14,10 +14,10 @@
 @import "@fontsource/noto-serif-jp/600.css";
 @import "./ui/tokens.css";
 
-/* `dark:` = the two dark themes (UI_GUIDE §1.2). */
-@custom-variant dark (&:is([data-theme="moonlight"] *, [data-theme="campfire"] *));
+/* `dark:` = Night theme (`moonlight`). */
+@custom-variant dark (&:is([data-theme="moonlight"] *));
 
-/* shadcn/ui variable names, defined from the UI_GUIDE tokens */
+/* shadcn/ui variable names, defined from the Phase 7 tokens */
 :root {
   --background: var(--bg);
   --foreground: var(--text);
@@ -25,7 +25,7 @@
   --card-foreground: var(--text);
   --popover: var(--surface);
   --popover-foreground: var(--text);
-  --primary-foreground: var(--bg);
+  --primary-foreground: var(--primary-fg);
   --secondary: var(--surface-2);
   --secondary-foreground: var(--text);
   --muted: var(--surface-2);
@@ -59,6 +59,8 @@
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-titlebar: var(--titlebar);
+  --color-titlebar-foreground: var(--titlebar-fg);
   --color-focus: var(--focus);
   --color-state-ring: var(--state-ring);
   --color-state-done: var(--state-done);
@@ -77,6 +79,8 @@
   --shadow-float: var(--shadow-float);
   --ease-out: var(--ease-out);
   --ease-in: var(--ease-in);
+  --ease-in-out: var(--ease-in-out);
+  --ease-drawer: var(--ease-drawer);
 }
 
 @layer base {
@@ -183,4 +187,46 @@
   align-items: center;
   min-height: 32px; /* C1 hit area */
   color: var(--text-muted);
+}
+
+/* Stage 3 §4: circular theme reveal via View Transitions API (250 ms; 150 ms fade under reduced motion). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+}
+@keyframes theme-reveal-circle {
+  from {
+    clip-path: circle(0px at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(
+      var(--theme-reveal-r, 150vmax) at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%)
+    );
+  }
+}
+@keyframes theme-reveal-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+:root[data-theme-transition="circle"]::view-transition-new(root) {
+  animation: theme-reveal-circle 250ms var(--ease-out) both;
+}
+:root[data-theme-transition="fade"]::view-transition-new(root) {
+  animation: theme-reveal-fade 150ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-transition="circle"]::view-transition-new(root) {
+    animation: theme-reveal-fade 150ms ease both;
+  }
 }

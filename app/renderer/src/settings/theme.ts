@@ -1,22 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/settings/theme.ts — the chosen theme (UI_GUIDE §1.2): `data-theme` on the root,
-// saved in this machine's app storage, the window chrome follows it (main/index.ts, nativeTheme).
+// app/renderer/src/settings/theme.ts — Day & Night theme state (plan_phase7.md §4, DC-12/DC-14):
+// `data-theme` on the root, saved in localStorage, legacy 4-theme values migrated cleanly,
+// and synced to Electron nativeTheme.
 import { create } from "zustand";
 
-export const THEMES = ["daylight", "golden-hour", "moonlight", "campfire"] as const;
+export const THEMES = ["daylight", "moonlight"] as const;
 export type Theme = (typeof THEMES)[number];
 
 const KEY = "vibechem.theme";
-const DARK: ReadonlySet<Theme> = new Set(["moonlight", "campfire"]);
+const DARK: ReadonlySet<Theme> = new Set(["moonlight"]);
 
-function isTheme(value: unknown): value is Theme {
-  return THEMES.includes(value as Theme);
+const LEGACY_MAP: Readonly<Record<string, Theme>> = {
+  "golden-hour": "daylight",
+  campfire: "moonlight",
+};
+
+/** Normalises current or legacy theme names; returns null for unknown values. */
+export function normalizeTheme(value: unknown): Theme | null {
+  if (typeof value !== "string") return null;
+  if ((THEMES as readonly string[]).includes(value)) return value as Theme;
+  return LEGACY_MAP[value] ?? null;
 }
 
-/** The saved choice; on first start the OS look: moonlight when it is dark, else daylight. */
+/** Whether a theme is the Night (dark) theme. */
+export function isDarkTheme(theme: Theme): boolean {
+  return DARK.has(theme);
+}
+
+/** The saved choice (with legacy migration); on first start follows OS dark/light preference. */
 export function initialTheme(): Theme {
-  const saved = localStorage.getItem(KEY);
-  if (isTheme(saved)) return saved;
+  const saved = normalizeTheme(localStorage.getItem(KEY));
+  if (saved !== null) return saved;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "moonlight" : "daylight";
 }
 
@@ -27,7 +41,7 @@ function apply(theme: Theme): void {
   });
 }
 
-export const useTheme = create<{ theme: Theme }>(() => ({ theme: "golden-hour" }));
+export const useTheme = create<{ theme: Theme }>(() => ({ theme: "daylight" }));
 
 /** Applies the saved or OS theme before the first render; saves nothing. */
 export function startTheme(): void {
@@ -36,7 +50,7 @@ export function startTheme(): void {
   apply(theme);
 }
 
-/** The user's pick in settings: applied at once and kept for the next start. */
+/** Applies and persists a theme choice. */
 export function setTheme(theme: Theme): void {
   useTheme.setState({ theme });
   apply(theme);

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/settings/theme.test.ts — theme choice: OS default, persistence, root attribute, window chrome.
+// app/renderer/src/settings/theme.test.ts — Day & Night theme choice, legacy migration, OS default, chrome sync.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { initialTheme, setTheme, startTheme, THEMES, useTheme } from "./theme";
+import { initialTheme, normalizeTheme, setTheme, startTheme, THEMES, useTheme } from "./theme";
 
 function osDark(dark: boolean) {
   window.matchMedia = vi.fn().mockReturnValue({ matches: dark } as MediaQueryList);
@@ -25,8 +25,8 @@ describe("theme", () => {
     delete document.documentElement.dataset["theme"];
   });
 
-  it("has the four themes of UI_GUIDE §1.2", () => {
-    expect(THEMES).toEqual(["daylight", "golden-hour", "moonlight", "campfire"]);
+  it("exposes exactly the two Phase 7 themes (Day and Night)", () => {
+    expect(THEMES).toEqual(["daylight", "moonlight"]);
   });
 
   it.each([
@@ -37,10 +37,15 @@ describe("theme", () => {
     expect(initialTheme()).toBe(theme);
   });
 
-  it("a saved choice wins over the OS; a broken saved value is ignored", () => {
+  it("migrates legacy golden-hour and campfire values and ignores unknown strings", () => {
     osDark(true);
+    expect(normalizeTheme("golden-hour")).toBe("daylight");
+    expect(normalizeTheme("campfire")).toBe("moonlight");
+    expect(normalizeTheme("unknown")).toBeNull();
+    localStorage.setItem("vibechem.theme", "golden-hour");
+    expect(initialTheme()).toBe("daylight");
     localStorage.setItem("vibechem.theme", "campfire");
-    expect(initialTheme()).toBe("campfire");
+    expect(initialTheme()).toBe("moonlight");
     localStorage.setItem("vibechem.theme", "dark");
     expect(initialTheme()).toBe("moonlight");
   });
@@ -54,15 +59,15 @@ describe("theme", () => {
   });
 
   it("setTheme applies, saves and syncs the window chrome", () => {
-    setTheme("campfire");
-    expect(useTheme.getState().theme).toBe("campfire");
-    expect(document.documentElement.dataset["theme"]).toBe("campfire");
-    expect(localStorage.getItem("vibechem.theme")).toBe("campfire");
+    setTheme("moonlight");
+    expect(useTheme.getState().theme).toBe("moonlight");
+    expect(document.documentElement.dataset["theme"]).toBe("moonlight");
+    expect(localStorage.getItem("vibechem.theme")).toBe("moonlight");
     expect(setChrome).toHaveBeenLastCalledWith("dark");
-    setTheme("golden-hour");
+    setTheme("daylight");
     expect(setChrome).toHaveBeenLastCalledWith("light");
     osDark(true);
-    expect(initialTheme()).toBe("golden-hour"); // persisted across a restart
+    expect(initialTheme()).toBe("daylight");
   });
 
   it("works without the preload bridge (plain browser)", () => {

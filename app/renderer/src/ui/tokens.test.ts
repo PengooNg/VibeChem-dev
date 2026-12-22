@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/ui/tokens.test.ts — every theme block of tokens.css defines the same colour token names (UI_GUIDE §1.2).
+// app/renderer/src/ui/tokens.test.ts — Day & Night blocks in tokens.css declare identical token
+// names and meet WCAG AA contrast requirements (including solid category banners and warning text).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,17 +47,22 @@ function contrast(a: string, b: string): number {
 }
 
 describe("theme tokens", () => {
-  const golden = names('[data-theme="golden-hour"]');
-  it.each(THEMES.filter((t) => t !== "golden-hour"))(
-    "%s defines the same names as golden hour",
+  const day = names('[data-theme="daylight"]');
+
+  it.each(THEMES.filter((t) => t !== "daylight"))(
+    "%s defines the exact same token names as daylight",
     (theme) => {
-      expect(names(`[data-theme="${theme}"]`)).toEqual(golden);
+      expect(names(`[data-theme="${theme}"]`)).toEqual(day);
     },
   );
-  it("has no `.dark` alias left", () => {
+
+  it("removes legacy golden-hour and campfire blocks and any .dark alias", () => {
+    expect(css).not.toMatch(/golden-hour/);
+    expect(css).not.toMatch(/campfire/);
     expect(css).not.toMatch(/\.dark\b/);
   });
-  it("has the A+B colour list", () => {
+
+  it("declares core surfaces, Transformative Teal accent, titlebar, 10 block classes, and category banners", () => {
     for (const name of [
       "--bg",
       "--surface",
@@ -69,41 +75,72 @@ describe("theme tokens", () => {
       "--text",
       "--text-muted",
       "--primary",
+      "--primary-fg",
       "--focus",
+      "--titlebar",
+      "--titlebar-fg",
       "--state-error",
       "--state-warning",
       "--shadow-float",
       "--block-data",
       "--block-deploy",
-    ])
-      expect(golden).toContain(name);
-    expect(golden.filter((n) => n.startsWith("--block-"))).toHaveLength(10);
+      "--banner-data",
+      "--banner-validation",
+      "--banner-groups",
+      "--banner-plots",
+    ]) {
+      expect(day).toContain(name);
+    }
+    expect(day.filter((n) => n.startsWith("--block-"))).toHaveLength(10);
   });
-  it("defines the unthemed tokens once, in :root", () => {
+
+  it("defines unthemed tokens once in :root including Phase 7 motion curves", () => {
     const root = names(":root {");
     for (const name of [
       "--radius-inner",
       "--dur-1",
       "--dur-3",
       "--ease-out",
+      "--ease-in-out",
+      "--ease-drawer",
       "--z-modal",
       "--font-read",
-    ])
+    ]) {
       expect(root).toContain(name);
-    expect(root.filter((n) => golden.includes(n))).toEqual([]);
+    }
+    expect(root.filter((n) => day.includes(n))).toEqual([]);
   });
+
   it.each(THEMES)(
-    "%s keeps --state-warning text at 4.5:1 or more on --surface and --bg (R127 (d))",
+    "%s keeps --state-warning, --primary-fg, --titlebar-fg, and all --banner-* at >= 4.5:1",
     (theme) => {
       const selector = `[data-theme="${theme}"]`;
       const warning = token(selector, "--state-warning");
       for (const background of ["--surface", "--bg"]) {
-        const ratio = contrast(warning, token(selector, background));
-        expect(ratio, `${theme}: ${warning} on ${background}`).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrast(warning, token(selector, background)),
+          `${theme}: ${warning} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrast(token(selector, "--primary-fg"), token(selector, "--primary")),
+        `${theme}: --primary-fg on --primary`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(token(selector, "--titlebar-fg"), token(selector, "--titlebar")),
+        `${theme}: --titlebar-fg on --titlebar`,
+      ).toBeGreaterThanOrEqual(4.5);
+      for (const banner of day.filter((n) => n.startsWith("--banner-"))) {
+        const bg = token(selector, banner);
+        expect(
+          contrast("#ffffff", bg),
+          `${theme}: white on ${banner} (${bg})`,
+        ).toBeGreaterThanOrEqual(4.5);
       }
     },
   );
-  it.each(["moonlight", "campfire"] as const)("%s sets color-scheme: dark (R88 (f))", (theme) => {
-    expect(block(`[data-theme="${theme}"]`)).toMatch(/^\s*color-scheme:\s*dark;/m);
+
+  it("moonlight sets color-scheme: dark", () => {
+    expect(block('[data-theme="moonlight"]')).toMatch(/^\s*color-scheme:\s*dark;/m);
   });
 });
