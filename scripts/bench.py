@@ -1,311 +1,801 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # scripts/bench.py
-"""Speed-up, determinism and profile of the pipeline engine (TASKS.md T2.12, ARCHITECTURE.md §1.2).
+"""Stage 2 speed limits (plan_phase7.md §12.4) on real VibeChem workloads.
 
-    uv run python scripts/bench.py [--workers 1,2,4,8] [--rows 600] [--cols 800] [--outer 5]
-        [--inner 4] [--repeats 2] [--seed 20261128] [--profile] [--quick] [--json PATH]
+    uv run python scripts/bench.py [--quick] [--check] [--json] [--output PATH]
+        [--workers N] [--repeats N] [--seed 20261222]
 
-Runs one nested-CV pipeline (``data.dataset`` -> ``validate.kfold`` and ``model.pls`` ->
-``validate.nested_cv`` with three preprocessing chains) through ``vibechem.Pipeline`` on a
-synthetic spectra-like dataset, once per worker count, on the real ``ProcessExecutor`` (warm pool: its start-up is listed apart and not in the speed-up).
+Measures the engine-side limits from §12.4 through the real engine API and core
+blocks:
 
-* Speed-up: ``wall(1 worker) / wall(N workers)``, best of ``--repeats``. The target of
-  ARCHITECTURE.md §1.2 (>= 4x on 8 cores) is judged only when this machine has at least 8
-  logical CPUs; the CPU count is always printed, because the CI runners have fewer.
-* Determinism: the result of every run (metrics, predictions, candidate tables) is hashed;
-  all worker counts and all repeats must give the same hash (the exit code is 1 otherwise).
-* ``--profile``: the same pipeline once in this process under ``cProfile``; prints the
-  functions with the most own time and the time per area, to find kernels for Phase 3.
+* ``health_during_import``: ``GET /api/v1/health`` while a 1,000 x 1,500 CSV
+  import runs in another thread (limit 0.2 s).
+* ``import_csv_1000x1500`` / ``import_excel_1000x1500``: inspect + commit of a
+  1,000 x 1,500 table (limit 2.0 s; quick mode uses a 250 x 300 Excel smoke file).
+* ``cancel_latency``: Stop of a busy 1,000-permutation PLS run (limit 1.0 s).
+* ``nir_template_second_run``: warm-pool second run of the NIR template
+  (60 x 401 gasoline: SNV -> Savitzky-Golay -> PLS -> nested 5-fold CV) after
+  changing the SG window (limit 0.5 s).
+* ``snv_second_run``: warm-pool second run of SNV alone after changing ``ddof``
+  (limit 0.2 s).
+* ``engine_cold_start`` / ``engine_warm_start``: ``create_app()`` in a fresh
+  subprocess and in-process (limit 4.0 s).
+
+Quick mode runs one repeat (full mode: five, reporting median and max; the
+slowest run decides PASS/FAIL). ``--check`` exits non-zero when any limit is
+broken. BLAS thread environment variables default to 1 unless already set;
+``--workers`` is passed as the engine's ``cores`` for Part B / Part C of §12.8.
 """
+# The engine API returns JSON through TestClient; pyright sees a mix of Any/Unknown.
+# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 
 from __future__ import annotations
 
 import argparse
-import cProfile
-import hashlib
+import csv
 import json
+import math
 import os
 import platform
-import pstats
+import statistics
+import subprocess
 import sys
 import tempfile
+import threading
 import time
-from collections import defaultdict
-from concurrent.futures import Future
-from dataclasses import asdict, dataclass, field
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal
 
-import numpy as np
-
-from vibechem_core.data import Axis, Results, SpectralDataset
-from vibechem_engine.executor import ProcessExecutor
-from vibechem_engine.pipeline import Pipeline, results_of
-
-TARGET_SPEEDUP = 4.0
-TARGET_WORKERS = 8
-SNV: dict[str, Any] = {"block_id": "preprocess.snv", "params": {}}
-MSC: dict[str, Any] = {"block_id": "preprocess.msc", "params": {}}
-# Own time per area of the source tree, matched in order on the file name of a profiled function.
-AREAS = (
-    ("scikit-learn", "sklearn"),
-    ("SciPy", "scipy"),
-    ("NumPy", "numpy"),
-    ("VibeChem blocks", "vibechem_core"),
-    ("VibeChem engine", "vibechem_engine"),
+_THREAD_ENV_VARS = (
+    "OPENBLAS_NUM_THREADS",
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
 )
 
+REPO = Path(__file__).resolve().parents[1]
+GASOLINE = REPO / "testdata" / "datasets" / "gasoline_nir.csv"
+V1 = "/api/v1"
+TOKEN = "bench-token"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+IMPORT_ROWS, IMPORT_COLS = 1000, 1500
+QUICK_EXCEL_ROWS, QUICK_EXCEL_COLS = 250, 300
+LIMIT_HEALTH_S = 0.2
+LIMIT_IMPORT_S = 2.0
+LIMIT_CANCEL_S = 1.0
+LIMIT_NIR_S = 0.5
+LIMIT_SNV_S = 0.2
+LIMIT_STARTUP_S = 4.0
 
-@dataclass
-class Config:
+
+@dataclass(frozen=True)
+class Metric:
+    """One measured §12.4 limit: all samples in seconds, slowest sample decides."""
+
     name: str
+    label: str
+    limit_s: float
+    samples_s: tuple[float, ...]
+    notes: str = ""
+
+    @property
+    def median_s(self) -> float:
+        return statistics.median(self.samples_s) if self.samples_s else float("inf")
+
+    @property
+    def max_s(self) -> float:
+        return max(self.samples_s, default=float("inf"))
+
+    @property
+    def passed(self) -> bool:
+        return bool(self.samples_s) and self.max_s <= self.limit_s
+
+
+@dataclass(frozen=True)
+class Settings:
+    quick: bool
     workers: int
-    wall_s: list[float] = field(default_factory=list[float])
-    digests: list[str] = field(default_factory=list[str])
-    speedup: float | None = None
-    startup_s: float = 0.0
+    repeats: int
+    seed: int
 
 
-def synthetic_dataset(rows: int, cols: int, seed: int) -> SpectralDataset:
-    """Spectra-like rows (three bands of random height, a slope and noise) and a response
-    that depends on the band heights, so every PLS fit has something to find."""
+class Engine:
+    """The real engine API with one open project, through FastAPI's TestClient."""
+
+    def __init__(self, client: Any, url: str, workers: int) -> None:
+        self.client = client
+        self.url = url
+        self.workers = workers
+
+    def call(self, method: str, path: str, **body: Any) -> Any:
+        response = self.client.request(
+            method, f"{V1}{path}", json=body or None, headers=AUTH
+        )
+        if response.status_code >= 400:
+            raise RuntimeError(
+                f"{method} {path} -> {response.status_code}: {response.text[:300]}"
+            )
+        return response
+
+    def health(self) -> None:
+        response = self.client.get(f"{V1}/health", headers=AUTH)
+        if response.status_code != 200:
+            raise RuntimeError(f"GET /health -> {response.status_code}: {response.text[:300]}")
+
+    def inspect(self, path: Path) -> dict[str, Any]:
+        response = self.call("POST", f"{self.url}/imports", paths=[str(path)])
+        if response.status_code != 200:
+            raise RuntimeError(f"import inspect -> {response.status_code}")
+        return dict(response.json())
+
+    def commit(self, inspected: dict[str, Any], name: str) -> dict[str, Any]:
+        suggested: dict[str, Any] = dict(inspected["suggested_roles"])
+        spectral: dict[str, Any] = dict(suggested.pop("spectral_columns"))
+        roles = {
+            **suggested,
+            "spectral_columns": {"from": spectral["from"], "to": spectral["to"]},
+            "axis_unit": spectral["axis_unit"],
+            "signal_unit": "absorbance",
+        }
+        response = self.call(
+            "POST",
+            f"{self.url}/imports/{inspected['import_id']}/commit",
+            name=name,
+            roles=roles,
+        )
+        if response.status_code != 201:
+            raise RuntimeError(f"import commit -> {response.status_code}")
+        return dict(response.json())
+
+    def import_file(self, path: Path, name: str) -> dict[str, Any]:
+        return self.commit(self.inspect(path), name)
+
+    def delete_dataset(self, dataset_id: str) -> None:
+        with suppress(RuntimeError):
+            self.call("DELETE", f"{self.url}/datasets/{dataset_id}?force=true")
+
+    def create_pipeline(
+        self,
+        name: str,
+        *,
+        template_id: str | None = None,
+        dataset_id: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"name": name}
+        if template_id is not None:
+            body["template_id"] = template_id
+        if dataset_id is not None:
+            body["dataset_id"] = dataset_id
+        response = self.call("POST", f"{self.url}/pipelines", **body)
+        if response.status_code != 201:
+            raise RuntimeError(f"create pipeline -> {response.status_code}")
+        return dict(response.json())
+
+    def put_pipeline(self, doc: dict[str, Any], **changes: Any) -> dict[str, Any]:
+        payload = {**doc, **changes}
+        headers = {**AUTH, "If-Match": str(doc["revision"])}
+        response = self.client.put(
+            f"{V1}{self.url}/pipelines/{doc['pipeline_id']}",
+            json=payload,
+            headers=headers,
+        )
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"PUT pipeline -> {response.status_code}: {response.text[:300]}"
+            )
+        return dict(response.json())
+
+    def update_node_param(
+        self, doc: dict[str, Any], node_id: str, key: str, value: Any
+    ) -> dict[str, Any]:
+        nodes = [
+            {**node, "params": {**node["params"], key: value}}
+            if node["node_id"] == node_id
+            else node
+            for node in doc["nodes"]
+        ]
+        return self.put_pipeline(doc, nodes=nodes)
+
+    def start_run(self, doc: dict[str, Any], *, mode: str = "full") -> str:
+        response = self.call(
+            "POST",
+            f"{self.url}/runs",
+            pipeline_id=doc["pipeline_id"],
+            revision=doc["revision"],
+            mode=mode,
+            cores=self.workers,
+        )
+        if response.status_code != 202:
+            raise RuntimeError(f"start run -> {response.status_code}")
+        return str(response.json()["run_id"])
+
+    def snapshot(self, run_id: str) -> dict[str, Any]:
+        response = self.call("GET", f"{self.url}/runs/{run_id}")
+        return dict(response.json())
+
+    def wait_run(self, run_id: str, *, timeout: float = 120.0) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            snap = self.snapshot(run_id)
+            if snap["status"] in ("succeeded", "failed", "cancelled"):
+                return snap
+            time.sleep(0.005)
+        raise TimeoutError(f"run {run_id} did not finish within {timeout} s")
+
+    def wait_node_running(
+        self, run_id: str, node_id: str, *, timeout: float = 60.0
+    ) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            snap = self.snapshot(run_id)
+            if snap["status"] in ("succeeded", "failed", "cancelled"):
+                raise RuntimeError(f"cancel workload ended before cancel: {snap['status']}")
+            states = {
+                str(node["node_id"]): str(node["state"]) for node in snap.get("nodes", [])
+            }
+            if snap["status"] == "running" and states.get(node_id) == "running":
+                return snap
+            time.sleep(0.005)
+        raise TimeoutError(f"node {node_id} of run {run_id} never became running")
+
+    def timed_run(
+        self, doc: dict[str, Any], *, mode: str = "full", timeout: float = 120.0
+    ) -> float:
+        started = time.perf_counter()
+        run_id = self.start_run(doc, mode=mode)
+        snap = self.wait_run(run_id, timeout=timeout)
+        elapsed = time.perf_counter() - started
+        if snap["status"] != "succeeded":
+            raise RuntimeError(
+                f"run {run_id} ended {snap['status']}: "
+                f"{[(n['node_id'], n['state']) for n in snap.get('nodes', [])]}"
+            )
+        return elapsed
+
+
+@contextmanager
+def open_engine(workdir: Path, workers: int) -> Generator[Engine, None, None]:
+    """A fresh engine app and project, closed with its workers at the end."""
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    from vibechem_engine.api import create_app  # noqa: PLC0415
+
+    workdir.mkdir(parents=True, exist_ok=True)
+    folder = workdir / "project.vibechem"
+    with TestClient(create_app(TOKEN), headers=AUTH) as client:
+        client.get(f"{V1}/health", headers=AUTH)  # build the middleware stack first
+        response = client.post(
+            f"{V1}/projects", json={"path": str(folder), "name": "Bench"}, headers=AUTH
+        )
+        if response.status_code != 201:
+            raise RuntimeError(
+                f"create project -> {response.status_code}: {response.text[:300]}"
+            )
+        project_id = str(response.json()["project_id"])
+        engine = Engine(client, f"/projects/{project_id}", workers)
+        try:
+            yield engine
+        finally:
+            with suppress(Exception):
+                engine.call("POST", f"{engine.url}/close")
+
+
+def write_bench_table(path: Path, rows: int, cols: int, seed: int) -> None:
+    """A 1,000 x 1,500-like spectra table (sample ID + numeric spectrum headers)."""
+    import numpy as np  # noqa: PLC0415
+    from numpy.typing import NDArray  # noqa: PLC0415
+
+    from vibechem_core.io import write_table  # noqa: PLC0415
+
     rng = np.random.default_rng(seed)
-    axis = np.linspace(1000.0, 2500.0, cols)
-    unit = (axis - axis[0]) / (axis[-1] - axis[0])
-    bands = np.exp(-(((unit[None, :] - np.array([0.2, 0.5, 0.75])[:, None]) / 0.04) ** 2))
-    heights = rng.uniform(0.5, 1.5, size=(rows, 3))
-    slope = rng.uniform(0.0, 0.3, size=(rows, 1)) * unit[None, :]
-    x = heights @ bands + slope + rng.normal(0.0, 0.01, size=(rows, cols))
-    y = heights @ np.array([1.0, -0.5, 2.0]) + rng.normal(0.0, 0.05, size=rows)
-    return SpectralDataset(
-        x,
-        Axis(axis, "nm"),
-        signal_unit="absorbance",
-        sample_ids=[f"s{i}" for i in range(rows)],
-        row_index=np.arange(rows),
-        source_id="synthetic",
-        y=y[:, None],
-        y_columns=["y"],
-        y_units=["unit"],
+    samples: NDArray[Any] = np.array([f"s{i}" for i in range(rows)])
+    spectra = rng.normal(0.5, 0.2, size=(rows, cols)).astype(np.float64)
+    columns: list[tuple[str, NDArray[Any]]] = [("sample", samples)]
+    columns.extend((str(1000 + 2 * j), spectra[:, j]) for j in range(cols))
+    fmt: Literal["csv", "xlsx"] = "xlsx" if path.suffix.lower() == ".xlsx" else "csv"
+    write_table(path, columns, fmt)
+
+
+def measure_startup(repeats: int) -> list[Metric]:
+    """Cold ``create_app()`` in a fresh process and warm ``create_app()`` in-process."""
+    code = (
+        "import time; "
+        "started = time.perf_counter(); "
+        "from vibechem_engine.api.app import create_app; "
+        "create_app('bench'); "
+        "print(time.perf_counter() - started)"
+    )
+    cold: list[float] = []
+    for _ in range(repeats):
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        cold.append(float(out.stdout.strip().splitlines()[-1]))
+
+    from vibechem_engine.api.app import create_app  # noqa: PLC0415
+
+    warm: list[float] = []
+    for _ in range(repeats):
+        started = time.perf_counter()
+        create_app("bench")
+        warm.append(time.perf_counter() - started)
+
+    return [
+        Metric(
+            "engine_cold_start",
+            "Engine cold create_app() start",
+            LIMIT_STARTUP_S,
+            tuple(cold),
+            "fresh Python subprocess: import + create_app()",
+        ),
+        Metric(
+            "engine_warm_start",
+            "Engine warm create_app() start",
+            LIMIT_STARTUP_S,
+            tuple(warm),
+            "in-process create_app() after import",
+        ),
+    ]
+
+
+def _import_job(
+    engine: Engine, csv_path: Path, box: dict[str, Any], done: threading.Event
+) -> None:
+    try:
+        box["inspected"] = engine.inspect(csv_path)
+    except BaseException as exc:  # noqa: BLE001 (re-raised in the main thread)
+        box["error"] = exc
+    finally:
+        done.set()
+
+
+def measure_health_during_import(
+    engine: Engine, csv_path: Path, repeats: int, notes: str
+) -> Metric:
+    """Worst ``GET /health`` latency while a 1,000 x 1,500 CSV import runs."""
+    samples: list[float] = []
+    for trial in range(repeats):
+        done = threading.Event()
+        box: dict[str, Any] = {}
+        thread = threading.Thread(
+            target=_import_job, args=(engine, csv_path, box, done), daemon=True
+        )
+        thread.start()
+        latencies: list[float] = []
+        while not done.is_set():
+            started = time.perf_counter()
+            response = engine.client.get(f"{V1}/health", headers=AUTH)
+            latencies.append(time.perf_counter() - started)
+            if response.status_code != 200:
+                raise RuntimeError(f"health -> {response.status_code}")
+        thread.join(timeout=60)
+        if "error" in box:
+            raise RuntimeError(f"concurrent import failed: {box['error']!r}")
+        inspected = box.get("inspected")
+        if not isinstance(inspected, dict):
+            raise TypeError("concurrent import returned no table")
+        if not latencies:  # import finished before the first probe: still record one
+            started = time.perf_counter()
+            engine.health()
+            latencies.append(time.perf_counter() - started)
+        samples.append(max(latencies))
+        dataset = engine.commit(inspected, f"health_{trial}")
+        engine.delete_dataset(str(dataset["dataset_id"]))
+    return Metric(
+        "health_during_import",
+        "Engine /health during concurrent import",
+        LIMIT_HEALTH_S,
+        tuple(samples),
+        notes,
     )
 
 
-def nested_pipeline(outer: int, inner: int, n_components: int = 10) -> Pipeline:
-    """dataset -> kfold (outer folds); dataset -> pls -> nested_cv (needs the outer folds)."""
-    nodes: list[dict[str, Any]] = [
-        {"node_id": "src", "block_id": "data.dataset", "params": {"dataset_id": "bench"}},
-        {"node_id": "folds", "block_id": "validate.kfold", "params": {"k": outer}},
-        {"node_id": "pls", "block_id": "model.pls", "params": {"n_components": n_components}},
-        {
-            "node_id": "nest",
-            "block_id": "validate.nested_cv",
-            "params": {
-                "search_space": [[None, SNV, MSC]],
-                "inner_folds": {"block_id": "validate.kfold", "params": {"k": inner}},
-            },
-        },
-    ]
-    wires = [
-        ("src", "spectra", "folds", "spectra"),
-        ("src", "spectra", "pls", "spectra"),
-        ("pls", "model", "nest", "model"),
-        ("folds", "folds", "nest", "folds"),
-    ]
-    edges = [
-        {"edge_id": f"e{i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
-        for i, (a, ap, b, bp) in enumerate(wires)
-    ]
-    return Pipeline({"nodes": nodes, "edges": edges})
+def measure_import(
+    engine: Engine,
+    path: Path,
+    name: str,
+    label: str,
+    repeats: int,
+    notes: str,
+) -> Metric:
+    """Inspect + commit of a table, with suggested roles, per repeat."""
+    samples: list[float] = []
+    for trial in range(repeats):
+        started = time.perf_counter()
+        inspected = engine.inspect(path)
+        dataset = engine.commit(inspected, f"{name}_{trial}")
+        samples.append(time.perf_counter() - started)
+        engine.delete_dataset(str(dataset["dataset_id"]))
+    return Metric(name, label, LIMIT_IMPORT_S, tuple(samples), notes)
 
 
-def digest(results: Results) -> str:
-    """sha256 over the metrics, predictions and candidate tables (bit for bit)."""
-    h = hashlib.sha256(json.dumps(sorted(results.metrics.items()), sort_keys=True).encode())
-    for table in (results.predictions, results.candidates):
-        for key in sorted(table or {}):
-            array = np.ascontiguousarray((table or {})[key])
-            h.update(f"|{key}|{array.dtype}|{array.shape}|".encode())
-            h.update(array.tobytes())
-    return h.hexdigest()
+def measure_nir_template(engine: Engine, dataset_id: str, repeats: int) -> Metric:
+    """Warm second run of the NIR template after changing the SG window."""
+    doc = engine.create_pipeline(
+        "nir_template", template_id="tpl_nir_pls", dataset_id=dataset_id
+    )
+    engine.timed_run(doc, mode="full")  # first run warms the pool
+    samples: list[float] = []
+    for trial in range(repeats):
+        window = 11 if trial % 2 == 0 else 15
+        doc = engine.update_node_param(doc, "nd_sg", "window", window)
+        samples.append(engine.timed_run(doc, mode="full"))
+    return Metric(
+        "nir_template_second_run",
+        "NIR template second run with changed SG setting",
+        LIMIT_NIR_S,
+        tuple(samples),
+        "60x401 gasoline; SNV -> SG -> PLS -> nested 5-fold CV; SG window toggled",
+    )
 
 
-def warm_pool(workers: int, spill_dir: Path) -> tuple[ProcessExecutor, float]:
-    """A pool whose ``workers`` processes are up and have imported NumPy; also its start-up s."""
-    start = time.perf_counter()
-    pool = ProcessExecutor(workers, spill_dir)
-    try:
-        pids = {f.result() for f in [pool.submit(_ready, i) for i in range(workers * 4)]}
-        if len(pids) < workers:  # a worker still to start would add its start-up to a timed run
-            raise RuntimeError(f"only {len(pids)} of {workers} workers started")
-    except BaseException:
-        pool.shutdown(kill=True)
-        raise
-    return pool, time.perf_counter() - start
+def _node(
+    node_id: str, block_id: str, params: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    from vibechem_core.blocks import default_registry  # noqa: PLC0415
 
-
-def _ready(_: int) -> int:
-    time.sleep(0.2)  # long enough that every worker picks up a task, so all of them start
-    return os.getpid()
-
-
-def run_once(
-    pipeline: Pipeline, data: SpectralDataset, pool: ProcessExecutor, seed: int
-) -> tuple[float, str]:
-    """Wall time of one run on a warm pool, and the result digest."""
-    start = time.perf_counter()
-    run = pipeline.run({"bench": data}, seed=seed, executor=pool)
-    wall = time.perf_counter() - start
-    if run.status != "succeeded":
-        raise RuntimeError(f"run {run.status}: {dict(run.errors)}")
-    return wall, digest(results_of(run, pipeline)["nest"])
-
-
-class InlineExecutor:
-    """Runs every task in the calling thread: what ``cProfile`` can see."""
-
-    max_workers = 1
-
-    def submit(self, fn: Any, /, *args: object) -> Future[Any]:
-        future: Future[Any] = Future()
-        try:
-            future.set_result(fn(*args))
-        except Exception as exc:  # noqa: BLE001 (handed to the caller through the future)
-            future.set_exception(exc)
-        return future
-
-    def share(self, array: Any, *, min_bytes: int = 0) -> Any:  # noqa: ARG002
-        return array  # same process: nothing to save
-
-    def release(self, shared: Any) -> None:
-        pass
-
-    def restart(self) -> None:
-        pass
-
-    def shutdown(self) -> None:
-        pass
-
-
-def profile(pipeline: Pipeline, data: SpectralDataset, seed: int, top: int) -> dict[str, Any]:
-    """One run in this process under cProfile: own time by area and the top functions."""
-    profiler = cProfile.Profile()
-    profiler.enable()
-    run = pipeline.run({"bench": data}, seed=seed, executor=InlineExecutor())
-    profiler.disable()
-    if run.status != "succeeded":
-        raise RuntimeError(f"profiled run {run.status}: {dict(run.errors)}")
-    stats = pstats.Stats(profiler)
-    entries = cast("dict[tuple[str, int, str], tuple[Any, ...]]", stats.stats)  # type: ignore[attr-defined]
-    total = sum(v[2] for v in entries.values())
-    by_area: dict[str, float] = defaultdict(float)
-    for (filename, _line, _name), v in entries.items():
-        path = filename.replace("\\", "/")
-        area = next((a for a, key in AREAS if f"/{key}/" in path or f"/{key}." in path), "other")
-        by_area[area] += v[2]
-    rows = sorted(entries.items(), key=lambda kv: kv[1][2], reverse=True)[:top]
+    registry = default_registry()
     return {
-        "total_s": total,
-        "by_area": {
-            a: round(100 * t / total, 1) for a, t in sorted(by_area.items(), key=lambda kv: -kv[1])
-        },
-        "top": [
-            {
-                "function": f"{name} ({Path(f).name}:{line})",
-                "calls": v[1],
-                "own_s": round(v[2], 3),
-                "own_pct": round(100 * v[2] / total, 1),
-            }
-            for (f, line, name), v in rows
-        ],
+        "node_id": node_id,
+        "block_id": block_id,
+        "block_version": registry.meta(block_id).version,
+        "params": params or {},
+        "position": {"x": 0, "y": 0},
+        "label": None,
     }
+
+
+def _edge(
+    edge_id: str, from_node: str, from_port: str, to_node: str, to_port: str
+) -> dict[str, Any]:
+    return {
+        "edge_id": edge_id,
+        "from_node": from_node,
+        "from_port": from_port,
+        "to_node": to_node,
+        "to_port": to_port,
+    }
+
+
+def measure_snv(engine: Engine, dataset_id: str, repeats: int) -> Metric:
+    """Warm second run of SNV alone on 60 x 401 after changing its ``ddof``."""
+    doc = engine.create_pipeline("snv_only")
+    doc = engine.put_pipeline(
+        doc,
+        nodes=[
+            _node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+            _node("nd_snv", "preprocess.snv", {"ddof": 1}),
+        ],
+        edges=[_edge("eg_0", "nd_src", "spectra", "nd_snv", "spectra")],
+    )
+    engine.timed_run(doc, mode="full")  # first run warms the pool
+    samples: list[float] = []
+    for trial in range(repeats):
+        ddof = 0 if trial % 2 == 0 else 1
+        doc = engine.update_node_param(doc, "nd_snv", "ddof", ddof)
+        samples.append(engine.timed_run(doc, mode="full"))
+    return Metric(
+        "snv_second_run",
+        "SNV alone second run with changed setting",
+        LIMIT_SNV_S,
+        tuple(samples),
+        "60x401 gasoline; ddof toggled",
+    )
+
+
+def measure_cancel(engine: Engine, dataset_id: str, repeats: int) -> Metric:
+    """Stop a busy 1,000-permutation PLS run and time until it is cancelled."""
+    doc = engine.create_pipeline("cancel_workload")
+    doc = engine.put_pipeline(
+        doc,
+        nodes=[
+            _node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+            _node("nd_snv", "preprocess.snv"),
+            _node("nd_pls", "model.pls", {"n_components": 3}),
+            _node("nd_folds", "validate.kfold", {"k": 5}),
+            _node("nd_perm", "validate.permutation", {"n_permutations": 1000}),
+        ],
+        edges=[
+            _edge("eg_0", "nd_src", "spectra", "nd_folds", "spectra"),
+            _edge("eg_1", "nd_src", "spectra", "nd_snv", "spectra"),
+            _edge("eg_2", "nd_snv", "spectra", "nd_pls", "spectra"),
+            _edge("eg_3", "nd_pls", "model", "nd_perm", "model"),
+            _edge("eg_4", "nd_folds", "folds", "nd_perm", "folds"),
+        ],
+    )
+    checked = engine.call("POST", f"{engine.url}/pipelines/{doc['pipeline_id']}/validate")
+    if checked.json().get("valid") is not True:
+        raise RuntimeError(f"cancel pipeline invalid: {checked.json().get('issues')}")
+
+    samples: list[float] = []
+    for _ in range(repeats):
+        run_id = engine.start_run(doc, mode="full")
+        engine.wait_node_running(run_id, "nd_perm")
+        time.sleep(0.05)  # let the workers pick up permutation jobs
+        started = time.perf_counter()
+        response = engine.call("DELETE", f"{engine.url}/runs/{run_id}")
+        if response.status_code != 202:
+            raise RuntimeError(f"cancel -> {response.status_code}")
+        snap = engine.wait_run(run_id, timeout=10.0)
+        elapsed = time.perf_counter() - started
+        if snap["status"] != "cancelled":
+            raise RuntimeError(f"run ended {snap['status']} instead of cancelled")
+        active = {
+            str(node["state"]) for node in snap.get("nodes", [])
+        } & {"queued", "running"}
+        if active:
+            raise RuntimeError(f"cancelled run still has active nodes: {sorted(active)}")
+        samples.append(elapsed)
+    return Metric(
+        "cancel_latency",
+        "Stop / cancel latency of a busy run",
+        LIMIT_CANCEL_S,
+        tuple(samples),
+        "1,000-permutation PLS run cancelled while nd_perm is running",
+    )
+
+
+def measure_all(settings: Settings, workdir: Path) -> list[Metric]:
+    """Every §12.4 engine-side metric; files and projects live in ``workdir``."""
+    if not GASOLINE.is_file():
+        raise FileNotFoundError(f"test data not found: {GASOLINE}")
+    for name in _THREAD_ENV_VARS:
+        os.environ.setdefault(name, "1")  # before the first NumPy/BLAS import
+    metrics = measure_startup(settings.repeats)
+
+    csv_path = workdir / f"table_{IMPORT_ROWS}x{IMPORT_COLS}.csv"
+    write_bench_table(csv_path, IMPORT_ROWS, IMPORT_COLS, settings.seed)
+    csv_notes = (
+        f"{IMPORT_ROWS}x{IMPORT_COLS} CSV ({csv_path.stat().st_size / 1e6:.1f} MB)"
+    )
+    if settings.quick:
+        xlsx_rows, xlsx_cols = QUICK_EXCEL_ROWS, QUICK_EXCEL_COLS
+        xlsx_notes = f"quick smoke {xlsx_rows}x{xlsx_cols} Excel"
+    else:
+        xlsx_rows, xlsx_cols = IMPORT_ROWS, IMPORT_COLS
+        xlsx_notes = f"{xlsx_rows}x{xlsx_cols} Excel"
+    xlsx_path = workdir / f"table_{xlsx_rows}x{xlsx_cols}.xlsx"
+    write_bench_table(xlsx_path, xlsx_rows, xlsx_cols, settings.seed + 1)
+
+    with open_engine(workdir / "health", settings.workers) as engine:
+        metrics.append(
+            measure_health_during_import(
+                engine,
+                csv_path,
+                settings.repeats,
+                f"during {csv_notes} import",
+            )
+        )
+    with open_engine(workdir / "imports", settings.workers) as engine:
+        metrics.append(
+            measure_import(
+                engine,
+                csv_path,
+                "import_csv_1000x1500",
+                "Import 1,000 x 1,500 CSV",
+                settings.repeats,
+                csv_notes,
+            )
+        )
+        metrics.append(
+            measure_import(
+                engine,
+                xlsx_path,
+                "import_excel_1000x1500",
+                "Import 1,000 x 1,500 Excel",
+                settings.repeats,
+                xlsx_notes,
+            )
+        )
+    with open_engine(workdir / "workloads", settings.workers) as engine:
+        dataset = engine.import_file(GASOLINE, "gasoline")
+        dataset_id = str(dataset["dataset_id"])
+        metrics.append(measure_nir_template(engine, dataset_id, settings.repeats))
+        metrics.append(measure_snv(engine, dataset_id, settings.repeats))
+        metrics.append(measure_cancel(engine, dataset_id, settings.repeats))
+    return metrics
+
+
+def metric_dict(metric: Metric) -> dict[str, Any]:
+    median, maximum = metric.median_s, metric.max_s
+    return {
+        "name": metric.name,
+        "label": metric.label,
+        "limit_s": metric.limit_s,
+        "median_s": round(median, 6) if math.isfinite(median) else None,
+        "max_s": round(maximum, 6) if math.isfinite(maximum) else None,
+        "samples_s": [round(sample, 6) for sample in metric.samples_s],
+        "passed": metric.passed,
+        "notes": metric.notes,
+    }
+
+
+def make_report(settings: Settings, metrics: list[Metric]) -> dict[str, Any]:
+    return {
+        "mode": "quick" if settings.quick else "full",
+        "workers": settings.workers,
+        "repeats": settings.repeats,
+        "seed": settings.seed,
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "cpus": os.cpu_count(),
+        "blas_env": {name: os.environ.get(name) for name in _THREAD_ENV_VARS},
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "passed": bool(metrics) and all(metric.passed for metric in metrics),
+        "metrics": [metric_dict(metric) for metric in metrics],
+    }
+
+
+def _seconds(value: float | None) -> str:
+    return "-" if value is None else f"{value:.3f}"
+
+
+def format_table(report: dict[str, Any]) -> str:
+    """Plain-text PASS/FAIL table for the terminal."""
+    rows: list[tuple[str, str, str, str, str, str]] = []
+    for metric in report["metrics"]:
+        description = str(metric["label"])
+        if metric["notes"]:
+            description = f"{description} ({metric['notes']})"
+        rows.append(
+            (
+                str(metric["name"]),
+                f"{metric['limit_s']:.3f}",
+                _seconds(metric["median_s"]),
+                _seconds(metric["max_s"]),
+                "PASS" if metric["passed"] else "FAIL",
+                description,
+            )
+        )
+    header = ("metric", "limit_s", "median_s", "max_s", "result", "description")
+    width = max(len(header[0]), *(len(row[0]) for row in rows)) if rows else len(header[0])
+    header_line = (
+        f"{header[0]:<{width}}  {header[1]:>7}  {header[2]:>8}  "
+        f"{header[3]:>8}  {header[4]:<6}  {header[5]}"
+    )
+    lines = [
+        (
+            f"Stage 2 speed limits ({report['mode']}, {report['workers']} worker(s), "
+            f"{report['repeats']} repeat(s), seed {report['seed']})"
+        ),
+        (
+            f"Platform: {report['platform']}, Python {report['python']}, "
+            f"CPUs {report['cpus']}, BLAS env {report['blas_env']}"
+        ),
+        "",
+        header_line,
+        "-" * (width + 7 + 8 + 8 + 6 + 2 * 5 + len(header[5])),
+    ]
+    for row in rows:
+        lines.append(
+            f"{row[0]:<{width}}  {row[1]:>7}  {row[2]:>8}  "
+            f"{row[3]:>8}  {row[4]:<6}  {row[5]}"
+        )
+    lines.extend(["", f"OVERALL: {'PASS' if report['passed'] else 'FAIL'}"])
+    return "\n".join(lines)
+
+
+def write_report(report: dict[str, Any], path: Path) -> None:
+    """Write the report as JSON or CSV, chosen by the file suffix."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    elif suffix == ".csv":
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(
+                [
+                    "name",
+                    "label",
+                    "limit_s",
+                    "median_s",
+                    "max_s",
+                    "passed",
+                    "samples_s",
+                    "notes",
+                ]
+            )
+            for metric in report["metrics"]:
+                writer.writerow(
+                    [
+                        metric["name"],
+                        metric["label"],
+                        f"{metric['limit_s']:.6f}",
+                        ""
+                        if metric["median_s"] is None
+                        else f"{metric['median_s']:.6f}",
+                        ""
+                        if metric["max_s"] is None
+                        else f"{metric['max_s']:.6f}",
+                        "PASS" if metric["passed"] else "FAIL",
+                        ";".join(f"{s:.6f}" for s in metric["samples_s"]),
+                        metric["notes"],
+                    ]
+                )
+    else:
+        raise ValueError(f"unsupported report suffix: {path.suffix!r}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--quick",
+        action="store_true",
+        help="fast smoke run: 1 repeat (default) and a smaller Excel smoke file",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="exit non-zero when any measured metric breaks its §12.4 limit",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_stdout",
+        help="print the report as JSON on stdout instead of the table",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="also write the report to PATH (.json or .csv, chosen by suffix)",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="worker count passed to engine runs (default 1; vary for §12.8 Part C)",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=None,
+        help="timed repeats per metric (default 1 with --quick, else 5)",
+    )
+    parser.add_argument("--seed", type=int, default=20261222, help="generated-table seed")
+    return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--workers", default="1,2,4,8", help="worker counts, comma separated")
-    p.add_argument("--rows", type=int, default=600)
-    p.add_argument("--cols", type=int, default=800)
-    p.add_argument("--outer", type=int, default=5, help="outer folds")
-    p.add_argument("--inner", type=int, default=4, help="inner folds")
-    p.add_argument("--repeats", type=int, default=2)
-    p.add_argument("--seed", type=int, default=20261128)
-    p.add_argument("--profile", action="store_true", help="also profile one run in this process")
-    p.add_argument("--top", type=int, default=15, help="functions listed by --profile")
-    p.add_argument("--quick", action="store_true", help="tiny data, 1 and 2 workers (smoke test)")
-    p.add_argument("--json", help="write the results to this file")
-    args = p.parse_args(argv)
-    if args.quick:
-        args.rows, args.cols, args.workers, args.repeats = 60, 80, "1,2", 1
-    counts = sorted({int(w) for w in args.workers.split(",")} | {1})
-    cpus = os.cpu_count() or 1
-
-    data = synthetic_dataset(args.rows, args.cols, args.seed)
-    pipeline = nested_pipeline(args.outer, args.inner)
-    print(f"{platform.platform()}, {cpus} logical CPUs, Python {platform.python_version()}")
-    print(
-        f"nested CV {args.outer}x{args.inner}, 3 chains, {args.rows} x {args.cols}, seed {args.seed}"
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.workers < 1:
+        parser.error("--workers must be >= 1")
+    if args.repeats is not None and args.repeats < 1:
+        parser.error("--repeats must be >= 1")
+    if args.output is not None and args.output.suffix.lower() not in (".json", ".csv"):
+        parser.error("--output must end with .json or .csv")
+    repeats = args.repeats if args.repeats is not None else (1 if args.quick else 5)
+    settings = Settings(
+        quick=bool(args.quick),
+        workers=int(args.workers),
+        repeats=int(repeats),
+        seed=int(args.seed),
     )
-
-    configs = [Config(f"loky-{n}", n) for n in counts]
-    with tempfile.TemporaryDirectory(prefix="vibechem_bench_") as spill:
-        for cfg in configs:
-            pool, cfg.startup_s = warm_pool(cfg.workers, Path(spill))
-            try:
-                for _ in range(args.repeats):
-                    wall, d = run_once(pipeline, data, pool, args.seed)
-                    cfg.wall_s.append(wall)
-                    cfg.digests.append(d)
-            finally:
-                pool.shutdown()
-    base = min(configs[0].wall_s)
-    for cfg in configs:
-        cfg.speedup = base / min(cfg.wall_s)
-    all_digests = {d for cfg in configs for d in cfg.digests}
-    deterministic = len(all_digests) == 1
-
-    print(f"{'config':<9}{'start s':>9}{'best s':>9}{'speed-up':>10}   digests")
-    for cfg in configs:
-        same = "same" if len(set(cfg.digests)) == 1 else "DIFFERENT"
-        print(
-            f"{cfg.name:<9}{cfg.startup_s:>9.2f}{min(cfg.wall_s):>9.2f}{cfg.speedup or 0:>9.2f}x   {cfg.digests[0][:12]} ({same} over repeats)"
-        )
-    print(f"determinism (all worker counts, all repeats): {'PASS' if deterministic else 'FAIL'}")
-
-    missed = False
-    target = next((c for c in configs if c.workers == TARGET_WORKERS), None)
-    if target is None or cpus < TARGET_WORKERS:
-        verdict = f"not judged (needs {TARGET_WORKERS} workers on >= {TARGET_WORKERS} CPUs; this machine has {cpus})"
+    with tempfile.TemporaryDirectory(
+        prefix="vibechem_bench_", ignore_cleanup_errors=True
+    ) as tmp:
+        metrics = measure_all(settings, Path(tmp))
+    report = make_report(settings, metrics)
+    if args.json_stdout:
+        print(json.dumps(report, indent=2))
     else:
-        ok = (target.speedup or 0) >= TARGET_SPEEDUP
-        missed = not ok
-        verdict = f"{'PASS' if ok else 'FAIL'} ({target.speedup:.2f}x at {TARGET_WORKERS} workers, target {TARGET_SPEEDUP}x)"
-    print(f"speed-up target: {verdict}")
-
-    report: dict[str, Any] = {
-        "platform": platform.platform(),
-        "cpus": cpus,
-        "args": vars(args),
-        "configs": [asdict(c) for c in configs],
-        "deterministic": deterministic,
-        "speedup_verdict": verdict,
-    }
-    if args.profile:
-        report["profile"] = profile(pipeline, data, args.seed, args.top)
-        print(
-            f"\nprofile (one run in this process, {report['profile']['total_s']:.2f} s of own time)"
-        )
-        for area, pct in report["profile"]["by_area"].items():
-            print(f"  {area:<18}{pct:>6.1f} %")
-        for row in report["profile"]["top"]:
-            print(
-                f"  {row['own_pct']:>5.1f} %  {row['own_s']:>7.3f} s  {row['calls']:>8}  {row['function']}"
-            )
-    if args.json:
-        with Path(args.json).open("w", encoding="utf-8") as fh:
-            json.dump(report, fh, indent=2)
-    return 0 if deterministic and not missed else 1
+        print(format_table(report))
+    if args.output is not None:
+        write_report(report, args.output)
+    return 1 if args.check and not report["passed"] else 0
 
 
 if __name__ == "__main__":
-    # loky workers re-import this module; keep the guard so they do not run the benchmark.
     sys.exit(main())
