@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/tabs.spec.ts — canvas tabs (TASKS.md T4.06g): run in tab 1, edit in tab 2, tab 1's
-// result stays; closing a tab keeps its pipeline.
-import { mkdtemp } from "node:fs/promises";
+// result stays; an empty tab closes at once, one with blocks asks first (DC-15).
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -10,6 +10,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickOpenProject } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -29,7 +30,7 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     const window = await roomy(app);
     // Tab 1 holds a Dataset → SNV pipeline over gasoline NIR.
     await seedSnvProject(window, folder);
-    await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
+    await clickOpenProject(window, { timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     const tabs = window.getByRole("tablist", { name: "Pipelines" });
     await expect(tabs.getByRole("tab")).toHaveCount(1);
@@ -63,7 +64,7 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     await window.keyboard.press("Control+Tab");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
 
-    // Ctrl+T opens a third tab; closing it keeps the pipeline in the closed list.
+    // Ctrl+T opens a third tab; it is empty, so it closes without a question.
     await window.keyboard.press("Control+t");
     await expect(tabs.getByRole("tab")).toHaveCount(3);
     await window
@@ -71,7 +72,27 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
       .last()
       .click();
     await expect(tabs.getByRole("tab")).toHaveCount(2);
-    await expect(window.getByRole("button", { name: "Closed pipelines: 1" })).toBeVisible();
+    const dialog = window.getByRole("dialog", { name: "Close tab" });
+    await expect(dialog).toHaveCount(0);
+
+    // Tab 2 holds a block: Cancel keeps it, Close removes it and its file.
+    const second = tabs.getByRole("tab").nth(1);
+    const name = await second.innerText();
+    const closeSecond = window.getByRole("button", { name: `Close ${name}`, exact: true });
+    const files = () => readdir(join(folder, "pipelines"));
+    const before = (await files()).length;
+    await closeSecond.click();
+    await expect(dialog).toContainText(
+      `Close ${name}? Its pipeline goes to the bin. Unsaved results are lost.`,
+    );
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(tabs.getByRole("tab")).toHaveCount(2);
+    await closeSecond.click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(tabs.getByRole("tab")).toHaveCount(1);
+    await expect.poll(async () => (await files()).length).toBe(before - 1);
+    // The run of tab 1 is untouched.
+    await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
   } finally {
     await app.close();
   }

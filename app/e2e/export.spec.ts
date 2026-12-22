@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import { autoRunOff, engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
 import { edge, engineApi, importCsv, node, seedPipeline } from "./seed";
 
 const REPORT_TMP_PREFIX = "vibechem-report-";
@@ -61,16 +61,15 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
       ],
     );
 
-    await window.getByRole("button", { name: "Auto-run light blocks: on" }).click();
+    await autoRunOff(window);
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
     // The engine refuses exports inside the project folder, so write them to a sibling temp folder.
     const outDir = mkdtempSync(join(tmpdir(), "vibechem-export-out-"));
     try {
-      const toolbar = window.getByRole("toolbar", { name: "Execution controls" });
-      const exportButton = toolbar.getByRole("button", { name: "Export" });
-      const menu = window.getByRole("menu", { name: "Export" });
+      const exportButton = window.getByRole("button", { name: "Save and export options" });
+      const menu = window.getByRole("menu", { name: "Save and export options" });
       const openExportMenu = async () => {
         await exportButton.click();
         await expect(menu).toBeVisible();
@@ -84,8 +83,8 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
 
       // With no node selected both report items are disabled and explain why.
       await openExportMenu();
-      const htmlItem = menu.getByRole("menuitem", { name: /Report \(HTML\)/ });
-      const pdfItem = menu.getByRole("menuitem", { name: /Report \(PDF\)/ });
+      const htmlItem = menu.getByRole("menuitem", { name: "Export HTML report" });
+      const pdfItem = menu.getByRole("menuitem", { name: "Export PDF report" });
       await expect(htmlItem).toBeDisabled();
       await expect(pdfItem).toBeDisabled();
       await expect(htmlItem).toContainText("Select one finished block");
@@ -104,7 +103,7 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
       const htmlPath = join(outDir, "report.html");
       await stubSaveDialog(htmlPath);
       await openExportMenu();
-      await menu.getByRole("menuitem", { name: /Report \(HTML\)/ }).click();
+      await htmlItem.click();
       await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
       await expect(menu).toBeHidden();
       const html = readFileSync(htmlPath, "utf8");
@@ -118,7 +117,7 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
       const pdfPath = join(outDir, "report.pdf");
       await stubSaveDialog(pdfPath);
       await openExportMenu();
-      await menu.getByRole("menuitem", { name: /Report \(PDF\)/ }).click();
+      await pdfItem.click();
       await expect.poll(() => existsSync(pdfPath), { timeout: 60_000 }).toBe(true);
       await expect(menu).toBeHidden();
       const pdf = readFileSync(pdfPath);
@@ -134,7 +133,7 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
       const scriptPath = join(outDir, "pipeline.py");
       await stubSaveDialog(scriptPath);
       await openExportMenu();
-      await menu.getByRole("menuitem", { name: /Python script \(\.py\)/ }).click();
+      await menu.getByRole("menuitem", { name: "Export Python script (.py)" }).click();
       await expect.poll(() => existsSync(scriptPath), { timeout: 30_000 }).toBe(true);
       await expect(menu).toBeHidden();
       const script = readFileSync(scriptPath, "utf8");

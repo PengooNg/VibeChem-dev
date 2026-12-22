@@ -94,7 +94,9 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
       expect(api.sort()).toEqual([
         "discardReport",
         "engine",
+        "nativeEdit",
         "onEngineStatus",
+        "onMenuCommand",
         "openDownloadPage",
         "pickDataFile",
         "pickFolder",
@@ -102,9 +104,12 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "printReportPdf",
         "reportTempPath",
         "saveFile",
+        "saveSettings",
         "setRunContext",
         "setTheme",
         "setUpdateCheck",
+        "syncMenuState",
+        "trashPipelineFile",
         "updateStatus",
       ]);
     });

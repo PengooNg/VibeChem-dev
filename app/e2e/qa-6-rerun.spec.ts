@@ -4,7 +4,15 @@
 import { expect, test } from "@playwright/test";
 
 import { inspect } from "./pointer";
-import { engineEvents, type EngineEvent, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import {
+  autoRunOff,
+  engineEvents,
+  nodeOnCanvas,
+  openProject,
+  runAll,
+  type EngineEvent,
+  withApp,
+} from "./qa";
 import { edge, engineApi, importCsv, node, seedPipeline } from "./seed";
 
 /** The nodes the run computed: a cached node goes to done without ever running (DATA_MODEL.md §3). */
@@ -39,7 +47,7 @@ test("changing one parameter re-runs only that block and what follows it", async
       ],
     );
     // Auto-run would compute the edit before Run is pressed.
-    await window.getByRole("button", { name: "Auto-run light blocks: on" }).click();
+    await autoRunOff(window);
     await openProject(window);
     const events = await engineEvents(window);
     expect(computed(await runAll(window, events))).toEqual(["nd_detrend", "nd_sg", "nd_snv"]);

@@ -10,6 +10,7 @@ import { _electron as electron, expect, type Page, test } from "@playwright/test
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickOpenProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
@@ -143,7 +144,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     });
     const savedPipeline = await seed(window, folder);
     await window.getByRole("button", { name: "Collapse drawer" }).click();
-    await window.getByRole("button", { name: "Open project" }).click();
+    await clickOpenProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
@@ -201,7 +202,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     await window.reload();
-    await window.getByRole("button", { name: "Open project" }).click();
+    await clickOpenProject(window);
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible({
       timeout: 30_000,
     });

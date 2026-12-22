@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { _electron as electron, type ElectronApplication, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
+import { clickOpenProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
@@ -165,7 +166,7 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
     });
     // The app opens the project as a user would.
     await post(`${at}/close`, {});
-    await window.getByRole("button", { name: "Open project" }).click();
+    await clickOpenProject(window);
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "SNV", exact: true })).toBeVisible({
       timeout: 30_000,

@@ -20,12 +20,25 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     const library = window.getByRole("complementary", { name: "Blocks" });
     const entries = library.getByRole("listitem");
     await expect(entries.first()).toBeVisible({ timeout: 90_000 });
-    // The live registry: every block has a drawn glyph and translated strings.
+    // The live registry: every block has translated strings, and rows are text only (DC-15).
     expect(await entries.count()).toBeGreaterThanOrEqual(28);
-    await expect(library.locator('[data-glyph="missing"]')).toHaveCount(0);
+    await expect(library.locator("[data-glyph]")).toHaveCount(0);
     await expect(library).not.toContainText("blocks.");
     // T6.01a blocks, found by title.
     const search = library.getByRole("searchbox", { name: "Search blocks" });
+    await expect(search).toHaveAttribute("placeholder", "Search (/)");
+
+    // A class banner has a solid colour and folds its rows away.
+    const section = library.getByRole("region", { name: "Preprocess" });
+    const banner = section.getByRole("button", { name: "Preprocess" });
+    await expect(banner).toHaveCSS("background-color", /^rgb\(/);
+    await expect(banner).toHaveAttribute("aria-expanded", "true");
+    await banner.click();
+    await expect(banner).toHaveAttribute("aria-expanded", "false");
+    await expect(section.getByRole("listitem")).toHaveCount(0);
+    await banner.click();
+    await expect(section.getByRole("listitem")).not.toHaveCount(0);
+
     for (const title of ["Smoothing", "Signal conversion", "Shift and scale", "Range scaling"]) {
       await search.fill(title);
       await expect(library.getByRole("button", { name: title, exact: true })).toBeVisible();
@@ -57,6 +70,14 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     // Keyboard alternative to dragging.
     await savgol.press("Enter");
     await expect(nodes).toHaveCount(2);
+
+    // Recent shows only while the search field has the focus.
+    const recent = library.getByRole("region", { name: "Recent" });
+    await expect(recent).toHaveCount(0);
+    await search.fill("");
+    await expect(recent.getByRole("button", { name: "Savitzky–Golay", exact: true })).toBeVisible();
+    await banner.focus();
+    await expect(recent).toHaveCount(0);
   } finally {
     await app.close();
   }

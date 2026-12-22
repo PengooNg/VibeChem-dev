@@ -11,6 +11,7 @@ import { _electron as electron, expect, type Page, test } from "@playwright/test
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickOpenProject } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -20,12 +21,14 @@ const savgol = (window: number, deriv: number) => ({
   params: { window, polyorder: 2, deriv },
 });
 const plain = (block_id: string) => ({ block_id, params: {} });
+/** Many windows: with few, the last part of the run is over before a click on Cancel lands. */
+const WINDOWS = Array.from({ length: 24 }, (_, i) => 5 + 2 * i);
 const SEARCH_SPACE = [
   [null, plain("preprocess.snv"), plain("preprocess.msc")],
-  [null, ...[5, 15, 25].flatMap((w) => [savgol(w, 1), savgol(w, 2)])],
+  [null, ...WINDOWS.flatMap((w) => [savgol(w, 1), savgol(w, 2)])],
   [null, plain("preprocess.autoscale"), plain("preprocess.pareto")],
 ];
-const CANDIDATES = 3 * 7 * 3;
+const CANDIDATES = 3 * (1 + 2 * WINDOWS.length) * 3;
 
 interface PreloadBridge {
   engine(): Promise<{ port: number; token: string }>;
@@ -163,7 +166,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
     });
     await api(`${at}/close`, { method: "POST" });
 
-    await window.getByRole("button", { name: "Open project" }).click();
+    await clickOpenProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved");
     await window.getByRole("tab", { name: /Jobs/ }).click();
     const jobs = window.getByRole("region", { name: "Jobs" });

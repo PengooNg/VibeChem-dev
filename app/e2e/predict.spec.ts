@@ -8,7 +8,15 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { inspect } from "./pointer";
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import {
+  autoRunOff,
+  engineEvents,
+  nodeOnCanvas,
+  openProject,
+  pickInMenu,
+  runAll,
+  withApp,
+} from "./qa";
 import { edge, engineApi, GASOLINE_CSV, importCsv, node, seedPipeline } from "./seed";
 
 /** Build a 3-sample unknown CSV from the reference gasoline file: 2 in-domain + 1 outlier. */
@@ -70,7 +78,7 @@ test("train, save model package, predict on a second file with one flagged sampl
       ],
     );
 
-    await window.getByRole("button", { name: "Auto-run light blocks: on" }).click();
+    await autoRunOff(window);
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
@@ -93,7 +101,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     expect(existsSync(modelPath)).toBe(true);
 
     // Step 2: open Predict mode and pick the saved `.vcm` package.
-    await window.getByRole("button", { name: "Predict" }).click();
+    await pickInMenu(window, "More ways to bring in data", "Apply a saved model (.vcm)");
     const predictPanel = window.getByRole("complementary", { name: "Predict" });
     await expect(predictPanel).toBeVisible();
 
