@@ -418,7 +418,8 @@ def test_raman_counts_and_micrometre_axes_are_not_mistaken_for_sample_rows(
     raman.write_text("\n".join(raman_rows) + "\n", encoding="utf-8")
     out_r = read_table(raman)
     spec_r = out_r.suggested_roles["spectral_columns"]
-    assert spec_r is not None and spec_r["count"] == 20
+    assert spec_r is not None
+    assert spec_r["count"] == 20
 
     um_axis = [f"{0.40 + i * 0.10:.2f}" for i in range(15)]
     um_rows = [f"{first_header}," + ",".join(um_axis)]
@@ -429,4 +430,5 @@ def test_raman_counts_and_micrometre_axes_are_not_mistaken_for_sample_rows(
     um_file.write_text("\n".join(um_rows) + "\n", encoding="utf-8")
     out_u = read_table(um_file)
     spec_u = out_u.suggested_roles["spectral_columns"]
-    assert spec_u is not None and spec_u["count"] == 15
+    assert spec_u is not None
+    assert spec_u["count"] == 15

@@ -233,8 +233,7 @@ def score_calibration(model: State, spectra: SpectralDataset, n_lv: int) -> tupl
         )
     y_true = original_y(model, spectra)
     r2_values = [
-        regression_metrics(y_true[:, j], pred[:, j], "c")["r2c"]
-        for j in range(y_true.shape[1])
+        regression_metrics(y_true[:, j], pred[:, j], "c")["r2c"] for j in range(y_true.shape[1])
     ]
     return float(np.mean(r2_values)), "r2"
 

@@ -547,6 +547,8 @@ def test_permutation_r135_empty_selection_counts_as_failed_round(selector: str) 
     res = cast(Results, out.output("perm", "results"))
     assert res.kind == "permutation"
     assert res.metrics["p_value"] == pytest.approx(1.0 / (b + 1), abs=1e-12)
-    warn_codes = [w.code for w in out.outputs["perm:run"].warnings if isinstance(w, VibeChemWarning)]
+    warn_codes = [
+        w.code for w in out.outputs["perm:run"].warnings if isinstance(w, VibeChemWarning)
+    ]
     if selector == "select.jackknife":
         assert "BLOCK_SELECTION_EMPTY" in warn_codes

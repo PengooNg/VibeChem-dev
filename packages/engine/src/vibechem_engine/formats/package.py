@@ -237,7 +237,9 @@ def build_package(
         raise PackageError("confidence must be above 0.5 and below 1")
     plan = _plan(doc, node_id, registry)
     try:
-        run = Pipeline(plan.doc, registry).run({plan.dataset_id: data}, seed=seed, executor=executor)
+        run = Pipeline(plan.doc, registry).run(
+            {plan.dataset_id: data}, seed=seed, executor=executor
+        )
     except PipelineInvalid as exc:
         raise PackageError(str(exc)) from exc
     if run.status != "succeeded":
