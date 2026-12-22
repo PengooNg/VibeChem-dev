@@ -21,6 +21,7 @@ import {
   type SaveDialogOptions,
   session,
   shell,
+  type WebContents,
 } from "electron";
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
@@ -40,8 +41,15 @@ import {
   citeStrings,
   diagnosticsMessage,
   isMenuLanguage,
+  isNativeEdit,
+  type MenuCommand,
+  type MenuDynamicState,
   type MenuLanguage,
+  menuState,
   menuTemplate,
+  NATIVE_EDITS,
+  type NativeCommand,
+  type NativeEdit,
 } from "./menu";
 import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
@@ -122,19 +130,59 @@ async function citeVibeChem(language: MenuLanguage): Promise<void> {
   else if (response === 1) clipboard.writeText(citationText(version, year));
 }
 
-function showMenu(language: MenuLanguage): void {
+/** Help → Report a problem opens this page and nothing else. */
+const PROBLEM_PAGE = "https://github.com/PengooNg/VibeChem/issues/new/choose";
+
+/** What the menu shows: the language and the command state of the page that last reported it. */
+const menu: { language: MenuLanguage; page: WebContents | null; state?: MenuDynamicState } = {
+  language: "en",
+  page: null,
+};
+
+function runNativeCommand(id: NativeCommand): void {
+  if (id === "help.copy_diagnostics") void copyDiagnostics(menu.language);
+  else if (id === "help.cite") void citeVibeChem(menu.language);
+  else {
+    shell.openExternal(PROBLEM_PAGE).catch((error: unknown) => {
+      console.error("[menu] page not opened", error);
+    });
+  }
+}
+
+/** The page runs its own commands; until one has reported, text editing still works. */
+function runMenuCommand(command: MenuCommand): void {
+  if (menu.page !== null) {
+    menu.page.send("menu:command", command);
+    return;
+  }
+  const edit = NATIVE_EDITS[command.id as keyof typeof NATIVE_EDITS] as NativeEdit | undefined;
+  if (edit !== undefined) BrowserWindow.getFocusedWindow()?.webContents[edit]();
+}
+
+function showMenu(): void {
   const template = menuTemplate(
-    language,
+    menu.language,
     process.platform,
     !app.isPackaged,
-    () => {
-      void copyDiagnostics(language);
-    },
-    () => {
-      void citeVibeChem(language);
-    },
+    { command: runMenuCommand, native: runNativeCommand },
+    menu.state,
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/** Show the command state of `page`; its commands go back to it while it lives. */
+function syncMenu(page: WebContents, state: MenuDynamicState): void {
+  if (menu.page !== page) {
+    menu.page = page;
+    page.once("destroyed", () => {
+      if (menu.page !== page) return;
+      menu.page = null; // macOS: the app runs on without a window
+      delete menu.state;
+      showMenu();
+    });
+  }
+  menu.state = state;
+  showMenu();
 }
 
 // electron-vite sets ELECTRON_RENDERER_URL to the Vite dev server in `pnpm dev` (and the e2e
@@ -180,7 +228,7 @@ function createWindow(): void {
 void app.whenReady().then(() => {
   if (!primary) return; // quitting: start no second engine
   denyPermissions(session.defaultSession);
-  showMenu("en");
+  showMenu();
 
   // Step 1: serve the built renderer (out/renderer) from app://vibechem/.
   const rendererDir = join(import.meta.dirname, "../renderer");
@@ -363,8 +411,21 @@ void app.whenReady().then(() => {
   );
   // The menu follows the language of the page (preload.ts watches `<html lang>`).
   ipcMain.on("menu:language", (event, language: unknown) => {
-    if (trusted(event) && isMenuLanguage(language)) showMenu(language);
-    else console.warn(`[menu] ignored language ${String(language)}`);
+    if (trusted(event) && isMenuLanguage(language)) {
+      menu.language = language;
+      showMenu();
+    } else console.warn(`[menu] ignored language ${String(language)}`);
+  });
+  // The page says which commands are enabled and checked; only the known fields are used.
+  ipcMain.on("menu:sync-state", (event, state: unknown) => {
+    if (trusted(event)) syncMenu(event.sender, menuState(state));
+    else console.warn("[menu] ignored state from an untrusted page");
+  });
+  // Edit → Undo, Cut, … while a text field has the focus: Chromium's own text editing.
+  ipcMain.handle("edit:native", (event, action: unknown) => {
+    if (!trusted(event)) throw new Error("edit:native refused for an untrusted page");
+    if (!isNativeEdit(action)) throw new Error(`edit:native: bad action ${String(action)}`);
+    event.sender[action]();
   });
   // Window chrome, menus and dialogs follow the theme picked in the app (UI_GUIDE §1.2).
   ipcMain.handle("theme:set", (event, mode: unknown) => {

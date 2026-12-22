@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/canvas/ShortcutSheet.tsx — the `?` sheet: the keyboard table of UI_GUIDE.md §8.
+// app/renderer/src/canvas/ShortcutSheet.tsx — the `?` sheet: the keyboard table of UI_GUIDE.md §8
+// and the keys of the menu commands it does not list.
 //
 // Non-modal (§0 C11): a floating panel over the canvas (layer `--z-popover`, C10); `Esc` or the
 // close button hides it.
@@ -7,6 +8,7 @@ import { X } from "lucide-react";
 import { useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { type CommandId, commandLabel, COMMANDS } from "@/state/commands";
 import { Button } from "@/ui/Button";
 
 /** UI_GUIDE.md §8 keyboard rows, in its order. */
@@ -27,6 +29,17 @@ const ROWS = [
   "sheet",
 ] as const;
 const VIEW_ROWS = ["focus_mode", "auto_layout"] as const;
+/** Menu commands with keys that no row above names; label and keys come from the registry. */
+const MENU_ROWS: readonly CommandId[] = [
+  "file.new_project",
+  "file.open_project",
+  "file.import_data",
+  "file.save_as",
+  "edit.cut",
+  "edit.copy",
+  "edit.paste",
+  "edit.settings",
+];
 
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -83,6 +96,16 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
                 </td>
                 <td className="text-muted-foreground py-1.5 align-top break-words">
                   {t(`shortcuts.${row}.action`)}
+                </td>
+              </tr>
+            ))}
+            {MENU_ROWS.map((id) => (
+              <tr key={id} className="border-b last:border-b-0">
+                <td className="py-1.5 pr-3 align-top font-mono break-words whitespace-pre-line">
+                  {COMMANDS[id].shortcut?.display}
+                </td>
+                <td className="text-muted-foreground py-1.5 align-top break-words">
+                  {commandLabel(id)}
                 </td>
               </tr>
             ))}

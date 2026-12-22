@@ -62,6 +62,18 @@ declare global {
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
       /** Persist user-changed engine settings for replay on restart (R79). */
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
+      /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */
+      onMenuCommand?(listener: (command: unknown) => void): () => void;
+      /** What the native menu shows (state/commands.ts). */
+      syncMenuState?(state: {
+        enabled: Record<string, boolean>;
+        checked: Record<string, boolean>;
+        undoLabel: string;
+        redoLabel: string;
+        cores?: { current: number; max: number };
+      }): void;
+      /** Chromium's own text editing, for the text field that has the focus. */
+      nativeEdit?(action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll"): Promise<void>;
     };
   }
 }
