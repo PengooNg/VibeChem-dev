@@ -35,6 +35,7 @@ afterEach(() => {
   vi.resetModules();
   vi.restoreAllMocks();
   delete document.documentElement.dataset["theme"];
+  delete window.vibechem;
 });
 
 describe("appSettings", () => {
@@ -76,5 +77,67 @@ describe("appSettings", () => {
 
     await expect(settings.syncSettingsToEngine()).resolves.toBeUndefined();
     expect(logged).toHaveBeenCalled();
+  });
+});
+
+describe("computing settings kept for the next engine start (R79)", () => {
+  const KEY = ["settings"];
+
+  async function watching(saveSettings?: (values: unknown) => Promise<void>) {
+    if (saveSettings !== undefined) Object.assign(window, { vibechem: { saveSettings } });
+    const settings = await loadAppSettings();
+    const { QueryClient } = await import("@tanstack/react-query");
+    const queries = new QueryClient();
+    const stop = settings.keepComputingSettings(queries);
+    await queries.fetchQuery({ queryKey: KEY, queryFn: () => Promise.resolve(CURRENT) });
+    return { settings, queries, stop };
+  }
+
+  it("saves only what the user changed, never the engine's defaults", async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const { queries, stop } = await watching(save);
+    expect(save).not.toHaveBeenCalled(); // an answer to GET is not a choice
+
+    queries.setQueryData(KEY, { ...CURRENT, cores_to_use: 5 });
+    expect(save.mock.calls).toEqual([[{ cores_to_use: 5 }]]);
+
+    queries.setQueryData(KEY, { ...CURRENT, cores_to_use: 5, theme: "moonlight" });
+    expect(save).toHaveBeenCalledTimes(1); // the theme has its own store
+
+    queries.setQueryData(KEY, {
+      ...CURRENT,
+      cores_to_use: 5,
+      memory_budget_fraction: 0.4,
+      cache_cap_bytes: 9,
+      default_seed: 3,
+    });
+    expect(save).toHaveBeenLastCalledWith({
+      memory_budget_fraction: 0.4,
+      cache_cap_bytes: 9,
+      default_seed: 3,
+    });
+
+    stop();
+    queries.setQueryData(KEY, CURRENT);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take the values of a restarted engine for the user's choice", async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const { settings, queries } = await watching(save);
+    request.mockResolvedValue({ ...CURRENT, cores_to_use: 1 });
+    await settings.syncSettingsToEngine(queries);
+    expect(queries.getQueryData(KEY)).toMatchObject({ cores_to_use: 1 });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("does nothing in a plain browser and logs a failed save", async () => {
+    const plain = await watching();
+    expect(() => plain.queries.setQueryData(KEY, { ...CURRENT, cores_to_use: 5 })).not.toThrow();
+
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { queries } = await watching(() => Promise.reject(new Error("disk full")));
+    queries.setQueryData(KEY, { ...CURRENT, cores_to_use: 5 });
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled());
   });
 });

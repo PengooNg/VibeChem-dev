@@ -2,9 +2,9 @@
 # packages/engine/src/vibechem_engine/api/routes.py
 """System, settings, blocks and port-type routes (DATA_MODEL.md §2.2, §2.3).
 
-Settings live in engine memory for the process lifetime (no settings file in
-DATA_MODEL; Quan 2026-12-02), on the ``Session`` so the run route reads them: the §2.2
-example values are the defaults (:func:`default_settings`), except ``language`` (``en``)
+Settings live in engine memory for the process lifetime (the app keeps the user's
+choices and sends them after every start, R79), on the ``Session`` so the run route
+reads them: the §2.2 example values are the defaults (:func:`default_settings`), except ``language`` (``en``)
 and ``cores_to_use`` (:func:`default_cores`).
 """
 
@@ -45,14 +45,21 @@ __all__ = ["BLOCK_NOT_FOUND", "Settings", "default_cores", "default_settings", "
 BLOCK_NOT_FOUND = "BLOCK_NOT_FOUND"
 
 _ARCH = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}
+_GIB = 1024**3
 
 
-def default_cores(physical: int) -> int:
-    """Default ``cores_to_use`` (Quan 2026-12-02): ``P - 10`` above 10 physical cores,
-    otherwise 3, clamped to ``[1, P]`` (P = 10 → 3, P = 2 → 2)."""
-    if physical > 10:
-        return physical - 10
-    return max(1, min(3, physical))
+def default_cores(
+    physical: int, memory_total: int | None = None, memory_available: int | None = None
+) -> int:
+    """Default ``cores_to_use`` (A10): a third of the physical cores, 1 to 8 (P = 4 → 1,
+    P = 12 → 4). Fewer when memory is short: at most 2 on a machine with 8 GiB or less,
+    and at most one per 512 MiB available now."""
+    cores = min(physical // 3, 8)
+    if memory_total is not None and memory_total <= 8 * _GIB:
+        cores = min(cores, 2)
+    if memory_available is not None:
+        cores = min(cores, memory_available // (_GIB // 2))
+    return max(1, cores)
 
 
 def _cores() -> tuple[int, int]:
@@ -77,13 +84,14 @@ class Settings(BaseModel):
 
 def default_settings() -> Settings:
     """The settings of a new engine process."""
+    memory = psutil.virtual_memory()
     return Settings(
         language="en",
         theme="golden-hour",
         show_student_tips=True,
-        cores_to_use=default_cores(_cores()[1]),
+        cores_to_use=default_cores(_cores()[1], memory.total, memory.available),
         memory_budget_fraction=0.7,
-        cache_cap_bytes=5 * 1024**3,
+        cache_cap_bytes=5 * _GIB,
         default_seed=69,
     )
 

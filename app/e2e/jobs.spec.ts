@@ -27,9 +27,10 @@ async function getEngine(page: import("@playwright/test").Page) {
   });
 }
 
-async function launch(folder: string): Promise<ElectronApplication> {
+/** With its own profile: the test changes the cores, and the app keeps that choice. */
+async function launch(folder: string, profile: string): Promise<ElectronApplication> {
   const app = await electron.launch({
-    args: ["."],
+    args: [".", `--user-data-dir=${profile}`],
     cwd: APP_DIR,
     env: { ...process.env, ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}` },
   });
@@ -42,7 +43,8 @@ async function launch(folder: string): Promise<ElectronApplication> {
 
 test("Jobs panel shows progress, cancels a long run while staying responsive, and saves CPU cores", async () => {
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-jobs-"));
-  const app = await launch(folder);
+  const profile = await mkdtemp(join(tmpdir(), "vibechem-e2e-profile-"));
+  const app = await launch(folder, profile);
   try {
     const window = await roomy(app);
     await window.getByRole("button", { name: "New project" }).click({ timeout: 90_000 });
@@ -64,14 +66,24 @@ test("Jobs panel shows progress, cancels a long run while staying responsive, an
     const apiBase = `http://127.0.0.1:${String(conn.port)}/api/v1`;
     const sys = (await fetch(`${apiBase}/system`, { headers: authHeaders }).then((r) =>
       r.json(),
-    )) as { cpu_cores_physical: number };
+    )) as {
+      cpu_cores_physical: number;
+      memory_total_bytes: number;
+      memory_available_bytes: number;
+    };
     const initialSettings = (await fetch(`${apiBase}/settings`, { headers: authHeaders }).then(
       (r) => r.json(),
     )) as { cores_to_use: number };
-    const expectedDefault =
-      sys.cpu_cores_physical > 10
-        ? sys.cpu_cores_physical - 10
-        : Math.max(1, Math.min(3, sys.cpu_cores_physical));
+    // A third of the physical cores, 1 to 8, fewer when memory is short (A10, `default_cores`).
+    const gib = 1024 ** 3;
+    const expectedDefault = Math.max(
+      1,
+      Math.min(
+        Math.floor(sys.cpu_cores_physical / 3),
+        sys.memory_total_bytes <= 8 * gib ? 2 : 8,
+        Math.floor(sys.memory_available_bytes / (gib / 2)),
+      ),
+    );
     expect(initialSettings.cores_to_use).toBe(expectedDefault);
     await expect(coresSelect).toHaveValue(String(expectedDefault));
 
@@ -84,6 +96,12 @@ test("Jobs panel shows progress, cancels a long run while staying responsive, an
         return res.cores_to_use;
       })
       .toBe(1);
+    if (expectedDefault !== 1) {
+      // The choice is kept for the next engine start (R79, main/settings.ts).
+      await expect
+        .poll(() => readFile(join(profile, "settings.json"), "utf8").catch(() => ""))
+        .toContain('"cores_to_use": 1');
+    }
 
     // Import gasoline_nir.csv, save a multi-repeat CV pipeline, and start a real run.
     const api = async <T>(path: string, init?: RequestInit): Promise<T> => {

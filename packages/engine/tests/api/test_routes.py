@@ -20,7 +20,7 @@ V1 = "/api/v1"
 
 
 @pytest.mark.parametrize(
-    ("physical", "expected"), [(1, 1), (2, 2), (4, 3), (8, 3), (10, 3), (11, 1), (16, 6)]
+    ("physical", "expected"), [(1, 1), (2, 1), (4, 1), (8, 2), (10, 3), (11, 3), (16, 5)]
 )
 def test_default_cores_follows_quans_rule(physical: int, expected: int) -> None:
     assert default_cores(physical) == expected
@@ -53,12 +53,11 @@ def test_system_reports_a_python_backend(
 
 
 def test_settings_defaults(client: TestClient, auth: dict[str, str]) -> None:
-    physical = routes._cores()[1]  # pyright: ignore[reportPrivateUsage]
     assert client.get(f"{V1}/settings", headers=auth).json() == {
         "language": "en",
         "theme": "golden-hour",
         "show_student_tips": True,
-        "cores_to_use": default_cores(physical),
+        "cores_to_use": routes.default_settings().cores_to_use,
         "memory_budget_fraction": 0.7,
         "cache_cap_bytes": 5368709120,
         "default_seed": 69,
