@@ -1,13 +1,97 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/drawer/ResultsTab.tsx — the results of the selected block; also the content of the
-// Results window.
+// app/renderer/src/drawer/ResultsTab.tsx — the results of the selected block, or the models compared;
+// also the content of the Results window.
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { errorText } from "@/api/errorText";
+import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
-import { blockName, useSelectedNode } from "./nodes";
+import { CompareModelsView } from "./CompareModelsView";
+import { findSources, repeatChange, useValidationComparisons } from "./compareModels";
+import { blockName, showNode, useSelectedNode } from "./nodes";
 
-export function ResultsTab() {
+const VALIDATION = "validate.validation";
+
+/** A second copy of a model, on the same inputs and in the same Validation block. */
+function duplicateModel(nodeId: string): void {
+  const { nodes, edges, duplicate } = usePipeline.getState();
+  startBatch();
+  duplicate([nodeId]);
+  const { nodes: after, connect } = usePipeline.getState();
+  const known = new Set(nodes.map((n) => n.id));
+  const copy = after.find((n) => !known.has(n.id))?.id;
+  const takesMany = (id: string) => nodes.find((n) => n.id === id)?.data.blockId === VALIDATION;
+  const wire = (from: string, to: string, edge: (typeof edges)[number]) => {
+    const { sourceHandle = null, targetHandle = null } = edge;
+    connect({ source: from, sourceHandle, target: to, targetHandle });
+  };
+  for (const edge of edges) {
+    if (copy === undefined) break;
+    if (edge.target === nodeId) wire(edge.source, copy, edge);
+    if (edge.source === nodeId && takesMany(edge.target)) wire(copy, edge.target, edge);
+  }
+  endBatch();
+}
+
+/** Put every tested model on one Validation block, which gives them the same folds. */
+function wireIntoOne(): void {
+  const { nodes, edges, add } = usePipeline.getState();
+  const { models } = findSources(nodes, edges);
+  startBatch();
+  const target = nodes.find((n) => n.data.blockId === VALIDATION)?.id ?? add(VALIDATION);
+  const wired = new Set(models.filter((m) => m.validationNodeId === target).map((m) => m.modelNodeId)); // prettier-ignore
+  for (const model of models) {
+    if (wired.has(model.modelNodeId)) continue;
+    wired.add(model.modelNodeId);
+    usePipeline.getState().connect({
+      source: model.modelNodeId,
+      sourceHandle: model.modelHandle,
+      target,
+      targetHandle: "model",
+    });
+  }
+  endBatch();
+  showNode(target);
+}
+
+/** Repeat the folds of these validation blocks; `null` when one of them cannot. */
+function useRepeat() {
+  const nodes = usePipeline((s) => s.nodes);
+  const edges = usePipeline((s) => s.edges);
+  return (validationNodeIds: readonly string[]) => {
+    const changes = validationNodeIds.map((id) => repeatChange(nodes, edges, id));
+    if (changes.some((change) => change === null)) return null;
+    return () => {
+      for (const change of changes) {
+        if (change === null) continue;
+        usePipeline.getState().setParam(change.nodeId, change.paramId, change.value);
+      }
+    };
+  };
+}
+
+function Comparison() {
+  const { t } = useTranslation();
+  const { groups, loading, error, outdated, partial } = useValidationComparisons(t);
+  const repeatFor = useRepeat();
+  return (
+    <CompareModelsView
+      groups={groups}
+      loading={loading}
+      error={error === null ? null : errorText(error, t)}
+      outdated={outdated}
+      partial={partial}
+      onSelectNode={showNode}
+      onDuplicateModel={duplicateModel}
+      onWireIntoOne={wireIntoOne}
+      repeatFor={repeatFor}
+    />
+  );
+}
+
+function ThisBlock() {
   const { t } = useTranslation();
   const node = useSelectedNode();
   if (node === undefined) {
@@ -23,6 +107,43 @@ export function ResultsTab() {
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
       <ResultViewer nodeId={node.id} />
+    </div>
+  );
+}
+
+export function ResultsTab() {
+  const { t } = useTranslation();
+  const [view, setView] = useState<"block" | "compare">("block");
+  const views = [
+    ["block", t("right_drawer.results.this_block", { defaultValue: "This block" })],
+    ["compare", t("right_drawer.results.compare", { defaultValue: "Compare models" })],
+  ] as const;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div
+        role="group"
+        aria-label={t("right_drawer.results.view", { defaultValue: "Results view" })}
+        className="bg-surface-2 flex gap-0.5 self-start rounded-md p-0.5"
+      >
+        {views.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            onClick={() => {
+              setView(id);
+            }}
+            className={`focus-visible:outline-focus min-h-8 cursor-pointer rounded-sm px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              view === id
+                ? "bg-surface text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "block" ? <ThisBlock /> : <Comparison />}
     </div>
   );
 }
