@@ -324,12 +324,6 @@ test("a valid cross-validation carries the Leakage-safe badge (F-42)", async () 
     );
     expect(checked.leakage_safe).toBe(true);
 
-    // Known app bug since 895fc42: LibraryNode passes `locked={locked !== undefined}`, and `locked`
-    // is always an array, so the badge never shows. Remove this line once that is fixed.
-    test.fail(
-      true,
-      "Leakage-safe is hidden on every block (LibraryNode.tsx, NodeMarkers `locked`)",
-    );
     await expect(nodeOnCanvas(window, "nd_cv").getByText("Leakage-safe")).toBeVisible();
   });
 });
