@@ -2293,7 +2293,7 @@
     },
     "problems": {
       "none": "Không tìm thấy vấn đề nào.",
-      "label": "Vấn đề ({{n}})",
+      "label": "Vấn đề {{n}}",
       "error": "Lỗi",
       "warning": "Cảnh báo",
       "show": "Hiện khối này trên canvas"
@@ -2377,6 +2377,7 @@
       "group": "Nhóm",
       "value": "Giá trị",
       "groups_kept": "Các mẫu cùng nhóm luôn nằm trong cùng một phần.",
+      "p_value": "Giá trị p",
       "empty": "Không có gì để hiển thị với các thiết lập này."
     },
     "job": {
@@ -2397,7 +2398,8 @@
     "column": {
       "name": "Tên cột",
       "none": "Chọn một cột",
-      "missing": "{{name}} (không có trong dữ liệu)"
+      "missing": "{{name}} (không có trong dữ liệu)",
+      "all_y": "Tất cả các cột Y"
     }
   }
 }

@@ -159,7 +159,7 @@ function EntryList({ items, onAdd, onLearnMore }: EntryListProps) {
 function PrefSection({ label, ...list }: EntryListProps & { label: string }) {
   return (
     <section aria-label={label}>
-      <h3 className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">{label}</h3>
+      <h2 className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">{label}</h2>
       <EntryList {...list} />
     </section>
   );
@@ -183,7 +183,7 @@ function ClassSection({
   const collapsed = folded && !searching;
   return (
     <section aria-label={group.classLabel} className="mb-1.5">
-      <h3>
+      <h2>
         <button
           type="button"
           aria-expanded={!collapsed}
@@ -206,7 +206,7 @@ function ClassSection({
             <ChevronDown size={14} />
           </motion.span>
         </button>
-      </h3>
+      </h2>
       <AnimatePresence initial={false} custom={transition}>
         {!collapsed && (
           <motion.div

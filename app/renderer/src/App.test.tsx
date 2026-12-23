@@ -23,6 +23,7 @@ import { useTabs } from "./state/tabs";
 vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 
 // The block library has its own tests; here the engine lists no blocks.
+const engine = vi.hoisted(() => ({ datasets: [] as object[] }));
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
@@ -31,12 +32,14 @@ vi.mock("./api/client", async (importOriginal) => ({
       route === "/api/v1/projects/{project_id}/pipelines"
         ? { pipelines: [] }
         : route === "/api/v1/projects/{project_id}/datasets"
-          ? { datasets: [] }
+          ? { datasets: engine.datasets }
           : route === "/api/v1/templates"
             ? { templates: [], warnings: [] }
             : route === "/api/v1/port-types"
               ? { port_types: [], compatibility: [] }
-              : { blocks: [] },
+              : route === "/api/v1/blocks/{block_id}"
+                ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
+                : { blocks: [] },
     ),
 }));
 
@@ -74,6 +77,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  engine.datasets = [];
   useCanvasView.setState({ focusMode: false, region: null });
   useDrawer.setState(useDrawer.getInitialState(), true);
   usePanel.setState({ open: false, nodeId: null, poppedOut: false });
@@ -236,6 +240,42 @@ describe("App", () => {
     fireEvent.keyDown(separator, { key: "ArrowDown" });
     expect(separator.getAttribute("aria-valuenow")).toBe("240");
     expect(window.localStorage.getItem("vibechem.drawerHeight")).toBe("240");
+  });
+
+  it("keeps the bottom drawer to a third of the window until it is resized", () => {
+    window.localStorage.removeItem("vibechem.drawerHeight");
+    renderApp();
+    const content = screen.getByRole("tabpanel");
+    expect(content.className).toContain("max-h-[35vh]");
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize drawer" }), { key: "ArrowUp" });
+    expect(content.className).not.toContain("max-h");
+    expect(content.style.height).toContain("256px");
+    window.localStorage.removeItem("vibechem.drawerHeight");
+  });
+
+  it("tells the panel of a model block how much it computes", async () => {
+    engine.datasets = [
+      { dataset_id: "ds_1", n_samples: 60, n_variables: 700, axis: {}, outputs: [] },
+    ].map((d) => ({ ...d, y_columns: [], factor_columns: [], metadata_columns: [] }));
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    act(() => {
+      usePipeline.setState({
+        nodes: ["data.dataset", "model.pls"].map((blockId, i) => ({
+          id: `nd_${String(i + 1)}`,
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId, params: blockId === "data.dataset" ? { dataset_id: "ds_1" } : {} },
+        })),
+        edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
+      });
+      openBlockPanel("nd_2");
+    });
+    expect(await screen.findByText("Values to compute")).toBeTruthy();
+    expect(screen.getByText("42,000")).toBeTruthy();
   });
 
   it("does not show an empty-canvas import error in another project", async () => {

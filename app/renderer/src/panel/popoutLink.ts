@@ -9,7 +9,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Edge } from "@xyflow/react";
 import { useEffect } from "react";
 
-import type { PopoutKind } from "@/api/client";
+import { EngineRequestError, type PopoutKind, type Problem } from "@/api/client";
 import {
   notifyDatasetsChanged,
   openChangeDataSource,
@@ -29,7 +29,7 @@ import { usePanel } from "./panelState";
 const CHANNEL = "vibechem.popout";
 /** A burst of changes (a drag, run events) is sent as one state, ms. */
 const SEND_MS = 30;
-/** How long a pop-out waits for the main window to save, ms; the engine answers for the rest. */
+/** How long a pop-out waits for the main window to save, ms. */
 const FLUSH_MS = 5000;
 
 /** What a pop-out window shows, from its address (main/popout.ts). */
@@ -74,13 +74,21 @@ interface Edit {
   edges?: Edge[];
 }
 
+/** Why the main window could not save; an `Error` loses its class on the way over the channel. */
+interface SaveFailure {
+  message: string;
+  /** Of an `EngineRequestError`. */
+  status?: number;
+  problem?: Problem | undefined;
+}
+
 type Message =
   | { type: "hello" }
   /** `ack`: the last `Edit.seq` this state holds. */
   | { type: "state"; ack: number; shared: Shared }
   | Edit
   | { type: "flush"; id: string }
-  | { type: "flushed"; id: string }
+  | { type: "flushed"; id: string; failure?: SaveFailure }
   | { type: "docs"; blockId: string }
   | { type: "change-source"; nodeId: string }
   | { type: "datasets-changed" };
@@ -94,6 +102,15 @@ function openChannel(): { post: (message: Message) => void; channel: BroadcastCh
     },
   };
 }
+
+function toFailure(cause: unknown): SaveFailure {
+  if (cause instanceof EngineRequestError) {
+    return { message: cause.message, status: cause.status, problem: cause.problem };
+  }
+  return { message: cause instanceof Error ? cause.message : String(cause) };
+}
+const toError = ({ message, status, problem }: SaveFailure): Error =>
+  status === undefined ? new Error(message) : new EngineRequestError(status, problem);
 
 // --- The main window ---------------------------------------------------------------------------
 
@@ -210,12 +227,15 @@ export function usePopoutHost(): void {
           send();
           break;
         case "flush":
-          // A failed save already shows in the main window.
-          void flush()
-            .catch(report)
-            .then(() => {
+          flush().then(
+            () => {
               post({ type: "flushed", id: data.id });
-            });
+            },
+            (cause: unknown) => {
+              report(cause);
+              post({ type: "flushed", id: data.id, failure: toFailure(cause) });
+            },
+          );
           break;
         case "docs":
           useLearn.getState().openLearn(data.blockId);
@@ -263,7 +283,10 @@ export function usePopoutHost(): void {
 // --- A pop-out window --------------------------------------------------------------------------
 
 export interface PopoutLink {
-  /** The main window saves the pipeline, so the engine knows what this window shows. */
+  /**
+   * The main window saves the pipeline, so the engine knows what this window shows. Rejects when
+   * the save fails or gets no answer.
+   */
   flush: () => Promise<void>;
   openDocs: (blockId: string) => void;
   close: () => void;
@@ -283,13 +306,16 @@ export function connectPopout(
   let applying = false;
   let queued = false;
   let base = usePipeline.getState();
-  const waiting = new Map<string, () => void>();
+  const waiting = new Map<string, (failure?: SaveFailure) => void>();
 
   const apply = (ack: number, next: Shared): void => {
     if (next.project?.project_id !== target.projectId) return; // this window is about to close
     if (seq !== null && ack < seq) return; // older than an edit made here
     const before = { hud: useRun.getState().hud, engine: useEngineStatus.getState().generation };
     const chosen = next.nodes.filter((n) => n.selected === true);
+    // Block ids start again in every pipeline: `nd_1` is another block there.
+    const pipelineId = usePipeline.getState().meta?.pipeline_id;
+    if (seq !== null && next.meta?.pipeline_id !== pipelineId) focus = null;
     if (kind === "panel") focus = next.panelNodeId ?? focus;
     else if (chosen.length === 1) focus = chosen[0]?.id ?? focus;
 
@@ -344,7 +370,7 @@ export function connectPopout(
 
   channel.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === "state") apply(data.ack, data.shared);
-    else if (data.type === "flushed") waiting.get(data.id)?.();
+    else if (data.type === "flushed") waiting.get(data.id)?.(data.failure);
   };
   const stops = [
     usePipeline.subscribe(() => {
@@ -364,14 +390,17 @@ export function connectPopout(
 
   return {
     flush: () =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         const id = crypto.randomUUID();
-        const done = (): void => {
+        const done = (failure?: SaveFailure): void => {
           clearTimeout(timer);
           waiting.delete(id);
-          resolve();
+          if (failure === undefined) resolve();
+          else reject(toError(failure));
         };
-        const timer = setTimeout(done, FLUSH_MS);
+        const timer = setTimeout(() => {
+          done({ message: "the main window did not answer in time" });
+        }, FLUSH_MS);
         waiting.set(id, done);
         post({ type: "flush", id });
       }),

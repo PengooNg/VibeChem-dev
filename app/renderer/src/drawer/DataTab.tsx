@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/drawer/DataTab.tsx — every dataset of the project and every table or spectra the
 // pipeline holds, like the variable list of Spyder or RStudio; also the content of the Data window.
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
-import { useDatasetsVersion } from "@/data/importData";
 import { unitSymbol } from "@/plots/units";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -19,6 +18,7 @@ import { ResultViewer } from "@/viewers/ResultViewer";
 import { tableQuery } from "@/viewers/useResultPayloads";
 
 import { blockName } from "./nodes";
+import { useDatasets } from "./useDatasets";
 
 interface DataItem {
   id: string;
@@ -48,23 +48,11 @@ function useDataItems() {
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   const nodes = usePipeline((s) => s.nodes);
   const runs = useRun((s) => s.nodes);
-  const version = useDatasetsVersion((s) => s.version);
   const stored = nodes.filter((n) => runs[n.id]?.stored === true);
 
-  // The same request and cache as the start screen's list.
-  const datasets = useQuery({
-    queryKey: ["datasets", projectId, version],
-    enabled: projectId !== undefined,
-    queryFn: async () => {
-      const list = await request(
-        await getEngineConnection(),
-        "get",
-        "/api/v1/projects/{project_id}/datasets",
-        { path: { project_id: projectId ?? "" } },
-      );
-      return list.datasets ?? [];
-    },
-  });
+  const datasets = useDatasets();
+  // Another screen that caches something else under this key must not take the drawer down.
+  const known = Array.isArray(datasets.data) ? datasets.data : [];
   // The same requests and cache as `useNodeOutputs`, for all blocks at once.
   const outputs = useQueries({
     queries: stored.map((node) => ({
@@ -86,7 +74,7 @@ function useDataItems() {
     })),
   });
 
-  const items: DataItem[] = (datasets.data ?? []).map((d) => ({
+  const items: DataItem[] = known.map((d) => ({
     id: d.dataset_id,
     origin: "dataset",
     name: d.name,

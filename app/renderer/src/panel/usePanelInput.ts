@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/usePanelInput.ts — what flows into the block of the Block panel: whether it
 // is connected, a key that changes with it, and the datasets it comes from.
-import { useQuery } from "@tanstack/react-query";
 import type { Edge } from "@xyflow/react";
 
-import { getEngineConnection, request, type Schemas } from "@/api/client";
 import { useDatasetsVersion } from "@/data/importData";
+import { type Dataset, useDatasets } from "@/drawer/useDatasets";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
-import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
 /** The blocks that feed `nodeId`, near ones first (without the block itself). */
-function upstreamOf(nodeId: string, edges: readonly Edge[]): string[] {
+export function upstreamOf(nodeId: string, edges: readonly Edge[]): string[] {
   const seen = new Set([nodeId]);
   for (const id of seen) for (const e of edges) if (e.target === id) seen.add(e.source);
   return [...seen].slice(1);
@@ -28,15 +26,17 @@ function graphKey(nodeId: string, nodes: readonly PipelineNode[], edges: readonl
   ]);
 }
 
-type Dataset = Schemas["DatasetInfo"];
 const NO_DATASETS: readonly Dataset[] = [];
 
 export function usePanelInput(nodeId: string): {
   connected: boolean;
   inputKey: string;
   datasets: readonly Dataset[];
+  /** The names of their Y columns. */
+  yColumns: readonly string[];
+  /** The names of their factor and other metadata columns. */
+  metadataColumns: readonly string[];
 } {
-  const projectId = useProject((s) => s.project?.project_id);
   const version = useDatasetsVersion((s) => s.version);
   const graph = usePipeline((s) => graphKey(nodeId, s.nodes, s.edges));
   const edges = usePipeline((s) => s.edges);
@@ -50,19 +50,16 @@ export function usePanelInput(nodeId: string): {
       .join("\n"),
   ).split("\n");
 
-  const all = useQuery({
-    queryKey: ["datasets", projectId, version],
-    enabled: projectId !== undefined,
-    queryFn: async () =>
-      request(await getEngineConnection(), "get", "/api/v1/projects/{project_id}/datasets", {
-        path: { project_id: projectId ?? "" },
-      }),
-  });
-  const known = all.data?.datasets ?? NO_DATASETS;
+  const known = useDatasets().data ?? NO_DATASETS;
   const fed = known.filter((d) => feeding.includes(d.dataset_id));
+  const datasets = fed.length > 0 ? fed : known;
   return {
     connected: upstream.length > 0,
     inputKey: JSON.stringify([graph, done, version]),
-    datasets: fed.length > 0 ? fed : known,
+    datasets,
+    yColumns: [...new Set(datasets.flatMap((d) => d.y_columns))],
+    metadataColumns: [
+      ...new Set(datasets.flatMap((d) => [...d.factor_columns, ...d.metadata_columns])),
+    ],
   };
 }

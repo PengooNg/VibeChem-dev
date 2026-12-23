@@ -104,9 +104,10 @@ function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
         </p>
       )}
       {list.map((output) => (
-        <section key={output.port_id} aria-label={output.port_id} className="min-w-0">
+        // A group, not a landmark: a port can have the name of a section of the page ("model").
+        <div key={output.port_id} role="group" aria-label={output.port_id} className="min-w-0">
           {list.length > 1 && (
-            <h4 className="text-muted-foreground mb-2 text-xs font-semibold">{output.port_id}</h4>
+            <h3 className="text-muted-foreground mb-2 text-xs font-semibold">{output.port_id}</h3>
           )}
           <SourceView
             key={output.result_key}
@@ -117,7 +118,7 @@ function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
             }}
             dimmed={dimmed}
           />
-        </section>
+        </div>
       ))}
     </div>
   );

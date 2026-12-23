@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/useLivePreview.ts — the live preview of the block in the Block panel
 // (DATA_MODEL.md §2.8 `POST …/nodes/{node_id}/preview`; rules: plan_phase7.md §8).
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
 import type { ParamValues } from "@/inspector/schema";
@@ -103,6 +103,11 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
   const [failed, setFailed] = useState<{ requestKey: string; error: Error } | null>(null);
   const [prepared, setPrepared] = useState<string | null>(null);
   const [held, setHeld] = useState(true);
+  /** The one request on its way, and how many have ended. */
+  const inFlight = useRef<AbortController | null>(null);
+  const [ended, setEnded] = useState(0);
+  // An error belongs to one request; back at the same values later, the engine is asked again.
+  if (failed !== null && failed.requestKey !== requestKey) setFailed(null);
 
   const onScreen = lastFull?.key === key ? lastFull : latest?.nodeKey === nodeKey ? latest : null;
   const current = onScreen !== null && onScreen.key === key && (dragging || onScreen.full);
@@ -115,6 +120,8 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
     computedParams !== null &&
     JSON.stringify(computedParams) === paramsKey;
   const wanted = active && valid && !current && !fromRun;
+  const error = wanted && failed?.requestKey === requestKey ? failed.error : null;
+  const loading = wanted && error === null;
   const outdated = active && onScreen !== null && !current && !fromRun;
 
   const load = useEffectEvent(async (signal: AbortSignal): Promise<Shown> => {
@@ -122,7 +129,7 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
     if (projectId === null || pipelineId === null) throw new Error("no pipeline to preview");
     if (prepared !== input) await options.prepare?.();
     const connection = await getEngineConnection();
-    signal.throwIfAborted(); // a newer change came while this one waited
+    signal.throwIfAborted(); // given up while it waited
     const data = await request(
       connection,
       "post",
@@ -140,28 +147,46 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
     return { nodeKey, input, key, full: maxRows === null, data };
   });
 
-  // Every change of block, input, parameters or drag state ends the request before it.
+  // One request at a time: an engine slower than the slider would else work through every value on
+  // the way. Changes made meanwhile wait, and only the newest is sent when the request ends.
   useEffect(() => {
-    if (!wanted) return;
+    if (!loading) {
+      inFlight.current?.abort(); // nothing is asked for any more
+      inFlight.current = null;
+      return;
+    }
+    if (inFlight.current !== null) return;
     const controller = new AbortController();
+    inFlight.current = controller;
+    const end = () => {
+      inFlight.current = null;
+      setEnded((n) => n + 1);
+    };
     load(controller.signal).then(
       (shown) => {
         if (controller.signal.aborted) return;
         setPrepared(shown.input);
-        setFailed(null);
         setLatest(shown);
         if (shown.full) setLastFull(shown);
+        end();
       },
       (cause: unknown) => {
         if (controller.signal.aborted) return;
-        const error = cause instanceof Error ? cause : new Error(String(cause));
-        setFailed({ requestKey, error });
+        setFailed({ requestKey, error: cause instanceof Error ? cause : new Error(String(cause)) });
+        end();
       },
     );
-    return () => {
-      controller.abort();
-    };
-  }, [wanted, requestKey]);
+  }, [loading, requestKey, ended]);
+
+  // The answer for another block or input is of no use: do not wait for it. This also ends the
+  // request when the panel closes.
+  useEffect(
+    () => () => {
+      inFlight.current?.abort();
+      inFlight.current = null;
+    },
+    [nodeKey, inputKey],
+  );
 
   // Counted from when the preview on screen went out of date, not from the latest request: a long
   // drag over a slow block must not keep an old picture looking current.
@@ -176,12 +201,11 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
     };
   }, [outdated, onScreen]);
 
-  const error = wanted && failed?.requestKey === requestKey ? failed.error : null;
   return {
     active,
     preview: onScreen?.data ?? null,
     sampled: onScreen !== null && !onScreen.full,
-    loading: wanted && error === null,
+    loading,
     staleDimmed: outdated && !held,
     fromRun,
     error,

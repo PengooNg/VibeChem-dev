@@ -4,7 +4,7 @@
 //
 // A control that moves (slider, range edge) calls `onPreview` for every value on the way and
 // `onCommit` once at the end, also when it ends where it began. The others only commit.
-import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Plus, RotateCcw, Trash2 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -42,6 +42,7 @@ import {
   snapNumber,
   type StringParam,
   takesCombinedGroups,
+  takesSeveralColumns,
   toRanges,
   type UiParam,
 } from "./paramUi";
@@ -546,24 +547,140 @@ export function RangeOnSpectrumControl({
   );
 }
 
+/**
+ * Several columns as chips and as the comma-separated text they are stored as. Like
+ * `CombinedGroupPicker`, but the columns stay separate, and none can mean all of them.
+ */
+function ColumnsPicker({
+  id,
+  labelId,
+  value,
+  columns,
+  allWhenEmpty,
+  hasError = false,
+  onCommit,
+}: ControlProps<string> & {
+  value: string;
+  columns: readonly string[];
+  /** An empty value takes every Y column. */
+  allWhenEmpty: boolean;
+}) {
+  const { t } = useTranslation();
+  const selected = [...new Set(value.split(",").map((name) => name.trim()))].filter(
+    (name) => name !== "",
+  );
+  // Without data there is no list yet, so no name can be called missing.
+  const missing = columns.length === 0 ? [] : selected.filter((name) => !columns.includes(name));
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {columns.length > 0 && (
+        <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-1.5">
+          {[...columns, ...missing].map((name) => {
+            const on = selected.includes(name);
+            // The comma separates names, so such a column cannot be written in the value.
+            const unusable = name.includes(",");
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={on}
+                disabled={unusable}
+                title={
+                  unusable
+                    ? t("inspector.group_picker.comma", {
+                        defaultValue: "A column with a comma in its name cannot be used here.",
+                      })
+                    : undefined
+                }
+                onClick={() => {
+                  onCommit(
+                    (on ? selected.filter((n) => n !== name) : [...selected, name]).join(", "),
+                  );
+                }}
+                className={cn(
+                  "hover:bg-surface-2 inline-flex min-h-8 max-w-full min-w-8 cursor-pointer items-center justify-center gap-1 rounded-md border px-2 text-xs transition-colors duration-(--dur-1) motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-45",
+                  FOCUS,
+                  on && "border-primary bg-surface-2 text-primary font-medium",
+                )}
+              >
+                {on && <Check aria-hidden size={12} className="shrink-0" />}
+                <span className="min-w-0 break-words">
+                  {missing.includes(name)
+                    ? t("panel.column.missing", {
+                        name,
+                        defaultValue: "{{name}} (not in the data)",
+                      })
+                    : name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <input
+        id={id}
+        type="text"
+        value={value}
+        aria-invalid={hasError}
+        aria-describedby={selected.length === 0 ? `${id}-none` : undefined}
+        placeholder={t("inspector.group_picker.placeholder", {
+          defaultValue: "Column names, separated by commas",
+        })}
+        onChange={(event) => {
+          onCommit(event.target.value);
+        }}
+        className={cn(FIELD, "w-full cursor-text", hasError && "border-state-error")}
+      />
+      {selected.length === 0 && (
+        <p id={`${id}-none`} className="text-muted-foreground text-xs">
+          {allWhenEmpty ? (
+            <span className="bg-surface-2 text-foreground inline-block rounded-sm border px-1.5 py-0.5">
+              {t("panel.column.all_y", { defaultValue: "All Y columns" })}
+            </span>
+          ) : (
+            t("inspector.group_picker.none", { defaultValue: "No column chosen yet." })
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export interface ColumnPickerControlProps extends ControlProps<string> {
   param: StringParam;
   columns: readonly string[];
   /** The data has replicate groups, which can stand in the place of a column. */
   hasReplicates?: boolean;
+  /** Where several columns can be named: none named means every Y column. */
+  allWhenEmpty?: boolean;
 }
 
 export function ColumnPickerControl({
   id,
+  labelId,
   param,
   value,
   columns,
   hasReplicates = false,
+  allWhenEmpty = false,
   hasError = false,
   onCommit,
 }: ColumnPickerControlProps) {
   const { t } = useTranslation();
   const name = typeof value === "string" ? value : "";
+  if (takesSeveralColumns(param)) {
+    return (
+      <ColumnsPicker
+        id={id}
+        labelId={labelId}
+        value={name}
+        columns={columns}
+        allWhenEmpty={allWhenEmpty}
+        hasError={hasError}
+        onCommit={onCommit}
+      />
+    );
+  }
   if (param.param_id === "group_column") {
     const several = takesCombinedGroups(param);
     return (
@@ -715,6 +832,7 @@ export function CuratedField({
           param={param}
           columns={columns}
           hasReplicates={hasReplicates}
+          allWhenEmpty={allValues["target"] === "y"}
         />
       );
     }

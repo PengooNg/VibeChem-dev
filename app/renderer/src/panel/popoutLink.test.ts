@@ -7,7 +7,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PopoutKind } from "@/api/client";
+import { EngineRequestError, type PopoutKind } from "@/api/client";
 import { useDrawer } from "@/drawer/drawerState";
 import { useLearn } from "@/learn/state";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
@@ -215,6 +215,23 @@ describe("the main window", () => {
     });
     expect(flush).toHaveBeenCalledOnce();
   });
+
+  it("tells a pop-out that the save failed, and why", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const problem = { code: "PIPELINE_REVISION_CONFLICT" } as never;
+    flush.mockRejectedValueOnce(new EngineRequestError(409, problem));
+    peer.postMessage({ type: "flush", id: "a" });
+    await waitFor(() => {
+      expect(received).toHaveLength(1);
+    });
+    expect(received[0]).toMatchObject({
+      type: "flushed",
+      id: "a",
+      failure: { status: 409, problem: { code: "PIPELINE_REVISION_CONFLICT" } },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
 });
 
 describe("a pop-out window", () => {
@@ -329,6 +346,45 @@ describe("a pop-out window", () => {
     });
     peer.postMessage({ type: "flushed", id: received.at(-1)?.["id"] });
     await saved;
+  });
+
+  it("does not take a failed save, or no answer, for a save", async () => {
+    connect("?popout=panel&projectId=prj_1&nodeId=nd_1");
+    const failed = link.flush().catch((error: unknown) => error);
+    await waitFor(() => {
+      expect(received.at(-1)?.type).toBe("flush");
+    });
+    peer.postMessage({
+      type: "flushed",
+      id: received.at(-1)?.["id"],
+      failure: { message: "no", status: 409, problem: { code: "PIPELINE_REVISION_CONFLICT" } },
+    });
+    const error = await failed;
+    expect(error).toBeInstanceOf(EngineRequestError);
+    expect(error).toMatchObject({ status: 409, problem: { code: "PIPELINE_REVISION_CONFLICT" } });
+
+    vi.useFakeTimers();
+    try {
+      const silent = expect(link.flush()).rejects.toThrow("did not answer");
+      await vi.advanceTimersByTimeAsync(5000);
+      await silent;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forgets its block when the main window shows another pipeline", async () => {
+    connect("?popout=results&projectId=prj_1&nodeId=nd_1");
+    const unselected = [node("nd_1", "stats.ttest"), node("nd_2", "model.pls")];
+    state(0, { nodes: unselected });
+    await waitFor(() => {
+      expect(selected()).toEqual(["nd_1"]);
+    });
+    state(0, { meta: { pipeline_id: "ppl_2" }, nodes: unselected });
+    await waitFor(() => {
+      expect(usePipeline.getState().meta?.pipeline_id).toBe("ppl_2");
+    });
+    expect(selected()).toEqual([]); // the other pipeline's nd_1 is another block
   });
 });
 

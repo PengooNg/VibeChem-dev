@@ -170,14 +170,21 @@ describe("closed", () => {
     setIssues(issue("warning", "nd_1"));
     show();
     const badge = () => document.querySelector("[data-severity]");
-    expect(button("Problems (1)")).toBeTruthy();
+    expect(button("Problems 1")).toBeTruthy();
     expect(badge()?.getAttribute("data-severity")).toBe("warning");
     act(() => {
       useRun.setState({ nodes: { nd_2: { state: "error", warning: false, stored: false } } });
     });
-    expect(button("Problems (2)")).toBeTruthy();
+    expect(button("Problems 2")).toBeTruthy();
     expect(badge()?.getAttribute("data-severity")).toBe("error");
     expect(badge()?.textContent).toBe("2");
+  });
+
+  it("names the open Problems tab by the text it shows", () => {
+    setIssues(issue("error", "nd_1"), issue("warning", "nd_2"));
+    show();
+    openTab("data");
+    expect(tab("Problems 2").hasAttribute("aria-label")).toBe(false);
   });
 
   it("opens on the pressed tab and closes again, and the focus follows", () => {

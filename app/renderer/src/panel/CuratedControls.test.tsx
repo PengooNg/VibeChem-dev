@@ -461,6 +461,60 @@ describe("ColumnPickerControl", () => {
     expect(screen.getByRole("button", { name: "Replicate" })).toBeTruthy();
   });
 
+  describe("for several columns", () => {
+    const pick = (value: string, columns: string[], allWhenEmpty = true) =>
+      render(
+        <ColumnPickerControl
+          id="c"
+          labelId="l"
+          param={column("columns", "data.transform_columns")}
+          value={value}
+          columns={columns}
+          allWhenEmpty={allWhenEmpty}
+          onCommit={onCommit}
+        />,
+      );
+    const pressed = () =>
+      screen
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.textContent);
+
+    it("presses every named column and edits the text they are stored as", () => {
+      pick("c0,c1", ["c0", "c1", "c2"]);
+      expect(pressed()).toEqual(["c0", "c1"]);
+      expect(screen.queryByText(/not in the data/)).toBeNull();
+      expect(screen.queryByText("All Y columns")).toBeNull();
+      expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("c0,c1");
+      fireEvent.click(screen.getByRole("button", { name: "c2" }));
+      fireEvent.click(screen.getByRole("button", { name: "c0" }));
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "c2" } });
+      expect(onCommit.mock.calls).toEqual([["c0, c1, c2"], ["c1"], ["c2"]]);
+    });
+
+    it("says what an empty value means", () => {
+      pick("", ["c0"]);
+      expect(pressed()).toEqual([]);
+      const described = screen.getByRole("textbox").getAttribute("aria-describedby") ?? "";
+      expect(document.getElementById(described)?.textContent).toBe("All Y columns");
+      cleanup();
+      pick("", ["Farm"], false);
+      expect(screen.getByText("No column chosen yet.")).toBeTruthy();
+    });
+
+    it("marks a column that is gone, and lets it be taken out", () => {
+      pick("c0, old", ["c0"]);
+      fireEvent.click(screen.getByRole("button", { name: "old (not in the data)" }));
+      expect(onCommit.mock.calls).toEqual([["c0"]]);
+    });
+
+    it("takes typed names before any data is connected", () => {
+      pick("c0", []);
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.getByRole("textbox")).toBeTruthy();
+    });
+  });
+
   it("swaps the group column where the block takes one", () => {
     show(column("group_column", "stats.describe"), "Cultivar", ["Cultivar", "Farm"], true);
     fireEvent.click(screen.getByRole("button", { name: "Farm" }));

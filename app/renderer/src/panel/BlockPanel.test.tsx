@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DataTab } from "@/drawer/DataTab";
 import type { BlockDetail } from "@/inspector/schema";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -45,6 +46,14 @@ const param = (block: string, id: string, rest: object): UiParam =>
     ...rest,
   }) as UiParam;
 const slider = { type: "int", default: 15, min: 5, max: 101, odd_only: true, control: "slider" };
+/** With the block's real label keys, by which the panel knows `columns`. */
+const transform = (id: string, rest: object) =>
+  param("transform", id, {
+    label_key: `blocks.data.transform_columns.params.${id}`,
+    essential: true,
+    preview: true,
+    ...rest,
+  });
 const detail = (blockId: string, params: UiParam[]): BlockDetail =>
   ({
     block_id: blockId,
@@ -55,9 +64,9 @@ const detail = (blockId: string, params: UiParam[]): BlockDetail =>
   }) as unknown as BlockDetail;
 const DETAILS: Readonly<Record<string, BlockDetail>> = {
   "preprocess.savgol": detail("preprocess.savgol", [
-    param("savgol", "window", { ...slider, essential: true }),
+    param("savgol", "window", { ...slider, essential: true, preview: true }),
     param("savgol", "polyorder", { type: "int", default: 2, min: 0, max: 6 }),
-    param("savgol", "edge", { ...slider, default: 7, preview: false }),
+    param("savgol", "edge", { ...slider, default: 7 }),
   ]),
   "preprocess.snv": detail("preprocess.snv", [
     param("snv", "robust", { type: "bool", default: false }),
@@ -65,6 +74,15 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
   ]),
   "model.pls": detail("model.pls", [param("pls", "n_components", { type: "int", default: 5 })]),
   "validate.cv": detail("validate.cv", []),
+  "data.transform_columns": detail("data.transform_columns", [
+    transform("target", {
+      type: "enum",
+      default: "y",
+      choices: ["y", "metadata"],
+      control: "segmented",
+    }),
+    transform("columns", { type: "string", default: "", control: "column_picker" }),
+  ]),
 };
 
 /** One preview request the panel sent: its body, whether it was given up, and its answer. */
@@ -76,6 +94,22 @@ interface Sent {
   refuse: (status: number) => Promise<void>;
 }
 let sent: Sent[] = [];
+let datasets: object[] = [];
+const dataset = (id: string, yColumns: string[]) => ({
+  dataset_id: id,
+  result_key: `res_${id}`,
+  name: `Data ${id}`,
+  n_samples: 60,
+  n_variables: 700,
+  signal_unit: "absorbance",
+  axis: { unit: "nm", min: 1100, max: 2498, step: 2 },
+  outputs: [],
+  y_columns: yColumns,
+  class_columns: ["Variety"],
+  factor_columns: ["Farm"],
+  metadata_columns: ["Farm", "Moisture"],
+  has_groups: false,
+});
 const RESPONSE: LivePreviewResponse = {
   kind: "spectra_before_after",
   axis: [1000, 1100, 1200],
@@ -97,7 +131,7 @@ const json = (body: unknown, status = 200) =>
 
 function engine(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input);
-  if (url.endsWith("/datasets")) return Promise.resolve(json({ datasets: [] }));
+  if (url.endsWith("/datasets")) return Promise.resolve(json({ datasets }));
   const block = /\/blocks\/(.+)$/.exec(url)?.[1];
   if (block !== undefined) return Promise.resolve(json(DETAILS[block]));
   return new Promise((resolve, reject) => {
@@ -166,6 +200,7 @@ const stored = (id: string) =>
 beforeEach(() => {
   vi.useFakeTimers();
   sent = [];
+  datasets = [];
   vi.stubGlobal("fetch", vi.fn(engine));
   window.vibechem = {
     engine: () => Promise.resolve({ port: 1, token: "t" }),
@@ -179,8 +214,9 @@ beforeEach(() => {
       node("nd_snv", "preprocess.snv"),
       node("nd_pls", "model.pls"),
       node("nd_cv", "validate.cv"),
+      node("nd_tc", "data.transform_columns"),
     ],
-    edges: ["nd_sg", "nd_snv", "nd_pls", "nd_cv"].map(wire),
+    edges: ["nd_sg", "nd_snv", "nd_pls", "nd_cv", "nd_tc"].map(wire),
   });
 });
 afterEach(() => {
@@ -336,6 +372,55 @@ describe("BlockPanel", () => {
   });
 });
 
+describe("the project's datasets", () => {
+  it("are read the same way by the Data tab after the panel has cached them", async () => {
+    datasets = [dataset("ds_1", ["c0"])];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (tab: boolean) => (
+      <QueryClientProvider client={client}>
+        <BlockPanel onOpenDocs={onOpenDocs} />
+        {tab && <DataTab />}
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(false));
+    act(() => {
+      usePanel.getState().openPanel("nd_sg");
+    });
+    await tick();
+    expect(client.getQueryCache().findAll({ queryKey: ["datasets"] })).toHaveLength(1);
+    rerender(page(true));
+    expect(screen.getByText("Data ds_1")).toBeTruthy(); // from the cache, at once
+    expect(panel()).not.toBeNull();
+  });
+
+  const chips = () =>
+    within(screen.getByRole("group", { name: "Columns" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+
+  it("offers only the Y columns of the block's own dataset, and says when all are taken", async () => {
+    datasets = [dataset("ds_1", ["c0", "c1"]), dataset("ds_2", ["other"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    await show("nd_tc");
+    await tick(10); // the datasets are read once the block is known
+    expect(chips()).toEqual(["c0", "c1"]);
+    expect(screen.getByText("All Y columns")).toBeTruthy();
+    for (const name of ["c0", "c1"]) fireEvent.click(screen.getByRole("button", { name }));
+    expect(stored("nd_tc")).toEqual({ columns: "c0, c1" });
+    expect(screen.queryByText("All Y columns")).toBeNull();
+  });
+
+  it("offers only metadata columns for the metadata target", async () => {
+    datasets = [dataset("ds_1", ["c0", "c1"])];
+    usePipeline.getState().setParam("nd_tc", "target", "metadata");
+    await show("nd_tc");
+    await tick(10); // the datasets are read once the block is known
+    expect(chips()).toEqual(["Farm", "Moisture"]);
+    expect(screen.queryByText("All Y columns")).toBeNull();
+    expect(screen.getByText("No column chosen yet.")).toBeTruthy();
+  });
+});
+
 describe("what the Inspector dock had", () => {
   it("keeps a note on the block, and says why its run failed", async () => {
     useRun.setState({ nodes: { nd_pls: { state: "error", warning: false, stored: false } } });
@@ -412,18 +497,48 @@ describe("live preview rules", () => {
     expect(stored("nd_sg")).toEqual({ edge: 21 });
   });
 
-  it("gives up the request before on every change, and drops its late answer", async () => {
+  it("has one request on its way at most, and then sends only the newest values", async () => {
+    await show("nd_sg");
+    await last().answer();
+    for (const value of [21, 23, 25, 27]) await drag(value);
+    await release();
+    expect(sent).toHaveLength(2);
+    expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
+    expect(last().signal.aborted).toBe(false);
+    await last().answer({ elapsed_ms: 999 }); // shown meanwhile: newer than what was there
+    expect(screen.getByTestId("preview-elapsed").textContent).toBe("999 ms");
+    expect(sent).toHaveLength(3);
+    expect(last().body).toMatchObject({ params: { window: 27 }, max_rows: null });
+    await last().answer({ elapsed_ms: 7 });
+    expect(screen.getByTestId("preview-elapsed").textContent).toBe("7 ms");
+    expect(sent).toHaveLength(3);
+    expect(flush).toHaveBeenCalledOnce();
+  });
+
+  it("sends the newest values also after a request that failed, without its error", async () => {
     await show("nd_sg");
     await last().answer();
     await drag(21);
     await drag(23);
-    await drag(25);
-    expect(sent.slice(1).map((s) => s.signal.aborted)).toEqual([true, true, false]);
-    await sent[1]?.answer({ elapsed_ms: 999 });
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("12 ms");
-    await last().answer({ elapsed_ms: 7 });
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("7 ms");
+    await last().refuse(500);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(last().body).toMatchObject({ params: { window: 23 } });
+    expect(sent).toHaveLength(3);
+    await drag(21); // and it may be asked for again
+    await last().answer();
+    expect(last().body).toMatchObject({ params: { window: 21 } });
+    expect(sent).toHaveLength(4);
+  });
+
+  it("does not wait for the answer of the block before", async () => {
+    await show("nd_sg");
+    act(() => {
+      usePanel.getState().followNode("nd_snv");
+    });
+    await tick();
+    await tick();
+    expect(sent.map((s) => s.signal.aborted)).toEqual([true, false]);
+    expect(last().url).toContain("/nodes/nd_snv/preview");
   });
 
   it("holds the last preview for 1,000 ms, then pales it until the new one is here", async () => {
@@ -436,8 +551,9 @@ describe("live preview rules", () => {
     expect(stale()).toBe("false");
     await tick(1);
     expect(stale()).toBe("true");
-    await last().answer();
+    await last().answer(); // for 21: newer than what was there
     expect(stale()).toBe("false");
+    await last().answer(); // for 23
     await drag(25); // and starts again
     await tick(999);
     expect(stale()).toBe("false");

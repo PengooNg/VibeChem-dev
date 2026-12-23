@@ -427,6 +427,15 @@ describe("a node's stored outputs", () => {
     expect(engine.requestArrow).not.toHaveBeenCalled();
   });
 
+  it("groups several outputs under a heading each, without adding landmarks", async () => {
+    stored([RESULTS_OUT, { ...RESULTS_OUT, port_id: "model" }]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByRole("group", { name: "model" })).toBeTruthy();
+    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(["results", "model"]);
+    expect(screen.queryByRole("region", { name: "model" })).toBeNull();
+  });
+
   it("marks outputs that are out of date", async () => {
     stored([RESULTS_OUT]);
     useProject.setState({

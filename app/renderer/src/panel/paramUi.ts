@@ -173,6 +173,10 @@ const COMBINED_GROUP_BLOCKS = [
 export const takesCombinedGroups = (param: UiParam): boolean =>
   COMBINED_GROUP_BLOCKS.some((id) => param.label_key === `blocks.${id}.params.group_column`);
 
+/** `columns` of `data.transform_columns`: several of one kind, comma-separated (METHODS.md). */
+export const takesSeveralColumns = (param: UiParam): boolean =>
+  param.label_key === "blocks.data.transform_columns.params.columns";
+
 export interface ColumnSource {
   y_columns: readonly string[];
   class_columns: readonly string[];

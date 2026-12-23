@@ -183,9 +183,11 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
 
   const title = t("right_drawer.title", { defaultValue: "Data and results" });
   const label = (id: DrawerTab) => t(`right_drawer.tab.${id}`, { defaultValue: TAB[id].label });
+  const badge = problems.length > 99 ? "99+" : String(problems.length);
+  /** Holds the badge as it is drawn, so what is seen can also be said (WCAG 2.5.3). */
   const name = (id: DrawerTab) =>
     id === "problems" && problems.length > 0
-      ? t("right_drawer.problems.label", { defaultValue: "Problems ({{n}})", n: problems.length })
+      ? t("right_drawer.problems.label", { defaultValue: "Problems {{n}}", n: badge })
       : label(id);
   const worst = problems[0]?.severity; // errors come first
 
@@ -224,7 +226,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                         worst === "error" ? "bg-state-error" : "bg-state-warning"
                       }`}
                     >
-                      {problems.length > 99 ? "99+" : problems.length}
+                      {badge}
                     </span>
                   )}
                 </button>
@@ -319,7 +321,6 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                 role="tab"
                 aria-selected={active}
                 aria-controls={active ? PANEL_ID : undefined}
-                aria-label={name(id)}
                 tabIndex={active ? 0 : -1}
                 onClick={() => {
                   openTab(id);
@@ -330,10 +331,10 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                     : "text-muted-foreground hover:text-foreground border-transparent"
                 }`}
               >
-                <span className="truncate">{label(id)}</span>
+                {/* The space is for the spoken name; between flex items it is not drawn. */}
+                <span className="truncate">{label(id)}</span>{" "}
                 {id === "problems" && worst !== undefined && (
                   <span
-                    aria-hidden
                     className={`tabular-nums ${worst === "error" ? "text-state-error" : "text-state-warning"}`}
                   >
                     {problems.length}

@@ -12,7 +12,9 @@ import { flushThemeRedraws } from "@/plots/palette";
 import { startTheme } from "@/settings/theme";
 
 import { BlockPanel } from "./BlockPanel";
+import { usePanel } from "./panelState";
 import { connectPopout, type PopoutLink, type PopoutTarget } from "./popoutLink";
+import { useJobSize } from "./useJobSize";
 
 /** The theme and the language chosen in the main window; both are kept in this machine's storage. */
 function useSharedSettings(): void {
@@ -48,6 +50,8 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
     };
   }, [target, queries]);
 
+  const jobSize = useJobSize(usePanel((s) => s.nodeId));
+
   const { kind } = target;
   const title =
     kind === "data"
@@ -68,6 +72,7 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
       ) : kind === "panel" ? (
         <BlockPanel
           windowed
+          jobSize={jobSize}
           prepare={() => link.current?.flush() ?? Promise.resolve()}
           onOpenDocs={(blockId) => {
             link.current?.openDocs(blockId);

@@ -110,7 +110,11 @@ function statistics(preview: LivePreviewResponse, t: TFunction): ViewerPayload[]
             data: {
               items: metrics.map(([id, value]) => ({
                 id,
-                label: t(`metrics.names.${id}`, { defaultValue: id }),
+                // `metrics.names.p_value` is the p-value of a permutation test.
+                label:
+                  id === "p_value"
+                    ? t("panel.preview.p_value", { defaultValue: "p-value" })
+                    : t(`metrics.names.${id}`, { defaultValue: id }),
                 value,
               })),
             },

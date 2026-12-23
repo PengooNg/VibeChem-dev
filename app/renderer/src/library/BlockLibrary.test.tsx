@@ -86,7 +86,7 @@ describe("BlockLibrary", () => {
     renderLibrary();
     const preprocess = await screen.findByRole("region", { name: "Preprocess" });
     expect(within(preprocess).getByRole("button", { name: "SNV" })).toBeDefined();
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Preprocess",
       "Model",
     ]);
@@ -199,7 +199,7 @@ describe("BlockLibrary", () => {
     fireEvent.change(search, { target: { value: "scatter" } });
     expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Preprocess",
     ]);
     fireEvent.change(search, { target: { value: "" } });
@@ -236,7 +236,11 @@ describe("BlockLibrary", () => {
     const search = screen.getByRole("searchbox", { name: "Search blocks" });
     expect(search.getAttribute("placeholder")).toBe("Search (/)");
     expect(search.id).toBe("library-search");
-    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    // The class banners are the only headings: the panel has no title of its own.
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Preprocess",
+      "Model",
+    ]);
     expect(screen.queryByText("Drag a block onto the canvas, or click it.")).toBeNull();
     expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
   });

@@ -46,7 +46,7 @@ import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CuratedField, type SpectrumGuide } from "./CuratedControls";
 import { usePanel } from "./panelState";
-import { columnsFor, controlOf, paramLabel, splitParams } from "./paramUi";
+import { columnsFor, controlOf, paramLabel, splitParams, takesSeveralColumns } from "./paramUi";
 import { PreviewView } from "./PreviewView";
 import { extentOf } from "./spectraPath";
 import {
@@ -168,16 +168,17 @@ function Surface({
       aria-labelledby={titleId}
       tabIndex={-1}
       data-expanded={expanded}
+      // `bottom-14`: clear of the canvas controls at the bottom left.
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
       className={cn(
         "nokey bg-surface pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "shadow-float absolute inset-x-0 bottom-3 z-(--z-panel) mx-auto rounded-lg border",
+          : "shadow-float absolute inset-x-0 bottom-14 z-(--z-panel) mx-auto rounded-lg border",
         !windowed &&
           (expanded
-            ? "h-[calc(100%-1.5rem)] w-[min(100%-1.5rem,96rem)]"
-            : "max-h-[min(60%,30rem)] w-[min(100%-1.5rem,60rem)]"),
+            ? "h-[calc(100%-4.25rem)] w-[min(100%-1.5rem,96rem)]"
+            : "max-h-[min(68%,32rem)] w-[min(100%-1.5rem,60rem)]"),
       )}
     >
       <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">
@@ -281,7 +282,7 @@ function Body({
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(nodeId) === true);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id ?? null);
-  const { connected, inputKey, datasets } = usePanelInput(nodeId);
+  const { connected, inputKey, datasets, yColumns, metadataColumns } = usePanelInput(nodeId);
 
   const { params } = detail;
   const values = resolvedValues(params, node.data.params);
@@ -395,11 +396,17 @@ function Body({
         engineErrors={errors}
         engineWarnings={warnings}
         spectrum={spectrum}
-        columns={columnsFor(param, values, datasets)}
+        columns={
+          takesSeveralColumns(param)
+            ? values["target"] === "metadata"
+              ? metadataColumns
+              : yColumns
+            : columnsFor(param, values, datasets)
+        }
         hasReplicates={datasets.some((d) => d.has_groups)}
         onPreview={(value) => {
-          // A setting that changes nothing in the preview asks for none on the way.
-          if (param.preview !== false) setDraft({ paramId: param.param_id, value });
+          // Only a setting the block marks (§5.1 `preview`) asks for previews on the way.
+          if (param.preview === true) setDraft({ paramId: param.param_id, value });
         }}
         onCommit={onCommit}
         onReset={onReset}

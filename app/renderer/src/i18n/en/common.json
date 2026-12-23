@@ -2293,7 +2293,7 @@
     },
     "problems": {
       "none": "No problems found.",
-      "label": "Problems ({{n}})",
+      "label": "Problems {{n}}",
       "error": "Error",
       "warning": "Warning",
       "show": "Show this block on the canvas"
@@ -2377,6 +2377,7 @@
       "group": "Group",
       "value": "Value",
       "groups_kept": "Samples of one group always stay in the same part.",
+      "p_value": "p-value",
       "empty": "There is nothing to show for these settings."
     },
     "job": {
@@ -2397,7 +2398,8 @@
     "column": {
       "name": "Column name",
       "none": "Choose a column",
-      "missing": "{{name}} (not in the data)"
+      "missing": "{{name}} (not in the data)",
+      "all_y": "All Y columns"
     }
   }
 }
