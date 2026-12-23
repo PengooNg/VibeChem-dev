@@ -35,6 +35,7 @@ from vibechem_engine.api.errors import REQUEST_INVALID
 from vibechem_engine.api.models import (
     CacheCleared,
     CacheInfo,
+    FigureData,
     LivePreviewResponse,
     NodeOutputs,
     ResultSummary,
@@ -508,7 +509,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 raise invalid(("query", "view"), f"No {view or ''} preview for a {port_type}")
         return Response(content, media_type=ARROW_STREAM, headers={PREVIEW_MODE_HEADER: mode})
 
-    @router.get("/projects/{project_id}/results/{result_key}/figure")
+    @router.get("/projects/{project_id}/results/{result_key}/figure", **documented(FigureData))
     def figure_spec(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, producer, _, _ = known(project_id, result_key)

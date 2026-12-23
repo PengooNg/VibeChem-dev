@@ -1207,6 +1207,18 @@ export interface components {
             /** Unit */
             unit: string | null;
         };
+        /**
+         * FigureData
+         * @description Full serialised ``FigureSpec`` returned by ``GET …/results/{result_key}/figure``.
+         */
+        FigureData: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** FigureSubplots */
         FigureSubplots: {
             /** Cols */
@@ -4199,9 +4211,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FigureData"];
                 };
             };
             /** @description Error (problem details) */

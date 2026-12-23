@@ -75,7 +75,23 @@ MAX_TRY_VALUES = 1000  # of one parameter; more could never pass MAX_COMBINATION
 
 VALIDATION_BLOCK = "validate.validation"
 # Blocks whose output rows are not their input rows (as in ``vibechem_engine.compiler``)
-ROW_BLOCKS = frozenset({"data.average", "data.select", "explore.snr"})
+ROW_BLOCKS = frozenset(
+    {
+        "data.average",
+        "data.select",
+        "explore.snr",
+        "plot.spectra",
+        "plot.scatter",
+        "plot.box",
+        "plot.violin",
+        "plot.distribution",
+        "plot.bar",
+        "plot.line",
+        "plot.heatmap",
+        "plot.spectral_map",
+        "plot.linear_projection",
+    }
+)
 SUBSET_PORTS = frozenset({"train", "test"})
 SCALING_BLOCKS = frozenset(
     f"preprocess.{name}"
