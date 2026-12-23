@@ -1,184 +1,273 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Block widget (UI_GUIDE.md §2.3, §6.1): what each zoom level shows and the state ring.
+// Block card (plan_phase7.md §6.2, §6.4): size, arcs, dots, pale blocks, the four states and their
+// priority; the wire and the port picker drawn with it.
 import "@/i18n";
 
+import type { EdgeProps } from "@xyflow/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BlockWidget, type BlockWidgetProps, type RunState, type Zoom } from "./BlockWidget";
+import { ArcEdge } from "./ArcEdge";
+import { BlockWidget, type BlockWidgetProps, type PortPlace, type RunState } from "./BlockWidget";
+import type { PortPair } from "./connection";
+import { PortPickerPopover } from "./PortPickerPopover";
 
-const PLS: Omit<BlockWidgetProps, "zoom"> = {
+const PLS: BlockWidgetProps = {
   glyph: "model.pls",
   titleKey: "blocks.model.pls.title",
-  summary: "LV=8 · SIMPLS",
   state: "done",
-  fitted: true,
   inputs: [{ name: "spectra", type: "Spectra" }],
   outputs: [
     { name: "predictions", type: "Table" },
     { name: "model", type: "Model" },
   ],
-  sparkline: [1, 3, 2, 5],
 };
+const wired = { ...PLS, inputs: [{ name: "spectra", type: "Spectra" as const, connected: true }] };
 
-function shown(zoom: Zoom) {
-  const { unmount } = render(<BlockWidget {...PLS} zoom={zoom} />);
-  const result = {
-    title: screen.queryByText("PLS regression") !== null,
-    summary: screen.queryByText("LV=8 · SIMPLS") !== null,
-    portNames: screen.queryByText("predictions") !== null,
-    state: screen.queryByRole("img", { name: "Done" }) !== null,
-    ports: document.querySelectorAll("[data-port]").length,
-  };
-  unmount();
-  return result;
-}
+afterEach(cleanup);
 
-describe("BlockWidget semantic zoom", () => {
-  it("far (Chip circle) = glyph + state ring", () => {
-    expect(shown("far")).toEqual({
-      title: false,
-      summary: false,
-      portNames: false,
-      state: true,
-      ports: 3,
-    });
-  });
-  it("middle (Chip pill) adds the title", () => {
-    expect(shown("middle")).toEqual({
-      title: true,
-      summary: false,
-      portNames: false,
-      state: true,
-      ports: 3,
-    });
-  });
-  it("near (Stripe) adds summary and port names", () => {
-    expect(shown("near")).toEqual({
-      title: true,
-      summary: true,
-      portNames: true,
-      state: true,
-      ports: 3,
-    });
-  });
-});
+const arc = (side: "left" | "right") => document.querySelector(`[data-arc="${side}"]`);
+const dots = (side: "in" | "out") => [...document.querySelectorAll(`[data-port="${side}"]`)];
+const opacity = () => screen.getByTestId("node-glyph").style.opacity;
+const badge = () => document.querySelector<HTMLElement>("[data-badge]")?.dataset.badge ?? null;
+const progress = () => document.querySelector("[data-run-outline]");
 
-describe("BlockWidget state ring", () => {
-  afterEach(cleanup);
-  const LABELS: Record<RunState, string> = {
-    idle: "Not run yet",
-    queued: "Queued",
-    running: "Running",
-    done: "Done",
-    stale: "Out of date",
-    error: "Error",
-  };
-  it.each(Object.entries(LABELS))("%s: the ring carries the state's name", (state, label) => {
-    render(<BlockWidget {...PLS} state={state as RunState} progress={0.5} zoom="middle" />);
-    const ring = screen.getByRole("img", { name: label });
-    expect(ring.parentElement?.dataset.state).toBe(state);
-    expect(ring.children).toHaveLength(0); // no control inside the img (R107 (c))
-    expect(screen.getByRole("img", { name: /Fitted step/ })).toBeDefined();
-  });
-
-  // UI_GUIDE.md §2.3 (A+B, 2026-12-06): [stroke class, dashed, ring spins] of every ring circle.
-  const GREY = "text-state-ring";
-  it.each<[RunState, [string, boolean, boolean][]]>([
-    ["idle", [[GREY, false, false]]], // the ring is drawn on every block
-    ["idle", [[GREY, false, false]]],
-    ["queued", [[GREY, true, true]]],
-    [
-      "running",
-      [
-        [GREY, false, false],
-        ["text-primary", true, false],
-      ],
-    ],
-    ["done", [[GREY, false, false]]],
-    ["stale", [[GREY, true, false]]], // ready to run: ring with a gap
-    ["error", []], // no ring: the blocked sign takes its place
-  ])("%s draws its ring, never filled", (state, rings) => {
-    render(<BlockWidget {...PLS} state={state} progress={0.5} zoom="middle" />);
-    const circles = [...document.querySelectorAll("[data-state] > svg:not([width]) circle")];
-    expect(
-      circles.map((c) => [
-        c.getAttribute("class"),
-        c.getAttribute("style")?.includes("stroke-dasharray") === true ||
-          c.hasAttribute("stroke-dasharray"),
-        c.closest("svg")?.getAttribute("class")?.includes("ring-spin") === true,
-      ]),
-    ).toEqual(rings);
-    expect(circles.every((c) => c.getAttribute("fill") === "none")).toBe(true);
-  });
-
-  it("error draws one thin red blocked sign over the symbol", () => {
-    render(<BlockWidget {...PLS} state="error" zoom="middle" />);
-    expect(document.querySelectorAll("[data-state] > svg[width] .text-state-error")).toHaveLength(
-      2,
-    );
-  });
-
-  it("colours the node border by state; a warning keeps the done border and adds a mark", () => {
-    const border = (state: RunState, warning = false, selected = false) => {
-      render(
-        <BlockWidget {...PLS} state={state} warning={warning} selected={selected} zoom="middle" />,
-      );
-      const { style } = screen.getByTestId("block-widget");
-      const result = [
-        style.borderColor,
-        style.boxShadow !== "",
-        screen.queryByRole("img", { name: "Check this result" }) !== null,
-      ];
+describe("BlockWidget card", () => {
+  it("is 112 × 58 px with the 24 px glyph and the title, at every zoom", () => {
+    for (const zoom of ["far", "middle", "near"] as const) {
+      render(<BlockWidget {...PLS} zoom={zoom} />);
+      const { width, height } = screen.getByTestId("block-widget").style;
+      expect([width, height]).toEqual(["112px", "58px"]);
+      expect(document.querySelector("[data-glyph]")?.getAttribute("width")).toBe("24");
+      expect(screen.getByText("PLS regression").className).toContain("line-clamp-2");
       cleanup();
-      return result;
-    };
-    expect(border("idle")).toEqual(["var(--node-border)", false, false]);
-    expect(border("done")).toEqual(["var(--node-border-done)", false, false]);
-    expect(border("done", true)).toEqual(["var(--node-border-done)", false, true]);
-    expect(border("stale")).toEqual(["var(--node-border)", false, false]);
-    expect(border("idle", false, true)).toEqual(["var(--node-border-selected)", true, false]);
-    expect(border("error")).toEqual(["var(--state-error)", false, false]);
-  });
-
-  it("far zoom shows the circle border only when selected", () => {
-    render(<BlockWidget {...PLS} zoom="far" />);
-    expect(screen.getByTestId("block-widget").style.borderColor).toBe("transparent");
-  });
-
-  it("ports keep their centres on the border line and shrink by the square root of the zoom", () => {
-    render(<BlockWidget {...PLS} zoom="far" scale={0.25} />);
-    const [first] = [...document.querySelectorAll<HTMLElement>("[data-port=in]")];
-    expect(first?.style.transform).toBe("scale(2)"); // 10 px * 1/√0.25 * 0.25 = 5 px on screen
-    expect(first?.parentElement?.style.top).toBe("50%");
-  });
-
-  it("draws the slot on every port shape", () => {
-    render(
-      <BlockWidget
-        {...PLS}
-        zoom="near"
-        portSlot={(port, side) => <i data-testid={`${side}:${port.name}`} />}
-      />,
-    );
-    for (const id of ["in:spectra", "out:predictions", "out:model"]) {
-      expect(screen.getByTestId(id).closest("[data-port]")).not.toBeNull();
     }
   });
 
-  it("ring run control triggers on click without bubbling selection, and ignores >3 px drags", () => {
+  it("draws a thin border, a stronger one when selected, and no ring around the icon", () => {
+    const border = () => document.querySelector("[data-card-border]")?.getAttribute("stroke-width");
+    render(<BlockWidget {...PLS} />);
+    expect(border()).toBe("1.2");
+    expect(document.querySelector("[data-state] circle:not([data-glyph] *)")).toBeNull();
+    cleanup();
+    render(<BlockWidget {...PLS} selected />);
+    expect(border()).toBe("2");
+  });
+
+  it("carries the state's name, outside any control (R107 (c))", () => {
+    const LABELS: Record<RunState, string> = {
+      idle: "Not run yet",
+      queued: "Queued",
+      running: "Running",
+      done: "Done",
+      stale: "Out of date",
+      error: "Error",
+    };
+    for (const [state, label] of Object.entries(LABELS)) {
+      render(<BlockWidget {...PLS} state={state as RunState} />);
+      const mark = screen.getByRole("img", { name: label });
+      expect(mark.parentElement?.dataset.state).toBe(state);
+      expect(mark.children).toHaveLength(0);
+      cleanup();
+    }
+  });
+});
+
+describe("BlockWidget arcs and dots", () => {
+  it("draws an arc only on a side with ports", () => {
+    render(<BlockWidget {...PLS} inputs={[]} />);
+    expect(arc("left")).toBeNull();
+    expect(arc("right")).not.toBeNull();
+  });
+
+  it("draws a free arc dashed and a wired one solid", () => {
+    render(<BlockWidget {...wired} />);
+    const look = (side: "left" | "right") =>
+      ["stroke-width", "stroke-dasharray", "opacity"].map((a) => arc(side)?.getAttribute(a));
+    expect(look("left")).toEqual(["2", null, "1"]);
+    expect(look("right")).toEqual(["1.4", "4 5", "0.6"]);
+  });
+
+  it("highlights the arc a wire may end on and fades the one it may not", () => {
+    render(
+      <BlockWidget
+        {...PLS}
+        inputs={[{ name: "spectra", type: "Spectra", accepts: true }]}
+        outputs={[{ name: "model", type: "Model", accepts: false }]}
+      />,
+    );
+    expect(arc("left")?.getAttribute("stroke-width")).toBe("3.2");
+    expect(arc("left")?.getAttribute("stroke")).toBe("var(--focus)");
+    expect(arc("right")?.getAttribute("opacity")).toBe("0.25");
+  });
+
+  it("puts the 7.8 px dot of one wire at the exact centre; free ports show none until hover", () => {
+    render(<BlockWidget {...wired} />);
+    const [input] = dots("in");
+    expect(["cx", "cy", "r"].map((a) => input?.getAttribute(a))).toEqual(["-6", "29", "3.9"]);
+    expect(input?.classList.contains("free-dot")).toBe(false);
+    expect(dots("out").every((d) => d.classList.contains("free-dot"))).toBe(true);
+  });
+
+  it("gives every port its own place and shares the whole arc between them", () => {
+    const places = new Map<string, PortPlace>();
+    render(
+      <BlockWidget
+        {...PLS}
+        scale={0.5}
+        portSlot={(port, side, place) => {
+          places.set(`${side}:${port.name}`, place);
+          return null;
+        }}
+      />,
+    );
+    expect([...places.keys()]).toEqual(["in:spectra", "out:predictions", "out:model"]);
+    const [first, second] = [places.get("out:predictions"), places.get("out:model")];
+    expect(first?.hit?.width).toBe(48); // 24 px on screen at 50 %
+    expect((first?.hit?.height ?? 0) + (second?.hit?.height ?? 0)).toBe(58);
+    expect(first?.y).toBeLessThan(second?.y ?? 0);
+  });
+
+  it("lets a wire drop anywhere: on the card for one matching port, on the arc for more", () => {
+    const hits = (accepts: boolean[]) => {
+      const found: (PortPlace["hit"] | undefined)[] = [];
+      render(
+        <BlockWidget
+          {...PLS}
+          inputs={accepts.map((a, i) => ({ name: String(i), type: "Spectra", accepts: a }))}
+          outputs={[]}
+          portSlot={(_port, _side, place) => {
+            found.push(place.hit);
+            return null;
+          }}
+        />,
+      );
+      cleanup();
+      return found;
+    };
+    expect(hits([false, true])).toEqual([null, { left: -18, top: 0, width: 130, height: 58 }]);
+    const [a, b, c] = hits([true, false, true]);
+    expect(b).toBeNull();
+    expect((a?.height ?? 0) + (c?.height ?? 0)).toBe(58);
+    expect(a?.width).toBe(24);
+  });
+});
+
+describe("BlockWidget glyph strength (F-08)", () => {
+  it("is pale until the block has a result, dim while it waits, else full", () => {
+    const shown = (props: Partial<BlockWidgetProps>) => {
+      render(<BlockWidget {...PLS} {...props} />);
+      const value = opacity();
+      cleanup();
+      return value;
+    };
+    expect(shown({ state: "idle" })).toBe("0.38");
+    expect(shown({ state: "done" })).toBe("1");
+    expect(shown({ state: "stale", hasResult: false })).toBe("0.38");
+    expect(shown({ state: "stale", hasResult: true })).toBe("1");
+    expect(shown({ state: "idle", hasResult: true })).toBe("1"); // a dataset block with its data
+    expect(shown({ state: "running", lane: "auto" })).toBe("0.45");
+    expect(shown({ state: "idle", waitingFor: "Waiting for Dataset" })).toBe("0.45");
+  });
+});
+
+describe("BlockWidget running", () => {
+  const bar = () => document.querySelector("[data-run-progress]");
+
+  it("fills the outline clockwise with the known share of the work", () => {
+    render(<BlockWidget {...PLS} state="running" progress={0.25} />);
+    expect(bar()?.getAttribute("d")).toMatch(/^M 56 0 H/);
+    expect(bar()?.getAttribute("stroke-width")).toBe("3");
+    expect(bar()?.getAttribute("stroke-dasharray")).toBe("100 100");
+    expect(bar()?.getAttribute("stroke-dashoffset")).toBe("75");
+  });
+
+  it("sweeps without a known share, and shows only the track while queued", () => {
+    render(<BlockWidget {...PLS} state="running" />);
+    expect(bar()?.classList.contains("run-sweep")).toBe(true);
+    cleanup();
+    render(<BlockWidget {...PLS} state="queued" />);
+    expect(progress()).not.toBeNull();
+    expect(bar()).toBeNull();
+  });
+
+  it("draws no outline for an auto-run or a block at rest", () => {
+    for (const props of [
+      { state: "running", lane: "auto", progress: 0.5 },
+      { state: "queued", lane: "auto" },
+      { state: "done" },
+    ] as const) {
+      render(<BlockWidget {...PLS} {...props} />);
+      expect(progress()).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe("BlockWidget corner badge", () => {
+  const wait = { label: "PLS regression waits for Run. Click to run it.", onTrigger: vi.fn() };
+
+  it("shows one badge: Locked before Wait for Run before Warning, none while running", () => {
+    const shown = (props: Partial<BlockWidgetProps>) => {
+      render(<BlockWidget {...PLS} {...props} />);
+      const kind = badge();
+      cleanup();
+      return kind;
+    };
+    const all = { locked: ["Connect data"], wait, warning: true };
+    expect(shown({})).toBeNull();
+    expect(shown(all)).toBe("locked");
+    expect(shown({ ...all, locked: [] })).toBe("wait");
+    expect(shown({ warning: true })).toBe("warning");
+    expect(shown({ state: "error" })).toBe("locked");
+    expect(shown({ ...all, state: "running" })).toBeNull();
+    expect(shown({ ...all, state: "queued", lane: "auto" })).toBeNull();
+  });
+
+  it("says why and what to do, to screen readers and on keyboard focus", async () => {
+    render(<BlockWidget {...PLS} locked={["Connect data"]} />);
+    const lock = screen.getByRole("button", { name: "Connect data" });
+    fireEvent.focus(lock);
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Connect data");
+    cleanup();
+    render(<BlockWidget {...PLS} warning={["No groups set."]} />);
+    expect(screen.getByRole("button", { name: "Check this result No groups set." })).toBeDefined();
+  });
+
+  it("stays 20 px or grows when zoomed out", () => {
+    render(<BlockWidget {...PLS} scale={0.25} warning />);
+    const mark = document.querySelector<HTMLElement>("[data-badge]");
+    expect(mark?.className).toContain("size-5");
+    expect(mark?.style.transform).toBe("scale(2)");
+  });
+
+  it("runs the block from the Wait for Run badge, without selecting it", () => {
+    const onParentClick = vi.fn();
+    render(
+      <div onClick={onParentClick}>
+        <BlockWidget {...PLS} wait={wait} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: wait.label }));
+    expect(wait.onTrigger).toHaveBeenCalledTimes(1);
+    expect(onParentClick).not.toHaveBeenCalled();
+  });
+});
+
+describe("BlockWidget run control", () => {
+  it("triggers on click without bubbling selection, and ignores >3 px drags", () => {
     const onTrigger = vi.fn();
     const onParentClick = vi.fn();
     render(
       <div onClick={onParentClick}>
         <BlockWidget
           {...PLS}
-          zoom="near"
           runControl={{ action: "run", label: "Run PLS regression · ~40 s", onTrigger }}
         />
       </div>,
     );
     const btn = screen.getByRole("button", { name: "Run PLS regression · ~40 s" });
+    expect(btn).toBe(screen.getByTestId("ring-run-control"));
 
     // >3 px drag must NOT fire onTrigger
     fireEvent.pointerDown(btn, { clientX: 10, clientY: 10 });
@@ -194,15 +283,66 @@ describe("BlockWidget state ring", () => {
   });
 });
 
-describe("BlockWidget peek sparkline (T6.10b)", () => {
-  it("carries its kind's accessible name, or stays decorative without one", () => {
-    render(<BlockWidget {...PLS} zoom="near" sparklineLabel="Explained variance sparkline" />);
-    const spark = screen.getByRole("img", { name: "Explained variance sparkline" });
-    expect(spark.tagName.toLowerCase()).toBe("svg");
-    expect(spark.getAttribute("aria-label")).toBe("Explained variance sparkline");
-    cleanup();
-    render(<BlockWidget {...PLS} zoom="near" />);
-    expect(screen.queryByRole("img", { name: /sparkline/ })).toBeNull();
-    expect(document.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+describe("ArcEdge", () => {
+  it("draws one 1.6 px line and a 14 px click area that leaves the ends free", () => {
+    const props = { id: "eg_1", sourceX: 0, sourceY: 10, targetX: 200, targetY: 90 };
+    render(
+      <svg>
+        <ArcEdge {...(props as EdgeProps)} />
+      </svg>,
+    );
+    const [line, hit] = [...document.querySelectorAll("path")];
+    expect(line?.getAttribute("d")).toBe("M 0 10 C 100 10, 100 90, 200 90");
+    expect(line?.getAttribute("class")).toContain("react-flow__edge-path");
+    expect(hit?.getAttribute("stroke-width")).toBe("14");
+    expect(hit?.getAttribute("class")).toContain("react-flow__edge-interaction");
+    expect(hit?.getAttribute("d")).not.toBe(line?.getAttribute("d"));
+  });
+});
+
+describe("PortPickerPopover", () => {
+  const input = (port_id: string) => ({
+    port_id,
+    port_type: "Spectra" as const,
+    required: true,
+    multiple: false,
+  });
+  const sourcePort = { port_id: "spectra", port_type: "Spectra" as const };
+  const pairs: PortPair[] = ["train", "test"].map((id) => ({ sourcePort, targetPort: input(id) }));
+  const show = (current?: PortPair) => {
+    const [onPick, onClose] = [vi.fn(), vi.fn()];
+    render(
+      <PortPickerPopover
+        at={{ x: 5, y: 6 }}
+        pairs={pairs}
+        current={current}
+        onPick={onPick}
+        onClose={onClose}
+      />,
+    );
+    return { onPick, onClose };
+  };
+
+  it("lists the pairs in the given order and returns the one picked", async () => {
+    const { onPick, onClose } = show();
+    const menu = await screen.findByRole("menu", { name: "Choose what to connect" });
+    expect(menu).toBeDefined();
+    const items = screen.getAllByRole("menuitemradio");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "X and YX and Y (train)",
+      "X and YX and Y (test)",
+    ]);
+    fireEvent.click(items[1] as HTMLElement);
+    expect(onPick).toHaveBeenCalledWith(pairs[1]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("marks the port a wire already uses, and Esc closes without a pick", async () => {
+    const { onPick, onClose } = show(pairs[1]);
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    fireEvent.keyDown(items[0] as HTMLElement, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
   });
 });

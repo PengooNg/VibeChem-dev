@@ -6,7 +6,7 @@ import { usePipeline } from "@/state/pipeline";
 import { describe, expect, it } from "vitest";
 
 import { EngineRequestError, type Problem } from "./client";
-import { errorText, nodeErrorText } from "./errorText";
+import { errorText, issueText, nodeErrorText } from "./errorText";
 
 const t = i18next.t.bind(i18next);
 const problem = (code: string, message_key: string): Problem => ({
@@ -63,6 +63,53 @@ describe("errorText of a refused run", () => {
     );
     expect(errorText(refused([missing, { ...missing, port_id: "other" }]), t)).toBe(
       "Cannot run. k-fold CV: the input “spectra” is not connected. More problems: 1.",
+    );
+  });
+});
+
+// U06: a validation issue once showed its raw `{{port}}` placeholder on the canvas.
+describe("issueText", () => {
+  const base = { severity: "error" as const, node_id: "nd_1", params: {} };
+
+  it("always fills in the port of the issue", () => {
+    const missing = {
+      ...base,
+      code: "PIPELINE_REQUIRED_INPUT_MISSING",
+      port_id: "folds",
+      message_key: "errors.pipeline.required_input_missing",
+    };
+    expect(issueText(missing, "validate.cv", t)).toBe("the input “folds” is not connected.");
+    for (const name of ["port_type_mismatch", "input_multiple_edges", "required_input_missing"]) {
+      const text = issueText({ ...missing, message_key: `errors.pipeline.${name}` }, undefined, t);
+      expect(text).toContain("folds");
+    }
+    const noPort = issueText({ ...missing, port_id: null }, undefined, t);
+    expect(noPort).not.toMatch(/[{}]/);
+  });
+
+  it("says what an input lacks in words, not by its code", () => {
+    const issue = {
+      ...base,
+      code: "BLOCK_INPUT_REQUIREMENT_MISSING",
+      port_id: "model",
+      message_key: "errors.block.input_requirement_missing",
+      params: { port_id: "model", requirement: "predictive_model" },
+    };
+    expect(issueText(issue, "validate.cv", t)).toBe(
+      "The input lacks what this block needs (a model that predicts Y or classes). Connect an input that has it.",
+    );
+  });
+
+  it("names the parameter of a wrong setting", () => {
+    const issue = {
+      ...base,
+      code: "BLOCK_PARAM_INVALID",
+      port_id: null,
+      message_key: "errors.block.param_invalid",
+      params: { param_id: "dataset_id", reason: "type" },
+    };
+    expect(issueText(issue, "data.dataset", t)).toBe(
+      "Dataset: Enter a valid value of the required type.",
     );
   });
 });

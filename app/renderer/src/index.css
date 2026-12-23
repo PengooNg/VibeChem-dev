@@ -97,16 +97,78 @@
   }
 }
 
-/* Queued ring: dashes turn once per 4.8 s, still under reduced motion (UI_GUIDE.md §0 C7). */
-@keyframes ring-spin {
+/* Block card (plan_phase7.md §6.2, §6.4). A run without a known share sweeps a quarter of the outline
+   clockwise; under reduced motion that quarter stands still. */
+@keyframes run-sweep {
   to {
-    rotate: 270deg;
+    stroke-dashoffset: -100;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ring-spin {
-    animation: ring-spin 4.8s linear infinite;
+  .run-sweep {
+    animation: run-sweep 1.6s linear infinite;
   }
+  .run-fill {
+    transition: stroke-dashoffset var(--dur-3) var(--ease-out);
+  }
+  .card-arc {
+    transition:
+      stroke-width var(--dur-3) var(--ease-out),
+      stroke var(--dur-3) var(--ease-out),
+      opacity var(--dur-3) var(--ease-out);
+  }
+  .free-dot {
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+}
+/* An arc under the pointer, or of the focused block, lights up and shows its free ports. The grab
+   zones are the handles (canvas/LibraryNode.tsx), so the hover is read from them. */
+.free-dot {
+  opacity: 0;
+}
+.block-card:has(.react-flow__handle.target:hover) [data-arc="left"]:not([data-arc-state="refused"]),
+.block-card:has(.react-flow__handle.source:hover)
+  [data-arc="right"]:not([data-arc-state="refused"]),
+.react-flow__node:focus-visible .card-arc {
+  stroke: var(--focus);
+  stroke-width: 3.2px;
+  opacity: 1;
+}
+.block-card:has(.react-flow__handle.target:hover) .free-dot[data-port="in"],
+.block-card:has(.react-flow__handle.source:hover) .free-dot[data-port="out"] {
+  opacity: 1;
+}
+
+/* Wires (§6.4) lie over the blocks. Each layer is its own stacking context, so a selected block,
+   which React Flow raises to 1000, stays under them too. Only a wire's click area takes the
+   pointer: blocks stay usable everywhere else, and while a new wire is drawn no old one is in its
+   way. */
+.react-flow {
+  --wire: var(--text-muted);
+  --xy-edge-stroke: var(--wire);
+  --xy-edge-stroke-selected: var(--focus);
+  --xy-edge-stroke-width: 1.6;
+  --xy-connectionline-stroke: var(--focus);
+  --xy-connectionline-stroke-width: 1.6;
+}
+.react-flow .react-flow__nodes {
+  z-index: 0;
+}
+.react-flow .react-flow__edges {
+  z-index: 1;
+  pointer-events: none;
+}
+.react-flow .react-flow__edge .react-flow__edge-path {
+  pointer-events: none;
+}
+.react-flow .react-flow__edge .react-flow__edge-interaction {
+  pointer-events: stroke;
+}
+.react-flow__viewport:has(> .react-flow__connectionline) .react-flow__edge-interaction {
+  pointer-events: none;
+}
+.react-flow .react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--focus);
 }
 
 /* C13: canvas nodes, edges and controls are Tab stops; React Flow's own `outline: none` loads

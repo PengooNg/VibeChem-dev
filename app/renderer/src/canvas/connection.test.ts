@@ -8,7 +8,14 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockSummary } from "@/library/useBlocks";
 
-import { matchingPort, refusal, refusalText, toConnection } from "./connection";
+import {
+  compatiblePorts,
+  matchingPort,
+  portLabel,
+  refusal,
+  refusalText,
+  toConnection,
+} from "./connection";
 
 const block = (
   id: string,
@@ -92,6 +99,141 @@ describe("refusal", () => {
 
   it("refuses a port the block does not declare", () => {
     expect(check("a", "nope", "b", "spectra")?.code).toBe("PIPELINE_PORT_UNKNOWN");
+  });
+});
+
+// Stage 1.7 T8: an unsupervised model has no Y or classes to validate against (RISKS R131). The rule
+// is the engine's `refuses_unsupervised_model`, read from the block metadata.
+describe("refusal of an unsupervised model", () => {
+  const spectra = (requires?: ("y" | "classes")[]) => ({
+    port_id: "spectra",
+    port_type: "Spectra" as const,
+    required: true,
+    multiple: false,
+    requires,
+  });
+  const model = { port_id: "model", port_type: "Model" as const };
+  const modelIn = [{ ...model, required: true, multiple: false }];
+  const as = (id: string, block_class: string, over: Partial<BlockSummary>): BlockSummary => ({
+    ...block(id, [], []),
+    block_class,
+    ...over,
+  });
+  const REAL = [
+    as("explore.pca", "explore", {
+      inputs: [spectra()],
+      outputs: [{ port_id: "scores", port_type: "Table" }, model],
+    }),
+    as("explore.kmeans", "explore", { inputs: [spectra()], outputs: [model] }),
+    as("model.pls", "model", { inputs: [spectra(["y"])], outputs: [model] }),
+    as("model.lda", "model", { inputs: [spectra(["classes"])], outputs: [model] }),
+    as("validate.cv", "validate", { inputs: modelIn, outputs: [model] }),
+    as("validate.test_set", "validate", { inputs: modelIn }),
+    as("deploy.predict", "deploy", { inputs: modelIn }),
+  ];
+  const node = (id: string) => ({ id, data: { blockId: id } });
+  const nodes = REAL.map((b) => node(b.block_id));
+  const draw = (source: string, target: string) =>
+    refusal(
+      { source, sourceHandle: "model", target, targetHandle: "model" },
+      nodes,
+      [],
+      REAL,
+      COMPAT,
+    );
+
+  it.each(["explore.pca", "explore.kmeans"])("%s cannot feed a validation block", (source) => {
+    for (const target of ["validate.cv", "validate.test_set"]) {
+      const r = draw(source, target);
+      expect(r).toEqual({
+        code: "BLOCK_INPUT_REQUIREMENT_MISSING",
+        params: { requirement: "predictive_model", port: "model" },
+      });
+      if (r !== null) expect(refusalText(r, i18next.t)).toContain("(a model that predicts Y");
+    }
+  });
+
+  it("leaves supervised models, checked models and other targets alone", () => {
+    expect(draw("model.pls", "validate.cv")).toBeNull();
+    expect(draw("model.lda", "validate.cv")).toBeNull();
+    expect(draw("validate.cv", "validate.test_set")).toBeNull(); // checked further upstream
+    expect(draw("explore.pca", "deploy.predict")).toBeNull();
+  });
+
+  it("offers no port pair for it either", () => {
+    const pairs = (from: string) =>
+      compatiblePorts(node(from), node("validate.cv"), REAL, [], COMPAT);
+    expect(pairs("explore.pca")).toEqual([]);
+    expect(pairs("model.pls")).toHaveLength(1);
+  });
+});
+
+describe("compatiblePorts", () => {
+  const sink = block(
+    "sink",
+    [
+      ["table", "Table"],
+      ["reference", "Spectra"],
+      ["spectra", "Spectra"],
+    ],
+    [["spectra", "Spectra"]],
+  );
+  const blocks = [
+    block("source", [], [["spectra", "Spectra"]]),
+    {
+      ...sink,
+      inputs: sink.inputs.map((p) => ({ ...p, required: p.port_id !== "reference" })),
+    },
+  ];
+  const a = { id: "a", data: { blockId: "source" } };
+  const b = { id: "b", data: { blockId: "sink" } };
+  const pairs = (edges: Edge[] = []) =>
+    compatiblePorts(a, b, blocks, edges, COMPAT).map((p) => [
+      p.sourcePort.port_id,
+      p.targetPort.port_id,
+    ]);
+
+  it("lists every pair that may be drawn: same type first, then needed inputs", () => {
+    expect(pairs()).toEqual([
+      ["spectra", "spectra"],
+      ["spectra", "reference"],
+      ["spectra", "table"],
+    ]);
+  });
+
+  it("leaves out inputs that are taken, and everything when the wire would close a loop", () => {
+    expect(pairs([edge("x", "b")])).toEqual([
+      ["spectra", "reference"],
+      ["spectra", "table"],
+    ]);
+    expect(pairs([edge("b", "a")])).toEqual([]);
+    expect(compatiblePorts(b, a, blocks, [], COMPAT)).toEqual([]);
+  });
+});
+
+describe("portLabel", () => {
+  const t = i18next.t.bind(i18next);
+  type Port = BlockSummary["outputs"][number];
+  const port = (port_id: string, port_type: Port["port_type"]): Port => ({ port_id, port_type });
+
+  it("names what a port carries", () => {
+    const label = (id: string, type: Port["port_type"]) =>
+      portLabel(port(id, type), [port(id, type)], t);
+    expect(label("spectra", "Spectra")).toBe("X and Y");
+    expect(label("reference", "Spectra")).toBe("X");
+    expect(label("model", "Model")).toBe("Model");
+    expect(label("folds", "Folds")).toBe("Folds");
+    expect(label("results", "Results")).toBe("Results");
+    expect(label("scores", "Table")).toBe("Table");
+  });
+
+  it("adds the port's name where two ports of a side carry the same", () => {
+    const side = [port("train", "Spectra"), port("test", "Spectra"), port("model", "Model")];
+    expect(side.map((p) => portLabel(p, side, t))).toEqual([
+      "X and Y (train)",
+      "X and Y (test)",
+      "Model",
+    ]);
   });
 });
 
