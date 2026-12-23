@@ -48,13 +48,12 @@
   },
   "canvas": {
     "label": "パイプラインキャンバス",
-    "data_here": "データ位置 · {{rows, number}} × {{cols, number}}",
     "fitted": "学習するステップ：訓練行から学習し、CV の各フォールドで再学習されます",
     "check_result": "この結果を確認してください",
     "leakage_safe": "リークなし",
     "leakage_safe_tip": "学習するステップは各分割の学習データだけから学習します。検証データはモデルに届きません。",
     "minimap": "ミニマップ",
-    "controls": "ズーム操作",
+    "controls": "キャンバスコントロール",
     "zoom_in": "拡大",
     "zoom_out": "縮小",
     "fit_view": "全ブロックを表示",
@@ -62,13 +61,31 @@
     "run_block_est": "{{name}} を実行 · 約 {{est}}",
     "stop_block": "{{name}} を停止",
     "edge_label": "{{from}} から {{to}} への接続",
-    "peek": {
-      "spectra": "スペクトルのスパークライン",
-      "cv_curve": "交差検証曲線のスパークライン",
-      "variance": "説明分散のスパークライン",
-      "permutation": "置換分布のスパークライン",
-      "stability": "選択安定性のスパークライン",
-      "metrics": "指標曲線のスパークライン"
+    "tidy": "自動整列",
+    "hand_tool": "手のひらツール",
+    "notes_tool": "メモ",
+    "notes_text": "テキストボックス",
+    "notes_arrow": "矢印",
+    "note_edit": "メモのテキスト",
+    "note_text": "テキストメモ: {{text}}",
+    "note_arrow": "矢印メモ",
+    "waiting_for": "{{name}} を待機中",
+    "waits_for_run": "{{name}} は実行待ちです。クリックして実行します。",
+    "port_picker": "接続先を選択",
+    "carries": {
+      "xy": "X と Y",
+      "x": "X",
+      "table": "テーブル",
+      "model": "モデル",
+      "transform": "変換",
+      "folds": "フォールド",
+      "results": "結果",
+      "image_cube": "イメージキューブ"
+    },
+    "lock": {
+      "connect_data": "データを接続してください",
+      "connect_port": "接続が必要: {{what}}",
+      "choose_dataset": "データセットを取り込むか選択してください"
     }
   },
   "state": {
@@ -1436,7 +1453,14 @@
       "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。同じデータセットから来る入力を接続してください。",
       "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。",
       "selection_empty": "選択基準を満たす変数がありません。しきい値を下げるか、データを確認してください。",
-      "class_too_small": "クラス {{class_name}} のサンプル数が不足しています（{{found}} 件、{{minimum}} 件必要）。先に PCA などで変数を減らすか、サンプルを追加してください。"
+      "class_too_small": "クラス {{class_name}} のサンプル数が不足しています（{{found}} 件、{{minimum}} 件必要）。先に PCA などで変数を減らすか、サンプルを追加してください。",
+      "requirement": {
+        "y": "参照値 (Y)",
+        "classes": "クラスラベル",
+        "groups": "サンプルグループ",
+        "spatial": "ピクセル座標",
+        "predictive_model": "Y またはクラスを予測するモデル"
+      }
     },
     "run": {
       "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。",
@@ -1707,6 +1731,16 @@
       "exploration": "試料にグループや外れ値はありますか？",
       "regression": "スペクトルから測定値をどれだけ正確に予測できますか？",
       "classification": "スペクトルでクラスを見分けられますか？"
+    },
+    "skipped_one": "{{count}} 件のテンプレートを読み込めませんでした",
+    "skipped_other": "{{count}} 件のテンプレートを読み込めませんでした",
+    "skipped_reason": {
+      "json": "有効な JSON ファイルではありません。",
+      "schema": "有効なテンプレート形式ではありません。",
+      "version": "このバージョンの VibeChem では読み込めない形式で作成されています。",
+      "too_large": "ファイルサイズが大きすぎます。",
+      "read_error": "ファイルを読み取れません。",
+      "other": "ファイルが破損しています ({{reason}})。"
     }
   },
   "inspector": {
@@ -2018,16 +2052,6 @@
       "missing_values_removed": "実行前に欠測値を含むスペクトルを {{count}} 件除外しました。"
     }
   },
-  "guided": {
-    "title": "ガイド付きモード",
-    "steps": "ステップ",
-    "step": "ステップ {{n}} / {{total}}",
-    "warnings": "確認事項",
-    "replicates": "反復が検出されました: データに {{count}} 個のグループがありますが、{{block}} は行を無作為に分割します。反復が同じグループに残るよう、グループk分割交差検証を使用してください。",
-    "no_issues": "このステップに問題は見つかりませんでした。",
-    "empty": "まだステップがありません。テンプレートから始めるか、データをインポートしてください。",
-    "select_hint": "Enter キーを押すと、右側でこのステップのパラメータを編集できます。Ctrl+Enter でパイプラインを実行します。"
-  },
   "titlebar": {
     "project_folder": "プロジェクトのフォルダー",
     "save_failed": "保存に失敗しました"
@@ -2043,5 +2067,12 @@
     "save_menu": "保存と書き出しのオプション",
     "save_copy": "プロジェクトのコピーを保存 (.vcz)",
     "export_python": "Python スクリプトを書き出し (.py)"
+  },
+  "start": {
+    "welcome": "VibeChem へようこそ",
+    "welcome_hint": "プロジェクトはデータ、パイプライン、結果をまとめるフォルダです。新規作成または既存のプロジェクトを開いてスペクトルを取り込むかテンプレートから始めてください。",
+    "data": "データから始める",
+    "datasets": "既存のデータセットを使う",
+    "datasets_hint": "このプロジェクトに取り込み済みです。サイズはサンプル数 × 変数数です。"
   }
 }

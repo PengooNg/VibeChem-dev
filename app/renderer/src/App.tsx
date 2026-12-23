@@ -8,15 +8,16 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
-import { TemplateCards } from "./canvas/TemplateCards";
-import { closeImport, importErrorText, importFile, useImport } from "./data/importData";
+import { StartScreen } from "./canvas/StartScreen";
+import { usePortTypes } from "./canvas/usePortTypes";
+import { closeImport, importFile, useImport } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
-import { GuidedView } from "./guided/GuidedView";
 import { InspectorDock } from "./inspector/InspectorDock";
 import { JobsPanel } from "./jobs/JobsPanel";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { LIBRARY_SEARCH_ID } from "./library/dragType";
+import { useBlocks } from "./library/useBlocks";
 import { FigureComposerTab } from "./plots/FigureComposerTab";
 import { useFigureComposer } from "./plots/figureComposer";
 import { PlotsTab } from "./plots/PlotsTab";
@@ -30,7 +31,7 @@ import { useCanvasView } from "./state/canvasView";
 import { registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { useExecution } from "./state/execution";
-import { usePipeline } from "./state/pipeline";
+import { addSmart, usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
 import { useEngineEvents, useRun } from "./state/run";
 import { syncTabs, useTabs } from "./state/tabs";
@@ -109,7 +110,8 @@ export function App() {
     resetPredict(); // predictions belong to the project that ran them
     useFigureComposer.getState().reset(); // figure panels belong to the project that made them
   }, [projectId]);
-  const add = usePipeline((s) => s.add);
+  const blocks = useBlocks().data;
+  const compatibility = usePortTypes().data?.compatibility ?? [];
   const nodeCount = usePipeline((s) => s.nodes.length);
   const pending = useImport((s) => s.pending);
   const [emptyImportError, setEmptyImportError] = useState<{
@@ -133,8 +135,6 @@ export function App() {
   };
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
-  const mode = useCanvasView((s) => s.mode);
-  const guided = mode === "guided";
   const [showLibrary, setShowLibrary] = useState(true);
   const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -230,47 +230,35 @@ export function App() {
         {!focusMode && showLibrary && (
           <BlockLibrary
             onAdd={(blockId) => {
-              add(blockId);
+              addSmart(blockId, {
+                blocks: blocks ?? [],
+                compatibility,
+                center: useCanvasView.getState().center?.(),
+              });
             }}
           />
         )}
         <main className="flex min-w-0 flex-1 flex-col">
           <CanvasTabs />
           <div className="relative min-h-48 flex-1">
-            {/* The canvas stays mounted in Guided mode (its window shortcuts keep working) but is
-                hidden and inert; the mode is view state only (TASKS.md T6.16). */}
-            <div className={guided ? "hidden" : "contents"} inert={guided}>
-              <SkeletonCanvas
-                onInspect={() => {
-                  useLearn.getState().openInspector();
-                  setFocusInspector((n) => n + 1);
+            <SkeletonCanvas
+              onInspect={() => {
+                useLearn.getState().openInspector();
+                setFocusInspector((n) => n + 1);
+              }}
+            />
+            {pending === null && nodeCount === 0 && (
+              <StartScreen
+                projectId={projectId}
+                importError={
+                  emptyImportError?.projectId === projectId
+                    ? (emptyImportError?.error ?? null)
+                    : null
+                }
+                onImport={() => {
+                  if (projectId !== undefined) doImport(projectId);
                 }}
               />
-            </div>
-            {guided && <GuidedView />}
-            {projectId !== undefined && pending === null && nodeCount === 0 && (
-              // Cards only on a canvas with no block at all: nothing can sit over a block.
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                <div className="pointer-events-auto flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto">
-                  <div className="bg-surface/90 flex flex-col items-center gap-3 rounded-lg border p-6 text-center">
-                    <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
-                    {emptyImportError?.projectId === projectId && (
-                      <p role="alert" className="text-state-error text-xs">
-                        {importErrorText(emptyImportError.error, t)}
-                      </p>
-                    )}
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        doImport(projectId);
-                      }}
-                    >
-                      {t("import.button")}
-                    </Button>
-                  </div>
-                  <TemplateCards key={projectId} />
-                </div>
-              </div>
             )}
           </div>
           {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a), the Figure

@@ -48,13 +48,12 @@
   },
   "canvas": {
     "label": "Pipeline canvas",
-    "data_here": "Data here · {{rows, number}} × {{cols, number}}",
     "fitted": "Fitted step: learns from the training rows and is refitted in every CV fold",
     "check_result": "Check this result",
     "leakage_safe": "Leakage-safe",
     "leakage_safe_tip": "Every fitted step learns from the training rows of each fold only; no validation data reaches the model.",
     "minimap": "Minimap",
-    "controls": "Zoom controls",
+    "controls": "Canvas controls",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
     "fit_view": "Fit all blocks",
@@ -62,13 +61,31 @@
     "run_block_est": "Run {{name}} · ~{{est}}",
     "stop_block": "Stop {{name}}",
     "edge_label": "Connection from {{from}} to {{to}}",
-    "peek": {
-      "spectra": "Spectrum sparkline",
-      "cv_curve": "Cross-validation curve sparkline",
-      "variance": "Explained variance sparkline",
-      "permutation": "Permutation distribution sparkline",
-      "stability": "Selection stability sparkline",
-      "metrics": "Metric curve sparkline"
+    "tidy": "Tidy up",
+    "hand_tool": "Hand tool",
+    "notes_tool": "Notes",
+    "notes_text": "Text box",
+    "notes_arrow": "Arrow",
+    "note_edit": "Note text",
+    "note_text": "Text note: {{text}}",
+    "note_arrow": "Arrow note",
+    "waiting_for": "Waiting for {{name}}",
+    "waits_for_run": "{{name}} waits for Run. Click to run it.",
+    "port_picker": "Choose what to connect",
+    "carries": {
+      "xy": "X and Y",
+      "x": "X",
+      "table": "Table",
+      "model": "Model",
+      "transform": "Transform",
+      "folds": "Folds",
+      "results": "Results",
+      "image_cube": "Image cube"
+    },
+    "lock": {
+      "connect_data": "Connect data",
+      "connect_port": "Connect: {{what}}",
+      "choose_dataset": "Import or choose a dataset"
     }
   },
   "state": {
@@ -1436,7 +1453,14 @@
       "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
       "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range.",
       "selection_empty": "No variable passed the selection rule. Lower the threshold or check the data.",
-      "class_too_small": "Too few samples in class {{class_name}} ({{found}} found, {{minimum}} needed). Reduce variables first (for example with PCA) or gather more samples."
+      "class_too_small": "Too few samples in class {{class_name}} ({{found}} found, {{minimum}} needed). Reduce variables first (for example with PCA) or gather more samples.",
+      "requirement": {
+        "y": "reference values (Y)",
+        "classes": "class labels",
+        "groups": "sample groups",
+        "spatial": "pixel positions",
+        "predictive_model": "a model that predicts Y or classes"
+      }
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
@@ -1707,6 +1731,16 @@
       "exploration": "Do my samples form groups or outliers?",
       "regression": "How well do spectra predict a measured value?",
       "classification": "Can spectra tell my classes apart?"
+    },
+    "skipped_one": "{{count}} template could not be loaded",
+    "skipped_other": "{{count}} templates could not be loaded",
+    "skipped_reason": {
+      "json": "The file is not valid JSON.",
+      "schema": "Its content is not a valid template.",
+      "version": "It was made by a version of VibeChem that this one cannot read.",
+      "too_large": "The file is too large.",
+      "read_error": "The file cannot be read.",
+      "other": "The file is damaged ({{reason}})."
     }
   },
   "inspector": {
@@ -2018,16 +2052,6 @@
       "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
     }
   },
-  "guided": {
-    "title": "Guided mode",
-    "steps": "Steps",
-    "step": "Step {{n}} of {{total}}",
-    "warnings": "Things to check",
-    "replicates": "Replicates detected: {{count}} groups in the data, but {{block}} splits rows at random. Use Group k-fold so replicates stay together.",
-    "no_issues": "No problems found for this step.",
-    "empty": "No steps yet. Start from a template or import data.",
-    "select_hint": "Press Enter to edit this step's parameters on the right. Ctrl+Enter runs the pipeline."
-  },
   "titlebar": {
     "project_folder": "Project folder",
     "save_failed": "Save failed"
@@ -2043,5 +2067,12 @@
     "save_menu": "Save and export options",
     "save_copy": "Save project copy (.vcz)",
     "export_python": "Export Python script (.py)"
+  },
+  "start": {
+    "welcome": "Welcome to VibeChem",
+    "welcome_hint": "A project is a folder that keeps your data, pipelines and results together. Create or open one to import spectra or start from a template.",
+    "data": "Start with your data",
+    "datasets": "Use an existing dataset",
+    "datasets_hint": "Already in this project. Sizes are samples × variables."
   }
 }

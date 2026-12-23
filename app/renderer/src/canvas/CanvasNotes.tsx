@@ -319,7 +319,7 @@ export function CanvasNotes() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const view = useCanvasView.getState();
-      if (event.repeat || ignoredKey(event) || view.mode === "guided") return;
+      if (event.repeat || ignoredKey(event)) return;
       if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]'))
         return;
       const pipeline = usePipeline.getState();

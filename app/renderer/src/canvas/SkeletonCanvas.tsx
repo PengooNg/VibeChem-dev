@@ -60,16 +60,26 @@ import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
+import { ArcEdge } from "./ArcEdge";
 import { arrange } from "./arrange";
 import { autoLayout } from "./autoLayout";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
 import { CanvasNotes } from "./CanvasNotes";
-import { matchingPort, refusal, refusalText, toConnection } from "./connection";
+import {
+  compatiblePorts,
+  matchingPort,
+  type PortPair,
+  refusal,
+  refusalText,
+  toConnection,
+} from "./connection";
 import { GLYPHS } from "./glyphs/glyphs";
 import { GroupNode } from "./GroupNode";
 import { groupView, type ViewNode } from "./groupView";
 import { LibraryNode } from "./LibraryNode";
+import { CARD_HEIGHT, CARD_WIDTH } from "./nodeGeometry";
+import { PortPickerPopover } from "./PortPickerPopover";
 import { RegionNode } from "./RegionNode";
 import { Action, SelectionBar, TIP_DELAY_MS } from "./SelectionBar";
 import { ignoredKey, useShortcuts } from "./shortcuts";
@@ -83,6 +93,7 @@ const NODE_TYPES = {
   collapsedGroup: GroupNode,
   region: RegionNode,
 };
+const EDGE_TYPES = { default: ArcEdge };
 const FIT = { padding: 0.1, maxZoom: 1.25 };
 /** `Del` (UI_GUIDE.md §8) as well as React Flow's default `Backspace`. */
 const DELETE_KEYS = ["Backspace", "Delete"];
@@ -92,10 +103,10 @@ const REFUSAL_MS = 5000;
 const NO_WATERMARK = { hideAttribution: true };
 /** Small at rest; under the pointer it grows to 168 × 112 px (`hover:scale-140`). */
 const MINIMAP_SIZE = { width: 120, height: 80 };
-/** A canvas narrower than this has no room for the minimap, px. */
-const MINIMAP_MIN_CANVAS = 900;
-/** Block size assumed until it is measured, canvas px. */
-const UNMEASURED = { width: 192, height: 112 };
+/** A canvas narrower than this has no room for the minimap, px (shows at 1280 px, hides at 800 px). */
+const MINIMAP_MIN_CANVAS = 680;
+/** Block size assumed until it is measured, canvas px (Stage 4 card: 112 × 58). */
+const UNMEASURED = { width: CARD_WIDTH, height: CARD_HEIGHT };
 /**
  * The selection box in the theme's own colour, and no pointing hand on a canvas that selects (React
  * Flow's default; C9: nothing to press there).
@@ -297,6 +308,14 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   };
   const pane = useRef<HTMLDivElement>(null);
   const [insert, setInsert] = useState<Insert | null>(null);
+  const [portPick, setPortPick] = useState<{
+    at: XYPosition;
+    source: string;
+    target: string;
+    pairs: readonly PortPair[];
+    replaceEdgeId?: string;
+    current?: PortPair;
+  } | null>(null);
   const [palette, setPalette] = useState(false);
   const closeInsert = useCallback(() => {
     setInsert(null);
@@ -417,10 +436,14 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     const target = flow.current?.getNodes().find((n) => n.id === focusNodeRequest.nodeId);
     if (target === undefined) return;
     const zoom = Math.max(flow.current?.getZoom() ?? 1, 0.9);
-    void flow.current?.setCenter(target.position.x + 96, target.position.y + 40, {
-      zoom,
-      duration: 200,
-    });
+    void flow.current?.setCenter(
+      target.position.x + CARD_WIDTH / 2,
+      target.position.y + CARD_HEIGHT / 2,
+      {
+        zoom,
+        duration: 200,
+      },
+    );
   }, [focusNodeRequest]);
 
   // Showing another tab: its own viewport, else fit its blocks (after they are measured).
@@ -585,33 +608,94 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   ];
 
   const onConnectEnd = (event: MouseEvent | TouchEvent, end: FinalConnectionState) => {
-    // A wire let go on the empty canvas opens quick insert, filtered to blocks it can feed.
     const target = event.target instanceof Element ? event.target : null;
     const point = "changedTouches" in event ? event.changedTouches[0] : event;
-    if (
-      end.toHandle === null &&
-      end.fromHandle?.id != null &&
-      point !== undefined &&
-      target?.closest(".react-flow__node, .react-flow__panel") === null
-    ) {
-      const { nodeId, id, type: side } = end.fromHandle;
-      const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
-      const block = blocks?.find((b) => b.block_id === blockId);
-      const port = (side === "source" ? block?.outputs : block?.inputs)?.find(
-        (p) => p.port_id === id,
-      );
-      if (port !== undefined) {
-        openInsert(
-          { x: point.clientX, y: point.clientY },
-          {
-            nodeId,
-            handle: id,
-            side,
-            type: port.port_type,
-          },
-        );
+    if (end.toHandle === null && end.fromHandle?.id != null && point !== undefined) {
+      // Dropped anywhere on another block: connect when one port pair matches, else ask.
+      const hitNode = target?.closest(".react-flow__node");
+      const targetId = hitNode?.getAttribute("data-id") ?? null;
+      if (targetId !== null && targetId !== end.fromHandle.nodeId) {
+        const now = usePipeline.getState();
+        const fromSide = end.fromHandle.type;
+        const sourceId = fromSide === "source" ? end.fromHandle.nodeId : targetId;
+        const destId = fromSide === "source" ? targetId : end.fromHandle.nodeId;
+        const sourceNode = now.nodes.find((n) => n.id === sourceId);
+        const destNode = now.nodes.find((n) => n.id === destId);
+        if (sourceNode !== undefined && destNode !== undefined) {
+          const allPairs = compatiblePorts(
+            sourceNode,
+            destNode,
+            blocks ?? [],
+            now.edges,
+            compatibility,
+          );
+          const pairs = allPairs.filter(
+            (p) =>
+              (fromSide === "source" ? p.sourcePort.port_id : p.targetPort.port_id) ===
+              end.fromHandle?.id,
+          );
+          if (pairs.length === 1 && pairs[0] !== undefined) {
+            connect({
+              source: sourceId,
+              sourceHandle: pairs[0].sourcePort.port_id,
+              target: destId,
+              targetHandle: pairs[0].targetPort.port_id,
+            });
+          } else if (pairs.length > 1) {
+            const box = pane.current?.getBoundingClientRect();
+            if (box !== undefined) {
+              setPortPick({
+                at: { x: point.clientX - box.left, y: point.clientY - box.top },
+                source: sourceId,
+                target: destId,
+                pairs,
+              });
+            }
+          } else {
+            const fromBlock = blocks?.find((b) => b.block_id === sourceNode.data.blockId);
+            const destBlock = blocks?.find((b) => b.block_id === destNode.data.blockId);
+            const firstOut =
+              fromSide === "source" ? end.fromHandle.id : (fromBlock?.outputs[0]?.port_id ?? null);
+            const firstIn =
+              fromSide === "target" ? end.fromHandle.id : (destBlock?.inputs[0]?.port_id ?? null);
+            const reason = why({
+              source: sourceId,
+              sourceHandle: firstOut,
+              target: destId,
+              targetHandle: firstIn,
+            });
+            const box = pane.current?.getBoundingClientRect();
+            if (reason !== null && box !== undefined) {
+              setRefused({
+                text: refusalText(reason, t),
+                at: { x: point.clientX - box.left, y: point.clientY - box.top },
+              });
+            }
+          }
+        }
+        return;
       }
-      return;
+      // A wire let go on the empty canvas opens quick insert, filtered to blocks it can feed.
+      if (target?.closest(".react-flow__node, .react-flow__panel") === null) {
+        const { nodeId, id, type: side } = end.fromHandle;
+        const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
+        const block = blocks?.find((b) => b.block_id === blockId);
+        const port = (side === "source" ? block?.outputs : block?.inputs)?.find(
+          (p) => p.port_id === id,
+        );
+        if (port !== undefined) {
+          openInsert(
+            { x: point.clientX, y: point.clientY },
+            {
+              nodeId,
+              handle: id,
+              side,
+              type: port.port_type,
+            },
+          );
+        }
+        return;
+      }
     }
     if (end.isValid !== false || end.fromHandle === null || end.toHandle === null) return;
     const c = toConnection(end.fromHandle, end.toHandle);
@@ -665,6 +749,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         nodes={view.nodes}
         edges={view.edges}
         nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
         onNodesChange={(changes) => {
           // Only the drawn pipeline's nodes are in the store; group nodes keep their size here.
           const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
@@ -725,6 +810,30 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         }}
         onConnect={connect}
         onConnectEnd={onConnectEnd}
+        onEdgeDoubleClick={(event, edge) => {
+          const box = pane.current?.getBoundingClientRect();
+          if (box === undefined) return;
+          const now = usePipeline.getState();
+          const sourceNode = now.nodes.find((n) => n.id === edge.source);
+          const destNode = now.nodes.find((n) => n.id === edge.target);
+          if (sourceNode === undefined || destNode === undefined) return;
+          const without = now.edges.filter((e) => e.id !== edge.id);
+          const pairs = compatiblePorts(sourceNode, destNode, blocks ?? [], without, compatibility);
+          if (pairs.length <= 1) return;
+          const current = pairs.find(
+            (p) =>
+              p.sourcePort.port_id === edge.sourceHandle &&
+              p.targetPort.port_id === edge.targetHandle,
+          );
+          setPortPick({
+            at: { x: event.clientX - box.left, y: event.clientY - box.top },
+            source: edge.source,
+            target: edge.target,
+            pairs,
+            replaceEdgeId: edge.id,
+            current,
+          });
+        }}
         onNodeDoubleClick={(_, node) => {
           if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
           if (node.type !== "library") return;
@@ -833,6 +942,37 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
             onPick={insertBlock}
             onClose={closeInsert}
             style={{ left: insert.at.x, top: insert.at.y }}
+          />
+        )}
+        {portPick !== null && (
+          <PortPickerPopover
+            at={portPick.at}
+            pairs={portPick.pairs}
+            current={portPick.current}
+            onPick={(pair) => {
+              if (portPick.replaceEdgeId !== undefined) {
+                startBatch();
+                onEdgesChange([{ type: "remove", id: portPick.replaceEdgeId }]);
+                connect({
+                  source: portPick.source,
+                  sourceHandle: pair.sourcePort.port_id,
+                  target: portPick.target,
+                  targetHandle: pair.targetPort.port_id,
+                });
+                endBatch();
+              } else {
+                connect({
+                  source: portPick.source,
+                  sourceHandle: pair.sourcePort.port_id,
+                  target: portPick.target,
+                  targetHandle: pair.targetPort.port_id,
+                });
+              }
+              setPortPick(null);
+            }}
+            onClose={() => {
+              setPortPick(null);
+            }}
           />
         )}
         {palette && (

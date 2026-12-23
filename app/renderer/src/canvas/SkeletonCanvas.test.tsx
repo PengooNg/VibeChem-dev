@@ -93,7 +93,7 @@ describe("control bar", () => {
   it("zooms, and fits with a 10 % margin (F-07)", async () => {
     draw([
       [0, 0],
-      [2000, 300],
+      [1600, 300],
     ]);
     render(<SkeletonCanvas />);
     const zoom = () =>
@@ -102,7 +102,7 @@ describe("control bar", () => {
           document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "",
         )?.[1],
       );
-    const bounds = { x: 0, y: 0, width: 2180, height: 380 };
+    const bounds = { x: 0, y: 0, width: 1780, height: 380 };
     const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.5, 1.25, 0.1);
     await waitFor(() => {
       fireEvent.click(button("Fit all blocks")); // again until React Flow has started
@@ -178,8 +178,8 @@ describe("minimap (F-12)", () => {
     expect(minimap()).not.toBeNull();
   });
 
-  it("goes away on a canvas narrower than 900 px", () => {
-    canvas = { width: 899, height: 700 };
+  it("goes away on a narrow canvas (< 680 px)", () => {
+    canvas = { width: 679, height: 700 };
     render(<SkeletonCanvas />);
     expect(minimap()).toBeNull();
     expect(button("Minimap").hasAttribute("disabled")).toBe(true);

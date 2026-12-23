@@ -25,9 +25,13 @@ vi.mock("./api/client", async (importOriginal) => ({
     Promise.resolve(
       route === "/api/v1/projects/{project_id}/pipelines"
         ? { pipelines: [] }
-        : route === "/api/v1/templates"
-          ? { templates: [] }
-          : { blocks: [] },
+        : route === "/api/v1/projects/{project_id}/datasets"
+          ? { datasets: [] }
+          : route === "/api/v1/templates"
+            ? { templates: [], warnings: [] }
+            : route === "/api/v1/port-types"
+              ? { port_types: [], compatibility: [] }
+              : { blocks: [] },
     ),
 }));
 
@@ -58,13 +62,14 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
-  useCanvasView.setState({ mode: "canvas", focusMode: false });
+  useCanvasView.setState({ focusMode: false });
   usePipeline.setState({
     meta: null,
     nodes: [],
     edges: [],
     groups: [],
     frames: [],
+    annotations: [],
     unplaced: 0,
     next: 1,
   });
@@ -125,69 +130,6 @@ describe("App", () => {
       dispatchCommand("view.toggle_library");
     });
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
-  });
-
-  it("switches Canvas/Guided mode without changing the pipeline, undo or save", () => {
-    useCanvasView.setState({ mode: "canvas", focusMode: false });
-    usePipeline.setState({
-      meta: null,
-      nodes: [
-        {
-          id: "nd_1",
-          type: "library",
-          position: { x: 0, y: 0 },
-          data: { blockId: "data.dataset", params: { dataset_id: "ds_1" } },
-          selected: true,
-        },
-        {
-          id: "nd_2",
-          type: "library",
-          position: { x: 200, y: 0 },
-          data: { blockId: "preprocess.snv" },
-        },
-      ],
-      edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
-      groups: [
-        {
-          group_id: "grp_1",
-          label: "Prep",
-          node_ids: ["nd_1", "nd_2"],
-          promoted_params: [],
-          collapsed: false,
-        },
-      ],
-      frames: [
-        { frame_id: "frm_1", label: "All", node_ids: ["nd_1", "nd_2"], color: null, notes: null },
-      ],
-      unplaced: 0,
-      next: 3,
-    });
-    useProject.setState({ project: null, save: "saved", error: null, checked: null });
-    renderApp();
-    const snapshot = () => {
-      const { nodes, edges, groups, frames } = usePipeline.getState();
-      return JSON.stringify({ nodes, edges, groups, frames });
-    };
-    const before = snapshot();
-    const historyBefore = usePipeline.temporal.getState().pastStates.length;
-    const saveBefore = useProject.getState().save;
-
-    act(() => {
-      useCanvasView.getState().setMode("guided");
-    });
-    expect(useCanvasView.getState().mode).toBe("guided");
-    expect(screen.getByRole("heading", { name: "Guided mode" })).toBeTruthy();
-    expect(snapshot()).toBe(before);
-    expect(useProject.getState().save).toBe(saveBefore);
-    expect(usePipeline.temporal.getState().pastStates).toHaveLength(historyBefore);
-
-    act(() => {
-      useCanvasView.getState().setMode("canvas");
-    });
-    expect(useCanvasView.getState().mode).toBe("canvas");
-    expect(snapshot()).toBe(before);
-    expect(useProject.getState().save).toBe(saveBefore);
-    expect(usePipeline.temporal.getState().pastStates).toHaveLength(historyBefore);
   });
 
   it("shows a refused Run's reason in the banner and clears it on Dismiss (R101 (h))", () => {

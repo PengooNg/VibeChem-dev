@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/state/canvasView.ts — what the canvas shows beyond the pipeline itself: the group
 // being entered, the group, frame or notes selected (T4.13b, plan_phase7.md §6.1), the canvas tool,
-// focus mode, the minimap and the canvas/guided view mode (T6.16). Not saved, not in undo history.
+// focus mode and the minimap. Not saved, not in undo history.
 import type { XYPosition } from "@xyflow/react";
 import { create } from "zustand";
 
@@ -22,8 +22,6 @@ interface CanvasViewState {
   region: Region | null;
   /** Hide secondary chrome so the canvas and its blocks get the room (TASKS.md T6.17a). */
   focusMode: boolean;
-  /** The pipeline shown as the canvas or as the vertical guided stepper (T6.16). */
-  mode: "canvas" | "guided";
   tool: CanvasTool;
   /** A drag on the empty canvas pans it instead of drawing a selection box. */
   handMode: boolean;
@@ -38,7 +36,6 @@ interface CanvasViewState {
   select: (region: Region | null) => void;
   toggleFocusMode: () => void;
   setFocusMode: (on: boolean) => void;
-  setMode: (mode: "canvas" | "guided") => void;
   setTool: (tool: CanvasTool) => void;
   toggleHandMode: () => void;
   toggleMinimap: () => void;
@@ -49,7 +46,6 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   entered: null,
   region: null,
   focusMode: false,
-  mode: "canvas",
   tool: "select",
   handMode: false,
   minimapVisible: true,
@@ -70,9 +66,6 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   },
   setFocusMode: (on) => {
     set({ focusMode: on });
-  },
-  setMode: (mode) => {
-    set({ mode });
   },
   setTool: (tool) => {
     set({ tool });

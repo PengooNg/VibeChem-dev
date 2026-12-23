@@ -44,7 +44,7 @@ export const useTabs = create<TabsState>()(() => EMPTY);
 /** The drawn state of tabs that are open but not shown. */
 type Drawn = Pick<
   ReturnType<typeof usePipeline.getState>,
-  "meta" | "nodes" | "edges" | "groups" | "frames" | "unplaced" | "next"
+  "meta" | "nodes" | "edges" | "groups" | "frames" | "annotations" | "unplaced" | "next"
 >;
 const stash = new Map<string, Drawn>();
 
@@ -111,8 +111,26 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
   // Stash under the pipeline the canvas really holds (the shown tab may have changed meanwhile).
   const shown = usePipeline.getState().meta?.pipeline_id ?? active;
   if (shown !== null) {
-    const { meta, nodes, edges, groups, frames, unplaced, next: serial } = usePipeline.getState();
-    stash.set(shown, { meta, nodes, edges, groups, frames, unplaced, next: serial });
+    const {
+      meta,
+      nodes,
+      edges,
+      groups,
+      frames,
+      annotations,
+      unplaced,
+      next: serial,
+    } = usePipeline.getState();
+    stash.set(shown, {
+      meta,
+      nodes,
+      edges,
+      groups,
+      frames,
+      annotations,
+      unplaced,
+      next: serial,
+    });
   }
   if (kept !== undefined) {
     usePipeline.setState(kept);
@@ -229,7 +247,15 @@ export const duplicate = (id: string) =>
       {
         path: at,
         header: { "if-match": String(made.revision) },
-        body: { ...doc, ...made, nodes: doc.nodes, edges: doc.edges },
+        body: {
+          ...doc,
+          ...made,
+          nodes: doc.nodes,
+          edges: doc.edges,
+          groups: doc.groups,
+          frames: doc.frames,
+          annotations: doc.annotations,
+        },
       },
     ).catch(async (error: unknown) => {
       // No blank copy is left behind in the project.

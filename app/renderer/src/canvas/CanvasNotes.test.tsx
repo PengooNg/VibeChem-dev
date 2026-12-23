@@ -53,7 +53,7 @@ beforeAll(() => {
 beforeEach(() => {
   usePipeline.setState({ meta: null, nodes: [], edges: [], annotations: [], next: 1 });
   usePipeline.temporal.getState().clear();
-  useCanvasView.setState({ tool: "select", notes: [], mode: "canvas" });
+  useCanvasView.setState({ tool: "select", notes: [] });
 });
 afterEach(cleanup);
 
@@ -227,16 +227,12 @@ describe("keys and selection", () => {
     expect(state().annotations).toHaveLength(5);
   });
 
-  it("leaves the keys alone in fields and while the guided view hides the canvas", () => {
+  it("leaves the keys alone inside text fields", () => {
     show(two);
     click("nt_1");
     const input = document.body.appendChild(document.createElement("input"));
     fireEvent.keyDown(input, { key: "Backspace" });
     input.remove();
-    act(() => {
-      view().setMode("guided");
-    });
-    key({ key: "Delete" });
     expect(state().annotations).toHaveLength(2);
   });
 
