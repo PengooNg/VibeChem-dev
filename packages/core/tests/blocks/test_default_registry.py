@@ -68,7 +68,7 @@ def test_dataset_block_is_a_source_with_a_dataset_id_param() -> None:
     assert meta.block_class == "data"
     assert meta.inputs == ()
     assert [(p.port_id, p.port_type) for p in meta.outputs] == [("spectra", "Spectra")]
-    assert [name for name, _ in meta.params] == ["dataset_id"]
+    assert [name for name, _ in meta.params] == ["dataset_id", "output_ports"]
 
 
 def test_dataset_block_never_runs() -> None:

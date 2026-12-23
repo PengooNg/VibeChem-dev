@@ -27,7 +27,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
   | buttons | `default` (desktop convention); links `pointer` |
   | disabled control | `not-allowed` |
 - **C10 Layers.** z-index only from `--z-*`: canvas 0 · canvas overlays (minimap, floating bar, HUD) 10 · docked panels 20 · dock overlay 30 · popover/menu 40 · tooltip 50 · toast 60 · modal 70. A tooltip never shows while a modal is open.
-- **C11 Non-modal first.** Only a destructive confirm, file dialogs, and the Phase 7 Import table editor (§1.4, `plan_phase7.md` §7.1) may be modal. Learn/Docs, Block panel, Right drawer, and logs never block the canvas.
+- **C11 Non-modal first.** Only a destructive confirm, file dialogs, the Phase 7 Import table editor (§1.4, `plan_phase7.md` §7.1) and the Change data source dialog of a Dataset block may be modal. Learn/Docs, Block panel, Right drawer, and logs never block the canvas.
 - **C12 Keyboard.** Shortcut table §8. Every shortcut is ignored while focus is in an editable field or an IME composition is active (`event.isComposing`, JA input).
 - **C13 Focus.** Every focusable element shows a 2 px `--focus` ring with 2 px offset on `:focus-visible`. Never `outline: none` without a replacement.
 - **C14 Optical alignment.** Triangle icons (Run, play) shift 1 px right in their box; icons in circles are centred on their visual mass, not their box.

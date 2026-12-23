@@ -7,10 +7,13 @@ rules to the results routes (§4.3, §4.6)."""
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +26,7 @@ from pydantic import BaseModel
 import vibechem_engine.api.datasets as datasets_module
 import vibechem_engine.api.runs as runs_module
 from vibechem_core.blocks import default_registry
-from vibechem_core.data import SpectralDataset
+from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.io import read_files
 from vibechem_engine.api import create_app
 from vibechem_engine.api.models import (
@@ -36,6 +39,8 @@ from vibechem_engine.api.models import (
     Validation,
 )
 from vibechem_engine.compiler import PIPELINE_LEAKAGE, compile_pipeline
+from vibechem_engine.formats.model import ModelPackage, read_model
+from vibechem_engine.formats.package import predict
 from vibechem_engine.graph import PIPELINE_PORT_UNKNOWN, validate_graph
 from vibechem_engine.pipeline import DataMismatch, Pipeline
 from vibechem_engine.project.datasets import load_dataset, load_dataset_outputs
@@ -164,6 +169,18 @@ class Engine:
                 return dict(found)
             time.sleep(0.02)
         raise AssertionError("the run did not end")
+
+    def export(self, doc: dict[str, Any], out: Path, **body: Any) -> dict[str, Any]:
+        """The finished export of ``doc`` to ``out``."""
+        response = self.call("POST", f"{self.url}/exports", pipeline_id=doc["pipeline_id"],
+                             format=out.suffix[1:], output_path=str(out), **body)  # fmt: skip
+        assert response.status_code == 202, response.text
+        for _ in range(1500):
+            found = self.call("GET", f"{self.url}/exports/{response.json()['export_id']}").json()
+            if found["status"] not in ("queued", "running"):
+                return dict(found)
+            time.sleep(0.02)
+        raise AssertionError("the export did not end")
 
     def outputs(self, doc: dict[str, Any], node_id: str) -> dict[str, Any]:
         return self.ok(NodeOutputs, "GET", f"/pipelines/{doc['pipeline_id']}/nodes/nd_{node_id}/outputs")  # fmt: skip
@@ -694,3 +711,196 @@ def test_pipeline_run_refuses_outputs_that_do_not_fit(engine: Engine, tmp_path: 
     ):
         with pytest.raises(DataMismatch):
             pipeline.run({"ds_1": data}, executor=pool)
+
+
+# missing values (METHODS.md N1) on named outputs
+
+
+def _with_nan(data: SpectralDataset, *rows: int) -> SpectralDataset:
+    X = data.X.copy()
+    X[list(rows), 1] = np.nan
+    return data.with_X(X)
+
+
+def _high_cv(dataset_id: str = "ds_1") -> dict[str, Any]:
+    """PLS on SNV spectra of ``high`` in cross-validation; nothing reads ``low``."""
+    return _doc(
+        [_data(dataset_id=dataset_id), _node("a", "preprocess.snv"), *_CV],
+        "d.high -> a.spectra", "a.spectra -> p.spectra", "d.high -> k.spectra", *_CV_WIRES,
+    )  # fmt: skip
+
+
+def _metrics(run: Any) -> dict[str, Any]:
+    assert run.status == "succeeded", run.errors
+    results = run.output("nd_cv", "results")
+    assert isinstance(results, Results)
+    return dict(results.metrics)
+
+
+def test_missing_values_of_a_named_output_are_removed_before_cv(
+    engine: Engine, tmp_path: Path
+) -> None:
+    outputs = _outputs(engine)
+    pool = _Threads(2, tmp_path)
+    # nothing reads ``low``: that it has no complete row does not matter
+    holes = {"low": _with_nan(outputs["low"], *range(N)), "high": _with_nan(outputs["high"], 3, 8)}
+    run = Pipeline(_high_cv()).run({"ds_1": holes}, executor=pool)
+    keep = np.setdiff1d(np.arange(N), [3, 8])
+    clean = {name: data.subset(keep) for name, data in outputs.items()}
+    expected = Pipeline(_high_cv()).run({"ds_1": clean}, executor=pool)
+    assert _metrics(run) == _metrics(expected)
+    [warning] = run.outputs["nd_d:run"].warnings
+    assert getattr(warning, "code", None) == "DATA_MISSING_VALUES_REMOVED"
+    assert dict(getattr(warning, "params", {})) == {"count": 2, "sample_ids": ["004", "009"]}
+
+
+def test_missing_values_are_judged_per_output(engine: Engine) -> None:
+    dataset_id = _dataset_of(engine, _csv_with_holes((3, 900), (5, 910), (6, 910)), ranges=RANGES)
+    nodes = [_data(dataset_id=dataset_id), _node("a", "preprocess.snv")]
+    wires = _edges("d.low -> a.spectra", "d.high -> b.spectra")
+    # an imputer gets every row of its output, also when the other output loses some
+    for block_id, n_rows in (("preprocess.snv", N - 2), ("data.impute", N)):
+        doc = engine.pipeline([*nodes, _node("b", block_id)], wires)
+        for _ in range(2):  # the second run reads the cache
+            assert engine.run(doc)["status"] == "succeeded"
+            shapes = [engine.outputs(doc, n)["outputs"][0]["summary"]["shape"] for n in "ab"]
+            assert shapes == [[N - 1, 4], [n_rows, 4]]
+
+
+def test_an_output_without_a_complete_row_is_a_node_error(engine: Engine, tmp_path: Path) -> None:
+    outputs = _outputs(engine)
+    holes = {**outputs, "high": _with_nan(outputs["high"], *range(N))}
+    run = Pipeline(_high_cv()).run({"ds_1": holes}, executor=_Threads(1, tmp_path))
+    assert run.status == "failed"
+    error = run.errors["nd_d:run"]
+    assert (getattr(error, "code", None), dict(getattr(error, "params", {}))) == (
+        "BLOCK_MISSING_VALUES", {"port_id": "high"})  # fmt: skip
+
+
+def _csv_with_holes(*holes: tuple[int, int]) -> str:
+    """``CSV`` with empty cells at ``(row, axis value)``."""
+    rows = [list(row) for row in ROWS]
+    for row, value in holes:
+        rows[row][HEADER.index(str(value))] = ""
+    return "\n".join(",".join(map(str, row)) for row in [HEADER, *rows]) + "\n"
+
+
+def _dataset_of(engine: Engine, text: str, **roles: Any) -> str:
+    response = engine.commit(engine.inspect(engine.file(text))["import_id"], **roles)
+    assert response.status_code == 201, response.text
+    return str(response.json()["dataset_id"])
+
+
+# permutation test
+
+
+def test_a_permutation_test_reads_named_outputs(engine: Engine, tmp_path: Path) -> None:
+    # a slope the noise cannot turn: MSC refuses spectra that fall where the reference rises
+    outputs = {n: d.with_X(d.X + np.arange(4.0)) for n, d in _outputs(engine).items()}
+    other = {name: replace(data, source_id="ds_2") for name, data in outputs.items()}
+    fixed = _node("p", "model.pls", n_components=2, n_components_mode="fixed")
+    perm = _node("t", "validate.permutation", n_permutations=3)
+
+    def doc(port: str, ports: str) -> dict[str, Any]:
+        return _doc(
+            [_data(ports=ports), _data("e", ports, "ds_2"), _node("m", "preprocess.msc"),
+             _node("k", "validate.group_kfold", k=3), fixed, perm],
+            f"d.{port} -> k.spectra", f"d.{port} -> m.spectra", f"e.{port} -> m.reference",
+            "m.spectra -> p.spectra", "p.model -> t.model", "k.folds -> t.folds",
+        )  # fmt: skip
+
+    pool = _Threads(2, tmp_path)
+    named = Pipeline(doc("high", "low,high")).run({"ds_1": outputs, "ds_2": other}, executor=pool)
+    assert named.status == "succeeded", named.errors
+    plain = Pipeline(doc("spectra", "")).run(
+        {"ds_1": outputs["high"], "ds_2": other["high"]}, executor=pool
+    )
+    found, expected = (run.output("nd_t", "results") for run in (named, plain))
+    assert isinstance(found, Results)
+    assert isinstance(expected, Results)
+    assert found.metrics == expected.metrics
+
+
+# exports
+
+
+def _package(engine: Engine, doc: dict[str, Any], name: str) -> ModelPackage:
+    out = engine.folder.parent / f"{name}.vcm"
+    done = engine.export(doc, out, kind="model", node_id="nd_p")
+    assert done["status"] == "succeeded", done
+    return read_model(out)
+
+
+@pytest.mark.parametrize("holes", [(), ((3, 910),), ((3, 910), (5, 900))])
+def test_a_model_package_of_a_named_output(
+    engine: Engine, holes: tuple[tuple[int, int], ...]
+) -> None:
+    dataset_id = _dataset_of(engine, _csv_with_holes(*holes), ranges=RANGES)
+    package = _package(engine, engine.pipeline(**_high_cv(dataset_id)), "named")
+
+    # the same model of a dataset that has only this range and only the rows the run used
+    dropped = {row for row, value in holes if value >= 904}
+    lines = CSV.splitlines()
+    text = "\n".join([lines[0], *(x for i, x in enumerate(lines[1:]) if i not in dropped)]) + "\n"
+    alone = _dataset_of(engine, text, spectral_columns={"from": "904", "to": "910"})
+    doc = _doc([_node("d", "data.dataset", dataset_id=alone), _node("a", "preprocess.snv"), *_CV],
+               "d.spectra -> a.spectra", "a.spectra -> p.spectra", "d.spectra -> k.spectra",
+               *_CV_WIRES)  # fmt: skip
+    expected = _package(engine, engine.pipeline(**doc), "alone")
+
+    domain = package.manifest.applicability
+    assert domain is not None
+    assert domain == expected.manifest.applicability
+    assert (domain.axis.values, domain.n_train) == ((904, 906, 908, 910), N - len(dropped))
+    np.testing.assert_array_equal(
+        package.states[-1].arrays["coefficients"], expected.states[-1].arrays["coefficients"]
+    )
+    high = load_dataset_outputs(engine.folder, _dataset_of(engine, CSV, ranges=RANGES))["high"]
+    np.testing.assert_array_equal(
+        predict(package, high).table["y_pred_octane"],
+        predict(expected, high).table["y_pred_octane"],
+    )
+
+
+def test_a_model_package_needs_one_known_output(engine: Engine) -> None:
+    dataset_id = engine.dataset(ranges=RANGES)["dataset_id"]
+    out = str(engine.folder.parent / "m.vcm")
+
+    def refused(nodes: list[dict[str, Any]], *wires: str) -> str:
+        doc = engine.pipeline([*nodes, *_CV], _edges(*wires, *_CV_WIRES))
+        response = engine.call("POST", f"{engine.url}/exports", kind="model", format="vcm",
+                               output_path=out, pipeline_id=doc["pipeline_id"], node_id="nd_p")  # fmt: skip
+        problem = response.json()
+        assert (response.status_code, problem["code"]) == (422, "REQUEST_INVALID"), problem
+        return json.dumps(problem)
+
+    data, msc = _data(dataset_id=dataset_id), _node("m", "preprocess.msc")
+    both = refused([data, msc], "d.low -> m.spectra", "d.high -> m.reference",
+                   "m.spectra -> p.spectra", "d.low -> k.spectra")  # fmt: skip
+    assert "high, low" in both
+    # the compiler refuses folds of another output (PIPELINE_FOLDS_SOURCE_MISMATCH): so does this
+    assert "high, low" in refused([data], "d.high -> p.spectra", "d.low -> k.spectra")
+    raman = _data(ports="raman", dataset_id=dataset_id)
+    assert "raman" in refused([raman], "d.raman -> p.spectra", "d.raman -> k.spectra")
+    # named outputs replace ``spectra``
+    assert "spectra" in refused([data], "d.spectra -> p.spectra", "d.spectra -> k.spectra")
+    bad = _data(ports="Low", dataset_id=dataset_id)
+    assert "output_ports" in refused([bad], "d.low -> p.spectra", "d.low -> k.spectra")
+    assert not Path(out).exists()
+
+
+def test_the_python_script_of_a_named_output_repeats_the_run(engine: Engine) -> None:
+    dataset_id = _dataset_of(engine, _csv_with_holes((3, 910)), ranges=RANGES)
+    doc = engine.pipeline(**_high_cv(dataset_id))
+    out = engine.folder.parent / "script.py"
+    done = engine.export(doc, out, kind="python", options={"seed": 7})
+    assert done["status"] == "succeeded", done
+    run = subprocess.run(
+        [sys.executable, str(out)], capture_output=True, text=True, timeout=120,
+        cwd=engine.folder.parent, check=False,
+    )  # fmt: skip
+    assert run.returncode == 0, run.stderr
+    outputs = load_dataset_outputs(engine.folder, dataset_id)
+    pool = _Threads(1, engine.folder)
+    here = _metrics(Pipeline(doc).run({dataset_id: outputs}, seed=7, executor=pool))
+    assert json.loads(run.stdout)["nd_cv"]["metrics"] == pytest.approx(here)

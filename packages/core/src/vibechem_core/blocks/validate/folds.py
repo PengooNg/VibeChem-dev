@@ -27,7 +27,9 @@ Schemes that ignore groups set ``groups_respected`` false when the input has
 
 Group k-fold and Monte-Carlo CV group by ``group_by``: ``group_ids``, ``classes`` or
 ``metadata`` (one column or a comma-separated combination in ``group_column``).
-``groups_respected`` then refers to that chosen grouping.
+The chosen groups are never split; ``groups_respected`` is still about ``group_ids``: false
+when a chosen grouping (a Factor, say) puts rows of one replicate group in training and
+validation of any fold, as in ``split.by_group``.
 """
 
 from __future__ import annotations
@@ -41,7 +43,12 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, NoParams, Param, port
 from vibechem_core.blocks import group_codes
-from vibechem_core.blocks.split import n_test_units, require_two_groups, row_group_labels
+from vibechem_core.blocks.split import (
+    groups_intact,
+    n_test_units,
+    require_two_groups,
+    row_group_labels,
+)
 from vibechem_core.data import Fold, FoldSet, SpectralDataset
 from vibechem_core.errors import ParamError
 
@@ -121,14 +128,17 @@ def _fold_set(
     """Build the ``FoldSet``: split i is fold ``i mod k`` of repeat ``i // k``.
 
     With ``groups`` (grouped schemes) a group found in both training and validation
-    raises ``RuntimeError`` (group-leak assertion, ported from pengoo).
+    raises ``RuntimeError`` (group-leak assertion, ported from pengoo), and
+    ``groups_respected`` tells whether every fold keeps the input's ``group_ids`` whole.
     """
     folds: list[Fold] = []
+    respected = groups is not None or spectra.group_ids is None
     for i, positions in enumerate(validation):
         is_val = np.zeros(spectra.n_samples, dtype=bool)
         is_val[positions] = True
         if groups is not None and np.intersect1d(groups[is_val], groups[~is_val]).size:
             raise RuntimeError(f"{scheme} fold {i}: a group is in training and validation")
+        respected = respected and groups_intact(spectra, is_val)
         rows = spectra.row_index
         folds.append(Fold(i % k, i // k, rows[~is_val], rows[is_val]))
     return FoldSet(
@@ -136,7 +146,7 @@ def _fold_set(
         spectra.source_id,
         spectra.n_samples,
         tuple(folds),
-        groups_respected=groups is not None or spectra.group_ids is None,
+        groups_respected=respected,
         seed=seed,
     )
 

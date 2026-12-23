@@ -222,7 +222,8 @@ def test_group_kfold_keeps_combined_groups_whole(groups: list[str] | None, shuff
     }
     folds = GroupKFold().apply(_dataset(groups=groups), parse_params(GroupKFoldParams, values))
     assert folds.scheme == "group_kfold"
-    assert folds.groups_respected is True
+    # Every Cultivar by Farm pair holds R1 and R2, so its folds split both Replicates
+    assert folds.groups_respected is (groups is None)
     _assert_no_leak(folds, COMBINED)
     # k = number of combined groups: every fold validates exactly one pair of rows
     pairs = sorted(sorted(f.validation.tolist()) for f in folds.folds)
@@ -233,7 +234,7 @@ def test_group_kfold_keeps_combined_groups_whole(groups: list[str] | None, shuff
 def test_monte_carlo_keeps_combined_groups_whole(groups: list[str] | None) -> None:
     folds = _monte_carlo(_dataset(groups=groups), "Cultivar, Farm")
     assert folds.n_repeats == 6
-    assert folds.groups_respected is True
+    assert folds.groups_respected is (groups is None)
     _assert_no_leak(folds, COMBINED)
     assert all(f.validation.size == 2 for f in folds.folds)  # ceil(0.25 * 4 groups) = 1 pair
 
@@ -242,8 +243,41 @@ def test_monte_carlo_keeps_combined_groups_whole(groups: list[str] | None) -> No
 def test_cv_by_replicate_and_factor(block: Callable[[SpectralDataset, str], FoldSet]) -> None:
     labels = [f"{r} {X} {f}" for r, f in zip(REPLICATE, FARM, strict=True)]
     folds = block(_dataset(groups=REPLICATE), "__replicate__, Farm")
-    assert folds.groups_respected is True
+    assert (
+        folds.groups_respected is False
+    )  # R1 is on both farms: "R1 x F1" may train, "R1 x F2" not
     _assert_no_leak(folds, labels)
+
+
+@pytest.mark.parametrize("block", [_group_kfold, _monte_carlo])
+@pytest.mark.parametrize(
+    ("groups", "column", "respected"),
+    [
+        (None, "Cultivar, Farm", True),
+        # one Replicate per row pair, nested inside Cultivar by Farm, and inside Farm alone
+        (["P1", "P1", "P2", "P2", "P3", "P3", "P4", "P4"], "Cultivar, Farm", True),
+        (["P1", "P1", "P2", "P2", "P3", "P3", "P4", "P4"], "Farm", True),
+        (["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"], "Cultivar, Farm", True),
+        # Replicates measured on both farms: a Farm split puts each in training and validation
+        (REPLICATE, "Farm", False),
+        (["P1", "P2", "P3", "P4", "P1", "P2", "P3", "P4"], "Cultivar, Farm", False),
+    ],
+)
+def test_groups_respected_is_about_the_replicates(
+    block: Callable[[SpectralDataset, str], FoldSet],
+    groups: list[str] | None,
+    column: str,
+    respected: bool,
+) -> None:
+    folds = block(_dataset(groups=groups), column)
+    assert folds.groups_respected is respected
+    if groups is not None and respected:
+        _assert_no_leak(folds, groups)
+
+
+def test_one_split_replicate_in_one_fold_is_enough() -> None:
+    groups = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P1"]  # only P1 is on both farms
+    assert _group_kfold(_dataset(groups=groups), "Farm").groups_respected is False
 
 
 @pytest.mark.parametrize(

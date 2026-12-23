@@ -36,6 +36,7 @@ from vibechem_core.data import FoldSet, SpectralDataset
 from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, FoldPlan, Task, fold_rows
+from vibechem_engine.graph import node_meta
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
 
@@ -170,7 +171,7 @@ def build_permutation_job(
             if nid == model_node_id and to_port == meta.inputs[0].port_id:
                 model_first_input = (fn, fp)
             if fn not in inside and (fn, fp) != source_key and (fn, fp) not in external:
-                src_meta = registry.meta(nodes[fn]["block_id"])
+                src_meta = node_meta(nodes[fn], registry)
                 out_type = next(p.port_type for p in src_meta.outputs if p.port_id == fp)
                 if src_meta.fitted and out_type in _STATE_TYPES:
                     val = done[f"{fn}:fit"].values[STATE]

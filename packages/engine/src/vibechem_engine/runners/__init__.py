@@ -320,44 +320,49 @@ def _apply_n1_missing_guard(
     dict[str, BaseException],
 ]:
     """METHODS.md N1: drop rows with NaN in X at pipeline entry unless every direct consumer
-    handles NaNs (``data.impute`` or ``data.interpolate``)."""
+    handles NaNs (``data.impute`` or ``data.interpolate``).
+
+    Each ``Spectra`` output of a data node (§4.3) is judged on its own; one that nothing reads
+    is left alone when the node has another output in use.
+    """
     node_blocks = {n["node_id"]: n["block_id"] for n in pipeline["nodes"]}
     effective: dict[str, dict[str, object]] = {n: dict(v) for n, v in sources.items()}
     keys = None if source_keys is None else {n: dict(v) for n, v in source_keys.items()}
     warns: dict[str, tuple[Warning, ...]] = {}
     errors: dict[str, BaseException] = {}
     for node_id, ports in effective.items():
-        spectra = ports.get("spectra")
-        if not isinstance(spectra, SpectralDataset) or not np.isnan(spectra.X).any():
-            continue
-        consumers = [
-            node_blocks[e["to_node"]]
-            for e in pipeline["edges"]
-            if e["from_node"] == node_id
-            and e["from_port"] == "spectra"
-            and e["to_node"] in node_blocks
-        ]
-        if consumers and all(bid in _NAN_HANDLING_BLOCKS for bid in consumers):
-            continue
-        has_nan = np.isnan(spectra.X).any(axis=1)
-        keep = np.flatnonzero(~has_nan)
-        if keep.size == 0:
-            errors[f"{node_id}:run"] = BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
-            continue
-        removed_ids: list[ErrorParam] = [
-            spectra.sample_ids[int(i)] for i in np.flatnonzero(has_nan)
-        ]
-        step = f"RemoveMissing(removed={len(removed_ids)})"
-        ports["spectra"] = replace(spectra.subset(keep), history=(*spectra.history, step))
-        warns[node_id] = (
-            VibeChemWarning(
-                DATA_MISSING_VALUES_REMOVED,
-                {"count": len(removed_ids), "sample_ids": removed_ids},
-            ),
-        )
-        if keys is not None and node_id in keys and "spectra" in keys[node_id]:
-            orig = keys[node_id]["spectra"]
-            keys[node_id]["spectra"] = "res_" + hashlib.sha256(f"{orig}:n1".encode()).hexdigest()
+        consumers: dict[str, list[str]] = {port_id: [] for port_id in ports}
+        for e in pipeline["edges"]:
+            if e["from_node"] == node_id and e["to_node"] in node_blocks:
+                consumers.setdefault(e["from_port"], []).append(node_blocks[e["to_node"]])
+        wired = any(consumers.values())
+        for port_id, spectra in list(ports.items()):
+            if not isinstance(spectra, SpectralDataset) or not np.isnan(spectra.X).any():
+                continue
+            if wired and all(bid in _NAN_HANDLING_BLOCKS for bid in consumers[port_id]):
+                continue
+            has_nan = np.isnan(spectra.X).any(axis=1)
+            keep = np.flatnonzero(~has_nan)
+            if keep.size == 0:
+                errors[f"{node_id}:run"] = BlockInputError(
+                    BLOCK_MISSING_VALUES, {"port_id": port_id}
+                )
+                break
+            removed_ids: list[ErrorParam] = [
+                spectra.sample_ids[int(i)] for i in np.flatnonzero(has_nan)
+            ]
+            step = f"RemoveMissing(removed={len(removed_ids)})"
+            ports[port_id] = replace(spectra.subset(keep), history=(*spectra.history, step))
+            warns[node_id] = (
+                *warns.get(node_id, ()),
+                VibeChemWarning(
+                    DATA_MISSING_VALUES_REMOVED,
+                    {"count": len(removed_ids), "sample_ids": removed_ids},
+                ),
+            )
+            if keys is not None and port_id in keys.get(node_id, {}):
+                orig = keys[node_id][port_id]
+                keys[node_id][port_id] = "res_" + hashlib.sha256(f"{orig}:n1".encode()).hexdigest()
     return effective, keys, warns, errors
 
 
