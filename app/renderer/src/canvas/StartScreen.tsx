@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { getEngineConnection, request } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { addDatasetBlock, importErrorText, useDatasetsVersion } from "@/data/importData";
+import { ProfileMenu } from "@/hints/ProfileMenu";
 import { dispatchCommand } from "@/state/commands";
 import { Button } from "@/ui/Button";
 
@@ -155,6 +156,7 @@ export function StartScreen({ projectId, ...data }: StartScreenProps) {
             <TemplateCards key={projectId} />
           </>
         )}
+        <ProfileMenu />
       </div>
     </div>
   );

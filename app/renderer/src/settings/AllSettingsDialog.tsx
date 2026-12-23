@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request } from "@/api/client";
 import { errorText } from "@/api/errorText";
+import { ProfileSettingsSection, ShowHintsAgain } from "@/hints/ProfileSettingsSection";
 import { formatGb } from "@/jobs/format";
 import { CoresControl } from "@/jobs/JobsPanel";
 import { type CommandId, commandLabel, dispatchCommand } from "@/state/commands";
@@ -38,7 +39,7 @@ const MEMORY_FRACTIONS = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 const CACHE_CAPS = [1, 2, 5, 10, 20, 50].map((gib) => gib * GIB);
 const LIMITS: readonly AutoRunLimit[] = ["low", "medium", "high", "unlimited"];
 const CONTROL =
-  "bg-surface text-foreground focus-visible:outline-focus h-8 w-36 rounded-md border px-2 tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+  "bg-surface text-foreground focus-visible:outline-focus rounded-md border px-2 tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function AutoRunToggle() {
   const { t } = useTranslation();
@@ -116,7 +117,8 @@ function Select<T extends string | number>(props: SelectProps<T>) {
           const picked = options.find((o) => String(o) === event.target.value);
           if (picked !== undefined) onChange(picked);
         }}
-        className={`${CONTROL} cursor-pointer`}
+        // Grows with its longest choice, so none is cut off at 200 % zoom.
+        className={`${CONTROL} min-h-8 w-auto min-w-[9rem] cursor-pointer`}
       >
         {options.map((o) => (
           <option key={o} value={String(o)}>
@@ -281,7 +283,7 @@ function Computing() {
                 input.value = String(data?.default_seed ?? "");
               } else if (next !== data?.default_seed) update.mutate({ default_seed: next });
             }}
-            className={CONTROL}
+            className={`${CONTROL} h-8 w-36`}
           />
         </label>
       </Row>
@@ -421,13 +423,12 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
         <Row>
           <TipsToggle />
         </Row>
+        <Row>
+          <ShowHintsAgain />
+        </Row>
       </Section>
       <Section title={t("settings.all.profile", { defaultValue: "Profile" })}>
-        <Note>
-          {t("settings.all.profile_note", {
-            defaultValue: "Profiles are not available yet. These settings are for this computer.",
-          })}
-        </Note>
+        <ProfileSettingsSection />
       </Section>
       <Section title={t("settings.all.appearance", { defaultValue: "Appearance" })}>
         <Row>
@@ -557,7 +558,7 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
       </Section>
       <Section title={t("settings.all.help", { defaultValue: "Help" })}>
         <div className="flex flex-wrap gap-2">
-          {(["help.docs", "help.shortcuts"] as const).map((id) => (
+          {(["help.docs", "help.shortcuts", "help.report_problem"] as const).map((id) => (
             <Button
               key={id}
               onClick={() => {
@@ -619,8 +620,9 @@ export function AllSettingsDialog({
               event.preventDefault(); // there is no Dialog.Trigger to go back to
               const command = then.current;
               then.current = null;
-              if (command === null) returnFocus();
-              else dispatchCommand(command);
+              // The report dialog gives the focus back to where it was opened from.
+              if (command === null || command === "help.report_problem") returnFocus();
+              if (command !== null) dispatchCommand(command);
             }}
             className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-xl flex-col gap-3 rounded-lg border p-4 text-xs outline-none"
           >

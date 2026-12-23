@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
 import { existsSync } from "node:fs";
-import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -26,7 +26,14 @@ import {
 
 import { APP_ORIGIN, APP_SCHEME, isTrustedSenderUrl, resolveAppFile } from "./appOrigin";
 import { citationBibtex, citationText } from "./cite";
-import { buildDiagnostics, engineVersions, readErrors, runContext } from "./diagnostics";
+import { attachWindowCrashRecovery, createSessionStore, type SessionStore } from "./crashRecovery";
+import {
+  buildDiagnostics,
+  engineVersions,
+  problemReportUrl,
+  readErrors,
+  runContext,
+} from "./diagnostics";
 import {
   devEngineCommand,
   ENGINE_HEALTH,
@@ -52,6 +59,7 @@ import {
   type NativeEdit,
 } from "./menu";
 import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
+import { createProfilesStore } from "./profiles";
 import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createSettingsStore, replaySettings } from "./settings";
@@ -68,6 +76,9 @@ if (!primary) app.quit();
 
 /** The window with the canvas; the pop-out windows live and die with it. */
 let mainWindow: BrowserWindow | null = null;
+
+/** Where the user was and how the last run ended; set only in the instance that keeps running. */
+let recoverySession: SessionStore | null = null;
 
 function showFirstWindow(): void {
   if (mainWindow === null) {
@@ -86,27 +97,30 @@ app.on("web-contents-created", (_event, contents) => {
 /** The run and node ids the page reported last, for "Copy diagnostics". */
 let pageContext = runContext(null);
 
+/** The diagnostics block of a bug report (DATA_MODEL.md §1). */
+async function diagnosticsText(): Promise<string> {
+  const [versions, log] = await Promise.all([
+    engineVersions(() =>
+      engine === null ? Promise.reject(new Error("engine not started")) : engine.connection(),
+    ),
+    readErrors(process.env["VIBECHEM_LOG_DIR"] ?? app.getPath("logs")),
+  ]);
+  return buildDiagnostics({
+    now: new Date(),
+    appVersion: app.getVersion(),
+    versions,
+    os: { platform: process.platform, release: release(), arch: process.arch },
+    cpuCount: availableParallelism(),
+    context: pageContext,
+    log,
+  });
+}
+
 /** Help → Copy diagnostics (DATA_MODEL.md §1). In the main process, so it works when the page does not. */
 async function copyDiagnostics(language: MenuLanguage): Promise<void> {
   let copied = false;
   try {
-    const [versions, log] = await Promise.all([
-      engineVersions(() =>
-        engine === null ? Promise.reject(new Error("engine not started")) : engine.connection(),
-      ),
-      readErrors(process.env["VIBECHEM_LOG_DIR"] ?? app.getPath("logs")),
-    ]);
-    clipboard.writeText(
-      buildDiagnostics({
-        now: new Date(),
-        appVersion: app.getVersion(),
-        versions,
-        os: { platform: process.platform, release: release(), arch: process.arch },
-        cpuCount: availableParallelism(),
-        context: pageContext,
-        log,
-      }),
-    );
+    clipboard.writeText(await diagnosticsText());
     copied = true;
   } catch (error) {
     console.error("[diagnostics] not copied", error);
@@ -134,7 +148,7 @@ async function citeVibeChem(language: MenuLanguage): Promise<void> {
   else if (response === 1) clipboard.writeText(citationText(version, year));
 }
 
-/** Help → Report a problem opens this page and nothing else. */
+/** Help → Report a problem opens this page when the app's page cannot show its dialog. */
 const PROBLEM_PAGE = "https://github.com/PengooNg/VibeChem/issues/new/choose";
 
 /** What the menu shows: the language and the command state of the page that last reported it. */
@@ -143,14 +157,23 @@ const menu: { language: MenuLanguage; page: WebContents | null; state?: MenuDyna
   page: null,
 };
 
+/** The report dialog of the app's page; the issue page in the browser when there is no page. */
+function reportProblem(): void {
+  const page = menu.page;
+  if (page !== null && !page.isDestroyed() && !page.isCrashed()) {
+    showFirstWindow(); // the menu may have been used from a pop-out window
+    page.send("menu:command", { id: "help.report_problem" });
+    return;
+  }
+  shell.openExternal(PROBLEM_PAGE).catch((error: unknown) => {
+    console.error("[menu] page not opened", error);
+  });
+}
+
 function runNativeCommand(id: NativeCommand): void {
   if (id === "help.copy_diagnostics") void copyDiagnostics(menu.language);
   else if (id === "help.cite") void citeVibeChem(menu.language);
-  else {
-    shell.openExternal(PROBLEM_PAGE).catch((error: unknown) => {
-      console.error("[menu] page not opened", error);
-    });
-  }
+  else reportProblem();
 }
 
 /**
@@ -262,6 +285,13 @@ function createWindow(): void {
     webPreferences: { ...WEB_PREFERENCES, preload: PRELOAD },
   });
   mainWindow = window;
+  if (recoverySession !== null) {
+    attachWindowCrashRecovery(window, { session: recoverySession });
+  }
+  // Windows: a shutdown or log-off ends the app without `will-quit`.
+  window.on("session-end", () => {
+    recoverySession?.markCleanExit();
+  });
   window.once("ready-to-show", () => {
     window.show();
   });
@@ -277,6 +307,7 @@ void app.whenReady().then(() => {
   if (!primary) return; // quitting: start no second engine
   denyPermissions(session.defaultSession);
   showMenu();
+  recoverySession = createSessionStore(join(app.getPath("userData"), "session-state.json"));
 
   // Step 1: serve the built renderer (out/renderer) from app://vibechem/.
   const rendererDir = join(import.meta.dirname, "../renderer");
@@ -304,9 +335,9 @@ void app.whenReady().then(() => {
       });
       return started;
     },
-    (status) => {
+    (status, crash) => {
       for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send("engine:status", status);
+        window.webContents.send("engine:status", status, crash);
       }
     },
     MAX_RESTARTS,
@@ -343,6 +374,16 @@ void app.whenReady().then(() => {
       : dialog.showOpenDialog(window, options));
     if (result.canceled || result.filePaths.length === 0) return null;
     return multiple ? result.filePaths : (result.filePaths[0] ?? null);
+  };
+  const pickSavePath = async (
+    event: IpcMainInvokeEvent,
+    options: SaveDialogOptions,
+  ): Promise<string | null> => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const result = await (window === null
+      ? dialog.showSaveDialog(options)
+      : dialog.showSaveDialog(window, options));
+    return result.canceled ? null : (result.filePath ?? null);
   };
   ipcMain.handle("project:pick-folder", (event, title: unknown) => {
     if (!trusted(event)) throw new Error("project:pick-folder refused for an untrusted page");
@@ -445,16 +486,11 @@ void app.whenReady().then(() => {
                             : kind === "png"
                               ? [{ name: "PNG", extensions: ["png"] }]
                               : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
-      const options: SaveDialogOptions = {
+      return pickSavePath(event, {
         ...(typeof title === "string" ? { title } : {}),
         ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
         filters,
-      };
-      const window = BrowserWindow.fromWebContents(event.sender);
-      const result = await (window === null
-        ? dialog.showSaveDialog(options)
-        : dialog.showSaveDialog(window, options));
-      return result.canceled ? null : (result.filePath ?? null);
+      });
     },
   );
   // The menu follows the language of the page (preload.ts watches `<html lang>`).
@@ -587,6 +623,81 @@ void app.whenReady().then(() => {
     return shell.openExternal(RELEASE_PAGE);
   });
 
+  /** `ipcMain.handle` for our own page only. */
+  const handle = (
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
+  ): void => {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (!trusted(event)) throw new Error(`${channel} refused for an untrusted page`);
+      return listener(event, ...args);
+    });
+  };
+
+  // Named sets of defaults (plan_phase7.md §3.3). profiles.ts checks every value from the page.
+  const profiles = createProfilesStore(join(app.getPath("userData"), "profiles.json"));
+  const profileList = () => ({
+    profiles: profiles.listProfiles(),
+    activeId: profiles.getActiveProfile()?.id ?? null,
+  });
+  const profileFiles = [{ name: "VibeChem profile", extensions: ["json"] }];
+  handle("profiles:list", profileList);
+  handle("profiles:create", (_event, name) => {
+    profiles.createProfile(name as string);
+    return profileList();
+  });
+  handle("profiles:switch", (_event, id) => {
+    profiles.switchProfile(id as string | null);
+    return profileList();
+  });
+  handle("profiles:update", (_event, id, patch) => {
+    profiles.updateProfile(id as string, patch);
+  });
+  handle("profiles:delete", (_event, id) => {
+    profiles.deleteProfile(id as string);
+    return profileList();
+  });
+  handle("profiles:export", async (event, id) => {
+    const payload = profiles.exportProfile(id as string);
+    const path = await pickSavePath(event, {
+      defaultPath: `${payload.profile.name.replace(/[\\/:*?"<>|]/g, "_")}.json`,
+      filters: profileFiles,
+    });
+    if (path === null) return false;
+    await writeFile(`${path}.tmp`, JSON.stringify(payload, null, 2));
+    await rename(`${path}.tmp`, path);
+    return true;
+  });
+  handle("profiles:import", async (event) => {
+    const path = await pickPaths(event, { properties: ["openFile"], filters: profileFiles });
+    if (typeof path !== "string") return null;
+    profiles.importProfile(await readFile(path, "utf8"));
+    return profileList();
+  });
+
+  // Restore after a crash, and the block to blame for an engine crash (plan_phase7.md §12.6).
+  handle("recovery:status", () => recoverySession?.recovery() ?? null);
+  handle("recovery:dismiss", () => {
+    recoverySession?.dismiss();
+  });
+  handle("recovery:place", (_event, place) => {
+    recoverySession?.update(place);
+  });
+  handle("engine:active-node", (_event, nodeId, blockName) => {
+    if (nodeId !== null && (typeof nodeId !== "string" || typeof blockName !== "string")) {
+      throw new Error("engine:active-node: the node and its name must be text");
+    }
+    engine?.reportActiveNode(nodeId, blockName as string | undefined);
+  });
+
+  // Report a problem: the browser or mail program sends it, the app sends nothing.
+  handle("problem:diagnostics", diagnosticsText);
+  handle("problem:open", async (_event, target, report) => {
+    const { url, complete } = problemReportUrl(target, report);
+    await shell.openExternal(url);
+    return { complete };
+  });
+
   createWindow();
   app.on("activate", () => {
     if (mainWindow === null) createWindow();
@@ -594,6 +705,7 @@ void app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  recoverySession?.markCleanExit();
   engine?.stop();
 });
 // Also when the main process ends without a normal quit (e.g. electron-vite restarting it after

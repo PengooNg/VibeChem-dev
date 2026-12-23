@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/content/plot.common.ts — the short Learn page every plot block shares (plan_phase7.md §11.1).
-import type { LearnContent, LearnUse } from "../types";
+import type { LearnContent } from "../types";
 
 /**
- * A plot block draws data and estimates no model, so its page is short: what it shows, two uses and
- * two ways to misread it. `refs` must equal the block's `references`.
+ * A plot block draws data and estimates no model, so its page is short: what it shows, when to use
+ * it and two ways to misread it. `refs` must equal the block's `references`.
  */
 const LIMITS_BY_PLOT: Readonly<Record<string, readonly [string, string]>> = {
   bar: ["limit_error", "limit_scale"],
@@ -20,28 +20,18 @@ const LIMITS_BY_PLOT: Readonly<Record<string, readonly [string, string]>> = {
   violin: ["limit_bandwidth", "limit_kde"],
 };
 
-export function plotLearn(
-  name: string,
-  refs: readonly string[] = [],
-  modality: LearnUse["modality"] = "NIR",
-): LearnContent {
+export function plotLearn(name: string, refs: readonly string[] = []): LearnContent {
   const key = (part: string) => `blocks.plot.${name}.${part}`;
-  const modKey = modality === "IR" ? "use_ir" : modality === "Raman" ? "use_raman" : "use_nir";
   const [limA, limB] = LIMITS_BY_PLOT[name] ?? ["limit_reading", "limit_data"];
   return {
     blockId: `plot.${name}`,
     intro: {
       summaryKey: key("summary"),
       overviewKey: key("overview"),
-      intuitionKey: key("intuition"),
       popoverUseKey: key("popover_use"),
     },
     math: [],
     params: [],
-    uses: [
-      { modality: "General", textKey: key("use_general") },
-      { modality, textKey: key(modKey) },
-    ],
     limits: [key(limA), key(limB)],
     refs,
   };

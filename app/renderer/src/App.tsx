@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { EngineRequestError, getEngineConnection, request } from "./api/client";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
@@ -23,6 +24,8 @@ import { ImportPanel } from "./data/ImportPanel";
 import { useDrawer } from "./drawer/drawerState";
 import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
+import { HintPopup } from "./hints/HintPopup";
+import { loadProfiles } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
@@ -44,15 +47,21 @@ import {
 import { PredictPanel } from "./predict/PredictPanel";
 import { useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
+import {
+  CrashRecoveryBanner,
+  EngineCrashNotice,
+  type RecoveryInfo,
+} from "./shell/CrashRecoveryBanner";
+import { ReportProblemModal } from "./shell/ReportProblemModal";
 import { UpdateNotice } from "./settings/UpdateNotice";
 import { useCanvasView } from "./state/canvasView";
 import { registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
-import { useExecution } from "./state/execution";
+import { startRun, useExecution } from "./state/execution";
 import { addSmart, usePipeline } from "./state/pipeline";
-import { useProject } from "./state/project";
-import { useEngineEvents } from "./state/run";
-import { syncTabs, useTabs } from "./state/tabs";
+import { flush, markSaved, useProject, validate } from "./state/project";
+import { useCrashes, useEngineEvents } from "./state/run";
+import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 import { TitleBar } from "./ui/shell/TitleBar";
 import { TopBar } from "./ui/shell/TopBar";
@@ -205,6 +214,68 @@ function EngineNotice() {
   );
 }
 
+/** Opens the project and pipeline of a crashed session again (main/crashRecovery.ts). */
+async function restoreWork({ lastProjectPath: path, lastPipelineId }: RecoveryInfo): Promise<void> {
+  if (path === null) return;
+  const c = await getEngineConnection();
+  if (useProject.getState().project !== null) await flush(); // keep what was drawn meanwhile
+  useProject.setState({ project: null, save: null, error: null, checked: null });
+  const open = () => request(c, "post", "/api/v1/projects/open", { body: { path } });
+  const project = await open().catch(async (error: unknown) => {
+    const problem = error instanceof EngineRequestError ? error.problem : undefined;
+    const id = problem?.code === "PROJECT_ALREADY_OPEN" ? problem.params["project_id"] : undefined;
+    if (typeof id !== "string") throw error;
+    const at = { path: { project_id: id } };
+    // After a reload of the window the engine still holds the project; closing it would cancel
+    // its runs.
+    const held = await request(c, "get", "/api/v1/projects/{project_id}", at);
+    if (held.path === path) return held;
+    await request(c, "post", "/api/v1/projects/{project_id}/close", at);
+    return open();
+  });
+  const at = { project_id: project.project_id };
+  const { pipelines } = await request(c, "get", "/api/v1/projects/{project_id}/pipelines", {
+    path: at,
+  });
+  const last = pipelines.find((p) => p.pipeline_id === lastPipelineId) ?? pipelines[0];
+  if (last !== undefined) {
+    const doc = await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
+      path: { ...at, pipeline_id: last.pipeline_id },
+    });
+    usePipeline.getState().load(doc);
+    markSaved();
+  }
+  useProject.setState({ project, save: "saved" });
+  await validate();
+}
+
+/** The block that was running when the engine stopped, and the way to run it again. */
+function CrashedBlockNotice() {
+  const crash = useCrashes((s) => s.crash);
+  const dismiss = () => {
+    useCrashes.setState({ crash: null });
+  };
+  const runAgain = async (nodeId: string, pipelineId: string) => {
+    // Node ids repeat between pipelines: show the block's own one first.
+    if (useTabs.getState().all.some((tab) => tab.pipeline_id === pipelineId)) {
+      await activate(pipelineId);
+    }
+    if (usePipeline.getState().meta?.pipeline_id === pipelineId) {
+      await startRun({ targets: [nodeId], lane: "manual" });
+    }
+  };
+  return (
+    <EngineCrashNotice
+      crash={crash}
+      onDismiss={dismiss}
+      onRunAgain={(nodeId) => {
+        dismiss();
+        if (crash !== null) void runAgain(nodeId, crash.pipelineId);
+      }}
+    />
+  );
+}
+
 export function App() {
   const { t } = useTranslation();
   const tabError = useTabs((s) => s.error);
@@ -247,6 +318,11 @@ export function App() {
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
   const [figureOpen, setFigureOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  // At start, so the active profile's hints apply before the first one could show.
+  useEffect(() => {
+    void loadProfiles();
+  }, []);
   useEngineEvents();
   useEngineRecovery();
   useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
@@ -279,6 +355,9 @@ export function App() {
         button?.click();
         button?.focus();
       }),
+      registerCommandHandler("help.report_problem", () => {
+        setReportOpen(true);
+      }),
     ];
     return () => {
       for (const cleanup of cleanups) cleanup();
@@ -298,6 +377,18 @@ export function App() {
   const modelId = isExportable ? selected.id : undefined;
   const modelName = isExportable ? blockName(selected, t) : "";
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
+  // Where the user is, for the offer to restore after a crash.
+  const projectPath = useProject((s) => s.project?.path ?? null);
+  useEffect(() => {
+    window.vibechem
+      ?.setRecoveryPlace?.({
+        lastProjectPath: projectPath,
+        lastPipelineId: projectPath === null ? null : (pipelineId ?? null),
+      })
+      ?.catch((error: unknown) => {
+        console.error("[recovery] place not saved", error);
+      });
+  }, [projectPath, pipelineId]);
   useEffect(() => {
     if (modelId === undefined || projectId === undefined || pipelineId === undefined) return;
     return registerCommandHandler("file.export_model", () => {
@@ -323,6 +414,8 @@ export function App() {
         <TopBar onOpenJobs={openJobs} />
       </header>
       <EngineNotice />
+      <CrashRecoveryBanner onRestore={restoreWork} />
+      <CrashedBlockNotice />
       {banner !== null && (
         <div
           role="alert"
@@ -387,6 +480,13 @@ export function App() {
           setFigureOpen(false);
         }}
       />
+      <ReportProblemModal
+        open={reportOpen}
+        onClose={() => {
+          setReportOpen(false);
+        }}
+      />
+      <HintPopup />
     </div>
   );
 }

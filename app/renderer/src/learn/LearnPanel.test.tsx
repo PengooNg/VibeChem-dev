@@ -50,6 +50,7 @@ describe("LearnPanel", () => {
       references: ["barnes1989snv"],
       refPattern: /Barnes, R\. J\., Dhanoa/i,
       minFormulas: 2,
+      animated: true,
     },
     {
       blockId: "preprocess.savgol",
@@ -58,6 +59,7 @@ describe("LearnPanel", () => {
       references: ["savitzky1964", "steinier1972"],
       refPattern: /Savitzky, A\., & Golay/i,
       minFormulas: 1,
+      animated: true,
     },
     {
       blockId: "model.pls",
@@ -75,10 +77,11 @@ describe("LearnPanel", () => {
       ],
       refPattern: /de Jong, S\. \(1993\)/i,
       minFormulas: 3,
+      animated: false,
     },
   ])(
     "renders the short page order with a folded formula and no empty slots for $blockId",
-    async ({ blockId, blockClass, title, references, refPattern, minFormulas }) => {
+    async ({ blockId, blockClass, title, references, refPattern, minFormulas, animated }) => {
       mockRequest.mockImplementation((path: string) => {
         if (path === "/blocks") return Promise.resolve({ blocks: [] });
         if (path === `/blocks/${blockId}`) {
@@ -108,10 +111,18 @@ describe("LearnPanel", () => {
         ).toBeGreaterThanOrEqual(minFormulas);
       });
 
-      // Empty animation and demo slots must not render any container or placeholder.
-      expect(document.querySelector('[data-learn-slot="animation"]')).toBeNull();
+      // A block with an animation shows it; empty slots render no container or placeholder.
+      if (animated) {
+        await waitFor(() => {
+          expect(
+            document.querySelector('[data-learn-slot="animation"] [data-motion="explain"]'),
+          ).not.toBeNull();
+        });
+      } else {
+        expect(document.querySelector('[data-learn-slot="animation"]')).toBeNull();
+        expect(document.querySelector('[data-motion="explain"]')).toBeNull();
+      }
       expect(document.querySelector('[data-learn-slot="demo"]')).toBeNull();
-      expect(document.querySelector('[data-motion="explain"]')).toBeNull();
 
       // Real reference from block metadata is displayed.
       expect(screen.getByText(refPattern)).toBeDefined();

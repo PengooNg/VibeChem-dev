@@ -12,7 +12,7 @@ export function TitleBar() {
   const project = useProject((s) => s.project);
   const save = useProject((s) => s.save);
   return (
-    <div className="bg-titlebar text-titlebar-foreground grid h-8 shrink-0 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 text-xs">
+    <div className="bg-titlebar text-titlebar-foreground grid min-h-8 shrink-0 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 text-xs">
       <h1 className="flex items-center gap-1.5 font-semibold">
         {/* The plate keeps the teal parts of the prism visible on the accent colour. */}
         <img
