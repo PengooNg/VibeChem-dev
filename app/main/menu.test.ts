@@ -211,6 +211,65 @@ describe("menuTemplate", () => {
     expect(diagnosticsMessage("ja", true).message).toBe("診断情報をコピーしました");
   });
 
+  it("File → Export lists the model and figure exports", () => {
+    const command = vi.fn();
+    const file = menuTemplate("en", "win32", false, actions({ command }))[0];
+    const items = file?.submenu as MenuItemConstructorOptions[];
+    const exportItem = items.find((item) => item.label === "Export");
+    const exportItems = (exportItem?.submenu ?? []) as MenuItemConstructorOptions[];
+    expect(exportItems.map((item) => [item.id, item.label])).toEqual(
+      expect.arrayContaining([
+        ["file.export_model", "Model (.vcm)…"],
+        ["file.export_figure", "Figures…"],
+      ]),
+    );
+    click(itemOf("file.export_model", { command }));
+    expect(command).toHaveBeenLastCalledWith({ id: "file.export_model" });
+    click(itemOf("file.export_figure", { command }));
+    expect(command).toHaveBeenLastCalledWith({ id: "file.export_figure" });
+  });
+
+  it("Window lists the open pop-outs and Bring all back only while one is open", () => {
+    const command = vi.fn();
+    const windowItems = (openPopouts: readonly ("data" | "results" | "panel")[]) => {
+      const windowMenu = menuTemplate(
+        "en",
+        "win32",
+        false,
+        actions({ command }),
+        openPopouts.length === 0 ? {} : { openPopouts },
+      ).find((item) => item.label === "Window");
+      return (windowMenu?.submenu ?? []) as MenuItemConstructorOptions[];
+    };
+    const closed = windowItems([]);
+    expect(closed.map((item) => item.id)).toEqual([
+      "window.minimize",
+      "window.bring_all_back",
+      "window.close",
+    ]);
+    expect(closed.find((item) => item.id === "window.bring_all_back")?.enabled).toBe(false);
+
+    const open = windowItems(["data", "results", "panel"]);
+    expect(open.map((item) => [item.id, item.label])).toEqual([
+      ["window.minimize", "Minimize"],
+      ["window.focus_popout:data", "Data"],
+      ["window.focus_popout:results", "Results"],
+      ["window.focus_popout:panel", "Block panel"],
+      ["window.bring_all_back", "Bring all back"],
+      ["window.close", "Close window"],
+    ]);
+    expect(
+      open.filter((item) => item.id?.startsWith("window.focus_popout")).every((i) => i.enabled),
+    ).toBe(true);
+    expect(open.find((item) => item.id === "window.bring_all_back")?.enabled).toBe(true);
+    click(open.find((item) => item.id === "window.focus_popout:data"));
+    expect(command).toHaveBeenLastCalledWith({ id: "window.focus_popout:data" });
+    click(open.find((item) => item.id === "window.focus_popout:panel"));
+    expect(command).toHaveBeenLastCalledWith({ id: "window.focus_popout:panel" });
+    click(open.find((item) => item.id === "window.bring_all_back"));
+    expect(command).toHaveBeenLastCalledWith({ id: "window.bring_all_back" });
+  });
+
   it("accepts only the app languages", () => {
     expect(isMenuLanguage("vi")).toBe(true);
     expect(isMenuLanguage("fr")).toBe(false);
@@ -241,6 +300,15 @@ describe("menuState", () => {
   it("turns anything else into an empty state", () => {
     for (const value of [null, undefined, "x", 3, [], { cores: { current: 0, max: 1e9 } }]) {
       expect(menuState(value)).toEqual({ enabled: {}, checked: {} });
+    }
+  });
+
+  it("keeps the known open pop-outs, once each", () => {
+    expect(
+      menuState({ openPopouts: ["data", "bad", "panel", "data", 3, "results"] }).openPopouts,
+    ).toEqual(["data", "panel", "results"]);
+    for (const openPopouts of [[], "data", null, { data: true }]) {
+      expect(menuState({ openPopouts })).toEqual({ enabled: {}, checked: {} });
     }
   });
 });

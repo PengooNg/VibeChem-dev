@@ -61,6 +61,10 @@ export interface RingRunControl {
 export interface BlockWidgetProps {
   glyph: string;
   titleKey: string;
+  /** Custom name from Block → Rename block, shown on the card instead of the block's name. */
+  label?: string;
+  /** i18n key of the short name shown on the card; absent or unknown uses titleKey. */
+  shortTitleKey?: string;
   state: RunState;
   /** Auto-runs only dim the glyph; manual runs draw the outline. */
   lane?: "manual" | "auto";
@@ -355,7 +359,7 @@ function Arc({ side, placed }: { side: ArcSide; placed: readonly PlacedPort[] })
 }
 
 export function BlockWidget(props: BlockWidgetProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { state, waitingFor, lane = "manual" } = props;
   const scale = props.scale ?? LEVEL_SCALE[props.zoom ?? "near"];
   const selected = props.selected === true;
@@ -368,7 +372,17 @@ export function BlockWidget(props: BlockWidgetProps) {
   const dim = waitingFor !== undefined || (busy && lane === "auto");
   const opacity = dim ? DIM : (props.hasResult ?? state !== "idle") ? 1 : PALE;
   const title = t(props.titleKey);
-  const notes = [title, waitingFor, props.fitted === true ? t("canvas.fitted") : undefined];
+  const shortTitle =
+    props.shortTitleKey !== undefined && i18n.exists(props.shortTitleKey)
+      ? t(props.shortTitleKey)
+      : undefined;
+  const displayTitle = props.label ?? shortTitle ?? title;
+  const notes = [
+    title,
+    props.label !== undefined && props.label !== title ? props.label : undefined,
+    waitingFor,
+    props.fitted === true ? t("canvas.fitted") : undefined,
+  ];
 
   // One badge at most: Locked, else Wait for Run, else Warning; none while running (§6.4).
   const locked = props.locked ?? (state === "error" ? [t("state.error")] : []);
@@ -404,7 +418,7 @@ export function BlockWidget(props: BlockWidgetProps) {
           runControl={props.runControl}
         />
         <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
-          {title}
+          {displayTitle}
         </span>
       </div>
       <svg
