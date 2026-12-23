@@ -233,6 +233,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const runnable = project !== null && !isData && lacks.length === 0 && waitingFor === undefined;
 
   const name = nameOf(data);
+  const shortTitleKey = `${block.title_key.replace(/\.title$/, "")}.short_title`;
   const runHere = () => {
     void startRun({ targets: [id], lane: "manual" });
   };
@@ -282,6 +283,8 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       <BlockWidget
         glyph={block.block_id}
         titleKey={block.title_key}
+        label={data.label ?? undefined}
+        shortTitleKey={shortTitleKey}
         state={state}
         lane={manual ? "manual" : "auto"}
         progress={run?.progress}

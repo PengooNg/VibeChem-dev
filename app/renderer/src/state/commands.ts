@@ -11,12 +11,16 @@ import type { Edge } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
+import type { PopoutKind } from "@/api/client";
 import { type Arrange, arrange } from "@/canvas/arrange";
 import { importFile } from "@/data/importData";
+import { useDrawer } from "@/drawer/drawerState";
 import i18n from "@/i18n";
 import { useCoresSetting } from "@/jobs/useJobs";
 import { useLearn } from "@/learn/state";
 import { LIBRARY_SEARCH_ID } from "@/library/dragType";
+import { usePanel } from "@/panel/panelState";
+import { closePopOut, popOut } from "@/panel/popoutLink";
 import { toggleTheme } from "@/settings/theme";
 import { loadUpdate, openDownloadPage, useUpdate } from "@/settings/update";
 
@@ -67,6 +71,15 @@ export function isEditableElement(el: Element | null): boolean {
   return el !== null && el.closest(EDITABLE) !== null;
 }
 
+/** The pop-out windows the drawer and Block panel say are open, in Window menu order. */
+const OPEN_POPOUT_KINDS = ["data", "results", "panel"] as const satisfies readonly PopoutKind[];
+const poppedOutKinds = (): PopoutKind[] =>
+  OPEN_POPOUT_KINDS.filter((kind) =>
+    kind === "panel"
+      ? usePanel.getState().poppedOut
+      : useDrawer.getState().poppedOut.includes(kind),
+  );
+
 /** What the commands look at, read from the stores and the page at one moment. */
 export function commandState() {
   const { meta, nodes, edges, groups, frames } = usePipeline.getState();
@@ -97,6 +110,7 @@ export function commandState() {
     running: manualRunId !== null,
     autoRun,
     focusMode,
+    openPopouts: poppedOutKinds(),
     undo: pastStates.length > 0 ? step(pastStates.at(-1), now) : null,
     redo: futureStates.length > 0 ? step(now, futureStates.at(-1)) : null,
     canUndo: pastStates.length > 0,
@@ -267,6 +281,18 @@ async function checkForUpdates(): Promise<void> {
   if (useUpdate.getState().status?.newVersion == null) await openDownloadPage();
 }
 
+/** Show an already open pop-out window again; the main process focuses the one of that kind. */
+function focusPopout(kind: PopoutKind): void {
+  const nodeId = kind === "panel" ? (usePanel.getState().nodeId ?? undefined) : undefined;
+  if (kind === "panel" && nodeId === undefined) return;
+  void popOut(kind, nodeId);
+}
+
+/** Close every pop-out window, so its tab comes back to the main window. */
+function bringPopoutsBack(): void {
+  for (const kind of poppedOutKinds()) closePopOut(kind);
+}
+
 const one = (s: CommandState) => s.selected.length === 1;
 const some = (s: CommandState) => s.selected.length > 0;
 
@@ -386,6 +412,18 @@ const DEFINITIONS = {
         uiLanguage(),
         commandState().reportNode ?? "",
       ),
+  },
+  // App registers the export handlers: a saved model needs a selected model block.
+  "file.export_model": {
+    menu: "file",
+    labelKey: "app_menu.export_model",
+    defaultLabel: "Model (.vcm)…",
+  },
+  // App registers the export handler: it switches the bottom drawer to its Figure tab.
+  "file.export_figure": {
+    menu: "file",
+    labelKey: "app_menu.export_figure",
+    defaultLabel: "Figures…",
   },
   "file.switch_profile": {
     menu: "file",
@@ -644,6 +682,40 @@ const DEFINITIONS = {
   "run.cores": { menu: "run", labelKey: "jobs.cores_label", defaultLabel: "CPU cores to use" },
 
   "window.minimize": { menu: "window", labelKey: "app_menu.minimize", defaultLabel: "Minimize" },
+  "window.focus_popout:data": {
+    menu: "window",
+    labelKey: "right_drawer.tab.data",
+    defaultLabel: "Data",
+    when: (s) => s.openPopouts.includes("data"),
+    execute: () => {
+      focusPopout("data");
+    },
+  },
+  "window.focus_popout:results": {
+    menu: "window",
+    labelKey: "right_drawer.tab.results",
+    defaultLabel: "Results",
+    when: (s) => s.openPopouts.includes("results"),
+    execute: () => {
+      focusPopout("results");
+    },
+  },
+  "window.focus_popout:panel": {
+    menu: "window",
+    labelKey: "app_menu.popout_panel",
+    defaultLabel: "Block panel",
+    when: (s) => s.openPopouts.includes("panel"),
+    execute: () => {
+      focusPopout("panel");
+    },
+  },
+  "window.bring_all_back": {
+    menu: "window",
+    labelKey: "app_menu.bring_all_back",
+    defaultLabel: "Bring all back",
+    when: (s) => s.openPopouts.length > 0,
+    execute: bringPopoutsBack,
+  },
   "window.close": {
     menu: "window",
     labelKey: "app_menu.close_window",
@@ -841,6 +913,7 @@ export function useMenuCommandBridge(): void {
         ),
         undoLabel: commandLabel("edit.undo", s),
         redoLabel: commandLabel("edit.redo", s),
+        openPopouts: s.openPopouts,
         ...(cores && { cores }),
       };
       const text = JSON.stringify(state);
@@ -866,6 +939,8 @@ export function useMenuCommandBridge(): void {
       useExecution,
       useRun,
       useCommands,
+      useDrawer,
+      usePanel,
     ];
     stops.push(...stores.map((store) => store.subscribe(schedule)));
     const events = ["focusin", "focusout", "selectionchange"];
