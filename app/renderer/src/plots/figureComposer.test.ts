@@ -11,8 +11,15 @@ import {
   exportFigureBatch,
   type FigurePanel,
   initialFigureComposerState,
+  JOURNAL_PRESETS,
+  journalColumnSettings,
+  journalSettings,
+  journalWarnings,
   MAX_FIGURE_PANELS,
+  panelLetter,
+  RECOMMENDED_FORMATS,
   specToFigurePanel,
+  TEMPLATE_WIDTHS_MM,
   useFigureComposer,
 } from "./figureComposer";
 
@@ -81,7 +88,13 @@ describe("figure composer store", () => {
       fontPt: 8,
       linePt: 1,
       columnsOverride: null,
+      rowsOverride: null,
       panelLabels: true,
+      panelLetterStyle: "a",
+      shareX: false,
+      shareY: false,
+      sharedLegend: false,
+      journal: "generic",
       provenance: false,
       maxFileMb: null,
       format: "tiff",
@@ -212,6 +225,134 @@ describe("computeLivePreflight", () => {
     expect(
       computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5, dpi: 299 }).warnings,
     ).toEqual(["FONT_BELOW_6PT", "DPI_BELOW_300"]);
+  });
+});
+
+describe("journal presets", () => {
+  it("reads the engine's table with a source and date for every confirmed publisher", () => {
+    expect(Object.keys(JOURNAL_PRESETS)).toEqual([
+      "generic",
+      "elsevier",
+      "acs",
+      "rsc",
+      "nature",
+      "wiley",
+      "mdpi",
+      "springer",
+      "sage",
+      "taylor_francis",
+    ]);
+    for (const preset of Object.values(JOURNAL_PRESETS)) {
+      expect(preset.source === null).toBe(preset.unconfirmed);
+      expect(preset.verified_date === null).toBe(preset.unconfirmed);
+    }
+    expect(Object.values(JOURNAL_PRESETS["generic"]?.widths_mm ?? {})).toEqual(
+      Object.values(TEMPLATE_WIDTHS_MM),
+    );
+  });
+
+  it("turns a column into a template or a custom width", () => {
+    expect(journalColumnSettings("generic", "two")).toEqual({ template: "double" });
+    expect(journalColumnSettings("elsevier", "middle")).toEqual({
+      template: "custom",
+      customWidthMm: 140,
+    });
+    expect(journalColumnSettings("acs", "middle")).toBeNull();
+    expect(journalSettings("nature")).toEqual({
+      journal: "nature",
+      template: "custom",
+      customWidthMm: 89,
+    });
+    expect(journalSettings("mdpi")).toEqual({ journal: "mdpi", template: "custom" });
+  });
+
+  it("checks text and height at the printed size", () => {
+    const page = { widthMm: 89, heightMm: 100 };
+    expect(journalWarnings({ journal: "nature", fontPt: 5 }, page)).toEqual([]);
+    expect(journalWarnings({ journal: "nature", fontPt: 4.5 }, page)).toEqual([
+      { code: "TEXT_BELOW_MIN", value: 4.5, limit: 5 },
+    ]);
+    expect(
+      journalWarnings({ journal: "elsevier", fontPt: 8 }, { widthMm: 380, heightMm: 100 }),
+    ).toEqual([{ code: "TEXT_BELOW_MIN", value: 4, limit: 6 }]);
+    expect(journalWarnings({ journal: "nature", fontPt: 8 }, { ...page, heightMm: 171 })).toEqual([
+      { code: "HEIGHT_ABOVE_MAX", value: 171, limit: 170 },
+    ]);
+    // no published minimum: 6 pt
+    expect(journalWarnings({ journal: "rsc", fontPt: 5.5 }, page)[0]?.limit).toBe(6);
+    expect(journalWarnings({ journal: "generic", fontPt: 4 }, page)).toEqual([]);
+  });
+
+  it("replaces the generic 6 pt warning by the journal's own minimum", () => {
+    const state = { ...initialFigureComposerState(), journal: "acs", fontPt: 5 };
+    expect(computeLivePreflight(state).warnings).toEqual([]);
+  });
+
+  it("recommends vector files for plots and raster files for images", () => {
+    expect(RECOMMENDED_FORMATS).toEqual({ vector: ["pdf", "svg"], raster: ["tiff", "png"] });
+  });
+});
+
+describe("combined plots", () => {
+  const panels = (count: number) =>
+    Array.from({ length: count }, (_, index) => linePanel(`p${String(index)}`));
+
+  it("lays out a rows × columns grid that always holds every panel", () => {
+    const grid = (count: number, columnsOverride: number | null, rowsOverride: number | null) => {
+      const { columns, rows } = computeLivePreflight({
+        ...initialFigureComposerState(),
+        panels: panels(count),
+        columnsOverride,
+        rowsOverride,
+      });
+      return [rows, columns];
+    };
+    expect(grid(3, null, 1)).toEqual([1, 3]);
+    expect(grid(3, 2, 3)).toEqual([3, 2]);
+    expect(grid(5, 2, 2)).toEqual([3, 2]);
+    expect(grid(9, null, 1)).toEqual([3, 4]);
+  });
+
+  it("writes panel letters in three styles", () => {
+    expect([panelLetter(1, "a"), panelLetter(1, "A"), panelLetter(1, "(a)")]).toEqual([
+      "b",
+      "B",
+      "(b)",
+    ]);
+  });
+
+  it("sends the combine options only when they are set", () => {
+    const options = buildFigureOptions({
+      ...initialFigureComposerState(),
+      panels: panels(3),
+      rowsOverride: 1,
+      panelLetterStyle: "(a)",
+      shareX: true,
+      shareY: true,
+      sharedLegend: true,
+      journal: "elsevier",
+    });
+    expect(options).toMatchObject({
+      rows: 1,
+      columns: 3,
+      panel_label_style: "(a)",
+      share_x: true,
+      share_y: true,
+      shared_legend: true,
+      journal: "elsevier",
+    });
+  });
+
+  it("names one series of one panel and clears the name again", () => {
+    const { addPanel, setSeriesLabel } = useFigureComposer.getState();
+    addPanel(linePanel("a"));
+    addPanel(linePanel("b"));
+    setSeriesLabel("b", 0, "mean");
+    const labels = () =>
+      useFigureComposer.getState().panels.map((panel) => panel.series[0]?.label ?? null);
+    expect(labels()).toEqual([null, "mean"]);
+    setSeriesLabel("b", 0, "");
+    expect(labels()).toEqual([null, null]);
   });
 });
 

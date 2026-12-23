@@ -102,6 +102,110 @@ describe("FigureComposerTab preflight", () => {
   });
 });
 
+describe("FigureComposerTab journals", () => {
+  const choose = (journal: string) =>
+    fireEvent.change(screen.getByLabelText("Journal"), { target: { value: journal } });
+
+  it("offers the publisher's column widths and shows the source and date", () => {
+    render(<FigureComposerTab />);
+    choose("elsevier");
+    expect(screen.getByText("90.0 × 67.5 mm")).toBeDefined();
+    const group = screen.getByRole("group", { name: "Column width" });
+    const middle = within(group).getByRole("button", { name: /Middle/ });
+    expect(middle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(middle);
+    expect(middle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("140.0 × 105.0 mm")).toBeDefined();
+    const source = screen.getByText("Source: www.elsevier.com, checked 2026-12-22");
+    expect(source.getAttribute("title")).toContain("https://www.elsevier.com/");
+
+    choose("acs");
+    expect(within(group).queryByRole("button", { name: /Middle/ })).toBeNull();
+  });
+
+  it("asks to check the guide of an unconfirmed publisher", () => {
+    render(<FigureComposerTab />);
+    expect(document.querySelector("[data-journal-unconfirmed]")).toBeNull();
+    choose("springer");
+    expect(document.querySelector("[data-journal-unconfirmed]")?.textContent).toContain(
+      "check the journal's guide",
+    );
+    expect(screen.queryByRole("group", { name: "Column width" })).toBeNull();
+    expect(screen.getByLabelText("Width (mm)")).toBeDefined();
+  });
+
+  it("warns live when text or height breaks the journal's limit", () => {
+    render(<FigureComposerTab />);
+    choose("nature");
+    fireEvent.change(screen.getByLabelText("Font size (pt)"), { target: { value: "4.5" } });
+    expect(document.querySelector('[data-preflight-warning="TEXT_BELOW_MIN"]')?.textContent).toBe(
+      "Text prints at 4.5 pt; the minimum is 5 pt.",
+    );
+    fireEvent.change(screen.getByLabelText("Font size (pt)"), { target: { value: "5" } });
+    expect(document.querySelector("[data-preflight-warning]")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "200" } });
+    expect(document.querySelector('[data-preflight-warning="HEIGHT_ABOVE_MAX"]')?.textContent).toBe(
+      "Height is 200 mm; the journal allows 170 mm.",
+    );
+  });
+
+  it("recommends PDF / SVG for plots and TIFF / PNG for images", () => {
+    render(<FigureComposerTab />);
+    const advice = document.querySelector("[data-format-advice]")?.textContent;
+    expect(advice).toContain("Best for plots: PDF / SVG");
+    expect(advice).toContain("For images and spectral maps: TIFF / PNG");
+  });
+});
+
+describe("FigureComposerTab combined plots", () => {
+  const preview = () => screen.getByRole("img", { name: "Figure composer" });
+  const traces = () =>
+    [...preview().querySelectorAll("polyline")].map((line) => line.getAttribute("points"));
+
+  function twoPanels(): void {
+    const far = panel("p1", "Beta");
+    far.series = [{ x: [2, 4], y: [0, 3] }];
+    act(() => {
+      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
+      useFigureComposer.getState().addPanel(far);
+    });
+  }
+
+  it("changes the grid and the letter style", () => {
+    render(<FigureComposerTab />);
+    twoPanels();
+    fireEvent.change(screen.getByLabelText("Rows"), { target: { value: "2" } });
+    expect(preview().querySelector<HTMLElement>(".grid")?.style.gridTemplateRows).toContain(
+      "repeat(2",
+    );
+    fireEvent.change(screen.getByLabelText("Letters"), { target: { value: "(a)" } });
+    expect(within(preview()).getByText("(b)")).toBeDefined();
+  });
+
+  it("draws both panels on one X and one Y range when the axes are shared", () => {
+    render(<FigureComposerTab />);
+    twoPanels();
+    expect(traces()[1]).toBe("0.00,100.00 100.00,0.00");
+    fireEvent.click(screen.getByLabelText("Share X axis"));
+    expect(traces()[1]).toBe("50.00,100.00 100.00,0.00");
+    expect(traces()[0]).toBe("0.00,100.00 25.00,0.00 50.00,100.00");
+    fireEvent.click(screen.getByLabelText("Share Y axis"));
+    expect(traces()[0]).toBe("0.00,100.00 25.00,66.67 50.00,100.00");
+  });
+
+  it("lists each named series once in the shared legend", () => {
+    render(<FigureComposerTab />);
+    twoPanels();
+    expect(screen.queryByLabelText("Legend name of series 1")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Shared legend"));
+    expect(preview().querySelector("[data-shared-legend]")).toBeNull();
+    for (const input of screen.getAllByLabelText("Legend name of series 1")) {
+      fireEvent.change(input, { target: { value: "mean" } });
+    }
+    expect(preview().querySelector("[data-shared-legend]")?.textContent).toBe("mean");
+  });
+});
+
 describe("FigureComposerTab panels", () => {
   it("lists letters, titles and series counts; moves, removes and clears panels", () => {
     render(<FigureComposerTab />);

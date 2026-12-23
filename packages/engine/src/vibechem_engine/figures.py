@@ -13,17 +13,28 @@ file and its optional ``.vcp.json`` provenance is :func:`write_figure`'s job.
 from __future__ import annotations
 
 import importlib.metadata
+import importlib.resources
 import io
 import json
 import math
 import os
+import re
 import tempfile
 import threading
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays engine start-up
     from matplotlib.axes import Axes
@@ -33,10 +44,14 @@ if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays en
 __all__ = [
     "FIGURE_FORMATS",
     "FigureSpec",
+    "FigureWarning",
+    "JournalPreset",
     "Panel",
     "Preflight",
     "ResolvedFigure",
     "Series",
+    "journal_presets",
+    "recommended_formats",
     "render_figure",
     "write_atomic",
     "write_figure",
@@ -45,6 +60,8 @@ __all__ = [
 FIGURE_FORMATS: frozenset[str] = frozenset({"svg", "png", "pdf", "eps", "tiff"})
 TEMPLATE_WIDTHS: dict[str, float] = {"single": 85.0, "one_and_half": 130.0, "double": 180.0}
 MEGABYTE = 1048576
+DEFAULT_TEXT_PT_MIN = 6.0
+MAX_COLUMNS = 4
 
 # matplotlib is not thread-safe: every rcParams change and render holds this lock.
 _RENDER_LOCK = threading.Lock()
@@ -54,6 +71,38 @@ type Finite = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class JournalPreset(_Strict):
+    """One publisher of ``journal_presets.json``; ``None`` = the publisher states no value."""
+
+    label: str
+    unconfirmed: bool
+    note: str | None
+    source: str | None
+    verified_date: str | None
+    widths_mm: dict[Literal["one", "middle", "two"], float | None]
+    width_ranges_mm: dict[Literal["one", "middle", "two"], tuple[float, float]]
+    max_height_mm: float | None
+    text_pt_min: float | None
+    text_pt_recommended: float | None
+    line_pt_min: float | None
+    line_pt_max: float | None
+    font: str | None
+    fonts_embedded: bool
+    dpi: dict[str, int]
+
+
+@cache
+def journal_presets() -> dict[str, JournalPreset]:
+    """The publisher table (also imported by the app's figure composer)."""
+    resource = importlib.resources.files("vibechem_engine") / "journal_presets.json"
+    return TypeAdapter(dict[str, JournalPreset]).validate_json(resource.read_bytes())
+
+
+def recommended_formats(content: Literal["vector", "raster"]) -> tuple[str, ...]:
+    """Best formats for plots (``vector``) or images and spectral maps (``raster``)."""
+    return ("pdf", "svg") if content == "vector" else ("tiff", "png")
 
 
 class Series(_Strict):
@@ -102,8 +151,14 @@ class FigureSpec(_Strict):
     dpi: int = Field(default=300, ge=72, le=1200, strict=True)
     font_pt: float = Field(default=8.0, ge=4, le=24, strict=True)
     line_pt: float = Field(default=1.0, ge=0.25, le=4, strict=True)
-    columns: int | None = Field(default=None, ge=1, le=4, strict=True)
+    columns: int | None = Field(default=None, ge=1, le=MAX_COLUMNS, strict=True)
+    rows: int | None = Field(default=None, ge=1, le=12, strict=True)
     panel_labels: bool = True
+    panel_label_style: Literal["a", "A", "(a)"] = "a"
+    share_x: bool = False
+    share_y: bool = False
+    shared_legend: bool = False
+    journal: str | None = None
     panels: list[Panel] = Field(min_length=1, max_length=12)
     provenance: bool = False
     max_file_mb: float | None = Field(default=None, gt=0, strict=True)
@@ -118,6 +173,22 @@ class FigureSpec(_Strict):
         elif value is not None:
             raise ValueError("width_mm is only allowed when template is custom")
         return value
+
+    @field_validator("journal")
+    @classmethod
+    def _known_journal(cls, value: str | None) -> str | None:
+        if value is not None and value not in journal_presets():
+            raise ValueError(f"journal must be one of {', '.join(journal_presets())}")
+        return value
+
+    @model_validator(mode="after")
+    def _check_grid(self) -> FigureSpec:
+        if self.rows is not None:
+            if self.columns is None and math.ceil(len(self.panels) / self.rows) > MAX_COLUMNS:
+                raise ValueError(f"rows needs more than {MAX_COLUMNS} columns for these panels")
+            if self.columns is not None and self.rows * self.columns < len(self.panels):
+                raise ValueError("rows x columns must hold every panel")
+        return self
 
     @model_validator(mode="after")
     def _check_default_height(self) -> FigureSpec:
@@ -135,12 +206,25 @@ class FigureSpec(_Strict):
             width_mm = self.width_mm
         else:
             width_mm = TEMPLATE_WIDTHS[self.template]
-        columns = self.columns if self.columns is not None else min(len(self.panels), 2)
-        rows = math.ceil(len(self.panels) / columns)
+        count = len(self.panels)
+        if self.columns is not None:
+            columns = self.columns
+        else:
+            columns = min(count, 2) if self.rows is None else math.ceil(count / self.rows)
+        rows = self.rows if self.rows is not None else math.ceil(count / columns)
         height_mm = (
             self.height_mm if self.height_mm is not None else rows * (width_mm / columns) * 0.75
         )
         return ResolvedFigure(float(width_mm), float(height_mm), columns, rows)
+
+
+@dataclass(frozen=True)
+class FigureWarning:
+    """A size warning with the printed value and the limit it breaks (pt or mm)."""
+
+    code: Literal["FONT_BELOW_6PT", "TEXT_BELOW_MIN", "HEIGHT_ABOVE_MAX"]
+    value: float
+    limit: float
 
 
 @dataclass(frozen=True)
@@ -155,9 +239,11 @@ class Preflight:
     min_font_pt: float
     file_size_bytes: int
     warnings: list[str] = field(default_factory=list[str])
+    warning_details: list[FigureWarning] = field(default_factory=list[FigureWarning])
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        """The wire form; ``warning_details`` is present only when there are any."""
+        document: dict[str, Any] = {
             "width_mm": self.width_mm,
             "height_mm": self.height_mm,
             "width_px": self.width_px,
@@ -167,6 +253,32 @@ class Preflight:
             "file_size_bytes": self.file_size_bytes,
             "warnings": list(self.warnings),
         }
+        if self.warning_details:
+            document["warning_details"] = [asdict(detail) for detail in self.warning_details]
+        return document
+
+
+def _size_warnings(spec: FigureSpec, resolved: ResolvedFigure) -> list[FigureWarning]:
+    """Text and height limits at the size the journal prints.
+
+    A page wider than the journal's widest column is shrunk to it, and its text with it.
+    """
+    if spec.journal is None:
+        if spec.font_pt < DEFAULT_TEXT_PT_MIN:
+            return [FigureWarning("FONT_BELOW_6PT", spec.font_pt, DEFAULT_TEXT_PT_MIN)]
+        return []
+    preset = journal_presets()[spec.journal]
+    widths = [width for width in preset.widths_mm.values() if width is not None]
+    scale = min(1.0, max(widths) / resolved.width_mm) if widths else 1.0
+    text_pt = spec.font_pt * scale
+    height_mm = resolved.height_mm * scale
+    text_min = preset.text_pt_min if preset.text_pt_min is not None else DEFAULT_TEXT_PT_MIN
+    found: list[FigureWarning] = []
+    if text_pt < text_min:
+        found.append(FigureWarning("TEXT_BELOW_MIN", text_pt, text_min))
+    if preset.max_height_mm is not None and height_mm > preset.max_height_mm:
+        found.append(FigureWarning("HEIGHT_ABOVE_MAX", height_mm, preset.max_height_mm))
+    return found
 
 
 def _rc_params(spec: FigureSpec) -> dict[RcKeyType, Any]:
@@ -188,22 +300,49 @@ def _rc_params(spec: FigureSpec) -> dict[RcKeyType, Any]:
     }
 
 
+_DASHES = ("-", "--", ":", "-.")
+_MARKERS = ("o", "s", "^", "D")
+
+
+def _shared_styles(spec: FigureSpec) -> dict[str, int]:
+    """Series label → style number, so one shared-legend entry looks the same in every panel."""
+    labels = (series.label for panel in spec.panels for series in panel.series if series.label)
+    return {label: index for index, label in enumerate(dict.fromkeys(labels))}
+
+
 def _draw_panel(
-    ax: Axes, panel: Panel, *, font_pt: float, line_pt: float, label: str | None
+    ax: Axes,
+    panel: Panel,
+    *,
+    font_pt: float,
+    line_pt: float,
+    label: str | None,
+    invert_x: bool,
+    shared_styles: dict[str, int],
 ) -> None:
     marker_area = (line_pt * 2.5) ** 2
     labelled = False
-    for series in panel.series:
+    for index, series in enumerate(panel.series):
         text = series.label if series.label else None
+        number = shared_styles.get(series.label or "", index)
+        # A series the shared legend does not name is grey: it must not pass for a named one.
+        colour = "0.6" if shared_styles and text is None else f"C{number % 10}"
+        dash = number // 10 if shared_styles else 0  # a second cue once the ten colours repeat
         if panel.kind == "line":
-            ax.plot(series.x, series.y, label=text)
+            ax.plot(series.x, series.y, label=text, color=colour, linestyle=_DASHES[dash % 4])
         else:
-            ax.scatter(series.x, series.y, s=marker_area, label=text)
+            ax.scatter(
+                series.x,
+                series.y,
+                s=marker_area,
+                label=text,
+                color=colour,
+                marker=_MARKERS[dash % 4],
+            )
         labelled = labelled or text is not None
-    if labelled:
+    if labelled and not shared_styles:
         ax.legend()
-    if panel.invert_x:
-        ax.invert_xaxis()
+    ax.xaxis.set_inverted(invert_x)  # not invert_xaxis(): on a shared axis that toggles
     if panel.x_label is not None:
         ax.set_xlabel(panel.x_label)
     if panel.y_label is not None:
@@ -224,13 +363,53 @@ def _draw_panel(
         )
 
 
+def _outer_labels_only(axes: list[Axes], columns: int, spec: FigureSpec) -> None:
+    """Shared axes: tick labels, and axis labels that only repeat, stay on the outer panels."""
+    for index, ax in enumerate(axes):
+        if spec.share_x:
+            column = axes[index % columns :: columns]
+            if ax is column[-1]:  # may have an empty cell below, so matplotlib hid its ticks
+                ax.xaxis.set_tick_params(which="both", labelbottom=True)
+                ax.xaxis.offsetText.set_visible(True)
+            elif ax.get_xlabel() == column[-1].get_xlabel():
+                ax.set_xlabel("")
+        if spec.share_y:
+            first = axes[index - index % columns]
+            if ax is not first and ax.get_ylabel() == first.get_ylabel():
+                ax.set_ylabel("")
+
+
+def _shared_legend(fig: Figure, axes: list[Axes]) -> None:
+    entries: dict[str, Any] = {}
+    for ax in axes:
+        for handle, label in zip(*ax.get_legend_handles_labels(), strict=True):
+            entries.setdefault(label, handle)
+    if entries:
+        fig.legend(
+            list(entries.values()),
+            list(entries),
+            loc="outside lower center",
+            ncols=min(len(entries), 4),
+        )
+
+
+def _svg_in_mm(data: bytes, fig: Figure) -> bytes:
+    """Write the page size in mm; matplotlib writes the same size in pt."""
+    width, height = (inches * 25.4 for inches in fig.get_size_inches())
+    size = f'width="{width:.4f}mm" height="{height:.4f}mm"'.encode()
+    out, count = re.subn(rb'width="[\d.]+pt" height="[\d.]+pt"', size, data, count=1)
+    if count != 1:
+        raise RuntimeError("matplotlib wrote an SVG without a page size in pt")
+    return out
+
+
 def _encode(fig: Figure, spec: FigureSpec, fmt: str) -> bytes:
     from PIL import Image  # noqa: PLC0415 — lazy: slows engine start-up
 
     if fmt in ("svg", "png", "pdf", "eps"):
         buf = io.BytesIO()
         fig.savefig(buf, format=fmt, dpi=spec.dpi, facecolor="white")
-        return buf.getvalue()
+        return _svg_in_mm(buf.getvalue(), fig) if fmt == "svg" else buf.getvalue()
     if fmt == "tiff":
         png = io.BytesIO()
         fig.savefig(png, format="png", dpi=spec.dpi, facecolor="white")
@@ -267,18 +446,35 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
         try:
             grid = cast(
                 "list[list[Axes]]",
-                fig.subplots(resolved.rows, resolved.columns, squeeze=False),
+                fig.subplots(
+                    resolved.rows,
+                    resolved.columns,
+                    squeeze=False,
+                    sharex=spec.share_x,
+                    sharey=spec.share_y,
+                ),
             )
+            styles = _shared_styles(spec) if spec.shared_legend else {}
+            drawn: list[Axes] = []
             for index, panel in enumerate(spec.panels):
                 row, col = divmod(index, resolved.columns)
-                letter = chr(ord("a") + index) if spec.panel_labels else None
+                letter = chr(ord("a") + index)
+                if spec.panel_label_style != "a":
+                    letter = letter.upper() if spec.panel_label_style == "A" else f"({letter})"
                 _draw_panel(
                     grid[row][col],
                     panel,
                     font_pt=spec.font_pt,
                     line_pt=spec.line_pt,
-                    label=letter,
+                    label=letter if spec.panel_labels else None,
+                    # one shared axis has one direction: the first panel's
+                    invert_x=(spec.panels[0] if spec.share_x else panel).invert_x,
+                    shared_styles=styles,
                 )
+                drawn.append(grid[row][col])
+            _outer_labels_only(drawn, resolved.columns, spec)
+            if spec.shared_legend:
+                _shared_legend(fig, drawn)
             for index in range(len(spec.panels), resolved.rows * resolved.columns):
                 row, col = divmod(index, resolved.columns)
                 grid[row][col].set_axis_off()
@@ -286,9 +482,8 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
         finally:
             fig.clear()
 
-    warnings: list[str] = []
-    if spec.font_pt < 6:
-        warnings.append("FONT_BELOW_6PT")
+    details = _size_warnings(spec, resolved)
+    warnings: list[str] = [detail.code for detail in details]
     if fmt in ("tiff", "png") and spec.dpi < 300:
         warnings.append("DPI_BELOW_300")
     size = len(data)
@@ -303,6 +498,7 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
         min_font_pt=spec.font_pt,
         file_size_bytes=size,
         warnings=warnings,
+        warning_details=details,
     )
     return data, preflight
 
