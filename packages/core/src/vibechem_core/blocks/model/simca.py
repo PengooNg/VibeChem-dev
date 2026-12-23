@@ -4,6 +4,7 @@
 Block:          SIMCA (soft independent modelling of class analogy)
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires classes)
+                in  -> y          : Table (optional; classes by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Wold (1976), Pattern Recognit. 8(3), 127-139;
@@ -45,6 +46,7 @@ from vibechem_core.blocks.model._classify import (
     classifier_state,
     simca_distances,
 )
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import VibeChemWarning
 
@@ -72,13 +74,22 @@ class SIMCA(Block):
     )
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("classes",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("classes",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = SIMCAParams
     implementation = ("own", "explore.pca per class + scipy.stats.chi2")
     tuning_param: ClassVar[str | None] = None
 
-    def fit(self, spectra: SpectralDataset, params: SIMCAParams) -> State:
+    def fit(
+        self,
+        spectra: SpectralDataset,
+        params: SIMCAParams,
+        y: SpectralDataset | Table | None = None,
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="classes")
         # Step 1: Check class labels, finite X and at least three training rows per class
         X, codes, names, _ = class_data(spectra, min_per_class=3)
         G = len(names)
@@ -178,6 +189,7 @@ class SIMCA(Block):
         spectra: SpectralDataset,
         params: SIMCAParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         # Step 5: T² and Q of every row against every class model
         t2, q, d = simca_distances(state, spectra)

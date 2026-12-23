@@ -4,6 +4,7 @@
 Block:          PLS discriminant analysis (PLS-DA), binary and multi-class
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires classes)
+                in  -> y          : Table (optional; classes by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Barker & Rayens (2003), J. Chemom. 17(3), 166-173; Ballabio & Consonni
@@ -35,6 +36,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError
@@ -55,13 +57,22 @@ class PLSDA(Block):
     references = ("barker2003plsda", "ballabio2013plsda", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("classes",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("classes",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PLSDAParams
     implementation = ("scikit-learn", "sklearn.cross_decomposition.PLSRegression")
     tuning_param: ClassVar[str | None] = "n_components"
 
-    def fit(self, spectra: SpectralDataset, params: PLSDAParams) -> State:
+    def fit(
+        self,
+        spectra: SpectralDataset,
+        params: PLSDAParams,
+        y: SpectralDataset | Table | None = None,
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="classes")
         if spectra.classes is None:
             raise BlockInputError(
                 BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
@@ -98,6 +109,7 @@ class PLSDA(Block):
         spectra: SpectralDataset,
         params: PLSDAParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         classes = cast(list[str], state.values["classes"])
 
