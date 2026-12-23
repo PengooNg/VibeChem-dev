@@ -8,7 +8,6 @@ const averageLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.data.average.summary",
     overviewKey: "blocks.data.average.overview",
-    intuitionKey: "blocks.data.average.intuition",
     popoverUseKey: "blocks.data.average.popover_use",
   },
   math: [
@@ -51,11 +50,6 @@ const averageLearn: LearnContent = {
       rangeKey: "blocks.data.average.param_class_conflict_range",
       effectKey: "blocks.data.average.param_class_conflict_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.data.average.use_nir" },
-    { modality: "Raman", textKey: "blocks.data.average.use_raman" },
-    { modality: "General", textKey: "blocks.data.average.use_general" },
   ],
   limits: [
     "blocks.data.average.limit_variance",

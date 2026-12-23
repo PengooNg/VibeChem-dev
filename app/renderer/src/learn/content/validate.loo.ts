@@ -8,7 +8,6 @@ const validateLooLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.loo.summary",
     overviewKey: "blocks.validate.loo.overview",
-    intuitionKey: "blocks.validate.loo.intuition",
     popoverUseKey: "blocks.validate.loo.popover_use",
   },
   math: [
@@ -32,11 +31,6 @@ const validateLooLearn: LearnContent = {
     },
   ],
   params: [],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.loo.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.loo.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.loo.use_raman" },
-  ],
   limits: [
     "blocks.validate.loo.limit_optimistic",
     "blocks.validate.loo.limit_cost",

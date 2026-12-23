@@ -52,36 +52,27 @@ export interface LearnParamNote {
   readonly effectKey: string;
 }
 
-/** Practical spectroscopy use note (NIR / IR / Raman / General). */
-export interface LearnUse {
-  readonly modality: "NIR" | "IR" | "Raman" | "General";
-  readonly textKey: string;
-  /** True when the note cites an illustrative example rather than project or published data (C15). */
-  readonly illustrative?: boolean;
-}
-
 /** Structured Learn content for a single block (UI_GUIDE.md §7). */
 export interface LearnContent {
   readonly blockId: string;
   readonly intro: {
     /** One-sentence summary for the Learn popover. */
     readonly summaryKey: string;
-    /** Overview paragraph(s) for the Learn panel. */
+    /** What the method does, for the Learn panel. */
     readonly overviewKey: string;
-    /** Intuition line (shown in both popover and panel). */
-    readonly intuitionKey: string;
-    /** One practical use line for the Learn popover. */
+    /** When to use it, in the popover and the panel. */
     readonly popoverUseKey: string;
   };
   readonly math: readonly LearnMath[];
   readonly params: readonly LearnParamNote[];
-  readonly uses: readonly LearnUse[];
-  /** i18n keys in the `learn` namespace for Limitations and pitfalls. */
+  /** i18n keys in the `learn` namespace for the warnings: when not to use it, what to watch. */
   readonly limits: readonly string[];
   /** Citation keys matching the block's `references` metadata (F-75; never invented). */
   readonly refs: readonly string[];
   /** Optional animation slot (Quan's design; hidden while empty). */
   readonly animation?: LearnAnimation;
+  /** File in `learn/animations/` to play; the block id when absent. */
+  readonly animationId?: string;
   /** Optional interactive demo slot (Quan's design; hidden while empty). */
   readonly demo?: LearnDemo;
 }

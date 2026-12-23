@@ -8,7 +8,6 @@ const emscLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.emsc.summary",
     overviewKey: "blocks.preprocess.emsc.overview",
-    intuitionKey: "blocks.preprocess.emsc.intuition",
     popoverUseKey: "blocks.preprocess.emsc.popover_use",
   },
   math: [
@@ -41,11 +40,6 @@ const emscLearn: LearnContent = {
       rangeKey: "blocks.preprocess.emsc.param_scaling_range",
       effectKey: "blocks.preprocess.emsc.param_scaling_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.preprocess.emsc.use_nir" },
-    { modality: "IR", textKey: "blocks.preprocess.emsc.use_ir" },
-    { modality: "Raman", textKey: "blocks.preprocess.emsc.use_raman" },
   ],
   limits: [
     "blocks.preprocess.emsc.limit_fitted",

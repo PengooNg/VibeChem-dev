@@ -8,7 +8,6 @@ const normaliseReferenceLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.normalise_reference.summary",
     overviewKey: "blocks.preprocess.normalise_reference.overview",
-    intuitionKey: "blocks.preprocess.normalise_reference.intuition",
     popoverUseKey: "blocks.preprocess.normalise_reference.popover_use",
   },
   math: [
@@ -29,11 +28,6 @@ const normaliseReferenceLearn: LearnContent = {
     },
   ],
   params: [],
-  uses: [
-    { modality: "IR", textKey: "blocks.preprocess.normalise_reference.use_ir" },
-    { modality: "NIR", textKey: "blocks.preprocess.normalise_reference.use_nir" },
-    { modality: "Raman", textKey: "blocks.preprocess.normalise_reference.use_raman" },
-  ],
   limits: [
     "blocks.preprocess.normalise_reference.limit_axis",
     "blocks.preprocess.normalise_reference.limit_zero",

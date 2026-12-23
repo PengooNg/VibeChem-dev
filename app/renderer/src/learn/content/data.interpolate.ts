@@ -8,7 +8,6 @@ const interpolateLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.data.interpolate.summary",
     overviewKey: "blocks.data.interpolate.overview",
-    intuitionKey: "blocks.data.interpolate.intuition",
     popoverUseKey: "blocks.data.interpolate.popover_use",
   },
   math: [
@@ -66,11 +65,6 @@ const interpolateLearn: LearnContent = {
       rangeKey: "blocks.data.interpolate.param_fill_mode_range",
       effectKey: "blocks.data.interpolate.param_fill_mode_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.data.interpolate.use_general" },
-    { modality: "NIR", textKey: "blocks.data.interpolate.use_nir" },
-    { modality: "Raman", textKey: "blocks.data.interpolate.use_raman" },
   ],
   limits: [
     "blocks.data.interpolate.limit_extrapolate",

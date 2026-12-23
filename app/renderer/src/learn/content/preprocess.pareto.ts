@@ -8,7 +8,6 @@ const paretoLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.pareto.summary",
     overviewKey: "blocks.preprocess.pareto.overview",
-    intuitionKey: "blocks.preprocess.pareto.intuition",
     popoverUseKey: "blocks.preprocess.pareto.popover_use",
   },
   math: [
@@ -31,11 +30,6 @@ const paretoLearn: LearnContent = {
       rangeKey: "blocks.preprocess.pareto.param_target_range",
       effectKey: "blocks.preprocess.pareto.param_target_effect",
     },
-  ],
-  uses: [
-    { modality: "IR", textKey: "blocks.preprocess.pareto.use_ir" },
-    { modality: "Raman", textKey: "blocks.preprocess.pareto.use_raman" },
-    { modality: "NIR", textKey: "blocks.preprocess.pareto.use_nir" },
   ],
   limits: [
     "blocks.preprocess.pareto.limit_units",

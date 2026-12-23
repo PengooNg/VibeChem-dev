@@ -8,7 +8,6 @@ const splitByColumnLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.split.by_column.summary",
     overviewKey: "blocks.split.by_column.overview",
-    intuitionKey: "blocks.split.by_column.intuition",
     popoverUseKey: "blocks.split.by_column.popover_use",
   },
   math: [
@@ -56,11 +55,6 @@ const splitByColumnLearn: LearnContent = {
       defaultText: "true",
       effectKey: "blocks.split.by_column.param_group_aware_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.split.by_column.use_general" },
-    { modality: "NIR", textKey: "blocks.split.by_column.use_nir" },
-    { modality: "IR", textKey: "blocks.split.by_column.use_ir" },
   ],
   limits: [
     "blocks.split.by_column.limit_labels",

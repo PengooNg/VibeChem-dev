@@ -8,7 +8,6 @@ const validateContiguousBlocksLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.contiguous_blocks.summary",
     overviewKey: "blocks.validate.contiguous_blocks.overview",
-    intuitionKey: "blocks.validate.contiguous_blocks.intuition",
     popoverUseKey: "blocks.validate.contiguous_blocks.popover_use",
   },
   math: [
@@ -47,11 +46,6 @@ const validateContiguousBlocksLearn: LearnContent = {
       rangeKey: "blocks.validate.contiguous_blocks.param_k_range",
       effectKey: "blocks.validate.contiguous_blocks.param_k_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.contiguous_blocks.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.contiguous_blocks.use_ir" },
-    { modality: "General", textKey: "blocks.validate.contiguous_blocks.use_general" },
   ],
   limits: [
     "blocks.validate.contiguous_blocks.limit_order",

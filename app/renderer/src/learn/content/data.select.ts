@@ -8,7 +8,6 @@ const selectLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.data.select.summary",
     overviewKey: "blocks.data.select.overview",
-    intuitionKey: "blocks.data.select.intuition",
     popoverUseKey: "blocks.data.select.popover_use",
   },
   math: [
@@ -56,10 +55,6 @@ const selectLearn: LearnContent = {
       defaultText: '""',
       effectKey: "blocks.data.select.param_reason_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.data.select.use_general" },
-    { modality: "IR", textKey: "blocks.data.select.use_ir" },
   ],
   limits: [
     "blocks.data.select.limit_empty",

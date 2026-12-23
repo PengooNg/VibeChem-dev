@@ -8,7 +8,6 @@ const selectCarsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.select.cars.summary",
     overviewKey: "blocks.select.cars.overview",
-    intuitionKey: "blocks.select.cars.intuition",
     popoverUseKey: "blocks.select.cars.popover_use",
   },
   math: [
@@ -86,11 +85,6 @@ const selectCarsLearn: LearnContent = {
       rangeKey: "blocks.select.cars.param_seed_range",
       effectKey: "blocks.select.cars.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.select.cars.use_nir" },
-    { modality: "IR", textKey: "blocks.select.cars.use_ir" },
-    { modality: "Raman", textKey: "blocks.select.cars.use_raman" },
   ],
   limits: [
     "blocks.select.cars.limit_seed",

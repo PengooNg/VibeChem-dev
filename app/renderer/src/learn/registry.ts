@@ -5,7 +5,19 @@
 // and the `learn` i18n namespace are loaded on demand via dynamic `import()`.
 import i18next from "@/i18n";
 
-import type { LearnContent, LearnLoader } from "./types";
+import type { LearnAnimation, LearnContent, LearnLoader } from "./types";
+
+// A file `animations/<block id>.tsx` with a default-exported component fills that page's slot.
+const ANIMATIONS: Readonly<Record<string, LearnAnimation>> = import.meta.glob<
+  Awaited<ReturnType<LearnAnimation>>
+>(["./animations/*.tsx", "!./animations/*.test.tsx"]);
+
+/** The loader for a page's animation, or undefined (no slot is drawn). */
+export function findLearnAnimation(content: LearnContent): LearnAnimation | undefined {
+  return (
+    content.animation ?? ANIMATIONS[`./animations/${content.animationId ?? content.blockId}.tsx`]
+  );
+}
 
 const BUILTIN_LOADERS: Readonly<Record<string, LearnLoader>> = {
   "data.average": () => import("./content/data.average"),
@@ -107,10 +119,14 @@ export function ensureLearnI18n(): Promise<void> {
     import("@/i18n/en/learn.json"),
     import("@/i18n/ja/learn.json"),
     import("@/i18n/vi/learn.json"),
-  ]).then(([en, ja, vi]) => {
+    import("./overviews.i18n.json"),
+  ]).then(([en, ja, vi, overviews]) => {
     i18next.addResourceBundle("en", "learn", en.default, true, true);
     i18next.addResourceBundle("ja", "learn", ja.default, true, true);
     i18next.addResourceBundle("vi", "learn", vi.default, true, true);
+    for (const [lng, bundle] of Object.entries(overviews.default)) {
+      i18next.addResourceBundle(lng, "learn", bundle, true, true);
+    }
   });
   return i18nPromise;
 }

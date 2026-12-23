@@ -8,7 +8,6 @@ const statsDescribeLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.stats.describe.summary",
     overviewKey: "blocks.stats.describe.overview",
-    intuitionKey: "blocks.stats.describe.intuition",
     popoverUseKey: "blocks.stats.describe.popover_use",
   },
   math: [
@@ -129,11 +128,6 @@ const statsDescribeLearn: LearnContent = {
       rangeKey: "blocks.stats.describe.param_confidence_range",
       effectKey: "blocks.stats.describe.param_confidence_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.stats.describe.use_nir" },
-    { modality: "IR", textKey: "blocks.stats.describe.use_ir" },
-    { modality: "General", textKey: "blocks.stats.describe.use_general" },
   ],
   limits: [
     "blocks.stats.describe.limit_small_group",

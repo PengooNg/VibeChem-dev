@@ -66,6 +66,7 @@ describe("LearnPopover", () => {
 
     const learnMore = await screen.findByRole("button", { name: "Learn more" });
     expect(screen.getByText(/Centres each spectrum/i)).toBeDefined();
+    expect(screen.queryByText(/intuition/i)).toBeNull();
     expect(document.querySelector('[data-learn-slot="animation"]')).toBeNull();
     expect(document.querySelector('[data-motion="explain"]')).toBeNull();
 
@@ -126,12 +127,10 @@ describe("LearnPopover", () => {
       intro: {
         summaryKey: "blocks.preprocess.snv.summary",
         overviewKey: "blocks.preprocess.snv.overview",
-        intuitionKey: "blocks.preprocess.snv.intuition",
         popoverUseKey: "blocks.preprocess.snv.popover_use",
       },
       math: [],
       params: [],
-      uses: [],
       limits: [],
       refs: [],
       animation: () =>

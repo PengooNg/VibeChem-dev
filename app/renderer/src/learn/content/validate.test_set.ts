@@ -8,7 +8,6 @@ const validateTestSetLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.test_set.summary",
     overviewKey: "blocks.validate.test_set.overview",
-    intuitionKey: "blocks.validate.test_set.intuition",
     popoverUseKey: "blocks.validate.test_set.popover_use",
   },
   math: [
@@ -53,11 +52,6 @@ const validateTestSetLearn: LearnContent = {
       rangeKey: "blocks.validate.test_set.param_severe_imbalance_ratio_range",
       effectKey: "blocks.validate.test_set.param_severe_imbalance_ratio_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.test_set.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.test_set.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.test_set.use_raman" },
   ],
   limits: [
     "blocks.validate.test_set.limit_leakage",

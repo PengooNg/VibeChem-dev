@@ -8,7 +8,6 @@ const validateIso12099Learn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.iso12099.summary",
     overviewKey: "blocks.validate.iso12099.overview",
-    intuitionKey: "blocks.validate.iso12099.intuition",
     popoverUseKey: "blocks.validate.iso12099.popover_use",
   },
   math: [
@@ -79,11 +78,6 @@ const validateIso12099Learn: LearnContent = {
       rangeKey: "blocks.validate.iso12099.param_alpha_range",
       effectKey: "blocks.validate.iso12099.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.iso12099.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.iso12099.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.iso12099.use_raman" },
   ],
   limits: [
     "blocks.validate.iso12099.limit_samples",

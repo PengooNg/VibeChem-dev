@@ -8,7 +8,6 @@ const ridgeLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.ridge.summary",
     overviewKey: "blocks.model.ridge.overview",
-    intuitionKey: "blocks.model.ridge.intuition",
     popoverUseKey: "blocks.model.ridge.popover_use",
   },
   math: [
@@ -77,11 +76,6 @@ const ridgeLearn: LearnContent = {
       rangeKey: "blocks.model.ridge.param_alpha_range",
       effectKey: "blocks.model.ridge.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.ridge.use_nir" },
-    { modality: "IR", textKey: "blocks.model.ridge.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.ridge.use_raman" },
   ],
   limits: [
     "blocks.model.ridge.limit_fitted",

@@ -8,7 +8,6 @@ const lassoLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.lasso.summary",
     overviewKey: "blocks.model.lasso.overview",
-    intuitionKey: "blocks.model.lasso.intuition",
     popoverUseKey: "blocks.model.lasso.popover_use",
   },
   math: [
@@ -104,11 +103,6 @@ const lassoLearn: LearnContent = {
       rangeKey: "blocks.model.lasso.param_max_iter_range",
       effectKey: "blocks.model.lasso.param_max_iter_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.lasso.use_nir" },
-    { modality: "IR", textKey: "blocks.model.lasso.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.lasso.use_raman" },
   ],
   limits: [
     "blocks.model.lasso.limit_fitted",

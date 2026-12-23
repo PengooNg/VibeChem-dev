@@ -8,7 +8,6 @@ const meanCentreLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.mean_centre.summary",
     overviewKey: "blocks.preprocess.mean_centre.overview",
-    intuitionKey: "blocks.preprocess.mean_centre.intuition",
     popoverUseKey: "blocks.preprocess.mean_centre.popover_use",
   },
   math: [
@@ -34,11 +33,6 @@ const meanCentreLearn: LearnContent = {
       rangeKey: "blocks.preprocess.mean_centre.param_target_range",
       effectKey: "blocks.preprocess.mean_centre.param_target_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.preprocess.mean_centre.use_nir" },
-    { modality: "IR", textKey: "blocks.preprocess.mean_centre.use_ir" },
-    { modality: "General", textKey: "blocks.preprocess.mean_centre.use_general" },
   ],
   limits: [
     "blocks.preprocess.mean_centre.limit_scale",
