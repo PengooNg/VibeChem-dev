@@ -45,10 +45,14 @@ MODES = ("interp", "nearest", "mirror", "constant", "wrap")
 
 @dataclass(frozen=True)
 class SavitzkyGolayParams:
-    window: int = Param(11, min=3, odd_only=True)
-    polyorder: int = Param(2, min=0, constraint="polyorder < window")
-    deriv: int = Param(0, min=0, constraint="deriv <= polyorder")
-    mode: str = Param("interp", choices=MODES)
+    window: int = Param(11, min=3, odd_only=True, essential=True, control="slider", preview=True)
+    polyorder: int = Param(
+        2, min=0, constraint="polyorder < window", essential=True, control="segmented", preview=True
+    )
+    deriv: int = Param(
+        0, min=0, constraint="deriv <= polyorder", essential=True, control="segmented", preview=True
+    )
+    mode: str = Param("interp", choices=MODES, preview=True)
 
 
 class SavitzkyGolay(Block):

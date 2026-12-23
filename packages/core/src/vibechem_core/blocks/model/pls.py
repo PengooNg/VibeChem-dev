@@ -80,10 +80,14 @@ _FITTED_ATTRIBUTES = {
 
 @dataclass(frozen=True)
 class PLSParams:
-    n_components: int = Param(20, min=1)
-    n_components_mode: str = Param("search_max", choices=("search_max", "fixed"))
+    n_components: int = Param(20, min=1, essential=True, control="slider")
+    n_components_mode: str = Param(
+        "search_max", choices=("search_max", "fixed"), essential=True, control="segmented"
+    )
     scale: bool = Param(False, advanced=True)
-    algorithm: str = Param("nipals", choices=("nipals", "simpls"), advanced=True)
+    algorithm: str = Param(
+        "nipals", choices=("nipals", "simpls"), advanced=True, control="segmented"
+    )
 
 
 class PLS(Block):

@@ -56,28 +56,61 @@ ALTERNATIVES = ("two-sided", "less", "greater")
 
 @dataclass(frozen=True)
 class GroupTestsParams:
-    test: str = Param("ttest_ind", choices=TESTS)
-    target: str = Param("y", choices=TARGETS)
-    column: str = Param("", visible_if=("target", ("y", "metadata")))
-    wavelength: float = Param(0.0, visible_if=("target", ("wavelength",)))
+    test: str = Param("ttest_ind", choices=TESTS, essential=True, control="segmented", preview=True)
+    target: str = Param("y", choices=TARGETS, essential=True, control="segmented", preview=True)
+    column: str = Param(
+        "",
+        visible_if=("target", ("y", "metadata")),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    wavelength: float = Param(
+        0.0, visible_if=("target", ("wavelength",)), essential=True, preview=True
+    )
     group_by: str = Param(
         "classes",
         choices=GROUPINGS,
         visible_if=("test", ("ttest_ind", "ttest_paired", "anova_oneway", "anova_twoway")),
+        essential=True,
+        control="segmented",
+        preview=True,
     )
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    factor_b_by: str = Param("metadata", choices=GROUPINGS, visible_if=("test", ("anova_twoway",)))
-    factor_b_column: str = Param("", visible_if=("test", ("anova_twoway",)))
-    popmean: float = Param(0.0, visible_if=("test", ("ttest_1samp",)))
-    equal_var: bool = Param(False, visible_if=("test", ("ttest_ind",)))
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    factor_b_by: str = Param(
+        "metadata",
+        choices=GROUPINGS,
+        visible_if=("test", ("anova_twoway",)),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    factor_b_column: str = Param(
+        "",
+        visible_if=("test", ("anova_twoway",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    popmean: float = Param(0.0, visible_if=("test", ("ttest_1samp",)), essential=True, preview=True)
+    equal_var: bool = Param(False, visible_if=("test", ("ttest_ind",)), preview=True)
     alternative: str = Param(
         "two-sided",
         choices=ALTERNATIVES,
         visible_if=("test", ("ttest_1samp", "ttest_ind", "ttest_paired")),
+        preview=True,
     )
-    ss_type: int = Param(2, choices=(1, 2, 3), visible_if=("test", ("anova_twoway",)))
-    tukey_hsd: bool = Param(True, visible_if=("test", ("anova_oneway", "anova_twoway")))
-    alpha: float = Param(0.05, min=0.0001, max=0.5)
+    ss_type: int = Param(2, choices=(1, 2, 3), visible_if=("test", ("anova_twoway",)), preview=True)
+    tukey_hsd: bool = Param(
+        True, visible_if=("test", ("anova_oneway", "anova_twoway")), preview=True
+    )
+    alpha: float = Param(0.05, min=0.0001, max=0.5, preview=True)
 
 
 def _deviation_contrast(codes: NDArray[np.intp], n_levels: int) -> NDArray[np.float64]:

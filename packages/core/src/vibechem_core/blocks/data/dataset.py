@@ -33,7 +33,7 @@ _PORT_ID = re.compile(r"[a-z][a-z0-9_]*")
 
 @dataclass(frozen=True)
 class DatasetParams:
-    dataset_id: str = Param("dataset")
+    dataset_id: str = Param("dataset", essential=True)
     output_ports: str = Param("")
 
 

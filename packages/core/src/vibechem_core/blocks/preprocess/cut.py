@@ -26,7 +26,9 @@ from vibechem_core.errors import ParamError
 @dataclass(frozen=True)
 class CutParams:
     # Default keeps every point of any real spectral axis (no-op until ranges are set).
-    ranges: tuple[tuple[float, float], ...] = Param(((-1e9, 1e9),))
+    ranges: tuple[tuple[float, float], ...] = Param(
+        ((-1e9, 1e9),), essential=True, control="range_on_spectrum", preview=True
+    )
 
 
 class Cut(Block):

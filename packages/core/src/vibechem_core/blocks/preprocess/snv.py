@@ -26,7 +26,7 @@ from vibechem_core.errors import BlockInputError, ErrorParam
 
 @dataclass(frozen=True)
 class SNVParams:
-    ddof: int = Param(1, choices=(0, 1))
+    ddof: int = Param(1, choices=(0, 1), essential=True, control="segmented", preview=True)
 
 
 class SNV(Block):

@@ -43,12 +43,26 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class AverageParams:
-    method: str = Param("mean", choices=("mean", "median"))
-    group_by: str = Param(
-        "group_ids", choices=("group_ids", "classes", "metadata", "sample_id", "all")
+    method: str = Param(
+        "mean", choices=("mean", "median"), essential=True, control="segmented", preview=True
     )
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    class_conflict: str = Param("drop", choices=("drop", "majority", "first", "error"))
+    group_by: str = Param(
+        "group_ids",
+        choices=("group_ids", "classes", "metadata", "sample_id", "all"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    class_conflict: str = Param(
+        "drop", choices=("drop", "majority", "first", "error"), preview=True
+    )
 
 
 def _labels(spectra: SpectralDataset, params: AverageParams) -> list[str]:

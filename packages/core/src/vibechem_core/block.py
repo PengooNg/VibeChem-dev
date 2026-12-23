@@ -34,7 +34,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast, get_args
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -65,6 +65,11 @@ _SNAKE = re.compile(r"[a-z][a-z0-9_]*")
 _BLOCK_ID = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
 _SEMVER = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 _PARAM_SPEC = "vibechem_param"  # key of the ParamSpec in a dataclass field's metadata
+
+ParamControl = Literal["slider", "segmented", "range_on_spectrum", "column_picker"]
+"""UI control hint of a parameter (DATA_MODEL.md §5.1, §9.4)."""
+
+PARAM_CONTROLS: frozenset[str] = frozenset(get_args(ParamControl))
 
 type ParamValue = str | int | float | bool | None
 type WavelengthRanges = tuple[tuple[float, float], ...]
@@ -131,6 +136,9 @@ class ParamSpec:
     odd_only: bool = False
     constraint: str | None = None
     visible_if: tuple[str, tuple[ParamValue, ...]] | None = None
+    essential: bool = False
+    control: ParamControl | None = None
+    preview: bool = False
 
     @property
     def type(self) -> str:
@@ -172,6 +180,12 @@ class ParamSpec:
             out["constraint"] = self.constraint
         if self.visible_if is not None:
             out["visible_if"] = {"param_id": self.visible_if[0], "values": list(self.visible_if[1])}
+        if self.essential:
+            out["essential"] = True
+        if self.control is not None:
+            out["control"] = self.control
+        if self.preview:
+            out["preview"] = True
         out["label_key"] = self.label_key or key
         out["tooltip_key"] = self.tooltip_key or f"{key}.tip"
         out["advanced"] = self.advanced
@@ -191,6 +205,9 @@ def Param[T: ParamDefault](
     odd_only: bool = False,
     constraint: str | None = None,
     visible_if: tuple[str, tuple[ParamValue, ...]] | None = None,
+    essential: bool = False,
+    control: ParamControl | None = None,
+    preview: bool = False,
 ) -> T:
     """Declare a block parameter as a field of the block's frozen params dataclass.
 
@@ -206,6 +223,8 @@ def Param[T: ParamDefault](
     ``constraint`` (``"polyorder < window"``)
     and ``visible_if`` (``("method", ("a", "b"))``) name other parameters; they are
     checked by :func:`param_specs`.
+    ``essential``, ``control`` and ``preview`` only tell the Block Panel how to show the
+    parameter (DATA_MODEL.md §9.4); they never change its value or validation.
     """
     if isinstance(default, tuple):
         ranges = _ranges_value(default)
@@ -258,10 +277,12 @@ def Param[T: ParamDefault](
         )
     if visible_if is not None and (not _SNAKE.fullmatch(visible_if[0]) or not visible_if[1]):
         raise ValueError("visible_if must be (param_id, (value, ...)) with at least one value")
+    if control is not None and control not in PARAM_CONTROLS:
+        raise ValueError(f"control {control!r} must be one of {sorted(PARAM_CONTROLS)}")
     scalar_choices = cast(tuple[ParamValue, ...] | None, choices)
     spec = ParamSpec(
         default, scalar_choices, min, max, label_key, tooltip_key, advanced,
-        unit, odd_only, constraint, visible_if,
+        unit, odd_only, constraint, visible_if, essential, control, preview,
     )  # fmt: skip
     return cast(T, field(default=default, metadata={_PARAM_SPEC: spec}))
 

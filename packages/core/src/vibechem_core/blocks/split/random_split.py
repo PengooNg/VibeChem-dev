@@ -41,22 +41,22 @@ from vibechem_core.blocks.split import (
     BLOCK_SPLIT_STRATUM_TOO_SMALL,
     SPLIT_OUTPUTS,
     SplitOutputs,
-    SplitParams,
     holdout,
     n_test_units,
     require_two_groups,
     sampling_units,
     unit_means,
 )
+from vibechem_core.blocks.split.kennard_stone import PanelSplitParams
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
 
 
 @dataclass(frozen=True)
-class RandomSplitParams(SplitParams):
-    stratify: str = Param("none", choices=("none", "classes", "y"))
-    n_bins: int = Param(5, min=2, visible_if=("stratify", ("y",)))
-    seed: int = Param(0, min=0)
+class RandomSplitParams(PanelSplitParams):
+    stratify: str = Param("none", choices=("none", "classes", "y"), preview=True)
+    n_bins: int = Param(5, min=2, visible_if=("stratify", ("y",)), preview=True)
+    seed: int = Param(0, min=0, preview=True)
 
 
 def _strata(

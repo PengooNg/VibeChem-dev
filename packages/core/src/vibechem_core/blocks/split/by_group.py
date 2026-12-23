@@ -44,13 +44,40 @@ SELECT_BY = ("groups", "fraction", "count")
 
 @dataclass(frozen=True)
 class ByGroupParams:
-    group_by: str = Param("group_ids", choices=GROUP_BY)
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    select_by: str = Param("groups", choices=SELECT_BY)
-    test_groups: str = Param("", visible_if=("select_by", ("groups",)))
-    test_fraction: float = Param(0.25, min=0.0, max=1.0, visible_if=("select_by", ("fraction",)))
-    n_test: int = Param(1, min=1, visible_if=("select_by", ("count",)))
-    seed: int = Param(0, min=0, visible_if=("select_by", ("fraction", "count")))
+    group_by: str = Param(
+        "group_ids", choices=GROUP_BY, essential=True, control="segmented", preview=True
+    )
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    select_by: str = Param(
+        "groups", choices=SELECT_BY, essential=True, control="segmented", preview=True
+    )
+    test_groups: str = Param(
+        "", visible_if=("select_by", ("groups",)), essential=True, preview=True
+    )
+    test_fraction: float = Param(
+        0.25,
+        min=0.0,
+        max=1.0,
+        visible_if=("select_by", ("fraction",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    n_test: int = Param(
+        1,
+        min=1,
+        visible_if=("select_by", ("count",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    seed: int = Param(0, min=0, visible_if=("select_by", ("fraction", "count")), preview=True)
 
 
 @dataclass(frozen=True)
