@@ -10,7 +10,7 @@ import { _electron as electron, expect, type Locator, test } from "@playwright/t
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
-import { clickOpenProject } from "./qa";
+import { clickOpenProject, expectOutputShape } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -53,11 +53,10 @@ test("open a project, Run, the SNV spectra are drawn", async () => {
     await run.click();
     const snv = window.locator('.react-flow__node[data-id="nd_snv"]');
     await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
-    // The last block shows where the data is: 60 spectra × 401 points (gasoline NIR).
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
+    // 60 spectra × 401 points (gasoline NIR) came through.
+    await expectOutputShape(window, snv.getByText("SNV"), "60 × 401");
 
     // The drawer's Spectra tab draws the selected block's output from the preview route.
-    await snv.getByText("SNV").click();
     const chart = window.getByRole("tabpanel").locator("canvas").first();
     await expect(chart).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => linePixels(chart), { timeout: 15_000 }).toBeGreaterThan(1000);

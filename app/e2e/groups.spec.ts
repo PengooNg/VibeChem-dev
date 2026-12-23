@@ -10,7 +10,7 @@ import { _electron as electron, expect, type Page, test } from "@playwright/test
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
-import { clickOpenProject } from "./qa";
+import { clickOpenProject, openProjectButton } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
@@ -108,7 +108,7 @@ async function seed(window: Page, folder: string): Promise<() => Promise<SavedPi
     headers: { "If-Match": String(made.revision) },
     body: JSON.stringify({
       ...made,
-      format_version: 2,
+      format_version: 3,
       nodes: [
         node("nd_src", "data.dataset", { dataset_id: ds.dataset_id }, 40, 380),
         node("nd_sg", "preprocess.savgol", { window: 11 }, 300, 260),
@@ -139,9 +139,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
   }, folder);
   try {
     const window = await roomy(app);
-    await expect(window.getByRole("button", { name: "Open project" })).toBeVisible({
-      timeout: 90_000,
-    });
+    await expect(openProjectButton(window)).toBeVisible({ timeout: 90_000 });
     const savedPipeline = await seed(window, folder);
     await window.getByRole("button", { name: "Collapse drawer" }).click();
     await clickOpenProject(window);

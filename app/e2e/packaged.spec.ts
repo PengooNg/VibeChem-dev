@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
 
 import { roomy } from "./pointer";
-import { clickOpenProject } from "./qa";
+import { clickOpenProject, expectOutputShape } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const executablePath = process.env["VIBECHEM_PACKAGED_APP"];
@@ -61,7 +61,7 @@ ${stderr}`,
           { cause: error },
         );
       });
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
+    await expectOutputShape(window, last.getByText("Baseline correction"), "60 × 401");
   } finally {
     await app.close();
   }
