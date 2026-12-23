@@ -558,7 +558,7 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
 - `before`, `after`: one list of numbers (`null` = missing) per spectrum, at most `max_rows` evenly sampled rows each. With `max_rows` = `null` the block is computed on every row, but at most 200 evenly sampled rows are sent. `sample_ids` names the rows of `before`; `axis` is their axis, and `after_axis` the axis of `after`, only when the block changed it (else `null`).
 - `split_counts`: `{ "n_train", "n_test", "n_total", "groups_respected", "train_ids", "test_ids" }` (the first 50 sample IDs of each part).
 - `stats`: `{ "summary": string, "metrics": { "<metric>": number | null }, "groups": [{ "label", "n", "min", "q1", "median", "q3", "max", "mean", "values" }] }` (at most 100 `values` per group).
-- `table`: `{ "columns": [string], "rows": [[string]] }` (the first 20 rows). `warnings`: `[{ "code", "params" }]`.
+- `table`: `{ "columns": [string], "rows": [[string]] }` (the first 20 rows). `data.transform_columns` and scaling blocks with `target="y"` return `kind: "table"` with `Sample` plus `Before (<col>)` and `After (<col>)` columns. `warnings`: `[{ "code", "params" }]`. On `.vcm` export (§6.4), metadata-only `data.transform_columns` steps whose outputs are not read by any downstream packaged block are omitted cleanly from replay.
 
 **`GET …/results/{result_key}`** → `200` summary (small JSON; type-specific `content`):
 ```json
