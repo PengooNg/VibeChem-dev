@@ -28,6 +28,10 @@ DATA_MODEL.md §4.6). Static, on the user graph; every finding is ``PIPELINE_LEA
    not pass ``<split>.train`` (a model fitted on rows that include the test set,
    applied to it; DATA_MODEL.md §4.6 external test set).
 
+   The ``y`` input of a model is matched by ``sample_id`` and only gives the targets of its
+   ``spectra`` rows, so it leaks nothing, whatever other rows it holds, unless a fitted
+   block before it (a scaler of Y) has seen those rows: leaky inside every fold scope.
+
    Checked once outside the folds and once per fold scope, where the fold source stream
    is narrowed to the fold's ``train`` rows and nodes outside the refit subgraph keep
    their full-row tags. Inputs from another data source are never leaky.
@@ -43,7 +47,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from vibechem_core.block import BlockMeta
-from vibechem_engine.graph import GraphIssue
+from vibechem_engine.graph import Y_PORT, GraphIssue, target_wire
 
 __all__ = [
     "PIPELINE_LEAKAGE",
@@ -142,6 +146,8 @@ def row_leaks(
     ]:
         for n in nodes:
             tagged = tagger.inputs(n)
+            if tagger.scope is not None and n in tagger.targets and not tagger.targets[n]:
+                found.add((n, Y_PORT))
             fit_leaks = tagger.leaky_ports(n, tagged) if metas[n].fitted else []
             found |= {(n, p) for p in [*fit_leaks, *_stale_states(metas[n], tagged)]}
     return [
@@ -166,6 +172,14 @@ class _Tagger:
     ) -> None:
         self.metas, self.into, self.sources = metas, into, sources
         self.scope, self.outer = scope, outer
+        # models with a wired y -> whether nothing before that wire is fitted
+        self.targets: Mapping[str, bool] = (
+            outer.targets if outer is not None else {
+                n: all(not metas[u].fitted for u in upstream(into, [wire[0]]))
+                for n in metas
+                if (wire := target_wire(metas, into.get(n, ()), n)) is not None
+            }
+        )  # fmt: skip
         self.memo: dict[str, frozenset[Tag]] = {}
         self.required: dict[str, Stream] = {}
         if scope is not None and outer is not None:
@@ -181,7 +195,8 @@ class _Tagger:
         ]
 
     def leaky_ports(self, node: str, inputs: Sequence[tuple[str, frozenset[Tag]]]) -> list[str]:
-        return _leaky_ports(self.metas[node], inputs, self.required)
+        leaky = _leaky_ports(self.metas[node], inputs, self.required)
+        return [p for p in leaky if p != Y_PORT] if node in self.targets else leaky
 
     def node_tags(self, node: str) -> frozenset[Tag]:
         if node not in self.memo:

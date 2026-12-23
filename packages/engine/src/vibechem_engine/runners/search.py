@@ -11,18 +11,28 @@ like any other validation node, so a candidate's results are those of a separate
 ``validate.cv`` run of its chain. Generated node ids start with ``<S>.c<i>``.
 
 A ``validate.nested_cv`` node is expanded the same way (its outer folds run on these
-branches, METHODS.md#nested-cv). It also sets the search's workers w = min(``effective_jobs(n_jobs)``, executor workers)
+branches, METHODS.md#nested-cv).
+
+A search node of a ``validate.validation`` sub-run has the key ``choices`` (:class:`Choices`)
+instead of a ``search_space``: the combinations of the groups and values to try before the
+model (ADR-013), each with a model of its own. Their branches hang on the validated rows
+themselves, and :attr:`Search.shared` names the steps that several of them begin with, so that
+the runner computes each of those once per fold.
+
+:func:`expand_search` also sets the search's workers w = min(``effective_jobs(n_jobs)``, executor workers)
 and checks the serial limit (METHODS.md N31, decision by Quan: option A).
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
-from vibechem_core.block import parse_params
+from vibechem_core.block import SearchOption, parse_params
 from vibechem_core.blocks.validate.cv import CrossValidation, CVParams
 from vibechem_core.blocks.validate.grid_search import (
     Chain,
@@ -37,10 +47,33 @@ from vibechem_core.blocks.validate.grid_search import (
 from vibechem_core.errors import VibeChemWarning
 from vibechem_core.registry import Registry
 
-__all__ = ["GRID_SEARCH", "Search", "expand_search"]
+__all__ = ["CHOICES", "GRID_SEARCH", "Choice", "Choices", "Search", "expand_search"]
 
 GRID_SEARCH = GridSearch.block_id
+CHOICES = "choices"  # key of a search node document
 _CV_PARAMS = frozenset(f.name for f in dataclasses.fields(CVParams))
+
+type Stream = tuple[str, str]  # (node, output port)
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    """One combination: its steps as ``(node of the pipeline, block, params)``, the model last,
+    and the block (with its own parameters) that cross-validates it."""
+
+    steps: tuple[tuple[str, str, Mapping[str, Any]], ...]
+    cv_block: str = CrossValidation.block_id
+    cv_params: Mapping[str, Any] = dataclasses.field(default_factory=dict[str, Any])
+
+
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """The combinations of a search: ``rows`` feeds the first step of each, and ``sides`` has
+    the other inputs ``(port, source)`` of the pipeline nodes the steps come from."""
+
+    rows: Stream
+    choices: tuple[Choice, ...]
+    sides: Mapping[str, Sequence[tuple[str, Stream]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,12 +81,14 @@ class Search:
     """One expanded search: per candidate its chain and its ``validate.cv`` node id, in
     candidate order; ``workers`` = the core budget of the stages with its branch tasks;
     ``warning`` = ``VALIDATION_SEARCH_PARALLEL_ONLY`` for the search node, if raised;
-    ``generated`` = every added node by id, with the ``validate.cv`` node id of its candidate."""
+    ``generated`` = every added node by id, with the ``validate.cv`` node id of its candidate;
+    ``shared`` = by added step, a name that is equal for steps that compute the same."""
 
     branches: list[tuple[Chain, str]]
     workers: int
     warning: VibeChemWarning | None
     generated: dict[str, str]
+    shared: dict[str, str] = dataclasses.field(default_factory=dict[str, str])
 
 
 def expand_search(
@@ -81,6 +116,13 @@ def expand_search(
     raw: Mapping[str, Any] = search.get("params", {})
     params = cast(GridSearchParams, parse_params(registry.get(search["block_id"]).params_type, raw))
 
+    workers = min(effective_jobs(params.n_jobs, cpu_count), max_workers)
+    cv_params = {k: v for k, v in raw.items() if k in _CV_PARAMS}
+    if CHOICES in search:
+        folds = next((e["from_node"], e["from_port"]) for e in edges if e["to_node"] == node_id and e["to_port"] == "folds")  # fmt: skip
+        more, wires, found = _expand_choices(node_id, folds, search[CHOICES], cv_params, registry, workers)  # fmt: skip
+        return {**pipeline, "nodes": nodes + more, "edges": edges + wires}, found
+
     def into(node: str, port: str) -> dict[str, Any]:
         return next(e for e in edges if e["to_node"] == node and e["to_port"] == port)
 
@@ -106,12 +148,10 @@ def expand_search(
                     if type(cand_lv) is int and cand_lv > m:
                         m = cand_lv
     check_search_size(len(chains), m)
-    workers = min(effective_jobs(params.n_jobs, cpu_count), max_workers)
     warning = check_serial(len(chains) * m, workers)
     first = registry.meta(model["block_id"]).inputs[0].port_id
     feed = into(model["node_id"], first)
     others = [e for e in edges if e["to_node"] == model["node_id"] and e["to_port"] != first]
-    cv_params = {k: v for k, v in raw.items() if k in _CV_PARAMS}
 
     branches: list[tuple[Chain, str]] = []
     generated: dict[str, str] = {}
@@ -154,3 +194,62 @@ def expand_search(
         generated.update((n["node_id"], cand) for n in nodes[start:])
     expanded = {**pipeline, "nodes": nodes, "edges": edges}
     return expanded, Search(branches, workers, warning, generated)
+
+
+def _expand_choices(
+    node_id: str,
+    folds: Stream,
+    found: Choices,
+    cv_params: Mapping[str, Any],
+    registry: Registry,
+    workers: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], Search]:
+    """The branch nodes and edges of a search over ``found``, and the :class:`Search`."""
+    m = 1  # largest LV count, for the size caps of N31
+    for choice in found.choices:
+        _, block_id, params = choice.steps[-1]
+        tuning = getattr(registry.get(block_id), "tuning_param", None)
+        if tuning is not None:
+            m = max(m, getattr(parse_params(registry.get(block_id).params_type, params), tuning))  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
+    check_search_size(len(found.choices), m)
+    warning = check_serial(len(found.choices) * m, workers)
+
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+    branches: list[tuple[Chain, str]] = []
+    generated: dict[str, str] = {}
+    shared: dict[str, str] = {}
+
+    def wire(cv: str, source: Stream, node: str, port: str) -> None:
+        edges.append(
+            {"edge_id": f"{cv}.e{len(edges)}", "from_node": source[0], "from_port": source[1],
+             "to_node": node, "to_port": port}
+        )  # fmt: skip
+
+    for i, choice in enumerate(found.choices):
+        cv, before, name = f"{node_id}.c{i}", found.rows, ""
+        chain: list[SearchOption] = []
+        for j, (origin, block_id, params) in enumerate(choice.steps):
+            meta = registry.meta(block_id)
+            is_model = j == len(choice.steps) - 1
+            step_id = f"{cv}.model" if is_model else f"{cv}.s{j}"
+            parsed = cast(Any, parse_params(registry.get(block_id).params_type, params))  # pyright: ignore[reportUnknownVariableType]
+            full = json.loads(json.dumps(dataclasses.asdict(parsed)))  # tuples -> lists
+            sides = found.sides.get(origin, ())
+            text = json.dumps([name, block_id, full, sides], sort_keys=True)
+            name = hashlib.sha256(text.encode()).hexdigest()
+            chain.append(SearchOption(block_id, full))
+            nodes.append({"node_id": step_id, "block_id": block_id, "params": dict(params)})
+            generated[step_id], shared[step_id] = cv, name
+            wire(cv, before, step_id, meta.inputs[0].port_id)
+            for port_id, source in sides:
+                wire(cv, source, step_id, port_id)
+            port = next(p.port_id for p in meta.outputs if p.port_type == "Model") if is_model else spectra_output(meta)  # fmt: skip
+            before = (step_id, str(port))
+        own = {**cv_params, **choice.cv_params}
+        nodes.append({"node_id": cv, "block_id": choice.cv_block, "params": own})
+        generated[cv] = cv
+        wire(cv, before, cv, "model")
+        wire(cv, folds, cv, "folds")
+        branches.append((tuple(chain), cv))
+    return nodes, edges, Search(branches, workers, warning, generated, shared)

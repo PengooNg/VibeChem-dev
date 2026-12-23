@@ -93,6 +93,15 @@ def _search_fits(params: Any, folds: int, _n: int) -> int:
     return folds * _combinations(params.search_space) + 1
 
 
+def _validation_fits(params: Any, _folds: int, n: int) -> int:
+    """The tests of one model without combinations; :mod:`.estimates` counts a whole node."""
+    from vibechem_core.blocks.validate import parse_tests  # noqa: PLC0415  (scikit-learn)
+    from vibechem_engine.api.estimates import _test_fits  # noqa: PLC0415  # pyright: ignore[reportPrivateUsage]  (it imports this table)
+
+    found = [_test_fits(test, n, 1) for test in parse_tests(params.tests)]
+    return sum(1 if f is None else f[0] for f in found)
+
+
 def _nested_fits(params: Any, folds: int, n: int) -> int:
     inner = fold_count(params.inner_folds.block_id, params.inner_folds.params, n) or 1
     return (folds + 1) * (inner * _combinations(params.search_space) + 1)
@@ -149,6 +158,8 @@ LIMITS: Mapping[str, BlockLimit] = {
     "validate.permutation": BlockLimit(("n_permutations",), _permutation_fits, 2000),
     "validate.grid_search": BlockLimit(("search_space",), _search_fits, 500),
     "validate.nested_cv": BlockLimit(("search_space", "inner_folds"), _nested_fits, 500),
+    # The limit of the test with the most fits applies (one of the four above)
+    "validate.validation": BlockLimit(("tests",), _validation_fits, 1000),
 }
 
 

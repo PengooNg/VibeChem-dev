@@ -34,6 +34,7 @@ __all__ = [
     "Step",
     "expand_combinations",
     "expand_path",
+    "first_steps",
     "sequential_candidates",
     "validation_targets",
 ]
@@ -96,6 +97,12 @@ def expand_path(search: SearchGraph, path: Sequence[str]) -> list[CandidateChain
         tuning = search.tuning_values(steps[-1].node_id) if steps else None
         chains.append(CandidateChain(steps, None if tuning is None else tuple(tuning)))
     return chains
+
+
+def first_steps(search: SearchGraph, unit: str) -> tuple[Step, ...]:
+    """The first way through ``unit``, a node or a group; for one with nothing to choose, the
+    only one."""
+    return tuple(o.step for o in _ways(search, unit)[0])
 
 
 def sequential_candidates(pipeline: Mapping[str, Any], registry: Registry, target: str) -> int:
