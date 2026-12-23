@@ -86,6 +86,30 @@
       "connect_data": "Kết nối dữ liệu",
       "connect_port": "Kết nối: {{what}}",
       "choose_dataset": "Nhập hoặc chọn bộ dữ liệu"
+    },
+    "pill": {
+      "add_inner": "Thêm fold bên trong cho {{name}}",
+      "card_one": "{{name}}, {{count}} mục",
+      "card_other": "{{name}}, {{count}} mục",
+      "more_one": "còn {{count}} mục",
+      "more_other": "còn {{count}} mục",
+      "add": "Thêm vào {{name}}"
+    },
+    "exec_group": {
+      "best_of": "Tốt nhất trong",
+      "one_of": "Một trong",
+      "all_of": "Tất cả",
+      "combinations_one": "{{count, number}} tổ hợp",
+      "combinations_other": "{{count, number}} tổ hợp",
+      "options_one": "{{count, number}} lựa chọn",
+      "options_other": "{{count, number}} lựa chọn",
+      "unit": "1 tổ hợp",
+      "add_member": "Thêm một khối khác.",
+      "too_many": "{{count, number}} tổ hợp; giới hạn là {{limit, number}}. Hãy bỏ bớt một khối hoặc một số giá trị cần thử.",
+      "winner": "Tốt nhất sau lần chạy trước: {{name}}",
+      "use_winner": "Dùng mục này: {{name}}",
+      "use_this": "Dùng mục này",
+      "fold": "Thu gọn {{name}}"
     }
   },
   "state": {
@@ -238,7 +262,8 @@
           "mode.options.mirror": "Đối xứng gương",
           "mode.options.constant": "Đệm bằng số 0",
           "mode.options.wrap": "Quấn vòng"
-        }
+        },
+        "short_title": "Savitzky–Golay"
       },
       "msc": {
         "title": "MSC",
@@ -543,7 +568,8 @@
           "algorithm": "Thuật toán",
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
-        }
+        },
+        "short_title": "PLSR"
       },
       "plsda": {
         "title": "PLS-DA",
@@ -554,7 +580,8 @@
           "n_components_mode": "Cách chọn số LV",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này"
-        }
+        },
+        "short_title": "PLS-DA"
       },
       "pcr": {
         "title": "Hồi quy thành phần chính (PCR)",
@@ -871,6 +898,32 @@
         "params": {
           "y_column": "Cột y",
           "alpha": "Mức ý nghĩa"
+        }
+      },
+      "validation": {
+        "title": "Kiểm định",
+        "tip": "Chạy kiểm định chéo, tập kiểm tra hoặc kiểm định hoán vị cho một hoặc nhiều mô hình đã nối trong một nút; chọn biến tiềm ẩn và tiền xử lý bên trong các fold.",
+        "search": "kiểm định, CV, kiểm định chéo, tập kiểm tra, kiểm định hoán vị, fold, lồng nhau, RMSECV, RMSEP",
+        "params": {
+          "aggregation": "Gộp các fold",
+          "aggregation.options.pooled": "Gộp chung",
+          "aggregation.options.fold_mean": "Trung bình các fold",
+          "lv_rule": "Quy tắc chọn số LV",
+          "lv_rule.options.global_min": "Cực tiểu toàn cục",
+          "lv_rule.options.one_se": "Quy tắc một sai số chuẩn",
+          "lv_rule.options.ttest": "Kiểm định t ghép cặp",
+          "lv_rule.options.wold": "Tiêu chí R của Wold",
+          "lv_rule.options.haaland_thomas": "Kiểm định F Haaland–Thomas",
+          "lv_rule.options.van_der_voet": "Kiểm định ngẫu nhiên hoá van der Voet",
+          "alpha": "Mức ý nghĩa (kiểm định t)",
+          "wold_threshold": "Ngưỡng R của Wold",
+          "f_alpha": "Mức ý nghĩa (kiểm định F)",
+          "randomisation_alpha": "Mức ý nghĩa (kiểm định ngẫu nhiên hoá)",
+          "n_randomisations": "Số lần ngẫu nhiên hoá",
+          "micro_metrics": "Chỉ số trung bình vi mô",
+          "severe_imbalance_ratio": "Tỉ lệ mất cân bằng lớp nghiêm trọng",
+          "y_variance_ratio": "Ngưỡng cảnh báo tỉ lệ phương sai y",
+          "tests": "Các kiểm định"
         }
       }
     },
@@ -1477,7 +1530,14 @@
       "block_version_mismatch": "khối này được lưu bằng phiên bản không khớp với phiên bản đã cài. Hãy xóa khối rồi thêm lại.",
       "folds_source_mismatch": "các phần chia (folds) và mô hình phải đến từ cùng một tập dữ liệu.",
       "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này.",
-      "test_branch_mismatch": "Phổ thử không đi qua phần đầu của chuỗi tiền xử lý khi huấn luyện mô hình, nên không thể áp dụng chuỗi đó. Huấn luyện: {{expected}}; nhánh thử: {{found}}. Hãy nối trực tiếp các hàng thử vào khối tập thử, hoặc cho chúng qua cùng các bước đầu."
+      "test_branch_mismatch": "Phổ thử không đi qua phần đầu của chuỗi tiền xử lý khi huấn luyện mô hình, nên không thể áp dụng chuỗi đó. Huấn luyện: {{expected}}; nhánh thử: {{found}}. Hãy nối trực tiếp các hàng thử vào khối tập thử, hoặc cho chúng qua cùng các bước đầu.",
+      "group_member_invalid": "khối này ({{block_id}}) không thể nằm trong nhóm {{kind}} “{{group_id}}” ({{reason}}).",
+      "group_too_deep": "nhóm {{kind}} “{{group_id}}” lồng sâu hơn {{limit}} cấp.",
+      "group_too_small": "nhóm {{kind}} “{{group_id}}” cần ít nhất {{minimum}} thành viên (hiện có {{n_members}}).",
+      "group_ties_invalid": "quan hệ thứ tự ({{tie}}) trong nhóm {{kind}} “{{group_id}}” không hợp lệ.",
+      "group_unresolved": "nhóm “{{group_id}}” vẫn chưa được chọn; hãy nối nó vào khối Kiểm định hoặc chọn bằng “Dùng mục này”.",
+      "validation_required": "hãy thêm khối Kiểm định để đánh giá lựa chọn này.",
+      "too_many_combinations": "lựa chọn này có {{n_combinations}} tổ hợp, vượt quá giới hạn {{limit}}. Hãy bớt khối hoặc số giá trị cần thử (dùng lần lượt: {{n_one_after_another}})."
     },
     "project": {
       "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
@@ -1620,7 +1680,65 @@
     "show_student_tips": "Hiển thị gợi ý cho sinh viên",
     "update_check": "Kiểm tra bản cập nhật hằng ngày",
     "update_not_saved": "Không lưu được cài đặt này.",
-    "night_theme": "Giao diện ban đêm"
+    "night_theme": "Giao diện ban đêm",
+    "all": {
+      "help_about": "Giới thiệu về {{name}}",
+      "not_applied": "Đã lưu ngay; thiết lập này chưa thay đổi ứng dụng.",
+      "memory": "Giới hạn bộ nhớ",
+      "auto_run_limit": "Giới hạn tự chạy",
+      "seed": "Hạt giống ngẫu nhiên",
+      "cache_size": "Kích thước bộ nhớ đệm",
+      "limit_low": "Thấp",
+      "limit_medium": "Trung bình",
+      "limit_high": "Cao",
+      "limit_unlimited": "Không giới hạn",
+      "cores_help": "Số nhân CPU mà một lần chạy dùng cùng lúc. Nhiều nhân hơn có thể nhanh hơn nhưng để ít tài nguyên hơn cho chương trình khác.",
+      "memory_help": "Phần trăm bộ nhớ trống mà một lần chạy được phép dùng.",
+      "auto_run_limit_help": "Khối có khối lượng công việc lớn hơn ngưỡng này sẽ chờ lệnh Chạy. Mức Thấp phù hợp với máy nhỏ; mức Không giới hạn vẫn chờ khi thiếu bộ nhớ.",
+      "seed_help": "Số bắt đầu của mọi lựa chọn ngẫu nhiên. Cùng hạt giống sẽ cho kết quả giống hệt.",
+      "cache_help": "Dung lượng đĩa trong dự án để lưu kết quả của các khối chưa thay đổi, để chúng không chạy lại.",
+      "cache_no_project": "Mở một dự án để xóa bộ nhớ đệm của dự án đó.",
+      "cache_used": "Bộ nhớ đệm dự án này: {{size}} GB",
+      "cache_clear": "Xóa bộ nhớ đệm chưa dùng",
+      "versions": "Engine {{engine}} · Python {{python}} · Bộ nhớ {{memory}} GB",
+      "density_comfortable": "Thoải mái",
+      "density_compact": "Gọn",
+      "font_small": "Nhỏ",
+      "font_medium": "Vừa",
+      "font_large": "Lớn",
+      "motion_system": "Theo máy tính",
+      "motion_reduced": "Giảm chuyển động",
+      "decimal_point": "Dấu chấm (1.5)",
+      "decimal_comma": "Dấu phẩy (1,5)",
+      "sig_figs": "Chữ số có nghĩa",
+      "general": "Chung",
+      "profile": "Hồ sơ",
+      "profile_note": "Hồ sơ chưa khả dụng. Các thiết lập này áp dụng cho máy tính này.",
+      "appearance": "Giao diện",
+      "font_size": "Cỡ chữ",
+      "density": "Mật độ",
+      "motion": "Chuyển động",
+      "language": "Ngôn ngữ và số",
+      "decimal_sign": "Dấu thập phân",
+      "sig_figs_help": "Số chữ số hiển thị của một số, tính từ chữ số khác 0 đầu tiên.",
+      "computing": "Tính toán",
+      "projects": "Dự án",
+      "autosave": "Tự động lưu",
+      "autosave_change": "Sau mỗi thay đổi",
+      "autosave_seconds": "Mỗi {{seconds}} giây",
+      "projects_note": "Dự án mới trong thư mục đã có tệp sẽ được tạo trong một thư mục con bên trong.",
+      "import": "Nhập",
+      "import_note": "Bạn chọn cách đọc từng tệp trong cửa sổ nhập.",
+      "plots": "Biểu đồ và hình",
+      "plots_note": "Bạn chọn kích thước và định dạng của hình khi xuất.",
+      "help": "Trợ giúp",
+      "updates": "Cập nhật và quyền riêng tư",
+      "privacy_note": "Dữ liệu của bạn ở lại trên máy này. Ứng dụng chỉ dùng mạng để kiểm tra cập nhật.",
+      "advanced": "Nâng cao",
+      "title": "Tất cả cài đặt",
+      "close": "Đóng",
+      "open": "Tất cả cài đặt…"
+    }
   },
   "shortcuts": {
     "title": "Phím tắt",
@@ -1976,7 +2094,11 @@
     "step_add": "thêm {{name}}",
     "step_delete": "xóa {{name}}",
     "step_move": "di chuyển {{name}}",
-    "step_connect": "nối các khối"
+    "step_connect": "nối các khối",
+    "export_model": "Mô hình (.vcm)…",
+    "export_figure": "Hình…",
+    "popout_panel": "Bảng khối",
+    "bring_all_back": "Đưa tất cả trở lại"
   },
   "diagnostics": {
     "copied": "Đã sao chép thông tin chẩn đoán",
@@ -2289,7 +2411,10 @@
       "missing_unknown": "Mở mục này để đếm số giá trị thiếu."
     },
     "results": {
-      "empty": "Chọn một khối trên canvas để xem kết quả của khối đó."
+      "empty": "Chọn một khối trên canvas để xem kết quả của khối đó.",
+      "this_block": "Khối này",
+      "compare": "So sánh mô hình",
+      "view": "Chế độ xem kết quả"
     },
     "problems": {
       "none": "Không tìm thấy vấn đề nào.",
@@ -2297,6 +2422,54 @@
       "error": "Lỗi",
       "warning": "Cảnh báo",
       "show": "Hiện khối này trên canvas"
+    },
+    "compare": {
+      "verdict": {
+        "untested": "Chưa kiểm định: thêm khối So sánh mô hình để xem {{name}} có thực sự tốt hơn các mô hình khác không.",
+        "none": "Không có mô hình nào thực sự tốt hơn các mô hình khác (p ≥ 0.10).",
+        "best": "{{name}} thực sự tốt hơn các mô hình khác (p < 0.10).",
+        "some": "{{name}} không thực sự tốt hơn {{others}} (p ≥ 0.10)."
+      },
+      "first_passed": "Mô hình đầu tiên đạt yêu cầu",
+      "model": "Mô hình",
+      "column": {
+        "accuracy": "Độ chính xác (CV)",
+        "rmsecv": "RMSECV",
+        "pValue": "p so với tốt nhất",
+        "rmsep": "RMSEP",
+        "r2": "R² (CV)",
+        "nComponents": "Số thành phần",
+        "bias": "Độ lệch (CV)",
+        "slope": "Độ dốc (CV)",
+        "rpd": "RPD (CV)",
+        "permP": "p hoán vị",
+        "runtimeS": "Thời gian chạy (s)"
+      },
+      "steps": "Các bước",
+      "fold_errors": "Sai số theo fold",
+      "actions": "Thao tác",
+      "overlay_row": "Vẽ {{name}}",
+      "strip": "{{n}} sai số fold, từ {{low}} đến {{high}}",
+      "spread": "{{n}} lần lặp: từ {{low}} đến {{high}}",
+      "hide": "Ẩn {{name}}",
+      "show_hidden": "Hiện mục đã ẩn ({{n}})",
+      "copy_tsv": "Sao chép TSV",
+      "export_csv": "Xuất CSV",
+      "more_columns": "Thêm cột",
+      "overlay_title": "Dự đoán so với đo thực tế",
+      "empty": "Nối các mô hình vào một khối Kiểm định để so sánh chúng.",
+      "partial": "Phiên bản này chỉ hiển thị số liệu của một mô hình trong khối Kiểm định có nhiều mô hình.",
+      "different_folds": "Các fold khác nhau nên không so sánh được",
+      "wire_one": "Nối vào cùng một khối Kiểm định",
+      "group": "Cùng fold, nhóm {{n}}",
+      "not_run": "Chạy quy trình để so sánh các mô hình này.",
+      "one_model": "Nhân bản mô hình này để so sánh",
+      "duplicate": "Nhân bản mô hình",
+      "confirm_test_set": "Xác nhận mô hình thắng trên một tập kiểm tra.",
+      "classification": "Phân loại",
+      "regression": "Hồi quy",
+      "repeat_unavailable": "Dùng khối Repeated k-fold để lặp lại các fold này.",
+      "repeat": "Lặp lại {{n}} lần"
     }
   },
   "viewers": {
@@ -2400,6 +2573,41 @@
       "none": "Chọn một cột",
       "missing": "{{name}} (không có trong dữ liệu)",
       "all_y": "Tất cả các cột Y"
+    },
+    "validation": {
+      "train": "Huấn luyện",
+      "val": "Kiểm định",
+      "test": "Kiểm tra",
+      "map_label": "Bản đồ fold: {{folds, number}} fold theo dọc, {{samples, number}} mẫu theo ngang, trong đó {{test, number}} mẫu thuộc tập kiểm tra",
+      "samples_one": "{{count, number}} mẫu theo ngang",
+      "samples_other": "{{count, number}} mẫu theo ngang",
+      "sampled": "Vẽ 1 trong mỗi {{every, number}} mẫu",
+      "more_folds_one": "còn {{count, number}} fold",
+      "more_folds_other": "còn {{count, number}} fold",
+      "choose_column": "Chọn một cột",
+      "column": "Cột",
+      "share": "Tỉ lệ giữ lại cho kiểm tra",
+      "use_this": "Dùng mục này",
+      "agreement": "được chọn ở {{chosen, number}} trên {{folds, number}} fold",
+      "combination": "Tổ hợp",
+      "lv": "LV",
+      "inner_error": "Sai số bên trong",
+      "used_for_choosing": "dùng để chọn",
+      "outer_error": "Sai số bên ngoài",
+      "no_preprocessing": "không tiền xử lý",
+      "best": "Tốt nhất",
+      "use_named": "Dùng mục này: {{name}}",
+      "from_column": "Từ một cột",
+      "same_folds": "Cùng một tập fold vừa dùng để chọn vừa dùng để đánh giá, nên sai số trông hơi tốt hơn thực tế. Hãy thêm fold bên trong.",
+      "add_inner": "Thêm CV 5 fold bên trong",
+      "no_data": "Nối dữ liệu để xem các fold.",
+      "fits_one": "tổng cộng {{count, number}} lần khớp",
+      "fits_other": "tổng cộng {{count, number}} lần khớp",
+      "waits": "Sẽ chờ lệnh Chạy.",
+      "runs_itself_one": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này.",
+      "runs_itself_other": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này.",
+      "test_method": "Tập kiểm tra",
+      "scheme": "Fold"
     }
   }
 }
