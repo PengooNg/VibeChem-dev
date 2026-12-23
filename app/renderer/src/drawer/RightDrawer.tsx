@@ -301,8 +301,8 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
           ? { height: `${String(heightPct)}%` }
           : { maxHeight: `${String(AUTO_MAX_HEIGHT_PCT)}%` }
       }
-      // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 px at 100 %.
-      className="nokey bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col rounded-lg border sm:w-[23.75rem]"
+      // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 / 464 px at 100 %.
+      className="nokey bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col rounded-lg border sm:w-[23.75rem] lg:w-[29rem]"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
         <div

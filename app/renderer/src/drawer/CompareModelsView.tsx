@@ -252,7 +252,7 @@ function ModelTable({
               >
                 <th scope="row" className="border-b px-1.5 py-1 text-left font-normal">
                   <div className="flex items-center gap-1">
-                    {row.points.length > 0 && (
+                    {row.points.length > 0 ? (
                       <label className="flex size-8 shrink-0 cursor-pointer items-center justify-center">
                         <input
                           type="checkbox"
@@ -266,6 +266,10 @@ function ModelTable({
                           })}
                         />
                       </label>
+                    ) : (
+                      visible.some((r) => r.points.length > 0) && (
+                        <span aria-hidden className="size-8 shrink-0" />
+                      )
                     )}
                     <div className="min-w-0">
                       <button

@@ -7,7 +7,7 @@
 :root {
   --font-ui: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
   --font-numbers: "IBM Plex Mono", ui-monospace, monospace;
-  --font-read: "Source Serif 4 Variable", "Noto Serif JP", Georgia, "Times New Roman", serif;
+  --font-read: "Source Serif 4 Variable", "IBM Plex Sans JP", Georgia, "Times New Roman", serif;
   --space-unit: 4px;
   --radius-card: 6px;
   --radius-control: 4px;

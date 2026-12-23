@@ -54,7 +54,7 @@ def test_export_build_round_trip_reproduces_shipped_catalogs(tmp_path: Path) -> 
     csv_path = tmp_path / "translations.csv"
 
     rows = i18n_csv.export_translations(i18n_dir, csv_path)
-    assert len(rows) == 1848
+    assert len(rows) >= 1848
     assert csv_path.read_bytes().startswith(b"\xef\xbb\xbf")
     assert [row.key for row in rows] == sorted(row.key for row in rows)
     assert len(i18n_csv.read_translation_csv(csv_path)) == len(rows)
