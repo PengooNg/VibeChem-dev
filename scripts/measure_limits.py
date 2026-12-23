@@ -195,22 +195,40 @@ def _task(case: Case, data: SpectralDataset) -> Callable[[], object]:
     def edge(src: str, dst: str, port: str) -> dict[str, str]:
         return {"from_node": src, "from_port": port, "to_node": dst, "to_port": port}
 
-    pipeline = Pipeline(
-        {
-            "nodes": [
-                node("data", "data.dataset", {"dataset_id": "limits"}),
-                node("folds", "validate.kfold", {"k": FOLDS}),
-                node("model", REFERENCE, {}),
-                node("check", case.block_id, case.params),
-            ],
-            "edges": [
-                edge("data", "folds", "spectra"),
-                edge("data", "model", "spectra"),
-                edge("model", "check", "model"),
-                edge("folds", "check", "folds"),
-            ],
-        }
-    )
+    if case.block_id == "validate.validation":
+        check_params = dict(case.params)
+        check_node = node("check", case.block_id, check_params)
+        check_node["tests"] = [{"id": "t1", "type": "kfold", "params": {"k": FOLDS}}]
+        pipeline = Pipeline(
+            {
+                "nodes": [
+                    node("data", "data.dataset", {"dataset_id": "limits"}),
+                    node("model", REFERENCE, {}),
+                    check_node,
+                ],
+                "edges": [
+                    edge("data", "model", "spectra"),
+                    edge("model", "check", "model"),
+                ],
+            }
+        )
+    else:
+        pipeline = Pipeline(
+            {
+                "nodes": [
+                    node("data", "data.dataset", {"dataset_id": "limits"}),
+                    node("folds", "validate.kfold", {"k": FOLDS}),
+                    node("model", REFERENCE, {}),
+                    node("check", case.block_id, case.params),
+                ],
+                "edges": [
+                    edge("data", "folds", "spectra"),
+                    edge("data", "model", "spectra"),
+                    edge("model", "check", "model"),
+                    edge("folds", "check", "folds"),
+                ],
+            }
+        )
 
     def run() -> None:
         done = pipeline.run({"limits": data}, executor=cast(Any, _InlineExecutor()))

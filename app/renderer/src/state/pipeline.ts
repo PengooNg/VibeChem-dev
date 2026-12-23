@@ -29,6 +29,11 @@ import type { BlockSummary } from "@/library/useBlocks";
 
 export type PipelineFile = Schemas["PipelineFile"];
 export type Group = Schemas["Group"];
+/** An executable search group (`best_of`, `one_of`, `all_of`; Format 3, plan §6.7). */
+export type ExecGroup = Exclude<NonNullable<PipelineFile["groups"]>[number], Group>;
+export function isExecGroup(g: NonNullable<PipelineFile["groups"]>[number]): g is ExecGroup {
+  return "kind" in g;
+}
 export type Frame = Schemas["Frame"];
 /** A free note on the canvas: a text box or an arrow (DATA_MODEL.md §6.3). */
 export type Annotation = NonNullable<PipelineFile["annotations"]>[number];
@@ -37,6 +42,7 @@ export type ArrowAnnotation = Extract<Annotation, { kind: "arrow" }>;
 type AnnotationPatch =
   Partial<Omit<TextAnnotation, "id" | "kind">> | Partial<Omit<ArrowAnnotation, "id" | "kind">>;
 type Params = PipelineFile["nodes"][number]["params"];
+type NodeFile = PipelineFile["nodes"][number];
 
 export type PipelineNode = Node<
   {
@@ -45,6 +51,9 @@ export type PipelineNode = Node<
     label?: string | null;
     blockVersion?: string;
     autoRun?: boolean | null;
+    autoRunOverride?: NodeFile["auto_run_override"];
+    tryParams?: NodeFile["try"];
+    tests?: NodeFile["tests"];
     /** Plain-text note on the block (DATA_MODEL.md §6.3, at most `NOTE_MAX` characters). */
     notes?: string | null;
   },
@@ -64,6 +73,8 @@ interface PipelineState {
   edges: Edge[];
   /** Canvas groups (ADR-012): disjoint sets of blocks that can collapse into one block. */
   groups: Group[];
+  /** Executable search groups (`best_of`, `one_of`, `all_of`; plan §6.7). */
+  execGroups: ExecGroup[];
   /** Labelled regions drawn behind blocks. */
   frames: Frame[];
   /** Free text boxes and arrows; they never change what a run computes. */
@@ -127,9 +138,13 @@ const DUPLICATE_OFFSET = 24;
 const HISTORY_LIMIT = 100;
 
 /** What undo restores: the parts of nodes and edges the user changes. */
-type Tracked = Pick<PipelineState, "nodes" | "edges" | "groups" | "frames" | "annotations">;
-const tracked = ({ nodes, edges, groups, frames, annotations }: Tracked): Tracked => ({
+type Tracked = Pick<
+  PipelineState,
+  "nodes" | "edges" | "groups" | "execGroups" | "frames" | "annotations"
+>;
+const tracked = ({ nodes, edges, groups, execGroups, frames, annotations }: Tracked): Tracked => ({
   groups,
+  execGroups,
   frames,
   annotations,
   nodes: nodes.map(({ id, type, position, data }) => ({ id, type, position, data })),
@@ -228,6 +243,7 @@ export const usePipeline = create<PipelineState>()(
       nodes: [],
       edges: [],
       groups: [],
+      execGroups: [],
       frames: [],
       annotations: [],
       unplaced: 0,
@@ -457,6 +473,8 @@ export const usePipeline = create<PipelineState>()(
         return copies.map((a) => a.id);
       },
       load: ({ nodes, edges, groups = [], frames = [], annotations = [], ...meta }) => {
+        const visualGroups = groups.filter((g): g is Group => !isExecGroup(g));
+        const execGroups = groups.filter(isExecGroup);
         const ids = [
           ...nodes.map((n) => n.node_id),
           ...edges.map((e) => e.edge_id),
@@ -466,7 +484,8 @@ export const usePipeline = create<PipelineState>()(
         ];
         set({
           meta,
-          groups,
+          groups: visualGroups,
+          execGroups,
           frames,
           annotations,
           nodes: nodes.map((n) => ({
@@ -479,6 +498,9 @@ export const usePipeline = create<PipelineState>()(
               label: n.label,
               blockVersion: n.block_version,
               ...(n.auto_run != null ? { autoRun: n.auto_run } : {}),
+              ...(n.auto_run_override != null ? { autoRunOverride: n.auto_run_override } : {}),
+              ...(n.try != null ? { tryParams: n.try } : {}),
+              ...(n.tests != null ? { tests: n.tests } : {}),
               ...(n.notes != null ? { notes: n.notes } : {}),
             },
           })),
@@ -666,9 +688,12 @@ export function toDocument(
     nodes,
     edges,
     groups,
+    execGroups = [],
     frames,
     annotations,
-  }: Pick<PipelineState, "meta" | "nodes" | "edges" | "groups" | "frames" | "annotations">,
+  }: Pick<PipelineState, "meta" | "nodes" | "edges" | "groups" | "frames" | "annotations"> & {
+    execGroups?: ExecGroup[];
+  },
   versions: Readonly<Record<string, string>>,
 ): PipelineFile | null {
   if (meta === null) return null;
@@ -684,12 +709,15 @@ export function toDocument(
       position: { x: n.position.x, y: n.position.y },
       label: n.data.label ?? null,
       ...(n.data.autoRun != null ? { auto_run: n.data.autoRun } : {}),
+      ...(n.data.autoRunOverride != null ? { auto_run_override: n.data.autoRunOverride } : {}),
+      ...(n.data.tryParams != null ? { try: n.data.tryParams } : {}),
+      ...(n.data.tests != null ? { tests: n.data.tests } : {}),
       ...(n.data.notes != null ? { notes: n.data.notes } : {}),
     });
   }
   return {
     ...meta,
-    groups,
+    groups: [...groups, ...execGroups],
     frames,
     ...(annotations.length > 0 ? { annotations } : {}), // absent means none (§6.3)
     nodes: out,

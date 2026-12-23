@@ -617,6 +617,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AllOfGroup */
+        AllOfGroup: {
+            /**
+             * Folded
+             * @default false
+             */
+            folded?: boolean;
+            /** Group Id */
+            group_id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "all_of";
+            /**
+             * Members
+             * @default []
+             */
+            members?: string[];
+        };
         /** ArrowAnnotation */
         ArrowAnnotation: {
             /** Id */
@@ -634,6 +654,64 @@ export interface components {
             y1: number;
             /** Y2 */
             y2: number;
+        };
+        /** ArrowNote */
+        ArrowNote: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "arrow";
+            /** Note Id */
+            note_id: string;
+            /** X */
+            x: number;
+            /** X2 */
+            x2: number;
+            /** Y */
+            y: number;
+            /** Y2 */
+            y2: number;
+        };
+        /** @enum {string} */
+        AutoRunLimit: "low" | "medium" | "high" | "unlimited";
+        /** BestOfGroup */
+        BestOfGroup: {
+            /**
+             * Allow Skip
+             * @default true
+             */
+            allow_skip?: boolean;
+            /**
+             * Folded
+             * @default false
+             */
+            folded?: boolean;
+            /** Group Id */
+            group_id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "best_of";
+            /**
+             * Members
+             * @default []
+             */
+            members?: string[];
+            /**
+             * Scaling Last
+             * @default true
+             */
+            scaling_last?: boolean;
+            /**
+             * Ties
+             * @default []
+             */
+            ties?: [
+                string,
+                string
+            ][];
         };
         /**
          * BlockDetail
@@ -1679,6 +1757,8 @@ export interface components {
         Node: {
             /** Auto Run */
             auto_run?: boolean | null;
+            /** Auto Run Override */
+            auto_run_override?: ("auto" | "always" | "wait") | null;
             /** Block Id */
             block_id: string;
             /** Block Version */
@@ -1694,6 +1774,35 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
             position: components["schemas"]["Position"];
+            /** Tests */
+            tests?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[] | null;
+            /** Try */
+            try?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+        };
+        /**
+         * NodeLimitsOut
+         * @description What a node would compute and why it waits for Run (``estimates.NodeLimits``); a limit
+         *     is ``None`` where none applies.
+         */
+        NodeLimitsOut: {
+            /** Fits */
+            fits: number | null;
+            /** Fits Limit */
+            fits_limit: number | null;
+            /** Free Memory */
+            free_memory: number;
+            /** Memory Bytes */
+            memory_bytes: number | null;
+            /** Values */
+            values: number | null;
+            /** Values Limit */
+            values_limit: number | null;
+            /** Wait Reason */
+            wait_reason: ("fits" | "values" | "memory" | "unknown") | null;
         };
         /** NodeOutput */
         NodeOutput: {
@@ -1794,6 +1903,31 @@ export interface components {
              */
             type: "node.state";
         };
+        /** OneOfGroup */
+        OneOfGroup: {
+            /**
+             * Allow None
+             * @default false
+             */
+            allow_none?: boolean;
+            /**
+             * Folded
+             * @default false
+             */
+            folded?: boolean;
+            /** Group Id */
+            group_id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "one_of";
+            /**
+             * Members
+             * @default []
+             */
+            members?: string[];
+        };
         /**
          * OpenProject
          * @description ``POST /projects/open`` body.
@@ -1893,11 +2027,16 @@ export interface components {
              * Groups
              * @default []
              */
-            groups?: components["schemas"]["Group"][];
+            groups?: (components["schemas"]["Group"] | components["schemas"]["OneOfGroup"] | components["schemas"]["AllOfGroup"] | components["schemas"]["BestOfGroup"])[];
             /** Name */
             name: string;
             /** Nodes */
             nodes: components["schemas"]["Node"][];
+            /**
+             * Notes
+             * @default []
+             */
+            notes?: (components["schemas"]["TextNote"] | components["schemas"]["ArrowNote"])[];
             /** Pipeline Id */
             pipeline_id: string;
             /** Revision */
@@ -2089,6 +2228,10 @@ export interface components {
             metrics: {
                 [key: string]: number | null;
             };
+            /** Models */
+            models?: {
+                [key: string]: unknown;
+            }[] | null;
             /** Outer */
             outer?: components["schemas"]["OuterFoldChoice"][] | null;
             /** Per Column */
@@ -2339,6 +2482,7 @@ export interface components {
          * @description ``GET``/``PUT /settings`` body (DATA_MODEL.md §2.2); ``PUT`` sends the full object.
          */
         Settings: {
+            auto_run_limit: components["schemas"]["AutoRunLimit"];
             /** Cache Cap Bytes */
             cache_cap_bytes: number;
             /** Cores To Use */
@@ -2356,9 +2500,10 @@ export interface components {
             show_student_tips: boolean;
             /**
              * Theme
+             * @default daylight
              * @enum {string}
              */
-            theme: "daylight" | "golden-hour" | "moonlight" | "campfire";
+            theme?: "daylight" | "moonlight";
         };
         /** SkippedTemplate */
         SkippedTemplate: {
@@ -2702,6 +2847,22 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** TextNote */
+        TextNote: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text";
+            /** Note Id */
+            note_id: string;
+            /** Text */
+            text: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** Validation */
         Validation: {
             /** Est S */
@@ -2712,6 +2873,10 @@ export interface components {
             issues: components["schemas"]["Issue"][];
             /** Leakage Safe */
             leakage_safe: boolean;
+            /** Limits */
+            limits?: {
+                [key: string]: components["schemas"]["NodeLimitsOut"];
+            };
             /** Stale Nodes */
             stale_nodes: string[];
             /** Valid */
