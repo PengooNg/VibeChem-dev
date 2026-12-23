@@ -4,7 +4,7 @@
 // sample id, octane, 900–1700 nm). Only the system file dialogs are answered by the test.
 import { expect, test } from "@playwright/test";
 
-import { clickNewProject, withApp } from "./qa";
+import { clickNewProject, expectOutputShape, withApp } from "./qa";
 import { GASOLINE_CSV } from "./seed";
 
 test("the reference CSV gets the right suggested roles and runs in the app", async () => {
@@ -30,7 +30,9 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
     await expect(panel).toBeHidden({ timeout: 30_000 });
     await expect(window.locator(".react-flow__node")).toHaveCount(1);
     await window.getByRole("button", { name: "Run", exact: true }).click();
+    const dataset = window.locator(".react-flow__node");
+    await expect(dataset.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
     // 60 samples × 401 wavelengths reached the canvas.
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });
+    await expectOutputShape(window, dataset.getByText("Dataset"), "60 × 401");
   });
 });

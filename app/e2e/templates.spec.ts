@@ -35,12 +35,7 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
       timeout: 15_000,
     });
     await autoRunOff(window);
-    await window
-      .getByRole("button", {
-        name: "NIR calibration: PLS with nested CV",
-        exact: true,
-      })
-      .click();
+    await window.getByRole("button", { name: /^NIR calibration: PLS with nested CV/ }).click();
 
     // The template's nodes are on the canvas and the blank starting tab has been replaced.
     for (const id of ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_folds", "nd_cv"]) {

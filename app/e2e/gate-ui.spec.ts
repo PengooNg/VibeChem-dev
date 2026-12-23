@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { _electron as electron, type ElectronApplication, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { clickOpenProject } from "./qa";
+import { clickOpenProject, openProjectButton } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
@@ -63,9 +63,7 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800);
     });
-    await expect(window.getByRole("button", { name: "Open project" })).toBeVisible({
-      timeout: 90_000,
-    });
+    await expect(openProjectButton(window)).toBeVisible({ timeout: 90_000 });
     const conn = await window.evaluate(async () => {
       const bridge = (globalThis as unknown as { vibechem?: PreloadBridge }).vibechem;
       if (bridge === undefined) throw new Error("window.vibechem preload missing");
@@ -143,7 +141,7 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
       headers: { "If-Match": String(current.revision) },
       body: JSON.stringify({
         ...current,
-        format_version: 2,
+        format_version: 3,
         nodes: [
           node("nd_flat", "data.dataset", { dataset_id: flatId }, 40, 40),
           node("nd_snv", "preprocess.snv", { ddof: 1 }, 300, 40),
@@ -190,7 +188,7 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
     await run(["nd_snv"]);
     const snv = canvas.getByRole("group", { name: "SNV", exact: true });
     await expect(snv.locator('[data-state="error"]')).toBeVisible({ timeout: 30_000 });
-    await snv.click();
+    await snv.getByText("SNV").click(); // the title: the glyph in the middle is the Run button
     const inspector = window.getByRole("complementary", { name: "Inspector" });
     const reason =
       "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.";
@@ -220,7 +218,7 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
     }
 
     // R107 (b): the Spectra plot of the gasoline dataset has a name and a summary.
-    await window.getByTestId("rf__node-nd_src").click();
+    await window.getByTestId("rf__node-nd_src").getByText("Dataset").click();
     await window.getByRole("tab", { name: "Spectra" }).click();
     const plot = window.getByRole("img", { name: /Spectra plot: Absorbance against Wavelength/ });
     await expect(plot.first()).toBeVisible({ timeout: 30_000 });

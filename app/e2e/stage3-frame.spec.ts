@@ -180,8 +180,8 @@ test("axe: tabs and the open template menu pass aria-required-children and label
     await openProject(window);
     await window.getByRole("button", { name: "New pipeline" }).click();
     await expect(pipelineTabs(window)).toHaveCount(2);
-    // Tab 1 has blocks. The template cards of an empty canvas and the resource chip before its first
-    // reading still fail label-content-name-mismatch (reported with Task 3.6).
+    // Tab 1 has blocks (stage4-canvas.spec.ts scans the start screen). The resource chip before its
+    // first reading still fails label-content-name-mismatch (reported with Task 3.6).
     await pipelineTabs(window).first().click();
     await expect(window.getByRole("heading", { name: "Start from a template" })).toHaveCount(0);
     await expect(window.getByTestId("meter-cpu")).toContainText(/\d+%/, { timeout: 15_000 });

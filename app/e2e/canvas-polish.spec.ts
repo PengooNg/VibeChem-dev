@@ -10,7 +10,7 @@ import { _electron as electron, expect, type Locator, type Page, test } from "@p
 
 import { RENDERER_PORT } from "../playwright.config";
 import { box, drawEdge, roomy } from "./pointer";
-import { clickAppMenu } from "./qa";
+import { clickAppMenu, openProjectButton } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -194,7 +194,7 @@ test("Open project is clickable at 800×600 and a refused Run shows a dismissibl
       })
       .catch(() => undefined);
 
-    const openProject = window.getByRole("button", { name: "Open project" });
+    const openProject = openProjectButton(window);
     await expect(openProject).toBeVisible({ timeout: 90_000 });
     await expect(window.locator(".react-flow")).toBeVisible();
 

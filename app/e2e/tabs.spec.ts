@@ -10,7 +10,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
-import { clickOpenProject } from "./qa";
+import { clickOpenProject, expectOutputShape } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -57,7 +57,9 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
 
     // Tab 1: its result is still there and the block of tab 2 is not.
     await tabs.getByRole("tab").nth(0).click();
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible({ timeout: 90_000 });
+    const snv = canvas.locator('.react-flow__node[data-id="nd_snv"]');
+    await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
+    await expectOutputShape(window, snv.getByText("SNV"), "60 × 401");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toHaveCount(0);
 
     // Ctrl+Tab shows the next tab, where the block is.
@@ -92,7 +94,8 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     await expect(tabs.getByRole("tab")).toHaveCount(1);
     await expect.poll(async () => (await files()).length).toBe(before - 1);
     // The run of tab 1 is untouched.
-    await expect(window.getByText("Data here · 60 × 401")).toBeVisible();
+    await expect(snv.locator('[data-state="done"]')).toBeVisible();
+    await expectOutputShape(window, snv.getByText("SNV"), "60 × 401");
   } finally {
     await app.close();
   }

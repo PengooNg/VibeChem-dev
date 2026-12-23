@@ -11,6 +11,7 @@ import {
   _electron as electron,
   type ElectronApplication,
   expect,
+  type Locator,
   type Page,
 } from "@playwright/test";
 
@@ -56,9 +57,7 @@ export async function withApp(
     }, folder);
     const window = await roomy(app);
     // The first engine start imports numpy, pyarrow and FastAPI.
-    await expect(window.getByRole("button", { name: "Open project" })).toBeVisible({
-      timeout: 90_000,
-    });
+    await expect(openProjectButton(window)).toBeVisible({ timeout: 90_000 });
     return { app, window };
   };
   try {
@@ -91,9 +90,13 @@ export async function pickInMenu(
   await window.getByRole("menu", { name: menu }).getByRole("menuitem", { name: item }).click();
 }
 
-/** Press Open in the top bar (its accessible name is "Open project"). */
+/** Open in the top bar (accessible name "Open project"); the start screen has a button of that name too. */
+export const openProjectButton = (window: Page) =>
+  window.getByRole("banner").getByRole("button", { name: "Open project" });
+
+/** Press Open in the top bar. */
 export async function clickOpenProject(window: Page, options: ClickOptions = {}): Promise<void> {
-  await window.getByRole("button", { name: "Open project" }).click(options);
+  await openProjectButton(window).click(options);
 }
 
 /** Pick "New project" in the menu beside Open. */
@@ -126,11 +129,28 @@ export async function clickAppMenu(app: ElectronApplication, id: string): Promis
 /** Open the seeded project as a user does and wait until it is on the canvas. */
 export async function openProject(window: Page): Promise<void> {
   await clickOpenProject(window);
-  await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 30_000 });
+  // The start screen can hold a status of its own (damaged templates).
+  await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+    timeout: 30_000,
+  });
 }
 
 export const nodeOnCanvas = (window: Page, id: string) =>
   window.locator(`.react-flow__node[data-id="${id}"]`);
+
+/**
+ * Select a finished block by its title (its glyph is the Run button) and check the size of its
+ * output, "samples × variables", in the Inspector.
+ */
+export async function expectOutputShape(window: Page, title: Locator, shape: string) {
+  await title.click();
+  await expect(
+    window
+      .getByRole("complementary", { name: "Inspector" })
+      .getByRole("region", { name: "Output preview" })
+      .getByText(shape, { exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
+}
 
 export interface EngineEvent {
   type: string;
