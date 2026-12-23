@@ -2317,7 +2317,8 @@
     },
     "plot": {
       "histogram_summary": "Histogram of {{x}}: {{n}} values from {{from}} to {{to}}.",
-      "scatter_summary": "{{n}} points. {{x}} from {{xFrom}} to {{xTo}}; {{y}} from {{yFrom}} to {{yTo}}."
+      "scatter_summary": "{{n}} points. {{x}} from {{xFrom}} to {{xTo}}; {{y}} from {{yFrom}} to {{yTo}}.",
+      "box_range": "{{group}} · n={{count}} · {{lower}} to {{upper}} · Q1={{q1}} · median={{median}} · Q3={{q3}}"
     },
     "spectra": {
       "empty": "There are no spectra to draw.",
@@ -2356,6 +2357,10 @@
     "close": "Close the panel",
     "settings": "Settings",
     "more_settings": "More settings",
+    "group_title": "Group settings",
+    "frame_title": "Frame settings",
+    "window_title": "Block settings",
+    "window_waiting": "Waiting for the main window…",
     "no_live": "Models and validation have no live preview. Run the block to update it.",
     "preview": {
       "title": "Live preview",
@@ -2363,16 +2368,15 @@
       "elapsed": "{{ms, number}} ms",
       "loading": "Calculating the preview…",
       "not_connected": "Connect data to this block to see a preview.",
-      "before": "Before",
-      "after": "After",
+      "invalid": "Correct the marked setting to see a preview.",
       "lines": "{{shown, number}} of {{total, number}} spectra drawn",
-      "other_axis": "{{side}} is not drawn: it does not match this axis.",
       "train": "Training",
       "test": "Test",
       "samples": "{{n, number}} samples",
       "percent": "{{n, number}} %",
-      "box_plot": "Box plot: minimum, quartiles, median and maximum",
-      "rows": "First {{shown, number}} of {{total, number}} rows",
+      "group": "Group",
+      "value": "Value",
+      "groups_kept": "Samples of one group always stay in the same part.",
       "empty": "There is nothing to show for these settings."
     },
     "job": {

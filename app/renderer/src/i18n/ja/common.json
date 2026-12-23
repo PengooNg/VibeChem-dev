@@ -2317,7 +2317,8 @@
     },
     "plot": {
       "histogram_summary": "{{x}} のヒストグラム: {{from}}〜{{to}} の値 {{n}} 個。",
-      "scatter_summary": "{{n}} 点。{{x}} は {{xFrom}}〜{{xTo}}、{{y}} は {{yFrom}}〜{{yTo}}。"
+      "scatter_summary": "{{n}} 点。{{x}} は {{xFrom}}〜{{xTo}}、{{y}} は {{yFrom}}〜{{yTo}}。",
+      "box_range": "{{group}} · n={{count}} · {{lower}}〜{{upper}} · Q1={{q1}} · 中央値={{median}} · Q3={{q3}}"
     },
     "spectra": {
       "empty": "描画するスペクトルがありません。",
@@ -2356,6 +2357,10 @@
     "close": "パネルを閉じる",
     "settings": "設定",
     "more_settings": "その他の設定",
+    "group_title": "グループの設定",
+    "frame_title": "フレームの設定",
+    "window_title": "ブロックの設定",
+    "window_waiting": "メインウィンドウからの応答を待っています…",
     "no_live": "モデルと検証にはライブプレビューがありません。更新するにはブロックを実行してください。",
     "preview": {
       "title": "ライブプレビュー",
@@ -2363,16 +2368,15 @@
       "elapsed": "{{ms, number}} ms",
       "loading": "プレビューを計算中…",
       "not_connected": "このブロックにデータをつなぐと、プレビューが表示されます。",
-      "before": "処理前",
-      "after": "処理後",
+      "invalid": "プレビューを見るには、印の付いた設定を修正してください。",
       "lines": "{{total, number}} 本中 {{shown, number}} 本のスペクトルを描画",
-      "other_axis": "「{{side}}」は軸が一致しないため、描画していません。",
       "train": "訓練",
       "test": "テスト",
       "samples": "{{n, number}} サンプル",
       "percent": "{{n, number}} %",
-      "box_plot": "箱ひげ図: 最小値、四分位数、中央値、最大値",
-      "rows": "{{total, number}} 行中、最初の {{shown, number}} 行",
+      "group": "グループ",
+      "value": "値",
+      "groups_kept": "同じグループのサンプルは、必ず同じ側に分けられます。",
       "empty": "この設定で表示できるものはありません。"
     },
     "job": {

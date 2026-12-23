@@ -2317,7 +2317,8 @@
     },
     "plot": {
       "histogram_summary": "Biểu đồ tần số của {{x}}: {{n}} giá trị từ {{from}} đến {{to}}.",
-      "scatter_summary": "{{n}} điểm. {{x}} từ {{xFrom}} đến {{xTo}}; {{y}} từ {{yFrom}} đến {{yTo}}."
+      "scatter_summary": "{{n}} điểm. {{x}} từ {{xFrom}} đến {{xTo}}; {{y}} từ {{yFrom}} đến {{yTo}}.",
+      "box_range": "{{group}} · n={{count}} · {{lower}} đến {{upper}} · Q1={{q1}} · trung vị={{median}} · Q3={{q3}}"
     },
     "spectra": {
       "empty": "Không có phổ nào để vẽ.",
@@ -2356,6 +2357,10 @@
     "close": "Đóng bảng",
     "settings": "Thiết lập",
     "more_settings": "Thiết lập khác",
+    "group_title": "Thiết lập nhóm",
+    "frame_title": "Thiết lập khung",
+    "window_title": "Thiết lập khối",
+    "window_waiting": "Đang chờ cửa sổ chính…",
     "no_live": "Mô hình và kiểm định không có xem trước trực tiếp. Hãy chạy khối để cập nhật.",
     "preview": {
       "title": "Xem trước trực tiếp",
@@ -2363,16 +2368,15 @@
       "elapsed": "{{ms, number}} ms",
       "loading": "Đang tính bản xem trước…",
       "not_connected": "Nối dữ liệu vào khối này để xem trước.",
-      "before": "Trước",
-      "after": "Sau",
+      "invalid": "Sửa thiết lập được đánh dấu để xem trước.",
       "lines": "Đã vẽ {{shown, number}} trên {{total, number}} phổ",
-      "other_axis": "Không vẽ “{{side}}” vì không khớp với trục này.",
       "train": "Huấn luyện",
       "test": "Kiểm tra",
       "samples": "{{n, number}} mẫu",
       "percent": "{{n, number}} %",
-      "box_plot": "Biểu đồ hộp: giá trị nhỏ nhất, tứ phân vị, trung vị và giá trị lớn nhất",
-      "rows": "{{shown, number}} hàng đầu trong {{total, number}} hàng",
+      "group": "Nhóm",
+      "value": "Giá trị",
+      "groups_kept": "Các mẫu cùng nhóm luôn nằm trong cùng một phần.",
       "empty": "Không có gì để hiển thị với các thiết lập này."
     },
     "job": {
