@@ -163,13 +163,10 @@ def _auto_filter(
     # Also drop members of executable groups whose Validation node is waiting (not in keep),
     # otherwise auto runs would fail validation on an unresolved executable group.
     exec_groups = [
-        g for g in doc.get("groups", [])
-        if g.get("kind") in ("best_of", "one_of", "all_of")
+        g for g in doc.get("groups", []) if g.get("kind") in ("best_of", "one_of", "all_of")
     ]
     if exec_groups:
-        kept_vals = {
-            nid for nid in keep if nodes[nid]["block_id"] == "validate.validation"
-        }
+        kept_vals = {nid for nid in keep if nodes[nid]["block_id"] == "validate.validation"}
         # Any node that feeds a kept Validation stays; executable-group members without one wait.
         feeds_val: set[str] = set(kept_vals)
         stack = list(kept_vals)
@@ -197,7 +194,8 @@ def _auto_filter(
                         stack.append(c)
 
     kept_groups = [
-        g for g in doc.get("groups", [])
+        g
+        for g in doc.get("groups", [])
         if g.get("kind") not in ("best_of", "one_of", "all_of")
         or all(m in keep or m not in nodes for m in g.get("members", ()))
     ]

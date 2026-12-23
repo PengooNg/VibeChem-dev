@@ -88,9 +88,9 @@ describe("LibraryNode card name", () => {
     expect(screen.getByTestId("block-widget").title).toContain("Octane model");
   });
 
-  it("falls back to the block title when no rename or short title is defined", () => {
+  it("shows the short title when defined and keeps the full block title in the tooltip", () => {
     show();
-    expect(screen.getByText("PLS regression")).toBeDefined();
+    expect(screen.getByText("PLSR")).toBeDefined();
     expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
   });
 });
