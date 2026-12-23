@@ -91,11 +91,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   return (
     // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
     // buttons in a small window (R101 (i)).
-    <div
-      className={`flex h-8 min-w-0 shrink items-center justify-center overflow-hidden max-w-[clamp(7rem,34vw,24rem)] ${
-        text !== null ? "px-1" : "px-0"
-      }`}
-    >
+    <div className="flex h-8 max-w-full min-w-0 shrink items-center justify-center overflow-hidden">
       {text !== null && (
         <button
           type="button"
@@ -116,7 +112,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
               onOpenJobs();
             }
           }}
-          className={`bg-surface-2 hover:bg-surface focus-visible:outline-focus relative flex h-8 max-w-full cursor-pointer items-center gap-2 overflow-hidden rounded-full border px-3 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          className={`bg-surface-2 hover:bg-surface focus-visible:outline-focus relative flex h-8 max-w-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-full border px-2.5 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
             hud.kind === "error"
               ? "border-state-error text-state-error"
               : "border-border text-foreground"

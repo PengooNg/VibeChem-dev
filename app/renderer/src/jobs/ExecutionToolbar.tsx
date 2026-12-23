@@ -64,7 +64,7 @@ function RunStopButton() {
           else void cancelActiveRun();
         }}
         // `text-primary-foreground` is white by day; at night the red is light and needs dark text.
-        className={`relative min-w-20 overflow-hidden ${running ? "bg-state-error" : ""}`}
+        className={`relative min-w-[4.5rem] overflow-hidden ${running ? "bg-state-error" : ""}`}
       >
         <AnimatePresence initial={false} mode="popLayout">
           <motion.span
@@ -90,7 +90,7 @@ export function ExecutionToolbar() {
   const setAutoRunEnabled = useExecution((s) => s.setAutoRunEnabled);
   return (
     <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
-      <div role="toolbar" aria-label={t("toolbar.label")} className="flex items-center gap-2">
+      <div role="toolbar" aria-label={t("toolbar.label")} className="flex items-center gap-1.5">
         <Tipped tip={t(autoRun ? "toolbar.auto_run_on" : "toolbar.auto_run_off")}>
           <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium whitespace-nowrap">
             <Switch checked={autoRun} onCheckedChange={setAutoRunEnabled} />
