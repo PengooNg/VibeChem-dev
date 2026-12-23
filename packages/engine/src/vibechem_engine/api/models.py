@@ -34,6 +34,7 @@ __all__ = [
     "Health",
     "ImportJobStatus",
     "ImportPreview",
+    "LivePreviewResponse",
     "NodeOutputs",
     "PipelineList",
     "PortTypes",
@@ -44,8 +45,12 @@ __all__ = [
     "RunList",
     "RunSnapshot",
     "SkippedTemplate",
+    "SplitPreview",
     "StartedRun",
+    "StatsGroupBox",
+    "StatsPreview",
     "SystemInfo",
+    "TablePreview",
     "TemplateEntry",
     "TemplateList",
     "Validation",
@@ -541,6 +546,67 @@ class ResultSummary(_Out):
     created_at: str
     size_bytes: int
     content: Summary
+
+
+class SplitPreview(_Out):
+    """Rows of each part; ``train_ids`` and ``test_ids`` name the first 50 of each."""
+
+    n_train: int
+    n_test: int
+    n_total: int
+    groups_respected: bool
+    train_ids: list[str]
+    test_ids: list[str]
+
+
+class StatsGroupBox(_Out):
+    """Box plot of one group; ``values`` holds at most 100 of its ``n`` values."""
+
+    label: str
+    n: int
+    min: float
+    q1: float
+    median: float
+    q3: float
+    max: float
+    mean: float
+    values: list[float]
+
+
+class StatsPreview(_Out):
+    """``summary`` holds the test, its target and its p-value, no translatable words."""
+
+    summary: str
+    groups: list[StatsGroupBox]
+    metrics: dict[str, float | None]
+
+
+class TablePreview(_Out):
+    """The first 20 rows of a table, as text."""
+
+    columns: list[str]
+    rows: list[list[str]]
+
+
+class LivePreviewResponse(_Out):
+    """``POST …/nodes/{node_id}/preview``. ``n_shown_rows`` of ``n_total_rows`` input rows
+    are drawn (spectra) or counted (split, statistics); ``sample_ids`` names the rows of
+    ``before``. ``after_axis`` is set only when the block changed the axis."""
+
+    kind: Literal["spectra_before_after", "split", "stats", "table"]
+    n_total_rows: int
+    n_shown_rows: int
+    elapsed_ms: float
+    axis: list[float] | None = None
+    axis_unit: str | None = None
+    after_axis: list[float] | None = None
+    before: list[list[float | None]] | None = None
+    after: list[list[float | None]] | None = None
+    sample_ids: list[str] = Field(default_factory=list[str])
+    split_counts: SplitPreview | None = None
+    stats: StatsPreview | None = None
+    table: TablePreview | None = None
+    warnings: list[CodedWarning] = Field(default_factory=list[CodedWarning])
 
 
 class CacheInfo(_Out):
