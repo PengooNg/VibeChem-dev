@@ -45,7 +45,9 @@ Constraint = Annotated[
         pattern=r"^[a-z][a-z0-9_]* (<=|>=|<|>|!=) ([a-z][a-z0-9_]*|-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?)$"
     ),
 ]
-PortType = Literal["Spectra", "Table", "Model", "Transform", "Folds", "Results", "ImageCube"]
+PortType = Literal[
+    "Spectra", "Table", "Model", "Transform", "Folds", "Results", "ImageCube", "Figure"
+]
 ParamControl = Literal["slider", "segmented", "range_on_spectrum", "column_picker"]
 
 

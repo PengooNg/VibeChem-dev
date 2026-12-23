@@ -34,7 +34,7 @@ from vibechem_core.block import (
 )
 from vibechem_core.blocks.explore.integrate import BandIntegration, IntegrateParams
 from vibechem_core.blocks.plot._common import (
-    SPECTRA_OUTPUTS,
+    OUTPUTS,
     Floats,
     Item,
     PlotData,
@@ -106,7 +106,7 @@ class SpectralMapPlot(Block):
     fitted = False
     cost = "light"
     inputs = (port("spectra", "Spectra"),)
-    outputs = SPECTRA_OUTPUTS
+    outputs = OUTPUTS
     params_type = SpectralMapParams
 
     def apply(self, spectra: SpectralDataset, params: SpectralMapParams) -> dict[str, Any]:

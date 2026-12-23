@@ -487,9 +487,8 @@ def _provenance(source: ReportSource, options: ReportOptions) -> _Section:
 
 
 def _warnings(source: ReportSource, options: ReportOptions) -> list[_Block]:
-    if not options.include_warnings:
-        return []
-    texts = list(source.warnings)
+    """The warnings asked for. A data leak is always told (Quan): it makes the numbers wrong."""
+    texts = list(source.warnings) if options.include_warnings else []
     if not source.results.leakage_safe:
         texts.insert(0, TEXT[options.language]["leakage_warning"])
     return [_Block("warning", text) for text in texts]

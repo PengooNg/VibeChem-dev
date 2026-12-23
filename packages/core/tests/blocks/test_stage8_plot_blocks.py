@@ -14,7 +14,6 @@ import numpy as np
 import pytest
 from sklearn.decomposition import PCA as SklearnPCA  # pyright: ignore[reportMissingTypeStubs]
 
-from vibechem_core import block as block_module
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
     BLOCK_PARAM_INVALID,
@@ -24,6 +23,18 @@ from vibechem_core.block import (
 )
 from vibechem_core.blocks.explore.pca import PCA, PCAParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams, vip
+from vibechem_core.blocks.plot._common import FigureSpec
+from vibechem_core.blocks.plot.bar import BarPlot
+from vibechem_core.blocks.plot.box import BoxPlot
+from vibechem_core.blocks.plot.combine import CombinePlots, letter
+from vibechem_core.blocks.plot.distribution import DistributionPlot
+from vibechem_core.blocks.plot.heatmap import HeatmapPlot
+from vibechem_core.blocks.plot.line import LinePlot
+from vibechem_core.blocks.plot.linear_projection import LinearProjectionPlot
+from vibechem_core.blocks.plot.scatter import ScatterPlot
+from vibechem_core.blocks.plot.spectra import SpectraPlot
+from vibechem_core.blocks.plot.spectral_map import SpectralMapPlot
+from vibechem_core.blocks.plot.violin import ViolinPlot
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.stats import BLOCK_STATS_INSUFFICIENT_SAMPLES
 from vibechem_core.data import Axis, Results, Spatial, SpectralDataset
@@ -31,24 +42,6 @@ from vibechem_core.errors import BlockInputError, ParamError
 from vibechem_core.registry import Registry
 from vibechem_core.testing import assert_close
 from vibechem_engine.api.schemas import BlockDetail
-
-# ``Port`` checks its type while a block class is defined, and PORT_TYPES (core/block.py)
-# gets ``Figure`` in the step that registers these blocks. Does nothing once it is listed.
-WITH_FIGURE = block_module.PORT_TYPES | {"Figure"}
-with pytest.MonkeyPatch.context() as patch:
-    patch.setattr(block_module, "PORT_TYPES", WITH_FIGURE)
-    from vibechem_core.blocks.plot._common import FigureSpec
-    from vibechem_core.blocks.plot.bar import BarPlot
-    from vibechem_core.blocks.plot.box import BoxPlot
-    from vibechem_core.blocks.plot.combine import CombinePlots, letter
-    from vibechem_core.blocks.plot.distribution import DistributionPlot
-    from vibechem_core.blocks.plot.heatmap import HeatmapPlot
-    from vibechem_core.blocks.plot.line import LinePlot
-    from vibechem_core.blocks.plot.linear_projection import LinearProjectionPlot
-    from vibechem_core.blocks.plot.scatter import ScatterPlot
-    from vibechem_core.blocks.plot.spectra import SpectraPlot
-    from vibechem_core.blocks.plot.spectral_map import SpectralMapPlot
-    from vibechem_core.blocks.plot.violin import ViolinPlot
 
 TABLE_BLOCKS: list[type[Block]] = [
     *(ScatterPlot, BoxPlot, ViolinPlot, DistributionPlot, BarPlot, LinePlot, HeatmapPlot),
@@ -62,11 +55,6 @@ STYLE = {
 }  # fmt: skip
 N, P = 12, 6
 ROWS = np.arange(100, 100 + N)  # row_index values, so that a row number is never a position
-
-
-@pytest.fixture(autouse=True)
-def _figure_port(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
-    monkeypatch.setattr(block_module, "PORT_TYPES", WITH_FIGURE)
 
 
 def make_spectra(**changes: Any) -> SpectralDataset:
@@ -179,7 +167,7 @@ def test_defaults_work_on_every_input_that_fits(block: type[Block], port: str) -
     assert figure.series
     assert figure.selected_indices == ()
     # Without a selection every row goes on
-    if block in SPECTRA_BLOCKS:
+    if port == "spectra":
         assert out["selected"] is INPUTS["spectra"]
     else:
         assert out["selected"]["row_index"].tolist() == ROWS.tolist()
@@ -189,14 +177,36 @@ def test_defaults_work_on_every_input_that_fits(block: type[Block], port: str) -
 def test_selected_rows_pass_through(block: type[Block], port: str) -> None:
     out = run(block, {"selected_rows": "107, 102"}, **{port: INPUTS[port]})
     assert out["figure"].to_dict()["selected_indices"] == [107, 102]
-    selected = out["selected"]
-    if block in SPECTRA_BLOCKS:
+    selected: Any = out["selected"]
+    if port == "spectra":  # whole spectra: every wavelength, target, class and column
+        data = INPUTS["spectra"]
+        assert isinstance(selected, SpectralDataset)
         assert selected.row_index.tolist() == [102, 107]
-        close(selected.X, INPUTS["spectra"].X[[2, 7]])
+        assert selected.sample_ids == ("s2", "s7")
+        close(selected.X, data.X[[2, 7]])
+        close(selected.axis.values, data.axis.values)
+        close(selected.y, data.y[[2, 7]])
+        assert (selected.y_columns, selected.y_units) == (data.y_columns, data.y_units)
+        assert selected.classes == (data.classes[2], data.classes[7])
+        assert selected.group_ids == (data.group_ids[2], data.group_ids[7])
+        assert selected.metadata is not None
+        assert {k: v.tolist() for k, v in selected.metadata.items()} == {
+            k: v[[2, 7]].tolist() for k, v in data.metadata.items()
+        }
     else:
         assert selected["row_index"].tolist() == [102, 107]
         assert selected["sample_id"].tolist() == ["s2", "s7"]
         assert {len(c) for c in selected.values()} == {2}
+
+
+@pytest.mark.parametrize("block", TABLE_BLOCKS)
+def test_spectra_wired_into_the_table_input_are_still_spectra(block: type[Block]) -> None:
+    params = {"selected_rows": "102"}
+    by_table = run(block, params, table=INPUTS["spectra"])
+    by_spectra = run(block, params, spectra=INPUTS["spectra"])
+    assert isinstance(by_table["selected"], SpectralDataset)
+    assert by_table["selected"].row_index.tolist() == [102]
+    assert by_table["figure"].to_dict() == by_spectra["figure"].to_dict()
 
 
 @pytest.mark.parametrize("block", PLOTS)
@@ -234,9 +244,6 @@ def test_metadata(block: type[Block]) -> None:
     assert (meta.block_class, meta.cost, meta.fitted) == ("plot", "light", False)
     assert ("figure", "Figure") in [(p.port_id, p.port_type) for p in meta.outputs]
     detail = cast(dict[str, Any], json.loads(json.dumps(meta.to_detail_dict())))
-    # The Figure ports are left out: the API model lists port types and gets it with the block
-    for side in ("inputs", "outputs"):
-        detail[side] = [p for p in detail[side] if p["port_type"] != "Figure"]
     assert BlockDetail.model_validate(detail).model_dump(mode="json", exclude_unset=True) == detail
     params = {p["param_id"]: p for p in detail["params"]}
     assert {k for k, p in params.items() if p["advanced"]} == STYLE | {"title"}

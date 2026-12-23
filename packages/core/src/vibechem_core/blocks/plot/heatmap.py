@@ -5,7 +5,7 @@ Block:          Heat map
 Class:          plot
 Ports:          in  -> spectra | table | results : Spectra | Table | Results (one of them)
                 out -> figure   : Figure
-                out -> selected : Table
+                out -> selected : Spectra (from a Spectra input), else Table
 Reference:      Virtanen et al. (2020), Nat. Methods 17, 261-272 (SciPy)
 METHODS:        docs/METHODS.md#hierarchical (the clustering that orders rows and columns)
 Implementation: wraps ``scipy.cluster.hierarchy.linkage`` and ``leaves_list``
@@ -29,8 +29,8 @@ from scipy.spatial.distance import squareform  # pyright: ignore[reportMissingTy
 
 from vibechem_core.block import Block, Param
 from vibechem_core.blocks.plot._common import (
+    OUTPUTS,
     TABLE_INPUTS,
-    TABLE_OUTPUTS,
     Floats,
     PlotParams,
     Table,
@@ -94,7 +94,7 @@ class HeatmapPlot(Block):
     fitted = False
     cost = "light"
     inputs = TABLE_INPUTS
-    outputs = TABLE_OUTPUTS
+    outputs = OUTPUTS
     params_type = HeatmapParams
     implementation = ("scipy", "scipy.cluster.hierarchy.linkage")
 

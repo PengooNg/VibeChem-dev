@@ -9,8 +9,10 @@ Implements ``POST /projects/{project_id}/exports`` and
 is run on the project's dataset up to ``node_id`` and packaged by
 :func:`~vibechem_engine.formats.package.build_package`), ``kind="data"`` (CSV/XLSX
 tables, T6.03b), ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
-:mod:`vibechem_engine.figures`, T6.12a), ``kind="report"`` / ``format="html"``
-(one self-contained HTML report via :mod:`vibechem_engine.report`, T6.14a) and
+:mod:`vibechem_engine.figures`, T6.12a), ``kind="report"`` (a report as one self-contained
+HTML file, Markdown with its pictures in a folder beside it, or plain text, via
+:mod:`vibechem_engine.report`, T6.14a, Stage 8.3; ``POST …/exports/preview`` returns the
+HTML of the same report without writing a file) and
 ``kind="python"`` / ``format="py"`` (a runnable script of the stored pipeline via
 :mod:`vibechem_engine.pyexport`, T6.14b). Other kinds/formats return
 ``422 EXPORT_FORMAT_UNAVAILABLE``.
@@ -26,7 +28,7 @@ import platform
 import tempfile
 import threading
 import zipfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,14 +48,14 @@ from vibechem_core.registry import Registry
 from vibechem_engine.api import runs as runs_module
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
-from vibechem_engine.api.models import ExportStatus, documented
+from vibechem_engine.api.models import ExportStatus, ReportPreview, documented
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.api.records import Producer, cut
 from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
 from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_atomic, write_figure
-from vibechem_engine.formats import load_pipeline, write_model
+from vibechem_engine.formats import ProjectFile, load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
@@ -67,12 +69,14 @@ from vibechem_engine.project.datasets import (
 from vibechem_engine.pyexport import PythonOptions, render_script
 from vibechem_engine.report import (
     ReportDataset,
+    ReportFormat,
     ReportOptions,
     ReportRun,
     ReportSource,
     ReportStep,
     reference_keys,
-    render_report,
+    render_preview,
+    write_report,
 )
 from vibechem_engine.runners.cached import decode
 
@@ -114,6 +118,33 @@ class ExportRequest(BaseModel):
     format: str
     output_path: str
     options: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReportPreviewRequest(BaseModel):
+    """A report export without the file: ``format`` is the file type to show."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pipeline_id: str | None = None
+    node_id: str | None = None
+    format: ReportFormat = "html"
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+REPORT_SUFFIXES: Mapping[str, tuple[str, ...]] = {
+    "html": (".html", ".htm"),
+    "md": (".md",),
+    "txt": (".txt",),
+}
+
+
+@dataclass(frozen=True)
+class _ReportPart:
+    """One result of a report: ``load`` reads it from the cache, outside the session lock."""
+
+    node_ids: frozenset[str]  # the node and every node before it
+    keys: Sequence[str]  # its bibliography
+    load: Callable[[], ReportSource]
 
 
 @dataclass
@@ -302,14 +333,17 @@ TABLE_PORTS = frozenset({"Table", "Spectra", "Results", "Folds"})
 """Result port types a data export can write (a Model or Transform has no table)."""
 
 
-def _result_value(path: Path, key: str, producer: Producer, runs: Runs, cap_bytes: int) -> object:
-    """The value of a result key of this session, from its dataset folder or the cache."""
+def _result_value(
+    path: Path, key: str, producer: Producer, runs: Runs, cap_bytes: int
+) -> tuple[object, tuple[Warning, ...]]:
+    """The value of a result key of this session, from its dataset folder or the cache, and
+    the warnings its block raised."""
     if producer.dataset_id is not None:
-        return load_dataset(path, producer.dataset_id)
+        return load_dataset(path, producer.dataset_id), ()
     state = runs.open_cache(path, cap_bytes).peek(key)
     if state is None:
         raise ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
-    return decode(state)[0]
+    return decode(state)
 
 
 def _dataset_columns(path: Path, dataset_id: str) -> list[tuple[str, NDArray[Any]]]:
@@ -463,7 +497,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             if producer is None:
                 columns = _dataset_columns(path, str(dataset_id))
             else:
-                value = _result_value(path, str(result_key), producer, runs, cap_bytes)
+                value, _ = _result_value(path, str(result_key), producer, runs, cap_bytes)
                 columns = data_columns(value, None)
             write_table(out_path, columns, fmt)
 
@@ -538,105 +572,142 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
         return exports.start(project_id, out_path, write)
 
-    def _start_report(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
-        """Check a report export now (``422`` at the request field), write it in a thread."""
+    def _report_part(
+        path: Path, project: ProjectFile, doc: dict[str, Any], node: Mapping[str, Any]
+    ) -> _ReportPart | str:
+        """The current ``Results`` of ``node`` for a report, or why it has none. The caller holds
+        ``session.lock``."""
+        node_id, pipeline_id = str(node["node_id"]), str(doc["pipeline_id"])
+        settings = session.settings
+        cap_bytes = settings.cache_cap_bytes
+        snapshot = _latest_snapshot(project.project_id, pipeline_id, node_id)
+        seed = settings.default_seed if snapshot is None else int(snapshot["seed"])
+        state, record = runs.node_view(path, project, doc, node_id, cap_bytes, seed)
+        if state != "done" or record is None:
+            return "Run the pipeline first: this node has no up-to-date results"
+        result_key = next((p.result_key for p in record.ports if p.port_type == "Results"), None)
+        with runs.lock:
+            producer = runs.records.producers.get((project.project_id, result_key or ""))
+        if result_key is None or producer is None:
+            return "This node has no Results output"
+        if snapshot is None:
+            return "No finished run of this node"
+        part = cut(doc, [node_id])
+        datasets: list[ReportDataset] = []
+        for item in cast("list[dict[str, Any]]", part["nodes"]):
+            if item.get("block_id") != DATASET_BLOCK:
+                continue
+            params = cast("Mapping[str, Any]", item.get("params", {}))
+            dataset_id = str(params.get("dataset_id", ""))
+            info = dataset_info(path, dataset_id)
+            datasets.append(
+                ReportDataset(
+                    node_id=str(item["node_id"]),
+                    dataset_id=dataset_id,
+                    name=str(info["name"]),
+                    n_samples=int(cast(int, info["n_samples"])),
+                    result_key=str(info["result_key"]),
+                )
+            )
+        steps = _steps_of(part, runs.registry)
+        report_run = ReportRun(
+            run_id=str(snapshot["run_id"]),
+            seed=int(cast(int, snapshot["seed"])),
+            started_at=cast("str | None", snapshot["started_at"]),
+            finished_at=cast("str | None", snapshot["finished_at"]),
+            cores_used=int(cast(int, snapshot["cores_used"])),
+        )
+        generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        def load() -> ReportSource:
+            value, warned = _result_value(path, result_key, producer, runs, cap_bytes)
+            if not isinstance(value, Results):
+                raise ValueError(f"Result {result_key} of node {node_id} is not Results")  # noqa: TRY004
+            return ReportSource(
+                project_name=project.name,
+                pipeline_id=pipeline_id,
+                pipeline_name=str(doc["name"]),
+                revision=int(cast(int, snapshot["revision"])),  # the run's, not the file's now
+                node_id=node_id,
+                node_label=str(node.get("label") or node_id),
+                results=value,
+                steps=steps,
+                datasets=datasets,
+                run=report_run,
+                versions=_versions(),
+                generated_at=generated_at,
+                warnings=[str(w) for w in warned],
+            )
+
+        node_ids = frozenset(str(n["node_id"]) for n in part["nodes"])
+        return _ReportPart(node_ids, reference_keys(doc, node_id, runs.registry), load)
+
+    def _report(
+        project_id: str, body: ExportRequest | ReportPreviewRequest
+    ) -> tuple[Callable[[], list[ReportSource]], list[str], ReportOptions]:
+        """What a report request covers: the results (read when called), their bibliography and
+        the options; ``422`` at the request field when it covers nothing.
+
+        Without ``options.scope`` it is the result of ``node_id`` alone. A ``project`` or
+        ``pipeline`` takes every up-to-date result, that of ``node_id`` first; chosen blocks
+        must each be part of an up-to-date result of the pipeline.
+        """
         with session.lock:
             path, project = session.opened(project_id)
-            if body.pipeline_id is None or body.pipeline_id not in project.pipelines:
-                raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
-            stored = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json")
-            doc = stored.model_dump(mode="json")
-            nodes = cast("list[dict[str, Any]]", doc["nodes"])
-            node = next((n for n in nodes if n["node_id"] == body.node_id), None)
-            if body.node_id is None or node is None:
-                raise invalid(("body", "node_id"), "Unknown node of this pipeline")
-            node_id = body.node_id
             try:
                 options = ReportOptions.model_validate(body.options)
             except ValidationError as err:
                 first = err.errors()[0]
                 raise invalid(("body", "options", *first["loc"]), first["msg"]) from None
-            settings = session.settings
-            cap_bytes = settings.cache_cap_bytes
-            snapshot = _latest_snapshot(project_id, stored.pipeline_id, node_id)
-            seed = settings.default_seed if snapshot is None else int(snapshot["seed"])
-            state, record = runs.node_view(path, project, doc, node_id, cap_bytes, seed)
-            if state != "done":
-                raise invalid(
-                    ("body", "node_id"),
-                    "Run the pipeline first: this node has no up-to-date results",
-                )
-            port = next(
-                (
-                    candidate
-                    for candidate in (() if record is None else record.ports)
-                    if candidate.port_type == "Results" and candidate.result_key is not None
-                ),
-                None,
-            )
-            if port is None or port.result_key is None:
-                raise invalid(("body", "node_id"), "This node has no Results output")
-            result_key = port.result_key
-            with runs.lock:
-                producer = runs.records.producers.get((project_id, result_key))
-            if producer is None:
-                raise invalid(("body", "node_id"), "This node has no Results output")
-            if snapshot is None:
-                raise invalid(("body", "node_id"), "No finished run of this node")
-            part = cut(doc, [node_id])
-            datasets: list[ReportDataset] = []
-            for item in cast("list[dict[str, Any]]", part["nodes"]):
-                if item.get("block_id") != DATASET_BLOCK:
-                    continue
-                params = cast("Mapping[str, Any]", item.get("params", {}))
-                dataset_id = str(params.get("dataset_id", ""))
-                info = dataset_info(path, dataset_id)
-                datasets.append(
-                    ReportDataset(
-                        node_id=str(item["node_id"]),
-                        dataset_id=dataset_id,
-                        name=str(info["name"]),
-                        n_samples=int(cast(int, info["n_samples"])),
-                        result_key=str(info["result_key"]),
+            one_result = "scope" not in options.model_fields_set
+            pipeline_ids = [] if body.pipeline_id is None else [body.pipeline_id]
+            if options.scope == "project":
+                pipeline_ids += [p for p in project.pipelines if p != body.pipeline_id]
+            elif body.pipeline_id is None:
+                raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
+            if body.pipeline_id is not None and body.pipeline_id not in project.pipelines:
+                raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
+
+            parts: list[_ReportPart] = []
+            named = False
+            for pipeline_id in pipeline_ids:
+                file = path / "pipelines" / f"{pipeline_id}.vcp.json"
+                doc = load_pipeline(file).model_dump(mode="json")
+                nodes = cast("list[dict[str, Any]]", doc["nodes"])
+                for node in sorted(nodes, key=lambda n: n["node_id"] != body.node_id):
+                    is_named = pipeline_id == body.pipeline_id and node["node_id"] == body.node_id
+                    named = named or is_named
+                    if one_result and not is_named:
+                        continue
+                    part = _report_part(path, project, doc, node)
+                    if not isinstance(part, str):
+                        parts.append(part)
+                    elif is_named and not options.selects_blocks:
+                        raise invalid(("body", "node_id"), part)
+            if not named and (one_result or body.node_id is not None):
+                raise invalid(("body", "node_id"), "Unknown node of this pipeline")
+            if options.selects_blocks:
+                single = options.scope == "single_block"
+                wanted = {options.node_id or ""} if single else set(options.node_ids)
+                if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
+                    raise invalid(
+                        ("body", "options", "node_id" if single else "node_ids"),
+                        f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
                     )
+            if not parts:
+                raise invalid(
+                    ("body", "options", "scope"), "Run a pipeline first: no up-to-date results"
                 )
-            steps = _steps_of(part, runs.registry)
-            report_run = ReportRun(
-                run_id=str(snapshot["run_id"]),
-                seed=int(cast(int, snapshot["seed"])),
-                started_at=cast("str | None", snapshot["started_at"]),
-                finished_at=cast("str | None", snapshot["finished_at"]),
-                cores_used=int(cast(int, snapshot["cores_used"])),
-            )
-            versions = _versions()
-            generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-            project_name = project.name
-            pipeline_id = stored.pipeline_id
-            pipeline_name = stored.name
-            revision = int(cast(int, snapshot["revision"]))  # the run's, not the file's now
-            node_label = str(node.get("label") or node_id)
-            keys = reference_keys(doc, node_id, runs.registry)
+        keys = list(dict.fromkeys(key for part in parts for key in part.keys))
+        return lambda: [part.load() for part in parts], keys, options
+
+    def _start_report(project_id: str, body: ExportRequest, out_path: Path) -> dict[str, Any]:
+        """Check a report export now (``422`` at the request field), write it in a thread."""
+        load, keys, options = _report(project_id, body)
+        fmt = cast(ReportFormat, body.format)
 
         def write() -> None:
-            value = _result_value(path, result_key, producer, runs, cap_bytes)
-            if not isinstance(value, Results):
-                raise ValueError(f"Result {result_key} of node {node_id} is not Results")  # noqa: TRY004
-            source = ReportSource(
-                project_name=project_name,
-                pipeline_id=pipeline_id,
-                pipeline_name=pipeline_name,
-                revision=revision,
-                node_id=node_id,
-                node_label=node_label,
-                results=value,
-                steps=steps,
-                datasets=datasets,
-                run=report_run,
-                versions=versions,
-                generated_at=generated_at,
-            )
-            html = render_report(source, keys, options)
-            write_atomic(out_path, html.encode("utf-8"))
+            write_report(load(), keys, options, fmt, out_path)
 
         return exports.start(project_id, out_path, write)
 
@@ -686,7 +757,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         model = (body.kind, body.format) == ("model", "vcm")
         data = body.kind == "data" and body.format in ("csv", "xlsx")
         figure = body.kind == "figure" and body.format in FIGURE_FORMATS
-        report = (body.kind, body.format) == ("report", "html")
+        report = body.kind == "report" and body.format in REPORT_SUFFIXES
         python = (body.kind, body.format) == ("python", "py")
         if (
             not model
@@ -717,8 +788,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             raise invalid(("body", "output_path"), "A model package file ends in .vcm")
         if data and out_path.suffix.lower() != f".{body.format}":
             raise invalid(("body", "output_path"), "A data export ends in .csv or .xlsx")
-        if report and out_path.suffix.lower() not in (".html", ".htm"):
-            raise invalid(("body", "output_path"), "A report export ends in .html")
+        if report and out_path.suffix.lower() not in REPORT_SUFFIXES[body.format]:
+            raise invalid(("body", "output_path"), f"A report export ends in .{body.format}")
         if python and out_path.suffix.lower() != ".py":
             raise invalid(("body", "output_path"), "A Python export ends in .py")
         if figure:
@@ -756,6 +827,11 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         return exports.start_project_vcz(
             project_id, project_dir, out_path, include_cache=include_cache
         )
+
+    @router.post("/projects/{project_id}/exports/preview", **documented(ReportPreview))
+    def preview_report(project_id: str, body: ReportPreviewRequest) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        load, keys, options = _report(project_id, body)
+        return {"html": render_preview(load(), keys, options, body.format)}
 
     @router.get(
         "/projects/{project_id}/exports/{export_id}",

@@ -6,8 +6,8 @@
 (:func:`~vibechem_engine.cache.result_key`) from its block, parsed params, input keys and
 seed, loads a task whose outputs are all stored, and stores the outputs of a task that ran.
 Each output is one cache entry: :func:`encode` turns a ``SpectralDataset``, ``FoldSet``,
-``Results``, table (column -> array) or ``State`` into a ``State`` (ADR-007, no pickle),
-with the task's warnings, and :func:`decode` turns it back.
+``Results``, table (column -> array), plot ``FigureSpec`` or ``State`` into a ``State``
+(ADR-007, no pickle), with the task's warnings, and :func:`decode` turns it back.
 
 A cache that fails (I/O error, damaged entry, a value the codec cannot store) is a miss or
 an output not stored, logged, never a failed run (R71 e).
@@ -23,8 +23,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from vibechem_core.block import Block, BlockMeta, FittedRows, State, parse_params
+from vibechem_core.blocks.plot._common import FigureSpec
 from vibechem_core.data import Axis, Fold, FoldSet, Results, Spatial, SpectralDataset
 from vibechem_core.errors import VibeChemError, VibeChemWarning
 from vibechem_engine.cache import ResultCache, check_key, result_key
@@ -72,6 +74,59 @@ def _untag(value: Any) -> Any:
     if isinstance(value, list):
         return [_untag(v) for v in cast(list[Any], value)]
     return value
+
+
+_ARRAY = "$array"  # [dtype, start, shape]: a slice of the figure's one array of that dtype
+_FIGURE = "$figure"  # a figure inside a combined figure
+
+
+def _encode_figure(figure: FigureSpec) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The figure as compact JSON, and its numbers and labels as one array per dtype: a plot
+    with one series per sample has thousands of small arrays, too many for a file each."""
+    chunks: dict[str, list[NDArray[Any]]] = {}
+    sizes: dict[str, int] = {}
+
+    def pack(value: Any) -> Any:
+        if isinstance(value, FigureSpec):
+            fields = {f.name: getattr(value, f.name) for f in dataclasses.fields(value)}
+            fields["selected_indices"] = np.array(value.selected_indices, dtype=np.int64)
+            return {_FIGURE: pack(fields)}
+        if isinstance(value, np.ndarray):
+            array = cast(NDArray[Any], value)
+            kind, start = array.dtype.str, sizes.get(array.dtype.str, 0)
+            chunks.setdefault(kind, []).append(array.ravel())
+            sizes[kind] = start + array.size
+            return {_ARRAY: [kind, start, list(array.shape)]}
+        if isinstance(value, np.generic):
+            return _tag(cast(object, value.item()))
+        if isinstance(value, Mapping):
+            return {str(k): pack(v) for k, v in cast(Mapping[object, Any], value).items()}
+        if isinstance(value, list | tuple):
+            return [pack(v) for v in cast(Sequence[Any], value)]
+        return _tag(value)
+
+    return pack(figure)[_FIGURE], {k: np.concatenate(v) for k, v in chunks.items()}
+
+
+def _decode_figure(doc: Mapping[str, Any], arrays: Mapping[str, NDArray[Any]]) -> FigureSpec:
+    def unpack(value: Any) -> Any:
+        if isinstance(value, list):
+            return [unpack(v) for v in cast(list[Any], value)]
+        if not isinstance(value, dict):
+            return value
+        d = cast(dict[str, Any], value)
+        if set(d) == {_FIGURE}:
+            return _decode_figure(d[_FIGURE], arrays)
+        if set(d) == {_ARRAY}:
+            kind, start, shape = d[_ARRAY]
+            return arrays[kind][start : start + math.prod(shape)].reshape(shape)
+        return _untag(d) if set(d) == {_FLOAT} else {k: unpack(v) for k, v in d.items()}
+
+    fields: dict[str, Any] = {k: unpack(v) for k, v in doc.items()}
+    for name in ("series", "warnings"):
+        fields[name] = tuple(fields[name])
+    fields["selected_indices"] = tuple(fields["selected_indices"].tolist())
+    return FigureSpec(**fields)
 
 
 def encode(value: object, warnings: Sequence[Warning] = ()) -> State:
@@ -163,6 +218,9 @@ def encode(value: object, warnings: Sequence[Warning] = ()) -> State:
             "warnings": notes,
         }
         return State(doc, arrays)
+    if isinstance(value, FigureSpec):
+        figure, arrays = _encode_figure(value)
+        return State({"kind": "Figure", "figure": figure, "warnings": notes}, arrays)
     if isinstance(value, Mapping):  # a Table: column -> array
         table = cast(Mapping[str, Any], value)
         columns = list(table)
@@ -238,6 +296,8 @@ def decode(state: State) -> tuple[object, tuple[Warning, ...]]:
         return value, found
     if kind == "Table":
         return {c: a[f"columns/{i}"] for i, c in enumerate(v["columns"])}, found
+    if kind == "Figure":
+        return _decode_figure(v["figure"], a), found
     raise ValueError(f"unknown cache entry kind {kind!r}")
 
 
