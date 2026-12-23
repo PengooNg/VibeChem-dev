@@ -175,7 +175,7 @@ export type DrawerTab = "Data" | "Results" | "Docs" | "Problems";
 /** Show a tab of the Right drawer, open or closed; returns its content. */
 export async function openDrawerTab(window: Page, tab: DrawerTab): Promise<Locator> {
   const drawer = rightDrawer(window);
-  const name = new RegExp(`^${tab}( \\(\\d+\\))?$`); // "Problems (2)"
+  const name = new RegExp(`^${tab}(?: \\(?\\d+\\)?)?$`); // "Problems 2"
   // An icon of the strip is a button, and a tab once the drawer is open.
   await drawer.getByRole("button", { name }).or(drawer.getByRole("tab", { name })).click();
   await expect(drawer.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");

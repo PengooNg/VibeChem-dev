@@ -108,8 +108,9 @@ test("Block panel: curated settings beside a live preview that follows the windo
         await box(rightDrawer(window)),
       ];
       const bottomGap = pane.y + pane.height - (card.y + card.height);
-      expect(bottomGap).toBeGreaterThan(0);
-      expect(bottomGap).toBeLessThanOrEqual(16);
+      // Sits cleanly above the bottom-left CanvasControls bar (bottom-14 = 56 px).
+      expect(bottomGap).toBeGreaterThanOrEqual(48);
+      expect(bottomGap).toBeLessThanOrEqual(64);
       expect(card.x + card.width).toBeLessThanOrEqual(strip.x);
       // Centred in the room the icon strip leaves (3.5rem).
       expect(Math.abs(card.x + card.width / 2 - (pane.x + (pane.width - 56) / 2))).toBeLessThan(2);
@@ -244,7 +245,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
       await expect(badge).toHaveText(/^\d+$/);
       const count = await badge.innerText();
       await expect(
-        drawer.getByRole("button", { name: `Problems (${count})`, exact: true }),
+        drawer.getByRole("button", { name: `Problems ${count}`, exact: true }),
       ).toBeVisible();
     });
 
@@ -345,13 +346,13 @@ test("the Block panel and the Data tab show the project's datasets together", as
     await openChain(window, folder, [["nd_log", "data.transform_columns", {}]]);
     const panel = blockPanel(window);
     const title = nodeOnCanvas(window, "nd_log").getByText("Transform columns");
-    const columns = param(panel, "columns").getByRole("combobox");
+    const columns = param(panel, "columns");
 
-    // The panel lists the columns of the data, also after the Data tab was open.
+    // The panel lists the columns of the data as selectable Y chips, also after the Data tab was open.
     await openDrawerTab(window, "Data");
     await closeDrawer(window);
     await inspect(window, title, panel);
-    await expect(columns.getByRole("option", { name: "octane" })).toBeAttached();
+    await expect(columns.getByRole("button", { name: "octane" })).toBeVisible();
 
     // The Data tab beside the open panel, and the start screen of a new pipeline after it.
     const data = await openDrawerTab(window, "Data");
