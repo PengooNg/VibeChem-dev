@@ -2291,6 +2291,195 @@
         "limit_small_groups_ties": "Each group needs at least two observations and Wilcoxon needs equal lengths; many ties or all-zero differences reduce power or trigger zero_variance, so inspect the raw data.",
         "limit_multiple_testing": "Testing many groups or wavelengths multiplies false positives; pre-specify comparisons, use a multiplicity correction, and treat post-hoc pairwise follow-ups cautiously."
       }
+    },
+    "plot": {
+      "spectra": {
+        "summary": "Draws spectra or group means with an SD band over the spectral axis.",
+        "overview": "The spectra plot draws every row as a line, or the group mean with an optional SD band, on the input spectral axis. colour_by uses text columns as groups and numeric columns as a colour scale; x_range cuts the axis points and x_unit changes the display unit. It is not fitted.",
+        "intuition": "Shows the whole spectral shape and how replicate scans or groups compare at a glance.",
+        "popover_use": "Inspecting raw or preprocessed spectra, group means, SD spread and axis units before modelling.",
+        "sym": {
+          "x": "axis position (channel wavelength, wavenumber or index)",
+          "y": "signal intensity at x",
+          "n": "number of spectra in the group SD band"
+        },
+        "use_nir": "Check raw NIR spectra, scatter and baseline offsets before SNV or Savitzky–Golay.",
+        "use_ir": "Compare absorbance or transmittance profiles across samples and wavenumber units.",
+        "use_raman": "Inspect fluorescence baselines, cosmic spikes and replicate spread across Raman spectra.",
+        "use_general": "View any Spectra result or table with a numeric axis before and after preprocessing.",
+        "limit_gaps": "Points outside x_range are dropped from the plot; a line does not bridge gaps between kept ranges.",
+        "limit_dense": "Thousands of spectra overlaid become unreadable; plot group means or a subset when n is large."
+      },
+      "scatter": {
+        "summary": "Plots one point per row from two numeric columns with optional colour, size, labels and panels.",
+        "overview": "The scatter plot takes x and y from numeric columns, colours points by a group or continuous column, sets marker size from a numeric column, attaches labels from text columns and splits panels by another column. Rows with a missing x or y are left out and counted in warnings. Presets fill pca_scores or predicted_vs_measured columns and add a 1:1 line for the latter. Not fitted.",
+        "intuition": "Pairs two measurements sample by sample so clusters, trends and outliers stand out.",
+        "popover_use": "Plot PCA scores, predicted against measured values, or any two columns to check relationships.",
+        "sym": {
+          "x": "horizontal numeric value",
+          "y": "vertical numeric value",
+          "n": "number of plotted rows with finite x and y"
+        },
+        "use_nir": "Check predicted against reference values and PCA score separation for NIR samples.",
+        "use_ir": "Compare absorbance bands or metadata covariates two at a time across infrared samples.",
+        "use_raman": "Inspect peak ratios or two component scores of Raman spectra for clustering and drift.",
+        "use_general": "Relate any two numeric table columns with colour, size, labels and panel splits.",
+        "limit_missing": "Rows without finite x or y are silently omitted from the plot and only counted in warnings.",
+        "limit_overplot": "Overplotting hides density in large datasets; use transparency, smaller markers or binning."
+      },
+      "box": {
+        "summary": "Summarises each group with quartiles, whiskers, mean and optional notches or sample points.",
+        "overview": "The box plot computes quartiles, whiskers at the furthest values within 1.5 IQR, the mean and an optional notched median interval for each group or panel. Values outside the whiskers are always listed as outliers; show_points adds every finite point. Missing values are omitted and counted in warnings. Not fitted.",
+        "intuition": "Compares medians, spread and outliers across groups without assuming a distribution.",
+        "popover_use": "Compare reference values or band features across cultivars, batches or classes.",
+        "sym": {
+          "q1": "first quartile (25th percentile)",
+          "median": "median (50th percentile)",
+          "q3": "third quartile (75th percentile)"
+        },
+        "use_nir": "Compare protein or moisture reference distributions across production batches or cultivars.",
+        "use_ir": "Screen band features or metadata groups for skewed spreads before calibration.",
+        "use_raman": "Compare replicate Raman peak intensities between treatments and spot outliers.",
+        "use_general": "Summarise any numeric column by group with quartiles and flagged outliers.",
+        "limit_small": "Groups with one or two values have little quartile information; inspect points or use a strip plot.",
+        "limit_outliers": "Outlier flags list values beyond 1.5 IQR, not proven instrument errors; check sample history before removal."
+      },
+      "violin": {
+        "summary": "Draws group kernel densities and quartiles as violin shapes with optional sample points.",
+        "overview": "The violin plot estimates a Gaussian kernel density for each group on 128 grid points spanning two bandwidths past the observed range, and overlays box statistics. Bandwidth follows Scott, Silverman or a custom factor. A group with zero spread has no density and is named in warnings. Not fitted.",
+        "intuition": "Shows whether a group is single-peaked, skewed or split into subpopulations, not only its quartiles.",
+        "popover_use": "Check distribution shape and multimodality of reference values or band areas across groups.",
+        "sym": {
+          "x": "measured value",
+          "h": "kernel bandwidth h = factor × SD",
+          "n": "number of observations in the group"
+        },
+        "use_nir": "Inspect whether trait or moisture values in NIR calibration groups are skewed or multimodal.",
+        "use_ir": "Compare band-area distributions between treatments with visible density shapes.",
+        "use_raman": "Spot bimodal Raman peak ratios that may indicate mixed mineral or tissue phases.",
+        "use_general": "Explore distribution shape for any numeric column by group before choosing a test or model.",
+        "limit_kde": "Kernel density smooths over gaps and can invent bumps in small groups; check sample points and n.",
+        "limit_bandwidth": "Too large a bandwidth hides bimodality and too small a factor makes noise peaks; compare bandwidths."
+      },
+      "distribution": {
+        "summary": "Draws histograms with shared bin edges and optional normal or kernel-density curves.",
+        "overview": "The histogram shares bin edges across every group and panel, choosing automatic bin counts from the Sturges and Freedman–Diaconis rules or a fixed count. Bars show counts or densities and may overlay a normal or kernel-density curve scaled to the bars. Missing values are omitted and counted in warnings. Not fitted.",
+        "intuition": "Shows where values pile up, how wide they spread and whether groups share the same scale.",
+        "popover_use": "Check reference-value or residual distributions and choose transformations or thresholds.",
+        "sym": {
+          "x": "binned value",
+          "count": "number of observations in a bin",
+          "density": "count divided by total count and bin width"
+        },
+        "use_nir": "Check moisture or protein value distributions to decide on log transforms or cut-offs.",
+        "use_ir": "Inspect the distribution of band integrals or ratios across a sample set.",
+        "use_raman": "View peak-intensity distributions and decide removal of outlying spectra.",
+        "use_general": "Summarise any numeric column or validation residual as a histogram with optional curves.",
+        "limit_bins": "Too few bins hide shape and too many make noise; automatic Sturges and Freedman–Diaconis is capped at 200.",
+        "limit_curve": "A fitted normal or KDE curve is a visual guide scaled to the bars, not a test of normality."
+      },
+      "bar": {
+        "summary": "Draws per-row or grouped mean bars with optional SD, SE or confidence-interval error bars.",
+        "overview": "The bar chart draws one bar per row or one mean bar per group with error half-widths from SD, SE or a t-based confidence interval. Presets plot VIP scores or regression coefficients and can add a VIP = 1 reference line. Missing values are omitted and counted in warnings. Not fitted.",
+        "intuition": "Compares a few categories or variables directly and shows how uncertain each mean is.",
+        "popover_use": "Plot VIP scores, regression coefficients or selected band features for interpretation.",
+        "sym": {
+          "y": "bar height (value or group mean)",
+          "n": "number of observations behind a bar",
+          "sd": "sample standard deviation with n − 1"
+        },
+        "use_nir": "Compare VIP scores of wavelengths or mean band intensities across groups.",
+        "use_ir": "Display regression coefficients per band to see which functional groups drive the model.",
+        "use_raman": "Compare mean peak areas or intensities between sample classes with error bars.",
+        "use_general": "Summarise any numeric column by row or group as a bar chart with error bars.",
+        "limit_error": "Error bars need group_by; without groups they would pretend one row per bar has a spread.",
+        "limit_scale": "Bar length depends on the zero baseline; truncated axes or mixed units exaggerate differences."
+      },
+      "line": {
+        "summary": "Draws lines by column and group, or spectral profiles, with optional SD or SE bands.",
+        "overview": "The line plot draws one line per Y column and group against a chosen X column, or one profile per spectrum over the spectral axis. Group means can carry SD or SE bands, and presets plot model loadings or the RMSECV-versus-LV curve with the chosen LV marker. Rows missing X are omitted and counted. Not fitted.",
+        "intuition": "Connects ordered values so trends, peaks and curves across a wavelength range stand out.",
+        "popover_use": "Plot loadings, RMSECV versus latent variables, calibration curves or a few spectral profiles.",
+        "sym": {
+          "x": "ordered X column or spectral axis position",
+          "y": "Y value or signal intensity",
+          "se": "standard error SD / √n of the mean"
+        },
+        "use_nir": "Inspect RMSECV versus latent variables and model loadings for NIR calibration.",
+        "use_ir": "Draw a handful of mid-IR profiles or loading spectra to compare spectral bands.",
+        "use_raman": "Plot replicate mean spectra with SE bands to judge peak repeatability.",
+        "use_general": "Plot any X column against one or more Y columns with group means and error bands.",
+        "limit_x": "Lines connect points in X order; unsorted or duplicated X can create misleading zigzags.",
+        "limit_error_curve": "The RMSECV error band is read from fold columns; a preset without those columns has no band."
+      },
+      "heatmap": {
+        "summary": "Draws a samples × variables colour matrix or correlation matrix with optional clustering.",
+        "overview": "The heat map draws selected numeric columns as a samples × variables matrix, or their Pearson correlation matrix, optionally clustering rows and columns with the chosen linkage and ordering the leaves. It returns the order and linkage for a dendrogram. Missing values stop the plot; more than 5000 rows or variables in a clustered or correlation view is refused. Not fitted.",
+        "intuition": "Shows the big picture of many samples or wavelengths as a colour pattern instead of dozens of lines.",
+        "popover_use": "Inspect spectra or variables order, batch patterns and correlations, and feed the clinician a dendrogram.",
+        "sym": {
+          "r": "Pearson correlation coefficient between two variables",
+          "m": "number of samples (rows) in the matrix",
+          "p": "number of variables (columns) in the matrix"
+        },
+        "use_nir": "Screen sample-by-wavelength matrices and wavelength correlations before PLS calibration.",
+        "use_ir": "Cluster samples or functional-group bands in mid-IR datasets to reveal groups and batch drift.",
+        "use_raman": "View Raman map or batch correlations with rows and columns ordered by hierarchical clustering.",
+        "use_general": "Order and colour any numeric table by similarity or display its correlation matrix.",
+        "limit_missing": "A NaN in any selected column or variable makes the heat map refuse to draw.",
+        "limit_clustering": "Clustering depends on scale and distance; autoscale or select variables first when units differ."
+      },
+      "spectral_map": {
+        "summary": "Draws one image per spectral range from pixel values and adds the mean spectrum and SD of the selection.",
+        "overview": "The spectral map takes pixel row and column positions from an unfolded ImageCube or from two numeric metadata columns, evaluates the chosen band measurement (value at range midpoint, baseline area, zero-referenced area or peak height), and draws one image per range. It also sums the selected area's mean spectrum and SD. Missing values stop the map. Not fitted.",
+        "intuition": "Turns hyperspectral pixels into a spatial chemical image for the chosen band range.",
+        "popover_use": "Map band intensity or integrated area over a sample surface from an unfolded image cube.",
+        "sym": {
+          "i": "spectrum at one pixel position",
+          "value": "measurement computed over the chosen spectral range",
+          "n": "number of pixels in the selected area"
+        },
+        "use_nir": "Map moisture or protein bands across grain or food surfaces from NIR image cubes.",
+        "use_ir": "Image mid-IR band areas across tissue or polymer sections to see spatial heterogeneity.",
+        "use_raman": "Map Raman peak intensity or ratio over mineral or biological samples.",
+        "use_general": "Map any spectral band feature over pixel coordinates from an image cube or metadata grid.",
+        "limit_grid": "Pixel positions must form a complete unique grid; duplicate or missing coordinates are refused.",
+        "limit_size": "Position grids are capped at 4 000 000 pixels, so resample or crop very large maps first."
+      },
+      "linear_projection": {
+        "summary": "Projects samples and variable loadings on two principal components as a biplot.",
+        "overview": "The linear projection centres the chosen columns (optionally dividing by their SD), takes the two eigenvectors explaining the most variance and returns sample scores as points and the longest variable loadings as arrows from the origin, stretched by one common factor. Only vector directions and relative lengths are meaningful. Components beyond the matrix rank are refused. Not fitted.",
+        "intuition": "Shows samples and variables together so you can see which variables pull samples in which direction.",
+        "popover_use": "Explore PCA score and loading structure together for selected columns.",
+        "sym": {
+          "x": "sample score on the X component",
+          "y": "sample score on the Y component",
+          "n": "number of samples plotted as points"
+        },
+        "use_nir": "Explore separation of NIR samples and which wavelengths contribute to the main components.",
+        "use_ir": "View mid-IR sample groups and functional-group loading directions together.",
+        "use_raman": "Inspect Raman sample clusters with wavelength vectors to explain spectral differences.",
+        "use_general": "Display a PCA biplot of any numeric column set with optional colour and arrow count.",
+        "limit_vectors": "Stretched loadings are not predictions; their lengths only compress relative loading size into the score space.",
+        "limit_rank": "The component numbers cannot exceed the numerical rank of the selected matrix, and constant columns are zeroed."
+      },
+      "combine": {
+        "summary": "Arranges connected figures in a grid with optional panel letters, shared axes and a shared legend.",
+        "overview": "Combine plots places the connected figures into a rows × columns grid in edge order, adds optional upper-case, lower-case or no panel letters, and computes one X or Y limit across every numeric panel when shared axes are on. A shared legend lists every series name once in the same order across panels. A grid too small for all figures or mixed axis units is refused. Not fitted.",
+        "intuition": "Builds a multi-panel publication figure from separate plots without drawing them again.",
+        "popover_use": "Combine several plots into one labelled grid with shared axes and a single legend.",
+        "sym": {
+          "rows": "number of panel rows in the grid",
+          "cols": "number of panel columns in the grid",
+          "n": "number of connected figures"
+        },
+        "use_nir": "Assemble spectra, PCA scores and CV curve into one labelled NIR report figure.",
+        "use_ir": "Combine infrared spectra and coefficient bars with shared axes for a publication panel.",
+        "use_raman": "Arrange Raman maps, profiles and loading plots in one multi-panel figure.",
+        "use_general": "Combine any plot blocks into a grid with panel letters, shared limits and one legend.",
+        "limit_shared_units": "Shared X or Y axes compare numeric panels only and require the same axis unit across all figures.",
+        "limit_small_grid": "A fixed row or column count must leave room for every figure, otherwise the combination is refused."
+      }
     }
   }
 }
