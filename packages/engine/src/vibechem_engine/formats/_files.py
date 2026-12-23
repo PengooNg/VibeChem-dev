@@ -115,7 +115,8 @@ def validate[M: BaseModel](model: type[M], doc: dict[str, Any], code: str) -> M:
         return model.model_validate_json(json.dumps(doc))
     except ValidationError as exc:
         first = exc.errors()[0]
-        location = ".".join(str(part) for part in first["loc"])
+        # "@…" parts are the tags of a tagged union, not keys of the file
+        location = ".".join(str(part) for part in first["loc"] if not str(part).startswith("@"))
         raise fail(code, "schema", location=location, detail=first["msg"][:200]) from None
 
 

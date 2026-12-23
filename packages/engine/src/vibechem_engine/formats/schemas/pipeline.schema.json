@@ -1,5 +1,40 @@
 {
  "$defs": {
+  "AllOfGroup": {
+   "additionalProperties": false,
+   "properties": {
+    "group_id": {
+     "pattern": "^grp_[0-9A-Za-z]+$",
+     "title": "Group Id",
+     "type": "string"
+    },
+    "members": {
+     "default": [],
+     "items": {
+      "pattern": "^(nd|grp)_[0-9A-Za-z]+$",
+      "type": "string"
+     },
+     "title": "Members",
+     "type": "array"
+    },
+    "folded": {
+     "default": false,
+     "title": "Folded",
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "all_of",
+     "title": "Kind",
+     "type": "string"
+    }
+   },
+   "required": [
+    "group_id",
+    "kind"
+   ],
+   "title": "AllOfGroup",
+   "type": "object"
+  },
   "ArrowAnnotation": {
    "additionalProperties": false,
    "properties": {
@@ -39,6 +74,112 @@
     "y2"
    ],
    "title": "ArrowAnnotation",
+   "type": "object"
+  },
+  "ArrowNote": {
+   "additionalProperties": false,
+   "properties": {
+    "note_id": {
+     "pattern": "^nt_[0-9A-Za-z]+$",
+     "title": "Note Id",
+     "type": "string"
+    },
+    "kind": {
+     "const": "arrow",
+     "title": "Kind",
+     "type": "string"
+    },
+    "x": {
+     "title": "X",
+     "type": "number"
+    },
+    "y": {
+     "title": "Y",
+     "type": "number"
+    },
+    "x2": {
+     "title": "X2",
+     "type": "number"
+    },
+    "y2": {
+     "title": "Y2",
+     "type": "number"
+    }
+   },
+   "required": [
+    "note_id",
+    "kind",
+    "x",
+    "y",
+    "x2",
+    "y2"
+   ],
+   "title": "ArrowNote",
+   "type": "object"
+  },
+  "BestOfGroup": {
+   "additionalProperties": false,
+   "properties": {
+    "group_id": {
+     "pattern": "^grp_[0-9A-Za-z]+$",
+     "title": "Group Id",
+     "type": "string"
+    },
+    "members": {
+     "default": [],
+     "items": {
+      "pattern": "^(nd|grp)_[0-9A-Za-z]+$",
+      "type": "string"
+     },
+     "title": "Members",
+     "type": "array"
+    },
+    "folded": {
+     "default": false,
+     "title": "Folded",
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "best_of",
+     "title": "Kind",
+     "type": "string"
+    },
+    "allow_skip": {
+     "default": true,
+     "title": "Allow Skip",
+     "type": "boolean"
+    },
+    "scaling_last": {
+     "default": true,
+     "title": "Scaling Last",
+     "type": "boolean"
+    },
+    "ties": {
+     "default": [],
+     "items": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "pattern": "^(nd|grp)_[0-9A-Za-z]+$",
+        "type": "string"
+       },
+       {
+        "pattern": "^(nd|grp)_[0-9A-Za-z]+$",
+        "type": "string"
+       }
+      ],
+      "type": "array"
+     },
+     "title": "Ties",
+     "type": "array"
+    }
+   },
+   "required": [
+    "group_id",
+    "kind"
+   ],
+   "title": "BestOfGroup",
    "type": "object"
   },
   "Edge": {
@@ -255,6 +396,58 @@
      ],
      "default": null,
      "title": "Notes"
+    },
+    "try": {
+     "anyOf": [
+      {
+       "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+         "$ref": "#/$defs/JsonValue"
+        }
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Try"
+    },
+    "tests": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": {
+         "$ref": "#/$defs/JsonValue"
+        },
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tests"
+    },
+    "auto_run_override": {
+     "anyOf": [
+      {
+       "enum": [
+        "auto",
+        "always",
+        "wait"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Auto Run Override"
     }
    },
    "required": [
@@ -266,6 +459,46 @@
     "label"
    ],
    "title": "Node",
+   "type": "object"
+  },
+  "OneOfGroup": {
+   "additionalProperties": false,
+   "properties": {
+    "group_id": {
+     "pattern": "^grp_[0-9A-Za-z]+$",
+     "title": "Group Id",
+     "type": "string"
+    },
+    "members": {
+     "default": [],
+     "items": {
+      "pattern": "^(nd|grp)_[0-9A-Za-z]+$",
+      "type": "string"
+     },
+     "title": "Members",
+     "type": "array"
+    },
+    "folded": {
+     "default": false,
+     "title": "Folded",
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "one_of",
+     "title": "Kind",
+     "type": "string"
+    },
+    "allow_none": {
+     "default": false,
+     "title": "Allow None",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "group_id",
+    "kind"
+   ],
+   "title": "OneOfGroup",
    "type": "object"
   },
   "Position": {
@@ -344,6 +577,43 @@
    ],
    "title": "TextAnnotation",
    "type": "object"
+  },
+  "TextNote": {
+   "additionalProperties": false,
+   "properties": {
+    "note_id": {
+     "pattern": "^nt_[0-9A-Za-z]+$",
+     "title": "Note Id",
+     "type": "string"
+    },
+    "kind": {
+     "const": "text",
+     "title": "Kind",
+     "type": "string"
+    },
+    "x": {
+     "title": "X",
+     "type": "number"
+    },
+    "y": {
+     "title": "Y",
+     "type": "number"
+    },
+    "text": {
+     "maxLength": 2000,
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "note_id",
+    "kind",
+    "x",
+    "y",
+    "text"
+   ],
+   "title": "TextNote",
+   "type": "object"
   }
  },
  "additionalProperties": false,
@@ -385,7 +655,20 @@
   "groups": {
    "default": [],
    "items": {
-    "$ref": "#/$defs/Group"
+    "oneOf": [
+     {
+      "$ref": "#/$defs/Group"
+     },
+     {
+      "$ref": "#/$defs/OneOfGroup"
+     },
+     {
+      "$ref": "#/$defs/AllOfGroup"
+     },
+     {
+      "$ref": "#/$defs/BestOfGroup"
+     }
+    ]
    },
    "title": "Groups",
    "type": "array"
@@ -418,6 +701,28 @@
     ]
    },
    "title": "Annotations",
+   "type": "array"
+  },
+  "notes": {
+   "default": [],
+   "items": {
+    "discriminator": {
+     "mapping": {
+      "arrow": "#/$defs/ArrowNote",
+      "text": "#/$defs/TextNote"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/TextNote"
+     },
+     {
+      "$ref": "#/$defs/ArrowNote"
+     }
+    ]
+   },
+   "title": "Notes",
    "type": "array"
   },
   "created_at": {
