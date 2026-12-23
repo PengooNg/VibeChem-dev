@@ -47,6 +47,7 @@ from vibechem_engine.api.estimates import (
     pipeline_limits,
 )
 from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.limits import Preset
 from vibechem_engine.api.models import (
     CancelledRun,
     RunList,
@@ -61,6 +62,7 @@ from vibechem_engine.api.pipelines import (
 )
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import NodeRecord, Port, Producer, Records, cut, fingerprint
+from vibechem_engine.api.routes import limit_preset
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
@@ -116,10 +118,10 @@ class StartRun(BaseModel):
 
 
 def _auto_filter(
-    doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry
+    doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry, preset: Preset
 ) -> dict[str, Any]:
     """Keep only nodes eligible for the ``auto`` lane whose parents are also kept (§6.6)."""
-    limits = pipeline_limits(path, project, doc, registry)
+    limits = pipeline_limits(path, project, doc, registry, preset=preset)
     nodes = {n["node_id"]: n for n in doc["nodes"]}
     parents: dict[str, list[str]] = {nid: [] for nid in nodes}
     children: dict[str, list[str]] = {nid: [] for nid in nodes}
@@ -546,7 +548,8 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
                                {"pipeline_id": body.pipeline_id, "revision": stored.revision})  # fmt: skip
             doc = cut(stored.model_dump(mode="json"), body.targets)
             if body.lane == "auto":
-                doc = _auto_filter(doc, path, project, registry)
+                preset = limit_preset(session.settings)
+                doc = _auto_filter(doc, path, project, registry, preset)
             issues = Pipeline(doc, registry).validate()
             issues += dataset_port_issues(path, project, doc)
             if any(i.severity == "error" for i in issues):

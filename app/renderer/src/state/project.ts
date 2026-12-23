@@ -152,14 +152,15 @@ function createPipeline(c: EngineConnection, project: Project): Promise<Pipeline
   });
 }
 
-/** Create a project in a chosen empty folder; what is on the canvas is saved into it. */
+/** Create a project in a chosen folder; what is on the canvas is saved into it. */
 export async function newProject(title: string): Promise<void> {
   const path = await pickFolder(title);
   if (path === null) return;
   const c = await getEngineConnection();
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   const project = await exclusive(c, () =>
-    request(c, "post", "/api/v1/projects", { body: { path, name } }),
+    // A folder with files in it gets the project in a new subfolder (plan_phase7.md §3.1).
+    request(c, "post", "/api/v1/projects", { body: { path, name, create_subfolder: true } }),
   );
   const doc = await createPipeline(c, project);
   const { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at } = doc;

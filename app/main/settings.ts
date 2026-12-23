@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/main/settings.ts — the computing settings kept on this machine (R79). The engine holds its
-// settings only while it runs (DATA_MODEL.md §2.2), so they are sent again after every start.
+// app/main/settings.ts — the settings kept on this machine (R79). The engine holds its settings
+// only while it runs (DATA_MODEL.md §2.2), so those it has are sent again after every start.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -15,17 +15,38 @@ const wholeFrom =
   (value: unknown): boolean =>
     Number.isSafeInteger(value) && (value as number) >= least;
 
+const oneOf =
+  (...allowed: string[]) =>
+  (value: unknown): boolean =>
+    allowed.includes(value as string);
+
 /** The kept `PUT /settings` fields, with the engine's own limits (DATA_MODEL.md §2.2). */
-const VALID = {
+const ENGINE = {
   cores_to_use: wholeFrom(1),
   memory_budget_fraction: (value: unknown) =>
     typeof value === "number" && value >= 0.2 && value <= 0.9,
   cache_cap_bytes: wholeFrom(0),
   default_seed: wholeFrom(0),
+  auto_run_limit: oneOf("low", "medium", "high", "unlimited"),
 };
 
-/** Only what the user chose; a missing setting stays at the engine's default. */
-export type SavedSettings = Partial<Record<keyof typeof VALID, number>>;
+/** The app's own choices; never sent to the engine, which refuses unknown fields. */
+const VALID = {
+  ...ENGINE,
+  autosave_interval_s: wholeFrom(0),
+  decimal_sign: oneOf("point", "comma"),
+  sig_figs: (value: unknown) => wholeFrom(2)(value) && (value as number) <= 10,
+  density: oneOf("comfortable", "compact"),
+  font_size: oneOf("small", "medium", "large"),
+  motion: oneOf("system", "reduced"),
+};
+
+type TextSetting = "auto_run_limit" | "decimal_sign" | "density" | "font_size" | "motion";
+
+/** Only what the user chose; a missing setting stays at its default. */
+export type SavedSettings = Partial<
+  Record<Exclude<keyof typeof VALID, TextSetting>, number> & Record<TextSetting, string>
+>;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -92,7 +113,10 @@ export async function replaySettings(
   { port, token }: EngineConnection,
   saved: SavedSettings,
 ): Promise<void> {
-  if (Object.keys(saved).length === 0) return;
+  const kept = Object.fromEntries(
+    Object.entries(saved).filter(([name]) => Object.hasOwn(ENGINE, name)),
+  );
+  if (Object.keys(kept).length === 0) return;
   const signal = AbortSignal.timeout(REPLAY_TIMEOUT_MS);
   const call = async (path: string, body?: object): Promise<Record<string, unknown>> => {
     const response = await fetch(`http://127.0.0.1:${String(port)}/api/v1${path}`, {
@@ -103,7 +127,7 @@ export async function replaySettings(
     if (!response.ok) throw new Error(`${path}: HTTP ${String(response.status)}`);
     return (await response.json()) as Record<string, unknown>;
   };
-  const next: Record<string, unknown> = { ...(await call("/settings")), ...saved };
+  const next: Record<string, unknown> = { ...(await call("/settings")), ...kept };
   if (saved.cores_to_use !== undefined) {
     // The engine refuses the whole PUT when the file asks for more cores than there are now.
     const logical = Number((await call("/system"))["cpu_cores_logical"]);
