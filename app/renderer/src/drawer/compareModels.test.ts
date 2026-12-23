@@ -9,6 +9,9 @@ import type { PipelineNode } from "@/state/pipeline";
 import {
   applyPValues,
   bestRow,
+  comparedRow,
+  type ComparisonEntry,
+  comparisonOf,
   columnDecimals,
   comparePairs,
   computeComparisonVerdict,
@@ -121,6 +124,74 @@ describe("modelRow", () => {
       info("nd_3"),
     );
     expect(made).toMatchObject({ taskType: "classification", mainError: 0.8, points: [] });
+  });
+});
+
+describe("comparedRow", () => {
+  /** `comparison` of runners/validation.py, as `summary.models` sends it. */
+  const entry: ComparisonEntry = {
+    node_id: "nd_2",
+    status: "succeeded",
+    task_type: "regression",
+    y_columns: ["fat"],
+    upstream_steps: [],
+    n_combinations: 1,
+    fold_errors: [
+      { fold: 0, repeat: 0, n: 1, rmse: { fat: 3 } },
+      { fold: 1, repeat: 0, n: 3, rmse: { fat: 1 } },
+    ],
+    rmsecv: 1.75,
+    accuracy: null,
+    p_value: 0.04,
+    is_best: false,
+    rmsep: 1.9,
+    r2: 0.9,
+    n_components: 4,
+    bias: 0.1,
+    slope: 0.98,
+    rpd: 3.1,
+    perm_p: 0.01,
+    runtime_s: 0.5,
+  };
+
+  it("takes every number from the engine's row", () => {
+    const made = comparedRow(entry, info("nd_2"), predictions);
+    expect(made).toMatchObject({
+      taskType: "regression",
+      yColumn: "fat",
+      foldErrors: [3, 1],
+      mainError: 1.75,
+      pValue: 0.04,
+      rmsep: 1.9,
+      r2: 0.9,
+      nComponents: 4,
+      bias: 0.1,
+      slope: 0.98,
+      rpd: 3.1,
+      permP: 0.01,
+      runtimeS: 0.5,
+      hasTestSet: true,
+    });
+    expect(made.repeatErrors[0]).toBeCloseTo(Math.sqrt((9 + 3) / 4), 10);
+    expect(made.points[0]).toEqual({ x: 10, y: 13, label: "a" });
+  });
+
+  it("ranks classes by accuracy, and keeps the engine's p-value without a comparison block", () => {
+    const classes = { ...entry, task_type: "classification" as const, rmsecv: null, accuracy: 0.8 };
+    expect(comparedRow(classes, info("nd_3"))).toMatchObject({
+      taskType: "classification",
+      mainError: 0.8,
+      points: [],
+    });
+    const best = comparedRow({ ...entry, rmsecv: 1, p_value: null, is_best: true }, info("nd_1"));
+    const rows = applyPValues([best, comparedRow(entry, info("nd_2"))], []);
+    expect(rows.map((r) => r.pValue)).toEqual([null, 0.04]);
+  });
+
+  it("finds no rows in a result stored without them", () => {
+    expect(comparisonOf({ metrics: {} })).toBeNull();
+    expect(comparisonOf({ metrics: {}, models: null })).toBeNull();
+    expect(comparisonOf(undefined)).toBeNull();
   });
 });
 
@@ -257,6 +328,15 @@ describe("repeats", () => {
     expect(repeatedTests(undefined)).toContain("repeated_kfold");
     expect(repeatedTests('[{"id":"t1","type":"loo"}]')).toBeNull();
     expect(repeatedTests("{")).toBeNull();
+  });
+
+  it("repeats the tests a Validation block holds itself, not the older parameter", () => {
+    const val = node("val", "validate.validation", { tests: '[{"id":"old","type":"loo"}]' });
+    val.data.tests = [{ id: "t1", type: "kfold", params: { k: 4 } }];
+    const change = repeatChange([val], [], "val");
+    expect(JSON.parse(String(change?.value))).toEqual([
+      { id: "t1", type: "repeated_kfold", params: { k: 4, repeats: 10 } },
+    ]);
   });
 
   it("changes a Repeated k-fold block behind a CV block, and no other folds", () => {

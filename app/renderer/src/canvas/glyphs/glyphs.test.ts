@@ -59,6 +59,7 @@ const REGISTERED = [
   "validate.permutation",
   "validate.repeated_kfold",
   "validate.test_set",
+  "validate.validation",
   "validate.venetian_blinds",
   "model.elastic_net",
   "model.knn",

@@ -25,6 +25,7 @@ import { create } from "zustand";
 
 import type { Schemas } from "@/api/client";
 import { type Compatibility, matchingPort, outputPorts, refusal } from "@/canvas/connection";
+import type { PillView } from "@/canvas/stage7/PillNodeShell";
 import type { BlockSummary } from "@/library/useBlocks";
 
 export type PipelineFile = Schemas["PipelineFile"];
@@ -110,6 +111,18 @@ interface PipelineState {
   addFrame: (ids: readonly string[], label: string) => string | null;
   setFrame: (frameId: string, patch: Partial<Pick<Frame, "label" | "color" | "notes">>) => void;
   removeFrame: (frameId: string) => void;
+  /** Set the tests of a Validation block. */
+  setTests: (nodeId: string, tests: readonly ValidationTest[]) => void;
+  /** Set the values a block tries, by parameter; none left removes them. */
+  setTry: (nodeId: string, tried: NonNullable<NodeFile["try"]>) => void;
+  /**
+   * Put an executable group round the blocks of `ids` that may stand in one, or an empty group when
+   * none may. Wires between the members go away: the group says how they follow each other.
+   */
+  addExecGroup: (kind: ExecGroup["kind"], ids: readonly string[]) => string;
+  setExecGroup: (groupId: string, patch: { members?: string[]; folded?: boolean }) => void;
+  /** Take an executable group away; its members stay. */
+  removeExecGroup: (groupId: string) => void;
   /** Set a block's note; blank text removes it. */
   setNote: (nodeId: string, text: string) => void;
   /** Add a text box with its top left at `at`; returns its id. */
@@ -156,10 +169,23 @@ const tracked = ({ nodes, edges, groups, execGroups, frames, annotations }: Trac
     targetHandle,
   })),
 });
+/** An executable group with other members; a tie of a member that left goes with it. */
+function withMembers(group: ExecGroup, members: string[]): ExecGroup {
+  if (group.kind !== "best_of") return { ...group, members };
+  const ties = (group.ties ?? []).filter((tie) => tie.every((id) => members.includes(id)));
+  return { ...group, members, ties };
+}
 /** Forget removed blocks in groups and frames; a group left with fewer than two blocks, or a frame with none, goes away. */
-function prune(groups: Group[], frames: Frame[], gone: ReadonlySet<string>) {
+function prune(
+  { groups, execGroups, frames }: Pick<Tracked, "groups" | "execGroups" | "frames">,
+  gone: ReadonlySet<string>,
+) {
   const keep = (id: string) => !gone.has(id);
   return {
+    // An empty one stays: it is a frame to drop blocks into.
+    execGroups: execGroups.map((g) =>
+      (g.members ?? []).every(keep) ? g : withMembers(g, (g.members ?? []).filter(keep)),
+    ),
     groups: groups
       .map((g) => ({
         ...g,
@@ -236,6 +262,310 @@ function freeAround(center: XYPosition, nodes: readonly PipelineNode[]): XYPosit
   }
 }
 
+// ---- Validation tests and values to try (Format 3, plan_phase7.md §6.3) ----
+
+export const VALIDATION_BLOCK = "validate.validation";
+/** One test of a Validation block; `inner` chooses, the test round it judges (`validation.py`). */
+export interface ValidationTest {
+  id: string;
+  type: string;
+  params?: Readonly<Record<string, unknown>>;
+  inner?: ValidationTest;
+}
+/** Each type of test and the block with its settings; `from_column` has no block. */
+export const TEST_BLOCKS: Readonly<Partial<Record<string, string>>> = {
+  kfold: "validate.kfold",
+  venetian: "validate.venetian_blinds",
+  contiguous: "validate.contiguous_blocks",
+  loo: "validate.loo",
+  repeated_kfold: "validate.repeated_kfold",
+  group_kfold: "validate.group_kfold",
+  monte_carlo: "validate.monte_carlo",
+  test_set: "validate.test_set",
+  permutation: "validate.permutation",
+};
+/** `DEFAULT_TESTS` of validation.py: what a block without tests of its own runs. */
+const DEFAULT_TESTS: readonly ValidationTest[] = [{ id: "t1", type: "kfold", params: { k: 5 } }];
+
+/** In the saved document a test is a plain JSON object. */
+const toFile = (tests: readonly ValidationTest[]) =>
+  [...tests] as unknown as NonNullable<NodeFile["tests"]>;
+
+/** The tests in a list or its JSON text; anything else holds none, which the engine reports. */
+function parseTests(value: unknown): readonly ValidationTest[] {
+  try {
+    const list: unknown = typeof value === "string" ? JSON.parse(value) : value;
+    return Array.isArray(list) ? (list as ValidationTest[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The tests a Validation block runs: its own, else those of the older parameter, else the default. */
+export function testsOf({ tests, params }: PipelineNode["data"]): readonly ValidationTest[] {
+  const given = tests ?? params?.["tests"];
+  return given == null ? DEFAULT_TESTS : parseTests(given);
+}
+
+/** Every test, an inner one right after the test round it. */
+export const flatTests = (tests: readonly ValidationTest[]): ValidationTest[] =>
+  tests.flatMap((test) => (test.inner === undefined ? [test] : [test, test.inner]));
+
+/** An id no test of the block has yet. */
+export function freshTestId(tests: readonly ValidationTest[]): string {
+  const taken = new Set(flatTests(tests).map((test) => test.id));
+  let n = 1;
+  while (taken.has(`t${String(n)}`)) n += 1;
+  return `t${String(n)}`;
+}
+
+/** `tests` with a 5-fold inside test `id`. */
+export const withInnerFolds = (tests: readonly ValidationTest[], id: string): ValidationTest[] =>
+  tests.map((test) =>
+    test.id === id
+      ? { ...test, inner: { id: freshTestId(tests), type: "kfold", params: { k: 5 } } }
+      : test,
+  );
+
+/** How many values a `try` entry stands for: a list, or a range with both ends. */
+export function tryCount(raw: unknown): number {
+  if (Array.isArray(raw)) return new Set(raw.map((v) => JSON.stringify(v))).size;
+  const { from, to, step = 1 } = (raw ?? {}) as { from?: number; to?: number; step?: number };
+  return from === undefined || to === undefined || !(step > 0) || to < from
+    ? 1
+    : Math.floor((to - from) / step + 1e-9) + 1; // 0.1 … 0.3 in steps of 0.1 are three values
+}
+
+/** Models with a number of latent variables to choose: one fit gives all of them (`tuning_param`). */
+export const LV_MODELS: ReadonlySet<string> = new Set(["model.pls", "model.pcr", "model.plsda"]);
+
+/** How many settings of a block are fitted: its tried values multiplied, without the LV counts. */
+export const settingsOf = ({ blockId, tryParams }: PipelineNode["data"]): number =>
+  Object.entries(tryParams ?? {})
+    .filter(([param]) => !(param === "n_components" && LV_MODELS.has(blockId)))
+    .reduce((product, [, raw]) => product * tryCount(raw), 1);
+
+/** Pills under a block: its tests, or one for each parameter it tries values of. */
+export const pillCount = (data: PipelineNode["data"]): number =>
+  data.blockId === VALIDATION_BLOCK
+    ? flatTests(testsOf(data)).length
+    : Object.keys(data.tryParams ?? {}).length;
+
+/** How the pills are shown now: never saved and never on the undo stack. */
+export const usePills = create<{
+  /** What the user chose, by block or folded group. */
+  views: Readonly<Partial<Record<string, PillView>>>;
+  /** Blocks and folded groups whose pills are open. */
+  open: readonly string[];
+  /** The test the Block panel edits. */
+  focus: { nodeId: string; pillId: string } | null;
+}>()(() => ({ views: {}, open: [], focus: null }));
+
+export function setPillView(id: string, view: PillView): void {
+  usePills.setState((s) => ({ views: { ...s.views, [id]: view } }));
+}
+export function setPillsOpen(id: string, open: boolean): void {
+  if (usePills.getState().open.includes(id) === open) return;
+  usePills.setState((s) => ({ open: open ? [...s.open, id] : s.open.filter((o) => o !== id) }));
+}
+
+// ---- Executable groups (ADR-013, plan_phase7.md §6.7) ----
+
+/** Steps whose output samples are not their input samples (`ROW_BLOCKS` of graph/groups.py). */
+const ROW_BLOCKS = new Set(["data.average", "data.select"]);
+const isModel = (blockId: string) => blockId.startsWith("model.");
+
+/** May a block join these members? Steps that keep the samples; in a "One of" models instead. */
+export function fitsExecGroup(
+  kind: ExecGroup["kind"],
+  { data: { blockId } }: PipelineNode,
+  members: readonly PipelineNode[],
+): boolean {
+  if (members.some((m) => isModel(m.data.blockId) !== isModel(blockId))) return false;
+  if (isModel(blockId)) return kind === "one_of";
+  return (
+    /^(preprocess|select|data)\./.test(blockId) &&
+    blockId !== "data.dataset" &&
+    !ROW_BLOCKS.has(blockId)
+  );
+}
+
+/** The group a block or group stands in directly, or `null`. */
+export const parentGroup = (id: string, groups: readonly ExecGroup[]): ExecGroup | null =>
+  groups.find((g) => g.members?.includes(id)) ?? null;
+
+/** The outermost group round a block, or `null`. */
+export function outerGroup(id: string, groups: readonly ExecGroup[]): ExecGroup | null {
+  const parent = parentGroup(id, groups);
+  return parent === null ? null : (outerGroup(parent.group_id, groups) ?? parent);
+}
+
+/** The blocks of a group with those of the groups inside it, in order; a block is its own. */
+export function leavesOf(id: string, groups: readonly ExecGroup[]): string[] {
+  const group = groups.find((g) => g.group_id === id);
+  return group === undefined ? [id] : (group.members ?? []).flatMap((m) => leavesOf(m, groups));
+}
+
+/** The groups without one of them; its members go to the group round it. */
+function withoutGroup(groups: readonly ExecGroup[], groupId: string): ExecGroup[] {
+  const gone = groups.find((g) => g.group_id === groupId);
+  return groups
+    .filter((g) => g !== gone)
+    .map((g) =>
+      g.members?.includes(groupId) === true
+        ? withMembers(
+            g,
+            g.members.flatMap((m) => (m === groupId ? (gone?.members ?? []) : [m])),
+          )
+        : g,
+    );
+}
+
+/**
+ * The wires with every group as one chain of its blocks: what enters a group reaches the first, what
+ * leaves it comes from the last. For following the way of the data, never for saving.
+ */
+export function chainedEdges(
+  edges: readonly Edge[],
+  groups: readonly ExecGroup[],
+): readonly Edge[] {
+  const chains = groups
+    .filter((g) => parentGroup(g.group_id, groups) === null)
+    .map((g) => leavesOf(g.group_id, groups))
+    .filter((chain) => chain.length > 0);
+  if (chains.length === 0) return edges;
+  const chainOf = new Map(chains.flatMap((chain) => chain.map((id) => [id, chain] as const)));
+  const outside = edges.flatMap((e) => {
+    const [from, to] = [chainOf.get(e.source), chainOf.get(e.target)];
+    if (from !== undefined && from === to) return [];
+    return [{ ...e, source: from?.at(-1) ?? e.source, target: to?.[0] ?? e.target }];
+  });
+  const links = chains.flatMap((chain) =>
+    chain.slice(1).map((target, i) => ({ id: `chain:${target}`, source: chain[i] ?? "", target })),
+  );
+  return [...outside, ...links];
+}
+
+type Drawn = Pick<PipelineState, "nodes" | "edges" | "groups" | "execGroups" | "frames" | "next">;
+
+/** Everything a Validation block has to choose: the groups and the blocks with values to try. */
+export function openChoices(
+  nodeId: string,
+  { nodes, edges, execGroups }: Pick<Drawn, "nodes" | "edges" | "execGroups">,
+): { groups: string[]; tried: string[] } {
+  const wires = chainedEdges(edges, execGroups);
+  const seen = new Set([nodeId]);
+  for (const id of seen) for (const e of wires) if (e.target === id) seen.add(e.source);
+  const outer = [...seen].flatMap((id) => outerGroup(id, execGroups)?.group_id ?? []);
+  return {
+    groups: [...new Set(outer)],
+    tried: nodes
+      .filter((n) => seen.has(n.id) && Object.keys(n.data.tryParams ?? {}).length > 0)
+      .map((n) => n.id),
+  };
+}
+
+/** One step of a winning combination, as `models[].upstream_steps` of a result has it. */
+export interface ChosenStep {
+  node_id: string;
+  block_id: string;
+  params: Params;
+}
+
+/** Distance between the blocks that take a group's place, canvas px. */
+const CHOSEN_STEP = 170;
+
+function withoutChoice(
+  s: Drawn,
+  groupId: string,
+  steps: readonly ChosenStep[],
+  blocks: readonly BlockSummary[],
+): Drawn {
+  const inside = new Set(leavesOf(groupId, s.execGroups));
+  const chain = steps.filter((step) => inside.has(step.node_id)).map((step) => step.node_id);
+  const blockOf = (id: string) =>
+    blocks.find((b) => b.block_id === s.nodes.find((n) => n.id === id)?.data.blockId);
+  const inputOf = (id: string) => blockOf(id)?.inputs[0]?.port_id ?? "";
+  const outputOf = (id: string) =>
+    blockOf(id)?.outputs.find((p) => p.port_type === "Spectra")?.port_id ?? "";
+  const gone = new Set([...inside].filter((id) => !chain.includes(id)));
+
+  let next = s.next;
+  const wires: Edge[] = [];
+  const wire = (
+    from: Pick<Edge, "source" | "sourceHandle">,
+    target: string,
+    port?: string | null,
+  ) => {
+    if (wires.some((w) => w.target === target && w.targetHandle === port)) return;
+    wires.push({ id: `eg_${String(next++)}`, ...from, target, targetHandle: port });
+  };
+  const feed = s.edges.find(
+    (e) => inside.has(e.target) && !inside.has(e.source) && e.targetHandle === inputOf(e.target),
+  );
+  let from: Pick<Edge, "source" | "sourceHandle"> | undefined = feed && {
+    source: feed.source,
+    sourceHandle: feed.sourceHandle,
+  };
+  for (const id of chain) {
+    if (from !== undefined) wire(from, id, inputOf(id));
+    from = { source: id, sourceHandle: outputOf(id) };
+  }
+  const kept = s.edges.filter((e) => {
+    const [out, into] = [inside.has(e.source), inside.has(e.target)];
+    if (gone.has(e.source) || gone.has(e.target)) return false;
+    if (into) return e.targetHandle !== inputOf(e.target); // e.g. the reference of an MSC
+    return !out || e.sourceHandle !== outputOf(e.source);
+  });
+  for (const e of s.edges) {
+    const leaves = inside.has(e.source) && !inside.has(e.target) && !kept.includes(e);
+    if (leaves && from !== undefined) wire(from, e.target, e.targetHandle);
+  }
+
+  const places = s.nodes.filter((n) => inside.has(n.id)).map((n) => n.position);
+  const [x, y] = [Math.min(...places.map((p) => p.x)), Math.min(...places.map((p) => p.y))];
+  const inner = (id: string): string[] => {
+    const members = s.execGroups.find((g) => g.group_id === id)?.members;
+    return members === undefined ? [] : [id, ...members.flatMap(inner)];
+  };
+  const groups = new Set(inner(groupId));
+  return {
+    ...s,
+    ...prune(s, gone),
+    execGroups: s.execGroups.filter((g) => !groups.has(g.group_id)),
+    nodes: s.nodes
+      .filter((n) => !gone.has(n.id))
+      .map((n) =>
+        inside.has(n.id) ? { ...n, position: { x: x + CHOSEN_STEP * chain.indexOf(n.id), y } } : n,
+      ),
+    edges: [...kept, ...wires],
+    next,
+  };
+}
+
+/**
+ * "Use this": put the winning steps in the place of these groups, with their values fixed, as one
+ * undo entry. Values tried by blocks in `tried` are fixed too, as far as `steps` names the block.
+ */
+export function applyCombination(
+  { groups, tried }: { groups: readonly string[]; tried: readonly string[] },
+  steps: readonly ChosenStep[],
+  blocks: readonly BlockSummary[],
+): void {
+  usePipeline.setState((s) => {
+    const inGroups = new Set(groups.flatMap((id) => leavesOf(id, s.execGroups)));
+    const plain = groups.reduce<Drawn>((now, id) => withoutChoice(now, id, steps, blocks), s);
+    return {
+      ...plain,
+      nodes: plain.nodes.map((n) => {
+        const step = steps.find((c) => c.node_id === n.id);
+        if (step === undefined || !(inGroups.has(n.id) || tried.includes(n.id))) return n;
+        return { ...n, data: { ...n.data, params: step.params, tryParams: undefined } };
+      }),
+    };
+  });
+}
+
 export const usePipeline = create<PipelineState>()(
   temporal(
     (set, get) => ({
@@ -309,7 +639,7 @@ export const usePipeline = create<PipelineState>()(
         const gone = new Set(changes.flatMap((c) => (c.type === "remove" ? [c.id] : [])));
         set((s) => ({
           nodes: applyNodeChanges(changes, s.nodes),
-          ...(gone.size > 0 ? prune(s.groups, s.frames, gone) : {}),
+          ...(gone.size > 0 ? prune(s, gone) : {}),
         }));
       },
       onEdgesChange: (changes) => {
@@ -327,12 +657,15 @@ export const usePipeline = create<PipelineState>()(
       setParam: (nodeId, paramId, value) => {
         set((s) => ({
           nodes: s.nodes.map((n) =>
-            n.id === nodeId
-              ? {
-                  ...n,
-                  data: { ...n.data, params: { ...(n.data.params ?? {}), [paramId]: value } },
-                }
-              : n,
+            n.id !== nodeId
+              ? n
+              : // Tests on the node win over this older parameter, so the parameter would do nothing.
+                paramId === "tests" && n.data.tests != null
+                ? { ...n, data: { ...n.data, tests: toFile(parseTests(value)) } }
+                : {
+                    ...n,
+                    data: { ...n.data, params: { ...(n.data.params ?? {}), [paramId]: value } },
+                  },
           ),
         }));
       },
@@ -417,6 +750,52 @@ export const usePipeline = create<PipelineState>()(
       },
       removeFrame: (frameId) => {
         set((s) => ({ frames: s.frames.filter((f) => f.frame_id !== frameId) }));
+      },
+      setTests: (nodeId, tests) => {
+        set((s) => ({
+          nodes: s.nodes.map((n) =>
+            n.id === nodeId ? { ...n, data: { ...n.data, tests: toFile(tests) } } : n,
+          ),
+        }));
+      },
+      setTry: (nodeId, tried) => {
+        const tryParams = Object.keys(tried).length === 0 ? undefined : tried;
+        set((s) => ({
+          nodes: s.nodes.map((n) =>
+            n.id === nodeId ? { ...n, data: { ...n.data, tryParams } } : n,
+          ),
+        }));
+      },
+      addExecGroup: (kind, ids) => {
+        const { nodes, execGroups, next } = get();
+        const free = nodes.filter(
+          (n) => ids.includes(n.id) && parentGroup(n.id, execGroups) === null,
+        );
+        const axis = kind === "one_of" ? "y" : "x"; // one above the other, else side by side
+        const members = free
+          .sort((a, b) => a.position[axis] - b.position[axis])
+          .reduce<PipelineNode[]>((all, n) => (fitsExecGroup(kind, n, all) ? [...all, n] : all), [])
+          .map((n) => n.id);
+        const id = `grp_${String(next)}`;
+        const inside = (e: Edge) => members.includes(e.source) && members.includes(e.target);
+        set((s) => ({
+          execGroups: [...s.execGroups, { group_id: id, kind, members, folded: false }],
+          edges: s.edges.some(inside) ? s.edges.filter((e) => !inside(e)) : s.edges,
+          next: s.next + 1,
+        }));
+        return id;
+      },
+      setExecGroup: (groupId, { members, ...patch }) => {
+        set((s) => ({
+          execGroups: s.execGroups.map((g) => {
+            if (g.group_id !== groupId) return g;
+            const changed = { ...g, ...patch };
+            return members === undefined ? changed : withMembers(changed, members);
+          }),
+        }));
+      },
+      removeExecGroup: (groupId) => {
+        set((s) => ({ execGroups: withoutGroup(s.execGroups, groupId) }));
       },
       setNote: (nodeId, text) => {
         const notes = text.trim() === "" ? null : text.slice(0, NOTE_MAX);
@@ -514,6 +893,7 @@ export const usePipeline = create<PipelineState>()(
           unplaced: 0,
           next: Math.max(0, ...ids.map(serial)) + 1,
         });
+        usePills.setState({ views: {}, focus: null }); // block ids start again in every pipeline
         batchStart = null; // a drag or delete of the previous pipeline must not reach this history
         usePipeline.temporal.getState().resume();
         usePipeline.temporal.getState().clear();

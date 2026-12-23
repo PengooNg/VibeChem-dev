@@ -1,0 +1,791 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/canvas/stage7/stage7Integration.test.tsx — Stage 7 in the live app: the real canvas,
+// panel and library on the real stores, with an engine that answers from memory (plan_phase7.md §6, §9).
+import "@/i18n";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import type { Edge } from "@xyflow/react";
+import { tableFromArrays, tableToIPC } from "apache-arrow";
+import type { ReactNode } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { BlockSummary } from "@/library/useBlocks";
+import { BlockLibrary } from "@/library/BlockLibrary";
+import { BlockPanel } from "@/panel/BlockPanel";
+import { usePanel } from "@/panel/panelState";
+import { useJobSize } from "@/panel/useJobSize";
+import { useExecution } from "@/state/execution";
+import {
+  chainedEdges,
+  type ExecGroup,
+  type PipelineFile,
+  type PipelineNode,
+  toDocument,
+  usePills,
+  usePipeline,
+} from "@/state/pipeline";
+import { computeFingerprint, type NodeLimits, useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+
+const engine = vi.hoisted(() => ({ request: vi.fn(), requestArrow: vi.fn() }));
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: engine.request,
+  requestArrow: engine.requestArrow,
+}));
+const startRun = vi.hoisted(() => vi.fn());
+vi.mock("@/state/execution", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  startRun,
+}));
+
+const block = (
+  block_id: string,
+  inputs: readonly [string, string, string[]?][],
+  outputs: readonly [string, string][],
+  cost: "light" | "heavy" = "light",
+): BlockSummary => ({
+  block_id,
+  block_class: block_id.split(".")[0] ?? "",
+  title_key: `blocks.${block_id}.title`,
+  tooltip_key: `blocks.${block_id}.tip`,
+  search_key: `blocks.${block_id}.search`,
+  icon: "",
+  fitted: false,
+  cost,
+  tier: "P0",
+  version: "1.0.0",
+  inputs: inputs.map(([port_id, port_type, requires]) => ({
+    port_id,
+    port_type: port_type as "Spectra",
+    required: true,
+    multiple: block_id === "validate.validation",
+    refit_per_fold: false,
+    requires: requires ?? [],
+  })) as unknown as BlockSummary["inputs"],
+  outputs: outputs.map(([port_id, port_type]) => ({
+    port_id,
+    port_type: port_type as "Spectra",
+  })),
+});
+const STEP: [[string, string][], [string, string][]] = [
+  [["spectra", "Spectra"]],
+  [["spectra", "Spectra"]],
+];
+const BLOCKS: readonly BlockSummary[] = [
+  block("data.dataset", [], [["spectra", "Spectra"]]),
+  block("preprocess.snv", ...STEP),
+  block("preprocess.msc", ...STEP),
+  block("preprocess.savgol", ...STEP),
+  block("model.pls", [["spectra", "Spectra", ["y"]]], [["model", "Model"]], "heavy"),
+  block("validate.kfold", [["spectra", "Spectra"]], [["folds", "Folds"]]),
+  block(
+    "validate.validation",
+    [["model", "Model"]],
+    [
+      ["results", "Results"],
+      ["model", "Model"],
+    ],
+    "heavy",
+  ),
+];
+
+const node = (id: string, blockId: string, x: number, y = 0, data = {}): PipelineNode => ({
+  id,
+  type: "library",
+  position: { x, y },
+  data: { blockId, ...data },
+});
+const wire = (source: string, target: string, port = "spectra"): Edge => ({
+  id: `${source}-${target}`,
+  source,
+  sourceHandle: port,
+  target,
+  targetHandle: port,
+});
+const DATA = node("nd_1", "data.dataset", 0, 0, { params: { dataset_id: "ds_1" } });
+const LIMITS: NodeLimits = {
+  fits: 6,
+  values: 252_000,
+  fits_limit: 1000,
+  values_limit: 100_000_000,
+  memory_bytes: 1,
+  free_memory: 8,
+  wait_reason: null,
+};
+/** One row of `summary.models`, with the fields runners/validation.py gives it. */
+const model = (node_id: string, more = {}) => ({
+  node_id,
+  block_id: "model.pls",
+  status: "succeeded",
+  error: null,
+  task_type: "regression",
+  y_columns: ["octane"],
+  upstream_steps: [],
+  n_combinations: 1,
+  fold_errors: [
+    { fold: 0, repeat: 0, n: 2, rmse: { octane: 0.3 } },
+    { fold: 1, repeat: 0, n: 2, rmse: { octane: 0.1 } },
+  ],
+  rmsecv: 0.25,
+  accuracy: null,
+  p_value: null,
+  is_best: true,
+  rmsep: null,
+  accuracy_p: null,
+  r2: 0.97,
+  n_components: 4,
+  bias: 0.01,
+  slope: 0.99,
+  rpd: 5.9,
+  perm_p: null,
+  runtime_s: 0.5,
+  ...more,
+});
+let summary: object = {};
+const results = (models: object[], more = {}) => ({
+  kind: "kfold",
+  leakage_safe: true,
+  metrics: { rmsecv: 0.25 },
+  y_unit: "RON",
+  models,
+  ...more,
+});
+
+const state = () => usePipeline.getState();
+const undoSteps = () => usePipeline.temporal.getState().pastStates.length;
+const find = (id: string) => state().nodes.find((n) => n.id === id);
+
+function draw(nodes: PipelineNode[], edges: Edge[], execGroups: ExecGroup[] = []) {
+  usePipeline.setState({ nodes, edges, execGroups, next: 50 });
+  usePipeline.temporal.getState().clear();
+}
+const checked = (more: object = {}) => {
+  useProject.setState({
+    checked: { valid: true, leakageSafe: false, staleNodes: [], issues: [], ...more },
+  });
+};
+const ran = (...ids: string[]) => {
+  useRun.setState({
+    nodes: Object.fromEntries(
+      ids.map((id) => [id, { state: "done" as const, warning: false, stored: true }]),
+    ),
+  });
+};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {children}
+  </QueryClientProvider>
+);
+
+import { SkeletonCanvas } from "../SkeletonCanvas";
+
+async function showCanvas() {
+  render(<SkeletonCanvas />, { wrapper });
+  await waitFor(() => {
+    expect(
+      document.querySelector('[data-testid="block-widget"], [data-testid="exec-group"]'),
+    ).not.toBeNull();
+  });
+}
+const drawn = (id: string) => {
+  const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`);
+  if (found === null) throw new Error(`${id} is not drawn`);
+  return found;
+};
+/** Where React Flow puts a node. */
+const at = (id: string) =>
+  /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(drawn(id).style.transform)?.slice(1).map(Number);
+const pillsOf = (id: string) =>
+  [...drawn(id).querySelectorAll<HTMLElement>("[data-pill]")].map((el) => el.textContent);
+
+beforeAll(() => {
+  // Reports every element once, so React Flow measures its nodes and shows them.
+  globalThis.ResizeObserver = class {
+    constructor(private readonly report: ResizeObserverCallback) {}
+    observe(target: Element) {
+      queueMicrotask(() => {
+        this.report([{ target } as ResizeObserverEntry], this);
+      });
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+  // The canvas scale, which jsdom cannot read from a transform.
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      m22 = 1;
+    },
+  );
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1200);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(700);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 0, 1200, 700),
+  );
+});
+beforeEach(() => {
+  summary = results([]);
+  startRun.mockClear();
+  engine.request.mockImplementation((_c: unknown, _m: unknown, route: string) =>
+    Promise.resolve(
+      route === "/api/v1/blocks"
+        ? { blocks: BLOCKS }
+        : route === "/api/v1/port-types"
+          ? { port_types: [], compatibility: [] }
+          : route === "/api/v1/projects/{project_id}/datasets"
+            ? { datasets: [] }
+            : route === "/api/v1/blocks/{block_id}"
+              ? {
+                  block_id: "validate.validation",
+                  title_key: "x",
+                  inputs: [{}],
+                  outputs: [],
+                  params: [],
+                }
+              : {
+                  outputs: [
+                    { port_id: "results", port_type: "Results", result_key: "res_1", summary },
+                  ],
+                },
+    ),
+  );
+  engine.requestArrow.mockResolvedValue(
+    tableToIPC(
+      tableFromArrays({
+        row_index: Int32Array.from([10, 12, 11, 13]),
+        sample_id: ["a", "c", "b", "d"],
+        fold: Int32Array.from([0, 0, 1, 1]),
+        repeat: Int32Array.from([0, 0, 0, 0]),
+        y_true_octane: Float64Array.from([1, 2, 3, 4]),
+        y_pred_octane: Float64Array.from([1, 2, 3, 5]),
+      }),
+    ),
+  );
+  usePipeline.setState({ meta: { pipeline_id: "ppl_1" } as never, groups: [], frames: [] });
+  usePills.setState({ views: {}, open: [], focus: null });
+  useProject.setState({ project: { project_id: "prj_1" } as never });
+  checked();
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+  useExecution.setState({ autoRun: true, manualRunId: null });
+});
+afterEach(() => {
+  cleanup();
+  usePanel.getState().closePanel();
+  useProject.setState({ project: null, checked: null });
+  usePipeline.setState({ meta: null, nodes: [], edges: [], execGroups: [], next: 1 });
+});
+
+/** Data → PLS → Validation, a block below Validation and one beside it. */
+const withValidation = (data = {}) => {
+  draw(
+    [
+      DATA,
+      node("nd_2", "model.pls", 200),
+      node("nd_3", "validate.validation", 400, 0, data),
+      node("nd_4", "preprocess.snv", 400, 100),
+      node("nd_5", "preprocess.snv", 520, 0),
+    ],
+    [wire("nd_1", "nd_2"), wire("nd_2", "nd_3", "model")],
+  );
+};
+
+describe("pills on the canvas", () => {
+  it("draws Validation with its tests, and keeps the node's handles, Run and test ids", async () => {
+    withValidation({
+      tests: [
+        { id: "a", type: "kfold", params: { k: 4 }, inner: { id: "b", type: "kfold", params: {} } },
+        { id: "c", type: "permutation", params: {} },
+      ],
+    });
+    await showCanvas();
+    expect(pillsOf("nd_3")).toEqual(["4-foldRMSECV", "5-foldLV", "Permutation testp-value"]);
+    const val = drawn("nd_3");
+    const handles = [...val.querySelectorAll(".react-flow__handle")].map((h) =>
+      h.getAttribute("data-handleid"),
+    );
+    expect(handles).toEqual(["model", "results", "model"]);
+    expect(within(val).getAllByTestId("block-widget")).toHaveLength(1);
+    expect(within(val).getAllByTestId("node-glyph")).toHaveLength(1);
+    fireEvent.click(within(val).getByTestId("ring-run-control"));
+    expect(startRun).toHaveBeenCalledWith({ targets: ["nd_3"], lane: "manual" });
+    // A block with nothing under it stays the plain card.
+    expect(within(drawn("nd_2")).queryByTestId("pill-node")).toBeNull();
+  });
+
+  it("shows the default 5-fold, and the values a step tries", async () => {
+    withValidation();
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) =>
+        n.id === "nd_4"
+          ? { ...n, data: { ...n.data, tryParams: { window: [5, 15], order: { from: 1, to: 3 } } } }
+          : n,
+      ),
+    }));
+    await showCanvas();
+    expect(pillsOf("nd_3")).toEqual(["5-foldRMSECV"]);
+    expect(pillsOf("nd_4")).toEqual(["window5, 15", "order1–3"]);
+  });
+
+  it("makes room for open pills without saving it, and gives it back", async () => {
+    withValidation();
+    await showCanvas();
+    const before = JSON.stringify(state().nodes.map((n) => n.position));
+    const card = within(drawn("nd_3")).getByRole("button", { name: /, 1 item$/ });
+    fireEvent.click(card, { detail: 0 }); // Enter
+    await waitFor(() => {
+      expect(at("nd_4")).toEqual([400, 102]); // 58 + 28 px of pills and 16 px clear
+    });
+    expect(at("nd_3")).toEqual([400, 0]);
+    expect(at("nd_5")?.[0]).toBe(572); // 156 px wide and 16 px clear
+    expect(JSON.stringify(state().nodes.map((n) => n.position))).toBe(before);
+    expect(undoSteps()).toBe(0);
+    fireEvent.click(card, { detail: 0 });
+    await waitFor(() => {
+      expect(at("nd_4")).toEqual([400, 100]);
+    });
+    expect(at("nd_5")).toEqual([520, 0]);
+  });
+
+  it("adds a test and folds inside one, each as one step of Undo", async () => {
+    withValidation();
+    await showCanvas();
+    const val = within(drawn("nd_3"));
+    fireEvent.click(val.getByLabelText("Add inner folds to 5-fold"));
+    expect(find("nd_3")?.data.tests).toEqual([
+      {
+        id: "t1",
+        type: "kfold",
+        params: { k: 5 },
+        inner: { id: "t2", type: "kfold", params: { k: 5 } },
+      },
+    ]);
+    fireEvent.click(val.getByRole("button", { name: /^Add to/ }));
+    expect(find("nd_3")?.data.tests?.map((test) => [test["id"], test["type"]])).toEqual([
+      ["t1", "kfold"],
+      ["t3", "permutation"],
+    ]);
+    expect(undoSteps()).toBe(2);
+    // The last test cannot be removed.
+    act(() => {
+      state().setTests("nd_3", [{ id: "t1", type: "loo" }]);
+    });
+    fireEvent.keyDown(drawn("nd_3").querySelector("[data-pill]") as Element, { key: "Delete" });
+    expect(find("nd_3")?.data.tests).toHaveLength(1);
+  });
+});
+
+describe("limits of the engine", () => {
+  const badge = (id: string) => drawn(id).querySelector("[data-badge]")?.getAttribute("aria-label");
+
+  it("decide what waits for Run, and say why with the exact numbers", async () => {
+    withValidation();
+    checked({
+      limits: {
+        nd_2: LIMITS, // a "heavy" block that is inside its limits
+        nd_3: { ...LIMITS, fits: 1260, fits_limit: 500, wait_reason: "fits" },
+      },
+    });
+    await showCanvas();
+    expect(badge("nd_2")).toBeUndefined();
+    expect(badge("nd_3")).toBe("1,260 fits. Limit: 500. Click to run it.");
+    act(() => {
+      checked({
+        limits: {
+          nd_2: {
+            ...LIMITS,
+            wait_reason: "memory",
+            memory_bytes: 3 * 1024 ** 3,
+            free_memory: 4 * 1024 ** 3,
+          },
+          nd_3: { ...LIMITS, values: 225_000_000, wait_reason: "values" },
+        },
+      });
+    });
+    expect(badge("nd_2")).toContain("Needs 3 GB of memory; 4 GB are free.");
+    expect(badge("nd_3")).toContain("225,000,000 values to compute. Limit: 100,000,000.");
+    act(() => {
+      checked(); // not counted yet: the old rule by cost
+    });
+    expect(badge("nd_2")).toBe("PLS regression waits for Run. Click to run it.");
+  });
+
+  it("give the job size, before any formula of the app", () => {
+    withValidation();
+    checked({ limits: { nd_2: { ...LIMITS, fits: 1, values: 42 }, nd_4: LIMITS } });
+    const size = (id: string) => renderHook(() => useJobSize(id), { wrapper }).result.current;
+    expect(size("nd_2")).toEqual({ fits: 1, values: 42 });
+    expect(size("nd_4")).toBeNull(); // a step fits no model
+    checked({ limits: { nd_2: { ...LIMITS, fits: null, values: null, wait_reason: "unknown" } } });
+    expect(size("nd_2")).toBeNull();
+  });
+});
+
+const best = (members: string[], more = {}): ExecGroup => ({
+  group_id: "grp_1",
+  kind: "best_of",
+  members,
+  folded: false,
+  ...more,
+});
+/** Data → Best of (SNV, MSC) → PLS → Validation. */
+const withGroup = (more = {}, snv = {}) => {
+  draw(
+    [
+      DATA,
+      node("nd_2", "preprocess.snv", 200, 0, snv),
+      node("nd_3", "preprocess.msc", 200, 200),
+      node("nd_4", "model.pls", 600),
+      node("nd_5", "validate.validation", 800),
+    ],
+    [wire("nd_1", "nd_2"), wire("nd_3", "nd_4"), wire("nd_4", "nd_5", "model")],
+    [best(["nd_2", "nd_3"], more)],
+  );
+};
+const WINNER = [{ node_id: "nd_3", block_id: "preprocess.msc", params: { ref: "mean" } }];
+
+describe("executable groups on the canvas", () => {
+  it("frames its members side by side, and takes its wires at the frame", async () => {
+    withGroup();
+    await showCanvas();
+    const [x = 0, y = 0] = at("grp_1") ?? [];
+    expect(at("nd_2")).toEqual([x + 18, y + 36]);
+    expect(at("nd_3")).toEqual([x + 18 + 112 + 16, y + 36]);
+    expect(find("nd_3")?.position).toEqual({ x: 200, y: 200 }); // only drawn there
+    expect(screen.getByText("5 combinations")).toBeDefined(); // both orders, each alone, none
+    // The second step is fed by the group: it does not ask for a wire of its own.
+    expect(drawn("nd_3").querySelector('[data-badge="locked"]')).toBeNull();
+  });
+
+  it("folds into one node with its members as pills, as one step of Undo, and unfolds", async () => {
+    withGroup();
+    await showCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Best of" }));
+    await waitFor(() => {
+      expect(pillsOf("grp_1")).toEqual(["SNV", "MSC"]);
+    });
+    expect(document.querySelector('[data-id="nd_2"]')).toBeNull();
+    expect(state().execGroups[0]?.folded).toBe(true);
+    expect(undoSteps()).toBe(1);
+    fireEvent.doubleClick(within(drawn("grp_1")).getByRole("button", { name: /^Best of · 5/ }));
+    await waitFor(() => {
+      expect(drawn("nd_2")).toBeDefined();
+    });
+  });
+
+  it("goes away on Delete and leaves its blocks", async () => {
+    withGroup();
+    await showCanvas();
+    fireEvent.click(drawn("grp_1"));
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(state().execGroups).toEqual([]);
+    expect(state().nodes).toHaveLength(5);
+  });
+
+  it("shows the winner of an up-to-date run; Use this puts it in the group's place", async () => {
+    withGroup({}, { tryParams: { ddof: [0, 1] } });
+    summary = results([model("nd_4", { upstream_steps: WINNER, n_combinations: 9 })]);
+    ran("nd_5");
+    await showCanvas();
+    fireEvent.click(await screen.findByRole("button", { name: "Use this: MSC" }));
+    expect(state().execGroups).toEqual([]);
+    expect(state().nodes.map((n) => n.id)).toEqual(["nd_1", "nd_3", "nd_4", "nd_5"]);
+    expect(find("nd_3")?.data.params).toEqual({ ref: "mean" });
+    expect(
+      state()
+        .edges.map((e) => [e.source, e.target])
+        .sort(),
+    ).toEqual([
+      ["nd_1", "nd_3"],
+      ["nd_3", "nd_4"],
+      ["nd_4", "nd_5"],
+    ]);
+    expect(undoSteps()).toBe(1);
+    act(() => {
+      usePipeline.temporal.getState().undo();
+    });
+    expect(state().execGroups).toHaveLength(1);
+  });
+
+  it("wires the data straight on when no step at all won, and shows no winner of an old run", async () => {
+    withGroup();
+    summary = results([model("nd_4", { n_combinations: 5 })]);
+    ran("nd_5");
+    checked({ staleNodes: ["nd_5"] });
+    await showCanvas();
+    await waitFor(() => {
+      expect(engine.request).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("button", { name: /^Use this/ })).toBeNull();
+    act(() => {
+      checked();
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Use this: no preprocessing" }));
+    expect(
+      state()
+        .edges.map((e) => [e.source, e.target])
+        .sort(),
+    ).toEqual([
+      ["nd_1", "nd_4"],
+      ["nd_4", "nd_5"],
+    ]);
+  });
+});
+
+describe("dragging with groups and open pills", () => {
+  /** Drag a node by canvas px, as a hand does: a press, moves, and letting go. */
+  function drag(id: string, dx: number, dy: number) {
+    const viewport = document.querySelector<HTMLElement>(".react-flow__viewport");
+    const zoom = Number(/scale\(([\d.]+)\)/.exec(viewport?.style.transform ?? "")?.[1] ?? 1);
+    const send = (type: "mouseDown" | "mouseMove" | "mouseUp", part: number, lead = 5) => {
+      const event = createEvent[type](type === "mouseDown" ? drawn(id) : window, {
+        clientX: 600 + lead + dx * zoom * part,
+        clientY: 350 + dy * zoom * part,
+        button: 0,
+      });
+      Object.defineProperty(event, "view", { value: window }); // d3 listens and cleans up there
+      fireEvent(type === "mouseDown" ? drawn(id) : window, event);
+    };
+    send("mouseDown", 0, 0);
+    // The first few px only tell a drag from a click.
+    for (const part of [0, 0.5, 1]) send("mouseMove", part);
+    send("mouseUp", 1);
+  }
+  const rounded = (p?: { x: number; y: number }) => p && [Math.round(p.x), Math.round(p.y)];
+
+  it("moves a group with its blocks, as one step of Undo", async () => {
+    withGroup();
+    await showCanvas();
+    const [x = 0, y = 0] = at("grp_1") ?? [];
+    drag("grp_1", 50, 30);
+    await waitFor(() => {
+      expect(at("grp_1")?.map(Math.round)).toEqual([x + 50, y + 30]);
+    });
+    expect(rounded(find("nd_2")?.position)).toEqual([250, 30]);
+    expect(rounded(find("nd_3")?.position)).toEqual([250, 230]);
+    expect(undoSteps()).toBe(1);
+  });
+
+  it("takes a member out where it is let go, and a step in where it is dropped", async () => {
+    withGroup();
+    await showCanvas();
+    const [x = 0, y = 0] = at("nd_3") ?? [];
+    drag("nd_3", 0, 400);
+    expect(state().execGroups[0]?.members).toEqual(["nd_2"]);
+    await waitFor(() => {
+      expect(at("nd_3")?.map(Math.round)).toEqual([x, y + 400]); // it does not jump
+    });
+    expect(rounded(find("nd_3")?.position)).toEqual([x, y + 400]);
+    expect(undoSteps()).toBe(1);
+    // Back in, left of the other one: it comes first now.
+    act(() => {
+      state().connect({
+        source: "nd_2",
+        sourceHandle: "spectra",
+        target: "nd_3",
+        targetHandle: "spectra",
+      });
+    });
+    const [gx = 0, gy = 0] = at("grp_1") ?? [];
+    drag("nd_3", gx - 40 - x, gy + 36 - y - 400);
+    expect(state().execGroups[0]?.members).toEqual(["nd_3", "nd_2"]);
+    expect(state().edges.some((e) => e.source === "nd_2")).toBe(false); // no wire inside
+  });
+
+  it("refuses a block that cannot stand in the group, and says so", async () => {
+    withGroup();
+    await showCanvas();
+    const [x = 0, y = 0] = at("nd_4") ?? [];
+    const [gx = 0, gy = 0] = at("grp_1") ?? [];
+    drag("nd_4", gx + 60 - x, gy + 40 - y);
+    expect(state().execGroups[0]?.members).toEqual(["nd_2", "nd_3"]);
+    expect(screen.getByText("This block cannot stand in this group.")).toBeDefined();
+  });
+
+  it("saves a drag of a moved neighbour without the room it made", async () => {
+    withValidation();
+    usePills.setState({ views: { nd_3: "open" } });
+    await showCanvas();
+    await waitFor(() => {
+      expect(at("nd_4")).toEqual([400, 102]);
+    });
+    drag("nd_4", 10, 200);
+    expect(rounded(find("nd_4")?.position)).toEqual([410, 300]);
+  });
+});
+
+describe("executable groups in the store", () => {
+  const chain = () => {
+    draw(
+      [
+        DATA,
+        node("nd_3", "preprocess.savgol", 400),
+        node("nd_2", "preprocess.snv", 200),
+        node("nd_4", "model.pls", 600),
+      ],
+      [wire("nd_1", "nd_2"), wire("nd_2", "nd_3"), wire("nd_3", "nd_4")],
+    );
+  };
+
+  it("go round the steps of a selection, in their order, without the wires between them", () => {
+    chain();
+    state().addExecGroup("best_of", ["nd_1", "nd_2", "nd_3", "nd_4"]);
+    expect(state().execGroups).toEqual([
+      { group_id: "grp_50", kind: "best_of", members: ["nd_2", "nd_3"], folded: false },
+    ]);
+    expect(state().edges.map((e) => e.id)).toEqual(["nd_1-nd_2", "nd_3-nd_4"]);
+    expect(undoSteps()).toBe(1);
+    // The way of the data still goes through every member.
+    const way = chainedEdges(state().edges, state().execGroups).map((e) => [e.source, e.target]);
+    expect(way.sort()).toEqual([
+      ["nd_1", "nd_2"],
+      ["nd_2", "nd_3"],
+      ["nd_3", "nd_4"],
+    ]);
+  });
+
+  it("forget a deleted block, so the file never names one that is gone", () => {
+    chain();
+    state().addExecGroup("best_of", ["nd_2", "nd_3"]);
+    usePipeline.setState((s) => ({
+      execGroups: s.execGroups.map((g) => ({ ...g, ties: [["nd_2", "nd_3"]] }) as ExecGroup),
+    }));
+    state().onNodesChange([{ type: "remove", id: "nd_3" }]);
+    expect(state().execGroups[0]).toMatchObject({ members: ["nd_2"], ties: [] });
+  });
+
+  it("and tests count as a change to compute, folding does not", () => {
+    withGroup();
+    usePipeline.setState({ meta: { format_version: 3 } as never });
+    const versions = Object.fromEntries(BLOCKS.map((b) => [b.block_id, b.version]));
+    const mark = () => computeFingerprint(toDocument(state(), versions) as PipelineFile);
+    const first = mark();
+    state().setExecGroup("grp_1", { folded: true });
+    expect(mark()).toBe(first);
+    state().setTests("nd_5", [{ id: "t1", type: "loo" }]);
+    const second = mark();
+    expect(second).not.toBe(first);
+    state().setExecGroup("grp_1", { members: ["nd_3", "nd_2"] });
+    expect(mark()).not.toBe(second);
+  });
+});
+
+describe("the block library", () => {
+  it("puts Validation first in its section and a group round the selection", async () => {
+    withGroup();
+    usePipeline.setState((s) => ({
+      execGroups: [],
+      nodes: s.nodes.map((n) => ({ ...n, selected: n.id === "nd_2" || n.id === "nd_3" })),
+    }));
+    render(<BlockLibrary onAdd={vi.fn()} />, { wrapper });
+    const section = await screen.findByRole("region", { name: "Validate" });
+    const [first] = within(section).getAllByRole("listitem");
+    expect(first?.querySelector("button[draggable]")?.textContent).toMatch(/validation/i);
+    fireEvent.click(screen.getByRole("button", { name: "One of" }));
+    expect(state().execGroups[0]).toMatchObject({ kind: "one_of", members: ["nd_2", "nd_3"] });
+    // Nothing free is selected any more: the next one is an empty frame.
+    fireEvent.click(screen.getByRole("button", { name: "All of" }));
+    expect(state().execGroups[1]).toMatchObject({ kind: "all_of", members: [] });
+  });
+});
+
+describe("the panel of Validation", () => {
+  async function showPanel() {
+    usePanel.getState().openPanel("nd_5");
+    render(<BlockPanel onOpenDocs={vi.fn()} />, { wrapper });
+    await screen.findByRole("region", { name: "Settings" });
+  }
+
+  it("draws the folds of the last run by row_index", async () => {
+    withGroup();
+    summary = results([model("nd_4")]);
+    ran("nd_5");
+    await showPanel();
+    expect(
+      await screen.findByRole("img", { name: /2 folds down, 4 samples across/ }),
+    ).toBeDefined();
+    // Rows 10–13; fold 0 judges 10 and 12, fold 1 judges 11 and 13.
+    const judged = document.querySelector('path[data-role="validation"]')?.getAttribute("d") ?? "";
+    expect([...judged.matchAll(/M(\d) (\d)/g)].map((m) => [m[1], m[2]])).toEqual([
+      ["0", "0"],
+      ["2", "0"],
+      ["1", "1"],
+      ["3", "1"],
+    ]);
+  });
+
+  it("offers inner folds while the same folds choose and judge, and changes the scheme", async () => {
+    withGroup();
+    await showPanel();
+    fireEvent.change(screen.getByRole("combobox", { name: "Folds" }), { target: { value: "loo" } });
+    expect(find("nd_5")?.data.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);
+    fireEvent.click(screen.getByRole("button", { name: "Add inner 5-fold" }));
+    expect(find("nd_5")?.data.tests?.[0]?.["inner"]).toEqual({
+      id: "t2",
+      type: "kfold",
+      params: { k: 5 },
+    });
+    expect(screen.queryByRole("button", { name: "Add inner 5-fold" })).toBeNull();
+  });
+
+  it("says up to how many rounds it runs by itself, and when it waits", async () => {
+    withGroup();
+    usePipeline.setState({ execGroups: [] });
+    checked({ limits: { nd_5: LIMITS } }); // 5 folds and the final fit
+    await showPanel();
+    expect(screen.getByText("6 fits in total")).toBeDefined();
+    expect(screen.getByText(/up to 999 rounds/)).toBeDefined();
+    act(() => {
+      state().setTests("nd_5", [{ id: "t1", type: "permutation", params: { n_permutations: 20 } }]);
+      // 101 fits of 42,000 values each: 100 million allow 2,380 fits, the fits limit 2,000.
+      checked({
+        limits: { nd_5: { ...LIMITS, fits: 101, values: 101 * 42_000, fits_limit: 2000 } },
+      });
+    });
+    expect(screen.getByText(/up to 399 rounds/)).toBeDefined(); // the example of plan §6.6
+    act(() => {
+      checked({ limits: { nd_5: { ...LIMITS, fits: 5000, wait_reason: "fits" } } });
+    });
+    expect(screen.getByText("Will wait for Run.")).toBeDefined();
+  });
+
+  it("lists the winner with the folds that agree, and uses it", async () => {
+    withGroup();
+    const chain = (id: string, params: object) =>
+      JSON.stringify([
+        { block_id: id, params },
+        { block_id: "model.pls", params: {} },
+      ]);
+    summary = results([model("nd_4", { upstream_steps: WINNER, n_combinations: 5 })], {
+      outer: [
+        {
+          fold: 0,
+          repeat: 0,
+          candidate: 1,
+          n_lv: 4,
+          chain: chain("preprocess.msc", { ref: "mean" }),
+        },
+        { fold: 1, repeat: 0, candidate: 0, n_lv: 3, chain: chain("preprocess.snv", {}) },
+      ],
+    });
+    ran("nd_5");
+    await showPanel();
+    expect(await screen.findByText("chosen in 1 of 2 folds")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Use this: MSC" }));
+    expect(state().execGroups).toEqual([]);
+    expect(find("nd_2")).toBeUndefined();
+  });
+});

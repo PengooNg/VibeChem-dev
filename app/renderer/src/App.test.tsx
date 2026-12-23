@@ -13,7 +13,7 @@ import { usePanel } from "./panel/panelState";
 import { openBlockPanel } from "./panel/popoutLink";
 import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
-import { dispatchCommand } from "./state/commands";
+import { COMMANDS, dispatchCommand } from "./state/commands";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
@@ -386,6 +386,51 @@ describe("App", () => {
       useProject.setState({ project: { project_id: "prj_9" } as never });
     });
     expect(useFigureComposer.getState().panels).toHaveLength(0);
+  });
+
+  it("opens the Figure tab from File → Export → Figures", () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse drawer" }));
+    act(() => {
+      expect(dispatchCommand("file.export_figure")).toBe(true);
+    });
+    expect(screen.getByRole("tab", { name: "Figure" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
+  });
+
+  it("exports the selected model from File → Export → Model, and only a model it can", async () => {
+    const saveFile = vi.fn(() => Promise.resolve(null)); // the user cancels
+    vi.stubGlobal("vibechem", { saveFile });
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    const select = (blockId: string) => {
+      act(() => {
+        usePipeline.setState({
+          meta: { pipeline_id: "ppl_1" } as never,
+          nodes: [
+            {
+              id: "nd_1",
+              type: "library",
+              position: { x: 0, y: 0 },
+              data: { blockId, label: "Octane" },
+              selected: true,
+            },
+          ],
+        });
+      });
+    };
+    select("preprocess.snv");
+    expect(COMMANDS["file.export_model"].isEnabled()).toBe(false);
+    select("model.pls");
+    expect(COMMANDS["file.export_model"].isEnabled()).toBe(true);
+    act(() => {
+      dispatchCommand("file.export_model");
+    });
+    expect(saveFile).toHaveBeenCalledWith(expect.any(String), "Octane.vcm", "vcm");
+    vi.unstubAllGlobals();
   });
 
   it("renders the brand logo beside the VibeChem heading without duplicating the accessible name", () => {

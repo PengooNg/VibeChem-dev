@@ -2,9 +2,9 @@
 // app/renderer/src/drawer/compareModels.ts — the Compare models view of the Right drawer
 // (plan_phase7.md §9): which models were tested on the same folds, and their numbers.
 //
-// A model's results keep the shape of `details.models` of `validate.validation` (validation.py).
-// The engine's result summaries do not send that list yet, so the hook fills the same shape from
-// each result's summary and predictions.
+// A Validation block sends one finished row per model (`summary.models`, `comparison` of
+// runners/validation.py): those are shown as they are. For `validate.cv`, and for results stored
+// before that list existed, the row is made from the summary and the predictions.
 import { useQueries } from "@tanstack/react-query";
 import type { Edge } from "@xyflow/react";
 import type { TFunction } from "i18next";
@@ -16,7 +16,7 @@ import {
   requestArrow,
   type Schemas,
 } from "@/api/client";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { chainedEdges, type ChosenStep, type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
@@ -152,6 +152,17 @@ function repeatErrorsOf(errors: readonly FoldError[]): number[] {
   return [...repeats.values()].map(({ sum, n }) => (rate ? sum / n : Math.sqrt(sum / n)));
 }
 
+const pointsOf = (
+  measured: ArrayLike<unknown>,
+  predicted: ArrayLike<unknown>,
+  ids: ArrayLike<unknown> | undefined,
+) =>
+  Array.from({ length: measured.length }, (_, i) => ({
+    x: Number(measured[i]),
+    y: Number(predicted[i]),
+    label: String(ids?.[i] ?? i + 1),
+  }));
+
 export interface RowInfo {
   key: string;
   nodeId: string;
@@ -204,11 +215,77 @@ export function modelRow(entry: ModelEntry, info: RowInfo): ModelRow {
     points:
       measured === undefined || predicted === undefined
         ? []
-        : Array.from({ length: measured.length }, (_, i) => ({
-            x: Number(measured[i]),
-            y: Number(predicted[i]),
-            label: String(columns["sample_id"]?.[i] ?? i + 1),
-          })),
+        : pointsOf(measured, predicted, columns["sample_id"]),
+  };
+}
+
+/** One row of `summary.models`, as `comparison` of runners/validation.py makes it. */
+export interface ComparisonEntry {
+  node_id: string;
+  status: "succeeded" | "failed";
+  task_type: TaskType | null;
+  y_columns: readonly string[];
+  /** The steps before the model, with the values that won. */
+  upstream_steps: readonly ChosenStep[];
+  /** How many combinations these steps were chosen from. */
+  n_combinations: number;
+  fold_errors: readonly FoldError[];
+  rmsecv: number | null;
+  accuracy: number | null;
+  p_value: number | null;
+  is_best: boolean;
+  rmsep: number | null;
+  r2: number | null;
+  n_components: number | null;
+  bias: number | null;
+  slope: number | null;
+  rpd: number | null;
+  perm_p: number | null;
+  runtime_s: number | null;
+}
+
+/** The models a Validation block compared; `null` for any other result. */
+export function comparisonOf(summary: object | undefined): readonly ComparisonEntry[] | null {
+  const models = (summary as Partial<ResultsSummary> | undefined)?.models;
+  return models == null ? null : (models as unknown as ComparisonEntry[]);
+}
+
+/** The engine's row of one model; its `predictions` only draw the overlay plot. */
+export function comparedRow(
+  entry: ComparisonEntry,
+  info: RowInfo,
+  predictions?: PredictionColumns,
+): ModelRow {
+  const classes = entry.task_type === "classification";
+  const [y, ...others] = entry.y_columns;
+  const measured = others.length > 0 ? undefined : predictions?.[`y_true_${y ?? ""}`];
+  const predicted = predictions?.[`y_pred_${y ?? ""}`];
+  return {
+    key: info.key,
+    nodeId: info.nodeId,
+    validationNodeId: info.validationNodeId,
+    name: info.name,
+    upstreamSteps: info.upstreamSteps,
+    taskType: classes ? "classification" : "regression",
+    yColumn: entry.y_columns.join(", "),
+    yUnit: info.yUnit ?? null,
+    foldErrors: entry.fold_errors.map(foldError),
+    repeatErrors: repeatErrorsOf(entry.fold_errors),
+    mainError: number(classes ? entry.accuracy : entry.rmsecv),
+    pValue: number(entry.p_value),
+    rmsep: number(entry.rmsep),
+    r2: number(entry.r2),
+    nComponents: number(entry.n_components),
+    bias: number(entry.bias),
+    slope: number(entry.slope),
+    rpd: number(entry.rpd),
+    permP: number(entry.perm_p),
+    runtimeS: number(entry.runtime_s),
+    hasTestSet: info.hasTestSet === true || entry.rmsep !== null,
+    points:
+      measured === undefined || predicted === undefined
+        ? []
+        : pointsOf(measured, predicted, predictions?.["sample_id"]),
   };
 }
 
@@ -354,7 +431,10 @@ export function comparePairs(compare: CompareSource, table: PredictionColumns): 
   });
 }
 
-/** Each row's p-value against the best row, where a Model comparison block tested the pair. */
+/**
+ * Each row's p-value against the best row, where a Model comparison block tested the pair; else the
+ * one the row has from its Validation block.
+ */
 export function applyPValues(rows: readonly ModelRow[], pairs: readonly PairP[]): ModelRow[] {
   const best = bestRow(rows);
   return rows.map((row) => {
@@ -367,7 +447,7 @@ export function applyPValues(rows: readonly ModelRow[], pairs: readonly PairP[])
         ((pair.a === best.validationNodeId && pair.b === row.validationNodeId) ||
           (pair.b === best.validationNodeId && pair.a === row.validationNodeId)),
     );
-    return { ...row, pValue: found?.p ?? null };
+    return { ...row, pValue: found?.p ?? row.pValue };
   });
 }
 
@@ -500,7 +580,8 @@ export function repeatChange(
 ): ParamChange | null {
   const node = nodes.find((n) => n.id === validationNodeId);
   if (node?.data.blockId === VALIDATION) {
-    const value = repeatedTests(node.data.params?.["tests"]);
+    const own = node.data.tests; // they win over the older parameter
+    const value = repeatedTests(own == null ? node.data.params?.["tests"] : JSON.stringify(own));
     return value === null ? null : { nodeId: node.id, paramId: "tests", value };
   }
   const folds = edges.find((e) => e.target === validationNodeId && e.targetHandle === "folds");
@@ -515,7 +596,10 @@ export function repeatChange(
 type ResultsSummary = Schemas["ResultsSummary"];
 type NodeOutput = Schemas["NodeOutput"];
 
-async function resultColumns(projectId: string, resultKey: string): Promise<PredictionColumns> {
+export async function resultColumns(
+  projectId: string,
+  resultKey: string,
+): Promise<PredictionColumns> {
   const bytes = await requestArrow(
     await getEngineConnection(),
     "get",
@@ -538,7 +622,10 @@ export interface Comparisons {
 /** Every model wired to a validation block of the canvas, with what its run has stored. */
 export function useValidationComparisons(t: TFunction): Comparisons {
   const nodes = usePipeline((s) => s.nodes);
-  const edges = usePipeline((s) => s.edges);
+  const wires = usePipeline((s) => s.edges);
+  const execGroups = usePipeline((s) => s.execGroups);
+  // Through a group the way to a model is the chain of its blocks.
+  const edges = chainedEdges(wires, execGroups);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   const projectId = useProject((s) => s.project?.project_id);
   const staleNodes = useProject((s) => s.checked?.staleNodes);
@@ -622,20 +709,44 @@ export function useValidationComparisons(t: TFunction): Comparisons {
 
   const rows: (ModelRow & { groupId: string })[] = [];
   let partial = false;
+  const infoOf = (source: ModelSource): RowInfo => ({
+    key: `${source.validationNodeId}/${source.modelNodeId}`,
+    nodeId: source.modelNodeId,
+    validationNodeId: source.validationNodeId,
+    name: nameOf(source.modelNodeId),
+    upstreamSteps: upstreamIds(nodes, edges, source.modelNodeId).map(nameOf),
+    yUnit: summaryOf(source.validationNodeId)?.y_unit,
+    hasTestSet: source.testSetNodeId !== undefined,
+  });
   const add = (source: ModelSource, entry: ModelEntry, info: Partial<RowInfo> = {}) => {
-    const row = modelRow(entry, {
-      key: `${source.validationNodeId}/${source.modelNodeId}`,
-      nodeId: source.modelNodeId,
-      validationNodeId: source.validationNodeId,
-      name: nameOf(source.modelNodeId),
-      upstreamSteps: upstreamIds(nodes, edges, source.modelNodeId).map(nameOf),
-      yUnit: summaryOf(source.validationNodeId)?.y_unit,
-      hasTestSet: source.testSetNodeId !== undefined,
-      ...info,
-    });
+    const row = modelRow(entry, { ...infoOf(source), ...info });
     rows.push({ ...row, groupId: source.groupId });
   };
   for (const source of models) {
+    const compared = comparisonOf(summaryOf(source.validationNodeId));
+    const own = compared?.find((entry) => entry.node_id === source.modelNodeId);
+    if (own?.status === "succeeded") {
+      // The block stores the predictions of its first model that passed, and of its first test.
+      const first = compared?.find((entry) => entry.status === "succeeded") === own;
+      const isCv = summaryOf(source.validationNodeId)?.kind !== "test_set";
+      const key = outputOf(source.validationNodeId, "results")?.result_key;
+      const info = infoOf(source);
+      // A search says which steps won; else the steps are those on the canvas.
+      const steps =
+        own.n_combinations > 1 ? own.upstream_steps.map((s) => nameOf(s.node_id)) : null;
+      const row = comparedRow(
+        own,
+        { ...info, upstreamSteps: steps ?? info.upstreamSteps },
+        first && isCv ? columnsOf(key) : undefined,
+      );
+      rows.push({ ...row, groupId: source.groupId });
+      continue;
+    }
+    if (compared !== null) {
+      // This model failed, or was wired in after the run.
+      add(source, { node_id: source.modelNodeId, status: "pending", tests: [] });
+      continue;
+    }
     const siblings = models.filter((m) => m.validationNodeId === source.validationNodeId);
     const summary = summaryOf(source.validationNodeId);
     const several = siblings.length > 1;

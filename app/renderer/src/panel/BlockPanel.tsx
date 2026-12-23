@@ -3,6 +3,7 @@
 // UI_GUIDE.md §5): the settings of one block on the left, what they do to the data on the right.
 //
 // The panel is not modal and never blocks the canvas (C11). It fills a positioned parent.
+import { useQuery } from "@tanstack/react-query";
 import {
   AppWindow,
   ChevronDown,
@@ -22,6 +23,7 @@ import { errorText, nodeErrorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { ignoredKey } from "@/canvas/shortcuts";
+import { comparisonOf, type PredictionColumns, resultColumns } from "@/drawer/compareModels";
 import { ParamField } from "@/inspector/ParamField";
 import { NoteField } from "@/inspector/RegionPanel";
 import {
@@ -36,10 +38,26 @@ import {
   validateParam,
 } from "@/inspector/schema";
 import { useBlockDetail } from "@/inspector/useBlockDetail";
+import { useNodeOutputs } from "@/inspector/useNodeOutputs";
+import { useBlocks } from "@/library/useBlocks";
 import { EXPORTABLE_MODEL_BLOCKS } from "@/predict/predictData";
 import { SaveModelButton } from "@/predict/SaveModelButton";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
-import { flush, useProject } from "@/state/project";
+import {
+  applyCombination,
+  type ChosenStep,
+  flatTests,
+  leavesOf,
+  openChoices,
+  type PipelineNode,
+  TEST_BLOCKS,
+  testsOf,
+  usePills,
+  usePipeline,
+  VALIDATION_BLOCK,
+  type ValidationTest,
+  withInnerFolds,
+} from "@/state/pipeline";
+import { flush, type NodeLimits, useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 import { ResultViewer } from "@/viewers/ResultViewer";
@@ -56,7 +74,17 @@ import {
   type LivePreviewState,
   useLivePreview,
 } from "./useLivePreview";
+import { foldCount } from "./useJobSize";
 import { usePanelInput } from "./usePanelInput";
+import {
+  type CombinationResult,
+  type FoldChoice,
+  type FoldMapData,
+  type FoldScheme,
+  type TestMethod,
+  type TestSetChoice,
+  ValidationFoldMap,
+} from "./ValidationFoldMap";
 
 /** What a model or validation block will compute (DATA_MODEL.md §9.3). */
 export interface JobSize {
@@ -413,7 +441,10 @@ function Body({
       />
     );
   };
-  const { main, more } = splitParams(params.filter((p) => isVisible(p, values, params)));
+  const validates = blockId === VALIDATION_BLOCK;
+  // The tests have controls of their own, not a field of JSON text.
+  const fields = validates ? params.filter((p) => p.param_id !== "tests") : params;
+  const { main, more } = splitParams(fields.filter((p) => isVisible(p, values, params)));
   const moreHasProblem = more.some(
     (p) =>
       issuesForField(issues, nodeId, p.param_id).errors.length > 0 ||
@@ -430,6 +461,7 @@ function Body({
           {params.length === 0 && (
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
           )}
+          {validates && <TestSettings node={node} changed={changed} />}
           {main.map(field)}
           <MoreSettings problem={moreHasProblem}>
             {more.map(field)}
@@ -472,10 +504,382 @@ function Body({
               render={renderPreview}
             />
           ) : (
-            <LastResult nodeId={nodeId} jobSize={jobSize} detail={detail} />
+            <>
+              {validates && (
+                <ValidationMap
+                  node={node}
+                  changed={changed}
+                  columns={metadataColumns}
+                  samples={connected ? (datasets[0]?.n_samples ?? null) : null}
+                />
+              )}
+              {/* The fold map gives the number of fits itself. */}
+              <LastResult nodeId={nodeId} jobSize={validates ? null : jobSize} detail={detail} />
+            </>
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ---- Validation: its tests, the fold map and the winner (plan_phase7.md §6.3) ----
+
+const isFolds = (test: ValidationTest) => test.type !== "test_set" && test.type !== "permutation";
+
+/** `tests` with test `id`, inner or not, replaced. */
+const withTest = (tests: readonly ValidationTest[], id: string, next: ValidationTest) =>
+  tests.map((test) =>
+    test.id === id ? next : test.inner?.id === id ? { ...test, inner: next } : test,
+  );
+
+/** The test the panel edits: the one whose pill was clicked, else the first. */
+function useEditedTest(node: PipelineNode): ValidationTest | undefined {
+  const focus = usePills((s) => (s.focus?.nodeId === node.id ? s.focus.pillId : null));
+  const all = flatTests(testsOf(node.data));
+  return all.find((test) => test.id === focus) ?? all[0];
+}
+
+/** Which test is edited, and the settings of its own block (folds, repeats, rounds, seed). */
+function TestSettings({ node, changed }: { node: PipelineNode; changed: () => void }) {
+  const { t } = useTranslation();
+  const tests = testsOf(node.data);
+  const edited = useEditedTest(node);
+  const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
+  // A test set is set up beside the fold map; own folds from a column have no block.
+  const blockId = edited?.type === "test_set" ? undefined : TEST_BLOCKS[edited?.type ?? ""];
+  const detail = useBlockDetail(blockId ?? null).data;
+  if (edited === undefined) return null;
+  const params = (blockId === undefined ? undefined : detail?.params) ?? [];
+  const values = resolvedValues(params, edited.params);
+  const save = (next: ValidationTest["params"]) => {
+    const test = { ...edited, params: next };
+    usePipeline.getState().setTests(node.id, withTest(tests, edited.id, test));
+    changed();
+  };
+  // The engine names the test at fault, and the setting of it in `value`.
+  const problems = (paramId: string, severity: Issue["severity"]) =>
+    issues.filter(
+      (i) =>
+        i.node_id === node.id &&
+        i.severity === severity &&
+        i.params["test"] === edited.id &&
+        i.params["value"] === paramId,
+    );
+  const nameOf = (test: ValidationTest) => {
+    const block = TEST_BLOCKS[test.type];
+    return block === undefined
+      ? t("panel.validation.from_column", { defaultValue: "From a column" })
+      : t(`blocks.${block}.title`);
+  };
+  const all = flatTests(tests);
+  return (
+    <>
+      {all.length > 1 && (
+        <div
+          role="group"
+          aria-label={t("panel.validation.tests", { defaultValue: "Tests" })}
+          className="flex flex-wrap gap-1"
+        >
+          {all.map((test) => (
+            <button
+              key={test.id}
+              type="button"
+              aria-pressed={test === edited}
+              onClick={() => {
+                usePills.setState({ focus: { nodeId: node.id, pillId: test.id } });
+              }}
+              className={cn(
+                "text-muted-foreground hover:text-foreground aria-pressed:bg-surface-2 aria-pressed:text-foreground min-h-8 cursor-pointer rounded-md border px-2 text-xs",
+                FOCUS,
+              )}
+            >
+              {tests.includes(test)
+                ? nameOf(test)
+                : t("panel.validation.inner", {
+                    name: nameOf(test),
+                    defaultValue: "{{name}} (inside)",
+                  })}
+            </button>
+          ))}
+        </div>
+      )}
+      {params
+        .filter((p) => isVisible(p, values, params))
+        .map((p) => (
+          <ParamField
+            key={`${edited.id}.${p.param_id}`}
+            param={p}
+            value={values[p.param_id]}
+            allValues={values}
+            engineErrors={problems(p.param_id, "error")}
+            engineWarnings={problems(p.param_id, "warning")}
+            onChange={(value) => {
+              if (sameValue(value, values[p.param_id])) return;
+              save({ ...edited.params, [p.param_id]: value });
+            }}
+            onReset={() => {
+              const rest = Object.entries(edited.params ?? {}).filter(([id]) => id !== p.param_id);
+              save(Object.fromEntries(rest));
+            }}
+          />
+        ))}
+    </>
+  );
+}
+
+/** The block of each way to draw a test set. */
+const SPLITS: Readonly<Record<TestMethod, string>> = {
+  random: "split.random",
+  by_group: "split.by_group",
+  from_column: "split.by_column",
+  kennard_stone: "split.kennard_stone",
+  spxy: "split.spxy",
+  duplex: "split.duplex",
+};
+
+/** What the file has as `split` of a test set (`DEFAULT_SPLIT` of validation.py without it). */
+function choiceOf(test: ValidationTest): TestSetChoice {
+  const split = (test.params?.["split"] ?? {}) as { block_id?: string; params?: object };
+  const params = (split.params ?? {}) as { test_fraction?: number; column?: string };
+  const methods = Object.keys(SPLITS) as TestMethod[];
+  return {
+    method: methods.find((m) => SPLITS[m] === split.block_id) ?? "random",
+    share: params.test_fraction ?? 0.25,
+    column: params.column ?? "",
+  };
+}
+
+function withChoice(test: ValidationTest, choice: TestSetChoice): ValidationTest {
+  const { method, share, column } = choice;
+  const before = (test.params?.["split"] ?? {}) as { params?: object };
+  const own =
+    method === "from_column"
+      ? { column }
+      : { test_fraction: share, ...(method === "by_group" ? { select_by: "fraction" } : {}) };
+  // The seed and other settings stay while the method does.
+  const params = choiceOf(test).method === method ? { ...before.params, ...own } : own;
+  return { ...test, params: { split: { block_id: SPLITS[method], params } } };
+}
+
+const WITH_K = new Set(["kfold", "venetian", "contiguous", "repeated_kfold", "group_kfold"]);
+const WITH_SEED = new Set(["kfold", "repeated_kfold", "group_kfold", "monte_carlo"]);
+
+/** The test with another scheme; it keeps the number of folds and the seed where both have them. */
+function withScheme(test: ValidationTest, { scheme, column }: FoldChoice): ValidationTest {
+  const { k, seed } = test.params ?? {};
+  const params =
+    scheme === "from_column"
+      ? { column }
+      : {
+          ...(k !== undefined && WITH_K.has(scheme) ? { k } : {}),
+          ...(seed !== undefined && WITH_SEED.has(scheme) ? { seed } : {}),
+        };
+  return { ...test, type: scheme, params };
+}
+
+/** The folds of a stored result, from its table of predictions (DATA_MODEL.md §4.4). */
+function foldsOf(columns: PredictionColumns, isTestSet: boolean): FoldMapData | null {
+  const { row_index: index, fold, repeat } = columns;
+  if (index === undefined || fold === undefined || repeat === undefined) return null;
+  const order = Array.from(index, Number);
+  const rows = [...new Set(order)].sort((a, b) => a - b);
+  if (isTestSet) return { rows, folds: [], test: rows };
+  const held = new Map<string, { fold: number; repeat: number; validation: number[] }>();
+  order.forEach((row, i) => {
+    const at = { fold: Number(fold[i]), repeat: Number(repeat[i]) };
+    const key = `${String(at.repeat)}/${String(at.fold)}`;
+    const entry = held.get(key) ?? { ...at, validation: [] };
+    entry.validation.push(row);
+    held.set(key, entry);
+  });
+  const folds = [...held.values()]
+    .sort((a, b) => a.repeat - b.repeat || a.fold - b.fold)
+    .map((entry) => {
+      const judged = new Set(entry.validation);
+      return { ...entry, train: rows.filter((row) => !judged.has(row)) };
+    });
+  return { rows, folds, test: [] };
+}
+
+/**
+ * Up to how many rounds the block still runs by itself: permutation rounds if it has that test, else
+ * folds. The fits grow in a straight line with them, so the engine's own count gives the slope.
+ * `null` where it is not one line (combinations, several tests) or no limit is set.
+ */
+function roundsWithin(
+  { fits, values, fits_limit, values_limit }: NodeLimits,
+  tests: readonly ValidationTest[],
+  samples: number,
+): number | null {
+  if (fits === null || values === null || fits_limit === null || values_limit === null) return null;
+  const most = Math.min(fits_limit, Math.floor((values_limit * fits) / values));
+  const count = ({ type, params }: Omit<ValidationTest, "id">) =>
+    foldCount(TEST_BLOCKS[type] ?? "", params ?? {}, samples);
+  const [only, ...others] = tests;
+  if (only === undefined || others.length > 0 || only.inner !== undefined) return null;
+  if (only.type !== "permutation") return count(only) === fits - 1 ? most - 1 : null;
+  const each = count((only.params?.["folds"] as ValidationTest | undefined) ?? { type: "kfold" });
+  const rounds = Number(only.params?.["n_permutations"] ?? 100);
+  if (each === null || fits !== each * rounds + 1) return null;
+  return Math.floor((most - 1) / each);
+}
+
+/** Did an outer fold choose these steps? Its `chain` is JSON of the steps and the model. */
+function chose(chain: string, steps: readonly ChosenStep[]): boolean {
+  const found = JSON.parse(chain) as { block_id: string; params: unknown }[];
+  return (
+    found.length === steps.length + 1 &&
+    steps.every((s, i) => s.block_id === found[i]?.block_id && sameValue(s.params, found[i].params))
+  );
+}
+
+function ValidationMap({
+  node,
+  changed,
+  columns,
+  samples,
+}: {
+  node: PipelineNode;
+  changed: () => void;
+  columns: readonly string[];
+  /** `null` while no data is connected. */
+  samples: number | null;
+}) {
+  const { t } = useTranslation();
+  const nodeId = node.id;
+  const tests = testsOf(node.data);
+  const edited = useEditedTest(node);
+  const limits = useProject((s) => s.checked?.limits?.[nodeId]);
+  const projectId = useProject((s) => s.project?.project_id);
+  const nodes = usePipeline((s) => s.nodes);
+  const edges = usePipeline((s) => s.edges);
+  const execGroups = usePipeline((s) => s.execGroups);
+  const blocks = useBlocks().data ?? [];
+  const open = openChoices(nodeId, { nodes, edges, execGroups });
+
+  const output = useNodeOutputs(nodeId).list.find((o) => o.port_id === "results");
+  const summary = output !== undefined && "metrics" in output.summary ? output.summary : undefined;
+  const table = useQuery({
+    queryKey: ["result-data", projectId, output?.result_key],
+    // A permutation test has no predictions.
+    enabled: projectId !== undefined && summary !== undefined && summary.kind !== "permutation",
+    staleTime: Infinity,
+    queryFn: () => resultColumns(projectId ?? "", output?.result_key ?? ""),
+  });
+  const map = table.data === undefined ? null : foldsOf(table.data, summary?.kind === "test_set");
+
+  const setTests = (next: readonly ValidationTest[]) => {
+    usePipeline.getState().setTests(nodeId, next);
+    changed();
+  };
+  const folds = edited !== undefined && isFolds(edited) ? edited : flatTests(tests).find(isFolds);
+  const testSet = tests.find((test) => test.type === "test_set");
+  // The first test gives the number on the node, so it is the one that must not choose and judge.
+  const [first] = tests;
+  const choosesAndJudges =
+    open.groups.length + open.tried.length > 0 &&
+    first !== undefined &&
+    first.type !== "permutation" &&
+    first.inner === undefined;
+  const rounds = limits === undefined ? null : roundsWithin(limits, tests, samples ?? 0);
+
+  // ---- The winner of each model ----
+  const compared = comparisonOf(summary) ?? [];
+  const searched = compared.filter((m) => m.status === "succeeded" && m.n_combinations > 1);
+  const nameOf = (id: string) => {
+    const data = nodes.find((n) => n.id === id)?.data;
+    return data === undefined ? id : (data.label ?? t(`blocks.${data.blockId}.title`));
+  };
+  // From the result, not from the pills: those may have changed since the run.
+  const outer = summary?.outer ?? [];
+  const judged = outer.length > 0;
+  const results = searched.map((m): CombinationResult => {
+    const steps = m.upstream_steps.map((s) => nameOf(s.node_id));
+    const names = searched.length > 1 ? [...steps, nameOf(m.node_id)] : steps;
+    return {
+      id: m.node_id,
+      label: names.length === 0 ? null : names.join(" → "),
+      lv: m.n_components,
+      // Folds that chose the winner do not judge it.
+      innerError: judged ? null : m.rmsecv,
+      outerError: judged ? m.rmsecv : m.rmsep,
+      winner: m.is_best,
+    };
+  });
+  const [single] = compared.length === 1 ? searched : [];
+  const agreement =
+    single === undefined || !judged
+      ? undefined
+      : {
+          chosen: outer.filter((o) => chose(o.chain, single.upstream_steps)).length,
+          folds: outer.length,
+        };
+  // Which model of a "One of" won is not in the summary: such a group stays as it is.
+  const usable = open.groups.filter(
+    (groupId) =>
+      !leavesOf(groupId, execGroups).some((id) =>
+        nodes.some((n) => n.id === id && n.data.blockId.startsWith("model.")),
+      ),
+  );
+  const onUse = (id: string) => {
+    const winner = searched.find((m) => m.node_id === id);
+    if (winner === undefined) return;
+    applyCombination({ groups: usable, tried: open.tried }, winner.upstream_steps, blocks);
+    changed();
+  };
+
+  return (
+    // shortcut: ValidationFoldMap has one text for "no folds", and it asks for data. With data it is
+    // hidden here in favour of the line below, until a prop of ValidationFoldMap says which.
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-2",
+        map === null && samples !== null && "[&>div>p:first-of-type]:hidden",
+      )}
+    >
+      {map === null && samples !== null && (
+        <span role="status" className="text-muted-foreground text-xs">
+          {t("panel.validation.run_first", { defaultValue: "Run this block to see its folds." })}
+        </span>
+      )}
+      <ValidationFoldMap
+        map={map}
+        fits={limits?.fits ?? null}
+        autoRun={
+          limits?.wait_reason === "fits" || limits?.wait_reason === "values"
+            ? { limit: 0, waits: true }
+            : rounds === null
+              ? undefined
+              : { limit: rounds, waits: false }
+        }
+        columns={columns}
+        testSet={testSet && choiceOf(testSet)}
+        onTestSetChange={(choice) => {
+          if (testSet === undefined) return;
+          setTests(withTest(tests, testSet.id, withChoice(testSet, choice)));
+        }}
+        folds={
+          folds && {
+            scheme: folds.type as FoldScheme,
+            column: String(folds.params?.["column"] ?? ""),
+          }
+        }
+        onFoldsChange={(choice) => {
+          if (folds !== undefined) setTests(withTest(tests, folds.id, withScheme(folds, choice)));
+        }}
+        results={results}
+        yUnit={summary?.y_unit ?? undefined}
+        agreement={agreement}
+        onUse={usable.length + open.tried.length === 0 ? undefined : onUse}
+        onAddInner={
+          choosesAndJudges
+            ? () => {
+                setTests(withInnerFolds(tests, first.id));
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

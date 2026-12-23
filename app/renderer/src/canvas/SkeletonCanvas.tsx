@@ -6,16 +6,23 @@
 // A drag on the empty canvas draws a selection box; the hand tool, Space or the middle button pan.
 // Insert (T4.06f): quick insert from a dropped wire or a double-click, and the `Ctrl/⌘+K` palette,
 // both through `BlockPicker`; right-click menus (`CanvasMenu`) and the selection bar.
+// Stage 7.6: the frames of executable groups, and room for open pills. Both only change where blocks
+// are drawn: `drawingOf` works that out from the saved positions, and a drag is turned back into them.
 import "@xyflow/react/dist/style.css";
 
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   Background,
   type Dimensions,
+  type Edge,
   type FinalConnectionState,
+  Handle,
   type HandleType,
   MiniMap,
+  type Node,
   type NodeChange,
+  type NodeProps,
+  Position,
   ReactFlow,
   type ReactFlowInstance,
   type Rect,
@@ -41,6 +48,10 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { comparisonOf } from "@/drawer/compareModels";
+import { blockName } from "@/drawer/nodes";
+import { downstreamNodeIds } from "@/inspector/schema";
+import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useLearn } from "@/learn/state";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
@@ -57,8 +68,29 @@ import {
 import { registerCommandHandler } from "@/state/commands";
 import { explainRunRefusal, startRun, useExecution } from "@/state/execution";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
-import { addSmart, endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
-import { useProject } from "@/state/project";
+import {
+  addSmart,
+  applyCombination,
+  chainedEdges,
+  endBatch,
+  type ExecGroup,
+  fitsExecGroup,
+  leavesOf,
+  openChoices,
+  outerGroup,
+  parentGroup,
+  pillCount,
+  type PipelineNode,
+  setPillView,
+  setPillsOpen,
+  settingsOf,
+  startBatch,
+  usePills,
+  usePipeline,
+  VALIDATION_BLOCK,
+} from "@/state/pipeline";
+import { runsByItself, useProject } from "@/state/project";
+import { useRun } from "@/state/run";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
@@ -81,20 +113,382 @@ import { GLYPHS } from "./glyphs/glyphs";
 import { GroupNode } from "./GroupNode";
 import { groupView, type ViewNode } from "./groupView";
 import { LibraryNode } from "./LibraryNode";
-import { CARD_HEIGHT, CARD_WIDTH } from "./nodeGeometry";
+import {
+  ARC_GAP,
+  arcPath,
+  type ArcSide,
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  DOT_RADIUS,
+} from "./nodeGeometry";
 import { PortPickerPopover } from "./PortPickerPopover";
 import { RegionNode } from "./RegionNode";
 import { Action, SelectionBar, TIP_DELAY_MS } from "./SelectionBar";
 import { ignoredKey, useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
+import { ExecutableGroupFrame } from "./stage7/ExecutableGroupFrame";
+import {
+  countGroupCombinations,
+  type ExecutableGroup,
+  groupLayout,
+  type GroupMember,
+} from "./stage7/groupCombinations";
+import { type LayoutNode, type Offset, pillNodeSize, solvePillLayout } from "./stage7/pillLayout";
 import { usePortTypes } from "./usePortTypes";
 
-type CanvasNode = ViewNode;
+// ---- Executable groups and open pills: where things are drawn ----
+
+interface Size {
+  width: number;
+  height: number;
+}
+interface Graph {
+  nodes: readonly PipelineNode[];
+  groups: readonly ExecGroup[];
+}
+
+interface Drawing {
+  /** How far a block is drawn from its saved position; only blocks that are. */
+  offsets: Readonly<Partial<Record<string, Offset>>>;
+  /** The frames, or folded cards, of the groups. */
+  frames: Readonly<Partial<Record<string, XYPosition & Size>>>;
+  /** Where an outermost group is with every pill closed. */
+  origins: Readonly<Partial<Record<string, XYPosition>>>;
+  /** What the blocks and outermost groups moved to make room. */
+  moved: Readonly<Partial<Record<string, Offset>>>;
+}
+
+const CLOSED: ReadonlySet<string> = new Set();
+/** An empty group has no saved place: it stands this far under the pipeline, canvas px. */
+const EMPTY_GAP = 60;
+
+/** Drawn size of a block or group while the pills in `open` show. */
+function sizeOf(id: string, graph: Graph, open: ReadonlySet<string>): Size {
+  const group = graph.groups.find((g) => g.group_id === id);
+  if (group === undefined) {
+    const data = graph.nodes.find((n) => n.id === id)?.data;
+    return pillNodeSize(data === undefined ? 0 : pillCount(data), open.has(id));
+  }
+  const members = group.members ?? [];
+  if (group.folded === true) return pillNodeSize(members.length, open.has(id));
+  const { width, height } = groupLayout(
+    group.kind,
+    members.map((m) => sizeOf(m, graph, open)),
+  );
+  return { width, height };
+}
+
+/** Where everything inside a group stands, from the group's top-left corner. */
+function placesIn(
+  group: ExecGroup,
+  graph: Graph,
+  open: ReadonlySet<string>,
+): Record<string, XYPosition> {
+  const members = group.members ?? [];
+  const layout = groupLayout(
+    group.kind,
+    members.map((m) => sizeOf(m, graph, open)),
+  );
+  const places: Record<string, XYPosition> = {};
+  members.forEach((member, i) => {
+    const { left = 0, top = 0 } = layout.members[i] ?? {};
+    places[member] = { x: left, y: top };
+    const inner = graph.groups.find((g) => g.group_id === member);
+    if (inner === undefined) return;
+    for (const [id, at] of Object.entries(placesIn(inner, graph, open))) {
+      places[id] = { x: left + at.x, y: top + at.y };
+    }
+  });
+  return places;
+}
+
+/** The saved positions that put the blocks of a group where its frame at `origin` draws them. */
+function settled(group: ExecGroup, graph: Graph, origin: XYPosition): Record<string, XYPosition> {
+  const places = placesIn(group, graph, CLOSED);
+  return Object.fromEntries(
+    leavesOf(group.group_id, graph.groups).map((id) => {
+      const { x = 0, y = 0 } = places[id] ?? {};
+      return [id, { x: origin.x + x, y: origin.y + y }];
+    }),
+  );
+}
+
+const least = (all: readonly XYPosition[]): XYPosition => ({
+  x: Math.min(...all.map((p) => p.x)),
+  y: Math.min(...all.map((p) => p.y)),
+});
+
+/**
+ * Where groups and open pills put things. The members of a group stand close together in its frame,
+ * whose corner follows from their saved positions; a node with open pills pushes its neighbours.
+ */
+function drawingOf(
+  graph: Graph,
+  open: ReadonlySet<string>,
+  still?: Offset & { id: string },
+): Drawing {
+  const { nodes, groups } = graph;
+  const saved = new Map(nodes.map((n) => [n.id, n.position]));
+  const outer = groups.filter((g) => parentGroup(g.group_id, groups) === null);
+  const grouped = new Set(outer.flatMap((g) => leavesOf(g.group_id, groups)));
+  const origins: Record<string, XYPosition> = {};
+  const opened = new Set(open);
+  const boxes: LayoutNode[] = nodes
+    .filter((n) => !grouped.has(n.id))
+    .map((n) => ({ id: n.id, ...n.position, pills: pillCount(n.data) }));
+  let bottom = Math.max(0, ...nodes.map((n) => n.position.y + CARD_HEIGHT));
+  for (const group of outer) {
+    const id = group.group_id;
+    const leaves = leavesOf(id, groups);
+    const { width, height } = sizeOf(id, graph, CLOSED);
+    if (leaves.length === 0) {
+      const { x } = nodes.length === 0 ? { x: 0 } : least(nodes.map((n) => n.position));
+      origins[id] = { x, y: nodes.length === 0 ? 0 : bottom + EMPTY_GAP };
+      bottom += EMPTY_GAP + height;
+    } else {
+      const places = placesIn(group, graph, CLOSED);
+      const from = least(leaves.map((leaf) => saved.get(leaf) ?? { x: 0, y: 0 }));
+      const corner = least(leaves.map((leaf) => places[leaf] ?? { x: 0, y: 0 }));
+      origins[id] = { x: from.x - corner.x, y: from.y - corner.y };
+    }
+    const at = origins[id];
+    if (group.folded === true) boxes.push({ id, ...at, pills: group.members?.length ?? 0 });
+    else {
+      // shortcut: a frame grows by the pills of its members in height only; the up to 44 px it gets
+      // wider are not pushed for, because blocks are usually further apart than that.
+      const pills = leaves
+        .filter((leaf) => open.has(leaf))
+        .map((leaf) => pillCount(nodes.find((n) => n.id === leaf)?.data ?? { blockId: "" }));
+      if (pills.length > 0) opened.add(id);
+      boxes.push({ id, ...at, width, height, pills: Math.max(0, ...pills) });
+    }
+  }
+  const moved = opened.size === 0 ? {} : solvePillLayout(boxes, opened, still);
+
+  const offsets: Record<string, Offset> = {};
+  for (const [id, by] of Object.entries(moved)) {
+    if (saved.has(id) && (by.dx !== 0 || by.dy !== 0)) offsets[id] = by;
+  }
+  const frames: Record<string, XYPosition & Size> = {};
+  for (const group of outer) {
+    const id = group.group_id;
+    const { dx = 0, dy = 0 } = moved[id] ?? {};
+    const { x = 0, y = 0 } = origins[id] ?? {};
+    const corner = { x: x + dx, y: y + dy };
+    frames[id] = { ...corner, ...sizeOf(id, graph, open) };
+    for (const [inner, place] of Object.entries(placesIn(group, graph, open))) {
+      const at = { x: corner.x + place.x, y: corner.y + place.y };
+      const from = saved.get(inner);
+      if (from === undefined) frames[inner] = { ...at, ...sizeOf(inner, graph, open) };
+      else offsets[inner] = { dx: at.x - from.x, dy: at.y - from.y };
+    }
+  }
+  return { offsets, frames, origins, moved };
+}
+
+/** The outermost folded group round a block or group (or itself), or `null`. */
+function foldedRound(id: string, groups: readonly ExecGroup[]): string | null {
+  const parent = parentGroup(id, groups);
+  const above = parent === null ? null : foldedRound(parent.group_id, groups);
+  if (above !== null) return above;
+  return groups.some((g) => g.group_id === id && g.folded === true) ? id : null;
+}
+
+/** The wires as drawn: one into or out of a group ends at its frame, one inside a folded group is not drawn. */
+function throughGroups(
+  edges: readonly Edge[],
+  groups: readonly ExecGroup[],
+  isMainInput: (edge: Edge) => boolean,
+): Edge[] {
+  return edges.flatMap((e) => {
+    const [out, into] = [outerGroup(e.source, groups), outerGroup(e.target, groups)];
+    const apart = out !== into;
+    const from = apart && out !== null ? out.group_id : foldedRound(e.source, groups);
+    const to =
+      apart && into !== null && isMainInput(e) ? into.group_id : foldedRound(e.target, groups);
+    if (from !== null && from === to) return [];
+    return [
+      {
+        ...e,
+        ...(from === null ? {} : { source: from, sourceHandle: "out" }),
+        ...(to === null ? {} : { target: to, targetHandle: "in" }),
+      },
+    ];
+  });
+}
+
+interface ExecGroupData extends Record<string, unknown> {
+  group: ExecGroup;
+  /** Drawn size of each member, in order. */
+  sizes: readonly Size[];
+  picked: boolean;
+}
+type ExecGroupNodeType = Node<ExecGroupData, "execGroup">;
+type CanvasNode = ViewNode | ExecGroupNodeType;
+
+/** Steps `scaling_last` keeps behind the others (`SCALING_BLOCKS` of graph/groups.py). */
+const SCALING_BLOCKS: ReadonlySet<string> = new Set(
+  ["mean_centre", "autoscale", "pareto", "range_scale", "scale", "shift_scale"].map(
+    (name) => `preprocess.${name}`,
+  ),
+);
+
+/** Where the wires of a group end: on the arc of each side, at half its height. */
+function GroupEnds({ folded, height }: { folded: boolean; height: number }) {
+  const middle = folded ? CARD_HEIGHT / 2 : height / 2;
+  const end = (side: ArcSide) => (
+    <div
+      key={side}
+      className={`pointer-events-none absolute top-0 ${side === "left" ? "left-0" : "right-0"}`}
+      style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
+    >
+      {folded && (
+        <svg aria-hidden className="absolute inset-0 size-full overflow-visible">
+          <path d={arcPath(side)} fill="none" stroke="var(--text-muted)" strokeWidth={2} />
+        </svg>
+      )}
+      <Handle
+        id={side === "left" ? "in" : "out"}
+        type={side === "left" ? "target" : "source"}
+        position={side === "left" ? Position.Left : Position.Right}
+        isConnectable={false}
+        style={{
+          left: side === "left" ? -ARC_GAP : CARD_WIDTH + ARC_GAP,
+          right: "auto",
+          top: middle,
+          width: 2 * DOT_RADIUS,
+          height: 2 * DOT_RADIUS,
+          transform: "translate(-50%, -50%)",
+        }}
+        className="!min-h-0 !min-w-0 !border-0 !bg-transparent"
+      />
+    </div>
+  );
+  return <>{[end("left"), end("right")]}</>;
+}
+
+/** What the last run chose for an outermost group, while that run is still up to date. */
+function useGroupWinner(group: ExecGroup) {
+  const { t } = useTranslation();
+  const blocks = useBlocks().data ?? [];
+  const nodes = usePipeline((s) => s.nodes);
+  const edges = usePipeline((s) => s.edges);
+  const execGroups = usePipeline((s) => s.execGroups);
+  const id = group.group_id;
+  const leaves = leavesOf(id, execGroups);
+  const members = nodes.filter((n) => leaves.includes(n.id));
+  const after = downstreamNodeIds(leaves.at(-1) ?? "", [...chainedEdges(edges, execGroups)]);
+  const validationId =
+    nodes.find((n) => after.includes(n.id) && n.data.blockId === VALIDATION_BLOCK)?.id ?? "";
+  const { list } = useNodeOutputs(validationId);
+  const done = useRun((s) => s.nodes[validationId]?.state === "done");
+  const stale = useProject((s) => s.checked?.staleNodes.includes(validationId) === true);
+  // Which model of a "One of" won is not in the summary.
+  if (!done || stale || members.some((n) => n.data.blockId.startsWith("model."))) return undefined;
+  const models = comparisonOf(list.find((o) => o.port_id === "results")?.summary) ?? [];
+  const found = models.filter(
+    (m) =>
+      m.status === "succeeded" &&
+      m.n_combinations > 1 &&
+      openChoices(m.node_id, { nodes, edges, execGroups }).groups.includes(id),
+  );
+  const best = found.find((m) => m.is_best) ?? found[0];
+  if (best === undefined) return undefined;
+  const names = best.upstream_steps.flatMap((step) => {
+    const node = members.find((n) => n.id === step.node_id);
+    if (node === undefined) return [];
+    const values = Object.keys(node.data.tryParams ?? {}).map((param) =>
+      String(step.params[param]),
+    );
+    return [`${blockName(node, t)}${values.length === 0 ? "" : ` (${values.join(", ")})`}`];
+  });
+  return {
+    label:
+      names.length > 0
+        ? names.join(" → ")
+        : t("panel.validation.no_preprocessing", { defaultValue: "no preprocessing" }),
+    onUse: () => {
+      applyCombination({ groups: [id], tried: [] }, best.upstream_steps, blocks);
+    },
+  };
+}
+
+function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
+  const { t } = useTranslation();
+  const { group, sizes, picked } = data;
+  const nodes = usePipeline((s) => s.nodes);
+  const execGroups = usePipeline((s) => s.execGroups);
+  const view = usePills((s) => s.views[id] ?? "auto");
+  const winner = useGroupWinner(group);
+  const folded = group.folded === true;
+  const nameOf = {
+    best_of: t("canvas.exec_group.best_of", { defaultValue: "Best of" }),
+    one_of: t("canvas.exec_group.one_of", { defaultValue: "One of" }),
+    all_of: t("canvas.exec_group.all_of", { defaultValue: "All of" }),
+  };
+  const modelOf = (g: ExecGroup): ExecutableGroup => ({
+    ...g,
+    id: g.group_id,
+    members: (g.members ?? []).map((member): GroupMember => {
+      const inner = execGroups.find((other) => other.group_id === member);
+      if (inner !== undefined) {
+        return { id: member, label: nameOf[inner.kind], group: modelOf(inner) };
+      }
+      const node = nodes.find((n) => n.id === member);
+      if (node === undefined) return { id: member, label: member };
+      return {
+        id: member,
+        label: blockName(node, t),
+        tries: settingsOf(node.data),
+        scaling: SCALING_BLOCKS.has(node.data.blockId),
+      };
+    }),
+  });
+  const model = modelOf(group);
+  // The pills of a folded group ask the neighbours for room, as those of a block do.
+  const isOpen = folded && view === "open" && model.members.length > 0;
+  useEffect(() => {
+    setPillsOpen(id, isOpen);
+    return () => {
+      setPillsOpen(id, false);
+    };
+  }, [id, isOpen]);
+  const outermost = parentGroup(id, execGroups) === null;
+  return (
+    <div
+      // A selection elsewhere must not be dragged along with the frame.
+      onPointerDownCapture={() => {
+        const { nodes: all, onNodesChange } = usePipeline.getState();
+        const chosen = all.filter((n) => n.selected === true);
+        if (chosen.length === 0) return;
+        onNodesChange(chosen.map((n) => ({ type: "select", id: n.id, selected: false })));
+      }}
+    >
+      <ExecutableGroupFrame
+        group={model}
+        folded={folded}
+        onFoldedChange={(next) => {
+          usePipeline.getState().setExecGroup(id, { folded: next });
+        }}
+        view={view}
+        onViewChange={(next) => {
+          setPillView(id, next);
+        }}
+        memberSizes={sizes}
+        winner={outermost && countGroupCombinations(model) > 1 ? winner : undefined}
+        selected={picked}
+      >
+        <GroupEnds folded={folded} height={groupLayout(group.kind, sizes).height} />
+      </ExecutableGroupFrame>
+    </div>
+  );
+}
 
 const NODE_TYPES = {
   library: LibraryNode,
   collapsedGroup: GroupNode,
   region: RegionNode,
+  execGroup: ExecGroupNode,
 };
 const EDGE_TYPES = { default: ArcEdge };
 const FIT = { padding: 0.1, maxZoom: 1.25 };
@@ -139,6 +533,7 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
 function minimapColor(node: CanvasNode): string {
   if (node.type === "collapsedGroup") return "color-mix(in oklab, var(--primary) 35%, transparent)";
   if (node.type === "region") return "transparent";
+  if (node.type === "execGroup") return "color-mix(in oklab, var(--block-split) 20%, transparent)";
   const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
 }
@@ -285,6 +680,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     nodes,
     edges,
     groups,
+    execGroups,
     frames,
     unplaced,
     add,
@@ -296,11 +692,57 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     setAutoRun,
   } = usePipeline();
   const project = useProject((s) => s.project);
+  const limits = useProject((s) => s.checked?.limits);
   const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
   const { entered, region, focusMode, handMode } = useCanvasView();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
+
+  // ---- What is drawn where ----
+  const graph = useMemo((): Graph => {
+    const collapsed = new Set(groups.flatMap((g) => (g.collapsed === true ? g.node_ids : [])));
+    const isDrawn = (g: ExecGroup) => {
+      const top = outerGroup(g.group_id, execGroups) ?? g;
+      return !leavesOf(top.group_id, execGroups).some((id) => collapsed.has(id));
+    };
+    return { nodes, groups: inGroup === null ? execGroups.filter(isDrawn) : [] };
+  }, [nodes, groups, execGroups, inGroup]);
+  const openPills = usePills((s) => s.open);
+  /** The node that opened last stays where it was; its neighbours move. */
+  const [room, setRoom] = useState<{ open: readonly string[]; still?: Offset & { id: string } }>({
+    open: [],
+  });
+  if (room.open !== openPills) {
+    const boxOf = (id: string) => outerGroup(id, graph.groups)?.group_id ?? id;
+    const last = openPills.find((id) => !room.open.includes(id));
+    const keeps = openPills.some((id) => boxOf(id) === room.still?.id);
+    const before = last === undefined ? {} : drawingOf(graph, new Set(room.open), room.still).moved;
+    setRoom({
+      open: openPills,
+      still:
+        last === undefined
+          ? keeps
+            ? room.still
+            : undefined
+          : { dx: 0, dy: 0, ...before[boxOf(last)], id: boxOf(last) },
+    });
+  }
+  const current = useMemo(() => drawingOf(graph, new Set(room.open), room.still), [graph, room]);
+  /** During a drag nothing makes room: the drawing of its start, and what is being dragged. */
+  const [held, setHeld] = useState<
+    (Drawing & { saved: Readonly<Record<string, XYPosition>>; moving: readonly string[] }) | null
+  >(null);
+  const drawing = held ?? current;
+  const hold = (dragged: readonly CanvasNode[]) => {
+    startBatch();
+    setHeld({
+      ...current,
+      saved: Object.fromEntries(nodes.map((n) => [n.id, n.position])),
+      moving: dragged.filter((n) => n.type === "execGroup").map((n) => n.id),
+    });
+  };
+  const [pickedGroup, setPickedGroup] = useState<string | null>(null);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
   const actsOn = (id: string) => (chosen.some((n) => n.id === id) ? chosen.map((n) => n.id) : [id]);
   // Through React Flow, so a delete takes its edges along and is one undo entry (`onBeforeDelete`).
@@ -350,7 +792,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const runAutoLayout = () => {
     endBatch();
     const now = usePipeline.getState();
-    const positions = autoLayout(now.nodes, now.edges, now.groups);
+    const wires = chainedEdges(now.edges, now.execGroups);
+    const positions = autoLayout(now.nodes, wires, now.groups);
     place(positions);
     requestAnimationFrame(() => void flow.current?.fitView(FIT));
   };
@@ -460,6 +903,27 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       onEnter(event);
+    };
+    window.addEventListener("keydown", listener);
+    return () => {
+      window.removeEventListener("keydown", listener);
+    };
+  }, []);
+  // `Del` on a group takes the frame away and leaves its blocks.
+  const onDeleteGroup = useEffectEvent((event: KeyboardEvent) => {
+    // Not `defaultPrevented`: React Flow, which has the key too, always sets it.
+    if (!DELETE_KEYS.includes(event.key) || ignoredKey(event)) return;
+    const at = event.target instanceof Element ? event.target : null;
+    if (at?.closest(".nokey") != null || chosen.length > 0) return;
+    const id = at?.closest(".react-flow__node-execGroup")?.getAttribute("data-id") ?? pickedGroup;
+    if (id === null || !execGroups.some((g) => g.group_id === id)) return;
+    event.preventDefault();
+    usePipeline.getState().removeExecGroup(id);
+    setPickedGroup(null);
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onDeleteGroup(event);
     };
     window.addEventListener("keydown", listener);
     return () => {
@@ -578,6 +1042,15 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       cancelAnimationFrame(frame);
     };
   }, [unplaced]);
+  // A new empty group stands under the pipeline, perhaps out of sight.
+  const emptyGroups = execGroups.filter((g) => (g.members ?? []).length === 0).length;
+  useEffect(() => {
+    if (emptyGroups === 0) return;
+    const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [emptyGroups]);
   useEffect(() => {
     if (refused === null) return;
     const timer = setTimeout(() => {
@@ -592,22 +1065,208 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     () =>
       nodes.map((n) => {
         const block = blocks?.find((b) => b.block_id === n.data.blockId);
-        return block === undefined ? n : { ...n, ariaLabel: t(block.title_key) };
+        const by = drawing.offsets[n.id];
+        const at =
+          by === undefined
+            ? n
+            : { ...n, position: { x: n.position.x + by.dx, y: n.position.y + by.dy } };
+        return block === undefined ? at : { ...at, ariaLabel: t(block.title_key) };
       }),
-    [nodes, blocks, t],
+    [nodes, blocks, drawing.offsets, t],
   );
   const view = useMemo(() => {
     const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
     // Edges are announced by block names, not internal node ids (R107 (d)).
     const name = (id: string) => labelled.find((n) => n.id === id)?.ariaLabel ?? id;
-    return {
-      ...shown,
-      edges: shown.edges.map((e) => ({
-        ...e,
-        ariaLabel: t("canvas.edge_label", { from: name(e.source), to: name(e.target) }),
-      })),
+    const named = shown.edges.map((e) => ({
+      ...e,
+      ariaLabel: t("canvas.edge_label", { from: name(e.source), to: name(e.target) }),
+    }));
+    if (graph.groups.length === 0) return { nodes: shown.nodes as CanvasNode[], edges: named };
+
+    const { groups: drawn } = graph;
+    const hidden = (id: string) => (foldedRound(id, drawn) ?? id) !== id;
+    const groupNodes = drawn.flatMap((group): ExecGroupNodeType[] => {
+      const id = group.group_id;
+      const frame = drawing.frames[id];
+      if (frame === undefined || hidden(id)) return [];
+      const outer = outerGroup(id, drawn)?.group_id ?? id;
+      const [leaf = ""] = leavesOf(outer, drawn);
+      const [from, now] = [held?.saved[leaf], nodes.find((n) => n.id === leaf)?.position];
+      // The frame follows its blocks, which the drag moves.
+      const by =
+        held?.moving.includes(outer) === true && from !== undefined && now !== undefined
+          ? { x: now.x - from.x, y: now.y - from.y }
+          : { x: 0, y: 0 };
+      return [
+        {
+          id,
+          type: "execGroup",
+          position: { x: frame.x + by.x, y: frame.y + by.y },
+          // Behind its blocks, and a group inside it before it; never raised by a selection.
+          zIndex: group.folded === true ? 0 : id === outer ? -2 : -1,
+          selectable: false,
+          deletable: false,
+          focusable: false,
+          draggable: id === outer && leaf !== "",
+          measured: sizes[id],
+          data: {
+            group,
+            sizes: (group.members ?? []).map((m) => sizeOf(m, graph, new Set(room.open))),
+            picked: pickedGroup === id,
+          },
+        },
+      ];
+    });
+    const isMainInput = (e: Edge) => {
+      const target = nodes.find((n) => n.id === e.target)?.data.blockId;
+      return blocks?.find((b) => b.block_id === target)?.inputs[0]?.port_id === e.targetHandle;
     };
-  }, [labelled, edges, groups, frames, inGroup, sizes, t]);
+    return {
+      nodes: [...groupNodes, ...shown.nodes.filter((n) => !hidden(n.id))] as CanvasNode[],
+      edges: throughGroups(named, drawn, isMainInput),
+    };
+  }, [
+    labelled,
+    edges,
+    groups,
+    frames,
+    inGroup,
+    sizes,
+    t,
+    graph,
+    drawing.frames,
+    held,
+    nodes,
+    blocks,
+    pickedGroup,
+    room.open,
+  ]);
+
+  /** Turn what React Flow says about the drawn nodes into changes of the saved ones. */
+  const onDrawnChange = (changes: NodeChange<CanvasNode>[]) => {
+    const mine: NodeChange<PipelineNode>[] = [];
+    const moves: Record<string, XYPosition> = {};
+    for (const c of changes) {
+      if (!("id" in c)) continue;
+      const frame = drawing.frames[c.id];
+      if (nodes.some((n) => n.id === c.id)) {
+        const by = drawing.offsets[c.id];
+        const moved =
+          c.type === "position" && c.position !== undefined && by !== undefined
+            ? { ...c, position: { x: c.position.x - by.dx, y: c.position.y - by.dy } }
+            : c;
+        mine.push(moved as NodeChange<PipelineNode>);
+      } else if (c.type === "position" && c.position !== undefined && frame !== undefined) {
+        // A frame has no place of its own: its blocks move by as much.
+        for (const id of leavesOf(c.id, graph.groups)) {
+          const from = held?.saved[id] ?? nodes.find((n) => n.id === id)?.position;
+          if (from === undefined) continue;
+          moves[id] = {
+            x: from.x + c.position.x - frame.x,
+            y: from.y + c.position.y - frame.y,
+          };
+        }
+      } else if (c.type === "dimensions" && c.dimensions !== undefined) {
+        const { id, dimensions } = c;
+        setSizes((all) =>
+          all[id]?.width === dimensions.width && all[id].height === dimensions.height
+            ? all
+            : { ...all, [id]: dimensions },
+        );
+      }
+    }
+    if (mine.length > 0) onNodesChange(mine);
+    if (Object.keys(moves).length > 0) place(moves);
+  };
+
+  /** A block let go at `at` (its drawn corner) joins the group under `point`, or leaves its own. */
+  const dropInGroup = (id: string, at: XYPosition, point: XYPosition) => {
+    const { groups: drawn } = graph;
+    const under = drawn
+      .filter((g) => {
+        const f = drawing.frames[g.group_id];
+        if (f === undefined || foldedRound(g.group_id, drawn) !== null) return false;
+        const [x, y] = [point.x - f.x, point.y - f.y];
+        return x >= 0 && y >= 0 && x <= f.width && y <= f.height;
+      })
+      .sort((a, b) => leavesOf(a.group_id, drawn).length - leavesOf(b.group_id, drawn).length);
+    const from = parentGroup(id, drawn);
+    // A group inside another one lies over it: the inner one is meant.
+    const over = under.find((g) => outerGroup(g.group_id, drawn) !== null) ?? under[0];
+    const store = usePipeline.getState();
+    const node = store.nodes.find((n) => n.id === id);
+    if (node === undefined || (over === undefined && from === null)) return;
+    const others = (over?.members ?? []).filter((m) => m !== id);
+    const mates = over === undefined ? [] : leavesOf(over.group_id, drawn).filter((m) => m !== id);
+    const fits =
+      over !== undefined &&
+      (over === from ||
+        fitsExecGroup(
+          over.kind,
+          node,
+          store.nodes.filter((n) => mates.includes(n.id)),
+        ));
+    if (from !== null && from !== over) {
+      store.setExecGroup(from.group_id, { members: (from.members ?? []).filter((m) => m !== id) });
+    }
+    if (fits) {
+      const axis = over.kind === "one_of" ? "y" : "x";
+      const middle = (member: string) => {
+        const size = sizeOf(member, graph, new Set(room.open));
+        const saved = held?.saved[member] ?? nodes.find((n) => n.id === member)?.position;
+        const { dx = 0, dy = 0 } = drawing.offsets[member] ?? {};
+        const corner = drawing.frames[member] ?? {
+          x: (saved?.x ?? 0) + dx,
+          y: (saved?.y ?? 0) + dy,
+        };
+        return corner[axis] + (axis === "x" ? size.width : size.height) / 2;
+      };
+      const index = others.filter((m) => middle(m) < point[axis]).length;
+      store.setExecGroup(over.group_id, { members: others.toSpliced(index, 0, id) });
+      if (over !== from) {
+        // The group says how its members follow each other; a wire would tie two of them.
+        const inner = store.edges.filter(
+          (e) =>
+            (e.source === id && mates.includes(e.target)) ||
+            (e.target === id && mates.includes(e.source)),
+        );
+        store.onEdgesChange(inner.map((e) => ({ type: "remove", id: e.id })));
+      }
+    } else if (over !== undefined && flow.current !== null) {
+      const { x, y } = flow.current.flowToScreenPosition(point);
+      const box = pane.current?.getBoundingClientRect();
+      setRefused({
+        text: t("canvas.exec_group.does_not_fit", {
+          defaultValue: "This block cannot stand in this group.",
+        }),
+        at: { x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) },
+      });
+    }
+    // Both groups keep their corner; what is saved is what is drawn.
+    const after = usePipeline.getState();
+    const now: Graph = { nodes: after.nodes, groups: after.execGroups };
+    const moves: Record<string, XYPosition> = { [id]: at };
+    for (const g of [from, fits ? over : null]) {
+      if (g === null) continue;
+      const top = outerGroup(g.group_id, now.groups) ?? g;
+      const group = now.groups.find((other) => other.group_id === top.group_id);
+      const origin = drawing.origins[top.group_id];
+      if (group !== undefined && origin !== undefined) {
+        Object.assign(moves, settled(group, now, origin));
+      }
+    }
+    store.place(moves);
+  };
+  const letGo = (dragged: readonly CanvasNode[]) => {
+    const [node, ...others] = dragged;
+    if (node?.type === "library" && others.length === 0 && graph.groups.length > 0) {
+      const { x, y } = node.position;
+      dropInGroup(node.id, node.position, { x: x + CARD_WIDTH / 2, y: y + CARD_HEIGHT / 2 });
+    }
+    endBatch();
+    setHeld(null);
+  };
   // Until the block list and the port types are loaded nothing may connect (unknown port).
   // Read from the store, not the render: quick insert checks an edge to a block added just before.
   const why = (c: Parameters<typeof refusal>[0]) => {
@@ -698,7 +1357,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     if (end.toHandle === null && end.fromHandle?.id != null && point !== undefined) {
       // Dropped anywhere on another block: connect when one port pair matches, else ask.
       const hitNode = target?.closest(".react-flow__node");
-      const targetId = hitNode?.getAttribute("data-id") ?? null;
+      const hitId = hitNode?.getAttribute("data-id") ?? null;
+      // On a group it feeds the first of its blocks, or comes from the last one.
+      const leaves = hitId === null ? [] : leavesOf(hitId, graph.groups);
+      const targetId = leaves.at(end.fromHandle.type === "source" ? 0 : -1) ?? hitId;
       if (targetId !== null && targetId !== end.fromHandle.nodeId) {
         const now = usePipeline.getState();
         const fromSide = end.fromHandle.type;
@@ -799,9 +1461,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const effectiveAutoRun = (id: string) => {
     const node = nodes.find((n) => n.id === id);
     if (node === undefined) return false;
-    if (node.data.autoRun != null) return node.data.autoRun;
     const block = blocks?.find((b) => b.block_id === node.data.blockId);
-    return block?.cost === "light";
+    return runsByItself(node.data.autoRun, limits?.[id], block?.cost);
   };
 
   return (
@@ -841,27 +1502,21 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         edges={view.edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
-        onNodesChange={(changes) => {
-          // Only the drawn pipeline's nodes are in the store; group nodes keep their size here.
-          const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
-          if (mine.length > 0) onNodesChange(mine as NodeChange<PipelineNode>[]);
-          for (const c of changes) {
-            if (c.type === "dimensions" && c.dimensions !== undefined && !mine.includes(c)) {
-              const { id, dimensions } = c;
-              setSizes((all) =>
-                all[id]?.width === dimensions.width && all[id].height === dimensions.height
-                  ? all
-                  : { ...all, [id]: dimensions },
-              );
-            }
-          }
-        }}
+        onNodesChange={onDrawnChange}
         onEdgesChange={onEdgesChange}
         // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
-        onNodeDragStart={startBatch}
-        onNodeDragStop={endBatch}
-        onSelectionDragStart={startBatch}
-        onSelectionDragStop={endBatch}
+        onNodeDragStart={(_, __, dragged) => {
+          hold(dragged);
+        }}
+        onNodeDragStop={(_, __, dragged) => {
+          letGo(dragged);
+        }}
+        onSelectionDragStart={(_, dragged) => {
+          hold(dragged);
+        }}
+        onSelectionDragStop={(_, dragged) => {
+          letGo(dragged);
+        }}
         onBeforeDelete={({ nodes: gone, edges: cut }) => {
           if (gone.length + cut.length > 0) startBatch();
           return Promise.resolve(true);
@@ -931,6 +1586,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           if (node.type === "library") openBlock(node.id);
         }}
         onNodeClick={(event, node) => {
+          setPickedGroup(node.type === "execGroup" ? node.id : null);
           if (node.type !== "library") return;
           useCanvasView.getState().select(null);
           // `Ctrl/⌘` and `Shift` pick several blocks; the panel shows one.
@@ -942,6 +1598,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           useCanvasView.getState().select(null);
         }}
         onPaneClick={() => {
+          setPickedGroup(null);
           useCanvasView.getState().select(null);
         }}
         // No `fitView` prop: on an empty canvas it would fit the first dropped block and move it
@@ -961,8 +1618,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           if (flow.current === null || !(blocks ?? []).some((b) => b.block_id === blockId)) return;
           event.preventDefault();
           useLibraryPrefs.getState().recordRecent(blockId);
-          const point = { x: event.clientX, y: event.clientY };
-          add(blockId, flow.current.screenToFlowPosition(point));
+          const point = flow.current.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+          startBatch();
+          dropInGroup(add(blockId, point), point, point);
+          endBatch();
         }}
       >
         <Background gap={16} size={1} color="var(--border)" />
@@ -998,7 +1657,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         )}
         {chosen.length >= 2 && inGroup === null && (
           <SelectionBar
-            bounds={boundsOf(chosen)}
+            bounds={boundsOf(labelled.filter((n) => n.selected === true))}
             count={chosen.length}
             canGroup={groupable({ nodes, groups }).length >= 2}
             onGroup={() => {

@@ -81,6 +81,7 @@ const BUILTIN_LOADERS: Readonly<Record<string, LearnLoader>> = {
   "validate.permutation": () => import("./content/validate.permutation"),
   "validate.repeated_kfold": () => import("./content/validate.repeated_kfold"),
   "validate.test_set": () => import("./content/validate.test_set"),
+  "validate.validation": () => import("./content/validate.validation"),
   "validate.venetian_blinds": () => import("./content/validate.venetian_blinds"),
 };
 
