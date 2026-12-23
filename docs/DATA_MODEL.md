@@ -112,7 +112,7 @@
 |---|---|---|---|
 | GET | `/health` | Liveness + readiness | |
 | GET | `/system` | Versions, cores, memory, native kernels status | |
-| GET / PUT | `/settings` | App settings (cores, cache cap, language, tooltips) | |
+| GET / PUT | `/settings` | App settings (language, theme, tooltips, computing limits, auto-run limit) | |
 | GET | `/blocks` | Block registry (list) | |
 | GET | `/blocks/{block_id}` | One block's full definition | |
 | GET | `/port-types` | Port type registry + compatibility rules | |
@@ -173,16 +173,17 @@
 ```json
 {
   "language": "ja",
-  "theme": "golden-hour",
+  "theme": "daylight",
   "show_student_tips": true,
   "cores_to_use": 7,
   "memory_budget_fraction": 0.7,
   "cache_cap_bytes": 5368709120,
-  "default_seed": 69
+  "default_seed": 69,
+  "auto_run_limit": "medium"
 }
 ```
-Validation: `language` ∈ {`en`,`ja`,`vi`}; `theme` ∈ {`daylight`,`golden-hour`,`moonlight`,`campfire`}; `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`. `default_seed` is `69` in a new engine process *(R150 a)*.
-The engine keeps settings for the life of the process; the app saves `theme` and `show_student_tips` on this machine and sends them again after every engine start.
+Validation: `language` ∈ {`en`,`ja`,`vi`}; `theme` ∈ {`daylight`,`moonlight`} (the legacy values `golden-hour` and `campfire` are accepted on input and mapped to `daylight` and `moonlight`); `1 ≤ cores_to_use ≤ cpu_cores_logical`; `0.2 ≤ memory_budget_fraction ≤ 0.9`; `auto_run_limit` ∈ {`low`,`medium`,`high`,`unlimited`} (the engine default follows total memory: `low` up to 8 GiB, `medium` up to 24 GiB, else `high`). `default_seed` is `69` in a new engine process *(R150 a)*.
+The engine keeps settings for the life of the process. Electron main persists every user setting on this machine in `userData/settings.json` (`app/main/settings.ts`, `schema_version: 1`, a `profiles` map with default profile `"default"`, written atomically; §9.1): the engine fields `cores_to_use`, `memory_budget_fraction`, `cache_cap_bytes`, `default_seed` and `auto_run_limit` are replayed to `PUT /settings` after every engine start or restart (cores clamped to the available logical cores), while the app-only preferences `autosave_interval_s` (`0` | `30` | `60` | `300`; default `0` = after each change), `decimal_sign` (`point` | `comma`), `sig_figs` (integer `2`–`10`, default `4`), `density` (`comfortable` | `compact`), `font_size` (`small` | `medium` | `large`) and `motion` (`system` | `reduced`) stay on this machine and are never sent to the engine, which rejects unknown fields. The renderer also saves `theme` and `show_student_tips` on this machine and sends them again after every engine start.
 
 ### 2.3 Blocks and port types
 
@@ -425,20 +426,34 @@ Full pipeline document (exact schema in §6; this is its API shape):
   "pipeline_id": "ppl_01JD8V…",
   "name": "NIR PLS – nested CV",
   "revision": 12,
-  "format_version": 1,
+  "format_version": 3,
   "nodes": [
     { "node_id": "nd_a", "block_id": "data.dataset", "block_version": "1.0.0",
-      "params": { "dataset_id": "ds_01JD8T…" }, "position": { "x": 80, "y": 120 }, "label": null },
+      "params": { "dataset_id": "ds_01JD8T…" }, "position": { "x": 80, "y": 120 }, "label": null,
+      "try": { "window": [5, 15] }, "tests": null, "auto_run_override": "auto" },
     { "node_id": "nd_b", "block_id": "preprocess.snv", "block_version": "1.0.0",
       "params": { "ddof": 1 }, "position": { "x": 300, "y": 120 }, "label": null }
   ],
   "edges": [
     { "edge_id": "eg_1", "from_node": "nd_a", "from_port": "spectra", "to_node": "nd_b", "to_port": "spectra" }
   ],
+  "groups": [
+    { "group_id": "grp_01JD8W…", "kind": "best_of", "members": ["nd_b", "grp_inner"],
+      "allow_skip": true, "scaling_last": true, "ties": [], "folded": false }
+  ],
+  "notes": [
+    { "note_id": "nt_01JD8X…", "kind": "text", "x": 420, "y": 260, "text": "Try SNV with or without scaling" }
+  ],
   "created_at": "2026-11-17T05:45:00Z",
   "updated_at": "2026-11-17T06:02:31Z"
 }
 ```
+**Pipeline format 3 fields** *(Stage 7, §6.3, §9.6; ADR-013, ADR-015)*:
+- `nodes[].try` maps parameter ids to value sweeps (a JSON list or a range `{ "from", "to", "step" }`), valid on steps and models; each value becomes a combination to try inside validation.
+- `nodes[].tests` is the ordered list of tests of a `validate.validation` node only, each `{ "id", "type", "params", "inner"?: … }`; at most one `test_set`, an inner test may be a fold test, and nesting stops at two levels.
+- `nodes[].auto_run_override` is `"auto" | "always" | "wait" | null`, overriding the node's auto-run default and cost heuristics.
+- Executable `groups[]` (`best_of` | `one_of` | `all_of`) carry `group_id` (`grp_…`), `members` (node ids or nested group ids, at most two levels), `folded` and their flags: `best_of` has `allow_skip` (default `true`), `scaling_last` (default `true`) and `ties` (ordered member pairs); `one_of` has `allow_none` (default `false`); `all_of` follows `members` order. Visual groups keep `label`, `node_ids`, `promoted_params` and `collapsed`.
+- Free canvas `notes[]` use ids matching `nt_*` (`nt_` plus ASCII letters, digits, `_` or `-`): a `text` note has `note_id`, `kind`, `x`, `y`, `text` (≤ 2000 characters); an `arrow` note has `note_id`, `kind`, `x`, `y`, `x2`, `y2`. `nodes[].notes` and `frames[].notes` remain plain text ≤ 2000 characters.
 
 | Endpoint | Body | Response |
 |---|---|---|
@@ -481,11 +496,25 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
   ],
   "leakage_safe": true,
   "stale_nodes": ["nd_b", "nd_c"],
-  "est_s": { "nd_a": 0.0, "nd_b": 0.01, "nd_c": 1.2 }
+  "est_s": { "nd_a": 0.0, "nd_b": 0.01, "nd_c": 1.2 },
+  "limits": {
+    "nd_b": {
+      "fits": null, "values": null, "fits_limit": null, "values_limit": null,
+      "memory_bytes": 201326592, "free_memory": 9123456789,
+      "wait_reason": null, "auto_run_eligible": true
+    },
+    "nd_c": {
+      "fits": 2500, "values": 123456789, "fits_limit": 1000, "values_limit": 100000000,
+      "memory_bytes": 201326592, "free_memory": 9123456789,
+      "wait_reason": "fits", "auto_run_eligible": false
+    }
+  }
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
 *(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d)*; a `light` block with `est_s > 2` counts as heavy for auto-run. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` accepts the ids listed by `GET /templates` as `template_id`. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
+
+**`Validation.limits`** *(Stage 7, ADR-014, §9.3; `NodeLimitsOut`)*: for every node, what it would compute and why it waits for Run. Each entry has `fits` (estimated model fits), `values` (`fits × n × p × weight`), `fits_limit` and `values_limit` (the preset-scaled bounds; `null` where no limit applies), `memory_bytes` (estimated working memory or `null`), `free_memory` (available memory at validation time), `wait_reason` (`"fits" | "values" | "memory" | "unknown" | null`) and `auto_run_eligible` (`true` when `wait_reason` is `null`, derived by the engine). A node waits for Run when `fits > fits_limit`, `values > values_limit` or it needs more than half of `free_memory`; the auto lane selects nodes with `auto_run_eligible: true` that honour `nodes[].auto_run_override` (`auto` | `always` | `wait`), `nodes[].auto_run` and the `auto_run_limit` preset (`low` 0.5×, `medium` 1×, `high` 2×, `unlimited` no fits/values limit but memory still applies). A `validate.validation` node counts all tests and the `try`/group combinations on the way to each model.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -868,6 +897,8 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind` and `per_column` (§2.8, proposed T6.00a).
 Core: `vibechem_core.data.Results` (same fields; `predictions` and `candidates` are column name → NumPy array mappings like every core table) *(proposed T2.10a)*. Classification metric names: METHODS.md §8 (N22, proposed T2.10a).
 
+**`ResultsSummary.models`** *(Stage 7, Compare models; `validate.validation`)*: one row per wired model in edge order for the Compare models view: `node_id`, `block_id`, `label` (display name), `upstream_steps` (the fitted and preprocessing steps between the data source and the model), `task_type` (`regression` | `classification` | `null` when the model did not fit), `fold_errors` (per fold/repeat RMSE, or error rate for classification), `main_error` (headline CV error: RMSECV, or CV accuracy for classification), `p_value` (Holm-adjusted van der Voet p-value against the best model; `null` for the best, failed, non-comparable or multi-Y rows), `runtime_s` (additive time of the model's own jobs) and `metrics` (that model's metric map). The engine's summary also carries the table's supporting fields `status`, `error`, `y_columns`, `n_combinations`, `rmsecv`, `accuracy`, `is_best`, `rmsep`, `accuracy_p`, `r2`, `n_components`, `bias`, `slope`, `rpd` and `perm_p`, with `null` where not applicable.
+
 **`ImageCube`** (P2; the type is fixed now so imaging blocks need no format change)
 | Field | Type | Notes |
 |---|---|---|
@@ -1178,6 +1209,13 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_REQUIRED_INPUT_MISSING` | 422 | `engine/graph` | Unconnected required port |
 | `PIPELINE_CYCLE` | 422 | `engine/graph` | Graph has a cycle |
 | `PIPELINE_INPUT_MULTIPLE_EDGES` | 422 | `engine/graph` | Second edge into an input with `multiple: false` (§4.4) |
+| `PIPELINE_GROUP_MEMBER_INVALID` | 422 (validate issue) | `engine/graph` | A node cannot be a member of an executable group (`params.group_id`, `kind`, `block_id`, `reason`: e.g. a model in `best_of`/`all_of`, a non-step, a row-changing block, or mixed targets/classes) *(Stage 7, ADR-013)* |
+| `PIPELINE_GROUP_TOO_DEEP` | 422 (validate issue) | `engine/graph` | Executable groups nest deeper than two levels (`params.group_id`, `kind`, `limit` = 2) *(Stage 7, ADR-013)* |
+| `PIPELINE_GROUP_TOO_SMALL` | 422 (validate issue) | `engine/graph` | An executable group has fewer members than its kind allows (`params.group_id`, `kind`, `n_members`, `minimum`) *(Stage 7, ADR-013)* |
+| `PIPELINE_GROUP_TIES_INVALID` | 422 (validate issue) | `engine/graph` | An ordering tie in a `best_of` group cannot be satisfied (`params.group_id`, `kind`, `tie`) *(Stage 7, ADR-013)* |
+| `PIPELINE_GROUP_UNRESOLVED` | 422 (validate issue) | `engine/graph` | An open executable group or side input has no chosen member yet (`params.group_id`) *(Stage 7, ADR-013)* |
+| `PIPELINE_VALIDATION_REQUIRED` | 422 (validate issue) | `engine/graph` | An executable group or `try` values need a downstream `validate.validation` node to choose and score them (`params.reason`: `no_validation` or `rows_change`; optional `group_id`) *(Stage 7, ADR-013)* |
+| `PIPELINE_TOO_MANY_COMBINATIONS` | 422 (validate issue) | `engine/graph` | Executable group and `try` combinations exceed the limit of 1000 (`params.n_combinations`, `limit`, `n_one_after_another`, `tie`, `n_tied`) *(Stage 7, ADR-013)* |
 | `PIPELINE_BLOCK_UNKNOWN` | 422 (validate issue) | `engine/graph` | A node's `block_id` is not installed (`params.block_id`; e.g. a file from a newer version or a removed plug-in) *(proposed T4.01b, R50)* |
 | `PIPELINE_PORT_UNKNOWN` | 422 (validate issue) | `engine/graph` | An edge names a port its block does not have (`port_id` = the edge's port, `params.direction` ∈ `input`, `output`, `params.edge_id`) *(proposed T4.01b, R50)* |
 | `PIPELINE_CONVERSION_UNSUPPORTED` | 422 (validate issue) | `engine/pipeline` | An edge needs an implicit §4.4 conversion the engine does not execute yet (`params.from_type`, `to_type`, `rule`; on the receiving node and port) *(proposed T4.01b, R71 b)* |
