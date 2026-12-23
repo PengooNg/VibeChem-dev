@@ -161,17 +161,17 @@ def test_eps_embeds_type42_fonts_and_has_the_right_bounding_box() -> None:
     assert abs(float(parts[4]) - height_px / spec.dpi * 72) <= 1.0
 
 
-def test_svg_has_physical_width_and_height_in_points() -> None:
+def test_svg_has_physical_width_and_height_in_mm() -> None:
     spec = _spec(template="custom", width_mm=100.0, height_mm=60.0, dpi=300)
     data, _ = render_figure(spec, "svg")
     root = ET.fromstring(data)
     width = root.attrib["width"]
     height = root.attrib["height"]
-    assert width.endswith("pt")
-    assert height.endswith("pt")
+    assert width.endswith("mm")
+    assert height.endswith("mm")
     width_px, height_px = _expected_px(spec)
-    assert float(width[:-2]) == pytest.approx(width_px / spec.dpi * 72, abs=0.01)
-    assert float(height[:-2]) == pytest.approx(height_px / spec.dpi * 72, abs=0.01)
+    assert float(width[:-2]) == pytest.approx(width_px / spec.dpi * 25.4, abs=0.0035)
+    assert float(height[:-2]) == pytest.approx(height_px / spec.dpi * 25.4, abs=0.0035)
 
 
 def test_preflight_reports_physical_size_pixels_dpi_font_and_size() -> None:
