@@ -6,7 +6,8 @@
 // collapsible section under a solid colour banner (DC-15). Favourites are listed above the
 // sections; recently used blocks drop down from the search box while it has the focus.
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { ChevronDown, Star } from "lucide-react";
+import type { TFunction } from "i18next";
+import { ArrowRight, ChevronDown, GitFork, Shuffle, Star } from "lucide-react";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +18,7 @@ import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
 import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
+import { type ExecGroup, usePipeline, VALIDATION_BLOCK } from "@/state/pipeline";
 import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
@@ -165,6 +167,80 @@ function PrefSection({ label, ...list }: EntryListProps & { label: string }) {
   );
 }
 
+const GROUP_ICONS = { best_of: Shuffle, one_of: GitFork, all_of: ArrowRight } as const;
+
+interface GroupEntry {
+  kind: ExecGroup["kind"];
+  name: string;
+  tip: string;
+}
+
+/** The executable groups whose name, or that of their section, has the query in it. */
+function groupEntries(query: string, label: string, t: TFunction): GroupEntry[] {
+  const all: GroupEntry[] = [
+    {
+      kind: "best_of",
+      name: t("canvas.exec_group.best_of", { defaultValue: "Best of" }),
+      tip: t("library.group_tip.best_of", {
+        defaultValue: "Tries the steps in any order, and without some of them.",
+      }),
+    },
+    {
+      kind: "one_of",
+      name: t("canvas.exec_group.one_of", { defaultValue: "One of" }),
+      tip: t("library.group_tip.one_of", { defaultValue: "Tries each block and uses one." }),
+    },
+    {
+      kind: "all_of",
+      name: t("canvas.exec_group.all_of", { defaultValue: "All of" }),
+      tip: t("library.group_tip.all_of", {
+        defaultValue: "Keeps the steps together, in this order.",
+      }),
+    },
+  ];
+  const wanted = query.trim().toLowerCase();
+  return all.filter(({ name }) => `${label} ${name}`.toLowerCase().includes(wanted));
+}
+
+/** A group goes round the selected blocks, or is an empty frame to fill. */
+function GroupSection({
+  label,
+  entries,
+  onAdd,
+}: {
+  label: string;
+  entries: readonly GroupEntry[];
+  onAdd: (entry: GroupEntry) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="mb-3">
+      <p aria-hidden className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">
+        {label}
+      </p>
+      <div className="grid grid-cols-3 gap-1">
+        {entries.map((entry) => {
+          const { kind, name, tip } = entry;
+          const Icon = GROUP_ICONS[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              title={tip}
+              onClick={() => {
+                onAdd(entry);
+              }}
+              className="hover:bg-surface-2 focus-visible:ring-ring flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border px-1 py-1.5 text-xs focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+            >
+              <Icon aria-hidden size={16} className="text-(--block-split)" />
+              <span className="max-w-full text-center break-words">{name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** One block class: a solid colour banner that folds its rows away (DC-15). */
 function ClassSection({
   group,
@@ -249,7 +325,13 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     tip: t(block.tooltip_key),
     aliases: t(block.search_key, { defaultValue: "" }),
   }));
-  const groups = groupBlocks(items, query, i18n.language);
+  // Validation stands first in its section: the other blocks there are its tests one by one.
+  const groups = groupBlocks(items, query, i18n.language).map((group) => {
+    const first = group.items.filter((item) => item.blockId === VALIDATION_BLOCK);
+    return first.length === 0
+      ? group
+      : { ...group, items: [...first, ...group.items.filter((item) => !first.includes(item))] };
+  });
   // Favourites and Recent only complement an unfiltered list (TASKS.md T6.17a).
   const byId = new Map(items.map((item) => [item.blockId, item]));
   const saved = (ids: readonly string[]) =>
@@ -267,14 +349,26 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     },
     [],
   );
-  const addFromLibrary = (blockId: string) => {
-    const item = byId.get(blockId);
-    setAnnouncement(item === undefined ? "" : t("library.added", { name: item.title }));
+  const announce = (name: string | undefined) => {
+    setAnnouncement(name === undefined ? "" : t("library.added", { name }));
     if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
     announceTimer.current = window.setTimeout(() => {
       setAnnouncement("");
     }, 1000);
+  };
+  const addFromLibrary = (blockId: string) => {
+    announce(byId.get(blockId)?.title);
     onAdd(blockId);
+  };
+  const groupsLabel = t("library.groups", { defaultValue: "Groups" });
+  const execGroups = items.length === 0 ? [] : groupEntries(query, groupsLabel, t);
+  const addGroup = ({ kind, name }: GroupEntry) => {
+    announce(name);
+    const { nodes, addExecGroup } = usePipeline.getState();
+    addExecGroup(
+      kind,
+      nodes.filter((n) => n.selected === true).map((n) => n.id),
+    );
   };
 
   return (
@@ -370,7 +464,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               </button>
             </div>
           )}
-          {blocks.isSuccess && groups.length === 0 && (
+          {blocks.isSuccess && groups.length + execGroups.length === 0 && (
             <p role="status" className="text-muted-foreground p-2 break-words">
               {items.length === 0 ? t("library.empty") : t("library.no_match", { query })}
             </p>
@@ -384,6 +478,9 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
                 onLearnMore={openLearn}
               />
             </div>
+          )}
+          {execGroups.length > 0 && (
+            <GroupSection label={groupsLabel} entries={execGroups} onAdd={addGroup} />
           )}
           {groups.map((group) => (
             <ClassSection

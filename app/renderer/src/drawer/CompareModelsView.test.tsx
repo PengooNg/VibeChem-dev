@@ -241,6 +241,43 @@ describe("Compare models, live", () => {
     expect(tests).toContain("repeated_kfold");
   });
 
+  it("shows every model of one Validation block with its own numbers", async () => {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl" } as never,
+      nodes: [
+        node("pls", "model.pls"),
+        node("pcr", "model.pcr"),
+        node("val", "validate.validation"),
+      ],
+      edges: [edge("pls", "val", "model"), edge("pcr", "val", "model")],
+    });
+    const row = (node_id: string, rmsecv: number, p_value: number | null) => ({
+      node_id,
+      status: "succeeded",
+      task_type: "regression",
+      y_columns: ["fat"],
+      upstream_steps: [],
+      n_combinations: 1,
+      fold_errors: [{ fold: 0, repeat: 0, n: 2, rmse: { fat: rmsecv } }],
+      rmsecv,
+      p_value,
+      rmsep: null,
+    });
+    const models = [row("pls", 1.25, null), row("pcr", 1.5, 0.03)];
+    engine.request.mockResolvedValue({
+      outputs: [output("results", "res_val", { ...cvSummary(1.25), models })],
+    });
+    useRun.setState({ nodes: done("val") as never });
+    show();
+    expect(
+      await screen.findByText("PLS regression is clearly better than the others (p < 0.10)."),
+    ).toBeTruthy();
+    const pcr = screen.getByRole("button", { name: "Principal component regression" });
+    expect(within(pcr.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
+    expect(within(pcr.closest("tr") as HTMLElement).getByText("0.030")).toBeTruthy();
+    expect(screen.queryByText(/numbers of only one model/)).toBeNull();
+  });
+
   it("duplicates a lone model onto the same inputs", () => {
     usePipeline.setState({
       meta: { pipeline_id: "ppl" } as never,

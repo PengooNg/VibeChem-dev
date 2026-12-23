@@ -464,6 +464,16 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
     dots: [[12, 12, 1.6]],
   },
+  "validate.validation": {
+    cls: "split",
+    // Two rows of folds and a tick: what every test of the block comes to.
+    d: ["M3 6h18M3 12h8", "m13.5 16 2.5 2.5 5-5.5"],
+    dots: [
+      [7, 6, 1.6],
+      [16, 6, 1.6],
+      [5.5, 12, 1.6],
+    ],
+  },
   "validate.nested_cv": {
     cls: "split",
     d: [

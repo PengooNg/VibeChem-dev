@@ -22,7 +22,7 @@ import {
 } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
 import { useDrawer } from "./drawer/drawerState";
-import { useSelectedNode } from "./drawer/nodes";
+import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { JobsPanel } from "./jobs/JobsPanel";
@@ -39,7 +39,12 @@ import { FigureComposerTab } from "./plots/FigureComposerTab";
 import { useFigureComposer } from "./plots/figureComposer";
 import { PlotsTab } from "./plots/PlotsTab";
 import { SpectraTab } from "./plots/SpectraTab";
-import { resetPredict, usePredict } from "./predict/predictData";
+import {
+  EXPORTABLE_MODEL_BLOCKS,
+  resetPredict,
+  saveModelPackage,
+  usePredict,
+} from "./predict/predictData";
 import { PredictPanel } from "./predict/PredictPanel";
 import { useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
@@ -248,7 +253,7 @@ export function App() {
   }, [projectId]);
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility ?? [];
-  const nodeCount = usePipeline((s) => s.nodes.length);
+  const isEmpty = usePipeline((s) => s.nodes.length === 0 && s.execGroups.length === 0);
   const pending = useImport((s) => s.pending);
   const [emptyImportError, setEmptyImportError] = useState<{
     projectId: string;
@@ -276,6 +281,7 @@ export function App() {
   const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "figure" | "jobs">("spectra");
   const [drawerHeight, setDrawerHeight] = useState<number | null>(readDrawerHeight);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
+  const figureTab = useRef<HTMLButtonElement>(null);
   const drawerDrag = useRef<{ startY: number; startHeight: number } | null>(null);
   useEffect(() => {
     if (drawerHeight !== null) saveDrawerHeight(drawerHeight);
@@ -321,6 +327,39 @@ export function App() {
       for (const cleanup of cleanups) cleanup();
     };
   }, [t]);
+  // File → Export: figures are put together in their tab.
+  useEffect(
+    () =>
+      registerCommandHandler("file.export_figure", () => {
+        useCanvasView.getState().setFocusMode(false);
+        setDrawerTab("figure");
+        setDrawerOpen(true);
+        window.requestAnimationFrame(() => {
+          figureTab.current?.focus();
+        });
+      }),
+    [],
+  );
+  // A model is exported from its block, so the command is there while one is selected.
+  const selected = useSelectedNode();
+  const isExportable = selected !== undefined && EXPORTABLE_MODEL_BLOCKS.has(selected.data.blockId);
+  const modelId = isExportable ? selected.id : undefined;
+  const modelName = isExportable ? blockName(selected, t) : "";
+  const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
+  useEffect(() => {
+    if (modelId === undefined || projectId === undefined || pipelineId === undefined) return;
+    return registerCommandHandler("file.export_model", () => {
+      saveModelPackage({
+        projectId,
+        pipelineId,
+        nodeId: modelId,
+        suggestedName: modelName,
+        dialogTitle: t("predict.save_title"),
+      }).catch((error: unknown) => {
+        useExecution.setState({ error: error instanceof Error ? error : new Error(String(error)) });
+      });
+    });
+  }, [modelId, modelName, projectId, pipelineId, t]);
   const activeJobs = useRun(
     (s) =>
       Object.values(s.jobs).filter(
@@ -379,7 +418,7 @@ export function App() {
             <SkeletonCanvas
               onOpenChangeDataSource={projectId === undefined ? undefined : openChangeDataSource}
             />
-            {pending === null && nodeCount === 0 && (
+            {pending === null && isEmpty && (
               <StartScreen
                 projectId={projectId}
                 importError={
@@ -453,6 +492,7 @@ export function App() {
                   {(["spectra", "plots", "figure"] as const).map((tab) => (
                     <button
                       key={tab}
+                      ref={tab === "figure" ? figureTab : undefined}
                       type="button"
                       role="tab"
                       aria-selected={drawerTab === tab}
