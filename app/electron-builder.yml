@@ -21,6 +21,14 @@ extraResources:
   - from: ../build/licenses
     to: licenses
 publish: null
+# Keep only the locales of the shipped UI languages: English (US/GB), Japanese, Vietnamese,
+# Chinese. Electron ships ~50 locale `.pak` files otherwise (plan_phase7.md §12.5).
+electronLanguages:
+  - en-US
+  - en-GB
+  - ja
+  - vi
+  - zh-CN
 win:
   target:
     - target: nsis
