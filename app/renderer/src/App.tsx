@@ -311,7 +311,7 @@ export function App() {
                   className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-x-0 -top-1.5 h-2 cursor-ns-resize focus-visible:outline-2 focus-visible:outline-offset-0"
                 />
               )}
-              <div className="bg-surface flex h-9 shrink-0 items-center justify-between border-b px-2">
+              <div className="bg-surface flex min-h-10 shrink-0 items-center justify-between border-b px-2">
                 <div
                   role="tablist"
                   aria-label={t("drawer.title")}

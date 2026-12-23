@@ -439,7 +439,7 @@ export function CanvasNotes() {
                 "nopan text-foreground focus-visible:outline-focus pointer-events-auto cursor-move focus-visible:outline-2 focus-visible:outline-offset-2",
                 notes.includes(note.id)
                   ? "border-node-border-selected bg-surface"
-                  : "hover:border-border bg-background/80 border-transparent",
+                  : "border-border/60 bg-surface/85 hover:border-border",
               )}
             >
               {note.text}

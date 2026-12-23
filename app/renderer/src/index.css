@@ -170,6 +170,11 @@
 .react-flow .react-flow__edge:hover .react-flow__edge-path {
   stroke: var(--focus);
 }
+.react-flow .react-flow__nodesselection-rect {
+  border-radius: 16px;
+  border: 1.5px dashed var(--focus);
+  background: color-mix(in oklab, var(--focus) 6%, transparent);
+}
 
 /* C13: canvas nodes, edges and controls are Tab stops; React Flow's own `outline: none` loads
    later, hence the `.react-flow` prefix. An SVG edge also turns its path `--focus`. */

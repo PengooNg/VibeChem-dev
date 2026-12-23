@@ -103,7 +103,7 @@ describe("control bar", () => {
         )?.[1],
       );
     const bounds = { x: 0, y: 0, width: 1780, height: 380 };
-    const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.5, 1.25, 0.1);
+    const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.25, 1.25, 0.1);
     await waitFor(() => {
       fireEvent.click(button("Fit all blocks")); // again until React Flow has started
       expect(zoom()).toBeCloseTo(fitted, 3);
@@ -134,6 +134,7 @@ describe("control bar", () => {
   });
 
   it("switches the hand tool, focus mode and the minimap, and shows which are on", () => {
+    draw([[0, 0]]);
     render(<SkeletonCanvas />);
     const pane = () => document.querySelector(".react-flow__pane")?.classList;
     expect(pressed("Hand tool")).toBe("false");
@@ -168,6 +169,7 @@ describe("control bar", () => {
 
 describe("minimap (F-12)", () => {
   it("is 120 × 80 px, answers the menu command, and carries no React Flow watermark", () => {
+    draw([[0, 0]]);
     render(<SkeletonCanvas />);
     expect((minimap() as HTMLElement).style.width).toBe("120px");
     expect((minimap() as HTMLElement).style.height).toBe("80px");
@@ -178,7 +180,13 @@ describe("minimap (F-12)", () => {
     expect(minimap()).not.toBeNull();
   });
 
+  it("hides when the canvas has no blocks", () => {
+    render(<SkeletonCanvas />);
+    expect(minimap()).toBeNull();
+  });
+
   it("goes away on a narrow canvas (< 680 px)", () => {
+    draw([[0, 0]]);
     canvas = { width: 679, height: 700 };
     render(<SkeletonCanvas />);
     expect(minimap()).toBeNull();

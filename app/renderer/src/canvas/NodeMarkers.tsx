@@ -10,11 +10,13 @@ import { useProject } from "@/state/project";
 interface NodeMarkersProps {
   /** A validation block with a `Results` output. */
   validates: boolean;
+  /** Suppress the badge while the block itself is locked (missing input / error). */
+  locked?: boolean;
 }
 
-export function NodeMarkers({ validates }: NodeMarkersProps) {
+export function NodeMarkers({ validates, locked = false }: NodeMarkersProps) {
   const { t } = useTranslation();
-  const safe = useProject((s) => validates && s.checked?.leakageSafe === true);
+  const safe = useProject((s) => validates && !locked && s.checked?.leakageSafe === true);
   if (!safe) return null;
   return (
     <span

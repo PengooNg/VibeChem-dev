@@ -307,6 +307,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         validates={
           block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results")
         }
+        locked={locked !== undefined}
       />
     </div>
   );

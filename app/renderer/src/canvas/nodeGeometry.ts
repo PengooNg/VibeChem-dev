@@ -119,18 +119,22 @@ export function portSlots(wired: number, free: number, h = CARD_HEIGHT): number[
  * are ≥ 24 px wide on screen at every zoom down to 25 %.
  */
 export function hitZones(side: ArcSide, ys: readonly number[], scale: number): Rect[] {
-  const width = ARC_HIT / Math.min(1, Math.max(scale, 0.25));
+  const clamped = Math.min(1, Math.max(scale, 0.25));
+  const width = ARC_HIT / clamped;
+  const minHeight = 16 / clamped;
   const sorted = [...ys].sort((a, b) => a - b);
   return ys.map((y) => {
     const i = sorted.indexOf(y);
     const [above, below] = [sorted[i - 1], sorted[i + 1]];
     const top = above === undefined ? 0 : (above + y) / 2;
     const bottom = below === undefined ? CARD_HEIGHT : (below + y) / 2;
+    const rawHeight = bottom - top;
+    const height = Math.max(rawHeight, minHeight);
     return {
       left: side === "left" ? HIT_INSET - width : CARD_WIDTH - HIT_INSET,
-      top,
+      top: height > rawHeight ? y - height / 2 : top,
       width,
-      height: bottom - top,
+      height,
     };
   });
 }

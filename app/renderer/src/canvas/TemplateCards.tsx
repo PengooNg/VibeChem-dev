@@ -62,7 +62,7 @@ export function TemplateCards() {
   return (
     <section
       aria-labelledby="templates-heading"
-      className="bg-surface flex w-full max-w-3xl flex-col gap-3 rounded-lg border p-6"
+      className="bg-surface flex w-full max-w-3xl flex-col gap-3 rounded-lg border p-4"
     >
       <h2 id="templates-heading" className="text-base font-semibold">
         {t("templates.heading")}
@@ -87,13 +87,13 @@ export function TemplateCards() {
                 onClick={() => {
                   void newFromTemplate(entry.template_id, title);
                 }}
-                className="hover:bg-surface-2 focus-visible:outline-focus flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="hover:bg-surface-2 focus-visible:outline-focus flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <span className="text-sm font-semibold">{title}</span>
                 {descriptionKey !== null && (
                   <span className="text-muted-foreground text-xs">{t(descriptionKey)}</span>
                 )}
-                <span className="text-muted-foreground mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="text-muted-foreground mt-auto flex flex-wrap items-center gap-2 pt-2 text-[11px]">
                   {entry.task !== null && (
                     <span className="bg-surface-2 rounded-sm border px-1.5 py-0.5">
                       {t(`templates.task.${entry.task}`)}

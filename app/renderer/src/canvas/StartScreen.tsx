@@ -24,7 +24,7 @@ export interface StartScreenProps {
   importError: Error | null;
 }
 
-const PANEL = "bg-surface flex w-full flex-col gap-4 rounded-lg border p-6";
+const PANEL = "bg-surface flex w-full flex-col gap-3 rounded-lg border p-4";
 
 /** The project's datasets; clicking one puts it on the canvas. Nothing while there are none. */
 function ExistingDatasets({ projectId }: { projectId: string }) {
@@ -144,9 +144,9 @@ function StartData({ projectId, onImport, importError }: StartScreenProps & { pr
 /** The way in on a canvas with no block; the caller hides it once there is one. */
 export function StartScreen({ projectId, ...data }: StartScreenProps) {
   return (
-    // Over the canvas, which stays usable around the panels (a block can still be dropped there).
-    <div className="pointer-events-none absolute inset-0 flex p-4">
-      <div className="pointer-events-auto m-auto flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto">
+    // Over the canvas, keeping bottom clearance above CanvasControls so nothing overlaps.
+    <div className="pointer-events-none absolute inset-0 flex p-4 pb-16">
+      <div className="pointer-events-auto m-auto flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto">
         {projectId === undefined ? (
           <Welcome />
         ) : (

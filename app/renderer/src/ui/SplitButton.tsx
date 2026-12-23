@@ -54,7 +54,7 @@ export function SplitButton({
               HALF,
               "group w-8 min-w-8 justify-center rounded-l-none px-0",
               variant === "primary" ? "border-primary-foreground/30 border-l" : "border-l-0",
-              main.disabled === true && !menuDisabled && "opacity-75 hover:opacity-90",
+              main.disabled === true && !menuDisabled && "opacity-55 hover:opacity-85",
             )}
           >
             <ChevronDown

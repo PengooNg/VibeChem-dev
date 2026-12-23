@@ -161,9 +161,10 @@ function boundsOf(nodes: readonly PipelineNode[]): Rect {
 /** Whether the canvas is wide enough for the minimap (React Flow observes the size of its box). */
 const useMinimapFits = () => useStore((s) => s.width >= MINIMAP_MIN_CANVAS);
 
-function Overview() {
+function Overview({ hasNodes }: { hasNodes: boolean }) {
   const shown = useCanvasView((s) => s.minimapVisible);
-  if (!useMinimapFits() || !shown) return null;
+  const fits = useMinimapFits();
+  if (!hasNodes || !fits || !shown) return null;
   return (
     <MiniMap
       position="bottom-right"
@@ -778,6 +779,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         onDelete={endBatch}
         deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
+        minZoom={0.25}
         selectionOnDrag
         selectionMode={SelectionMode.Partial}
         panOnDrag={handMode ? true : PAN_BUTTONS}
@@ -874,7 +876,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       >
         <Background gap={16} size={1} color="var(--border)" />
         {inGroup === null && <CanvasNotes />}
-        <Overview />
+        <Overview hasNodes={nodes.length > 0} />
         <CanvasControls onFit={fitAll} onTidy={runAutoLayout} canNote={inGroup === null} />
         {sheet && (
           <ShortcutSheet
