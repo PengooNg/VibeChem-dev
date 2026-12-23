@@ -32,6 +32,7 @@ __all__ = [
     "DatasetList",
     "EngineEvent",
     "Health",
+    "ImportJobStatus",
     "ImportPreview",
     "NodeOutputs",
     "PipelineList",
@@ -168,6 +169,21 @@ class CodedWarning(_Out):
     params: Params
 
 
+class ColumnStat(_Out):
+    """One column of the import. ``pct_missing`` is 0 to 100; ``duplicate_count`` counts the
+    values that occur more than once; ``min`` and ``max`` are for numbers only."""
+
+    name: str
+    inferred_type: Literal["number", "category", "text", "boolean", "date"]
+    n_missing: int
+    pct_missing: float
+    n_unique: int
+    min: float | None
+    max: float | None
+    duplicate_count: int
+    problems: list[str]
+
+
 class ImportPreview(_Out):
     import_id: str
     detected_format: str
@@ -178,6 +194,25 @@ class ImportPreview(_Out):
     suggested_roles: SuggestedRoles
     warnings: list[CodedWarning]
     needs_interpolation: bool
+    sheets: list[str]
+    sheet: str | None
+    encoding: str | None
+    delimiter: str | None
+    decimal: Literal[".", ","] | None
+    orientation: Literal["rows", "columns"]
+    orientation_reason: str | None
+    title_rows: list[str]
+    column_stats: list[ColumnStat]
+
+
+class ImportJobStatus(_Out):
+    import_id: str
+    status: Literal["reading", "done", "failed", "cancelled"]
+    done: int
+    total: int
+    elapsed_s: float
+    preview: ImportPreview | None = None
+    error: dict[str, Any] | None = None  # the problem body, as in ``ExportStatus``
 
 
 class DatasetAxis(_Out):
@@ -185,6 +220,13 @@ class DatasetAxis(_Out):
     min: float
     max: float
     step: float
+
+
+class DatasetOutput(_Out):
+    port_id: str
+    name: str
+    n_variables: int
+    axis: DatasetAxis
 
 
 class SourceFile(_Out):
@@ -202,6 +244,9 @@ class DatasetInfo(_Out):
     y_columns: list[str]
     class_columns: list[str]
     metadata_columns: list[str]
+    factor_columns: list[str]
+    info_columns: list[str]
+    outputs: list[DatasetOutput]
     has_groups: bool
     n_groups: int
     source_files: list[SourceFile]
@@ -213,6 +258,7 @@ class MergeReport(_Out):
     matched: int
     unmatched_dataset: list[str]
     unmatched_table: list[str]
+    leading_zero_matches: int = 0
     columns: list[str]
 
 

@@ -11,16 +11,22 @@ pipeline's ``data.dataset`` node names it, unless ``?force=true``).
 
 Files are read by an :class:`ImportJob` in its own thread, and datasets are built and
 written without a lock, so an import never stalls another route (A1, F-01). Work whose
-project was closed meanwhile is dropped.
+project was closed meanwhile is dropped. ``POST …/imports`` waits for its job;
+``POST …/imports/jobs`` answers at once, and the job is polled and cancelled by its id.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 import math
+import re
 import shutil
 import threading
-from collections.abc import Sequence
+import time
+import unicodedata
+from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future, InvalidStateError
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -29,15 +35,23 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 from fastapi import APIRouter, Response
+from fastapi.exceptions import RequestValidationError
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_core.blocks.data.dataset import DATASET_PORT, RESERVED_PORTS
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
-from vibechem_core.errors import ErrorParam
+from vibechem_core.errors import ErrorParam, VibeChemError
 from vibechem_core.io import TableImport, merge_metadata, read_files
+from vibechem_engine.api.errors import (
+    ENGINE_INTERNAL_ERROR,
+    _coded,  # pyright: ignore[reportPrivateUsage]
+    _invalid,  # pyright: ignore[reportPrivateUsage]
+)
 from vibechem_engine.api.models import (
     DatasetInfo,
     DatasetList,
+    ImportJobStatus,
     ImportPreview,
     MergedDataset,
     documented,
@@ -52,8 +66,9 @@ from vibechem_engine.project.datasets import (
     DATASET_IN_USE,
     DATASET_NOT_FOUND,
     DATASET_VALUES_NOT_FINITE,
+    Range,
     dataset_info,
-    load_dataset,
+    load_dataset_outputs,
     save_dataset,
 )
 
@@ -66,9 +81,12 @@ __all__ = [
     "make_datasets_router",
 ]
 
+_log = logging.getLogger(__name__)
+
 IMPORT_NOT_FOUND = "IMPORT_NOT_FOUND"
-PREVIEW_ROWS = 10
+PREVIEW_ROWS = 20
 """Rows of ``preview_rows`` in the inspect response."""
+_CATEGORY_MAX_UNIQUE = 0.7  # a text column with more distinct values per value is plain text
 
 
 class Inspect(BaseModel):
@@ -79,6 +97,20 @@ class Inspect(BaseModel):
     format_hint: Literal[
         "auto", "csv", "tsv", "xlsx", "jcamp", "spc", "spa", "perkinelmer", "wdf", "opus"
     ] = "auto"
+    sheet: str | None = None
+    # one character that can separate cells: not a line end or the quote mark
+    delimiter: Annotated[str, Field(pattern=r'^[^\r\n"]$')] | None = None
+    encoding: Annotated[str, Field(min_length=1)] | None = None
+    decimal: Literal[".", ","] | None = None
+    orientation: Literal["auto", "rows", "columns"] = "auto"
+    header_row: Annotated[int, Field(ge=1)] | None = None
+    combine: Literal["stack", "join"] = "stack"
+    join_column: str | None = None
+    normalize_numeric_ids: bool = False
+
+    def options(self) -> dict[str, Any]:
+        """The keyword arguments of ``read_files``."""
+        return self.model_dump(exclude={"paths", "format_hint"})
 
 
 class SpectralRange(BaseModel):
@@ -89,8 +121,17 @@ class SpectralRange(BaseModel):
     to: str
 
 
+class NamedRange(SpectralRange):
+    """One of ``roles.ranges``: a run of numeric columns that becomes an output."""
+
+    name: Annotated[str, Field(min_length=1)]
+    role: Literal["features"] = "features"
+
+
 class Roles(BaseModel):
-    """``roles`` of the commit body."""
+    """``roles`` of the commit body. ``ranges`` may overlap each other and, when given,
+    define the outputs of the dataset; else ``spectral_columns`` is its one range.
+    ``factors`` and ``info`` are added to ``metadata``."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
     sample_id: str | None
@@ -98,9 +139,16 @@ class Roles(BaseModel):
     y: list[str]
     class_label: str | None
     metadata: list[str]
-    spectral_columns: SpectralRange
-    axis_unit: AxisUnit
-    signal_unit: Annotated[str, Field(min_length=1)]
+    factors: list[str] = Field(default_factory=list[str])
+    info: list[str] = Field(default_factory=list[str])
+    spectral_columns: SpectralRange | None = None
+    ranges: list[NamedRange] | None = None
+    axis_unit: AxisUnit = "index"
+    signal_unit: Annotated[str, Field(min_length=1)] = "arbitrary"
+
+    def all_metadata(self) -> list[str]:
+        """``metadata``, then the ``factors`` and ``info`` it does not name."""
+        return list(dict.fromkeys([*self.metadata, *self.factors, *self.info]))
 
 
 class Commit(BaseModel):
@@ -119,6 +167,7 @@ class MergeOptions(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     sample_id: str | None = None
     metadata: list[str] | None = None
+    normalize_numeric_ids: bool = False
 
 
 class MergeMetadata(BaseModel):
@@ -168,10 +217,11 @@ class ImportJob:
     # shortcut: reading the table is one step, however many files it has; count files when
     # core read_files can report them.
 
-    def __init__(self, paths: Sequence[Path], format_hint: str) -> None:
+    def __init__(self, paths: Sequence[Path], format_hint: str, **options: Any) -> None:
+        """``options``: further keyword arguments of ``read_files``."""
         self.import_id = new_id("imp")
         self.done, self.total = 0, 1 + len(paths)
-        self._paths, self._format_hint = paths, format_hint
+        self._paths, self._format_hint, self._options = paths, format_hint, options
         self._future: Future[tuple[TableImport, list[dict[str, str]]]] = Future()
         self._thread = threading.Thread(
             target=self._work, name=f"vibechem-{self.import_id}", daemon=True
@@ -191,9 +241,14 @@ class ImportJob:
         """The table and its ``source_files``, once read; ``CancelledError`` if cancelled."""
         return self._future.result()
 
+    def on_end(self, callback: Callable[[], None]) -> None:
+        """Call ``callback`` once :meth:`result` no longer waits, in the thread that ends
+        the job (the one that calls :meth:`cancel`, for a cancelled job)."""
+        self._future.add_done_callback(lambda _: callback())
+
     def _work(self) -> None:
         try:
-            table = read_files(self._paths, self._format_hint)
+            table = read_files(self._paths, self._format_hint, **self._options)
             self.done += 1
             source_files: list[dict[str, str]] = []
             for path in self._paths:
@@ -216,38 +271,196 @@ class ImportJob:
             pass  # cancelled meanwhile: nobody waits for it
 
 
+@dataclass
+class _JobState:
+    """A background import as ``GET …/imports/jobs/{import_id}`` shows it; changed only under
+    the engine lock."""
+
+    project_id: str
+    job: ImportJob
+    started: float
+    status: Literal["reading", "done", "failed", "cancelled"] = "reading"
+    elapsed_s: float = 0.0
+    preview: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+
+    def end(self, status: Literal["done", "failed", "cancelled"]) -> None:
+        if self.status == "reading":
+            self.elapsed_s = time.monotonic() - self.started
+        self.status = status
+
+    def to_dict(self) -> dict[str, Any]:
+        reading = self.status == "reading"
+        elapsed = time.monotonic() - self.started if reading else self.elapsed_s
+        return {
+            "import_id": self.job.import_id,
+            "status": self.status,
+            "done": self.job.done,
+            "total": self.job.total,
+            "elapsed_s": round(elapsed, 3),
+            "preview": self.preview,
+            "error": self.error,
+        }
+
+
+def _refused(exc: OSError | ValueError) -> RequestValidationError:
+    """``REQUEST_INVALID`` for a file that cannot be opened or an option that does not fit it."""
+    if isinstance(exc, OSError):
+        return invalid(("body", "paths"), f"Cannot read {exc.filename}: {exc.strerror}")
+    return invalid(("body",), str(exc))
+
+
+def _problem(exc: BaseException) -> dict[str, Any]:
+    """The problem body the blocking import route answers when reading raises ``exc``."""
+    request: Any = None  # the handlers do not use it
+    if isinstance(exc, VibeChemError):
+        response = _coded(request, exc)
+    elif isinstance(exc, OSError | ValueError):
+        response = _invalid(request, _refused(exc))
+    else:
+        trace_id = new_id("tr")
+        _log.error("import failed (%s)", trace_id, exc_info=exc)
+        internal = ApiError(
+            500, ENGINE_INTERNAL_ERROR, "Engine error", extra={"trace_id": trace_id}
+        )
+        response = _coded(request, internal)
+    return dict(json.loads(bytes(response.body)))
+
+
+def _is_date(value: str) -> bool:
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _column_stat(name: str, values: NDArray[Any], *, is_id: bool) -> dict[str, Any]:
+    """One ``column_stats`` item; NaN and empty cells are missing."""
+    number = values.dtype.kind == "f"
+    filled = values[~np.isnan(values)] if number else values[values != ""]
+    unique, counts = np.unique(filled, return_counts=True)
+    repeated = int((counts > 1).sum())
+    words: list[str] = [] if number else unique.tolist()
+    if number:
+        kind = "number"
+    elif is_id or not words:
+        kind = "text"
+    elif {w.lower() for w in words} <= {"true", "false"}:
+        kind = "boolean"
+    elif all(map(_is_date, words)):
+        kind = "date"
+    else:
+        kind = "category" if len(words) <= _CATEGORY_MAX_UNIQUE * len(filled) else "text"
+    n_missing = len(values) - len(filled)
+    has_range = number and len(unique) > 0
+    return {
+        "name": name,
+        "inferred_type": kind,
+        "n_missing": n_missing,
+        "pct_missing": 100.0 * n_missing / len(values) if len(values) else 0.0,
+        "n_unique": len(unique),
+        "min": float(unique[0]) if has_range else None,
+        "max": float(unique[-1]) if has_range else None,
+        "duplicate_count": repeated,
+        "problems": ["duplicate_ids"] if is_id and repeated else [],
+    }
+
+
+def _preview(import_id: str, table: TableImport) -> dict[str, Any]:
+    """The §2.5 ``ImportPreview``."""
+    columns = list(table.columns.values())
+    sample_id = table.suggested_roles["sample_id"]
+    return {
+        "import_id": import_id,
+        "detected_format": table.detected_format,
+        "n_rows": table.n_rows,
+        "n_columns": table.n_columns,
+        "columns": list(table.columns),
+        "preview_rows": [
+            [_cell(c[i].item()) for c in columns] for i in range(min(PREVIEW_ROWS, table.n_rows))
+        ],
+        "suggested_roles": table.suggested_roles,
+        "warnings": list(table.warnings),
+        "needs_interpolation": table.needs_interpolation,
+        "sheets": list(table.sheets),
+        "sheet": table.sheet,
+        "encoding": table.encoding,
+        "delimiter": table.delimiter,
+        "decimal": table.decimal,
+        "orientation": table.orientation,
+        "orientation_reason": table.orientation_reason,
+        "title_rows": list(table.title_rows),
+        "column_stats": [
+            _column_stat(name, values, is_id=name == sample_id)
+            for name, values in table.columns.items()
+        ],
+    }
+
+
 def _numeric(table: TableImport, name: str) -> bool:
     return table.columns[name].dtype.kind == "f"
 
 
-def _check_roles(table: TableImport, roles: Roles) -> list[str]:
-    """The spectral column names; ``REQUEST_INVALID`` at ``body.roles.<field>`` otherwise."""
+def _run(table: TableImport, run: SpectralRange, field_name: str) -> list[str]:
+    """The columns of ``run``; ``REQUEST_INVALID`` at ``body.roles.<field_name>`` otherwise."""
     names = list(table.columns)
+    for column in (run.first, run.to):
+        if column not in table.columns:
+            raise invalid(("body", "roles", field_name), f"No column {column!r}")
+    columns = names[names.index(run.first) : names.index(run.to) + 1]
+    if not columns or not all(_numeric(table, c) for c in columns):
+        raise invalid(
+            ("body", "roles", field_name),
+            "from and to must bound a run of numeric columns in file order",
+        )
+    return columns
+
+
+def _check_roles(table: TableImport, roles: Roles) -> list[list[str]]:
+    """The column names of each range; ``REQUEST_INVALID`` at ``body.roles.<field>`` otherwise."""
     singles = {"sample_id": roles.sample_id, "group_id": roles.group_id,
                "class_label": roles.class_label}  # fmt: skip
     named: list[tuple[str, str]] = [(f, c) for f, c in singles.items() if c is not None]
     named += [("y", c) for c in roles.y] + [("metadata", c) for c in roles.metadata]
-    for field_name, column in named:
+    marks = [("factors", c) for c in roles.factors] + [("info", c) for c in roles.info]
+    for field_name, column in named + marks:
         if column not in table.columns:
             raise invalid(("body", "roles", field_name), f"No column {column!r}")
-    run = roles.spectral_columns
-    for column in (run.first, run.to):
-        if column not in table.columns:
-            raise invalid(("body", "roles", "spectral_columns"), f"No column {column!r}")
-    first, last = names.index(run.first), names.index(run.to)
-    spectral = names[first : last + 1]
-    if not spectral or not all(_numeric(table, c) for c in spectral):
-        raise invalid(
-            ("body", "roles", "spectral_columns"),
-            "from and to must bound a run of numeric columns in file order",
-        )
-    used = [c for _, c in named] + spectral
+    if roles.ranges:
+        spectral = [_run(table, run, "ranges") for run in roles.ranges]
+    elif roles.spectral_columns is not None:
+        spectral = [_run(table, roles.spectral_columns, "spectral_columns")]
+    else:
+        raise invalid(("body", "roles", "ranges"), "Name ranges or spectral_columns")
+    # ranges may share columns with each other, with no other role
+    used = [c for _, c in named]
+    used += {c for _, c in marks} - set(roles.metadata)
+    used += {c for columns in spectral for c in columns}
     if len(set(used)) != len(used):
         raise invalid(("body", "roles"), "A column has more than one role")
     for column in roles.y:
         if not _numeric(table, column):
             raise invalid(("body", "roles", "y"), f"Column {column!r} is not numeric")
     return spectral
+
+
+def _port_ids(ranges: Sequence[NamedRange]) -> list[str]:
+    """A different snake_case output port id for each range, made from its name; one range
+    alone is the block's default output."""
+    if len(ranges) == 1:
+        return [DATASET_PORT]
+    found: list[str] = []
+    for i, named in enumerate(ranges):
+        plain = unicodedata.normalize("NFKD", named.name).encode("ascii", "ignore").decode()
+        base = re.sub(r"[^a-z0-9]+", "_", plain.lower()).strip("_") or str(i + 1)
+        if base[0].isdigit() or base in {DATASET_PORT, *RESERVED_PORTS}:
+            base = f"range_{base}"
+        port_id, k = base, 2
+        while port_id in found:
+            port_id, k = f"{base}_{k}", k + 1
+        found.append(port_id)
+    return found
 
 
 def _not_finite(
@@ -265,27 +478,36 @@ def _not_finite(
     )
 
 
-def _dataset(table: TableImport, roles: Roles, dataset_id: str) -> SpectralDataset:
+def _dataset(
+    table: TableImport, roles: Roles, dataset_id: str
+) -> tuple[SpectralDataset, dict[str, Range], list[dict[str, Any]]]:
+    """The dataset with its first range, the further ranges by port id, and ``outputs``."""
     spectral = _check_roles(table, roles)
-    X = np.column_stack([table.columns[c] for c in spectral]).astype(np.float64)
+    matrices = [
+        np.column_stack([table.columns[c] for c in columns]).astype(np.float64)
+        for columns in spectral
+    ]
     y = np.column_stack([table.columns[c] for c in roles.y]).astype(np.float64) if roles.y else None
     # D4 / N1 (Quan 2026-12-14): allow NaN in X so data.impute and data.interpolate can consume
     # imported datasets; still reject +/-inf in X and any non-finite value in y.
-    error = _not_finite("X", spectral, X, allow_nan=True) or (
-        y is not None and _not_finite("y", roles.y, y, allow_nan=False)
-    )
-    if error:
-        raise error
+    checks = [
+        _not_finite("X", c, X, allow_nan=True) for c, X in zip(spectral, matrices, strict=True)
+    ]
+    if y is not None:
+        checks.append(_not_finite("y", roles.y, y, allow_nan=False))
+    for error in checks:
+        if error is not None:
+            raise error
 
     def text(column: str | None) -> list[str] | None:
         return None if column is None else [_cell(v) for v in table.columns[column].tolist()]
 
     n = table.n_rows
     try:
-        axis = Axis([float(c) for c in spectral], roles.axis_unit)
-        return SpectralDataset(
-            X,
-            axis,
+        axes = [Axis([float(c) for c in columns], roles.axis_unit) for columns in spectral]
+        data = SpectralDataset(
+            matrices[0],
+            axes[0],
             signal_unit=roles.signal_unit,
             sample_ids=text(roles.sample_id) or [f"s{i + 1}" for i in range(n)],
             row_index=np.arange(n),
@@ -296,31 +518,46 @@ def _dataset(table: TableImport, roles: Roles, dataset_id: str) -> SpectralDatas
             y_units=[""] * len(roles.y),
             classes=text(roles.class_label),
             class_column=roles.class_label,
-            metadata={c: table.columns[c] for c in roles.metadata} or None,
+            metadata={c: table.columns[c] for c in roles.all_metadata()} or None,
         )
     except ValueError as exc:  # e.g. repeated sample IDs, an axis that is not monotonic
         raise invalid(("body", "roles"), str(exc)) from exc
+    names = [run.name for run in roles.ranges] if roles.ranges else [DATASET_PORT]
+    ports = _port_ids(roles.ranges) if roles.ranges else [DATASET_PORT]
+    outputs = [
+        {"port_id": port_id, "name": name, "n_variables": axis.p, "axis": _axis(axis)}
+        for port_id, name, axis in zip(ports, names, axes, strict=True)
+    ]
+    ranges = dict(zip(ports, zip(matrices, axes, strict=True), strict=True))
+    del ranges[ports[0]]
+    return data, ranges, outputs
 
 
-def _info(data: SpectralDataset, name: str, source_files: list[dict[str, str]]) -> dict[str, Any]:
-    values = data.axis.values
-    lo, hi, p = float(values.min()), float(values.max()), data.n_variables
+def _axis(axis: Axis) -> dict[str, Any]:
+    lo, hi, p = float(axis.values.min()), float(axis.values.max()), axis.p
+    return {"unit": axis.unit, "min": lo, "max": hi, "step": (hi - lo) / (p - 1) if p > 1 else 0.0}
+
+
+def _info(
+    data: SpectralDataset,
+    body: Commit,
+    source_files: list[dict[str, str]],
+    outputs: list[dict[str, Any]],
+) -> dict[str, Any]:
     groups = set(data.group_ids or ())
     return {
         "dataset_id": data.source_id,
-        "name": name,
+        "name": body.name,
         "n_samples": data.n_samples,
-        "n_variables": p,
-        "axis": {
-            "unit": data.axis.unit,
-            "min": lo,
-            "max": hi,
-            "step": (hi - lo) / (p - 1) if p > 1 else 0.0,
-        },
+        "n_variables": data.n_variables,
+        "axis": _axis(data.axis),
         "signal_unit": data.signal_unit,
         "y_columns": list(data.y_columns),
         "class_columns": [] if data.class_column is None else [data.class_column],
         "metadata_columns": list(data.metadata or {}),
+        "factor_columns": list(dict.fromkeys(body.roles.factors)),
+        "info_columns": list(dict.fromkeys(body.roles.info)),
+        "outputs": outputs,
         "has_groups": data.group_ids is not None,
         "n_groups": len(groups),
         "source_files": source_files,
@@ -344,6 +581,7 @@ def _users(path: Path, pipelines: tuple[str, ...], dataset_id: str) -> list[str]
 def make_datasets_router(session: Session) -> APIRouter:
     """Router for the §2.5 import and dataset routes of the open project in ``session``."""
     router = APIRouter()
+    jobs: dict[str, _JobState] = {}  # background imports of the open project; under session.lock
 
     def known(project_id: str, dataset_id: str) -> Path:
         path, project = session.opened(project_id)
@@ -353,25 +591,26 @@ def make_datasets_router(session: Session) -> APIRouter:
 
     def cancel_imports() -> None:
         with session.lock:
-            jobs = [item for item in session.imports.values() if isinstance(item, ImportJob)]
-        for job in jobs:
+            running = [item for item in session.imports.values() if isinstance(item, ImportJob)]
+            jobs.clear()
+        for job in running:
             job.cancel()
 
     session.on_close.append(cancel_imports)
 
     def read(
-        project_id: str, generation: int, paths: Sequence[Path], format_hint: str
+        project_id: str, generation: int, paths: Sequence[Path], format_hint: str, **options: Any
     ) -> tuple[str, TableImport, list[dict[str, str]]]:
         """Run an import job that closing the project cancels: its id and its result."""
-        job = ImportJob(paths, format_hint)
+        job = ImportJob(paths, format_hint, **options)
         with session.lock:
             session.opened(project_id, generation)
             session.imports[job.import_id] = job
         try:
             job.start()
             table, source_files = job.result()
-        except OSError as exc:
-            raise invalid(("body", "paths"), f"Cannot read {exc.filename}: {exc.strerror}") from exc
+        except (OSError, ValueError) as exc:
+            raise _refused(exc) from exc
         except CancelledError:
             with session.lock:
                 session.opened(project_id, generation)
@@ -383,13 +622,51 @@ def make_datasets_router(session: Session) -> APIRouter:
                 session.imports.pop(job.import_id, None)
         return job.import_id, table, source_files
 
+    def finish(state: _JobState, generation: int) -> None:
+        """Keep what a background job read (or why it failed), unless it was cancelled."""
+        import_id = state.job.import_id
+        pending: _Pending | None = None
+        try:
+            table, source_files = state.job.result()
+            preview = _preview(import_id, table)
+            pending = _Pending(state.project_id, table, source_files)
+        except CancelledError:
+            preview, error = None, None
+        except Exception as exc:  # noqa: BLE001  (reported as the job's problem)
+            preview, error = None, _problem(exc)
+        else:
+            error = None
+        with session.lock:
+            if session.generation != generation:
+                return  # the project was closed; its imports are gone
+            session.imports.pop(import_id, None)
+            if state.status != "reading":
+                return  # cancelled while the preview was made
+            state.preview, state.error = preview, error
+            state.end("done" if pending else "failed" if error else "cancelled")
+            if pending is not None:
+                session.imports[import_id] = pending
+
+    def job_state(project_id: str, import_id: str) -> _JobState:
+        """The background import ``import_id``; the caller holds ``session.lock``."""
+        session.opened(project_id)
+        state = jobs.get(import_id)
+        if state is None or state.project_id != project_id:
+            raise ApiError(404, IMPORT_NOT_FOUND, "Unknown import", {"import_id": import_id})
+        return state
+
     def store(
-        project_id: str, generation: int, path: Path, data: SpectralDataset, info: dict[str, Any]
+        project_id: str,
+        generation: int,
+        path: Path,
+        data: SpectralDataset,
+        info: dict[str, Any],
+        extra_ranges: dict[str, Range],
     ) -> dict[str, Any]:
         """Write ``data`` without a lock, then list it in the project if that is still open."""
         dataset_id = data.source_id
         try:
-            saved = save_dataset(path, dataset_id, data, info)
+            saved = save_dataset(path, dataset_id, data, info, extra_ranges)
         except OSError as exc:
             raise not_writable(path, exc) from exc
         try:
@@ -407,25 +684,48 @@ def make_datasets_router(session: Session) -> APIRouter:
         with session.lock:
             session.opened(project_id)
             generation = session.generation
-        import_id, table, source_files = read(project_id, generation, paths, body.format_hint)
+        import_id, table, source_files = read(
+            project_id, generation, paths, body.format_hint, **body.options()
+        )
         with session.lock:
             session.opened(project_id, generation)
             session.imports[import_id] = _Pending(project_id, table, source_files)
-        columns = list(table.columns.values())
-        return {
-            "import_id": import_id,
-            "detected_format": table.detected_format,
-            "n_rows": table.n_rows,
-            "n_columns": table.n_columns,
-            "columns": list(table.columns),
-            "preview_rows": [
-                [_cell(c[i].item()) for c in columns]
-                for i in range(min(PREVIEW_ROWS, table.n_rows))
-            ],
-            "suggested_roles": table.suggested_roles,
-            "warnings": list(table.warnings),
-            "needs_interpolation": table.needs_interpolation,
-        }
+        return _preview(import_id, table)
+
+    @router.post(
+        "/projects/{project_id}/imports/jobs",
+        status_code=202,
+        **documented(ImportJobStatus, 202),
+    )
+    def start_job(project_id: str, body: Inspect) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
+        job = ImportJob(paths, body.format_hint, **body.options())
+        state = _JobState(project_id, job, time.monotonic())
+        with session.lock:
+            session.opened(project_id)
+            generation = session.generation
+            session.imports[job.import_id] = job
+            jobs[job.import_id] = state
+            started = state.to_dict()
+        job.on_end(lambda: finish(state, generation))
+        job.start()
+        return started
+
+    @router.get("/projects/{project_id}/imports/jobs/{import_id}", **documented(ImportJobStatus))
+    def get_job(project_id: str, import_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        with session.lock:
+            return job_state(project_id, import_id).to_dict()
+
+    @router.delete("/projects/{project_id}/imports/jobs/{import_id}", status_code=204)
+    def cancel_job(project_id: str, import_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
+        """Stop reading; what a finished job read, and was not committed, is dropped."""
+        with session.lock:
+            state = job_state(project_id, import_id)
+            if session.imports.pop(import_id, None) is not None:
+                state.end("cancelled")
+                state.preview = None
+        state.job.cancel()
+        return Response(status_code=204)
 
     @router.post(
         "/projects/{project_id}/imports/{import_id}/commit",
@@ -441,10 +741,9 @@ def make_datasets_router(session: Session) -> APIRouter:
                 raise ApiError(404, IMPORT_NOT_FOUND, "Unknown import", {"import_id": import_id})
             del session.imports[import_id]  # claimed: one import makes one dataset
         try:
-            data = _dataset(pending.table, body.roles, new_id("ds"))
-            return store(
-                project_id, generation, path, data, _info(data, body.name, pending.source_files)
-            )
+            data, extra, outputs = _dataset(pending.table, body.roles, new_id("ds"))
+            info = _info(data, body, pending.source_files, outputs)
+            return store(project_id, generation, path, data, info, extra)
         except BaseException:  # refused: the import can be committed again with other roles
             with session.lock:
                 if session.generation == generation:
@@ -495,11 +794,13 @@ def make_datasets_router(session: Session) -> APIRouter:
         if len(set(columns)) != len(columns):
             raise invalid(("body", "options", "metadata"), "A column is named twice")
         try:
-            data, info = load_dataset(path, dataset_id), dataset_info(path, dataset_id)
+            found, info = load_dataset_outputs(path, dataset_id), dataset_info(path, dataset_id)
         except OSError:
             with session.lock:
                 known(project_id, dataset_id)  # 404 if it was deleted meanwhile
             raise
+        data, *_ = found.values()
+        extra: dict[str, Range] = {p: (d.X, d.axis) for p, d in list(found.items())[1:]}
         reserved = [*data.y_columns, *([data.class_column] if data.class_column else [])]
         try:
             result = merge_metadata(
@@ -509,6 +810,7 @@ def make_datasets_router(session: Session) -> APIRouter:
                 sample_id_column=sample_column,
                 metadata_columns=columns,
                 reserved_columns=reserved,
+                normalize_numeric_ids=body.options.normalize_numeric_ids,
             )
         except ValueError as exc:
             raise invalid(("body", "options"), str(exc)) from exc
@@ -521,13 +823,14 @@ def make_datasets_router(session: Session) -> APIRouter:
             source_files=[*info["source_files"], *source_files],
             created_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
-        saved = store(project_id, generation, path, merged, info)
+        saved = store(project_id, generation, path, merged, info, extra)
         return {
             **saved,
             "merge": {
                 "matched": result.matched,
                 "unmatched_dataset": list(result.unmatched_dataset),
                 "unmatched_table": list(result.unmatched_table),
+                "leading_zero_matches": result.leading_zero_matches,
                 "columns": list(columns),
             },
         }

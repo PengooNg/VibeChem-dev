@@ -45,7 +45,7 @@ from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
 from vibechem_engine.project import not_writable
-from vibechem_engine.project.datasets import dataset_info, load_dataset
+from vibechem_engine.project.datasets import dataset_info, dataset_of, load_dataset
 from vibechem_engine.runners.cached import decode
 
 __all__ = [
@@ -376,11 +376,12 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         if producer is None:
             raise gone(key)
         if producer.dataset_id is not None:
-            if producer.dataset_id not in project.datasets:
+            dataset_id = dataset_of(producer.dataset_id)
+            if dataset_id not in project.datasets:
                 raise gone(key)
-            folder = path / "data" / producer.dataset_id
+            folder = path / "data" / dataset_id
             size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-            return path, producer, size, str(dataset_info(path, producer.dataset_id)["created_at"])
+            return path, producer, size, str(dataset_info(path, dataset_id)["created_at"])
         info = open_cache(path).info(key)
         if info is None:
             raise gone(key)
@@ -504,12 +505,13 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 path, project, doc, node_id, settings.cache_cap_bytes, settings.default_seed
             )
             found: list[dict[str, Any]] = []
-            ports: tuple[Port, ...] = () if record is None else record.ports
+            ports: tuple[Port, ...] = () if record is None else runs.ports(pipeline_id, node_id, record)  # fmt: skip
             for port in ports:
-                assert record is not None
                 key = port.result_key
-                value = None if key is None else read(path, key, record.dataset_id)
                 producer = None if key is None else runs.records.producers.get((project_id, key))
+                value = None
+                if key is not None and producer is not None:
+                    value = read(path, key, producer.dataset_id)
                 if value is None or producer is None:
                     state = "stale" if state == "done" else state
                     continue

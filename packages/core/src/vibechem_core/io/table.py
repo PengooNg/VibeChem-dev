@@ -40,6 +40,16 @@ Rules
   (``_is_sample_row``), the file is refused: reason ``axis`` with ``row``. An empty
   header cell is named ``column_<n>`` (1-based); such a column is dropped if all its
   cells are empty.
+- Samples in columns: when the first column under the header is a strictly increasing or
+  decreasing run of at least 3 numbers and every other column is numeric, the first column
+  is the axis and every further column is one sample, named by its header; the table is
+  turned round and the names become the column ``sample``. Not when the header holds a
+  spectral run or a known column name, or the first column only counts rows (0 or 1, step
+  1). ``orientation`` overrides the guess.
+- ``header_row`` names the header row (1-based, among the rows that are neither blank nor
+  comments); the rows above it become ``title_rows``, and it is never taken for data.
+- Missing-value words: ``NA``, ``n.d.`` and ``-`` (any case) are empty cells of a
+  numeric column. In a text column they stay as written.
 - Excel: one worksheet is read, the first unless ``sheet`` names another; ``sheet`` and
   ``sheets`` of the result tell which one, and what else the file holds.
 - Spectral columns: the longest run (at least 2) of adjacent columns whose
@@ -97,6 +107,11 @@ IMPORT_NON_NUMERIC_VALUES = "IMPORT_NON_NUMERIC_VALUES"
 IMPORT_AXIS_MISMATCH = "IMPORT_AXIS_MISMATCH"
 """Warning: spectra on different axes were put on the union axis (missing points NaN); params ``axes``."""
 
+Decimal = Literal[".", ","]
+Orientation = Literal["auto", "rows", "columns"]
+MONOTONIC_FIRST_COLUMN = "strictly_monotonic_first_column"
+"""``orientation_reason`` when samples in columns were detected."""
+
 TableFormat = Literal["csv", "tsv", "xlsx", "jcamp", "spc", "spa", "perkinelmer", "wdf", "opus"]
 
 _TEXT_EXTENSIONS = {".csv": None, ".txt": None, ".dpt": None, ".tsv": "\t", ".tab": "\t"}
@@ -109,6 +124,9 @@ _CLASS_NAMES = {"class", "classlabel", "label", "category"}
 
 _KNOWN_NAMES = _SAMPLE_ID_NAMES | _GROUP_NAMES | _CLASS_NAMES
 
+# What stands for "no value" in a numeric column (lower case).
+_NO_VALUE = {"", "na", "n.d.", "-"}
+
 _DIGITS = re.compile(r"\d+")
 _DECIMAL_COMMA = re.compile(r"[+-]?\d+,\d+(?:[eE][+-]?\d+)?")
 _DECIMAL_POINT = re.compile(r"[+-]?\d*\.\d+(?:[eE][+-]?\d+)?")
@@ -119,6 +137,7 @@ _THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
 _SHIFT_JIS = re.compile(rb"\x81[\x40-\x7e\x80-\xfc]|(?:[\x82-\x9f][\x40-\x7e\x80-\xfc]){2}")
 
 _MAX_TITLE_LINES = 10
+_MIN_AXIS_ROWS = 3  # fewer numbers are in order by chance too often
 
 Cell = str | float
 """A raw cell: text, or a number of an Excel file (finite; ``_text`` gives it as text)."""
@@ -191,6 +210,14 @@ class TableImport:
         Excel worksheet that was read; None for other files.
     sheets : tuple of str
         Every worksheet of the Excel file; more than one means that data was left out.
+    delimiter : str or None
+        Delimiter of a text table; None for runs of whitespace and for other files.
+    decimal : {".", ","} or None
+        Decimal mark the numbers were read with; None for spectral files.
+    orientation : {"rows", "columns"}
+        Where the file has its samples. ``columns`` are always one row per sample.
+    orientation_reason : str or None
+        Why ``columns`` was detected; None for ``rows`` and for a given orientation.
     """
 
     detected_format: TableFormat
@@ -202,6 +229,10 @@ class TableImport:
     encoding: str | None = None
     sheet: str | None = None
     sheets: tuple[str, ...] = ()
+    delimiter: str | None = None
+    decimal: Decimal | None = None
+    orientation: Literal["rows", "columns"] = "rows"
+    orientation_reason: str | None = None
 
     @property
     def n_rows(self) -> int:
@@ -221,6 +252,10 @@ def read_table(
     delimiter: str | None = None,
     encoding: str | None = None,
     sheet: str | None = None,
+    decimal: Decimal | None = None,
+    orientation: Orientation = "auto",
+    header_row: int | None = None,
+    id_column: str | None = None,
 ) -> TableImport:
     """Read a CSV/TSV or Excel file and suggest column roles.
 
@@ -237,6 +272,14 @@ def read_table(
         Python codec name for text files, e.g. ``cp1252``; default: detected.
     sheet : str, optional
         Worksheet of an Excel file (names: ``list_sheets``); default: the first.
+    decimal : {".", ","}, optional
+        Decimal mark of the numbers written as text; default: detected.
+    orientation : {"auto", "rows", "columns"}
+        Where the samples are; ``auto`` detects samples in columns (module rules).
+    header_row : int, optional
+        The header row, 1-based (module rules); default: the first row under the titles.
+    id_column : str, optional
+        A column that stays text whatever it holds, so ``007`` keeps its zeros.
 
     Raises
     ------
@@ -244,13 +287,16 @@ def read_table(
         ``IMPORT_FORMAT_UNKNOWN`` for an unsupported format or extension;
         ``IMPORT_FILE_INVALID`` when the content is not a readable table.
     ValueError
-        ``delimiter`` is not one character, or the file has no worksheet ``sheet``.
+        ``delimiter`` is not one character, ``encoding`` is not a known codec,
+        ``header_row`` is below 1, or the file has no worksheet ``sheet``.
     OSError
         The file cannot be opened.
     """
     path = Path(path)
     if delimiter is not None and len(delimiter) != 1:
         raise ValueError(f"delimiter must be one character, got {delimiter!r}")
+    if header_row is not None and header_row < 1:
+        raise ValueError(f"header_row must be 1 or more, got {header_row}")
     # Step 1: choose the reader from the hint or the extension.
     fmt, delimiter = _choose_format(path, format_hint, delimiter)
     if sheet is not None and fmt != "xlsx":
@@ -259,11 +305,24 @@ def read_table(
     # Step 3: header, column types and role suggestions.
     if fmt == "xlsx":
         rows, sheet, sheets = _read_xlsx_rows(path, sheet)
-        return replace(_build_table(fmt, rows, thousands=True), sheet=sheet, sheets=sheets)
-    text, encoding = _decode(path.read_bytes(), encoding)
-    rows, delimiter = _text_rows(text, delimiter)
-    fmt = "tsv" if delimiter == "\t" else "csv"
-    return replace(_build_table(fmt, rows, thousands=delimiter == ","), encoding=encoding)
+        thousands = True
+    else:
+        text, encoding = _decode(path.read_bytes(), encoding)
+        rows, delimiter = _text_rows(text, delimiter, header_row or 1)
+        fmt = "tsv" if delimiter == "\t" else "csv"
+        thousands, sheets = delimiter == ",", ()
+    table = _build_table(
+        fmt,
+        rows,
+        thousands=thousands,
+        decimal=decimal,
+        orientation=orientation,
+        header_row=header_row,
+        id_column=id_column,
+    )
+    if fmt == "xlsx":
+        return replace(table, sheet=sheet, sheets=sheets)
+    return replace(table, encoding=encoding, delimiter=delimiter)
 
 
 def _invalid(reason: str, **params: ErrorParam) -> VibeChemError:
@@ -299,18 +358,24 @@ def _decode(content: bytes, encoding: str | None) -> tuple[str, str]:
         if encoding == "utf-8" and _SHIFT_JIS.search(content):
             return _decode(content, "cp932")
         raise _invalid("encoding") from exc
+    except LookupError as exc:
+        raise ValueError(f"unknown encoding {encoding!r}") from exc
     if "\0" in text:  # e.g. UTF-16 without a BOM
         raise _invalid("encoding")
     return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n"), encoding
 
 
-def _text_rows(text: str, delimiter: str | None) -> tuple[list[list[str]], str | None]:
-    """Data lines of a text file split into cells; returns the delimiter used."""
+def _text_rows(
+    text: str, delimiter: str | None, header_row: int
+) -> tuple[list[list[str]], str | None]:
+    """Data lines of a text file split into cells; returns the delimiter used, which is
+    looked for from line ``header_row`` on."""
     # Split on line ends only: str.splitlines() would also break at form feeds etc.
     lines = [s for s in text.split("\n") if s.strip() and not s.lstrip().startswith("#")]
     if delimiter is None and lines:
         data = [line for line in lines if not line.lstrip().startswith(";")]
-        delimiter = _file_delimiter((data or lines)[: _MAX_TITLE_LINES + 2])
+        data = (data or lines)[header_row - 1 :] or lines
+        delimiter = _file_delimiter(data[: _MAX_TITLE_LINES + 2])
     if delimiter != ";":
         lines = [line for line in lines if not line.lstrip().startswith(";")]
     if delimiter is None:
@@ -535,11 +600,11 @@ def _text(cell: Cell) -> str:
 
 
 def _to_number(cell: Cell) -> float | None:
-    """A cell as float: empty → NaN, not a finite number → None."""
+    """A cell as float: empty or a missing-value word → NaN, not a finite number → None."""
     if not isinstance(cell, str):
         return cell
     cell = cell.strip()
-    if not cell:
+    if cell.lower() in _NO_VALUE:
         return math.nan
     if "_" in cell:  # float() accepts "1_000"; a table cell with "_" is text
         return None
@@ -595,11 +660,16 @@ def _split_titles(rows: Sequence[Sequence[Cell]]) -> tuple[list[str], Sequence[S
     return titles, rows[n:]
 
 
-def _decimal_points(rows: Sequence[Sequence[Cell]], *, thousands: bool) -> Sequence[Sequence[Cell]]:
-    """``rows`` with decimal commas written as points, if that is how they write numbers.
+def _decimal_points(
+    rows: Sequence[Sequence[Cell]], *, thousands: bool, decimal: Decimal | None
+) -> Sequence[Sequence[Cell]]:
+    """``rows`` with decimal commas written as points, if that is how they write numbers
+    (``rows`` itself if not). A given ``decimal`` mark is not questioned.
 
     ``thousands``: ``1,234`` may be 1234 here, so cells of that form alone are no evidence.
     """
+    if decimal == ".":
+        return rows
     found = {
         cell
         for row in rows
@@ -607,9 +677,12 @@ def _decimal_points(rows: Sequence[Sequence[Cell]], *, thousands: bool) -> Seque
         for cell in row
         if isinstance(cell, str) and "," in cell and _DECIMAL_COMMA.fullmatch(cell.strip())
     }
-    if not found or (thousands and all(_THOUSANDS.fullmatch(cell.strip()) for cell in found)):
+    if not found:
         return rows
-    if any(_DECIMAL_POINT.fullmatch(_text(cell)) for row in rows for cell in row):
+    if decimal is None and (
+        (thousands and all(_THOUSANDS.fullmatch(cell.strip()) for cell in found))
+        or any(_DECIMAL_POINT.fullmatch(_text(cell)) for row in rows for cell in row)
+    ):
         return rows
     return [
         [
@@ -621,9 +694,21 @@ def _decimal_points(rows: Sequence[Sequence[Cell]], *, thousands: bool) -> Seque
 
 
 def _build_table(
-    fmt: TableFormat, rows: Sequence[Sequence[Cell]], *, thousands: bool
+    fmt: TableFormat,
+    rows: Sequence[Sequence[Cell]],
+    *,
+    thousands: bool,
+    decimal: Decimal | None,
+    orientation: Orientation,
+    header_row: int | None,
+    id_column: str | None,
 ) -> TableImport:
-    titles, rows = _split_titles([row for row in rows if any(map(_is_filled, row))])
+    rows = [row for row in rows if any(map(_is_filled, row))]
+    if header_row is None:
+        titles, rows = _split_titles(rows)
+    else:
+        above, rows = rows[: header_row - 1], rows[header_row - 1 :]
+        titles = [" ".join(_text(cell) for cell in row if _is_filled(cell)) for row in above]
     if not rows:
         raise _invalid("empty")
     width = len(rows[0])
@@ -631,13 +716,26 @@ def _build_table(
         if len(row) != width:
             raise _invalid("row_length", row=number, expected=width, found=len(row))
     # Numbers are parsed from ``points``; ``rows`` keeps IDs and other text as written.
-    points = [
-        *_decimal_points(rows[:1], thousands=thousands),
-        *_decimal_points(rows[1:], thousands=thousands),
-    ]
+    parts = (rows[:1], rows[1:])
+    converted = [_decimal_points(p, thousands=thousands, decimal=decimal) for p in parts]
+    if decimal is None:
+        decimal = "," if any(c is not p for c, p in zip(converted, parts, strict=True)) else "."
+    points = [row for part in converted for row in part]
 
     # Step 3a: headerless numeric file → first column is the axis, columns are spectra.
-    headerless = _is_headerless(points)
+    headerless = (
+        header_row is None
+        and orientation != "rows"
+        and _is_headerless(points, any_shape=orientation == "columns")
+    )
+    in_columns = (
+        headerless
+        or orientation == "columns"
+        or (orientation == "auto" and _samples_in_columns(points))
+    )
+    if in_columns and not headerless:
+        rows, points = _turned_round(rows, points)
+        width = len(rows[0])
     if headerless:
         if width < 2:
             raise _invalid("no_spectra")
@@ -645,7 +743,7 @@ def _build_table(
     else:
         if len(rows) < 2:
             raise _invalid("empty")
-        if _is_sample_row(points):
+        if header_row is None and not in_columns and _is_sample_row(points):
             raise _invalid("axis", row=1 + len(titles))
         # An empty header cell over an empty column (e.g. a trailing delimiter) is dropped.
         keep = [
@@ -685,6 +783,8 @@ def _build_table(
     for i, name in enumerate(header):
         if i in spectral:
             columns[name] = matrix[:, i - spectral.start].copy()
+        elif name == id_column:
+            columns[name] = np.array([_text(row[i]) for row in rows[1:]], dtype=np.str_)
         else:
             columns[name] = _typed_column([r[i] for r in rows[1:]], [r[i] for r in points[1:]])
     roles = _suggest_roles(header, spectral, columns)
@@ -704,7 +804,49 @@ def _build_table(
         suggested_roles=roles,
         warnings=tuple(warnings),
         title_rows=tuple(titles),
+        decimal=decimal,
+        orientation="columns" if in_columns else "rows",
+        orientation_reason=(
+            MONOTONIC_FIRST_COLUMN if in_columns and orientation == "auto" else None
+        ),
     )
+
+
+def _samples_in_columns(rows: Sequence[Sequence[Cell]]) -> bool:
+    """The first column is an axis and every further column one sample (module rules)."""
+    header, body = [_text(cell) for cell in rows[0]], rows[1:]
+    if len(body) < _MIN_AXIS_ROWS or _spectral_run(header):
+        return False
+    if any(_normalised(name) in _KNOWN_NAMES for name in header):
+        return False
+    first, n_text = _numbers([row[0] for row in body])
+    if n_text or not _strictly_monotonic(first):
+        return False
+    if first[0] in (0.0, 1.0) and (np.diff(first) == 1.0).all():
+        return False  # row numbers
+    found = False
+    for i in range(1, len(header)):
+        cells = [row[i] for row in body]
+        if not header[i] and not any(map(_is_filled, cells)):
+            continue  # a trailing delimiter
+        values, n_text = _numbers(cells)
+        if n_text or np.isnan(values).all():
+            return False
+        found = True
+    return found
+
+
+def _turned_round(
+    rows: Sequence[Sequence[Cell]], points: Sequence[Sequence[Cell]]
+) -> tuple[list[list[Cell]], list[list[Cell]]]:
+    """Both tables with rows and columns exchanged, without empty columns. The corner cell
+    names the axis, not the samples, so their column is called ``sample``."""
+    keep = [i for i in range(len(rows[0])) if i == 0 or any(_is_filled(row[i]) for row in rows)]
+    turned = ([[row[i] for row in rows] for i in keep], [[row[i] for row in points] for i in keep])
+    for table in turned:
+        if _normalised(_text(table[0][0])) not in _SAMPLE_ID_NAMES:
+            table[0][0] = "sample"
+    return turned
 
 
 def _is_sample_row(rows: Sequence[Sequence[Cell]]) -> bool:
@@ -807,13 +949,14 @@ def _axis_order_warnings(header: Sequence[str], spectral: range) -> list[ImportW
     return [_warning(IMPORT_FILE_INVALID, reason="axis", column=header[i]) for i in breaks]
 
 
-def _is_headerless(rows: Sequence[Sequence[Cell]]) -> bool:
-    """All-numeric first row and first column, a monotonic first column, more rows than columns."""
+def _is_headerless(rows: Sequence[Sequence[Cell]], *, any_shape: bool = False) -> bool:
+    """All-numeric first row and first column, a monotonic first column, more rows than columns
+    (or ``any_shape``, when the samples are known to be in columns)."""
     if any(_finite_number(cell) is None for cell in rows[0]):
         return False
     if len(rows) == 1:
         return len(rows[0]) == 1  # a lone number: headerless, then "no_spectra"
-    if len(rows) <= len(rows[0]):
+    if len(rows) <= len(rows[0]) and not any_shape:
         return False  # wide: a numeric header row over spectra
     axis = [_finite_number(row[0]) for row in rows]
     values = [v for v in axis if v is not None]
@@ -837,7 +980,7 @@ def _typed_column(
 ) -> NDArray[np.float64] | NDArray[np.str_]:
     """``numbers`` (the cells with decimal points) as float64, else ``cells`` as text."""
     values, n_text = _numbers(numbers)
-    if n_text or not any(map(_is_filled, cells)):
+    if n_text or all(_text(cell).lower() in _NO_VALUE for cell in cells):
         return np.array([_text(c) for c in cells], dtype=np.str_)
     return values
 

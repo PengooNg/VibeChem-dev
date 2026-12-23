@@ -36,6 +36,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
 from vibechem_core.errors import VibeChemError
 from vibechem_core.registry import Registry
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR
@@ -53,9 +54,13 @@ from vibechem_engine.api.models import (
     StartedRun,
     documented,
 )
-from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND, PIPELINE_REVISION_CONFLICT
+from vibechem_engine.api.pipelines import (
+    PIPELINE_NOT_FOUND,
+    PIPELINE_REVISION_CONFLICT,
+    dataset_port_issues,
+)
 from vibechem_engine.api.projects import Session, invalid
-from vibechem_engine.api.records import NodeRecord, Records, cut, fingerprint
+from vibechem_engine.api.records import NodeRecord, Port, Producer, Records, cut, fingerprint
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
@@ -63,7 +68,14 @@ from vibechem_engine.executor import ProcessExecutor, WarmPools
 from vibechem_engine.formats import PipelineFile, ProjectFile, load_pipeline
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
-from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
+from vibechem_engine.project.datasets import (
+    DATASET_NOT_FOUND,
+    dataset_info,
+    load_dataset,
+    load_dataset_ports,
+    output_key,
+    output_ref,
+)
 from vibechem_engine.runners import PipelineRun, run_pipeline
 from vibechem_engine.runners.nested import NESTED_CV
 from vibechem_engine.runners.permutation import PERMUTATION
@@ -236,6 +248,9 @@ class Runs:
         self.runs: dict[str, _Run] = {}  # start order
         self.caches: dict[Path, ResultCache] = {}
         self.records = Records()
+        self.data_ports: dict[tuple[str, str], tuple[Port, ...]] = {}
+        """The outputs of the data nodes with named ``output_ports``, by ``(pipeline_id,
+        node_id)``: ``records`` holds one key per data node, that of the whole dataset."""
         self.pools = WarmPools()
 
     def emit(self, run: _Run, kind: str, data: dict[str, Any]) -> int:
@@ -350,6 +365,34 @@ class Runs:
             self.runs.clear()
             self.caches.clear()
             self.records.clear()
+            self.data_ports.clear()
+
+    def ports(self, pipeline_id: str, node_id: str, record: NodeRecord) -> tuple[Port, ...]:
+        """The output ports of ``record``, the node's current one."""
+        return self.data_ports.get((pipeline_id, node_id), record.ports)
+
+    def record_data_ports(
+        self, run: _Run, doc: Mapping[str, Any], produced: Mapping[str, tuple[str, str]],
+        keys: Mapping[str, Mapping[str, str]],
+    ) -> None:  # fmt: skip
+        """After ``records.add``: a result key per named output of each data node. The caller
+        holds ``lock``."""
+        for node in doc["nodes"]:
+            node_id = str(node["node_id"])
+            if node_id not in produced or run.nodes.get(node_id, {}).get("state") != "done":
+                continue  # the node keeps its earlier record
+            place = (run.pipeline_id, node_id)
+            self.data_ports.pop(place, None)
+            if list(keys[node_id]) == [DATASET_PORT]:
+                continue
+            self.data_ports[place] = tuple(
+                Port(p, "Spectra", key) for p, key in keys[node_id].items()
+            )
+            for port_id, key in keys[node_id].items():
+                self.records.producers[run.project_id, key] = Producer(
+                    node_id, node["block_id"], str(node.get("block_version")), "Spectra",
+                    node.get("params", {}), output_ref(produced[node_id][0], port_id),
+                )  # fmt: skip
 
 
 def _work(
@@ -381,6 +424,7 @@ def _work(
         run.status = "running"
     out: PipelineRun | None = None
     produced: dict[str, tuple[str, str]] = {}  # data node -> (dataset_id, result_key)
+    keys: dict[str, dict[str, str]] = {}  # data node -> output port -> result key
     status = "failed"
 
     def emit(kind: str, data: dict[str, object]) -> None:
@@ -390,14 +434,27 @@ def _work(
         if run.cancel.is_set():
             status = "cancelled"
         else:
-            sources = {n: {"spectra": load_dataset(path, d)} for n, d in datasets.items()}
+            ports = {
+                n["node_id"]: dataset_output_ports(n.get("params", {}))
+                for n in doc["nodes"]
+                if n["node_id"] in datasets
+            }
+            sources = {
+                n: {DATASET_PORT: load_dataset(path, d)}
+                if ports[n] == (DATASET_PORT,)
+                else load_dataset_ports(path, d, ports[n])
+                for n, d in datasets.items()
+            }
             produced = {
                 n: (d, str(dataset_info(path, d)["result_key"])) for n, d in datasets.items()
             }
-            keys = {n: {"spectra": key} for n, (_, key) in produced.items()}
+            keys = {
+                n: {p: key if p == DATASET_PORT else output_key(key, p) for p in ports[n]}
+                for n, (_, key) in produced.items()
+            }
             budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
             cache = runs.cache(path, settings.cache_cap_bytes)
-            rows = max((d["spectra"].n_samples for d in sources.values()), default=0)
+            rows = max((d.n_samples for out in sources.values() for d in out.values()), default=0)
             estimates = estimate_pipeline(path, project, doc, runs.registry)
             if run.cores > 1 and _small(doc, estimates, runs.registry, rows):
                 with runs.lock:
@@ -434,6 +491,7 @@ def _work(
                     run.seed,
                     project_id=run.project_id,
                 )
+                runs.record_data_ports(run, doc, produced, keys)
             except Exception as exc:  # noqa: BLE001  (an engine bug: the run must still end)
                 runs.records.drop(run.pipeline_id)  # a half-made record must not read as done
                 unrecorded, status = exc, "failed"
@@ -490,6 +548,7 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
             if body.lane == "auto":
                 doc = _auto_filter(doc, path, project, registry)
             issues = Pipeline(doc, registry).validate()
+            issues += dataset_port_issues(path, project, doc)
             if any(i.severity == "error" for i in issues):
                 raise ApiError(422, RUN_PIPELINE_INVALID, "The pipeline has errors",
                                {"pipeline_id": body.pipeline_id},
