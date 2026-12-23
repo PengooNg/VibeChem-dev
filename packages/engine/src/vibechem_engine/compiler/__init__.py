@@ -20,6 +20,10 @@
   stream only and applied (or run) on both streams. Inputs from outside the subgraph
   stay wired to the full-row tasks. A ``refit_per_fold`` source that is not downstream
   of the fold source is ``PIPELINE_FOLDS_SOURCE_MISMATCH``.
+- A ``validate.validation`` node (ADR-013) has no ``folds`` input: it makes its folds itself,
+  on the one ``Spectra`` stream all its models start from (:func:`_row_source`). It gets a
+  :class:`ValidationPlan` with the refit subgraph of each model; models that start from
+  different streams cannot share folds (``PIPELINE_FOLDS_SOURCE_MISMATCH``).
 - Leakage (``PIPELINE_LEAKAGE``): the rules in :mod:`vibechem_engine.compiler.leakage`
   (a fitted block upstream of a fold source; a fit input with rows outside its
   training subset, inside or outside the folds).
@@ -35,7 +39,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
-from vibechem_core.block import BlockMeta
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta
+from vibechem_core.blocks.validate import ValidationBlock
 from vibechem_core.data import Fold, SpectralDataset
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler.leakage import (
@@ -57,8 +62,10 @@ __all__ = [
     "CompiledPipeline",
     "FoldPlan",
     "FoldTasks",
+    "ModelPath",
     "Task",
     "TaskInput",
+    "ValidationPlan",
     "compile_pipeline",
     "flatten_pipeline",
     "fold_rows",
@@ -75,6 +82,9 @@ type Producer = Callable[[str, str], tuple[str, str]]
 
 _PARTS: tuple[Part, Part] = ("train", "validation")
 _STATE_TYPES = frozenset({"Model", "Transform"})
+# Blocks whose output rows are not their input rows: folds index the rows after them
+_ROW_BLOCKS = frozenset({"data.average", "data.select", "explore.snr"})
+_SUBSET_PORTS = frozenset({"train", "test"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,8 +228,33 @@ class FoldPlan:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelPath:
+    """One model wired into a ``validate.validation`` node: its node and output port, and the
+    nodes re-fitted in every fold (itself included), in topological order."""
+
+    node_id: str
+    port_id: str
+    nodes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationPlan:
+    """The models of one ``validate.validation`` node in edge order, and the ``Spectra``
+    stream (node, port) whose rows its tests split."""
+
+    node_id: str
+    source: tuple[str, str]
+    models: tuple[ModelPath, ...]
+
+    def scopes(self) -> list[FoldScope]:
+        """What the leakage rules check per fold, one scope per model."""
+        return [FoldScope(self.node_id, self.source, frozenset(m.nodes)) for m in self.models]
+
+
+@dataclass(frozen=True, slots=True)
 class CompiledPipeline:
-    """Tasks in topological order, fold plans by validation ``node_id``, and issues.
+    """Tasks in topological order, fold plans by validation ``node_id``, issues, and the
+    plans of ``validate.validation`` nodes by ``node_id``.
 
     With an ``error`` issue there are no tasks and no plans.
     """
@@ -227,6 +262,7 @@ class CompiledPipeline:
     tasks: tuple[Task, ...]
     fold_plans: Mapping[str, FoldPlan]
     issues: tuple[GraphIssue, ...]
+    validations: Mapping[str, ValidationPlan] = field(default_factory=dict[str, ValidationPlan])
 
 
 def fold_rows(data: SpectralDataset, fold: Fold, part: Part) -> SpectralDataset:
@@ -277,9 +313,17 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
         )
 
     plans: dict[str, FoldPlan] = {}
+    validations: dict[str, ValidationPlan] = {}
     for node_id, meta in metas.items():
         refit_ports = {p.port_id for p in meta.inputs if p.refit_per_fold}
         refits = [e for e in g.into(node_id) if e["to_port"] in refit_ports]
+        if meta.block_id == ValidationBlock.block_id:
+            found = _validation_plan(g, node_id, refits)
+            if isinstance(found, ValidationPlan):
+                validations[node_id] = found
+            else:
+                issues += found
+            continue
         if len(refits) > 1:
             raise ValueError(f"node {node_id!r} has more than one refit_per_fold input")
         if refits:
@@ -290,11 +334,13 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
                 issues += plan
     sources = {n["node_id"]: _source_identity(n) for n in pipeline["nodes"]}
     issues += fitted_before(metas, g.incoming, g.rank, split_nodes(edges))
-    issues += row_leaks(metas, g.incoming, g.rank, [p.scope() for p in plans.values()], sources)
+    scopes = [p.scope() for p in plans.values()]
+    scopes += [s for v in validations.values() for s in v.scopes()]
+    issues += row_leaks(metas, g.incoming, g.rank, scopes, sources)
     issues = list({(i.code, i.node_id, i.port_id): i for i in issues}.values())
     if any(i.severity == "error" for i in issues):
         return CompiledPipeline((), {}, tuple(issues))
-    return CompiledPipeline(tuple(tasks), plans, tuple(issues))
+    return CompiledPipeline(tuple(tasks), plans, tuple(issues), validations)
 
 
 def _source_identity(node: Mapping[str, Any]) -> str:
@@ -319,15 +365,7 @@ def _fold_plan(g: _Graph, node_id: str, refit: Edge) -> FoldPlan | list[GraphIss
         raise ValueError(f"folds producer {producer!r} must have exactly one Spectra input edge")
     source_key = (spectra[0]["from_node"], spectra[0]["from_port"])
 
-    # The refit subgraph: what lies between the source stream and the refit port. Walked from
-    # the port upwards, so other branches of a search are never visited (R108).
-    nodes: dict[str, None] = {}
-    for n in sorted(upstream(g.incoming, [refit["from_node"]]), key=g.rank.__getitem__):
-        if any(
-            (e["from_node"], e["from_port"]) == source_key or e["from_node"] in nodes
-            for e in g.into(n)
-        ):
-            nodes[n] = None
+    nodes = _refit_nodes(g, source_key, refit["from_node"])
     if refit["from_node"] not in nodes:
         return [GraphIssue(PIPELINE_FOLDS_SOURCE_MISMATCH, node_id, refit["to_port"])]
 
@@ -340,8 +378,60 @@ def _fold_plan(g: _Graph, node_id: str, refit: Edge) -> FoldPlan | list[GraphIss
         port_id=refit["to_port"],
         source=g.wire(spectra[0], g.top, "data"),
         folds=g.wire(folds_edge, g.top, "folds"),
-        nodes=tuple(nodes),
+        nodes=nodes,
         refit_edge=refit,
         _graph=g,
         _source_key=source_key,
     )
+
+
+def _refit_nodes(g: _Graph, source: tuple[str, str], model: str) -> tuple[str, ...]:
+    """The refit subgraph: what lies between the ``source`` stream and node ``model``. Walked
+    from the model upwards, so other branches of a search are never visited (R108)."""
+    nodes: dict[str, None] = {}
+    for n in sorted(upstream(g.incoming, [model]), key=g.rank.__getitem__):
+        if any(
+            (e["from_node"], e["from_port"]) == source or e["from_node"] in nodes for e in g.into(n)
+        ):
+            nodes[n] = None
+    return tuple(nodes)
+
+
+def _row_source(g: _Graph, model: str) -> tuple[str, str] | None:
+    """The stream that gives node ``model`` its rows, before every step that can be refitted:
+    along first inputs up to a data node, a split's ``train``/``test`` output or a block that
+    makes new rows. ``None`` when ``model`` is not fitted on ``Spectra``."""
+    if not g.metas[model].fitted:
+        return None
+    node = model
+    while True:
+        inputs = g.metas[node].inputs
+        if not inputs or inputs[0].port_type != "Spectra":
+            return None
+        edge = next(e for e in g.into(node) if e["to_port"] == inputs[0].port_id)
+        node, port = edge["from_node"], edge["from_port"]
+        meta = g.metas[node]
+        if not meta.inputs or port in _SUBSET_PORTS or meta.block_id in _ROW_BLOCKS:
+            return node, port
+
+
+def _validation_plan(
+    g: _Graph, node_id: str, refits: Sequence[Edge]
+) -> ValidationPlan | list[GraphIssue]:
+    """The plan of ``validate.validation`` node ``node_id``, or the issues that prevent it."""
+    sources = [_row_source(g, e["from_node"]) for e in refits]
+    port_id = refits[0]["to_port"]
+    if None in sources:
+        params = {"port_id": port_id, "requirement": "predictive_model"}
+        return [GraphIssue(BLOCK_INPUT_REQUIREMENT_MISSING, node_id, port_id, params)]
+    if len(set(sources)) > 1:
+        return [GraphIssue(PIPELINE_FOLDS_SOURCE_MISMATCH, node_id, port_id)]
+    source = cast(tuple[str, str], sources[0])
+    leaky = fitted_before(g.metas, g.incoming, g.rank, [source[0]])
+    if leaky:
+        return leaky
+    models = tuple(
+        ModelPath(e["from_node"], e["from_port"], _refit_nodes(g, source, e["from_node"]))
+        for e in refits
+    )
+    return ValidationPlan(node_id, source, models)

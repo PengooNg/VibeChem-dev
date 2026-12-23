@@ -32,6 +32,11 @@ tunes the chain and LV count (an inner grid search on the ``inner_folds``); stag
 expands, per outer fold, only the chosen branch, for that fold; stage 3 gives the node
 ``fold_runs`` and ``choices``. Its branches' other tasks never run.
 
+A ``validate.validation`` node (ADR-013) runs after stage 1 as one sub-run per wired model
+(:mod:`~vibechem_engine.runners.validation`), in which the blocks above run its tests. A model
+that fails, there or already on all rows in stage 1, is recorded in the node's ``Results``
+beside its siblings; the node fails when every model does.
+
 Sub-runs (nested runs) share the scheduler: a run is a generator of scheduler stages
 (:func:`_steps`), and :func:`_together` runs several of them in lockstep, so each stage
 of all sub-runs goes to one :func:`~vibechem_engine.scheduler.run_jobs` call, earlier
@@ -91,6 +96,7 @@ import numpy as np
 from vibechem_core.block import Block, FittedRows, State, parse_params
 from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
+from vibechem_core.blocks.validate import ModelRun
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
@@ -116,13 +122,14 @@ from vibechem_engine.compiler import (
     FoldTasks,
     Task,
     TaskInput,
+    ValidationPlan,
     compile_pipeline,
     fold_rows,
 )
 from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.executor import Executor, task_seeds
 from vibechem_engine.runners.cached import RunCache, output_names
-from vibechem_engine.runners.events import RunEvents
+from vibechem_engine.runners.events import RunEvents, log_node
 from vibechem_engine.runners.nested import (
     NESTED_CV,
     check_nested,
@@ -141,6 +148,15 @@ from vibechem_engine.runners.permutation import (
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
 from vibechem_engine.runners.shared import Sharer, unpack
 from vibechem_engine.runners.test_set import TEST_SET, ReplayStep, apply_replay, replay_steps
+from vibechem_engine.runners.validation import (
+    VALIDATION,
+    check_model,
+    check_validation,
+    model_pipeline,
+    model_run,
+    validation_registry,
+    with_test_text,
+)
 from vibechem_engine.scheduler import (
     Emit,
     Job,
@@ -457,6 +473,7 @@ def _steps(
     """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result."""
     if any(i.severity == "error" for i in compiled.issues):
         raise ValueError(f"pipeline has errors: {sorted({i.code for i in compiled.issues})}")
+    pipeline = with_test_text(pipeline)
     searches: dict[str, Search] = {}
     nested: list[str] = []
     owner: dict[str, str] = {}  # generated node -> its search
@@ -717,7 +734,7 @@ def _steps(
 
     # Stage 1: top-level tasks that do not need a validation node (validate.test_set runs
     # in Stage 4 so every upstream fit state and validate.cv model is already in ``done``)
-    held = {f"{node_id}:run" for node_id in compiled.fold_plans} | {
+    held = {f"{node_id}:run" for node_id in (*compiled.fold_plans, *compiled.validations)} | {
         t.task_id for t in compiled.tasks if nodes[t.node_id]["block_id"] == TEST_SET
     }
     for task in compiled.tasks:
@@ -787,7 +804,12 @@ def _steps(
         if events is not None:
             events.later(waiting())
     if (status := (yield from run(first, seeds[0]))) != "succeeded":
-        return failed(status)
+        lost = _isolated(compiled, errors) if status == "failed" else None
+        if lost is None or lost & {f"{n}:run" for n in searches}:
+            return failed(status)
+        skip |= lost  # siblings of the failed model go on; what needs only it does not run
+        validation = [n for n in validation if f"{n}:run" not in skip]
+        stage3 = validation + list(searches)
 
     # Validation, search and nested nodes loaded from the cache
     for node_id in stage3:
@@ -799,6 +821,44 @@ def _steps(
         elif node_id not in owner and (node_id not in searches or node_id in nested):
             extra = extra_key(node_id)
             hit(by_id[f"{node_id}:run"], node_seeds[node_id], always_seed=True, extra=extra)
+
+    # Stage 1a: the tests of every validate.validation node, one sub-run per model
+    for node_id, checked in compiled.validations.items():
+        task, node_seed = by_id[f"{node_id}:run"], _named_seed(seeds[2], node_id)
+        if task.task_id in skip:
+            continue
+        if cancelled():
+            return failed("cancelled")
+        full = validation_registry(registry)
+        versions = {b: full.meta(b).version for b in full.block_ids() if b.startswith(("validate.", "split."))}  # fmt: skip
+        if hit(task, node_seed, always_seed=True, extra={"root": root_seed, "versions": versions}):
+            models = cast(Results, done[task.task_id].values["results"]).details["models"]
+            if all(m["status"] == "succeeded" for m in models):
+                continue
+            del done[task.task_id]  # a failure may have passed (e.g. out of memory): try again
+            cast(RunCache, rc).hits.discard(task.task_id)
+        node_state(node_id, "running")
+        try:
+            model_runs, found = yield from _validation_runs(
+                checked, pipeline, full, done, errors, executor, sharer, root_seed, cancel
+            )
+            if cancelled():
+                return failed("cancelled")
+            values = {"model": [r.model for r in model_runs if r.model is not None], "model_runs": model_runs}  # fmt: skip
+            s = _Spec(registry.get(VALIDATION), "run", nodes[node_id].get("params", {}), (), values, None, None)  # fmt: skip
+            out = execute_task(node_seed, s)
+            unique = tuple({str(w): w for w in (*found, *out.warnings)}.values())
+            store(task.task_id, TaskOutput(out.values, unique))
+        except Exception as exc:  # noqa: BLE001  (a node error: bad tests, or every model failed)
+            if cancelled():
+                return failed("cancelled")
+            _log.exception("validation node %s failed", node_id)
+            errors[task.task_id] = exc
+            node_state(node_id, "error", error_state(node_id, exc))
+            return failed("failed")
+        node_state(node_id, "done")
+        if events is not None:
+            events.later(waiting())
 
     # Stage 1b: the inner search of every nested node on each outer training set
     choices: dict[str, list[InnerChoice]] = {}
@@ -1011,7 +1071,8 @@ def _steps(
         return failed(status)
     if cancelled():  # pressed during the last node
         return failed("cancelled")
-    return PipelineRun(status, done, errors, cached(), keys())
+    # a model that failed beside its siblings leaves its own node in error
+    return PipelineRun("failed" if errors else status, done, errors, cached(), keys())
 
 
 def _quiet(_type: str, _data: dict[str, object]) -> None:
@@ -1089,6 +1150,90 @@ def _inner_runs(
         picked.append(choice)
         found += out.warnings
     return picked, found
+
+
+def _isolated(compiled: CompiledPipeline, errors: Mapping[str, BaseException]) -> set[str] | None:
+    """The tasks lost to the stage-1 ``errors``, when each of them is on the path of a model
+    whose ``validate.validation`` node has another model left to test; else ``None``."""
+    broken = {t.split(":", 1)[0] for t in errors}
+    covered: set[str] = set()
+    alive: set[str] = set()
+    for node_id, plan in compiled.validations.items():
+        hurt = [m for m in plan.models if broken & set(m.nodes)]
+        if len(hurt) < len(plan.models):
+            alive.add(f"{node_id}:run")
+            covered.update(n for m in hurt for n in m.nodes)
+    if not broken <= covered:
+        return None
+    lost = set(errors)
+    for task in compiled.tasks:  # in topological order
+        if task.task_id not in alive and any(i.task_id in lost for i in task.inputs):
+            lost.add(task.task_id)
+    return lost
+
+
+def _validation_runs(
+    plan: ValidationPlan,
+    pipeline: Mapping[str, Any],
+    registry: Registry,
+    done: Mapping[str, TaskOutput],
+    errors: Mapping[str, BaseException],
+    executor: Executor,
+    sharer: Sharer,
+    root_seed: int,
+    cancel: threading.Event | None,
+) -> _Steps[tuple[list[ModelRun], list[Warning]]]:
+    """Every model of ``plan``'s node with its results or its error, in edge order, and the
+    warnings of their tests. ``ParamError`` for bad tests."""
+    nodes = {n["node_id"]: n for n in pipeline["nodes"]}
+    params, tests = check_validation(nodes[plan.node_id].get("params", {}), registry)
+    runs: dict[int, ModelRun] = {}
+    subs: dict[int, _Steps[PipelineRun]] = {}
+    order: dict[int, dict[str, int]] = {}
+
+    def fail(k: int, exc: BaseException) -> None:
+        if not isinstance(exc, Exception):
+            raise exc
+        node_id = plan.models[k].node_id
+        _log.error("model %s of %s failed", node_id, plan.node_id, exc_info=exc)
+        runs[k] = ModelRun(node_id, nodes[node_id]["block_id"], error=exc)
+
+    for k, path in enumerate(plan.models):
+        by_node = {t.split(":", 1)[0]: e for t, e in errors.items()}
+        upstream = next((by_node[n] for n in path.nodes if n in by_node), None)
+        if upstream is not None:  # it failed on all rows already
+            fail(k, upstream)
+            continue
+        try:
+            check_model(pipeline, path, tests, registry)
+        except VibeChemError as exc:
+            fail(k, exc)
+            continue
+        doc = model_pipeline(pipeline, plan, path, params, tests, registry, max_workers=executor.max_workers)  # fmt: skip
+        compiled = compile_pipeline(doc, registry)
+        order[k] = {t.task_id: i for i, t in enumerate(compiled.tasks)}
+        # upstream outputs are reused; the refit subgraph is fitted again on the allowed rows
+        given = [n["node_id"] for n in doc["nodes"] if n["node_id"] not in path.nodes]
+        sources = {n: done[f"{n}:run"].values for n in given if f"{n}:run" in done}
+        subs[k] = _guarded(_steps(compiled, doc, registry, sources, executor, sharer, root_seed=root_seed, cancel=cancel))  # fmt: skip
+    finished = yield from _together(list(subs.values()))
+    found: list[Warning] = []
+    for k, sub in zip(subs, finished, strict=True):
+        if sub.status != "succeeded":
+            # task order, not completion order: the reported error never depends on timing
+            first = min(sub.errors, key=lambda t: (order[k].get(t, len(order[k])), t), default=None)
+            fail(k, RuntimeError(f"model run {sub.status}") if first is None else sub.errors[first])
+            continue
+        path = plan.models[k]
+        outputs = {t: out.values for t, out in sub.outputs.items()}
+        try:
+            runs[k] = model_run(plan, path, tests, nodes[path.node_id]["block_id"], outputs)
+        except VibeChemError as exc:
+            fail(k, exc)
+            continue
+        mine = f"{plan.node_id}."
+        found += [w for t, out in sub.outputs.items() if log_node(t).startswith(mine) for w in out.warnings]  # fmt: skip
+    return [runs[k] for k in range(len(plan.models))], found
 
 
 def _named_seed(root: int, name: str) -> int:
