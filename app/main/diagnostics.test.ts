@@ -7,7 +7,15 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildDiagnostics, engineVersions, readErrors, runContext } from "./diagnostics";
+import {
+  buildDiagnostics,
+  engineVersions,
+  errorMessageProblems,
+  MAX_URL,
+  problemReportUrl,
+  readErrors,
+  runContext,
+} from "./diagnostics";
 
 const RUN = "run_01JD8R5V9Q2W3E4R5T6Y7V8H9J";
 const TRACE = "tr_01JD8R5V9Q2W3E4R5T6Y7V8H9K";
@@ -207,5 +215,70 @@ describe("diagnostics", () => {
     expect(await engineVersions(() => new Promise<never>(() => undefined), fetchFn, 20)).toEqual(
       none,
     );
+  });
+});
+
+describe("the link of a problem report (plan_phase7.md §12.6)", () => {
+  const report = { title: "PLS stops & closes", body: "## Steps\n1. Run #2?", shortBody: "short" };
+
+  it("opens a new issue of the release repository with exactly the shown text", () => {
+    const { url, complete } = problemReportUrl("github", report);
+    const link = new URL(url);
+    expect(`${link.origin}${link.pathname}`).toBe(
+      "https://github.com/PengooNg/VibeChem/issues/new",
+    );
+    expect(link.searchParams.get("title")).toBe(report.title);
+    expect(link.searchParams.get("body")).toBe(report.body);
+    expect(complete).toBe(true);
+  });
+
+  it("writes an e-mail with no address filled in", () => {
+    const { url } = problemReportUrl("email", report);
+    expect(url).toBe(
+      `mailto:?subject=${encodeURIComponent(report.title)}&body=${encodeURIComponent(report.body)}`,
+    );
+  });
+
+  it("takes the short text when the whole one does not fit in a link", () => {
+    const long = { ...report, body: "x".repeat(MAX_URL) };
+    const { url, complete } = problemReportUrl("github", long);
+    expect(new URL(url).searchParams.get("body")).toBe("short");
+    expect(complete).toBe(false);
+  });
+
+  it("cuts a short text that is still too long, without breaking a character", () => {
+    const long = "診𠮷".repeat(MAX_URL);
+    for (const target of ["github", "email"] as const) {
+      const { url, complete } = problemReportUrl(target, {
+        title: long,
+        body: long,
+        shortBody: long,
+      });
+      expect(url.length).toBeLessThanOrEqual(MAX_URL);
+      expect(url.length).toBeGreaterThan(MAX_URL - 100);
+      expect(complete).toBe(false);
+    }
+  });
+
+  it("refuses another target or a report that is not text, so no other address can be opened", () => {
+    expect(() => problemReportUrl("https://example.org", report)).toThrow("target");
+    expect(() => problemReportUrl("github", { ...report, body: 1 })).toThrow("text");
+    expect(() => problemReportUrl("github", null)).toThrow("text");
+  });
+});
+
+describe("error messages of the engine", () => {
+  it("accepts plain words that say what to do", () => {
+    expect(errorMessageProblems("The file has no numbers. Choose another file.")).toEqual([]);
+  });
+
+  it.each([
+    ["  ", ["empty"]],
+    ["ValueError: bad shape. Check the data.", ["internal_name"]],
+    ["RUN_OUT_OF_MEMORY. Close other programs.", ["internal_name"]],
+    ['Traceback (most recent call last):\n  File "x.py"\nTry again.', ["traceback"]],
+    ["The matrix is singular.", ["no_fix"]],
+  ])("finds what is wrong with %j", (message, problems) => {
+    expect(errorMessageProblems(message)).toEqual(problems);
   });
 });

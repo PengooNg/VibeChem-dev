@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   devEngineCommand,
   type Engine,
+  type EngineCrash,
   type EngineStatus,
   type HealthCheck,
   packagedEngineCommand,
@@ -261,5 +262,108 @@ describe("an engine that hangs every time it starts", () => {
     made[1]?.up();
     await vi.waitFor(() => expect(seen).toContain("failed"), { timeout: 2000 });
     expect(made).toHaveLength(2);
+  });
+});
+
+describe("the block that was running when the engine crashed (plan_phase7.md §12.6)", () => {
+  function watch(maxRestarts?: number) {
+    const made: ReturnType<typeof fakeEngine>[] = [];
+    const seen: [EngineStatus, EngineCrash?][] = [];
+    const supervised = superviseEngine(
+      () => {
+        const fake = fakeEngine(made.length + 1);
+        made.push(fake);
+        return fake.engine;
+      },
+      (...event) => seen.push(event),
+      maxRestarts,
+    );
+    const crash = async () => {
+      made.at(-1)?.die();
+      await tick();
+    };
+    const restart = async () => {
+      made.at(-1)?.up();
+      await tick();
+    };
+    return { made, seen, supervised, crash, restart };
+  }
+  const pls = (count: number, locked: boolean): EngineCrash => ({
+    crashedNodeId: "nd_1",
+    crashedBlockName: "PLS",
+    crashCountForNode: count,
+    locked,
+  });
+
+  it("names it, and locks it at its second crash", async () => {
+    const { seen, supervised, crash, restart } = watch();
+    await restart();
+    supervised.reportActiveNode("nd_1", "PLS");
+    await crash();
+    await restart();
+    expect(seen).toEqual([
+      ["restarting", pls(1, false)],
+      ["restarted", pls(1, false)],
+    ]);
+    seen.length = 0;
+    supervised.reportActiveNode("nd_1", "PLS"); // "Run again"
+    await crash();
+    await restart();
+    expect(seen).toEqual([
+      ["restarting", pls(2, true)],
+      ["restarted", pls(2, true)],
+    ]);
+  });
+
+  it("counts each block on its own", async () => {
+    const { seen, supervised, crash, restart } = watch();
+    await restart();
+    supervised.reportActiveNode("nd_1", "PLS");
+    await crash();
+    await restart();
+    supervised.reportActiveNode("nd_2", "PCA");
+    await crash();
+    expect(seen.at(-1)?.[1]).toEqual({
+      crashedNodeId: "nd_2",
+      crashedBlockName: "PCA",
+      crashCountForNode: 1,
+      locked: false,
+    });
+  });
+
+  it("blames no block when none was running", async () => {
+    const { seen, supervised, crash, restart } = watch();
+    await restart();
+    supervised.reportActiveNode("nd_1", "PLS");
+    supervised.reportActiveNode(null); // it finished
+    await crash();
+    await restart();
+    expect(seen).toEqual([["restarting"], ["restarted"]]);
+  });
+
+  it("blames a block once, and keeps its name while the new engine fails to start", async () => {
+    const { seen, supervised, crash, restart } = watch();
+    await restart();
+    supervised.reportActiveNode("nd_1", "PLS");
+    await crash();
+    await crash(); // the replacement never announces
+    await restart();
+    expect(seen).toEqual([
+      ["restarting", pls(1, false)],
+      ["restarting", pls(1, false)],
+      ["restarted", pls(1, false)],
+    ]);
+    seen.length = 0;
+    await crash(); // idle: nothing to blame any more
+    await restart();
+    expect(seen).toEqual([["restarting"], ["restarted"]]);
+  });
+
+  it("names it too when the supervisor gives up", async () => {
+    const { seen, supervised, crash, restart } = watch(0);
+    await restart();
+    supervised.reportActiveNode("nd_1", "PLS");
+    await crash();
+    expect(seen).toEqual([["failed", pls(1, false)]]);
   });
 });
