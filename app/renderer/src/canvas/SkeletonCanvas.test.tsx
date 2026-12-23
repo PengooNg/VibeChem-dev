@@ -105,12 +105,17 @@ describe("control bar", () => {
     const bounds = { x: 0, y: 0, width: 1780, height: 380 };
     const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.25, 1.25, 0.1);
     await waitFor(() => {
-      fireEvent.click(button("Fit all blocks")); // again until React Flow has started
+      expect(Number.isFinite(zoom())).toBe(true);
+    });
+    // Wait for React Flow's initial tab-fit rAF so Fit and Zoom never overlap under CPU load.
+    await new Promise((r) => setTimeout(r, 40));
+    fireEvent.click(button("Fit all blocks"));
+    await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted, 3);
     });
     fireEvent.click(button("Zoom in"));
     await waitFor(() => {
-      expect(zoom()).toBeGreaterThan(fitted);
+      expect(zoom()).toBeCloseTo(fitted * 1.2, 3);
     });
     fireEvent.click(button("Zoom out"));
     await waitFor(() => {

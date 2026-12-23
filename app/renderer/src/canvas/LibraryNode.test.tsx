@@ -333,4 +333,38 @@ describe("LibraryNode states", () => {
     expect(look("data")).toEqual([null, null, "1"]);
     expect(look("snv")[2]).toBe("0.38");
   });
+
+  it("treats the template placeholder 'dataset' as locked data (S1)", () => {
+    usePipeline.setState({
+      nodes: CHAIN.map((n) =>
+        n.id === "data" ? { ...n, data: { ...n.data, params: { dataset_id: "dataset" } } } : n,
+      ),
+    });
+    expect(look("data").slice(0, 2)).toEqual(["locked", "Import or choose a dataset"]);
+  });
+
+  it("shows Leakage-safe on an unlocked validation block and hides it when locked (B3)", () => {
+    usePipeline.setState({
+      nodes: [
+        ...CHAIN,
+        { id: "cv", type: "library", position: { x: 600, y: 0 }, data: { blockId: "validate.cv" } },
+      ],
+      edges: [
+        ...WIRES,
+        { id: "e3", source: "pls", sourceHandle: "model", target: "cv", targetHandle: "model" },
+        { id: "e4", source: "data", sourceHandle: "spectra", target: "cv", targetHandle: "folds" },
+      ],
+    });
+    useProject.setState((s) => ({
+      ...s,
+      checked: { valid: true, leakageSafe: true, staleNodes: [], issues: [] },
+    }));
+    show("cv");
+    expect(screen.getByText("Leakage-safe")).toBeDefined();
+    cleanup();
+    // Disconnect folds so cv is locked -> Leakage-safe hides.
+    usePipeline.setState((s) => ({ edges: s.edges.filter((e) => e.id !== "e4") }));
+    show("cv");
+    expect(screen.queryByText("Leakage-safe")).toBeNull();
+  });
 });

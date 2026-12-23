@@ -323,8 +323,11 @@ export function CanvasNotes() {
       if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]'))
         return;
       const pipeline = usePipeline.getState();
+      const hasFlowSelection =
+        pipeline.nodes.some((n) => n.selected === true) ||
+        pipeline.edges.some((e) => e.selected === true);
       const focused = document.activeElement?.closest("[data-note]")?.getAttribute("data-note");
-      const wanted = view.notes.length > 0 ? view.notes : [focused];
+      const wanted = view.notes.length > 0 ? view.notes : hasFlowSelection ? [] : [focused];
       const picked = pipeline.annotations.filter((a) => wanted.includes(a.id));
       const ids = picked.map((a) => a.id);
       const key = event.key.toLowerCase();

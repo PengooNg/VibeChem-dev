@@ -62,7 +62,12 @@ export async function validate(): Promise<void> {
       { path: { project_id: project.project_id, pipeline_id: meta.pipeline_id } },
     );
     const ignored = v.issues.some((i) => i.code === "VALIDATION_GROUPS_IGNORED");
-    if (useProject.getState().project !== project) return; // another project opened meanwhile
+    if (
+      useProject.getState().project !== project ||
+      usePipeline.getState().meta?.pipeline_id !== meta.pipeline_id
+    ) {
+      return; // another project or tab opened meanwhile (S5)
+    }
     useProject.setState({
       checked: {
         valid: v.valid,
@@ -74,7 +79,12 @@ export async function validate(): Promise<void> {
     });
   } catch (error) {
     console.error("[validate]", error);
-    useProject.setState({ checked: null });
+    if (
+      useProject.getState().project === project &&
+      usePipeline.getState().meta?.pipeline_id === meta.pipeline_id
+    ) {
+      useProject.setState({ checked: null });
+    }
   }
 }
 

@@ -577,7 +577,9 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         from.side === "source"
           ? { source: from.nodeId, sourceHandle: from.handle, target: id, targetHandle: port }
           : { source: id, sourceHandle: port, target: from.nodeId, targetHandle: from.handle };
-      if (why(c) === null) connect(c);
+      const reason = why(c);
+      if (reason === null) connect(c);
+      else setRefused({ text: refusalText(reason, t), at: insert.at });
     }
     endBatch();
   };
@@ -585,7 +587,30 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const offered =
     wire === undefined
       ? (blocks ?? [])
-      : (blocks ?? []).filter((b) => matchingPort(b, wire.side, wire.type, compatibility) !== null);
+      : (blocks ?? []).filter((b) => {
+          const port = matchingPort(b, wire.side, wire.type, compatibility);
+          if (port === null) return false;
+          // Exclude blocks that the T8 unsupervised-model rule would refuse (S6).
+          const fromNode = nodes.find((n) => n.id === wire.nodeId);
+          if (fromNode === undefined) return true;
+          const probeId = "__probe__";
+          const probeNodes = [fromNode, { id: probeId, data: { blockId: b.block_id } }];
+          const probeWire =
+            wire.side === "source"
+              ? {
+                  source: fromNode.id,
+                  sourceHandle: wire.handle,
+                  target: probeId,
+                  targetHandle: port,
+                }
+              : {
+                  source: probeId,
+                  sourceHandle: port,
+                  target: fromNode.id,
+                  targetHandle: wire.handle,
+                };
+          return refusal(probeWire, probeNodes, [], blocks ?? [], compatibility) === null;
+        });
   const commands: PaletteCommand[] = [
     { id: "run", label: t("commands.run"), run: runAll },
     { id: "fit", label: t("commands.fit"), run: fitAll },
@@ -875,7 +900,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         }}
       >
         <Background gap={16} size={1} color="var(--border)" />
-        {inGroup === null && <CanvasNotes />}
+        {inGroup === null && <CanvasNotes key={active ?? "none"} />}
         <Overview hasNodes={nodes.length > 0} />
         <CanvasControls onFit={fitAll} onTidy={runAutoLayout} canNote={inGroup === null} />
         {sheet && (
@@ -952,23 +977,44 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
             pairs={portPick.pairs}
             current={portPick.current}
             onPick={(pair) => {
+              const now = usePipeline.getState();
+              const candidate = {
+                source: portPick.source,
+                sourceHandle: pair.sourcePort.port_id,
+                target: portPick.target,
+                targetHandle: pair.targetPort.port_id,
+              };
               if (portPick.replaceEdgeId !== undefined) {
-                startBatch();
-                onEdgesChange([{ type: "remove", id: portPick.replaceEdgeId }]);
-                connect({
-                  source: portPick.source,
-                  sourceHandle: pair.sourcePort.port_id,
-                  target: portPick.target,
-                  targetHandle: pair.targetPort.port_id,
-                });
-                endBatch();
-              } else {
-                connect({
-                  source: portPick.source,
-                  sourceHandle: pair.sourcePort.port_id,
-                  target: portPick.target,
-                  targetHandle: pair.targetPort.port_id,
-                });
+                const unchanged =
+                  portPick.current !== undefined &&
+                  portPick.current.sourcePort.port_id === pair.sourcePort.port_id &&
+                  portPick.current.targetPort.port_id === pair.targetPort.port_id;
+                const exists = now.edges.some((e) => e.id === portPick.replaceEdgeId);
+                if (!unchanged && exists) {
+                  const without = now.edges.filter((e) => e.id !== portPick.replaceEdgeId);
+                  if (
+                    refusal(candidate, now.nodes, without, blocks ?? [], compatibility) === null
+                  ) {
+                    // Update the edge in place so input order (e.g. validate.compare) stays stable (S4).
+                    usePipeline.setState((s) => ({
+                      edges: s.edges.map((e) =>
+                        e.id === portPick.replaceEdgeId
+                          ? {
+                              ...e,
+                              sourceHandle: candidate.sourceHandle,
+                              targetHandle: candidate.targetHandle,
+                            }
+                          : e,
+                      ),
+                    }));
+                  }
+                }
+              } else if (
+                now.nodes.some((n) => n.id === candidate.source) &&
+                now.nodes.some((n) => n.id === candidate.target) &&
+                why(candidate) === null
+              ) {
+                connect(candidate);
               }
               setPortPick(null);
             }}

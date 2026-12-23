@@ -116,6 +116,23 @@ describe("hit zones", () => {
     ]);
     expect(hitZones("right", [29], 0.5)).toEqual([{ left: 106, top: 0, width: 48, height: 58 }]);
   });
+
+  it.each([0.25, 0.5, 1])(
+    "keeps each dot centre inside only its own zone for 2 and 3 ports at zoom %s (B1)",
+    (scale) => {
+      for (const count of [2, 3]) {
+        const ys = slotPositions(count).map((u) => arcPoint("right", u).y);
+        const zones = hitZones("right", ys, scale);
+        for (let i = 0; i < ys.length; i += 1) {
+          const y = ys[i] ?? 0;
+          const hits = zones
+            .map((z, idx) => (y >= z.top && y <= z.top + z.height ? idx : -1))
+            .filter((idx) => idx >= 0);
+          expect(hits).toEqual([i]);
+        }
+      }
+    },
+  );
 });
 
 describe("wires", () => {

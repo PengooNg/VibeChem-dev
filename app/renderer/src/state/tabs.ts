@@ -15,7 +15,7 @@ import { type EngineConnection, getEngineConnection, request } from "@/api/clien
 import i18n from "@/i18n";
 
 import { currentDocument, flush, markSaved, useProject, validate } from "./project";
-import { type PipelineFile, usePipeline } from "./pipeline";
+import { endBatch, type PipelineFile, usePipeline } from "./pipeline";
 import type { JobRun } from "./run";
 
 export interface Tab {
@@ -107,6 +107,7 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
       path: { project_id, pipeline_id: id },
     });
   }
+  endBatch(); // close any in-flight drag before flushing and stashing (N1)
   await flush(); // a failed save leaves the old canvas showing; the bar says why
   // Stash under the pipeline the canvas really holds (the shown tab may have changed meanwhile).
   const shown = usePipeline.getState().meta?.pipeline_id ?? active;
@@ -145,12 +146,17 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
 /** Show tab `id`. */
 export const activate = (id: string) => guarded(() => show(id));
 
-/** Whether the canvas is still the untouched start canvas: empty, or only unconnected Dataset blocks. */
+/** Whether the canvas is still the untouched start canvas: no edges, no notes, and only Dataset blocks. */
 export function isStartCanvas(
   nodes: readonly { data: { blockId: string } }[],
   edges: readonly unknown[],
+  annotations: readonly unknown[] = [],
 ): boolean {
-  return edges.length === 0 && nodes.every((n) => n.data.blockId === "data.dataset");
+  return (
+    edges.length === 0 &&
+    annotations.length === 0 &&
+    nodes.every((n) => n.data.blockId === "data.dataset")
+  );
 }
 
 /** A new pipeline from template `templateId` (named `name`); a blank previous tab is replaced. */
@@ -158,7 +164,8 @@ export const newFromTemplate = (templateId: string, name: string) =>
   guarded(async () => {
     if (useProject.getState().project === null) return;
     const previous = useTabs.getState().active;
-    const previousBlank = isStartCanvas(usePipeline.getState().nodes, usePipeline.getState().edges);
+    const current = usePipeline.getState();
+    const previousBlank = isStartCanvas(current.nodes, current.edges, current.annotations);
     const canvasDataset = usePipeline
       .getState()
       .nodes.find((n) => n.data.blockId === "data.dataset")?.data.params?.["dataset_id"];
@@ -293,11 +300,10 @@ export function reorderTabs(ids: readonly string[]): void {
   }));
 }
 
-/** Whether pipeline `id` has no block. One not loaded this session counts as not empty. */
+/** Whether pipeline `id` has no blocks and no free notes. One not loaded this session counts as not empty. */
 export function isTabEmpty(id: string): boolean {
-  const nodes =
-    id === useTabs.getState().active ? usePipeline.getState().nodes : stash.get(id)?.nodes;
-  return nodes?.length === 0;
+  const source = id === useTabs.getState().active ? usePipeline.getState() : stash.get(id);
+  return source !== undefined && source.nodes.length === 0 && source.annotations.length === 0;
 }
 
 /** Move a backup copy of pipeline `id` to the system bin; propagates failure so no file is lost silently. */

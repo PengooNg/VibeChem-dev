@@ -559,9 +559,16 @@ export function addSmart(
     y: from.position.y,
   };
   for (let taken = blocksAt(at, nodes); taken.length > 0; taken = blocksAt(at, nodes)) {
-    at.y = Math.max(
-      ...taken.map((n) => n.position.y + (n.measured?.height ?? NODE_SIZE.height) + SLOT_PADDING),
-    );
+    // Round up + 1 so fractional dragged coordinates (e.g. y = 0.1) always clear `blocksAt` (B2).
+    const nextY =
+      Math.ceil(
+        Math.max(
+          ...taken.map(
+            (n) => n.position.y + (n.measured?.height ?? NODE_SIZE.height) + SLOT_PADDING,
+          ),
+        ),
+      ) + 1;
+    at.y = Math.max(nextY, at.y + 1);
   }
   startBatch();
   const id = add(blockId, at);

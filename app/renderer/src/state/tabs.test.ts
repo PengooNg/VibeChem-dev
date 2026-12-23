@@ -418,10 +418,23 @@ describe("isStartCanvas", () => {
     expect(isStartCanvas([nodeOf("data.dataset"), nodeOf("data.dataset")], [])).toBe(true);
   });
 
-  it("is false once a block is connected or another block exists", () => {
+  it("is false once a block is connected, another block exists, or a free note exists (B4)", () => {
     expect(isStartCanvas([nodeOf("data.dataset")], [{ id: "eg_1" }])).toBe(false);
     expect(isStartCanvas([nodeOf("preprocess.snv")], [])).toBe(false);
     expect(isStartCanvas([nodeOf("data.dataset"), nodeOf("preprocess.snv")], [])).toBe(false);
+    expect(isStartCanvas([], [], [{ id: "nt_1", kind: "text", x: 0, y: 0, text: "hi" }])).toBe(
+      false,
+    );
+  });
+
+  it("isTabEmpty returns false when a tab has only free canvas notes (B4)", () => {
+    usePipeline.setState({
+      nodes: [],
+      edges: [],
+      annotations: [{ id: "nt_1", kind: "text", x: 10, y: 10, text: "Keep me" }],
+    });
+    useTabs.setState({ active: "ppl_1" });
+    expect(isTabEmpty("ppl_1")).toBe(false);
   });
 });
 

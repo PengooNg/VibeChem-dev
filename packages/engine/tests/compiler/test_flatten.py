@@ -150,6 +150,10 @@ def _grouped_doc() -> dict[str, Any]:
             "notes": "Standard NIR preprocessing",
         }
     ]
+    doc["annotations"] = [
+        {"id": "nt_1", "kind": "text", "x": 10.0, "y": 20.0, "text": "Compare derivatives"},
+        {"id": "nt_2", "kind": "arrow", "x1": 10.0, "y1": 20.0, "x2": 200.0, "y2": 0.0},
+    ]
     return doc
 
 
@@ -158,7 +162,9 @@ def test_grouped_pipeline_matches_flat_results_and_cache_keys(tmp_path: Path) ->
     flat = _flat_doc()
     grouped = _grouped_doc()
 
-    assert flatten_pipeline(grouped)["nodes"] == flatten_pipeline(flat)["nodes"]
+    flattened = flatten_pipeline(grouped)
+    assert "annotations" not in flattened
+    assert flattened["nodes"] == flatten_pipeline(flat)["nodes"]
     compiled_flat = compile_pipeline(flat, registry)
     compiled_grouped = compile_pipeline(grouped, registry)
     assert compiled_grouped == compiled_flat
@@ -233,9 +239,10 @@ def test_v1_golden_file_loads_and_runs_unchanged(tmp_path: Path) -> None:
     path.write_text(json.dumps(v1_doc), encoding="utf-8")
 
     pipeline = Pipeline.load(path)
-    assert pipeline.document["format_version"] == 2
+    assert pipeline.document["format_version"] == 3
     assert pipeline.document["groups"] == []
     assert pipeline.document["frames"] == []
+    assert pipeline.document["annotations"] == []
 
     ds = _dataset()
     run_v1 = pipeline.run({"ds_1": ds}, seed=7, executor=_InlineExecutor())  # type: ignore[arg-type]

@@ -20,7 +20,7 @@ const SKIPPED: Readonly<Record<string, string>> = {
 };
 
 /** Names the damaged template files, so that none disappears silently (U07, R144). */
-function SkippedTemplates({ files }: { files: readonly SkippedTemplate[] }) {
+export function SkippedTemplates({ files }: { files: readonly SkippedTemplate[] }) {
   const { t } = useTranslation();
   return (
     <div

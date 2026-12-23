@@ -450,7 +450,21 @@ describe("undo history (UI_GUIDE.md §8)", () => {
       const first = smart("model.pls");
       const second = smart("model.pls");
       expect(place(first)).toEqual({ x: 170, y: 0 });
-      expect(place(second)).toEqual({ x: 170, y: 132 }); // 112 px block + 20 px
+      expect(place(second)).toEqual({ x: 170, y: 133 }); // ceil(112 + 20) + 1
+    });
+
+    it("terminates cleanly for fractional dragged y coordinates (B2)", () => {
+      const from = state().add("preprocess.snv", { x: 10.4, y: 0.1 });
+      state().onNodesChange([
+        { type: "dimensions", id: from, dimensions: { width: 112, height: 58 } },
+      ]);
+      pick(from);
+      const first = smart("model.pls");
+      state().onNodesChange([
+        { type: "dimensions", id: first, dimensions: { width: 112, height: 58 } },
+      ]);
+      const second = smart("model.pls");
+      expect(place(second)?.y).toBeGreaterThan(place(first)?.y ?? 0);
     });
 
     it("does not guess between two outputs, or wire a block that takes nothing", () => {

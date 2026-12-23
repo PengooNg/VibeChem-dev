@@ -18,6 +18,8 @@ export type ImportPurpose = "canvas" | "predict";
 /** A file the engine has read and not yet imported; only one at a time. */
 export interface Pending {
   projectId: string;
+  /** Pipeline tab active when the import started (S3: prevents mutating a different tab on commit). */
+  pipelineId?: string | null;
   /** File name without folder and extension: the suggested dataset name. */
   name: string;
   preview: Preview;
@@ -71,7 +73,13 @@ export async function importFile(
   const base = file.replace(/\.[^.]+$/, "") || file;
   const name = paths.length === 1 ? base : `${base} +${paths.length - 1}`;
   useImport.setState({
-    pending: { projectId, name, preview, purpose },
+    pending: {
+      projectId,
+      pipelineId: usePipeline.getState().meta?.pipeline_id ?? null,
+      name,
+      preview,
+      purpose,
+    },
   });
 }
 
@@ -130,12 +138,18 @@ export function addDatasetBlock(datasetId: string): void {
   endBatch();
 }
 
+/** Whether a `data.dataset` block's `dataset_id` parameter is unset or still the template placeholder. */
+export function isEmptyDatasetId(value: unknown): boolean {
+  return typeof value !== "string" || value.trim() === "" || value === "dataset";
+}
+
 /** Ids of the Dataset blocks with no dataset yet; "dataset" is the block's placeholder (§2.6). */
 function emptyDatasetBlocks(): string[] {
-  return usePipeline.getState().nodes.flatMap(({ id, data }) => {
-    const dataset = data.params?.["dataset_id"];
-    return data.blockId === "data.dataset" && (!dataset || dataset === "dataset") ? [id] : [];
-  });
+  return usePipeline
+    .getState()
+    .nodes.flatMap(({ id, data }) =>
+      data.blockId === "data.dataset" && isEmptyDatasetId(data.params?.["dataset_id"]) ? [id] : [],
+    );
 }
 
 /** Step 2: create the dataset, then put it on the canvas. */
@@ -170,6 +184,15 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
   if (useProject.getState().project?.project_id !== pending.projectId) return;
   if (pending.purpose === "predict") {
     setPredictDatasetId(dataset.dataset_id);
+    return;
+  }
+  // If the user switched tabs while the non-modal import panel was open, do not alter the other tab (S3).
+  const activePipelineId = usePipeline.getState().meta?.pipeline_id ?? null;
+  if (
+    pending.pipelineId != null &&
+    activePipelineId !== null &&
+    activePipelineId !== pending.pipelineId
+  ) {
     return;
   }
   const empty = emptyDatasetBlocks();

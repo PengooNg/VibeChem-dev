@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
+import { isEmptyDatasetId } from "@/data/importData";
 import { formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
 import { cancelActiveRun, startRun, useExecution } from "@/state/execution";
@@ -66,9 +67,9 @@ function handleStyle({ x, y, hit }: PortPlace): CSSProperties {
 /** Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. */
 const roundScale = (scale: number) => Math.round(scale * 100) / 100;
 
-/** A dataset block without its dataset: the usual root of a pipeline that cannot run. */
+/** A dataset block without a real dataset id (including the template placeholder `"dataset"`). */
 const lacksData = (node: PipelineNode) =>
-  node.data.blockId === "data.dataset" && typeof node.data.params?.["dataset_id"] !== "string";
+  node.data.blockId === "data.dataset" && isEmptyDatasetId(node.data.params?.["dataset_id"]);
 
 /** Required inputs without a wire, from the canvas itself, so they show and clear at once. */
 const missingInputs = (id: string, block: BlockSummary | undefined, edges: readonly Edge[]) =>
@@ -307,7 +308,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         validates={
           block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results")
         }
-        locked={locked !== undefined}
+        locked={locked.length > 0}
       />
     </div>
   );
