@@ -2170,7 +2170,8 @@
       "transfer": "Chuyển giao mô hình",
       "stats": "Thống kê",
       "imaging": "Ảnh phổ",
-      "deploy": "Triển khai và báo cáo"
+      "deploy": "Triển khai và báo cáo",
+      "plot": "Biểu đồ"
     },
     "search_short": "Tìm kiếm (/)",
     "groups": "Nhóm",
@@ -2518,14 +2519,7 @@
     }
   },
   "drawer": {
-    "title": "Ngăn dưới",
-    "jobs": "Tác vụ",
-    "collapse": "Thu gọn ngăn",
-    "expand": "Mở rộng ngăn",
-    "spectra": "Phổ",
-    "plots": "Đồ thị",
-    "figure": "Hình vẽ",
-    "resize": "Đổi chiều cao ngăn"
+    "figure": "Hình vẽ"
   },
   "jobs": {
     "title": "Tác vụ",
@@ -3050,6 +3044,11 @@
       "empty": "Bảng này không có hàng nào.",
       "no_match": "Không có hàng nào khớp với nội dung tìm kiếm.",
       "more": "Hiện thêm {{n}} hàng"
+    },
+    "figure": {
+      "readout_violin": "{{group}} · n={{count}} · râu {{lower}} đến {{upper}} · Q1={{q1}} · trung vị={{median}} · Q3={{q3}}",
+      "selected_area": "Vùng đã chọn",
+      "no_points": "Không thể vẽ hình này từ bản tóm tắt đã lưu."
     }
   },
   "panel": {

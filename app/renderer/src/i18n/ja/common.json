@@ -2170,7 +2170,8 @@
       "transfer": "モデル移植",
       "stats": "統計",
       "imaging": "イメージング",
-      "deploy": "運用とレポート"
+      "deploy": "運用とレポート",
+      "plot": "プロット"
     },
     "search_short": "検索 (/)",
     "groups": "グループ",
@@ -2518,14 +2519,7 @@
     }
   },
   "drawer": {
-    "title": "下部ドロワー",
-    "jobs": "ジョブ",
-    "collapse": "ドロワーを折りたたむ",
-    "expand": "ドロワーを展開",
-    "spectra": "スペクトル",
-    "plots": "プロット",
-    "figure": "図",
-    "resize": "ドロワーの高さを変更"
+    "figure": "図"
   },
   "jobs": {
     "title": "ジョブ",
@@ -3050,6 +3044,11 @@
       "empty": "この表には行がありません。",
       "no_match": "検索に一致する行はありません。",
       "more": "さらに {{n}} 行を表示"
+    },
+    "figure": {
+      "readout_violin": "{{group}} · n={{count}} · ひげ {{lower}}〜{{upper}} · Q1={{q1}} · 中央値={{median}} · Q3={{q3}}",
+      "selected_area": "選択領域",
+      "no_points": "保存された要約からはこの図を描画できません。"
     }
   },
   "panel": {

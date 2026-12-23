@@ -2170,7 +2170,8 @@
       "transfer": "Transfer",
       "stats": "Statistics",
       "imaging": "Imaging",
-      "deploy": "Deploy & report"
+      "deploy": "Deploy & report",
+      "plot": "Plot"
     },
     "search_short": "Search (/)",
     "groups": "Groups",
@@ -2518,14 +2519,7 @@
     }
   },
   "drawer": {
-    "title": "Bottom drawer",
-    "jobs": "Jobs",
-    "collapse": "Collapse drawer",
-    "expand": "Expand drawer",
-    "spectra": "Spectra",
-    "plots": "Plots",
-    "figure": "Figure",
-    "resize": "Resize drawer"
+    "figure": "Figure"
   },
   "jobs": {
     "title": "Jobs",
@@ -3050,6 +3044,11 @@
       "empty": "This table has no rows.",
       "no_match": "No row matches your search.",
       "more": "Show {{n}} more"
+    },
+    "figure": {
+      "readout_violin": "{{group}} · n={{count}} · whiskers {{lower}} to {{upper}} · Q1={{q1}} · median={{median}} · Q3={{q3}}",
+      "selected_area": "Selected area",
+      "no_points": "This figure cannot be drawn from the stored summary."
     }
   },
   "panel": {
