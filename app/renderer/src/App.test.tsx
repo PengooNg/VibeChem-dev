@@ -21,23 +21,29 @@ import { useRun } from "./state/run";
 import { useTabs } from "./state/tabs";
 
 // The block library has its own tests; here the engine lists no blocks.
-const engine = vi.hoisted(() => ({ datasets: [] as object[] }));
+const engine = vi.hoisted(() => ({
+  datasets: [] as object[],
+  /** The project `POST /projects/open` answers with. */
+  opened: null as object | null,
+}));
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: (_connection: unknown, _method: unknown, route: string) =>
     Promise.resolve(
-      route === "/api/v1/projects/{project_id}/pipelines"
-        ? { pipelines: [] }
-        : route === "/api/v1/projects/{project_id}/datasets"
-          ? { datasets: engine.datasets }
-          : route === "/api/v1/templates"
-            ? { templates: [], warnings: [] }
-            : route === "/api/v1/port-types"
-              ? { port_types: [], compatibility: [] }
-              : route === "/api/v1/blocks/{block_id}"
-                ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
-                : { blocks: [] },
+      route === "/api/v1/projects/open"
+        ? engine.opened
+        : route === "/api/v1/projects/{project_id}/pipelines"
+          ? { pipelines: [] }
+          : route === "/api/v1/projects/{project_id}/datasets"
+            ? { datasets: engine.datasets }
+            : route === "/api/v1/templates"
+              ? { templates: [], warnings: [] }
+              : route === "/api/v1/port-types"
+                ? { port_types: [], compatibility: [] }
+                : route === "/api/v1/blocks/{block_id}"
+                  ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
+                  : { blocks: [] },
     ),
 }));
 
@@ -76,6 +82,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   engine.datasets = [];
+  engine.opened = null;
   useCanvasView.setState({ focusMode: false, region: null });
   useDrawer.setState(useDrawer.getInitialState(), true);
   usePanel.setState({ open: false, nodeId: null, poppedOut: false });
@@ -423,6 +430,37 @@ describe("App", () => {
     });
     expect(saveFile).toHaveBeenCalledWith(expect.any(String), "Octane.vcm", "vcm");
     vi.unstubAllGlobals();
+  });
+
+  it("opens Report a problem from the Help command", async () => {
+    renderApp();
+    act(() => {
+      dispatchCommand("help.report_problem");
+    });
+    expect(
+      await screen.findByRole("dialog", { name: "Report a problem or send feedback" }),
+    ).toBeTruthy();
+  });
+
+  it("restores the project of a crashed session and keeps track of where the user is", async () => {
+    engine.opened = { project_id: "prj_1", path: "/projects/a", name: "a" };
+    const dismissRecovery = vi.fn(() => Promise.resolve());
+    const setRecoveryPlace = vi.fn(() => Promise.resolve());
+    window.vibechem = {
+      recoveryStatus: () =>
+        Promise.resolve({ lastProjectPath: "/projects/a", lastPipelineId: "ppl_1" }),
+      dismissRecovery,
+      setRecoveryPlace,
+    } as never;
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(dismissRecovery).toHaveBeenCalledOnce());
+    expect(useProject.getState().project?.path).toBe("/projects/a");
+    expect(setRecoveryPlace).toHaveBeenLastCalledWith({
+      lastProjectPath: "/projects/a",
+      lastPipelineId: null,
+    });
+    delete window.vibechem;
   });
 
   it("renders the brand logo beside the VibeChem heading without duplicating the accessible name", () => {

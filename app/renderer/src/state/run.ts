@@ -16,8 +16,11 @@ import {
   request,
   type Schemas,
 } from "@/api/client";
+import i18n from "@/i18n";
+import type { EngineCrash } from "@/shell/CrashRecoveryBanner";
 
 import { useEngineStatus } from "./engineStatus";
+import { type PipelineNode, usePipeline } from "./pipeline";
 import { useProject, validate } from "./project";
 
 /** Why a node failed: the coded error of its `node.state` `error` event; `code` null when uncoded. */
@@ -438,10 +441,100 @@ async function resync(c: EngineConnection, projectId: string, runId: string): Pr
   }
 }
 
+interface CrashState {
+  /** The block to name in the notice (plan_phase7.md §12.6). */
+  crash: (EngineCrash & { pipelineId: string }) | null;
+  /** `<pipeline id>/<node id>` of each block that stopped the engine twice: not run again. */
+  lockedByCrash: Readonly<Record<string, true>>;
+}
+
+export const useCrashes = create<CrashState>()(() => ({ crash: null, lockedByCrash: {} }));
+
+const nameOf = (node: PipelineNode): string =>
+  node.data.label ??
+  i18n.t(`blocks.${node.data.blockId}.title`, { defaultValue: node.data.blockId });
+
+/**
+ * True, and names the block, when a run of `targets` (none: every block) would compute a block
+ * that is locked.
+ */
+export function refuseLockedRun(pipelineId: string, targets: readonly string[]): boolean {
+  const { lockedByCrash } = useCrashes.getState();
+  const { nodes, edges } = usePipeline.getState();
+  // A run also computes what its targets are built from; a set visits what is added to it.
+  const computed = new Set(targets.length > 0 ? targets : nodes.map((n) => n.id));
+  for (const id of computed) {
+    for (const edge of edges) if (edge.target === id) computed.add(edge.source);
+  }
+  const node = nodes.find((n) => computed.has(n.id) && lockedByCrash[`${pipelineId}/${n.id}`]);
+  if (node === undefined) return false;
+  useCrashes.setState({
+    crash: {
+      crashedNodeId: node.id,
+      crashedBlockName: nameOf(node),
+      crashCountForNode: 2,
+      locked: true,
+      pipelineId,
+    },
+  });
+  return true;
+}
+
+/** The running block as the main process was last told, and the pipeline of the last one. */
+let reported: string | null = null;
+let reportedPipeline = "";
+
+/** Tell the main process which block runs, so a crash of the engine is blamed on it. */
+function reportActiveNode({ nodes, jobs, hud }: RunView): void {
+  const running = (id: string): boolean => nodes[id]?.state === "running";
+  const id =
+    hud.activeNodeId !== null && running(hud.activeNodeId)
+      ? hud.activeNodeId
+      : (Object.keys(nodes).find(running) ?? null);
+  if (id === reported) return;
+  reported = id;
+  let name: string | undefined;
+  if (id !== null) {
+    const { meta, nodes: blocks } = usePipeline.getState();
+    reportedPipeline = jobs[hud.runId ?? ""]?.pipelineId || (meta?.pipeline_id ?? "");
+    // Node ids repeat between pipelines: only the shown one can give its name.
+    const block =
+      meta?.pipeline_id === reportedPipeline ? blocks.find((n) => n.id === id) : undefined;
+    name = block === undefined ? id : nameOf(block);
+  }
+  window.vibechem?.setActiveNode?.(id, name)?.catch((error: unknown) => {
+    console.error("[events] running block not reported", error);
+  });
+}
+
+/** An engine status message that may carry the block that was running when the engine ended. */
+export function handleEngineCrash(status: unknown, crash?: unknown): void {
+  if (typeof crash !== "object" || crash === null) return;
+  const blamed = { ...(crash as EngineCrash), pipelineId: reportedPipeline };
+  if (blamed.locked) {
+    useCrashes.setState((s) => ({
+      lockedByCrash: {
+        ...s.lockedByCrash,
+        [`${blamed.pipelineId}/${blamed.crashedNodeId}`]: true,
+      },
+    }));
+  }
+  // "Run again" needs an engine, so the notice waits until the restart is over.
+  if (status !== "restarting") useCrashes.setState({ crash: blamed });
+}
+
 /** Listen to `/events` while the app runs; node states of the open project go to `useRun`. */
 export function useEngineEvents(): void {
   const queries = useQueryClient();
   const generation = useEngineStatus((s) => s.generation); // a new engine has a new port
+  useEffect(() => {
+    const stopReporting = useRun.subscribe(reportActiveNode);
+    const stopStatus = window.vibechem?.onEngineStatus?.(handleEngineCrash);
+    return () => {
+      stopReporting();
+      stopStatus?.();
+    };
+  }, []);
   useEffect(() => {
     let socket: WebSocket | null = null;
     let closed = false;

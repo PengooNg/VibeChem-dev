@@ -4,7 +4,16 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineEvent } from "@/api/client";
 
-import { applyEvent, applySnapshot, EMPTY, type RunView } from "./run";
+import { usePipeline } from "./pipeline";
+import {
+  applyEvent,
+  applySnapshot,
+  EMPTY,
+  handleEngineCrash,
+  refuseLockedRun,
+  type RunView,
+  useCrashes,
+} from "./run";
 
 const PROJECT = "prj_1";
 let seq = 100;
@@ -393,5 +402,44 @@ describe("a run that fails without a failed node (R124)", () => {
   it("ignores an error log that belongs to no run", () => {
     const log = { ...logged(), run_id: null } as EngineEvent;
     expect(applyEvent(EMPTY, log, PROJECT).jobs).toEqual({});
+  });
+});
+
+describe("engine crashes", () => {
+  const crash = {
+    crashedNodeId: "nd_2",
+    crashedBlockName: "PLS",
+    crashCountForNode: 1,
+    locked: false,
+  };
+  const block = (id: string) => ({
+    id,
+    position: { x: 0, y: 0 },
+    data: { blockId: "model.pls", params: {} },
+  });
+
+  it("names the block after the restart and refuses its runs once it is locked", () => {
+    usePipeline.setState({
+      nodes: [block("nd_1"), block("nd_2"), block("nd_3")] as never,
+      edges: [{ id: "e1", source: "nd_2", target: "nd_3" }],
+    });
+    handleEngineCrash("restarting", crash);
+    expect(useCrashes.getState().crash).toBeNull();
+    handleEngineCrash("restarted", crash);
+    expect(useCrashes.getState().crash).toMatchObject(crash);
+    const pipelineId = useCrashes.getState().crash?.pipelineId ?? "";
+    expect(refuseLockedRun(pipelineId, [])).toBe(false);
+
+    handleEngineCrash("restarting", { ...crash, crashCountForNode: 2, locked: true });
+    useCrashes.setState({ crash: null });
+    expect(refuseLockedRun(pipelineId, ["nd_1"])).toBe(false);
+    expect(refuseLockedRun("ppl_other", [])).toBe(false);
+    for (const targets of [[], ["nd_2"], ["nd_3"]]) {
+      expect(refuseLockedRun(pipelineId, targets)).toBe(true);
+    }
+    expect(useCrashes.getState().crash).toMatchObject({ crashedNodeId: "nd_2", locked: true });
+    handleEngineCrash("restarting", undefined); // a crash with no block running
+    useCrashes.setState({ crash: null, lockedByCrash: {} });
+    usePipeline.setState({ nodes: [], edges: [] });
   });
 });
