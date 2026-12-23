@@ -14,13 +14,15 @@ from vibechem_core.block import (
     BLOCK_INPUT_AXIS_MISMATCH,
     BLOCK_INPUT_REQUIREMENT_MISSING,
     BLOCK_PARAM_INVALID,
+    Block,
     State,
     load_state,
+    param_specs,
     parse_params,
     save_state,
 )
 from vibechem_core.blocks.data.transform_columns import TransformColumns, TransformColumnsParams
-from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.model.pls import PLS, PLSParams, original_y
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_COLUMNS
 from vibechem_core.blocks.preprocess.scaling import (
     Autoscale,
@@ -330,6 +332,68 @@ def test_scale_state_works_as_the_pls_y_transform(method: str) -> None:
     assert model.values["y_transform"] is True
 
 
+@pytest.mark.parametrize("algorithm", ["nipals", "simpls"])
+@pytest.mark.parametrize(
+    ("offset", "scale"), [(3.0, 0.25), (3.0, -0.25), (0.0, -1.0), (100.0, 1.0)]
+)
+def test_shift_scale_of_y_works_as_the_pls_y_transform(
+    offset: float, scale: float, algorithm: str, tmp_path: Path
+) -> None:
+    """PLS with one Y column does not change with an affine map of y (METHODS.md#y-scaling)."""
+    rng = np.random.default_rng(5)
+    train = make_dataset(y=rng.normal(5.0, 2.0, size=(12, 1)))
+    params = parse_params(
+        ScaleParams, {"method": "shift_scale", "target": "y", "offset": offset, "scale": scale}
+    )
+    pls = parse_params(
+        PLSParams, {"n_components": 2, "n_components_mode": "fixed", "algorithm": algorithm}
+    )
+    save_state(Scale().fit(train, params), tmp_path / "state")
+    state = load_state(tmp_path / "state")
+    scaled = Scale().apply(train, params, state)
+    model = PLS().fit(scaled, pls, y_transform=state)
+    plain = PLS().fit(train, pls)
+    assert_close(
+        PLS().apply(scaled, pls, model)["y_pred_c0"],
+        PLS().apply(train, pls, plain)["y_pred_c0"],
+        rtol=1e-10, atol=1e-12, name="predictions in original units",
+    )  # fmt: skip
+    assert train.y is not None
+    assert_close(original_y(model, scaled), train.y, rtol=1e-12, atol=1e-12, name="original_y")
+
+
+@pytest.mark.parametrize(("offset", "scale"), [(3.0, 0.25), (3.0, -0.25), (0.0, -1.0), (0.0, 2.0)])
+@pytest.mark.parametrize("centred", [False, True])
+def test_y_that_did_not_come_through_shift_scale_is_rejected(
+    offset: float, scale: float, centred: bool
+) -> None:
+    y = np.array([[-2.0], [-1.0], [0.0], [1.0], [2.0]])  # -y has the same mean, SD and range
+    raw = make_dataset(y=y if centred else y + 5.0)
+    params = parse_params(
+        ScaleParams, {"method": "shift_scale", "target": "y", "offset": offset, "scale": scale}
+    )
+    state = Scale().fit(raw, params)
+    other = raw.subset(np.arange(4))  # scaled by a transform that was fitted on other rows
+    pls = parse_params(PLSParams, {"n_components": 1, "n_components_mode": "fixed"})
+    for spectra in (raw, Scale().apply(other, params, state)):
+        with pytest.raises(BlockInputError) as info:
+            PLS().fit(spectra, pls, y_transform=state)
+        assert info.value.code == BLOCK_INPUT_REQUIREMENT_MISSING
+        assert info.value.params["requirement"] == "y_scaled_by_transform"
+
+
+def test_a_negative_scale_does_not_switch_the_centring_check_off() -> None:
+    """A state without the ``shift_scale`` mark must be centred, whatever its sign."""
+    raw = scaling_data()
+    state = State(
+        {"target": "y", "y_columns": ["c0", "c1"]},
+        {"mean": np.array([1.0, 1.0]), "scale": np.array([-2.0, -2.0])},
+    )
+    with pytest.raises(BlockInputError) as info:
+        PLS().fit(raw, PLSParams(n_components=2), y_transform=state)
+    assert info.value.params["requirement"] == "y_scaled_by_transform"
+
+
 def test_scale_keeps_the_input_checks_and_warnings() -> None:
     data = scaling_data()
     flat = data.with_X(np.column_stack([data.X[:, :3], np.ones(12)]))
@@ -363,3 +427,25 @@ def test_metadata_of_both_blocks() -> None:
         "data.transform_columns", "1.0.0", "glyph-transform",
     )  # fmt: skip
     assert meta.fitted is False
+
+
+def ui(block: type[Block]) -> dict[str, tuple[bool, str | None, bool]]:
+    """The Block Panel metadata of every parameter (DATA_MODEL.md §9.4)."""
+    return {k: (s.essential, s.control, s.preview) for k, s in param_specs(block.params_type)}
+
+
+def test_block_panel_metadata_of_both_blocks() -> None:
+    assert ui(Scale) == {
+        "method": (True, "segmented", True),
+        "target": (True, "segmented", True),
+        "offset": (True, None, True),
+        "scale": (True, None, True),
+    }
+    assert ui(TransformColumns) == {
+        "target": (True, "segmented", True),
+        "columns": (True, "column_picker", True),
+        "method": (True, "segmented", True),
+        "exponent": (True, "slider", True),
+        "offset": (False, None, True),
+        "overwrite": (False, None, True),
+    }

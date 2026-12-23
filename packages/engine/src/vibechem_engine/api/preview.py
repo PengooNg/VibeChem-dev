@@ -90,6 +90,8 @@ _LIVE_DATA = frozenset(
 _ALL_PAIRS = frozenset({"split.kennard_stone", "split.duplex", "split.spxy"})
 """Splits that compare every pair of rows: sampled above ``_PAIR_ROWS`` during a drag."""
 _PAIR_ROWS = 500
+_FULL_LINES = 200
+"""Spectra drawn when every row is computed (2,000 x 2,000 values would be 30 MB of JSON)."""
 _SPLIT_IDS = 50
 _BOX_VALUES = 100
 _LIVE_TABLE_ROWS = 20
@@ -406,8 +408,8 @@ def live_preview(
     stored output or ``None``; an upstream node without one is run too, if it is light.
     Row-wise blocks see at most ``max_rows`` evenly spread rows (``None``: all) and fitted
     ones are fitted on those; the other blocks see every row (``_row_wise``), and only the
-    lines sent are sampled. ``seed`` is the run's root seed, so a split picks the same rows
-    as the run. Nothing is stored.
+    lines sent are sampled (at most ``_FULL_LINES`` for ``None``). ``seed`` is the run's root
+    seed, so a split picks the same rows as the run. Nothing is stored.
     """
     started = time.perf_counter()
     nodes = {n["node_id"]: n for n in doc["nodes"]}
@@ -512,13 +514,13 @@ def live_preview(
     elif registry.meta(block_id).block_class == "stats":
         shown |= {"kind": "stats", "stats": _stats_preview(block_id, before, parsed, results)}
     elif after is not None:
-        lines = MAX_LINES if max_rows is None else max_rows
+        lines = _FULL_LINES if max_rows is None else max_rows
         first, second = _sample(before, lines), _sample(after, lines)
         x, y = decimate_minmax(first.axis.values, first.X, width)
         x_after, y_after = decimate_minmax(second.axis.values, second.X, width)
         shown |= {
             "kind": "spectra_before_after",
-            "n_shown_rows": first.n_samples,
+            "n_shown_rows": second.n_samples,
             "axis": x.tolist(),
             "axis_unit": first.axis.unit,
             "after_axis": None if second.axis == first.axis else x_after.tolist(),

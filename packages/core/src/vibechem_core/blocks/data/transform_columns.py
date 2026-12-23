@@ -37,12 +37,23 @@ from vibechem_core.errors import BlockInputError, ErrorParam, ParamError
 
 @dataclass(frozen=True)
 class TransformColumnsParams:
-    target: str = Param("y", choices=("y", "metadata"))
-    columns: str = Param("")  # shortcut: no names with a comma, until the ``list`` type (R134)
-    method: str = Param("log10", choices=("log10", "ln", "sqrt", "power", "inverse"))
-    exponent: float = Param(2.0, visible_if=("method", ("power",)))
-    offset: float = Param(0.0)
-    overwrite: bool = Param(True)
+    target: str = Param(
+        "y", choices=("y", "metadata"), essential=True, control="segmented", preview=True
+    )
+    # shortcut: no names with a comma, until the ``list`` type (R134)
+    columns: str = Param("", essential=True, control="column_picker", preview=True)
+    method: str = Param(
+        "log10",
+        choices=("log10", "ln", "sqrt", "power", "inverse"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    exponent: float = Param(
+        2.0, visible_if=("method", ("power",)), essential=True, control="slider", preview=True
+    )
+    offset: float = Param(0.0, preview=True)
+    overwrite: bool = Param(True, preview=True)
 
 
 class TransformColumns(Block):

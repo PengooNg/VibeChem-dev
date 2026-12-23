@@ -140,7 +140,7 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
             raise PackageError(f"{block_id} upstream of the model cannot be packaged", "node_id")
         if block_id == DATASET_BLOCK:
             sources.append(nid)
-        elif nodes[nid].get("params", {}).get("target") == "y":
+        elif _changes_y(nodes[nid], registry):
             # a y-scaler needs Y at prediction and moves the Y range into scaled units
             raise PackageError("A block that scales Y upstream of the model cannot be packaged", "node_id")  # fmt: skip
         elif block_class != "split" and _draws_again(registry.get(block_id)):
@@ -209,6 +209,12 @@ def _lv_picker(
             "node_id",
         )
     return pickers.pop()
+
+
+def _changes_y(node: Mapping[str, Any], registry: Registry) -> bool:
+    """Whether ``target`` of the node is ``y``: the stored value, or else the block's default."""
+    default = getattr(registry.get(node["block_id"]).params_type(), "target", None)
+    return node.get("params", {}).get("target", default) == "y"
 
 
 def _draws_again(block: type[Block]) -> bool:
@@ -404,11 +410,7 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
         for nid, b in nodes.items()
     ):
         raise _invalid("pipeline", detail="the nodes are not the model and its data/preprocess/select inputs")  # fmt: skip
-    if any(
-        n.get("params", {}).get("target") == "y"
-        for n in doc["nodes"]
-        if n["node_id"] != ad.model_node
-    ):
+    if any(_changes_y(n, registry) for n in doc["nodes"] if n["node_id"] != ad.model_node):
         raise _invalid("pipeline", detail="a block scaling Y upstream of the model cannot be used")
     if sum(e["to_node"] == ad.model_node and e["to_port"] == "spectra" for e in doc["edges"]) != 1:
         raise _invalid("pipeline", detail="the model needs exactly one spectra input")

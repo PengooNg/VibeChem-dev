@@ -142,6 +142,104 @@ def test_max_rows_null_uses_every_row(project: Project, dataset_id: str) -> None
     assert len(found["before"]) == len(found["after"]) == 60
 
 
+def many_rows(project: Project, tmp_path: Path) -> str:
+    """The gasoline spectra five times over (300 rows, 100 replicates of 3), octane + block no."""
+    head, *rows = CSV.read_text(encoding="utf-8").splitlines()
+    out = [f"replicate,{head}"]
+    for i in range(300):
+        _, octane, spectrum = rows[i % 60].split(",", 2)
+        out.append(f"R{i // 3},{i + 1},{float(octane) + i // 60},{spectrum}")
+    path = tmp_path / "many.csv"
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    changes = {"sample_id": "sample", "group_id": "replicate", "y": ["octane"], "metadata": []}
+    response = project.import_csv(path, **changes)
+    assert response.status_code == 201, response.text
+    return str(response.json()["dataset_id"])
+
+
+def test_full_data_is_fitted_on_every_row_and_draws_at_most_200(
+    project: Project, tmp_path: Path
+) -> None:
+    dataset = many_rows(project, tmp_path)
+    data = load_dataset(project.folder, dataset)
+    rows = np.linspace(0, 299, 200, dtype=int)
+
+    pipeline_id = chain(project, dataset, ("preprocess.scale", {}))
+    found = shown(project, pipeline_id, "nd_s0", max_rows=None, width=2000)
+    assert (found["n_total_rows"], found["n_shown_rows"]) == (300, 200)
+    assert [len(found[k]) for k in ("before", "after", "sample_ids")] == [200, 200, 200]
+    assert found["sample_ids"] == [data.sample_ids[i] for i in rows]
+    assert found["before"] == data.X[rows].tolist()
+    scaled = (data.X - data.X.mean(axis=0)) / data.X.std(axis=0, ddof=1)  # mean and SD of all 300
+    np.testing.assert_allclose(found["after"], scaled[rows], rtol=0, atol=1e-10)
+    # a drag may ask for more lines by name
+    assert shown(project, pipeline_id, "nd_s0", max_rows=250)["n_shown_rows"] == 250
+
+    split = shown(project, chain(project, dataset, ("split.random", {})), "nd_s0", max_rows=None)
+    assert (split["n_total_rows"], split["split_counts"]["n_total"]) == (300, 300)
+
+    average = shown(
+        project, chain(project, dataset, ("data.average", {})), "nd_s0", max_rows=None, width=2000
+    )
+    assert (average["n_total_rows"], average["n_shown_rows"]) == (300, 100)  # 100 averages drawn
+    assert (len(average["before"]), len(average["after"])) == (200, 100)
+    np.testing.assert_allclose(
+        average["after"], data.X.reshape(100, 3, -1).mean(axis=1), rtol=0, atol=1e-12
+    )
+
+
+def test_scale_shows_the_candidate_method(project: Project, dataset_id: str) -> None:
+    pipeline_id = chain(project, dataset_id, ("preprocess.scale", {}))
+    X = load_dataset(project.folder, dataset_id).X[np.linspace(0, 59, 20, dtype=int)]
+    centred = X - X.mean(axis=0)
+    for params, expected in (
+        ({}, centred / X.std(axis=0, ddof=1)),
+        ({"method": "mean_centre"}, centred),
+        ({"method": "pareto"}, centred / np.sqrt(X.std(axis=0, ddof=1))),
+        ({"method": "range_scale"}, centred / np.ptp(X, axis=0)),
+        ({"method": "shift_scale", "offset": 1.0, "scale": -2.0}, 1.0 - 2.0 * X),
+        ({"target": "y"}, X),  # the spectra do not change
+    ):
+        found = shown(project, pipeline_id, "nd_s0", params=params, width=2000)
+        assert found["kind"] == "spectra_before_after"
+        assert (found["n_total_rows"], found["n_shown_rows"]) == (60, 20)
+        np.testing.assert_allclose(found["after"], expected, rtol=0, atol=1e-9, err_msg=str(params))
+    bad = {"method": "shift_scale", "target": "y", "scale": 0.0}
+    body = check_error(
+        preview(project, pipeline_id, "nd_s0", params=bad), 422, "BLOCK_PARAM_INVALID"
+    )
+    assert body["params"]["param_id"] == "scale"
+
+
+def test_transform_columns_keeps_the_spectra_and_feeds_the_next_block(
+    project: Project, tmp_path: Path
+) -> None:
+    dataset = grouped(project, tmp_path)
+    tests = ("stats.group_tests", {"test": "ttest_ind"})
+    pipeline_id = chain(project, dataset, ("data.transform_columns", {}), tests)
+    found = shown(project, pipeline_id, "nd_s0")
+    assert found["kind"] == "spectra_before_after"
+    assert (found["n_total_rows"], found["n_shown_rows"]) == (60, 20)
+    assert found["after"] == found["before"]
+    assert found["after_axis"] is None
+
+    data = load_dataset(project.folder, dataset)
+    assert data.y is not None
+    octane = data.y[:, 0]
+    box = shown(project, pipeline_id, "nd_s1")["stats"]["groups"][0]
+    np.testing.assert_allclose(box["values"], np.log10(octane[np.asarray(data.classes) == "a"]))
+
+    # the lowest octane number is in no drawn row, but its logarithm still does not exist
+    drawn = np.linspace(0, 59, 2, dtype=int)
+    assert int(octane.argmin()) not in drawn
+    body = check_error(
+        preview(project, pipeline_id, "nd_s0", params={"offset": -octane.min()}, max_rows=2),
+        422,
+        "BLOCK_PARAM_INVALID",
+    )
+    assert body["params"]["param_id"] == "method"
+
+
 def test_cut_gives_the_new_axis_next_to_the_full_one(project: Project, dataset_id: str) -> None:
     pipeline_id = chain(project, dataset_id, ("preprocess.cut", {}))
     found = shown(project, pipeline_id, "nd_s0", params={"ranges": [[1000.0, 1100.0]]}, width=2000)

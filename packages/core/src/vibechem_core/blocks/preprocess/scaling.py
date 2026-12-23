@@ -9,7 +9,7 @@ Ports:          in  -> spectra   : Spectra
                 out -> transform : Transform
 Reference:      van den Berg et al. (2006), BMC Genomics 7, 142
 METHODS:        docs/METHODS.md#mean-centre, #autoscale, #pareto, #range-scale, #shift-scale,
-                #y-scaling
+                #y-scaling, #scale
 Implementation: own NumPy code (StandardScaler uses ddof 0, METHODS.md N2)
 Fitted:         Yes (column means and SDs learned in ``fit`` from training rows only)
 Reviewer:       Quan
@@ -125,11 +125,17 @@ class RangeScale(_ColumnScaling):
 @dataclass(frozen=True)
 class ScaleParams:
     method: str = Param(
-        "autoscale", choices=("mean_centre", "autoscale", "pareto", "range_scale", "shift_scale")
+        "autoscale",
+        choices=("mean_centre", "autoscale", "pareto", "range_scale", "shift_scale"),
+        essential=True,
+        control="segmented",
+        preview=True,
     )
-    target: str = Param("X", choices=("X", "y"))
-    offset: float = Param(0.0, visible_if=("method", ("shift_scale",)))
-    scale: float = Param(1.0, visible_if=("method", ("shift_scale",)))
+    target: str = Param("X", choices=("X", "y"), essential=True, control="segmented", preview=True)
+    offset: float = Param(
+        0.0, visible_if=("method", ("shift_scale",)), essential=True, preview=True
+    )
+    scale: float = Param(1.0, visible_if=("method", ("shift_scale",)), essential=True, preview=True)
 
 
 class Scale(Block):
@@ -156,12 +162,16 @@ class Scale(Block):
                 BLOCK_PARAM_INVALID,
                 {"param_id": "scale", "reason": "constraint", "constraint": "scale != 0"},
             )
-        k = _y(spectra, None).shape[1]
-        inverse = {
+        y = _y(spectra, None)
+        k = y.shape[1]
+        arrays = {
             "mean": np.full(k, -params.offset / params.scale),
             "scale": np.full(k, 1.0 / params.scale),
+            # not centred, so a model needs the scaled training y to tell it from a raw one
+            "y_scaled": params.scale * y + params.offset,
         }
-        return _state(spectra, "y", inverse)
+        state = _state(spectra, "y", arrays)
+        return State({**state.values, "method": "shift_scale"}, arrays)
 
     def apply(self, spectra: SpectralDataset, params: ScaleParams, state: State) -> SpectralDataset:
         step = f"Scale(method={params.method}, target={state.values['target']}"
