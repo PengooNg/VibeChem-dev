@@ -3,20 +3,32 @@
 //
 // Nothing in `learn/content/` or `i18n/*/learn.json` is imported at app start: each block's module
 // and the `learn` i18n namespace are loaded on demand via dynamic `import()`.
+import { createElement } from "react";
+
 import i18next from "@/i18n";
 
+import type * as Animations from "./animations";
 import type { LearnAnimation, LearnContent, LearnLoader } from "./types";
 
-// A file `animations/<block id>.tsx` with a default-exported component fills that page's slot.
-const ANIMATIONS: Readonly<Record<string, LearnAnimation>> = import.meta.glob<
-  Awaited<ReturnType<LearnAnimation>>
->(["./animations/*.tsx", "!./animations/*.test.tsx"]);
+/** The animations are a chunk of their own, loaded with the first page. */
+let animations: typeof Animations | null = null;
+/** One loader per block, so the slot that shows it does not load again on every render. */
+const animationLoaders = new Map<string, LearnAnimation>();
 
 /** The loader for a page's animation, or undefined (no slot is drawn). */
 export function findLearnAnimation(content: LearnContent): LearnAnimation | undefined {
-  return (
-    content.animation ?? ANIMATIONS[`./animations/${content.animationId ?? content.blockId}.tsx`]
-  );
+  if (content.animation !== undefined) return content.animation;
+  const id = content.animationId ?? content.blockId;
+  const entry = animations?.getAnimationForBlock(id);
+  if (entry === undefined || entry === null) return undefined;
+  let loader = animationLoaders.get(id);
+  if (loader === undefined) {
+    // The animation runs its own clock, so it takes none of the slot's props.
+    const Animation = () => createElement(entry.Component);
+    loader = () => Promise.resolve({ default: Animation });
+    animationLoaders.set(id, loader);
+  }
+  return loader;
 }
 
 const BUILTIN_LOADERS: Readonly<Record<string, LearnLoader>> = {
@@ -147,7 +159,12 @@ export async function loadLearnContent(blockId: string): Promise<LearnContent | 
   if (loader === undefined) return null;
   let pending = cache.get(blockId);
   if (pending === undefined) {
-    pending = Promise.all([ensureLearnI18n(), loader()]).then(([, mod]) => mod.default);
+    pending = Promise.all([loader(), ensureLearnI18n(), import("./animations")]).then(
+      ([mod, , loaded]) => {
+        animations = loaded;
+        return mod.default;
+      },
+    );
     cache.set(blockId, pending);
   }
   return pending;

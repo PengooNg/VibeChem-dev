@@ -11,7 +11,7 @@ import i18next from "@/i18n";
 import { selectedTargets, useCanvasView } from "./canvasView";
 import { type PipelineNode, usePipeline } from "./pipeline";
 import { currentDocument, flush, useProject } from "./project";
-import { markCancelling, type NodeRun, useRun } from "./run";
+import { markCancelling, type NodeRun, refuseLockedRun, useRun } from "./run";
 
 export type RunLane = "manual" | "auto";
 
@@ -161,6 +161,8 @@ export async function startRun(options: {
     await flush();
     const meta = usePipeline.getState().meta;
     if (meta === null) return null;
+    // A block that stopped the engine twice is not run again before the app restarts.
+    if (refuseLockedRun(meta.pipeline_id, options.targets ?? [])) return null;
     const c = await getEngineConnection();
     const res = await request(c, "post", "/api/v1/projects/{project_id}/runs", {
       path: { project_id: project.project_id },

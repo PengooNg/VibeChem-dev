@@ -13,6 +13,7 @@ export const FAMILIES = [
   ["select", "Variable selection"],
   ["model", "Models"],
   ["stats", "Statistics"],
+  ["plot", "Plots"],
 ] as const;
 
 export interface OverviewOption {

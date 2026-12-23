@@ -8,10 +8,13 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 contextBridge.exposeInMainWorld("vibechem", {
   /** Port + session token of the local engine (DATA_MODEL.md §1). */
   engine: (): Promise<unknown> => ipcRenderer.invoke("engine:connection"),
-  /** Calls `listener` when the engine is restarted after a crash; returns the way to stop it. */
-  onEngineStatus: (listener: (status: unknown) => void): (() => void) => {
-    const handler = (_event: unknown, status: unknown): void => {
-      listener(status);
+  /**
+   * Calls `listener` when the engine is restarted after a crash, with the block that was running
+   * when there was one; returns the way to stop it.
+   */
+  onEngineStatus: (listener: (status: unknown, crash?: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, status: unknown, crash?: unknown): void => {
+      listener(status, crash);
     };
     ipcRenderer.on("engine:status", handler);
     return () => {
@@ -119,6 +122,31 @@ contextBridge.exposeInMainWorld("vibechem", {
   setRunContext: (context: unknown): void => {
     ipcRenderer.send("diagnostics:context", context);
   },
+  /** Named sets of defaults; each change answers with the list as it is afterwards. */
+  profiles: {
+    list: (): Promise<unknown> => ipcRenderer.invoke("profiles:list"),
+    create: (name: string): Promise<unknown> => ipcRenderer.invoke("profiles:create", name),
+    switchTo: (id: string | null): Promise<unknown> => ipcRenderer.invoke("profiles:switch", id),
+    update: (id: string, patch: unknown): Promise<unknown> =>
+      ipcRenderer.invoke("profiles:update", id, patch),
+    remove: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:delete", id),
+    exportProfile: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:export", id),
+    importProfile: (): Promise<unknown> => ipcRenderer.invoke("profiles:import"),
+  },
+  /** What there is to restore after a crash, or null. */
+  recoveryStatus: (): Promise<unknown> => ipcRenderer.invoke("recovery:status"),
+  dismissRecovery: (): Promise<unknown> => ipcRenderer.invoke("recovery:dismiss"),
+  /** Where the user is now: what a restore opens again. */
+  setRecoveryPlace: (place: unknown): Promise<unknown> =>
+    ipcRenderer.invoke("recovery:place", place),
+  /** The block the engine is running, or null: a crash is blamed on it. */
+  setActiveNode: (nodeId: string | null, blockName?: string): Promise<unknown> =>
+    ipcRenderer.invoke("engine:active-node", nodeId, blockName),
+  /** The diagnostics block, without paths, file names and data. */
+  reportDiagnostics: (): Promise<unknown> => ipcRenderer.invoke("problem:diagnostics"),
+  /** Hands a problem report to the browser or the mail program. */
+  openReport: (target: "github" | "email", report: unknown): Promise<unknown> =>
+    ipcRenderer.invoke("problem:open", target, report),
 });
 
 // The native menu is in the main process; tell it the page's language, now and on every change.

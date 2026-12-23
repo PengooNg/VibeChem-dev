@@ -65,6 +65,7 @@ describe("docs index", () => {
       "Variable selection",
       "Models",
       "Statistics",
+      "Plots",
     ]);
     for (const name of [
       "Getting started",
