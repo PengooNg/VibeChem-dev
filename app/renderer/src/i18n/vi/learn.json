@@ -2291,6 +2291,195 @@
         "limit_small_groups_ties": "Mỗi nhóm cần ít nhất hai quan sát và Wilcoxon cần độ dài bằng nhau; nhiều hòa hạng hoặc hiệu toàn zero làm giảm công suất hoặc phát zero_variance, nên kiểm tra dữ liệu thô.",
         "limit_multiple_testing": "Kiểm định nhiều nhóm hoặc bước sóng làm tăng dương tính giả; hãy chỉ định trước các so sánh, dùng hiệu chỉnh đa bội và thận trọng với các so sánh cặp hậu kiểm."
       }
+    },
+    "plot": {
+      "spectra": {
+        "summary": "Vẽ phổ hoặc trung bình nhóm kèm dải SD trên trục phổ.",
+        "overview": "Đồ thị phổ vẽ từng hàng dưới dạng đường hoặc trung bình nhóm kèm dải SD tuỳ chọn trên trục phổ gốc. colour_by dùng cột văn bản làm nhóm và cột số làm thang màu; x_range cắt các điểm trục và x_unit đổi đơn vị hiển thị. Không huấn luyện.",
+        "intuition": "Trình bày toàn bộ hình dáng phổ và sự khác nhau giữa các lần đo hay nhóm trong nháy mắt.",
+        "popover_use": "Kiểm tra phổ gốc hoặc đã tiền xử lý, trung bình nhóm, độ lệch SD và đơn vị trục trước khi mô hình hoá.",
+        "sym": {
+          "x": "vị trí trục (bước sóng, số sóng hoặc chỉ số)",
+          "y": "cường độ tín hiệu tại x",
+          "n": "số phổ trong nhóm của dải SD"
+        },
+        "use_nir": "Kiểm tra phổ NIR gốc, tán xạ và lệch đường nền trước SNV hoặc Savitzky–Golay.",
+        "use_ir": "So sánh biên dạng hấp thụ hoặc truyền qua giữa các mẫu và đơn vị số sóng.",
+        "use_raman": "Kiểm tra đường nền huỳnh quang, gai và độ phân tán lặp trên phổ Raman.",
+        "use_general": "Xem bất kỳ kết quả Spectra hoặc bảng có trục số trước và sau tiền xử lý.",
+        "limit_gaps": "Các điểm ngoài x_range bị bỏ khỏi đồ thị; đường không nối khoảng trống giữa các dải được giữ.",
+        "limit_dense": "Hàng nghìn phổ chồng lên nhau sẽ khó đọc; hãy vẽ trung bình nhóm hoặc tập con khi n lớn."
+      },
+      "scatter": {
+        "summary": "Vẽ một điểm mỗi hàng từ hai cột số với màu, cỡ, nhãn và panel tuỳ chọn.",
+        "overview": "Biểu đồ phân tán lấy x và y từ cột số, tô màu điểm theo nhóm hoặc cột liên tục, đặt cỡ theo cột số, gắn nhãn theo cột văn bản và chia panel theo cột khác. Hàng thiếu x hoặc y bị bỏ và đếm trong cảnh báo. Cài sẵn điền cột điểm PCA hoặc dự đoán so với đo đạc và thêm đường 1:1 cho trường hợp sau. Không huấn luyện.",
+        "intuition": "Ghép hai đại lượng theo từng mẫu để thấy cụm, xu hướng và ngoại lai.",
+        "popover_use": "Vẽ điểm PCA, dự đoán so với đo đạc hoặc hai cột bất kỳ để kiểm tra quan hệ.",
+        "sym": {
+          "x": "giá trị số trên trục hoành",
+          "y": "giá trị số trên trục tung",
+          "n": "số hàng được vẽ có x và y hữu hạn"
+        },
+        "use_nir": "Kiểm tra dự đoán so với tham chiếu và tách cụm điểm PCA cho mẫu NIR.",
+        "use_ir": "So sánh hai dải hấp thụ hoặc biến siêu dữ liệu cho mẫu hồng ngoại.",
+        "use_raman": "Xem tỉ số đỉnh hoặc hai điểm thành phần của phổ Raman để tìm cụm và trôi.",
+        "use_general": "Liên hệ hai cột số bất kỳ với màu, cỡ, nhãn và chia panel.",
+        "limit_missing": "Hàng không có x hoặc y hữu hạn bị bỏ khỏi đồ thị và chỉ được đếm trong cảnh báo.",
+        "limit_overplot": "Chồng điểm che mật độ ở dữ liệu lớn; hãy dùng độ trong suốt, điểm nhỏ hơn hoặc chia khoảng."
+      },
+      "box": {
+        "summary": "Tóm tắt từng nhóm bằng tứ phân vị, râu, trung bình và tuỳ chọn khía hoặc điểm mẫu.",
+        "overview": "Biểu đồ hộp tính tứ phân vị, râu đến giá trị xa nhất trong 1,5 IQR, trung bình và khoảng lõm trung vị tuỳ chọn cho từng nhóm hoặc panel. Giá trị ngoài râu luôn được ghi là ngoại lai; show_points thêm mọi điểm hữu hạn. Giá trị thiếu bị bỏ và đếm trong cảnh báo. Không huấn luyện.",
+        "intuition": "So sánh trung vị, độ phân tán và ngoại lai giữa các nhóm mà không giả định phân bố.",
+        "popover_use": "So sánh giá trị tham chiếu hoặc đặc trưng dải giữa giống, lô hoặc lớp.",
+        "sym": {
+          "q1": "tứ phân vị thứ nhất (bách phân vị 25)",
+          "median": "trung vị (bách phân vị 50)",
+          "q3": "tứ phân vị thứ ba (bách phân vị 75)"
+        },
+        "use_nir": "So sánh phân bố tham chiếu protein hoặc độ ẩm giữa các lô sản xuất hay giống.",
+        "use_ir": "Sàng lọc đặc trưng dải hoặc nhóm siêu dữ liệu có độ phân tán lệch trước hiệu chuẩn.",
+        "use_raman": "So sánh cường độ đỉnh Raman lặp giữa các xử lý và phát hiện ngoại lai.",
+        "use_general": "Tóm tắt cột số bất kỳ theo nhóm bằng tứ phân vị và ngoại lai được đánh dấu.",
+        "limit_small": "Nhóm chỉ có một hai giá trị cho ít thông tin tứ phân vị; hãy xem điểm hoặc dùng biểu đồ điểm.",
+        "limit_outliers": "Cờ ngoại lai liệt kê giá trị ngoài 1,5 IQR, không chứng minh lỗi đo; kiểm tra lịch sử mẫu trước khi loại."
+      },
+      "violin": {
+        "summary": "Vẽ mật độ hạt nhân và tứ phân vị từng nhóm dưới dạng violin, tuỳ chọn kèm điểm mẫu.",
+        "overview": "Biểu đồ violin ước lượng mật độ hạt nhân Gauss cho từng nhóm trên lưới 128 điểm trải rộng hai lần bề rộng dải ngoài miền quan sát và phủ thống kê hộp. Bề rộng dải theo Scott, Silverman hoặc hệ số tuỳ chỉnh. Nhóm phương sai bằng 0 không có mật độ và được nêu trong cảnh báo. Không huấn luyện.",
+        "intuition": "Cho thấy nhóm là đơn đỉnh, lệch hay tách thành các nhóm con, không chỉ tứ phân vị.",
+        "popover_use": "Kiểm tra hình dáng phân bố và tính đa đỉnh của giá trị tham chiếu hoặc diện tích dải theo nhóm.",
+        "sym": {
+          "x": "giá trị đo",
+          "h": "bề rộng dải hạt nhân h = hệ số × SD",
+          "n": "số quan trắc trong nhóm"
+        },
+        "use_nir": "Xem giá trị tính trạng hoặc độ ẩm trong nhóm hiệu chuẩn NIR có lệch hay đa đỉnh không.",
+        "use_ir": "So sánh phân bố diện tích dải giữa các xử lý với hình dáng mật độ rõ ràng.",
+        "use_raman": "Phát hiện tỉ số đỉnh Raman hai đỉnh có thể chỉ pha khoáng hoặc mô hỗn hợp.",
+        "use_general": "Khảo sát hình dáng phân bố cột số bất kỳ theo nhóm trước khi chọn kiểm định hoặc mô hình.",
+        "limit_kde": "Mật độ hạt nhân làm mượt khoảng trống và có thể tạo đỉnh giả ở nhóm nhỏ; hãy kiểm tra điểm mẫu và n.",
+        "limit_bandwidth": "Bề rộng dải quá lớn che dạng hai đỉnh, quá nhỏ làm nổi đỉnh nhiễu; hãy so sánh các bề rộng."
+      },
+      "distribution": {
+        "summary": "Vẽ biểu đồ tần số với biên khoảng dùng chung và tuỳ chọn đường chuẩn tắc hoặc mật độ hạt nhân.",
+        "overview": "Biểu đồ tần số dùng chung biên khoảng cho mọi nhóm và panel, chọn số khoảng tự động theo quy tắc Sturges và Freedman–Diaconis hoặc số cố định. Cột biểu thị tần số hoặc mật độ và có thể phủ đường chuẩn tắc hoặc mật độ hạt nhân co theo cột. Giá trị thiếu bị bỏ và đếm trong cảnh báo. Không huấn luyện.",
+        "intuition": "Cho thấy giá trị dồn ở đâu, trải rộng bao nhiêu và các nhóm có cùng thang đo không.",
+        "popover_use": "Kiểm tra phân bố giá trị tham chiếu hoặc phần dư và chọn phép biến đổi hay ngưỡng.",
+        "sym": {
+          "x": "giá trị được chia khoảng",
+          "count": "số quan trắc trong một khoảng",
+          "density": "tần số chia cho tổng số và độ rộng khoảng"
+        },
+        "use_nir": "Xem phân bố độ ẩm hoặc protein để quyết định biến đổi log hoặc ngưỡng cắt.",
+        "use_ir": "Xem phân bố tích phân dải hoặc tỉ số trên một tập mẫu.",
+        "use_raman": "Xem phân bố cường độ đỉnh và quyết định loại phổ ngoại lai.",
+        "use_general": "Tóm tắt cột số bất kỳ hoặc phần dư kiểm định thành biểu đồ tần số kèm đường cong tuỳ chọn.",
+        "limit_bins": "Quá ít khoảng che hình dáng, quá nhiều gây nhiễu; tự động Sturges và Freedman–Diaconis bị giới hạn 200.",
+        "limit_curve": "Đường chuẩn tắc hoặc KDE đã khớp chỉ là hướng dẫn thị giác co theo cột, không phải kiểm định chuẩn tắc."
+      },
+      "bar": {
+        "summary": "Vẽ cột theo hàng hoặc trung bình nhóm kèm thanh sai số SD, SE hoặc khoảng tin cậy.",
+        "overview": "Biểu đồ cột vẽ một cột mỗi hàng hoặc một cột trung bình mỗi nhóm với nửa chiều rộng sai số từ SD, SE hoặc khoảng tin cậy dựa trên phân bố t. Cài sẵn vẽ điểm VIP hoặc hệ số hồi quy và có thể thêm đường tham chiếu VIP = 1. Giá trị thiếu bị bỏ và đếm trong cảnh báo. Không huấn luyện.",
+        "intuition": "So sánh trực tiếp vài phạm trù hoặc biến và cho thấy độ bất định của từng trung bình.",
+        "popover_use": "Vẽ điểm VIP, hệ số hồi quy hoặc đặc trưng dải đã chọn để diễn giải.",
+        "sym": {
+          "y": "chiều cao cột (giá trị hoặc trung bình nhóm)",
+          "n": "số quan trắc đằng sau một cột",
+          "sd": "độ lệch chuẩn mẫu với n − 1"
+        },
+        "use_nir": "So sánh điểm VIP của bước sóng hoặc cường độ dải trung bình giữa các nhóm.",
+        "use_ir": "Hiển thị hệ số hồi quy theo dải để xem nhóm chức nào chi phối mô hình.",
+        "use_raman": "So sánh diện tích hoặc cường độ đỉnh trung bình giữa các lớp mẫu kèm thanh sai số.",
+        "use_general": "Tóm tắt cột số bất kỳ theo hàng hoặc nhóm thành biểu đồ cột kèm thanh sai số.",
+        "limit_error": "Thanh sai số cần group_by; nếu không có nhóm, chúng sẽ giả vờ mỗi cột có độ phân tán.",
+        "limit_scale": "Độ dài cột phụ thuộc mốc 0; trục bị cắt hoặc trộn đơn vị làm phóng đại khác biệt."
+      },
+      "line": {
+        "summary": "Vẽ đường theo cột và nhóm, hoặc biên dạng phổ, kèm dải SD hoặc SE tuỳ chọn.",
+        "overview": "Biểu đồ đường vẽ một đường cho mỗi cột Y và nhóm theo cột X đã chọn, hoặc mỗi phổ một biên dạng trên trục phổ. Trung bình nhóm có thể kèm dải SD hoặc SE, và cài sẵn vẽ tải mô hình hoặc đường RMSECV theo LV kèm dấu LV đã chọn. Hàng thiếu X bị bỏ và đếm. Không huấn luyện.",
+        "intuition": "Nối các giá trị theo thứ tự để thấy xu hướng, đỉnh và đường cong trên dải bước sóng.",
+        "popover_use": "Vẽ tải, RMSECV theo biến ẩn, đường hiệu chuẩn hoặc vài biên dạng phổ.",
+        "sym": {
+          "x": "cột X có thứ tự hoặc vị trí trục phổ",
+          "y": "giá trị Y hoặc cường độ tín hiệu",
+          "se": "sai số chuẩn của trung bình SD / √n"
+        },
+        "use_nir": "Xem RMSECV theo biến ẩn và tải mô hình cho hiệu chuẩn NIR.",
+        "use_ir": "Vẽ vài biên dạng hồng ngoại hoặc phổ tải để so sánh các dải.",
+        "use_raman": "Vẽ phổ trung bình lặp kèm dải SE để đánh giá độ lặp của đỉnh.",
+        "use_general": "Vẽ cột X bất kỳ theo một hoặc nhiều cột Y kèm trung bình nhóm và dải sai số.",
+        "limit_x": "Đường nối điểm theo thứ tự X; X chưa sắp xếp hoặc trùng có thể tạo đường zigzag gây hiểu nhầm.",
+        "limit_error_curve": "Dải sai số RMSECV đọc từ cột nếp; cài sẵn thiếu các cột đó sẽ không có dải."
+      },
+      "heatmap": {
+        "summary": "Vẽ ma trận màu mẫu × biến hoặc ma trận tương quan kèm tuỳ chọn phân cụm.",
+        "overview": "Bản đồ nhiệt vẽ các cột số đã chọn dưới dạng ma trận mẫu × biến hoặc ma trận tương quan Pearson, tuỳ chọn phân cụm hàng và cột theo phương pháp liên kết đã chọn và sắp thứ tự lá. Trả về thứ tự và ma trận liên kết cho dendrogram. Giá trị thiếu dừng đồ thị; hơn 5000 hàng hoặc biến trong chế độ phân cụm hoặc tương quan bị từ chối. Không huấn luyện.",
+        "intuition": "Cho thấy bức tranh tổng thể của nhiều mẫu hoặc bước sóng bằng mẫu màu thay vì hàng chục đường.",
+        "popover_use": "Xem thứ tự phổ hoặc biến, kiểu lô và tương quan, và tạo dendrogram đi kèm.",
+        "sym": {
+          "r": "hệ số tương quan Pearson giữa hai biến",
+          "m": "số mẫu (hàng) trong ma trận",
+          "p": "số biến (cột) trong ma trận"
+        },
+        "use_nir": "Sàng lọc ma trận mẫu theo bước sóng và tương quan bước sóng trước hiệu chuẩn PLS.",
+        "use_ir": "Phân cụm mẫu hoặc dải nhóm chức trong dữ liệu hồng ngoại để lộ nhóm và trôi lô.",
+        "use_raman": "Xem tương quan bản đồ hoặc lô Raman với hàng và cột sắp theo phân cụm thứ bậc.",
+        "use_general": "Sắp xếp và tô màu bảng số bất kỳ theo độ tương đồng hoặc hiển thị ma trận tương quan.",
+        "limit_missing": "NaN trong bất kỳ cột hoặc biến đã chọn khiến bản đồ nhiệt từ chối vẽ.",
+        "limit_clustering": "Phân cụm phụ thuộc thang đo và khoảng cách; hãy tự co giãn hoặc chọn biến trước khi đơn vị khác nhau."
+      },
+      "spectral_map": {
+        "summary": "Vẽ một ảnh cho mỗi khoảng phổ từ giá trị điểm ảnh và bổ sung phổ trung bình cùng SD của vùng chọn.",
+        "overview": "Bản đồ phổ lấy vị trí hàng cột điểm ảnh từ ImageCube đã mở hoặc từ hai cột siêu dữ liệu số, tính phép đo dải đã chọn (giá trị tại giữa khoảng, diện tích trên đường nền, diện tích từ mốc 0 hoặc chiều cao đỉnh) và vẽ một ảnh cho mỗi khoảng. Bổ sung phổ trung bình và SD của vùng được chọn. Giá trị thiếu dừng bản đồ. Không huấn luyện.",
+        "intuition": "Biến điểm ảnh siêu phổ thành ảnh hoá học không gian cho dải đã chọn.",
+        "popover_use": "Lập bản đồ cường độ hoặc diện tích tích phân trên bề mặt mẫu từ khối ảnh đã mở.",
+        "sym": {
+          "i": "phổ tại một vị trí điểm ảnh",
+          "value": "giá trị đo tính trên khoảng phổ đã chọn",
+          "n": "số điểm ảnh trong vùng đã chọn"
+        },
+        "use_nir": "Lập bản đồ dải độ ẩm hoặc protein trên bề mặt ngũ cốc, thực phẩm từ khối ảnh NIR.",
+        "use_ir": "Chụp diện tích dải hồng ngoại trên lát mô hoặc polymer để thấy tính không đồng nhất không gian.",
+        "use_raman": "Lập bản đồ cường độ hoặc tỉ số đỉnh Raman trên mẫu khoáng hoặc sinh học.",
+        "use_general": "Lập bản đồ đặc trưng dải bất kỳ trên toạ độ điểm ảnh từ khối ảnh hoặc lưới siêu dữ liệu.",
+        "limit_grid": "Vị trí điểm ảnh phải tạo thành lưới duy nhất đầy đủ; toạ độ trùng hoặc thiếu bị từ chối.",
+        "limit_size": "Lưới vị trí bị giới hạn 4 000 000 điểm ảnh, nên lấy mẫu lại hoặc cắt bớt bản đồ rất lớn trước."
+      },
+      "linear_projection": {
+        "summary": "Chiếu mẫu và tải biến lên hai thành phần chính dưới dạng biplot.",
+        "overview": "Chiếu tuyến tính trừ trung bình các cột đã chọn (tuỳ chọn chia cho SD), lấy hai vectơ riêng giải thích phương sai lớn nhất và trả điểm mẫu cùng tải biến dài nhất dưới dạng mũi tên từ gốc, kéo giãn bởi một hệ số chung. Chỉ hướng và độ dài tương đối của vectơ có ý nghĩa. Thành phần vượt hạng ma trận bị từ chối. Không huấn luyện.",
+        "intuition": "Hiển thị mẫu và biến cùng lúc để thấy biến nào kéo mẫu theo hướng nào.",
+        "popover_use": "Khám phá đồng thời cấu trúc điểm PCA và tải của các cột đã chọn.",
+        "sym": {
+          "x": "điểm mẫu trên thành phần X",
+          "y": "điểm mẫu trên thành phần Y",
+          "n": "số mẫu được vẽ thành điểm"
+        },
+        "use_nir": "Khám phá tách nhóm mẫu NIR và bước sóng nào đóng góp vào thành phần chính.",
+        "use_ir": "Xem đồng thời nhóm mẫu hồng ngoại và hướng tải nhóm chức.",
+        "use_raman": "Xem cụm mẫu Raman cùng vectơ bước sóng để giải thích khác biệt phổ.",
+        "use_general": "Hiển thị biplot PCA của tập cột số bất kỳ với màu và số mũi tên tuỳ chọn.",
+        "limit_vectors": "Tải được kéo giãn không phải dự đoán; độ dài chỉ nén kích thước tải tương đối vào không gian điểm.",
+        "limit_rank": "Số thành phần không vượt quá hạng số của ma trận đã chọn, và cột hằng số được đặt 0."
+      },
+      "combine": {
+        "summary": "Xếp các hình được kết nối thành lưới với tuỳ chọn ký hiệu panel, trục dùng chung và chú giải dùng chung.",
+        "overview": "Kết hợp đồ thị đặt các hình được kết nối vào lưới hàng × cột theo thứ tự cạnh, thêm ký hiệu panel chữ hoa, chữ thường hoặc không có, và tính một giới hạn X hoặc Y chung cho mọi panel số khi bật trục dùng chung. Chú giải dùng chung liệt kê mỗi tên chuỗi một lần theo cùng thứ tự giữa các panel. Lưới quá nhỏ cho mọi hình hoặc trộn đơn vị trục bị từ chối. Không huấn luyện.",
+        "intuition": "Dựng hình xuất bản nhiều panel từ các đồ thị riêng mà không vẽ lại.",
+        "popover_use": "Kết hợp nhiều đồ thị thành một lưới có nhãn, trục dùng chung và một chú giải.",
+        "sym": {
+          "rows": "số hàng panel trong lưới",
+          "cols": "số cột panel trong lưới",
+          "n": "số hình được kết nối"
+        },
+        "use_nir": "Ghép phổ, điểm PCA và đường CV thành một hình báo cáo NIR có nhãn.",
+        "use_ir": "Kết hợp phổ hồng ngoại và cột hệ số với trục dùng chung cho panel xuất bản.",
+        "use_raman": "Sắp xếp bản đồ Raman, biên dạng và đồ thị tải trong một hình nhiều panel.",
+        "use_general": "Kết hợp khối đồ thị bất kỳ thành lưới có ký hiệu panel, giới hạn dùng chung và một chú giải.",
+        "limit_shared_units": "Trục X hoặc Y dùng chung chỉ so sánh panel số và cần cùng đơn vị trục giữa mọi hình.",
+        "limit_small_grid": "Số hàng hoặc cột cố định phải đủ chỗ cho mọi hình, nếu không phép kết hợp bị từ chối."
+      }
     }
   }
 }

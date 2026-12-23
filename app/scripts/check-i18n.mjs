@@ -21,8 +21,11 @@ import ts from "typescript";
 
 export const LANGS = ["en", "ja", "vi"];
 const BASE = "en";
-// Keys the engine hands the UI by name (block metadata, validation/warning messages); code never spells them.
-const ENGINE_KEY_PREFIXES = ["blocks.", "errors.", "warnings."];
+// Keys the engine hands the UI by name (block metadata, validation/warning messages, plot
+// axis labels and port type names); code never spells them.
+const ENGINE_KEY_PREFIXES = ["blocks.", "errors.", "warnings.", "plot.", "ports."];
+// Keys reserved for a UI surface whose code has not landed yet.
+const RESERVED_KEYS = new Set(["plots.figure.modal_title"]);
 // Property names ending in `Key` that are not i18n keys.
 const NON_I18N_KEY_PROPS = new Set(["storageKey", "queryKey", "mutationKey", "localeKey"]);
 // Param label keys come from the engine (DATA_MODEL §5.1); the UI falls back to the humanised param id.
@@ -232,6 +235,7 @@ export function checkUsage(catalogs, scans) {
         strings.has(key) ||
         strings.has(base) ||
         [...prefixes].some((p) => key.startsWith(p)) ||
+        RESERVED_KEYS.has(key) ||
         ENGINE_KEY_PREFIXES.some((p) => key.startsWith(p));
       if (!used)
         findings.push({
