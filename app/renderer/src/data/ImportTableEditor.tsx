@@ -47,7 +47,7 @@ const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
   number: Hash,
   category: Tag,
   text: Type,
-  yes_no: ToggleLeft,
+  boolean: ToggleLeft,
   date: Calendar,
 };
 
@@ -270,7 +270,7 @@ export function ImportTableEditor({
       number: t("import.type.number", { defaultValue: "number" }),
       category: t("import.type.category", { defaultValue: "category" }),
       text: t("import.type.text", { defaultValue: "text" }),
-      yes_no: t("import.type.yes_no", { defaultValue: "yes/no" }),
+      boolean: t("import.type.boolean", { defaultValue: "yes/no" }),
       date: t("import.type.date", { defaultValue: "date" }),
     })[type];
 
@@ -367,7 +367,12 @@ export function ImportTableEditor({
           </span>
         )}
         {repeated > 0 && (
-          <span className="border-state-warning text-state-warning w-fit rounded-sm border px-1 whitespace-nowrap tabular-nums">
+          <span
+            title={t("import.problem.duplicate_ids", {
+              defaultValue: "The same ID is in more than one row.",
+            })}
+            className="border-state-warning text-state-warning w-fit rounded-sm border px-1 whitespace-nowrap tabular-nums"
+          >
             {t("import.table.duplicate_ids", {
               count: repeated,
               defaultValue_one: "{{count, number}} duplicate ID",

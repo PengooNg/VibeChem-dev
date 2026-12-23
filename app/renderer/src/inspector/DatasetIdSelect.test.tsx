@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/inspector/DatasetIdSelect.test.tsx — export polling, xlsx save dialog,
-// metadata merge column picker and alert rendering for `data.dataset.dataset_id`.
+// metadata merge column picker and alert rendering for `data.dataset.dataset_id`; the ports and wires
+// that follow a new dataset; the columns offered for `group_column`.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 
+import { useDataSourceChange } from "@/data/importData";
+import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 import { ParamField } from "./ParamField";
@@ -53,6 +56,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   delete window.vibechem;
+  usePipeline.setState({ nodes: [], edges: [] });
+  useDataSourceChange.setState({ nodeId: null, opener: null });
 });
 
 describe("DatasetIdSelect (export polling & metadata merge UX)", () => {
@@ -173,5 +178,124 @@ describe("DatasetIdSelect (export polling & metadata merge UX)", () => {
         },
       },
     );
+  });
+});
+
+describe("fields that know their block", () => {
+  const dataset = (dataset_id: string, over: object) => ({
+    dataset_id,
+    name: dataset_id,
+    n_samples: 10,
+    n_variables: 50,
+    factor_columns: [],
+    metadata_columns: [],
+    has_groups: false,
+    outputs: [{ port_id: "spectra" }],
+    ...over,
+  });
+  const node = (
+    id: string,
+    blockId: string,
+    params: Record<string, unknown>,
+    selected = false,
+  ) => ({
+    id,
+    type: "library" as const,
+    position: { x: 0, y: 0 },
+    data: { blockId, params },
+    selected,
+  });
+  const edge = {
+    id: "e1",
+    source: "data",
+    sourceHandle: "spectra",
+    target: "avg",
+    targetHandle: "spectra",
+  };
+  const DATASETS = [
+    dataset("ds_1", { factor_columns: ["Farm"], metadata_columns: ["Farm", "Year"] }),
+    dataset("ds_2", {
+      metadata_columns: ["Batch"],
+      has_groups: true,
+      outputs: [{ port_id: "nir" }, { port_id: "ch" }],
+    }),
+  ];
+  const draw = (selected: "data" | "avg") => {
+    mockRequest.mockResolvedValue({ datasets: DATASETS });
+    usePipeline.setState({
+      nodes: [
+        node("data", "data.dataset", { dataset_id: "ds_1" }, selected === "data"),
+        node("avg", "data.average", { group_by: "metadata" }, selected === "avg"),
+      ],
+      edges: [edge],
+    });
+    usePipeline.temporal.getState().clear();
+  };
+
+  it("changes ports and wires with the dataset, as one undo entry", async () => {
+    draw("data");
+    renderField(
+      "ds_1",
+      vi.fn((id: string) => {
+        usePipeline.getState().setParam("data", "dataset_id", id);
+      }),
+    );
+    await screen.findByText(/^ds_2/);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "ds_2" } });
+    const { nodes, edges } = usePipeline.getState();
+    expect(nodes[0]?.data.params).toEqual({ dataset_id: "ds_2", output_ports: "nir,ch" });
+    expect(edges[0]?.sourceHandle).toBe("nir");
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+  });
+
+  it("opens Change data source for the block", () => {
+    draw("data");
+    renderField();
+    fireEvent.click(screen.getByRole("button", { name: "Change data source…" }));
+    expect(useDataSourceChange.getState().nodeId).toBe("data");
+  });
+
+  const renderGroup = (block: string, onChange = vi.fn()) => {
+    render(
+      <ParamField
+        param={{
+          ...DATASET_PARAM,
+          param_id: "group_column",
+          label_key: `blocks.${block}.params.group_column`,
+        }}
+        value="Farm"
+        allValues={{ group_by: "metadata", group_column: "Farm" }}
+        engineErrors={[]}
+        engineWarnings={[]}
+        onChange={onChange}
+        onReset={vi.fn()}
+      />,
+    );
+    return onChange;
+  };
+
+  it("offers the columns of the dataset upstream for a combined group", async () => {
+    draw("avg");
+    const onChange = renderGroup("data.average");
+    fireEvent.click(await screen.findByRole("button", { name: "Year" }));
+    expect(onChange).toHaveBeenCalledWith("Farm, Year");
+    expect(screen.getAllByRole("button", { name: "Farm" })).toHaveLength(1);
+    // ds_2 does not feed the block: neither its column nor its replicates are offered.
+    expect(screen.queryByRole("button", { name: /Batch|Replicate/ })).toBeNull();
+  });
+
+  it("offers those of the project while no dataset is connected", async () => {
+    draw("avg");
+    usePipeline.setState({ edges: [] });
+    renderGroup("data.average");
+    expect(await screen.findByRole("button", { name: "Batch" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Replicate" })).toBeTruthy();
+  });
+
+  it("keeps a plain field for a block that takes one column", () => {
+    draw("avg");
+    renderGroup("stats.describe");
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    expect(screen.queryByTestId("group-preview")).toBeNull();
   });
 });

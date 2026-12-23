@@ -41,6 +41,7 @@ import {
   summarize,
   tickSheet,
   useImport,
+  windowShown,
 } from "./importData";
 import { savePreset, withPreset } from "./importPresets";
 import { ImportTableEditor } from "./ImportTableEditor";
@@ -151,7 +152,7 @@ function Choice<T extends string>({
 }
 
 /** A guess of the reader: "Auto" with what it found, or the user's own choice. */
-function RuleSelect({
+function RuleSelect<T extends string>({
   label,
   chosen,
   found,
@@ -159,10 +160,10 @@ function RuleSelect({
   onChange,
 }: {
   label: string;
-  chosen: string | null;
+  chosen: T | null;
   found: string | null;
-  options: readonly (readonly [string, string])[];
-  onChange: (value: string | null) => void;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T | null) => void;
 }) {
   const { t } = useTranslation();
   const foundText = options.find(([value]) => value === found)?.[1] ?? found;
@@ -173,7 +174,7 @@ function RuleSelect({
         className={cn(FIELD, "cursor-pointer")}
         value={chosen ?? ""}
         onChange={(event) => {
-          onChange(event.target.value === "" ? null : event.target.value);
+          onChange(options.find(([value]) => value === event.target.value)?.[0] ?? null);
         }}
       >
         <option value="">
@@ -223,9 +224,8 @@ function Section({
 
 /** The folder path of a dropped file: only the preload can tell it (Electron `webUtils`). */
 function droppedPaths(files: FileList): string[] {
-  const bridge = window.vibechem as { pathForFile?: (file: File) => string } | undefined;
   return [...files].flatMap((file) => {
-    const path = bridge?.pathForFile?.(file) ?? "";
+    const path = window.vibechem?.pathForFile?.(file) ?? "";
     return path === "" ? [] : [path];
   });
 }
@@ -750,6 +750,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
   const queryClient = useQueryClient();
   const { drafts, ticked, sheets, status } = pending;
   const draft = drafts[pending.active];
+  useEffect(windowShown, []);
   const preset = useMemo(() => (draft === undefined ? null : withPreset(draft)), [draft]);
   const commit = useMutation({
     mutationFn: (p: Pending) => commitImport(p, settingsOf(p)),

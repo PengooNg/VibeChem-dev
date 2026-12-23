@@ -103,7 +103,8 @@
         "tip": "スペクトルと基準値をパイプラインに取り込みます。どのパイプラインもこのブロックから始めます。",
         "search": "データ, スペクトル, 読み込み, インポート, サンプル",
         "params": {
-          "dataset_id": "データセット"
+          "dataset_id": "データセット",
+          "output_ports": "出力ポート"
         }
       },
       "select": {
@@ -693,7 +694,12 @@
         "params": {
           "k": "分割数 (k)",
           "shuffle": "行をシャッフル",
-          "seed": "乱数シード"
+          "seed": "乱数シード",
+          "group_by": "グループ化の方法",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "メタデータ列名"
         }
       },
       "grid_search": {
@@ -763,6 +769,11 @@
           "test_fraction": "検証の割合",
           "n_test": "検証のサンプル数",
           "group_aware": "グループを分けない",
+          "group_by": "グループ化の方法",
+          "group_by.options.group_ids": "グループ ID",
+          "group_by.options.classes": "クラス",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "メタデータ列名",
           "seed": "乱数シード"
         }
       },
@@ -1480,7 +1491,8 @@
         "row_length": "{{row}} 行目の値は {{found}} 個です（{{expected}} 個必要です）。",
         "duplicate_column": "{{column}} という名前の列が 2 つあります。一方の名前を変えてください。",
         "axis": "スペクトル軸のヘッダーが順番通りでないか、ヘッダー行がありません。1 行目と波長列を確認してください。",
-        "corrupt": "ファイルが壊れているため読み込めません。"
+        "corrupt": "ファイルが壊れているため読み込めません。",
+        "no_id_match": "すべてのファイルに共通する ID がありません。ID 列を確認するか、「01 と 1 を同じ ID とみなす」を選んでください。"
       },
       "format_unknown": "VibeChem は {{format}} ファイルを読み込めません。",
       "not_found": "ファイルをもう一度選んでください。",
@@ -1783,7 +1795,29 @@
     "output_title": "出力プレビュー",
     "output_empty": "このブロックを実行すると出力をプレビューできます。",
     "output_shape": "{{rows, number}} × {{cols, number}}",
-    "dataset_none": "(データセットなし)"
+    "dataset_none": "(データセットなし)",
+    "change_source": {
+      "open": "データソースを変更…",
+      "title": "データソースの変更",
+      "description": "このブロックで使う読み込み済みのデータセットを選ぶか、新しいデータを読み込みます。",
+      "loading": "データセットを読み込み中…",
+      "empty": "このプロジェクトには、読み込み済みのデータセットがまだありません。",
+      "current": "使用中",
+      "targets": "Y: {{names}}",
+      "classes": "クラス: {{names}}",
+      "groups": "グループ: {{n, number}}",
+      "outputs": "出力: {{n, number}}",
+      "import_new": "新しいデータを読み込む…",
+      "cancel": "キャンセル"
+    },
+    "group_picker": {
+      "columns": "グループ分けに使う列",
+      "replicate": "繰り返し",
+      "comma": "名前にカンマを含む列は、ここでは使えません。",
+      "placeholder": "列名（カンマ区切り）",
+      "none": "列がまだ選ばれていません。",
+      "preview": "グループ:"
+    }
   },
   "drawer": {
     "title": "下部ドロワー",
@@ -1921,29 +1955,8 @@
     "pick_filter": "データファイル (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
     "pick_all_files": "すべてのファイル",
     "title": "データの読み込み",
-    "shape": "{{rows, number}} 行 × {{columns, number}} 列",
     "name": "データセット名",
     "columns": "列の役割",
-    "role": {
-      "sample_id": "サンプル ID",
-      "group_id": "グループ",
-      "y": "参照値（y）",
-      "class_label": "クラス",
-      "metadata": "付加情報",
-      "ignore": "使わない"
-    },
-    "spectra": "スペクトル",
-    "spectra_found": "スペクトル列が {{total, number}} 列見つかりました（{{from}}～{{to}}）。",
-    "from": "最初の列",
-    "to": "最後の列",
-    "axis_unit": "軸の単位",
-    "axis": {
-      "nm": "波長（nm）",
-      "cm-1": "波数（cm⁻¹）",
-      "um": "波長（µm）",
-      "index": "データ点番号"
-    },
-    "signal_unit": "信号の種類",
     "no_spectra": "スペクトル列が見つかりません。スペクトルの列見出しは、順に並んだ波長などの数値にしてください。",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "重複しているサンプル ID が {{count}} 件あります。その列の役割を変えるか、ファイルを修正してください。",
@@ -1951,10 +1964,8 @@
     },
     "cancel": "キャンセル",
     "submit": "読み込む",
-    "range_changed": "最初の列から最後の列までの範囲外にあるスペクトル列は読み込まれません。",
     "empty_hint": "データセットを読み込んでパイプラインを作成します。",
     "preview": "先頭の行をプレビュー",
-    "range_changed_columns": "スペクトル範囲外の列: {{columns}}{{more}}",
     "merge_metadata": "メタデータを結合…",
     "pick_merge_title": "結合するメタデータ表を選択",
     "merged_name": "{{name}} + メタデータ",
@@ -1967,7 +1978,122 @@
     "merge_ok": "メタデータを結合しました。",
     "export_data": "データを書き出し…",
     "export_title": "データセットを書き出し",
-    "export_ok": "データを書き出しました。"
+    "export_ok": "データを書き出しました。",
+    "description": "各列の内容を確認してから読み込みます。元のファイルは変更されません。",
+    "close": "読み込みを閉じる",
+    "files": "ファイル",
+    "add_files": "ファイルを追加…",
+    "drop_hint": "またはここにファイルをドロップします。ファイルがこのコンピューターの外に出ることはありません。",
+    "drop_failed": "ドロップしたファイルの場所を特定できませんでした。「ファイルを追加…」から選んでください。",
+    "retry": "再試行",
+    "retry_file": "{{name}} を再試行",
+    "remove": "外す",
+    "remove_file": "{{name}} を外す",
+    "reading": "読み取り中…",
+    "cancel_reading": "読み取りを中止",
+    "read_cancelled": "読み取りを中止しました。",
+    "read_in": "{{seconds}} 秒で読み取りました",
+    "seconds": "{{seconds}} 秒",
+    "rules": "ファイルの読み取り方",
+    "rule": {
+      "auto": "自動",
+      "auto_found": "自動: {{value}}",
+      "orientation": "データの向き",
+      "rows": "行がサンプル",
+      "in_columns": "列がサンプル",
+      "decimal": "小数点",
+      "delimiter": "区切り文字",
+      "encoding": "文字コード",
+      "point": "ピリオド (.)",
+      "comma": "カンマ (,)",
+      "semicolon": "セミコロン (;)",
+      "tab": "タブ",
+      "space": "スペース"
+    },
+    "orientation_reason": {
+      "strictly_monotonic_first_column": "先頭の列がスペクトル軸とみられます"
+    },
+    "title_rows_one": "表の上にあるタイトル行を {{count, number}} 行とばしました。",
+    "title_rows_other": "表の上にあるタイトル行を {{count, number}} 行とばしました。",
+    "combine": {
+      "title": "ファイルのまとめ方",
+      "stack": "縦に連結",
+      "join": "ID で結合",
+      "stack_hint": "各ファイルの行を、前のファイルの行の下に続けます。",
+      "column": "ID 列",
+      "suggested": "サンプル ID（自動）",
+      "normalize": "01 と 1 を同じ ID とみなす"
+    },
+    "sheets": {
+      "title": "シート",
+      "include": "シート {{sheet}} を読み込む",
+      "apply": "列が同じすべてのシートに適用",
+      "applied_one": "ほかの {{count, number}} シートに適用しました。",
+      "applied_other": "ほかの {{count, number}} シートに適用しました。"
+    },
+    "submit_sheets": "{{count, number}} シートを読み込む",
+    "summary_one": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、欠損 {{missing, number}}",
+    "summary_other": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、欠損 {{missing, number}}",
+    "summary_first_rows_one": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、先頭 {{rows, number}} 行の欠損 {{missing, number}}",
+    "summary_first_rows_other": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、先頭 {{rows, number}} 行の欠損 {{missing, number}}",
+    "preset": {
+      "found": "同じ列をもつファイルを以前に読み込んでいます。",
+      "apply": "保存した列の設定を適用"
+    },
+    "ranges": {
+      "title": "スペクトル範囲",
+      "name": "範囲の名前",
+      "first": "最初の列",
+      "last": "最後の列",
+      "variables_one": "{{count, number}} 変数",
+      "variables_other": "{{count, number}} 変数",
+      "add": "範囲を追加",
+      "remove": "範囲 {{name}} を削除",
+      "none": "少なくとも 1 列に「特徴量 (X)」の役割を指定してください。",
+      "unnamed": "すべての範囲に名前を付けてください。",
+      "duplicate": "同じ名前の範囲が 2 つあります。一方の名前を変えてください。"
+    },
+    "column_role": {
+      "sample_id": "ID",
+      "group_id": "繰り返し",
+      "factor": "因子",
+      "features": "特徴量 (X)",
+      "target": "目的変数 (Y)",
+      "info": "情報",
+      "skip": "使わない"
+    },
+    "type": {
+      "number": "数値",
+      "category": "カテゴリ",
+      "text": "文字列",
+      "boolean": "はい/いいえ",
+      "date": "日付"
+    },
+    "problem": {
+      "duplicate_ids": "同じ ID が複数の行にあります。",
+      "all_missing": "値なし",
+      "constant": "全行が同じ値"
+    },
+    "table": {
+      "role": "役割",
+      "type": "種類",
+      "folded": "{{type}} × {{total}}",
+      "levels_one": "{{count, number}} 種類の値",
+      "levels_other": "{{count, number}} 種類の値",
+      "missing": "欠損 {{percent}}%",
+      "duplicate_ids_one": "重複 ID {{count, number}} 件",
+      "duplicate_ids_other": "重複 ID {{count, number}} 件",
+      "use_as_class": "クラスとして使う",
+      "use_as_number": "数値として使う",
+      "select_hint": "列にチェックを付けると、まとめて同じ役割にできます。Shift + クリックで連続した列を選べます。",
+      "set_selected": "選択した {{count, number}} 列の役割…",
+      "clear_selection": "選択を解除",
+      "select_column": "{{name}} を選択",
+      "expand": "展開",
+      "fold": "折りたたむ",
+      "show_more": "さらに表示（残り {{count, number}} 列）",
+      "spectrum": "{{row}} 行目のスペクトル、{{range}}"
+    }
   },
   "metrics": {
     "title": "検証指標",

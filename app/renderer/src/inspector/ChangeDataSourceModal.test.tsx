@@ -155,9 +155,18 @@ describe("ChangeDataSourceModal", () => {
       usePipeline.getState().setParam("data", "output_ports", "nir,ch");
       openModal();
       fireEvent.click(await row(name));
-      expect(params()?.["output_ports"]).toBe("");
+      expect(params()).not.toHaveProperty("output_ports");
     },
   );
+
+  it("moves the wires to the ports of the new dataset, in the same undo entry", async () => {
+    openModal();
+    const wires = () => usePipeline.getState().edges.map((e) => [e.id, e.sourceHandle]);
+    fireEvent.click(await row("Wheat"));
+    expect(wires()).toEqual([["e1", "nir"]]);
+    history().undo();
+    expect(wires()).toEqual([["e1", "spectra"]]);
+  });
 
   it("changes nothing when the current dataset is picked again", async () => {
     openModal();

@@ -205,9 +205,11 @@ describe("reading", () => {
 
 describe("reading rules", () => {
   it("reads again with another orientation, without picking the file again", async () => {
-    engine = () => preview({ orientation_reason: "first_column_is_axis", title_rows: ["a", "b"] });
+    engine = () =>
+      preview({ orientation_reason: "strictly_monotonic_first_column", title_rows: ["a", "b"] });
     await open();
-    expect(screen.getByText("first column is axis")).toBeTruthy();
+    const reason = "The first column looks like a spectral axis";
+    expect(screen.getByText(reason)).toBeTruthy();
     expect(screen.getByText("Skipped 2 title rows above the table.")).toBeTruthy();
     fireEvent.click(button("Samples in columns"));
     await waitFor(() => {
@@ -217,7 +219,7 @@ describe("reading rules", () => {
       expect(button("Import").disabled).toBe(false);
     });
     expect(button("Samples in columns").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByText("first column is axis")).toBeNull();
+    expect(screen.queryByText(reason)).toBeNull();
   });
 
   it("shows what was detected, and keeps the user's roles when the columns are the same", async () => {

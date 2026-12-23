@@ -34,7 +34,7 @@ import {
   type RingRunControl,
   type WidgetPort,
 } from "./BlockWidget";
-import { portLabel, refusal, toConnection } from "./connection";
+import { outputPorts, portLabel, refusal, toConnection } from "./connection";
 import { type ArcSide, DOT_RADIUS, orderConnectedPorts } from "./nodeGeometry";
 import { NodeMarkers } from "./NodeMarkers";
 import { usePortTypes } from "./usePortTypes";
@@ -70,20 +70,6 @@ const roundScale = (scale: number) => Math.round(scale * 100) / 100;
 /** A dataset block without a real dataset id (including the template placeholder `"dataset"`). */
 const lacksData = (node: PipelineNode) =>
   node.data.blockId === "data.dataset" && isEmptyDatasetId(node.data.params?.["dataset_id"]);
-
-/**
- * The output ports a block shows. A dataset with several named ranges lists them in `output_ports`
- * (DATA_MODEL.md §4.3); every other block, and a dataset with one range, has its declared ports.
- */
-function outputPorts(block: BlockSummary, params: PipelineNode["data"]["params"]) {
-  const list = params?.["output_ports"];
-  if (block.block_id !== "data.dataset" || typeof list !== "string") return block.outputs;
-  const ids = list.split(",").map((id) => id.trim());
-  const named = [...new Set(ids)].filter((id) => /^[a-z][a-z0-9_]*$/.test(id));
-  return named.length === 0
-    ? block.outputs
-    : named.map((port_id) => ({ port_id, port_type: "Spectra" as const }));
-}
 
 /** Required inputs without a wire, from the canvas itself, so they show and clear at once. */
 const missingInputs = (id: string, block: BlockSummary | undefined, edges: readonly Edge[]) =>
@@ -201,12 +187,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     if (wire === null || compatibility === undefined) return undefined;
     // Read, not subscribed: a subscription would redraw every node on every drag frame.
     const { nodes } = usePipeline.getState();
-    // Only a wire's source can be a dataset, so its own ports may stand in for the declared ones.
-    const params = nodes.find((n) => n.id === wire.source)?.data.params;
-    const withPorts = blocks.map((b) =>
-      b.block_id === "data.dataset" ? { ...b, outputs: outputPorts(b, params) } : b,
-    );
-    return refusal(wire, nodes, edges, withPorts, compatibility) === null;
+    return refusal(wire, nodes, edges, blocks, compatibility) === null;
   };
   const widgetPorts = (
     list: readonly BlockSummary["outputs"][number][],

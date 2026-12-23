@@ -8,64 +8,20 @@ import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
+import { downstreamNodeIds } from "@/inspector/schema";
 import { setPredictDatasetId } from "@/predict/predictData";
-import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
+import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { markStale } from "@/state/run";
 
-// Stage 5 fields of DATA_MODEL.md §2.5. shortcut: written by hand until `pnpm gen:api` runs on the
-// engine that has them; replace with `Schemas[…]` then.
-export interface ColumnStat {
-  name: string;
-  inferred_type: string;
-  n_missing: number;
-  pct_missing: number;
-  n_unique: number;
-  min: number | null;
-  max: number | null;
-  duplicate_count: number;
-  problems: string[];
-}
+export type ColumnStat = Schemas["ColumnStat"];
 /** One entry of `roles.ranges`: a named run of numeric columns, first and last column by name. */
-export interface NamedRange {
-  name: string;
-  from: string;
-  to: string;
-  role: "features";
-}
+export type NamedRange = Schemas["NamedRange"];
+type InspectBody = Schemas["Inspect"];
 /** How the engine reads the files; `null` leaves the choice to the reader. */
-export interface ReadOptions {
-  sheet: string | null;
-  delimiter: string | null;
-  encoding: string | null;
-  decimal: string | null;
-  orientation: "auto" | "rows" | "columns";
-  header_row: number | null;
-  combine: "stack" | "join";
-  join_column: string | null;
-  normalize_numeric_ids: boolean;
-}
-export interface Stage5Preview {
-  sheets?: string[];
-  sheet?: string | null;
-  encoding?: string | null;
-  delimiter?: string | null;
-  decimal?: string | null;
-  orientation?: "rows" | "columns";
-  orientation_reason?: string | null;
-  title_rows?: readonly unknown[];
-  column_stats?: ColumnStat[];
-}
-export type Preview = Schemas["ImportPreview"] & Stage5Preview;
-export interface ImportJobStatus {
-  import_id: string;
-  status: string;
-  done: number;
-  total: number;
-  elapsed_s: number;
-  preview?: Preview | null;
-  error?: Schemas["Problem"] | null;
-}
-type Dataset = Schemas["DatasetInfo"] & { outputs?: { port_id: string }[] };
+export type ReadOptions = Required<Omit<InspectBody, "paths" | "format_hint">>;
+export type Preview = Schemas["ImportPreview"];
+type Dataset = Schemas["DatasetInfo"];
 
 export type ImportPurpose = "canvas" | "predict";
 
@@ -82,7 +38,7 @@ export const COLUMN_ROLES = [
 export type ColumnRole = (typeof COLUMN_ROLES)[number];
 /** Roles that one column at most can have. */
 export const SINGLE_ROLES: readonly ColumnRole[] = ["sample_id", "group_id", "class_label"];
-export type ColumnType = "number" | "category" | "text" | "yes_no" | "date";
+export type ColumnType = Schemas["ColumnStat"]["inferred_type"];
 
 export interface Column {
   name: string;
@@ -151,6 +107,23 @@ export const notifyDatasetsChanged = (): void => {
   useDatasetsVersion.setState((s) => ({ version: s.version + 1 }));
 };
 
+/** The element that has the focus, if any. */
+const focused = (): HTMLElement | null => {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+};
+
+/** The Dataset block whose "Change data source" window is open, and what opened it. */
+export const useDataSourceChange = create<{ nodeId: string | null; opener: HTMLElement | null }>()(
+  () => ({ nodeId: null, opener: null }),
+);
+export const openChangeDataSource = (nodeId: string): void => {
+  useDataSourceChange.setState({ nodeId, opener: focused() });
+};
+export const closeChangeDataSource = (): void => {
+  useDataSourceChange.setState({ nodeId: null });
+};
+
 const DEFAULT_OPTIONS: ReadOptions = {
   sheet: null,
   delimiter: null,
@@ -170,9 +143,8 @@ const TYPES: Readonly<Record<string, ColumnType>> = {
   numeric: "number",
   category: "category",
   categorical: "category",
-  yes_no: "yes_no",
-  "yes/no": "yes_no",
-  boolean: "yes_no",
+  boolean: "boolean",
+  yes_no: "boolean",
   date: "date",
   text: "text",
 };
@@ -194,7 +166,7 @@ export function columnType(preview: Preview, index: number): ColumnType {
 /** What a column that is neither ID, target nor feature becomes: levels are factors, the rest information. */
 function otherRole(preview: Preview, index: number): ColumnRole {
   const type = columnType(preview, index);
-  return type === "category" || type === "yes_no" ? "factor" : "info";
+  return type === "category" || type === "boolean" ? "factor" : "info";
 }
 
 /** Names of ranges the user did not name: `900–1700`, with a number when two would be the same. */
@@ -444,62 +416,61 @@ export function rangeProblem({ ranges }: Draft): "none" | "unnamed" | "duplicate
 const IMPORTS = "/api/v1/projects/{project_id}/imports";
 const JOBS = "/api/v1/projects/{project_id}/imports/jobs";
 const JOB = "/api/v1/projects/{project_id}/imports/jobs/{import_id}";
+const COMMIT = "/api/v1/projects/{project_id}/imports/{import_id}/commit";
 /** How often a running read is asked for its result, ms. */
 const POLL_MS = 150;
 
-/** `request` for the Stage 5 routes and fields that `schema.d.ts` does not have yet. */
-const call = (
-  connection: Awaited<ReturnType<typeof getEngineConnection>>,
-  method: "get" | "post" | "delete",
-  route: string,
-  options: { path: Record<string, string>; body?: unknown },
-): Promise<unknown> =>
-  (request as unknown as (...args: unknown[]) => Promise<unknown>)(
-    connection,
-    method,
-    route,
-    options,
-  );
-
 /** The request body: only what differs from the defaults, so the reader's own choices show through. */
-function readBody(paths: readonly string[], options: ReadOptions): object {
+function readBody(paths: readonly string[], options: ReadOptions): InspectBody {
   const changed = Object.entries(options).filter(
     ([key, value]) => value !== DEFAULT_OPTIONS[key as keyof ReadOptions],
   );
-  return { paths: [...paths], format_hint: "auto", ...Object.fromEntries(changed) };
+  return {
+    paths: [...paths],
+    format_hint: "auto",
+    ...(Object.fromEntries(changed) as Partial<ReadOptions>),
+  };
 }
 
 const isPreview = (answer: unknown): answer is Preview =>
   typeof answer === "object" && answer !== null && "suggested_roles" in answer;
-const isJob = (answer: unknown): answer is ImportJobStatus =>
+const isJob = (answer: unknown): answer is Schemas["ImportJobStatus"] =>
   typeof answer === "object" && answer !== null && "status" in answer && "import_id" in answer;
 
 /** Read a table as a background job, or in one request when the engine has no such route. */
-async function readTable(projectId: string, body: object, signal: AbortSignal): Promise<Preview> {
+async function readTable(
+  projectId: string,
+  body: InspectBody,
+  signal: AbortSignal,
+): Promise<Preview> {
   const c = await getEngineConnection();
   signal.throwIfAborted();
   const path = { project_id: projectId };
-  let answer = await call(c, "post", JOBS, { path, body }).catch((error: unknown) => {
+  let answer: unknown = await request(c, "post", JOBS, { path, body }).catch((error: unknown) => {
     const missing =
       error instanceof EngineRequestError && (error.status === 404 || error.status === 405);
     if (missing) return null;
     throw error;
   });
   if (isPreview(answer)) return answer;
-  if (!isJob(answer)) return (await call(c, "post", IMPORTS, { path, body })) as Preview;
+  if (!isJob(answer)) return request(c, "post", IMPORTS, { path, body });
   const job = { path: { ...path, import_id: answer.import_id } };
   for (;;) {
     if (signal.aborted) {
       // The user no longer waits for it: a job that ended by itself has nothing left to cancel.
-      await call(c, "delete", JOB, job).catch(() => undefined);
+      await request(c, "delete", JOB, job).catch(() => undefined);
       signal.throwIfAborted();
     }
     if (!isJob(answer)) throw new EngineRequestError(500);
     if (answer.preview != null) return answer.preview;
-    if (answer.error != null) throw new EngineRequestError(answer.error.status, answer.error);
+    if (answer.error != null) {
+      // The schema types it as a plain object; it is the §1 problem body.
+      const problem = answer.error as unknown as Schemas["Problem"];
+      throw new EngineRequestError(problem.status, problem);
+    }
     if (answer.status !== "reading") throw new EngineRequestError(500);
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    if (!signal.aborted) answer = await call(c, "get", JOB, job);
+    if (!signal.aborted) answer = await request(c, "get", JOB, job);
   }
 }
 
@@ -701,13 +672,23 @@ export const closeImport = (): void => {
 
 /** The element that opens the import: Esc and Cancel give it focus back. */
 const rememberOpener = (): void => {
-  const active = document.activeElement;
-  useImport.setState({
-    opener: active instanceof HTMLElement && active !== document.body ? active : null,
-  });
+  useImport.setState({ opener: focused() });
 };
 
-/** Open an empty import window, or one that reads `paths`; rejects when they cannot be read. */
+/** Import windows on screen: each says itself why its read failed. */
+let shown = 0;
+/** For the window's mount effect. */
+export const windowShown = (): (() => void) => {
+  shown += 1;
+  return () => {
+    shown -= 1;
+  };
+};
+
+/**
+ * Open an empty import window, or one that reads `paths`; settles when the read ends. Rejects for a
+ * failed read only when no window is on screen to say why, so that the reason never shows twice.
+ */
 export async function openImportModal({
   projectId,
   purpose = "canvas",
@@ -747,7 +728,10 @@ export async function openImportModal({
       active: "",
     },
   });
-  if (paths.length > 0) await readMissing();
+  if (paths.length === 0) return;
+  await readMissing().catch((error: unknown) => {
+    if (shown === 0) throw error;
+  });
 }
 
 /** Ask for data files; empty when the dialog is cancelled. */
@@ -816,7 +800,7 @@ export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[
   });
 }
 
-function commitBody(s: Settings): object {
+function commitBody(s: Settings): Schemas["Commit"] {
   const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
   const [factors, info] = [of("factor"), of("info")];
   const [first] = s.ranges;
@@ -831,23 +815,12 @@ function commitBody(s: Settings): object {
       ...(factors.length > 0 ? { factors } : {}),
       ...(info.length > 0 ? { info } : {}),
       spectral_columns: { from: first?.from ?? "", to: first?.to ?? "" },
-      ...(s.plainRange === true ? {} : { ranges: s.ranges }),
+      ...(s.plainRange === true ? {} : { ranges: [...s.ranges] }),
       axis_unit: s.axisUnit,
       signal_unit: "arbitrary",
     },
     interpolate_to: null,
   };
-}
-
-/** Point a Dataset block at a dataset; one with several ranges gets one output port for each. */
-function setDataset(nodeId: string, { dataset_id, outputs = [] }: Dataset): void {
-  const { nodes, setParam, resetParam } = usePipeline.getState();
-  setParam(nodeId, "dataset_id", dataset_id);
-  if (outputs.length > 1) {
-    setParam(nodeId, "output_ports", outputs.map((o) => o.port_id).join(","));
-  } else if (nodes.find((n) => n.id === nodeId)?.data.params?.["output_ports"] !== undefined) {
-    resetParam(nodeId, "output_ports");
-  }
 }
 
 /** Add a Dataset block that holds `datasetId`, as one undo step. */
@@ -901,18 +874,19 @@ function place(datasets: readonly Dataset[], targetNodeId: string | null): void 
   const [only] = datasets;
   startBatch();
   if (datasets.length === 1 && only !== undefined && free.length > 0) {
-    for (const id of free) setDataset(id, only); // a template's empty blocks all get the one dataset
+    for (const id of free) setDataSource(id, only); // a template's empty blocks all get the one dataset
   } else {
     let last: string | null = null;
     for (const [i, dataset] of datasets.entries()) {
       const id: string =
         free[i] ??
         usePipeline.getState().add("data.dataset", last === null ? undefined : placeUnder(last));
-      setDataset(id, dataset);
+      setDataSource(id, dataset);
       last = id;
     }
   }
   endBatch();
+  if (target !== null) markStale(downstreamNodeIds(target, usePipeline.getState().edges));
 }
 
 /** Step 2: create the dataset(s), then put them on the canvas. */
@@ -925,9 +899,7 @@ export async function commitImport(pending: Pending, tables: readonly Settings[]
     for (const table of tables) {
       const path = { project_id: pending.projectId, import_id: table.importId };
       const body = commitBody(table);
-      created.push(
-        (await call(c, "post", `${IMPORTS}/{import_id}/commit`, { path, body })) as Dataset,
-      );
+      created.push(await request(c, "post", COMMIT, { path, body }));
     }
     if (isOpen()) closeImport(); // not a window opened meanwhile
   } catch (error) {

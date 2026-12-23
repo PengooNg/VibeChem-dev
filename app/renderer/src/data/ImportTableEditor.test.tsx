@@ -11,7 +11,11 @@ import { type ColumnStat, type Draft, type Preview, suggestDraft } from "./impor
 import { ImportTableEditor } from "./ImportTableEditor";
 
 const AXIS = Array.from({ length: 401 }, (_, i) => String(900 + 2 * i));
-const stat = (name: string, type: string, change: Partial<ColumnStat> = {}): ColumnStat => ({
+const stat = (
+  name: string,
+  type: ColumnStat["inferred_type"],
+  change: Partial<ColumnStat> = {},
+): ColumnStat => ({
   name,
   inferred_type: type,
   n_missing: 0,
@@ -98,6 +102,21 @@ describe("import table", () => {
     expect(header("Farm").getByText("3 values")).toBeTruthy();
     choose("Sample", "info"); // repeated values are a problem of an ID only
     expect(screen.queryByText("3 duplicate IDs")).toBeNull();
+  });
+
+  it("names a yes/no column and the problems of a column", () => {
+    const stats = STATS.map((s) => {
+      if (s.name === "Farm") return { ...s, inferred_type: "boolean" as const };
+      return s.name === "Note" ? { ...s, problems: ["all_missing", "constant"] } : s;
+    });
+    const preview = { ...PREVIEW, column_stats: [...stats, ...PREVIEW.column_stats.slice(4)] };
+    store.setState({ draft: suggestDraft(preview) });
+    render(<Host />);
+    expect(role("Farm").value).toBe("factor");
+    expect(within(screen.getByTitle("Farm")).getByText("yes/no")).toBeTruthy();
+    const note = within(screen.getByTitle("Note"));
+    expect(note.getByText("No values")).toBeTruthy();
+    expect(note.getByText("Same value in every row")).toBeTruthy();
   });
 
   it("makes a target a number or a class by what it holds, and lets the user switch", () => {

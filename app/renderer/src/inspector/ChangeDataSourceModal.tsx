@@ -9,15 +9,14 @@ import { useTranslation } from "react-i18next";
 import { getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { useDatasetsVersion } from "@/data/importData";
-import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
+import { setDataSource, usePipeline } from "@/state/pipeline";
 import { markStale } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
 import { downstreamNodeIds } from "./schema";
 
-/** `outputs` (DATA_MODEL.md §2.5) is not in the generated schema yet. */
-type Dataset = Schemas["DatasetInfo"] & { outputs?: readonly { port_id: string }[] };
+type Dataset = Schemas["DatasetInfo"];
 
 export interface ChangeDataSourceModalProps {
   open: boolean;
@@ -30,17 +29,14 @@ export interface ChangeDataSourceModalProps {
 
 /** Put `dataset` in the block with the ports it has, as one undo entry; nothing if it is there. */
 function assignDataset(nodeId: string, dataset: Dataset): void {
-  const { nodes, edges, setParam } = usePipeline.getState();
+  const { nodes, edges } = usePipeline.getState();
   const params = nodes.find((n) => n.id === nodeId)?.data.params;
-  const outputs = dataset.outputs ?? [];
+  const { outputs = [] } = dataset;
   const ports = outputs.length > 1 ? outputs.map((o) => o.port_id).join(",") : "";
   if (params?.["dataset_id"] === dataset.dataset_id && (params["output_ports"] ?? "") === ports) {
     return;
   }
-  startBatch();
-  setParam(nodeId, "dataset_id", dataset.dataset_id);
-  setParam(nodeId, "output_ports", ports);
-  endBatch();
+  setDataSource(nodeId, dataset);
   markStale(downstreamNodeIds(nodeId, edges));
 }
 

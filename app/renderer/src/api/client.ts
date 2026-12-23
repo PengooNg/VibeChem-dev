@@ -50,6 +50,8 @@ declare global {
         filterName: string,
         allFilesFilterName?: string,
       ): Promise<string | string[] | null>;
+      /** Path of a file the user dropped on the window; "" when it is not a file on disk. */
+      pathForFile?(file: File): string;
       /** File dialog for a saved model package (.vcm): its path, or null when cancelled. */
       pickModelFile?(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */

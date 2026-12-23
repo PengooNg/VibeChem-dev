@@ -10,8 +10,17 @@ import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
 import { StartScreen } from "./canvas/StartScreen";
 import { usePortTypes } from "./canvas/usePortTypes";
-import { closeImport, importFile, useImport } from "./data/importData";
+import {
+  closeChangeDataSource,
+  closeImport,
+  importFile,
+  openChangeDataSource,
+  openImportModal,
+  useDataSourceChange,
+  useImport,
+} from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
+import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { InspectorDock } from "./inspector/InspectorDock";
 import { JobsPanel } from "./jobs/JobsPanel";
 import { useLearn } from "./learn/state";
@@ -75,6 +84,34 @@ function saveDrawerHeight(height: number): void {
   }
 }
 
+/** The windows about data. They stay outside focus mode's rules: `Ctrl/⌘+I` works there too. */
+function DataWindows({ projectId }: { projectId: string }) {
+  const pending = useImport((s) => s.pending);
+  const { nodeId, opener } = useDataSourceChange();
+  const block = usePipeline((s) => s.nodes.find((n) => n.id === nodeId));
+  return (
+    <>
+      {/* A file read for another project is not shown: its import id died with that project. */}
+      {pending !== null && pending.projectId === projectId && (
+        <ImportPanel key={pending.preview.import_id} pending={pending} />
+      )}
+      {block !== undefined && (
+        <ChangeDataSourceModal
+          open
+          nodeId={block.id}
+          currentDatasetId={String(block.data.params?.["dataset_id"] ?? "")}
+          projectId={projectId}
+          onClose={closeChangeDataSource}
+          onImportNew={(targetNodeId) => {
+            closeChangeDataSource();
+            void openImportModal({ projectId, targetNodeId, opener });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 /** F-84: the engine crashed and is restarted; says what happened and what became of the run. */
 function EngineNotice() {
   const { t } = useTranslation();
@@ -107,6 +144,7 @@ export function App() {
   useEffect(() => {
     void syncTabs();
     closeImport(); // the engine drops an unfinished import when its project closes
+    closeChangeDataSource();
     resetPredict(); // predictions belong to the project that ran them
     useFigureComposer.getState().reset(); // figure panels belong to the project that made them
   }, [projectId]);
@@ -246,6 +284,7 @@ export function App() {
                 useLearn.getState().openInspector();
                 setFocusInspector((n) => n + 1);
               }}
+              onOpenChangeDataSource={projectId === undefined ? undefined : openChangeDataSource}
             />
             {pending === null && nodeCount === 0 && (
               <StartScreen
@@ -399,17 +438,15 @@ export function App() {
             </div>
           )}
         </main>
-        {/* Focus mode gives the canvas the whole workspace (TASKS.md T6.17a). A file read for
-            another project is not shown: its import id died with that project. */}
+        {/* Focus mode gives the canvas the whole workspace (TASKS.md T6.17a). */}
         {!focusMode &&
-          (pending !== null && pending.projectId === projectId ? (
-            <ImportPanel key={pending.preview.import_id} pending={pending} />
-          ) : predictOpen && projectId !== undefined ? (
+          (predictOpen && projectId !== undefined ? (
             <PredictPanel projectId={projectId} />
           ) : (
             <InspectorDock focusSignal={focusInspector} />
           ))}
       </div>
+      {projectId !== undefined && <DataWindows projectId={projectId} />}
     </div>
   );
 }

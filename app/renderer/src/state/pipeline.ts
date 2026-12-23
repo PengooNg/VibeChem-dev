@@ -24,7 +24,7 @@ import { temporal } from "zundo";
 import { create } from "zustand";
 
 import type { Schemas } from "@/api/client";
-import { type Compatibility, matchingPort, refusal } from "@/canvas/connection";
+import { type Compatibility, matchingPort, outputPorts, refusal } from "@/canvas/connection";
 import type { BlockSummary } from "@/library/useBlocks";
 
 export type PipelineFile = Schemas["PipelineFile"];
@@ -524,6 +524,55 @@ export function endBatch(): void {
   }));
 }
 
+/** The output of a Dataset block whose dataset has one range (DATA_MODEL.md §4.3). */
+const DATASET_PORT = "spectra";
+
+/**
+ * The edges after a block's outputs became `ports`: a wire from an output that is gone moves to the
+ * first one, and is dropped when that output already feeds the same input.
+ */
+function rewire(edges: readonly Edge[], nodeId: string, ports: readonly string[]): Edge[] {
+  const [first = DATASET_PORT] = ports;
+  const isOrphan = (e: Edge) => e.source === nodeId && !ports.includes(e.sourceHandle ?? "");
+  const inputOf = (e: Edge) => JSON.stringify([e.target, e.targetHandle]);
+  const fed = new Set(
+    edges
+      .filter((e) => e.source === nodeId && !isOrphan(e) && e.sourceHandle === first)
+      .map(inputOf),
+  );
+  return edges.flatMap((e) => {
+    if (!isOrphan(e)) return [e];
+    if (fed.has(inputOf(e))) return [];
+    fed.add(inputOf(e));
+    return [{ ...e, sourceHandle: first }];
+  });
+}
+
+/**
+ * Point a Dataset block at a dataset, as one undo entry: one output port for each of its ranges when
+ * it has several, else the block's own port; the block's wires follow (`rewire`).
+ */
+export function setDataSource(
+  nodeId: string,
+  dataset: { dataset_id: string; outputs?: readonly { port_id: string }[] },
+): void {
+  const ids = (dataset.outputs ?? []).map((o) => o.port_id);
+  const ports = ids.length > 1 ? ids : [DATASET_PORT];
+  usePipeline.setState((s) => ({
+    nodes: s.nodes.map((n) => {
+      if (n.id !== nodeId) return n;
+      const rest = Object.entries(n.data.params ?? {}).filter(([key]) => key !== "output_ports");
+      const params = {
+        ...Object.fromEntries(rest),
+        dataset_id: dataset.dataset_id,
+        ...(ids.length > 1 ? { output_ports: ids.join(",") } : {}),
+      };
+      return { ...n, data: { ...n.data, params } };
+    }),
+    edges: rewire(s.edges, nodeId, ports),
+  }));
+}
+
 /** How far right of the selected block a new one lands, canvas px, at least. */
 const BESIDE = 170;
 
@@ -574,7 +623,8 @@ export function addSmart(
   const id = add(blockId, at);
   usePipeline.setState((s) => ({ unplaced: s.unplaced + 1 }));
   const block = blocks.find((b) => b.block_id === blockId);
-  const outputs = blocks.find((b) => b.block_id === from.data.blockId)?.outputs ?? [];
+  const source = blocks.find((b) => b.block_id === from.data.blockId);
+  const outputs = source === undefined ? [] : outputPorts(source, from.data.params);
   const now = usePipeline.getState();
   const wires = outputs.flatMap((output) => {
     const input =

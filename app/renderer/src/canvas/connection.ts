@@ -25,11 +25,28 @@ export interface Refusal {
 
 interface CanvasNode {
   id: string;
-  data: { blockId: string };
+  data: { blockId: string; params?: Readonly<Record<string, unknown>> };
 }
 
 type InputPort = BlockSummary["inputs"][number];
 type OutputPort = BlockSummary["outputs"][number];
+
+/**
+ * The output ports a block shows. A dataset with several named ranges lists them in `output_ports`
+ * (DATA_MODEL.md §4.3); every other block, and a dataset with one range, has its declared ports.
+ */
+export function outputPorts(
+  block: BlockSummary,
+  params: CanvasNode["data"]["params"],
+): readonly OutputPort[] {
+  const list = params?.["output_ports"];
+  if (block.block_id !== "data.dataset" || typeof list !== "string") return block.outputs;
+  const ids = list.split(",").map((id) => id.trim());
+  const named = [...new Set(ids)].filter((id) => /^[a-z][a-z0-9_]*$/.test(id));
+  return named.length === 0
+    ? block.outputs
+    : named.map((port_id) => ({ port_id, port_type: "Spectra" as const }));
+}
 
 /**
  * An unsupervised model into a validation block: nothing to validate it against (RISKS R131). The
@@ -60,12 +77,12 @@ export function refusal(
   blocks: readonly BlockSummary[],
   compatibility: readonly Compatibility[],
 ): Refusal | null {
-  const block = (id: string) => {
-    const blockId = nodes.find((n) => n.id === id)?.data.blockId;
-    return blocks.find((b) => b.block_id === blockId);
-  };
+  const dataOf = (id: string) => nodes.find((n) => n.id === id)?.data;
+  const block = (id: string) => blocks.find((b) => b.block_id === dataOf(id)?.blockId);
   const [source, target] = [block(c.source), block(c.target)];
-  const from = source?.outputs.find((p) => p.port_id === c.sourceHandle);
+  const from =
+    source &&
+    outputPorts(source, dataOf(c.source)?.params).find((p) => p.port_id === c.sourceHandle);
   const to = target?.inputs.find((p) => p.port_id === c.targetHandle);
   if (source === undefined || target === undefined || from === undefined || to === undefined) {
     return { code: "PIPELINE_PORT_UNKNOWN", params: { direction: from ? "input" : "output" } };
@@ -149,7 +166,9 @@ export function compatiblePorts(
 ): PortPair[] {
   const blockOf = (node: CanvasNode) => blocks.find((b) => b.block_id === node.data.blockId);
   const nodes = [sourceNode, targetNode];
-  const pairs = (blockOf(sourceNode)?.outputs ?? []).flatMap((sourcePort) =>
+  const source = blockOf(sourceNode);
+  const outputs = source === undefined ? [] : outputPorts(source, sourceNode.data.params);
+  const pairs = outputs.flatMap((sourcePort) =>
     (blockOf(targetNode)?.inputs ?? []).map((targetPort) => ({ sourcePort, targetPort })),
   );
   const rank = ({ sourcePort, targetPort }: PortPair) =>

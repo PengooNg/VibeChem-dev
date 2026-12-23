@@ -3,7 +3,7 @@
 // app/main/preload.ts — the renderer's only bridge to the main process (TECH_STACK.md §10).
 //
 // Sandboxed preload: bundled as CommonJS and limited to Electron's renderer modules.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 contextBridge.exposeInMainWorld("vibechem", {
   /** Port + session token of the local engine (DATA_MODEL.md §1). */
@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld("vibechem", {
     allFilesFilterName?: string,
   ): Promise<unknown> =>
     ipcRenderer.invoke("data:pick-file", title, filterName, allFilesFilterName),
+  /** Path of a file the user dropped on the window (for the local engine); "" when it has none. */
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */
   pickModelFile: (title: string, filterName: string): Promise<unknown> =>
     ipcRenderer.invoke("model:pick-file", title, filterName),
