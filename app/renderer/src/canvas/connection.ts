@@ -2,12 +2,13 @@
 // app/renderer/src/canvas/connection.ts — may an edge be drawn, and if not, why (DATA_MODEL.md §4.4).
 //
 // The type rule is the engine's: equal types or a pair listed by `GET /port-types` (no pairs here).
-// The two graph rules the engine also checks on validate are checked here too, so the canvas can
+// The graph rules the engine also checks on validate are checked here too, so the canvas can
 // refuse at once; the reason uses the engine's error code, message key and params (§7).
 import type { Connection, Edge, HandleType } from "@xyflow/react";
 import type { TFunction } from "i18next";
 
 import type { Schemas } from "@/api/client";
+import { requirementText } from "@/api/errorText";
 import type { BlockSummary } from "@/library/useBlocks";
 
 export type Compatibility = Schemas["Compatibility"];
@@ -17,13 +18,38 @@ export interface Refusal {
     | "PIPELINE_PORT_TYPE_MISMATCH"
     | "PIPELINE_INPUT_MULTIPLE_EDGES"
     | "PIPELINE_CYCLE"
-    | "PIPELINE_PORT_UNKNOWN";
+    | "PIPELINE_PORT_UNKNOWN"
+    | "BLOCK_INPUT_REQUIREMENT_MISSING";
   params: Record<string, string>;
 }
 
 interface CanvasNode {
   id: string;
   data: { blockId: string };
+}
+
+type InputPort = BlockSummary["inputs"][number];
+type OutputPort = BlockSummary["outputs"][number];
+
+/**
+ * An unsupervised model into a validation block: nothing to validate it against (RISKS R131). The
+ * same rule as the engine's `refuses_unsupervised_model`: the source learns from `Spectra` and
+ * needs neither Y nor classes (PCA, k-means). A model passed on by a validation block, which has no
+ * `Spectra` input to judge it by, was checked further upstream.
+ */
+function unsupervisedModel(
+  source: BlockSummary,
+  from: OutputPort,
+  target: BlockSummary,
+  to: InputPort,
+): boolean {
+  if (target.block_class !== "validate") return false;
+  if (from.port_type !== "Model" || to.port_type !== "Model") return false;
+  const spectra = source.inputs.filter((p) => p.port_type === "Spectra");
+  return (
+    spectra.length > 0 &&
+    !spectra.some((p) => p.requires?.some((r) => r === "y" || r === "classes") === true)
+  );
 }
 
 /** Why `c` may not be drawn, or `null` when it may. */
@@ -38,9 +64,10 @@ export function refusal(
     const blockId = nodes.find((n) => n.id === id)?.data.blockId;
     return blocks.find((b) => b.block_id === blockId);
   };
-  const from = block(c.source)?.outputs.find((p) => p.port_id === c.sourceHandle);
-  const to = block(c.target)?.inputs.find((p) => p.port_id === c.targetHandle);
-  if (from === undefined || to === undefined) {
+  const [source, target] = [block(c.source), block(c.target)];
+  const from = source?.outputs.find((p) => p.port_id === c.sourceHandle);
+  const to = target?.inputs.find((p) => p.port_id === c.targetHandle);
+  if (source === undefined || target === undefined || from === undefined || to === undefined) {
     return { code: "PIPELINE_PORT_UNKNOWN", params: { direction: from ? "input" : "output" } };
   }
   const [fromType, toType] = [from.port_type, to.port_type];
@@ -53,6 +80,12 @@ export function refusal(
         from_type: fromType,
         to_type: toType,
       },
+    };
+  }
+  if (unsupervisedModel(source, from, target, to)) {
+    return {
+      code: "BLOCK_INPUT_REQUIREMENT_MISSING",
+      params: { requirement: "predictive_model", port: to.port_id },
     };
   }
   if (!to.multiple && edges.some((e) => e.target === c.target && e.targetHandle === to.port_id)) {
@@ -96,6 +129,73 @@ export function matchingPort(
   return port?.port_id ?? null;
 }
 
+export interface PortPair {
+  sourcePort: OutputPort;
+  targetPort: InputPort;
+}
+
+/**
+ * Every wire that may be drawn from `sourceNode` to `targetNode`, best first: equal port types
+ * before conversions, then required inputs before optional ones. With one pair the canvas connects
+ * at once; with more it asks (`PortPickerPopover`). To move an existing wire to another port,
+ * leave that wire out of `edges`.
+ */
+export function compatiblePorts(
+  sourceNode: CanvasNode,
+  targetNode: CanvasNode,
+  blocks: readonly BlockSummary[],
+  edges: readonly Edge[],
+  compatibility: readonly Compatibility[],
+): PortPair[] {
+  const blockOf = (node: CanvasNode) => blocks.find((b) => b.block_id === node.data.blockId);
+  const nodes = [sourceNode, targetNode];
+  const pairs = (blockOf(sourceNode)?.outputs ?? []).flatMap((sourcePort) =>
+    (blockOf(targetNode)?.inputs ?? []).map((targetPort) => ({ sourcePort, targetPort })),
+  );
+  const rank = ({ sourcePort, targetPort }: PortPair) =>
+    (sourcePort.port_type === targetPort.port_type ? 0 : 2) + (targetPort.required ? 0 : 1);
+  return pairs
+    .filter(({ sourcePort, targetPort }) => {
+      const wire = {
+        source: sourceNode.id,
+        sourceHandle: sourcePort.port_id,
+        target: targetNode.id,
+        targetHandle: targetPort.port_id,
+      };
+      return refusal(wire, nodes, edges, blocks, compatibility) === null;
+    })
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+/** What a port type carries, as `canvas.carries.<key>` and in English. */
+const CARRIES: Readonly<Record<OutputPort["port_type"], readonly [string, string]>> = {
+  Spectra: ["xy", "X and Y"],
+  Table: ["table", "Table"],
+  Model: ["model", "Model"],
+  Transform: ["transform", "Transform"],
+  Folds: ["folds", "Folds"],
+  Results: ["results", "Results"],
+  ImageCube: ["image_cube", "Image cube"],
+};
+/** `Spectra` inputs a block reads only for their spectra or axis, never for Y. */
+const X_ONLY = new Set(["reference", "target_axis"]);
+
+/**
+ * What a port carries ("X and Y", "Model"), for its dot and the port picker. Where two of its
+ * `siblings` (the ports of its side) carry the same, the port's own name tells them apart.
+ */
+export function portLabel(port: OutputPort, siblings: readonly OutputPort[], t: TFunction): string {
+  const carries = (p: OutputPort) =>
+    p.port_type === "Spectra" && X_ONLY.has(p.port_id)
+      ? (["x", "X"] as const)
+      : CARRIES[p.port_type];
+  const [key, text] = carries(port);
+  const label = t(`canvas.carries.${key}`, { defaultValue: text });
+  return siblings.filter((p) => carries(p)[0] === key).length > 1
+    ? `${label} (${port.port_id})`
+    : label;
+}
+
 interface End {
   nodeId: string;
   id?: string | null;
@@ -117,5 +217,9 @@ export function toConnection(a: End, b: End): Connection | null {
 /** User-visible reason: the engine's message key for the code (`vibechem_core.errors.message_key`). */
 export function refusalText(r: Refusal, t: TFunction): string {
   const [area = "", ...name] = r.code.toLowerCase().split("_");
-  return t(`errors.${area}.${name.join("_")}`, r.params);
+  const { requirement } = r.params;
+  return t(`errors.${area}.${name.join("_")}`, {
+    ...r.params,
+    ...(requirement === undefined ? {} : { requirement: requirementText(requirement, t) }),
+  });
 }

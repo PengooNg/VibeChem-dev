@@ -1,24 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/canvas/BlockWidget.tsx — the block node drawing at three zoom levels (UI_GUIDE.md §6, §6.1).
+// app/renderer/src/canvas/BlockWidget.tsx — the block card (plan_phase7.md §6.2, §6.4; UI_GUIDE.md §1.3).
 //
-// Presentational: the canvas node (LibraryNode) puts its connectable handles on the port shapes
-// through `portSlot`. Variant by zoom (Quan, 2026-12-05): near = Stripe, middle = Chip pill,
-// far = Chip circle. A+B (Quan, 2026-12-06): no class edge (class = glyph tint), the ring around the
-// symbol shows the run state (UI_GUIDE.md §2.3), ports sit half inside the node and shrink by the
-// square root of the canvas zoom (§6.2).
-import { Play, Square, TriangleAlert } from "lucide-react";
-import { type CSSProperties, type ReactNode, useRef } from "react";
+// Presentational: a 112 × 58 px card with the glyph and the title, one arc on each side that has
+// ports, a dot on it per wired port, and one of four states: the running outline, or one corner
+// badge (Locked, Wait for Run, Warning). A finished block has no mark, one that never ran a pale
+// glyph. The canvas node (LibraryNode) puts its React Flow handles on the ports through `portSlot`.
+import * as Tooltip from "@radix-ui/react-tooltip";
+import type { XYPosition } from "@xyflow/react";
+import { Lock, Play, Square, TriangleAlert } from "lucide-react";
+import { type ComponentProps, Fragment, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
 import { Glyph } from "./glyphs/Glyph";
 import { GLYPHS } from "./glyphs/glyphs";
-import { PORT_SIZE, PortShape, type PortType } from "./PortShape";
+import {
+  arcPath,
+  arcPoint,
+  type ArcSide,
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  DOT_RADIUS,
+  hitZones,
+  outlinePath,
+  portSlots,
+  type Rect,
+} from "./nodeGeometry";
+import type { PortType } from "./PortShape";
 
-/** Node states of DATA_MODEL.md §3 / UI_GUIDE.md §2.3. */
+/** Node states of DATA_MODEL.md §3. */
 export type RunState = "idle" | "queued" | "running" | "done" | "stale" | "error";
-/** Semantic zoom (UI_GUIDE.md §6.1): far = glyph + state · middle = + title · near = + summary, port names, sparkline. */
+/** Canvas zoom of the dev contact sheet; the card looks the same at each. */
 export type Zoom = "far" | "middle" | "near";
 export type PortSide = "in" | "out";
 
@@ -27,6 +40,16 @@ export interface WidgetPort {
   type: PortType;
   /** Required input with no edge. */
   missing?: boolean;
+  /** A wire ends here: the dot shows. Wired ports are drawn in the order given, top to bottom. */
+  connected?: boolean;
+  /** While a wire is being drawn: may it end here? */
+  accepts?: boolean;
+}
+
+/** Where a port sits, in card px. */
+export interface PortPlace extends XYPosition {
+  /** The area that starts or takes a wire; `null` while another port takes this one's share. */
+  hit: Rect | null;
 }
 
 export interface RingRunControl {
@@ -38,399 +61,385 @@ export interface RingRunControl {
 export interface BlockWidgetProps {
   glyph: string;
   titleKey: string;
-  /** One-line parameter summary, e.g. "w=15 · d=1" (numbers, not prose). */
-  summary: string;
   state: RunState;
-  /** The run sent warnings to verify ("check this result", UI_GUIDE.md §2.3). */
-  warning?: boolean;
-  selected?: boolean;
-  /** Share of parallel tasks done while running, 0–1 (progress arc on the ring). */
+  /** Auto-runs only dim the glyph; manual runs draw the outline. */
+  lane?: "manual" | "auto";
+  /** Share of parallel tasks done while running, 0–1; without it the outline sweeps. */
   progress?: number;
-  /** `fitted = true` block: corner notch (UI_GUIDE.md §6.1 fit marker). */
+  /** The block holds a result, or its data; by default every state but `idle` does (F-08). */
+  hasResult?: boolean;
+  /** A locked block upstream holds this one up: the text that says which. */
+  waitingFor?: string;
+  /** Why the block cannot run and what to do, one text per reason. */
+  locked?: readonly string[];
+  /** The block waits for Run: its badge runs it. */
+  wait?: Pick<RingRunControl, "label" | "onTrigger">;
+  /** The run or the check sent warnings to verify; texts say which. */
+  warning?: boolean | readonly string[];
+  selected?: boolean;
+  /** Learns from training rows: said in the card's tooltip. */
   fitted?: boolean;
   inputs: readonly WidgetPort[];
   outputs: readonly WidgetPort[];
-  /** Mean output spectrum (or metric curve) for the near-zoom sparkline. */
-  sparkline?: readonly number[];
-  /** Accessible name of the peek sparkline (`canvas.peek.*`); absent keeps it decorative. */
-  sparklineLabel?: string;
-  zoom: Zoom;
-  /** Canvas scale the node is drawn at (ports scale by 1/√scale); defaults to the level's own (1 / 0.75 / 0.5). */
+  /** Canvas scale the card is drawn at: grab zones and the badge grow as it shrinks. */
   scale?: number;
-  /** Drawn over each port shape (the canvas's connection handle). */
-  portSlot?: (port: WidgetPort, side: PortSide) => ReactNode;
-  /** Run/Stop control on the state ring (TASKS.md T4.09b; >3 px press drags the node). */
+  zoom?: Zoom;
+  /** Drawn at each port (the canvas's connection handle). */
+  portSlot?: (port: WidgetPort, side: PortSide, place: PortPlace) => ReactNode;
+  /** Run or Stop on the glyph (TASKS.md T4.09b; a >3 px press drags the node). */
   runControl?: RingRunControl;
+  /** Not drawn since the Phase 7 card; the dev contact sheet still passes them. */
+  summary?: string;
+  sparkline?: readonly number[];
 }
 
-/** Symbol size per zoom level; the ring box is 12 px larger (UI_GUIDE.md §6). */
-const SYMBOL: Record<Zoom, number> = { near: 24, middle: 20, far: 30 };
-/** Canvas scale a zoom level is drawn at when the caller gives none (UI_GUIDE.md §6.1). */
-const LEVEL_SCALE: Record<Zoom, number> = { near: 1, middle: 0.75, far: 0.5 };
-
-/** Dash pattern of the ring by state (§2.3): `stale` = ready to run, gap at 12 o'clock; queued = dashes. */
-function ringDash(state: RunState, len: number): CSSProperties | undefined {
-  if (state === "stale") {
-    const gap = len * 0.2;
-    return { strokeDasharray: `${String(len - gap)} ${String(gap)}`, strokeDashoffset: -gap / 2 };
-  }
-  if (state === "queued") return { strokeDasharray: `${String(len / 16)} ${String(len / 16)}` };
-  return undefined;
-}
-
-/**
- * Symbol in the state ring (UI_GUIDE.md §2.3). One grey (`--state-ring`) for idle, ready, queued, the
- * running track and done; running adds a `--primary` progress arc; error replaces the ring with one
- * thin red blocked sign over the softened symbol. The ring is drawn on every block.
- */
 const DRAG_THRESHOLD_PX = 3;
+const TIP_DELAY_MS = 400;
+/** Canvas scale of a contact sheet zoom level. */
+const LEVEL_SCALE: Record<Zoom, number> = { near: 1, middle: 0.75, far: 0.5 };
+/** Glyph strength: never ran, and held up or in an auto-run (F-08, §6.4). */
+const PALE = 0.38;
+const DIM = 0.45;
 
+/** A button on a draggable node: a press that moved more than 3 px was a drag, not a click. */
+function PressButton({ onPress, ...rest }: ComponentProps<"button"> & { onPress: () => void }) {
+  const pressRef = useRef<XYPosition | null>(null);
+  return (
+    <button
+      type="button"
+      {...rest}
+      onPointerDown={(event) => {
+        pressRef.current = { x: event.clientX, y: event.clientY };
+        rest.onPointerDown?.(event);
+      }}
+      onClick={(event) => {
+        rest.onClick?.(event);
+        const down = pressRef.current;
+        pressRef.current = null;
+        if (
+          event.detail > 1 ||
+          (down !== null &&
+            Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PX)
+        ) {
+          return;
+        }
+        event.stopPropagation();
+        onPress();
+      }}
+    />
+  );
+}
+
+/** The 24 px glyph in its class colour; hovering it turns it into Run or Stop (§6.5). */
 function GlyphMark(props: {
   name: string;
-  size: number;
   state: RunState;
-  progress?: number;
+  opacity: number;
+  waitingFor?: string;
   runControl?: RingRunControl;
 }) {
   const { t } = useTranslation();
   const { state, runControl } = props;
-  const pressRef = useRef<{ x: number; y: number } | null>(null);
-  const box = props.size + 12;
-  const r = box / 2 - 1;
-  const len = 2 * Math.PI * r;
   return (
     <span
-      title={runControl === undefined ? t(`state.${state}`) : undefined}
       data-state={state}
-      className="group/ring relative grid shrink-0 place-items-center"
-      style={{
-        width: box,
-        height: box,
-        color: `var(--block-${GLYPHS[props.name]?.cls ?? "data"})`,
-      }}
+      className="group/glyph relative -my-1 grid size-8 shrink-0 place-items-center"
+      style={{ color: `var(--block-${GLYPHS[props.name]?.cls ?? "data"})` }}
     >
       {/* The state's name; the Run control is a sibling, never inside an img (R107 (c)). */}
-      <span role="img" aria-label={t(`state.${state}`)} className="absolute inset-0" />
-      {state !== "error" && (
-        <svg
-          aria-hidden
-          className={cn("absolute inset-0 -rotate-90", state === "queued" && "ring-spin")}
-          viewBox={`0 0 ${String(box)} ${String(box)}`}
-        >
-          <circle
-            cx={box / 2}
-            cy={box / 2}
-            r={r}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            className="text-state-ring"
-            style={ringDash(state, len)}
-          />
-          {state === "running" && (
-            <circle
-              cx={box / 2}
-              cy={box / 2}
-              r={r}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeDasharray={`${String(len * (props.progress ?? 0))} ${String(len)}`}
-              className="text-primary"
-            />
-          )}
-        </svg>
-      )}
       <span
-        className="relative"
-        style={state === "error" ? { filter: "blur(0.6px)", opacity: 0.7 } : undefined}
+        role="img"
+        aria-label={props.waitingFor ?? t(`state.${state}`)}
+        className="absolute inset-0"
+      />
+      <span
+        data-testid="node-glyph"
+        className={cn(
+          "transition-opacity duration-(--dur-3) ease-(--ease-out) motion-reduce:transition-none",
+          runControl !== undefined &&
+            "group-hover/glyph:invisible group-has-[:focus-visible]/glyph:invisible",
+        )}
+        style={{ opacity: props.opacity }}
       >
-        <Glyph name={props.name} size={props.size} />
+        <Glyph name={props.name} />
       </span>
-      {state === "error" && (
-        <svg
-          aria-hidden
-          className="absolute"
-          width={box}
-          height={box}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={0.875}
-          strokeLinecap="round"
-        >
-          <circle cx={12} cy={12} r={10.5} className="text-state-error" />
-          <path d="M4.58 19.42 19.42 4.58" className="text-state-error" />
-        </svg>
-      )}
       {runControl !== undefined && (
-        <button
-          type="button"
+        <PressButton
           data-testid="ring-run-control"
           aria-label={runControl.label}
           title={runControl.label}
-          onPointerDown={(event) => {
-            pressRef.current = { x: event.clientX, y: event.clientY };
-          }}
-          onClick={(event) => {
-            const down = pressRef.current;
-            pressRef.current = null;
-            if (
-              event.detail > 1 ||
-              (down !== null &&
-                Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PX)
-            ) {
-              return;
-            }
-            event.stopPropagation();
-            runControl.onTrigger();
-          }}
-          className="bg-surface/90 text-foreground focus-visible:outline-focus absolute inset-0 grid min-h-8 min-w-8 cursor-default place-items-center rounded-full opacity-0 transition-opacity duration-(--dur-1) group-hover/ring:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+          onPress={runControl.onTrigger}
+          className="text-foreground focus-visible:outline-focus absolute inset-0 grid cursor-pointer place-items-center rounded-full opacity-0 transition-opacity duration-(--dur-1) group-hover/glyph:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 motion-reduce:transition-none"
         >
           {runControl.action === "stop" ? (
-            <Square aria-hidden size={13} strokeWidth={2} />
+            <Square aria-hidden size={16} strokeWidth={2} />
           ) : (
-            <Play aria-hidden size={14} strokeWidth={2} className="translate-x-px" />
+            <Play aria-hidden size={18} strokeWidth={2} className="translate-x-px" />
           )}
-        </button>
+        </PressButton>
       )}
     </span>
   );
 }
 
-/** Node border colour of a state (UI_GUIDE.md §2.3); selected = darker, one pixel bolder, same hue. */
-function borderColor(state: RunState, selected: boolean, warned: boolean): string {
-  if (state === "error") return "var(--state-error)";
-  if (selected) return "var(--node-border-selected)";
-  // "Check this result" looks like done: the mark carries the warning, never a red border.
-  return state === "done" || (warned && state === "idle")
-    ? "var(--node-border-done)"
-    : "var(--node-border)";
-}
+const BADGES = {
+  locked: { Icon: Lock, look: "border-state-error text-state-error" },
+  wait: { Icon: Play, look: "border-focus text-focus" },
+  warning: { Icon: TriangleAlert, look: "border-state-warning text-state-warning" },
+} as const;
 
-function frameStyle(color: string, selected: boolean, bordered = true): CSSProperties {
-  return {
-    background: "var(--surface)",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: bordered ? color : "transparent",
-    // A 0-blur ring is a second pixel of border without layout shift (not elevation, C4).
-    boxShadow: selected && bordered ? `0 0 0 1px ${color}` : undefined,
+/** The 20 px badge on the card's upper right corner; its tooltip says why and what to do. */
+function CornerBadge(props: {
+  kind: keyof typeof BADGES;
+  lines: readonly string[];
+  scale: number;
+  /** A wire is being drawn: let it drop on the card underneath. */
+  passive: boolean;
+  onPress?: () => void;
+}) {
+  const { Icon, look } = BADGES[props.kind];
+  const shared = {
+    "data-badge": props.kind,
+    "aria-label": props.lines.join(" "),
+    style: { transform: `scale(${String(Math.max(1, 1 / Math.sqrt(props.scale)))})` },
+    className: cn(
+      "bg-surface focus-visible:outline-focus absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-[1.5px] after:absolute after:-inset-1.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
+      look,
+      props.onPress === undefined ? "cursor-help" : "cursor-pointer",
+      props.passive && "pointer-events-none",
+    ),
+    children: (
+      <Icon
+        aria-hidden
+        size={11}
+        strokeWidth={2.25}
+        className={props.kind === "wait" ? "translate-x-px" : undefined}
+      />
+    ),
   };
-}
-
-function Sparkline({ values, label }: { values: readonly number[]; label?: string }) {
-  const lo = Math.min(...values);
-  const span = Math.max(...values) - lo || 1;
-  const step = 100 / Math.max(values.length - 1, 1);
-  const points = values.map(
-    (v, i) => `${(i * step).toFixed(1)},${(22 - ((v - lo) / span) * 20).toFixed(1)}`,
-  );
   return (
-    <svg
-      {...(label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
-      className="h-6 w-full"
-      viewBox="0 0 100 24"
-      preserveAspectRatio="none"
-    >
-      {/* One `--border` hairline as the base line; the curve is `currentColor` (`--block-<cls>`). */}
-      <line
-        x1="0"
-        y1="22.5"
-        x2="100"
-        y2="22.5"
-        stroke="var(--border)"
-        strokeWidth={1}
-        vectorEffect="non-scaling-stroke"
-      />
-      <polyline
-        points={points.join(" ")}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.2}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
+    <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
+      <Tooltip.Root>
+        <Tooltip.Trigger asChild>
+          {props.onPress === undefined ? (
+            <button type="button" {...shared} />
+          ) : (
+            <PressButton {...shared} onPress={props.onPress} />
+          )}
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content
+            side="top"
+            sideOffset={8}
+            collisionPadding={8}
+            className="bg-surface text-foreground shadow-float z-(--z-tooltip) max-w-[280px] rounded-lg border px-3 py-2 text-xs break-words"
+          >
+            {props.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </Tooltip.Provider>
   );
 }
 
-type Slot = BlockWidgetProps["portSlot"];
-
-/** One port shape, counter-scaled around its own centre so it never drifts (§6.2 port scale curve). */
-function Port(props: { port: WidgetPort; side: PortSide; slot: Slot; k: number }) {
-  const { port } = props;
+/** A manual run: the outline fills clockwise from 12 o'clock; queued shows only its pale track. */
+function RunOutline({ running, progress }: { running: boolean; progress?: number }) {
+  const line = { d: outlinePath(), fill: "none", strokeWidth: 3, pathLength: 100 };
   return (
-    <span
-      title={`${port.name} · ${port.type}`}
-      data-port={props.side}
-      className="relative flex shrink-0"
-      style={{ transform: props.k === 1 ? undefined : `scale(${String(props.k)})` }}
-    >
-      <PortShape type={port.type} missing={port.missing} />
-      {props.slot?.(port, props.side)}
-    </span>
+    <g data-run-outline>
+      <path {...line} stroke="var(--state-ring)" opacity={0.5} />
+      {running && (
+        <path
+          {...line}
+          data-run-progress
+          stroke="var(--focus)"
+          {...(progress === undefined
+            ? { strokeDasharray: "25 75", className: "run-sweep" }
+            : {
+                strokeDasharray: "100 100",
+                strokeDashoffset: 100 * (1 - Math.min(1, Math.max(0, progress))),
+                className: "run-fill",
+              })}
+        />
+      )}
+    </g>
   );
+}
+
+const ARC_LOOK = {
+  free: { strokeWidth: 1.4, strokeDasharray: "4 5", opacity: 0.6, stroke: "var(--text-muted)" },
+  connected: { strokeWidth: 2, opacity: 1, stroke: "var(--text-muted)" },
+  target: { strokeWidth: 3.2, opacity: 1, stroke: "var(--focus)" },
+  refused: { strokeWidth: 1.4, strokeDasharray: "4 5", opacity: 0.25, stroke: "var(--text-muted)" },
+} as const;
+
+function arcState(ports: readonly WidgetPort[]): keyof typeof ARC_LOOK {
+  if (ports.some((p) => p.accepts === true)) return "target";
+  if (ports.some((p) => p.accepts === false)) return "refused";
+  return ports.some((p) => p.connected === true) ? "connected" : "free";
+}
+
+interface PlacedPort {
+  port: WidgetPort;
+  place: PortPlace;
 }
 
 /**
- * Middle and far zoom: port centres on the border line, at (i + ½) / n of the node height whatever
- * the drawn port size, so ports never drift along or off the edge (§6.2).
+ * The ports of a side on its arc, wired ones centred. They share the arc as grab zones; while a
+ * wire is being drawn only the ports it may end on do, and a single one takes the card too.
  */
-function EdgePorts(props: { ports: readonly WidgetPort[]; side: PortSide; slot: Slot; k: number }) {
-  const n = props.ports.length;
-  return props.ports.map((p, i) => (
-    <span
-      key={p.name}
-      className="absolute"
-      style={{
-        top: `${String(((i + 0.5) / n) * 100)}%`,
-        [props.side === "in" ? "left" : "right"]: -0.5, // centre of the 1 px border
-        transform: `translate(${props.side === "in" ? "-50%" : "50%"}, -50%)`,
-      }}
-    >
-      <Port port={p} side={props.side} slot={props.slot} k={props.k} />
-    </span>
-  ));
+function placePorts(
+  ports: readonly WidgetPort[],
+  side: ArcSide,
+  scale: number,
+  onlyMatch: boolean,
+): PlacedPort[] {
+  const wired = ports.filter((p) => p.connected === true);
+  const free = ports.filter((p) => p.connected !== true);
+  const slots = portSlots(wired.length, free.length);
+  const spots = [...wired, ...free].map((port, i) => ({
+    port,
+    at: arcPoint(side, slots[i] ?? 0.5),
+  }));
+  const wiring = ports.some((p) => p.accepts === true);
+  const open = spots.filter(({ port }) => !wiring || port.accepts === true);
+  const zones = hitZones(
+    side,
+    open.map(({ at }) => at.y),
+    scale,
+  );
+  return spots.map((spot) => {
+    const zone = zones[open.indexOf(spot)];
+    if (zone === undefined) return { port: spot.port, place: { ...spot.at, hit: null } };
+    const right = onlyMatch && side === "left" ? CARD_WIDTH : zone.left + zone.width;
+    const left = onlyMatch && side === "right" ? 0 : zone.left;
+    return { port: spot.port, place: { ...spot.at, hit: { ...zone, left, width: right - left } } };
+  });
 }
 
-/** Near zoom: one row per port, the shape's centre on the border line and its name inside. */
-function PortRows(props: {
-  inputs: readonly WidgetPort[];
-  outputs: readonly WidgetPort[];
-  slot: Slot;
-  k: number;
-}) {
-  const rows = Math.max(props.inputs.length, props.outputs.length);
-  const shift = -(8 + 0.5 + PORT_SIZE / 2); // back over the 8 px padding to the border's centre line
-  const cell = (p: WidgetPort | undefined, side: PortSide) =>
-    p === undefined ? (
-      <span />
-    ) : (
-      <span
-        className={cn("flex min-w-0 items-center gap-1.5", side === "out" && "flex-row-reverse")}
-        style={side === "in" ? { marginLeft: shift } : { marginRight: shift }}
-      >
-        <Port port={p} side={side} slot={props.slot} k={props.k} />
-        <span className="text-muted-foreground truncate">{p.name}</span>
-      </span>
-    );
+/** The arc of a side and its dots; the dots of free ports show on hover (`index.css`). */
+function Arc({ side, placed }: { side: ArcSide; placed: readonly PlacedPort[] }) {
+  if (placed.length === 0) return null;
+  const state = arcState(placed.map((p) => p.port));
   return (
-    <div className="border-t px-2 py-1 font-mono text-[11px] leading-4">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex h-5 items-center justify-between gap-2">
-          {cell(props.inputs[i], "in")}
-          {cell(props.outputs[i], "out")}
-        </div>
-      ))}
-    </div>
+    <>
+      <path
+        data-arc={side}
+        data-arc-state={state}
+        d={arcPath(side)}
+        fill="none"
+        className="card-arc"
+        {...ARC_LOOK[state]}
+      />
+      {placed.map(({ port, place }) => {
+        const color = port.accepts === true ? "var(--focus)" : "var(--text-muted)";
+        const wired = port.connected === true;
+        return (
+          <circle
+            key={port.name}
+            data-port={side === "left" ? "in" : "out"}
+            cx={place.x}
+            cy={place.y}
+            r={DOT_RADIUS}
+            fill={wired ? color : "var(--surface)"}
+            stroke={color}
+            strokeWidth={wired ? 0 : 1.4}
+            className={cn(!wired && port.accepts !== true && "free-dot")}
+          />
+        );
+      })}
+    </>
   );
 }
 
 export function BlockWidget(props: BlockWidgetProps) {
   const { t } = useTranslation();
-  const { glyph, zoom, state } = props;
+  const { state, waitingFor, lane = "manual" } = props;
+  const scale = props.scale ?? LEVEL_SCALE[props.zoom ?? "near"];
   const selected = props.selected === true;
-  const warned = props.warning === true;
-  const color = borderColor(state, selected, warned);
-  const k = 1 / Math.sqrt(props.scale ?? LEVEL_SCALE[zoom]);
-  const mark = (
-    <GlyphMark
-      name={glyph}
-      size={SYMBOL[zoom]}
-      state={state}
-      progress={props.progress}
-      runControl={props.runControl}
-    />
-  );
-  const warningMark = warned && (
-    <span
-      role="img"
-      aria-label={t("canvas.check_result")}
-      title={t("canvas.check_result")}
-      className="bg-surface text-state-warning absolute -top-2 -right-2 grid size-4 place-items-center rounded-full"
-    >
-      <TriangleAlert aria-hidden size={14} />
-    </span>
-  );
-  const fitMark = props.fitted === true && (
-    <svg
-      role="img"
-      aria-label={t("canvas.fitted")}
-      className="text-muted-foreground absolute top-px right-px"
-      width={8}
-      height={8}
-      viewBox="0 0 8 8"
-    >
-      <title>{t("canvas.fitted")}</title>
-      <path d="M0 0H8V8Z" fill="currentColor" />
-    </svg>
-  );
-  const edges = (
-    <>
-      <EdgePorts ports={props.inputs} side="in" slot={props.portSlot} k={k} />
-      <EdgePorts ports={props.outputs} side="out" slot={props.portSlot} k={k} />
-    </>
-  );
+  const busy = state === "running" || state === "queued";
+  const ports = [...props.inputs, ...props.outputs];
+  const onlyMatch = ports.filter((p) => p.accepts === true).length === 1;
+  const left = placePorts(props.inputs, "left", scale, onlyMatch);
+  const right = placePorts(props.outputs, "right", scale, onlyMatch);
 
-  if (zoom === "far") {
-    // The ring is the node: the circle border shows only when selected, so it never overlaps the ring.
-    return (
-      <div
-        data-testid="block-widget"
-        className="relative grid size-14 place-items-center rounded-full"
-        style={frameStyle(color, selected, selected || state === "error")}
-      >
-        {mark}
-        {warningMark}
-        {edges}
-      </div>
-    );
-  }
-  const box = { ...frameStyle(color, selected), borderRadius: "var(--radius-card)" };
-  if (zoom === "middle") {
-    return (
-      <div data-testid="block-widget" className="relative w-44" style={box}>
-        <div className="flex items-center gap-3 py-1 pr-3 pl-3">
-          {mark}
-          <span className="block min-w-0 truncate text-[13px] font-semibold">
-            {t(props.titleKey)}
-          </span>
-        </div>
-        {fitMark}
-        {warningMark}
-        {edges}
-      </div>
-    );
-  }
+  const dim = waitingFor !== undefined || (busy && lane === "auto");
+  const opacity = dim ? DIM : (props.hasResult ?? state !== "idle") ? 1 : PALE;
+  const title = t(props.titleKey);
+  const notes = [title, waitingFor, props.fitted === true ? t("canvas.fitted") : undefined];
 
-  // Stripe (near): the UI_GUIDE.md §6 anatomy — symbol in its state ring · title · summary · named ports.
+  // One badge at most: Locked, else Wait for Run, else Warning; none while running (§6.4).
+  const locked = props.locked ?? (state === "error" ? [t("state.error")] : []);
+  const warnings = Array.isArray(props.warning) ? (props.warning as readonly string[]) : [];
+  const warned = props.warning === true || warnings.length > 0;
+  const badge = busy
+    ? null
+    : locked.length > 0
+      ? { kind: "locked" as const, lines: locked }
+      : props.wait !== undefined
+        ? { kind: "wait" as const, lines: [props.wait.label], onPress: props.wait.onTrigger }
+        : warned
+          ? { kind: "warning" as const, lines: [t("canvas.check_result"), ...warnings] }
+          : null;
+
+  const slot = (side: PortSide) =>
+    (side === "in" ? left : right).map(({ port, place }) => (
+      <Fragment key={port.name}>{props.portSlot?.(port, side, place)}</Fragment>
+    ));
   return (
-    <div data-testid="block-widget" className="relative w-48" style={box}>
-      <div className="flex items-center gap-2.5 px-2 py-2">
-        {mark}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] leading-5 font-semibold">
-            {t(props.titleKey)}
-          </span>
-          <span className="text-muted-foreground block truncate text-xs leading-4 tabular-nums">
-            {props.summary}
-          </span>
+    <div
+      data-testid="block-widget"
+      title={notes.filter((note) => note !== undefined).join("\n")}
+      className="block-card group/card relative"
+      style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
+    >
+      <div className="bg-surface absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-[15px] px-2">
+        <GlyphMark
+          name={props.glyph}
+          state={state}
+          opacity={opacity}
+          waitingFor={waitingFor}
+          runControl={props.runControl}
+        />
+        <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
+          {title}
         </span>
       </div>
-      {(props.inputs.length > 0 || props.outputs.length > 0) && (
-        <PortRows inputs={props.inputs} outputs={props.outputs} slot={props.portSlot} k={k} />
+      <svg
+        aria-hidden
+        width={CARD_WIDTH}
+        height={CARD_HEIGHT}
+        className="pointer-events-none absolute inset-0 overflow-visible"
+      >
+        <path
+          data-card-border
+          d={outlinePath()}
+          fill="none"
+          strokeWidth={selected ? 2 : 1.2}
+          className={cn(
+            "transition-[stroke] duration-(--dur-1) motion-reduce:transition-none",
+            selected
+              ? "stroke-node-border-selected"
+              : "stroke-node-border group-hover/card:stroke-muted-foreground",
+          )}
+        />
+        {busy && lane === "manual" && (
+          <RunOutline running={state === "running"} progress={props.progress} />
+        )}
+        <Arc side="left" placed={left} />
+        <Arc side="right" placed={right} />
+      </svg>
+      {slot("in")}
+      {slot("out")}
+      {badge !== null && (
+        <CornerBadge
+          {...badge}
+          scale={scale}
+          passive={ports.some((p) => p.accepts !== undefined)}
+        />
       )}
-      {props.sparkline !== undefined && props.sparkline.length > 1 && (
-        <div
-          className="px-3 pb-2"
-          style={{ color: `var(--block-${GLYPHS[glyph]?.cls ?? "data"})` }}
-        >
-          <Sparkline values={props.sparkline} label={props.sparklineLabel} />
-        </div>
-      )}
-      {fitMark}
-      {warningMark}
     </div>
   );
 }
