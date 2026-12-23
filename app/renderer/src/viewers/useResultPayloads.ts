@@ -12,10 +12,12 @@ import {
   decodePredictions,
   decodePreview,
   getEngineConnection,
+  request,
   requestArrow,
 } from "@/api/client";
 import { useProject } from "@/state/project";
 
+import { isFigure } from "./figure";
 import {
   hasPredictions,
   labelledTable,
@@ -29,6 +31,7 @@ import {
 import type { ViewerPayload } from "./types";
 
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
+const FIGURE = "/api/v1/projects/{project_id}/results/{result_key}/figure" as const;
 /** A small plot: few points, and mean ± SD above this many spectra. */
 const SPECTRA = { view: "spectra", width: 320, max_lines: 40 } as const;
 
@@ -73,7 +76,17 @@ export function useResultPayloads(source: ResultSource): {
   const open = projectId !== undefined;
   const isSpectra = portType === "Spectra";
   const isScatter = hasPredictions(summary);
+  const needsFigure = portType === "Figure" && !isFigure(summary);
 
+  const figure = useQuery({
+    queryKey: ["viewer-figure", projectId, resultKey],
+    enabled: open && needsFigure,
+    staleTime: Infinity,
+    queryFn: async () =>
+      request(await getEngineConnection(), "get", FIGURE, {
+        path: { project_id: projectId ?? "", result_key: resultKey },
+      }),
+  });
   const spectra = useQuery({
     queryKey: ["viewer-spectra", projectId, resultKey],
     enabled: open && isSpectra,
@@ -94,6 +107,9 @@ export function useResultPayloads(source: ResultSource): {
   });
 
   const payloads = useMemo(() => {
+    if (figure.data !== undefined && isFigure(figure.data)) {
+      return [{ kind: "figure" as const, data: figure.data }];
+    }
     const list = summaryPayloads(summary, t);
     if (spectra.data !== undefined && "axis" in summary) {
       const ids = table.data === undefined ? undefined : sampleIdsOf(table.data.data);
@@ -106,12 +122,12 @@ export function useResultPayloads(source: ResultSource): {
       list.push({ kind: "table", data: labelledTable(table.data.data, summary, t) });
     }
     return list;
-  }, [summary, spectra.data, scatter.data, table.data, t]);
+  }, [summary, figure.data, spectra.data, scatter.data, table.data, t]);
 
   return {
     payloads,
     // `isLoading` is false for a request that is not made.
-    loading: spectra.isLoading || table.isLoading || scatter.isLoading,
-    error: spectra.error ?? table.error ?? scatter.error,
+    loading: figure.isLoading || spectra.isLoading || table.isLoading || scatter.isLoading,
+    error: figure.error ?? spectra.error ?? table.error ?? scatter.error,
   };
 }
