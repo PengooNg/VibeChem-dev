@@ -1500,7 +1500,9 @@
         "y": "A reference value column holds text. Give it another role.",
         "spectral_columns": "The first and last column must be spectral columns of this file, in file order.",
         "roles": "These roles do not fit the file: check for repeated sample IDs, axis values out of order, or a column used twice.",
-        "paths": "The file cannot be opened."
+        "paths": "The file cannot be opened. {{detail}}",
+        "body": "The files cannot be read with these settings: {{detail}}",
+        "ranges": "The first and last column of every range must be numeric columns of this file, in file order."
       }
     },
     "dataset": {
@@ -1866,8 +1868,7 @@
     "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} cores",
     "tip_ram": "RAM {{used}} / {{total}} GB",
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
-    "aria_value": "{{label}} {{percent}}%",
-    "aria_waiting": "{{label}}: waiting for data"
+    "aria_value": "{{label}} {{percent}}%"
   },
   "run_error": {
     "unknown": "This block failed with an unexpected error. The engine log has the details.",

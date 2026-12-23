@@ -70,7 +70,7 @@ function ExistingDatasets({ projectId }: { projectId: string }) {
               title={d.name}
               className="max-w-full"
               onClick={() => {
-                addDatasetBlock(d.dataset_id);
+                addDatasetBlock(d);
               }}
             >
               <span className="min-w-0 truncate">{d.name}</span>

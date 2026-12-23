@@ -1500,7 +1500,9 @@
         "y": "参照値の列に文字が含まれています。役割を変えてください。",
         "spectral_columns": "最初の列と最後の列には、このファイルのスペクトル列をファイル内の順に指定してください。",
         "roles": "この役割の指定はファイルに合いません。サンプル ID の重複、軸の値の順序、同じ列の二重指定を確認してください。",
-        "paths": "ファイルを開けません。"
+        "paths": "ファイルを開けません。 {{detail}}",
+        "body": "この設定ではファイルを読み込めません: {{detail}}",
+        "ranges": "各範囲の最初の列と最後の列には、このファイルの数値の列をファイル内の順に指定してください。"
       }
     },
     "dataset": {
@@ -1866,8 +1868,7 @@
     "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} コア",
     "tip_ram": "RAM {{used}} / {{total}} GB",
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
-    "aria_value": "{{label}} {{percent}}%",
-    "aria_waiting": "{{label}}: データ待機中"
+    "aria_value": "{{label}} {{percent}}%"
   },
   "run_error": {
     "unknown": "予期しないエラーでこのブロックが失敗しました。詳細はエンジンのログにあります。",

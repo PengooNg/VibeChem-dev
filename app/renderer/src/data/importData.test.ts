@@ -1,18 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/importData.test.ts — where a committed import lands on the canvas: a new
-// Dataset block, or the empty Dataset blocks of a template opened before the data (F-04).
+// Dataset block, or the empty Dataset blocks of a template opened before the data (F-04); the tables
+// the engine is told to forget; why a file is refused.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { EngineRequestError } from "@/api/client";
+import i18n from "@/i18n";
 import { resetPredict, usePredict } from "@/predict/predictData";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
-import { commitImport, type Pending, type Settings } from "./importData";
+import {
+  closeImport,
+  commitImport,
+  importErrorText,
+  openImportModal,
+  type Pending,
+  readAgain,
+  removePath,
+  type Settings,
+  settingsOf,
+  setReadOptions,
+  useImport,
+} from "./importData";
 
+interface Call {
+  method: string;
+  route: string;
+  importId: string | undefined;
+}
+/** The engine: answers a call, or throws. Tests replace it. */
+const engine = vi.hoisted(() => ({
+  answer: (() => ({ dataset_id: "ds_new" })) as (call: Call) => unknown,
+  calls: [] as Call[],
+}));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
-  request: () => Promise.resolve({ dataset_id: "ds_new" }),
+  request: async (
+    _c: unknown,
+    method: string,
+    route: string,
+    options: { path: { import_id?: string } },
+  ) => {
+    const call = { method, route, importId: options.path.import_id };
+    engine.calls.push(call);
+    await Promise.resolve();
+    return engine.answer(call);
+  },
 }));
 
 const PENDING: Pending = {
@@ -69,6 +104,7 @@ const datasets = () =>
   );
 
 beforeEach(() => {
+  engine.answer = () => ({ dataset_id: "ds_new" });
   resetPredict();
   useProject.setState({ project: { project_id: "prj_1" } as never });
   draw();
@@ -126,5 +162,175 @@ describe("commitImport", () => {
     expect(datasets()).toEqual({ nd_1: undefined, nd_2: "ds_new" });
     // The new dataset has one output: the ports of the old one go.
     expect(usePipeline.getState().nodes[1]?.data.params).toEqual({ dataset_id: "ds_new" });
+  });
+});
+
+describe("tables that are given up", () => {
+  const isJobStart = (c: Call) => c.method === "post" && c.route.endsWith("/imports/jobs");
+  const isCommit = (c: Call) => c.route.endsWith("/commit");
+  /** Import ids the engine was told to drop, in order. */
+  const dropped = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const deletes = engine.calls.filter((c) => c.method === "delete");
+    expect(
+      deletes.every((c) => c.route === "/api/v1/projects/{project_id}/imports/jobs/{import_id}"),
+    ).toBe(true);
+    return deletes.map((c) => c.importId);
+  };
+  /** Ids of the tables read so far; every read makes a new one, also across tests. */
+  const read: string[] = [];
+  let serial = 0;
+  const job = () => {
+    serial += 1;
+    const import_id = `imp_read_${String(serial)}`;
+    read.push(import_id);
+    const preview = {
+      import_id,
+      n_rows: 1,
+      n_columns: 2,
+      columns: ["900", "902"],
+      preview_rows: [],
+      suggested_roles: {
+        sample_id: null,
+        group_id: null,
+        class_label: null,
+        y: [],
+        metadata: [],
+        spectral_columns: { from: "900", to: "902", count: 2, axis_unit: "nm" },
+      },
+      warnings: [],
+    };
+    return { import_id, status: "done", done: 1, total: 1, elapsed_s: 0, preview };
+  };
+  const settled = () =>
+    vi.waitFor(() => {
+      expect(useImport.getState().pending?.status).toBe("done");
+    });
+
+  beforeEach(async () => {
+    closeImport();
+    await dropped();
+    read.length = 0;
+    engine.calls.length = 0;
+    engine.answer = (c) => (isJobStart(c) ? job() : { dataset_id: "ds_new" });
+    await openImportModal({ projectId: "prj_1", paths: ["C:\\a.csv", "C:\\b.csv"] });
+  });
+
+  it("drops the table a new read replaces: other rules, a retry, a removed file", async () => {
+    expect(await dropped()).toEqual([]);
+    setReadOptions({ decimal: "," });
+    await settled();
+    expect(await dropped()).toEqual([read[0]]);
+    readAgain();
+    await settled();
+    removePath("C:\\b.csv");
+    await settled();
+    expect(read).toHaveLength(4);
+    expect(await dropped()).toEqual(read.slice(0, 3));
+  });
+
+  it("drops the table when the window closes without an import, and minds no failure", async () => {
+    engine.answer = () => {
+      throw new EngineRequestError(404);
+    };
+    closeImport();
+    expect(await dropped()).toEqual(read);
+  });
+
+  it("drops a job whose read is still on its way when the window closes", async () => {
+    let start: () => void = () => undefined;
+    engine.answer = (c) =>
+      isJobStart(c)
+        ? new Promise((resolve) => {
+            start = () => {
+              resolve(job());
+            };
+          })
+        : null;
+    setReadOptions({ decimal: "," });
+    expect(await dropped()).toEqual([read[0]]);
+    closeImport();
+    start(); // the engine names the job only now
+    expect(await dropped()).toEqual(read);
+    expect(read).toHaveLength(2);
+  });
+
+  it("does not drop what was imported", async () => {
+    const pending = useImport.getState().pending;
+    if (pending === null) throw new Error("no window");
+    await commitImport(pending, settingsOf(pending));
+    expect(useImport.getState().pending).toBeNull();
+    expect(await dropped()).toEqual([]);
+  });
+
+  it("drops a refused import only once its window is closed", async () => {
+    engine.answer = (c) => {
+      if (isCommit(c)) throw new EngineRequestError(422);
+      return null;
+    };
+    const pending = useImport.getState().pending;
+    if (pending === null) throw new Error("no window");
+    await expect(commitImport(pending, settingsOf(pending))).rejects.toThrow();
+    expect(await dropped()).toEqual([]); // it can be imported again with other roles
+    closeImport();
+    expect(await dropped()).toEqual(read);
+  });
+
+  it("never drops a table while it is being imported", async () => {
+    const pending = useImport.getState().pending;
+    if (pending === null) throw new Error("no window");
+    let refuse: (error: Error) => void = () => undefined;
+    engine.answer = (c) =>
+      isCommit(c)
+        ? new Promise((_, reject) => {
+            refuse = reject;
+          })
+        : null;
+    const commit = commitImport(pending, settingsOf(pending));
+    closeImport(); // as when another project is opened
+    expect(await dropped()).toEqual([]);
+    refuse(new EngineRequestError(422));
+    await expect(commit).rejects.toThrow();
+    expect(await dropped()).toEqual(read);
+  });
+});
+
+describe("importErrorText", () => {
+  const refused = (location: string, detail: string) =>
+    importErrorText(
+      new EngineRequestError(422, {
+        type: "https://vibechem.org/errors/request-invalid",
+        title: "Invalid request",
+        status: 422,
+        code: "REQUEST_INVALID",
+        message_key: "errors.request.invalid",
+        params: { errors: [{ location, detail }] },
+      }),
+      i18n.t.bind(i18n),
+    );
+  const DUPLICATES = "Duplicate sample IDs in lab.csv: S1, S2";
+  const RUN = "from and to must bound a run of numeric columns in file order";
+
+  it.each(["en", "ja", "vi"])("says why a join or a range is refused (%s)", async (lang) => {
+    await i18n.changeLanguage(lang);
+    try {
+      const join = refused("body", DUPLICATES);
+      expect(join).toContain(DUPLICATES);
+      expect(join).not.toBe(DUPLICATES);
+      expect(refused("body.paths", "Cannot read C:\\lab.csv: denied")).toContain("C:\\lab.csv");
+      const ranges = refused("body.roles.ranges", RUN);
+      for (const text of [join, ranges]) expect(text).not.toMatch(/422|errors\.|\{\{/);
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+
+  it("puts the engine's detail after the app's own words", () => {
+    expect(refused("body", DUPLICATES)).toBe(
+      `The files cannot be read with these settings: ${DUPLICATES}`,
+    );
+    expect(refused("body.roles.ranges", RUN)).toBe(
+      "The first and last column of every range must be numeric columns of this file, in file order.",
+    );
   });
 });

@@ -101,8 +101,10 @@ describe("ResourceMeter component", () => {
     expect(screen.getByTestId("meter-ram").textContent).toBe("RAM —");
     expect(screen.getByTestId("meter-cpu").getAttribute("data-warning")).toBe("false");
     expect(screen.queryByTestId("meter-gpu-0")).toBeNull();
+    // The name holds the visible text (WCAG 2.5.3, axe `label-content-name-mismatch`).
+    expect(chip().textContent).toBe("CPU — · RAM —");
     expect(chip().getAttribute("aria-label")).toBe(
-      "System resources: CPU: waiting for data · RAM: waiting for data",
+      "System resources: CPU — · RAM — (Waiting for system usage…)",
     );
   });
 

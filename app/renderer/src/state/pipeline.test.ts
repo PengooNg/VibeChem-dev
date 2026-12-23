@@ -523,26 +523,43 @@ describe("setDataSource", () => {
   const many = { dataset_id: "ds_2", outputs: [{ port_id: "nir" }, { port_id: "ch" }] };
   const one = { dataset_id: "ds_3", outputs: [{ port_id: "spectra" }] };
 
-  it("moves wires of a lost port to the first new one, and leaves other blocks alone", () => {
+  it("leaves a wire on its lost port when the number of outputs changes", () => {
     draw("", [wire("a", "spectra", "x"), wire("b", "spectra", "y", "other")]);
     setDataSource("data", many);
-    expect(drawn()).toEqual(["a:nir", "b:spectra"]);
+    expect(drawn()).toEqual(["a:spectra", "b:spectra"]);
     expect(usePipeline.getState().nodes[0]?.data.params).toEqual({
       dataset_id: "ds_2",
       output_ports: "nir,ch",
     });
   });
 
-  it("keeps wires of ports the new dataset has too", () => {
-    draw("ch,uv", [wire("a", "ch", "x"), wire("b", "uv", "y")]);
+  it("keeps a wire on the port of the same name, wherever that port is now", () => {
+    draw("uv,ch,vis", [wire("a", "ch", "x"), wire("b", "uv", "y")]);
     setDataSource("data", many);
-    expect(drawn()).toEqual(["a:ch", "b:nir"]);
+    expect(drawn()).toEqual(["a:ch", "b:uv"]);
   });
 
-  it("drops a wire that would double another, and undoes it all at once", () => {
+  it("follows ports that were renamed one for one, by place, but no other block's", () => {
+    draw("uv,vis", [
+      wire("a", "vis", "x"),
+      wire("b", "uv", "y"),
+      wire("c", "gone", "z"),
+      wire("d", "uv", "z", "other"),
+    ]);
+    setDataSource("data", many);
+    expect(drawn()).toEqual(["a:ch", "b:nir", "c:gone", "d:uv"]);
+  });
+
+  it("does not feed a lost port's branch from a range that was there before", () => {
+    draw("ch,uv", [wire("a", "ch", "x"), wire("b", "uv", "y")]);
+    setDataSource("data", many); // `ch` now has the place of `uv`
+    expect(drawn()).toEqual(["a:ch", "b:uv"]);
+  });
+
+  it("keeps every wire when the ranges become one, and undoes it all at once", () => {
     draw("nir,ch", [wire("a", "nir", "x"), wire("b", "ch", "x"), wire("c", "ch", "y")]);
     setDataSource("data", one);
-    expect(drawn()).toEqual(["a:spectra", "c:spectra"]);
+    expect(drawn()).toEqual(["a:nir", "b:ch", "c:ch"]);
     expect(usePipeline.getState().nodes[0]?.data.params).toEqual({ dataset_id: "ds_3" });
     usePipeline.temporal.getState().undo();
     expect(drawn()).toEqual(["a:nir", "b:ch", "c:ch"]);

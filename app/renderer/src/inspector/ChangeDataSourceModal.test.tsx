@@ -159,11 +159,11 @@ describe("ChangeDataSourceModal", () => {
     },
   );
 
-  it("moves the wires to the ports of the new dataset, in the same undo entry", async () => {
+  it("leaves a wire on its port when the dataset has other outputs, for the engine to report", async () => {
     openModal();
     const wires = () => usePipeline.getState().edges.map((e) => [e.id, e.sourceHandle]);
     fireEvent.click(await row("Wheat"));
-    expect(wires()).toEqual([["e1", "nir"]]);
+    expect(wires()).toEqual([["e1", "spectra"]]);
     history().undo();
     expect(wires()).toEqual([["e1", "spectra"]]);
   });

@@ -527,30 +527,37 @@ export function endBatch(): void {
 /** The output of a Dataset block whose dataset has one range (DATA_MODEL.md §4.3). */
 const DATASET_PORT = "spectra";
 
+/** The output ports a Dataset block has with these parameters. */
+function portsOf(params: Readonly<Record<string, unknown>> | undefined): string[] {
+  const list = params?.["output_ports"];
+  const ids = typeof list === "string" ? list.split(",").map((id) => id.trim()) : [];
+  const named = ids.filter((id) => id !== "");
+  return named.length > 0 ? named : [DATASET_PORT];
+}
+
 /**
- * The edges after a block's outputs became `ports`: a wire from an output that is gone moves to the
- * first one, and is dropped when that output already feeds the same input.
+ * The edges after a block's outputs went from `prev` to `next`. A wire whose port is gone follows it
+ * only when the ports were renamed one for one: as many as before, and a new name in its place. Else
+ * it stays on the lost port, which validation reports (`PIPELINE_PORT_UNKNOWN`): another range must
+ * never feed the branch unnoticed.
  */
-function rewire(edges: readonly Edge[], nodeId: string, ports: readonly string[]): Edge[] {
-  const [first = DATASET_PORT] = ports;
-  const isOrphan = (e: Edge) => e.source === nodeId && !ports.includes(e.sourceHandle ?? "");
-  const inputOf = (e: Edge) => JSON.stringify([e.target, e.targetHandle]);
-  const fed = new Set(
-    edges
-      .filter((e) => e.source === nodeId && !isOrphan(e) && e.sourceHandle === first)
-      .map(inputOf),
-  );
-  return edges.flatMap((e) => {
-    if (!isOrphan(e)) return [e];
-    if (fed.has(inputOf(e))) return [];
-    fed.add(inputOf(e));
-    return [{ ...e, sourceHandle: first }];
+function rewire(
+  edges: readonly Edge[],
+  nodeId: string,
+  prev: readonly string[],
+  next: readonly string[],
+): Edge[] {
+  return edges.map((e) => {
+    const port = e.sourceHandle ?? "";
+    if (e.source !== nodeId || next.includes(port) || prev.length !== next.length) return e;
+    const renamed = next[prev.indexOf(port)];
+    return renamed === undefined || prev.includes(renamed) ? e : { ...e, sourceHandle: renamed };
   });
 }
 
 /**
  * Point a Dataset block at a dataset, as one undo entry: one output port for each of its ranges when
- * it has several, else the block's own port; the block's wires follow (`rewire`).
+ * it has several, else the block's own port. Wires whose port is gone: see `rewire`.
  */
 export function setDataSource(
   nodeId: string,
@@ -569,7 +576,12 @@ export function setDataSource(
       };
       return { ...n, data: { ...n.data, params } };
     }),
-    edges: rewire(s.edges, nodeId, ports),
+    edges: rewire(
+      s.edges,
+      nodeId,
+      portsOf(s.nodes.find((n) => n.id === nodeId)?.data.params),
+      ports,
+    ),
   }));
 }
 

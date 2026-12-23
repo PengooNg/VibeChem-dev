@@ -474,6 +474,31 @@ async function readTable(
   }
 }
 
+/** Imports a commit has taken: they are datasets, or about to be. */
+const claimed = new Set<string>();
+
+/** Let the engine forget a table it holds in memory; it may have done so already. */
+function discard(projectId: string, importId: string): void {
+  if (claimed.has(importId)) return;
+  const path = { project_id: projectId, import_id: importId };
+  void getEngineConnection()
+    .then((c) => request(c, "delete", JOB, { path }))
+    .catch(() => undefined);
+}
+
+/** The tables of a window that can still be imported: a stale one is read again first. */
+const heldImports = (pending: Pending | null): Set<string> =>
+  new Set(
+    Object.values(pending?.drafts ?? {}).flatMap((d) => (d.stale ? [] : [d.preview.import_id])),
+  );
+
+// Every way a table is given up (other rules or files, a retry, a closed window) ends here.
+useImport.subscribe(({ pending }, { pending: before }) => {
+  if (before === null || before.drafts === pending?.drafts) return;
+  const held = heldImports(pending);
+  for (const id of heldImports(before)) if (!held.has(id)) discard(before.projectId, id);
+});
+
 let activeRead: AbortController | null = null;
 let windows = 0;
 
@@ -548,8 +573,18 @@ async function readMissing(): Promise<void> {
     for (const key of keys) {
       const sheet = key === "" ? null : key; // null: the file's only table, or its first sheet
       const body = readBody(pending.paths, { ...pending.readOptions, sheet });
-      const result = await Promise.race([readTable(pending.projectId, body, signal), aborted]);
-      if (result === "aborted" || signal.aborted) return;
+      const reading = readTable(pending.projectId, body, signal);
+      const result = await Promise.race([reading, aborted]);
+      if (result === "aborted" || signal.aborted) {
+        // `readTable` cancels a job that still runs; one that just ended is given up here.
+        void reading.then(
+          (late) => {
+            discard(pending.projectId, late.import_id);
+          },
+          () => undefined,
+        );
+        return;
+      }
       patch((p) => accept(p, sheet, result));
     }
     patch({ status: "done", elapsedS: (Date.now() - startedAt) / 1000 });
@@ -823,11 +858,10 @@ function commitBody(s: Settings): Schemas["Commit"] {
   };
 }
 
-/** Add a Dataset block that holds `datasetId`, as one undo step. */
-export function addDatasetBlock(datasetId: string): void {
+/** Add a Dataset block that holds `dataset`, with a port for each of its outputs, as one undo step. */
+export function addDatasetBlock(dataset: Dataset): void {
   startBatch();
-  const id = usePipeline.getState().add("data.dataset");
-  usePipeline.getState().setParam(id, "dataset_id", datasetId);
+  setDataSource(usePipeline.getState().add("data.dataset"), dataset);
   endBatch();
 }
 
@@ -893,9 +927,10 @@ function place(datasets: readonly Dataset[], targetNodeId: string | null): void 
 export async function commitImport(pending: Pending, tables: readonly Settings[]): Promise<void> {
   const isOpen = () =>
     useImport.getState().pending?.preview.import_id === pending.preview.import_id;
-  const c = await getEngineConnection();
   const created: Dataset[] = [];
+  for (const { importId } of tables) claimed.add(importId);
   try {
+    const c = await getEngineConnection();
     for (const table of tables) {
       const path = { project_id: pending.projectId, import_id: table.importId };
       const body = commitBody(table);
@@ -903,6 +938,11 @@ export async function commitImport(pending: Pending, tables: readonly Settings[]
     }
     if (isOpen()) closeImport(); // not a window opened meanwhile
   } catch (error) {
+    // The refused table and those after it were not taken: a window that is gone gives them up.
+    for (const { importId } of tables.slice(created.length)) {
+      claimed.delete(importId);
+      if (!isOpen()) discard(pending.projectId, importId);
+    }
     // The tables before the refused one are in the project: Import again must not add them twice.
     const done = new Set(tables.slice(0, created.length).map((s) => s.importId));
     if (isOpen() && done.size > 0) {
@@ -955,10 +995,15 @@ export function importErrorText(error: Error, t: TFunction): string {
     });
   }
   if (problem?.code === "REQUEST_INVALID") {
-    // `location` names the refused field (§2.5 commit rules); the engine's detail is English only.
-    const first = (problem.params["errors"] as { location?: string }[] | undefined)?.[0];
+    // `location` names the refused field (§2.5 commit rules). The engine's detail is English only:
+    // a text shows it where it alone says what is wrong (which file, which sample IDs).
+    const [first] =
+      (problem.params["errors"] as { location?: string; detail?: string }[] | undefined) ?? [];
     const field = first?.location?.split(".").findLast((part) => !/^\d+$/.test(part));
-    return t(`errors.import.refused.${String(field)}`, { defaultValue: errorText(error, t) });
+    return t(`errors.import.refused.${String(field)}`, {
+      detail: first?.detail ?? "",
+      defaultValue: errorText(error, t),
+    }).trim();
   }
   return errorText(error, t);
 }

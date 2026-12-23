@@ -1500,7 +1500,9 @@
         "y": "Cột giá trị tham chiếu có chứa chữ. Hãy đổi vai trò của cột đó.",
         "spectral_columns": "Cột đầu và cột cuối phải là cột phổ của tệp này, đúng thứ tự trong tệp.",
         "roles": "Vai trò đã chọn không khớp với tệp: hãy kiểm tra mã mẫu bị lặp, giá trị trục sai thứ tự, hoặc một cột được dùng hai lần.",
-        "paths": "Không mở được tệp."
+        "paths": "Không mở được tệp. {{detail}}",
+        "body": "Không đọc được tệp với các thiết lập này: {{detail}}",
+        "ranges": "Cột đầu và cột cuối của mỗi dải phải là cột số của tệp này, đúng thứ tự trong tệp."
       }
     },
     "dataset": {
@@ -1866,8 +1868,7 @@
     "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} nhân",
     "tip_ram": "RAM {{used}} / {{total}} GB",
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
-    "aria_value": "{{label}} {{percent}}%",
-    "aria_waiting": "{{label}}: đang chờ dữ liệu"
+    "aria_value": "{{label}} {{percent}}%"
   },
   "run_error": {
     "unknown": "Khối này lỗi do một sự cố không lường trước. Chi tiết có trong nhật ký của engine.",

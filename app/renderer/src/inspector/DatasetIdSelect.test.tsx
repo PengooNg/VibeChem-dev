@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 
 import { useDataSourceChange } from "@/data/importData";
+import { useCanvasView } from "@/state/canvasView";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
@@ -157,6 +158,16 @@ describe("DatasetIdSelect (export polling & metadata merge UX)", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Sample ID column")).toBeTruthy();
     });
+    // Numeric sample IDs must not pass for a spectral axis: the table is never turned.
+    expect(mockRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      "post",
+      "/api/v1/projects/{project_id}/imports",
+      {
+        path: { project_id: "prj_1" },
+        body: { paths: ["C:\\data\\meta.csv"], format_hint: "auto", orientation: "rows" },
+      },
+    );
     expect((screen.getByLabelText("temp") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("origin") as HTMLInputElement).checked).toBe(true);
 
@@ -232,7 +243,7 @@ describe("fields that know their block", () => {
     usePipeline.temporal.getState().clear();
   };
 
-  it("changes ports and wires with the dataset, as one undo entry", async () => {
+  it("changes the ports with the dataset and rewires nothing silently, as one undo entry", async () => {
     draw("data");
     renderField(
       "ds_1",
@@ -244,8 +255,74 @@ describe("fields that know their block", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "ds_2" } });
     const { nodes, edges } = usePipeline.getState();
     expect(nodes[0]?.data.params).toEqual({ dataset_id: "ds_2", output_ports: "nir,ch" });
-    expect(edges[0]?.sourceHandle).toBe("nir");
+    expect(edges[0]?.sourceHandle).toBe("spectra"); // the engine reports the lost port
     expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+  });
+
+  const setId = vi.fn((id: string) => {
+    usePipeline.getState().setParam("data", "dataset_id", id);
+  });
+  const paramsOf = (id: string) =>
+    usePipeline.getState().nodes.find((n) => n.id === id)?.data.params;
+
+  it.each([
+    ["a dataset with one output", "ds_1"],
+    ["no dataset", ""],
+  ])("clears the ports of the old dataset for %s", async (_what, next) => {
+    draw("data");
+    usePipeline.getState().setParam("data", "dataset_id", "ds_2");
+    usePipeline.getState().setParam("data", "output_ports", "nir,ch");
+    renderField("ds_2", setId);
+    await screen.findByText(/^ds_1/);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: next } });
+    expect(paramsOf("data")).toEqual({ dataset_id: next });
+  });
+
+  it("clears them on Reset to default too", async () => {
+    draw("data");
+    usePipeline.getState().setParam("data", "dataset_id", "ds_2");
+    usePipeline.getState().setParam("data", "output_ports", "nir,ch");
+    render(
+      <ParamField
+        param={DATASET_PARAM}
+        value="ds_2"
+        allValues={{ dataset_id: "ds_2" }}
+        engineErrors={[]}
+        engineWarnings={[]}
+        onChange={vi.fn()}
+        onReset={() => {
+          usePipeline.getState().resetParam("data", "dataset_id");
+        }}
+      />,
+    );
+    await screen.findByText(/^ds_1/);
+    fireEvent.click(screen.getByRole("button", { name: /^Reset/ }));
+    expect(paramsOf("data")).toEqual({ dataset_id: "" });
+  });
+
+  it("changes the right block when two in a group's panel show the same dataset", async () => {
+    draw("avg");
+    const promoted = ["data", "data2"].map((node_id) => ({ node_id, param: "dataset_id" }));
+    usePipeline.setState({
+      nodes: [
+        node("data2", "data.dataset", { dataset_id: "ds_1" }),
+        node("data", "data.dataset", { dataset_id: "ds_1" }),
+      ],
+      groups: [
+        { group_id: "gr_1", label: "G", node_ids: ["data", "data2"], promoted_params: promoted },
+      ],
+    } as never);
+    useCanvasView.setState({ region: { kind: "group", id: "gr_1" } });
+    try {
+      renderField("ds_1", setId);
+      await screen.findByText(/^ds_2/);
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "ds_2" } });
+      expect(paramsOf("data")).toEqual({ dataset_id: "ds_2", output_ports: "nir,ch" });
+      expect(paramsOf("data2")).toEqual({ dataset_id: "ds_1" });
+    } finally {
+      useCanvasView.setState({ region: null });
+      usePipeline.setState({ groups: [] });
+    }
   });
 
   it("opens Change data source for the block", () => {

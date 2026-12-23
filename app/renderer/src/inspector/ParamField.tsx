@@ -103,6 +103,30 @@ function useEditedNode(paramId: string, value: string): string | null {
   });
 }
 
+/**
+ * Run `apply`, which gives one block another `dataset_id`, and let the block's output ports and wires
+ * follow, in one undo entry. Without a `nodeId` (two promoted fields that show the same dataset) the
+ * block is the one `apply` changed. A `dataset` that is not known has the one default output.
+ */
+function withPorts(
+  apply: () => void,
+  datasetId: string,
+  dataset: Dataset | undefined,
+  nodeId: string | null,
+): void {
+  const idIn = (id: string) =>
+    usePipeline.getState().nodes.find((n) => n.id === id)?.data.params?.["dataset_id"];
+  const before = usePipeline
+    .getState()
+    .nodes.filter((n) => n.data.blockId === "data.dataset")
+    .map((n) => ({ id: n.id, datasetId: n.data.params?.["dataset_id"] }));
+  startBatch();
+  apply();
+  const target = nodeId ?? before.find((n) => idIn(n.id) !== n.datasetId)?.id;
+  if (target !== undefined) setDataSource(target, dataset ?? { dataset_id: datasetId });
+  endBatch();
+}
+
 async function loadProjectDatasets(projectId: string): Promise<Dataset[]> {
   const c = await getEngineConnection();
   const data = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
@@ -191,14 +215,14 @@ function DatasetIdSelect({
 
   /** Put a dataset in the block; its output ports and wires change with it, in one undo entry. */
   const choose = (next: string, dataset: Dataset | undefined) => {
-    if (nodeId === null || dataset === undefined) {
-      onChange(next);
-      return;
-    }
-    startBatch();
-    onChange(next);
-    setDataSource(nodeId, dataset);
-    endBatch();
+    withPorts(
+      () => {
+        onChange(next);
+      },
+      next,
+      dataset,
+      nodeId,
+    );
   };
 
   const pickMergeFile = async () => {
@@ -217,7 +241,8 @@ function DatasetIdSelect({
       const c = await getEngineConnection();
       const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
         path: { project_id: projectId },
-        body: { paths, format_hint: "auto" },
+        // A metadata table has a row per sample; numeric IDs must not pass for a spectral axis.
+        body: { paths, format_hint: "auto", orientation: "rows" },
       });
       if (useProject.getState().project?.project_id !== projectId) return;
       const columns = preview.columns ?? [];
@@ -641,7 +666,8 @@ export function ParamField({
     setNumericDraft(null);
     setJsonDraft(null);
     setRangeDrafts({});
-    onReset();
+    if (param.param_id === "dataset_id") withPorts(onReset, String(param.default), undefined, null);
+    else onReset();
   };
 
   const renderControl = () => {

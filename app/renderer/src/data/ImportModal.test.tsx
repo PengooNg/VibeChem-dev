@@ -237,7 +237,8 @@ describe("reading rules", () => {
   it("does not import what an older, slower read answers", async () => {
     await open();
     const late: ((p: Preview) => void)[] = [];
-    engine = () => new Promise((resolve) => late.push(resolve));
+    // The table that is replaced is also dropped (`delete`): that is not a read.
+    engine = (c) => (isRead(c) ? new Promise((resolve) => late.push(resolve)) : null);
     fireEvent.change(box("Decimal"), { target: { value: "," } });
     await waitFor(() => {
       expect(late).toHaveLength(1);
