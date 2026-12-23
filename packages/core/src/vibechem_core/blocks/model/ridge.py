@@ -4,6 +4,7 @@
 Block:          Ridge regression (L2 penalised least squares)
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires y)
+                in  -> y          : Table (optional; y by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Hoerl & Kennard (1970); Pedregosa et al. (2011)
@@ -29,6 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import Block, FittedRows, Param, State, port
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.blocks.model.pls import (
     _checked_X,  # pyright: ignore[reportPrivateUsage]
     _no_nan,  # pyright: ignore[reportPrivateUsage]
@@ -52,29 +54,38 @@ class Ridge(Block):
     references = ("hoerl1970ridge", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("y",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("y",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = RidgeParams
     implementation = ("scikit-learn", "sklearn.linear_model.Ridge")
     tuning_param: ClassVar[str | None] = None
 
-    def fit(self, spectra: SpectralDataset, params: RidgeParams) -> State:
+    def fit(
+        self,
+        spectra: SpectralDataset,
+        params: RidgeParams,
+        y: SpectralDataset | Table | None = None,
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="y")
         from sklearn.linear_model import Ridge as SklearnRidge  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-        y = _response(spectra)
-        X = _no_nan(spectra.X, y)
-        if bool((np.ptp(y, axis=0) == 0).all()):
+        Y = _response(spectra)
+        X = _no_nan(spectra.X, Y)
+        if bool((np.ptp(Y, axis=0) == 0).all()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         x_mean = X.mean(axis=0)
-        y_mean = y.mean(axis=0)
+        y_mean = Y.mean(axis=0)
 
         # Step 1: Centre X and Y with the training means
-        X0, Y0 = X - x_mean, y - y_mean
+        X0, Y0 = X - x_mean, Y - y_mean
 
         # Step 2: Solve the penalised least squares (scikit-learn Ridge)
         model: Any = SklearnRidge(alpha=float(params.alpha), fit_intercept=False)
         model.fit(X0, Y0)
-        coefficients = np.asarray(model.coef_, dtype=np.float64).reshape(y.shape[1], X.shape[1]).T
+        coefficients = np.asarray(model.coef_, dtype=np.float64).reshape(Y.shape[1], X.shape[1]).T
 
         # Step 3: Store xbar, ybar and B
         return _linear_state(spectra, x_mean, y_mean, coefficients)
@@ -84,6 +95,7 @@ class Ridge(Block):
         spectra: SpectralDataset,
         params: RidgeParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         X = _checked_X(spectra, state)
         a = state.arrays

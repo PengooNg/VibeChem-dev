@@ -4,6 +4,7 @@
 Block:          Principal component regression (PCR)
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires y)
+                in  -> y          : Table (optional; y by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Massy (1965); Martens & Naes (1989); Mevik & Wehrens (2007)
@@ -39,6 +40,7 @@ from vibechem_core.block import (
     State,
     port,
 )
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.blocks.model.pls import (
     _checked_X,  # pyright: ignore[reportPrivateUsage]
     _no_nan,  # pyright: ignore[reportPrivateUsage]
@@ -66,15 +68,21 @@ class PCR(Block):
     references = ("massy1965pcr", "martens1989", "mevik2007pls", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("y",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("y",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PCRParams
     implementation = ("scikit-learn", "sklearn.decomposition.PCA")
     tuning_param: ClassVar[str | None] = "n_components"
 
-    def fit(self, spectra: SpectralDataset, params: PCRParams) -> State:
-        y = _response(spectra)
-        X = _no_nan(spectra.X, y)
+    def fit(
+        self, spectra: SpectralDataset, params: PCRParams, y: SpectralDataset | Table | None = None
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="y")
+        Y = _response(spectra)
+        X = _no_nan(spectra.X, Y)
         n, p = X.shape
         if n < 2:
             raise _param_invalid("n_train >= 2 and rank(X) >= 1")
@@ -87,7 +95,7 @@ class PCR(Block):
         a = params.n_components
         if a > n_min and params.n_components_mode == "fixed":
             raise _param_invalid(f"1 <= n_components <= {n_min}")
-        if bool((np.ptp(y, axis=0) == 0).all()):
+        if bool((np.ptp(Y, axis=0) == 0).all()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         if a > n_min:
             warnings.warn(
@@ -104,6 +112,7 @@ class PCR(Block):
         spectra: SpectralDataset,
         params: PCRParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         X = _checked_X(spectra, state)
         a = state.arrays

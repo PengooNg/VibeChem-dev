@@ -4,6 +4,7 @@
 Block:          k-nearest neighbours (kNN) classifier
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires classes)
+                in  -> y          : Table (optional; classes by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Fix & Hodges (1951), USAF School of Aviation Medicine; Cover & Hart (1967),
@@ -37,6 +38,7 @@ from vibechem_core.blocks.model._classify import (
     classifier_state,
     predict_classifier_table,
 )
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError
 
@@ -55,13 +57,19 @@ class KNN(Block):
     references = ("pedregosa2011sklearn",)
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("classes",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("classes",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = KNNParams
     implementation = ("scikit-learn", "sklearn.neighbors.KNeighborsClassifier")
     tuning_param: ClassVar[str | None] = None
 
-    def fit(self, spectra: SpectralDataset, params: KNNParams) -> State:
+    def fit(
+        self, spectra: SpectralDataset, params: KNNParams, y: SpectralDataset | Table | None = None
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="classes")
         from sklearn.neighbors import KNeighborsClassifier  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
         # Step 1: Check class labels, finite X and enough training rows for k neighbours
@@ -110,6 +118,7 @@ class KNN(Block):
         spectra: SpectralDataset,
         params: KNNParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         # Step 4: Class vote fractions of the nearest training rows and the max rule
         return predict_classifier_table(state, spectra)

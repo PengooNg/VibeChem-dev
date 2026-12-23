@@ -4,6 +4,7 @@
 Block:          Linear discriminant analysis (LDA), binary and multi-class
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires classes)
+                in  -> y          : Table (optional; classes by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Fisher (1936), Ann. Eugen. 7, 179-188; Pedregosa et al. (2011),
@@ -36,6 +37,7 @@ from vibechem_core.blocks.model._classify import (
     fit_linear,
     predict_classifier_table,
 )
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.data import SpectralDataset
 
 
@@ -54,7 +56,10 @@ class LDA(Block):
     references = ("pedregosa2011sklearn",)
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("classes",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("classes",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = LDAParams
     implementation = (
@@ -63,7 +68,10 @@ class LDA(Block):
     )
     tuning_param: ClassVar[str | None] = None
 
-    def fit(self, spectra: SpectralDataset, params: LDAParams) -> State:
+    def fit(
+        self, spectra: SpectralDataset, params: LDAParams, y: SpectralDataset | Table | None = None
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="classes")
         # Step 1: Check class labels, finite X and at least two samples per class
         X, codes, names, _ = class_data(spectra, min_per_class=2)
         G = len(names)
@@ -92,6 +100,7 @@ class LDA(Block):
         spectra: SpectralDataset,
         params: LDAParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         # Step 4: Score each row by all linear discriminants and take the max rule
         return predict_classifier_table(state, spectra)
