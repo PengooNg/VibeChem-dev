@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from vibechem_core.block import PORT_TYPES, BlockMeta
+from vibechem_core.block import BlockMeta
 
 __all__ = [
     "COMPATIBILITY",
@@ -58,6 +58,7 @@ PORT_TYPE_REGISTRY: tuple[PortType, ...] = (
     PortType("Folds", "ports.folds", "triangle"),
     PortType("Results", "ports.results", "square"),
     PortType("ImageCube", "ports.image_cube", "hexagon"),
+    PortType("Figure", "ports.figure", "square_outline"),
 )
 
 COMPATIBILITY: tuple[CompatibilityRule, ...] = (
@@ -66,12 +67,13 @@ COMPATIBILITY: tuple[CompatibilityRule, ...] = (
     CompatibilityRule("ImageCube", "Spectra", "implicit_unfold"),
 )
 
+_NAMES = frozenset(t.name for t in PORT_TYPE_REGISTRY)
 _RULES: dict[tuple[str, str], RuleName] = {(r.from_type, r.to_type): r.rule for r in COMPATIBILITY}
 
 
 def _check_name(port_type: str) -> None:
-    if port_type not in PORT_TYPES:
-        raise ValueError(f"unknown port type {port_type!r}; one of {sorted(PORT_TYPES)}")
+    if port_type not in _NAMES:
+        raise ValueError(f"unknown port type {port_type!r}; one of {sorted(_NAMES)}")
 
 
 def is_compatible(from_type: str, to_type: str) -> bool:
