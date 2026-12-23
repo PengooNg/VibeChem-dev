@@ -606,7 +606,8 @@
           "n_components_mode": "Cách chọn số PC",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này"
-        }
+        },
+        "short_title": "PCR"
       },
       "mlr": {
         "title": "Hồi quy tuyến tính bội (MLR)",
@@ -3157,5 +3158,64 @@
       "pixel_x": "Điểm ảnh X",
       "pixel_y": "Điểm ảnh Y"
     }
+  },
+  "hints": {
+    "double_click_block": "Nhấp đúp vào khối để mở cài đặt và xem trước trực tiếp.",
+    "drag_from_port": "Kéo từ chấm cổng để nối các khối với nhau.",
+    "middle_button_pan": "Giữ nút giữa chuột (hoặc Space) để di chuyển khung vẽ.",
+    "stop_autorun_off": "Thao tác dừng đã tắt Tự động chạy nên chỉnh sửa sẽ không khởi động lại tác vụ.",
+    "block_waiting": "Khối này vượt quá giới hạn tự động chạy; hãy nhấp Chạy hoặc huy hiệu phát để chạy nó.",
+    "drag_plot_out": "Có thể tách Dữ liệu, Kết quả hoặc bảng Khối ra cửa sổ riêng bất cứ lúc nào.",
+    "label": "Gợi ý",
+    "dismiss": "Đóng gợi ý",
+    "show_again": "Hiện lại gợi ý"
+  },
+  "profile": {
+    "name": "Tên hồ sơ",
+    "create": "Tạo",
+    "start_line": "Dùng chung máy? Hãy tạo hồ sơ.",
+    "failed": "Không thể lưu hoặc đọc hồ sơ.",
+    "active": "Hồ sơ đang dùng",
+    "none": "Không có hồ sơ",
+    "remove_named": "Xóa {{name}}",
+    "cancel": "Hủy",
+    "import": "Nhập",
+    "export": "Xuất",
+    "remove": "Xóa"
+  },
+  "recovery": {
+    "prompt": "VibeChem đã đóng bất ngờ. Khôi phục công việc của bạn?",
+    "restored": "Công việc của bạn đã được khôi phục sau sự cố.",
+    "failed": "Không thể khôi phục công việc. Hãy mở dự án bằng tay.",
+    "restore": "Khôi phục",
+    "dismiss": "Đóng"
+  },
+  "engine_crash": {
+    "named": "Engine đã dừng trong khi {{block}} đang chạy.",
+    "locked": "{{block}} đã bị khóa: engine đã dừng hai lần trong khi nó chạy. Hãy thay đổi khối hoặc đầu vào, hoặc báo cáo sự cố.",
+    "run_again": "Chạy lại",
+    "dismiss": "Đóng"
+  },
+  "report": {
+    "title": "Báo cáo sự cố hoặc gửi phản hồi",
+    "description": "VibeChem không tự gửi gì cả. Trình duyệt hoặc chương trình thư sẽ mở với văn bản bên dưới. Đừng nhập tên mẫu hoặc dữ liệu.",
+    "summary": "Tóm tắt",
+    "steps": "Các bước tái hiện hoặc phản hồi của bạn",
+    "screenshot": "Tôi sẽ đính kèm ảnh chụp màn hình",
+    "screenshot_heading": "Ảnh chụp màn hình",
+    "screenshot_body": "Tôi sẽ đính kèm ảnh chụp màn hình.",
+    "screenshot_hint": "VibeChem không chụp hay gửi ảnh này. Hãy đính kèm trong trình duyệt hoặc chương trình thư, và kiểm tra rằng ảnh không chứa dữ liệu mẫu.",
+    "preview": "Văn bản chính xác sẽ được chia sẻ",
+    "diagnostics": "Thông tin chẩn đoán",
+    "paste": "(dán thông tin chẩn đoán vào đây)",
+    "no_diagnostics": "Không thể đọc thông tin chẩn đoán. Bạn vẫn có thể báo cáo mà không cần chúng.",
+    "copy": "Sao chép thông tin chẩn đoán",
+    "copied": "Đã sao chép thông tin chẩn đoán.",
+    "copy_failed": "Chưa sao chép được thông tin chẩn đoán.",
+    "cut": "Liên kết không đủ chứa toàn bộ văn bản. Hãy dùng Sao chép thông tin chẩn đoán rồi dán vào, và kiểm tra văn bản của bạn có đầy đủ không.",
+    "open_email": "Mở trong email",
+    "open_github": "Mở trong trình duyệt (GitHub Issues)",
+    "open_failed": "Không mở được trình duyệt hoặc chương trình thư. Hãy sao chép thủ công.",
+    "close": "Đóng"
   }
 }

@@ -4,26 +4,41 @@
     "unavailable": "Learn notes for this block are not written yet.",
     "loading": "Loading notes…",
     "load_error": "Could not load the Learn notes for this block.",
-    "available_blocks": "Available guides",
-    "illustrative": "Illustrative",
+    "use_for": "Use it for",
+    "watch_out": "Watch out",
+    "search": "Search the documentation",
+    "no_results": "No page matches.",
     "sections": {
-      "overview": "Overview",
-      "intuition": "Intuition",
-      "mathematics": "Mathematics",
-      "uses": "Spectroscopy use",
-      "parameters": "Parameters",
-      "limits": "Limitations and pitfalls",
+      "what": "What it does and when to use it",
+      "settings": "What each setting changes",
+      "formula": "Formula",
       "references": "References"
     },
     "param": {
       "default": "Default",
       "range": "Range",
       "unit": "Unit"
+    },
+    "nav": {
+      "label": "Documentation",
+      "back": "Back",
+      "forward": "Forward",
+      "all": "All pages"
+    },
+    "families": {
+      "data": "Data",
+      "preprocess": "Preprocessing",
+      "explore": "Exploration",
+      "split": "Splits",
+      "validate": "Validation",
+      "select": "Variable selection",
+      "model": "Models",
+      "stats": "Statistics",
+      "plot": "Plots"
     }
   },
   "popover": {
     "learn_more": "Learn more",
-    "intuition_label": "Intuition",
     "use_label": "Use"
   },
   "refs": {
@@ -2480,6 +2495,150 @@
         "limit_shared_units": "Shared X or Y axes compare numeric panels only and require the same axis unit across all figures.",
         "limit_small_grid": "A fixed row or column count must leave room for every figure, otherwise the combination is refused."
       }
+    }
+  },
+  "animations": {
+    "illustrative": "Illustrative",
+    "method_switch": "Choose method",
+    "step_short": "Step {{current}}/{{total}}",
+    "step_selector": "Static steps",
+    "step_n": "Step {{n}}",
+    "replay": "Replay",
+    "pause": "Pause",
+    "play": "Play",
+    "scrubber": "Animation progress",
+    "cv": {
+      "title": "Cross-validation partitioning",
+      "aria_label": "Cross-validation animation showing {{method}} partitioning on 15 samples",
+      "methods": {
+        "kfold": "K-Fold",
+        "venetian": "Venetian",
+        "contiguous": "Contiguous",
+        "group_kfold": "Group K-Fold",
+        "loo": "LOO",
+        "nested_cv": "Nested CV"
+      },
+      "kfold": {
+        "step1": "Start with one shared dataset of 15 samples before splitting.",
+        "step2": "Samples shuffle deterministically into 5 equal folds of 3.",
+        "step3": "Round 1 holds out Fold 1 to measure validation error on unseen rows.",
+        "step4": "Each remaining fold takes one turn as the held-out validation slice.",
+        "step5": "Average the 5 round errors to report one overall RMSECV estimate."
+      },
+      "venetian": {
+        "step1": "Start with the same 15 ordered samples in one row.",
+        "step2": "Every 5th sample goes to the same blind, spreading across the range.",
+        "step3": "Blind 1 validates across low, middle, and high sample indices.",
+        "step4": "Rotate through all 5 interleaved blinds to score every sample once.",
+        "step5": "Aggregate the 5 blind scores; note that neighbouring replicates can leak."
+      },
+      "contiguous": {
+        "step1": "Start with the same 15 ordered samples (time, batch, or sequence).",
+        "step2": "Adjacent triples stay together in 5 contiguous blocks.",
+        "step3": "Block 1 tests whether the model generalizes to an unseen sequence segment.",
+        "step4": "Each sequential block is held out in turn for harder realism.",
+        "step5": "Mean error reflects block-level drift more honestly than random folds."
+      },
+      "group_kfold": {
+        "step1": "Replicate labels (A–E) are scattered across the 15 raw samples.",
+        "step2": "All replicates sharing a label move together into the same fold.",
+        "step3": "Fold A holds out every replicate of group A, preventing leakage.",
+        "step4": "Each group rotates out as a complete unit across the 5 rounds.",
+        "step5": "The mean score measures true generalization to brand-new samples."
+      },
+      "loo": {
+        "step1": "Start with all 15 samples; Leave-One-Out uses N = 15 folds.",
+        "step2": "Every round trains on 14 samples and validates on just 1 lone row.",
+        "step3": "Round 1 lifts out sample 1 while samples 2–15 train the model.",
+        "step4": "The single validation tile marches across all 15 samples in sequence.",
+        "step5": "All 15 single-sample errors average into the final LOO RMSECV."
+      },
+      "nested_cv": {
+        "step1": "Start with the same 15 samples; Nested CV separates tuning from testing.",
+        "step2": "One outer test fold stays locked aside while 4 inner folds form on the left.",
+        "step3": "Inner folds rotate to pick model complexity without touching the outer test.",
+        "step4": "The tuned model scores once on the untouched outer test fold.",
+        "step5": "Repeating across outer folds gives an unbiased performance estimate."
+      },
+      "header_loo": "15 samples · N−1 = 14 train · 1 validation per round",
+      "header_nested": "15 samples · 4 inner tuning folds + 1 locked outer test fold",
+      "header_group": "15 samples · Replicate groups A–E stay intact",
+      "header_default": "15 shared samples · 5 folds (3 samples each)",
+      "fold_group": "Grp {{g}}",
+      "fold_blind": "B{{n}}",
+      "fold_block": "Blk {{n}}",
+      "fold_n": "F{{n}}",
+      "inner_label": "Inner CV (tune complexity)",
+      "outer_label": "Outer Test",
+      "mean_badge": "Mean {{value}}",
+      "legend_train": "Train",
+      "legend_outer": "Outer test",
+      "legend_val": "Validation",
+      "legend_inner": "Inner val",
+      "legend_mean": "Mean RMSECV"
+    },
+    "preprocess": {
+      "title": "Spectral preprocessing",
+      "aria_label": "Spectral preprocessing animation for {{mode}}",
+      "modes": {
+        "snv": "SNV",
+        "savgol": "Savitzky–Golay",
+        "baseline": "Baseline"
+      },
+      "snv": {
+        "step1": "Five spectra of the same sample type spread apart due to path-length scatter.",
+        "step2": "Subtract each spectrum’s own mean so every baseline centers around zero.",
+        "step3": "Divide by each spectrum’s standard deviation to remove multiplicative scale.",
+        "step4": "Scatter collapses away and the five spectra align tightly on one band.",
+        "step5": "True chemical peak differences remain crisp for modelling.",
+        "badge_raw": "Raw scatter",
+        "badge_center": "x − mean(x)",
+        "badge_scale": "(x − mean(x)) / SD"
+      },
+      "savgol": {
+        "step1": "Raw absorbance contains high-frequency detector noise over real peaks.",
+        "step2": "Place a local polynomial window around the current wavenumber.",
+        "step3": "Slide the window across the spectrum, fitting one smooth point per step.",
+        "step4": "Noise averages out while peak heights and widths stay preserved.",
+        "step5": "The smoothed spectrum is ready for calibration or derivatives."
+      },
+      "baseline": {
+        "step1": "Broad fluorescence or scatter drift lifts the spectrum off zero.",
+        "step2": "Estimate a smooth baseline curve running gently beneath the valleys.",
+        "step3": "Subtract the baseline value at every wavenumber.",
+        "step4": "The whole spectrum settles flat onto the y = 0 reference line.",
+        "step5": "Peak heights now reflect true analyte absorption rather than drift."
+      },
+      "x_axis": "Wavenumber (cm⁻¹, reversed)",
+      "y_axis_snv": "Signal (a.u. → z)",
+      "y_axis": "Absorbance (a.u.)",
+      "peaks_preserved": "Peaks preserved"
+    },
+    "selection": {
+      "title": "Wavelength selection",
+      "aria_label": "Wavelength selection animation for {{mode}}",
+      "modes": {
+        "ipls": "iPLS",
+        "cars": "CARS"
+      },
+      "ipls": {
+        "step1": "Divide the spectrum into 8 equal wavelength intervals.",
+        "step2": "Fit a local PLS model on Interval 1 and record its validation error.",
+        "step3": "Slide across the first half; informative peaks drop RMSECV sharply.",
+        "step4": "Finish scanning the remaining intervals across the full axis.",
+        "step5": "Keep the lowest-error intervals and discard noisy uninformative bands."
+      },
+      "cars": {
+        "step1": "Begin with all 40 wavelengths carrying regression weights.",
+        "step2": "Exponential decay trims weak wavelengths; 26 channels remain.",
+        "step3": "Adaptive reweighting concentrates selection around strong peaks (15 left).",
+        "step4": "Further elimination sharpens down to 9 competing variables.",
+        "step5": "The surviving 8 wavelengths capture the key chemical bands."
+      },
+      "cars_count": "{{count}} / 40 retained",
+      "ipls_selected": "2 / 8 intervals selected",
+      "ipls_count": "8 equal intervals",
+      "x_axis": "Wavenumber (cm⁻¹, reversed)"
     }
   }
 }
