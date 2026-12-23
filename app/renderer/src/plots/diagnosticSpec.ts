@@ -7,7 +7,7 @@ import type { DecodedTable, Predictions, RocCurves, Schemas } from "@/api/client
 import type { ExplorationChartSpec, ExtraLine } from "./explorationCharts";
 import { column, paddedRange, type PlotKind, type XYPoint } from "./explorationData";
 import type { HeatmapModel } from "./HeatmapCanvas";
-import { axisLabel, formatValue } from "./units";
+import { axisLabel, columnFormatter, formatValue } from "./units";
 
 export type CvCurveSummary = Schemas["CvCurveSummary"];
 export type OuterFoldChoice = Schemas["OuterFoldChoice"];
@@ -18,6 +18,17 @@ export type SelectionFoldEntry = Schemas["SelectionFoldEntry"];
 
 const number = (value: number, digits = 4): string =>
   formatValue(value, digits).replaceAll("-", "−");
+/** Read-outs of one quantity share their decimals, so the text does not jump (U08). */
+const numbers = (values: readonly (number | null)[]): ((value: number) => string) => {
+  const text = columnFormatter(
+    values.map((value) => value ?? Number.NaN),
+    4,
+  );
+  return (value) => text(value).replaceAll("-", "−");
+};
+/** Folds and latent variables lie on whole numbers, with half a step of air at both ends (F-15). */
+const countRange = (values: readonly number[]): [number, number] =>
+  values.length === 0 ? [0, 1] : [Math.min(...values) - 0.5, Math.max(...values) + 0.5];
 const percent = (value: number): string => `${number(value, 3)} %`;
 const title = (kind: PlotKind, t: TFunction): string => t(`plots.exploration.kind.${kind}`);
 const unitText = (unit: string | null | undefined, t: TFunction): string =>
@@ -76,6 +87,7 @@ export function cvCurveSpec(
   const readouts: string[] = [];
   const count = Math.min(cvCurve.lv.length, cvCurve.rmsecv.length);
   const foldSe = cvCurve.rmsecv_fold_se ?? null;
+  const text = numbers(cvCurve.rmsecv);
   for (let i = 0; i < count; i++) {
     const lv = cvCurve.lv[i];
     const rmsecv = cvCurve.rmsecv[i];
@@ -95,8 +107,8 @@ export function cvCurveSpec(
     readouts.push(
       t("plots.diagnostics.readout_cv", {
         lv: number(lv),
-        rmsecv: number(rmsecv),
-        se: se === undefined ? "" : t("plots.diagnostics.readout_cv_se", { se: number(se) }),
+        rmsecv: text(rmsecv),
+        se: se === undefined ? "" : t("plots.diagnostics.readout_cv_se", { se: text(se) }),
         chosen: chosen ? t("plots.diagnostics.chosen_marker") : "",
       }),
     );
@@ -111,11 +123,11 @@ export function cvCurveSpec(
     chosenText =
       value === undefined
         ? t("plots.diagnostics.chosen_lv_only", { nLv: chosenLv })
-        : t("plots.diagnostics.chosen_lv_value", { nLv: chosenLv, value: number(value) });
+        : t("plots.diagnostics.chosen_lv_value", { nLv: chosenLv, value: text(value) });
   }
   const x = Float64Array.from(xs);
   const y = Float64Array.from(ys);
-  const xRange = paddedRange(x, 0.05);
+  const xRange = countRange(xs);
   const yRange = paddedRange(rangeY, 0.08);
   const extraLines: ExtraLine[] =
     seX.length === 0
@@ -151,6 +163,8 @@ export function cvCurveSpec(
     readouts,
     xRange,
     yRange,
+    integerX: true,
+    markers: "with_line",
     ...(extraLines.length === 0 ? {} : { extraLines }),
   };
 }
@@ -164,6 +178,7 @@ export function outerFoldSpec(
   const xs: number[] = [];
   const ys: number[] = [];
   const readouts: string[] = [];
+  const text = numbers(outer.map((entry) => entry.inner_rmsecv ?? null));
   for (const entry of outer) {
     const inner = entry.inner_rmsecv;
     if (inner == null || !Number.isFinite(inner)) continue;
@@ -174,7 +189,7 @@ export function outerFoldSpec(
       t("plots.diagnostics.readout_outer_fold", {
         fold: entry.fold,
         repeat: entry.repeat,
-        value: number(inner),
+        value: text(inner),
         nLv: entry.n_lv,
         chain: entry.chain,
         candidate: entry.candidate,
@@ -195,7 +210,7 @@ export function outerFoldSpec(
           .join("; ");
   const x = Float64Array.from(xs);
   const y = Float64Array.from(ys);
-  const xRange = paddedRange(x, 0.05);
+  const xRange = countRange(xs);
   const yRange = paddedRange(y, 0.08);
   return {
     kind: "cv_curve",
@@ -214,6 +229,9 @@ export function outerFoldSpec(
     readouts,
     xRange,
     yRange,
+    integerX: true,
+    // There is nothing between two folds, so no line joins them.
+    markers: "only",
   };
 }
 

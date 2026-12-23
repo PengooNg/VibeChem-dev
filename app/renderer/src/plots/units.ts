@@ -42,6 +42,57 @@ export function formatValue(value: number, digits = 4): string {
   return Number.isFinite(value) ? String(Number(value.toPrecision(digits))) : "–";
 }
 
+/**
+ * A formatter for numbers that are compared with each other (one column, one series): all get the
+ * decimals the largest one needs for `digits` significant figures, so trailing zeros stay
+ * (`1.20`, `1.50`, `2.00`). A column of whole numbers stays whole; pass `keepWhole = false` when
+ * `values` is only a sample of the column, such as its range.
+ */
+export function columnFormatter(
+  values: ArrayLike<number>,
+  digits = 3,
+  keepWhole = true,
+): (value: number | undefined) => string {
+  let largest = 0;
+  let whole = keepWhole;
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i] ?? Number.NaN;
+    if (!Number.isFinite(value)) continue;
+    largest = Math.max(largest, Math.abs(value));
+    whole &&= Number.isInteger(value);
+  }
+  const scientific = largest > 0 && (largest < 1e-4 || largest >= 1e15);
+  const decimals =
+    whole || largest === 0 ? 0 : Math.max(0, digits - 1 - Math.floor(Math.log10(largest)));
+  return (value) => {
+    if (value === undefined || !Number.isFinite(value)) return "–";
+    if (scientific) return value.toExponential(digits - 1);
+    const text = value.toFixed(decimals);
+    // Next to much larger numbers a small one would read as zero: it keeps its own figures.
+    return value !== 0 && Number(text) === 0 ? formatValue(value, digits) : text;
+  };
+}
+
+/** Every value of a column as text, with the same decimals (see `columnFormatter`). */
+export function formatColumn(values: ArrayLike<number>, digits = 3): string[] {
+  const text = columnFormatter(values, digits);
+  return Array.from(values, (value) => text(value));
+}
+
+/** Tick steps of an axis that counts (folds, latent variables, groups): never a fraction. */
+export const INTEGER_STEPS: number[] = Array.from({ length: 7 }, (_, power) =>
+  [1, 2, 5].map((step) => step * 10 ** power),
+).flat();
+
+/** Tick labels that all show the decimals of the tick step (`0.20`, `0.25`, `0.30`). */
+export function tickLabels(ticks: readonly number[], step: number): string[] {
+  const [mantissa = "", exponent = "0"] = step.toExponential().split("e");
+  const decimals = Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent));
+  if (decimals > 8) return formatColumn(ticks).map((text) => text.replaceAll("-", "−"));
+  const options = { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+  return ticks.map((tick) => tick.toLocaleString("en-US", options).replaceAll("-", "−"));
+}
+
 /** What the plot shows, for its text alternative (WCAG 1.1.1, R107 (b)). */
 export function previewRange(preview: SpectraPreview): {
   count: number;

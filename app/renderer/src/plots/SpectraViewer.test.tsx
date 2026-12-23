@@ -16,13 +16,23 @@ const createSpectraChart = vi.hoisted(() => vi.fn());
 vi.mock("./spectraChart", () => ({ createSpectraChart }));
 
 const chart = {
-  plot: { setSize: vi.fn() },
+  plot: {
+    setSize: vi.fn(),
+    setScale: vi.fn(),
+    batch: (run: () => void) => {
+      run();
+    },
+    scales: { x: { min: 1200, max: 1400 }, y: { min: 0, max: 1 } },
+  },
   setDisplay: vi.fn(),
   reset: vi.fn(),
   zoomBy: vi.fn(),
   moveCursor: vi.fn(),
   cursorRow: vi.fn(() => 1),
   clearCursor: vi.fn(),
+  setLocked: vi.fn(),
+  setRange: vi.fn(),
+  fitHeight: vi.fn(),
   destroy: vi.fn(),
 };
 
@@ -211,6 +221,51 @@ describe("SpectraViewer", () => {
       const inLegend = screen.getAllByText(label).filter((el) => el.closest("button") === null);
       expect(inLegend).toHaveLength(1);
     }
+  });
+
+  it("moves the chart with the range slider and fits its height (Stage 8.1)", () => {
+    render(<Viewer />);
+    act(() => {
+      chartInput().onArea?.({ min: 1200, max: 1400, left: 60, width: 500 });
+    });
+    const low = screen.getByRole("slider", { name: /^Lowest visible value/ });
+    expect(low.getAttribute("aria-valuetext")).toBe("1200 nm");
+    fireEvent.keyDown(low, { key: "ArrowRight" });
+    expect(chart.setRange).toHaveBeenLastCalledWith(1214, 1400);
+    fireEvent.click(screen.getByRole("button", { name: "Fit height" }));
+    expect(chart.fitHeight).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a locked view for new data, and frees it when unlocked", () => {
+    const next: SpectraPreview = { ...lines, x: Float32Array.from([1100, 1300, 2500]) };
+    const { rerender } = render(<Viewer />);
+    const lock = screen.getByRole("button", { name: "Lock view" });
+    fireEvent.click(lock);
+    expect(lock.getAttribute("aria-pressed")).toBe("true");
+    expect(chart.setLocked).toHaveBeenLastCalledWith(true);
+    for (const name of ["Fit height", "Zoom in", "Zoom out", "Reset zoom"]) {
+      expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
+    }
+    chart.plot.setScale.mockClear();
+    rerender(<Viewer preview={next} />);
+    expect(chartInput().locked).toBe(true);
+    expect(chart.plot.setScale).toHaveBeenCalledWith("x", { min: 1200, max: 1400 });
+    fireEvent.click(lock);
+    chart.plot.setScale.mockClear();
+    rerender(<Viewer />);
+    expect(chart.plot.setScale).not.toHaveBeenCalled();
+  });
+
+  it("reports a Shift+drag selection to onSelectionChange, also when it keeps it itself", () => {
+    const onSelectionChange = vi.fn();
+    render(
+      <SpectraViewer preview={lines} xUnit="nm" yLabel="A" onSelectionChange={onSelectionChange} />,
+    );
+    act(() => {
+      chartInput().onBrushRows?.([1, 0]);
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith([0, 1]);
+    expect(screen.getByText("2 selected")).toBeDefined();
   });
 
   it("disables Density for a single spectrum (R101 e)", () => {
