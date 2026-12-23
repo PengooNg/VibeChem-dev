@@ -18,9 +18,10 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from vibechem_core.block import Block, State, parse_params
+from vibechem_core.blocks.validate import ValidationBlock, parse_tests
 from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.test_set import TestSet
-from vibechem_core.data import SpectralDataset
+from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, Task
@@ -97,9 +98,16 @@ def replay_steps(
     if model_edge is None or spectra_edge is None:
         return ()
 
-    # Follow through validate.cv.model -> underlying model node
+    # Follow through validate.cv.model and validate.validation.model -> underlying model node
     model_node = str(model_edge["from_node"])
-    while nodes[model_node]["block_id"] == CrossValidation.block_id:
+    own_split = False  # the model was fitted without the test rows of its validation node
+    while nodes[model_node]["block_id"] in (CrossValidation.block_id, ValidationBlock.block_id):
+        if nodes[model_node]["block_id"] == ValidationBlock.block_id:
+            results = cast(Results, done[f"{model_node}:run"].values["results"])
+            tests = parse_tests(results.details["tests"])
+            own_split = own_split or any(t.type == "test_set" for t in tests)
+            model_node = str(results.details["shown"]["node_id"])
+            continue
         inner = into(model_node, "model")
         if inner is None:
             raise mismatch([], [])
@@ -198,6 +206,17 @@ def replay_steps(
             or side_inputs(t_id) != side_inputs(c_id)
         ):
             raise mismatch(train, test)
+
+    # The graph's states of these steps saw the rows the model was fitted without
+    if own_split and any(registry.meta(nodes[n]["block_id"]).fitted for n, _ in train):
+        raise BlockInputError(
+            TEST_BRANCH_MISMATCH,
+            {
+                "port_id": "model",
+                "expected": f"{ValidationBlock.block_id} without test_set",
+                "found": chain_ids(train),
+            },
+        )
 
     steps: list[ReplayStep] = []
     for nid, out_port in train[len(test) :]:
