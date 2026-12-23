@@ -20,6 +20,10 @@ A repeated ``node_id`` or an edge to a missing node is a malformed document, whi
 pipeline file rejects at load (T2.03), so it raises ``ValueError``. A missing key raises
 ``KeyError``.
 
+Executable groups and ``try`` values (ADR-013) have their own rules in :mod:`.groups`, which
+:func:`validate_graph` applies too. The members of such a group are fed by the group, so
+their first input needs no wire, and a cycle may run through the group as a whole.
+
 ``graphlib`` finds one cycle per call, so a graph with two cycles reports one
 ``PIPELINE_CYCLE`` until it is fixed.
 """
@@ -29,23 +33,49 @@ from __future__ import annotations
 import contextlib
 import graphlib
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Any, Literal
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta, port
 from vibechem_core.blocks.data.dataset import DATASET_PORT, Dataset, dataset_output_ports
-from vibechem_core.errors import ErrorParam, ParamError, message_key
+from vibechem_core.errors import ErrorParam, ParamError
 from vibechem_core.registry import Registry
+from vibechem_engine.graph.groups import (
+    MAX_COMBINATIONS,
+    PIPELINE_GROUP_MEMBER_INVALID,
+    PIPELINE_GROUP_TIES_INVALID,
+    PIPELINE_GROUP_TOO_DEEP,
+    PIPELINE_GROUP_TOO_SMALL,
+    PIPELINE_GROUP_UNRESOLVED,
+    PIPELINE_TOO_MANY_COMBINATIONS,
+    PIPELINE_VALIDATION_REQUIRED,
+    GraphGroup,
+    GraphNode,
+    SearchGraph,
+    search_issues,
+)
+from vibechem_engine.graph.issues import GraphIssue
 from vibechem_engine.ports import is_compatible, refuses_unsupervised_model
 
 __all__ = [
+    "MAX_COMBINATIONS",
     "PIPELINE_BLOCK_UNKNOWN",
     "PIPELINE_CYCLE",
+    "PIPELINE_GROUP_MEMBER_INVALID",
+    "PIPELINE_GROUP_TIES_INVALID",
+    "PIPELINE_GROUP_TOO_DEEP",
+    "PIPELINE_GROUP_TOO_SMALL",
+    "PIPELINE_GROUP_UNRESOLVED",
     "PIPELINE_INPUT_MULTIPLE_EDGES",
     "PIPELINE_PORT_TYPE_MISMATCH",
     "PIPELINE_PORT_UNKNOWN",
     "PIPELINE_REQUIRED_INPUT_MISSING",
+    "PIPELINE_TOO_MANY_COMBINATIONS",
+    "PIPELINE_VALIDATION_REQUIRED",
+    "GraphGroup",
     "GraphIssue",
+    "GraphNode",
+    "SearchGraph",
     "known_metas",
     "node_meta",
     "target_issues",
@@ -61,28 +91,6 @@ PIPELINE_BLOCK_UNKNOWN = "PIPELINE_BLOCK_UNKNOWN"
 PIPELINE_PORT_UNKNOWN = "PIPELINE_PORT_UNKNOWN"
 
 _TARGETS = frozenset({"y", "classes"})
-
-
-@dataclass(frozen=True, slots=True)
-class GraphIssue:
-    """One ``issues`` entry of ``POST …/validate`` (DATA_MODEL.md §2.6)."""
-
-    code: str
-    node_id: str | None
-    port_id: str | None = None
-    params: Mapping[str, ErrorParam] = field(default_factory=dict[str, ErrorParam])
-    severity: Literal["error", "warning"] = "error"
-
-    def to_dict(self) -> dict[str, Any]:
-        kind = "errors" if self.severity == "error" else "warnings"
-        return {
-            "severity": self.severity,
-            "code": self.code,
-            "node_id": self.node_id,
-            "port_id": self.port_id,
-            "message_key": message_key(self.code, kind),
-            "params": dict(self.params),
-        }
 
 
 def node_meta(node: Mapping[str, Any], registry: Registry) -> BlockMeta:
@@ -109,7 +117,6 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
     Raises ``ValueError`` for a malformed pipeline (see the module docstring).
     """
     nodes: Sequence[Mapping[str, Any]] = pipeline["nodes"]
-    edges: Sequence[Mapping[str, Any]] = pipeline["edges"]
     metas: dict[str, BlockMeta] = {}
     issues: list[GraphIssue] = []
     unknown: set[str] = set()
@@ -129,9 +136,14 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
             unknown.add(node_id)
             issues.append(GraphIssue(error.code, node_id, params=error.params))
 
+    search = SearchGraph(pipeline, metas, registry)
+
+    def in_group(node_id: str, port_id: str) -> bool:
+        return node_id in search.parent and port_id == search.first_port(node_id)
+
     connected: set[tuple[str, str]] = set()
     predecessors: dict[str, set[str]] = {node_id: set() for node_id in metas}
-    for edge in edges:
+    for edge in search.edges:
         src, dst = edge["from_node"], edge["to_node"]
         for node_id in (src, dst):
             if node_id not in metas and node_id not in unknown:
@@ -163,24 +175,30 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
                 )
             )
         multiple = next(p.multiple for p in metas[dst].inputs if p.port_id == to_port)
-        if (dst, to_port) in connected and not multiple:
+        if (dst, to_port) in connected and not multiple and not in_group(dst, to_port):
             issues.append(GraphIssue(PIPELINE_INPUT_MULTIPLE_EDGES, dst, to_port))
         connected.add((dst, to_port))
-        predecessors[dst].add(src)
+        # a group is one step: a wire into or out of it is a wire of the whole group
+        above, below = search.top(src), search.top(dst)
+        if above == below:
+            above, below = src, dst
+        predecessors.setdefault(below, set()).add(above)
 
     for node_id, meta in metas.items():
         issues.extend(
             GraphIssue(PIPELINE_REQUIRED_INPUT_MISSING, node_id, p.port_id)
             for p in meta.inputs
-            if p.required and (node_id, p.port_id) not in connected
+            if p.required
+            and (node_id, p.port_id) not in connected
+            and not in_group(node_id, p.port_id)
         )
 
     try:
         graphlib.TopologicalSorter(predecessors).prepare()
     except graphlib.CycleError as err:
         cycle: list[str] = err.args[1]
-        issues.append(GraphIssue(PIPELINE_CYCLE, cycle[0]))
-    return issues
+        issues.append(GraphIssue(PIPELINE_CYCLE, search.leaves(cycle[0])[0]))
+    return issues + search_issues(search)
 
 
 def known_metas(pipeline: Mapping[str, Any], registry: Registry) -> dict[str, BlockMeta]:
