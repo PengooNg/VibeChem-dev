@@ -56,8 +56,8 @@ test("train, save model package, predict on a second file with one flagged sampl
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
     const api = await engineApi(window);
-    // The unit the import window gives the unknowns below; a model accepts no other (bug #228).
-    const { at, datasetId } = await importCsv(api, folder, "arbitrary");
+    // Trains on "absorbance"; predicting on the Stage 5 import ("arbitrary") succeeds with a warning.
+    const { at, datasetId } = await importCsv(api, folder);
     await seedPipeline(
       api,
       at,

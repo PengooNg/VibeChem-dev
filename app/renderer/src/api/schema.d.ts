@@ -310,7 +310,7 @@ export interface paths {
         post?: never;
         /**
          * Cancel Job
-         * @description Stop reading; what a finished job read, and was not committed, is dropped.
+         * @description Stop reading and forget the job, with what it read and was not committed.
          */
         delete: operations["cancel_job_api_v1_projects__project_id__imports_jobs__import_id__delete"];
         options?: never;
