@@ -1940,7 +1940,7 @@
       "series_name": "Legend name of series {{number}}",
       "format_plots": "Best for plots: {{formats}}",
       "format_images": "For images and spectral maps: {{formats}}",
-      "modal_title": "Figure preview"
+      "modal_title": "Figure composer"
     },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
