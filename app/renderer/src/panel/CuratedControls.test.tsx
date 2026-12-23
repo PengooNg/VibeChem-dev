@@ -22,6 +22,7 @@ import {
   numberScale,
   type Range,
   type RangesParam,
+  sliderTrack,
   snapNumber,
   splitParams,
   type StringParam,
@@ -196,8 +197,41 @@ describe("SliderControl", () => {
     expect(field().value).toBe("15");
   });
 
-  it("has only the number field without both bounds, and shows the unit", () => {
-    render(<Host param={{ ...windowParam, max: null, unit: "cm-1" }} />);
+  it("slides over the usual values without an upper bound, but takes a typed one beyond", () => {
+    render(<Host param={{ ...windowParam, max: null }} />);
+    expect([slider().min, slider().max, slider().step]).toEqual(["5", "99", "2"]);
+    fireEvent.change(field(), { target: { value: "151" } });
+    fireEvent.blur(field());
+    expect(onCommit).toHaveBeenLastCalledWith(151);
+    expect(slider().value).toBe("99");
+  });
+
+  it("slides a smoothing weight by factors", () => {
+    const lam: NumberParam = { ...base("lam"), type: "float", default: 1e6, min: 1e-8 };
+    render(<Host param={{ ...lam, control: "slider" }} value={1e6} />);
+    expect([slider().min, slider().max, slider().value]).toEqual(["2", "9", "6"]);
+    expect(field().value).toBe("1000000");
+    fireEvent.change(slider(), { target: { value: "9" } });
+    expect(onPreview).toHaveBeenLastCalledWith(1e9);
+    expect(field().value).toBe("1e9");
+    fireEvent.change(slider(), { target: { value: "4.1" } });
+    expect(onPreview).toHaveBeenLastCalledWith(13000);
+  });
+
+  it.each([
+    ["n_components", 1, 30],
+    ["poly_order", 1, 6],
+    ["n_test", 1, 50],
+  ])("knows a usual range for %s", (id, min, max) => {
+    expect(sliderTrack({ ...base(id), type: "int", default: 1, min: 1 })).toMatchObject({
+      min,
+      max,
+    });
+    expect(sliderTrack({ ...base(id), type: "int", default: 1, min: 0, max: 9 })?.max).toBe(9);
+  });
+
+  it("has only the number field when no range is known, and shows the unit", () => {
+    render(<Host param={{ ...windowParam, param_id: "offset", max: null, unit: "cm-1" }} />);
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.getByText("cm⁻¹")).toBeTruthy();
   });
@@ -223,6 +257,25 @@ describe("SegmentedControl", () => {
   }
   const radios = () => screen.getAllByRole("radio");
   const chosen = () => radios().findIndex((r) => r.getAttribute("aria-checked") === "true");
+
+  it("offers the usual whole numbers of a parameter without choices, and the stored one", () => {
+    const order: NumberParam = { ...base("polyorder"), type: "int", default: 2, min: 0 };
+    expect(controlOf({ ...order, control: "segmented" })).toBe("segmented");
+    expect(controlOf({ ...order, param_id: "other", control: "segmented" })).toBeNull();
+    render(<SegmentedControl labelId="l" param={order} value={2} onCommit={onCommit} />);
+    expect(radios().map((r) => r.textContent)).toEqual(["0", "1", "2", "3", "4", "5"]);
+    expect(chosen()).toBe(2);
+    fireEvent.click(radios()[4] as HTMLElement);
+    expect(onCommit.mock.calls).toEqual([[4]]);
+    cleanup();
+    render(<SegmentedControl labelId="l" param={order} value={7} onCommit={onCommit} />);
+    expect(radios()).toHaveLength(7);
+    expect(chosen()).toBe(6);
+    cleanup();
+    const plain: NumberParam = { ...order, param_id: "deriv" };
+    render(<SegmentedControl labelId="l" param={plain} value={0} onCommit={onCommit} />);
+    expect(radios()).toHaveLength(3);
+  });
 
   it("is one named radio group with one Tab stop", () => {
     render(<Host />);

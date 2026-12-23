@@ -24,7 +24,7 @@ import {
   useStore,
   type XYPosition,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   Focus,
@@ -44,6 +44,8 @@ import { errorText } from "@/api/errorText";
 import { useLearn } from "@/learn/state";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { useBlocks } from "@/library/useBlocks";
+import { usePanel } from "@/panel/panelState";
+import { openBlockPanel } from "@/panel/popoutLink";
 import {
   frameSelection,
   groupable,
@@ -271,13 +273,11 @@ function CanvasControls({
 }
 
 interface SkeletonCanvasProps {
-  /** Focus the first field of the Inspector dock (double-click on a block, T4.07). */
-  onInspect?: () => void;
-  /** Open "Change data source" (double-click on a Dataset block); without it: `onInspect`. */
+  /** Open "Change data source" (double-click on a Dataset block); without it: the Block panel. */
   onOpenChangeDataSource?: (nodeId: string) => void;
 }
 
-export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCanvasProps) {
+export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
@@ -333,6 +333,8 @@ export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCa
   const groupLabel = (n: number) => t("region.default_group", { n });
   const frameLabel = (n: number) => t("region.default_frame", { n });
   const [sheet, setSheet] = useState(false);
+  const panelOpen = usePanel((s) => s.open && !s.poppedOut);
+  const panelNodeId = usePanel((s) => s.nodeId);
   const history = usePipeline.temporal.getState();
   const compatibility = portTypes.data?.compatibility ?? [];
   const fitAll = () => void flow.current?.fitView(FIT);
@@ -362,6 +364,15 @@ export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCa
     if (box === undefined) return;
     setPalette(false);
     setInsert({ at: inside({ x: client.x - box.left, y: client.y - box.top }, box), from });
+  };
+
+  /** Double-click or `Enter` on a block: its settings and result, or the data source of a Dataset. */
+  const openBlock = (id: string) => {
+    onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === id })));
+    const blockId = nodes.find((n) => n.id === id)?.data.blockId;
+    if (blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
+      onOpenChangeDataSource(id);
+    } else openBlockPanel(id);
   };
 
   useShortcuts({
@@ -417,6 +428,50 @@ export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCa
     () => registerCommandHandler("view.toggle_minimap", useCanvasView.getState().toggleMinimap),
     [],
   );
+  // Also in the menu: Block → Block settings.
+  const openChosen = useEffectEvent(() => {
+    if (chosen.length === 1 && chosen[0] !== undefined) openBlockPanel(chosen[0].id);
+  });
+  useEffect(
+    () =>
+      registerCommandHandler("block.open_settings", () => {
+        openChosen();
+      }),
+    [],
+  );
+  // `Enter` on the focused block, or on the canvas with one block selected. On a control inside a
+  // block (Run, a badge) it presses that control.
+  const onEnter = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.defaultPrevented || event.repeat || ignoredKey(event))
+      return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const at = event.target instanceof Element ? event.target : null;
+    const onBlock = at?.classList.contains("react-flow__node") === true;
+    const onCanvas = at === document.body || at?.classList.contains("react-flow__pane") === true;
+    const id = onBlock
+      ? at.getAttribute("data-id")
+      : onCanvas && chosen.length === 1
+        ? chosen[0]?.id
+        : undefined;
+    if (!nodes.some((n) => n.id === id) || id == null) return;
+    event.preventDefault();
+    openBlock(id);
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onEnter(event);
+    };
+    window.addEventListener("keydown", listener);
+    return () => {
+      window.removeEventListener("keydown", listener);
+    };
+  }, []);
+  // The panel's block was deleted: a later click must not bring the panel back.
+  const panelBlockGone = panelNodeId !== null && !nodes.some((n) => n.id === panelNodeId);
+  useEffect(() => {
+    if (panelBlockGone) usePanel.getState().closePanel();
+  }, [panelBlockGone]);
+
   // Where a block added without a drop point goes (`addSmart`); unknown while the canvas is hidden.
   useEffect(() => {
     useCanvasView.setState({
@@ -466,6 +521,7 @@ export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCa
   // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
   useEffect(() => {
     useCanvasView.setState({ entered: null, region: null, notes: [], tool: "select" });
+    usePanel.getState().closePanel(); // block ids start again in every pipeline
   }, [active]);
   useEffect(() => {
     if (entered !== null && inGroup === null) useCanvasView.getState().leave();
@@ -491,14 +547,14 @@ export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCa
     if (inGroup === null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || ignoredKey(event)) return;
-      if (insert !== null || palette || sheet) return;
+      if (insert !== null || palette || sheet || panelOpen) return;
       useCanvasView.getState().leave();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [inGroup, insert, palette, sheet]);
+  }, [inGroup, insert, palette, sheet, panelOpen]);
 
   // A block added without a drop point may land outside the view: bring everything into view then.
   // One that can be seen leaves the view alone, except the first, which a fit centres.
@@ -872,18 +928,15 @@ export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCa
         }}
         onNodeDoubleClick={(_, node) => {
           if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
-          if (node.type !== "library") return;
-          onNodesChange(
-            nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === node.id })),
-          );
-          if (node.data.blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
-            onOpenChangeDataSource(node.id);
-          } else {
-            onInspect?.();
-          }
+          if (node.type === "library") openBlock(node.id);
         }}
-        onNodeClick={(_, node) => {
-          if (node.type === "library") useCanvasView.getState().select(null);
+        onNodeClick={(event, node) => {
+          if (node.type !== "library") return;
+          useCanvasView.getState().select(null);
+          // `Ctrl/⌘` and `Shift` pick several blocks; the panel shows one.
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            usePanel.getState().followNode(node.id);
+          }
         }}
         onSelectionStart={() => {
           useCanvasView.getState().select(null);

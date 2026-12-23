@@ -51,6 +51,7 @@ import {
   type NativeCommand,
   type NativeEdit,
 } from "./menu";
+import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
 import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createSettingsStore, replaySettings } from "./settings";
@@ -65,15 +66,17 @@ const singleInstance = app.isPackaged || process.env["VIBECHEM_SINGLE_INSTANCE"]
 const primary = !singleInstance || app.requestSingleInstanceLock();
 if (!primary) app.quit();
 
+/** The window with the canvas; the pop-out windows live and die with it. */
+let mainWindow: BrowserWindow | null = null;
+
 function showFirstWindow(): void {
-  const [window] = BrowserWindow.getAllWindows();
-  if (window === undefined) {
+  if (mainWindow === null) {
     createWindow(); // macOS: the app can run without a window
     return;
   }
-  if (window.isMinimized()) window.restore();
-  window.show();
-  window.focus();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
 }
 app.on("second-instance", showFirstWindow);
 app.on("web-contents-created", (_event, contents) => {
@@ -150,14 +153,15 @@ function runNativeCommand(id: NativeCommand): void {
   }
 }
 
-/** The page runs its own commands; until one has reported, text editing still works. */
+/**
+ * The page runs its own commands. Until one has reported, and in a pop-out window, which runs none,
+ * text editing still works.
+ */
 function runMenuCommand(command: MenuCommand): void {
-  if (menu.page !== null) {
-    menu.page.send("menu:command", command);
-    return;
-  }
   const edit = NATIVE_EDITS[command.id as keyof typeof NATIVE_EDITS] as NativeEdit | undefined;
-  if (edit !== undefined) BrowserWindow.getFocusedWindow()?.webContents[edit]();
+  const focused = BrowserWindow.getFocusedWindow()?.webContents;
+  if (edit !== undefined && focused !== undefined && focused !== menu.page) focused[edit]();
+  else menu.page?.send("menu:command", command);
 }
 
 function showMenu(): void {
@@ -205,6 +209,44 @@ function windowIconPath(): string | undefined {
   return candidates.find((candidate) => existsSync(candidate));
 }
 
+/** The app's own page: the main window, and with a query a pop-out window. */
+const PAGE_URL = devServerUrl ?? `${APP_ORIGIN}/index.html`;
+const PRELOAD = join(import.meta.dirname, "../preload/index.cjs");
+
+const POPOUT_SIZE: Record<PopoutKind, { width: number; height: number }> = {
+  data: { width: 560, height: 720 },
+  results: { width: 720, height: 720 },
+  panel: { width: 1040, height: 640 },
+};
+const popoutWindows = new Map<PopoutKind, BrowserWindow>();
+const popouts = createPopoutManager({
+  pageUrl: PAGE_URL,
+  preload: PRELOAD,
+  createWindow: (kind, { webPreferences }) => {
+    const icon = windowIconPath();
+    const window = new BrowserWindow({
+      ...POPOUT_SIZE[kind],
+      minWidth: 360,
+      minHeight: 320,
+      show: false,
+      ...(icon !== undefined ? { icon } : {}),
+      webPreferences,
+    });
+    window.removeMenu(); // Windows, Linux: the commands of the menu act on the main window
+    window.once("ready-to-show", () => {
+      window.show();
+    });
+    popoutWindows.set(kind, window);
+    return window;
+  },
+  onClosed: (kind) => {
+    popoutWindows.delete(kind);
+    if (mainWindow !== null && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("popout:closed", kind);
+    }
+  },
+});
+
 function createWindow(): void {
   const icon = windowIconPath();
   const window = new BrowserWindow({
@@ -217,16 +259,18 @@ function createWindow(): void {
     enableLargerThanScreen: devServerUrl !== null,
     show: false,
     ...(icon !== undefined ? { icon } : {}),
-    webPreferences: {
-      ...WEB_PREFERENCES,
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-    },
+    webPreferences: { ...WEB_PREFERENCES, preload: PRELOAD },
   });
+  mainWindow = window;
   window.once("ready-to-show", () => {
     window.show();
   });
+  window.on("closed", () => {
+    mainWindow = null;
+    popouts.closeAll(); // they show what the main window holds
+  });
 
-  void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`);
+  void window.loadURL(PAGE_URL);
 }
 
 void app.whenReady().then(() => {
@@ -437,6 +481,20 @@ void app.whenReady().then(() => {
     if (mode !== "light" && mode !== "dark") throw new Error(`theme:set: bad mode ${String(mode)}`);
     nativeTheme.themeSource = mode;
   });
+  // Data, Results and the Block panel in windows of their own (Stage 6.4); popout.ts checks the ids.
+  ipcMain.handle("popout:open", (event, kind: unknown, opts: unknown) => {
+    if (!trusted(event)) throw new Error("popout:open refused for an untrusted page");
+    const { projectId, nodeId } = (typeof opts === "object" && opts !== null ? opts : {}) as Record<
+      string,
+      unknown
+    >;
+    popouts.open(kind, { projectId, nodeId });
+  });
+  ipcMain.handle("popout:close", (event, kind: unknown) => {
+    if (!trusted(event)) throw new Error("popout:close refused for an untrusted page");
+    if (!(POPOUT_KINDS as readonly unknown[]).includes(kind)) throw new Error("popout: bad kind");
+    popoutWindows.get(kind as PopoutKind)?.close();
+  });
   // Stage 3.4: move a backup copy of a closed pipeline file to the OS trash/bin (REVIEW-S3 B1/B2/S2).
   ipcMain.handle(
     "pipeline:trash-file",
@@ -531,7 +589,7 @@ void app.whenReady().then(() => {
 
   createWindow();
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (mainWindow === null) createWindow();
   });
 });
 

@@ -7,6 +7,7 @@ import { getViewportForBounds } from "@xyflow/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { usePanel } from "@/panel/panelState";
 import { useCanvasView } from "@/state/canvasView";
 import { dispatchCommand } from "@/state/commands";
 import { usePipeline } from "@/state/pipeline";
@@ -238,29 +239,94 @@ describe("palette", () => {
   });
 });
 
-describe("double-click on a block", () => {
-  it("opens the data source of a Dataset, and the Inspector field of any other block", async () => {
+describe("the Block panel", () => {
+  const drawn = (id: string) =>
+    waitFor(() => {
+      const element = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`);
+      if (element === null) throw new Error(`no ${id}`);
+      return element;
+    });
+  const panel = () => usePanel.getState();
+  const onOpenChangeDataSource = vi.fn();
+  /** A Dataset (nd_1), and two other blocks. */
+  const show = () => {
     draw([
       [0, 0],
       [400, 0],
+      [800, 0],
     ]);
     usePipeline.setState((s) => ({
       nodes: s.nodes.map((n, i) => (i === 0 ? { ...n, data: { blockId: "data.dataset" } } : n)),
     }));
-    const [onInspect, onOpenChangeDataSource] = [vi.fn(), vi.fn()];
-    render(<SkeletonCanvas {...{ onInspect, onOpenChangeDataSource }} />);
-    const drawn = (id: string) =>
-      waitFor(() => {
-        const element = document.querySelector(`.react-flow__node[data-id="${id}"]`);
-        if (element === null) throw new Error(`no ${id}`);
-        return element;
-      });
+    render(<SkeletonCanvas onOpenChangeDataSource={onOpenChangeDataSource} />);
+  };
+  beforeEach(() => {
+    panel().closePanel();
+    onOpenChangeDataSource.mockClear();
+  });
+
+  it("opens on a double-click; a Dataset opens its data source", async () => {
+    show();
     fireEvent.doubleClick(await drawn("nd_1"));
     expect(onOpenChangeDataSource).toHaveBeenCalledExactlyOnceWith("nd_1");
-    expect(onInspect).not.toHaveBeenCalled();
-    expect(state().nodes.map((n) => n.selected)).toEqual([true, false]);
+    expect(panel().open).toBe(false);
+    expect(state().nodes.map((n) => n.selected)).toEqual([true, false, false]);
     fireEvent.doubleClick(await drawn("nd_2"));
-    expect(onInspect).toHaveBeenCalledOnce();
+    expect(panel()).toMatchObject({ open: true, nodeId: "nd_2" });
     expect(onOpenChangeDataSource).toHaveBeenCalledOnce();
+  });
+
+  it("opens on Enter on a block, or on the canvas with one block selected", async () => {
+    show();
+    fireEvent.keyDown(await drawn("nd_3"), { key: "Enter" });
+    expect(panel()).toMatchObject({ open: true, nodeId: "nd_3" });
+    act(() => {
+      panel().closePanel();
+    });
+    fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true }); // run all
+    fireEvent.keyDown(button("Zoom in"), { key: "Enter" }); // presses the button
+    expect(panel().open).toBe(false);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(panel()).toMatchObject({ open: true, nodeId: "nd_3" });
+  });
+
+  it("follows a click only while it is open, and not a click that adds to the selection", async () => {
+    show();
+    fireEvent.click(await drawn("nd_2"));
+    expect(panel().open).toBe(false);
+    fireEvent.doubleClick(await drawn("nd_2"));
+    fireEvent.click(await drawn("nd_3"), { ctrlKey: true });
+    expect(panel().nodeId).toBe("nd_2");
+    fireEvent.click(await drawn("nd_3"));
+    expect(panel()).toMatchObject({ open: true, nodeId: "nd_3" });
+  });
+
+  it("opens from the Block settings command, and closes when its block is deleted", () => {
+    show();
+    act(() => {
+      state().onNodesChange([{ type: "select", id: "nd_2", selected: true }]);
+    });
+    act(() => void dispatchCommand("block.open_settings"));
+    expect(panel()).toMatchObject({ open: true, nodeId: "nd_2" });
+    act(() => {
+      state().onNodesChange([{ type: "remove", id: "nd_2" }]);
+    });
+    expect(panel()).toMatchObject({ open: false, nodeId: null });
+  });
+
+  it("takes Esc before the group around it does", () => {
+    show();
+    act(() => {
+      const id = state().group(["nd_2", "nd_3"], "G");
+      useCanvasView.getState().enter(id ?? "");
+      panel().openPanel("nd_2");
+    });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(useCanvasView.getState().entered).not.toBeNull();
+    act(() => {
+      panel().closePanel(); // the panel's own Esc
+    });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(useCanvasView.getState().entered).toBeNull();
   });
 });

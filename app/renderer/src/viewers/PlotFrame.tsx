@@ -2,6 +2,8 @@
 // app/renderer/src/viewers/PlotFrame.tsx — the frame the SVG viewers share: a drawing area that
 // stretches with its container, and axis labels as HTML around it so text never stretches.
 //
+// A container with little height sets `--plot-max-h` for the plots in it.
+//
 // Shapes are drawn in a WIDTH × HEIGHT box scaled to the container; strokes keep their width
 // (`vector-effect`) and a point is a zero-length line with a round or square cap.
 import type { ReactNode } from "react";
@@ -43,7 +45,7 @@ export function PlotFrame({
           aria-label={summary}
           viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
           preserveAspectRatio="none"
-          className="block aspect-2/1 max-h-[45vh] w-full border-b border-l [&_*]:[vector-effect:non-scaling-stroke]"
+          className="block aspect-2/1 max-h-(--plot-max-h,45vh) w-full border-b border-l [&_*]:[vector-effect:non-scaling-stroke]"
           onPointerMove={(event) => {
             const box = event.currentTarget.getBoundingClientRect();
             if (box.width === 0 || box.height === 0) return;

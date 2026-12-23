@@ -15,7 +15,13 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { CombinedGroupPicker } from "@/inspector/CombinedGroupPicker";
-import { type Issue, type ParamValues, sameValue, validateParam } from "@/inspector/schema";
+import {
+  type Issue,
+  type ParamValues,
+  sameValue,
+  segmentsOf,
+  validateParam,
+} from "@/inspector/schema";
 import { defaultInvertX, formatValue, unitSymbol } from "@/plots/units";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
@@ -25,7 +31,6 @@ import {
   type EnumParam,
   isOpenBound,
   type NumberParam,
-  numberScale,
   openBound,
   optionText,
   paramLabel,
@@ -33,6 +38,7 @@ import {
   type Range,
   type RangesParam,
   roundOnAxis,
+  sliderTrack,
   snapNumber,
   type StringParam,
   takesCombinedGroups,
@@ -56,6 +62,13 @@ interface ControlProps<T> {
   value: unknown;
   hasError?: boolean;
   onCommit: (value: T) => void;
+}
+
+/** The number as it is typed: `1e9` rather than nine zeros. */
+function plainNumber(value: number): string {
+  const text = String(value);
+  const short = value.toExponential().replace("e+", "e");
+  return text.length > 7 && short.length < text.length ? short : text;
 }
 
 /**
@@ -95,7 +108,7 @@ function NumberField({
       inputMode="decimal"
       autoComplete="off"
       aria-invalid={hasError || invalid}
-      value={draft ?? (value === null ? "" : String(value))}
+      value={draft ?? (value === null ? "" : plainNumber(value))}
       onChange={(event) => {
         setDraft(event.target.value);
       }}
@@ -118,12 +131,62 @@ function NumberField({
   );
 }
 
+/** The slider itself; without a range to slide over there is none. */
+export function SliderTrack({
+  param,
+  value,
+  dragged,
+  onDrag,
+  onCommit,
+  ...aria
+}: {
+  param: NumberParam;
+  value: number;
+  /** The value on the way, while the slider moves; the parent keeps it. */
+  dragged: number | null;
+  onDrag: (value: number | null) => void;
+  onCommit: (value: number) => void;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+}) {
+  const track = sliderTrack(param);
+  if (track === null) return null;
+  const shown = dragged ?? value;
+  const unit = param.unit ?? null;
+  const release = () => {
+    if (dragged === null) return;
+    onDrag(null);
+    onCommit(dragged);
+  };
+  return (
+    <input
+      {...aria}
+      type="range"
+      aria-valuetext={
+        unit === null ? plainNumber(shown) : `${plainNumber(shown)} ${unitSymbol(unit) || unit}`
+      }
+      min={track.min}
+      max={track.max}
+      step={track.step}
+      value={track.toTrack(shown)}
+      onChange={(event) => {
+        onDrag(track.fromTrack(Number(event.target.value)));
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onKeyUp={release}
+      onBlur={release}
+      className={cn("accent-primary h-8 min-w-0 flex-1 cursor-pointer rounded-md", FOCUS)}
+    />
+  );
+}
+
 export interface SliderControlProps extends ControlProps<number> {
   param: NumberParam;
   onPreview: (value: number) => void;
 }
 
-/** A slider with its number beside it; a parameter without both bounds has the number only. */
+/** A slider with its number beside it; a parameter without a range has the number only. */
 export function SliderControl({
   id,
   labelId,
@@ -134,43 +197,25 @@ export function SliderControl({
   onCommit,
 }: SliderControlProps) {
   const [dragged, setDragged] = useState<number | null>(null);
-  const { min, max, step } = numberScale(param);
   const unit = param.unit ?? null;
-  const shown = dragged ?? (typeof value === "number" ? value : param.default);
-  const release = () => {
-    if (dragged === null) return;
-    setDragged(null);
-    onCommit(dragged);
-  };
+  const stored = typeof value === "number" ? value : param.default;
   return (
     <div className="flex items-center gap-2">
-      {min !== null && max !== null && max > min && (
-        <input
-          type="range"
-          aria-labelledby={labelId}
-          aria-valuetext={
-            unit === null ? undefined : `${String(shown)} ${unitSymbol(unit) || unit}`
-          }
-          min={min}
-          max={max}
-          step={step}
-          value={shown}
-          onChange={(event) => {
-            const next = snapNumber(param, Number(event.target.value));
-            setDragged(next);
-            onPreview(next);
-          }}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onKeyUp={release}
-          onBlur={release}
-          className={cn("accent-primary h-8 min-w-0 flex-1 cursor-pointer rounded-md", FOCUS)}
-        />
-      )}
+      <SliderTrack
+        aria-labelledby={labelId}
+        param={param}
+        value={stored}
+        dragged={dragged}
+        onDrag={(next) => {
+          setDragged(next);
+          if (next !== null) onPreview(next);
+        }}
+        onCommit={onCommit}
+      />
       <NumberField
         id={id}
         aria-labelledby={labelId}
-        value={shown}
+        value={dragged ?? stored}
         hasError={hasError}
         className="w-[10ch] shrink-0 text-right"
         onCommit={(next) => {
@@ -185,7 +230,8 @@ export function SliderControl({
 }
 
 export interface SegmentedControlProps extends Omit<ControlProps<unknown>, "id"> {
-  param: EnumParam;
+  /** An enum, or a whole number with few usual values. */
+  param: EnumParam | NumberParam;
 }
 
 export function SegmentedControl({
@@ -196,8 +242,9 @@ export function SegmentedControl({
   onCommit,
 }: SegmentedControlProps) {
   const { t } = useTranslation();
-  const chosen = param.choices.findIndex((choice) => Object.is(choice, value));
-  const last = param.choices.length - 1;
+  const choices = segmentsOf(param, value) ?? [];
+  const chosen = choices.findIndex((choice) => Object.is(choice, value));
+  const last = choices.length - 1;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const to: Readonly<Record<string, number>> = {
       ArrowRight: index === last ? 0 : index + 1,
@@ -212,7 +259,7 @@ export function SegmentedControl({
     event.preventDefault();
     const target = event.currentTarget.parentElement?.children[next];
     if (target instanceof HTMLElement) target.focus();
-    onCommit(param.choices[next]);
+    onCommit(choices[next]);
   };
   return (
     <div
@@ -224,7 +271,7 @@ export function SegmentedControl({
         hasError && "border-state-error",
       )}
     >
-      {param.choices.map((choice, index) => {
+      {choices.map((choice, index) => {
         const on = index === chosen;
         return (
           <button
@@ -640,7 +687,7 @@ export function CuratedField({
     if (kind === "slider" && (param.type === "int" || param.type === "float")) {
       return <SliderControl {...shared} param={param} onPreview={onPreview} />;
     }
-    if (kind === "segmented" && param.type === "enum") {
+    if (kind === "segmented" && (param.type === "enum" || param.type === "int")) {
       return (
         <SegmentedControl
           labelId={labelId}
@@ -679,7 +726,7 @@ export function CuratedField({
       <div className="flex min-h-8 items-center justify-between gap-1">
         <label
           id={labelId}
-          htmlFor={param.type === "enum" ? undefined : id}
+          htmlFor={controlOf(param) === "segmented" ? undefined : id}
           title={t(param.tooltip_key, { defaultValue: "" }) || undefined}
           className="text-foreground min-w-0 text-xs font-medium break-words"
         >

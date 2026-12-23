@@ -4,7 +4,7 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { boxViolin, histogramKde, paddedRange } from "@/plots/explorationData";
+import { type BoxGroup, boxViolin, histogramKde, paddedRange } from "@/plots/explorationData";
 import { categoricalColour } from "@/plots/palette";
 import { nearestPointIndex } from "@/plots/scatterData";
 
@@ -48,13 +48,26 @@ const slot = (index: number, count: number) => {
   return { centre: (index + 0.5) * width, half: (width * FILL) / 2 };
 };
 
+/**
+ * The box of a group: from its values, or from its five numbers when not all values are here. Its
+ * whiskers then reach the lowest and highest value, and which ones are outliers is not known.
+ */
+function boxOf(group: PlotOf<"box">["groups"][number]): BoxGroup & { partial: boolean } {
+  const own = boxViolin([group])[0] as BoxGroup;
+  const { summary } = group;
+  if (summary === undefined || summary.n === own.count) return { ...own, partial: false };
+  const { n: count, min: lower, max: upper, q1, median, q3 } = summary;
+  const outliers = new Float64Array();
+  return { ...own, count, lower, upper, q1, median, q3, outliers, partial: true };
+}
+
 function BoxPlot({ data }: { data: PlotOf<"box"> }) {
   const { t } = useTranslation();
-  const boxes = useMemo(() => boxViolin(data.groups), [data.groups]);
+  const boxes = useMemo(() => data.groups.map(boxOf), [data.groups]);
   const range = paddedRange(boxes.flatMap((b) => [b.lower, b.upper, ...b.outliers]));
   const line = { stroke: "var(--primary)", strokeWidth: 1.5 };
-  const read = (b: (typeof boxes)[number]) =>
-    t("plots.exploration.readout_box", {
+  const read = (b: (typeof boxes)[number]) => {
+    const numbers = {
       group: b.label,
       count: b.count,
       lower: formatNumber(b.lower),
@@ -62,8 +75,15 @@ function BoxPlot({ data }: { data: PlotOf<"box"> }) {
       q1: formatNumber(b.q1),
       median: formatNumber(b.median),
       q3: formatNumber(b.q3),
-      outliers: b.outliers.length,
-    });
+    };
+    return b.partial
+      ? t("viewers.plot.box_range", {
+          defaultValue:
+            "{{group}} · n={{count}} · {{lower}} to {{upper}} · Q1={{q1}} · median={{median}} · Q3={{q3}}",
+          ...numbers,
+        })
+      : t("plots.exploration.readout_box", { ...numbers, outliers: b.outliers.length });
+  };
   return (
     <PlotFrame
       summary={boxes.map(read).join("; ")}
@@ -313,7 +333,7 @@ function isEmpty(data: PlotSeriesData): boolean {
   const some = (values: ArrayLike<number>) => Array.from(values).some(Number.isFinite);
   switch (data.plot) {
     case "box":
-      return !data.groups.some((g) => some(g.values));
+      return !data.groups.some((g) => g.summary !== undefined || some(g.values));
     case "histogram":
       return !some(data.values);
     case "bar":

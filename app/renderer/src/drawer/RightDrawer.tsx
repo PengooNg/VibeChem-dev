@@ -159,9 +159,11 @@ export interface RightDrawerProps {
   onPopOut?: (tab: PopOutTab) => void;
   /** "Bring back" was pressed and the tab is back here: close its window. */
   onBringBack?: (tab: PopOutTab) => void;
+  /** Draw nothing (focus mode); the drawer keeps its state. */
+  hidden?: boolean;
 }
 
-export function RightDrawer({ onPopOut, onBringBack }: RightDrawerProps) {
+export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDrawerProps) {
   const { t } = useTranslation();
   const { open, tab, heightPct, resized, poppedOut, openTab, close, returnPoppedOut } = useDrawer();
   const reducedMotion = useReducedMotion() === true;
@@ -187,12 +189,15 @@ export function RightDrawer({ onPopOut, onBringBack }: RightDrawerProps) {
       : label(id);
   const worst = problems[0]?.severity; // errors come first
 
+  if (hidden) return null;
+
   if (!open) {
     return (
       <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
         <aside
           aria-label={title}
-          className="bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 rounded-lg border p-1"
+          // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
+          className="nokey bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 rounded-lg border p-1"
         >
           {DRAWER_TABS.map((id) => {
             const Icon = TAB[id].icon;
@@ -295,7 +300,7 @@ export function RightDrawer({ onPopOut, onBringBack }: RightDrawerProps) {
           : { maxHeight: `${String(AUTO_MAX_HEIGHT_PCT)}%` }
       }
       // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 px at 100 %.
-      className="bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col rounded-lg border sm:w-[23.75rem]"
+      className="nokey bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col rounded-lg border sm:w-[23.75rem]"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
         <div

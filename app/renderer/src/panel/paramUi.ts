@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/panel/paramUi.ts — pure helpers of the curated controls: the §5.1 UI metadata,
-// number snapping, labels and wavelength ranges.
+// app/renderer/src/panel/paramUi.ts — pure helpers of the curated controls: which control the §5.1 UI
+// metadata asks for, number snapping, slider tracks, labels, wavelength ranges and columns.
 import type { TFunction } from "i18next";
 
-import type { ParamSpec, ParamValues } from "@/inspector/schema";
+import {
+  type NumberParam,
+  type ParamSpec,
+  type ParamValues,
+  segmentsOf,
+  usualRange,
+} from "@/inspector/schema";
 
-export type ControlKind = "slider" | "segmented" | "range_on_spectrum" | "column_picker";
-
-/** A parameter with the UI metadata of DATA_MODEL.md §5.1, until `schema.d.ts` has these fields. */
-export type UiParam = ParamSpec & {
-  essential?: boolean;
-  control?: ControlKind | null;
-  preview?: boolean;
-};
-export type NumberParam = Extract<UiParam, { type: "int" | "float" }>;
+export type ControlKind = NonNullable<ParamSpec["control"]>;
+export type UiParam = ParamSpec;
+export type { NumberParam };
 export type EnumParam = Extract<UiParam, { type: "enum" }>;
 export type RangesParam = Extract<UiParam, { type: "wavelength_ranges" }>;
 export type StringParam = Extract<UiParam, { type: "string" }>;
@@ -25,9 +25,7 @@ export function controlOf(param: UiParam): ControlKind | null {
     case "slider":
       return param.type === "int" || param.type === "float" ? "slider" : null;
     case "segmented":
-      return param.type === "enum" && param.choices.length >= 2 && param.choices.length <= 5
-        ? "segmented"
-        : null;
+      return segmentsOf(param) === null ? null : "segmented";
     case "range_on_spectrum":
       return param.type === "wavelength_ranges" ? "range_on_spectrum" : null;
     case "column_picker":
@@ -65,7 +63,7 @@ export function parseNumber(text: string): number | null {
 const isOdd = (n: number) => Math.abs(n) % 2 === 1;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-/** The bounds and step a slider moves over; `null` bounds mean there is nothing to slide between. */
+/** The bounds of the values a parameter takes (`null` = none), and the step between them. */
 export function numberScale(param: NumberParam): {
   min: number | null;
   max: number | null;
@@ -99,6 +97,48 @@ export function snapNumber(param: NumberParam, value: number): number {
         ? 2 * Math.floor(value / 2) + 1
         : Math.round(value);
   return clamp(near, min ?? -Infinity, max ?? Infinity);
+}
+
+/** Decades per step of a logarithmic slider. */
+const LOG_STEP = 0.1;
+
+export interface Track {
+  min: number;
+  max: number;
+  step: number;
+  /** Where a value sits on the track. */
+  toTrack: (value: number) => number;
+  /** The value at a place on the track. */
+  fromTrack: (at: number) => number;
+}
+
+/**
+ * What a slider moves along: the parameter's bounds, or without an upper one its usual values (a
+ * typed number may lie beyond those). `null` when there is nothing to slide between.
+ */
+export function sliderTrack(param: NumberParam): Track | null {
+  const usual = usualRange(param);
+  const { min, max, step } = numberScale(
+    usual === null ? param : { ...param, min: usual.min, max: usual.max },
+  );
+  if (min === null || max === null || max <= min) return null;
+  if (usual?.log !== true) {
+    return {
+      min,
+      max,
+      step,
+      toTrack: (value) => clamp(value, min, max),
+      fromTrack: (at) => snapNumber(param, at),
+    };
+  }
+  return {
+    min: Math.log10(min),
+    max: Math.log10(max),
+    step: LOG_STEP,
+    toTrack: (value) => Math.log10(clamp(value, min, max)),
+    // Two figures: 1.3e6 rather than 1258925.4.
+    fromTrack: (at) => snapNumber(param, Number((10 ** at).toPrecision(2))),
+  };
 }
 
 /** Blocks write ±1e9 for a range that is open on that side (`preprocess.cut`, `explore.integrate`). */

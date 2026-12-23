@@ -11,40 +11,47 @@ import {
   type LucideIcon,
   Maximize2,
   Minimize2,
+  Pin,
+  PinOff,
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/api/errorText";
+import { errorText, nodeErrorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { ignoredKey } from "@/canvas/shortcuts";
-import { OutputPreview } from "@/inspector/OutputPreview";
 import { ParamField } from "@/inspector/ParamField";
+import { NoteField } from "@/inspector/RegionPanel";
 import {
   type BlockDetail,
   downstreamNodeIds,
   type Issue,
   issuesForField,
   isVisible,
+  type ParamSpec,
   resolvedValues,
   sameValue,
   validateParam,
 } from "@/inspector/schema";
 import { useBlockDetail } from "@/inspector/useBlockDetail";
+import { EXPORTABLE_MODEL_BLOCKS } from "@/predict/predictData";
+import { SaveModelButton } from "@/predict/SaveModelButton";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { flush, useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
+import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CuratedField, type SpectrumGuide } from "./CuratedControls";
 import { usePanel } from "./panelState";
-import { columnsFor, controlOf, splitParams, type UiParam } from "./paramUi";
+import { columnsFor, controlOf, paramLabel, splitParams } from "./paramUi";
 import { PreviewView } from "./PreviewView";
 import { extentOf } from "./spectraPath";
 import {
   hasLivePreview,
+  keepsSamples,
   type LivePreviewResponse,
   type LivePreviewState,
   useLivePreview,
@@ -66,6 +73,10 @@ export interface BlockPanelProps {
   renderPreview?: (preview: LivePreviewResponse, state: LivePreviewState) => ReactNode;
   /** The checked job size of the block, when it is known. */
   jobSize?: JobSize | null;
+  /** The panel is the content of its own window: it fills it, and the window's frame closes it. */
+  windowed?: boolean;
+  /** Makes the engine know the pipeline before a preview; by default this window saves it. */
+  prepare?: () => Promise<void>;
 }
 
 const NO_ISSUES: readonly Issue[] = [];
@@ -111,6 +122,7 @@ function Surface({
   node,
   onOpenDocs,
   onPopOut,
+  windowed = false,
   ...body
 }: BlockPanelProps & { node: PipelineNode }) {
   const { t } = useTranslation();
@@ -134,6 +146,7 @@ function Surface({
 
   // Esc closes the panel from anywhere, except while a menu, a field or an IME uses the key.
   useEffect(() => {
+    if (windowed) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       const inside = event.target instanceof Node && root.current?.contains(event.target);
@@ -145,22 +158,26 @@ function Surface({
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [windowed]);
 
   return (
     <section
       ref={root}
-      role="dialog"
-      aria-modal={false}
+      role={windowed ? undefined : "dialog"}
+      aria-modal={windowed ? undefined : false}
       aria-labelledby={titleId}
       tabIndex={-1}
       data-expanded={expanded}
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
       className={cn(
-        "nokey bg-surface shadow-float absolute inset-x-0 bottom-3 z-(--z-panel) mx-auto flex flex-col overflow-hidden rounded-lg border outline-none",
-        expanded
-          ? "h-[calc(100%-1.5rem)] w-[min(100%-1.5rem,96rem)]"
-          : "max-h-[min(60%,30rem)] w-[min(100%-1.5rem,60rem)]",
+        "nokey bg-surface pointer-events-auto flex flex-col overflow-hidden outline-none",
+        windowed
+          ? "h-full"
+          : "shadow-float absolute inset-x-0 bottom-3 z-(--z-panel) mx-auto rounded-lg border",
+        !windowed &&
+          (expanded
+            ? "h-[calc(100%-1.5rem)] w-[min(100%-1.5rem,96rem)]"
+            : "max-h-[min(60%,30rem)] w-[min(100%-1.5rem,60rem)]"),
       )}
     >
       <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">
@@ -180,17 +197,19 @@ function Surface({
             onOpenDocs(blockId);
           }}
         />
-        <HeaderButton
-          label={
-            expanded
-              ? t("panel.shrink", { defaultValue: "Make the panel smaller" })
-              : t("panel.expand", { defaultValue: "Expand the panel" })
-          }
-          icon={expanded ? Minimize2 : Maximize2}
-          onClick={() => {
-            usePanel.getState().toggleExpanded();
-          }}
-        />
+        {!windowed && (
+          <HeaderButton
+            label={
+              expanded
+                ? t("panel.shrink", { defaultValue: "Make the panel smaller" })
+                : t("panel.expand", { defaultValue: "Expand the panel" })
+            }
+            icon={expanded ? Minimize2 : Maximize2}
+            onClick={() => {
+              usePanel.getState().toggleExpanded();
+            }}
+          />
+        )}
         {onPopOut !== undefined && (
           <HeaderButton
             label={t("panel.pop_out", { defaultValue: "Open in a separate window" })}
@@ -200,18 +219,22 @@ function Surface({
             }}
           />
         )}
-        <HeaderButton
-          label={t("panel.close", { defaultValue: "Close the panel" })}
-          icon={X}
-          onClick={close}
-        />
+        {!windowed && (
+          <HeaderButton
+            label={t("panel.close", { defaultValue: "Close the panel" })}
+            icon={X}
+            onClick={close}
+          />
+        )}
       </header>
-      <Loader key={node.id} node={node} {...body} />
+      <Loader key={node.id} node={node} windowed={windowed} {...body} />
     </section>
   );
 }
 
-type BodyProps = Pick<BlockPanelProps, "renderPreview" | "jobSize"> & { node: PipelineNode };
+type BodyProps = Pick<BlockPanelProps, "renderPreview" | "jobSize" | "windowed" | "prepare"> & {
+  node: PipelineNode;
+};
 
 function Loader({ node, ...rest }: BodyProps) {
   const { t } = useTranslation();
@@ -246,10 +269,13 @@ function Body({
   detail,
   renderPreview,
   jobSize = null,
+  windowed = false,
+  prepare = flush,
 }: BodyProps & { detail: BlockDetail }) {
   const { t } = useTranslation();
   const { id: nodeId } = node;
   const blockId = detail.block_id;
+  const expanded = usePanel((s) => s.expanded);
   const live = hasLivePreview(blockId);
   const projectId = useProject((s) => s.project?.project_id ?? null);
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
@@ -257,7 +283,7 @@ function Body({
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id ?? null);
   const { connected, inputKey, datasets } = usePanelInput(nodeId);
 
-  const params: readonly UiParam[] = detail.params;
+  const { params } = detail;
   const values = resolvedValues(params, node.data.params);
   /** The value a slider or range edge passes through; it is saved only when it is let go. */
   const [draft, setDraft] = useState<{ paramId: string; value: unknown } | null>(null);
@@ -288,7 +314,7 @@ function Body({
     // A run stores spectra that can stand in for the preview; of a split or a statistic the panel
     // has no such view, so those are always calculated.
     computedParams: run.computed && /^(preprocess|data)\./.test(blockId) ? run.values : null,
-    prepare: flush,
+    prepare,
   });
 
   const changed = () => {
@@ -313,7 +339,33 @@ function Body({
       ? null
       : { axis: [first.axis.min, first.axis.max], signal: [], unit: first.axis.unit });
 
-  const field = (param: UiParam) => {
+  // Its parameters can be shown on the group itself (T4.13b).
+  const group = usePipeline((s) => s.groups.find((g) => g.node_ids.includes(nodeId)));
+  const failed = useRun((s) => s.nodes[nodeId]);
+
+  const field = (param: ParamSpec) => {
+    const own = control(param);
+    if (group === undefined || windowed) return own;
+    const pinned = (group.promoted_params ?? []).some(
+      (p) => p.node_id === nodeId && p.param === param.param_id,
+    );
+    return (
+      <div key={param.param_id} className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">{own}</div>
+        <HeaderButton
+          label={t(pinned ? "inspector.unpin_param" : "inspector.pin_param", {
+            name: paramLabel(param, t),
+          })}
+          icon={pinned ? PinOff : Pin}
+          pressed={pinned}
+          onClick={() => {
+            usePipeline.getState().togglePromoted(group.group_id, nodeId, param.param_id);
+          }}
+        />
+      </div>
+    );
+  };
+  const control = (param: ParamSpec) => {
     const { errors, warnings } = issuesForField(issues, nodeId, param.param_id);
     const onReset = () => {
       setDraft(null);
@@ -346,7 +398,8 @@ function Body({
         columns={columnsFor(param, values, datasets)}
         hasReplicates={datasets.some((d) => d.has_groups)}
         onPreview={(value) => {
-          setDraft({ paramId: param.param_id, value });
+          // A setting that changes nothing in the preview asks for none on the way.
+          if (param.preview !== false) setDraft({ paramId: param.param_id, value });
         }}
         onCommit={onCommit}
         onReset={onReset}
@@ -371,14 +424,42 @@ function Body({
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
           )}
           {main.map(field)}
-          {more.length > 0 && (
-            <MoreSettings problem={moreHasProblem}>{more.map(field)}</MoreSettings>
-          )}
+          <MoreSettings problem={moreHasProblem}>
+            {more.map(field)}
+            <NoteField
+              label={t("inspector.note")}
+              value={node.data.notes ?? ""}
+              onChange={(text) => {
+                usePipeline.getState().setNote(nodeId, text);
+              }}
+            />
+          </MoreSettings>
         </section>
-        <div className="flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l">
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l",
+            // At its small size the panel shows a whole plot without scrolling.
+            !windowed && !expanded && "[--plot-max-h:clamp(5rem,14vh,12rem)]",
+          )}
+        >
+          {failed?.state === "error" && (
+            <p
+              role="alert"
+              className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
+            >
+              {nodeErrorText(failed.error, t)}
+            </p>
+          )}
+          {!windowed && EXPORTABLE_MODEL_BLOCKS.has(blockId) && (
+            <SaveModelButton
+              nodeId={nodeId}
+              suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
+            />
+          )}
           {live ? (
             <LivePreview
               nodeId={nodeId}
+              sameSamples={keepsSamples(blockId)}
               state={state}
               connected={connected}
               render={renderPreview}
@@ -424,18 +505,20 @@ function MoreSettings({ problem, children }: { problem: boolean; children: React
 
 function LivePreview({
   nodeId,
+  sameSamples,
   state,
   connected,
   render,
 }: {
   nodeId: string;
+  sameSamples: boolean;
   state: LivePreviewState;
   connected: boolean;
   render: BlockPanelProps["renderPreview"];
 }) {
   const { t } = useTranslation();
   const { preview, loading, staleDimmed, error } = state;
-  if (state.fromRun) return <OutputPreview nodeId={nodeId} position="top" />;
+  if (state.fromRun) return <ResultViewer nodeId={nodeId} />;
   return (
     <section
       aria-label={t("panel.preview.title", { defaultValue: "Live preview" })}
@@ -474,16 +557,24 @@ function LivePreview({
             staleDimmed && "opacity-40",
           )}
         >
-          {render === undefined ? <PreviewView preview={preview} /> : render(preview, state)}
+          {render === undefined ? (
+            <PreviewView preview={preview} sameSamples={sameSamples} />
+          ) : (
+            render(preview, state)
+          )}
         </div>
       ) : (
         error === null && (
           <p className="text-muted-foreground text-xs">
-            {connected
-              ? t("panel.preview.loading", { defaultValue: "Calculating the preview…" })
-              : t("panel.preview.not_connected", {
+            {!connected
+              ? t("panel.preview.not_connected", {
                   defaultValue: "Connect data to this block to see a preview.",
-                })}
+                })
+              : loading
+                ? t("panel.preview.loading", { defaultValue: "Calculating the preview…" })
+                : t("panel.preview.invalid", {
+                    defaultValue: "Correct the marked setting to see a preview.",
+                  })}
           </p>
         )
       )}
@@ -505,7 +596,7 @@ function LastResult({
   const heavy = /^(model|validate)\./.test(detail.block_id);
   return (
     <>
-      <OutputPreview nodeId={nodeId} position="top" />
+      <ResultViewer nodeId={nodeId} />
       {heavy && (
         <p className="text-muted-foreground text-xs">
           {t("panel.no_live", {

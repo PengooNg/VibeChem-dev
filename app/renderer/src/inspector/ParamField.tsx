@@ -11,6 +11,7 @@ import { getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { pollExport } from "@/api/exportPoll";
 import { notifyDatasetsChanged, openChangeDataSource, useDatasetsVersion } from "@/data/importData";
+import { SliderTrack } from "@/panel/CuratedControls";
 import { useCanvasView } from "@/state/canvasView";
 import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -602,6 +603,7 @@ export function ParamField({
 
   // Local raw drafts keep invalid user input in the field without silently correcting it.
   const [numericDraft, setNumericDraft] = useState<string | null>(null);
+  const [sliding, setSliding] = useState<number | null>(null);
   const [jsonDraft, setJsonDraft] = useState<string | null>(null);
   const [rangeDrafts, setRangeDrafts] = useState<Record<string, string>>({});
 
@@ -678,7 +680,7 @@ export function ParamField({
           numericDraft !== null
             ? numericDraft
             : typeof value === "number" && Number.isFinite(value)
-              ? String(value)
+              ? String(sliding ?? value)
               : "";
         return (
           <div className="flex items-center gap-1.5">
@@ -706,6 +708,19 @@ export function ParamField({
                 {"\u2009"}
                 {unit}
               </span>
+            )}
+            {param.control === "slider" && (
+              <SliderTrack
+                aria-label={label}
+                param={param}
+                value={typeof value === "number" ? value : param.default}
+                dragged={sliding}
+                onDrag={(next) => {
+                  setNumericDraft(null);
+                  setSliding(next);
+                }}
+                onCommit={onChange}
+              />
             )}
           </div>
         );

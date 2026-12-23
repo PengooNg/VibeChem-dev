@@ -11,21 +11,25 @@ import type { BlockDetail } from "@/inspector/schema";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
+import type { ResultViewerProps } from "@/viewers/ResultViewer";
 
 import { BlockPanel, type BlockPanelProps } from "./BlockPanel";
 import { usePanel } from "./panelState";
 import type { UiParam } from "./paramUi";
-import { PreviewView } from "./PreviewView";
 import {
   hasLivePreview,
   type LivePreviewRequest,
   type LivePreviewResponse,
 } from "./useLivePreview";
 
-// uPlot needs a real canvas; what a run stored is the inspector's own test.
-vi.mock("@/inspector/OutputPreview", () => ({
-  OutputPreview: () => <div data-testid="run-output" />,
-}));
+// What a run stored is the viewer's own test; a live preview is drawn here.
+vi.mock("@/viewers/ResultViewer", async (original) => {
+  const { ResultViewer } = await original<typeof import("@/viewers/ResultViewer")>();
+  return {
+    ResultViewer: (props: ResultViewerProps) =>
+      "nodeId" in props ? <div data-testid="run-output" /> : <ResultViewer {...props} />,
+  };
+});
 const flush = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@/state/project", async (original) => ({
   ...(await original<typeof import("@/state/project")>()),
@@ -53,6 +57,7 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
   "preprocess.savgol": detail("preprocess.savgol", [
     param("savgol", "window", { ...slider, essential: true }),
     param("savgol", "polyorder", { type: "int", default: 2, min: 0, max: 6 }),
+    param("savgol", "edge", { ...slider, default: 7, preview: false }),
   ]),
   "preprocess.snv": detail("preprocess.snv", [
     param("snv", "robust", { type: "bool", default: false }),
@@ -77,10 +82,12 @@ const RESPONSE: LivePreviewResponse = {
   axis_unit: "nm",
   before: [[0.1, 0.5, 0.3]],
   after: [[0.2, 0.4, 0.3]],
+  after_axis: null,
+  n_shown_rows: 1,
+  n_total_rows: 1,
   sample_ids: ["s1"],
   split_counts: null,
-  summary: null,
-  metrics: null,
+  stats: null,
   table: null,
   warnings: [],
   elapsed_ms: 12.4,
@@ -210,7 +217,7 @@ describe("BlockPanel", () => {
       "http://127.0.0.1:1/api/v1/projects/prj_1/pipelines/ppl_1/nodes/nd_sg/preview",
     );
     expect(last().body).toEqual({
-      params: { window: 15, polyorder: 2 },
+      params: { window: 15, polyorder: 2, edge: 7 },
       max_rows: null,
       width: 400,
     });
@@ -219,7 +226,7 @@ describe("BlockPanel", () => {
     await last().answer();
     expect(screen.getByRole("region", { name: "Live preview" })).toBeTruthy();
     expect(screen.getByTestId("preview-elapsed").textContent).toBe("12 ms");
-    expect(document.querySelectorAll("path[data-side]")).toHaveLength(2);
+    expect(document.querySelectorAll("path[data-series]")).toHaveLength(2);
     expect(sent).toHaveLength(1);
   });
 
@@ -244,6 +251,7 @@ describe("BlockPanel", () => {
     await show("nd_sg");
     expect(document.querySelector('[data-param-id="polyorder"]')).not.toBeNull();
     expect(sent).toHaveLength(0);
+    expect(screen.getByText("Correct the marked setting to see a preview.")).toBeTruthy();
   });
 
   it("has docs, size, window and close buttons", async () => {
@@ -328,6 +336,52 @@ describe("BlockPanel", () => {
   });
 });
 
+describe("what the Inspector dock had", () => {
+  it("keeps a note on the block, and says why its run failed", async () => {
+    useRun.setState({ nodes: { nd_pls: { state: "error", warning: false, stored: false } } });
+    await show("nd_pls");
+    expect(screen.getByRole("alert").textContent).toContain("unexpected error");
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "ok" } });
+    expect(usePipeline.getState().nodes.find((n) => n.id === "nd_pls")?.data.notes).toBe("ok");
+  });
+
+  it("saves the model of a model block, but not from a window of its own", async () => {
+    await show("nd_pls");
+    expect(screen.getByRole("button", { name: "Save model" })).toBeTruthy();
+    cleanup();
+    await show("nd_pls", { windowed: true });
+    expect(screen.queryByRole("button", { name: "Save model" })).toBeNull();
+  });
+
+  it("pins a setting of a grouped block to its group", async () => {
+    usePipeline.setState({
+      groups: [{ group_id: "grp_1", label: "G", node_ids: ["nd_snv", "nd_sg"] }] as never,
+    });
+    await show("nd_snv");
+    fireEvent.click(screen.getByRole("button", { name: /^Promote .* to the group$/ }));
+    expect(usePipeline.getState().groups[0]?.promoted_params).toEqual([
+      expect.objectContaining({ node_id: "nd_snv", param: "robust" }),
+    ]);
+  });
+});
+
+describe("in a window of its own", () => {
+  it("fills it, leaves closing to the window, and saves through the main one", async () => {
+    const prepare = vi.fn(() => Promise.resolve());
+    await show("nd_sg", { windowed: true, prepare });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
+    for (const name of ["Expand the panel", "Close the panel"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(usePanel.getState().open).toBe(true);
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(flush).not.toHaveBeenCalled();
+  });
+});
+
 describe("live preview rules", () => {
   it("uses 20 spectra while dragging, all on release, and saves only then", async () => {
     await show("nd_sg");
@@ -344,6 +398,18 @@ describe("live preview rules", () => {
     expect(screen.queryByText("Some spectra only")).toBeNull();
     expect(sent).toHaveLength(3);
     expect(flush).toHaveBeenCalledOnce();
+  });
+
+  it("asks for nothing while a setting that has no preview moves", async () => {
+    await show("nd_sg");
+    await last().answer();
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    const edge = document.querySelector('[data-param-id="edge"] input[type="range"]');
+    fireEvent.change(edge as Element, { target: { value: "21" } });
+    await tick();
+    expect(sent).toHaveLength(1);
+    fireEvent.pointerUp(edge as Element);
+    expect(stored("nd_sg")).toEqual({ edge: 21 });
   });
 
   it("gives up the request before on every change, and drops its late answer", async () => {
@@ -451,70 +517,5 @@ describe("live preview rules", () => {
     const no = ["model.pls", "validate.cv", "data.dataset", "explore.pca", "select.vip"];
     expect([...yes, "data.transform_columns"].every(hasLivePreview)).toBe(true);
     expect(no.some(hasLivePreview)).toBe(false);
-  });
-});
-
-describe("PreviewView", () => {
-  const view = (data: Partial<LivePreviewResponse>) =>
-    render(<PreviewView preview={{ ...RESPONSE, before: null, after: null, ...data }} />);
-  const plots = () => screen.getAllByRole("img").map((e) => e.getAttribute("aria-label"));
-
-  it("draws before and after on one scale only when both can be read on it", () => {
-    view({ before: [[0.1, 0.5, 0.3]], after: [[0.2, 0.4, 0.3]] });
-    expect(plots()).toEqual(["Before, After"]);
-    cleanup();
-    view({ before: [[0.1, 0.5, 0.3]], after: [[-0.001, 0.002, 0]] });
-    expect(plots()).toEqual(["Before", "After"]);
-  });
-
-  it("does not place spectra on an axis they do not match", () => {
-    view({ before: [[0.1, 0.5, 0.3]], after: [[0.2, 0.4]] });
-    expect(plots()).toEqual(["Before"]);
-    expect(screen.getByText("After is not drawn: it does not match this axis.")).toBeTruthy();
-  });
-
-  it("breaks a line at a missing value and says how many spectra it draws", () => {
-    const { container } = view({ after: Array.from({ length: 61 }, () => [1, null, 2]) });
-    expect(container.querySelector("path")?.getAttribute("d")).not.toContain("L");
-    expect(screen.getByText("60 of 61 spectra drawn")).toBeTruthy();
-  });
-
-  it("shows the split as a bar with counts and shares", () => {
-    const { container } = view({ kind: "split", split_counts: { train: 75, test: 25 } });
-    expect(container.querySelector<HTMLElement>('[data-part="train"]')?.style.flexGrow).toBe("75");
-    expect(screen.getByText("75 samples")).toBeTruthy();
-    expect(screen.getByText("25 %")).toBeTruthy();
-  });
-
-  it("shows statistics with a box plot per group", () => {
-    const five = { min: [0, 1], q25: [1, 2], median: [2, 3], q75: [3, 4], max: [4, 5] };
-    view({ kind: "stats", summary: { group: ["a", "b"], ...five }, metrics: { p_value: 0.01 } });
-    expect(screen.getAllByTestId("box")).toHaveLength(2);
-    expect(screen.getByRole("table")).toBeTruthy();
-    expect(screen.getByText("0.01")).toBeTruthy();
-  });
-
-  it("shows a table, its missing values and the warnings", () => {
-    view({
-      kind: "table",
-      table: {
-        columns: ["id", "v"],
-        rows: [
-          ["s1", -1.5],
-          ["s2", null],
-        ],
-      },
-      warnings: ["Two rows left out", { code: "SOME_CODE", params: {} }],
-    });
-    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "s1",
-      "−1.5",
-      "s2",
-      "–",
-    ]);
-    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual([
-      "Two rows left out",
-      "SOME_CODE",
-    ]);
   });
 });

@@ -8,12 +8,16 @@ import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { closeImport, openChangeDataSource, useImport } from "./data/importData";
 import { LANGUAGES, resources } from "./i18n";
+import { useDrawer } from "./drawer/drawerState";
+import { usePanel } from "./panel/panelState";
+import { openBlockPanel } from "./panel/popoutLink";
 import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
 import { dispatchCommand } from "./state/commands";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
+import { useTabs } from "./state/tabs";
 
 // uPlot needs a real canvas; the e2e tests cover drawing.
 vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
@@ -70,7 +74,9 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
-  useCanvasView.setState({ focusMode: false });
+  useCanvasView.setState({ focusMode: false, region: null });
+  useDrawer.setState(useDrawer.getInitialState(), true);
+  usePanel.setState({ open: false, nodeId: null, poppedOut: false });
   usePipeline.setState({
     meta: null,
     nodes: [],
@@ -102,12 +108,12 @@ describe("App", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("focus mode hides the library, inspector dock and bottom drawer, and restores them", () => {
+  it("focus mode hides the library, right drawer and bottom drawer, and restores them", () => {
     useCanvasView.setState({ focusMode: false });
     renderApp();
 
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
-    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
 
     act(() => {
@@ -115,7 +121,7 @@ describe("App", () => {
     });
     expect(useCanvasView.getState().focusMode).toBe(true);
     expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Data and results" })).toBeNull();
     expect(screen.queryByRole("tablist", { name: "Bottom drawer" })).toBeNull();
 
     act(() => {
@@ -123,8 +129,74 @@ describe("App", () => {
     });
     expect(useCanvasView.getState().focusMode).toBe(false);
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
-    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
+  });
+
+  it("opens a block in the panel, its docs in the drawer, and offers a window of its own", async () => {
+    const openPopout = vi.fn(() => Promise.resolve());
+    window.vibechem = { openPopout, closePopout: vi.fn(() => Promise.resolve()) } as never;
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    act(() => {
+      usePipeline.getState().add("preprocess.snv");
+      openBlockPanel("nd_1");
+    });
+    const panel = screen.getByRole("dialog", { name: "SNV" });
+    // Both float inside the canvas's own box.
+    expect(panel.closest("main")).not.toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Open the docs of this block" }));
+    expect(screen.getByRole("tab", { name: "Docs" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(within(panel).getByRole("button", { name: "Open in a separate window" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
+    });
+    expect(openPopout).toHaveBeenCalledWith("panel", { projectId: "prj_1", nodeId: "nd_1" });
+    delete window.vibechem;
+  });
+
+  it("has one floating card at a time on a narrow canvas", () => {
+    renderApp();
+    act(() => {
+      usePipeline.getState().add("preprocess.snv");
+    });
+    const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(560);
+    const shown = () => [usePanel.getState().open, useDrawer.getState().open];
+    act(() => {
+      openBlockPanel("nd_1");
+    });
+    act(() => {
+      useDrawer.getState().openTab("docs");
+    });
+    expect(shown()).toEqual([false, true]);
+    act(() => {
+      openBlockPanel("nd_1");
+    });
+    expect(shown()).toEqual([true, false]);
+    width.mockReturnValue(1040);
+    act(() => {
+      useDrawer.getState().openTab("docs");
+    });
+    expect(shown()).toEqual([true, true]);
+    width.mockRestore();
+  });
+
+  it("shows a selected frame's settings in the panel's place", () => {
+    renderApp();
+    act(() => {
+      usePipeline.getState().add("preprocess.snv");
+      openBlockPanel("nd_1");
+      const id = usePipeline.getState().addFrame(["nd_1"], "Clean-up");
+      useCanvasView.getState().select({ kind: "frame", id: id ?? "" });
+    });
+    const card = screen.getByRole("region", { name: "Frame settings" });
+    expect(within(card).getByDisplayValue("Clean-up")).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Close the panel" }));
+    expect(screen.queryByRole("region", { name: "Frame settings" })).toBeNull();
   });
 
   it("toggles the block library from the unified view.toggle_library command", () => {

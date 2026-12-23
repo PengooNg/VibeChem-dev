@@ -42,6 +42,8 @@ export interface SpectraPreviewData {
   before?: readonly ArrayLike<number>[];
   /** Axis of `before`, when the step changed the axis (cut, interpolate). */
   beforeX?: ArrayLike<number>;
+  /** `after` holds other samples than `before` (averaged, selected): no line has a counterpart. */
+  unpaired?: boolean;
   /** ±1 SD around `after[0]`, which is then the mean of `count` spectra. */
   band?: { lo: ArrayLike<number>; hi: ArrayLike<number>; count: number };
   /** Axis unit as the engine names it (`nm`, `cm-1`, `um`, `index`). */
@@ -64,9 +66,22 @@ export interface PlotPoint {
   group?: string;
 }
 
+/** The numbers of a box when `values` is only a part of the data. */
+export interface BoxSummary {
+  n: number;
+  min: number;
+  q1: number;
+  median: number;
+  q3: number;
+  max: number;
+}
+
 export type PlotSeriesData = PlotLabels &
   (
-    | { plot: "box"; groups: readonly { label: string; values: ArrayLike<number> }[] }
+    | {
+        plot: "box";
+        groups: readonly { label: string; values: ArrayLike<number>; summary?: BoxSummary }[];
+      }
     | { plot: "histogram"; values: ArrayLike<number> }
     | { plot: "bar"; bars: readonly { label: string; value: number }[] }
     | {

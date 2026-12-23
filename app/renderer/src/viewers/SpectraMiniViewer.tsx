@@ -86,7 +86,7 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
     const value = data.after[line]?.[at];
     if (value === undefined) return null;
     const beforeAt = data.beforeX === undefined ? at : nearest(data.beforeX, xValue);
-    const was = data.before?.[line]?.[beforeAt];
+    const was = data.unpaired === true ? undefined : data.before?.[line]?.[beforeAt];
     return {
       left: toX(xValue, xRange, inverted),
       top: heights[line] ?? 0,
