@@ -17,15 +17,26 @@ const SAVED = {
   memory_budget_fraction: 0.5,
   cache_cap_bytes: 1_000_000,
   default_seed: 7,
+  auto_run_limit: "low",
+};
+/** Kept on this machine only: the engine has no such fields. */
+const PREFS = {
+  autosave_interval_s: 60,
+  decimal_sign: "comma",
+  sig_figs: 3,
+  density: "compact",
+  font_size: "large",
+  motion: "reduced",
 };
 const DEFAULTS = {
   language: "en",
-  theme: "golden-hour",
+  theme: "daylight",
   show_student_tips: true,
   cores_to_use: 2,
   memory_budget_fraction: 0.7,
   cache_cap_bytes: 5_368_709_120,
   default_seed: 69,
+  auto_run_limit: "high",
 };
 
 let folder: string;
@@ -83,11 +94,19 @@ describe("settings file", () => {
       memory_budget_fraction: 0.95,
       cache_cap_bytes: "1",
       default_seed: 5,
+      auto_run_limit: "none",
+      sig_figs: 40,
+      density: "roomy",
       extra: 1,
     });
     expect(store.read()).toEqual({ default_seed: 5 });
     store.save(null);
     expect(store.read()).toEqual({ default_seed: 5 });
+  });
+
+  it("keeps the app's own choices too", () => {
+    createSettingsStore(file).save(PREFS);
+    expect(createSettingsStore(file).read()).toEqual(PREFS);
   });
 });
 
@@ -133,8 +152,19 @@ describe("replaySettings", () => {
     }
   });
 
-  it("asks nothing of the engine when nothing is saved", async () => {
+  it("asks nothing of the engine when nothing for it is saved", async () => {
     await expect(replaySettings({ port: 1, token: "t" }, {})).resolves.toBeUndefined();
+    await expect(replaySettings({ port: 1, token: "t" }, PREFS)).resolves.toBeUndefined();
+  });
+
+  it("never sends the app's own choices: the engine refuses unknown fields", async () => {
+    const api = await fakeApi();
+    try {
+      await replaySettings(api.connection, { ...SAVED, ...PREFS });
+      expect(api.state.settings).toEqual({ ...DEFAULTS, ...SAVED });
+    } finally {
+      api.close();
+    }
   });
 
   it("lowers saved cores to what this machine has, so the rest still arrives", async () => {

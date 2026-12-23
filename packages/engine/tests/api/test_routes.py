@@ -55,23 +55,25 @@ def test_system_reports_a_python_backend(
 def test_settings_defaults(client: TestClient, auth: dict[str, str]) -> None:
     assert client.get(f"{V1}/settings", headers=auth).json() == {
         "language": "en",
-        "theme": "golden-hour",
+        "theme": "daylight",
         "show_student_tips": True,
         "cores_to_use": routes.default_settings().cores_to_use,
         "memory_budget_fraction": 0.7,
         "cache_cap_bytes": 5368709120,
         "default_seed": 69,
+        "auto_run_limit": routes.default_settings().auto_run_limit,
     }
 
 
 EXAMPLE = {  # DATA_MODEL.md §2.2
     "language": "ja",
-    "theme": "golden-hour",
+    "theme": "daylight",
     "show_student_tips": True,
     "cores_to_use": 1,
     "memory_budget_fraction": 0.7,
     "cache_cap_bytes": 5368709120,
     "default_seed": 69,
+    "auto_run_limit": "low",
 }
 
 
@@ -95,6 +97,7 @@ def test_put_settings_round_trips_moonlight(client: TestClient, auth: dict[str, 
     [
         ("language", "de"),
         ("theme", "neon"),
+        ("auto_run_limit", "none"),
         ("cores_to_use", 0),
         ("cores_to_use", 100_000),
         ("memory_budget_fraction", 0.95),

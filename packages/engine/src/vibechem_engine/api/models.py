@@ -35,6 +35,7 @@ __all__ = [
     "ImportJobStatus",
     "ImportPreview",
     "LivePreviewResponse",
+    "NodeLimitsOut",
     "NodeOutputs",
     "PipelineList",
     "PortTypes",
@@ -318,12 +319,26 @@ class TemplateList(_Out):
     warnings: list[SkippedTemplate]
 
 
+class NodeLimitsOut(_Out):
+    """What a node would compute and why it waits for Run (``estimates.NodeLimits``); a limit
+    is ``None`` where none applies."""
+
+    fits: int | None
+    values: float | None
+    fits_limit: float | None
+    values_limit: float | None
+    memory_bytes: int | None
+    free_memory: int
+    wait_reason: Literal["fits", "values", "memory", "unknown"] | None
+
+
 class Validation(_Out):
     valid: bool
     issues: list[Issue]
     leakage_safe: bool
     stale_nodes: list[str]
     est_s: dict[str, float | None]
+    limits: dict[str, NodeLimitsOut] = Field(default_factory=dict[str, NodeLimitsOut])
 
 
 # §4.2 result summaries (``content``), one per port type as ``results.summary`` builds them

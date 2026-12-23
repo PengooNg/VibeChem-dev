@@ -1,35 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (DC-14): theme, language,
-// Auto-run, the student tips, the update check and the CPU cores in one small non-modal panel.
-// Every on/off setting is a Switch.
+// Auto-run, the student tips, the update check and the CPU cores in one small non-modal panel,
+// and "All settings" for the rest (AllSettingsDialog.tsx). Every on/off setting is a Switch.
 import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CoresControl } from "@/jobs/JobsPanel";
-import { useExecution } from "@/state/execution";
-import { Switch } from "@/ui/Switch";
+import { Button } from "@/ui/Button";
 
+import { AllSettingsDialog, AutoRunToggle } from "./AllSettingsDialog";
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
 import { TipsToggle } from "./TipsToggle";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
 
-function AutoRunToggle() {
-  const { t } = useTranslation();
-  const autoRun = useExecution((s) => s.autoRun);
-  const setAutoRunEnabled = useExecution((s) => s.setAutoRunEnabled);
-  return (
-    <label className="text-muted-foreground flex items-center justify-between gap-2">
-      {t("toolbar.auto_run", { defaultValue: "Auto-run" })}
-      <Switch checked={autoRun} onCheckedChange={setAutoRunEnabled} />
-    </label>
-  );
-}
-
 export function SettingsMenu() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -80,8 +69,23 @@ export function SettingsMenu() {
           <TipsToggle />
           <UpdateCheckSetting />
           <CoresControl />
+          <Button
+            onClick={() => {
+              setOpen(false);
+              setAll(true);
+            }}
+          >
+            {t("settings.all.open", { defaultValue: "All settings…" })}
+          </Button>
         </div>
       )}
+      <AllSettingsDialog
+        open={all}
+        onClose={() => {
+          setAll(false);
+        }}
+        returnFocus={() => button.current?.focus()}
+      />
     </div>
   );
 }

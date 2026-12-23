@@ -5,7 +5,8 @@
 Settings live in engine memory for the process lifetime (the app keeps the user's
 choices and sends them after every start, R79), on the ``Session`` so the run route
 reads them: the §2.2 example values are the defaults (:func:`default_settings`), except ``language`` (``en``)
-and ``cores_to_use`` (:func:`default_cores`).
+``cores_to_use`` (:func:`default_cores`) and ``auto_run_limit``
+(:func:`default_auto_run_limit`).
 """
 
 from __future__ import annotations
@@ -20,10 +21,11 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 import psutil
 from fastapi import APIRouter
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from vibechem_core.registry import Registry
 from vibechem_engine import __version__
+from vibechem_engine.api.limits import Preset
 from vibechem_engine.api.models import BlockList, Health, PortTypes, SystemInfo, documented
 from vibechem_engine.api.schemas import BlockDetail
 from vibechem_engine.errors import ApiError
@@ -40,12 +42,33 @@ except ImportError as exc:  # optional; /system reports available: false
     logger.warning("vibechem_native not importable: %r", exc)
     vibechem_native = None
 
-__all__ = ["BLOCK_NOT_FOUND", "Settings", "default_cores", "default_settings", "make_router"]
+__all__ = [
+    "BLOCK_NOT_FOUND",
+    "Settings",
+    "default_auto_run_limit",
+    "default_cores",
+    "default_settings",
+    "limit_preset",
+    "make_router",
+]
 
 BLOCK_NOT_FOUND = "BLOCK_NOT_FOUND"
 
 _ARCH = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}
 _GIB = 1024**3
+
+# the four themes there were, onto the two kept (plan_phase7.md §4)
+_LEGACY_THEMES = {"golden-hour": "daylight", "campfire": "moonlight"}
+
+type AutoRunLimit = Literal["low", "medium", "high", "unlimited"]
+
+
+def default_auto_run_limit(memory_total: int) -> AutoRunLimit:
+    """Auto-run limit preset for this much memory (plan_phase7.md §6.6): low up to 8 GiB,
+    medium up to 24 GiB, else high (a "32 GB" machine reports a little under 32 GiB)."""
+    if memory_total <= 8 * _GIB:
+        return "low"
+    return "medium" if memory_total <= 24 * _GIB else "high"
 
 
 def default_cores(
@@ -74,12 +97,23 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     language: Literal["en", "ja", "vi"]
-    theme: Literal["daylight", "golden-hour", "moonlight", "campfire"]
+    theme: Literal["daylight", "moonlight"] = "daylight"
     show_student_tips: bool
     cores_to_use: Annotated[int, Field(ge=1)]  # upper bound (logical cores) checked by PUT
     memory_budget_fraction: Annotated[float, Field(ge=0.2, le=0.9)]
     cache_cap_bytes: Annotated[int, Field(ge=0)]
     default_seed: Annotated[int, Field(ge=0)]
+    auto_run_limit: AutoRunLimit
+
+    @field_validator("theme", mode="before")
+    @classmethod
+    def _legacy_theme(cls, value: object) -> object:
+        return _LEGACY_THEMES.get(value, value) if isinstance(value, str) else value
+
+
+def limit_preset(settings: Settings) -> Preset:
+    """The ``pipeline_limits`` preset of the chosen Auto-run limit."""
+    return "none" if settings.auto_run_limit == "unlimited" else settings.auto_run_limit
 
 
 def default_settings() -> Settings:
@@ -87,12 +121,13 @@ def default_settings() -> Settings:
     memory = psutil.virtual_memory()
     return Settings(
         language="en",
-        theme="golden-hour",
+        theme="daylight",
         show_student_tips=True,
         cores_to_use=default_cores(_cores()[1], memory.total, memory.available),
         memory_budget_fraction=0.7,
         cache_cap_bytes=5 * _GIB,
         default_seed=69,
+        auto_run_limit=default_auto_run_limit(memory.total),
     )
 
 

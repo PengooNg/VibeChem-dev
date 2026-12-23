@@ -19,7 +19,9 @@ The routes read and write the files under ``session.files``, not under the engin
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -30,9 +32,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
 from vibechem_core.errors import ErrorParam, ParamError
-from vibechem_engine.api.estimates import estimate_pipeline
+from vibechem_engine.api.estimates import NodeLimits, estimate_pipeline, pipeline_limits
 from vibechem_engine.api.models import PipelineList, TemplateEntry, Validation, documented
 from vibechem_engine.api.projects import Session, invalid
+from vibechem_engine.api.routes import limit_preset
 from vibechem_engine.api.templates import TEMPLATE_NOT_FOUND, find_template, summary
 from vibechem_engine.compiler import PIPELINE_FOLDS_SOURCE_MISMATCH
 from vibechem_engine.compiler.leakage import PIPELINE_LEAKAGE
@@ -196,6 +199,16 @@ def _validation(
         "issues": [i.to_dict() for i in issues],
         # true only when the leakage rules ran and found nothing (§2.6)
         "leakage_safe": not errors & (_GRAPH_CODES | _LEAKAGE_CODES),
+    }
+
+
+def _limits_out(limits: Mapping[str, NodeLimits]) -> dict[str, dict[str, Any]]:
+    """For JSON, which has no infinity: a limit that does not apply is ``null``."""
+    return {
+        node_id: {
+            name: None if value == math.inf else value for name, value in asdict(found).items()
+        }
+        for node_id, found in limits.items()
     }
 
 
@@ -376,6 +389,15 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                 **found,
                 "stale_nodes": stale_nodes(path, project, pipeline, cap, seed),
                 "est_s": estimate_pipeline(path, project, pipeline, default_registry()),
+                "limits": _limits_out(
+                    pipeline_limits(
+                        path,
+                        project,
+                        pipeline,
+                        default_registry(),
+                        preset=limit_preset(session.settings),
+                    )
+                ),
             }
 
     return router
