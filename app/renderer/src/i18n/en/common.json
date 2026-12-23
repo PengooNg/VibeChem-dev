@@ -184,6 +184,32 @@
           "strategy.options.constant": "Constant",
           "fill_value": "Fill value"
         }
+      },
+      "transform_columns": {
+        "title": "Transform columns",
+        "tip": "Applies log10, ln, square root, a power or 1/x to Y or numeric metadata columns. Use it when reference values are skewed or relate to the spectra along a curve. The spectra stay the same.",
+        "search": "transform, columns, Y, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
+        "params": {
+          "target": "Apply to",
+          "target.tip": "Which columns to transform: the reference values (Y) or numeric metadata.",
+          "target.options.y": "Reference values (y)",
+          "target.options.metadata": "Metadata columns",
+          "columns": "Columns",
+          "columns.tip": "Column names, separated by commas. Leave this empty to transform every Y column; metadata needs at least one name.",
+          "method": "Method",
+          "method.tip": "The function applied to each value after the offset is added. Logarithms need values above 0, the square root needs 0 or more, and 1/x cannot take 0.",
+          "method.options.log10": "log10",
+          "method.options.ln": "ln",
+          "method.options.sqrt": "Square root",
+          "method.options.power": "Power",
+          "method.options.inverse": "Inverse (1/x)",
+          "exponent": "Exponent",
+          "exponent.tip": "The power each value is raised to: 2 squares it, 0.5 takes the square root.",
+          "offset": "Offset",
+          "offset.tip": "Added to every value before the function. Use a small positive number when a column contains zeros and you need a logarithm.",
+          "overwrite": "Replace the columns",
+          "overwrite.tip": "On: the new values replace the old ones. Off: they are added as new columns, for example “protein_log10”."
+        }
       }
     },
     "preprocess": {
@@ -376,6 +402,28 @@
         "search": "PCA, denoise, principal component, noise, reconstruction, dimensionality reduction",
         "params": {
           "n_components": "Principal components"
+        }
+      },
+      "scale": {
+        "title": "Scale",
+        "tip": "Centres or scales each variable in one block: mean centring, autoscaling, Pareto, range scaling, or a fixed shift and scale. Means and spreads are learned from the training rows only.",
+        "search": "scale, scaling, mean centre, mean center, mean centring, mean centering, MC, autoscale, autoscaling, standardise, standardize, unit variance, UV scaling, z-score, Pareto, range scaling, max-min, shift and scale, offset, factor, units",
+        "params": {
+          "method": "Method",
+          "method.tip": "Autoscale gives every variable equal weight, Pareto is milder, and Range divides by maximum − minimum. Mean centre only subtracts the mean. Shift and scale uses your own fixed numbers.",
+          "method.options.mean_centre": "Mean centre",
+          "method.options.autoscale": "Autoscale",
+          "method.options.pareto": "Pareto",
+          "method.options.range_scale": "Range",
+          "method.options.shift_scale": "Shift and scale",
+          "target": "Apply to",
+          "target.tip": "Scale the spectra (X) or the reference values (y).",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)",
+          "offset": "Offset",
+          "offset.tip": "Added to every value after it is multiplied by the factor.",
+          "scale": "Factor",
+          "scale.tip": "Every value is multiplied by this number, for example 0.01 to turn percent into a fraction. It cannot be 0 for reference values (y)."
         }
       }
     },
@@ -2129,7 +2177,8 @@
       "score_cv": "Original score (CV)",
       "score_train": "Original score (calibration)",
       "intercept_train": "Intercept (calibration)",
-      "n_permutations": "Permutations"
+      "n_permutations": "Permutations",
+      "rmsep": "RMSEP"
     }
   },
   "predict": {
@@ -2201,5 +2250,150 @@
     "data": "Start with your data",
     "datasets": "Use an existing dataset",
     "datasets_hint": "Already in this project. Sizes are samples × variables."
+  },
+  "right_drawer": {
+    "title": "Data and results",
+    "resize": "Resize the panel",
+    "pop_out": "Pop out",
+    "close": "Close the panel",
+    "popped_out": "Open in a separate window",
+    "bring_back": "Bring back",
+    "tab": {
+      "data": "Data",
+      "results": "Results",
+      "docs": "Docs",
+      "problems": "Problems"
+    },
+    "data": {
+      "no_project": "Open a project to see its data.",
+      "loading": "Loading data…",
+      "empty": "No data yet. Import a dataset or run the pipeline.",
+      "no_match": "No data matches the filter.",
+      "filter": "Filter data",
+      "sort_by": "Sort by",
+      "sort": {
+        "name": "Name",
+        "type": "Type",
+        "size": "Size",
+        "missing": "Missing values"
+      },
+      "descending": "Descending order",
+      "datasets": "Datasets",
+      "outputs": "Pipeline outputs",
+      "type": "Type",
+      "type_spectra": "Spectra",
+      "type_table": "Table",
+      "size": "Size",
+      "range": "Range",
+      "missing": "Missing",
+      "missing_unknown": "Open this item to count its missing values."
+    },
+    "results": {
+      "empty": "Select one block on the canvas to see its results."
+    },
+    "problems": {
+      "none": "No problems found.",
+      "label": "Problems ({{n}})",
+      "error": "Error",
+      "warning": "Warning",
+      "show": "Show this block on the canvas"
+    }
+  },
+  "viewers": {
+    "loading": "Loading the result…",
+    "not_run": "Run this block to see its results.",
+    "outdated": "These results may be out of date. Run the pipeline to update them.",
+    "numbers": {
+      "label": "Key numbers",
+      "folds": "Folds",
+      "repeats": "Repeats",
+      "samples": "Samples",
+      "components": "Components"
+    },
+    "text": {
+      "leakage": "The leakage check did not pass, so these scores may be too optimistic.",
+      "groups_kept": "Samples of one group always stay in the same fold.",
+      "fitted": "This step is fitted. It has no table or plot of its own."
+    },
+    "plot": {
+      "histogram_summary": "Histogram of {{x}}: {{n}} values from {{from}} to {{to}}.",
+      "scatter_summary": "{{n}} points. {{x}} from {{xFrom}} to {{xTo}}; {{y}} from {{yFrom}} to {{yTo}}."
+    },
+    "spectra": {
+      "empty": "There are no spectra to draw.",
+      "before": "Before",
+      "after": "After",
+      "before_value": "Before {{y}}",
+      "after_value": "After {{y}}",
+      "mean_sd": "Mean ± SD of {{n}} spectra",
+      "count": "Spectra: {{n}}",
+      "updating": "Updating…",
+      "separate_scales": "Before and After have a scale each. The axis shows After."
+    },
+    "table": {
+      "label": "Table",
+      "sample_id": "Sample",
+      "row_index": "Row",
+      "search": "Search the table",
+      "rows": "Rows: {{n}}",
+      "rows_filtered": "Rows: {{shown}} of {{n}}",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copy_failed": "Could not copy",
+      "copy_hint": "Copy these rows for a spreadsheet",
+      "truncated_rows": "Only the first {{shown}} of {{n}} rows are loaded.",
+      "truncated_columns": "Showing the first {{shown}} of {{n}} columns. Copy includes all of them.",
+      "empty": "This table has no rows.",
+      "no_match": "No row matches your search.",
+      "more": "Show {{n}} more"
+    }
+  },
+  "panel": {
+    "docs": "Open the docs of this block",
+    "expand": "Expand the panel",
+    "shrink": "Make the panel smaller",
+    "pop_out": "Open in a separate window",
+    "close": "Close the panel",
+    "settings": "Settings",
+    "more_settings": "More settings",
+    "no_live": "Models and validation have no live preview. Run the block to update it.",
+    "preview": {
+      "title": "Live preview",
+      "sampled": "Some spectra only",
+      "elapsed": "{{ms, number}} ms",
+      "loading": "Calculating the preview…",
+      "not_connected": "Connect data to this block to see a preview.",
+      "before": "Before",
+      "after": "After",
+      "lines": "{{shown, number}} of {{total, number}} spectra drawn",
+      "other_axis": "{{side}} is not drawn: it does not match this axis.",
+      "train": "Training",
+      "test": "Test",
+      "samples": "{{n, number}} samples",
+      "percent": "{{n, number}} %",
+      "box_plot": "Box plot: minimum, quartiles, median and maximum",
+      "rows": "First {{shown, number}} of {{total, number}} rows",
+      "empty": "There is nothing to show for these settings."
+    },
+    "job": {
+      "title": "Job size",
+      "fits": "Model fits",
+      "values": "Values to compute",
+      "number": "{{n, number}}"
+    },
+    "range": {
+      "low": "Range {{n}}: low end",
+      "high": "Range {{n}}: high end",
+      "from_start": "Start",
+      "to_end": "End",
+      "add": "Add range",
+      "remove": "Remove range {{n}}",
+      "no_spectrum": "Connect data to pick ranges on a spectrum."
+    },
+    "column": {
+      "name": "Column name",
+      "none": "Choose a column",
+      "missing": "{{name}} (not in the data)"
+    }
   }
 }

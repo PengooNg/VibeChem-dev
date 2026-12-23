@@ -184,6 +184,32 @@
           "strategy.options.constant": "定数",
           "fill_value": "埋め込み値"
         }
+      },
+      "transform_columns": {
+        "title": "列の変換",
+        "tip": "Y の列または数値のメタデータ列に、log10、ln、平方根、べき乗、逆数を適用します。参照値の分布が偏っているときや、スペクトルとの関係が曲線的なときに使います。スペクトルは変わりません。",
+        "search": "transform, log10, ln, sqrt, 変換, 列, 参照値, メタデータ, 対数, 自然対数, 平方根, べき乗, 指数, 逆数, 歪み",
+        "params": {
+          "target": "適用先",
+          "target.tip": "変換する列の種類です。参照値 (Y) または数値のメタデータを選びます。",
+          "target.options.y": "参照値 (y)",
+          "target.options.metadata": "メタデータ列",
+          "columns": "列",
+          "columns.tip": "列名をカンマ区切りで入力します。空のままにすると Y の全列を変換します。メタデータでは 1 つ以上の列名が必要です。",
+          "method": "方法",
+          "method.tip": "オフセットを加えた後の各値に適用する関数です。対数には 0 より大きい値、平方根には 0 以上の値が必要で、逆数は 0 に使えません。",
+          "method.options.log10": "log10",
+          "method.options.ln": "ln",
+          "method.options.sqrt": "平方根",
+          "method.options.power": "べき乗",
+          "method.options.inverse": "逆数 (1/x)",
+          "exponent": "指数",
+          "exponent.tip": "各値を何乗するかを指定します。2 で二乗、0.5 で平方根になります。",
+          "offset": "オフセット",
+          "offset.tip": "関数を適用する前に各値へ加えます。0 を含む列の対数をとるときは、小さな正の数を指定します。",
+          "overwrite": "元の列を置き換える",
+          "overwrite.tip": "オン: 元の値を新しい値に置き換えます。オフ: 「protein_log10」のような新しい列として追加します。"
+        }
       }
     },
     "preprocess": {
@@ -376,6 +402,28 @@
         "search": "PCA, ノイズ除去, 主成分, ノイズ, 再構成, 次元削減",
         "params": {
           "n_components": "主成分の数"
+        }
+      },
+      "scale": {
+        "title": "スケーリング",
+        "tip": "各変数の中心化とスケーリングを 1 つのブロックで行います。平均中心化、オートスケーリング、パレート、レンジ、または固定値によるシフトとスケールを選べます。平均とばらつきは訓練データだけから求めます。",
+        "search": "scale, mean centre, autoscale, Pareto, range, shift and scale, スケーリング, 平均中心化, センタリング, オートスケーリング, 標準化, 単位分散, zスコア, パレートスケーリング, レンジスケーリング, 範囲, 最大最小, シフトとスケール, オフセット, 係数, 単位",
+        "params": {
+          "method": "方法",
+          "method.tip": "オートスケーリングは全変数を同じ重みにし、パレートはより穏やかです。レンジは最大値 − 最小値で割ります。平均中心化は平均を引くだけです。シフトとスケールは指定した固定値を使います。",
+          "method.options.mean_centre": "平均中心化",
+          "method.options.autoscale": "オートスケーリング",
+          "method.options.pareto": "パレート",
+          "method.options.range_scale": "レンジ",
+          "method.options.shift_scale": "シフトとスケール",
+          "target": "適用先",
+          "target.tip": "スペクトル (X) と参照値 (y) のどちらをスケーリングするかを選びます。",
+          "target.options.X": "スペクトル (X)",
+          "target.options.y": "参照値 (y)",
+          "offset": "オフセット",
+          "offset.tip": "係数を掛けた後の各値に加えます。",
+          "scale": "係数",
+          "scale.tip": "各値にこの数を掛けます（例: パーセントを割合にするには 0.01）。参照値 (y) では 0 を指定できません。"
         }
       }
     },
@@ -2129,7 +2177,8 @@
       "score_cv": "元のスコア（交差検証）",
       "score_train": "元のスコア（校正）",
       "intercept_train": "切片（校正）",
-      "n_permutations": "置換回数"
+      "n_permutations": "置換回数",
+      "rmsep": "RMSEP"
     }
   },
   "predict": {
@@ -2201,5 +2250,150 @@
     "data": "データから始める",
     "datasets": "既存のデータセットを使う",
     "datasets_hint": "このプロジェクトに取り込み済みです。サイズはサンプル数 × 変数数です。"
+  },
+  "right_drawer": {
+    "title": "データと結果",
+    "resize": "パネルの幅を変更",
+    "pop_out": "別ウィンドウに切り離す",
+    "close": "パネルを閉じる",
+    "popped_out": "別ウィンドウで開いています",
+    "bring_back": "元に戻す",
+    "tab": {
+      "data": "データ",
+      "results": "結果",
+      "docs": "ドキュメント",
+      "problems": "問題"
+    },
+    "data": {
+      "no_project": "プロジェクトを開くと、そのデータが表示されます。",
+      "loading": "データを読み込み中…",
+      "empty": "データはまだありません。データセットを読み込むか、パイプラインを実行してください。",
+      "no_match": "条件に一致するデータはありません。",
+      "filter": "データを絞り込む",
+      "sort_by": "並べ替え",
+      "sort": {
+        "name": "名前",
+        "type": "種類",
+        "size": "サイズ",
+        "missing": "欠測値"
+      },
+      "descending": "降順",
+      "datasets": "データセット",
+      "outputs": "パイプラインの出力",
+      "type": "種類",
+      "type_spectra": "スペクトル",
+      "type_table": "表",
+      "size": "サイズ",
+      "range": "範囲",
+      "missing": "欠測",
+      "missing_unknown": "この項目を開くと、欠測値の数が表示されます。"
+    },
+    "results": {
+      "empty": "キャンバスでブロックを 1 つ選ぶと、その結果が表示されます。"
+    },
+    "problems": {
+      "none": "問題は見つかりませんでした。",
+      "label": "問題 ({{n}})",
+      "error": "エラー",
+      "warning": "警告",
+      "show": "このブロックをキャンバスに表示"
+    }
+  },
+  "viewers": {
+    "loading": "結果を読み込み中…",
+    "not_run": "このブロックを実行すると結果が表示されます。",
+    "outdated": "この結果は最新でない可能性があります。更新するにはパイプラインを実行してください。",
+    "numbers": {
+      "label": "主な数値",
+      "folds": "フォールド数",
+      "repeats": "繰り返し回数",
+      "samples": "サンプル数",
+      "components": "成分数"
+    },
+    "text": {
+      "leakage": "データリークの確認に合格していないため、このスコアは実際より良く見えている可能性があります。",
+      "groups_kept": "同じグループのサンプルは、必ず同じフォールドに入ります。",
+      "fitted": "このステップは学習済みです。固有の表やプロットはありません。"
+    },
+    "plot": {
+      "histogram_summary": "{{x}} のヒストグラム: {{from}}〜{{to}} の値 {{n}} 個。",
+      "scatter_summary": "{{n}} 点。{{x}} は {{xFrom}}〜{{xTo}}、{{y}} は {{yFrom}}〜{{yTo}}。"
+    },
+    "spectra": {
+      "empty": "描画するスペクトルがありません。",
+      "before": "処理前",
+      "after": "処理後",
+      "before_value": "処理前 {{y}}",
+      "after_value": "処理後 {{y}}",
+      "mean_sd": "スペクトル {{n}} 本の平均 ± SD",
+      "count": "スペクトル: {{n}}",
+      "updating": "更新中…",
+      "separate_scales": "処理前と処理後は別々の目盛りで描いています。軸の値は処理後のものです。"
+    },
+    "table": {
+      "label": "表",
+      "sample_id": "サンプル",
+      "row_index": "行",
+      "search": "表を検索",
+      "rows": "行数: {{n}}",
+      "rows_filtered": "行数: {{n}} 行中 {{shown}} 行",
+      "copy": "コピー",
+      "copied": "コピーしました",
+      "copy_failed": "コピーできませんでした",
+      "copy_hint": "表計算ソフトに貼り付けられる形式で、これらの行をコピー",
+      "truncated_rows": "{{n}} 行のうち最初の {{shown}} 行だけを読み込んでいます。",
+      "truncated_columns": "{{n}} 列のうち最初の {{shown}} 列を表示しています。コピーには全列が含まれます。",
+      "empty": "この表には行がありません。",
+      "no_match": "検索に一致する行はありません。",
+      "more": "さらに {{n}} 行を表示"
+    }
+  },
+  "panel": {
+    "docs": "このブロックのドキュメントを開く",
+    "expand": "パネルを広げる",
+    "shrink": "パネルを小さくする",
+    "pop_out": "別ウィンドウで開く",
+    "close": "パネルを閉じる",
+    "settings": "設定",
+    "more_settings": "その他の設定",
+    "no_live": "モデルと検証にはライブプレビューがありません。更新するにはブロックを実行してください。",
+    "preview": {
+      "title": "ライブプレビュー",
+      "sampled": "一部のスペクトルのみ",
+      "elapsed": "{{ms, number}} ms",
+      "loading": "プレビューを計算中…",
+      "not_connected": "このブロックにデータをつなぐと、プレビューが表示されます。",
+      "before": "処理前",
+      "after": "処理後",
+      "lines": "{{total, number}} 本中 {{shown, number}} 本のスペクトルを描画",
+      "other_axis": "「{{side}}」は軸が一致しないため、描画していません。",
+      "train": "訓練",
+      "test": "テスト",
+      "samples": "{{n, number}} サンプル",
+      "percent": "{{n, number}} %",
+      "box_plot": "箱ひげ図: 最小値、四分位数、中央値、最大値",
+      "rows": "{{total, number}} 行中、最初の {{shown, number}} 行",
+      "empty": "この設定で表示できるものはありません。"
+    },
+    "job": {
+      "title": "計算量",
+      "fits": "モデルの学習回数",
+      "values": "計算する値の数",
+      "number": "{{n, number}}"
+    },
+    "range": {
+      "low": "範囲 {{n}}: 下限",
+      "high": "範囲 {{n}}: 上限",
+      "from_start": "先頭",
+      "to_end": "末尾",
+      "add": "範囲を追加",
+      "remove": "範囲 {{n}} を削除",
+      "no_spectrum": "データをつなぐと、スペクトル上で範囲を選べます。"
+    },
+    "column": {
+      "name": "列名",
+      "none": "列を選択",
+      "missing": "{{name}}（データにありません）"
+    }
   }
 }

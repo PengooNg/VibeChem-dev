@@ -101,6 +101,10 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     cls: "data",
     d: [TABLE, ring(12, 12, 1.6), "m10.5 13.5 3-3"],
   },
+  "data.transform_columns": {
+    cls: "data",
+    d: ["M3 5h6v14H3zM3 9.7h6M3 14.3h6", ARROW_R, "M15.5 19C15.5 10 17 6.5 21 5"],
+  },
 
   // §3, §14 Exploration, plotting, diagnostics — violet
   "explore.pca": {
@@ -285,6 +289,10 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   "preprocess.range_scale": {
     cls: "preprocess",
     d: [CROSS, "M6 6h12v12H6z"],
+  },
+  "preprocess.scale": {
+    cls: "preprocess",
+    d: [CROSS, ring(12, 12, 3), "M5 8V5h3M16 5h3v3M19 16v3h-3M8 19H5v-3"],
   },
   "preprocess.convert": {
     cls: "preprocess",

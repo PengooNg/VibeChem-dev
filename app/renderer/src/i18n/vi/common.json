@@ -184,6 +184,32 @@
           "strategy.options.constant": "Hằng số",
           "fill_value": "Giá trị điền"
         }
+      },
+      "transform_columns": {
+        "title": "Biến đổi cột",
+        "tip": "Áp dụng log10, ln, căn bậc hai, lũy thừa hoặc nghịch đảo cho các cột Y hoặc cột siêu dữ liệu dạng số. Dùng khi giá trị tham chiếu phân bố lệch hoặc có quan hệ cong với phổ. Phổ không thay đổi.",
+        "search": "transform, log10, ln, sqrt, biến đổi, cột, giá trị tham chiếu, siêu dữ liệu, logarit, căn bậc hai, lũy thừa, số mũ, nghịch đảo, phân bố lệch",
+        "params": {
+          "target": "Áp dụng cho",
+          "target.tip": "Loại cột cần biến đổi: giá trị tham chiếu (Y) hoặc siêu dữ liệu dạng số.",
+          "target.options.y": "Giá trị tham chiếu (y)",
+          "target.options.metadata": "Cột siêu dữ liệu",
+          "columns": "Cột",
+          "columns.tip": "Tên các cột, cách nhau bằng dấu phẩy. Để trống để biến đổi mọi cột Y; với siêu dữ liệu cần ít nhất một tên cột.",
+          "method": "Phương pháp",
+          "method.tip": "Hàm áp dụng cho từng giá trị sau khi cộng độ lệch. Logarit cần giá trị lớn hơn 0, căn bậc hai cần giá trị từ 0 trở lên, còn 1/x không nhận giá trị 0.",
+          "method.options.log10": "log10",
+          "method.options.ln": "ln",
+          "method.options.sqrt": "Căn bậc hai",
+          "method.options.power": "Lũy thừa",
+          "method.options.inverse": "Nghịch đảo (1/x)",
+          "exponent": "Số mũ",
+          "exponent.tip": "Số mũ áp dụng cho mỗi giá trị: 2 là bình phương, 0,5 là căn bậc hai.",
+          "offset": "Độ lệch",
+          "offset.tip": "Cộng vào mọi giá trị trước khi áp dụng hàm. Dùng một số dương nhỏ khi cột có giá trị 0 mà bạn cần lấy logarit.",
+          "overwrite": "Thay thế cột gốc",
+          "overwrite.tip": "Bật: giá trị mới thay thế giá trị cũ. Tắt: thêm thành cột mới, ví dụ “protein_log10”."
+        }
       }
     },
     "preprocess": {
@@ -376,6 +402,28 @@
         "search": "PCA, khử nhiễu, thành phần chính, nhiễu, tái tạo, giảm chiều",
         "params": {
           "n_components": "Thành phần chính"
+        }
+      },
+      "scale": {
+        "title": "Co giãn thang đo",
+        "tip": "Căn giữa hoặc co giãn từng biến trong một khối: trừ trung bình, chuẩn hóa thang đo, Pareto, theo khoảng, hoặc dịch và nhân với hằng số. Trung bình và độ phân tán chỉ tính từ tập huấn luyện.",
+        "search": "scale, mean centre, autoscale, Pareto, range, shift and scale, co giãn, trừ trung bình, căn giữa, chuẩn hóa thang đo, phương sai đơn vị, z-score, chuẩn hóa Pareto, chuẩn hóa theo khoảng, lớn nhất nhỏ nhất, dịch và nhân, độ lệch, hệ số, đơn vị",
+        "params": {
+          "method": "Phương pháp",
+          "method.tip": "Chuẩn hóa thang đo cho mọi biến trọng số như nhau, Pareto nhẹ hơn, còn theo khoảng chia cho lớn nhất − nhỏ nhất. Trừ trung bình chỉ trừ đi giá trị trung bình. Dịch và nhân dùng các hằng số do bạn đặt.",
+          "method.options.mean_centre": "Trừ trung bình",
+          "method.options.autoscale": "Chuẩn hóa thang đo",
+          "method.options.pareto": "Pareto",
+          "method.options.range_scale": "Theo khoảng",
+          "method.options.shift_scale": "Dịch và nhân",
+          "target": "Áp dụng cho",
+          "target.tip": "Chọn co giãn phổ (X) hay giá trị tham chiếu (y).",
+          "target.options.X": "Phổ (X)",
+          "target.options.y": "Giá trị tham chiếu (y)",
+          "offset": "Độ lệch",
+          "offset.tip": "Cộng vào mọi giá trị sau khi nhân với hệ số.",
+          "scale": "Hệ số",
+          "scale.tip": "Mọi giá trị được nhân với số này, ví dụ 0,01 để đổi phần trăm sang phân số. Không được bằng 0 với giá trị tham chiếu (y)."
         }
       }
     },
@@ -2129,7 +2177,8 @@
       "score_cv": "Điểm gốc (kiểm định chéo)",
       "score_train": "Điểm gốc (hiệu chuẩn)",
       "intercept_train": "Hệ số chặn (hiệu chuẩn)",
-      "n_permutations": "Số lần hoán vị"
+      "n_permutations": "Số lần hoán vị",
+      "rmsep": "RMSEP"
     }
   },
   "predict": {
@@ -2201,5 +2250,150 @@
     "data": "Bắt đầu với dữ liệu của bạn",
     "datasets": "Dùng bộ dữ liệu sẵn có",
     "datasets_hint": "Đã có trong dự án này. Kích thước là số mẫu × số biến."
+  },
+  "right_drawer": {
+    "title": "Dữ liệu và kết quả",
+    "resize": "Đổi chiều rộng bảng",
+    "pop_out": "Tách ra cửa sổ riêng",
+    "close": "Đóng bảng",
+    "popped_out": "Đang mở trong cửa sổ riêng",
+    "bring_back": "Đưa trở lại",
+    "tab": {
+      "data": "Dữ liệu",
+      "results": "Kết quả",
+      "docs": "Tài liệu",
+      "problems": "Vấn đề"
+    },
+    "data": {
+      "no_project": "Mở một dự án để xem dữ liệu của dự án đó.",
+      "loading": "Đang tải dữ liệu…",
+      "empty": "Chưa có dữ liệu. Hãy nhập một bộ dữ liệu hoặc chạy pipeline.",
+      "no_match": "Không có dữ liệu nào khớp với bộ lọc.",
+      "filter": "Lọc dữ liệu",
+      "sort_by": "Sắp xếp theo",
+      "sort": {
+        "name": "Tên",
+        "type": "Loại",
+        "size": "Kích thước",
+        "missing": "Giá trị thiếu"
+      },
+      "descending": "Thứ tự giảm dần",
+      "datasets": "Bộ dữ liệu",
+      "outputs": "Đầu ra của pipeline",
+      "type": "Loại",
+      "type_spectra": "Phổ",
+      "type_table": "Bảng",
+      "size": "Kích thước",
+      "range": "Khoảng",
+      "missing": "Thiếu",
+      "missing_unknown": "Mở mục này để đếm số giá trị thiếu."
+    },
+    "results": {
+      "empty": "Chọn một khối trên canvas để xem kết quả của khối đó."
+    },
+    "problems": {
+      "none": "Không tìm thấy vấn đề nào.",
+      "label": "Vấn đề ({{n}})",
+      "error": "Lỗi",
+      "warning": "Cảnh báo",
+      "show": "Hiện khối này trên canvas"
+    }
+  },
+  "viewers": {
+    "loading": "Đang tải kết quả…",
+    "not_run": "Chạy khối này để xem kết quả.",
+    "outdated": "Các kết quả này có thể đã cũ. Hãy chạy pipeline để cập nhật.",
+    "numbers": {
+      "label": "Các số liệu chính",
+      "folds": "Số fold",
+      "repeats": "Số lần lặp",
+      "samples": "Số mẫu",
+      "components": "Số thành phần"
+    },
+    "text": {
+      "leakage": "Kiểm tra rò rỉ dữ liệu không đạt, nên các điểm số này có thể quá lạc quan.",
+      "groups_kept": "Các mẫu cùng nhóm luôn nằm trong cùng một fold.",
+      "fitted": "Bước này đã được khớp. Bước này không có bảng hay đồ thị riêng."
+    },
+    "plot": {
+      "histogram_summary": "Biểu đồ tần số của {{x}}: {{n}} giá trị từ {{from}} đến {{to}}.",
+      "scatter_summary": "{{n}} điểm. {{x}} từ {{xFrom}} đến {{xTo}}; {{y}} từ {{yFrom}} đến {{yTo}}."
+    },
+    "spectra": {
+      "empty": "Không có phổ nào để vẽ.",
+      "before": "Trước",
+      "after": "Sau",
+      "before_value": "Trước {{y}}",
+      "after_value": "Sau {{y}}",
+      "mean_sd": "Trung bình ± SD của {{n}} phổ",
+      "count": "Số phổ: {{n}}",
+      "updating": "Đang cập nhật…",
+      "separate_scales": "Trước và Sau có thang đo riêng. Trục hiển thị thang của Sau."
+    },
+    "table": {
+      "label": "Bảng",
+      "sample_id": "Mẫu",
+      "row_index": "Hàng",
+      "search": "Tìm trong bảng",
+      "rows": "Số hàng: {{n}}",
+      "rows_filtered": "Số hàng: {{shown}} trên {{n}}",
+      "copy": "Sao chép",
+      "copied": "Đã sao chép",
+      "copy_failed": "Không sao chép được",
+      "copy_hint": "Sao chép các hàng này để dán vào bảng tính",
+      "truncated_rows": "Chỉ tải {{shown}} hàng đầu trong {{n}} hàng.",
+      "truncated_columns": "Hiển thị {{shown}} cột đầu trong {{n}} cột. Khi sao chép sẽ có đủ các cột.",
+      "empty": "Bảng này không có hàng nào.",
+      "no_match": "Không có hàng nào khớp với nội dung tìm kiếm.",
+      "more": "Hiện thêm {{n}} hàng"
+    }
+  },
+  "panel": {
+    "docs": "Mở tài liệu của khối này",
+    "expand": "Mở rộng bảng",
+    "shrink": "Thu nhỏ bảng",
+    "pop_out": "Mở trong cửa sổ riêng",
+    "close": "Đóng bảng",
+    "settings": "Thiết lập",
+    "more_settings": "Thiết lập khác",
+    "no_live": "Mô hình và kiểm định không có xem trước trực tiếp. Hãy chạy khối để cập nhật.",
+    "preview": {
+      "title": "Xem trước trực tiếp",
+      "sampled": "Chỉ một phần số phổ",
+      "elapsed": "{{ms, number}} ms",
+      "loading": "Đang tính bản xem trước…",
+      "not_connected": "Nối dữ liệu vào khối này để xem trước.",
+      "before": "Trước",
+      "after": "Sau",
+      "lines": "Đã vẽ {{shown, number}} trên {{total, number}} phổ",
+      "other_axis": "Không vẽ “{{side}}” vì không khớp với trục này.",
+      "train": "Huấn luyện",
+      "test": "Kiểm tra",
+      "samples": "{{n, number}} mẫu",
+      "percent": "{{n, number}} %",
+      "box_plot": "Biểu đồ hộp: giá trị nhỏ nhất, tứ phân vị, trung vị và giá trị lớn nhất",
+      "rows": "{{shown, number}} hàng đầu trong {{total, number}} hàng",
+      "empty": "Không có gì để hiển thị với các thiết lập này."
+    },
+    "job": {
+      "title": "Khối lượng tính toán",
+      "fits": "Số lần khớp mô hình",
+      "values": "Số giá trị cần tính",
+      "number": "{{n, number}}"
+    },
+    "range": {
+      "low": "Khoảng {{n}}: đầu thấp",
+      "high": "Khoảng {{n}}: đầu cao",
+      "from_start": "Từ đầu",
+      "to_end": "Đến cuối",
+      "add": "Thêm khoảng",
+      "remove": "Xóa khoảng {{n}}",
+      "no_spectrum": "Nối dữ liệu để chọn khoảng ngay trên phổ."
+    },
+    "column": {
+      "name": "Tên cột",
+      "none": "Chọn một cột",
+      "missing": "{{name}} (không có trong dữ liệu)"
+    }
   }
 }
