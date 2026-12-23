@@ -25,7 +25,7 @@ from vibechem_engine.formats._files import (
     validate,
     write_atomic,
 )
-from vibechem_engine.formats.pipeline import Edge, Frame, Group, Node, check_references
+from vibechem_engine.formats.pipeline import AnyGroup, Edge, Frame, Node, check_references
 
 __all__ = [
     "TEMPLATE_FILE_INVALID",
@@ -50,7 +50,7 @@ class TemplateFile(StrictModel):
     task: TemplateTask | None
     nodes: tuple[Node, ...]
     edges: tuple[Edge, ...]
-    groups: tuple[Group, ...] = ()
+    groups: tuple[AnyGroup, ...] = ()
     frames: tuple[Frame, ...] = ()
 
     @field_validator("nodes")
@@ -69,7 +69,7 @@ class TemplateFile(StrictModel):
 
     @field_validator("groups")
     @classmethod
-    def _unique_groups(cls, groups: tuple[Group, ...]) -> tuple[Group, ...]:
+    def _unique_groups(cls, groups: tuple[AnyGroup, ...]) -> tuple[AnyGroup, ...]:
         if twice := repeated([g.group_id for g in groups]):
             raise ValueError(f"repeated group_id {twice}")
         return groups
