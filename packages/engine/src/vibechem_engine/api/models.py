@@ -499,6 +499,14 @@ class FigureSummary(_Out):
     warnings: list[CodedWarning]
 
 
+class FigureData(BaseModel):
+    """Full serialised ``FigureSpec`` returned by ``GET …/results/{result_key}/figure``."""
+
+    model_config = ConfigDict(extra="allow")
+    kind: str
+    title: str
+
+
 type Summary = (
     StateSummary | SpectraSummary | FoldsSummary | ResultsSummary | TableSummary | FigureSummary
 )
