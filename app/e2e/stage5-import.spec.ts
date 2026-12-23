@@ -13,11 +13,16 @@ import { type ElectronApplication, expect, type Locator, type Page, test } from 
 import { box, drawEdge, inspect } from "./pointer";
 import {
   autoRunOff,
+  blockPanel,
   clickAppMenu,
   clickNewProject,
   engineEvents,
+  closeBlockPanel,
+  closeDrawer,
+  expectDataset,
   expectOutputShape,
   nodeOnCanvas,
+  openDrawerTab,
   openProject,
   runAll,
   withApp,
@@ -35,7 +40,6 @@ import {
 
 const importWindow = (window: Page) => window.getByRole("dialog", { name: "Import data" });
 const sourceWindow = (window: Page) => window.getByRole("dialog", { name: "Change data source" });
-const inspectorOf = (window: Page) => window.getByRole("complementary", { name: "Inspector" });
 const importButton = (window: Page) =>
   window.getByRole("banner").getByRole("button", { name: "Import data" });
 const submit = (panel: Locator) => panel.getByRole("button", { name: "Import", exact: true });
@@ -396,8 +400,18 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await runAll(window, await engineEvents(window));
     await expect(nodeOnCanvas(window, "nd_cv").locator('[data-state="done"]')).toBeVisible();
     // Each port carried its own range.
-    await expectOutputShape(window, nodeOnCanvas(window, "nd_snv").getByText("SNV"), "24 × 11");
-    await expectOutputShape(window, nodeOnCanvas(window, "nd_full").getByText("SNV"), "24 × 31");
+    for (const [id, shape, from] of [
+      ["nd_snv", "24 × 11", "1,100"],
+      ["nd_full", "24 × 31", "900"],
+    ] as const) {
+      await expectOutputShape(window, nodeOnCanvas(window, id).getByText("SNV"), shape);
+      // Both blocks have the same name in the Data tab; Results shows the selected one.
+      const results = await openDrawerTab(window, "Results");
+      await expect(
+        results.getByRole("img", { name: new RegExp(`Wavelength.* ${from} to 1,200;`) }),
+      ).toBeVisible({ timeout: 30_000 });
+      await closeDrawer(window);
+    }
   });
 });
 
@@ -419,7 +433,6 @@ test("a double-click on a Dataset block changes its data source", async () => {
     await openProject(window);
     const dataset = nodeOnCanvas(window, "nd_src").getByText("Dataset");
     const sources = sourceWindow(window);
-    const heldBy = inspectorOf(window).getByRole("combobox", { name: "Dataset" });
 
     await inspect(window, dataset, sources);
     const gasoline = sources.getByRole("button", { name: /^Gasoline NIR/ });
@@ -428,7 +441,7 @@ test("a double-click on a Dataset block changes its data source", async () => {
     await window.keyboard.press("Escape");
     await expect(sources).toHaveCount(0);
     await expect(nodeOnCanvas(window, "nd_src")).toBeFocused();
-    await expect(heldBy).toHaveValue(datasetId);
+    await expectDataset({ app, window }, dataset, datasetId);
 
     // "Import new source…" fills this block; it does not add a second one.
     await inspect(window, dataset, sources);
@@ -444,8 +457,6 @@ test("a double-click on a Dataset block changes its data source", async () => {
     const events = await engineEvents(window);
     await runAll(window, events);
     const snv = nodeOnCanvas(window, "nd_snv").getByText("SNV");
-    // The open Inspector narrowed the canvas: bring the block out from under the minimap.
-    await window.getByRole("button", { name: "Fit all blocks" }).click();
     await expectOutputShape(window, snv, "24 × 31");
 
     // Back to the first dataset: the wire stays, the result follows, and it is one undo step.
@@ -457,11 +468,11 @@ test("a double-click on a Dataset block changes its data source", async () => {
     );
     await gasoline.click();
     await expect(sources).toHaveCount(0);
-    await expect(heldBy).toHaveValue(datasetId);
+    await expectDataset({ app, window }, dataset, datasetId);
     await expect(window.locator(".react-flow__edge")).toHaveCount(1);
     await runAll(window, events);
     await expectOutputShape(window, snv, "60 × 401");
-    // Read from the saved pipeline: undo also takes back the selection the Inspector shows.
+    // Read from the saved pipeline: undo also takes back the selection.
     const [imported] = (await projectDatasets(window, folder)).filter(
       (d) => d["dataset_id"] !== datasetId,
     );
@@ -500,22 +511,28 @@ test("two factors combine into one group: Cultivar × Farm", async () => {
     await autoRunOff(window);
     await openProject(window);
 
-    const inspector = inspectorOf(window);
+    const panel = blockPanel(window);
     const average = nodeOnCanvas(window, "nd_avg").getByText("Average replicates");
     for (const title of [average, nodeOnCanvas(window, "nd_folds").getByText("Group k-fold CV")]) {
-      const groupBy = inspector.getByRole("combobox", { name: "Group by" });
+      const groupBy = panel.locator('[data-param-id="group_by"]');
       await inspect(window, title, groupBy);
-      await groupBy.selectOption({ label: "Metadata column" });
-      const chips = inspector.getByRole("group", { name: "Group by columns" });
+      // Average is a curated block: buttons in place of the list.
+      if (title === average) {
+        await groupBy.getByRole("radio", { name: "Metadata column" }).click();
+      } else {
+        await groupBy.getByRole("combobox").selectOption({ label: "Metadata column" });
+      }
+      const chips = panel.getByRole("group", { name: "Group by columns" });
       for (const name of ["Cultivar", "Farm"]) {
         const chip = chips.getByRole("button", { name, exact: true });
         await chip.click();
         await expect(chip).toHaveAttribute("aria-pressed", "true");
       }
-      await expect(inspector.getByTestId("group-preview")).toHaveText("Cultivar × Farm");
-      await expect(inspector.locator('[data-param-id="group_column"] input')).toHaveValue(
+      await expect(panel.getByTestId("group-preview")).toHaveText("Cultivar × Farm");
+      await expect(panel.locator('[data-param-id="group_column"] input')).toHaveValue(
         "Cultivar, Farm",
       );
+      await closeBlockPanel(window);
     }
     await expect
       .poll(async () =>

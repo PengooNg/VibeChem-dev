@@ -92,12 +92,15 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         Object.keys((globalThis as unknown as Bridge).vibechem),
       );
       expect(api.sort()).toEqual([
+        "closePopout",
         "discardReport",
         "engine",
         "nativeEdit",
         "onEngineStatus",
         "onMenuCommand",
+        "onPopoutClosed",
         "openDownloadPage",
+        "openPopout",
         "pathForFile",
         "pickDataFile",
         "pickFolder",

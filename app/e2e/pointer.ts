@@ -66,7 +66,7 @@ export async function roomy(app: ElectronApplication): Promise<Page> {
 }
 
 /**
- * Double-click a block's title until `field` of its Inspector shows. A project that has just opened
+ * Double-click a block's title until `field` of its Block panel shows. A project that has just opened
  * fits its blocks a frame after they appear, so a first double-click can land on the empty canvas,
  * which opens quick insert instead (`Escape` closes it).
  */

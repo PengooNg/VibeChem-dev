@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 import { inspect } from "./pointer";
-import { nodeOnCanvas, openProject, withApp } from "./qa";
+import { blockPanel, nodeOnCanvas, openProject, withApp } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const I18N = resolve(import.meta.dirname, "..", "renderer", "src", "i18n");
@@ -47,15 +47,13 @@ test("EN, JA and VI show translated strings and no raw keys", async () => {
     await window.getByRole("button", { name: "Run", exact: true }).click();
     const snv = nodeOnCanvas(window, "nd_snv");
     await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
-    await inspect(
-      window,
-      snv.getByText("SNV", { exact: true }),
-      window.getByRole("button", { name: "Collapse inspector" }),
-    );
-
     const language = window.locator('select:has(option[value="ja"])');
     let current = "en";
     for (const lang of ["ja", "vi", "en"]) {
+      // The Block panel, all of its settings shown ("SNV" is the block's name in every language).
+      const panel = blockPanel(window);
+      await inspect(window, snv.getByText("SNV", { exact: true }), panel);
+      await panel.locator("button[aria-expanded]").click();
       const text = strings(lang);
       const label = (group: string, key: string) => String(text[group]?.[key]);
       const settings = String(strings(current)["settings"]?.["title"]);
@@ -66,14 +64,27 @@ test("EN, JA and VI show translated strings and no raw keys", async () => {
       await expect(
         window.getByRole("button", { name: label("project", "open"), exact: true }),
       ).toBeVisible();
-      expect(await rawKeys(window), `${lang}: canvas, inspector, settings`).toEqual([]);
-      await window.keyboard.press("Escape"); // the settings panel covers the dock's tabs
+      expect(await rawKeys(window), `${lang}: canvas, Block panel, settings`).toEqual([]);
+      await window.keyboard.press("Escape"); // the settings lie over the Right drawer
 
-      const dock = window.locator("aside").filter({ has: window.locator('[role="tabpanel"]') });
-      for (const index of [1, 0]) {
-        await dock.getByRole("tab").nth(index).click();
-        expect(await rawKeys(window), `${lang}: dock tab ${String(index)}`).toEqual([]);
+      // The Right drawer: its icons while closed, then each tab with the SNV block selected.
+      for (const tab of ["data", "results", "docs", "problems"]) {
+        await window.locator(`#right-drawer-tab-${tab}`).click();
+        await expect(window.locator(`#right-drawer-tab-${tab}`)).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        // The Docs text is loaded on demand.
+        if (tab === "docs") await expect(window.locator("[data-learn-panel]")).toBeVisible();
+        expect(await rawKeys(window), `${lang}: Right drawer, ${tab}`).toEqual([]);
       }
+      await window
+        .getByRole("button", {
+          name: String((text["right_drawer"] as Record<string, unknown>)["close"]),
+          exact: true,
+        })
+        .last()
+        .click();
       // The bottom drawer's tabs, by position: Spectra, Plots, Figure and Jobs.
       const drawer = window.getByRole("tablist", { name: label("drawer", "title"), exact: true });
       await expect(drawer.getByRole("tab")).toHaveCount(4);

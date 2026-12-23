@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/validation.spec.ts — T5.05c & T6.00b: a run with a missing wire says which block lacks
-// which input (BUG #174); after the wire is drawn, the Inspector of the nested cross-validation
-// shows the metrics above the parameters without scrolling at 1280 × 800, and both prediction
-// plots open with accessible names, text summaries and hover sample-ID readouts.
+// which input (BUG #174); after the wire is drawn, the Block panel of the nested cross-validation
+// shows the metrics beside the parameters without scrolling at 1280 × 800, and predicted against
+// measured with an accessible name, a text summary and a hover sample-ID readout.
 import { expect, test } from "@playwright/test";
 
-import { drawEdge, inspect } from "./pointer";
-import { autoRunOff, engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import { box, drawEdge, inspect } from "./pointer";
+import {
+  autoRunOff,
+  blockPanel,
+  engineEvents,
+  nodeOnCanvas,
+  openProject,
+  runAll,
+  withApp,
+} from "./qa";
 import { edge, engineApi, importCsv, node, seedPipeline } from "./seed";
 
 interface Outputs {
   outputs: { summary: { metrics: Record<string, number> } }[];
 }
 
-test("a missing wire is named, then metrics show without scrolling and both validation plots open", async () => {
+test("a missing wire is named, then metrics show without scrolling and the validation plot reads out", async () => {
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
     const api = await engineApi(window);
@@ -65,7 +73,7 @@ test("a missing wire is named, then metrics show without scrolling and both vali
       )
       .catch(() => undefined);
 
-    const dock = window.getByRole("complementary", { name: "Inspector" });
+    const dock = blockPanel(window);
     await inspect(
       window,
       nodeOnCanvas(window, "nd_ncv").getByText("Nested cross-validation"),
@@ -73,16 +81,10 @@ test("a missing wire is named, then metrics show without scrolling and both vali
     );
 
     // Metrics must be visible without scrolling at 1280 × 800 (T6.00b / R116 a).
-    const panel = dock.getByRole("tabpanel");
-    const metricsList = dock.getByLabel("Validation metrics");
-    const visibleWithoutScroll = await metricsList.evaluate((el) => {
-      const scroller = el.closest('[role="tabpanel"]');
-      if (scroller === null) return false;
-      const sRect = scroller.getBoundingClientRect();
-      const mRect = el.getBoundingClientRect();
-      return scroller.scrollTop === 0 && mRect.top >= sRect.top && mRect.bottom <= sRect.bottom;
-    });
-    expect(visibleWithoutScroll).toBe(true);
+    const metricsList = dock.getByLabel("Key numbers");
+    const [panelBox, metricsBox] = [await box(dock), await box(metricsList)];
+    expect(metricsBox.y).toBeGreaterThanOrEqual(panelBox.y);
+    expect(metricsBox.y + metricsBox.height).toBeLessThanOrEqual(panelBox.y + panelBox.height);
 
     // The project is open again under the same id, so the API gives the numbers to compare with.
     const { outputs } = await (
@@ -103,50 +105,21 @@ test("a missing wire is named, then metrics show without scrolling and both vali
       expect(await shown(label)).toBe(Number(metrics[name]?.toPrecision(3)));
     }
 
-    // Open both validation plots from the validation block.
-    await dock.getByRole("button", { name: "Predicted vs measured" }).click();
-    await dock.getByRole("button", { name: "Residuals" }).click();
+    // Predicted against measured is drawn under the metrics, with its numbers in words.
+    const plot = dock.locator('figure[data-plot="scatter"]');
+    await plot.scrollIntoViewIfNeeded();
+    await expect(plot).toContainText("Predicted against measured (octane)");
+    const drawing = plot.getByRole("img");
+    await expect(drawing).toHaveAccessibleName(/^60 points\. Measured .* Predicted /);
 
-    const predPlot = dock.getByRole("img", { name: "Predicted against measured (octane)" });
-    const resPlot = dock.getByRole("img", { name: "Residuals against predicted (octane)" });
-    await expect(predPlot.locator("canvas")).toBeVisible();
-    await expect(resPlot.locator("canvas")).toBeVisible();
-
-    const describedText = (plot: typeof predPlot) =>
-      plot.evaluate((el) => {
-        const id = el.getAttribute("aria-describedby") ?? "";
-        return document.getElementById(id)?.textContent ?? "";
-      });
-    expect(await describedText(predPlot)).toContain("60 cross-validated predictions for octane");
-    expect(await describedText(resPlot)).toContain("60 cross-validated residuals for octane");
-
-    // Hover over each plot's data area and verify sample ID + values appear in the readout.
-    for (const [plot, kind] of [
-      [predPlot, "pred_vs_meas"],
-      [resPlot, "residuals"],
-    ] as const) {
-      const over = plot.locator(".u-over");
-      await over.scrollIntoViewIfNeeded();
-      const rect = await over.boundingBox();
-      expect(rect).not.toBeNull();
-      const readout = dock.locator(`[data-scatter-readout="${kind}"]`);
-      // Scan across the diagonal / middle band until a point lands inside the hit radius.
-      let hit = false;
-      for (const frac of [0.5, 0.35, 0.65, 0.25, 0.75, 0.45, 0.55]) {
-        const yFrac = kind === "pred_vs_meas" ? 1 - frac : 0.5;
-        await window.mouse.move(
-          (rect?.x ?? 0) + (rect?.width ?? 0) * frac,
-          (rect?.y ?? 0) + (rect?.height ?? 0) * yFrac,
-        );
-        const text = await readout.innerText();
-        if (!text.includes("Move over a point")) {
-          hit = true;
-          break;
-        }
+    // Hover along the 1:1 line until a point is near: its sample ID and values are read out.
+    const area = await box(drawing);
+    await expect(async () => {
+      for (const at of [0.5, 0.35, 0.65, 0.25, 0.75, 0.45, 0.55]) {
+        await window.mouse.move(area.x + area.width * at, area.y + area.height * (1 - at));
+        if (/ · Measured .* · Predicted /.test(await plot.innerText())) return;
       }
-      expect(hit).toBe(true);
-      await expect(readout).toContainText("Predicted");
-    }
-    await expect(panel).toBeVisible();
+      throw new Error("no point read out");
+    }).toPass({ timeout: 10_000 });
   });
 });

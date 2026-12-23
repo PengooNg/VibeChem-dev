@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/gate-ui.spec.ts — Phase 4 UI gate fixes (TASKS.md T5.00b; RISKS.md R106, R107) at
-// 1280 × 800: a failing block's reason in the Inspector and the Jobs row, the running pill text
-// fits, the docked Inspector leaves the zoom buttons clickable, `<html lang>` follows the
-// language switch, the Spectra plot has an accessible name and a text summary, and edges are
+// 1280 × 800: a failing block's reason in the Block panel, the Problems tab and the Jobs row, the
+// running pill text fits, the Right drawer leaves the zoom buttons clickable, `<html lang>` follows
+// the language switch, the Spectra plot has an accessible name and a text summary, and edges are
 // announced by block names.
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +12,16 @@ import { join, resolve } from "node:path";
 import { _electron as electron, type ElectronApplication, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { clickOpenProject, openProjectButton } from "./qa";
+import { box, inspect } from "./pointer";
+import {
+  blockPanel,
+  clickOpenProject,
+  closeBlockPanel,
+  closeDrawer,
+  openDrawerTab,
+  openProjectButton,
+  rightDrawer,
+} from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
@@ -52,7 +61,7 @@ async function launch(folder: string): Promise<ElectronApplication> {
   return app;
 }
 
-test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra text alternative", async () => {
+test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text alternative", async () => {
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-gate-"));
   const dataDir = await mkdtemp(join(tmpdir(), "vibechem-e2e-gate-data-"));
   const flat = join(dataDir, "flat.csv");
@@ -184,25 +193,29 @@ test("failure reason, pill fits at 1280, docked Inspector, html lang, Spectra te
         seed: 42,
       });
 
-    // R106 (1): the failed block's reason in the Inspector and in the Jobs row.
+    // R106 (1): the failed block's reason in its Block panel, the Problems tab and the Jobs row.
     await run(["nd_snv"]);
     const snv = canvas.getByRole("group", { name: "SNV", exact: true });
     await expect(snv.locator('[data-state="error"]')).toBeVisible({ timeout: 30_000 });
-    await snv.getByText("SNV").click(); // the title: the glyph in the middle is the Run button
-    const inspector = window.getByRole("complementary", { name: "Inspector" });
     const reason =
       "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.";
-    await expect(inspector.getByRole("alert", { name: "Why it failed" })).toHaveText(reason);
+    // The title: the glyph in the middle is the Run button.
+    await inspect(window, snv.getByText("SNV"), blockPanel(window));
+    await expect(blockPanel(window).getByRole("alert")).toHaveText(reason);
+    await closeBlockPanel(window);
+    const problems = await openDrawerTab(window, "Problems");
+    await expect(problems.getByRole("button", { name: "Error SNV" })).toContainText(reason);
     await window.getByRole("tab", { name: /Jobs/ }).click();
     await expect(window.getByTestId("job-error").first()).toHaveText(reason);
 
-    // R106 (4): the docked Inspector leaves the zoom buttons and the minimap free.
-    await expect(inspector).toBeVisible();
+    // R106 (4): the open Right drawer leaves the zoom buttons and the minimap free.
+    await expect(problems).toBeVisible();
     await window.getByRole("button", { name: "Zoom in" }).click({ timeout: 5_000 });
     const minimap = canvas.locator(".react-flow__minimap");
-    const [dock, map] = [await inspector.boundingBox(), await minimap.boundingBox()];
-    if (dock === null || map === null) throw new Error("no dock or minimap box");
-    expect(map.x + map.width).toBeLessThanOrEqual(dock.x + 1);
+    const [drawer, map] = [await box(rightDrawer(window)), await box(minimap)];
+    // The drawer floats over the canvas, above the minimap in the corner under it.
+    expect(drawer.y + drawer.height).toBeLessThanOrEqual(map.y + 1);
+    await closeDrawer(window);
 
     // R106 (3): the running pill text fits at 1280 px.
     const started = await run(["nd_cv"]);

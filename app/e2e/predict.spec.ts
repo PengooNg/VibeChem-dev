@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/e2e/predict.spec.ts — T6.13b: train a PLS model, save it as a `.vcm` package from the
-// Inspector, open Predict mode, import a second CSV with an intentional outlier sample, run
+// Block panel, open Predict mode, import a second CSV with an intentional outlier sample, run
 // prediction, verify the flagged sample is shown in text (not colour alone), and export CSV.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,6 +10,8 @@ import { expect, test } from "@playwright/test";
 import { inspect } from "./pointer";
 import {
   autoRunOff,
+  blockPanel,
+  closeBlockPanel,
   engineEvents,
   nodeOnCanvas,
   openProject,
@@ -84,7 +86,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     await runAll(window, await engineEvents(window));
 
     // Step 1: inspect the PLS model block and save it as a `.vcm` package.
-    const dock = window.getByRole("complementary", { name: "Inspector" });
+    const dock = blockPanel(window);
     await inspect(
       window,
       nodeOnCanvas(window, "nd_pls").getByText("PLS regression"),
@@ -96,10 +98,11 @@ test("train, save model package, predict on a second file with one flagged sampl
         Promise.resolve({ canceled: false, filePath: chosen })) as typeof dialog.showSaveDialog;
     }, modelPath);
     await dock.getByRole("button", { name: "Save model" }).click();
-    await expect(dock.getByRole("status")).toHaveText("Saved to gasoline_pls.vcm", {
-      timeout: 30_000,
-    });
+    await expect(
+      dock.getByRole("status").filter({ hasText: /^Saved to gasoline_pls\.vcm$/ }),
+    ).toBeVisible({ timeout: 30_000 });
     expect(existsSync(modelPath)).toBe(true);
+    await closeBlockPanel(window);
 
     // Step 2: open Predict mode and pick the saved `.vcm` package.
     await pickInMenu(window, "More ways to bring in data", "Apply a saved model (.vcm)");

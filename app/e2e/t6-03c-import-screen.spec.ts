@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { clickNewProject, withApp } from "./qa";
+import { blockPanel, clickNewProject, openBlockSettings, withApp } from "./qa";
 
 const JCAMP_A = resolveJcamp("ethanol2.jdx");
 
@@ -61,22 +61,23 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await expect(panel).toBeHidden({ timeout: 30_000 });
     await expect(window.locator(".react-flow__node")).toHaveCount(1);
 
-    // Select dataset node and merge metadata.
-    await window.locator(".react-flow__node").first().click();
-    const inspector = window.getByRole("complementary", { name: "Inspector" });
-    const datasetSelect = inspector.getByRole("combobox", { name: "Dataset" });
+    // Open the settings of the Dataset block and merge metadata.
+    const dataset = window.locator(".react-flow__node").getByText("Dataset");
+    await openBlockSettings(app, dataset);
+    const settings = blockPanel(window);
+    const datasetSelect = settings.getByRole("combobox", { name: "Dataset" });
     await expect(datasetSelect).toBeVisible({ timeout: 30_000 });
     const importedDatasetId = await datasetSelect.inputValue();
     expect(importedDatasetId).not.toBe("");
-    await inspector.getByRole("button", { name: "Merge metadata…" }).click();
-    await expect(inspector.getByLabel("Sample ID column")).toBeVisible({ timeout: 30_000 });
-    await inspector.getByRole("button", { name: "Merge", exact: true }).click();
-    await expect(inspector.getByText(/Metadata merged|unmatched/)).toBeVisible({ timeout: 30_000 });
+    await settings.getByRole("button", { name: "Merge metadata…" }).click();
+    await expect(settings.getByLabel("Sample ID column")).toBeVisible({ timeout: 30_000 });
+    await settings.getByRole("button", { name: "Merge", exact: true }).click();
+    await expect(settings.getByText(/Metadata merged|unmatched/)).toBeVisible({ timeout: 30_000 });
     const mergedDatasetId = await datasetSelect.inputValue();
     expect(mergedDatasetId).not.toBe(importedDatasetId);
 
     // Delete Dataset block and pick dataset again.
-    await window.locator(".react-flow__node").first().click();
+    await dataset.click();
     await window.keyboard.press("Delete");
     await expect(window.locator(".react-flow__node")).toHaveCount(0);
 
@@ -86,7 +87,7 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
       .first()
       .click();
     await expect(window.locator(".react-flow__node")).toHaveCount(1);
-    await window.locator(".react-flow__node").first().click();
+    await openBlockSettings(app, dataset);
     await expect(datasetSelect).toBeVisible();
     await expect
       .poll(() =>
@@ -102,7 +103,7 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await datasetSelect.selectOption(importedDatasetId);
     await expect(datasetSelect).toHaveValue(importedDatasetId);
 
-    await window.locator(".react-flow__node").first().click();
+    await dataset.click();
     await window.keyboard.press("Delete");
     await expect(window.locator(".react-flow__node")).toHaveCount(0);
     await app.evaluate(

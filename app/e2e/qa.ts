@@ -138,18 +138,72 @@ export async function openProject(window: Page): Promise<void> {
 export const nodeOnCanvas = (window: Page, id: string) =>
   window.locator(`.react-flow__node[data-id="${id}"]`);
 
+/** The Block panel at the bottom centre of the canvas; it is not modal. */
+export const blockPanel = (window: Page) => window.locator('[role="dialog"][data-expanded]');
+
+/** Close the Block panel, which lies over the lower blocks of a small canvas. */
+export async function closeBlockPanel(window: Page): Promise<void> {
+  await blockPanel(window).getByRole("button", { name: "Close the panel" }).click();
+  await expect(blockPanel(window)).toHaveCount(0);
+}
+
+/** Open the settings of any block, a Dataset too (its double-click changes the data source). */
+export async function openBlockSettings(app: ElectronApplication, title: Locator): Promise<void> {
+  await title.click();
+  await clickAppMenu(app, "block.open_settings");
+}
+
+/** Check which dataset a Dataset block holds. */
+export async function expectDataset(
+  { app, window }: App,
+  title: Locator,
+  datasetId: string,
+): Promise<void> {
+  await openBlockSettings(app, title);
+  await expect(blockPanel(window).getByRole("combobox", { name: "Dataset" })).toHaveValue(
+    datasetId,
+  );
+  await closeBlockPanel(window);
+}
+
+/** The Right drawer: a strip of four icons while it is closed, else a card with four tabs. */
+export const rightDrawer = (window: Page) =>
+  window.getByRole("complementary", { name: "Data and results" });
+
+export type DrawerTab = "Data" | "Results" | "Docs" | "Problems";
+
+/** Show a tab of the Right drawer, open or closed; returns its content. */
+export async function openDrawerTab(window: Page, tab: DrawerTab): Promise<Locator> {
+  const drawer = rightDrawer(window);
+  const name = new RegExp(`^${tab}( \\(\\d+\\))?$`); // "Problems (2)"
+  // An icon of the strip is a button, and a tab once the drawer is open.
+  await drawer.getByRole("button", { name }).or(drawer.getByRole("tab", { name })).click();
+  await expect(drawer.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+  return drawer.getByRole("tabpanel");
+}
+
+export async function closeDrawer(window: Page): Promise<void> {
+  const drawer = rightDrawer(window);
+  await drawer.getByRole("button", { name: "Close the panel" }).click();
+  await expect(drawer.getByRole("tablist")).toHaveCount(0);
+}
+
 /**
  * Select a finished block by its title (its glyph is the Run button) and check the size of its
- * output, "samples × variables", in the Inspector.
+ * output, "samples × variables", in the Data tab of the Right drawer.
  */
 export async function expectOutputShape(window: Page, title: Locator, shape: string) {
   await title.click();
+  const name = await title.innerText();
+  const data = await openDrawerTab(window, "Data");
   await expect(
-    window
-      .getByRole("complementary", { name: "Inspector" })
-      .getByRole("region", { name: "Output preview" })
-      .getByText(shape, { exact: true }),
+    data
+      .getByRole("region", { name: "Pipeline outputs" })
+      .getByRole("button")
+      .filter({ has: window.getByText(name, { exact: true }) })
+      .filter({ hasText: `Size ${shape}` }),
   ).toBeVisible({ timeout: 30_000 });
+  await closeDrawer(window); // it lies over the blocks on the right
 }
 
 export interface EngineEvent {
