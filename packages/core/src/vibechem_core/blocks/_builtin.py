@@ -9,6 +9,7 @@ from vibechem_core.blocks.data.dataset import Dataset
 from vibechem_core.blocks.data.impute import Impute
 from vibechem_core.blocks.data.interpolate import Interpolate
 from vibechem_core.blocks.data.select import Select
+from vibechem_core.blocks.data.transform_columns import TransformColumns
 from vibechem_core.blocks.explore.correlation import Correlation
 from vibechem_core.blocks.explore.hierarchical import HierarchicalClustering
 from vibechem_core.blocks.explore.integrate import BandIntegration
@@ -37,7 +38,13 @@ from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.normalise import Normalise, NormaliseReference
 from vibechem_core.blocks.preprocess.pca_denoise import PCADenoise
 from vibechem_core.blocks.preprocess.savgol import SavitzkyGolay
-from vibechem_core.blocks.preprocess.scaling import Autoscale, MeanCentre, Pareto, RangeScale
+from vibechem_core.blocks.preprocess.scaling import (
+    Autoscale,
+    MeanCentre,
+    Pareto,
+    RangeScale,
+    Scale,
+)
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale
 from vibechem_core.blocks.preprocess.smooth import Smooth
 from vibechem_core.blocks.preprocess.snv import SNV
@@ -80,13 +87,13 @@ from vibechem_core.registry import Registry
 def build_registry() -> Registry:
     registry = Registry()
     for block in (
-        Dataset, Select, Interpolate, Average, Impute, PLS, PLSDA, PCR, MLR, LDA, QDA, PCALDA, KNN, SIMCA, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
+        Dataset, Select, Interpolate, Average, Impute, TransformColumns, PLS, PLSDA, PCR, MLR, LDA, QDA, PCALDA, KNN, SIMCA, Ridge, Lasso, ElasticNet, Cut, Detrend, MSC, SavitzkyGolay, Autoscale, MeanCentre, Pareto,
         SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
         CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
         RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet,
         ModelComparison, ISO12099Test, PCA,
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
-        ShiftScale, RangeScale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
+        ShiftScale, RangeScale, Scale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection, VIP, SelectivityRatio, Jackknife, IPLS, SPA, CARS,
         Describe, NormalityTest, GroupTests, RankTests, CorrelationTest,
     ):  # fmt: skip
