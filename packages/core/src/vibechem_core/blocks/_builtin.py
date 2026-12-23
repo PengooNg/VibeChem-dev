@@ -81,6 +81,7 @@ from vibechem_core.blocks.validate.iso12099 import ISO12099Test
 from vibechem_core.blocks.validate.nested_cv import NestedCV
 from vibechem_core.blocks.validate.permutation import PermutationTest
 from vibechem_core.blocks.validate.test_set import TestSet
+from vibechem_core.blocks.validate.validation import ValidationBlock
 from vibechem_core.registry import Registry
 
 
@@ -91,6 +92,7 @@ def build_registry() -> Registry:
         SNV, KennardStone, RandomSplit, SPXY, Duplex, SplitByGroup, SplitByColumn,
         CrossValidation, ContiguousBlocks, GroupKFold, KFold, LeaveOneOut, MonteCarloCV,
         RepeatedKFold, VenetianBlinds, GridSearch, NestedCV, PermutationTest, TestSet,
+        ValidationBlock,
         ModelComparison, ISO12099Test, PCA,
         HierarchicalClustering, KMeans, Correlation, SNR, BandIntegration, Smooth, Convert,
         ShiftScale, RangeScale, Scale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,

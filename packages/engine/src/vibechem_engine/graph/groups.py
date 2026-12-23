@@ -531,7 +531,8 @@ def _structure_issues(search: SearchGraph, group: GraphGroup) -> list[GraphIssue
     """Rules 1 to 4 on one group: its members, its depth, its size, its ties."""
     where: dict[str, ErrorParam] = {"group_id": group.group_id, "kind": group.kind}
     issues: list[GraphIssue] = []
-    minimum = 1 if group.kind == "all_of" else 2
+    # "SNV or nothing" is a choice too
+    minimum = 1 if group.kind == "all_of" or group.allow_none else 2
     if len(group.members) < minimum:
         params = {**where, "n_members": len(group.members), "minimum": minimum}
         issues.append(GraphIssue(PIPELINE_GROUP_TOO_SMALL, None, params=params))

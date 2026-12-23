@@ -6,7 +6,8 @@
 upstream of it (a split block is replaced by a wire from its input to its ``train``
 consumers) with its fitted states, and computes the applicability domain in PLS score
 space. A cut or a selection upstream narrows the axis, so the model's own axis can be
-shorter than the data's (R136). :func:`predict` replaces the data source node by new raw
+shorter than the data's (R136). Groups with one way through them are packaged as the plain
+steps they stand for; one with something left to choose is refused. :func:`predict` replaces the data source node by new raw
 data, runs the nodes in graph order with the stored states and flags every row outside the
 T² or Q limit. It trusts
 nothing in the package: the pipeline is validated, states are shape-checked against the
@@ -33,12 +34,14 @@ from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 from vibechem_core.block import BLOCK_INPUT_AXIS_MISMATCH, Block, State, parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.explore.pca import _q_limit  # pyright: ignore[reportPrivateUsage]
+from vibechem_core.blocks.model.pls import truncate
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
+from vibechem_core.blocks.validate import dump_tests, parse_tests
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam, VibeChemError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import __version__
-from vibechem_engine.compiler import Task
+from vibechem_engine.compiler import Task, compile_pipeline
 from vibechem_engine.compiler.leakage import ancestors
 from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.executor import Executor
@@ -52,8 +55,10 @@ from vibechem_engine.formats.model import (
     StateEntry,
 )
 from vibechem_engine.formats.pipeline import PipelineFile
+from vibechem_engine.graph import SearchGraph, known_metas
 from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline, PipelineInvalid
 from vibechem_engine.runners.cached import output_names
+from vibechem_engine.runners.validation import VALIDATION, with_test_text
 
 __all__ = [
     "MODEL_AXIS_MISMATCH",
@@ -110,7 +115,7 @@ class _Plan:
     input_node: str
     dataset_id: str
     train_edge: Mapping[str, Any]  # the edge into the model node's ``spectra`` input
-    lv_picker: str | None  # the validate.cv node whose ``model`` output is packaged (search_max)
+    lv_picker: str | None  # the validation node that chooses the LV count (search_max)
 
 
 @dataclass(frozen=True)
@@ -125,7 +130,22 @@ class Prediction:
     warnings: tuple[VibeChemWarning, ...] = ()
 
 
+def _plain(doc: Mapping[str, Any], registry: Registry) -> Mapping[str, Any]:
+    """``doc`` with the steps in the place of its executable groups and ``try`` values."""
+    search = SearchGraph(doc, known_metas(doc, registry), registry)
+    if search.is_plain:
+        return doc
+    compiled = compile_pipeline(doc, registry)
+    codes = sorted({i.code for i in compiled.issues if i.severity == "error"})
+    if compiled.resolver is None:
+        raise PackageError(f"The pipeline is invalid: {', '.join(codes)}", "node_id")
+    if any(m.chains for v in compiled.validations.values() for m in v.models):
+        raise PackageError("Validation still chooses among combinations: use the best one first", "node_id")  # fmt: skip
+    return compiled.resolver.document()
+
+
 def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
+    doc = _plain(doc, registry)
     nodes = {n["node_id"]: n for n in doc["nodes"]}
     node = nodes.get(node_id)
     if node is None:
@@ -178,20 +198,38 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
         raise PackageError("The model needs one spectra input and a data source with a dataset", "node_id")  # fmt: skip
     train_edge = fed[0]
     picker = _lv_picker(doc, node, nodes, registry)
-    if picker is not None:  # run the CV too: its model output is the one at the chosen LV count
-        run_keep = ancestors(doc["edges"], picker)
+    if picker is not None:  # run the validation too: it chooses the LV count, for this model only
+        wires = [e for e in doc["edges"] if e["to_node"] != picker or e["to_port"] != "model" or e["from_node"] == node_id]  # fmt: skip
+        run_keep = ancestors(wires, picker)
         cut = {
             **doc,
-            "nodes": [n for n in doc["nodes"] if n["node_id"] in run_keep],
-            "edges": [e for e in doc["edges"] if e["to_node"] in run_keep],
-        }
+            "nodes": [_choosing(n) if n["node_id"] == picker else n for n in doc["nodes"] if n["node_id"] in run_keep],
+            "edges": [e for e in wires if e["to_node"] in run_keep],
+        }  # fmt: skip
     return _Plan(cut, package_doc, sources[0], dataset_id, train_edge, picker)
+
+
+def _choosing(node: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Validation node ``node`` with only the tests that decide the LV count: the first one,
+    and a ``test_set``, whose rows it does not see."""
+    if node["block_id"] != VALIDATION:
+        return node
+    [node] = with_test_text({"nodes": [node]})["nodes"]
+    text = node.get("params", {}).get("tests")
+    if text is None:
+        return node
+    first, *rest = parse_tests(text)
+    kept = [t.to_json() for t in (first, *(t for t in rest if t.type == "test_set"))]
+    plain = {k: v for k, v in node.items() if k != "tests"}
+    return {**plain, "params": {**node["params"], "tests": dump_tests(kept)}}
 
 
 def _lv_picker(
     doc: Mapping[str, Any], node: Mapping[str, Any], nodes: Mapping[str, Any], registry: Registry
 ) -> str | None:
-    """The ``validate.cv`` node that picks a ``search_max`` model's LV count (RISKS R141).
+    """The node that picks a ``search_max`` model's LV count (RISKS R141): the
+    ``validate.validation`` node the model is wired into, whose first test decides, or else its
+    ``validate.cv`` node.
 
     In ``search_max`` mode ``n_components`` is only the most the search tries, so the
     model's own state holds too many components; ``None`` for a fixed count.
@@ -199,16 +237,17 @@ def _lv_picker(
     default = getattr(registry.get(node["block_id"]).params_type(), "n_components_mode", "fixed")
     if node.get("params", {}).get("n_components_mode", default) != "search_max":
         return None
-    pickers = {
+    wired = [
         e["to_node"]
         for e in doc["edges"]
-        if e["from_node"] == node["node_id"]
-        and e["from_port"] == "model"
-        and nodes[e["to_node"]]["block_id"] == _CV_BLOCK
+        if e["from_node"] == node["node_id"] and e["from_port"] == "model"
+    ]
+    pickers = {n for n in wired if nodes[n]["block_id"] == VALIDATION} or {
+        n for n in wired if nodes[n]["block_id"] == _CV_BLOCK
     }
     if len(pickers) != 1:
         raise PackageError(
-            "n_components_mode is search_max: wire the model into one validate.cv to pick "
+            "n_components_mode is search_max: wire the model into one validate.validation to pick "
             "the LV count, or set n_components_mode to fixed",
             "node_id",
         )
@@ -293,12 +332,12 @@ def build_package(
     nodes: list[dict[str, Any]] = []
     entries: list[StateEntry] = []
     states: list[State] = []
-    # Step 1: a search_max model is packaged as its CV refit, cut to the LV count CV chose
-    state = (
-        run.state(node_id)
-        if plan.lv_picker is None
-        else cast(State, run.output(plan.lv_picker, "model"))
-    )
+    # Step 1: a search_max model is packaged cut to the LV count that validation chose, fitted
+    # on all rows the graph gives it (a test_set inside the validation node holds none back)
+    state = run.state(node_id)
+    if plan.lv_picker is not None:
+        chosen = cast(State, run.output(plan.lv_picker, "model"))
+        state = truncate(state, cast(int, chosen.values["n_components"]))
     for node in plan.package_doc["nodes"]:
         meta = registry.meta(node["block_id"])
         nodes.append({**node, "block_version": meta.version})

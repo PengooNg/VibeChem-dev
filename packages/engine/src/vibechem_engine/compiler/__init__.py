@@ -24,6 +24,13 @@
   on the one ``Spectra`` stream all its models start from (:func:`_row_source`). It gets a
   :class:`ValidationPlan` with the refit subgraph of each model; models that start from
   different streams cannot share folds (``PIPELINE_FOLDS_SOURCE_MISMATCH``).
+- Executable groups and ``try`` values (ADR-013) are replaced by steps before anything is
+  compiled (:mod:`vibechem_engine.compiler.resolve`). The tasks are those of the first
+  option everywhere; a :class:`ModelPath` with something to choose lists its ``chains``, and
+  the runner compiles the pipeline again with what validation chose. The rules see every
+  step and model of every group.
+- A model with a wired ``y`` input (Stage 7.4) is validated against it: the ``select`` tasks
+  attach those targets to the rows they take, and the refits do not get the input again.
 - Leakage (``PIPELINE_LEAKAGE``): the rules in :mod:`vibechem_engine.compiler.leakage`
   (a fitted block upstream of a fold source; a fit input with rows outside its
   training subset, inside or outside the folds).
@@ -39,10 +46,12 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta, parse_params
 from vibechem_core.blocks.validate import ValidationBlock
 from vibechem_core.data import Fold, SpectralDataset
+from vibechem_core.errors import ErrorParam, ParamError
 from vibechem_core.registry import Registry
+from vibechem_engine.compiler.combinations import CandidateChain, expand_path
 from vibechem_engine.compiler.leakage import (
     PIPELINE_LEAKAGE,
     FoldScope,
@@ -52,7 +61,17 @@ from vibechem_engine.compiler.leakage import (
     split_nodes,
     upstream,
 )
-from vibechem_engine.graph import GraphIssue, node_meta, validate_graph
+from vibechem_engine.compiler.resolve import Resolver, is_open
+from vibechem_engine.graph import (
+    PIPELINE_GROUP_MEMBER_INVALID,
+    PIPELINE_GROUP_UNRESOLVED,
+    Y_PORT,
+    GraphIssue,
+    SearchGraph,
+    known_metas,
+    target_wire,
+    validate_graph,
+)
 from vibechem_engine.ports import RuleName, edge_rule
 
 __all__ = [
@@ -176,6 +195,7 @@ class FoldPlan:
     folds: TaskInput  # the validation node's folds, as select input "folds"
     nodes: tuple[str, ...]  # refit subgraph, topological order
     refit_edge: Edge
+    target: TaskInput | None  # the model's wired y, as select input "y" or "classes"
     _graph: _Graph = field(repr=False)
     _source_key: tuple[str, str] = field(repr=False)
 
@@ -204,14 +224,14 @@ class FoldPlan:
             return produce
 
         src_node = self._source_key[0]
+        rows = (self.source, self.folds, *(() if self.target is None else (self.target,)))
         tasks = [
-            Task(
-                task_id(src_node, "select", p), src_node, "select", (self.source, self.folds), at, p
-            )
-            for p in _PARTS
+            Task(task_id(src_node, "select", p), src_node, "select", rows, at, p) for p in _PARTS
         ]
         for node_id in self.nodes:
             edges = g.into(node_id)
+            if self.target is not None and node_id == self.refit_edge["from_node"]:
+                edges = [e for e in edges if e["to_port"] != Y_PORT]  # its rows have it already
 
             def inputs(part: Part | None, edges: Sequence[Edge] = edges) -> tuple[TaskInput, ...]:
                 assert part is not None  # every fold task sees one part
@@ -230,11 +250,17 @@ class FoldPlan:
 @dataclass(frozen=True, slots=True)
 class ModelPath:
     """One model wired into a ``validate.validation`` node: its node and output port, and the
-    nodes re-fitted in every fold (itself included), in topological order."""
+    nodes re-fitted in every fold (itself included), in topological order.
+
+    With ``chains`` there is a choice to make: they are the combinations, ``path`` is the way
+    they take (:meth:`~vibechem_engine.graph.SearchGraph.path`), ``nodes`` every node of any
+    of them and ``node_id`` the model of the first."""
 
     node_id: str
     port_id: str
     nodes: tuple[str, ...]
+    path: tuple[str, ...] = ()
+    chains: tuple[CandidateChain, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,13 +282,15 @@ class CompiledPipeline:
     """Tasks in topological order, fold plans by validation ``node_id``, issues, and the
     plans of ``validate.validation`` nodes by ``node_id``.
 
-    With an ``error`` issue there are no tasks and no plans.
+    With an ``error`` issue there are no tasks and no plans. ``resolver`` is set when the
+    pipeline has executable groups or values to try.
     """
 
     tasks: tuple[Task, ...]
     fold_plans: Mapping[str, FoldPlan]
     issues: tuple[GraphIssue, ...]
     validations: Mapping[str, ValidationPlan] = field(default_factory=dict[str, ValidationPlan])
+    resolver: Resolver | None = None
 
 
 def fold_rows(data: SpectralDataset, fold: Fold, part: Part) -> SpectralDataset:
@@ -271,10 +299,15 @@ def fold_rows(data: SpectralDataset, fold: Fold, part: Part) -> SpectralDataset:
 
 
 def flatten_pipeline(pipeline: Mapping[str, Any]) -> dict[str, Any]:
-    """Strip canvas overlays (``groups``, ``frames``, ``annotations``, node ``notes``) before compiling (ADR-012)."""
+    """Strip canvas overlays (visual ``groups``, ``frames``, ``annotations``, ``notes``) before compiling (ADR-012).
+
+    Executable groups stay: they say what is computed (ADR-013)."""
     flat: dict[str, Any] = {
-        k: v for k, v in pipeline.items() if k not in ("groups", "frames", "annotations")
+        k: v for k, v in pipeline.items() if k not in ("groups", "frames", "annotations", "notes")
     }
+    groups = [g for g in pipeline.get("groups") or () if g.get("kind", "visual") != "visual"]
+    if groups:
+        flat["groups"] = groups
     nodes: Any = flat.get("nodes")
     if isinstance(nodes, Sequence) and not isinstance(nodes, str | bytes):
         cleaned: list[Any] = []
@@ -297,7 +330,10 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
     issues = validate_graph(pipeline, registry)
     if any(i.severity == "error" for i in issues):
         return CompiledPipeline((), {}, tuple(issues))
-    metas = {n["node_id"]: node_meta(n, registry) for n in pipeline["nodes"]}
+    metas = known_metas(pipeline, registry)
+    search = SearchGraph(pipeline, metas, registry)
+    if not search.is_plain:
+        return _compile_choices(pipeline, registry, search, issues)
     edges = tuple(pipeline["edges"])
     predecessors: dict[str, set[str]] = {node_id: set() for node_id in metas}
     for e in edges:
@@ -343,6 +379,73 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
     return CompiledPipeline(tuple(tasks), plans, tuple(issues), validations)
 
 
+def _compile_choices(
+    pipeline: Mapping[str, Any],
+    registry: Registry,
+    search: SearchGraph,
+    issues: list[GraphIssue],
+) -> CompiledPipeline:
+    """:func:`compile_pipeline` for a pipeline with executable groups or ``try`` values."""
+    for node_id, node in search.nodes.items():  # else a combination cannot be written down
+        params_type: type[object] = registry.get(node.block_id).params_type
+        try:
+            parse_params(params_type, node.values)
+        except ParamError as error:
+            issues.append(GraphIssue(error.code, node_id, params=error.params))
+    if any(i.severity == "error" for i in issues):
+        return CompiledPipeline((), {}, tuple(issues))
+    resolver = Resolver(pipeline, search)
+    first = compile_pipeline(resolver.document(), registry)
+    every = [compile_pipeline(doc, registry) for doc in resolver.supersets()]
+    issues += [i for c in (first, *every) for i in c.issues]
+    plans: dict[str, ValidationPlan] = {}
+    for node_id, plan in first.validations.items():
+        models: list[ModelPath] = []
+        for k, (target, first_model) in enumerate(
+            zip(search.targets(node_id), plan.models, strict=True)
+        ):
+            path = search.path(target)
+            assert path is not None  # the first chain has a plan
+            chains, model = tuple(expand_path(search, path)), first_model
+            if is_open(chains):
+                found = [c.validations[node_id].models[k].nodes for c in every if node_id in c.validations]  # fmt: skip
+                nodes = tuple(dict.fromkeys(n for part in (*found, model.nodes) for n in part))
+                model = ModelPath(model.node_id, model.port_id, nodes, path, chains)
+                issues += _choice_issues(search, target, nodes)
+            models.append(model)
+        plans[node_id] = ValidationPlan(node_id, plan.source, tuple(models))
+    issues = list({(i.code, i.node_id, i.port_id): i for i in issues}.values())
+    if any(i.severity == "error" for i in issues):
+        return CompiledPipeline((), {}, tuple(issues))
+    return CompiledPipeline(first.tasks, first.fold_plans, tuple(issues), plans, resolver)
+
+
+def _choice_issues(search: SearchGraph, target: str, nodes: Sequence[str]) -> list[GraphIssue]:
+    """What stands in the way of comparing the chains that end in ``target``: models that learn
+    different targets, and an input that reads a step which some chains leave out."""
+    issues: list[GraphIssue] = []
+    learned: dict[object, str] = {}
+    for model in search.leaves(target):
+        requires = search.metas[model].inputs[0].requires
+        learned.setdefault((requires, target_wire(search.metas, search.edges, model)), model)
+    for model in list(learned.values())[1:]:
+        params: dict[str, ErrorParam] = {
+            "group_id": target,
+            "kind": "one_of",
+            "block_id": search.nodes[model].block_id,
+            "reason": "mixed",
+        }
+        issues.append(GraphIssue(PIPELINE_GROUP_MEMBER_INVALID, model, params=params))
+    into = edges_into(search.edges)
+    issues += [
+        GraphIssue(PIPELINE_GROUP_UNRESOLVED, n, port, {"group_id": search.top(n)})
+        for n in nodes
+        for port, source, _ in search.side_inputs(n)
+        if port != Y_PORT and upstream(into, [source]) & set(nodes)
+    ]
+    return issues
+
+
 def _source_identity(node: Mapping[str, Any]) -> str:
     """What the leakage rules compare to tell whether two data nodes hold the same rows.
 
@@ -380,6 +483,9 @@ def _fold_plan(g: _Graph, node_id: str, refit: Edge) -> FoldPlan | list[GraphIss
         folds=g.wire(folds_edge, g.top, "folds"),
         nodes=nodes,
         refit_edge=refit,
+        target=None
+        if (y := target_wire(g.metas, g.into(refit["from_node"]), refit["from_node"])) is None
+        else TaskInput(y[2], *g.top(y[0], y[1])),
         _graph=g,
         _source_key=source_key,
     )
@@ -387,11 +493,16 @@ def _fold_plan(g: _Graph, node_id: str, refit: Edge) -> FoldPlan | list[GraphIss
 
 def _refit_nodes(g: _Graph, source: tuple[str, str], model: str) -> tuple[str, ...]:
     """The refit subgraph: what lies between the ``source`` stream and node ``model``. Walked
-    from the model upwards, so other branches of a search are never visited (R108)."""
+    from the model upwards, so other branches of a search are never visited (R108). What only
+    feeds the model's ``y`` is not fitted again: the targets of a row are the same in any fold."""
     nodes: dict[str, None] = {}
-    for n in sorted(upstream(g.incoming, [model]), key=g.rank.__getitem__):
+    into = g.incoming
+    if target_wire(g.metas, g.into(model), model) is not None:
+        into = {**into, model: [e for e in g.into(model) if e["to_port"] != Y_PORT]}
+    for n in sorted(upstream(into, [model]), key=g.rank.__getitem__):
         if any(
-            (e["from_node"], e["from_port"]) == source or e["from_node"] in nodes for e in g.into(n)
+            (e["from_node"], e["from_port"]) == source or e["from_node"] in nodes
+            for e in into.get(n, ())
         ):
             nodes[n] = None
     return tuple(nodes)

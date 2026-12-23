@@ -219,12 +219,15 @@ def _result_diagnostics(value: Results) -> dict[str, Any]:
             }
             for e in cast(list[Mapping[str, Any]], details["selections"])
         ]
-    return {
+    found: dict[str, Any] = {
         "cv_curve": cv_curve,
         "outer": outer,
         "permutation": permutation,
         "selections": selections,
     }
+    if isinstance(details.get("comparison"), list):  # a validate.validation node (plan §9)
+        found["models"] = _finite(details["comparison"])
+    return found
 
 
 def summary(value: object, producer: Producer) -> dict[str, Any]:

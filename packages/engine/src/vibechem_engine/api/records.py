@@ -26,14 +26,34 @@ from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.runners import PipelineRun
 from vibechem_engine.runners.nested import NESTED_CV
 from vibechem_engine.runners.search import GRID_SEARCH
+from vibechem_engine.runners.validation import VALIDATION
 
 __all__ = ["NodeRecord", "Port", "Producer", "Records", "cut", "fingerprint"]
 
 _STATE_TYPES = ("Model", "Transform")
 
 
+def _group_mates(doc: dict[str, Any]) -> dict[str, list[str]]:
+    """By node, all nodes of the outermost executable group around it (ADR-013): the group is
+    fed and chosen as a whole."""
+    members = {g["group_id"]: g["members"] for g in _choices(doc)}
+
+    def leaves(unit: str) -> list[str]:
+        return [n for m in members[unit] for n in leaves(m)] if unit in members else [unit]
+
+    inner = {m for group in members.values() for m in group}
+    outermost = [leaves(g) for g in members if g not in inner]
+    return {n: mates for mates in outermost for n in mates}
+
+
+def _choices(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The executable groups of ``doc``."""
+    return [g for g in doc.get("groups") or () if g.get("kind", "visual") != "visual"]
+
+
 def cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
-    """``doc`` with only ``targets`` and their ancestors (all of it when ``targets`` is empty)."""
+    """``doc`` with only ``targets`` and their ancestors (all of it when ``targets`` is empty).
+    An executable group is kept or left out as a whole."""
     if not targets:
         return doc
     ids = {n["node_id"] for n in doc["nodes"]}
@@ -42,37 +62,52 @@ def cut(doc: dict[str, Any], targets: list[str]) -> dict[str, Any]:
     parents: dict[str, list[str]] = {}
     for e in doc["edges"]:
         parents.setdefault(e["to_node"], []).append(e["from_node"])
+    mates = _group_mates(doc)
     keep, todo = set(targets), list(targets)
     while todo:
-        for parent in parents.get(todo.pop(), []):
+        node_id = todo.pop()
+        for parent in (*parents.get(node_id, ()), *mates.get(node_id, ())):
             if parent not in keep:
                 keep.add(parent)
                 todo.append(parent)
-    return {
+    part = {
         **doc,
         "nodes": [n for n in doc["nodes"] if n["node_id"] in keep],
         "edges": [e for e in doc["edges"] if e["to_node"] in keep],
     }
+    if choices := _choices(doc):
+        # a group holds nodes, or groups of its own outermost one: all of them are kept or none
+        gone = {n for n in mates if n not in keep}
+        for _ in choices:  # inner groups first or last: each round finds one level more
+            gone |= {g["group_id"] for g in choices if set(g["members"]) & gone}
+        part["groups"] = [g for g in doc["groups"] if g.get("group_id") not in gone]
+    return part
 
 
 def fingerprint(doc: dict[str, Any], node_id: str, registry: Registry, seed: int) -> str:
     """Hash of what decides ``node_id``'s results in ``doc``: the blocks, versions and
     params of the node and its ancestors, the edges between them in file order (the
-    order of a ``multiple`` input), and the run ``seed`` when one of them takes ``rng`` or
-    is a search or nested CV node (R105 c; the cache key's rule). Positions, labels and edge ids do not count."""
+    order of a ``multiple`` input), the values to try, tests and executable groups (ADR-013),
+    and the run ``seed`` when one of them takes ``rng`` or
+    is a search, nested CV or validation node (R105 c; the cache key's rule). Positions, labels and edge ids do not count."""
     part = cut(doc, [node_id])
     nodes = sorted(
-        [n["node_id"], n["block_id"], n.get("block_version"), n.get("params", {})]
+        [n["node_id"], n["block_id"], n.get("block_version"), n.get("params", {}), n.get("try"), n.get("tests")]
         for n in part["nodes"]
-    )
+    )  # fmt: skip
     wires = [[e["from_node"], e["from_port"], e["to_node"], e["to_port"]] for e in part["edges"]]
     random = any(_takes_rng(n["block_id"], registry) for n in part["nodes"])
-    mark = [nodes, wires, seed if random else None]
+    choices = [{k: v for k, v in g.items() if k != "folded"} for g in _choices(part)]
+    mark = [nodes, wires, choices, seed if random else None]
     return hashlib.sha256(json.dumps(mark, sort_keys=True).encode()).hexdigest()
 
 
 def _takes_rng(block_id: str, registry: Registry) -> bool:
-    if block_id in (GRID_SEARCH, NESTED_CV):  # seeded through params too (the cache's always_seed)
+    if block_id in (
+        GRID_SEARCH,
+        NESTED_CV,
+        VALIDATION,
+    ):  # seeded through params too (the cache's always_seed)
         return True
     if block_id not in registry:
         return False
