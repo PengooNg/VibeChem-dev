@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/hints/HintPopup.test.tsx — the popup: one sentence, 8 s, paused by the pointer
+// or focus; a plain bar under reduced motion (plan_phase7.md §3.4).
+import "@/i18n";
+
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { HintPopup } from "./HintPopup";
+import { bindHints, showHint, useHints } from "./hintsState";
+
+const motion = vi.hoisted(() => ({ reduced: false }));
+vi.mock("motion/react", () => ({ useReducedMotion: () => motion.reduced }));
+
+const TEXT = "Drag from a port dot to wire blocks together.";
+
+let anchor: HTMLElement;
+beforeEach(() => {
+  vi.useFakeTimers();
+  motion.reduced = false;
+  localStorage.clear();
+  bindHints(null);
+  anchor = document.body.appendChild(document.createElement("button"));
+  render(<HintPopup />);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  document.body.replaceChildren();
+});
+
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const open = () => act(() => void showHint("drag_from_port", anchor));
+const popup = () => screen.getByRole("group", { name: "Hint" });
+const ignored = () => useHints.getState().ignoredCount["drag_from_port"] ?? 0;
+
+describe("HintPopup", () => {
+  it("shows the sentence and goes after 8 s, counted as ignored", () => {
+    expect(screen.queryByText(TEXT)).toBeNull();
+    open();
+    expect(screen.getByRole("status").textContent).toContain(TEXT);
+    wait(7999);
+    expect(screen.queryByText(TEXT)).not.toBeNull();
+    wait(1);
+    expect(screen.queryByText(TEXT)).toBeNull();
+    expect(ignored()).toBe(1);
+  });
+
+  it("stops its countdown under the pointer and goes on from there", () => {
+    open();
+    wait(5000);
+    fireEvent.pointerEnter(popup());
+    expect(document.querySelector<SVGElement>(".hint-outline")?.style.animationPlayState).toBe(
+      "paused",
+    );
+    wait(60_000);
+    expect(ignored()).toBe(0);
+    fireEvent.pointerLeave(popup());
+    wait(2999);
+    expect(ignored()).toBe(0);
+    wait(1);
+    expect(ignored()).toBe(1);
+  });
+
+  it("stops its countdown while it has the focus", () => {
+    open();
+    const dismiss = screen.getByRole("button", { name: "Dismiss hint" });
+    fireEvent.focus(dismiss);
+    wait(60_000);
+    expect(ignored()).toBe(0);
+    fireEvent.blur(dismiss, { relatedTarget: anchor });
+    wait(8000);
+    expect(ignored()).toBe(1);
+  });
+
+  it("is hidden and waits while the user drags or types", () => {
+    open();
+    wait(1000);
+    act(() => useHints.setState({ typing: true }));
+    expect(screen.queryByRole("group", { name: "Hint" })).toBeNull(); // visibility: hidden
+    wait(60_000);
+    expect(ignored()).toBe(0);
+    act(() => useHints.setState({ typing: false }));
+    wait(7000);
+    expect(ignored()).toBe(1);
+  });
+
+  it("counts a dismiss as ignored", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss hint" }));
+    expect(screen.queryByText(TEXT)).toBeNull();
+    expect(ignored()).toBe(1);
+    wait(8000);
+    expect(ignored()).toBe(1);
+  });
+
+  it("does not count a hint whose anchor left the page", () => {
+    open();
+    anchor.remove();
+    wait(8000);
+    expect(screen.queryByText(TEXT)).toBeNull();
+    expect(ignored()).toBe(0);
+  });
+
+  it("draws the countdown as an outline", () => {
+    open();
+    expect(document.querySelector("svg rect.hint-outline")).not.toBeNull();
+    expect(document.querySelector(".hint-bar")).toBeNull();
+  });
+
+  it("draws a plain bar instead under reduced motion", () => {
+    motion.reduced = true;
+    open();
+    expect(document.querySelector("svg rect.hint-outline")).toBeNull();
+    expect(document.querySelector(".hint-bar")).not.toBeNull();
+  });
+});

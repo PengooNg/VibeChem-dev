@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* app/renderer/src/hints/hints.css — the hint's own colour and its 8 s countdown (plan_phase7.md
+   §3.4). The colour is apart from the accent and the state colours; at least 3:1 on --surface. */
+.hint-popup {
+  --hint: #9a3f8f;
+}
+[data-theme="moonlight"] .hint-popup {
+  --hint: #e6a3dc;
+}
+
+@keyframes hint-outline-countdown {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes hint-bar-countdown {
+  to {
+    scale: 0 1;
+  }
+}
+
+/* The outline is the popup's border; it runs out along its own path (`pathLength="100"`). */
+.hint-outline {
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: 5px;
+  fill: none;
+  stroke: var(--hint);
+  stroke-width: 2px;
+  stroke-dasharray: 100;
+  animation: hint-outline-countdown linear forwards;
+}
+
+/* Reduced motion: a plain bar that shortens in eight steps. */
+.hint-bar {
+  height: 2px;
+  background: var(--hint);
+  transform-origin: left;
+  animation: hint-bar-countdown steps(8, end) forwards;
+}
