@@ -37,6 +37,7 @@ from vibechem_core.data import FoldSet, SpectralDataset
 from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, FoldPlan, Task, fold_rows
+from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.graph import Y_PORT, node_meta
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
@@ -365,6 +366,6 @@ def execute_permutation(perm_seed: int, job: PermutationJob) -> PermutationScore
         return score_tr, score_cv
 
     # Original unpermuted run already logged node-level warnings (e.g. VALIDATION_GROUPS_IGNORED).
-    with warnings.catch_warnings():
+    with WARNINGS_LOCK, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return score_round(corr, _score)
