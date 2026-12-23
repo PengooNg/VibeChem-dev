@@ -122,7 +122,7 @@ test("importing into an open template fills its Dataset block, with no second on
         Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, GASOLINE_CSV);
     await window.getByRole("banner").getByRole("button", { name: "Import data" }).click();
-    const panel = window.getByRole("complementary", { name: "Import data" });
+    const panel = window.getByRole("dialog", { name: "Import data" });
     await panel.getByRole("button", { name: "Import", exact: true }).click({ timeout: 30_000 });
     await expect(panel).toBeHidden({ timeout: 30_000 });
 

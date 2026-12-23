@@ -5,6 +5,7 @@
 // the app opens it once. With `longRun`, a repeated cross-validation of a PLS model follows SNV,
 // so that a run takes long enough to be interrupted. `engineApi`, `importCsv` and `seedPipeline`
 // are the parts, for tests that need another pipeline.
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import type { Page } from "@playwright/test";
@@ -59,8 +60,22 @@ export async function engineApi(window: Page): Promise<Api> {
 export const post = <T>(api: Api, path: string, body: unknown) =>
   api<T>(path, { method: "POST", body: JSON.stringify(body) });
 
+/** The datasets of the project in `folder`, which the app has open (DATA_MODEL.md §2.5). */
+export async function projectDatasets(
+  window: Page,
+  folder: string,
+): Promise<Record<string, unknown>[]> {
+  const manifest = await readFile(join(folder, "project.json"), "utf8");
+  const { project_id } = JSON.parse(manifest) as { project_id: string };
+  const api = await engineApi(window);
+  const { datasets } = await api<{ datasets: Record<string, unknown>[] }>(
+    `/projects/${project_id}/datasets`,
+  );
+  return datasets;
+}
+
 /** Create a project in `folder` and import the gasoline NIR CSV with the suggested roles. */
-export async function importCsv(api: Api, folder: string) {
+export async function importCsv(api: Api, folder: string, signalUnit = "absorbance") {
   const { project_id } = await post<{ project_id: string }>(api, "/projects", {
     path: folder,
     name: "SNV demo",
@@ -81,7 +96,7 @@ export async function importCsv(api: Api, folder: string) {
       metadata: roles.metadata,
       spectral_columns: { from: roles.spectral_columns.from, to: roles.spectral_columns.to },
       axis_unit: roles.spectral_columns.axis_unit ?? fail("no axis unit detected"),
-      signal_unit: "absorbance",
+      signal_unit: signalUnit,
     },
     interpolate_to: null,
   });

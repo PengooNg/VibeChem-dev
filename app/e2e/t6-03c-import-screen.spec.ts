@@ -54,9 +54,9 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     );
 
     await window.getByRole("main").getByRole("button", { name: "Import data" }).click();
-    const panel = window.getByRole("complementary", { name: "Import data" });
+    const panel = window.getByRole("dialog", { name: "Import data" });
     await expect(panel).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByText(/2 rows/)).toBeVisible();
+    await expect(panel.getByText(/^2 samples × /)).toBeVisible();
     await panel.getByRole("button", { name: "Import", exact: true }).click();
     await expect(panel).toBeHidden({ timeout: 30_000 });
     await expect(window.locator(".react-flow__node")).toHaveCount(1);
@@ -116,6 +116,8 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
       join(folder, "missing.csv"),
     );
     await window.getByRole("main").getByRole("button", { name: "Import data" }).click();
-    await expect(window.getByRole("alert")).toBeVisible({ timeout: 30_000 });
+    // The window stays open and says why the file cannot be read.
+    await expect(panel.getByRole("alert")).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   });
 });
