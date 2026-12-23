@@ -5,7 +5,7 @@ Block:          Violin plot
 Class:          plot
 Ports:          in  -> spectra | table | results : Spectra | Table | Results (one of them)
                 out -> figure   : Figure
-                out -> selected : Table
+                out -> selected : Spectra (from a Spectra input), else Table
 Reference:      Hintze & Nelson (1998), Am. Stat. 52(2), 181-184;
                 Virtanen et al. (2020), Nat. Methods 17, 261-272 (SciPy)
 METHODS:        — (display; the statistics are defined below)
@@ -27,8 +27,8 @@ import numpy as np
 
 from vibechem_core.block import Block, Param
 from vibechem_core.blocks.plot._common import (
+    OUTPUTS,
     TABLE_INPUTS,
-    TABLE_OUTPUTS,
     Item,
     PlotParams,
     Table,
@@ -69,7 +69,7 @@ class ViolinPlot(Block):
     fitted = False
     cost = "light"
     inputs = TABLE_INPUTS
-    outputs = TABLE_OUTPUTS
+    outputs = OUTPUTS
     params_type = ViolinParams
     implementation = ("scipy", "scipy.stats.gaussian_kde")
 

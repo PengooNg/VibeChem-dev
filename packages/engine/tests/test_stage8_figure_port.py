@@ -8,28 +8,16 @@ from typing import Any
 
 import pytest
 
-from vibechem_core import block as block_module
-from vibechem_core.blocks.data.dataset import Dataset
+from vibechem_core.block import PORT_TYPES
+from vibechem_core.blocks import default_registry
 from vibechem_core.registry import Registry
 from vibechem_engine.graph import validate_graph
 from vibechem_engine.ports import edge_rule, is_compatible, port_types_payload
 
-# See test_stage8_plot_blocks.py: does nothing once core's PORT_TYPES lists ``Figure``.
-WITH_FIGURE = block_module.PORT_TYPES | {"Figure"}
-with pytest.MonkeyPatch.context() as patch:
-    patch.setattr(block_module, "PORT_TYPES", WITH_FIGURE)
-    from vibechem_core.blocks.plot.combine import CombinePlots
-    from vibechem_core.blocks.plot.scatter import ScatterPlot
-    from vibechem_core.blocks.plot.spectra import SpectraPlot
-
 
 @pytest.fixture
-def registry(monkeypatch: pytest.MonkeyPatch) -> Registry:
-    monkeypatch.setattr(block_module, "PORT_TYPES", WITH_FIGURE)
-    found = Registry()
-    for block in (Dataset, SpectraPlot, ScatterPlot, CombinePlots):
-        found.register(block)
-    return found
+def registry() -> Registry:
+    return default_registry()
 
 
 def issues(registry: Registry, *extra: tuple[str, str, str, str]) -> list[tuple[str, str | None]]:
@@ -56,7 +44,7 @@ def test_figure_port_is_listed_and_converts_to_nothing() -> None:
     }  # fmt: skip
     assert is_compatible("Figure", "Figure")
     assert edge_rule("Figure", "Figure") is None
-    for name in block_module.PORT_TYPES - {"Figure"}:
+    for name in PORT_TYPES - {"Figure"}:
         assert not is_compatible("Figure", name)
         assert not is_compatible(name, "Figure")
 

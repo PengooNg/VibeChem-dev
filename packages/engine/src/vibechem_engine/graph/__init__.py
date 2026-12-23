@@ -17,7 +17,10 @@ not have is ``PIPELINE_PORT_UNKNOWN`` (R50); edges touching an unknown block are
 A ``data.dataset`` node has the output ports its ``output_ports`` parameter names
 (:func:`node_meta`); a bad value is ``BLOCK_PARAM_INVALID`` and skips the node's edges too.
 The ``y`` input of a model takes a dataset or a table as it is, so :func:`known_metas` gives
-that port the type of what is wired into it: no conversion (Stage 7.4).
+that port the type of what is wired into it: no conversion (Stage 7.4). A plot hands its
+rows on as they came in, so its ``selected`` output is ``Spectra`` or ``Table`` by what is
+wired into the plot (:func:`_with_plot_types`): a table into a block that needs spectra is
+``PIPELINE_PORT_TYPE_MISMATCH`` before anything runs.
 A repeated ``node_id`` or an edge to a missing node is a malformed document, which the
 pipeline file rejects at load (T2.03), so it raises ``ValueError``. A missing key raises
 ``KeyError``.
@@ -38,7 +41,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, Literal
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta, port
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta, Port, port
 from vibechem_core.blocks.data.dataset import DATASET_PORT, Dataset, dataset_output_ports
 from vibechem_core.errors import ErrorParam, ParamError
 from vibechem_core.registry import Registry
@@ -116,6 +119,43 @@ def _port_types(meta: BlockMeta, direction: Literal["inputs", "outputs"]) -> dic
     return {p.port_id: p.port_type for p in getattr(meta, direction)}
 
 
+def _retyped(ports: Iterable[Port], port_id: str, port_type: str) -> tuple[Port, ...]:
+    return tuple(replace(p, port_type=port_type) if p.port_id == port_id else p for p in ports)
+
+
+def _with_plot_types(
+    metas: Mapping[str, BlockMeta], edges: Iterable[Mapping[str, Any]]
+) -> dict[str, BlockMeta]:
+    """``metas`` with the port types the plots that take several kinds of input have here.
+
+    Such a plot declares its ``selected`` output as ``Spectra``. It is a ``Table`` when the plot
+    is fed by a table, results or a model. The ``table`` input takes ``Spectra`` as they are.
+    """
+    found = dict(metas)
+    plots = {
+        n
+        for n, m in metas.items()
+        if m.block_class == "plot" and "table" in _port_types(m, "inputs")
+    }
+    feeds = [e for e in edges if e["to_node"] in plots and e["from_node"] in metas]
+    for node_id in {e["to_node"] for e in feeds} - {
+        e["to_node"] for e in feeds if e["to_port"] == "spectra"
+    }:
+        meta = metas[node_id]
+        found[node_id] = replace(meta, outputs=_retyped(meta.outputs, "selected", "Table"))
+    into_tables = [e for e in feeds if e["to_port"] == "table"]
+    for _ in plots:  # each round follows a chain of plots one plot further
+        before = dict(found)
+        for e in into_tables:
+            if _port_types(found[e["from_node"]], "outputs").get(e["from_port"]) == "Spectra":
+                node_id, meta = e["to_node"], metas[e["to_node"]]
+                inputs = _retyped(meta.inputs, "table", "Spectra")
+                found[node_id] = replace(meta, inputs=inputs)
+        if found == before:
+            break
+    return found
+
+
 def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[GraphIssue]:
     """All static graph problems of ``pipeline``, in edge order, then node order.
 
@@ -141,6 +181,7 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
             unknown.add(node_id)
             issues.append(GraphIssue(error.code, node_id, params=error.params))
 
+    metas = _with_plot_types(metas, pipeline["edges"])
     search = SearchGraph(pipeline, metas, registry)
 
     def in_group(node_id: str, port_id: str) -> bool:
@@ -213,6 +254,7 @@ def known_metas(pipeline: Mapping[str, Any], registry: Registry) -> dict[str, Bl
         if n["block_id"] in registry:
             with contextlib.suppress(ParamError):
                 metas[n["node_id"]] = node_meta(n, registry)
+    metas = _with_plot_types(metas, pipeline["edges"])
     for e in pipeline["edges"]:
         src, meta = metas.get(e["from_node"]), metas.get(e["to_node"])
         if src is None or meta is None or meta.block_class != "model" or e["to_port"] != Y_PORT:

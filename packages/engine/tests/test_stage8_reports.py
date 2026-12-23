@@ -448,6 +448,19 @@ def test_a_leaky_result_warns_in_every_form_and_format() -> None:
         assert EN["leakage_warning"] in markdown
 
 
+def test_the_leak_alert_stays_when_the_other_warnings_are_left_out() -> None:
+    results = replace(_source().results, leakage_safe=False)
+    leaky = _source(results=results, warnings=("Kept 59 of 60 rows",))
+    for form in ("summary", "full", "methods_text"):
+        options = _opts(form=form, include_warnings=False)
+        markdown, _ = render_markdown(leaky, KEYS, options, "r_assets")
+        for text in (
+            render_report(leaky, KEYS, options), render_text(leaky, KEYS, options), markdown,
+        ):  # fmt: skip
+            assert EN["leakage_warning"] in text
+            assert "Kept 59 of 60 rows" not in text
+
+
 def test_an_asked_for_canvas_picture_that_is_missing_is_said_not_hidden() -> None:
     assert EN["canvas_missing"] in render_report(_source(), KEYS, _opts(include_canvas_image=True))
     assert EN["canvas_missing"] not in render_report(_source(), KEYS, _opts())

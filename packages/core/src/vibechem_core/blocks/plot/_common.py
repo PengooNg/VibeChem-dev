@@ -45,9 +45,12 @@ TABLE_INPUTS: tuple[Port, ...] = (
     port("results", "Results", required=False),
 )
 """One of these is connected. Three ports, not one ``Table`` port: the engine refuses the
-implicit ``Spectra``/``Results`` -> ``Table`` views of DATA_MODEL.md §4.4 until it runs them."""
-TABLE_OUTPUTS: tuple[Port, ...] = (port("figure", "Figure"), port("selected", "Table"))
-SPECTRA_OUTPUTS: tuple[Port, ...] = (port("figure", "Figure"), port("selected", "Spectra"))
+implicit ``Spectra``/``Results`` -> ``Table`` views of DATA_MODEL.md §4.4 until it runs them.
+``table`` also takes the ``Spectra`` another plot's ``selected`` hands on."""
+OUTPUTS: tuple[Port, ...] = (port("figure", "Figure"), port("selected", "Spectra"))
+"""``selected`` holds the input's rows in the input's own form (Quan's option B): whole spectra
+of a ``Spectra`` input, a ``Table`` of any other. It declares ``Spectra`` so that it may be wired
+to either; the graph rules give it the type it has in a pipeline (``vibechem_engine.graph``)."""
 
 # Columns that name rows or positions: never picked as the values to plot by default.
 _NOT_VALUES = frozenset({"row_index", "sample_id", "group_id", "fold", "repeat", "axis", "lv"})
@@ -241,9 +244,11 @@ class PlotData:
     spectra: SpectralDataset | None = None
     units: Mapping[str, str | None] = field(default_factory=dict[str, str | None])
 
-    def select(self, params: PlotParams) -> tuple[Selection, Table]:
+    def select(self, params: PlotParams) -> tuple[Selection, Table | SpectralDataset]:
         """The selection and the ``selected`` output (every row without a selection)."""
         found = select_rows(self.rows, params.selected_rows)
+        if self.spectra is not None:
+            return found, selected_spectra(self.spectra, found)
         columns = self.columns
         return found, {k: v[found.mask] for k, v in columns.items()} if found.rows else columns
 
@@ -344,7 +349,7 @@ def _text(value: object) -> str:
 
 def load(
     spectra: SpectralDataset | None = None,
-    table: Table | None = None,
+    table: Table | SpectralDataset | None = None,
     results: Results | None = None,
     model: State | None = None,
     *,
@@ -362,6 +367,8 @@ def load(
             },
         )
     units: dict[str, str | None] = {}
+    if isinstance(table, SpectralDataset):
+        spectra, table = table, None
     if spectra is not None:
         table, units = _spectra_table(spectra)
     elif results is not None:

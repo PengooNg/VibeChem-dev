@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from vibechem_core.block import State
 from vibechem_core.blocks.data.dataset import dataset_output_ports
 from vibechem_core.blocks.model.pls import vip
+from vibechem_core.blocks.plot._common import FigureSpec
 from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_core.metrics import confusion_matrix
 from vibechem_engine.api import preview
@@ -273,6 +274,16 @@ def summary(value: object, producer: Producer) -> dict[str, Any]:
                 "leakage_safe": value.leakage_safe,
                 "per_column": _finite(value.details.get("per_column")),
                 "confusion": confusion, **_result_diagnostics(value)}  # fmt: skip
+    if isinstance(value, FigureSpec):
+        return {
+            "kind": value.kind,
+            "title": value.title,
+            "n_series": len(value.series),
+            "subplots": {k: value.subplots[k] for k in ("rows", "cols", "titles")},
+            "axis_labels": dict(value.axis_labels),
+            "n_selected": len(value.selected_indices),
+            "warnings": [dict(w) for w in value.warnings],
+        }
     table = cast(Mapping[str, Any], value)  # a Table: column -> array
     columns = [(name, np.asarray(column)) for name, column in table.items()]
     return {
@@ -280,6 +291,13 @@ def summary(value: object, producer: Producer) -> dict[str, Any]:
         "columns": [{"name": n, "dtype": _DTYPES.get(a.dtype.kind, "string"), "unit": None}
                     for n, a in columns],
     }  # fmt: skip
+
+
+def _port_type(value: object, producer: Producer) -> str:
+    """The port type of ``value``: a plot declares ``selected`` as ``Spectra``, and hands on a
+    ``Table`` when it was fed by one."""
+    is_table = producer.port_type == "Spectra" and not isinstance(value, SpectralDataset)
+    return "Table" if is_table else producer.port_type
 
 
 def data_columns(value: object, table: str | None) -> _Columns:
@@ -337,6 +355,8 @@ def data_columns(value: object, table: str | None) -> _Columns:
                 ]
             return columns
         raise invalid(("path", "result_key"), "A Model or Transform has no table")
+    if isinstance(value, FigureSpec):
+        raise invalid(("path", "result_key"), "A Figure has no table")
     if table is not None:
         raise invalid(("query", "table"), "Only Results have named tables")
     if isinstance(value, SpectralDataset):  # the §4.4 table view, plus row_index
@@ -426,7 +446,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             value = value_of(path, result_key, producer)
             return {
                 "result_key": result_key,
-                "port_type": producer.port_type,
+                "port_type": _port_type(value, producer),
                 "producer": {"node_id": producer.node_id, "block_id": producer.block_id,
                              "block_version": producer.block_version},
                 "created_at": created,
@@ -466,8 +486,9 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     ) -> Response:
         with session.lock:
             path, producer, _, _ = known(project_id, result_key)
-            view = view or _DEFAULT_VIEW.get(producer.port_type)
             value = value_of(path, result_key, producer)
+            port_type = _port_type(value, producer)
+            view = view or _DEFAULT_VIEW.get(port_type)
             if view == "spectra" and isinstance(value, SpectralDataset):
                 content, mode = preview.spectra(value, width=width, rows=rows,
                                                 max_lines=max_lines, color_by=color_by,
@@ -481,12 +502,10 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 metrics = [("metric", np.array(names, dtype=np.str_)),
                            ("value", np.array([value.metrics[n] for n in names], dtype=float))]  # fmt: skip
                 content, mode = columns_to_arrow(metrics), "table"
-            elif view == "table" and not isinstance(value, State):
+            elif view == "table" and not isinstance(value, State | FigureSpec):
                 content, mode = preview.table(data_columns(value, None), rows), "table"
             else:
-                raise invalid(
-                    ("query", "view"), f"No {view or ''} preview for a {producer.port_type}"
-                )
+                raise invalid(("query", "view"), f"No {view or ''} preview for a {port_type}")
         return Response(content, media_type=ARROW_STREAM, headers={PREVIEW_MODE_HEADER: mode})
 
     @router.get("/projects/{project_id}/cache", **documented(CacheInfo))
@@ -539,8 +558,8 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 if value is None or producer is None:
                     state = "stale" if state == "done" else state
                     continue
-                found.append({"port_id": port.port_id, "port_type": port.port_type, "result_key": key,
-                              "summary": summary(value, producer)})  # fmt: skip
+                found.append({"port_id": port.port_id, "port_type": _port_type(value, producer),
+                              "result_key": key, "summary": summary(value, producer)})  # fmt: skip
             return {"node_id": node_id, "state": state, "outputs": found}
 
     @router.post(
