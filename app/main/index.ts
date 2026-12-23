@@ -212,6 +212,9 @@ function createWindow(): void {
     height: 800,
     minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
     minHeight: 600,
+    // macOS clamps BrowserWindow.setContentSize to its virtual display (1024×768 on headless CI)
+    // unless enableLargerThanScreen is set; Linux/Windows allow it by default. Dev/e2e only.
+    enableLargerThanScreen: devServerUrl !== null,
     show: false,
     ...(icon !== undefined ? { icon } : {}),
     webPreferences: {
