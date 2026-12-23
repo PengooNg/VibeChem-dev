@@ -93,7 +93,14 @@
       "card_other": "{{name}}, {{count}} items",
       "more_one": "{{count}} more",
       "more_other": "{{count}} more",
-      "add": "Add to {{name}}"
+      "add": "Add to {{name}}",
+      "kfold": "{{k, number}}-fold",
+      "choices_one": "{{count, number}} choice",
+      "choices_other": "{{count, number}} choices",
+      "lv": "LV",
+      "accuracy": "accuracy",
+      "p_value": "p-value",
+      "range": "{{from}}–{{to}} (step {{step}})"
     },
     "exec_group": {
       "best_of": "Best of",
@@ -109,7 +116,14 @@
       "winner": "Best after the last run: {{name}}",
       "use_winner": "Use this: {{name}}",
       "use_this": "Use this",
-      "fold": "Fold {{name}}"
+      "fold": "Fold {{name}}",
+      "does_not_fit": "This block cannot stand in this group."
+    },
+    "click_to_run": "Click to run it.",
+    "limit": {
+      "fits": "{{fits, number}} fits. Limit: {{limit, number}}.",
+      "values": "{{values, number}} values to compute. Limit: {{limit, number}}.",
+      "memory": "Needs {{needed}} GB of memory; {{free}} GB are free."
     }
   },
   "state": {
@@ -1648,7 +1662,13 @@
       "imaging": "Imaging",
       "deploy": "Deploy & report"
     },
-    "search_short": "Search (/)"
+    "search_short": "Search (/)",
+    "groups": "Groups",
+    "group_tip": {
+      "best_of": "Tries the steps in any order, and without some of them.",
+      "one_of": "Tries each block and uses one.",
+      "all_of": "Keeps the steps together, in this order."
+    }
   },
   "project": {
     "none": "No project open",
@@ -2607,7 +2627,10 @@
       "runs_itself_one": "Runs by itself up to {{count, number}} round with this data.",
       "runs_itself_other": "Runs by itself up to {{count, number}} rounds with this data.",
       "test_method": "Test set",
-      "scheme": "Folds"
+      "scheme": "Folds",
+      "tests": "Tests",
+      "inner": "{{name}} (inside)",
+      "run_first": "Run this block to see its folds."
     }
   }
 }

@@ -93,7 +93,14 @@
       "card_other": "{{name}}, {{count}} mục",
       "more_one": "còn {{count}} mục",
       "more_other": "còn {{count}} mục",
-      "add": "Thêm vào {{name}}"
+      "add": "Thêm vào {{name}}",
+      "kfold": "{{k, number}}-fold",
+      "choices_one": "{{count, number}} lựa chọn",
+      "choices_other": "{{count, number}} lựa chọn",
+      "lv": "LV",
+      "accuracy": "độ chính xác",
+      "p_value": "giá trị p",
+      "range": "{{from}}–{{to}} (bước {{step}})"
     },
     "exec_group": {
       "best_of": "Tốt nhất trong",
@@ -109,7 +116,14 @@
       "winner": "Tốt nhất sau lần chạy trước: {{name}}",
       "use_winner": "Dùng mục này: {{name}}",
       "use_this": "Dùng mục này",
-      "fold": "Thu gọn {{name}}"
+      "fold": "Thu gọn {{name}}",
+      "does_not_fit": "Khối này không thể đặt trong nhóm này."
+    },
+    "click_to_run": "Nhấp để chạy.",
+    "limit": {
+      "fits": "{{fits, number}} lần khớp. Giới hạn: {{limit, number}}.",
+      "values": "{{values, number}} giá trị cần tính. Giới hạn: {{limit, number}}.",
+      "memory": "Cần {{needed}} GB bộ nhớ; còn trống {{free}} GB."
     }
   },
   "state": {
@@ -1648,7 +1662,13 @@
       "imaging": "Ảnh phổ",
       "deploy": "Triển khai và báo cáo"
     },
-    "search_short": "Tìm kiếm (/)"
+    "search_short": "Tìm kiếm (/)",
+    "groups": "Nhóm",
+    "group_tip": {
+      "best_of": "Thử các bước theo mọi thứ tự và có thể bỏ qua một số bước.",
+      "one_of": "Thử từng khối và chọn một khối tốt nhất.",
+      "all_of": "Giữ các bước cùng nhau theo đúng thứ tự này."
+    }
   },
   "project": {
     "none": "Chưa mở dự án",
@@ -2607,7 +2627,10 @@
       "runs_itself_one": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này.",
       "runs_itself_other": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này.",
       "test_method": "Tập kiểm tra",
-      "scheme": "Fold"
+      "scheme": "Fold",
+      "tests": "Phép kiểm định",
+      "inner": "{{name}} (bên trong)",
+      "run_first": "Chạy khối này để xem các fold."
     }
   }
 }
