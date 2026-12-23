@@ -40,12 +40,13 @@ Rules
   (``_is_sample_row``), the file is refused: reason ``axis`` with ``row``. An empty
   header cell is named ``column_<n>`` (1-based); such a column is dropped if all its
   cells are empty.
-- Samples in columns: when the first column under the header is a strictly increasing or
-  decreasing run of at least 3 numbers and every other column is numeric, the first column
-  is the axis and every further column is one sample, named by its header; the table is
-  turned round and the names become the column ``sample``. Not when the header holds a
-  spectral run or a known column name, or the first column only counts rows (0 or 1, step
-  1). ``orientation`` overrides the guess.
+- Samples in columns: when the first header cell is empty or names a spectral axis
+  (``Wavelength (nm)``, ``cm-1``, ``x``), the first column under it is a strictly
+  increasing or decreasing run of at least 3 numbers and every other column is numeric,
+  the first column is the axis and every further column is one sample, named by its
+  header; the table is turned round and the names become the column ``sample``. Not when
+  the header holds a spectral run, a known column name or ``id_column``, or the first
+  column only counts rows (0 or 1, step 1). ``orientation`` overrides the guess.
 - ``header_row`` names the header row (1-based, among the rows that are neither blank nor
   comments); the rows above it become ``title_rows``, and it is never taken for data.
 - Missing-value words: ``NA``, ``n.d.`` and ``-`` (any case) are empty cells of a
@@ -135,6 +136,13 @@ _THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
 # Bytes that Western (cp1252) text does not have: 0x81, which is unused there, or two
 # double-byte characters in a row whose lead bytes would be punctuation marks.
 _SHIFT_JIS = re.compile(rb"\x81[\x40-\x7e\x80-\xfc]|(?:[\x82-\x9f][\x40-\x7e\x80-\xfc]){2}")
+
+# A header cell (lower case) made only of names and units of a spectral axis.
+_AXIS_LABEL = re.compile(
+    r"(?:(?:wave[ _-]?(?:length|number)s?|raman|shift|axis|x|freq(?:uency)?|energy"
+    r"|nm|[u\u00b5\u03bc]m|ev|cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm)(?![a-z0-9])"
+    r"|[\s_.,:/()\[\]-])+"
+)
 
 _MAX_TITLE_LINES = 10
 _MIN_AXIS_ROWS = 3  # fewer numbers are in order by chance too often
@@ -731,7 +739,7 @@ def _build_table(
     in_columns = (
         headerless
         or orientation == "columns"
-        or (orientation == "auto" and _samples_in_columns(points))
+        or (orientation == "auto" and _samples_in_columns(points, id_column))
     )
     if in_columns and not headerless:
         rows, points = _turned_round(rows, points)
@@ -812,12 +820,16 @@ def _build_table(
     )
 
 
-def _samples_in_columns(rows: Sequence[Sequence[Cell]]) -> bool:
+def _samples_in_columns(rows: Sequence[Sequence[Cell]], id_column: str | None) -> bool:
     """The first column is an axis and every further column one sample (module rules)."""
     header, body = [_text(cell) for cell in rows[0]], rows[1:]
     if len(body) < _MIN_AXIS_ROWS or _spectral_run(header):
         return False
+    if header[0] and not _AXIS_LABEL.fullmatch(header[0].lower()):
+        return False  # sample numbers or a lab value, in order by chance
     if any(_normalised(name) in _KNOWN_NAMES for name in header):
+        return False
+    if id_column in [name or f"column_{i + 1}" for i, name in enumerate(header)]:
         return False
     first, n_text = _numbers([row[0] for row in body])
     if n_text or not _strictly_monotonic(first):

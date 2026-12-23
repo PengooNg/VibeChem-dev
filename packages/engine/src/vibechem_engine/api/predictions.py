@@ -28,10 +28,10 @@ from vibechem_engine.api.records import Producer
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import read_model
-from vibechem_engine.formats.package import predict
+from vibechem_engine.formats.package import fits_axis, predict
 from vibechem_engine.ids import new_id
 from vibechem_engine.project import not_writable
-from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
+from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset_outputs
 from vibechem_engine.runners.cached import encode
 
 __all__ = ["make_predictions_router"]
@@ -69,7 +69,11 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
             raise invalid(
                 ("body", "model_path"), f"Cannot read the file: {exc.strerror or exc}"
             ) from None
-        result = predict(package, load_dataset(path, body.dataset_id))
+        # the output with the model's axis, else the first one: predict names the mismatch
+        outputs = list(load_dataset_outputs(path, body.dataset_id).values())
+        ad = package.manifest.applicability
+        data = next((d for d in outputs if ad is not None and fits_axis(ad, d.axis)), outputs[0])
+        result = predict(package, data)
         result_key = _store(
             runs, project_id, cap, path, package, model_path, body.dataset_id, result.table
         )

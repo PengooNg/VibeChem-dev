@@ -4,7 +4,9 @@
 and the fixed limits that say whether a node may run by itself (plan_phase7.md §6.6).
 
 Reads only dataset metadata (``state.json``, never ``.npy`` arrays) and propagates
-``(n_samples, n_variables)`` along the DAG in topological order. Disconnected nodes,
+``(n_samples, n_variables)`` along the DAG in topological order; a named output of a
+dataset has its own ``n_variables``, and a node with several inputs takes the largest.
+Disconnected nodes,
 unknown datasets, unknown blocks and cyclic subgraphs yield ``None`` (never an error).
 A ``light`` block whose estimate exceeds :data:`AUTO_RUN_HEAVY_THRESHOLD_S` (2 s) is
 treated as heavy by the auto-run lane.
@@ -18,13 +20,14 @@ from __future__ import annotations
 import logging
 import math
 from collections import deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
 import psutil
 
+from vibechem_core.blocks.data.dataset import DATASET_PORT
 from vibechem_core.errors import ParamError
 from vibechem_core.registry import Registry
 from vibechem_engine.api.limits import (
@@ -104,15 +107,26 @@ def _topo_order(doc: Mapping[str, Any]) -> list[dict[str, Any]]:
     return order
 
 
-def _dataset_shape(path: Path, project: ProjectFile, dataset_id: object) -> tuple[int, int] | None:
+type _Shape = tuple[int, int]
+
+
+def _dataset_shapes(path: Path, project: ProjectFile, dataset_id: object) -> dict[str, _Shape]:
+    """Shape of each output by port id, ``spectra`` being the first; empty when not known."""
     if not isinstance(dataset_id, str) or dataset_id not in project.datasets:
-        return None
+        return {}
     try:
         info = dataset_info(path, dataset_id)
-        return int(info["n_samples"]), int(info["n_variables"])
+        n = int(info["n_samples"])
+        shapes = {str(o["port_id"]): (n, int(o["n_variables"])) for o in info["outputs"]}
+        return {DATASET_PORT: (n, int(info["n_variables"])), **shapes}
     except (OSError, KeyError, TypeError, ValueError):
         _log.warning("estimates: cannot read dataset %s metadata", dataset_id, exc_info=True)
-        return None
+        return {}
+
+
+def _largest(shapes: Iterable[_Shape | None]) -> _Shape | None:
+    """The shape with the most variables (the first of equals)."""
+    return max((s for s in shapes if s is not None), key=lambda s: s[1], default=None)
 
 
 def _estimate_node(
@@ -200,7 +214,8 @@ def _visits(
     for edge in doc["edges"]:
         if edge["to_node"] in incoming:
             incoming[edge["to_node"]].append(edge)
-    shapes: dict[str, tuple[int, int] | None] = {}
+    shapes: dict[str, _Shape | None] = {}
+    output_shapes: dict[tuple[str, str], _Shape] = {}  # of data nodes, by port
     folds_of: dict[str, int | None] = {}
     for node in _topo_order(doc):
         nid, bid = str(node["node_id"]), str(node["block_id"])
@@ -212,9 +227,14 @@ def _visits(
         )
         in_edges = incoming[nid]
         if bid == DATASET_BLOCK:
-            shape = _dataset_shape(path, project, params.get("dataset_id"))
+            found = _dataset_shapes(path, project, params.get("dataset_id"))
+            output_shapes |= {(nid, port_id): s for port_id, s in found.items()}
+            shape = _largest(found.values())
         else:
-            shape = next((s for e in in_edges if (s := shapes.get(e["from_node"]))), None)
+            shape = _largest(
+                output_shapes.get((e["from_node"], e["from_port"]), shapes.get(e["from_node"]))
+                for e in in_edges
+            )
         shapes[nid] = shape
         if shape is not None:
             folds_of[nid] = fold_count(bid, params, shape[0])

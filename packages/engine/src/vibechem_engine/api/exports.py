@@ -34,11 +34,12 @@ from typing import Any, Literal, cast
 
 import numpy as np
 from fastapi import APIRouter
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
 from vibechem_core.blocks.validate.cv import CrossValidation
-from vibechem_core.data import Results
+from vibechem_core.data import Axis, Results
 from vibechem_core.errors import ParamError, VibeChemError, message_key
 from vibechem_core.io import write_table
 from vibechem_core.registry import Registry
@@ -60,6 +61,7 @@ from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
     dataset_info,
     load_dataset,
+    load_dataset_outputs,
     output_ref,
 )
 from vibechem_engine.pyexport import PythonOptions, render_script
@@ -310,6 +312,29 @@ def _result_value(path: Path, key: str, producer: Producer, runs: Runs, cap_byte
     return decode(state)[0]
 
 
+def _dataset_columns(path: Path, dataset_id: str) -> list[tuple[str, NDArray[Any]]]:
+    """The table of a dataset with every range: one column per axis value, in axis order.
+
+    Ranges that hold other numbers at the same axis value (joined files) are written one
+    after the other instead, with columns named ``<port_id>_<axis value>``.
+    """
+    outputs = load_dataset_outputs(path, dataset_id)
+    first = next(iter(outputs.values()))
+    if len(outputs) == 1:
+        return data_columns(first, None)
+    X = np.hstack([d.X for d in outputs.values()])
+    axis = np.concatenate([d.axis.values for d in outputs.values()])
+    values, at, same = np.unique(axis, return_index=True, return_inverse=True)
+    if np.array_equal(X[:, at[same]], X, equal_nan=True):
+        if first.axis.p > 1 and first.axis.values[0] > first.axis.values[-1]:
+            values, at = values[::-1], at[::-1]
+        return data_columns(first.with_X(X[:, at], axis=Axis(values, first.axis.unit)), None)
+    columns = data_columns(first, None)  # …, the first range, row_index
+    names = [f"{port_id}_{float(v)}" for port_id, d in outputs.items() for v in d.axis.values]
+    spectra = [(name, X[:, j]) for j, name in enumerate(names)]
+    return [*columns[: -first.axis.p - 1], *spectra, columns[-1]]
+
+
 def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
     """The report steps of a cut pipeline document in topological order (no data sources)."""
     nodes = cast("list[dict[str, Any]]", part["nodes"])
@@ -436,10 +461,11 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
         def write() -> None:
             if producer is None:
-                value = load_dataset(path, str(dataset_id))
+                columns = _dataset_columns(path, str(dataset_id))
             else:
                 value = _result_value(path, str(result_key), producer, runs, cap_bytes)
-            write_table(out_path, data_columns(value, None), fmt)
+                columns = data_columns(value, None)
+            write_table(out_path, columns, fmt)
 
         return exports.start(project_id, out_path, write)
 

@@ -187,6 +187,40 @@ def test_average_by_combined_factors_matches_hand_means() -> None:
         )
 
 
+def test_average_keeps_the_replicate_of_rows_it_does_not_mix() -> None:
+    temp = np.array([20, 20, 20, 20, 30, 30, 30, 30])
+    out = _average(_dataset(groups=REPLICATE, metadata={"temp": temp}), "__replicate__, temp")
+    assert isinstance(out, SpectralDataset)
+    assert out.sample_ids == (f"R1 {X} 20", f"R2 {X} 20", f"R1 {X} 30", f"R2 {X} 30")
+    assert out.group_ids == ("R1", "R2", "R1", "R2")
+    # both temperatures of a Replicate stay on one side of a grouped split
+    folds = GroupKFold().apply(out, parse_params(GroupKFoldParams, {"k": 2}))
+    assert folds.groups_respected is True
+    label = {int(r): g for r, g in zip(out.row_index, out.group_ids or (), strict=True)}
+    for f in folds.folds:
+        assert not {label[int(r)] for r in f.train} & {label[int(r)] for r in f.validation}
+    # ... and splitting by temperature is reported as breaking the Replicates
+    assert _group_kfold(out, "temp").groups_respected is False
+
+
+@pytest.mark.parametrize(
+    ("groups", "expected"),
+    [
+        (None, COMBINED[::2]),
+        (REPLICATE, COMBINED[::2]),  # every pair mixes R1 and R2
+        ([""] * 8, COMBINED[::2]),  # no label to keep
+        (["P1", "P1", "P2", "P2", "P1", "P1", "P2", "P3"], ["P1", "P2", "P1", COMBINED[6]]),
+    ],
+)
+def test_average_labels_a_group_that_mixes_replicates_with_its_own_name(
+    groups: list[str] | None, expected: list[str]
+) -> None:
+    out = _average(_dataset(groups=groups), "Cultivar, Farm")
+    assert isinstance(out, SpectralDataset)
+    assert out.group_ids == tuple(expected)
+    assert out.sample_ids == tuple(COMBINED[::2])
+
+
 def test_snr_by_combined_factors_matches_hand_values() -> None:
     params = parse_params(SNRParams, {"group_by": "metadata", "group_column": "Cultivar, Farm"})
     out = SNR().apply(_dataset(), params)

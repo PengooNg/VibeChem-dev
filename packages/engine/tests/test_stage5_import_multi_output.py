@@ -6,11 +6,14 @@ rules to the results routes (§4.3, §4.6)."""
 
 from __future__ import annotations
 
+import csv
+import gc
 import json
 import subprocess
 import sys
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
@@ -27,18 +30,21 @@ import vibechem_engine.api.datasets as datasets_module
 import vibechem_engine.api.runs as runs_module
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results, SpectralDataset
-from vibechem_core.io import read_files
+from vibechem_core.io import TableImport, read_files
 from vibechem_engine.api import create_app
+from vibechem_engine.api.estimates import estimate_pipeline, pipeline_limits
 from vibechem_engine.api.models import (
     DatasetInfo,
     ImportJobStatus,
     ImportPreview,
     MergedDataset,
     NodeOutputs,
+    PredictionResult,
     ResultSummary,
     Validation,
 )
 from vibechem_engine.compiler import PIPELINE_LEAKAGE, compile_pipeline
+from vibechem_engine.formats import ProjectFile
 from vibechem_engine.formats.model import ModelPackage, read_model
 from vibechem_engine.formats.package import predict
 from vibechem_engine.graph import PIPELINE_PORT_UNKNOWN, validate_graph
@@ -356,11 +362,10 @@ def test_a_cancelled_job_ends_at_once(engine: Engine, reader: Gate) -> None:
     assert reader.entered.wait(5)
     url = f"{engine.url}/imports/jobs/{import_id}"
     assert engine.call("DELETE", url).status_code == 204
-    assert engine.finished_job(import_id)["status"] == "cancelled"  # the reader is still stuck
-    assert engine.call("DELETE", url).status_code == 204
+    assert engine.call("GET", url).json()["code"] == "IMPORT_NOT_FOUND"  # the reader is still stuck
     reader.release.set()
     time.sleep(0.05)
-    assert engine.job(import_id)["status"] == "cancelled"
+    assert engine.call("GET", url).json()["code"] == "IMPORT_NOT_FOUND"
     assert engine.commit(import_id).json()["code"] == "IMPORT_NOT_FOUND"
 
 
@@ -368,9 +373,88 @@ def test_deleting_a_finished_job_drops_its_table(engine: Engine) -> None:
     import_id = _start_job(engine, paths=[engine.file(CSV)])["import_id"]
     engine.finished_job(import_id)
     assert engine.call("DELETE", f"{engine.url}/imports/jobs/{import_id}").status_code == 204
-    status = engine.job(import_id)
-    assert (status["status"], status["preview"]) == ("cancelled", None)
+    for method in ("GET", "DELETE"):
+        gone = engine.call(method, f"{engine.url}/imports/jobs/{import_id}")
+        assert (gone.status_code, gone.json()["code"]) == (404, "IMPORT_NOT_FOUND")
     assert engine.commit(import_id).json()["code"] == "IMPORT_NOT_FOUND"
+
+
+@pytest.fixture
+def tables(monkeypatch: pytest.MonkeyPatch) -> list[weakref.ref[TableImport]]:
+    """A weak reference to every table the import routes read."""
+    found: list[weakref.ref[TableImport]] = []
+
+    def read(*args: Any, **kwargs: Any) -> TableImport:
+        table = read_files(*args, **kwargs)
+        found.append(weakref.ref(table))
+        return table
+
+    monkeypatch.setattr(datasets_module, "read_files", read)
+    return found
+
+
+def _alive(tables: list[weakref.ref[TableImport]]) -> list[bool]:
+    for thread in threading.enumerate():
+        if thread.name.startswith("vibechem-imp_"):
+            thread.join(5)  # its last frames hold the table until it returns
+    gc.collect()
+    return [table() is not None for table in tables]
+
+
+def _finished_import(engine: Engine) -> str:
+    import_id = str(_start_job(engine, paths=[engine.file(CSV)])["import_id"])
+    assert engine.finished_job(import_id)["status"] == "done"
+    return import_id
+
+
+def test_background_imports_free_their_tables(
+    engine: Engine, tables: list[weakref.ref[TableImport]]
+) -> None:
+    committed = _finished_import(engine)
+    assert _alive(tables) == [True]
+    assert engine.commit(committed, y=["nope"], ranges=RANGES).status_code == 422
+    assert engine.job(committed)["status"] == "done"  # refused: it can be sent again
+    assert _alive(tables) == [True]
+    assert engine.commit(committed, ranges=RANGES).status_code == 201
+    assert _alive(tables) == [False]
+    assert engine.call("GET", f"{engine.url}/imports/jobs/{committed}").status_code == 404
+
+    # replaced by another read
+    replaced = _finished_import(engine)
+    assert engine.call("DELETE", f"{engine.url}/imports/jobs/{replaced}").status_code == 204
+    _finished_import(engine)
+    assert _alive(tables) == [False, False, True]
+
+    assert engine.call("POST", f"{engine.url}/close").status_code == 204
+    assert _alive(tables) == [False, False, False]
+
+
+def test_a_read_cancelled_midway_frees_its_table(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch, tables: list[weakref.ref[TableImport]]
+) -> None:
+    hashing = Gate(datasets_module._sha256)  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(datasets_module, "_sha256", hashing)
+    import_id = _start_job(engine, paths=[engine.file(CSV)])["import_id"]
+    assert hashing.entered.wait(5)  # the table was read
+    assert engine.call("DELETE", f"{engine.url}/imports/jobs/{import_id}").status_code == 204
+    hashing.release.set()
+    assert _alive(tables) == [False]
+
+
+def test_an_import_deleted_during_a_refused_commit_does_not_come_back(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch, tables: list[weakref.ref[TableImport]]
+) -> None:
+    import_id = _finished_import(engine)
+
+    def fail(*_args: Any) -> Any:
+        url = f"{engine.url}/imports/jobs/{import_id}"
+        assert engine.call("DELETE", url).status_code == 204
+        raise OSError(28, "No space left on device", "x")
+
+    monkeypatch.setattr(datasets_module, "save_dataset", fail)
+    assert engine.commit(import_id, ranges=RANGES).json()["code"] == "PROJECT_PATH_NOT_WRITABLE"
+    assert engine.commit(import_id, ranges=RANGES).json()["code"] == "IMPORT_NOT_FOUND"
+    assert _alive(tables) == [False]
 
 
 def test_unknown_jobs_and_jobs_of_a_closed_project_are_not_found(
@@ -442,6 +526,12 @@ def test_port_ids_are_unique_snake_case_names(engine: Engine) -> None:
     ]  # fmt: skip
 
 
+@pytest.mark.parametrize("dash", ["-", "\u2010", "\u2011", "\u2013", "\u2014", "\u2212"])
+def test_a_dash_in_a_range_name_separates_the_numbers(engine: Engine, dash: str) -> None:
+    ranges = [{"name": f"900{dash}1700", "from": "900", "to": "904"}, RANGES[1]]
+    assert engine.dataset(ranges=ranges)["outputs"][0]["port_id"] == "range_900_1700"
+
+
 def test_factors_and_info_are_metadata(engine: Engine) -> None:
     info = engine.dataset(ranges=RANGES, metadata=["origin"], factors=["origin"], info=["remark"])
     assert info["metadata_columns"] == ["origin", "remark"]
@@ -491,6 +581,21 @@ def test_a_metadata_merge_keeps_every_range(engine: Engine) -> None:
     np.testing.assert_array_equal(after["high"].X, before["high"].X)
     assert after["high"].metadata is not None
     assert after["high"].metadata["farm"][:3].tolist() == ["F1", "F2", "F3"]
+
+
+@pytest.mark.parametrize("name", ["Sample No", "x", "nm"])
+def test_a_metadata_table_always_has_its_samples_in_rows(engine: Engine, name: str) -> None:
+    text = "sample,900,902\n101,0.1,0.2\n102,0.3,0.4\n103,0.5,0.6\n"
+    whole = {"from": "900", "to": "902"}
+    dataset_id = _dataset_of(engine, text, group_id=None, y=[], spectral_columns=whole)
+    lab = engine.file(f"{name},Fat,Protein\n101,1.5,11\n102,2.5,12\n103,3.5,13\n", "lab.csv")
+    merged = engine.ok(MergedDataset, "POST", f"/datasets/{dataset_id}/metadata", paths=[lab],
+                       name="M", options={"sample_id": name})  # fmt: skip
+    assert (merged["merge"]["matched"], merged["merge"]["unmatched_table"]) == (3, [])
+    metadata = load_dataset(engine.folder, merged["dataset_id"]).metadata
+    assert metadata is not None
+    assert metadata["Fat"].tolist() == [1.5, 2.5, 3.5]
+    assert metadata["Protein"].tolist() == [11.0, 12.0, 13.0]
 
 
 def test_a_dataset_of_an_older_version_has_one_output(engine: Engine) -> None:
@@ -860,6 +965,138 @@ def test_a_model_package_of_a_named_output(
         predict(package, high).table["y_pred_octane"],
         predict(expected, high).table["y_pred_octane"],
     )
+
+
+def _predict(engine: Engine, package: str, dataset_id: str) -> Any:
+    path = str(engine.folder.parent / f"{package}.vcm")
+    return engine.call("POST", f"{engine.url}/predictions", model_path=path, dataset_id=dataset_id)
+
+
+def _data_export(engine: Engine, name: str = "out.csv", **options: Any) -> list[dict[str, str]]:
+    out = engine.folder.parent / name
+    done = engine.export({"pipeline_id": None}, out, kind="data", options=options)
+    assert done["status"] == "succeeded", done
+    with out.open(encoding="utf-8-sig", newline="") as f:
+        header, *rows = csv.reader(f)
+    assert len(set(header)) == len(header)
+    return [dict(zip(header, row, strict=True)) for row in rows]
+
+
+def test_a_prediction_takes_the_output_the_model_was_trained_on(engine: Engine) -> None:
+    dataset_id = engine.dataset(ranges=RANGES)["dataset_id"]
+    package = _package(engine, engine.pipeline(**_high_cv(dataset_id)), "high")
+    response = _predict(engine, "high", dataset_id)
+    assert response.status_code == 202, response.text
+    PredictionResult.model_validate_json(response.content, strict=True)
+    rows = _data_export(engine, result_key=response.json()["result_key"])
+    high = load_dataset_outputs(engine.folder, dataset_id)["high"]
+    np.testing.assert_allclose(
+        [float(row["y_pred_octane"]) for row in rows],
+        predict(package, high).table["y_pred_octane"], rtol=1e-12,
+    )  # fmt: skip
+    # no output fits: the axis of the first one is reported
+    other = [{"name": "A", "from": "900", "to": "904"}, {"name": "B", "from": "902", "to": "906"}]
+    refused = _predict(engine, "high", engine.dataset(ranges=other)["dataset_id"])
+    assert (refused.status_code, refused.json()["code"]) == (422, "MODEL_AXIS_MISMATCH")
+    assert refused.json()["params"]["found"].startswith("3 points, 900")
+
+
+@pytest.mark.parametrize("trained", ["absorbance", "arbitrary"])
+def test_an_unknown_signal_unit_does_not_stop_a_prediction(engine: Engine, trained: str) -> None:
+    whole = {"from": "904", "to": "910"}
+    units = ("absorbance", "arbitrary", "reflectance")
+    ids = {u: engine.dataset(spectral_columns=whole, signal_unit=u)["dataset_id"] for u in units}
+    doc = _doc([_node("d", "data.dataset", dataset_id=ids[trained]),
+                _node("p", "model.pls", n_components=2, n_components_mode="fixed")],
+               "d.spectra -> p.spectra")  # fmt: skip
+    package = _package(engine, engine.pipeline(**doc), "unit")
+    data = {unit: load_dataset(engine.folder, ids[unit]) for unit in units}
+    same = predict(package, data[trained])
+    assert same.warnings == ()
+    for unit in units:
+        response = _predict(engine, "unit", ids[unit])
+        if unit != trained and "arbitrary" not in (unit, trained):
+            assert (response.status_code, response.json()["code"]) == (
+                422, "MODEL_SIGNAL_UNIT_MISMATCH")  # fmt: skip
+            assert response.json()["params"] == {"expected": trained, "found": unit}
+            continue
+        assert response.status_code == 202, response.text
+        found = predict(package, data[unit])
+        np.testing.assert_array_equal(found.table["y_pred_octane"], same.table["y_pred_octane"])
+        if unit != trained:
+            assert len(found.warnings) == 1
+            warning = found.warnings[0]
+            assert warning.code == "MODEL_SIGNAL_UNIT_MISMATCH"
+            assert dict(warning.params) == {"expected": trained, "found": unit}
+
+
+def test_a_dataset_export_has_every_range(engine: Engine) -> None:
+    rows = _data_export(engine, dataset_id=engine.dataset(ranges=RANGES)["dataset_id"])
+    names = [f"{float(v)}" for v in AXIS]  # 904 and 906 are in both ranges, and written once
+    assert list(rows[0]) == ["sample_id", "group_id", "octane", *names, "row_index"]
+    X = [[float(v) for v in row[5:]] for row in ROWS]
+    np.testing.assert_array_equal([[float(row[n]) for n in names] for row in rows], X)
+
+    # ranges in another order than the axis, with a gap
+    ranges = [{"name": "B", "from": "908", "to": "910"}, {"name": "A", "from": "900", "to": "902"}]
+    rows = _data_export(engine, dataset_id=engine.dataset(ranges=ranges)["dataset_id"])
+    assert list(rows[0])[3:-1] == ["900.0", "902.0", "908.0", "910.0"]
+    np.testing.assert_array_equal([float(row["908.0"]) for row in rows], [x[4] for x in X])
+
+
+def test_an_export_keeps_ranges_that_differ_at_the_same_axis_value(engine: Engine) -> None:
+    a = engine.file("sample,900,902\ns1,1,2\ns2,3,4\n", "a.csv")
+    b = engine.file("sample,900.0,902.0\ns1,5,6\ns2,7,8\n", "b.csv")  # another instrument
+    import_id = engine.inspect(a, b, combine="join")["import_id"]
+    ranges = [{"name": "A", "from": "900", "to": "902"}, {"name": "B", "from": "900.0", "to": "902.0"}]  # fmt: skip
+    info = engine.commit(import_id, group_id=None, y=[], ranges=ranges).json()
+    assert _data_export(engine, dataset_id=info["dataset_id"])[0] == {
+        "sample_id": "s1", "a_900.0": "1.0", "a_902.0": "2.0", "b_900.0": "5.0", "b_902.0": "6.0",
+        "row_index": "0",
+    }  # fmt: skip
+
+
+def test_estimates_and_limits_use_the_size_of_the_wired_output(tmp_path: Path) -> None:
+    def project(name: str, *sizes: int, ports: str = "spectra") -> tuple[Path, ProjectFile]:
+        sized = zip(ports.split(","), sizes, strict=True)
+        outputs = [{"port_id": p, "n_variables": k} for p, k in sized]
+        folder = tmp_path / name / "data" / "ds_1"
+        folder.mkdir(parents=True)
+        values = {"n_samples": 3000, "n_variables": sizes[0], "outputs": outputs}
+        (folder / "state.json").write_text(json.dumps({"values": values}), encoding="utf-8")
+        return tmp_path / name, ProjectFile(
+            format_version=1, project_id="prj_1", name="P", created_at="2026-12-23T00:00:00Z",
+            updated_at="2026-12-23T00:00:00Z", datasets=("ds_1",), pipelines=(),
+        )  # fmt: skip
+
+    def judged(where: tuple[Path, ProjectFile], doc: dict[str, Any]) -> tuple[Any, Any]:
+        limits = pipeline_limits(*where, doc, REGISTRY, free_memory=2**40)
+        return estimate_pipeline(*where, doc, REGISTRY), limits
+
+    def chain(port: str, ports: str) -> dict[str, Any]:
+        nodes = [_data(ports=ports), _node("a", "preprocess.snv"), *_CV]
+        return _doc(nodes, f"d.{port} -> a.spectra", "a.spectra -> p.spectra",
+                    f"d.{port} -> k.spectra", *_CV_WIRES)  # fmt: skip
+
+    both = project("both", 10, 2000, ports="low,high")
+    small, large = project("small", 10), project("large", 2000)
+    plain = chain("spectra", "")
+    for port, alone in (("low", small), ("high", large)):
+        est, limits = judged(both, chain(port, "low,high"))
+        want_est, want_limits = judged(alone, plain)
+        for node_id in ("nd_a", "nd_k", "nd_p", "nd_cv"):
+            assert est[node_id] == want_est[node_id]
+            assert limits[node_id] == want_limits[node_id]
+        # the data node itself reads every range
+        assert limits["nd_d"] == judged(large, plain)[1]["nd_d"]
+    # without named ports the node gives the first range
+    assert judged(both, plain)[1]["nd_cv"] == judged(small, plain)[1]["nd_cv"]
+    # a node that reads both ranges is judged by the larger one, whichever is wired first
+    wires = ("d.low -> m.spectra", "d.high -> m.reference")
+    for order in (wires, wires[::-1]):
+        doc = _doc([_data(), _node("m", "preprocess.msc")], *order)
+        want = _doc([_data(ports=""), _node("m", "preprocess.msc")], "d.spectra -> m.spectra")
+        assert judged(both, doc)[1]["nd_m"] == judged(large, want)[1]["nd_m"]
 
 
 def test_a_model_package_needs_one_known_output(engine: Engine) -> None:

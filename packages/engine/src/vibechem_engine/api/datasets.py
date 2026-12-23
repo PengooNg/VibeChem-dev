@@ -211,7 +211,7 @@ class ImportJob:
 
     ``done`` of ``total`` steps are finished (the table is one step, each hash another).
     :meth:`cancel` ends the job at once for whoever waits in :meth:`result`; the thread
-    stops at the next step and what it read is dropped.
+    stops at the next step and what it read is dropped. :meth:`release` lets go of the result.
     """
 
     # shortcut: reading the table is one step, however many files it has; count files when
@@ -240,6 +240,12 @@ class ImportJob:
     def result(self) -> tuple[TableImport, list[dict[str, str]]]:
         """The table and its ``source_files``, once read; ``CancelledError`` if cancelled."""
         return self._future.result()
+
+    def release(self) -> None:
+        """Drop the result of an ended job: a table can be large, and a job outlives its use."""
+        ended: Future[tuple[TableImport, list[dict[str, str]]]] = Future()
+        ended.cancel()  # first: a thread that still reads must never see it open
+        self._future = ended
 
     def on_end(self, callback: Callable[[], None]) -> None:
         """Call ``callback`` once :meth:`result` no longer waits, in the thread that ends
@@ -452,7 +458,8 @@ def _port_ids(ranges: Sequence[NamedRange]) -> list[str]:
         return [DATASET_PORT]
     found: list[str] = []
     for i, named in enumerate(ranges):
-        plain = unicodedata.normalize("NFKD", named.name).encode("ascii", "ignore").decode()
+        name = re.sub(r"[\u2010-\u2015\u2212-]", "_", named.name)  # dashes ASCII does not have
+        plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
         base = re.sub(r"[^a-z0-9]+", "_", plain.lower()).strip("_") or str(i + 1)
         if base[0].isdigit() or base in {DATASET_PORT, *RESERVED_PORTS}:
             base = f"range_{base}"
@@ -636,6 +643,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             preview, error = None, _problem(exc)
         else:
             error = None
+        state.job.release()  # from here only ``pending`` has the table
         with session.lock:
             if session.generation != generation:
                 return  # the project was closed; its imports are gone
@@ -718,12 +726,12 @@ def make_datasets_router(session: Session) -> APIRouter:
 
     @router.delete("/projects/{project_id}/imports/jobs/{import_id}", status_code=204)
     def cancel_job(project_id: str, import_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
-        """Stop reading; what a finished job read, and was not committed, is dropped."""
+        """Stop reading and forget the job, with what it read and was not committed."""
         with session.lock:
             state = job_state(project_id, import_id)
+            del jobs[import_id]
             if session.imports.pop(import_id, None) is not None:
-                state.end("cancelled")
-                state.preview = None
+                state.end("cancelled")  # tells ``finish`` not to keep the table
         state.job.cancel()
         return Response(status_code=204)
 
@@ -740,15 +748,20 @@ def make_datasets_router(session: Session) -> APIRouter:
             if not isinstance(pending, _Pending) or pending.project_id != project_id:
                 raise ApiError(404, IMPORT_NOT_FOUND, "Unknown import", {"import_id": import_id})
             del session.imports[import_id]  # claimed: one import makes one dataset
+            state = jobs.get(import_id)  # None: read by the blocking route
         try:
             data, extra, outputs = _dataset(pending.table, body.roles, new_id("ds"))
             info = _info(data, body, pending.source_files, outputs)
-            return store(project_id, generation, path, data, info, extra)
+            saved = store(project_id, generation, path, data, info, extra)
         except BaseException:  # refused: the import can be committed again with other roles
             with session.lock:
-                if session.generation == generation:
+                # not when its job was deleted meanwhile: nothing could drop the table then
+                if session.generation == generation and jobs.get(import_id) is state:
                     session.imports[import_id] = pending
             raise
+        with session.lock:
+            jobs.pop(import_id, None)
+        return saved
 
     @router.post(
         "/projects/{project_id}/datasets/{dataset_id}/metadata",
@@ -763,7 +776,10 @@ def make_datasets_router(session: Session) -> APIRouter:
             path = known(project_id, dataset_id)
             generation = session.generation
         paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
-        _, table, source_files = read(project_id, generation, paths, body.format_hint)
+        # one row per sample, always: numbers in order in the first column are sample IDs
+        _, table, source_files = read(
+            project_id, generation, paths, body.format_hint, orientation="rows"
+        )
         sample_column = (
             body.options.sample_id
             if body.options.sample_id is not None

@@ -132,14 +132,44 @@ def test_samples_in_columns_variants(tmp_path: Path, text: str) -> None:
         "No,Fat,Protein\n1,2.5,3\n2,2.6,4\n3,2.7,5\n",  # row numbers
         "Run,1100,1102\n10,0.1,0.2\n20,0.3,0.4\n30,0.5,0.6\n",  # a spectral header
         "Dose,Origin,Fat\n10,FR,1\n20,DE,2\n30,FR,3\n",  # a text column
-        "Dose,Fat,Protein\n10,1,2\n30,3,4\n20,5,6\n",  # not monotonic
-        "Dose,Fat,Protein\n10,1,2\n20,3,4\n",  # two rows prove nothing
+        "Wavelength,Fat,Protein\n10,1,2\n30,3,4\n20,5,6\n",  # an axis name, but not monotonic
+        "Wavelength,Fat,Protein\n10,1,2\n20,3,4\n",  # two rows prove nothing
+        "Sample No,Fat,Protein\n101,2.5,3\n102,2.6,4\n103,2.7,5\n",  # increasing sample numbers
+        "Dose,Fat,Protein\n10,1,2\n20,3,4\n30,5,6\n",  # an increasing lab value
+        "Max shift,Fat,Protein\n10,1,2\n20,3,4\n30,5,6\n",  # more than an axis name
     ],
 )
 def test_samples_stay_in_rows_without_strong_signs(tmp_path: Path, text: str) -> None:
     table = read_table(write(tmp_path, text))
     assert (table.orientation, table.orientation_reason) == ("rows", None)
     assert table.n_rows == text.count("\n") - 1
+
+
+@pytest.mark.parametrize(
+    "corner",
+    [
+        "", " ", "x", "Axis", "nm", "cm-1", "CM^-1", "um", "\u00b5m", "\u03bcm", "eV",
+        "Wavelength (nm)", "wavelength_nm", "Wavenumbers / cm-1", "Raman shift [cm\u207b\u00b9]",
+        "Freq.", "Frequency", "Energy (eV)", "X-axis",
+    ],
+)  # fmt: skip
+def test_the_corner_cell_names_the_axis_of_samples_in_columns(tmp_path: Path, corner: str) -> None:
+    table = read_table(write(tmp_path, COLUMNS.replace("Wavelength", corner)))
+    assert table.orientation == "columns"
+    assert values(table, "sample") == ["S1", "S2", "S3"]
+
+
+@pytest.mark.parametrize(("corner", "id_column"), [("x", "x"), ("", "column_1"), ("nm", "S2")])
+def test_a_table_with_the_id_column_in_its_header_is_not_turned(
+    tmp_path: Path, corner: str, id_column: str
+) -> None:
+    path = write(tmp_path, COLUMNS.replace("Wavelength", corner))
+    assert read_table(path).orientation == "columns"
+    table = read_table(path, id_column=id_column)
+    assert table.orientation == "rows"
+    assert id_column in table.columns
+    # the ID column of the turned table is not in the header of the file
+    assert read_table(path, id_column="sample").orientation == "columns"
 
 
 def test_an_explicit_orientation_overrides_the_guess(tmp_path: Path) -> None:
@@ -251,6 +281,16 @@ def test_join_pairs_the_rows_by_sample_id(tmp_path: Path) -> None:
     np.testing.assert_array_equal(table.columns["1100"], [0.1, 0.3, 0.5, np.nan])
     roles = table.suggested_roles
     assert (roles["sample_id"], roles["y"], roles["metadata"]) == ("Sample", ["Fat"], ["Origin"])
+
+
+@pytest.mark.parametrize("name", ["Sample No", "x"])
+def test_join_of_a_lab_table_with_increasing_sample_numbers(tmp_path: Path, name: str) -> None:
+    a = write(tmp_path, f"{name},1100,1102\n101,0.1,0.2\n102,0.3,0.4\n103,0.5,0.6\n", "a.csv")
+    b = write(tmp_path, f"{name},Fat,Protein\n103,3.5,13\n102,2.5,12\n101,1.5,11\n", "b.csv")
+    table = join(a, b, join_column=name)
+    assert values(table, name) == ["101", "102", "103"]
+    assert values(table, "Fat") == [1.5, 2.5, 3.5]
+    assert values(table, "Protein") == [11.0, 12.0, 13.0]
 
 
 def test_join_repeats_the_lab_value_for_every_replicate(tmp_path: Path) -> None:

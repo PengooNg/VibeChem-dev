@@ -35,7 +35,7 @@ from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.explore.pca import _q_limit  # pyright: ignore[reportPrivateUsage]
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, VibeChemError, VibeChemWarning
+from vibechem_core.errors import BlockInputError, ErrorParam, VibeChemError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import __version__
 from vibechem_engine.compiler import Task
@@ -61,6 +61,7 @@ __all__ = [
     "Prediction",
     "build_package",
     "check_exportable",
+    "fits_axis",
     "predict",
 ]
 
@@ -68,6 +69,7 @@ _log = logging.getLogger(__name__)
 
 MODEL_AXIS_MISMATCH = "MODEL_AXIS_MISMATCH"
 MODEL_SIGNAL_UNIT_MISMATCH = "MODEL_SIGNAL_UNIT_MISMATCH"
+_UNKNOWN_UNIT = "arbitrary"  # signal unit of an import, which does not ask for one (§2.5)
 _PLSDA = "model.plsda"  # a PLS state on the class indicator matrix
 EXPORTABLE_MODELS = frozenset({"model.pls", "model.pcr", "model.mlr", _PLSDA})
 # R138: a package needs one T² and one Q limit in the model's own score space (DATA_MODEL §6.4)
@@ -112,11 +114,13 @@ class _Plan:
 @dataclass(frozen=True)
 class Prediction:
     """``table`` is the §2.10 result table; ``summary`` its ``applicability`` object;
-    ``y_units`` one unit per predicted Y column, empty when the package has none."""
+    ``y_units`` one unit per predicted Y column, empty when the package has none;
+    ``warnings`` what did not stop the prediction but may make it wrong."""
 
     table: dict[str, NDArray[Any]]
     summary: dict[str, Any]
     y_units: tuple[str, ...] = ()
+    warnings: tuple[VibeChemWarning, ...] = ()
 
 
 def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
@@ -451,6 +455,15 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     return ad
 
 
+def fits_axis(ad: Applicability, axis: Axis) -> bool:
+    """True when ``axis`` is the one the package was trained on, within the tolerance."""
+    return (
+        axis.unit == ad.axis.unit
+        and axis.p == len(ad.axis.values)
+        and bool(np.allclose(axis.values, ad.axis.values, rtol=1e-6, atol=1e-12))
+    )
+
+
 def predict(
     package: ModelPackage, data: SpectralDataset, registry: Registry | None = None
 ) -> Prediction:
@@ -458,7 +471,8 @@ def predict(
 
     Raises ``FormatError``: ``MODEL_AXIS_MISMATCH`` for another axis,
     ``MODEL_SIGNAL_UNIT_MISMATCH`` for another signal unit, ``MODEL_PACKAGE_INVALID``
-    for a package that cannot be used.
+    for a package that cannot be used. ``arbitrary`` is an unknown unit: against a named
+    one, the mismatch is a warning of the result.
     """
     registry = registry or default_registry()
     ad = _check(package, registry)
@@ -474,19 +488,20 @@ def predict(
             },
         )
     expected = Axis(ad.axis.values, ad.axis.unit)
-    same = (
-        data.axis.unit == expected.unit
-        and data.axis.p == expected.p
-        and bool(np.allclose(data.axis.values, expected.values, rtol=1e-6, atol=1e-12))
-    )
-    if not same:
+    if not fits_axis(ad, data.axis):
         raise FormatError(
             MODEL_AXIS_MISMATCH, {"expected": _describe(expected), "found": _describe(data.axis)}
         )
+    unit_warnings: tuple[VibeChemWarning, ...] = ()
     if data.signal_unit != ad.signal_unit:
-        raise FormatError(
-            MODEL_SIGNAL_UNIT_MISMATCH, {"expected": str(ad.signal_unit), "found": data.signal_unit}
-        )
+        units: dict[str, ErrorParam] = {
+            "expected": str(ad.signal_unit),
+            "found": data.signal_unit,
+        }
+        if _UNKNOWN_UNIT not in units.values():
+            raise FormatError(MODEL_SIGNAL_UNIT_MISMATCH, units)
+        unit_warnings = (VibeChemWarning(MODEL_SIGNAL_UNIT_MISMATCH, units),)
+        _log.warning("prediction with an unknown signal unit: %s", unit_warnings[0])
     if np.isinf(data.X).any():
         raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
     if np.isnan(data.X).any():
@@ -539,7 +554,8 @@ def predict(
             "axis_check": "ok",
             "y_range_warning": bool(outside_y.any()),
         }
-        return Prediction(table, summary, tuple(cast(list[str], model.values.get("y_units", []))))
+        y_units = tuple(cast(list[str], model.values.get("y_units", [])))
+        return Prediction(table, summary, y_units, unit_warnings)
     except VibeChemError:
         raise
     except Exception as exc:  # noqa: BLE001  (a hostile state can make any block fail; this is the package boundary)
