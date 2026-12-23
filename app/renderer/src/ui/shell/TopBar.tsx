@@ -146,8 +146,8 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   return (
     <>
       {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
-      <div className="bg-surface flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="bg-surface flex min-h-11 shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <SplitButton
             ref={importButton}
             variant="primary"
@@ -262,7 +262,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         <div className="flex min-w-28 flex-1 basis-0 justify-center">
           <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           <ExecutionToolbar />
           <ResourceMeter />
           <SettingsMenu />
