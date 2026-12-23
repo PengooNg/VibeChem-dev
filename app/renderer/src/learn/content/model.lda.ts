@@ -8,7 +8,6 @@ const ldaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.lda.summary",
     overviewKey: "blocks.model.lda.overview",
-    intuitionKey: "blocks.model.lda.intuition",
     popoverUseKey: "blocks.model.lda.popover_use",
   },
   math: [
@@ -96,11 +95,6 @@ const ldaLearn: LearnContent = {
       rangeKey: "blocks.model.lda.param_shrinkage_range",
       effectKey: "blocks.model.lda.param_shrinkage_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.lda.use_nir" },
-    { modality: "IR", textKey: "blocks.model.lda.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.lda.use_raman" },
   ],
   limits: [
     "blocks.model.lda.limit_fitted",

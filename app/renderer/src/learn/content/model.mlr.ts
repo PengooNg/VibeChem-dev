@@ -8,7 +8,6 @@ const mlrLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.mlr.summary",
     overviewKey: "blocks.model.mlr.overview",
-    intuitionKey: "blocks.model.mlr.intuition",
     popoverUseKey: "blocks.model.mlr.popover_use",
   },
   math: [
@@ -90,11 +89,6 @@ const mlrLearn: LearnContent = {
     },
   ],
   params: [],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.mlr.use_nir" },
-    { modality: "IR", textKey: "blocks.model.mlr.use_ir" },
-    { modality: "General", textKey: "blocks.model.mlr.use_general" },
-  ],
   limits: [
     "blocks.model.mlr.limit_underdetermined",
     "blocks.model.mlr.limit_collinearity",

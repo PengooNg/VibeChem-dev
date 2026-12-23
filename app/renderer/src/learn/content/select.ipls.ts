@@ -8,7 +8,6 @@ const selectIplsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.select.ipls.summary",
     overviewKey: "blocks.select.ipls.overview",
-    intuitionKey: "blocks.select.ipls.intuition",
     popoverUseKey: "blocks.select.ipls.popover_use",
   },
   math: [
@@ -75,11 +74,6 @@ const selectIplsLearn: LearnContent = {
       rangeKey: "blocks.select.ipls.param_direction_range",
       effectKey: "blocks.select.ipls.param_direction_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.select.ipls.use_nir" },
-    { modality: "IR", textKey: "blocks.select.ipls.use_ir" },
-    { modality: "Raman", textKey: "blocks.select.ipls.use_raman" },
   ],
   limits: [
     "blocks.select.ipls.limit_leakage",

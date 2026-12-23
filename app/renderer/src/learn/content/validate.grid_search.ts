@@ -8,7 +8,6 @@ const validateGridSearchLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.grid_search.summary",
     overviewKey: "blocks.validate.grid_search.overview",
-    intuitionKey: "blocks.validate.grid_search.intuition",
     popoverUseKey: "blocks.validate.grid_search.popover_use",
   },
   math: [
@@ -122,11 +121,6 @@ const validateGridSearchLearn: LearnContent = {
       rangeKey: "blocks.validate.grid_search.param_n_jobs_range",
       effectKey: "blocks.validate.grid_search.param_n_jobs_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.grid_search.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.grid_search.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.grid_search.use_raman" },
   ],
   limits: [
     "blocks.validate.grid_search.limit_selection_bias",

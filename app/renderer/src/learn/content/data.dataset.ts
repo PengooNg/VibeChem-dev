@@ -7,7 +7,6 @@ const datasetLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.data.dataset.summary",
     overviewKey: "blocks.data.dataset.overview",
-    intuitionKey: "blocks.data.dataset.intuition",
     popoverUseKey: "blocks.data.dataset.popover_use",
   },
   math: [
@@ -30,10 +29,6 @@ const datasetLearn: LearnContent = {
       defaultText: "dataset",
       effectKey: "blocks.data.dataset.param_dataset_id_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.data.dataset.use_general" },
-    { modality: "NIR", textKey: "blocks.data.dataset.use_nir" },
   ],
   limits: [
     "blocks.data.dataset.limit_missing",

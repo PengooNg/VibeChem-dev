@@ -8,7 +8,6 @@ const plsdaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.plsda.summary",
     overviewKey: "blocks.model.plsda.overview",
-    intuitionKey: "blocks.model.plsda.intuition",
     popoverUseKey: "blocks.model.plsda.popover_use",
   },
   math: [
@@ -78,11 +77,6 @@ const plsdaLearn: LearnContent = {
       rangeKey: "blocks.model.plsda.param_n_components_mode_range",
       effectKey: "blocks.model.plsda.param_n_components_mode_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.plsda.use_nir" },
-    { modality: "IR", textKey: "blocks.model.plsda.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.plsda.use_raman" },
   ],
   limits: [
     "blocks.model.plsda.limit_fitted",

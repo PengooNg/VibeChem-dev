@@ -8,7 +8,6 @@ const statsRankTestsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.stats.rank_tests.summary",
     overviewKey: "blocks.stats.rank_tests.overview",
-    intuitionKey: "blocks.stats.rank_tests.intuition",
     popoverUseKey: "blocks.stats.rank_tests.popover_use",
   },
   math: [
@@ -161,11 +160,6 @@ const statsRankTestsLearn: LearnContent = {
       rangeKey: "blocks.stats.rank_tests.param_alpha_range",
       effectKey: "blocks.stats.rank_tests.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.stats.rank_tests.use_nir" },
-    { modality: "IR", textKey: "blocks.stats.rank_tests.use_ir" },
-    { modality: "General", textKey: "blocks.stats.rank_tests.use_general" },
   ],
   limits: [
     "blocks.stats.rank_tests.limit_independence",

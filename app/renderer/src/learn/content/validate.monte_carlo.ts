@@ -8,7 +8,6 @@ const validateMonteCarloLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.monte_carlo.summary",
     overviewKey: "blocks.validate.monte_carlo.overview",
-    intuitionKey: "blocks.validate.monte_carlo.intuition",
     popoverUseKey: "blocks.validate.monte_carlo.popover_use",
   },
   math: [
@@ -77,11 +76,6 @@ const validateMonteCarloLearn: LearnContent = {
       rangeKey: "blocks.validate.monte_carlo.param_seed_range",
       effectKey: "blocks.validate.monte_carlo.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.monte_carlo.use_nir" },
-    { modality: "Raman", textKey: "blocks.validate.monte_carlo.use_raman" },
-    { modality: "General", textKey: "blocks.validate.monte_carlo.use_general" },
   ],
   limits: [
     "blocks.validate.monte_carlo.limit_not_partition",

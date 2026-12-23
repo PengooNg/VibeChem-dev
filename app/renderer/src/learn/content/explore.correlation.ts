@@ -8,7 +8,6 @@ const correlationLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.explore.correlation.summary",
     overviewKey: "blocks.explore.correlation.overview",
-    intuitionKey: "blocks.explore.correlation.intuition",
     popoverUseKey: "blocks.explore.correlation.popover_use",
   },
   math: [
@@ -41,11 +40,6 @@ const correlationLearn: LearnContent = {
       rangeKey: "blocks.explore.correlation.param_method_range",
       effectKey: "blocks.explore.correlation.param_method_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.explore.correlation.use_nir" },
-    { modality: "IR", textKey: "blocks.explore.correlation.use_ir" },
-    { modality: "Raman", textKey: "blocks.explore.correlation.use_raman" },
   ],
   limits: [
     "blocks.explore.correlation.limit_collinearity",

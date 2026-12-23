@@ -8,7 +8,6 @@ const qdaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.qda.summary",
     overviewKey: "blocks.model.qda.overview",
-    intuitionKey: "blocks.model.qda.intuition",
     popoverUseKey: "blocks.model.qda.popover_use",
   },
   math: [
@@ -97,11 +96,6 @@ const qdaLearn: LearnContent = {
       rangeKey: "blocks.model.qda.param_reg_param_range",
       effectKey: "blocks.model.qda.param_reg_param_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.qda.use_nir" },
-    { modality: "IR", textKey: "blocks.model.qda.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.qda.use_raman" },
   ],
   limits: [
     "blocks.model.qda.limit_sample_size",

@@ -8,7 +8,6 @@ const mscLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.msc.summary",
     overviewKey: "blocks.preprocess.msc.overview",
-    intuitionKey: "blocks.preprocess.msc.intuition",
     popoverUseKey: "blocks.preprocess.msc.popover_use",
   },
   math: [
@@ -25,11 +24,6 @@ const mscLearn: LearnContent = {
     },
   ],
   params: [],
-  uses: [
-    { modality: "NIR", textKey: "blocks.preprocess.msc.use_nir" },
-    { modality: "IR", textKey: "blocks.preprocess.msc.use_ir" },
-    { modality: "Raman", textKey: "blocks.preprocess.msc.use_raman" },
-  ],
   limits: [
     "blocks.preprocess.msc.limit_fitted",
     "blocks.preprocess.msc.limit_slope",

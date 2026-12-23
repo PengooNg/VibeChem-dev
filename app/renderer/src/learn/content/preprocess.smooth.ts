@@ -8,7 +8,6 @@ const smoothLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.smooth.summary",
     overviewKey: "blocks.preprocess.smooth.overview",
-    intuitionKey: "blocks.preprocess.smooth.intuition",
     popoverUseKey: "blocks.preprocess.smooth.popover_use",
   },
   math: [
@@ -47,11 +46,6 @@ const smoothLearn: LearnContent = {
       unitKey: "blocks.preprocess.smooth.param_window_unit",
       effectKey: "blocks.preprocess.smooth.param_window_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.preprocess.smooth.use_nir" },
-    { modality: "IR", textKey: "blocks.preprocess.smooth.use_ir" },
-    { modality: "Raman", textKey: "blocks.preprocess.smooth.use_raman" },
   ],
   limits: [
     "blocks.preprocess.smooth.limit_broadening",

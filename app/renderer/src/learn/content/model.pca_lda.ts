@@ -8,7 +8,6 @@ const pcaLdaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.pca_lda.summary",
     overviewKey: "blocks.model.pca_lda.overview",
-    intuitionKey: "blocks.model.pca_lda.intuition",
     popoverUseKey: "blocks.model.pca_lda.popover_use",
   },
   math: [
@@ -114,11 +113,6 @@ const pcaLdaLearn: LearnContent = {
       rangeKey: "blocks.model.pca_lda.param_shrinkage_range",
       effectKey: "blocks.model.pca_lda.param_shrinkage_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.pca_lda.use_nir" },
-    { modality: "IR", textKey: "blocks.model.pca_lda.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.pca_lda.use_raman" },
   ],
   limits: [
     "blocks.model.pca_lda.limit_fitted",

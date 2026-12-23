@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import LearnPanel from "./LearnPanel";
 import { clearLearnCache } from "./registry";
+import { useLearn } from "./state";
 
 const mockRequest = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -30,15 +31,13 @@ afterEach(() => {
   cleanup();
   mockRequest.mockReset();
   clearLearnCache();
+  useLearn.getState().reset();
 });
 
 const EXPECTED_SECTIONS = [
-  "Overview",
-  "Intuition",
-  "Mathematics",
-  "Spectroscopy use",
-  "Parameters",
-  "Limitations and pitfalls",
+  "What it does and when to use it",
+  "What each setting changes",
+  "Formula",
   "References",
 ];
 
@@ -78,7 +77,7 @@ describe("LearnPanel", () => {
       minFormulas: 3,
     },
   ])(
-    "renders all unnumbered sections in §7 order with KaTeX math and hides empty slots for $blockId",
+    "renders the short page order with a folded formula and no empty slots for $blockId",
     async ({ blockId, blockClass, title, references, refPattern, minFormulas }) => {
       mockRequest.mockImplementation((path: string) => {
         if (path === "/blocks") return Promise.resolve({ blocks: [] });
@@ -97,6 +96,10 @@ describe("LearnPanel", () => {
       await screen.findByRole("heading", { level: 2, name: title });
       const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
       expect(headings).toEqual(EXPECTED_SECTIONS);
+      expect(screen.queryByText(/intuition|spectroscopy use/i)).toBeNull();
+      // Warnings stay, and the formula is folded until asked for.
+      expect(screen.getByRole("heading", { level: 4, name: "Watch out" })).toBeDefined();
+      expect(screen.getByText("Formula").closest("details")?.open).toBe(false);
 
       // KaTeX renders display formulas and symbol definitions asynchronously.
       await waitFor(() => {

@@ -8,7 +8,6 @@ const transformColumnsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.data.transform_columns.summary",
     overviewKey: "blocks.data.transform_columns.overview",
-    intuitionKey: "blocks.data.transform_columns.intuition",
     popoverUseKey: "blocks.data.transform_columns.popover_use",
   },
   math: [
@@ -67,11 +66,6 @@ const transformColumnsLearn: LearnContent = {
       rangeKey: "blocks.data.transform_columns.param_overwrite_range",
       effectKey: "blocks.data.transform_columns.param_overwrite_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.data.transform_columns.use_nir" },
-    { modality: "IR", textKey: "blocks.data.transform_columns.use_ir" },
-    { modality: "General", textKey: "blocks.data.transform_columns.use_general" },
   ],
   limits: [
     "blocks.data.transform_columns.limit_domain",

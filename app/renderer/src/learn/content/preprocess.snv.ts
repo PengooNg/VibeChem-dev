@@ -8,7 +8,6 @@ const snvLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.snv.summary",
     overviewKey: "blocks.preprocess.snv.overview",
-    intuitionKey: "blocks.preprocess.snv.intuition",
     popoverUseKey: "blocks.preprocess.snv.popover_use",
   },
   math: [
@@ -38,20 +37,6 @@ const snvLearn: LearnContent = {
       defaultText: "1",
       rangeKey: "blocks.preprocess.snv.param_ddof_range",
       effectKey: "blocks.preprocess.snv.param_ddof_effect",
-    },
-  ],
-  uses: [
-    {
-      modality: "NIR",
-      textKey: "blocks.preprocess.snv.use_nir",
-    },
-    {
-      modality: "IR",
-      textKey: "blocks.preprocess.snv.use_ir",
-    },
-    {
-      modality: "Raman",
-      textKey: "blocks.preprocess.snv.use_raman",
     },
   ],
   limits: [

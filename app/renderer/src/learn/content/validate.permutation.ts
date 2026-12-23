@@ -8,7 +8,6 @@ const validatePermutationLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.permutation.summary",
     overviewKey: "blocks.validate.permutation.overview",
-    intuitionKey: "blocks.validate.permutation.intuition",
     popoverUseKey: "blocks.validate.permutation.popover_use",
   },
   math: [
@@ -64,11 +63,6 @@ const validatePermutationLearn: LearnContent = {
       rangeKey: "blocks.validate.permutation.param_aggregation_range",
       effectKey: "blocks.validate.permutation.param_aggregation_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.permutation.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.permutation.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.permutation.use_raman" },
   ],
   limits: [
     "blocks.validate.permutation.limit_resolution",

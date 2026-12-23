@@ -8,7 +8,6 @@ const pcrLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.pcr.summary",
     overviewKey: "blocks.model.pcr.overview",
-    intuitionKey: "blocks.model.pcr.intuition",
     popoverUseKey: "blocks.model.pcr.popover_use",
   },
   math: [
@@ -112,11 +111,6 @@ const pcrLearn: LearnContent = {
       rangeKey: "blocks.model.pcr.param_n_components_mode_range",
       effectKey: "blocks.model.pcr.param_n_components_mode_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.pcr.use_nir" },
-    { modality: "IR", textKey: "blocks.model.pcr.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.pcr.use_raman" },
   ],
   limits: [
     "blocks.model.pcr.limit_unsupervised",

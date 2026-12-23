@@ -8,7 +8,6 @@ const selectVipLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.select.vip.summary",
     overviewKey: "blocks.select.vip.overview",
-    intuitionKey: "blocks.select.vip.intuition",
     popoverUseKey: "blocks.select.vip.popover_use",
   },
   math: [
@@ -72,11 +71,6 @@ const selectVipLearn: LearnContent = {
       rangeKey: "blocks.select.vip.param_threshold_range",
       effectKey: "blocks.select.vip.param_threshold_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.select.vip.use_nir" },
-    { modality: "IR", textKey: "blocks.select.vip.use_ir" },
-    { modality: "Raman", textKey: "blocks.select.vip.use_raman" },
   ],
   limits: [
     "blocks.select.vip.limit_leakage",

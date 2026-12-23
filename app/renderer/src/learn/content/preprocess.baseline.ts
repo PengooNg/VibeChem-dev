@@ -8,7 +8,6 @@ const baselineLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.baseline.summary",
     overviewKey: "blocks.preprocess.baseline.overview",
-    intuitionKey: "blocks.preprocess.baseline.intuition",
     popoverUseKey: "blocks.preprocess.baseline.popover_use",
   },
   math: [
@@ -75,11 +74,6 @@ const baselineLearn: LearnContent = {
       unitKey: "blocks.preprocess.baseline.param_window_unit",
       effectKey: "blocks.preprocess.baseline.param_window_effect",
     },
-  ],
-  uses: [
-    { modality: "Raman", textKey: "blocks.preprocess.baseline.use_raman" },
-    { modality: "IR", textKey: "blocks.preprocess.baseline.use_ir" },
-    { modality: "NIR", textKey: "blocks.preprocess.baseline.use_nir" },
   ],
   limits: [
     "blocks.preprocess.baseline.limit_overfit",
