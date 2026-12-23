@@ -4,7 +4,7 @@
 // Development: `python -m vibechem_engine.api` from the repository's uv environment with
 // VIBECHEM_DEV=1 (T0.10). Packaged app: the PyInstaller engine bundle that electron-builder
 // copies into the app's resources (T0.11). `superviseEngine` restarts it after a crash (F-84, T4.11)
-// or when it stops answering (T5.01).
+// or when it stops answering (T5.01), and names the block that was running (plan_phase7.md §12.6).
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -194,6 +194,18 @@ export const ENGINE_HEALTH: HealthCheck = {
 /** What the supervisor tells the app: a restart began, finished, or was given up. */
 export type EngineStatus = "restarting" | "restarted" | "failed";
 
+/** The block that was running when the engine ended. */
+export interface EngineCrash {
+  crashedNodeId: string;
+  crashedBlockName: string;
+  crashCountForNode: number;
+  /** Do not offer to run it again: it would crash in an endless loop. */
+  locked: boolean;
+}
+
+/** This many engine crashes while one block runs lock it. */
+export const CRASHES_TO_LOCK = 2;
+
 /** An engine that is started again when it ends on its own. */
 export interface SupervisedEngine {
   /** Port + token of the engine now (waits for a restart in progress). */
@@ -203,6 +215,8 @@ export interface SupervisedEngine {
   crash(): void;
   /** Process id of the engine now (end-to-end test hook). */
   pid(): number | undefined;
+  /** The block the engine is running now; null when it finished. A crash is blamed on it. */
+  reportActiveNode(nodeId: string | null, blockName?: string): void;
 }
 
 /** After this many restarts in a row the supervisor gives up. */
@@ -218,7 +232,7 @@ export const STABLE_MS = 30_000;
  */
 export function superviseEngine(
   start: () => Engine,
-  onStatus: (status: EngineStatus) => void,
+  onStatus: (status: EngineStatus, crash?: EngineCrash) => void,
   maxRestarts: number = MAX_RESTARTS,
   stableMs: number = STABLE_MS,
   health?: HealthCheck,
@@ -241,6 +255,28 @@ export function superviseEngine(
   let current = start();
   let ready = prepared(current);
   let restarted = false; // the engine now running is a replacement
+  let active: { nodeId: string; blockName: string } | null = null;
+  let crashed: EngineCrash | undefined; // blamed for the restart in progress
+  // shortcut: counted until the app quits. Node ids repeat between pipelines, so the block's name is
+  // part of the key; pass a pipeline id too if two same-named blocks ever lock each other.
+  const crashes = new Map<string, number>();
+  const blame = (): void => {
+    if (active === null) return;
+    const key = JSON.stringify([active.nodeId, active.blockName]);
+    const count = (crashes.get(key) ?? 0) + 1;
+    crashes.set(key, count);
+    crashed = {
+      crashedNodeId: active.nodeId,
+      crashedBlockName: active.blockName,
+      crashCountForNode: count,
+      locked: count >= CRASHES_TO_LOCK,
+    };
+    active = null;
+  };
+  const notify = (status: EngineStatus): void => {
+    if (crashed === undefined) onStatus(status);
+    else onStatus(status, crashed);
+  };
   const checkHealth = async (engine: Engine, connection: EngineConnection): Promise<void> => {
     if (health === undefined) return;
     let ended = false;
@@ -270,7 +306,8 @@ export function superviseEngine(
       (connection) => {
         if (gaveUp || current !== engine) return; // it ended while it was prepared
         upSince = Date.now();
-        if (restarted) onStatus("restarted");
+        if (restarted) notify("restarted");
+        crashed = undefined;
         void checkHealth(engine, connection);
       },
       () => undefined, // a start that failed also ends the process: `exited` handles it
@@ -281,13 +318,14 @@ export function superviseEngine(
       if (upSince > 0 && (silentSince || Date.now()) - upSince >= stableMs) restarts = 0;
       upSince = 0;
       silentSince = 0;
+      blame();
       restarts += 1;
       if (restarts > maxRestarts) {
         gaveUp = true; // its port is dead: connection() must say so, not hand it out
-        onStatus("failed");
+        notify("failed");
         return;
       }
-      onStatus("restarting");
+      notify("restarting");
       restarted = true;
       current = start();
       ready = prepared(current);
@@ -306,5 +344,8 @@ export function superviseEngine(
       current.kill();
     },
     pid: () => current.pid,
+    reportActiveNode: (nodeId, blockName) => {
+      active = nodeId === null ? null : { nodeId, blockName: blockName ?? nodeId };
+    },
   };
 }
