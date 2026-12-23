@@ -8,6 +8,7 @@ import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
+import { FigureViewer } from "./FigureViewer";
 import { NumbersViewer } from "./NumbersViewer";
 import type { ResultSource } from "./payloads";
 import { PlotViewer } from "./PlotViewer";
@@ -29,6 +30,8 @@ function PayloadView({ payload, dimmed }: { payload: ViewerPayload; dimmed: bool
       return <PlotViewer data={payload.data} />;
     case "text":
       return <TextViewer data={payload.data} />;
+    case "figure":
+      return <FigureViewer figure={payload.data} />;
   }
 }
 
