@@ -35,7 +35,7 @@ const DEV_ONLY_SOURCES =
   /renderer\/src\/canvas\/glyphs\/(ContactSheet\.tsx|contact-sheet-main\.tsx|directions\/)/;
 const LITERAL_ATTRS = new Set(["aria-label", "title", "placeholder", "alt", "aria-description"]);
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
-const TEXT_ALLOWLIST = new Set(["VibeChem"]);
+const TEXT_ALLOWLIST = new Set(["VibeChem", "RMSECV", "EDF"]);
 const SKIP_FILE = /\.(test|spec)\.tsx?$|\.d\.ts$/;
 
 /** Flatten nested JSON to `{ "a.b": "text" }`; a non-string leaf is reported by the caller. */
@@ -252,6 +252,17 @@ export function checkI18n(appDir) {
   const src = join(appDir, "renderer", "src");
   const i18nDir = join(src, "i18n");
   const catalogs = loadCatalogs(i18nDir);
+  // The Learn family overviews live beside their module (`learn/overviews.i18n.json`) and are
+  // merged into the `learn` namespace at runtime; include them in the catalog checks too.
+  const overviews = join(src, "learn", "overviews.i18n.json");
+  if (existsSync(overviews)) {
+    const byLang = JSON.parse(readFileSync(overviews, "utf8"));
+    for (const lang of LANGS) {
+      if (byLang[lang] === undefined) continue;
+      const learn = (catalogs.learn ??= {});
+      learn[lang] = { ...(learn[lang] ?? {}), ...flatten(byLang[lang]) };
+    }
+  }
   const main = join(appDir, "main"); // the native menu uses `app_menu.*` keys
   const scans = [...sourceFiles(src), ...(existsSync(main) ? sourceFiles(main) : [])]
     .filter((f) => !f.startsWith(i18nDir + sep))
