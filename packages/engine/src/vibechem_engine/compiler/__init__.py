@@ -102,7 +102,23 @@ type Producer = Callable[[str, str], tuple[str, str]]
 _PARTS: tuple[Part, Part] = ("train", "validation")
 _STATE_TYPES = frozenset({"Model", "Transform"})
 # Blocks whose output rows are not their input rows: folds index the rows after them
-_ROW_BLOCKS = frozenset({"data.average", "data.select", "explore.snr"})
+_ROW_BLOCKS = frozenset(
+    {
+        "data.average",
+        "data.select",
+        "explore.snr",
+        "plot.spectra",
+        "plot.scatter",
+        "plot.box",
+        "plot.violin",
+        "plot.distribution",
+        "plot.bar",
+        "plot.line",
+        "plot.heatmap",
+        "plot.spectral_map",
+        "plot.linear_projection",
+    }
+)
 _SUBSET_PORTS = frozenset({"train", "test"})
 
 
