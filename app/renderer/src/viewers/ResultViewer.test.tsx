@@ -1,0 +1,448 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The shared result viewers: each kind of payload, and a node's stored outputs from the engine.
+import "@/i18n";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Table, tableToIPC, vectorFromArray } from "apache-arrow";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+
+import { formatNumber, toTsv } from "./format";
+import { ResultViewer } from "./ResultViewer";
+import type { PlotSeriesData, SpectraPreviewData, TableData } from "./types";
+
+const engine = vi.hoisted(() => ({ request: vi.fn(), requestArrow: vi.fn() }));
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: engine.request,
+  requestArrow: engine.requestArrow,
+}));
+
+function show(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+beforeEach(() => {
+  engine.request.mockReset();
+  engine.requestArrow.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  usePipeline.setState({ meta: null, nodes: [], edges: [] });
+  useProject.setState({ project: null, checked: null });
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+});
+
+describe("formatNumber", () => {
+  it("keeps counts exact and rounds measured values to three significant figures", () => {
+    expect(formatNumber(1557)).toBe("1,557");
+    expect(formatNumber(0.27649)).toBe("0.276");
+    expect(formatNumber(-0.012345)).toBe("−0.0123");
+    expect(formatNumber(Number.NaN)).toBe("–");
+  });
+});
+
+describe("numbers", () => {
+  const items = [
+    { id: "rmsecv", label: "RMSECV", value: 0.27649, unit: "%" },
+    { id: "rpd", label: "RPD", value: null },
+  ];
+  const value = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
+
+  it("shows units, and says which number cannot be computed", () => {
+    show(<ResultViewer payload={{ kind: "numbers", data: { items } }} />);
+    expect(value("RMSECV")).toBe("0.276\u2009%");
+    expect(value("RPD")).toBe("Cannot be computed");
+    expect(screen.queryByText(/out of date/)).toBeNull();
+  });
+
+  it("marks stale numbers and switches to the numbers of one Y column", () => {
+    const variants = [{ label: "Sucrose", items: [{ id: "rmsecv", label: "RMSECV", value: 2 }] }];
+    show(<ResultViewer payload={{ kind: "numbers", data: { items, stale: true, variants } }} />);
+    expect(screen.getByText(/out of date/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Response (y)"), { target: { value: "Sucrose" } });
+    expect(value("RMSECV")).toBe("2");
+  });
+});
+
+describe("table", () => {
+  const data: TableData = {
+    columns: [
+      { id: "0", label: "Sample" },
+      { id: "1", label: "Brix", unit: "%" },
+    ],
+    rows: [
+      ["S10", 17.25],
+      ["S2", null],
+      ["S1", -3],
+    ],
+  };
+  const samples = () =>
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0]?.textContent);
+  const sortBy = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+
+  it("sorts by a column both ways, numbers by value and missing values last", () => {
+    show(<ResultViewer payload={{ kind: "table", data }} />);
+    expect(samples()).toEqual(["S10", "S2", "S1"]);
+    sortBy("Brix (%)");
+    expect(samples()).toEqual(["S1", "S10", "S2"]);
+    expect(screen.getByRole("columnheader", { name: "Brix (%)" }).getAttribute("aria-sort")).toBe(
+      "ascending",
+    );
+    sortBy("Brix (%)");
+    expect(samples()).toEqual(["S10", "S1", "S2"]);
+    sortBy("Sample");
+    expect(samples()).toEqual(["S1", "S2", "S10"]);
+  });
+
+  it("filters rows and counts them", async () => {
+    show(<ResultViewer payload={{ kind: "table", data }} />);
+    expect(screen.getByText("Rows: 3")).toBeTruthy();
+    const search = screen.getByRole("searchbox", { name: "Search the table" });
+    fireEvent.change(search, { target: { value: "s1" } });
+    await waitFor(() => {
+      expect(samples()).toEqual(["S10", "S1"]);
+    });
+    expect(screen.getByText("Rows: 2 of 3")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(await screen.findByText("No row matches your search.")).toBeTruthy();
+  });
+
+  it("copies the shown rows at full precision, without the clipboard permission", () => {
+    let copied = "";
+    // jsdom has no `execCommand`; Chromium answers it with a `copy` event.
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: () => {
+        const event = Object.assign(new Event("copy", { cancelable: true }), {
+          clipboardData: { setData: (_type: string, text: string) => (copied = text) },
+        });
+        return document.dispatchEvent(event);
+      },
+    });
+    show(<ResultViewer payload={{ kind: "table", data }} />);
+    sortBy("Sample");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(copied).toBe("Sample\tBrix (%)\nS1\t-3\nS2\t\nS10\t17.25");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    Reflect.deleteProperty(document, "execCommand");
+  });
+
+  it("keeps tabs and line breaks out of the copied cells", () => {
+    expect(toTsv([{ id: "0", label: "a\tb" }], [["x\ny"]])).toBe("a b\nx y");
+  });
+
+  it("puts only part of a big table in the page, and says what is left out", () => {
+    const wide = Array.from({ length: 60 }, (_, i) => ({ id: String(i), label: `c${String(i)}` }));
+    const rows = Array.from({ length: 250 }, () => wide.map((_, i) => i));
+    show(
+      <ResultViewer payload={{ kind: "table", data: { columns: wide, rows, totalRows: 5000 } }} />,
+    );
+    expect(screen.getAllByRole("columnheader")).toHaveLength(40);
+    expect(screen.getByText(/first 40 of 60 columns/)).toBeTruthy();
+    expect(screen.getByText("Only the first 250 of 5,000 rows are loaded.")).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(101);
+    fireEvent.click(screen.getByRole("button", { name: "Show 100 more" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 50 more" }));
+    expect(screen.getAllByRole("row")).toHaveLength(251);
+  });
+});
+
+describe("spectra", () => {
+  const single: SpectraPreviewData = {
+    x: [1000, 1500, 2000],
+    after: [
+      [0, 0.5, 1],
+      [1, 1, 1],
+    ],
+    xUnit: "nm",
+    yLabel: "Absorbance",
+    sampleIds: ["S1", "S2"],
+  };
+  const path = (series: string) => document.querySelector(`path[data-series="${series}"]`);
+  /** jsdom lays nothing out: give the plot 200 × 100 px. */
+  const hover = (clientX: number, clientY: number) => {
+    const plot = screen.getByRole("img");
+    vi.spyOn(plot, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
+    fireEvent(plot, new MouseEvent("pointermove", { bubbles: true, clientX, clientY }));
+  };
+
+  it("draws one set of spectra with its axis ends and unit", () => {
+    show(<ResultViewer payload={{ kind: "spectra", data: single }} />);
+    expect(path("before")).toBeNull();
+    expect(path("after")?.getAttribute("d")).toBe(
+      "M0.0 500.0L500.0 250.0L1000.0 0.0M0.0 0.0L500.0 0.0L1000.0 0.0",
+    );
+    expect(screen.getByText("Wavelength (nm)")).toBeTruthy();
+    expect(screen.getByText("Spectra: 2")).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("aria-label")).toContain("1,000 to 2,000");
+  });
+
+  it("runs wavenumbers from high to low and breaks the line at a missing value", () => {
+    const data = { ...single, xUnit: "cm-1", after: [[0, Number.NaN, 1]] };
+    show(<ResultViewer payload={{ kind: "spectra", data }} />);
+    expect(path("after")?.getAttribute("d")).toBe("M1000.0 500.0M0.0 0.0");
+  });
+
+  it("draws Before under After with a legend, and reads both under the pointer", () => {
+    const data = {
+      ...single,
+      before: [
+        [0, 0.2, 0.4],
+        [0.5, 0.5, 0.5],
+      ],
+    };
+    show(<ResultViewer payload={{ kind: "spectra", data }} />);
+    expect(screen.getByText("Before")).toBeTruthy();
+    expect(screen.getByText("After")).toBeTruthy();
+    expect(path("before")?.getAttribute("stroke-dasharray")).toBe("4 3");
+    expect(path("before")?.getAttribute("stroke")).toBe("var(--muted-foreground)");
+    expect(path("after")?.getAttribute("stroke")).toBe("var(--primary)");
+    expect(screen.queryByText(/a scale each/)).toBeNull();
+
+    hover(100, 48);
+    expect(document.querySelector("[data-crosshair]")).not.toBeNull();
+    expect(screen.getByText(/^S1 · 1,500\snm · Before 0.2 · After 0.5$/)).toBeTruthy();
+    fireEvent.pointerLeave(screen.getByRole("img"));
+    expect(document.querySelector("[data-crosshair]")).toBeNull();
+  });
+
+  it("gives Before and After a scale each when a shared one would flatten one of them", () => {
+    const data = { ...single, after: [[0, 0.001, 0.002]], before: [[0, 1, 2]] };
+    show(<ResultViewer payload={{ kind: "spectra", data }} />);
+    expect(path("before")?.getAttribute("d")).toBe(path("after")?.getAttribute("d"));
+    expect(screen.getByText(/a scale each/)).toBeTruthy();
+  });
+
+  it("keeps the old lines, pale, while a slow recalculation runs", () => {
+    show(<ResultViewer dimmed payload={{ kind: "spectra", data: single }} />);
+    expect(document.querySelector("[data-dimmed]")?.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("Updating…")).toBeTruthy();
+    expect(path("after")?.closest(".opacity-40")).not.toBeNull();
+    cleanup();
+    show(<ResultViewer payload={{ kind: "spectra", data: single }} />);
+    expect(document.querySelector("[data-dimmed]")).toBeNull();
+    expect(document.querySelector(".opacity-40")).toBeNull();
+  });
+
+  it("says so when there is nothing to draw", () => {
+    show(<ResultViewer payload={{ kind: "spectra", data: { ...single, after: [] } }} />);
+    expect(screen.getByText("There are no spectra to draw.")).toBeTruthy();
+  });
+});
+
+describe("plot", () => {
+  const labels = { xLabel: "Set", yLabel: "Brix (%)" };
+  const showPlot = (data: PlotSeriesData) =>
+    show(<ResultViewer payload={{ kind: "plot", data }} />);
+
+  it("draws a box per group with its outliers", () => {
+    showPlot({
+      ...labels,
+      plot: "box",
+      groups: [
+        { label: "A", values: [1, 2, 3, 4, 5, 100] },
+        { label: "B", values: [2, 2, 2] },
+      ],
+    });
+    expect(document.querySelectorAll("[data-box]")).toHaveLength(2);
+    expect(
+      document.querySelector('[data-box="A"] [data-outliers]')?.getAttribute("data-outliers"),
+    ).toBe("1");
+    expect(screen.getByRole("img").getAttribute("aria-label")).toContain("median=3.5");
+    expect(screen.getByText("n=6")).toBeTruthy();
+  });
+
+  it("draws a histogram that counts every finite value once", () => {
+    showPlot({ ...labels, plot: "histogram", values: [1, 2, 2, 3, Number.NaN] });
+    const bins = [...document.querySelectorAll("[data-bin]")];
+    expect(bins.reduce((sum, bin) => sum + Number(bin.getAttribute("data-bin")), 0)).toBe(4);
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
+      "Histogram of Set: 4 values from 1 to 3.",
+    );
+  });
+
+  it("draws the train/test split as bars from zero", () => {
+    showPlot({
+      ...labels,
+      yLabel: "Samples",
+      plot: "bar",
+      bars: [
+        { label: "Train", value: 90 },
+        { label: "Test", value: 30 },
+      ],
+    });
+    const height = (name: string) =>
+      Number(document.querySelector(`[data-bar="${name}"]`)?.getAttribute("height"));
+    expect(height("Train")).toBeCloseTo(3 * height("Test"));
+    expect(screen.getByRole("img", { name: "Samples: Train 90; Test 30" })).toBeTruthy();
+  });
+
+  it("draws a scatter with the 1:1 line and a legend for groups", () => {
+    const points = [
+      { x: 1, y: 1.1, group: "a" },
+      { x: 2, y: 1.9, group: "b" },
+    ];
+    showPlot({ ...labels, plot: "scatter", points, reference: "identity" });
+    expect(document.querySelector('[data-reference="identity"]')).not.toBeNull();
+    expect(document.querySelectorAll("[data-group]")).toHaveLength(2);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a", "b"]);
+  });
+
+  it("says so when there is no finite value", () => {
+    showPlot({ ...labels, plot: "histogram", values: [Number.NaN] });
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText(/no finite numeric data/)).toBeTruthy();
+  });
+});
+
+describe("text", () => {
+  it("shows the verdict, its tone and the details", () => {
+    show(
+      <ResultViewer
+        payload={{
+          kind: "text",
+          data: { tone: "warning", verdict: "Bias is significant.", details: ["p = 0.01"] },
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("Bias is significant.").closest("[data-tone]")?.getAttribute("data-tone"),
+    ).toBe("warning");
+    expect(screen.getByText("p = 0.01")).toBeTruthy();
+  });
+});
+
+describe("a node's stored outputs", () => {
+  const SPECTRA_OUT = {
+    port_id: "spectra",
+    port_type: "Spectra",
+    result_key: "res_s",
+    summary: {
+      axis: { unit: "nm", min: 1000, max: 1100 },
+      signal_unit: "absorbance",
+      shape: [2, 2],
+      y_columns: ["Brix"],
+      has_classes: false,
+      has_groups: false,
+      has_spatial: false,
+    },
+  };
+  const RESULTS_OUT = {
+    port_id: "results",
+    port_type: "Results",
+    result_key: "res_r",
+    summary: { kind: "cv", y_unit: "%", leakage_safe: true, metrics: { n_lv: 7, rmsecv: 0.27649 } },
+  };
+  const floats = (values: number[]) => vectorFromArray(Float64Array.from(values));
+  const singles = (values: number[]) => vectorFromArray(Float32Array.from(values));
+
+  const stored = (outputs: unknown[]) => {
+    useProject.setState({ project: { project_id: "prj" } as never });
+    usePipeline.setState({ meta: { pipeline_id: "ppl" } as never });
+    useRun.setState({ nodes: { nd_1: { state: "done", warning: false, stored: true } } });
+    engine.request.mockResolvedValue({ outputs });
+    engine.requestArrow.mockImplementation(
+      (_c: unknown, _m: unknown, _r: unknown, { query }: { query: { view: string } }) => {
+        const tables: Record<string, () => Table> = {
+          spectra: () =>
+            new Table({ x: singles([1000, 1100]), y_0: singles([0, 1]), y_1: singles([1, 2]) }),
+          table: () =>
+            new Table({
+              sample_id: vectorFromArray(["S1", "S2"]),
+              Brix: floats([17, Number.NaN]),
+              "1000.0": floats([0, 1]),
+              "1100.0": floats([1, Number.NaN]),
+              row_index: floats([0, 1]),
+            }),
+        };
+        const table = tables[query.view]?.();
+        if (table !== undefined) return Promise.resolve(tableToIPC(table));
+        const scatter = new Table({
+          sample_id: vectorFromArray(["S1", "S2"]),
+          repeat: floats([0, 0]),
+          y_true_Brix: floats([17, 18]),
+          y_pred_Brix: floats([17.1, 17.9]),
+          residual_Brix: floats([0.1, -0.1]),
+        });
+        scatter.schema.metadata.set("y_columns", '["Brix"]');
+        return Promise.resolve(tableToIPC(scatter));
+      },
+    );
+  };
+
+  it("draws spectra and lists the samples without one column per wavelength", async () => {
+    stored([SPECTRA_OUT]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual([
+      "Sample",
+      "Brix",
+      "Row",
+    ]);
+    await waitFor(() => {
+      expect(document.querySelector('path[data-series="after"]')).not.toBeNull();
+    });
+    expect(screen.getByText("Absorbance")).toBeTruthy();
+    expect(screen.queryByText(/out of date/)).toBeNull();
+  });
+
+  it("shows the main error first with its unit, and predicted against measured", async () => {
+    stored([RESULTS_OUT]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText("Predicted against measured (Brix)")).toBeTruthy();
+    const [first] = screen.getAllByRole("term");
+    expect(first?.textContent).toBe("Prediction error (RMSECV)");
+    expect(first?.nextElementSibling?.textContent).toBe("0.276\u2009%");
+    expect(screen.queryByText(/leakage/)).toBeNull();
+  });
+
+  it("asks for no scatter where the engine has no predictions, and gives a p-value no unit", async () => {
+    const metrics = { rmsep: 0.5, bias_p: 0.04 };
+    stored([
+      {
+        ...RESULTS_OUT,
+        summary: { kind: "statistics", y_unit: "%", leakage_safe: false, metrics },
+      },
+    ]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText(/leakage check did not pass/)).toBeTruthy();
+    expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual([
+      "0.5\u2009%",
+      "0.04",
+    ]);
+    expect(engine.requestArrow).not.toHaveBeenCalled();
+  });
+
+  it("marks outputs that are out of date", async () => {
+    stored([RESULTS_OUT]);
+    useProject.setState({
+      checked: { valid: true, leakageSafe: true, staleNodes: ["nd_1"], issues: [] },
+    });
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
+  });
+
+  it("says that a block has not run, or that its outputs could not be read", async () => {
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(screen.getByText("Run this block to see its results.")).toBeTruthy();
+    cleanup();
+    stored([]);
+    engine.request.mockRejectedValue(new Error("boom"));
+    show(<ResultViewer nodeId="nd_1" />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Cannot reach the engine");
+  });
+});

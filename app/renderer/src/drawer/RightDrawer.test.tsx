@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The floating Right drawer: icon strip, four tabs, problems, pop-out windows and height.
+import "@/i18n";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Table, tableToIPC, vectorFromArray } from "apache-arrow";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useLearn } from "@/learn/state";
+import { useCanvasView } from "@/state/canvasView";
+import { useExecution } from "@/state/execution";
+import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+
+import { useDrawer } from "./drawerState";
+import { RightDrawer, type RightDrawerProps } from "./RightDrawer";
+
+const engine = vi.hoisted(() => ({ request: vi.fn(), requestArrow: vi.fn() }));
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: engine.request,
+  requestArrow: engine.requestArrow,
+}));
+vi.mock("@/learn/LearnPanel", () => ({
+  default: ({
+    blockId,
+    onSelectBlock,
+  }: {
+    blockId: string | null;
+    onSelectBlock: (id: string) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() => {
+        onSelectBlock("model.pls");
+      }}
+    >
+      {`docs of ${String(blockId)}`}
+    </button>
+  ),
+}));
+
+const node = (id: string, blockId: string, selected = false): PipelineNode => ({
+  id,
+  type: "library",
+  position: { x: 0, y: 0 },
+  selected,
+  data: { blockId },
+});
+const dataset = (name: string, samples: number) => ({
+  dataset_id: `ds_${name}`,
+  result_key: `res_${name}`,
+  name,
+  n_samples: samples,
+  n_variables: 1557,
+  signal_unit: "absorbance",
+  axis: { unit: "nm", min: 1100, max: 2498, step: 0.9 },
+});
+const issue = (severity: "error" | "warning", node_id: string | null) => ({
+  code: "PIPELINE_REQUIRED_INPUT_MISSING",
+  message_key: "errors.pipeline.required_input_missing",
+  node_id,
+  port_id: "spectra",
+  params: {},
+  severity,
+});
+const setIssues = (...issues: ReturnType<typeof issue>[]) => {
+  useProject.setState({ checked: { valid: false, leakageSafe: true, staleNodes: [], issues } });
+};
+
+function show(props: RightDrawerProps = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <RightDrawer {...props} />
+    </QueryClientProvider>,
+  );
+}
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const tab = (name: string | RegExp) => screen.getByRole("tab", { name });
+const drawer = () => screen.getByRole("complementary", { name: "Data and results" });
+const openTab = (name: Parameters<ReturnType<typeof useDrawer.getState>["openTab"]>[0]) => {
+  act(() => {
+    useDrawer.getState().openTab(name);
+  });
+};
+
+beforeEach(() => {
+  engine.request.mockReset();
+  engine.requestArrow.mockReset();
+  engine.request.mockImplementation((_c: unknown, _m: unknown, route: string) =>
+    Promise.resolve(
+      route.endsWith("/datasets")
+        ? { datasets: [dataset("Honey", 240), dataset("Apple", 60)] }
+        : {
+            outputs: [
+              {
+                port_id: "table",
+                port_type: "Table",
+                result_key: "res_t",
+                summary: { shape: [2, 3], columns: [{ name: "p", dtype: "float64", unit: null }] },
+              },
+            ],
+          },
+    ),
+  );
+  engine.requestArrow.mockResolvedValue(
+    tableToIPC(new Table({ p: vectorFromArray(Float64Array.from([0.5, Number.NaN])) })),
+  );
+  usePipeline.setState({
+    meta: { pipeline_id: "ppl" } as never,
+    nodes: [node("nd_1", "preprocess.snv"), node("nd_2", "stats.ttest")],
+    edges: [],
+    groups: [],
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  useDrawer.setState(useDrawer.getInitialState(), true);
+  useLearn.getState().reset();
+  usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [] });
+  useProject.setState({ project: null, checked: null });
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+  useExecution.setState({ focusNodeRequest: null });
+  useCanvasView.setState({ entered: null });
+});
+
+describe("drawer state", () => {
+  it("toggles a tab, keeps the height in range and lists a window once", () => {
+    const s = useDrawer.getState;
+    expect(s()).toMatchObject({ open: false, heightPct: 55, poppedOut: [] });
+    s().toggleTab("docs");
+    expect(s()).toMatchObject({ open: true, tab: "docs" });
+    s().toggleTab("data");
+    expect(s()).toMatchObject({ open: true, tab: "data" });
+    s().toggleTab("data");
+    expect(s().open).toBe(false);
+    s().setHeightPct(5);
+    expect(s().heightPct).toBe(25);
+    s().setHeightPct(100);
+    expect(s().heightPct).toBe(85);
+    s().setHeightPct(Number.NaN);
+    expect(s().heightPct).toBe(85);
+    s().markPoppedOut("data");
+    s().markPoppedOut("data");
+    expect(s().poppedOut).toEqual(["data"]);
+    s().returnPoppedOut("data");
+    expect(s().poppedOut).toEqual([]);
+  });
+});
+
+describe("closed", () => {
+  it("is a floating strip of four named buttons without a badge", () => {
+    show();
+    expect(
+      within(drawer())
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Data", "Results", "Docs", "Problems"]);
+    expect(drawer().className).toContain("absolute");
+    expect(document.querySelector("[data-severity]")).toBeNull();
+  });
+
+  it("counts problems: amber for warnings only, red once there is an error", () => {
+    setIssues(issue("warning", "nd_1"));
+    show();
+    const badge = () => document.querySelector("[data-severity]");
+    expect(button("Problems (1)")).toBeTruthy();
+    expect(badge()?.getAttribute("data-severity")).toBe("warning");
+    act(() => {
+      useRun.setState({ nodes: { nd_2: { state: "error", warning: false, stored: false } } });
+    });
+    expect(button("Problems (2)")).toBeTruthy();
+    expect(badge()?.getAttribute("data-severity")).toBe("error");
+    expect(badge()?.textContent).toBe("2");
+  });
+
+  it("opens on the pressed tab and closes again, and the focus follows", () => {
+    show();
+    fireEvent.click(button("Results"));
+    expect(tab("Results").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab("Results"));
+    fireEvent.click(button("Close the panel"));
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(document.activeElement).toBe(button("Results"));
+  });
+});
+
+describe("tabs", () => {
+  it("switches between all four, by click and by arrow key", async () => {
+    show();
+    openTab("data");
+    expect(screen.getByText("Open a project to see its data.")).toBeTruthy();
+    fireEvent.click(tab("Results"));
+    expect(screen.getByText("Select one block on the canvas to see its results.")).toBeTruthy();
+    fireEvent.click(tab("Docs"));
+    expect(await screen.findByText("docs of null")).toBeTruthy();
+    fireEvent.keyDown(tab("Docs"), { key: "ArrowRight" });
+    expect(screen.getByText("No problems found.")).toBeTruthy();
+    expect(document.activeElement).toBe(tab("Problems"));
+    fireEvent.keyDown(tab("Problems"), { key: "ArrowRight" });
+    expect(tab("Data").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("Results follows the selected block", () => {
+    usePipeline.setState({ nodes: [node("nd_1", "preprocess.snv", true)] });
+    show();
+    openTab("results");
+    expect(screen.getByRole("heading", { name: "SNV" })).toBeTruthy();
+    expect(screen.getByText("Run this block to see its results.")).toBeTruthy();
+  });
+
+  it("Docs follows the selection, a block picked in it, and a Learn more link", async () => {
+    usePipeline.setState({ nodes: [node("nd_1", "preprocess.snv", true)] });
+    show();
+    openTab("docs");
+    fireEvent.click(await screen.findByText("docs of preprocess.snv"));
+    expect(screen.getByText("docs of model.pls")).toBeTruthy();
+    act(() => {
+      useLearn.getState().openLearn("explore.pca");
+    });
+    expect(screen.getByText("docs of explore.pca")).toBeTruthy();
+    act(() => {
+      usePipeline.setState({ nodes: [node("nd_2", "stats.ttest", true)] });
+    });
+    expect(screen.getByText("docs of stats.ttest")).toBeTruthy();
+  });
+});
+
+describe("Data", () => {
+  const names = (section: string) =>
+    within(screen.getByRole("region", { name: section }))
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector("[title]")?.getAttribute("title"));
+
+  beforeEach(() => {
+    useProject.setState({ project: { project_id: "prj" } as never });
+    useRun.setState({ nodes: { nd_2: { state: "done", warning: false, stored: true } } });
+  });
+
+  it("lists datasets and pipeline outputs with type, size and range", async () => {
+    show();
+    openTab("data");
+    await screen.findByRole("region", { name: "Pipeline outputs" });
+    expect(names("Datasets")).toEqual(["Apple", "Honey"]);
+    const honey = button(/Honey/).textContent;
+    expect(honey).toContain("Type Spectra");
+    expect(honey).toContain("Size 240 × 1,557");
+    expect(honey).toContain("Range 1,100 – 2,498\u2009nm");
+    expect(names("Pipeline outputs")).toHaveLength(1);
+  });
+
+  it("sorts both ways and filters", async () => {
+    show();
+    openTab("data");
+    await screen.findByRole("region", { name: "Datasets" });
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "size" } });
+    expect(names("Datasets")).toEqual(["Apple", "Honey"]);
+    fireEvent.click(button("Descending order"));
+    expect(names("Datasets")).toEqual(["Honey", "Apple"]);
+    const filter = screen.getByRole("searchbox", { name: "Filter data" });
+    fireEvent.change(filter, { target: { value: "hon" } });
+    expect(names("Datasets")).toEqual(["Honey"]);
+    fireEvent.change(filter, { target: { value: "zzz" } });
+    expect(screen.getByText("No data matches the filter.")).toBeTruthy();
+  });
+
+  it("opens an item in place, and only then knows its missing values", async () => {
+    show();
+    openTab("data");
+    const outputs = await screen.findByRole("region", { name: "Pipeline outputs" });
+    const item = within(outputs).getByRole("button", { expanded: false });
+    expect(item.textContent).toContain("Missing –");
+    expect(engine.requestArrow).not.toHaveBeenCalled();
+    fireEvent.click(item);
+    expect(await screen.findByRole("columnheader", { name: "p" })).toBeTruthy();
+    await waitFor(() => {
+      expect(item.textContent).toContain("Missing 1");
+    });
+    fireEvent.click(item);
+    expect(screen.queryByRole("columnheader")).toBeNull();
+  });
+});
+
+describe("Problems", () => {
+  it("lists errors first in plain words, and a click selects and centres the block", () => {
+    setIssues(issue("warning", "nd_1"), issue("error", null));
+    useRun.setState({ nodes: { nd_2: { state: "error", warning: false, stored: false } } });
+    usePipeline.setState({
+      nodes: [node("nd_1", "preprocess.snv"), node("nd_2", "stats.ttest", true)],
+    });
+    useCanvasView.setState({ entered: "grp_other" });
+    show();
+    openTab("problems");
+    const items = screen.getAllByRole("listitem");
+    expect(items.map((li) => within(li).getByRole("img").getAttribute("aria-label"))).toEqual([
+      "Error",
+      "Error",
+      "Warning",
+    ]);
+    expect(items[0]?.textContent).toContain("unexpected error");
+    // A problem of the whole pipeline has no block to show.
+    expect(items[1]?.textContent).toContain("Pipeline");
+    expect(within(items[1] as HTMLElement).queryByRole("button")).toBeNull();
+
+    fireEvent.click(button(/SNV/));
+    expect(usePipeline.getState().nodes.map((n) => n.selected)).toEqual([true, false]);
+    expect(useExecution.getState().focusNodeRequest?.nodeId).toBe("nd_1");
+    expect(useCanvasView.getState().entered).toBeNull();
+  });
+});
+
+describe("separate windows", () => {
+  it("offers Pop out on Data and Results only, and only when the host can", () => {
+    const onPopOut = vi.fn();
+    show({ onPopOut });
+    openTab("results");
+    fireEvent.click(button("Pop out"));
+    expect(onPopOut).toHaveBeenCalledWith("results");
+    for (const id of ["docs", "problems"] as const) {
+      openTab(id);
+      expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();
+    }
+    cleanup();
+    show();
+    openTab("data");
+    expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();
+  });
+
+  it("leaves a note while the tab is out, and brings it back", () => {
+    const onBringBack = vi.fn();
+    useDrawer.getState().markPoppedOut("results");
+    show({ onPopOut: vi.fn(), onBringBack });
+    openTab("results");
+    expect(screen.getByText("Open in a separate window")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();
+    fireEvent.click(button("Bring back"));
+    expect(onBringBack).toHaveBeenCalledWith("results");
+    expect(useDrawer.getState().poppedOut).toEqual([]);
+    expect(screen.getByText(/Select one block/)).toBeTruthy();
+    expect(document.activeElement).toBe(tab("Results"));
+  });
+
+  it("puts the tab back when its window closes", () => {
+    useDrawer.getState().markPoppedOut("results");
+    show();
+    openTab("results");
+    act(() => {
+      useDrawer.getState().returnPoppedOut("results");
+    });
+    expect(screen.queryByText("Open in a separate window")).toBeNull();
+  });
+});
+
+describe("height", () => {
+  it("follows the content up to 70 % until the user drags the bottom edge", () => {
+    show();
+    openTab("problems");
+    const card = drawer();
+    expect(card.style.maxHeight).toBe("70%");
+    expect(card.style.height).toBe("");
+    // jsdom lays nothing out: a 1000 px canvas with a 400 px card.
+    vi.spyOn(card.parentElement as HTMLElement, "clientHeight", "get").mockReturnValue(1000);
+    vi.spyOn(card, "offsetHeight", "get").mockReturnValue(400);
+    const handle = screen.getByRole("separator", { name: "Resize the panel" });
+    const pointer = (type: string, clientY: number) => {
+      fireEvent(handle, new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
+    };
+    pointer("pointerdown", 400);
+    pointer("pointermove", 600);
+    expect(card.style.height).toBe("60%");
+    expect(card.style.maxHeight).toBe("");
+    pointer("pointermove", 1500);
+    expect(card.style.height).toBe("85%");
+    pointer("pointerup", 1500);
+    pointer("pointermove", 500);
+    expect(card.style.height).toBe("85%");
+  });
+
+  it("moves in steps with ArrowUp and ArrowDown", () => {
+    show();
+    openTab("problems");
+    const handle = screen.getByRole("separator", { name: "Resize the panel" });
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+    fireEvent.keyDown(handle, { key: "ArrowUp" });
+    fireEvent.keyDown(handle, { key: "ArrowUp" });
+    expect(handle.getAttribute("aria-valuenow")).toBe("50");
+    expect(drawer().style.height).toBe("50%");
+  });
+});

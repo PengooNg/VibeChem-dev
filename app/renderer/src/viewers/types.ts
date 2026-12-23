@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/viewers/types.ts — what the shared result viewers draw (plan_phase7.md §9): one data
+// shape per kind of result, free of engine types, so the drawer, the Block panel (live preview) and
+// the pop-out windows feed the same viewers.
+
+export interface NumberItem {
+  id: string;
+  label: string;
+  /** `null` = cannot be computed. */
+  value: number | string | null;
+  unit?: string;
+}
+
+export interface NumbersData {
+  items: readonly NumberItem[];
+  /** The same numbers per part of the result (e.g. per Y column); the user picks one. */
+  variants?: readonly { label: string; items: readonly NumberItem[] }[];
+  /** The numbers may not be those of the pipeline as it is now. */
+  stale?: boolean;
+}
+
+export type TableCell = number | string | boolean | null;
+
+export interface TableColumnData {
+  id: string;
+  label: string;
+  unit?: string;
+}
+
+export interface TableData {
+  columns: readonly TableColumnData[];
+  rows: readonly (readonly TableCell[])[];
+  /** Rows of the whole result, when `rows` holds only the first ones. */
+  totalRows?: number;
+}
+
+export interface SpectraPreviewData {
+  x: ArrayLike<number>;
+  /** The result: one line per spectrum. */
+  after: readonly ArrayLike<number>[];
+  /** The same spectra before the step (same order as `after`). */
+  before?: readonly ArrayLike<number>[];
+  /** Axis of `before`, when the step changed the axis (cut, interpolate). */
+  beforeX?: ArrayLike<number>;
+  /** ±1 SD around `after[0]`, which is then the mean of `count` spectra. */
+  band?: { lo: ArrayLike<number>; hi: ArrayLike<number>; count: number };
+  /** Axis unit as the engine names it (`nm`, `cm-1`, `um`, `index`). */
+  xUnit: string;
+  yLabel: string;
+  yUnit?: string;
+  sampleIds?: readonly string[];
+}
+
+interface PlotLabels {
+  title?: string;
+  xLabel: string;
+  yLabel: string;
+}
+
+export interface PlotPoint {
+  x: number;
+  y: number;
+  label?: string;
+  group?: string;
+}
+
+export type PlotSeriesData = PlotLabels &
+  (
+    | { plot: "box"; groups: readonly { label: string; values: ArrayLike<number> }[] }
+    | { plot: "histogram"; values: ArrayLike<number> }
+    | { plot: "bar"; bars: readonly { label: string; value: number }[] }
+    | {
+        plot: "scatter";
+        points: readonly PlotPoint[];
+        /** `identity` = the 1:1 line on equal axes; `zero` = the y = 0 line. */
+        reference?: "identity" | "zero";
+      }
+  );
+
+export interface TextData {
+  tone: "info" | "good" | "warning" | "error";
+  /** The finding in one plain sentence. */
+  verdict: string;
+  details?: readonly string[];
+}
+
+export type ViewerPayload =
+  | { kind: "numbers"; data: NumbersData }
+  | { kind: "table"; data: TableData }
+  | { kind: "spectra"; data: SpectraPreviewData }
+  | { kind: "plot"; data: PlotSeriesData }
+  | { kind: "text"; data: TextData };

@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/viewers/TableViewer.tsx — any table result: search, sort by a column, copy for a
+// spreadsheet. Only part of a big table is in the page; search, sort and copy use every row given.
+import { ArrowDown, ArrowUp, Check, Copy, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button } from "@/ui/Button";
+
+import { copyText, formatNumber, isMissing, toTsv } from "./format";
+import type { TableCell, TableData } from "./types";
+
+/** Rows added to the page at a time. */
+const PAGE = 100;
+/** Columns shown; the copy holds all of them. */
+const MAX_COLUMNS = 40;
+/** How long the copy button says what happened, ms. */
+const COPIED_MS = 2000;
+
+type Sort = { column: number; descending: boolean } | null;
+
+function cellText(cell: TableCell | undefined): string {
+  if (cell === undefined || isMissing(cell)) return "–";
+  return typeof cell === "number" ? formatNumber(cell, 4) : String(cell);
+}
+
+/** Numbers by value, text in natural order; a missing value stays last in both directions. */
+function compare(a: TableCell | undefined, b: TableCell | undefined, descending: boolean): number {
+  const missing = Number(isMissing(a)) - Number(isMissing(b));
+  if (missing !== 0 || isMissing(a)) return missing;
+  const order =
+    typeof a === "number" && typeof b === "number"
+      ? a - b
+      : String(a).localeCompare(String(b), undefined, { numeric: true });
+  return descending ? -order : order;
+}
+
+export function TableViewer({ data }: { data: TableData }) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<Sort>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [copy, setCopy] = useState<"done" | "failed" | null>(null);
+  const query = useDeferredValue(search).trim().toLowerCase();
+  const columns = data.columns.slice(0, MAX_COLUMNS);
+  /** The header of a number column sits right, like its values. */
+  const numeric = useMemo(
+    () =>
+      data.columns
+        .slice(0, MAX_COLUMNS)
+        .map((_, i) => typeof data.rows.find((row) => !isMissing(row[i]))?.[i] === "number"),
+    [data],
+  );
+
+  const rows = useMemo(() => {
+    const found =
+      query === ""
+        ? data.rows
+        : data.rows.filter((row) =>
+            row
+              .slice(0, MAX_COLUMNS)
+              .some(
+                (cell) =>
+                  !isMissing(cell) &&
+                  (String(cell).toLowerCase().includes(query) || cellText(cell).includes(query)),
+              ),
+          );
+    return sort === null
+      ? found
+      : [...found].sort((a, b) => compare(a[sort.column], b[sort.column], sort.descending));
+  }, [data.rows, query, sort]);
+
+  useEffect(() => {
+    if (copy === null) return;
+    const timer = window.setTimeout(() => {
+      setCopy(null);
+    }, COPIED_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [copy]);
+
+  const total = data.rows.length;
+  const count = (n: number) => n.toLocaleString("en-US");
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setLimit(PAGE);
+          }}
+          aria-label={t("viewers.table.search", { defaultValue: "Search the table" })}
+          placeholder={t("viewers.table.search", { defaultValue: "Search the table" })}
+          className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+        />
+        <span
+          role="status"
+          className="bg-surface-2 text-muted-foreground rounded-md px-2 py-0.5 text-xs whitespace-nowrap tabular-nums"
+        >
+          {rows.length === total
+            ? t("viewers.table.rows", { defaultValue: "Rows: {{n}}", n: count(total) })
+            : t("viewers.table.rows_filtered", {
+                defaultValue: "Rows: {{shown}} of {{n}}",
+                shown: count(rows.length),
+                n: count(total),
+              })}
+        </span>
+        <Button
+          className="px-2 text-xs"
+          title={t("viewers.table.copy_hint", {
+            defaultValue: "Copy these rows for a spreadsheet",
+          })}
+          onClick={() => {
+            setCopy(copyText(toTsv(data.columns, rows)) ? "done" : "failed");
+          }}
+        >
+          {copy === "done" ? (
+            <Check aria-hidden size={14} />
+          ) : copy === "failed" ? (
+            <X aria-hidden size={14} />
+          ) : (
+            <Copy aria-hidden size={14} />
+          )}
+          <span aria-live="polite">
+            {copy === "done"
+              ? t("viewers.table.copied", { defaultValue: "Copied" })
+              : copy === "failed"
+                ? t("viewers.table.copy_failed", { defaultValue: "Could not copy" })
+                : t("viewers.table.copy", { defaultValue: "Copy" })}
+          </span>
+        </Button>
+      </div>
+      {data.totalRows !== undefined && data.totalRows > total && (
+        <p className="text-muted-foreground text-xs">
+          {t("viewers.table.truncated_rows", {
+            defaultValue: "Only the first {{shown}} of {{n}} rows are loaded.",
+            shown: count(total),
+            n: count(data.totalRows),
+          })}
+        </p>
+      )}
+      {data.columns.length > MAX_COLUMNS && (
+        <p className="text-muted-foreground text-xs">
+          {t("viewers.table.truncated_columns", {
+            defaultValue:
+              "Showing the first {{shown}} of {{n}} columns. Copy includes all of them.",
+            shown: count(MAX_COLUMNS),
+            n: count(data.columns.length),
+          })}
+        </p>
+      )}
+      {/* Focusable, so the keyboard can scroll it (WCAG 2.1.1). */}
+      <div
+        role="region"
+        aria-label={t("viewers.table.label", { defaultValue: "Table" })}
+        tabIndex={0}
+        className="focus-visible:outline-focus max-h-[45vh] overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <table className="w-full border-separate border-spacing-0 text-xs">
+          <thead>
+            <tr>
+              {columns.map((column, index) => {
+                const active = sort?.column === index;
+                const label = column.unit ? `${column.label} (${column.unit})` : column.label;
+                return (
+                  <th
+                    key={column.id}
+                    scope="col"
+                    aria-sort={!active ? undefined : sort.descending ? "descending" : "ascending"}
+                    className="bg-surface-2 sticky top-0 border-b p-0 text-left font-semibold"
+                  >
+                    <button
+                      type="button"
+                      title={label}
+                      onClick={() => {
+                        setSort({ column: index, descending: active && !sort.descending });
+                      }}
+                      className={`hover:text-primary focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-1 px-2 focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+                        numeric[index] ? "flex-row-reverse" : ""
+                      }`}
+                    >
+                      <span className="max-w-[16ch] truncate">{label}</span>
+                      {/* The arrow keeps its room, so sorting never moves a column. */}
+                      <span aria-hidden className="size-3 shrink-0">
+                        {active &&
+                          (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+                      </span>
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, limit).map((row, at) => (
+              <tr key={at} className="hover:bg-surface-2">
+                {columns.map((column, index) => {
+                  const cell = row[index];
+                  return (
+                    <td
+                      key={column.id}
+                      title={isMissing(cell) ? undefined : String(cell)}
+                      className={`max-w-[18ch] truncate border-b px-2 py-1 tabular-nums ${
+                        typeof cell === "number" ? "text-right font-mono" : ""
+                      }`}
+                    >
+                      {cellText(cell)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && (
+          <p className="text-muted-foreground p-3 text-xs">
+            {total === 0
+              ? t("viewers.table.empty", { defaultValue: "This table has no rows." })
+              : t("viewers.table.no_match", { defaultValue: "No row matches your search." })}
+          </p>
+        )}
+        {rows.length > limit && (
+          <Button
+            className="m-2 text-xs"
+            onClick={() => {
+              setLimit((n) => n + PAGE);
+            }}
+          >
+            {t("viewers.table.more", {
+              defaultValue: "Show {{n}} more",
+              n: count(Math.min(PAGE, rows.length - limit)),
+            })}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
