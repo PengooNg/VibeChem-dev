@@ -128,6 +128,9 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         # Package data read via importlib.resources (validate/default_search_space.json).
         "--collect-data",
         "vibechem_core",
+        # The same for the engine (journal_presets.json).
+        "--collect-data",
+        "vibechem_engine",
         # Their versions go into every cache key, which refuses to be built without them (R121).
         *("--copy-metadata", "vibechem-core"),
         *("--copy-metadata", "vibechem-engine"),

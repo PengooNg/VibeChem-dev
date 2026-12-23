@@ -6,7 +6,7 @@ Class:          plot
 Ports:          in  -> spectra | table | results | model :
                        Spectra | Table | Results | Model (one of them)
                 out -> figure   : Figure
-                out -> selected : Table
+                out -> selected : Spectra (from a Spectra input), else Table
 Reference:      — (display; SD with n - 1, SE = SD / √n)
 METHODS:        docs/METHODS.md#cv (the ``rmsecv_vs_lv`` preset shows its LV curve)
 Implementation: own NumPy code
@@ -29,8 +29,8 @@ import numpy as np
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.plot._common import (
+    OUTPUTS,
     TABLE_INPUTS,
-    TABLE_OUTPUTS,
     Item,
     PlotData,
     PlotParams,
@@ -88,7 +88,7 @@ class LinePlot(Block):
     fitted = False
     cost = "light"
     inputs = (*TABLE_INPUTS, port("model", "Model", required=False))
-    outputs = TABLE_OUTPUTS
+    outputs = OUTPUTS
     params_type = LineParams
 
     def apply(

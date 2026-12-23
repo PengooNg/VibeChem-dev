@@ -5,7 +5,7 @@ Block:          Distribution (histogram)
 Class:          plot
 Ports:          in  -> spectra | table | results : Spectra | Table | Results (one of them)
                 out -> figure   : Figure
-                out -> selected : Table
+                out -> selected : Spectra (from a Spectra input), else Table
 Reference:      Freedman & Diaconis (1981), Z. Wahrsch. verw. Geb. 57, 453-476;
                 Sturges (1926), J. Am. Stat. Assoc. 21(153), 65-66
 METHODS:        — (display; the statistics are defined below)
@@ -28,8 +28,8 @@ from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param
 from vibechem_core.blocks.plot._common import (
+    OUTPUTS,
     TABLE_INPUTS,
-    TABLE_OUTPUTS,
     Floats,
     Item,
     PlotParams,
@@ -93,7 +93,7 @@ class DistributionPlot(Block):
     fitted = False
     cost = "light"
     inputs = TABLE_INPUTS
-    outputs = TABLE_OUTPUTS
+    outputs = OUTPUTS
     params_type = DistributionParams
 
     def apply(

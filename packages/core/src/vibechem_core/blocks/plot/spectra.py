@@ -26,7 +26,7 @@ import numpy as np
 
 from vibechem_core.block import Block, Param, WavelengthRanges, port
 from vibechem_core.blocks.plot._common import (
-    SPECTRA_OUTPUTS,
+    OUTPUTS,
     Floats,
     Item,
     PlotParams,
@@ -76,7 +76,7 @@ class SpectraPlot(Block):
     fitted = False
     cost = "light"
     inputs = (port("spectra", "Spectra"),)
-    outputs = SPECTRA_OUTPUTS
+    outputs = OUTPUTS
     params_type = SpectraPlotParams
 
     def apply(self, spectra: SpectralDataset, params: SpectraPlotParams) -> dict[str, Any]:

@@ -43,8 +43,7 @@ def test_registry_matches_doc_and_core_type_names() -> None:
     assert [(t.name, (t.description_key, t.shape_icon)) for t in PORT_TYPE_REGISTRY] == list(
         REGISTRY.items()
     )
-    # ``Figure`` (Stage 8.0) is named here until core's PORT_TYPES lists it too
-    assert set(REGISTRY) == PORT_TYPES | {"Figure"}
+    assert set(REGISTRY) == PORT_TYPES
 
 
 @pytest.mark.parametrize("pair", sorted(ALLOWED))
