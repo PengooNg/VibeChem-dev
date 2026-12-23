@@ -5,10 +5,14 @@ import i18next from "@/i18n";
 
 import {
   axisLabel,
+  columnFormatter,
   defaultInvertX,
+  formatColumn,
   formatValue,
+  INTEGER_STEPS,
   previewRange,
   signalLabel,
+  tickLabels,
   unitSymbol,
 } from "./units";
 
@@ -42,6 +46,29 @@ describe("units", () => {
     expect(formatValue(1100)).toBe("1100");
     expect(formatValue(1234.567, 5)).toBe("1234.6");
     expect(formatValue(Number.NaN)).toBe("–");
+  });
+
+  it("keeps the trailing zeros of a column (U08)", () => {
+    expect(formatColumn([1.2, 1.5, 2])).toEqual(["1.20", "1.50", "2.00"]);
+    expect(formatColumn([0.5, 12.26, -3])).toEqual(["0.5", "12.3", "-3.0"]);
+    expect(formatColumn([1, 2, 30])).toEqual(["1", "2", "30"]);
+    expect(formatColumn([1.25, Number.NaN, 0])).toEqual(["1.25", "–", "0.00"]);
+    expect(formatColumn([])).toEqual([]);
+  });
+
+  it("never shows a small value of a column as zero, and keeps tiny columns readable", () => {
+    expect(formatColumn([1.5, 0.00123])).toEqual(["1.50", "0.00123"]);
+    expect(formatColumn([1.2e-7, 3e-8])).toEqual(["1.20e-7", "3.00e-8"]);
+    // One formatter serves values that are read one at a time.
+    expect(columnFormatter([1.234, 2], 4)(1.5)).toBe("1.500");
+  });
+
+  it("labels ticks with the decimals of their step, and counts in whole steps (F-15)", () => {
+    expect(tickLabels([0.2, 0.25, 0.3], 0.05)).toEqual(["0.20", "0.25", "0.30"]);
+    expect(tickLabels([-1, 0, 1], 0.5)).toEqual(["−1.0", "0.0", "1.0"]);
+    expect(tickLabels([1000, 1500], 500)).toEqual(["1,000", "1,500"]);
+    expect(INTEGER_STEPS.every(Number.isInteger)).toBe(true);
+    expect(INTEGER_STEPS.slice(0, 5)).toEqual([1, 2, 5, 10, 20]);
   });
 
   it("names the y quantity from the signal unit (C15)", () => {

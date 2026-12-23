@@ -5,12 +5,17 @@ import "uplot/dist/uPlot.min.css";
 
 import uPlot from "uplot";
 
+import { applyView, pointerControls } from "./chartView";
 import {
   nearestPointIndex,
   type ScatterKind,
   type ScatterPoint,
   type ScatterSeries,
 } from "./scatterData";
+import { tickLabels } from "./units";
+
+/** Opacity of the points beside the one under the pointer. */
+const DIMMED = 0.3;
 
 export interface ScatterChartInput {
   kind: ScatterKind;
@@ -20,53 +25,29 @@ export interface ScatterChartInput {
   width: number;
   height: number;
   onReadout: (point: ScatterPoint | null) => void;
+  /** Start with a frozen view. */
+  locked?: boolean | undefined;
+  /** Selected `ScatterPoint.index` values. */
+  selected?: readonly number[] | undefined;
+  /** The points of a click (one) or of a Shift+drag box; without it nothing can be selected. */
+  onPick?: ((indices: number[], how: "toggle" | "add") => void) | undefined;
 }
 
 export interface ScatterChart {
   plot: uPlot;
   reset: () => void;
+  setLocked: (locked: boolean) => void;
+  setSelected: (indices: readonly number[]) => void;
+  /** Move the read-out `step` points along x; the pointer takes over when it moves. */
+  moveCursor: (step: number) => void;
+  /** `ScatterPoint.index` of the point the read-out names. */
+  cursorIndex: () => number | undefined;
+  clearCursor: () => void;
   destroy: () => void;
 }
 
 function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function wheelZoom(u: uPlot): void {
-  u.over.addEventListener(
-    "wheel",
-    (event) => {
-      event.preventDefault();
-      const sx = u.scales["x"];
-      const sy = u.scales["y"];
-      if (
-        sx?.min === undefined ||
-        sx.min === null ||
-        sx.max === undefined ||
-        sx.max === null ||
-        sy?.min === undefined ||
-        sy.min === null ||
-        sy.max === undefined ||
-        sy.max === null
-      ) {
-        return;
-      }
-      const atX = u.posToVal(event.offsetX, "x");
-      const atY = u.posToVal(event.offsetY, "y");
-      const factor = event.deltaY < 0 ? 0.8 : 1.25;
-      u.batch(() => {
-        u.setScale("x", {
-          min: atX - (atX - (sx.min ?? 0)) * factor,
-          max: atX + ((sx.max ?? 0) - atX) * factor,
-        });
-        u.setScale("y", {
-          min: atY - (atY - (sy.min ?? 0)) * factor,
-          max: atY + ((sy.max ?? 0) - atY) * factor,
-        });
-      });
-    },
-    { passive: false },
-  );
 }
 
 export function createScatterChart(element: HTMLElement, input: ScatterChartInput): ScatterChart {
@@ -76,7 +57,8 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
   const primary = token("--primary") || "#24427A";
   const surface = token("--surface") || "#FFFDF8";
   const font = `11px ${token("--font-ui") || "sans-serif"}`;
-  const axis = {
+  const axis: uPlot.Axis = {
+    values: (_u, ticks, _axis, _space, step) => tickLabels(ticks, step),
     stroke: muted,
     grid: { stroke: border, width: 1 },
     ticks: { stroke: border, width: 1 },
@@ -85,10 +67,51 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
   };
 
   let hovered = -1;
+  let selected = new Set(input.selected);
   const data: uPlot.AlignedData = [series.x, series.y];
+  const { onPick } = input;
+  const showAll = (): void => {
+    applyView(plot, { x: series.xRange, y: series.yRange });
+  };
+  const controls = pointerControls({
+    wheel: "xy",
+    locked: input.locked,
+    onReset: showAll,
+    onBrush:
+      onPick === undefined
+        ? undefined
+        : ({ x, y }) => {
+            const inside = series.points.filter(
+              (p) => p.x >= x[0] && p.x <= x[1] && p.y >= y[0] && p.y <= y[1],
+            );
+            onPick(
+              inside.map((p) => p.index),
+              "add",
+            );
+          },
+  });
+  const setHovered = (u: uPlot, next: number): void => {
+    if (next === hovered) return;
+    hovered = next;
+    input.onReadout(next >= 0 ? (series.points[next] ?? null) : null);
+    u.redraw(false, false);
+  };
+  /** A press released where it started, on a point, selects it. */
+  const pickOnClick = (u: uPlot): void => {
+    let down = { x: 0, y: 0 };
+    u.over.addEventListener("pointerdown", (event) => {
+      down = { x: event.offsetX, y: event.offsetY };
+    });
+    u.over.addEventListener("pointerup", (event) => {
+      if (Math.abs(event.offsetX - down.x) > 4 || Math.abs(event.offsetY - down.y) > 4) return;
+      const point = series.points[hovered];
+      if (point !== undefined) onPick?.([point.index], "toggle");
+    });
+  };
 
   const hooks: uPlot.Hooks.Arrays = {
-    ready: [wheelZoom],
+    ready: [controls.ready, pickOnClick],
+    setSelect: [controls.setSelect],
     draw: [
       (u) => {
         const { ctx, bbox } = u;
@@ -120,7 +143,6 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
         // Step 2: CV scatter markers (hollow circles in --primary, UI_GUIDE §2.4).
         const radius = 3.5 * dpr;
         ctx.strokeStyle = primary;
-        ctx.fillStyle = surface;
         ctx.lineWidth = 1.5 * dpr;
         for (let i = 0; i < series.x.length; i++) {
           const xv = series.x[i];
@@ -128,11 +150,16 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
           if (xv === undefined || yv === undefined) continue;
           const px = u.valToPos(xv, "x", true);
           const py = u.valToPos(yv, "y", true);
+          // Selected points are filled and larger, not only another colour (UI_GUIDE §0 C6).
+          const on = selected.has(series.points[i]?.index ?? -1);
+          ctx.globalAlpha = hovered < 0 || on ? 1 : DIMMED;
+          ctx.fillStyle = on ? primary : surface;
           ctx.beginPath();
-          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.arc(px, py, on ? radius * 1.3 : radius, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
+        ctx.globalAlpha = 1;
 
         // Step 3: Highlight the hovered point so the user sees which sample the readout names.
         if (hovered >= 0 && hovered < series.x.length) {
@@ -164,11 +191,7 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
                 left,
                 top,
               );
-        if (next !== hovered) {
-          hovered = next;
-          input.onReadout(next >= 0 ? (series.points[next] ?? null) : null);
-          u.redraw(false, false);
-        }
+        setHovered(u, next);
       },
     ],
   };
@@ -179,13 +202,13 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
       height: input.height,
       legend: { show: false },
       cursor: {
-        points: { show: false },
+        ...controls.cursor,
         x: false,
         y: false,
-        drag: { x: true, y: true, uni: 30 },
       },
       scales: {
-        x: { time: false, auto: false, range: () => series.xRange },
+        // The x range must follow `setScale`: a fixed one here would undo every zoom.
+        x: { time: false, auto: false, range: (_u, min, max) => [min, max] },
         y: { auto: false, range: () => series.yRange },
       },
       axes: [
@@ -199,13 +222,25 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
     element,
   );
 
+  showAll();
   return {
     plot,
+    setLocked: controls.setLocked,
     reset: () => {
-      plot.batch(() => {
-        plot.setScale("x", { min: series.xRange[0], max: series.xRange[1] });
-        plot.setScale("y", { min: series.yRange[0], max: series.yRange[1] });
-      });
+      if (!controls.isLocked()) showAll();
+    },
+    setSelected: (indices) => {
+      selected = new Set(indices);
+      plot.redraw(false, false);
+    },
+    moveCursor: (step) => {
+      const last = series.points.length - 1;
+      const next = hovered < 0 ? 0 : hovered + step;
+      setHovered(plot, Math.min(Math.max(next, 0), last));
+    },
+    cursorIndex: () => series.points[hovered]?.index,
+    clearCursor: () => {
+      setHovered(plot, -1);
     },
     destroy: () => {
       plot.destroy();

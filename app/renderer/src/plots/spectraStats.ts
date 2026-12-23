@@ -4,6 +4,7 @@
 // and the compact `rows` string of a selection. No React, no uPlot, no DOM.
 import type { DecodedColumn, DecodedTable } from "@/api/client";
 
+import { closestIndex, indexRange } from "./lineTrace";
 import { categoricalColour, continuousColour } from "./palette";
 
 /** A numeric column with at most this many distinct finite values is categorical (UI_GUIDE §2.4: ≤ 8 classes). */
@@ -87,6 +88,42 @@ export function groupMeanSd(
       ...meanSd(which.map((i) => lines[i] ?? new Float64Array(0))),
     };
   });
+}
+
+/** The mean of at most `most` evenly spaced spectra: enough for a small overview. */
+export function overviewLine(lines: readonly ArrayLike<number>[], most = 100): Float64Array {
+  const step = Math.max(1, Math.ceil(lines.length / most));
+  return meanSd(lines.filter((_, i) => i % step === 0)).mean;
+}
+
+/** The indices of the spectra that pass through a box given in data values (x ascends). */
+export function linesInBox(
+  x: ArrayLike<number>,
+  lines: readonly ArrayLike<number>[],
+  box: { x: readonly [number, number]; y: readonly [number, number] },
+): number[] {
+  let [first, last] = indexRange(x, box.x[0], box.x[1]);
+  // A box between two points of the axis reads the nearest one.
+  if (first > last) first = last = closestIndex(x, (box.x[0] + box.x[1]) / 2);
+  const [low, high] = box.y;
+  const found: number[] = [];
+  lines.forEach((line, index) => {
+    let before = Number.NaN;
+    for (let i = first; i <= last; i++) {
+      const value = line[i] ?? Number.NaN;
+      // Inside, or from one side of the box to the other between two points.
+      if (
+        (value >= low && value <= high) ||
+        (before < low && value > high) ||
+        (before > high && value < low)
+      ) {
+        found.push(index);
+        return;
+      }
+      before = value;
+    }
+  });
+  return found;
 }
 
 /** A local maximum of a spectrum. */

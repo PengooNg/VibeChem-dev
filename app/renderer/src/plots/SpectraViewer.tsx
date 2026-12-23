@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/SpectraViewer.tsx — spectra viewer (UI_GUIDE.md §2.4): zoom, hover and keyboard
 // read-out with the axis unit, the lines / density mode switch, group mean ± SD, peak labels, inverted x,
-// line selection linked to rows and colour by variable over `spectraChart.ts` (T6.11b).
-import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+// line selection linked to rows and colour by variable over `spectraChart.ts` (T6.11b); range slider,
+// "Fit height", "Lock view" and Shift+drag selection (Stage 8.1).
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
 
+import type { PlotArea } from "./chartView";
 import { categoricalColour, rebuildChart, registerThemeRedraw, viridis } from "./palette";
+import { FitHeightButton, LockViewButton, PlotIconButton, ResetZoomButton } from "./PlotButtons";
+import { PlotRangeSlider } from "./PlotRangeSlider";
 import {
   createSpectraChart,
   type ChartDisplay,
@@ -16,8 +20,24 @@ import {
   type Readout,
   type SpectraChart,
 } from "./spectraChart";
-import { colourMap, groupMeanSd, meanSd, rowLookup, type RowMeta } from "./spectraStats";
-import { axisLabel, defaultInvertX, formatValue, previewRange, unitSymbol } from "./units";
+import {
+  colourMap,
+  groupMeanSd,
+  meanSd,
+  overviewLine,
+  rowLookup,
+  type RowMeta,
+} from "./spectraStats";
+import {
+  axisLabel,
+  columnFormatter,
+  defaultInvertX,
+  formatColumn,
+  formatValue,
+  previewRange,
+  unitSymbol,
+} from "./units";
+import { useLockView } from "./useLockView";
 
 /** The chart is 15 rem high, so it scales with the root font size (docs/rules/WORKER.md §3). */
 const HEIGHT_REM = 15;
@@ -44,9 +64,15 @@ interface SpectraViewerProps {
   meta?: RowMeta | undefined;
   /** The variable that colours the lines and groups the mean ± SD. */
   colourBy?: string | undefined;
-  /** Selected 0-based result rows (R101 b). */
-  selectedRows: readonly number[];
-  onSelectedRowsChange: (rows: number[]) => void;
+  /**
+   * Selected 0-based result rows (R101 b), chosen by a click, a Shift+drag box, the keyboard or the row
+   * list. Without this prop the viewer keeps the selection itself and only reports it.
+   */
+  selectedIndices?: readonly number[] | undefined;
+  onSelectionChange?: ((indices: number[]) => void) | undefined;
+  /** The same two under the names the Spectra tab uses. */
+  selectedRows?: readonly number[] | undefined;
+  onSelectedRowsChange?: ((rows: number[]) => void) | undefined;
 }
 
 function Value({ children }: { children: string }) {
@@ -67,7 +93,9 @@ export function SpectraViewer({
   onModeChange,
   meta,
   colourBy,
-  selectedRows,
+  selectedIndices,
+  onSelectionChange,
+  selectedRows: rowsProp,
   onSelectedRowsChange,
 }: SpectraViewerProps) {
   const { t } = useTranslation();
@@ -75,6 +103,17 @@ export function SpectraViewer({
   const list = useRef<HTMLUListElement>(null);
   const chart = useRef<SpectraChart | null>(null);
   const [readout, setReadout] = useState<Readout | null>(null);
+  const [area, setArea] = useState<PlotArea | null>(null);
+  const lock = useLockView(chart);
+  const { locked, isLocked, keep, restore } = lock;
+  const [ownRows, setOwnRows] = useState<readonly number[]>([]);
+  const controlled = selectedIndices ?? rowsProp;
+  const selectedRows = controlled ?? ownRows;
+  const select = (rows: number[]): void => {
+    if (controlled === undefined) setOwnRows(rows);
+    onSelectionChange?.(rows);
+    onSelectedRowsChange?.(rows);
+  };
   // The default follows the axis unit; a choice is kept for the unit it was made for (UI_GUIDE §0 C15).
   const [invertChoice, setInvertChoice] = useState<{ unit: string; on: boolean } | undefined>(
     undefined,
@@ -129,17 +168,21 @@ export function SpectraViewer({
   }, [display]);
 
   // The selection changes on a chart click and on a key press, so the chart gets a stable callback.
-  const latest = useRef({ selectedRows, onSelectedRowsChange });
+  const latest = useRef({ selectedRows, select });
   useEffect(() => {
-    latest.current = { selectedRows, onSelectedRowsChange };
+    latest.current = { selectedRows, select };
   });
   const toggleRow = useCallback((row: number): void => {
     const current = latest.current;
-    current.onSelectedRowsChange(
+    current.select(
       current.selectedRows.includes(row)
         ? current.selectedRows.filter((other) => other !== row)
         : [...current.selectedRows, row].sort((a, b) => a - b),
     );
+  }, []);
+  const addRows = useCallback((rows: number[]): void => {
+    const current = latest.current;
+    current.select([...new Set([...current.selectedRows, ...rows])].sort((a, b) => a - b));
   }, []);
 
   useEffect(() => {
@@ -156,6 +199,9 @@ export function SpectraViewer({
         invertX,
         onReadout: setReadout,
         onSelectRow: toggleRow,
+        onBrushRows: addRows,
+        onArea: setArea,
+        locked: isLocked(),
         formatPeak: (value) => `${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`,
       });
       next.setDisplay(displayRef.current);
@@ -163,6 +209,7 @@ export function SpectraViewer({
     };
     let built = build();
     chart.current = built;
+    restore(built.plot, preview.x[0] ?? 0, preview.x[preview.x.length - 1] ?? 0);
     // uPlot paints on a canvas: redraw with the new token colours when the theme changes (§2.4).
     const unregister = registerThemeRedraw(() => {
       built = rebuildChart(built, build);
@@ -177,9 +224,10 @@ export function SpectraViewer({
       unregister();
       observer.disconnect();
       chart.current = null;
+      keep(built.plot);
       built.destroy();
     };
-  }, [preview, overlay, xLabel, yLabel, invertX, toggleRow, x]);
+  }, [preview, overlay, xLabel, yLabel, invertX, toggleRow, addRows, x, isLocked, keep, restore]);
 
   // A selected row stays in view when the chart, not the list, made the selection.
   useEffect(() => {
@@ -234,7 +282,7 @@ export function SpectraViewer({
       }
       case "Escape":
         chart.current?.clearCursor();
-        onSelectedRowsChange([]);
+        select([]);
         break;
       default:
         return;
@@ -243,7 +291,19 @@ export function SpectraViewer({
   };
 
   const summaryId = useId();
-  const range = previewRange(preview);
+  // Both walk through every value of the preview: not again on each move of the pointer.
+  const { range, xText, yText, overview } = useMemo(() => {
+    const values = previewRange(preview);
+    return {
+      range: values,
+      xText: columnFormatter(preview.x, 5),
+      yText: columnFormatter([values.yMin, values.yMax], 4, false),
+      overview: {
+        x: preview.x,
+        y: preview.mode === "density" ? preview.mean : overviewLine(preview.y),
+      },
+    };
+  }, [preview]);
   const y = yUnit === "" ? "" : ` ${yUnit}`;
   const modes: ViewerMode[] = ["lines", "density"];
   // Lines cannot show more than the engine's cap: the switch stays on density then.
@@ -318,39 +378,23 @@ export function SpectraViewer({
         >
           {t("plots.viewer.invert_x")}
         </button>
-        <button
-          type="button"
-          aria-label={t("plots.viewer.zoom_in")}
-          title={t("plots.viewer.zoom_in")}
-          onClick={() => {
-            chart.current?.zoomBy(0.7);
-          }}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+        <LockViewButton locked={locked} onToggle={lock.toggle} />
+        <FitHeightButton locked={locked} onClick={() => chart.current?.fitHeight()} />
+        <PlotIconButton
+          label={t("plots.viewer.zoom_in")}
+          disabled={locked}
+          onClick={() => chart.current?.zoomBy(0.7)}
         >
           <ZoomIn aria-hidden size={16} />
-        </button>
-        <button
-          type="button"
-          aria-label={t("plots.viewer.zoom_out")}
-          title={t("plots.viewer.zoom_out")}
-          onClick={() => {
-            chart.current?.zoomBy(1.4);
-          }}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+        </PlotIconButton>
+        <PlotIconButton
+          label={t("plots.viewer.zoom_out")}
+          disabled={locked}
+          onClick={() => chart.current?.zoomBy(1.4)}
         >
           <ZoomOut aria-hidden size={16} />
-        </button>
-        <button
-          type="button"
-          aria-label={t("plots.viewer.reset_zoom")}
-          title={t("plots.viewer.reset_zoom")}
-          onClick={() => {
-            chart.current?.reset();
-          }}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          <RotateCcw aria-hidden size={16} />
-        </button>
+        </PlotIconButton>
+        <ResetZoomButton locked={locked} onClick={() => chart.current?.reset()} />
       </div>
       {colours !== undefined &&
         (colours.kind === "categorical" ? (
@@ -369,7 +413,7 @@ export function SpectraViewer({
         ) : (
           <div className="flex min-w-0 items-center gap-2 text-xs">
             <span className="text-muted-foreground font-mono tabular-nums">
-              {formatValue(colours.min)}
+              {formatColumn([colours.min, colours.max], 4)[0]}
             </span>
             <span
               aria-hidden
@@ -377,7 +421,7 @@ export function SpectraViewer({
               style={{ background: `linear-gradient(to right, ${RAMP})` }}
             />
             <span className="text-muted-foreground font-mono tabular-nums">
-              {formatValue(colours.max)}
+              {formatColumn([colours.min, colours.max], 4)[1]}
             </span>
           </div>
         ))}
@@ -386,11 +430,11 @@ export function SpectraViewer({
           t("plots.viewer.hover_hint")
         ) : (
           <>
-            <Value>{`${formatValue(readout.x, 5)}${x === "" ? "" : ` ${x}`}`}</Value>
+            <Value>{`${xText(readout.x)}${x === "" ? "" : ` ${x}`}`}</Value>
             {" · "}
-            <Value>{`${formatValue(readout.y)}${y}`}</Value>
+            <Value>{`${yText(readout.y)}${y}`}</Value>
             {readout.row !== undefined && ` · ${t("plots.viewer.row", { row: readout.row })}`}
-            {readout.sd !== undefined && ` ± ${formatValue(readout.sd)}`}
+            {readout.sd !== undefined && ` ± ${yText(readout.sd)}`}
             {readout.count !== undefined &&
               ` · ${t("plots.viewer.count", { count: readout.count })}`}
           </>
@@ -404,6 +448,18 @@ export function SpectraViewer({
         aria-describedby={summaryId}
         onKeyDown={onKeyDown}
         className="focus-visible:outline-focus w-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      />
+      <PlotRangeSlider
+        min={range.xFrom}
+        max={range.xTo}
+        value={area === null ? [range.xFrom, range.xTo] : [area.min, area.max]}
+        onChange={([from, to]) => chart.current?.setRange(from, to)}
+        label={xLabel}
+        valueText={(value) => `${xText(value)}${x === "" ? "" : ` ${x}`}`}
+        inverted={invertX}
+        disabled={locked}
+        overview={overview}
+        {...(area === null ? {} : { area })}
       />
       <p id={summaryId} className="sr-only">
         {t("plots.viewer.summary", {
@@ -426,12 +482,17 @@ export function SpectraViewer({
             type="button"
             disabled={selectedRows.length === 0}
             onClick={() => {
-              onSelectedRowsChange([]);
+              select([]);
             }}
             className={toggleClass(false)}
           >
             {t("plots.viewer.clear_selection")}
           </button>
+          {preview.mode === "lines" && (
+            <span className="text-muted-foreground text-xs">
+              {t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
+            </span>
+          )}
         </div>
         {shownRows.length > 0 && (
           <ul
