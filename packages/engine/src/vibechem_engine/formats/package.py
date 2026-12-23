@@ -40,6 +40,7 @@ from vibechem_core.registry import Registry
 from vibechem_engine import __version__
 from vibechem_engine.compiler import Task
 from vibechem_engine.compiler.leakage import ancestors
+from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.executor import Executor
 from vibechem_engine.formats._files import FormatError, fail
 from vibechem_engine.formats.model import (
@@ -85,6 +86,7 @@ _NOT_EXPORTABLE = {
     "model.simca": "it has a T² and a Q limit per class, and a package holds one of each",
 }
 _CV_BLOCK = "validate.cv"
+_TRANSFORM = "data.transform_columns"
 _UPSTREAM_CLASSES = frozenset({"data", "preprocess", "select", "split"})
 # Upstream blocks that can change the axis; behind any other block the model has the data's axis
 _AXIS_BLOCKS = frozenset({"preprocess.cut", "data.select", "data.interpolate", "data.impute"})
@@ -104,7 +106,7 @@ class PackageError(ValueError):
 @dataclass(frozen=True)
 class _Plan:
     doc: dict[str, Any]  # the cut pipeline as the user built it (splits included): what is run
-    package_doc: dict[str, Any]  # the cut pipeline without split blocks: what is stored
+    package_doc: dict[str, Any]  # without splits and unread metadata transforms: what is stored
     input_node: str
     dataset_id: str
     train_edge: Mapping[str, Any]  # the edge into the model node's ``spectra`` input
@@ -153,10 +155,12 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
         "edges": [e for e in doc["edges"] if e["to_node"] in keep],
     }
     edges: list[dict[str, Any]] = list(cut["edges"])
-    for nid in [n for n in keep if registry.meta(nodes[n]["block_id"]).block_class == "split"]:
+    splits = {n for n in keep if registry.meta(nodes[n]["block_id"]).block_class == "split"}
+    dropped = splits | _unread_transforms([nodes[n] for n in keep - splits], registry)
+    for nid in dropped:
         fed = [e for e in edges if e["to_node"] == nid]
         outs = [e for e in edges if e["from_node"] == nid]
-        if len(fed) != 1 or any(e["from_port"] != "train" for e in outs):
+        if len(fed) != 1 or (nid in splits and any(e["from_port"] != "train" for e in outs)):
             raise PackageError("A split upstream of the model may only feed it its train rows", "node_id")  # fmt: skip
         wired = fed[0]
         edges = [e for e in edges if e is not wired and e not in outs]
@@ -165,7 +169,7 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
         ]
     package_doc = {
         **cut,
-        "nodes": [n for n in cut["nodes"] if registry.meta(n["block_id"]).block_class != "split"],
+        "nodes": [n for n in cut["nodes"] if n["node_id"] not in dropped],
         "edges": edges,
     }
     fed = [e for e in cut["edges"] if e["to_node"] == node_id and e["to_port"] == "spectra"]
@@ -211,10 +215,41 @@ def _lv_picker(
     return pickers.pop()
 
 
+def _param(node: Mapping[str, Any], name: str, registry: Registry) -> Any:
+    """The stored value of a parameter, or else the block's default (``None``: it has none)."""
+    default = getattr(registry.get(node["block_id"]).params_type(), name, None)
+    return node.get("params", {}).get(name, default)
+
+
 def _changes_y(node: Mapping[str, Any], registry: Registry) -> bool:
-    """Whether ``target`` of the node is ``y``: the stored value, or else the block's default."""
-    default = getattr(registry.get(node["block_id"]).params_type(), "target", None)
-    return node.get("params", {}).get("target", default) == "y"
+    return _param(node, "target", registry) == "y"
+
+
+def _names(value: object) -> set[str]:
+    return {name.strip() for name in str(value).split(",")}
+
+
+def _unread_transforms(nodes: list[Mapping[str, Any]], registry: Registry) -> set[str]:
+    """The ``data.transform_columns`` nodes of metadata, which new spectra need not have.
+
+    Empty when another node computes X from a column they write: a package without them
+    would predict from the raw column.
+    """
+    transforms: set[str] = set()
+    written: set[str] = set()
+    read: set[str] = set()
+    for node in nodes:
+        if node["block_id"] == _TRANSFORM and _param(node, "target", registry) == "metadata":
+            transforms.add(node["node_id"])
+            names = _names(_param(node, "columns", registry))
+            if not _param(node, "overwrite", registry):
+                names = {f"{name}_{_param(node, 'method', registry)}" for name in names}
+            written |= names
+        elif _param(node, "method", registry) == "attribute":  # preprocess.normalise
+            read.add(str(_param(node, "attribute", registry)))
+        elif _param(node, "group_by", registry) == "metadata":  # data.average
+            read |= _names(_param(node, "group_column", registry))
+    return set() if read & written else transforms
 
 
 def _draws_again(block: type[Block]) -> bool:
@@ -362,7 +397,7 @@ def _applicability(
             )
         q_limit, approximated = None, False  # all p components span X (MLR): Q is 0 by construction
     else:
-        with warnings.catch_warnings(record=True) as caught:
+        with WARNINGS_LOCK, warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             q_limit = _q_limit(eigenvalues, confidence)
         approximated = any(isinstance(w.message, VibeChemWarning) for w in caught)
@@ -597,7 +632,8 @@ def _apply_nodes(
         params = cast(Any, parse_params(block.params_type, node.get("params", {})))  # pyright: ignore[reportUnknownVariableType]
         index = [i for i, s in enumerate(states) if s == nid]
         try:
-            result: Any = block.apply(**kwargs, params=params)
+            with WARNINGS_LOCK:  # its warnings must not land in another thread's record
+                result: Any = block.apply(**kwargs, params=params)
         except VibeChemError as exc:
             if exc.code != BLOCK_INPUT_AXIS_MISMATCH:
                 raise

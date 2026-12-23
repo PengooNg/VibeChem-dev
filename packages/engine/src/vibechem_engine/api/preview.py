@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import math
-import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
@@ -47,7 +46,7 @@ from vibechem_engine.api.projects import invalid
 from vibechem_engine.api.records import cut
 from vibechem_engine.api.runs import RUN_PIPELINE_INVALID
 from vibechem_engine.compiler import STATE
-from vibechem_engine.errors import ApiError
+from vibechem_engine.errors import WARNINGS_LOCK, ApiError
 from vibechem_engine.executor import task_seeds
 from vibechem_engine.formats import PIPELINE_FILE_INVALID
 from vibechem_engine.graph import GraphIssue, validate_graph
@@ -95,10 +94,11 @@ _FULL_LINES = 200
 _SPLIT_IDS = 50
 _BOX_VALUES = 100
 _LIVE_TABLE_ROWS = 20
-
-# execute_task records warnings through the process-wide warnings filters, so two previews
-# must not run a block at the same time
-_live_lock = threading.Lock()
+_TRANSFORM = "data.transform_columns"
+_SCALINGS = frozenset(
+    {"preprocess.scale", "preprocess.mean_centre", "preprocess.autoscale", "preprocess.pareto",
+     "preprocess.range_scale"}
+)  # fmt: skip
 
 
 def decimate_minmax(
@@ -327,7 +327,10 @@ def _is_live(block_id: str, registry: Registry) -> bool:
 
 def _row_wise(block_id: str) -> bool:
     """Whether a block may see a sample of the rows. The others give wrong numbers (split,
-    stats, average) or refuse a sample ID that was not drawn (select)."""
+    stats, average), refuse a sample ID that was not drawn (select) or need more rows than
+    components (PCA denoising)."""
+    if block_id == "preprocess.pca_denoise":
+        return False
     return block_id.startswith("preprocess.") or block_id == "data.interpolate"
 
 
@@ -357,6 +360,28 @@ def _table_preview(table: Mapping[str, Any]) -> TablePreview:
     columns = [np.asarray(column)[:_LIVE_TABLE_ROWS].tolist() for column in table.values()]
     rows = [[_text(v) for v in row] for row in zip(*columns, strict=True)]
     return TablePreview(columns=list(table), rows=rows)
+
+
+def _columns_preview(before: SpectralDataset, after: SpectralDataset, params: Any) -> TablePreview:
+    """Each Y or metadata column a transform or a Y scaling changed, before and after it."""
+
+    def values(data: SpectralDataset) -> Mapping[str, NDArray[Any]]:
+        if params.target == "metadata":
+            return data.metadata or {}
+        return {} if data.y is None else dict(zip(data.y_columns, data.y.T, strict=True))
+
+    def cells(column: NDArray[Any]) -> list[str]:
+        return [f"{v:.4g}" if math.isfinite(v) else "" for v in column.tolist()]
+
+    old, new = values(before), values(after)
+    listed = [name.strip() for name in getattr(params, "columns", "").split(",") if name.strip()]
+    suffix = "" if getattr(params, "overwrite", True) else f"_{params.method}"
+    shown: dict[str, list[str]] = {"Sample": list(before.sample_ids)}
+    for name in listed or old:  # none listed: every Y column
+        shown[f"Before ({name})"] = cells(old[name])
+        shown[f"After ({name}{suffix})"] = cells(new[f"{name}{suffix}"])
+    rows = [list(row) for row in zip(*shown.values(), strict=True)]
+    return TablePreview(columns=list(shown), rows=rows)
 
 
 def _stats_preview(
@@ -406,6 +431,7 @@ def live_preview(
 
     ``load(node)`` gives the outputs of a data node, ``cached(node_id, port_id)`` a current
     stored output or ``None``; an upstream node without one is run too, if it is light.
+    A transform of Y or metadata columns and a scaling of Y give a table of those columns.
     Row-wise blocks see at most ``max_rows`` evenly spread rows (``None``: all) and fitted
     ones are fitted on those; the other blocks see every row (``_row_wise``), and only the
     lines sent are sampled (at most ``_FULL_LINES`` for ``None``). ``seed`` is the run's root
@@ -442,7 +468,7 @@ def live_preview(
 
         def task(kind: str, given: Mapping[str, object]) -> TaskOutput:
             spec = _Spec(block, kind, values, (), given, None, None)
-            with _live_lock:
+            with WARNINGS_LOCK:
                 return execute_task(_named_seed(root, f"{source}:{kind}"), spec)
 
         if not block.fitted:
@@ -485,7 +511,11 @@ def live_preview(
         data = cast(SpectralDataset, run(source, node.get("params", {}), inputs).values[port])
         return _sample(data, limit), total if row_wise else data.n_samples
 
-    limit = max_rows if _row_wise(block_id) else None
+    # a block that leaves X alone shows its columns, computed on every row as in a run
+    columns_only = block_id == _TRANSFORM or (
+        block_id in _SCALINGS and getattr(cast(object, parsed), "target", None) == "y"
+    )
+    limit = max_rows if _row_wise(block_id) and not columns_only else None
     if block_id in _ALL_PAIRS and max_rows is not None:
         limit = _PAIR_ROWS
     inputs, total = inputs_of(node_id, limit)
@@ -513,6 +543,13 @@ def live_preview(
         )}  # fmt: skip
     elif registry.meta(block_id).block_class == "stats":
         shown |= {"kind": "stats", "stats": _stats_preview(block_id, before, parsed, results)}
+    elif after is not None and columns_only:
+        drawn = min(_LIVE_TABLE_ROWS, max_rows or _LIVE_TABLE_ROWS)
+        first, second = _sample(before, drawn), _sample(after, drawn)
+        shown |= {
+            "n_shown_rows": first.n_samples,
+            "table": _columns_preview(first, second, parsed),
+        }
     elif after is not None:
         lines = _FULL_LINES if max_rows is None else max_rows
         first, second = _sample(before, lines), _sample(after, lines)

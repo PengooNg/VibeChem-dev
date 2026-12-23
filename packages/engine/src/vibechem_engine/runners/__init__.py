@@ -119,6 +119,7 @@ from vibechem_engine.compiler import (
     compile_pipeline,
     fold_rows,
 )
+from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.executor import Executor, task_seeds
 from vibechem_engine.runners.cached import RunCache, output_names
 from vibechem_engine.runners.events import RunEvents
@@ -249,14 +250,15 @@ def execute_task(
     if isinstance(spec.replay, VibeChemError):
         raise spec.replay
     if spec.replay and isinstance(kwargs.get("spectra"), SpectralDataset):
-        kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
+        with WARNINGS_LOCK:  # it records warnings too
+            kwargs["spectra"], replay_warnings = apply_replay(kwargs["spectra"], spec.replay, memo)
     method = block.fit if spec.kind == "fit" else block.apply
     if "rng" in inspect.signature(method).parameters:
         # a block's own ``seed`` parameter (fold and split blocks) must still change the draw
         own: object = getattr(cast(object, params), "seed", None)
         entropy = seed if own is None else [seed, cast(int, own)]
         kwargs["rng"] = np.random.default_rng(np.random.SeedSequence(entropy))
-    with warnings.catch_warnings(record=True) as caught:
+    with WARNINGS_LOCK, warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result: Any = method(**kwargs, params=params)
     raised = (
@@ -875,7 +877,7 @@ def _steps(
                 ]
                 full_in = full_model_input(plan, compiled.tasks, done, registry, nodes)
                 p_root = permutation_root_seed(node_seeds[node_id], parsed_p.seed)
-                with warnings.catch_warnings(record=True) as caught:
+                with WARNINGS_LOCK, warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     baseline = prepare_permutation(
                         model_state,

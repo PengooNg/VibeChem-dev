@@ -6,6 +6,7 @@ Expected values come from calling the block directly, or from a real run of the 
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -198,7 +199,6 @@ def test_scale_shows_the_candidate_method(project: Project, dataset_id: str) -> 
         ({"method": "pareto"}, centred / np.sqrt(X.std(axis=0, ddof=1))),
         ({"method": "range_scale"}, centred / np.ptp(X, axis=0)),
         ({"method": "shift_scale", "offset": 1.0, "scale": -2.0}, 1.0 - 2.0 * X),
-        ({"target": "y"}, X),  # the spectra do not change
     ):
         found = shown(project, pipeline_id, "nd_s0", params=params, width=2000)
         assert found["kind"] == "spectra_before_after"
@@ -211,21 +211,126 @@ def test_scale_shows_the_candidate_method(project: Project, dataset_id: str) -> 
     assert body["params"]["param_id"] == "scale"
 
 
-def test_transform_columns_keeps_the_spectra_and_feeds_the_next_block(
+def table_rows(ids: Sequence[str], *columns: Any) -> list[list[str]]:
+    """Table rows with every number at 4 significant figures and NaN as an empty cell."""
+    return [
+        [name, *("" if np.isnan(v) else f"{v:.4g}" for v in row)]
+        for name, *row in zip(ids, *columns, strict=True)
+    ]
+
+
+def dosed(project: Project, tmp_path: Path) -> str:
+    """The gasoline CSV with a numeric ``dose`` metadata column (2, 3, ... 60; the first missing)."""
+    head, *rows = CSV.read_text(encoding="utf-8").splitlines()
+    out = [f"dose,{head}", *(f"{i + 1 if i else ''},{row}" for i, row in enumerate(rows))]
+    path = tmp_path / "dosed.csv"
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    response = project.import_csv(path, sample_id="sample", y=["octane"], metadata=["dose"])
+    assert response.status_code == 201, response.text
+    return str(response.json()["dataset_id"])
+
+
+@pytest.mark.parametrize("overwrite", [True, False])
+def test_transform_columns_of_metadata_shows_the_values_before_and_after(
+    project: Project, tmp_path: Path, overwrite: bool
+) -> None:
+    dataset = dosed(project, tmp_path)
+    params = {"target": "metadata", "columns": "dose", "method": "sqrt", "overwrite": overwrite}
+    pipeline_id = chain(project, dataset, ("data.transform_columns", params))
+    found = shown(project, pipeline_id, "nd_s0")
+    assert found["kind"] == "table"
+    assert found["before"] is None
+    after = "dose" if overwrite else "dose_sqrt"
+    assert found["table"]["columns"] == ["Sample", "Before (dose)", f"After ({after})"]
+    rows = np.linspace(0, 59, 20, dtype=int)
+    dose = np.where(rows == 0, np.nan, rows + 1.0)
+    ids = load_dataset(project.folder, dataset).subset(rows).sample_ids
+    assert found["table"]["rows"] == table_rows(ids, dose, np.sqrt(dose))
+    assert found["table"]["rows"][0][1:] == ["", ""]
+
+
+@pytest.mark.parametrize(
+    ("block_id", "params"),
+    [
+        ("preprocess.scale", {}),
+        ("preprocess.scale", {"method": "shift_scale", "offset": 1.0, "scale": -2.0}),
+        ("preprocess.mean_centre", {}),
+        ("preprocess.autoscale", {}),
+        ("preprocess.pareto", {}),
+        ("preprocess.range_scale", {}),
+    ],
+)
+def test_scaling_y_shows_the_values_of_a_run(
+    project: Project, dataset_id: str, block_id: str, params: dict[str, Any]
+) -> None:
+    pipeline_id = chain(project, dataset_id, (block_id, {**params, "target": "y"}))
+    data = load_dataset(project.folder, dataset_id)
+    assert data.y is not None
+    y = data.y[:, 0]
+    centred, sd = y - y.mean(), y.std(ddof=1)  # of all 60 rows, not of the 20 in the table
+    expected = {
+        "preprocess.scale": 1.0 - 2.0 * y if params else centred / sd,
+        "preprocess.mean_centre": centred,
+        "preprocess.autoscale": centred / sd,
+        "preprocess.pareto": centred / np.sqrt(sd),
+        "preprocess.range_scale": centred / np.ptp(y),
+    }[block_id]
+    for max_rows, n in ((20, 20), (5, 5), (None, 20)):
+        found = shown(project, pipeline_id, "nd_s0", max_rows=max_rows)
+        rows = np.linspace(0, 59, n, dtype=int)
+        assert found["kind"] == "table"
+        assert (found["n_total_rows"], found["n_shown_rows"]) == (60, n)
+        assert found["table"]["columns"] == ["Sample", "Before (octane)", "After (octane)"]
+        ids = data.subset(rows).sample_ids
+        assert found["table"]["rows"] == table_rows(ids, y[rows], expected[rows])
+
+
+def test_a_denoise_with_more_components_than_drawn_rows_still_previews(
+    project: Project, tmp_path: Path
+) -> None:
+    head, *rows = CSV.read_text(encoding="utf-8").splitlines()
+    noise = np.random.default_rng(0).normal(scale=1e-3, size=(100, head.count(",") - 1))
+    out = [head]
+    for i in range(100):
+        _, octane, *cells = rows[i % 60].split(",")
+        spectrum = np.array(cells, dtype=float) + noise[i]
+        out.append(",".join([str(i + 1), octane, *map(repr, spectrum.tolist())]))
+    path = tmp_path / "hundred.csv"
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    dataset = str(project.import_csv(path).json()["dataset_id"])
+    steps = (("preprocess.pca_denoise", {"n_components": 25}), ("preprocess.savgol", {"window": 7}))
+    pipeline_id = chain(project, dataset, *steps)
+
+    data = load_dataset(project.folder, dataset)
+    drawn = np.linspace(0, 99, 20, dtype=int)
+    mean = data.X.mean(axis=0)
+    u, s, vt = np.linalg.svd(data.X - mean, full_matrices=False)
+    denoised = (mean + (u[:, :25] * s[:25]) @ vt[:25])[drawn]  # fitted on all 100 rows
+    for node_id, key in (("nd_s0", "after"), ("nd_s1", "before")):
+        found = shown(project, pipeline_id, node_id, max_rows=20, width=2000)
+        assert (found["n_total_rows"], found["n_shown_rows"]) == (100, 20)
+        np.testing.assert_allclose(found[key], denoised, rtol=0, atol=1e-10)
+
+
+def test_transform_columns_shows_y_before_and_after_and_feeds_the_next_block(
     project: Project, tmp_path: Path
 ) -> None:
     dataset = grouped(project, tmp_path)
     tests = ("stats.group_tests", {"test": "ttest_ind"})
     pipeline_id = chain(project, dataset, ("data.transform_columns", {}), tests)
-    found = shown(project, pipeline_id, "nd_s0")
-    assert found["kind"] == "spectra_before_after"
-    assert (found["n_total_rows"], found["n_shown_rows"]) == (60, 20)
-    assert found["after"] == found["before"]
-    assert found["after_axis"] is None
-
     data = load_dataset(project.folder, dataset)
     assert data.y is not None
     octane = data.y[:, 0]
+    rows = np.linspace(0, 59, 20, dtype=int)
+
+    found = shown(project, pipeline_id, "nd_s0")
+    assert found["kind"] == "table"
+    assert (found["n_total_rows"], found["n_shown_rows"]) == (60, 20)
+    assert found["before"] is found["after"] is None
+    assert found["table"]["columns"] == ["Sample", "Before (octane)", "After (octane)"]
+    ids = data.subset(rows).sample_ids
+    assert found["table"]["rows"] == table_rows(ids, octane[rows], np.log10(octane[rows]))
+
     box = shown(project, pipeline_id, "nd_s1")["stats"]["groups"][0]
     np.testing.assert_allclose(box["values"], np.log10(octane[np.asarray(data.classes) == "a"]))
 
