@@ -93,7 +93,14 @@
       "card_other": "{{name}}、{{count}} 項目",
       "more_one": "他 {{count}} 件",
       "more_other": "他 {{count}} 件",
-      "add": "{{name}} に追加"
+      "add": "{{name}} に追加",
+      "kfold": "{{k, number}} 分割",
+      "choices_one": "{{count, number}} 件の候補",
+      "choices_other": "{{count, number}} 件の候補",
+      "lv": "LV",
+      "accuracy": "正解率",
+      "p_value": "p値",
+      "range": "{{from}}–{{to}}（刻み {{step}}）"
     },
     "exec_group": {
       "best_of": "ベスト・オブ",
@@ -109,7 +116,14 @@
       "winner": "直前の実行の最良：{{name}}",
       "use_winner": "これを使う：{{name}}",
       "use_this": "これを使う",
-      "fold": "{{name}} を折りたたむ"
+      "fold": "{{name}} を折りたたむ",
+      "does_not_fit": "このブロックはこのグループに入れられません。"
+    },
+    "click_to_run": "クリックして実行します。",
+    "limit": {
+      "fits": "{{fits, number}} 回の適合。上限: {{limit, number}}。",
+      "values": "計算する値: {{values, number}}。上限: {{limit, number}}。",
+      "memory": "メモリが {{needed}} GB 必要です（空き {{free}} GB）。"
     }
   },
   "state": {
@@ -1648,7 +1662,13 @@
       "imaging": "イメージング",
       "deploy": "運用とレポート"
     },
-    "search_short": "検索 (/)"
+    "search_short": "検索 (/)",
+    "groups": "グループ",
+    "group_tip": {
+      "best_of": "任意の順序と省略を含めて最適な手順を探します。",
+      "one_of": "各ブロックを試して最適な1つを選びます。",
+      "all_of": "この順序で手順を1つの単位にまとめます。"
+    }
   },
   "project": {
     "none": "プロジェクト未選択",
@@ -2607,7 +2627,10 @@
       "runs_itself_one": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
       "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
       "test_method": "テストセット",
-      "scheme": "フォールド"
+      "scheme": "フォールド",
+      "tests": "検証テスト",
+      "inner": "{{name}}（内側）",
+      "run_first": "分割を確認するにはこのブロックを実行してください。"
     }
   }
 }
