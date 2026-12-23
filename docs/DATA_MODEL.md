@@ -553,6 +553,7 @@ Errors: revision not current → `409 PIPELINE_REVISION_CONFLICT`; unknown pipel
 **`DELETE …/runs/{run_id}`** → `202` `{ "status": "cancelling" }` (or the final status when the run already ended); final `run.finished` event follows. Closing the project cancels its run and waits for it.
 
 ### 2.8 Results
+*(Stage 6.1, `plan_phase7.md` §8):* **`POST /projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/preview`** → `200` `LivePreviewResponse`. Stateless live preview for non-model blocks (`preprocess.*`, `split.*`, `stats.*`, `data.average`, `data.select`, `data.impute`, `data.interpolate`, `data.transform_columns`) outside the global run lock: body `{ "params": object, "max_rows": int | null (default 20), "width": int (default 400) }`. Uses cached/upstream input (at most `max_rows` evenly sampled rows during slider drags, full data when `max_rows` is `null`), never mutates the cache, and refuses model/validation blocks (`422 REQUEST_INVALID`). Returns `{ "kind": "spectra_before_after" | "split" | "stats" | "table", "axis", "axis_unit", "before", "after", "sample_ids", "split_counts", "summary", "metrics", "table", "warnings", "elapsed_ms" }`.
 **`GET …/results/{result_key}`** → `200` summary (small JSON; type-specific `content`):
 ```json
 {
@@ -969,6 +970,9 @@ Optional fields, present only when set:
 | `unit` | `int`, `float` | Display unit of the value, e.g. `nm`, `cm-1`, `%`, `s`; text, not translated |
 | `constraint` | `int`, `float` | Cross-field rule `"<param_id> <op> <operand>"`: the left side is this parameter, `<op>` ∈ `<` `<=` `>` `>=` `!=`, `<operand>` is another `int`/`float` parameter of the block or a number. Example: `"polyorder < window"`. Single spaces around `<op>`; parsed, never evaluated as code |
 | `visible_if` | any | `{ "param_id": "<other>", "values": [...] }`: the inspector shows this field only while the other parameter (type `bool` or `enum`) has one of `values`. A hidden parameter keeps its value and is still validated |
+| `essential` | any | *(Stage 6.3, §9.4)* `true` = primary control shown above "More settings" in the Block Panel (default `false`) |
+| `control` | any | *(Stage 6.3, §9.4)* UI control hint: `"slider"` \| `"segmented"` \| `"range_on_spectrum"` \| `"column_picker"` (default `null`) |
+| `preview` | any | *(Stage 6.3, §9.4)* `true` = editing this parameter triggers live side-by-side preview in the Block Panel (default `false`) |
 
 ### 5.2 Types
 | `type` | JSON value | Extra fields | Status |
