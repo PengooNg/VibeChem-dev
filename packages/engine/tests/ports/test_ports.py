@@ -34,14 +34,17 @@ REGISTRY = {
     "Folds": ("ports.folds", "triangle"),
     "Results": ("ports.results", "square"),
     "ImageCube": ("ports.image_cube", "hexagon"),
+    "Figure": ("ports.figure", "square_outline"),
 }
+NAMES = sorted(REGISTRY)
 
 
 def test_registry_matches_doc_and_core_type_names() -> None:
     assert [(t.name, (t.description_key, t.shape_icon)) for t in PORT_TYPE_REGISTRY] == list(
         REGISTRY.items()
     )
-    assert set(REGISTRY) == PORT_TYPES
+    # ``Figure`` (Stage 8.0) is named here until core's PORT_TYPES lists it too
+    assert set(REGISTRY) == PORT_TYPES | {"Figure"}
 
 
 @pytest.mark.parametrize("pair", sorted(ALLOWED))
@@ -50,17 +53,15 @@ def test_listed_rules(pair: tuple[str, str]) -> None:
     assert is_compatible(*pair)
 
 
-@pytest.mark.parametrize("port_type", sorted(PORT_TYPES))
+@pytest.mark.parametrize("port_type", NAMES)
 def test_equal_types_connect_without_conversion(port_type: str) -> None:
     assert is_compatible(port_type, port_type)
     assert edge_rule(port_type, port_type) is None
 
 
 def test_every_other_pair_is_rejected() -> None:
-    rejected = [
-        (a, b) for a, b in itertools.permutations(sorted(PORT_TYPES), 2) if (a, b) not in ALLOWED
-    ]
-    assert len(rejected) == 7 * 6 - len(ALLOWED)
+    rejected = [(a, b) for a, b in itertools.permutations(NAMES, 2) if (a, b) not in ALLOWED]
+    assert len(rejected) == 8 * 7 - len(ALLOWED)
     for a, b in rejected:
         assert not is_compatible(a, b), (a, b)
         with pytest.raises(ValueError, match="cannot feed"):
@@ -76,7 +77,7 @@ def test_every_other_pair_is_rejected() -> None:
         ("Table", "Spectra"),
         ("Table", "Results"),
     ]
-    + [(t, "Folds") for t in sorted(PORT_TYPES - {"Folds"})],
+    + [(t, "Folds") for t in NAMES if t != "Folds"],
 )
 def test_named_refusals(pair: tuple[str, str]) -> None:
     # Spelled out in §4.4 "Not convertible, on purpose"; conversions are one-way.
