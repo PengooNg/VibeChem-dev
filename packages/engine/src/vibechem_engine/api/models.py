@@ -458,6 +458,7 @@ class ResultsSummary(_Out):
     outer: list[OuterFoldChoice] | None = None
     permutation: PermutationSummary | None = None
     selections: list[SelectionFoldEntry] | None = None
+    models: list[dict[str, Any]] | None = None
 
 
 class TableColumn(_Out):
