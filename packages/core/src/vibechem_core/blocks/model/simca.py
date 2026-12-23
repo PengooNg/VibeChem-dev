@@ -56,9 +56,11 @@ BLOCK_SIMCA_COMPONENTS_CAPPED = "BLOCK_SIMCA_COMPONENTS_CAPPED"
 
 @dataclass(frozen=True)
 class SIMCAParams:
-    n_components: int = Param(3, min=1)
-    acceptance: str = Param("dd_simca", choices=("dd_simca", "classic"))
-    alpha: float = Param(0.05, min=0.0001, max=0.5)
+    n_components: int = Param(3, min=1, essential=True, control="slider")
+    acceptance: str = Param(
+        "dd_simca", choices=("dd_simca", "classic"), essential=True, control="segmented"
+    )
+    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider")
 
 
 class SIMCA(Block):

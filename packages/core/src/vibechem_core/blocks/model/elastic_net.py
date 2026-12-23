@@ -53,8 +53,8 @@ from vibechem_core.errors import BlockInputError
 
 @dataclass(frozen=True)
 class ElasticNetParams:
-    alpha: float = Param(0.001, min=1e-10)
-    l1_ratio: float = Param(0.5, min=0.01, max=1.0)
+    alpha: float = Param(0.001, min=1e-10, essential=True, control="slider")
+    l1_ratio: float = Param(0.5, min=0.01, max=1.0, essential=True, control="slider")
     max_iter: int = Param(10000, min=1, advanced=True)
 
 

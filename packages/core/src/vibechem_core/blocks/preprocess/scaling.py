@@ -50,7 +50,7 @@ from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeCh
 
 @dataclass(frozen=True)
 class ScalingParams:
-    target: str = Param("X", choices=("X", "y"))
+    target: str = Param("X", choices=("X", "y"), essential=True, control="segmented", preview=True)
 
 
 class _ColumnScaling(Block):

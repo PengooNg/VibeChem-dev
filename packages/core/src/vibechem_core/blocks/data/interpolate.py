@@ -40,12 +40,29 @@ from vibechem_core.errors import BlockInputError, ParamError
 
 @dataclass(frozen=True)
 class InterpolateParams:
-    target: str = Param("second_input", choices=("second_input", "linspace"))
-    start: float = Param(0.0, visible_if=("target", ("linspace",)))
-    stop: float = Param(1.0, visible_if=("target", ("linspace",)))
-    n_points: int = Param(2, min=2, visible_if=("target", ("linspace",)))
-    kind: str = Param("linear", choices=("linear", "nearest", "cubic"))
-    fill_mode: str = Param("nan", choices=("extrapolate", "nan", "edge"))
+    target: str = Param(
+        "second_input",
+        choices=("second_input", "linspace"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    start: float = Param(0.0, visible_if=("target", ("linspace",)), essential=True, preview=True)
+    stop: float = Param(1.0, visible_if=("target", ("linspace",)), essential=True, preview=True)
+    n_points: int = Param(
+        2,
+        min=2,
+        visible_if=("target", ("linspace",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    kind: str = Param(
+        "linear", choices=("linear", "nearest", "cubic"), control="segmented", preview=True
+    )
+    fill_mode: str = Param(
+        "nan", choices=("extrapolate", "nan", "edge"), control="segmented", preview=True
+    )
 
 
 def _describe(axis: Axis) -> str:

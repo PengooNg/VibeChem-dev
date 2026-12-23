@@ -44,9 +44,11 @@ from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 
 @dataclass(frozen=True)
 class SelectionParams:
-    n_components: int = Param(10, min=1)
-    n_components_mode: str = Param("search_max", choices=("search_max", "fixed"))
-    n_segments: int = Param(10, min=2)
+    n_components: int = Param(10, min=1, essential=True, control="slider")
+    n_components_mode: str = Param(
+        "search_max", choices=("search_max", "fixed"), essential=True, control="segmented"
+    )
+    n_segments: int = Param(10, min=2, control="slider")
 
 
 def require_y(spectra: SpectralDataset) -> NDArray[np.float64]:

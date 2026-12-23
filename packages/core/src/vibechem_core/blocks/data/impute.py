@@ -36,13 +36,24 @@ from vibechem_core.errors import BlockInputError, ParamError
 
 @dataclass(frozen=True)
 class ImputeParams:
-    action: str = Param("impute", choices=("impute", "remove_rows", "remove_columns", "error"))
+    action: str = Param(
+        "impute",
+        choices=("impute", "remove_rows", "remove_columns", "error"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
     strategy: str = Param(
         "mean",
         choices=("mean", "median", "most_frequent", "constant"),
         visible_if=("action", ("impute",)),
+        essential=True,
+        control="segmented",
+        preview=True,
     )
-    fill_value: float = Param(0.0, visible_if=("strategy", ("constant",)))
+    fill_value: float = Param(
+        0.0, visible_if=("strategy", ("constant",)), essential=True, preview=True
+    )
 
 
 class Impute(Block):

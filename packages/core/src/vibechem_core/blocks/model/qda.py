@@ -44,7 +44,7 @@ from vibechem_core.errors import BlockInputError, ErrorParam
 
 @dataclass(frozen=True)
 class QDAParams:
-    reg_param: float = Param(0.0, min=0.0, max=1.0)
+    reg_param: float = Param(0.0, min=0.0, max=1.0, essential=True, control="slider")
 
 
 def _singular_covariance(

@@ -61,8 +61,8 @@ _RESERVED_SAMPLE_COLS = frozenset({"row_index", "sample_id"})
 
 @dataclass(frozen=True)
 class CorrelationParams:
-    mode: str = Param("spectrum", choices=MODES)
-    method: str = Param("pearson", choices=METHODS)
+    mode: str = Param("spectrum", choices=MODES, essential=True, control="segmented")
+    method: str = Param("pearson", choices=METHODS, essential=True, control="segmented")
 
 
 def _rank(arr: NDArray[np.float64], *, axis: int) -> NDArray[np.float64]:

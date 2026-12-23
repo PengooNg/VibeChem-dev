@@ -47,14 +47,37 @@ CENTERS = ("median", "mean", "trimmed")
 
 @dataclass(frozen=True)
 class NormalityParams:
-    test: str = Param("shapiro", choices=TESTS)
-    target: str = Param("y", choices=TARGETS)
-    column: str = Param("", visible_if=("target", ("y", "metadata")))
-    wavelength: float = Param(0.0, visible_if=("target", ("wavelength",)))
-    group_by: str = Param("all", choices=GROUP_BY)
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    center: str = Param("median", choices=CENTERS, visible_if=("test", ("levene",)))
-    alpha: float = Param(0.05, min=0.0001, max=0.5)
+    test: str = Param("shapiro", choices=TESTS, essential=True, control="segmented", preview=True)
+    target: str = Param("y", choices=TARGETS, essential=True, control="segmented", preview=True)
+    column: str = Param(
+        "",
+        visible_if=("target", ("y", "metadata")),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    wavelength: float = Param(
+        0.0, visible_if=("target", ("wavelength",)), essential=True, preview=True
+    )
+    group_by: str = Param(
+        "all", choices=GROUP_BY, essential=True, control="segmented", preview=True
+    )
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    center: str = Param(
+        "median",
+        choices=CENTERS,
+        visible_if=("test", ("levene",)),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider", preview=True)
 
 
 class NormalityTest(Block):

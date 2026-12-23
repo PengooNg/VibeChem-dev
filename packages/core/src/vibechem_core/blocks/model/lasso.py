@@ -53,7 +53,7 @@ TOL = 1e-6
 
 @dataclass(frozen=True)
 class LassoParams:
-    alpha: float = Param(0.001, min=1e-10)
+    alpha: float = Param(0.001, min=1e-10, essential=True, control="slider")
     max_iter: int = Param(10000, min=1, advanced=True)
 
 

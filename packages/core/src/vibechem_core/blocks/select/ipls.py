@@ -43,8 +43,8 @@ DIRECTIONS = ("forward", "backward")
 
 @dataclass(frozen=True)
 class IPLSParams(SelectionParams):
-    n_intervals: int = Param(20, min=2)
-    direction: str = Param("forward", choices=DIRECTIONS)
+    n_intervals: int = Param(20, min=2, essential=True, control="slider")
+    direction: str = Param("forward", choices=DIRECTIONS, essential=True, control="segmented")
 
 
 class IPLS(Block):

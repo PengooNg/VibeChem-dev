@@ -49,14 +49,50 @@ _EXTENT_REL_HEIGHT = 0.8  # Coca-Lopez: the spike covers its peak down to 80 % o
 
 @dataclass(frozen=True)
 class DespikeParams:
-    method: str = Param("whitaker_hayes", choices=METHODS)
-    threshold: float = Param(
-        7.0, min=0.1, visible_if=("method", ("whitaker_hayes",)), unit="modified z"
+    method: str = Param(
+        "whitaker_hayes", choices=METHODS, essential=True, control="segmented", preview=True
     )
-    max_width: int = Param(5, min=1, visible_if=("method", ("whitaker_hayes",)), unit="points")
-    window: int = Param(5, min=1, visible_if=("method", ("whitaker_hayes",)), unit="points")
-    width: float = Param(5.0, min=0.0, visible_if=("method", ("coca_lopez",)), unit="axis units")
-    prominence: float = Param(0.0, min=0.0, visible_if=("method", ("coca_lopez",)))
+    threshold: float = Param(
+        7.0,
+        min=0.1,
+        visible_if=("method", ("whitaker_hayes",)),
+        unit="modified z",
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    max_width: int = Param(
+        5,
+        min=1,
+        visible_if=("method", ("whitaker_hayes",)),
+        unit="points",
+        control="slider",
+        preview=True,
+    )
+    window: int = Param(
+        5,
+        min=1,
+        visible_if=("method", ("whitaker_hayes",)),
+        unit="points",
+        control="slider",
+        preview=True,
+    )
+    width: float = Param(
+        5.0,
+        min=0.0,
+        visible_if=("method", ("coca_lopez",)),
+        unit="axis units",
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    prominence: float = Param(
+        0.0,
+        min=0.0,
+        visible_if=("method", ("coca_lopez",)),
+        control="slider",
+        preview=True,
+    )
 
 
 class Despike(Block):

@@ -54,7 +54,7 @@ from vibechem_core.errors import VibeChemWarning
 
 @dataclass(frozen=True)
 class JackknifeParams(SelectionParams):
-    t_threshold: float = Param(2.0, min=0.0)
+    t_threshold: float = Param(2.0, min=0.0, essential=True, control="slider")
     iterative: bool = Param(False)
 
 

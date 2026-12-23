@@ -54,8 +54,21 @@ from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeCh
 
 @dataclass(frozen=True)
 class RandomSplitParams(PanelSplitParams):
-    stratify: str = Param("none", choices=("none", "classes", "y"), preview=True)
-    n_bins: int = Param(5, min=2, visible_if=("stratify", ("y",)), preview=True)
+    stratify: str = Param(
+        "none",
+        choices=("none", "classes", "y"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    n_bins: int = Param(
+        5,
+        min=2,
+        visible_if=("stratify", ("y",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
     seed: int = Param(0, min=0, preview=True)
 
 

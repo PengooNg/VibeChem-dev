@@ -57,8 +57,10 @@ BLOCK_PCR_COMPONENTS_CAPPED = "BLOCK_PCR_COMPONENTS_CAPPED"
 
 @dataclass(frozen=True)
 class PCRParams:
-    n_components: int = Param(20, min=1)
-    n_components_mode: str = Param("search_max", choices=("search_max", "fixed"))
+    n_components: int = Param(20, min=1, essential=True, control="slider")
+    n_components_mode: str = Param(
+        "search_max", choices=("search_max", "fixed"), essential=True, control="segmented"
+    )
 
 
 class PCR(Block):

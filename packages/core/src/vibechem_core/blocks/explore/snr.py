@@ -48,10 +48,15 @@ GROUP_BY = ("group_ids", "classes", "metadata", "all")
 
 @dataclass(frozen=True)
 class SNRParams:
-    output: str = Param("snr", choices=OUTPUTS)
-    group_by: str = Param("group_ids", choices=GROUP_BY)
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    ddof: int = Param(1, choices=(0, 1), visible_if=("output", ("snr", "std")))
+    output: str = Param("snr", choices=OUTPUTS, essential=True, control="segmented")
+    group_by: str = Param("group_ids", choices=GROUP_BY, essential=True, control="segmented")
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+    )
+    ddof: int = Param(1, choices=(0, 1), visible_if=("output", ("snr", "std")), control="segmented")
 
 
 def _labels(spectra: SpectralDataset, params: SNRParams) -> list[str]:

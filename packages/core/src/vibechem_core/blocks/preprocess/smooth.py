@@ -47,10 +47,27 @@ METHODS = ("gaussian", "moving_average", "median")
 
 @dataclass(frozen=True)
 class SmoothParams:
-    method: str = Param("gaussian", choices=METHODS)
-    sigma: float = Param(10.0, min=0.1, unit="points", visible_if=("method", ("gaussian",)))
+    method: str = Param(
+        "gaussian", choices=METHODS, essential=True, control="segmented", preview=True
+    )
+    sigma: float = Param(
+        10.0,
+        min=0.1,
+        unit="points",
+        visible_if=("method", ("gaussian",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
     window: int = Param(
-        5, min=3, odd_only=True, unit="points", visible_if=("method", ("moving_average", "median"))
+        5,
+        min=3,
+        odd_only=True,
+        unit="points",
+        visible_if=("method", ("moving_average", "median")),
+        essential=True,
+        control="slider",
+        preview=True,
     )
 
 

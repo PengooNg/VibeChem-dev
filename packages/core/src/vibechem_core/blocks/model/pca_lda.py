@@ -51,11 +51,16 @@ BLOCK_PCA_LDA_COMPONENTS_CAPPED = "BLOCK_PCA_LDA_COMPONENTS_CAPPED"
 
 @dataclass(frozen=True)
 class PCALDAParams:
-    n_components: int = Param(10, min=1)
-    n_components_mode: str = Param("search_max", choices=("search_max", "fixed"))
-    solver: str = Param("svd", choices=("svd", "lsqr", "eigen"))
+    n_components: int = Param(10, min=1, essential=True, control="slider")
+    n_components_mode: str = Param(
+        "search_max", choices=("search_max", "fixed"), essential=True, control="segmented"
+    )
+    solver: str = Param("svd", choices=("svd", "lsqr", "eigen"), control="segmented")
     shrinkage: str = Param(
-        "none", choices=("none", "auto"), visible_if=("solver", ("lsqr", "eigen"))
+        "none",
+        choices=("none", "auto"),
+        visible_if=("solver", ("lsqr", "eigen")),
+        control="segmented",
     )
 
 
