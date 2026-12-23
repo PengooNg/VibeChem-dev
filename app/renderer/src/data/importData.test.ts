@@ -17,17 +17,31 @@ vi.mock("@/api/client", async (importOriginal) => ({
 
 const PENDING: Pending = {
   projectId: "prj_1",
+  pipelineId: null,
+  purpose: "canvas",
+  preview: { import_id: "window_1" },
   name: "gasoline",
-  preview: { import_id: "imp_1" } as Pending["preview"],
+  named: false,
+  paths: ["gasoline.csv"],
+  readOptions: {} as Pending["readOptions"],
+  status: "done",
+  startedAt: 0,
+  elapsedS: 0,
+  error: null,
+  sheets: [],
+  drafts: {},
+  ticked: [""],
+  active: "",
 };
-const SETTINGS: Settings = {
-  name: "gasoline",
-  columns: [],
-  from: "900",
-  to: "1700",
-  axisUnit: "nm",
-  signalUnit: "absorbance",
-};
+const SETTINGS: Settings[] = [
+  {
+    importId: "imp_1",
+    name: "gasoline",
+    columns: [],
+    ranges: [{ name: "900–1700", from: "900", to: "1700", role: "features" }],
+    axisUnit: "nm",
+  },
+];
 
 const node = (
   id: string,
@@ -101,5 +115,16 @@ describe("commitImport", () => {
     await commitImport({ ...PENDING, purpose: "predict" }, SETTINGS);
     expect(datasets()).toEqual({ nd_1: "dataset" });
     expect(usePredict.getState().datasetId).toBe("ds_new");
+  });
+
+  it("gives the data to the block whose source is changed, and to no other", async () => {
+    draw(
+      node("nd_1", "data.dataset"),
+      node("nd_2", "data.dataset", { dataset_id: "ds_123", output_ports: "a,b" }),
+    );
+    await commitImport({ ...PENDING, targetNodeId: "nd_2" }, SETTINGS);
+    expect(datasets()).toEqual({ nd_1: undefined, nd_2: "ds_new" });
+    // The new dataset has one output: the ports of the old one go.
+    expect(usePipeline.getState().nodes[1]?.data.params).toEqual({ dataset_id: "ds_new" });
   });
 });

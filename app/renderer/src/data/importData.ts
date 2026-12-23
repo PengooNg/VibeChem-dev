@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/data/importData.ts — the two-step import (DATA_MODEL.md §2.5): pick a file,
-// let the engine read it, keep it until the user confirms the column roles, then put the new
-// dataset on the canvas: in the empty Dataset blocks (a template opened before its data), else in a
-// new one.
+// app/renderer/src/data/importData.ts — the two-step import (DATA_MODEL.md §2.5): the engine reads
+// the picked files (a background job the user can cancel), the import window keeps one draft of
+// column roles and ranges per table, and the commit puts the new dataset(s) on the canvas: in the
+// empty Dataset blocks (a template opened before its data), else in new ones, one under the other.
 import type { TFunction } from "i18next";
 import { create } from "zustand";
 
@@ -12,19 +12,131 @@ import { setPredictDatasetId } from "@/predict/predictData";
 import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
-export type Preview = Schemas["ImportPreview"];
+// Stage 5 fields of DATA_MODEL.md §2.5. shortcut: written by hand until `pnpm gen:api` runs on the
+// engine that has them; replace with `Schemas[…]` then.
+export interface ColumnStat {
+  name: string;
+  inferred_type: string;
+  n_missing: number;
+  pct_missing: number;
+  n_unique: number;
+  min: number | null;
+  max: number | null;
+  duplicate_count: number;
+  problems: string[];
+}
+/** One entry of `roles.ranges`: a named run of numeric columns, first and last column by name. */
+export interface NamedRange {
+  name: string;
+  from: string;
+  to: string;
+  role: "features";
+}
+/** How the engine reads the files; `null` leaves the choice to the reader. */
+export interface ReadOptions {
+  sheet: string | null;
+  delimiter: string | null;
+  encoding: string | null;
+  decimal: string | null;
+  orientation: "auto" | "rows" | "columns";
+  header_row: number | null;
+  combine: "stack" | "join";
+  join_column: string | null;
+  normalize_numeric_ids: boolean;
+}
+export interface Stage5Preview {
+  sheets?: string[];
+  sheet?: string | null;
+  encoding?: string | null;
+  delimiter?: string | null;
+  decimal?: string | null;
+  orientation?: "rows" | "columns";
+  orientation_reason?: string | null;
+  title_rows?: readonly unknown[];
+  column_stats?: ColumnStat[];
+}
+export type Preview = Schemas["ImportPreview"] & Stage5Preview;
+export interface ImportJobStatus {
+  import_id: string;
+  status: string;
+  done: number;
+  total: number;
+  elapsed_s: number;
+  preview?: Preview | null;
+  error?: Schemas["Problem"] | null;
+}
+type Dataset = Schemas["DatasetInfo"] & { outputs?: { port_id: string }[] };
+
 export type ImportPurpose = "canvas" | "predict";
 
-/** A file the engine has read and not yet imported; only one at a time. */
+export const COLUMN_ROLES = [
+  "sample_id",
+  "group_id",
+  "factor",
+  "features",
+  "y",
+  "class_label",
+  "info",
+  "skip",
+] as const;
+export type ColumnRole = (typeof COLUMN_ROLES)[number];
+/** Roles that one column at most can have. */
+export const SINGLE_ROLES: readonly ColumnRole[] = ["sample_id", "group_id", "class_label"];
+export type ColumnType = "number" | "category" | "text" | "yes_no" | "date";
+
+export interface Column {
+  name: string;
+  /** `features`: the column may be in a range; one outside every range is left out. */
+  role: ColumnRole;
+}
+/** A named spectral range; `from` and `to` are column indices, both included. */
+export interface Range {
+  id: number;
+  name: string;
+  /** The user typed the name; else it follows the first and last column. */
+  named: boolean;
+  from: number;
+  to: number;
+}
+/** One table the engine has read, with the roles and ranges the user gives it. */
+export interface Draft {
+  preview: Preview;
+  columns: readonly Column[];
+  ranges: readonly Range[];
+  /** The user changed it: kept when the same columns are read again. */
+  touched: boolean;
+  /** Read with other files or rules than the window has now: to be read again before the import. */
+  stale: boolean;
+}
+
 export interface Pending {
   projectId: string;
   /** Pipeline tab active when the import started (S3: prevents mutating a different tab on commit). */
-  pipelineId?: string | null;
-  /** File name without folder and extension: the suggested dataset name. */
+  pipelineId: string | null;
+  /** Where the imported dataset goes: canvas fills or adds a Dataset block; predict selects it. */
+  purpose: ImportPurpose;
+  /** The Dataset block that gets the data ("change data source"); `null`: an empty one, or a new one. */
+  targetNodeId?: string | null;
+  /** The window's own id, not an engine id: App.tsx mounts one window per `preview.import_id`, and
+   *  reading the file again must not close and reopen it. The tables read are in `drafts`. */
+  preview: { import_id: string };
   name: string;
-  preview: Preview;
-  /** Where the imported dataset goes: canvas (default) fills or adds a Dataset block; predict selects it. */
-  purpose?: ImportPurpose;
+  /** The user typed the name; else it follows the files. */
+  named: boolean;
+  paths: readonly string[];
+  readOptions: ReadOptions;
+  status: "idle" | "reading" | "done" | "failed" | "cancelled";
+  /** `Date.now()` when the current or last read began, and how long the finished one took. */
+  startedAt: number;
+  elapsedS: number;
+  error: Error | null;
+  /** Sheets of the workbook; empty when the file has no more than one. */
+  sheets: readonly string[];
+  /** The tables read so far by sheet name; `""` for a file without sheets. */
+  drafts: Readonly<Record<string, Draft>>;
+  /** Tables to import, and the one on show (keys of `drafts`). */
+  ticked: readonly string[];
+  active: string;
 }
 
 export const useImport = create<{ pending: Pending | null; opener: HTMLElement | null }>()(() => ({
@@ -39,11 +151,617 @@ export const notifyDatasetsChanged = (): void => {
   useDatasetsVersion.setState((s) => ({ version: s.version + 1 }));
 };
 
+const DEFAULT_OPTIONS: ReadOptions = {
+  sheet: null,
+  delimiter: null,
+  encoding: null,
+  decimal: null,
+  orientation: "auto",
+  header_row: null,
+  combine: "stack",
+  join_column: null,
+  normalize_numeric_ids: false,
+};
+
+// ---------------------------------------------------------------- Drafts: columns, roles, ranges
+
+const TYPES: Readonly<Record<string, ColumnType>> = {
+  number: "number",
+  numeric: "number",
+  category: "category",
+  categorical: "category",
+  yes_no: "yes_no",
+  "yes/no": "yes_no",
+  boolean: "yes_no",
+  date: "date",
+  text: "text",
+};
+/** The missing-value words of the reader (DATA_MODEL.md §2.5). */
+const MISSING = new Set(["", "na", "nan", "-", "n.d."]);
+export const isMissing = (cell: string): boolean => MISSING.has(cell.trim().toLowerCase());
+
+/** What a column holds: the engine's answer, else (an engine without statistics) from its first cells. */
+export function columnType(preview: Preview, index: number): ColumnType {
+  const stat = preview.column_stats?.[index];
+  if (stat !== undefined) return TYPES[stat.inferred_type] ?? "text";
+  const cells = preview.preview_rows
+    .map((row) => row[index] ?? "")
+    .filter((cell) => !isMissing(cell));
+  const numeric = cells.every((cell) => Number.isFinite(Number(cell.replace(",", "."))));
+  return cells.length > 0 && numeric ? "number" : "text";
+}
+
+/** What a column that is neither ID, target nor feature becomes: levels are factors, the rest information. */
+function otherRole(preview: Preview, index: number): ColumnRole {
+  const type = columnType(preview, index);
+  return type === "category" || type === "yes_no" ? "factor" : "info";
+}
+
+/** Names of ranges the user did not name: `900–1700`, with a number when two would be the same. */
+function nameRanges(columns: readonly Column[], ranges: readonly Range[]): Range[] {
+  const taken = new Set(ranges.filter((r) => r.named).map((r) => r.name.trim()));
+  return ranges.map((range) => {
+    if (range.named) return range;
+    const base = `${columns[range.from]?.name ?? ""}–${columns[range.to]?.name ?? ""}`;
+    let name = base;
+    for (let n = 2; taken.has(name); n += 1) name = `${base} (${String(n)})`;
+    taken.add(name);
+    return { ...range, name };
+  });
+}
+
+/** The first and last column index of the spectral run the reader found. */
+function suggestedRun({ columns, suggested_roles: roles }: Preview): [number, number] | null {
+  const spectral = roles.spectral_columns;
+  if (spectral === null) return null;
+  const [from, to] = [columns.indexOf(spectral.from), columns.indexOf(spectral.to)];
+  return from < 0 || to < 0 ? null : [Math.min(from, to), Math.max(from, to)];
+}
+
+/** The reader's suggestion for every column, in file order. */
+export function suggestDraft(preview: Preview): Draft {
+  const roles = preview.suggested_roles;
+  const run = suggestedRun(preview);
+  const columns = preview.columns.map((name, i): Column => {
+    if (run !== null && i >= run[0] && i <= run[1]) return { name, role: "features" };
+    if (name === roles.sample_id) return { name, role: "sample_id" };
+    if (name === roles.group_id) return { name, role: "group_id" };
+    if (name === roles.class_label) return { name, role: "class_label" };
+    if (roles.y.includes(name)) return { name, role: "y" };
+    return { name, role: roles.metadata.includes(name) ? otherRole(preview, i) : "skip" };
+  });
+  const ranges = run === null ? [] : [{ id: 1, name: "", named: false, from: run[0], to: run[1] }];
+  return { preview, columns, ranges: nameRanges(columns, ranges), touched: false, stale: false };
+}
+
+const edited = (draft: Draft, columns: readonly Column[], ranges: readonly Range[]): Draft => ({
+  ...draft,
+  columns,
+  ranges: nameRanges(columns, ranges),
+  touched: true,
+});
+const nextId = (ranges: readonly Range[]) => Math.max(0, ...ranges.map((r) => r.id)) + 1;
+
+/** Indices in ascending order as runs of neighbours: `[1, 2, 5]` → `[[1, 2], [5, 5]]`. */
+function runsOf(indices: readonly number[]): [number, number][] {
+  const runs: [number, number][] = [];
+  for (const i of indices) {
+    const last = runs.at(-1);
+    if (last?.[1] === i - 1) last[1] = i;
+    else runs.push([i, i]);
+  }
+  return runs;
+}
+
+/** Whether a range holds the column. */
+export const isCovered = (ranges: readonly Range[], index: number): boolean =>
+  ranges.some((r) => index >= r.from && index <= r.to);
+
+/** The role a column is imported with: a feature column outside every range is left out. */
+export const effectiveRole = ({ columns, ranges }: Draft, index: number): ColumnRole => {
+  const role = columns[index]?.role ?? "skip";
+  return role === "features" && !isCovered(ranges, index) ? "skip" : role;
+};
+
+/** The unbroken run of feature columns around `index`: how far a range there can reach. */
+export function featureRun({ columns }: Draft, index: number): [number, number] {
+  let [from, to] = [index, index];
+  while (columns[from - 1]?.role === "features") from -= 1;
+  while (columns[to + 1]?.role === "features") to += 1;
+  return [from, to];
+}
+
+/** Add columns to the ranges: they join the range they touch, else become a range of their own. */
+function grow(ranges: readonly Range[], indices: readonly number[]): Range[] {
+  let out = [...ranges];
+  for (const [from, to] of runsOf(indices.filter((i) => !isCovered(ranges, i)))) {
+    const left = out.find((r) => r.to === from - 1);
+    const right = out.find((r) => r.from === to + 1);
+    const base = left ?? right;
+    const joined = {
+      ...(base ?? { id: nextId(out), name: "", named: false }),
+      from: left?.from ?? from,
+      to: right?.to ?? to,
+    };
+    out =
+      base === undefined
+        ? [...out, joined]
+        : out.flatMap((r) => (r === base ? [joined] : r === right ? [] : [r]));
+  }
+  return out;
+}
+
+/** Take columns out of the ranges: a range cut in the middle becomes two. */
+function carve(ranges: readonly Range[], gone: ReadonlySet<number>): Range[] {
+  let id = nextId(ranges);
+  return ranges.flatMap((range) => {
+    const left: number[] = [];
+    for (let i = range.from; i <= range.to; i += 1) if (!gone.has(i)) left.push(i);
+    return runsOf(left).map(([from, to], part) =>
+      part === 0 ? { ...range, from, to } : { id: id++, name: "", named: false, from, to },
+    );
+  });
+}
+
+/**
+ * Give columns a role. `target` picks reference value or class by what the column holds; text cannot
+ * become a feature and keeps its role; a role that only one column can have leaves its old holder.
+ */
+export function setRoles(
+  draft: Draft,
+  indices: readonly number[],
+  role: ColumnRole | "target",
+): Draft {
+  const { preview } = draft;
+  const chosen = new Set(
+    role === "features" ? indices.filter((i) => columnType(preview, i) === "number") : indices,
+  );
+  const columns = draft.columns.map((column, i): Column => {
+    if (!chosen.has(i)) return column;
+    if (role !== "target") return { name: column.name, role };
+    return {
+      name: column.name,
+      role: columnType(preview, i) === "number" ? "y" : "class_label",
+    };
+  });
+  for (const single of SINGLE_ROLES) {
+    const holders = columns.flatMap((c, i) => (c.role === single ? [i] : []));
+    const keep = holders.findLast((i) => chosen.has(i)) ?? holders[0];
+    for (const i of holders) {
+      const name = columns[i]?.name;
+      if (i !== keep && name !== undefined) columns[i] = { name, role: otherRole(preview, i) };
+    }
+  }
+  const ranges =
+    role === "features"
+      ? grow(
+          draft.ranges,
+          [...chosen].sort((a, b) => a - b),
+        )
+      : carve(draft.ranges, chosen);
+  return edited(draft, columns, ranges);
+}
+
+/** Move one end of a range; the ends cannot pass each other. */
+export function moveRange(draft: Draft, id: number, end: "from" | "to", index: number): Draft {
+  const ranges = draft.ranges.map((r) => {
+    if (r.id !== id) return r;
+    return end === "from"
+      ? { ...r, from: Math.min(index, r.to) }
+      : { ...r, to: Math.max(index, r.from) };
+  });
+  return edited(draft, draft.columns, ranges);
+}
+
+/** Name a range; an empty name goes back to the automatic one when the field is left. */
+export const renameRange = (draft: Draft, id: number, name: string): Draft =>
+  edited(
+    draft,
+    draft.columns,
+    draft.ranges.map((r) => (r.id === id ? { ...r, name, named: true } : r)),
+  );
+export const autoNameRange = (draft: Draft, id: number): Draft =>
+  edited(
+    draft,
+    draft.columns,
+    draft.ranges.map((r) => (r.id === id ? { ...r, named: false } : r)),
+  );
+
+/** Add a range over the second half of the last range's columns (ranges may overlap). */
+export function addRange(draft: Draft): Draft {
+  const start = draft.ranges.at(-1)?.from ?? draft.columns.findIndex((c) => c.role === "features");
+  if (start < 0) return draft;
+  const [lo, to] = featureRun(draft, start);
+  const from = draft.ranges.length === 0 ? lo : Math.floor((lo + to) / 2);
+  const range = { id: nextId(draft.ranges), name: "", named: false, from, to };
+  return edited(draft, draft.columns, [...draft.ranges, range]);
+}
+
+export const removeRange = (draft: Draft, id: number): Draft =>
+  edited(
+    draft,
+    draft.columns,
+    draft.ranges.filter((r) => r.id !== id),
+  );
+
+/** Columns from `from` to `to`; the reader's own count for the run it found. */
+export function countColumns(preview: Preview, from: number, to: number): number {
+  const run = suggestedRun(preview);
+  const count = preview.suggested_roles.spectral_columns?.count;
+  return run?.[0] === from && run[1] === to && count !== undefined ? count : to - from + 1;
+}
+
+export interface Summary {
+  samples: number;
+  variables: number;
+  targets: number;
+  missing: number;
+  /** Set when `missing` was counted in the first rows only (no statistics from the engine). */
+  missingRows: number | null;
+}
+
+/** What the import would bring in with the roles as they are now. */
+export function summarize(draft: Draft): Summary {
+  const { preview, columns, ranges } = draft;
+  const used = columns.flatMap((_, i) => (effectiveRole(draft, i) === "skip" ? [] : [i]));
+  const [only] = ranges;
+  const stats = preview.column_stats ?? [];
+  const known = stats.length === columns.length;
+  const rows = preview.preview_rows;
+  return {
+    samples: preview.n_rows,
+    variables:
+      ranges.length === 1 && only !== undefined
+        ? countColumns(preview, only.from, only.to)
+        : used.filter((i) => columns[i]?.role === "features").length,
+    targets: columns.filter((c) => c.role === "y" || c.role === "class_label").length,
+    missing: used.reduce(
+      (sum, i) =>
+        sum +
+        (known
+          ? (stats[i]?.n_missing ?? 0)
+          : rows.filter((row) => row[i] !== undefined && isMissing(row[i])).length),
+      0,
+    ),
+    missingRows: known || rows.length >= preview.n_rows ? null : rows.length,
+  };
+}
+
+/** Two tables with the same columns in the same order. */
+export const sameColumns = (a: Preview, b: Preview): boolean =>
+  a.columns.length === b.columns.length && a.columns.every((name, i) => name === b.columns[i]);
+
+/** Why the ranges cannot be imported as they are, or `null`. */
+export function rangeProblem({ ranges }: Draft): "none" | "unnamed" | "duplicate" | null {
+  if (ranges.length === 0) return "none";
+  const names = ranges.map((r) => r.name.trim());
+  if (names.includes("")) return "unnamed";
+  return new Set(names).size < names.length ? "duplicate" : null;
+}
+
+// ---------------------------------------------------------------- Reading
+
+const IMPORTS = "/api/v1/projects/{project_id}/imports";
+const JOBS = "/api/v1/projects/{project_id}/imports/jobs";
+const JOB = "/api/v1/projects/{project_id}/imports/jobs/{import_id}";
+/** How often a running read is asked for its result, ms. */
+const POLL_MS = 150;
+
+/** `request` for the Stage 5 routes and fields that `schema.d.ts` does not have yet. */
+const call = (
+  connection: Awaited<ReturnType<typeof getEngineConnection>>,
+  method: "get" | "post" | "delete",
+  route: string,
+  options: { path: Record<string, string>; body?: unknown },
+): Promise<unknown> =>
+  (request as unknown as (...args: unknown[]) => Promise<unknown>)(
+    connection,
+    method,
+    route,
+    options,
+  );
+
+/** The request body: only what differs from the defaults, so the reader's own choices show through. */
+function readBody(paths: readonly string[], options: ReadOptions): object {
+  const changed = Object.entries(options).filter(
+    ([key, value]) => value !== DEFAULT_OPTIONS[key as keyof ReadOptions],
+  );
+  return { paths: [...paths], format_hint: "auto", ...Object.fromEntries(changed) };
+}
+
+const isPreview = (answer: unknown): answer is Preview =>
+  typeof answer === "object" && answer !== null && "suggested_roles" in answer;
+const isJob = (answer: unknown): answer is ImportJobStatus =>
+  typeof answer === "object" && answer !== null && "status" in answer && "import_id" in answer;
+
+/** Read a table as a background job, or in one request when the engine has no such route. */
+async function readTable(projectId: string, body: object, signal: AbortSignal): Promise<Preview> {
+  const c = await getEngineConnection();
+  signal.throwIfAborted();
+  const path = { project_id: projectId };
+  let answer = await call(c, "post", JOBS, { path, body }).catch((error: unknown) => {
+    const missing =
+      error instanceof EngineRequestError && (error.status === 404 || error.status === 405);
+    if (missing) return null;
+    throw error;
+  });
+  if (isPreview(answer)) return answer;
+  if (!isJob(answer)) return (await call(c, "post", IMPORTS, { path, body })) as Preview;
+  const job = { path: { ...path, import_id: answer.import_id } };
+  for (;;) {
+    if (signal.aborted) {
+      // The user no longer waits for it: a job that ended by itself has nothing left to cancel.
+      await call(c, "delete", JOB, job).catch(() => undefined);
+      signal.throwIfAborted();
+    }
+    if (!isJob(answer)) throw new EngineRequestError(500);
+    if (answer.preview != null) return answer.preview;
+    if (answer.error != null) throw new EngineRequestError(answer.error.status, answer.error);
+    if (answer.status !== "reading") throw new EngineRequestError(500);
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    if (!signal.aborted) answer = await call(c, "get", JOB, job);
+  }
+}
+
+let activeRead: AbortController | null = null;
+let windows = 0;
+
+/** Change the open import window's state; nothing once it is closed. */
+function patch(change: Partial<Pending> | ((p: Pending) => Partial<Pending>)): void {
+  useImport.setState(({ pending }) =>
+    pending === null
+      ? {}
+      : { pending: { ...pending, ...(typeof change === "function" ? change(pending) : change) } },
+  );
+}
+
+/** Put a table that was read into the window; the user's roles stay when the columns are the same. */
+function accept(p: Pending, asked: string | null, preview: Preview): Partial<Pending> {
+  const names = preview.sheets ?? [];
+  const sheets = names.length > 1 ? names : [];
+  const key = sheets.length > 0 ? (preview.sheet ?? asked ?? sheets[0] ?? "") : "";
+  const old = p.drafts[key];
+  const next = suggestDraft(preview);
+  const draft =
+    old?.touched === true && sameColumns(old.preview, preview)
+      ? {
+          ...next,
+          touched: true,
+          columns: old.columns,
+          ranges: old.ranges.length > 0 ? old.ranges : next.ranges,
+        }
+      : next;
+  const known = (sheet: string) => sheet === key || sheets.includes(sheet);
+  const ticked = p.ticked.filter(known);
+  return {
+    sheets,
+    drafts: {
+      ...Object.fromEntries(Object.entries(p.drafts).filter(([sheet]) => known(sheet))),
+      [key]: draft,
+    },
+    ticked: ticked.length > 0 ? ticked : [key],
+    active: known(p.active) && p.drafts[p.active] !== undefined ? p.active : key,
+  };
+}
+
+/** The tables the window needs and does not have as the files and rules are now. */
+function missing({ sheets, active, ticked, drafts }: Pending): string[] {
+  const wanted =
+    sheets.length > 0
+      ? [...new Set([active, ...ticked])].filter((key) => sheets.includes(key))
+      : [""];
+  return wanted.filter((key) => drafts[key]?.stale !== false);
+}
+
+/** Read what is missing, one table after the other; rejects when one cannot be read. */
+async function readMissing(): Promise<void> {
+  activeRead?.abort();
+  const { pending } = useImport.getState();
+  if (pending === null) return;
+  const keys = missing(pending);
+  if (keys.length === 0) {
+    patch({ status: "done", error: null });
+    return;
+  }
+  const controller = new AbortController();
+  activeRead = controller;
+  const { signal } = controller;
+  const startedAt = Date.now();
+  patch({ status: "reading", startedAt, error: null });
+  const aborted = new Promise<"aborted">((resolve) => {
+    signal.addEventListener("abort", () => {
+      resolve("aborted");
+    });
+  });
+  try {
+    for (const key of keys) {
+      const sheet = key === "" ? null : key; // null: the file's only table, or its first sheet
+      const body = readBody(pending.paths, { ...pending.readOptions, sheet });
+      const result = await Promise.race([readTable(pending.projectId, body, signal), aborted]);
+      if (result === "aborted" || signal.aborted) return;
+      patch((p) => accept(p, sheet, result));
+    }
+    patch({ status: "done", elapsedS: (Date.now() - startedAt) / 1000 });
+  } catch (cause) {
+    if (signal.aborted) return;
+    const error = cause instanceof Error ? cause : new Error(String(cause));
+    patch({ status: "failed", error });
+    throw error;
+  }
+}
+
+/** For the window's own controls: the failure shows in the window, from `pending.error`. */
+const readInWindow = (): void => {
+  void readMissing().catch(() => undefined);
+};
+
+const nameOf = (paths: readonly string[]): string => {
+  const file = fileName(paths[0] ?? "");
+  const base = file.replace(/\.[^.]+$/, "") || file;
+  return paths.length <= 1 ? base : `${base} +${String(paths.length - 1)}`;
+};
+export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
+
+/** Read the window's tables again: after a failure, or with other reading rules. */
+export function readAgain(): void {
+  patch((p) => ({
+    drafts: Object.fromEntries(
+      Object.entries(p.drafts).map(([key, draft]) => [key, { ...draft, stale: true }]),
+    ),
+  }));
+  readInWindow();
+}
+
+function setPaths(paths: readonly string[]): void {
+  patch((p): Partial<Pending> => {
+    const shown = p.drafts[p.active];
+    return {
+      paths,
+      name: p.named ? p.name : nameOf(paths),
+      // Other files may have other sheets: start from their first one.
+      sheets: [],
+      ticked: [],
+      active: "",
+      drafts: shown === undefined || paths.length === 0 ? {} : { "": shown },
+    };
+  });
+  if (paths.length > 0) {
+    readAgain();
+    return;
+  }
+  activeRead?.abort();
+  patch({ status: "idle", error: null });
+}
+
+export const addPaths = (paths: readonly string[]): void => {
+  setPaths([...new Set([...(useImport.getState().pending?.paths ?? []), ...paths])]);
+};
+export const removePath = (path: string): void => {
+  setPaths((useImport.getState().pending?.paths ?? []).filter((p) => p !== path));
+};
+export const cancelRead = (): void => {
+  activeRead?.abort();
+  patch({ status: "cancelled" });
+};
+export const setReadOptions = (options: Partial<ReadOptions>): void => {
+  patch((p) => ({ readOptions: { ...p.readOptions, ...options } }));
+  readAgain();
+};
+export const renameImport = (name: string): void => {
+  patch({ name, named: true });
+};
+
+/** Show a sheet, reading it when it has not been read. */
+export function showSheet(sheet: string): void {
+  patch({ active: sheet });
+  readInWindow();
+}
+/** Import a sheet or leave it out; one that is added is shown too. */
+export function tickSheet(sheet: string, on: boolean): void {
+  patch((p) => ({
+    ticked: p.sheets.filter((s) => (s === sheet ? on : p.ticked.includes(s))),
+  }));
+  if (on) patch({ active: sheet });
+  readInWindow();
+}
+/** Change the roles or ranges of the table on show. */
+export function editDraft(change: (draft: Draft) => Draft): void {
+  patch((p) => {
+    const draft = p.drafts[p.active];
+    return draft === undefined ? {} : { drafts: { ...p.drafts, [p.active]: change(draft) } };
+  });
+}
+/** Give every sheet with the same columns the roles and ranges on show; returns how many changed. */
+export function applyToSheets(): number {
+  const p = useImport.getState().pending;
+  const from = p?.drafts[p.active];
+  if (p === null || from === undefined) return 0;
+  const same = Object.entries(p.drafts).filter(
+    ([key, draft]) => key !== p.active && sameColumns(draft.preview, from.preview),
+  );
+  const { columns, ranges } = from;
+  patch({
+    drafts: {
+      ...p.drafts,
+      ...Object.fromEntries(
+        same.map(([key, draft]) => [key, { ...draft, columns, ranges, touched: true }]),
+      ),
+    },
+  });
+  return same.length;
+}
+
+// ---------------------------------------------------------------- The window
+
 export const closeImport = (): void => {
+  activeRead?.abort();
+  activeRead = null;
   useImport.setState({ pending: null });
 };
 
-/** Ask for file(s) and have the engine read them; nothing happens when the dialog is cancelled. */
+/** The element that opens the import: Esc and Cancel give it focus back. */
+const rememberOpener = (): void => {
+  const active = document.activeElement;
+  useImport.setState({
+    opener: active instanceof HTMLElement && active !== document.body ? active : null,
+  });
+};
+
+/** Open an empty import window, or one that reads `paths`; rejects when they cannot be read. */
+export async function openImportModal({
+  projectId,
+  purpose = "canvas",
+  paths = [],
+  targetNodeId = null,
+  opener,
+}: {
+  projectId: string;
+  purpose?: ImportPurpose;
+  paths?: readonly string[];
+  targetNodeId?: string | null;
+  /** Default: the element that has the focus now. */
+  opener?: HTMLElement | null;
+}): Promise<void> {
+  if (opener === undefined) rememberOpener();
+  else useImport.setState({ opener });
+  closeImport();
+  windows += 1;
+  useImport.setState({
+    pending: {
+      projectId,
+      pipelineId: usePipeline.getState().meta?.pipeline_id ?? null,
+      purpose,
+      targetNodeId,
+      preview: { import_id: `window_${String(windows)}` },
+      name: nameOf(paths),
+      named: false,
+      paths,
+      readOptions: DEFAULT_OPTIONS,
+      status: "idle",
+      startedAt: 0,
+      elapsedS: 0,
+      error: null,
+      sheets: [],
+      drafts: {},
+      ticked: [],
+      active: "",
+    },
+  });
+  if (paths.length > 0) await readMissing();
+}
+
+/** Ask for data files; empty when the dialog is cancelled. */
+export async function pickPaths(
+  title: string,
+  filter: string,
+  allFilesFilterName?: string,
+): Promise<string[]> {
+  if (window.vibechem === undefined) throw new EngineRequestError(0);
+  const picked = await window.vibechem.pickDataFile(title, filter, allFilesFilterName);
+  return picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+}
+
+/** Ask for file(s) and open the import window on them; nothing happens when the dialog is cancelled. */
 export async function importFile(
   projectId: string,
   title: string,
@@ -51,83 +769,85 @@ export async function importFile(
   purpose: ImportPurpose = "canvas",
   allFilesFilterName?: string,
 ): Promise<void> {
-  if (window.vibechem === undefined) throw new EngineRequestError(0);
-  // The element that opened the import (the Import button): Esc and Cancel give it focus back.
-  useImport.setState({
-    opener:
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null,
-  });
-  const picked = await window.vibechem.pickDataFile(title, filter, allFilesFilterName);
-  if (picked === null) return;
-  const paths = Array.isArray(picked) ? picked : [picked];
+  rememberOpener(); // now: the file dialog takes the focus
+  const paths = await pickPaths(title, filter, allFilesFilterName);
   if (paths.length === 0) return;
-  closeImport(); // if the new file cannot be read, the old one must not look like it
-  const c = await getEngineConnection();
-  const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
-    path: { project_id: projectId },
-    body: { paths, format_hint: "auto" },
-  });
-  const file = (paths[0] ?? "data").split(/[\\/]/).pop() ?? paths[0] ?? "data";
-  const base = file.replace(/\.[^.]+$/, "") || file;
-  const name = paths.length === 1 ? base : `${base} +${paths.length - 1}`;
-  useImport.setState({
-    pending: {
-      projectId,
-      pipelineId: usePipeline.getState().meta?.pipeline_id ?? null,
-      name,
-      preview,
-      purpose,
-    },
-  });
+  await openImportModal({ projectId, purpose, paths, opener: useImport.getState().opener });
 }
 
-export const COLUMN_ROLES = [
-  "sample_id",
-  "group_id",
-  "y",
-  "class_label",
-  "metadata",
-  "ignore",
-] as const;
-export type ColumnRole = (typeof COLUMN_ROLES)[number];
-/** A column outside the spectral run and the role the user gives it. */
-export interface Column {
-  name: string;
-  role: ColumnRole;
-}
-/** Roles that one column at most can have. */
-const SINGLE: readonly ColumnRole[] = ["sample_id", "group_id", "class_label"];
+// ---------------------------------------------------------------- Commit
 
-/** Every column the engine named outside the spectral run, with its suggested role. */
-export function suggestedColumns(roles: Preview["suggested_roles"]): Column[] {
-  const one = (name: string | null, role: ColumnRole): Column[] =>
-    name === null ? [] : [{ name, role }];
-  return [
-    ...one(roles.sample_id, "sample_id"),
-    ...one(roles.group_id, "group_id"),
-    ...one(roles.class_label, "class_label"),
-    ...roles.y.map((name) => ({ name, role: "y" as const })),
-    ...roles.metadata.map((name) => ({ name, role: "metadata" as const })),
-  ];
-}
-
-/** Give `name` the role; a single-column role is taken from its holder, who becomes metadata. */
-export function setRole(columns: readonly Column[], name: string, role: ColumnRole): Column[] {
-  return columns.map((c) => {
-    if (c.name === name) return { name, role };
-    return c.role === role && SINGLE.includes(role) ? { name: c.name, role: "metadata" } : c;
-  });
-}
-
+/** One dataset to create: the commit body of DATA_MODEL.md §2.5 before its wire names. */
 export interface Settings {
+  importId: string;
   name: string;
   columns: readonly Column[];
-  from: string;
-  to: string;
+  /** At least one; `columns` with the role `features` count only through them. */
+  ranges: readonly NamedRange[];
+  /** The one range kept its automatic name, which the engine need not be told. */
+  plainRange?: boolean;
   axisUnit: Schemas["Roles"]["axis_unit"];
-  signalUnit: string;
+}
+
+const AXIS_UNITS: readonly Settings["axisUnit"][] = ["nm", "cm-1", "um", "index"];
+
+/** The datasets the window would create now; a ticked sheet that is not read yet is missing. */
+export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[] {
+  return ticked.flatMap((key) => {
+    const draft = drafts[key];
+    if (draft === undefined) return [];
+    const { preview, columns, ranges } = draft;
+    const guess = preview.suggested_roles.spectral_columns?.axis_unit;
+    return [
+      {
+        importId: preview.import_id,
+        name: sheets.length > 0 && ticked.length > 1 ? `${name.trim()} – ${key}` : name.trim(),
+        columns,
+        ranges: ranges.map((r) => ({
+          name: r.name.trim(),
+          from: columns[r.from]?.name ?? "",
+          to: columns[r.to]?.name ?? "",
+          role: "features" as const,
+        })),
+        plainRange: ranges.length === 1 && ranges[0]?.named === false,
+        axisUnit: AXIS_UNITS.find((unit) => unit === guess) ?? "index",
+      },
+    ];
+  });
+}
+
+function commitBody(s: Settings): object {
+  const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
+  const [factors, info] = [of("factor"), of("info")];
+  const [first] = s.ranges;
+  return {
+    name: s.name,
+    roles: {
+      sample_id: of("sample_id")[0] ?? null,
+      group_id: of("group_id")[0] ?? null,
+      y: of("y"),
+      class_label: of("class_label")[0] ?? null,
+      metadata: [...factors, ...info],
+      ...(factors.length > 0 ? { factors } : {}),
+      ...(info.length > 0 ? { info } : {}),
+      spectral_columns: { from: first?.from ?? "", to: first?.to ?? "" },
+      ...(s.plainRange === true ? {} : { ranges: s.ranges }),
+      axis_unit: s.axisUnit,
+      signal_unit: "arbitrary",
+    },
+    interpolate_to: null,
+  };
+}
+
+/** Point a Dataset block at a dataset; one with several ranges gets one output port for each. */
+function setDataset(nodeId: string, { dataset_id, outputs = [] }: Dataset): void {
+  const { nodes, setParam, resetParam } = usePipeline.getState();
+  setParam(nodeId, "dataset_id", dataset_id);
+  if (outputs.length > 1) {
+    setParam(nodeId, "output_ports", outputs.map((o) => o.port_id).join(","));
+  } else if (nodes.find((n) => n.id === nodeId)?.data.params?.["output_ports"] !== undefined) {
+    resetParam(nodeId, "output_ports");
+  }
 }
 
 /** Add a Dataset block that holds `datasetId`, as one undo step. */
@@ -152,57 +872,105 @@ function emptyDatasetBlocks(): string[] {
     );
 }
 
-/** Step 2: create the dataset, then put it on the canvas. */
-export async function commitImport(pending: Pending, s: Settings): Promise<void> {
-  const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
+/** Distance between the Dataset blocks of one import, and the room a block needs, canvas px. */
+const COLUMN_STEP = 170;
+const BLOCK_ROOM = { x: 212, y: 132 };
+
+/** The next free place under a block, in its column. */
+function placeUnder(nodeId: string): { x: number; y: number } | undefined {
+  const { nodes } = usePipeline.getState();
+  const above = nodes.find((n) => n.id === nodeId)?.position;
+  if (above === undefined) return undefined;
+  const at = { x: above.x, y: above.y + COLUMN_STEP };
+  while (
+    nodes.some(
+      ({ position: p }) =>
+        Math.abs(p.x - at.x) < BLOCK_ROOM.x && Math.abs(p.y - at.y) < BLOCK_ROOM.y,
+    )
+  ) {
+    at.y += COLUMN_STEP;
+  }
+  return at;
+}
+
+/** Put new datasets on the canvas as one undo step: the block asked for, the empty ones, new ones. */
+function place(datasets: readonly Dataset[], targetNodeId: string | null): void {
+  const { nodes } = usePipeline.getState();
+  const target = nodes.some((n) => n.id === targetNodeId) ? targetNodeId : null;
+  const free = target === null ? emptyDatasetBlocks() : [target];
+  const [only] = datasets;
+  startBatch();
+  if (datasets.length === 1 && only !== undefined && free.length > 0) {
+    for (const id of free) setDataset(id, only); // a template's empty blocks all get the one dataset
+  } else {
+    let last: string | null = null;
+    for (const [i, dataset] of datasets.entries()) {
+      const id: string =
+        free[i] ??
+        usePipeline.getState().add("data.dataset", last === null ? undefined : placeUnder(last));
+      setDataset(id, dataset);
+      last = id;
+    }
+  }
+  endBatch();
+}
+
+/** Step 2: create the dataset(s), then put them on the canvas. */
+export async function commitImport(pending: Pending, tables: readonly Settings[]): Promise<void> {
+  const isOpen = () =>
+    useImport.getState().pending?.preview.import_id === pending.preview.import_id;
   const c = await getEngineConnection();
-  const dataset = await request(
-    c,
-    "post",
-    "/api/v1/projects/{project_id}/imports/{import_id}/commit",
-    {
-      path: { project_id: pending.projectId, import_id: pending.preview.import_id },
-      body: {
-        name: s.name.trim(),
-        roles: {
-          sample_id: of("sample_id")[0] ?? null,
-          group_id: of("group_id")[0] ?? null,
-          y: of("y"),
-          class_label: of("class_label")[0] ?? null,
-          metadata: of("metadata"),
-          spectral_columns: { from: s.from.trim(), to: s.to.trim() },
-          axis_unit: s.axisUnit,
-          signal_unit: s.signalUnit,
-        },
-        interpolate_to: null,
-      },
-    },
-  );
-  if (useImport.getState().pending === pending) closeImport(); // not a file picked meanwhile
+  const created: Dataset[] = [];
+  try {
+    for (const table of tables) {
+      const path = { project_id: pending.projectId, import_id: table.importId };
+      const body = commitBody(table);
+      created.push(
+        (await call(c, "post", `${IMPORTS}/{import_id}/commit`, { path, body })) as Dataset,
+      );
+    }
+    if (isOpen()) closeImport(); // not a window opened meanwhile
+  } catch (error) {
+    // The tables before the refused one are in the project: Import again must not add them twice.
+    const done = new Set(tables.slice(0, created.length).map((s) => s.importId));
+    if (isOpen() && done.size > 0) {
+      patch((p) => {
+        const ticked = p.ticked.filter((key) => !done.has(p.drafts[key]?.preview.import_id ?? ""));
+        const drafts = Object.entries(p.drafts).map(([key, draft]) => [
+          key,
+          done.has(draft.preview.import_id) ? { ...draft, stale: true } : draft,
+        ]);
+        return {
+          ticked,
+          active: ticked[0] ?? p.active,
+          targetNodeId: null,
+          drafts: Object.fromEntries(drafts) as Pending["drafts"],
+        };
+      });
+    }
+    throw error;
+  } finally {
+    if (created.length > 0) deliver(pending, created);
+  }
+}
+
+/** Hand new datasets to where the import was started, if that is still open. */
+function deliver(pending: Pending, datasets: readonly Dataset[]): void {
   notifyDatasetsChanged();
   // Another project was opened meanwhile: its canvas must not get this project's dataset.
   if (useProject.getState().project?.project_id !== pending.projectId) return;
   if (pending.purpose === "predict") {
-    setPredictDatasetId(dataset.dataset_id);
+    const [first] = datasets;
+    if (first !== undefined) setPredictDatasetId(first.dataset_id);
     return;
   }
-  // If the user switched tabs while the non-modal import panel was open, do not alter the other tab (S3).
+  // If the user switched tabs while the import ran, do not alter the other tab (S3).
   const activePipelineId = usePipeline.getState().meta?.pipeline_id ?? null;
-  if (
-    pending.pipelineId != null &&
+  const otherTab =
+    pending.pipelineId !== null &&
     activePipelineId !== null &&
-    activePipelineId !== pending.pipelineId
-  ) {
-    return;
-  }
-  const empty = emptyDatasetBlocks();
-  if (empty.length === 0) {
-    addDatasetBlock(dataset.dataset_id);
-    return;
-  }
-  startBatch();
-  for (const id of empty) usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
-  endBatch();
+    activePipelineId !== pending.pipelineId;
+  if (!otherTab) place(datasets, pending.targetNodeId ?? null);
 }
 
 /** Why reading or importing a file failed, in the user's language (codes: DATA_MODEL.md §7). */
