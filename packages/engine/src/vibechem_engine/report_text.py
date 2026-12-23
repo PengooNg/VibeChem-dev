@@ -4,8 +4,8 @@
 
 ``TEXT`` holds three complete translations (``en``, ``ja``, ``vi``) with identical key
 sets. ``TEMPLATE`` is rendered with Jinja autoescaping and strict undefined variables;
-the only raw markup it ever receives is the base64 SVG data URIs built by
-:mod:`vibechem_engine.report` (``plot.src``).
+it draws the sections and blocks built by :mod:`vibechem_engine.report`, whose pictures are
+the only resources and are always base64 data URIs.
 """
 
 from __future__ import annotations
@@ -83,6 +83,12 @@ TEXT: dict[str, dict[str, str]] = {
             "Statistical tests were used to compare and summarize the results."
         ),
         "methods_seed_version": ("The run used random seed {seed} and VibeChem {version}."),
+        "methods_seed": "The run used random seed {seed}.",
+        "methods_version": "The run used VibeChem {version}.",
+        "methods_selected_steps": "This report covers these blocks of the pipeline: {steps}.",
+        "section_canvas": "Pipeline picture",
+        "canvas_alt": "Picture of the pipeline on the canvas",
+        "canvas_missing": "No picture of the canvas was available for this report.",
     },
     "ja": {
         "title": "VibeChem 解析レポート",
@@ -148,6 +154,12 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "methods_validation_statistics": "結果の比較と要約には統計検定を用いた。",
         "methods_seed_version": "実行には乱数シード {seed} と VibeChem {version} を使用した。",
+        "methods_seed": "実行には乱数シード {seed} を使用した。",
+        "methods_version": "実行には VibeChem {version} を使用した。",
+        "methods_selected_steps": "本レポートはパイプラインの次のブロックを対象とする。{steps}。",
+        "section_canvas": "パイプラインの画像",
+        "canvas_alt": "キャンバス上のパイプラインの画像",
+        "canvas_missing": "このレポートではキャンバスの画像を利用できませんでした。",
     },
     "vi": {
         "title": "Báo cáo phân tích VibeChem",
@@ -224,13 +236,18 @@ TEXT: dict[str, dict[str, str]] = {
         "methods_seed_version": (
             "Lần chạy sử dụng hạt giống ngẫu nhiên {seed} và VibeChem {version}."
         ),
+        "methods_seed": "Lần chạy sử dụng hạt giống ngẫu nhiên {seed}.",
+        "methods_version": "Lần chạy sử dụng VibeChem {version}.",
+        "methods_selected_steps": "Báo cáo này gồm các khối sau của quy trình: {steps}.",
+        "section_canvas": "Hình ảnh quy trình",
+        "canvas_alt": "Hình ảnh quy trình trên khung vẽ",
+        "canvas_missing": "Không có hình ảnh khung vẽ cho báo cáo này.",
     },
 }
 
 # Jinja template, rendered with autoescape=True and StrictUndefined. Every dynamic
-# value goes through normal {{ }} escaping. plot.src is a base64 SVG data URI that we
-# generated ourselves in report._plots (only base64 characters), so escaping it changes
-# nothing and no |safe filter is needed.
+# value goes through normal {{ }} escaping. data_uri() returns a base64 data URI (only
+# base64 characters), so escaping it changes nothing and no |safe filter is needed.
 TEMPLATE = """<!DOCTYPE html>
 <html lang="{{ lang }}">
 <head>
@@ -257,7 +274,7 @@ TEMPLATE = """<!DOCTYPE html>
   th, td { padding: 0.35rem 0.5rem; border-bottom: 0.0625rem solid #e0e0e0; text-align: left; vertical-align: top; }
   th { background: #f5f5f5; font-weight: 600; }
   td.num { font-variant-numeric: tabular-nums; }
-  code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9rem; }
+  pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9rem; }
   pre { white-space: pre-wrap; word-break: break-word; background: #f7f7f7; padding: 0.75rem; border-radius: 0.25rem; }
   figure { margin: 1rem 0; }
   img { max-width: 100%; height: auto; display: block; }
@@ -268,117 +285,41 @@ TEMPLATE = """<!DOCTYPE html>
 <body>
 <h1>{{ t.title }}</h1>
 
-<section id="provenance">
-<h2>{{ t.section_provenance }}</h2>
-<table>
-<tbody>
-{% for row in provenance_rows %}
-<tr><th>{{ row.label }}</th><td>{{ row.value }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-
-<h3>{{ t.label_dataset }}</h3>
-<table>
-<thead><tr><th>{{ t.header_dataset }}</th><th>{{ t.header_samples }}</th><th>{{ t.header_data_hash }}</th></tr></thead>
-<tbody>
-{% for row in dataset_rows %}
-<tr><td>{{ row.name }}</td><td class="num">{{ row.n_samples }}</td><td><code>{{ row.data_hash }}</code></td></tr>
-{% endfor %}
-</tbody>
-</table>
-
-<h3>{{ t.section_steps }}</h3>
-<table>
-<thead><tr><th>{{ t.header_block }}</th><th>{{ t.header_version }}</th><th>{{ t.header_parameters }}</th></tr></thead>
-<tbody>
-{% for row in step_rows %}
-<tr><td>{{ row.block }}</td><td class="num">{{ row.version }}</td><td>{{ row.parameters }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-</section>
-
-<section id="results">
-<h2>{{ t.section_results }}</h2>
-{% if y_unit %}
-<p>{{ t.label_y_unit }}: {{ y_unit }}</p>
-{% endif %}
-{% if not leakage_safe %}
-<p class="warning"><strong>{{ t.leakage_warning }}</strong></p>
-{% endif %}
-{% if metric_rows %}
-<h3>{{ t.section_metrics }}</h3>
-<table>
-<thead><tr><th>{{ t.header_metric }}</th><th>{{ t.header_value }}</th></tr></thead>
-<tbody>
-{% for row in metric_rows %}
-<tr><td>{{ row.name }}</td><td class="num">{{ row.value }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-{% endif %}
-{% if outer_rows %}
-<h3>{{ t.section_outer_folds }}</h3>
-<table>
-<thead><tr>
-<th>{{ t.header_fold }}</th><th>{{ t.header_repeat }}</th><th>{{ t.header_chain }}</th>
-<th>{{ t.header_n_lv }}</th><th>{{ t.header_inner_rmsecv }}</th>
-</tr></thead>
-<tbody>
-{% for row in outer_rows %}
-<tr><td class="num">{{ row.fold }}</td><td class="num">{{ row.repeat }}</td><td>{{ row.chain }}</td><td class="num">{{ row.n_lv }}</td><td class="num">{{ row.inner_rmsecv }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-{% endif %}
-</section>
-
-{% if plots %}
-<section id="plots">
-<h2>{{ t.section_plots }}</h2>
-{% for plot in plots %}
-<figure><img alt="{{ plot.alt }}" src="{{ plot.src }}"></figure>
-{% endfor %}
-</section>
-{% endif %}
-
-{% if prediction_columns %}
-<section id="predictions">
-<h2>{{ t.section_predictions }}</h2>
-<p>{{ showing_rows }}</p>
-<table>
-<thead><tr>
-{% for column in prediction_columns %}<th>{{ column }}</th>{% endfor %}
-</tr></thead>
-<tbody>
-{% for row in prediction_rows %}
-<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
-{% endfor %}
-</tbody>
-</table>
-</section>
-{% endif %}
-
-{% if methods_paragraph %}
-<section id="methods">
-<h2>{{ t.section_methods }}</h2>
-<p>{{ methods_paragraph }}</p>
-</section>
-{% endif %}
-
-{% if bibliography %}
-<section id="bibliography">
-<h2>{{ t.section_bibliography }}</h2>
+{% for section in sections %}
+<section id="{{ section.id }}">
+<h2>{{ section.title }}</h2>
+{% for block in section.blocks %}
+{% if block.kind == "heading" %}
+<h3>{{ block.text }}</h3>
+{% elif block.kind == "text" %}
+<p>{{ block.text }}</p>
+{% elif block.kind == "warning" %}
+<p class="warning"><strong>{{ block.text }}</strong></p>
+{% elif block.kind == "picture" %}
+<figure><img alt="{{ block.text }}" src="{{ data_uri(block) }}"></figure>
+{% elif block.kind == "list" %}
 <ol>
-{% for item in bibliography.entries %}
+{% for item in block.items %}
 <li>{{ item }}</li>
 {% endfor %}
 </ol>
-<h3>{{ bibliography.heading }}</h3>
-<pre>{{ bibliography.text }}</pre>
-</section>
+{% elif block.kind == "code" %}
+<pre>{{ block.text }}</pre>
+{% elif block.kind == "table" %}
+<table>
+{% if block.headers %}
+<thead><tr>{% for header in block.headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
 {% endif %}
+<tbody>
+{% for row in block.rows %}
+<tr>{% for cell in row %}{% if loop.first and not block.headers %}<th>{{ cell }}</th>{% elif loop.index0 in block.numeric %}<td class="num">{{ cell }}</td>{% else %}<td>{{ cell }}</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endfor %}
+</section>
+{% endfor %}
 </body>
 </html>
 """
