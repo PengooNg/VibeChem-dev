@@ -83,7 +83,7 @@ describe("BlockWidget card", () => {
     expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
     cleanup();
 
-    render(<BlockWidget {...PLS} shortTitleKey="blocks.model.pcr.short_title" />);
+    render(<BlockWidget {...PLS} shortTitleKey="blocks.model.nonexistent.short_title" />);
     expect(screen.getByText("PLS regression")).toBeDefined();
     cleanup();
 
