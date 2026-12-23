@@ -18,6 +18,14 @@ import {
   FIGURE_I18N_KEYS,
   FIGURE_TEMPLATE_LABEL_KEYS,
   FIGURE_WARNING_MESSAGE_KEYS,
+  GENERIC_JOURNAL,
+  JOURNAL_COLUMNS,
+  JOURNAL_PRESETS,
+  journalColumnSettings,
+  journalSettings,
+  journalWarnings,
+  panelLetter,
+  RECOMMENDED_FORMATS,
   useFigureComposer,
   type FigureExportJob,
   type FigureFormat,
@@ -26,11 +34,15 @@ import {
   type FigureSeries,
   type FigureTemplate,
   type FigureWarning,
+  type JournalColumn,
+  type PanelLetterStyle,
 } from "./figureComposer";
 
 const FORMATS: FigureFormat[] = ["tiff", "pdf", "eps", "svg", "png"];
 const TEMPLATES: FigureTemplate[] = ["single", "one_and_half", "double", "custom"];
 const COLUMN_COUNTS = [1, 2, 3, 4];
+const ROW_COUNTS = [1, 2, 3, 4, 5, 6];
+const LETTER_STYLES: PanelLetterStyle[] = ["a", "A", "(a)"];
 
 /** File-format names are proper nouns, identical in every locale (as in the save dialog). */
 const FORMAT_LABELS: Record<FigureFormat, string> = {
@@ -54,8 +66,13 @@ const ICON_BTN =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 " +
   "disabled:cursor-not-allowed disabled:opacity-40";
 
-function panelLetter(index: number): string {
-  return String.fromCharCode(97 + index);
+function formatNames(formats: readonly FigureFormat[]): string {
+  return formats.map((format) => FORMAT_LABELS[format]).join(" / ");
+}
+
+/** At most two decimals, without trailing zeros. */
+function short(value: number): string {
+  return String(Number(value.toFixed(2)));
 }
 
 /** KB below one MB, MB above it (DATA_MODEL.md §2.9 preflight sizes). */
@@ -111,6 +128,18 @@ function panelRange(panel: FigurePanel): TraceRange | null {
   return Number.isFinite(xMin) && Number.isFinite(yMin) ? { xMin, xMax, yMin, yMax } : null;
 }
 
+/** One range over every panel, for shared axes. */
+function unionRange(panels: readonly FigurePanel[]): TraceRange | null {
+  const ranges = panels.map(panelRange).filter((range) => range !== null);
+  if (ranges.length === 0) return null;
+  return {
+    xMin: Math.min(...ranges.map((range) => range.xMin)),
+    xMax: Math.max(...ranges.map((range) => range.xMax)),
+    yMin: Math.min(...ranges.map((range) => range.yMin)),
+    yMax: Math.max(...ranges.map((range) => range.yMax)),
+  };
+}
+
 const MAX_TRACE_POINTS = 120;
 
 /** The panel's real points in a 0–100 box, stride-sampled so the DOM stays light. */
@@ -132,9 +161,18 @@ function tracePoints(series: FigureSeries, range: TraceRange, invertX: boolean):
   return parts.join(" ");
 }
 
-function PanelTrace({ panel }: { panel: FigurePanel }) {
-  const range = panelRange(panel);
-  if (range === null) return null;
+function PanelTrace({
+  panel,
+  shared,
+  invertX,
+}: {
+  panel: FigurePanel;
+  shared: Partial<TraceRange>;
+  invertX: boolean;
+}) {
+  const own = panelRange(panel);
+  if (own === null) return null;
+  const range = { ...own, ...shared };
   return (
     <svg
       viewBox="0 0 100 100"
@@ -143,7 +181,7 @@ function PanelTrace({ panel }: { panel: FigurePanel }) {
       className="text-primary h-full w-full"
     >
       {panel.series.map((series, index) => {
-        const points = tracePoints(series, range, panel.invert_x);
+        const points = tracePoints(series, range, invertX);
         return points === "" ? null : (
           <polyline
             key={index}
@@ -249,6 +287,132 @@ function NumberField({
   );
 }
 
+function CheckField({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className={CHECK_LABEL}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className={CHECKBOX}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+/** Publisher choice, its column widths, and where and when its numbers were checked. */
+function JournalFields({ widthMm }: { widthMm: number }) {
+  const { t } = useTranslation();
+  const journal = useFigureComposer((state) => state.journal);
+  const setSettings = useFigureComposer((state) => state.setSettings);
+  const preset = JOURNAL_PRESETS[journal];
+  if (preset === undefined) return null;
+  const columnLabels: Record<JournalColumn, string> = {
+    one: t("plots.figure.journal.one", { defaultValue: "One column" }),
+    middle: t("plots.figure.journal.middle", { defaultValue: "Middle" }),
+    two: t("plots.figure.journal.two", { defaultValue: "Two columns" }),
+  };
+  const columns = JOURNAL_COLUMNS.filter((column) => preset.widths_mm[column] !== null);
+  const dpi = Object.entries(preset.dpi).map(
+    ([kind, value]) =>
+      `${t(`plots.figure.journal.dpi_kind.${kind}`, { defaultValue: kind })} ${String(value)}`,
+  );
+  const sourceName = preset.source?.startsWith("https://")
+    ? new URL(preset.source).hostname
+    : preset.source;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <SelectField
+          label={t("plots.figure.journal.label", { defaultValue: "Journal" })}
+          value={journal}
+          onChange={(value) => setSettings(journalSettings(value))}
+        >
+          {Object.entries(JOURNAL_PRESETS).map(([id, item]) => (
+            <option key={id} value={id}>
+              {id === GENERIC_JOURNAL
+                ? t("plots.figure.journal.generic", { defaultValue: "Generic" })
+                : item.label}
+            </option>
+          ))}
+        </SelectField>
+        {columns.length > 0 && (
+          <div
+            role="group"
+            aria-label={t("plots.figure.journal.columns", { defaultValue: "Column width" })}
+            className="flex flex-wrap gap-1"
+          >
+            {columns.map((column) => (
+              <Button
+                key={column}
+                aria-pressed={preset.widths_mm[column] === widthMm}
+                className="aria-pressed:bg-surface-2 aria-pressed:text-primary px-2 text-xs"
+                onClick={() => setSettings(journalColumnSettings(journal, column) ?? {})}
+              >
+                {columnLabels[column]}
+                <span className="text-muted-foreground tabular-nums">
+                  {String(preset.widths_mm[column])}
+                </span>
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+      {preset.unconfirmed && (
+        <p data-journal-unconfirmed className="text-state-warning text-xs">
+          {t("plots.figure.journal.unconfirmed", {
+            defaultValue: "Sizes are not confirmed: check the journal's guide.",
+          })}
+        </p>
+      )}
+      {journal !== GENERIC_JOURNAL && !preset.unconfirmed && (
+        <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+          {preset.text_pt_min !== null && (
+            <span>
+              {t("plots.figure.journal.text_min", {
+                defaultValue: "Text at least {{value}} pt",
+                value: preset.text_pt_min,
+              })}
+            </span>
+          )}
+          {preset.max_height_mm !== null && (
+            <span>
+              {t("plots.figure.journal.max_height", {
+                defaultValue: "Height up to {{value}} mm",
+                value: preset.max_height_mm,
+              })}
+            </span>
+          )}
+          {dpi.length > 0 && (
+            <span>
+              {t("plots.figure.journal.dpi", {
+                defaultValue: "DPI: {{values}}",
+                values: dpi.join(", "),
+              })}
+            </span>
+          )}
+          <span title={`${preset.source ?? ""} (${preset.verified_date ?? ""})`}>
+            {t("plots.figure.journal.source", {
+              defaultValue: "Source: {{source}}, checked {{date}}",
+              source: sourceName,
+              date: preset.verified_date,
+            })}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function FigureComposerTab() {
   const { t } = useTranslation();
   const projectId = useProject((state) => state.project?.project_id);
@@ -263,6 +427,19 @@ export function FigureComposerTab() {
       if (isFigureWarning(code) && !warnings.includes(code)) warnings.push(code);
     }
   }
+
+  const sizeWarnings = journalWarnings(state, preflight);
+  const union = state.shareX || state.shareY ? unionRange(state.panels) : null;
+  const shared: Partial<TraceRange> =
+    union === null
+      ? {}
+      : {
+          ...(state.shareX ? { xMin: union.xMin, xMax: union.xMax } : {}),
+          ...(state.shareY ? { yMin: union.yMin, yMax: union.yMax } : {}),
+        };
+  const legendLabels = [
+    ...new Set(state.panels.flatMap((panel) => panel.series.map((series) => series.label))),
+  ].filter((label) => label != null && label !== "");
 
   const sizeText = `${preflight.widthMm.toFixed(1)} × ${preflight.heightMm.toFixed(1)} mm`;
   const pixelText = `${String(preflight.widthPx)} × ${String(preflight.heightPx)} px`;
@@ -317,6 +494,7 @@ export function FigureComposerTab() {
   return (
     <div className="flex flex-wrap gap-3 p-2 min-w-0">
       <div className="flex-1 min-w-[16rem] max-w-[26rem] flex flex-col gap-2.5">
+        <JournalFields widthMm={preflight.widthMm} />
         <div className="flex flex-wrap items-center gap-2">
           <SelectField
             label={t(FIGURE_I18N_KEYS.template)}
@@ -365,6 +543,20 @@ export function FigureComposerTab() {
               </option>
             ))}
           </SelectField>
+          <SelectField
+            label={t("plots.figure.rows", { defaultValue: "Rows" })}
+            value={String(state.rowsOverride ?? "")}
+            onChange={(value) =>
+              state.setSettings({ rowsOverride: value === "" ? null : Number(value) })
+            }
+          >
+            <option value="">{t("plots.viewer.resolution_auto")}</option>
+            {ROW_COUNTS.map((count) => (
+              <option key={count} value={String(count)}>
+                {String(count)}
+              </option>
+            ))}
+          </SelectField>
           <NumberField
             label={t(FIGURE_I18N_KEYS.dpi)}
             value={state.dpi}
@@ -397,24 +589,46 @@ export function FigureComposerTab() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className={CHECK_LABEL}>
-            <input
-              type="checkbox"
-              checked={state.panelLabels}
-              onChange={(event) => state.setSettings({ panelLabels: event.target.checked })}
-              className={CHECKBOX}
-            />
-            <span>{t(FIGURE_I18N_KEYS.panel_labels)}</span>
-          </label>
-          <label className={CHECK_LABEL}>
-            <input
-              type="checkbox"
-              checked={state.provenance}
-              onChange={(event) => state.setSettings({ provenance: event.target.checked })}
-              className={CHECKBOX}
-            />
-            <span>{t(FIGURE_I18N_KEYS.provenance)}</span>
-          </label>
+          <CheckField
+            label={t(FIGURE_I18N_KEYS.panel_labels)}
+            checked={state.panelLabels}
+            onChange={(panelLabels) => state.setSettings({ panelLabels })}
+          />
+          {state.panelLabels && (
+            <SelectField
+              label={t("plots.figure.letter_style", { defaultValue: "Letters" })}
+              value={state.panelLetterStyle}
+              onChange={(value) =>
+                state.setSettings({ panelLetterStyle: value as PanelLetterStyle })
+              }
+            >
+              {LETTER_STYLES.map((style) => (
+                <option key={style} value={style}>
+                  {[0, 1, 2].map((index) => panelLetter(index, style)).join(", ")}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <CheckField
+            label={t("plots.figure.share_x", { defaultValue: "Share X axis" })}
+            checked={state.shareX}
+            onChange={(shareX) => state.setSettings({ shareX })}
+          />
+          <CheckField
+            label={t("plots.figure.share_y", { defaultValue: "Share Y axis" })}
+            checked={state.shareY}
+            onChange={(shareY) => state.setSettings({ shareY })}
+          />
+          <CheckField
+            label={t("plots.figure.shared_legend", { defaultValue: "Shared legend" })}
+            checked={state.sharedLegend}
+            onChange={(sharedLegend) => state.setSettings({ sharedLegend })}
+          />
+          <CheckField
+            label={t(FIGURE_I18N_KEYS.provenance)}
+            checked={state.provenance}
+            onChange={(provenance) => state.setSettings({ provenance })}
+          />
         </div>
         {state.panels.length === 0 ? (
           <p className="text-muted-foreground text-xs">{t(FIGURE_I18N_KEYS.empty)}</p>
@@ -424,9 +638,13 @@ export function FigureComposerTab() {
               {state.panels.map((panel, index) => (
                 <li
                   key={panel.id}
-                  className="flex items-center gap-1.5 rounded-md border px-1.5 py-1"
+                  className="flex flex-wrap items-center gap-1.5 rounded-md border px-1.5 py-1"
                 >
-                  {state.panelLabels && <span className="font-semibold">{panelLetter(index)}</span>}
+                  {state.panelLabels && (
+                    <span className="font-semibold">
+                      {panelLetter(index, state.panelLetterStyle)}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 truncate text-xs">
                     {panel.title != null && panel.title !== "" ? panel.title : panel.id}
                   </span>
@@ -459,6 +677,30 @@ export function FigureComposerTab() {
                   >
                     <Trash2 aria-hidden size={16} />
                   </button>
+                  {/* Charts arrive without series names: the shared legend needs them typed. */}
+                  {state.sharedLegend && (
+                    <div className="flex w-full flex-wrap gap-1">
+                      {panel.series.map((series, seriesIndex) => {
+                        const name = t("plots.figure.series_name", {
+                          defaultValue: "Legend name of series {{number}}",
+                          number: seriesIndex + 1,
+                        });
+                        return (
+                          <input
+                            key={seriesIndex}
+                            type="text"
+                            aria-label={name}
+                            placeholder={name}
+                            value={series.label ?? ""}
+                            onChange={(event) =>
+                              state.setSeriesLabel(panel.id, seriesIndex, event.target.value)
+                            }
+                            className={cn(FIELD, "min-w-32 flex-1 cursor-text")}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -493,6 +735,18 @@ export function FigureComposerTab() {
             {t(FIGURE_I18N_KEYS.export)}
           </Button>
         </div>
+        <p data-format-advice className="text-muted-foreground text-xs">
+          <span className="bg-surface-2 text-foreground rounded-sm border px-1.5 py-0.5 font-medium">
+            {t("plots.figure.format_plots", {
+              defaultValue: "Best for plots: {{formats}}",
+              formats: formatNames(RECOMMENDED_FORMATS.vector),
+            })}
+          </span>{" "}
+          {t("plots.figure.format_images", {
+            defaultValue: "For images and spectral maps: {{formats}}",
+            formats: formatNames(RECOMMENDED_FORMATS.raster),
+          })}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground text-xs">{t(FIGURE_I18N_KEYS.batch_formats)}</span>
           {FORMATS.map((format) => (
@@ -563,6 +817,25 @@ export function FigureComposerTab() {
             )}
           </dl>
           <div role="status" className="flex flex-col gap-0.5">
+            {sizeWarnings.map(({ code, value, limit }) => (
+              <p
+                key={code}
+                data-preflight-warning={code}
+                className="border-state-warning text-state-warning rounded-md border px-2 py-1 text-xs"
+              >
+                {code === "TEXT_BELOW_MIN"
+                  ? t("plots.figure.warnings.TEXT_BELOW_MIN", {
+                      defaultValue: "Text prints at {{value}} pt; the minimum is {{limit}} pt.",
+                      value: short(value),
+                      limit: short(limit),
+                    })
+                  : t("plots.figure.warnings.HEIGHT_ABOVE_MAX", {
+                      defaultValue: "Height is {{value}} mm; the journal allows {{limit}} mm.",
+                      value: short(value),
+                      limit: short(limit),
+                    })}
+              </p>
+            ))}
             {warnings.map((code) => (
               <p key={code} data-preflight-warning={code} className="text-state-warning text-xs">
                 {t(FIGURE_WARNING_MESSAGE_KEYS[code])}
@@ -573,7 +846,7 @@ export function FigureComposerTab() {
         <div
           role="img"
           aria-label={t(FIGURE_I18N_KEYS.title)}
-          className="bg-surface flex min-h-36 flex-1 items-center justify-center overflow-hidden rounded-md border p-2"
+          className="bg-surface flex min-h-36 flex-1 flex-col items-center gap-1 justify-center overflow-hidden rounded-md border p-2"
         >
           <div
             className="grid max-h-full w-full gap-1"
@@ -593,13 +866,23 @@ export function FigureComposerTab() {
                     aria-hidden
                     className="absolute top-0 left-0.5 text-xs leading-tight font-bold"
                   >
-                    {panelLetter(index)}
+                    {panelLetter(index, state.panelLetterStyle)}
                   </span>
                 )}
-                <PanelTrace panel={panel} />
+                <PanelTrace
+                  panel={panel}
+                  shared={shared}
+                  // One shared axis has one direction: the first panel's (as figures.py).
+                  invertX={(state.shareX ? (state.panels[0] ?? panel) : panel).invert_x}
+                />
               </div>
             ))}
           </div>
+          {state.sharedLegend && legendLabels.length > 0 && (
+            <p data-shared-legend className="max-w-full truncate text-xs">
+              {legendLabels.join(" · ")}
+            </p>
+          )}
         </div>
       </div>
     </div>
