@@ -137,6 +137,7 @@
 | GET | `/projects/{project_id}/results/{result_key}` | Result summary (JSON) | |
 | GET | `/projects/{project_id}/results/{result_key}/preview` | Plot-ready preview (Arrow) | |
 | GET | `/projects/{project_id}/results/{result_key}/data` | Full data (Arrow) | |
+| GET | `/projects/{project_id}/results/{result_key}/figure` | Full `FigureSpec` of a `Figure` result (JSON) | |
 | POST | `/projects/{project_id}/exports` | Report / model / Python script / project archive | ✔ |
 | GET | `/projects/{project_id}/exports/{export_id}` | Export status + output path | |
 | POST | `/projects/{project_id}/predictions` | Apply a model package to a dataset | ✔ |
@@ -630,6 +631,8 @@ Non-finite values are `null`. Non-projection `Model`/`Transform` states have `pr
 - `selections`: when `details` holds `selections` (T6.06c): `[{ "node_id": string, "block_id": string, "fold": int, "repeat": int, "selected": [number, …] }, …]` in the order of `details.selections` (the selection stability map data).
 
 *(Proposed T6.10b.)* `content` of a `Model` or `Transform` also has `model_spectra`: when its cached `State` holds `axis` and either `coefficients` or `loadings`, and is not a projection state (`projection` is `null`), it is `{ "axis_unit": string, "n_components": int, "y_columns": [string, …], "has_coefficients": bool, "has_vip": bool, "has_loadings": bool }` (`y_columns` falls back to `classes` or `[]`; `has_vip` = `weights`, `scores` and `y_loadings` present with `n_components >= 1`); otherwise `null`.
+
+**`GET …/results/{result_key}/figure`** → `200` JSON (Stage 8.0a, §9.5): the full serialised `FigureSpec` (`to_dict()`: `kind`, `title`, `series`, `encodings`, `style`, `subplots`, `selected_indices`, `axis_labels`, `warnings`) of a `Figure` result, drawn by the renderer. A result of another port type → `422 REQUEST_INVALID` (`path.result_key`); an unknown key → `404 RESULT_NOT_FOUND`.
 
 **`GET …/results/{result_key}/preview`** → `200` Arrow IPC
 Query parameters:
@@ -1361,3 +1364,20 @@ Each contract below lands in its named Phase 7 stage and supersedes the matching
 ### 9.6 Pipeline format v3 (Stage 7.3 / ADR-013, ADR-015)
 - Adds `node.try` (value sweep lists/ranges), `validate.validation` `tests[]` (with optional `inner` test, max 2 levels), executable `groups[]` (`kind: "best_of" | "one_of" | "all_of"`, `members`, `allow_skip`, `scaling_last`, `allow_none`, `ties`, `folded`), and free canvas `notes[]` (`kind: "text" | "arrow"`).
 - Replaces §4.7 point 2's "no container nodes" rule. Automatic in-memory migration converts v1/v2 fold+CV, nested CV, grid search, and visual groups cleanly without changing numerical results.
+
+### 9.7 Named profiles (`userData/profiles.json`, Stage 9.3 / `plan_phase7.md` §3.3)
+- Stored atomically by Electron main (`app/main/profiles.ts`): `{"schema_version": 1, "active": "<profile id>" | null, "profiles": { "<profile id>": { "name", "settings" } }}`. Profile ids are UUIDs; a name is 1–80 trimmed characters on one line (control characters refused; a duplicate name gets a ` (2)` suffix); an unreadable or newer-version file is moved to `profiles.json.bak` before a new file is written. Never holds passwords, locks, data, results, models or computer settings.
+- `ProfileSettings` keys (unknown keys are refused): `importSetups` (`{ columnPresets: { "<signature>": { roles: { "<column>": "<role>" }, ranges: [{ name, from, to }] } }, missingValueWords: [string], decimal: "." | "," | null }`), `validation` (`{ scheme?, folds? (integer ≥ 2), seed? (integer ≥ 0) }`), `figureStyle` (`{ journalSize?, font?, palette?, dpi? (integer ≥ 1), fileType? }`), `reports` (`{ choices: { "<key>": string | number | boolean }, templates: [{ name, content }] }`), `favoriteBlocks: [string]`, `recentProjects: [absolute path]`, `defaultFolder: absolute path | null`, `language: "en" | "ja" | "vi" | null`, `theme: "daylight" | "moonlight" | null`, `seenHints: [string]`, `dismissedHints: { "<hint id>": integer ≥ 0 }`. Folder paths may come from another OS (POSIX or Windows absolute) and may not contain `..` segments.
+- Portable profile export (`exportProfile`; imported by `importProfile` with a 5,000,000-character limit and `__proto__` rejected):
+```json
+{
+  "kind": "vibechem-profile",
+  "schema_version": 1,
+  "profile": { "name": "Ann", "settings": {} }
+}
+```
+Importing validates every field above and adds the profile without making it active; switching profiles changes only `active`, never a project or computer setting.
+
+### 9.8 Crash recovery (`userData/session-state.json`, Stage 9.4 / `plan_phase7.md` §12.6)
+- `userData/session-state.json` (`app/main/crashRecovery.ts`, written atomically through `<file>.tmp` rename): `{ "cleanExit": bool, "crashedAt": ISO 8601 string | null, "lastProjectPath": string | null, "lastPipelineId": string | null, "autosaveSnapshotPath": string | null }`. At app start the previous marker is read; when it says `cleanExit: false` and any place field is set, `crashedAt` is set if missing and the app offers `{ lastProjectPath, lastPipelineId, autosaveSnapshotPath, crashedAt, automatic }`. The new session immediately writes `cleanExit: false`; a clean quit sets it to `true`. A reloaded window after a crash restores automatically (`automatic: true`); a second window crash within 60 s asks first and a third gives up. Dismissing clears `crashedAt` and the offer.
+- Engine crash payload (`app/main/engine.ts`, passed to the engine status listener when a supervised engine that crashed stops or restarts): `{ "crashedNodeId": string, "crashedBlockName": string, "crashCountForNode": int, "locked": bool }`, naming the block that was running when the engine ended. `locked` becomes `true` when `crashCountForNode` reaches 2 (`CRASHES_TO_LOCK`); a locked block is not offered "run again" and stays locked for that app session (crashes are counted per `(node_id, block_name)`).

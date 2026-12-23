@@ -4,26 +4,41 @@
     "unavailable": "Chưa có ghi chú học tập cho khối này.",
     "loading": "Đang tải ghi chú…",
     "load_error": "Không thể tải ghi chú học tập cho khối này.",
-    "available_blocks": "Hướng dẫn hiện có",
-    "illustrative": "Minh họa",
+    "use_for": "Dùng cho",
+    "watch_out": "Lưu ý",
+    "search": "Tìm kiếm tài liệu",
+    "no_results": "Không có trang nào khớp.",
     "sections": {
-      "overview": "Tổng quan",
-      "intuition": "Trực giác",
-      "mathematics": "Công thức toán học",
-      "uses": "Ứng dụng quang phổ",
-      "parameters": "Tham số",
-      "limits": "Giới hạn và lưu ý",
+      "what": "Công dụng và khi nào nên dùng",
+      "settings": "Mỗi tham số thay đổi điều gì",
+      "formula": "Công thức",
       "references": "Tài liệu tham khảo"
     },
     "param": {
       "default": "Mặc định",
       "range": "Khoảng giá trị",
       "unit": "Đơn vị"
+    },
+    "nav": {
+      "label": "Tài liệu",
+      "back": "Quay lại",
+      "forward": "Tiến tới",
+      "all": "Tất cả trang"
+    },
+    "families": {
+      "data": "Dữ liệu",
+      "preprocess": "Tiền xử lý",
+      "explore": "Khám phá",
+      "split": "Chia dữ liệu",
+      "validate": "Kiểm định",
+      "select": "Chọn biến",
+      "model": "Mô hình",
+      "stats": "Thống kê",
+      "plot": "Biểu đồ"
     }
   },
   "popover": {
     "learn_more": "Tìm hiểu thêm",
-    "intuition_label": "Trực giác",
     "use_label": "Ứng dụng"
   },
   "refs": {
@@ -2480,6 +2495,150 @@
         "limit_shared_units": "Trục X hoặc Y dùng chung chỉ so sánh panel số và cần cùng đơn vị trục giữa mọi hình.",
         "limit_small_grid": "Số hàng hoặc cột cố định phải đủ chỗ cho mọi hình, nếu không phép kết hợp bị từ chối."
       }
+    }
+  },
+  "animations": {
+    "illustrative": "Minh họa",
+    "method_switch": "Chọn phương pháp",
+    "step_short": "Bước {{current}}/{{total}}",
+    "step_selector": "Các bước tĩnh",
+    "step_n": "Bước {{n}}",
+    "replay": "Phát lại",
+    "pause": "Tạm dừng",
+    "play": "Phát",
+    "scrubber": "Tiến độ hoạt ảnh",
+    "cv": {
+      "title": "Phân chia kiểm định chéo",
+      "aria_label": "Hoạt ảnh kiểm định chéo minh họa cách chia {{method}} trên 15 mẫu",
+      "methods": {
+        "kfold": "k-fold",
+        "venetian": "Rèm sáo",
+        "contiguous": "Khối liên tiếp",
+        "group_kfold": "k phần theo nhóm",
+        "loo": "Bỏ từng mẫu",
+        "nested_cv": "Lồng nhau"
+      },
+      "kfold": {
+        "step1": "Bắt đầu với một tập dữ liệu chung gồm 15 mẫu trước khi chia.",
+        "step2": "Các mẫu được xáo trộn theo cách xác định thành 5 phần bằng nhau, mỗi phần 3 mẫu.",
+        "step3": "Vòng 1 giữ riêng Phần 1 để đo sai số kiểm định trên các hàng chưa thấy.",
+        "step4": "Lần lượt từng phần còn lại trở thành lát kiểm định được giữ lại.",
+        "step5": "Lấy trung bình sai số của 5 vòng để báo một giá trị RMSECV tổng thể."
+      },
+      "venetian": {
+        "step1": "Bắt đầu với cùng 15 mẫu có thứ tự trên một hàng.",
+        "step2": "Cứ mỗi mẫu thứ 5 vào cùng một rèm, trải đều khắp dải.",
+        "step3": "Rèm 1 kiểm định trải khắp chỉ số mẫu thấp, giữa và cao.",
+        "step4": "Xoay qua cả 5 rèm xen kẽ để chấm điểm mỗi mẫu đúng một lần.",
+        "step5": "Tổng hợp điểm của 5 rèm; lưu ý các mẫu lặp kề nhau có thể bị rò rỉ."
+      },
+      "contiguous": {
+        "step1": "Bắt đầu với cùng 15 mẫu có thứ tự (thời gian, lô hoặc chuỗi).",
+        "step2": "Các nhóm ba mẫu kề nhau được giữ trong 5 khối liên tiếp.",
+        "step3": "Khối 1 kiểm tra khả năng tổng quát hóa sang một đoạn chuỗi chưa thấy.",
+        "step4": "Lần lượt giữ riêng từng khối liên tiếp để đánh giá sát thực tế hơn.",
+        "step5": "Sai số trung bình phản ánh trung thực hơn độ trôi theo khối so với chia ngẫu nhiên."
+      },
+      "group_kfold": {
+        "step1": "Nhãn lặp (A–E) nằm rải rác trên 15 mẫu ban đầu.",
+        "step2": "Tất cả mẫu lặp cùng nhãn đi cùng nhau vào một phần.",
+        "step3": "Phần A giữ riêng mọi mẫu lặp của nhóm A, ngăn rò rỉ.",
+        "step4": "Mỗi nhóm lần lượt được giữ riêng như một đơn vị trọn vẹn qua 5 vòng.",
+        "step5": "Điểm trung bình đo khả năng tổng quát hóa thật sự với mẫu hoàn toàn mới."
+      },
+      "loo": {
+        "step1": "Bắt đầu với cả 15 mẫu; Bỏ từng mẫu dùng N = 15 phần.",
+        "step2": "Mỗi vòng huấn luyện trên 14 mẫu và kiểm định trên đúng 1 hàng.",
+        "step3": "Vòng 1 tách mẫu 1 trong khi mẫu 2–15 huấn luyện mô hình.",
+        "step4": "Lát kiểm định đơn lẻ lướt tuần tự qua cả 15 mẫu.",
+        "step5": "15 sai số từng mẫu được lấy trung bình thành RMSECV LOO cuối cùng."
+      },
+      "nested_cv": {
+        "step1": "Bắt đầu với cùng 15 mẫu; kiểm định chéo lồng nhau tách việc tinh chỉnh khỏi kiểm thử.",
+        "step2": "Một phần kiểm thử ngoài được giữ riêng trong khi 4 phần trong được tạo bên trái.",
+        "step3": "Các phần trong xoay vòng để chọn độ phức tạp mô hình mà không chạm phần kiểm thử ngoài.",
+        "step4": "Mô hình đã tinh chỉnh được chấm điểm một lần trên phần kiểm thử ngoài chưa động tới.",
+        "step5": "Lặp lại qua các phần ngoài cho một ước lượng hiệu năng không thiên lệch."
+      },
+      "header_loo": "15 mẫu · N−1 = 14 huấn luyện · 1 kiểm định mỗi vòng",
+      "header_nested": "15 mẫu · 4 phần tinh chỉnh bên trong + 1 phần kiểm thử ngoài được khóa",
+      "header_group": "15 mẫu · Nhóm lặp A–E được giữ nguyên",
+      "header_default": "15 mẫu chung · 5 phần (mỗi phần 3 mẫu)",
+      "fold_group": "Nhóm {{g}}",
+      "fold_blind": "B{{n}}",
+      "fold_block": "Khối {{n}}",
+      "fold_n": "F{{n}}",
+      "inner_label": "CV bên trong (tinh chỉnh độ phức tạp)",
+      "outer_label": "Kiểm thử ngoài",
+      "mean_badge": "Trung bình {{value}}",
+      "legend_train": "Huấn luyện",
+      "legend_outer": "Kiểm thử ngoài",
+      "legend_val": "Kiểm định",
+      "legend_inner": "Kiểm định trong",
+      "legend_mean": "RMSECV trung bình"
+    },
+    "preprocess": {
+      "title": "Tiền xử lý phổ",
+      "aria_label": "Hoạt ảnh tiền xử lý phổ cho {{mode}}",
+      "modes": {
+        "snv": "SNV",
+        "savgol": "Savitzky–Golay",
+        "baseline": "Đường cơ sở"
+      },
+      "snv": {
+        "step1": "Năm phổ của cùng loại mẫu bị tách rời do tán xạ theo chiều dài đường quang.",
+        "step2": "Trừ giá trị trung bình của từng phổ để mọi đường cơ sở quanh 0.",
+        "step3": "Chia cho độ lệch chuẩn của từng phổ để loại bỏ khác biệt quy mô tỉ lệ.",
+        "step4": "Độ tán xạ biến mất và năm phổ đè khít nhau trên một dải.",
+        "step5": "Khác biệt hóa học thật vẫn sắc nét cho việc lập mô hình.",
+        "badge_raw": "Tán xạ thô",
+        "badge_center": "x − trung bình(x)",
+        "badge_scale": "(x − trung bình(x)) / SD"
+      },
+      "savgol": {
+        "step1": "Độ hấp thụ thô chứa nhiễu đầu dò tần số cao trên các đỉnh thật.",
+        "step2": "Đặt cửa sổ đa thức cục bộ quanh số sóng hiện tại.",
+        "step3": "Trượt cửa sổ khắp phổ, khớp một điểm mượt cho mỗi bước.",
+        "step4": "Nhiễu được lấy trung bình và triệt tiêu trong khi chiều cao, độ rộng đỉnh được giữ nguyên.",
+        "step5": "Phổ đã làm mượt sẵn sàng cho hiệu chuẩn hoặc đạo hàm."
+      },
+      "baseline": {
+        "step1": "Độ trôi huỳnh quang hoặc tán xạ rộng nâng phổ lên khỏi vạch 0.",
+        "step2": "Ước lượng một đường cơ sở mượt chạy nhẹ bên dưới các đáy.",
+        "step3": "Trừ giá trị đường cơ sở tại từng số sóng.",
+        "step4": "Toàn bộ phổ nằm phẳng trên đường tham chiếu y = 0.",
+        "step5": "Chiều cao đỉnh phản ánh độ hấp thụ thật của chất phân tích thay vì độ trôi."
+      },
+      "x_axis": "Số sóng (cm⁻¹, đảo ngược)",
+      "y_axis_snv": "Tín hiệu (a.u. → z)",
+      "y_axis": "Độ hấp thụ (a.u.)",
+      "peaks_preserved": "Giữ nguyên đỉnh"
+    },
+    "selection": {
+      "title": "Chọn bước sóng",
+      "aria_label": "Hoạt ảnh chọn bước sóng cho {{mode}}",
+      "modes": {
+        "ipls": "iPLS",
+        "cars": "CARS"
+      },
+      "ipls": {
+        "step1": "Chia phổ thành 8 khoảng bước sóng bằng nhau.",
+        "step2": "Khớp mô hình PLS cục bộ trên Khoảng 1 và ghi sai số kiểm định.",
+        "step3": "Trượt qua nửa đầu; các đỉnh mang thông tin làm RMSECV giảm mạnh.",
+        "step4": "Quét nốt các khoảng còn lại trên toàn bộ trục.",
+        "step5": "Giữ các khoảng sai số thấp nhất và bỏ những dải nhiễu không thông tin."
+      },
+      "cars": {
+        "step1": "Bắt đầu với cả 40 bước sóng mang trọng số hồi quy.",
+        "step2": "Suy giảm theo hàm mũ cắt các bước sóng yếu; còn 26 kênh.",
+        "step3": "Tái trọng số thích ứng tập trung lựa chọn quanh các đỉnh mạnh (còn 15).",
+        "step4": "Loại bỏ thêm thu hẹp xuống còn 9 biến cạnh tranh.",
+        "step5": "8 bước sóng sống sót nắm bắt các dải hóa học chính."
+      },
+      "cars_count": "Giữ lại {{count}} / 40",
+      "ipls_selected": "Đã chọn 2 / 8 khoảng",
+      "ipls_count": "8 khoảng bằng nhau",
+      "x_axis": "Số sóng (cm⁻¹, đảo ngược)"
     }
   }
 }
