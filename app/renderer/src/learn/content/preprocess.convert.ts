@@ -8,7 +8,6 @@ const convertLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.convert.summary",
     overviewKey: "blocks.preprocess.convert.overview",
-    intuitionKey: "blocks.preprocess.convert.intuition",
     popoverUseKey: "blocks.preprocess.convert.popover_use",
   },
   math: [
@@ -31,10 +30,6 @@ const convertLearn: LearnContent = {
       rangeKey: "blocks.preprocess.convert.param_conversion_range",
       effectKey: "blocks.preprocess.convert.param_conversion_effect",
     },
-  ],
-  uses: [
-    { modality: "IR", textKey: "blocks.preprocess.convert.use_ir" },
-    { modality: "NIR", textKey: "blocks.preprocess.convert.use_nir" },
   ],
   limits: [
     "blocks.preprocess.convert.limit_percent",

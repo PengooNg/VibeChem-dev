@@ -8,7 +8,6 @@ const hierarchicalLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.explore.hierarchical.summary",
     overviewKey: "blocks.explore.hierarchical.overview",
-    intuitionKey: "blocks.explore.hierarchical.intuition",
     popoverUseKey: "blocks.explore.hierarchical.popover_use",
   },
   math: [
@@ -71,11 +70,6 @@ const hierarchicalLearn: LearnContent = {
       rangeKey: "blocks.explore.hierarchical.param_optimal_ordering_range",
       effectKey: "blocks.explore.hierarchical.param_optimal_ordering_effect",
     },
-  ],
-  uses: [
-    { modality: "IR", textKey: "blocks.explore.hierarchical.use_ir" },
-    { modality: "Raman", textKey: "blocks.explore.hierarchical.use_raman" },
-    { modality: "NIR", textKey: "blocks.explore.hierarchical.use_nir" },
   ],
   limits: [
     "blocks.explore.hierarchical.limit_ward_metric",

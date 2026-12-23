@@ -8,7 +8,6 @@ const knnLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.knn.summary",
     overviewKey: "blocks.model.knn.overview",
-    intuitionKey: "blocks.model.knn.intuition",
     popoverUseKey: "blocks.model.knn.popover_use",
   },
   math: [
@@ -103,11 +102,6 @@ const knnLearn: LearnContent = {
       rangeKey: "blocks.model.knn.param_metric_range",
       effectKey: "blocks.model.knn.param_metric_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.knn.use_nir" },
-    { modality: "IR", textKey: "blocks.model.knn.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.knn.use_raman" },
   ],
   limits: [
     "blocks.model.knn.limit_fitted",

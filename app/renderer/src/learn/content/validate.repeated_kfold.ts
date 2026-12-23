@@ -8,7 +8,6 @@ const validateRepeatedKfoldLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.repeated_kfold.summary",
     overviewKey: "blocks.validate.repeated_kfold.overview",
-    intuitionKey: "blocks.validate.repeated_kfold.intuition",
     popoverUseKey: "blocks.validate.repeated_kfold.popover_use",
   },
   math: [
@@ -61,11 +60,6 @@ const validateRepeatedKfoldLearn: LearnContent = {
       rangeKey: "blocks.validate.repeated_kfold.param_seed_range",
       effectKey: "blocks.validate.repeated_kfold.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.repeated_kfold.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.repeated_kfold.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.repeated_kfold.use_raman" },
   ],
   limits: [
     "blocks.validate.repeated_kfold.limit_repeat_variability",

@@ -8,7 +8,6 @@ const validateNestedCvLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.nested_cv.summary",
     overviewKey: "blocks.validate.nested_cv.overview",
-    intuitionKey: "blocks.validate.nested_cv.intuition",
     popoverUseKey: "blocks.validate.nested_cv.popover_use",
   },
   math: [
@@ -132,11 +131,6 @@ const validateNestedCvLearn: LearnContent = {
       defaultText: "validate.kfold",
       effectKey: "blocks.validate.nested_cv.param_inner_folds_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.nested_cv.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.nested_cv.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.nested_cv.use_raman" },
   ],
   limits: [
     "blocks.validate.nested_cv.limit_cost",

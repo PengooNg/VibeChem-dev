@@ -14,11 +14,14 @@ import viLearn from "@/i18n/vi/learn.json";
 
 import {
   clearLearnCache,
+  ensureLearnI18n,
   hasLearnContent,
   listLearnBlockIds,
   loadLearnContent,
   registerLearnContent,
 } from "./registry";
+import { OVERVIEWS, overviewKeys } from "./overviews";
+import overviewText from "./overviews.i18n.json";
 import type { LearnContent } from "./types";
 
 let cachedCoreBlocks: Readonly<Record<string, readonly string[]>> | null = null;
@@ -46,12 +49,10 @@ const SAMPLE: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.snv.summary",
     overviewKey: "blocks.preprocess.snv.overview",
-    intuitionKey: "blocks.preprocess.snv.intuition",
     popoverUseKey: "blocks.preprocess.snv.popover_use",
   },
   math: [],
   params: [],
-  uses: [],
   limits: [],
   refs: [],
 };
@@ -67,13 +68,11 @@ function collectLearnKeys(content: LearnContent): string[] {
   return [
     content.intro.summaryKey,
     content.intro.overviewKey,
-    content.intro.intuitionKey,
     content.intro.popoverUseKey,
     ...content.math.flatMap((m) => m.symbols.map((s) => s.meaningKey)),
     ...content.params.flatMap((p) =>
       [p.rangeKey, p.unitKey, p.effectKey].filter((k): k is string => k !== undefined),
     ),
-    ...content.uses.map((u) => u.textKey),
     ...content.limits,
     ...content.refs.map((r) => `refs.${r}`),
   ];
@@ -115,6 +114,24 @@ describe("learn registry", () => {
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
+  it("has every family overview text in EN/JA/VI and links only to real pages", async () => {
+    const enKeys = collectLeafKeys(overviewText.en);
+    expect(collectLeafKeys(overviewText.ja)).toEqual(enKeys);
+    expect(collectLeafKeys(overviewText.vi)).toEqual(enKeys);
+    await ensureLearnI18n();
+    for (const overview of OVERVIEWS) {
+      for (const { blockId } of overview.options) {
+        if (blockId !== undefined) expect(hasLearnContent(blockId), blockId).toBe(true);
+      }
+      for (const lng of ["en", "ja", "vi"] as const) {
+        for (const key of overviewKeys(overview)) {
+          const text = i18next.t(key, { ns: "learn", lng, defaultValue: "" });
+          expect(text.trim().length, `missing ${lng}:${key}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
   it("validates refs, KaTeX formulas, empty slots, and EN/JA/VI completeness for all core blocks", async () => {
     const enKeys = collectLeafKeys(enLearn);
     expect(collectLeafKeys(jaLearn)).toEqual(enKeys);
@@ -129,7 +146,6 @@ describe("learn registry", () => {
       expect(loaded.blockId).toBe(blockId);
       expect(loaded.animation).toBeUndefined();
       expect(loaded.demo).toBeUndefined();
-      expect(loaded.uses.length, `missing uses for ${blockId}`).toBeGreaterThanOrEqual(2);
       expect(loaded.limits.length, `missing limits for ${blockId}`).toBeGreaterThanOrEqual(2);
       expect(loaded.refs, `mismatched refs for ${blockId}`).toEqual(expectedRefs);
 

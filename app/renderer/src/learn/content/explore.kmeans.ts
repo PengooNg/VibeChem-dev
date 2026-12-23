@@ -8,7 +8,6 @@ const kmeansLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.explore.kmeans.summary",
     overviewKey: "blocks.explore.kmeans.overview",
-    intuitionKey: "blocks.explore.kmeans.intuition",
     popoverUseKey: "blocks.explore.kmeans.popover_use",
   },
   math: [
@@ -59,11 +58,6 @@ const kmeansLearn: LearnContent = {
       rangeKey: "blocks.explore.kmeans.param_seed_range",
       effectKey: "blocks.explore.kmeans.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "Raman", textKey: "blocks.explore.kmeans.use_raman" },
-    { modality: "IR", textKey: "blocks.explore.kmeans.use_ir" },
-    { modality: "NIR", textKey: "blocks.explore.kmeans.use_nir" },
   ],
   limits: [
     "blocks.explore.kmeans.limit_k_choice",

@@ -8,7 +8,6 @@ const selectSpaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.select.spa.summary",
     overviewKey: "blocks.select.spa.overview",
-    intuitionKey: "blocks.select.spa.intuition",
     popoverUseKey: "blocks.select.spa.popover_use",
   },
   math: [
@@ -50,11 +49,6 @@ const selectSpaLearn: LearnContent = {
       rangeKey: "blocks.select.spa.param_max_variables_range",
       effectKey: "blocks.select.spa.param_max_variables_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.select.spa.use_nir" },
-    { modality: "IR", textKey: "blocks.select.spa.use_ir" },
-    { modality: "Raman", textKey: "blocks.select.spa.use_raman" },
   ],
   limits: [
     "blocks.select.spa.limit_single_target",

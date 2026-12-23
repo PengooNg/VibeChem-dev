@@ -8,7 +8,6 @@ const selectJackknifeLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.select.jackknife.summary",
     overviewKey: "blocks.select.jackknife.overview",
-    intuitionKey: "blocks.select.jackknife.intuition",
     popoverUseKey: "blocks.select.jackknife.popover_use",
   },
   math: [
@@ -74,11 +73,6 @@ const selectJackknifeLearn: LearnContent = {
       defaultText: "false",
       effectKey: "blocks.select.jackknife.param_iterative_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.select.jackknife.use_nir" },
-    { modality: "IR", textKey: "blocks.select.jackknife.use_ir" },
-    { modality: "Raman", textKey: "blocks.select.jackknife.use_raman" },
   ],
   limits: [
     "blocks.select.jackknife.limit_leakage",

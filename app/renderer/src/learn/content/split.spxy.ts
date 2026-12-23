@@ -8,7 +8,6 @@ const splitSpxyLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.split.spxy.summary",
     overviewKey: "blocks.split.spxy.overview",
-    intuitionKey: "blocks.split.spxy.intuition",
     popoverUseKey: "blocks.split.spxy.popover_use",
   },
   math: [
@@ -84,11 +83,6 @@ const splitSpxyLearn: LearnContent = {
       rangeKey: "blocks.split.spxy.param_variance_range",
       effectKey: "blocks.split.spxy.param_variance_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.split.spxy.use_nir" },
-    { modality: "IR", textKey: "blocks.split.spxy.use_ir" },
-    { modality: "Raman", textKey: "blocks.split.spxy.use_raman" },
   ],
   limits: [
     "blocks.split.spxy.limit_constant_y",

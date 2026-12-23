@@ -8,7 +8,6 @@ const splitDuplexLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.split.duplex.summary",
     overviewKey: "blocks.split.duplex.overview",
-    intuitionKey: "blocks.split.duplex.intuition",
     popoverUseKey: "blocks.split.duplex.popover_use",
   },
   math: [
@@ -73,11 +72,6 @@ const splitDuplexLearn: LearnContent = {
       rangeKey: "blocks.split.duplex.param_variance_range",
       effectKey: "blocks.split.duplex.param_variance_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.split.duplex.use_nir" },
-    { modality: "Raman", textKey: "blocks.split.duplex.use_raman" },
-    { modality: "IR", textKey: "blocks.split.duplex.use_ir" },
   ],
   limits: [
     "blocks.split.duplex.limit_edge_sizes",

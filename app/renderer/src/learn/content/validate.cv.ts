@@ -8,7 +8,6 @@ const validateCvLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.cv.summary",
     overviewKey: "blocks.validate.cv.overview",
-    intuitionKey: "blocks.validate.cv.intuition",
     popoverUseKey: "blocks.validate.cv.popover_use",
   },
   math: [
@@ -109,11 +108,6 @@ const validateCvLearn: LearnContent = {
       rangeKey: "blocks.validate.cv.param_y_variance_ratio_range",
       effectKey: "blocks.validate.cv.param_y_variance_ratio_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.cv.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.cv.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.cv.use_raman" },
   ],
   limits: [
     "blocks.validate.cv.limit_selection_bias",

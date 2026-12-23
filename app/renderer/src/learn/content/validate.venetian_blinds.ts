@@ -8,7 +8,6 @@ const validateVenetianBlindsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.venetian_blinds.summary",
     overviewKey: "blocks.validate.venetian_blinds.overview",
-    intuitionKey: "blocks.validate.venetian_blinds.intuition",
     popoverUseKey: "blocks.validate.venetian_blinds.popover_use",
   },
   math: [
@@ -43,11 +42,6 @@ const validateVenetianBlindsLearn: LearnContent = {
       rangeKey: "blocks.validate.venetian_blinds.param_k_range",
       effectKey: "blocks.validate.venetian_blinds.param_k_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.venetian_blinds.use_nir" },
-    { modality: "General", textKey: "blocks.validate.venetian_blinds.use_general" },
-    { modality: "IR", textKey: "blocks.validate.venetian_blinds.use_ir" },
   ],
   limits: [
     "blocks.validate.venetian_blinds.limit_order",

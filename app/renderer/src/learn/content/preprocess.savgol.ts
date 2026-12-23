@@ -8,7 +8,6 @@ const savgolLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.savgol.summary",
     overviewKey: "blocks.preprocess.savgol.overview",
-    intuitionKey: "blocks.preprocess.savgol.intuition",
     popoverUseKey: "blocks.preprocess.savgol.popover_use",
   },
   math: [
@@ -62,20 +61,6 @@ const savgolLearn: LearnContent = {
       defaultText: "interp",
       rangeKey: "blocks.preprocess.savgol.param_mode_range",
       effectKey: "blocks.preprocess.savgol.param_mode_effect",
-    },
-  ],
-  uses: [
-    {
-      modality: "NIR",
-      textKey: "blocks.preprocess.savgol.use_nir",
-    },
-    {
-      modality: "IR",
-      textKey: "blocks.preprocess.savgol.use_ir",
-    },
-    {
-      modality: "Raman",
-      textKey: "blocks.preprocess.savgol.use_raman",
     },
   ],
   limits: [

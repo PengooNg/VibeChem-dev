@@ -8,7 +8,6 @@ const pcaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.explore.pca.summary",
     overviewKey: "blocks.explore.pca.overview",
-    intuitionKey: "blocks.explore.pca.intuition",
     popoverUseKey: "blocks.explore.pca.popover_use",
   },
   math: [
@@ -50,11 +49,6 @@ const pcaLearn: LearnContent = {
       rangeKey: "blocks.explore.pca.param_confidence_range",
       effectKey: "blocks.explore.pca.param_confidence_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.explore.pca.use_nir" },
-    { modality: "IR", textKey: "blocks.explore.pca.use_ir" },
-    { modality: "Raman", textKey: "blocks.explore.pca.use_raman" },
   ],
   limits: [
     "blocks.explore.pca.limit_variance",

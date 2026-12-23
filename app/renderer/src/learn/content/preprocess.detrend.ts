@@ -8,7 +8,6 @@ const detrendLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.detrend.summary",
     overviewKey: "blocks.preprocess.detrend.overview",
-    intuitionKey: "blocks.preprocess.detrend.intuition",
     popoverUseKey: "blocks.preprocess.detrend.popover_use",
   },
   math: [
@@ -35,11 +34,6 @@ const detrendLearn: LearnContent = {
       rangeKey: "blocks.preprocess.detrend.param_degree_range",
       effectKey: "blocks.preprocess.detrend.param_degree_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.preprocess.detrend.use_nir" },
-    { modality: "IR", textKey: "blocks.preprocess.detrend.use_ir" },
-    { modality: "Raman", textKey: "blocks.preprocess.detrend.use_raman" },
   ],
   limits: [
     "blocks.preprocess.detrend.limit_broad_bands",

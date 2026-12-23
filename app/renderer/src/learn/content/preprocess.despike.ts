@@ -8,7 +8,6 @@ const despikeLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.despike.summary",
     overviewKey: "blocks.preprocess.despike.overview",
-    intuitionKey: "blocks.preprocess.despike.intuition",
     popoverUseKey: "blocks.preprocess.despike.popover_use",
   },
   math: [
@@ -62,10 +61,6 @@ const despikeLearn: LearnContent = {
       rangeKey: "blocks.preprocess.despike.param_prominence_range",
       effectKey: "blocks.preprocess.despike.param_prominence_effect",
     },
-  ],
-  uses: [
-    { modality: "Raman", textKey: "blocks.preprocess.despike.use_raman" },
-    { modality: "General", textKey: "blocks.preprocess.despike.use_general" },
   ],
   limits: [
     "blocks.preprocess.despike.limit_sharp_bands",

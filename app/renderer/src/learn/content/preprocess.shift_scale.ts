@@ -8,7 +8,6 @@ const shiftScaleLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.shift_scale.summary",
     overviewKey: "blocks.preprocess.shift_scale.overview",
-    intuitionKey: "blocks.preprocess.shift_scale.intuition",
     popoverUseKey: "blocks.preprocess.shift_scale.popover_use",
   },
   math: [
@@ -42,11 +41,6 @@ const shiftScaleLearn: LearnContent = {
       defaultText: "1",
       effectKey: "blocks.preprocess.shift_scale.param_scale_effect",
     },
-  ],
-  uses: [
-    { modality: "IR", textKey: "blocks.preprocess.shift_scale.use_ir" },
-    { modality: "NIR", textKey: "blocks.preprocess.shift_scale.use_nir" },
-    { modality: "General", textKey: "blocks.preprocess.shift_scale.use_general" },
   ],
   limits: [
     "blocks.preprocess.shift_scale.limit_unit",

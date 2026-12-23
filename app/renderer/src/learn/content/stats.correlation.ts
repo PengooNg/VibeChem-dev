@@ -8,7 +8,6 @@ const statsCorrelationLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.stats.correlation.summary",
     overviewKey: "blocks.stats.correlation.overview",
-    intuitionKey: "blocks.stats.correlation.intuition",
     popoverUseKey: "blocks.stats.correlation.popover_use",
   },
   math: [
@@ -136,11 +135,6 @@ const statsCorrelationLearn: LearnContent = {
       rangeKey: "blocks.stats.correlation.param_alpha_range",
       effectKey: "blocks.stats.correlation.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.stats.correlation.use_nir" },
-    { modality: "IR", textKey: "blocks.stats.correlation.use_ir" },
-    { modality: "General", textKey: "blocks.stats.correlation.use_general" },
   ],
   limits: [
     "blocks.stats.correlation.limit_linear",

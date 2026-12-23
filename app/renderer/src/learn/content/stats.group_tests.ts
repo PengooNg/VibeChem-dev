@@ -8,7 +8,6 @@ const statsGroupTestsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.stats.group_tests.summary",
     overviewKey: "blocks.stats.group_tests.overview",
-    intuitionKey: "blocks.stats.group_tests.intuition",
     popoverUseKey: "blocks.stats.group_tests.popover_use",
   },
   math: [
@@ -267,11 +266,6 @@ const statsGroupTestsLearn: LearnContent = {
       rangeKey: "blocks.stats.group_tests.param_alpha_range",
       effectKey: "blocks.stats.group_tests.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.stats.group_tests.use_nir" },
-    { modality: "IR", textKey: "blocks.stats.group_tests.use_ir" },
-    { modality: "General", textKey: "blocks.stats.group_tests.use_general" },
   ],
   limits: [
     "blocks.stats.group_tests.limit_multiple_comparisons",
