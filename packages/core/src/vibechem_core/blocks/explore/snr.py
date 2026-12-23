@@ -22,6 +22,7 @@ Reviewer:       Quan
 Outputs one spectrum per group in first-appearance order: ``mean / std`` (``snr``),
 ``mean``, or ``std`` per wavelength, with ``sample_id`` and ``group_id`` set to the
 group label, ``row_index`` from the first member, and metadata column ``n_replicates``.
+``group_column`` may name several comma-separated columns to combine (DATA_MODEL.md §4.2).
 Undefined values are ``NaN`` with a warning: ``METRIC_UNDEFINED`` (``n_lt_2``, the groups in
 ``class``) for groups of one spectrum, ``BLOCK_CONSTANT_COLUMNS`` for wavelengths where the
 replicates of a group are all equal (SD 0, so no SNR).
@@ -29,24 +30,16 @@ replicates of a group are all equal (SD 0, so no SNR).
 
 from __future__ import annotations
 
-import math
 import warnings
 from dataclasses import dataclass
-from typing import cast
 
 import numpy as np
 
-from vibechem_core.block import (
-    BLOCK_INPUT_REQUIREMENT_MISSING,
-    BLOCK_PARAM_INVALID,
-    Block,
-    Param,
-    port,
-)
+from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_COLUMNS
-from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
+from vibechem_core.blocks.split import BLOCK_MISSING_VALUES, row_group_labels
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
+from vibechem_core.errors import BlockInputError, ErrorParam, VibeChemWarning
 from vibechem_core.metrics import METRIC_UNDEFINED
 
 OUTPUTS = ("snr", "mean", "std")
@@ -61,44 +54,11 @@ class SNRParams:
     ddof: int = Param(1, choices=(0, 1), visible_if=("output", ("snr", "std")))
 
 
-def _metadata_label(value: object) -> str:
-    """Format one metadata cell as a non-empty group label (matching ``data.average``)."""
-    if isinstance(value, np.generic):
-        value = cast(object, value.item())
-    if isinstance(value, bool | int):
-        return str(value)
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ParamError(
-                BLOCK_PARAM_INVALID, {"param_id": "group_column", "reason": "constraint"}
-            )
-        return str(int(value)) if value.is_integer() and abs(value) < 2**53 else repr(value)
-    label = str(value)
-    if not label.strip():
-        raise ParamError(BLOCK_PARAM_INVALID, {"param_id": "group_column", "reason": "constraint"})
-    return label
-
-
 def _labels(spectra: SpectralDataset, params: SNRParams) -> list[str]:
     """Resolve per-row group labels according to ``params.group_by``."""
     if params.group_by == "all":
         return ["all"] * spectra.n_samples
-    if params.group_by == "group_ids":
-        if spectra.group_ids is None or any(not g for g in spectra.group_ids):
-            raise BlockInputError(
-                BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "groups"}
-            )
-        return list(spectra.group_ids)
-    if params.group_by == "classes":
-        if spectra.classes is None or any(not c for c in spectra.classes):
-            raise BlockInputError(
-                BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
-            )
-        return list(spectra.classes)
-    meta = spectra.metadata or {}
-    if not params.group_column or params.group_column not in meta:
-        raise ParamError(BLOCK_PARAM_INVALID, {"param_id": "group_column", "reason": "constraint"})
-    return [_metadata_label(v) for v in meta[params.group_column].tolist()]
+    return row_group_labels(spectra, params.group_by, params.group_column)
 
 
 def _groups(spectra: SpectralDataset, params: SNRParams) -> list[tuple[str, list[int]]]:
@@ -115,7 +75,7 @@ def _groups(spectra: SpectralDataset, params: SNRParams) -> list[tuple[str, list
 
 class SNR(Block):
     block_id = "explore.snr"
-    version = "1.0.1"
+    version = "1.1.0"
     icon = "glyph-snr"
     references = ()
     fitted = False

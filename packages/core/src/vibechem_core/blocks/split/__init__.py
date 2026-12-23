@@ -17,7 +17,12 @@ from typing import Protocol, TypedDict, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from vibechem_core.block import BLOCK_PARAM_INVALID, Param, port
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    BLOCK_PARAM_INVALID,
+    Param,
+    port,
+)
 from vibechem_core.blocks import group_codes
 from vibechem_core.data import Fold, FoldSet, SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError
@@ -30,6 +35,9 @@ BLOCK_CONSTANT_RESPONSE = "BLOCK_CONSTANT_RESPONSE"
 # Warning: stratified random split found strata with fewer than 2 units; they go to
 # training (METHODS.md#random-split).
 BLOCK_SPLIT_STRATUM_TOO_SMALL = "BLOCK_SPLIT_STRATUM_TOO_SMALL"
+
+# ``group_column`` items that name ``spectra.group_ids`` (a metadata column of that name wins).
+REPLICATE_COLUMNS = ("__replicate__", "group_ids")
 
 SPLIT_OUTPUTS = (port("folds", "Folds"), port("train", "Spectra"), port("test", "Spectra"))
 
@@ -120,7 +128,7 @@ def unit_means(values: NDArray[np.float64], units: NDArray[np.intp]) -> NDArray[
 
 
 def metadata_label(value: object, param_id: str) -> str:
-    """Format one metadata cell as a non-empty label (matching ``data.average`` / ``explore.snr``)."""
+    """Format one metadata cell as a non-empty label (shared by every grouping block)."""
     if isinstance(value, np.generic):
         value = cast(object, value.item())
     if isinstance(value, bool | int):
@@ -133,6 +141,48 @@ def metadata_label(value: object, param_id: str) -> str:
     if not label:
         raise ParamError(BLOCK_PARAM_INVALID, {"param_id": param_id, "reason": "constraint"})
     return label
+
+
+def combined_group_labels(spectra: SpectralDataset, group_column: str) -> list[str]:
+    """Label of each row from the comma-separated columns in ``group_column``.
+
+    An item is a metadata column, else ``__replicate__`` / ``group_ids`` for
+    ``spectra.group_ids``. The labels of several columns are joined with a spaced
+    multiplication sign (DATA_MODEL.md §4.2).
+    """
+    invalid = ParamError(BLOCK_PARAM_INVALID, {"param_id": "group_column", "reason": "constraint"})
+    meta = spectra.metadata or {}
+    names = [name.strip() for name in group_column.split(",") if name.strip()]
+    if names and group_column in meta:
+        names = [group_column]  # one column whose own name holds a comma ("Dose, mg/L")
+    if not names or len(set(names)) < len(names):
+        raise invalid
+    columns: list[list[str]] = []
+    for name in names:
+        if name in meta:
+            columns.append([metadata_label(v, "group_column") for v in meta[name].tolist()])
+        elif name in REPLICATE_COLUMNS:
+            columns.append(row_group_labels(spectra, "group_ids", ""))
+        else:
+            raise invalid
+    return [" \u00d7 ".join(row) for row in zip(*columns, strict=True)]
+
+
+def row_group_labels(spectra: SpectralDataset, group_by: str, group_column: str) -> list[str]:
+    """Group label of each row for ``group_by`` ``group_ids``, ``classes`` or ``metadata``.
+
+    Absent or empty groups / classes raise ``BLOCK_INPUT_REQUIREMENT_MISSING``.
+    """
+    if group_by == "metadata":
+        return combined_group_labels(spectra, group_column)
+    labels, requirement = (
+        (spectra.classes, "classes") if group_by == "classes" else (spectra.group_ids, "groups")
+    )
+    if labels is None or "" in labels:
+        raise BlockInputError(
+            BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": requirement}
+        )
+    return list(labels)
 
 
 def groups_intact(spectra: SpectralDataset, is_test: NDArray[np.bool_]) -> bool:

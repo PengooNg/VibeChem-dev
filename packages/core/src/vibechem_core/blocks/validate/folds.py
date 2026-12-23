@@ -4,7 +4,7 @@
 Block:          Cross-validation fold generators: k-fold, venetian blinds, contiguous
                 blocks, leave-one-out, repeated k-fold, group k-fold
 Class:          validate
-Ports:          in  -> spectra : Spectra (group k-fold: requires groups)
+Ports:          in  -> spectra : Spectra (group k-fold: requires groups, by default ``group_ids``)
                 out -> folds   : Folds
 Reference:      Stone (1974), J. R. Stat. Soc. B 36, 111-147;
                 Eigenvector Research, cross-validation documentation;
@@ -24,6 +24,10 @@ and pass one integer drawn from it to scikit-learn; ``FoldSet.seed`` is the ``se
 parameter, or with an explicit ``rng`` the drawn integer (``None`` when unshuffled).
 Schemes that ignore groups set ``groups_respected`` false when the input has
 ``group_ids`` (the engine logs ``VALIDATION_GROUPS_IGNORED``, METHODS.md N10).
+
+Group k-fold and Monte-Carlo CV group by ``group_by``: ``group_ids``, ``classes`` or
+``metadata`` (one column or a comma-separated combination in ``group_column``).
+``groups_respected`` then refers to that chosen grouping.
 """
 
 from __future__ import annotations
@@ -37,11 +41,12 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, NoParams, Param, port
 from vibechem_core.blocks import group_codes
-from vibechem_core.blocks.split import n_test_units, require_two_groups
+from vibechem_core.blocks.split import n_test_units, require_two_groups, row_group_labels
 from vibechem_core.data import Fold, FoldSet, SpectralDataset
 from vibechem_core.errors import ParamError
 
 FOLDS_OUTPUT = (port("folds", "Folds"),)
+GROUP_BY = ("group_ids", "classes", "metadata")
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,12 @@ class FoldParams:
 class ShuffledFoldParams(FoldParams):
     shuffle: bool = Param(True)
     seed: int = Param(0, min=0, visible_if=("shuffle", (True,)))
+
+
+@dataclass(frozen=True)
+class GroupKFoldParams(ShuffledFoldParams):
+    group_by: str = Param("group_ids", choices=GROUP_BY)
+    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
 
 
 @dataclass(frozen=True)
@@ -68,6 +79,8 @@ class MonteCarloParams:
     test_fraction: float = Param(0.25, min=0.0, max=1.0, visible_if=("size_by", ("fraction",)))
     n_test: int = Param(1, min=1, visible_if=("size_by", ("count",)))
     group_aware: bool = Param(True)
+    group_by: str = Param("group_ids", choices=GROUP_BY)
+    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
     seed: int = Param(0, min=0)
 
 
@@ -78,6 +91,12 @@ def _check_k(k: int, n_units: int) -> None:
             BLOCK_PARAM_INVALID,
             {"param_id": "k", "reason": "constraint", "constraint": f"2 <= k <= {n_units}"},
         )
+
+
+def _codes(spectra: SpectralDataset, group_by: str, group_column: str) -> NDArray[np.intp]:
+    """Group number of each row for the chosen grouping (groups in sorted label order)."""
+    labels = row_group_labels(spectra, group_by, group_column)
+    return np.unique(np.asarray(labels), return_inverse=True)[1]
 
 
 def _seeds(seed: int, rng: np.random.Generator | None) -> tuple[int, int]:
@@ -267,13 +286,13 @@ class GroupKFold(Block):
     """Group k-fold CV (METHODS.md#group-k-fold)."""
 
     block_id = "validate.group_kfold"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-group-kfold"
     references = ("esbensen2010validation", "pedregosa2011sklearn")
     fitted = False
     inputs = (port("spectra", "Spectra", requires=("groups",)),)
     outputs = FOLDS_OUTPUT
-    params_type = ShuffledFoldParams
+    params_type = GroupKFoldParams
     implementation = ("scikit-learn", "sklearn.model_selection.GroupKFold")
 
     def apply(
@@ -282,7 +301,12 @@ class GroupKFold(Block):
         params: ShuffledFoldParams,
         rng: np.random.Generator | None = None,
     ) -> FoldSet:
-        groups = group_codes(spectra)
+        # Plain ``ShuffledFoldParams`` (no ``group_by``) group by ``group_ids``
+        groups = (
+            _codes(spectra, params.group_by, params.group_column)
+            if isinstance(params, GroupKFoldParams)
+            else group_codes(spectra)
+        )
         _check_k(params.k, int(groups.max()) + 1)
 
         # Step 1: Assign whole groups to k folds: shuffled groups cut into k near-equal
@@ -302,7 +326,7 @@ class MonteCarloCV(Block):
     """Monte-Carlo cross-validation (repeated random subsampling, METHODS.md#monte-carlo)."""
 
     block_id = "validate.monte_carlo"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-monte-carlo"
     references = ("xu2001mccv", "esbensen2010validation", "pedregosa2011sklearn")
     fitted = False
@@ -320,9 +344,13 @@ class MonteCarloCV(Block):
         params: MonteCarloParams,
         rng: np.random.Generator | None = None,
     ) -> FoldSet:
-        # Step 1: Resolve sampling units (whole groups when group_aware and group_ids present)
+        # Step 1: Resolve sampling units (whole groups when group_aware; with the default
+        # group_by = group_ids and no group_ids, single rows)
+        by_rows = params.group_by == "group_ids" and spectra.group_ids is None
         groups = (
-            group_codes(spectra) if params.group_aware and spectra.group_ids is not None else None
+            _codes(spectra, params.group_by, params.group_column)
+            if params.group_aware and not by_rows
+            else None
         )
         n_units = int(groups.max()) + 1 if groups is not None else spectra.n_samples
         require_two_groups(n_units, groups is not None)

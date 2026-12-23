@@ -13,9 +13,10 @@ Implementation: own NumPy code using shared split helpers
 Fitted:         No (row selection is a design step; nothing is fitted on test rows)
 Reviewer:       Quan
 
-Keeps every group from ``group_by`` (``group_ids``, ``classes``, or a ``metadata`` column)
-intact across training and test sets. Groups can be held out explicitly by comma-separated
-names (``select_by = groups``) or drawn at random by fraction/count using the Generator.
+Keeps every group from ``group_by`` (``group_ids``, ``classes``, or ``metadata``: one column
+or a comma-separated combination in ``group_column``) intact across training and test sets.
+Groups can be held out explicitly by comma-separated names (``select_by = groups``) or drawn
+at random by fraction/count using the Generator.
 """
 
 from __future__ import annotations
@@ -24,21 +25,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from vibechem_core.block import (
-    BLOCK_INPUT_REQUIREMENT_MISSING,
-    BLOCK_PARAM_INVALID,
-    Block,
-    Param,
-    port,
-)
+from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.blocks.split import (
     BLOCK_MISSING_VALUES,
     SPLIT_OUTPUTS,
     SplitOutputs,
     groups_intact,
     holdout_mask,
-    metadata_label,
     n_test_units,
+    row_group_labels,
 )
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError
@@ -65,28 +60,9 @@ class _GroupSize:
     n_test: int
 
 
-def _group_labels(spectra: SpectralDataset, params: ByGroupParams) -> list[str]:
-    if params.group_by == "group_ids":
-        if spectra.group_ids is None or any(not g for g in spectra.group_ids):
-            raise BlockInputError(
-                BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "groups"}
-            )
-        return list(spectra.group_ids)
-    if params.group_by == "classes":
-        if spectra.classes is None or any(not c for c in spectra.classes):
-            raise BlockInputError(
-                BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
-            )
-        return list(spectra.classes)
-    meta = spectra.metadata or {}
-    if not params.group_column or params.group_column not in meta:
-        raise ParamError(BLOCK_PARAM_INVALID, {"param_id": "group_column", "reason": "constraint"})
-    return [metadata_label(v, "group_column") for v in meta[params.group_column].tolist()]
-
-
 class SplitByGroup(Block):
     block_id = "split.by_group"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-split-group"
     references = ("esbensen2010validation",)
     fitted = False
@@ -104,7 +80,7 @@ class SplitByGroup(Block):
             raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
 
         # Step 1: Resolve group label per row and collect unique groups in first-appearance order
-        labels = _group_labels(spectra, params)
+        labels = row_group_labels(spectra, params.group_by, params.group_column)
         unique_groups = list(dict.fromkeys(labels))
         if len(unique_groups) < 2:
             raise ParamError(
