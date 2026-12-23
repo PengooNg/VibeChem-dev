@@ -7,6 +7,7 @@ import type { DecodedTable, Predictions, Schemas, SpectraPreview } from "@/api/c
 import { variableColumns } from "@/plots/spectraStats";
 import { signalLabel } from "@/plots/units";
 
+import { isFigure } from "./figure";
 import { isMissing } from "./format";
 import type { NumberItem, TableCell, TableData, ViewerPayload } from "./types";
 
@@ -68,6 +69,15 @@ export function hasPredictions(summary: ResultSource["summary"]): boolean {
 
 /** What the summary alone says, before any preview is fetched. */
 export function summaryPayloads(summary: ResultSource["summary"], t: TFunction): ViewerPayload[] {
+  // The summary of a `Figure` output is its `FigureSpec` (`to_dict()`): all a chart needs.
+  if (isFigure(summary)) return [{ kind: "figure", data: summary }];
+  // A summary that only counts the series has nothing to draw: say so, never an empty result.
+  if ("n_series" in summary) {
+    const verdict = t("viewers.figure.no_points", {
+      defaultValue: "The points of this plot were not sent, so it cannot be drawn.",
+    });
+    return [{ kind: "text", data: { tone: "info", verdict } }];
+  }
   if ("metrics" in summary) {
     const variants = Object.entries(summary.per_column ?? {}).map(([label, metrics]) => ({
       label,
