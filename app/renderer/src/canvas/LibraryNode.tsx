@@ -71,6 +71,20 @@ const roundScale = (scale: number) => Math.round(scale * 100) / 100;
 const lacksData = (node: PipelineNode) =>
   node.data.blockId === "data.dataset" && isEmptyDatasetId(node.data.params?.["dataset_id"]);
 
+/**
+ * The output ports a block shows. A dataset with several named ranges lists them in `output_ports`
+ * (DATA_MODEL.md §4.3); every other block, and a dataset with one range, has its declared ports.
+ */
+function outputPorts(block: BlockSummary, params: PipelineNode["data"]["params"]) {
+  const list = params?.["output_ports"];
+  if (block.block_id !== "data.dataset" || typeof list !== "string") return block.outputs;
+  const ids = list.split(",").map((id) => id.trim());
+  const named = [...new Set(ids)].filter((id) => /^[a-z][a-z0-9_]*$/.test(id));
+  return named.length === 0
+    ? block.outputs
+    : named.map((port_id) => ({ port_id, port_type: "Spectra" as const }));
+}
+
 /** Required inputs without a wire, from the canvas itself, so they show and clear at once. */
 const missingInputs = (id: string, block: BlockSummary | undefined, edges: readonly Edge[]) =>
   (block?.inputs ?? []).filter(
@@ -166,9 +180,12 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const blockerData = usePipeline((s) => s.nodes.find((n) => n.id === blockerId)?.data);
   const block = blocks?.find((b) => b.block_id === data.blockId);
 
-  // React Flow measures handles once: tell it when dots move along an arc.
+  const outputs = block === undefined ? [] : outputPorts(block, data.params);
+
+  // React Flow measures handles once: tell it when dots move along an arc, come or go.
   const updateNodeInternals = useUpdateNodeInternals();
-  const layout = `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}`;
+  const ports = outputs.map((p) => p.port_id).join();
+  const layout = `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}|${ports}`;
   useEffect(() => {
     updateNodeInternals(id);
   }, [id, layout, updateNodeInternals]);
@@ -183,7 +200,13 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     const wire = from === null ? null : toConnection(from, { nodeId: id, id: port, type });
     if (wire === null || compatibility === undefined) return undefined;
     // Read, not subscribed: a subscription would redraw every node on every drag frame.
-    return refusal(wire, usePipeline.getState().nodes, edges, blocks, compatibility) === null;
+    const { nodes } = usePipeline.getState();
+    // Only a wire's source can be a dataset, so its own ports may stand in for the declared ones.
+    const params = nodes.find((n) => n.id === wire.source)?.data.params;
+    const withPorts = blocks.map((b) =>
+      b.block_id === "data.dataset" ? { ...b, outputs: outputPorts(b, params) } : b,
+    );
+    return refusal(wire, nodes, edges, withPorts, compatibility) === null;
   };
   const widgetPorts = (
     list: readonly BlockSummary["outputs"][number][],
@@ -261,7 +284,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     .map((i) => issueText(i, block.block_id, t));
 
   const handle = (port: WidgetPort, side: PortSide, place: PortPlace) => {
-    const siblings = side === "in" ? block.inputs : block.outputs;
+    const siblings = side === "in" ? block.inputs : outputs;
     return (
       <Handle
         id={port.name}
@@ -299,7 +322,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         selected={selected}
         fitted={block.fitted}
         inputs={widgetPorts(block.inputs, "target", wiredIn)}
-        outputs={widgetPorts(block.outputs, "source", wiredOut)}
+        outputs={widgetPorts(outputs, "source", wiredOut)}
         scale={scale}
         runControl={runControl}
         portSlot={handle}
