@@ -416,8 +416,11 @@ void app.whenReady().then(() => {
               extensions: [
                 "csv",
                 "tsv",
+                "tab",
                 "txt",
+                "dpt",
                 "xlsx",
+                "xlsm",
                 "jdx",
                 "dx",
                 "jcamp",
