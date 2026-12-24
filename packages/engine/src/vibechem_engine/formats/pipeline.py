@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/formats/pipeline.py
-"""Pipeline file ``pipelines/<pipeline_id>.vcp.json``, format version 2 (DATA_MODEL.md §6.3).
+"""Pipeline file ``pipelines/<pipeline_id>.vcp.json``, format version 3 (DATA_MODEL.md §6.3).
 
 The file is the pipeline document of §2.6. :class:`PipelineFile` is its schema; the
 committed ``pipeline.schema.json`` is its JSON Schema export. Beyond the JSON Schema the
-model checks that node, edge, group and frame ids are unique, that every edge, group and
-frame names existing nodes (RISKS.md R50), that groups are disjoint over ``node_ids``,
-and that every promoted parameter names a node inside its group. Ports, types, block
-parameters and promoted parameter existence on the inner block are checked by
+model checks that node, edge, group, frame and annotation ids are unique, that every edge,
+group and frame names existing nodes (RISKS.md R50), that groups are disjoint over
+``node_ids``, and that every promoted parameter names a node inside its group. Ports,
+types, block parameters and promoted parameter existence on the inner block are checked by
 ``vibechem_engine.graph`` and ``vibechem_engine.pipeline`` when the pipeline is validated.
 """
 
@@ -34,6 +34,8 @@ from vibechem_engine.formats.migrations import migrate
 __all__ = [
     "MAX_NOTE_LENGTH",
     "PIPELINE_FILE_INVALID",
+    "Annotation",
+    "ArrowAnnotation",
     "Edge",
     "Frame",
     "FrameColor",
@@ -42,9 +44,11 @@ __all__ = [
     "GroupId",
     "Node",
     "NodeId",
+    "NoteId",
     "PipelineFile",
     "Position",
     "PromotedParam",
+    "TextAnnotation",
     "check_references",
     "load_pipeline",
     "save_pipeline",
@@ -56,6 +60,7 @@ MAX_NOTE_LENGTH = 2000
 NodeId = Annotated[str, Field(pattern=id_pattern("nd"))]
 GroupId = Annotated[str, Field(pattern=id_pattern("grp"))]
 FrameId = Annotated[str, Field(pattern=id_pattern("frm"))]
+NoteId = Annotated[str, Field(pattern=id_pattern("nt"))]
 PortId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
 ParamId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
 Note = Annotated[str, Field(max_length=MAX_NOTE_LENGTH)]
@@ -177,8 +182,28 @@ def check_references(
                 raise ValueError(f"frame {frame.frame_id} names unknown node {node_id}")
 
 
+class TextAnnotation(StrictModel):
+    id: NoteId
+    kind: Literal["text"]
+    x: float
+    y: float
+    text: Note
+
+
+class ArrowAnnotation(StrictModel):
+    id: NoteId
+    kind: Literal["arrow"]
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
+
+Annotation = Annotated[TextAnnotation | ArrowAnnotation, Field(discriminator="kind")]
+
+
 class PipelineFile(StrictModel):
-    format_version: Literal[2]
+    format_version: Literal[3]
     pipeline_id: Annotated[str, Field(pattern=id_pattern("ppl"))]
     name: Annotated[str, Field(min_length=1)]
     revision: Annotated[int, Field(ge=0)]
@@ -186,6 +211,7 @@ class PipelineFile(StrictModel):
     edges: tuple[Edge, ...]
     groups: tuple[Group, ...] = ()
     frames: tuple[Frame, ...] = ()
+    annotations: tuple[Annotation, ...] = ()
     created_at: Timestamp
     updated_at: Timestamp
 
@@ -216,6 +242,13 @@ class PipelineFile(StrictModel):
         if twice := repeated([f.frame_id for f in frames]):
             raise ValueError(f"repeated frame_id {twice}")
         return frames
+
+    @field_validator("annotations")
+    @classmethod
+    def _unique_annotations(cls, annotations: tuple[Annotation, ...]) -> tuple[Annotation, ...]:
+        if twice := repeated([a.id for a in annotations]):
+            raise ValueError(f"repeated annotation id {twice}")
+        return annotations
 
     @model_validator(mode="after")
     def _validate_references(self) -> PipelineFile:

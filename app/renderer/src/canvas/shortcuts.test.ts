@@ -3,7 +3,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { dispatchCommand } from "@/state/commands";
+import { COMMANDS, dispatchCommand } from "@/state/commands";
 import { usePipeline } from "@/state/pipeline";
 
 import { type Action, ignoredKey, shortcutFor, useShortcuts } from "./shortcuts";
@@ -119,5 +119,29 @@ describe("useShortcuts", () => {
     dispatchCommand("help.shortcuts");
     type("f");
     expect(ran.mock.calls).toEqual([["fit"], ["sheet"], ["fit"]]);
+  });
+
+  it("runs on Ctrl/⌘+(Shift+)Enter before a focused block sees the key (React Flow toggles it)", () => {
+    setup();
+    const refused = vi.spyOn(COMMANDS["run.selected"], "refuse");
+    const block = document.createElement("div");
+    const seen = vi.fn();
+    block.addEventListener("keydown", seen);
+    document.body.append(block);
+    const send = (init: KeyboardEventInit) => {
+      const event = press("Enter", { bubbles: true, cancelable: true, ...init });
+      act(() => void block.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(send({ ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(send({ metaKey: true, shiftKey: true })).toBe(true);
+    expect(refused).toHaveBeenCalledTimes(2); // nothing is selected: it says so, once each
+    expect(send({ ctrlKey: true, shiftKey: true, repeat: true })).toBe(true); // held: no second run
+    expect(refused).toHaveBeenCalledTimes(2);
+    expect(send({ ctrlKey: true })).toBe(true);
+    expect(seen).not.toHaveBeenCalled();
+    expect(send({})).toBe(false); // plain Enter still selects the block
+    expect(seen).toHaveBeenCalledTimes(1);
+    block.remove();
   });
 });

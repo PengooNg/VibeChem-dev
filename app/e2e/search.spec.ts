@@ -11,7 +11,7 @@ import { _electron as electron, expect, type Page, test } from "@playwright/test
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
-import { clickOpenProject } from "./qa";
+import { clickOpenProject, openProjectButton } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -85,7 +85,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
   }, folder);
   try {
     const window = await roomy(app);
-    await expect(window.getByRole("button", { name: "Open project" })).toBeEnabled({
+    await expect(openProjectButton(window)).toBeEnabled({
       timeout: 90_000,
     });
     await seedSnvProject(window, folder);

@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { getEngineConnection, request, type Schemas } from "@/api/client";
 
 export type TemplateEntry = Schemas["TemplateEntry"];
+/** A user template file the engine could not load, and why (DATA_MODEL.md §2.6). */
+export type SkippedTemplate = Schemas["SkippedTemplate"];
 
 /** Fallback key of a built-in entry whose engine metadata omits `title_key`/`description_key`. */
 export function builtinKey(entry: TemplateEntry, field: "title" | "description"): string {
@@ -23,9 +25,12 @@ export function templateTitle(entry: TemplateEntry, t: TFunction): string {
 /** The templates a new pipeline can start from (`GET /api/v1/templates`), loaded on mount. */
 export function useTemplates(): {
   templates: readonly TemplateEntry[] | null;
+  /** Damaged template files left out of `templates`. */
+  warnings: readonly SkippedTemplate[];
   error: Error | null;
 } {
   const [templates, setTemplates] = useState<readonly TemplateEntry[] | null>(null);
+  const [warnings, setWarnings] = useState<readonly SkippedTemplate[]>([]);
   const [error, setError] = useState<Error | null>(null);
   useEffect(() => {
     let alive = true;
@@ -33,7 +38,9 @@ export function useTemplates(): {
       try {
         const c = await getEngineConnection();
         const list = await request(c, "get", "/api/v1/templates");
-        if (alive) setTemplates(list.templates);
+        if (!alive) return;
+        setTemplates(list.templates);
+        setWarnings(list.warnings ?? []);
       } catch (caught) {
         if (alive) setError(caught instanceof Error ? caught : new Error(String(caught)));
       }
@@ -42,5 +49,5 @@ export function useTemplates(): {
       alive = false;
     };
   }, []);
-  return { templates, error };
+  return { templates, warnings, error };
 }

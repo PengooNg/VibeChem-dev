@@ -3,7 +3,8 @@
 //
 // React Flow handles Delete/Backspace, arrows, Space+drag and Esc itself; this file adds the rest
 // of the §8 keys that exist so far. Every shortcut is ignored in editable fields and while an IME
-// composition (JA input) is open. Keys of an app command run it through the command registry, like
+// composition (JA input) is open. `Ctrl/⌘+(Shift+)Enter` is taken before React Flow sees it: on a
+// focused block it would add the block to, or take it from, the selection. Keys of an app command run it through the command registry, like
 // the menu does (state/commands.ts).
 import { useEffect, useRef } from "react";
 
@@ -108,8 +109,17 @@ export function useShortcuts(handlers: Record<Action, () => void>): void {
       if (command === undefined) latest.current[action]();
       else dispatchCommand(command);
     };
+    const onRunKey = (event: KeyboardEvent) => {
+      const action = shortcutFor(event);
+      if ((action !== "run-selected" && action !== "run-all") || ignoredKey(event)) return;
+      onKey(event);
+      event.preventDefault(); // also for a held key, which runs nothing
+      event.stopPropagation();
+    };
+    window.addEventListener("keydown", onRunKey, { capture: true });
     window.addEventListener("keydown", onKey);
     return () => {
+      window.removeEventListener("keydown", onRunKey, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
   }, []);

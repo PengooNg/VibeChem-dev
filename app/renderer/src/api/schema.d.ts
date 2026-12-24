@@ -562,6 +562,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ArrowAnnotation */
+        ArrowAnnotation: {
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "arrow";
+            /** X1 */
+            x1: number;
+            /** X2 */
+            x2: number;
+            /** Y1 */
+            y1: number;
+            /** Y2 */
+            y2: number;
+        };
         /**
          * BlockDetail
          * @description ``GET /blocks/{block_id}``: the list entry plus parameters (DATA_MODEL.md §2.3).
@@ -1557,6 +1575,11 @@ export interface components {
         };
         /** PipelineFile */
         PipelineFile: {
+            /**
+             * Annotations
+             * @default []
+             */
+            annotations?: (components["schemas"]["TextAnnotation"] | components["schemas"]["ArrowAnnotation"])[];
             /** Created At */
             created_at: string;
             /** Edges */
@@ -1565,7 +1588,7 @@ export interface components {
              * Format Version
              * @constant
              */
-            format_version: 2;
+            format_version: 3;
             /**
              * Frames
              * @default []
@@ -2024,6 +2047,13 @@ export interface components {
              */
             theme: "daylight" | "golden-hour" | "moonlight" | "campfire";
         };
+        /** SkippedTemplate */
+        SkippedTemplate: {
+            /** File */
+            file: string;
+            /** Reason */
+            reason: string;
+        };
         /** SourceFile */
         SourceFile: {
             /** Path */
@@ -2268,6 +2298,24 @@ export interface components {
         TemplateList: {
             /** Templates */
             templates: components["schemas"]["TemplateEntry"][];
+            /** Warnings */
+            warnings: components["schemas"]["SkippedTemplate"][];
+        };
+        /** TextAnnotation */
+        TextAnnotation: {
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text";
+            /** Text */
+            text: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** Validation */
         Validation: {

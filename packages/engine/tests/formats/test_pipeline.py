@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/tests/formats/test_pipeline.py
-"""Pipeline file v2: round trip, v1→v2 migration, schema rejections (DATA_MODEL.md §6.3, §6.5)."""
+"""Pipeline file v3: round trip, v1→v2→v3 migration, schema rejections (DATA_MODEL.md §6.3, §6.5)."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ PIPELINE_V1: dict[str, Any] = {
     "updated_at": "2026-11-17T06:02:31.250Z",
 }  # fmt: skip
 
-PIPELINE: dict[str, Any] = {
+PIPELINE_V2: dict[str, Any] = {
     **PIPELINE_V1,
     "format_version": 2,
     "nodes": [
@@ -63,6 +63,15 @@ PIPELINE: dict[str, Any] = {
             "color": "preprocess",
             "notes": "Calibration stage",
         }
+    ],
+}
+
+PIPELINE: dict[str, Any] = {
+    **PIPELINE_V2,
+    "format_version": 3,
+    "annotations": [
+        {"id": "nt_1", "kind": "text", "x": 120.0, "y": 40.0, "text": "Compare SNV"},
+        {"id": "nt_2", "kind": "arrow", "x1": 180.0, "y1": 52.0, "x2": 300.0, "y2": 110.0},
     ],
 }
 
@@ -176,34 +185,43 @@ def test_rejects_too_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert reason_of(write(tmp_path, PIPELINE))["reason"] == "too_large"
 
 
-@pytest.mark.parametrize("version", [3, 0, "2", None])
+@pytest.mark.parametrize("version", [4, 0, "3", None])
 def test_rejects_unsupported_version(tmp_path: Path, version: object) -> None:
     params = reason_of(write(tmp_path, mutated("format_version", version)))
     assert params == {"reason": "version", "found": version if type(version) is int else None,
-                      "supported": 2}  # fmt: skip
+                      "supported": 3}  # fmt: skip
 
 
-def test_v1_file_migrates_to_v2_in_memory(tmp_path: Path) -> None:
-    path = write(tmp_path, PIPELINE_V1)
-    before = path.read_bytes()
-    loaded = load_pipeline(path)
-    assert loaded.format_version == 2
-    assert loaded.groups == ()
-    assert loaded.frames == ()
-    assert all(n.notes is None for n in loaded.nodes)
-    assert path.read_bytes() == before  # v1 file on disk is untouched until edited
+def test_v1_and_v2_files_migrate_to_v3_in_memory(tmp_path: Path) -> None:
+    path_v1 = write(tmp_path, PIPELINE_V1)
+    before_v1 = path_v1.read_bytes()
+    loaded_v1 = load_pipeline(path_v1)
+    assert loaded_v1.format_version == 3
+    assert loaded_v1.groups == ()
+    assert loaded_v1.frames == ()
+    assert loaded_v1.annotations == ()
+    assert all(n.notes is None for n in loaded_v1.nodes)
+    assert path_v1.read_bytes() == before_v1  # v1 file on disk is untouched until edited
+
+    path_v2 = tmp_path / "p_v2.vcp.json"
+    path_v2.write_text(json.dumps(PIPELINE_V2, ensure_ascii=False), encoding="utf-8")
+    loaded_v2 = load_pipeline(path_v2)
+    assert loaded_v2.format_version == 3
+    assert loaded_v2.annotations == ()
+    assert len(loaded_v2.groups) == 1
 
 
 @pytest.mark.parametrize(
-    "bad_v1",
+    "bad_old",
     [
         {**PIPELINE_V1, "groups": []},
         {**PIPELINE_V1, "frames": []},
         {**PIPELINE_V1, "nodes": [{**PIPELINE_V1["nodes"][0], "notes": "hi"}]},
+        {**PIPELINE_V2, "annotations": []},
     ],
 )
-def test_v1_file_rejects_v2_fields(tmp_path: Path, bad_v1: dict[str, Any]) -> None:
-    assert reason_of(write(tmp_path, bad_v1))["reason"] == "schema"
+def test_old_file_rejects_newer_fields(tmp_path: Path, bad_old: dict[str, Any]) -> None:
+    assert reason_of(write(tmp_path, bad_old))["reason"] == "schema"
 
 
 def test_example_migration_upgrades_old_files(monkeypatch: pytest.MonkeyPatch) -> None:

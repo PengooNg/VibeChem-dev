@@ -77,7 +77,7 @@ describe("autoLayout", () => {
       pipeline_id: "ppl_auto",
       name: "Layout",
       revision: 1,
-      format_version: 2,
+      format_version: 3,
       created_at: "2026-12-16T00:00:00Z",
       updated_at: "2026-12-16T00:00:00Z",
       groups: [],

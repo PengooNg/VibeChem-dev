@@ -119,7 +119,7 @@ export async function seedPipeline(
   await api(`${at}/pipelines/${doc.pipeline_id}`, {
     method: "PUT",
     headers: { "If-Match": String(doc.revision) },
-    body: JSON.stringify({ ...doc, format_version: 2, nodes, edges }),
+    body: JSON.stringify({ ...doc, format_version: 3, nodes, edges }),
   });
   await api(`${at}/close`, { method: "POST" });
   return doc.pipeline_id;

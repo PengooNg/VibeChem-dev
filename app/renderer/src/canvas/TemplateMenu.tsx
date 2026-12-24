@@ -10,6 +10,7 @@ import { errorText } from "@/api/errorText";
 import { newFromTemplate } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
+import { SkippedTemplates } from "./TemplateCards";
 import { type TemplateEntry, templateTitle, useTemplates } from "./templates";
 
 /** Steps drawn for each kind of template, as block class colours: data, preprocess, then … */
@@ -77,13 +78,18 @@ function Item({ entry }: { entry: TemplateEntry }) {
 /** The list; mounted only while open, so the templates are fetched fresh on each opening. */
 function List() {
   const { t } = useTranslation();
-  const { templates, error } = useTemplates();
+  const { templates, warnings, error } = useTemplates();
   return (
     <>
       {error !== null && (
         <p role="alert" className="text-state-error px-2 py-1 text-xs">
           {errorText(error, t)}
         </p>
+      )}
+      {warnings.length > 0 && (
+        <div className="p-1">
+          <SkippedTemplates files={warnings} />
+        </div>
       )}
       {templates?.map((entry) => (
         <Item key={entry.template_id} entry={entry} />

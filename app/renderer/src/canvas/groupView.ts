@@ -6,8 +6,8 @@ import type { Edge } from "@xyflow/react";
 
 import type { Frame, Group, PipelineNode } from "@/state/pipeline";
 
-/** Fallback size of a block that is not measured yet, canvas px (UI_GUIDE.md §6.1: width 176). */
-const FALLBACK = { width: 176, height: 80 };
+/** Fallback size of a block that is not measured yet, canvas px (Stage 4 card: 112 × 58). */
+const FALLBACK = { width: 112, height: 58 };
 /** Space between a region's border and its blocks; the top one leaves room for the label. */
 const PAD = { side: 20, top: 40, bottom: 20 };
 

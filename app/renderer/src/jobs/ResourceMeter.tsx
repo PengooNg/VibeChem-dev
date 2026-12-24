@@ -68,6 +68,7 @@ export function ResourceMeter() {
                     >
                       {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
                       <span
+                        aria-hidden={percent === null ? true : undefined}
                         className={`inline-block text-right font-mono tabular-nums ${
                           percent === null ? "w-auto px-0.5" : "w-[4ch]"
                         }`}

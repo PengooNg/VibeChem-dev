@@ -1,116 +1,370 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/canvas/LibraryNode.test.tsx — port hit areas stay large enough at every zoom
-// (R106 S4 (12)).
+// app/renderer/src/canvas/LibraryNode.test.tsx — the block node against the stores: its handles on
+// the arcs (U01), which block is locked and which only waits (§6.4), and the texts that say so (U06).
 import "@/i18n";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Edge } from "@xyflow/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const xyflow = vi.hoisted(() => ({ scale: 1 }));
+import type { Schemas } from "@/api/client";
+import type { BlockSummary } from "@/library/useBlocks";
+import { useExecution } from "@/state/execution";
+import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { type NodeRun, useRun } from "@/state/run";
 
-vi.mock("@xyflow/react", async () => {
+const xyflow = vi.hoisted(() => ({
+  scale: 1,
+  wire: null as { nodeId: string; id: string; type: "source" | "target" } | null,
+  measure: vi.fn(),
+}));
+const startRun = vi.hoisted(() => vi.fn());
+
+vi.mock("@/state/execution", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  startRun,
+}));
+vi.mock("@xyflow/react", async (importOriginal) => {
   const { createElement } = await import("react");
   return {
-    Position: { Left: "left", Right: "right" },
-    useConnection: () => null,
+    ...(await importOriginal<object>()),
+    useConnection: () => xyflow.wire,
+    useUpdateNodeInternals: () => xyflow.measure,
     useStore: (selector: (state: { transform: [number, number, number] }) => unknown) =>
       selector({ transform: [0, 0, xyflow.scale] }),
-    Handle: (props: { id?: string; type?: string; style?: Record<string, string> }) =>
+    Handle: (props: { id: string; type: string; title: string; style: Record<string, string> }) =>
       createElement("div", {
         "data-handleid": props.id,
         "data-handletype": props.type,
+        title: props.title,
         style: props.style,
       }),
   };
 });
 
-vi.mock("@/library/useBlocks", () => ({
-  useBlocks: () => ({
-    data: [
-      {
-        block_id: "model.pls",
-        block_class: "model",
-        title_key: "blocks.model.pls.title",
-        tooltip_key: "blocks.model.pls.tip",
-        search_key: "blocks.model.pls.search",
-        icon: "glyph",
-        fitted: true,
-        cost: "heavy",
-        tier: "P0",
-        version: "1.0.0",
-        inputs: [{ port_id: "spectra", port_type: "Spectra", required: true, multiple: false }],
-        outputs: [
-          { port_id: "predictions", port_type: "Table" },
-          { port_id: "model", port_type: "Model" },
-        ],
-      },
-    ],
-  }),
-}));
+const BLOCKS = vi.hoisted(() => {
+  const input = (port_id: string, port_type: string, required = true, requires?: string[]) => ({
+    port_id,
+    port_type,
+    required,
+    multiple: false,
+    requires,
+  });
+  const block = (
+    block_id: string,
+    cost: string,
+    inputs: unknown[],
+    outputs: [string, string][],
+  ) => ({
+    block_id,
+    block_class: block_id.split(".")[0],
+    title_key: `blocks.${block_id}.title`,
+    fitted: false,
+    cost,
+    inputs,
+    outputs: outputs.map(([port_id, port_type]) => ({ port_id, port_type })),
+  });
+  return [
+    block("data.dataset", "light", [], [["spectra", "Spectra"]]),
+    block("preprocess.snv", "light", [input("spectra", "Spectra")], [["spectra", "Spectra"]]),
+    block(
+      "model.pls",
+      "heavy",
+      [input("spectra", "Spectra", true, ["y"]), input("y_transform", "Transform", false)],
+      [
+        ["predictions", "Table"],
+        ["model", "Model"],
+      ],
+    ),
+    block(
+      "validate.cv",
+      "heavy",
+      [input("model", "Model"), input("folds", "Folds")],
+      [["results", "Results"]],
+    ),
+  ];
+}) as unknown as BlockSummary[];
 
-vi.mock("./usePortTypes", () => ({
-  usePortTypes: () => ({ data: { compatibility: [] } }),
-}));
+vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
+vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
 
 import { LibraryNode } from "./LibraryNode";
 
-afterEach(cleanup);
+const node = (
+  id: string,
+  blockId: string,
+  data: Partial<PipelineNode["data"]> = {},
+  y = 0,
+): PipelineNode => ({
+  id,
+  type: "library",
+  position: { x: 0, y },
+  data: { blockId, ...data },
+});
+const wire = (
+  source: string,
+  sourceHandle: string,
+  target: string,
+  targetHandle: string,
+): Edge => ({
+  id: `${source}-${target}-${targetHandle}`,
+  source,
+  sourceHandle,
+  target,
+  targetHandle,
+});
+const run = (state: NodeRun["state"], over: Partial<NodeRun> = {}): NodeRun => ({
+  state,
+  warning: false,
+  stored: state === "done",
+  ...over,
+});
+const issue = (node_id: string, code: string, over: Partial<Schemas["Issue"]> = {}) => ({
+  severity: "error" as const,
+  code,
+  node_id,
+  port_id: null,
+  message_key: `errors.${code.toLowerCase().replace("_", ".")}`,
+  params: {},
+  ...over,
+});
 
-function insets(scale: number) {
-  xyflow.scale = scale;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const props = {
-    id: "nd_1",
-    data: { blockId: "model.pls" },
-    selected: false,
-  } as unknown as Parameters<typeof LibraryNode>[0];
-  render(
-    <QueryClientProvider client={client}>
-      <LibraryNode {...props} />
-    </QueryClientProvider>,
-  );
-  const read = (side: "source" | "target", id: string) => {
-    const handle = document.querySelector<HTMLElement>(
-      `[data-handletype="${side}"][data-handleid="${id}"]`,
-    );
-    return {
-      x: handle?.style.getPropertyValue("--port-hit-x"),
-      y: handle?.style.getPropertyValue("--port-hit-y"),
-    };
-  };
-  const result = {
-    input: read("target", "spectra"),
-    predictions: read("source", "predictions"),
-    model: read("source", "model"),
-  };
+/** data → snv → pls, all wired, the dataset chosen. */
+const CHAIN = [
+  node("data", "data.dataset", { params: { dataset_id: "ds_1" } }),
+  node("snv", "preprocess.snv"),
+  node("pls", "model.pls"),
+];
+const WIRES = [wire("data", "spectra", "snv", "spectra"), wire("snv", "spectra", "pls", "spectra")];
+
+function checked(issues: Schemas["Issue"][] = [], staleNodes: string[] = []) {
+  useProject.setState({ checked: { leakageSafe: false, staleNodes, issues } });
+}
+
+function show(id: string) {
+  const data = usePipeline.getState().nodes.find((n) => n.id === id)?.data;
+  const props = { id, data, selected: false } as unknown as Parameters<typeof LibraryNode>[0];
+  render(<LibraryNode {...props} />);
+}
+/** Badge kind and text, and the glyph's strength, of a block. */
+function look(id: string) {
+  show(id);
+  const badge = document.querySelector<HTMLElement>("[data-badge]");
+  const result = [
+    badge?.dataset.badge ?? null,
+    badge?.getAttribute("aria-label") ?? null,
+    screen.getByTestId("node-glyph").style.opacity,
+  ];
   cleanup();
   return result;
 }
 
-describe("LibraryNode port hit area", () => {
-  it("keeps the insets at their minimums at 100 % zoom", () => {
-    expect(insets(1)).toEqual({
-      input: { x: "7px", y: "7px" },
-      predictions: { x: "7px", y: "3px" },
-      model: { x: "7px", y: "3px" },
-    });
+beforeEach(() => {
+  xyflow.scale = 1;
+  xyflow.wire = null;
+  startRun.mockClear();
+  usePipeline.setState({ nodes: CHAIN, edges: WIRES });
+  useProject.setState({ project: { project_id: "prj_1" } as never });
+  checked();
+  useRun.setState({ nodes: {} });
+  useExecution.setState({ autoRun: true, manualRunId: null });
+});
+afterEach(cleanup);
+
+const handle = (type: "source" | "target", id: string) =>
+  document.querySelector<HTMLElement>(`[data-handletype="${type}"][data-handleid="${id}"]`);
+
+describe("LibraryNode handles", () => {
+  it("keeps one handle per port, on the arc, saying what it carries", () => {
+    show("pls");
+    const input = handle("target", "spectra");
+    expect([input?.style.left, input?.style.top]).toEqual(["-6px", "29px"]); // wired: the centre
+    expect(input?.title).toBe("X and Y");
+    expect(handle("target", "y_transform")?.title).toBe("Transform");
+    expect(handle("source", "predictions")?.title).toBe("Table");
+    expect(handle("source", "model")?.title).toBe("Model");
   });
 
-  it("grows the insets when zoomed out so the screen hit area stays ≥ 24 × 24 or ≥ 24 × 16", () => {
-    expect(insets(0.25)).toEqual({
-      input: { x: "19px", y: "19px" },
-      predictions: { x: "19px", y: "11px" },
-      model: { x: "19px", y: "11px" },
-    });
-    expect(insets(0.5625)).toEqual({
-      input: { x: "12px", y: "12px" },
-      predictions: { x: "12px", y: "6px" },
-      model: { x: "12px", y: "6px" },
-    });
+  it.each([1, 0.75, 0.5, 0.25])("can be grabbed over 24 screen px at zoom %s (U01)", (scale) => {
+    xyflow.scale = scale;
+    show("snv");
+    for (const type of ["target", "source"] as const) {
+      const width = handle(type, "spectra")?.style.getPropertyValue("--hit-width") ?? "";
+      expect(parseFloat(width) * scale).toBeGreaterThanOrEqual(24);
+    }
   });
 
-  it("keeps the 25 % size below 25 % zoom", () => {
-    expect(insets(0.1)).toEqual(insets(0.25));
+  it("orders wired dots by the height of the other blocks, and measures them again", () => {
+    const place = (highFirst: boolean) => {
+      usePipeline.setState({
+        nodes: [
+          node("folds", "validate.cv", {}, highFirst ? 0 : 300),
+          node("pls", "model.pls", {}, highFirst ? 300 : 0),
+          node("cv", "validate.cv"),
+        ],
+        edges: [wire("pls", "model", "cv", "model"), wire("folds", "results", "cv", "folds")],
+      });
+      show("cv");
+      const top = (id: string) => parseFloat(handle("target", id)?.style.top ?? "");
+      const foldsAbove = top("folds") < top("model");
+      cleanup();
+      return foldsAbove;
+    };
+    expect(place(true)).toBe(true);
+    expect(place(false)).toBe(false);
+    expect(xyflow.measure).toHaveBeenCalledWith("cv");
+  });
+
+  it("gives a drawn wire the whole card of a block with one matching port", () => {
+    usePipeline.setState({ edges: [] });
+    xyflow.wire = { nodeId: "data", id: "spectra", type: "source" };
+    show("snv");
+    expect(handle("target", "spectra")?.style.getPropertyValue("--hit-width")).toBe("130px");
+    expect(document.querySelector("[data-arc='left']")?.getAttribute("stroke")).toBe(
+      "var(--focus)",
+    );
+  });
+});
+
+describe("LibraryNode handles of ports a wire does not fit", () => {
+  it("let the wire through to the one it fits", () => {
+    usePipeline.setState({ nodes: [...CHAIN, node("cv", "validate.cv")] });
+    xyflow.wire = { nodeId: "pls", id: "model", type: "source" };
+    show("cv");
+    expect(handle("target", "folds")?.style.pointerEvents).toBe("none");
+    expect(handle("target", "model")?.style.pointerEvents).toBe("");
+  });
+});
+
+describe("LibraryNode states", () => {
+  it("locks only the root cause; blocks after it dim and name it", () => {
+    usePipeline.setState({ nodes: [node("data", "data.dataset"), ...CHAIN.slice(1)] });
+    expect(look("data")).toEqual(["locked", "Import or choose a dataset", "0.38"]);
+    expect(look("snv")).toEqual([null, null, "0.45"]);
+    show("pls");
+    expect(screen.getByRole("img", { name: "Waiting for Dataset" })).toBeDefined();
+    expect(screen.getByTestId("block-widget").title).toContain("Waiting for Dataset");
+    expect(screen.queryByTestId("ring-run-control")).toBeNull();
+  });
+
+  it("says which input to connect, before the engine has checked", () => {
+    usePipeline.setState({ edges: [] });
+    useProject.setState({ checked: null });
+    expect(look("snv").slice(0, 2)).toEqual(["locked", "Connect data"]);
+    usePipeline.setState({ nodes: [node("cv", "validate.cv")] });
+    expect(look("cv").slice(0, 2)).toEqual(["locked", "Connect: Model Connect: Folds"]);
+  });
+
+  it("shows the engine's reasons with their ports filled in (U06)", () => {
+    checked([
+      issue("snv", "PIPELINE_INPUT_MULTIPLE_EDGES", { port_id: "spectra" }),
+      issue("pls", "BLOCK_INPUT_REQUIREMENT_MISSING", {
+        port_id: "spectra",
+        params: { port_id: "spectra", requirement: "y" },
+      }),
+    ]);
+    const [kind, text] = look("snv");
+    expect(kind).toBe("locked");
+    expect(text).toContain("spectra");
+    expect(text).not.toMatch(/[{}]/);
+    expect(look("pls")[1]).toContain("reference values (Y)");
+  });
+
+  it("forgets a missing-input issue as soon as the wire is drawn", () => {
+    checked([issue("snv", "PIPELINE_REQUIRED_INPUT_MISSING", { port_id: "spectra" })]);
+    expect(look("snv")[0]).toBeNull();
+  });
+
+  it("locks a block that failed, with its reason, and lets it run again", () => {
+    const error = {
+      code: "BLOCK_CONSTANT_SPECTRA",
+      messageKey: "errors.block.constant_spectra",
+      params: {},
+    };
+    useRun.setState({ nodes: { snv: run("error", { error }) } });
+    expect(look("snv")[1]).toMatch(/^Some spectra are flat/);
+    show("snv");
+    expect(screen.getByTestId("ring-run-control")).toBeDefined();
+    cleanup();
+    expect(look("pls")).toEqual([null, null, "0.45"]);
+  });
+
+  it("asks for Run on a block auto-run leaves alone, and its badge runs it", () => {
+    const text = "PLS regression waits for Run. Click to run it.";
+    expect(look("snv")[0]).toBeNull(); // light: auto-run takes it
+    expect(look("pls").slice(0, 2)).toEqual(["wait", text]); // heavy
+    useRun.setState({ nodes: { pls: run("done"), snv: run("done") } });
+    expect(look("pls")).toEqual([null, null, "1"]);
+    checked([], ["pls", "snv"]);
+    expect(look("pls")).toEqual(["wait", text, "1"]); // out of date, but it has a result
+    useExecution.setState({ autoRun: false });
+    expect(look("snv")[0]).toBe("wait");
+    useExecution.setState({ autoRun: true });
+    usePipeline.setState({
+      nodes: CHAIN.map((n) => (n.id === "snv" ? { ...n, data: { ...n.data, autoRun: false } } : n)),
+    });
+    expect(look("snv")[0]).toBe("wait"); // pinned
+    show("pls");
+    fireEvent.click(screen.getByRole("button", { name: text }));
+    expect(startRun).toHaveBeenCalledWith({ targets: ["pls"], lane: "manual" });
+  });
+
+  it("warns after the run or the check sent a warning", () => {
+    useRun.setState({ nodes: { snv: run("done", { warning: true }) } });
+    expect(look("snv").slice(0, 2)).toEqual(["warning", "Check this result"]);
+    checked([issue("snv", "VALIDATION_GROUPS_IGNORED", { severity: "warning" })]);
+    expect(look("snv")[1]).toMatch(/^Check this result .+/);
+  });
+
+  it("draws the outline for a manual run and only dims in an auto-run", () => {
+    useRun.setState({ nodes: { snv: run("running", { progress: 0.5 }) } });
+    show("snv");
+    expect(document.querySelector("[data-run-outline]")).toBeNull();
+    expect(screen.getByTestId("node-glyph").style.opacity).toBe("0.45");
+    cleanup();
+    useExecution.setState({ manualRunId: "run_1" });
+    show("snv");
+    expect(document.querySelector("[data-run-progress]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Stop SNV" })).toBeDefined();
+  });
+
+  it("shows a dataset block with data at full strength before any run (F-08)", () => {
+    expect(look("data")).toEqual([null, null, "1"]);
+    expect(look("snv")[2]).toBe("0.38");
+  });
+
+  it("treats the template placeholder 'dataset' as locked data (S1)", () => {
+    usePipeline.setState({
+      nodes: CHAIN.map((n) =>
+        n.id === "data" ? { ...n, data: { ...n.data, params: { dataset_id: "dataset" } } } : n,
+      ),
+    });
+    expect(look("data").slice(0, 2)).toEqual(["locked", "Import or choose a dataset"]);
+  });
+
+  it("shows Leakage-safe on an unlocked validation block and hides it when locked (B3)", () => {
+    usePipeline.setState({
+      nodes: [
+        ...CHAIN,
+        { id: "cv", type: "library", position: { x: 600, y: 0 }, data: { blockId: "validate.cv" } },
+      ],
+      edges: [
+        ...WIRES,
+        { id: "e3", source: "pls", sourceHandle: "model", target: "cv", targetHandle: "model" },
+        { id: "e4", source: "data", sourceHandle: "spectra", target: "cv", targetHandle: "folds" },
+      ],
+    });
+    useProject.setState((s) => ({
+      ...s,
+      checked: { valid: true, leakageSafe: true, staleNodes: [], issues: [] },
+    }));
+    show("cv");
+    expect(screen.getByText("Leakage-safe")).toBeDefined();
+    cleanup();
+    // Disconnect folds so cv is locked -> Leakage-safe hides.
+    usePipeline.setState((s) => ({ edges: s.edges.filter((e) => e.id !== "e4") }));
+    show("cv");
+    expect(screen.queryByText("Leakage-safe")).toBeNull();
   });
 });

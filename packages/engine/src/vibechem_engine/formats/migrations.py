@@ -24,7 +24,7 @@ from vibechem_engine.formats._files import fail
 
 type Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
-CURRENT_VERSIONS: dict[str, int] = {"pipeline": 2, "project": 1, "model": 1}
+CURRENT_VERSIONS: dict[str, int] = {"pipeline": 3, "project": 1, "model": 1}
 MIGRATIONS: dict[tuple[str, int], Migration] = {}
 
 
@@ -83,4 +83,16 @@ def _pipeline_1_to_2(doc: dict[str, Any]) -> dict[str, Any]:
         "nodes": migrated_nodes,
         "groups": [],
         "frames": [],
+    }
+
+
+@migration("pipeline", 2)
+def _pipeline_2_to_3(doc: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade a v2 pipeline document to v3 (DATA_MODEL.md §6.3, §6.5, free canvas notes)."""
+    if "annotations" in doc:
+        raise ValueError("v2 pipeline must not contain annotations")
+    return {
+        **doc,
+        "format_version": 3,
+        "annotations": [],
     }

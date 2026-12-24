@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/diagnostic-plots.spec.ts — T6.10b cp4: all seven diagnostic plots and the near-zoom
-// canvas peek sparkline open from real stored engine output in the Electron bottom drawer.
+// app/e2e/diagnostic-plots.spec.ts — T6.10b cp4: all seven diagnostic plots open from real stored
+// engine output in the Electron bottom drawer. The Phase 7 card draws no sparkline any more.
 import { join, resolve } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -66,7 +66,7 @@ async function selectNode(window: Page, id: string) {
   await expect(window.getByLabel("Plot type")).toBeVisible({ timeout: 15_000 });
 }
 
-test("all seven diagnostic plots open from real engine output with peek sparkline", async () => {
+test("all seven diagnostic plots open from real engine output", async () => {
   test.setTimeout(300_000);
   await withApp(async (folder, launch) => {
     const { window } = await launch();
@@ -122,8 +122,7 @@ test("all seven diagnostic plots open from real engine output with peek sparklin
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
-    // Near-zoom peek sparkline on a completed validation node. Selecting the node and pressing
-    // Shift+F fits that node at the near-zoom cap (100–125 %).
+    // Selecting a completed validation node and pressing Shift+F fits it at near zoom (100–125 %).
     const cvNode = nodeOnCanvas(window, "nd_cv");
     await expect(cvNode).toBeVisible({ timeout: 15_000 });
     await cvNode.focus();
@@ -138,11 +137,6 @@ test("all seven diagnostic plots open from real engine output with peek sparklin
         return match === null ? 0 : Number(match[1]);
       })
       .toBeGreaterThanOrEqual(0.875);
-    const sparkline = cvNode.getByRole("img", {
-      name: "Cross-validation curve sparkline",
-      exact: true,
-    });
-    await expect(sparkline).toBeVisible({ timeout: 15_000 });
 
     // Nested CV: outer-fold CV curve, both influence views, and selection stability.
     await selectNode(window, "nd_ncv");

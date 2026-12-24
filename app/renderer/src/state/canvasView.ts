@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/state/canvasView.ts — what the canvas shows beyond the pipeline itself: the group
-// being entered, the group or frame selected (T4.13b), focus mode and the canvas/guided view mode
-// (T6.16). Not saved and not in undo history.
+// being entered, the group, frame or notes selected (T4.13b, plan_phase7.md §6.1), the canvas tool,
+// focus mode and the minimap. Not saved, not in undo history.
+import type { XYPosition } from "@xyflow/react";
 import { create } from "zustand";
 
 import { type Frame, type Group, type PipelineNode, usePipeline } from "./pipeline";
@@ -11,6 +12,9 @@ export interface Region {
   id: string;
 }
 
+/** What the next press on the canvas does: select, or draw one note. */
+export type CanvasTool = "select" | "text" | "arrow";
+
 interface CanvasViewState {
   /** Group whose blocks fill the canvas (double-click); `null` shows the whole pipeline. */
   entered: string | null;
@@ -18,29 +22,44 @@ interface CanvasViewState {
   region: Region | null;
   /** Hide secondary chrome so the canvas and its blocks get the room (TASKS.md T6.17a). */
   focusMode: boolean;
-  /** The pipeline shown as the canvas or as the vertical guided stepper (T6.16). */
-  mode: "canvas" | "guided";
+  tool: CanvasTool;
+  /** A drag on the empty canvas pans it instead of drawing a selection box. */
+  handMode: boolean;
+  /** The user's choice; a narrow canvas shows no minimap either way. */
+  minimapVisible: boolean;
+  /** Ids of the selected notes; blocks and notes are not selected together. */
+  notes: readonly string[];
+  /** The middle of the visible canvas, canvas px; the canvas sets it while it is mounted. */
+  center: (() => XYPosition | undefined) | null;
   enter: (groupId: string) => void;
   leave: () => void;
   select: (region: Region | null) => void;
   toggleFocusMode: () => void;
   setFocusMode: (on: boolean) => void;
-  setMode: (mode: "canvas" | "guided") => void;
+  setTool: (tool: CanvasTool) => void;
+  toggleHandMode: () => void;
+  toggleMinimap: () => void;
+  selectNotes: (ids: readonly string[]) => void;
 }
 
 export const useCanvasView = create<CanvasViewState>()((set) => ({
   entered: null,
   region: null,
   focusMode: false,
-  mode: "canvas",
+  tool: "select",
+  handMode: false,
+  minimapVisible: true,
+  notes: [],
+  center: null,
   enter: (groupId) => {
-    set({ entered: groupId, region: null });
+    // Inside a group only its blocks show, no notes.
+    set({ entered: groupId, region: null, notes: [], tool: "select" });
   },
   leave: () => {
     set({ entered: null });
   },
   select: (region) => {
-    set({ region });
+    set({ region, notes: [] });
   },
   toggleFocusMode: () => {
     set((s) => ({ focusMode: !s.focusMode }));
@@ -48,8 +67,24 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   setFocusMode: (on) => {
     set({ focusMode: on });
   },
-  setMode: (mode) => {
-    set({ mode });
+  setTool: (tool) => {
+    set({ tool });
+  },
+  toggleHandMode: () => {
+    set((s) => ({ handMode: !s.handMode, tool: "select" }));
+  },
+  toggleMinimap: () => {
+    set((s) => ({ minimapVisible: !s.minimapVisible }));
+  },
+  selectNotes: (ids) => {
+    if (ids.length === 0) {
+      set({ notes: ids });
+      return;
+    }
+    const { nodes, edges, onNodesChange, onEdgesChange } = usePipeline.getState();
+    onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: false })));
+    onEdgesChange(edges.map((e) => ({ type: "select", id: e.id, selected: false })));
+    set({ notes: ids, region: null });
   },
 }));
 

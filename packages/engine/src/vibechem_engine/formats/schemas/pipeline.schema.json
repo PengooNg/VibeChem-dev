@@ -1,5 +1,46 @@
 {
  "$defs": {
+  "ArrowAnnotation": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "pattern": "^nt_[0-9A-Za-z]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "const": "arrow",
+     "title": "Kind",
+     "type": "string"
+    },
+    "x1": {
+     "title": "X1",
+     "type": "number"
+    },
+    "y1": {
+     "title": "Y1",
+     "type": "number"
+    },
+    "x2": {
+     "title": "X2",
+     "type": "number"
+    },
+    "y2": {
+     "title": "Y2",
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "x1",
+    "y1",
+    "x2",
+    "y2"
+   ],
+   "title": "ArrowAnnotation",
+   "type": "object"
+  },
   "Edge": {
    "additionalProperties": false,
    "properties": {
@@ -266,12 +307,49 @@
    ],
    "title": "PromotedParam",
    "type": "object"
+  },
+  "TextAnnotation": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "pattern": "^nt_[0-9A-Za-z]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "const": "text",
+     "title": "Kind",
+     "type": "string"
+    },
+    "x": {
+     "title": "X",
+     "type": "number"
+    },
+    "y": {
+     "title": "Y",
+     "type": "number"
+    },
+    "text": {
+     "maxLength": 2000,
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "x",
+    "y",
+    "text"
+   ],
+   "title": "TextAnnotation",
+   "type": "object"
   }
  },
  "additionalProperties": false,
  "properties": {
   "format_version": {
-   "const": 2,
+   "const": 3,
    "title": "Format Version",
    "type": "integer"
   },
@@ -318,6 +396,28 @@
     "$ref": "#/$defs/Frame"
    },
    "title": "Frames",
+   "type": "array"
+  },
+  "annotations": {
+   "default": [],
+   "items": {
+    "discriminator": {
+     "mapping": {
+      "arrow": "#/$defs/ArrowAnnotation",
+      "text": "#/$defs/TextAnnotation"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/TextAnnotation"
+     },
+     {
+      "$ref": "#/$defs/ArrowAnnotation"
+     }
+    ]
+   },
+   "title": "Annotations",
    "type": "array"
   },
   "created_at": {

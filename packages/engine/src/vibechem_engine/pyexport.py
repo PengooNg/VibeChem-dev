@@ -67,7 +67,9 @@ def render_script(
     revision: int,
 ) -> str:
     """The source of a runnable script for ``document`` (see the module docstring)."""
-    pipeline_json = json.dumps(document, sort_keys=True)
+    # Strip free canvas annotations so private scratch notes are not embedded in shared scripts (S2).
+    exported = {k: v for k, v in document.items() if k != "annotations"}
+    pipeline_json = json.dumps(exported, sort_keys=True)
     lines = [
         *_header(
             seed=seed,

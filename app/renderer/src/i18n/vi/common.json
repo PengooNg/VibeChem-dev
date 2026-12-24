@@ -48,13 +48,12 @@
   },
   "canvas": {
     "label": "Khung vẽ quy trình",
-    "data_here": "Dữ liệu ở đây · {{rows, number}} × {{cols, number}}",
     "fitted": "Bước được khớp: học từ các hàng huấn luyện và được khớp lại trong mỗi fold CV",
     "check_result": "Hãy kiểm tra kết quả này",
     "leakage_safe": "Không rò rỉ",
     "leakage_safe_tip": "Mỗi bước được huấn luyện chỉ học từ các hàng huấn luyện của từng fold; dữ liệu kiểm định không đến được mô hình.",
     "minimap": "Bản đồ thu nhỏ",
-    "controls": "Điều khiển thu phóng",
+    "controls": "Điều khiển bảng vẽ",
     "zoom_in": "Phóng to",
     "zoom_out": "Thu nhỏ",
     "fit_view": "Hiện tất cả khối",
@@ -62,13 +61,31 @@
     "run_block_est": "Chạy {{name}} · ~{{est}}",
     "stop_block": "Dừng {{name}}",
     "edge_label": "Kết nối từ {{from}} đến {{to}}",
-    "peek": {
-      "spectra": "Biểu đồ thu nhỏ phổ",
-      "cv_curve": "Biểu đồ thu nhỏ đường cong kiểm định chéo",
-      "variance": "Biểu đồ thu nhỏ phương sai giải thích",
-      "permutation": "Biểu đồ thu nhỏ phân bố hoán vị",
-      "stability": "Biểu đồ thu nhỏ độ ổn định chọn biến",
-      "metrics": "Biểu đồ thu nhỏ đường cong chỉ số"
+    "tidy": "Sắp xếp gọn",
+    "hand_tool": "Công cụ bàn tay",
+    "notes_tool": "Ghi chú",
+    "notes_text": "Hộp văn bản",
+    "notes_arrow": "Mũi tên",
+    "note_edit": "Nội dung ghi chú",
+    "note_text": "Ghi chú văn bản: {{text}}",
+    "note_arrow": "Ghi chú mũi tên",
+    "waiting_for": "Đang chờ {{name}}",
+    "waits_for_run": "{{name}} đang chờ chạy. Nhấn để chạy khối này.",
+    "port_picker": "Chọn cổng kết nối",
+    "carries": {
+      "xy": "X và Y",
+      "x": "X",
+      "table": "Bảng",
+      "model": "Mô hình",
+      "transform": "Phép biến đổi",
+      "folds": "Phân chia chéo",
+      "results": "Kết quả",
+      "image_cube": "Khối ảnh phổ"
+    },
+    "lock": {
+      "connect_data": "Kết nối dữ liệu",
+      "connect_port": "Kết nối: {{what}}",
+      "choose_dataset": "Nhập hoặc chọn bộ dữ liệu"
     }
   },
   "state": {
@@ -1436,7 +1453,14 @@
       "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
       "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng.",
       "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu.",
-      "class_too_small": "Lớp {{class_name}} có quá ít mẫu (có {{found}}, cần {{minimum}}). Hãy giảm số biến trước (ví dụ bằng PCA) hoặc thêm mẫu."
+      "class_too_small": "Lớp {{class_name}} có quá ít mẫu (có {{found}}, cần {{minimum}}). Hãy giảm số biến trước (ví dụ bằng PCA) hoặc thêm mẫu.",
+      "requirement": {
+        "y": "giá trị tham chiếu (Y)",
+        "classes": "nhãn lớp",
+        "groups": "nhóm mẫu",
+        "spatial": "tọa độ điểm ảnh",
+        "predictive_model": "mô hình dự đoán Y hoặc lớp"
+      }
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
@@ -1707,6 +1731,16 @@
       "exploration": "Các mẫu có tạo nhóm hay có mẫu ngoại lai không?",
       "regression": "Phổ dự đoán giá trị đo tốt đến mức nào?",
       "classification": "Phổ có phân biệt được các lớp không?"
+    },
+    "skipped_one": "Không thể tải {{count}} mẫu quy trình",
+    "skipped_other": "Không thể tải {{count}} mẫu quy trình",
+    "skipped_reason": {
+      "json": "Tệp không phải JSON hợp lệ.",
+      "schema": "Nội dung không phải mẫu quy trình hợp lệ.",
+      "version": "Tệp được tạo bằng phiên bản VibeChem mà bản này không đọc được.",
+      "too_large": "Tệp quá lớn.",
+      "read_error": "Không thể đọc tệp.",
+      "other": "Tệp bị hỏng ({{reason}})."
     }
   },
   "inspector": {
@@ -2018,16 +2052,6 @@
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
     }
   },
-  "guided": {
-    "title": "Chế độ hướng dẫn",
-    "steps": "Các bước",
-    "step": "Bước {{n}} / {{total}}",
-    "warnings": "Những điều cần kiểm tra",
-    "replicates": "Phát hiện mẫu lặp: dữ liệu có {{count}} nhóm, nhưng {{block}} chia các hàng một cách ngẫu nhiên. Hãy dùng CV k phần theo nhóm để các mẫu lặp luôn đi cùng nhau.",
-    "no_issues": "Không tìm thấy vấn đề nào cho bước này.",
-    "empty": "Chưa có bước nào. Hãy bắt đầu từ mẫu hoặc nhập dữ liệu.",
-    "select_hint": "Nhấn Enter để sửa tham số của bước này ở bên phải. Ctrl+Enter chạy toàn bộ quy trình."
-  },
   "titlebar": {
     "project_folder": "Thư mục dự án",
     "save_failed": "Lưu thất bại"
@@ -2043,5 +2067,12 @@
     "save_menu": "Tùy chọn lưu và xuất",
     "save_copy": "Lưu bản sao dự án (.vcz)",
     "export_python": "Xuất tập lệnh Python (.py)"
+  },
+  "start": {
+    "welcome": "Chào mừng đến với VibeChem",
+    "welcome_hint": "Dự án là thư mục lưu giữ dữ liệu, quy trình và kết quả cùng nhau. Hãy tạo mới hoặc mở dự án để nhập phổ hoặc bắt đầu từ mẫu có sẵn.",
+    "data": "Bắt đầu với dữ liệu của bạn",
+    "datasets": "Dùng bộ dữ liệu sẵn có",
+    "datasets_hint": "Đã có trong dự án này. Kích thước là số mẫu × số biến."
   }
 }

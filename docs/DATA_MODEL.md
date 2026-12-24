@@ -401,17 +401,23 @@ Full pipeline document (exact schema in §6; this is its API shape):
 | `PUT …/pipelines/{id}` | full pipeline, header `If-Match: 12` | `200` pipeline with `revision: 13`; stale revision → `409 PIPELINE_REVISION_CONFLICT` |
 | `DELETE …/pipelines/{id}` | — | `204` (running → `409 PIPELINE_RUNNING`) |
 
-**`GET /templates`** *(proposed T6.15)* → `200`
+**`GET /templates`** *(proposed T6.15; `warnings` proposed Stage 4)* → `200`
 ```json
-{ "templates": [
-  { "template_id": "tpl_nir_pls", "kind": "builtin", "title_key": "templates.nir_pls.title",
-    "name": null, "description_key": "templates.nir_pls.description", "task": "regression", "n_nodes": 6 },
-  { "template_id": "tpl_01JD…", "kind": "user", "title_key": null, "name": "My PLS",
-    "description_key": null, "task": null, "n_nodes": 5 } ] }
+{
+  "templates": [
+    { "template_id": "tpl_nir_pls", "kind": "builtin", "title_key": "templates.nir_pls.title",
+      "name": null, "description_key": "templates.nir_pls.description", "task": "regression", "n_nodes": 6 },
+    { "template_id": "tpl_01JD…", "kind": "user", "title_key": null, "name": "My PLS",
+      "description_key": null, "task": null, "n_nodes": 5 }
+  ],
+  "warnings": [
+    { "file": "tpl_bad.vct.json", "reason": "json" }
+  ]
+}
 ```
-Built-ins first (order: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda`), then the open project's user templates sorted by file name (ULIDs sort by creation). With no project open only the built-ins are listed. A user template file that cannot be read or fails validation is skipped and logged (warning, naming the file); it never fails the list. `task` is `regression | classification | exploration | null`.
+Built-ins first (order: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda`), then the open project's user templates sorted by file name (ULIDs sort by creation). With no project open only the built-ins are listed. A user template file that cannot be read or fails validation is skipped, logged (warning, naming the file), and reported in `warnings` (`[{ "file": "<file name>", "reason": "<reason>" }]`, default `[]`) so the UI can warn the user instead of hiding damaged files silently (U07 / R144); it never fails the list. `task` is `regression | classification | exploration | null`.
 
-**`POST …/pipelines`** *(proposed T6.15)* body `{ "name": "…", "template_id": "tpl_…" | null, "dataset_id": "ds_…" | null }` → `201` pipeline. `template_id: null` creates a blank pipeline. `dataset_id` is optional (default `null`) and needs a `template_id` (`422 REQUEST_INVALID` at `body.dataset_id`). Unknown `template_id` → `404 TEMPLATE_NOT_FOUND` (`params.template_id`); unknown `dataset_id` → `404 DATASET_NOT_FOUND` (`params.dataset_id`). When `dataset_id` is given every `data.dataset` node of the template gets `params.dataset_id = dataset_id`; when not, those nodes keep the placeholder `"dataset"` (the block default). The new pipeline copies the template's nodes, edges, groups and frames unchanged otherwise (same node ids; ids are per pipeline), `revision 0`, `format_version 2`, a fresh `pipeline_id`, the given `name`, `created_at = updated_at = now`.
+**`POST …/pipelines`** *(proposed T6.15)* body `{ "name": "…", "template_id": "tpl_…" | null, "dataset_id": "ds_…" | null }` → `201` pipeline. `template_id: null` creates a blank pipeline. `dataset_id` is optional (default `null`) and needs a `template_id` (`422 REQUEST_INVALID` at `body.dataset_id`). Unknown `template_id` → `404 TEMPLATE_NOT_FOUND` (`params.template_id`); unknown `dataset_id` → `404 DATASET_NOT_FOUND` (`params.dataset_id`). When `dataset_id` is given every `data.dataset` node of the template gets `params.dataset_id = dataset_id`; when not, those nodes keep the placeholder `"dataset"` (the block default). The new pipeline copies the template's nodes, edges, groups and frames unchanged otherwise (same node ids; ids are per pipeline), `revision 0`, `format_version 3`, `annotations: []`, a fresh `pipeline_id`, the given `name`, `created_at = updated_at = now`.
 
 **`POST …/pipelines/{pipeline_id}/save-as-template`** *(proposed T6.15)* body `{ "name": "…" }` (non-empty; unknown keys rejected) → `201` one template entry (shape of a `GET /templates` entry, `kind: "user"`). Reads the stored pipeline, writes `<project>/templates/<template_id>.vct.json` (folder created on first use; atomic write; `template_id` fresh `tpl_…`) with `name` = body name, `task` null, copying nodes, edges, groups and frames, and resetting every `data.dataset` node's `params.dataset_id` to `"dataset"` (a template must not name a project dataset). Unknown pipeline → `404 PIPELINE_NOT_FOUND`. Write failure → `422 PROJECT_PATH_NOT_WRITABLE` like other project writes.
 
@@ -994,10 +1000,10 @@ Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (d
 No absolute `path`: the API manifest's `path` (§2.4) is where the engine opened the folder. Loading migrates in memory; writing the upgraded file back after the `project.json.bak-{timestamp}` backup (§2.4) is done by project open. Invalid → `PROJECT_FILE_INVALID`.
 
 ### 6.3 Pipeline file `pipelines/<pipeline_id>.vcp.json`
-The pipeline document of §2.6, **format 2** *(frozen T4.13a, ADR-012; v1 loads unchanged via §6.5 migration and is saved as v2 on edit)*:
+The pipeline document of §2.6, **format 3** *(v2 frozen T4.13a, ADR-012; v3 Stage 4 free canvas notes; v1 and v2 load unchanged via §6.5 migrations and are saved as v3 on edit)*:
 | Field | Type | Notes |
 |---|---|---|
-| `format_version` | `2` | v1 files migrate in memory via `@migration("pipeline", 1)` |
+| `format_version` | `3` | v1 → v2 → v3 migrate in memory via `@migration("pipeline", 1)` and `@migration("pipeline", 2)` |
 | `pipeline_id` | `ppl_…` | |
 | `name` | str, non-empty | |
 | `revision` | int ≥ 0 | §1 concurrency control |
@@ -1005,15 +1011,19 @@ The pipeline document of §2.6, **format 2** *(frozen T4.13a, ADR-012; v1 loads 
 | `edges` | edge[] | `edge_id` unique; order = order of a `multiple: true` input's edges (§4.4) |
 | `groups` | group[] | default `[]`; `group_id` unique; collapsible canvas groups (ADR-012) |
 | `frames` | frame[] | default `[]`; `frame_id` unique; visual regions behind blocks |
+| `annotations` | annotation[] | default `[]`; `id` (`nt_…`) unique; free canvas text boxes and arrows (Stage 4, §6.1 of Phase 7 plan) |
 | `created_at`, `updated_at` | timestamp | |
 
 Node: `node_id` (`nd_…`), `block_id` (as in the block registry), `block_version` (`MAJOR.MINOR.PATCH`), `params` (JSON object, values checked against the block's schema by `parse_params`, §5.3), `position` `{x, y}` (numbers), `label` (str or null), optional `auto_run` (`bool | null`, default `null` = follow block `cost`, T4.02d), and optional `notes` (plain text `str | null`, default `null`, ≤ 2,000 characters, T4.13a).
 Edge: `edge_id` (`eg_…`), `from_node`, `from_port`, `to_node`, `to_port` (port ids `snake_case`).
 Group: `group_id` (`grp_…`), `label` (str, non-empty), `node_ids` (non-empty `NodeId[]`, unique within the group and disjoint across groups), `promoted_params` (default `[]`, each `{ "node_id": NodeId, "param": str }` where `node_id` is in the group's `node_ids`, `param` is `snake_case`, and `(node_id, param)` is unique within the group), `collapsed` (`bool`, default `false`).
 Frame: `frame_id` (`frm_…`), `label` (str, non-empty), `node_ids` (`NodeId[]`, default `[]`, unique within the frame), `color` (block class token `data | explore | preprocess | split | select | model | transfer | stats | imaging | deploy` or `null`, default `null`), `notes` (plain text `str | null`, default `null`, ≤ 2,000 characters).
+Annotation *(proposed Stage 4)*: discriminated union on `kind`:
+- Text box: `{ "id": "nt_…", "kind": "text", "x": float, "y": float, "text": str (≤ 2,000 chars) }`.
+- Arrow: `{ "id": "nt_…", "kind": "arrow", "x1": float, "y1": float, "x2": float, "y2": float }`.
 Ids after the prefix are `[0-9A-Za-z]+` (ULIDs in practice).
-Checked at load beyond the JSON Schema: unique node, edge, group and frame ids; every edge, group and frame names existing nodes (RISKS R50); no node belongs to more than one group; every promoted param references a node inside its group without duplicates. Port names, port types, required inputs, promoted parameter existence on the inner block, and cycles are graph/pipeline validation (`vibechem_engine.graph`, `vibechem_engine.pipeline`, §4.4), not file validity. Invalid → `PIPELINE_FILE_INVALID`.
-**Container frames (§4.6) and flattening (ADR-012):** nested-CV and grid-search validation scopes stay derived from the graph (`refit_per_fold`, §4.7.2). Canvas groups, frames and notes are flattened (stripped) by `compile_pipeline` before compiling, so compiled tasks, cache keys and results are identical to the flat pipeline; validation reports issues inside a group at the inner `node_id`.
+Checked at load beyond the JSON Schema: unique node, edge, group, frame and annotation ids; every edge, group and frame names existing nodes (RISKS R50); no node belongs to more than one group; every promoted param references a node inside its group without duplicates. Port names, port types, required inputs, promoted parameter existence on the inner block, and cycles are graph/pipeline validation (`vibechem_engine.graph`, `vibechem_engine.pipeline`, §4.4), not file validity. Invalid → `PIPELINE_FILE_INVALID`.
+**Container frames (§4.6) and flattening (ADR-012):** nested-CV and grid-search validation scopes stay derived from the graph (`refit_per_fold`, §4.7.2). Canvas groups, frames, notes and annotations are flattened (stripped) by `compile_pipeline` before compiling, so compiled tasks, cache keys and results are identical to the flat pipeline; validation reports issues inside a group at the inner `node_id`.
 
 ### 6.4 Model package `models/<name>.vcm`
 A zip (stored or deflate) with exactly these entries:
@@ -1056,7 +1066,7 @@ T² uses the training score variances (`scores` of the PLS state, ddof 1); Q is 
 Reading refuses (code `MODEL_PACKAGE_INVALID`): not a zip / corrupt / truncated / encrypted or patched entries / other compression → `reason: zip` (`detail`); any other entry name, a repeated entry, a missing `manifest.json`, or a `states/<i>/` with no manifest entry → `reason: entry` (`entry`); more than 10 000 entries, total actual streamed/declared uncompressed size > 2 GiB, `manifest.json` > 16 MiB, or any `states/<i>/state.json` > 16 MiB (R52 closed) → `too_large`; state indexes are ASCII without leading zeros, at most 9 digits; a state `load_state` rejects (pickled or object array, bad `state.json`, missing file, an extra array file, a `.npy` v1.0/v2.0/v3.0 header whose shape needs more bytes than the file holds) → `reason: state` (`index`, `detail`); manifest problems → `json` / `schema` / `version` as §6.1. When a package is *used* to predict, also `reason: pipeline` (the embedded pipeline has error issues, a block is not installed or has another MAJOR version: `detail`), `reason: applicability` (missing, or not consistent with the states: axis length, Y columns, `model_node` or `input_node` not in the pipeline) and `reason: state` (a state lacks an array a block needs, or its arrays do not fit: `index`, `detail`). The embedded pipeline is migrated with the pipeline migrations; its `version` error carries `location: "pipeline"`. Unpacking writes only to a temporary folder, under names that passed the entry check.
 
 ### 6.5 Versions and migrations
-`vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`: 2, `project`: 1, `model`: 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Pipeline v1 → v2 adds `groups: []`, `frames: []`, and `notes: null` on each node (rejecting v1 documents that already contain those keys). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
+`vibechem_engine.formats.migrations`: `CURRENT_VERSIONS` (`pipeline`: 3, `project`: 1, `model`: 1) and one function per step, registered with `@migration(kind, from_version)`, that takes the parsed JSON of version n and returns version n + 1 (it must set `format_version`). Pipeline v1 → v2 adds `groups: []`, `frames: []`, and `notes: null` on each node (rejecting v1 documents that already contain those keys). Pipeline v2 → v3 adds `annotations: []` (rejecting v2 documents that already contain `annotations`). Loading runs the chain up to the current version, then validates. A file newer than the app, or with no path, → `reason: version`. Block versions (`block_version`) are separate: a block's own parameter changes are handled by the block (later step), not by the file format.
 
 ### 6.6 `.vcz` project archive and cache index
 `.vcz` = zip of the project folder (`cache/` left out unless `include_cache`), to be read with entry checks like §6.4; built and specified in detail by the export step.

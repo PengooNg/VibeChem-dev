@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/importData.ts — the two-step import (DATA_MODEL.md §2.5): pick a file,
-// let the engine read it, keep it until the user confirms the column roles, then add the new
-// dataset to the canvas as a Dataset block.
+// let the engine read it, keep it until the user confirms the column roles, then put the new
+// dataset on the canvas: in the empty Dataset blocks (a template opened before its data), else in a
+// new one.
 import type { TFunction } from "i18next";
 import { create } from "zustand";
 
@@ -17,10 +18,12 @@ export type ImportPurpose = "canvas" | "predict";
 /** A file the engine has read and not yet imported; only one at a time. */
 export interface Pending {
   projectId: string;
+  /** Pipeline tab active when the import started (S3: prevents mutating a different tab on commit). */
+  pipelineId?: string | null;
   /** File name without folder and extension: the suggested dataset name. */
   name: string;
   preview: Preview;
-  /** Where the imported dataset goes: canvas (default) adds a Dataset block; predict selects it. */
+  /** Where the imported dataset goes: canvas (default) fills or adds a Dataset block; predict selects it. */
   purpose?: ImportPurpose;
 }
 
@@ -70,7 +73,13 @@ export async function importFile(
   const base = file.replace(/\.[^.]+$/, "") || file;
   const name = paths.length === 1 ? base : `${base} +${paths.length - 1}`;
   useImport.setState({
-    pending: { projectId, name, preview, purpose },
+    pending: {
+      projectId,
+      pipelineId: usePipeline.getState().meta?.pipeline_id ?? null,
+      name,
+      preview,
+      purpose,
+    },
   });
 }
 
@@ -121,6 +130,28 @@ export interface Settings {
   signalUnit: string;
 }
 
+/** Add a Dataset block that holds `datasetId`, as one undo step. */
+export function addDatasetBlock(datasetId: string): void {
+  startBatch();
+  const id = usePipeline.getState().add("data.dataset");
+  usePipeline.getState().setParam(id, "dataset_id", datasetId);
+  endBatch();
+}
+
+/** Whether a `data.dataset` block's `dataset_id` parameter is unset or still the template placeholder. */
+export function isEmptyDatasetId(value: unknown): boolean {
+  return typeof value !== "string" || value.trim() === "" || value === "dataset";
+}
+
+/** Ids of the Dataset blocks with no dataset yet; "dataset" is the block's placeholder (§2.6). */
+function emptyDatasetBlocks(): string[] {
+  return usePipeline
+    .getState()
+    .nodes.flatMap(({ id, data }) =>
+      data.blockId === "data.dataset" && isEmptyDatasetId(data.params?.["dataset_id"]) ? [id] : [],
+    );
+}
+
 /** Step 2: create the dataset, then put it on the canvas. */
 export async function commitImport(pending: Pending, s: Settings): Promise<void> {
   const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
@@ -155,9 +186,22 @@ export async function commitImport(pending: Pending, s: Settings): Promise<void>
     setPredictDatasetId(dataset.dataset_id);
     return;
   }
-  startBatch(); // the block and its dataset are one undo step
-  const id = usePipeline.getState().add("data.dataset");
-  usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
+  // If the user switched tabs while the non-modal import panel was open, do not alter the other tab (S3).
+  const activePipelineId = usePipeline.getState().meta?.pipeline_id ?? null;
+  if (
+    pending.pipelineId != null &&
+    activePipelineId !== null &&
+    activePipelineId !== pending.pipelineId
+  ) {
+    return;
+  }
+  const empty = emptyDatasetBlocks();
+  if (empty.length === 0) {
+    addDatasetBlock(dataset.dataset_id);
+    return;
+  }
+  startBatch();
+  for (const id of empty) usePipeline.getState().setParam(id, "dataset_id", dataset.dataset_id);
   endBatch();
 }
 

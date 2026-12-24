@@ -41,9 +41,30 @@ function refusedRunText(problem: Problem, t: TFunction): string | null {
     : `${text} ${t("errors.run.more_problems", { count: errors.length - 1 })}`;
 }
 
-function issueText(issue: Schemas["Issue"], blockId: string | undefined, t: TFunction): string {
+/** English texts of what an input port can require (DATA_MODEL.md §4.3). */
+const REQUIREMENTS: Readonly<Record<string, string>> = {
+  y: "reference values (Y)",
+  classes: "class labels",
+  groups: "sample groups",
+  spatial: "pixel positions",
+  predictive_model: "a model that predicts Y or classes",
+};
+
+/** What an input lacks (`requirement` of `BLOCK_INPUT_REQUIREMENT_MISSING`), in words. */
+export function requirementText(requirement: string, t: TFunction): string {
+  return t(`errors.block.requirement.${requirement}`, {
+    defaultValue: REQUIREMENTS[requirement] ?? requirement,
+  });
+}
+
+/** A validation issue as the user reads it, on the canvas and in a refused run alike. */
+export function issueText(
+  issue: Schemas["Issue"],
+  blockId: string | undefined,
+  t: TFunction,
+): string {
   const fallback = t("errors.run.issue_code", { code: issue.code });
-  const { param_id: param, reason } = issue.params;
+  const { param_id: param, reason, requirement } = issue.params;
   if (issue.code === "BLOCK_PARAM_INVALID" && typeof param === "string") {
     const name = t(`blocks.${blockId ?? ""}.params.${param}`, { defaultValue: param });
     const why = t(`errors.block.param_invalid_reason.${String(reason)}`, {
@@ -52,11 +73,13 @@ function issueText(issue: Schemas["Issue"], blockId: string | undefined, t: TFun
     });
     return `${name}: ${why}`;
   }
-  // Port messages name the port; an issue carries it beside its params.
+  // Port messages name the port; an issue carries it beside its params (U06).
+  const port = issue.port_id ?? "";
   return t(issue.message_key, {
-    port: issue.port_id,
-    to_port: issue.port_id,
+    port,
+    to_port: port,
     ...issue.params,
+    ...(typeof requirement === "string" ? { requirement: requirementText(requirement, t) } : {}),
     defaultValue: fallback,
   });
 }

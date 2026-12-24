@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/TemplateCards.test.tsx — the empty-canvas template cards (TASK.md T6.15).
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
@@ -63,12 +63,11 @@ describe("TemplateCards", () => {
 
     expect(screen.getByRole("heading", { name: "Start from a template" })).toBeTruthy();
     const builtin = await screen.findByRole("button", {
-      name: "NIR calibration: PLS with nested CV",
+      name: /^NIR calibration: PLS with nested CV/,
     });
-    await screen.findByRole("button", { name: "My PLS" });
     expect(builtin.textContent).toContain("Regression");
     expect(builtin.textContent).toContain("6 blocks");
-    expect(screen.getByRole("button", { name: "My PLS" }).textContent).toContain("5 blocks");
+    expect(screen.getByRole("button", { name: /^My PLS/ }).textContent).toContain("5 blocks");
 
     fireEvent.click(builtin);
     await waitFor(() => {
@@ -77,6 +76,40 @@ describe("TemplateCards", () => {
         "NIR calibration: PLS with nested CV",
       );
     });
+  });
+
+  it("names each card by all its visible text (axe label-content-name-mismatch)", async () => {
+    mockRequest.mockResolvedValue({ templates: ENTRIES, warnings: [] });
+    render(<TemplateCards />);
+    const card = await screen.findByRole("button", {
+      name: /NIR calibration.*Regression.*6 blocks/,
+    });
+    expect(card.hasAttribute("aria-label")).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("names every damaged template file and why it was skipped (U07, R144)", async () => {
+    mockRequest.mockResolvedValue({
+      templates: ENTRIES,
+      warnings: [
+        { file: "tpl_bad.vct.json", reason: "json" },
+        { file: "tpl_new.vct.json", reason: "version" },
+        { file: "tpl_odd.vct.json", reason: "something_new" },
+      ],
+    });
+    render(<TemplateCards />);
+    const warning = await screen.findByRole("status");
+    expect(warning.textContent).toContain("3 templates could not be loaded");
+    expect(
+      within(warning)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "tpl_bad.vct.json: The file is not valid JSON.",
+      "tpl_new.vct.json: It was made by a version of VibeChem that this one cannot read.",
+      "tpl_odd.vct.json: The file is damaged (something_new).",
+    ]);
+    expect(screen.getByRole("button", { name: /^My PLS/ })).toBeTruthy();
   });
 
   it("shows a failed fetch as an alert", async () => {

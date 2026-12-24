@@ -173,8 +173,8 @@ def test_graph_errors_mean_leakage_was_not_checked(pipelines: Pipelines) -> None
 def test_create_list_get_put_delete(project: Project, pipelines: Pipelines) -> None:
     doc = pipelines.create("First")
     assert doc["pipeline_id"].startswith("ppl_")
-    assert (doc["revision"], doc["format_version"], doc["nodes"], doc["edges"]) == (0, 2, [], [])
-    assert (doc["groups"], doc["frames"]) == ([], [])
+    assert (doc["revision"], doc["format_version"], doc["nodes"], doc["edges"]) == (0, 3, [], [])
+    assert (doc["groups"], doc["frames"], doc["annotations"]) == ([], [], [])
     file = project.folder / "pipelines" / f"{doc['pipeline_id']}.vcp.json"
     assert file.is_file()
     get = project.client.get(f"{pipelines.url}/{doc['pipeline_id']}", headers=project.auth)
@@ -248,16 +248,17 @@ def test_v1_pipeline_put_upgrades_to_v2_and_get_leaves_disk_unchanged(
     # GET migrates in memory without touching the v1 file on disk
     got = project.client.get(f"{pipelines.url}/{doc['pipeline_id']}", headers=project.auth)
     assert got.status_code == 200
-    assert got.json()["format_version"] == 2
+    assert got.json()["format_version"] == 3
     assert got.json()["groups"] == []
     assert got.json()["frames"] == []
+    assert got.json()["annotations"] == []
     assert file.read_text(encoding="utf-8") == raw_v1
 
-    # PUT accepts a v1 body and saves as v2 on disk
+    # PUT accepts a v1 body and saves as v3 on disk
     put = pipelines.put(v1, 0, name="Edited")
     assert put.status_code == 200, put.text
-    assert put.json()["format_version"] == 2
-    assert json.loads(file.read_text(encoding="utf-8"))["format_version"] == 2
+    assert put.json()["format_version"] == 3
+    assert json.loads(file.read_text(encoding="utf-8"))["format_version"] == 3
 
 
 def test_put_refuses_a_non_decimal_if_match(pipelines: Pipelines) -> None:

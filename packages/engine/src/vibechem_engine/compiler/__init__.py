@@ -235,8 +235,10 @@ def fold_rows(data: SpectralDataset, fold: Fold, part: Part) -> SpectralDataset:
 
 
 def flatten_pipeline(pipeline: Mapping[str, Any]) -> dict[str, Any]:
-    """Strip v2 canvas overlays (``groups``, ``frames``, node ``notes``) before compiling (ADR-012)."""
-    flat: dict[str, Any] = {k: v for k, v in pipeline.items() if k not in ("groups", "frames")}
+    """Strip canvas overlays (``groups``, ``frames``, ``annotations``, node ``notes``) before compiling (ADR-012)."""
+    flat: dict[str, Any] = {
+        k: v for k, v in pipeline.items() if k not in ("groups", "frames", "annotations")
+    }
     nodes: Any = flat.get("nodes")
     if isinstance(nodes, Sequence) and not isinstance(nodes, str | bytes):
         cleaned: list[Any] = []

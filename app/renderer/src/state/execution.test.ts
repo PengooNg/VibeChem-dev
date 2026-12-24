@@ -192,7 +192,7 @@ describe("pipeline autoRun pin", () => {
       pipeline_id: "ppl_1",
       name: "Test",
       revision: 1,
-      format_version: 2,
+      format_version: 3,
       created_at: "2026-12-09T00:00:00Z",
       updated_at: "2026-12-09T00:00:00Z",
       nodes: [
@@ -219,7 +219,7 @@ describe("a refused run's message", () => {
   it("goes away when another pipeline is shown", () => {
     useExecution.setState({ error: new Error("refused") });
     usePipeline.getState().load({
-      format_version: 2,
+      format_version: 3,
       pipeline_id: "pl_other",
       name: "Other",
       revision: 1,
@@ -236,7 +236,7 @@ const RUN_DOC = {
   pipeline_id: "ppl_1",
   name: "Test",
   revision: 1,
-  format_version: 2 as const,
+  format_version: 3 as const,
   created_at: "2026-12-16T00:00:00Z",
   updated_at: "2026-12-16T00:00:00Z",
   groups: [],

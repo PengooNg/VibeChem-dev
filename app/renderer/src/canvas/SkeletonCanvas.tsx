@@ -2,14 +2,15 @@
 // app/renderer/src/canvas/SkeletonCanvas.tsx — pipeline canvas: blocks from the library, typed
 // connections (UI_GUIDE.md §6, §8). The file keeps its walking-skeleton name (T4.08b removed the
 // fixed Dataset → SNV blocks).
-// Navigation (T4.06e): minimap and zoom controls, §8 shortcuts, undo/redo of the drawn pipeline.
+// Navigation (T4.06e): minimap and canvas controls, §8 shortcuts, undo/redo of the drawn pipeline.
+// A drag on the empty canvas draws a selection box; the hand tool, Space or the middle button pan.
 // Insert (T4.06f): quick insert from a dropped wire or a double-click, and the `Ctrl/⌘+K` palette,
 // both through `BlockPicker`; right-click menus (`CanvasMenu`) and the selection bar.
 import "@xyflow/react/dist/style.css";
 
+import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   Background,
-  Controls,
   type Dimensions,
   type FinalConnectionState,
   type HandleType,
@@ -17,10 +18,26 @@ import {
   type NodeChange,
   ReactFlow,
   type ReactFlowInstance,
+  type Rect,
+  SelectionMode,
+  useReactFlow,
+  useStore,
   type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import {
+  ChevronRight,
+  Focus,
+  Hand,
+  Map as MapIcon,
+  Maximize,
+  MoveUpRight,
+  Network,
+  Pencil,
+  Type,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -35,24 +52,36 @@ import {
   ungroupSelection,
   useCanvasView,
 } from "@/state/canvasView";
+import { registerCommandHandler } from "@/state/commands";
 import { explainRunRefusal, startRun, useExecution } from "@/state/execution";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
-import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
+import { addSmart, endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
+import { ArcEdge } from "./ArcEdge";
 import { arrange } from "./arrange";
 import { autoLayout } from "./autoLayout";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
-import { matchingPort, refusal, refusalText, toConnection } from "./connection";
+import { CanvasNotes } from "./CanvasNotes";
+import {
+  compatiblePorts,
+  matchingPort,
+  type PortPair,
+  refusal,
+  refusalText,
+  toConnection,
+} from "./connection";
 import { GLYPHS } from "./glyphs/glyphs";
 import { GroupNode } from "./GroupNode";
 import { groupView, type ViewNode } from "./groupView";
 import { LibraryNode } from "./LibraryNode";
+import { CARD_HEIGHT, CARD_WIDTH } from "./nodeGeometry";
+import { PortPickerPopover } from "./PortPickerPopover";
 import { RegionNode } from "./RegionNode";
-import { SelectionBar } from "./SelectionBar";
+import { Action, SelectionBar, TIP_DELAY_MS } from "./SelectionBar";
 import { ignoredKey, useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { usePortTypes } from "./usePortTypes";
@@ -64,14 +93,28 @@ const NODE_TYPES = {
   collapsedGroup: GroupNode,
   region: RegionNode,
 };
-const FIT = { padding: 0.4, maxZoom: 1.25 };
+const EDGE_TYPES = { default: ArcEdge };
+const FIT = { padding: 0.1, maxZoom: 1.25 };
 /** `Del` (UI_GUIDE.md §8) as well as React Flow's default `Backspace`. */
 const DELETE_KEYS = ["Backspace", "Delete"];
 /** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
-/** Smaller than React Flow's 200 × 150: the canvas shares the window with the drawer. */
-const MINIMAP_SIZE = { width: 160, height: 100 };
+const NO_WATERMARK = { hideAttribution: true };
+/** Small at rest; under the pointer it grows to 168 × 112 px (`hover:scale-140`). */
+const MINIMAP_SIZE = { width: 120, height: 80 };
+/** A canvas narrower than this has no room for the minimap, px (shows at 1280 px, hides at 800 px). */
+const MINIMAP_MIN_CANVAS = 680;
+/** Block size assumed until it is measured, canvas px (Stage 4 card: 112 × 58). */
+const UNMEASURED = { width: CARD_WIDTH, height: CARD_HEIGHT };
+/**
+ * The selection box in the theme's own colour, and no pointing hand on a canvas that selects (React
+ * Flow's default; C9: nothing to press there).
+ */
+const CANVAS =
+  "[--xy-selection-background-color:color-mix(in_oklab,var(--focus)_8%,transparent)] [--xy-selection-border:1px_solid_var(--focus)] [&_.selection]:cursor-default!";
+/** The middle button always pans; the left one draws a selection box. */
+const PAN_BUTTONS = [1];
 
 /** The picker's box (`w-72`, `max-h-80`) and its margin to the canvas edge, px. */
 const PICKER = { width: 288, height: 320, margin: 8 };
@@ -95,6 +138,135 @@ function minimapColor(node: CanvasNode): string {
   if (node.type === "region") return "transparent";
   const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
+}
+
+function rectOf(n: PipelineNode): Rect {
+  const { width = UNMEASURED.width, height = UNMEASURED.height } = n.measured ?? {};
+  return { ...n.position, width, height };
+}
+
+/** The box around blocks, canvas px. */
+function boundsOf(nodes: readonly PipelineNode[]): Rect {
+  const rects = nodes.map(rectOf);
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((r) => r.x + r.width)) - x,
+    height: Math.max(...rects.map((r) => r.y + r.height)) - y,
+  };
+}
+
+/** Whether the canvas is wide enough for the minimap (React Flow observes the size of its box). */
+const useMinimapFits = () => useStore((s) => s.width >= MINIMAP_MIN_CANVAS);
+
+function Overview({ hasNodes }: { hasNodes: boolean }) {
+  const shown = useCanvasView((s) => s.minimapVisible);
+  const fits = useMinimapFits();
+  if (!hasNodes || !fits || !shown) return null;
+  return (
+    <MiniMap
+      position="bottom-right"
+      nodeColor={minimapColor}
+      nodeBorderRadius={2}
+      style={{ ...MINIMAP_SIZE, margin: 12, pointerEvents: "auto" }}
+      className="origin-bottom-right transition-[scale] duration-(--dur-2) ease-(--ease-out) hover:scale-140 motion-reduce:transition-none"
+    />
+  );
+}
+
+const DIVIDER = <span aria-hidden className="bg-border mx-1 h-5 w-px" />;
+const TOGGLE = "aria-pressed:bg-surface-2 aria-pressed:text-primary";
+
+/** The bar at the bottom left: zoom, fit, tidy up, and the canvas tools and modes. */
+function CanvasControls({
+  onFit,
+  onTidy,
+  canNote,
+}: {
+  onFit: () => void;
+  onTidy: () => void;
+  canNote: boolean;
+}) {
+  const { t } = useTranslation();
+  const { zoomIn, zoomOut } = useReactFlow();
+  const { tool, handMode, focusMode, minimapVisible } = useCanvasView();
+  const { setTool, toggleHandMode, toggleFocusMode, toggleMinimap } = useCanvasView.getState();
+  const mapFits = useMinimapFits();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const showNotes = notesOpen && canNote;
+  return (
+    <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
+      <div
+        role="toolbar"
+        aria-label={t("canvas.controls")}
+        className="bg-surface absolute bottom-3 left-3 z-(--z-overlay) flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-lg border p-1"
+      >
+        <Action label={t("canvas.zoom_in")} icon={ZoomIn} onClick={() => void zoomIn()} />
+        <Action label={t("canvas.zoom_out")} icon={ZoomOut} onClick={() => void zoomOut()} />
+        <Action label={t("canvas.fit_view")} icon={Maximize} onClick={onFit} />
+        <Action
+          label={t("canvas.tidy", { defaultValue: "Tidy up" })}
+          icon={Network}
+          onClick={onTidy}
+        />
+        {DIVIDER}
+        <Action
+          label={t("canvas.hand_tool", { defaultValue: "Hand tool" })}
+          icon={Hand}
+          aria-pressed={handMode}
+          onClick={toggleHandMode}
+          className={TOGGLE}
+        />
+        <Action
+          label={t("toolbar.focus_mode")}
+          icon={Focus}
+          aria-pressed={focusMode}
+          onClick={toggleFocusMode}
+          className={TOGGLE}
+        />
+        <Action
+          label={t("canvas.minimap")}
+          icon={MapIcon}
+          aria-pressed={minimapVisible && mapFits}
+          disabled={!mapFits}
+          onClick={toggleMinimap}
+          className={TOGGLE}
+        />
+        {DIVIDER}
+        <Action
+          label={t("canvas.notes_tool", { defaultValue: "Notes" })}
+          icon={Pencil}
+          aria-expanded={showNotes}
+          disabled={!canNote}
+          onClick={() => {
+            setNotesOpen(!showNotes);
+            setTool("select");
+          }}
+          className="aria-expanded:bg-surface-2"
+        />
+        {showNotes &&
+          (
+            [
+              ["text", t("canvas.notes_text", { defaultValue: "Text box" }), Type],
+              ["arrow", t("canvas.notes_arrow", { defaultValue: "Arrow" }), MoveUpRight],
+            ] as const
+          ).map(([kind, label, icon]) => (
+            <Action
+              key={kind}
+              label={label}
+              icon={icon}
+              aria-pressed={tool === kind}
+              onClick={() => {
+                setTool(tool === kind ? "select" : kind);
+              }}
+              className={TOGGLE}
+            />
+          ))}
+      </div>
+    </Tooltip.Provider>
+  );
 }
 
 interface SkeletonCanvasProps {
@@ -123,7 +295,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const project = useProject((s) => s.project);
   const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
-  const { entered, region, focusMode } = useCanvasView();
+  const { entered, region, focusMode, handMode } = useCanvasView();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
@@ -137,6 +309,14 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   };
   const pane = useRef<HTMLDivElement>(null);
   const [insert, setInsert] = useState<Insert | null>(null);
+  const [portPick, setPortPick] = useState<{
+    at: XYPosition;
+    source: string;
+    target: string;
+    pairs: readonly PortPair[];
+    replaceEdgeId?: string;
+    current?: PortPair;
+  } | null>(null);
   const [palette, setPalette] = useState(false);
   const closeInsert = useCallback(() => {
     setInsert(null);
@@ -230,16 +410,41 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     "auto-layout": runAutoLayout,
   });
 
+  useEffect(
+    () => registerCommandHandler("view.toggle_minimap", useCanvasView.getState().toggleMinimap),
+    [],
+  );
+  // Where a block added without a drop point goes (`addSmart`); unknown while the canvas is hidden.
+  useEffect(() => {
+    useCanvasView.setState({
+      center: () => {
+        const box = pane.current?.getBoundingClientRect();
+        if (box === undefined || box.width === 0) return undefined;
+        return flow.current?.screenToFlowPosition({
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+        });
+      },
+    });
+    return () => {
+      useCanvasView.setState({ center: null });
+    };
+  }, []);
+
   // Centre on a node when the Run HUD progress pill is clicked (TASKS.md T4.09b).
   useEffect(() => {
     if (focusNodeRequest === null) return;
     const target = flow.current?.getNodes().find((n) => n.id === focusNodeRequest.nodeId);
     if (target === undefined) return;
     const zoom = Math.max(flow.current?.getZoom() ?? 1, 0.9);
-    void flow.current?.setCenter(target.position.x + 96, target.position.y + 40, {
-      zoom,
-      duration: 200,
-    });
+    void flow.current?.setCenter(
+      target.position.x + CARD_WIDTH / 2,
+      target.position.y + CARD_HEIGHT / 2,
+      {
+        zoom,
+        duration: 200,
+      },
+    );
   }, [focusNodeRequest]);
 
   // Showing another tab: its own viewport, else fit its blocks (after they are measured).
@@ -257,7 +462,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
 
   // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
   useEffect(() => {
-    useCanvasView.setState({ entered: null, region: null });
+    useCanvasView.setState({ entered: null, region: null, notes: [], tool: "select" });
   }, [active]);
   useEffect(() => {
     if (entered !== null && inGroup === null) useCanvasView.getState().leave();
@@ -292,10 +497,24 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
     };
   }, [inGroup, insert, palette, sheet]);
 
-  // A block added without a drop point may land outside the view: bring everything into view.
+  // A block added without a drop point may land outside the view: bring everything into view then.
+  // One that can be seen leaves the view alone, except the first, which a fit centres.
   useEffect(() => {
     if (unplaced === 0) return;
-    const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));
+    const frame = requestAnimationFrame(() => {
+      const { nodes: all } = usePipeline.getState();
+      const added = all.at(-1);
+      const box = pane.current?.getBoundingClientRect();
+      if (flow.current === null || added === undefined || box === undefined) return;
+      const { x, y, width, height } = rectOf(added);
+      const { x: left, y: top, zoom } = flow.current.getViewport();
+      const seen =
+        x * zoom + left >= 0 &&
+        y * zoom + top >= 0 &&
+        (x + width) * zoom + left <= box.width &&
+        (y + height) * zoom + top <= box.height;
+      if (all.length === 1 || !seen) void flow.current.fitView(FIT);
+    });
     return () => {
       cancelAnimationFrame(frame);
     };
@@ -358,7 +577,9 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         from.side === "source"
           ? { source: from.nodeId, sourceHandle: from.handle, target: id, targetHandle: port }
           : { source: id, sourceHandle: port, target: from.nodeId, targetHandle: from.handle };
-      if (why(c) === null) connect(c);
+      const reason = why(c);
+      if (reason === null) connect(c);
+      else setRefused({ text: refusalText(reason, t), at: insert.at });
     }
     endBatch();
   };
@@ -366,7 +587,30 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   const offered =
     wire === undefined
       ? (blocks ?? [])
-      : (blocks ?? []).filter((b) => matchingPort(b, wire.side, wire.type, compatibility) !== null);
+      : (blocks ?? []).filter((b) => {
+          const port = matchingPort(b, wire.side, wire.type, compatibility);
+          if (port === null) return false;
+          // Exclude blocks that the T8 unsupervised-model rule would refuse (S6).
+          const fromNode = nodes.find((n) => n.id === wire.nodeId);
+          if (fromNode === undefined) return true;
+          const probeId = "__probe__";
+          const probeNodes = [fromNode, { id: probeId, data: { blockId: b.block_id } }];
+          const probeWire =
+            wire.side === "source"
+              ? {
+                  source: fromNode.id,
+                  sourceHandle: wire.handle,
+                  target: probeId,
+                  targetHandle: port,
+                }
+              : {
+                  source: probeId,
+                  sourceHandle: port,
+                  target: fromNode.id,
+                  targetHandle: wire.handle,
+                };
+          return refusal(probeWire, probeNodes, [], blocks ?? [], compatibility) === null;
+        });
   const commands: PaletteCommand[] = [
     { id: "run", label: t("commands.run"), run: runAll },
     { id: "fit", label: t("commands.fit"), run: fitAll },
@@ -390,33 +634,94 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
   ];
 
   const onConnectEnd = (event: MouseEvent | TouchEvent, end: FinalConnectionState) => {
-    // A wire let go on the empty canvas opens quick insert, filtered to blocks it can feed.
     const target = event.target instanceof Element ? event.target : null;
     const point = "changedTouches" in event ? event.changedTouches[0] : event;
-    if (
-      end.toHandle === null &&
-      end.fromHandle?.id != null &&
-      point !== undefined &&
-      target?.closest(".react-flow__node, .react-flow__panel") === null
-    ) {
-      const { nodeId, id, type: side } = end.fromHandle;
-      const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
-      const block = blocks?.find((b) => b.block_id === blockId);
-      const port = (side === "source" ? block?.outputs : block?.inputs)?.find(
-        (p) => p.port_id === id,
-      );
-      if (port !== undefined) {
-        openInsert(
-          { x: point.clientX, y: point.clientY },
-          {
-            nodeId,
-            handle: id,
-            side,
-            type: port.port_type,
-          },
-        );
+    if (end.toHandle === null && end.fromHandle?.id != null && point !== undefined) {
+      // Dropped anywhere on another block: connect when one port pair matches, else ask.
+      const hitNode = target?.closest(".react-flow__node");
+      const targetId = hitNode?.getAttribute("data-id") ?? null;
+      if (targetId !== null && targetId !== end.fromHandle.nodeId) {
+        const now = usePipeline.getState();
+        const fromSide = end.fromHandle.type;
+        const sourceId = fromSide === "source" ? end.fromHandle.nodeId : targetId;
+        const destId = fromSide === "source" ? targetId : end.fromHandle.nodeId;
+        const sourceNode = now.nodes.find((n) => n.id === sourceId);
+        const destNode = now.nodes.find((n) => n.id === destId);
+        if (sourceNode !== undefined && destNode !== undefined) {
+          const allPairs = compatiblePorts(
+            sourceNode,
+            destNode,
+            blocks ?? [],
+            now.edges,
+            compatibility,
+          );
+          const pairs = allPairs.filter(
+            (p) =>
+              (fromSide === "source" ? p.sourcePort.port_id : p.targetPort.port_id) ===
+              end.fromHandle?.id,
+          );
+          if (pairs.length === 1 && pairs[0] !== undefined) {
+            connect({
+              source: sourceId,
+              sourceHandle: pairs[0].sourcePort.port_id,
+              target: destId,
+              targetHandle: pairs[0].targetPort.port_id,
+            });
+          } else if (pairs.length > 1) {
+            const box = pane.current?.getBoundingClientRect();
+            if (box !== undefined) {
+              setPortPick({
+                at: { x: point.clientX - box.left, y: point.clientY - box.top },
+                source: sourceId,
+                target: destId,
+                pairs,
+              });
+            }
+          } else {
+            const fromBlock = blocks?.find((b) => b.block_id === sourceNode.data.blockId);
+            const destBlock = blocks?.find((b) => b.block_id === destNode.data.blockId);
+            const firstOut =
+              fromSide === "source" ? end.fromHandle.id : (fromBlock?.outputs[0]?.port_id ?? null);
+            const firstIn =
+              fromSide === "target" ? end.fromHandle.id : (destBlock?.inputs[0]?.port_id ?? null);
+            const reason = why({
+              source: sourceId,
+              sourceHandle: firstOut,
+              target: destId,
+              targetHandle: firstIn,
+            });
+            const box = pane.current?.getBoundingClientRect();
+            if (reason !== null && box !== undefined) {
+              setRefused({
+                text: refusalText(reason, t),
+                at: { x: point.clientX - box.left, y: point.clientY - box.top },
+              });
+            }
+          }
+        }
+        return;
       }
-      return;
+      // A wire let go on the empty canvas opens quick insert, filtered to blocks it can feed.
+      if (target?.closest(".react-flow__node, .react-flow__panel") === null) {
+        const { nodeId, id, type: side } = end.fromHandle;
+        const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
+        const block = blocks?.find((b) => b.block_id === blockId);
+        const port = (side === "source" ? block?.outputs : block?.inputs)?.find(
+          (p) => p.port_id === id,
+        );
+        if (port !== undefined) {
+          openInsert(
+            { x: point.clientX, y: point.clientY },
+            {
+              nodeId,
+              handle: id,
+              side,
+              type: port.port_type,
+            },
+          );
+        }
+        return;
+      }
     }
     if (end.isValid !== false || end.fromHandle === null || end.toHandle === null) return;
     const c = toConnection(end.fromHandle, end.toHandle);
@@ -470,6 +775,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         nodes={view.nodes}
         edges={view.edges}
         nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
         onNodesChange={(changes) => {
           // Only the drawn pipeline's nodes are in the store; group nodes keep their size here.
           const mine = changes.filter((c) => "id" in c && nodes.some((n) => n.id === c.id));
@@ -498,6 +804,14 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         onDelete={endBatch}
         deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
+        minZoom={0.25}
+        selectionOnDrag
+        selectionMode={SelectionMode.Partial}
+        panOnDrag={handMode ? true : PAN_BUTTONS}
+        panOnScroll
+        zoomOnPinch
+        proOptions={NO_WATERMARK}
+        className={CANVAS}
         onDoubleClick={(event) => {
           if (
             event.target instanceof Element &&
@@ -507,10 +821,6 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
           }
         }}
         ariaLabelConfig={{
-          "controls.ariaLabel": t("canvas.controls"),
-          "controls.zoomIn.ariaLabel": t("canvas.zoom_in"),
-          "controls.zoomOut.ariaLabel": t("canvas.zoom_out"),
-          "controls.fitView.ariaLabel": t("canvas.fit_view"),
           "minimap.ariaLabel": t("canvas.minimap"),
         }}
         connectionRadius={SNAP_RADIUS}
@@ -527,6 +837,30 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         }}
         onConnect={connect}
         onConnectEnd={onConnectEnd}
+        onEdgeDoubleClick={(event, edge) => {
+          const box = pane.current?.getBoundingClientRect();
+          if (box === undefined) return;
+          const now = usePipeline.getState();
+          const sourceNode = now.nodes.find((n) => n.id === edge.source);
+          const destNode = now.nodes.find((n) => n.id === edge.target);
+          if (sourceNode === undefined || destNode === undefined) return;
+          const without = now.edges.filter((e) => e.id !== edge.id);
+          const pairs = compatiblePorts(sourceNode, destNode, blocks ?? [], without, compatibility);
+          if (pairs.length <= 1) return;
+          const current = pairs.find(
+            (p) =>
+              p.sourcePort.port_id === edge.sourceHandle &&
+              p.targetPort.port_id === edge.targetHandle,
+          );
+          setPortPick({
+            at: { x: event.clientX - box.left, y: event.clientY - box.top },
+            source: edge.source,
+            target: edge.target,
+            pairs,
+            replaceEdgeId: edge.id,
+            current,
+          });
+        }}
         onNodeDoubleClick={(_, node) => {
           if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
           if (node.type !== "library") return;
@@ -537,6 +871,9 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         }}
         onNodeClick={(_, node) => {
           if (node.type === "library") useCanvasView.getState().select(null);
+        }}
+        onSelectionStart={() => {
+          useCanvasView.getState().select(null);
         }}
         onPaneClick={() => {
           useCanvasView.getState().select(null);
@@ -563,13 +900,9 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         }}
       >
         <Background gap={16} size={1} color="var(--border)" />
-        <MiniMap
-          position="bottom-right"
-          nodeColor={minimapColor}
-          nodeBorderRadius={2}
-          style={MINIMAP_SIZE}
-        />
-        <Controls position="bottom-right" showInteractive={false} fitViewOptions={FIT} />
+        {inGroup === null && <CanvasNotes key={active ?? "none"} />}
+        <Overview hasNodes={nodes.length > 0} />
+        <CanvasControls onFit={fitAll} onTidy={runAutoLayout} canNote={inGroup === null} />
         {sheet && (
           <ShortcutSheet
             onClose={() => {
@@ -599,6 +932,7 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
         )}
         {chosen.length >= 2 && inGroup === null && (
           <SelectionBar
+            bounds={boundsOf(chosen)}
             count={chosen.length}
             canGroup={groupable({ nodes, groups }).length >= 2}
             onGroup={() => {
@@ -637,6 +971,58 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
             style={{ left: insert.at.x, top: insert.at.y }}
           />
         )}
+        {portPick !== null && (
+          <PortPickerPopover
+            at={portPick.at}
+            pairs={portPick.pairs}
+            current={portPick.current}
+            onPick={(pair) => {
+              const now = usePipeline.getState();
+              const candidate = {
+                source: portPick.source,
+                sourceHandle: pair.sourcePort.port_id,
+                target: portPick.target,
+                targetHandle: pair.targetPort.port_id,
+              };
+              if (portPick.replaceEdgeId !== undefined) {
+                const unchanged =
+                  portPick.current !== undefined &&
+                  portPick.current.sourcePort.port_id === pair.sourcePort.port_id &&
+                  portPick.current.targetPort.port_id === pair.targetPort.port_id;
+                const exists = now.edges.some((e) => e.id === portPick.replaceEdgeId);
+                if (!unchanged && exists) {
+                  const without = now.edges.filter((e) => e.id !== portPick.replaceEdgeId);
+                  if (
+                    refusal(candidate, now.nodes, without, blocks ?? [], compatibility) === null
+                  ) {
+                    // Update the edge in place so input order (e.g. validate.compare) stays stable (S4).
+                    usePipeline.setState((s) => ({
+                      edges: s.edges.map((e) =>
+                        e.id === portPick.replaceEdgeId
+                          ? {
+                              ...e,
+                              sourceHandle: candidate.sourceHandle,
+                              targetHandle: candidate.targetHandle,
+                            }
+                          : e,
+                      ),
+                    }));
+                  }
+                }
+              } else if (
+                now.nodes.some((n) => n.id === candidate.source) &&
+                now.nodes.some((n) => n.id === candidate.target) &&
+                why(candidate) === null
+              ) {
+                connect(candidate);
+              }
+              setPortPick(null);
+            }}
+            onClose={() => {
+              setPortPick(null);
+            }}
+          />
+        )}
         {palette && (
           <BlockPicker
             label={t("picker.palette")}
@@ -644,7 +1030,8 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
             commands={commands}
             onPick={(blockId) => {
               useLibraryPrefs.getState().recordRecent(blockId);
-              add(blockId);
+              const center = useCanvasView.getState().center?.();
+              addSmart(blockId, { blocks: blocks ?? [], compatibility, center });
             }}
             onClose={closePalette}
             style={{ left: "50%", top: 12, translate: "-50% 0" }}

@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/canvas/StartScreen.test.tsx — the way in when the canvas is empty
+// (plan_phase7.md §3.4, F-11, U07).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "@/i18n";
+
+import { EngineRequestError } from "@/api/client";
+import { notifyDatasetsChanged } from "@/data/importData";
+import { usePipeline } from "@/state/pipeline";
+
+import { StartScreen, type StartScreenProps } from "./StartScreen";
+
+const engine = vi.hoisted(() => ({
+  datasets: [] as object[],
+  error: null as Error | null,
+  routes: [] as string[],
+}));
+const dispatch = vi.hoisted(() => vi.fn());
+
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: (_c: unknown, _method: string, route: string) => {
+    engine.routes.push(route);
+    if (route !== "/api/v1/projects/{project_id}/datasets")
+      return Promise.resolve({
+        templates: [
+          {
+            template_id: "tpl_explore_pca",
+            kind: "builtin",
+            title_key: "templates.explore_pca.title",
+            name: null,
+            description_key: "templates.explore_pca.description",
+            task: "exploration",
+            n_nodes: 3,
+          },
+        ],
+        warnings: [],
+      });
+    return engine.error === null
+      ? Promise.resolve({ datasets: engine.datasets })
+      : Promise.reject(engine.error);
+  },
+}));
+vi.mock("@/state/commands", () => ({ dispatchCommand: dispatch }));
+
+const GASOLINE = { dataset_id: "ds_1", name: "Gasoline NIR", n_samples: 60, n_variables: 401 };
+const CORN = { dataset_id: "ds_2", name: "Corn", n_samples: 80, n_variables: 1557 };
+
+function show(props: Partial<StartScreenProps> = {}) {
+  const onImport = vi.fn();
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <StartScreen projectId="prj_1" importError={null} onImport={onImport} {...props} />
+    </QueryClientProvider>,
+  );
+  return onImport;
+}
+
+/** Levels of the headings, in reading order. */
+const levels = () => screen.getAllByRole("heading").map((h) => Number(h.tagName.slice(1)));
+
+beforeEach(() => {
+  engine.datasets = [];
+  engine.error = null;
+  engine.routes = [];
+  dispatch.mockReset();
+  usePipeline.setState({ meta: null, nodes: [], edges: [], unplaced: 0, next: 1 });
+  usePipeline.temporal.getState().clear();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("StartScreen without a project", () => {
+  it("offers New project and Open project, and asks the engine for nothing", () => {
+    show({ projectId: undefined });
+    expect(screen.getByRole("heading", { name: "Welcome to VibeChem", level: 2 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+    expect(dispatch.mock.calls).toEqual([["file.new_project"], ["file.open_project"]]);
+    expect(screen.queryByRole("button", { name: "Import data" })).toBeNull();
+    expect(engine.routes).toEqual([]);
+  });
+});
+
+describe("StartScreen with an empty project", () => {
+  it("imports data and shows the templates, without an empty dataset list", async () => {
+    const onImport = show();
+    await screen.findByRole("button", { name: /Explore: PCA/ });
+    fireEvent.click(screen.getByRole("button", { name: "Import data" }));
+    expect(onImport).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: "Start from a template" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Use an existing dataset" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows why an import failed", () => {
+    show({ importError: new EngineRequestError(500) });
+    expect(screen.getByRole("alert").textContent).toBe("The engine returned an error (HTTP 500).");
+  });
+
+  it("shows a failed dataset list as an alert", async () => {
+    engine.error = new EngineRequestError(500);
+    show();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The engine returned an error (HTTP 500).",
+    );
+  });
+});
+
+describe("StartScreen with datasets in the project", () => {
+  it("lists them by name and size, with headings in order", async () => {
+    engine.datasets = [GASOLINE, CORN];
+    show();
+    const list = await screen.findByRole("list", { name: "Use an existing dataset" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Gasoline NIR · 60 × 401", "Corn · 80 × 1,557"]);
+    expect(levels()).toEqual([2, 3, 2]);
+  });
+
+  it("puts the clicked dataset on the canvas as one undo step", async () => {
+    engine.datasets = [GASOLINE, CORN];
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: /^Corn/ }));
+    expect(usePipeline.getState().nodes.map((n) => n.data)).toEqual([
+      { blockId: "data.dataset", params: { dataset_id: "ds_2" } },
+    ]);
+    act(() => {
+      usePipeline.temporal.getState().undo();
+    });
+    expect(usePipeline.getState().nodes).toEqual([]);
+  });
+
+  it("reads the list again when the datasets change", async () => {
+    engine.datasets = [GASOLINE];
+    show();
+    await screen.findByRole("button", { name: /^Gasoline NIR/ });
+    engine.datasets = [GASOLINE, CORN];
+    act(notifyDatasetsChanged);
+    expect(await screen.findByRole("button", { name: /^Corn/ })).toBeTruthy();
+  });
+});

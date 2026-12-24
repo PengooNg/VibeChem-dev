@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The canvas around the blocks: control bar, Fit, minimap, selection bar and placing a block from the
+// palette, in a real React Flow with a canvas box of a given size (jsdom has no layout).
+import "@/i18n";
+
+import { getViewportForBounds } from "@xyflow/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useCanvasView } from "@/state/canvasView";
+import { dispatchCommand } from "@/state/commands";
+import { usePipeline } from "@/state/pipeline";
+
+const port = (port_id: string, port_type: string) => ({
+  port_id,
+  port_type,
+  required: true,
+  multiple: false,
+});
+vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: blocks }) }));
+vi.mock("./usePortTypes", () => ({
+  usePortTypes: () => ({ data: { compatibility: [] }, error: null }),
+}));
+vi.mock("./LibraryNode", () => ({ LibraryNode: () => null }));
+
+const blocks = ["preprocess.snv", "model.pls"].map((block_id) => ({
+  block_id,
+  block_class: block_id.split(".")[0],
+  title_key: `blocks.${block_id}.title`,
+  tooltip_key: `blocks.${block_id}.tip`,
+  search_key: `blocks.${block_id}.search`,
+  cost: "light",
+  tier: "P0",
+  inputs: [port("spectra", "Spectra")],
+  outputs: [port("spectra", "Spectra")],
+}));
+
+import { SkeletonCanvas } from "./SkeletonCanvas";
+
+const BLOCK = { width: 180, height: 80 };
+let canvas = { width: 1200, height: 700 };
+const state = () => usePipeline.getState();
+const button = (name: string) => screen.getByRole("button", { name });
+const pressed = (name: string) => button(name).getAttribute("aria-pressed");
+const minimap = () => document.querySelector(".react-flow__minimap");
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => canvas.width);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => canvas.height);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 0, canvas.width, canvas.height),
+  );
+});
+beforeEach(() => {
+  canvas = { width: 1200, height: 700 };
+  usePipeline.setState({
+    meta: null,
+    nodes: [],
+    edges: [],
+    groups: [],
+    frames: [],
+    annotations: [],
+    unplaced: 0,
+    next: 1,
+  });
+  useCanvasView.setState({
+    entered: null,
+    region: null,
+    focusMode: false,
+    handMode: false,
+    minimapVisible: true,
+    tool: "select",
+    notes: [],
+  });
+});
+afterEach(cleanup);
+
+/** Blocks at the given places, measured, the first `selected` of them selected. */
+function draw(places: [number, number][], selected = 0) {
+  for (const [x, y] of places) state().add("preprocess.snv", { x, y });
+  usePipeline.setState((s) => ({
+    nodes: s.nodes.map((n, i) => ({ ...n, measured: BLOCK, selected: i < selected })),
+  }));
+}
+
+describe("control bar", () => {
+  it("zooms, and fits with a 10 % margin (F-07)", async () => {
+    draw([
+      [0, 0],
+      [1600, 300],
+    ]);
+    render(<SkeletonCanvas />);
+    const zoom = () =>
+      Number(
+        /scale\(([\d.]+)\)/.exec(
+          document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "",
+        )?.[1],
+      );
+    const bounds = { x: 0, y: 0, width: 1780, height: 380 };
+    const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.25, 1.25, 0.1);
+    await waitFor(() => {
+      expect(Number.isFinite(zoom())).toBe(true);
+    });
+    // Wait for React Flow's initial tab-fit rAF so Fit and Zoom never overlap under CPU load.
+    await new Promise((r) => setTimeout(r, 40));
+    fireEvent.click(button("Fit all blocks"));
+    await waitFor(() => {
+      expect(zoom()).toBeCloseTo(fitted, 3);
+    });
+    fireEvent.click(button("Zoom in"));
+    await waitFor(() => {
+      expect(zoom()).toBeCloseTo(fitted * 1.2, 3);
+    });
+    fireEvent.click(button("Zoom out"));
+    await waitFor(() => {
+      expect(zoom()).toBeCloseTo(fitted, 3);
+    });
+  });
+
+  it("tidies up as one undo entry", () => {
+    draw([
+      [500, 500],
+      [0, 0],
+    ]);
+    render(<SkeletonCanvas />);
+    const before = state().nodes.map((n) => n.position);
+    fireEvent.click(button("Tidy up"));
+    expect(state().nodes.map((n) => n.position)).not.toEqual(before);
+    act(() => {
+      usePipeline.temporal.getState().undo();
+    });
+    expect(state().nodes.map((n) => n.position)).toEqual(before);
+  });
+
+  it("switches the hand tool, focus mode and the minimap, and shows which are on", () => {
+    draw([[0, 0]]);
+    render(<SkeletonCanvas />);
+    const pane = () => document.querySelector(".react-flow__pane")?.classList;
+    expect(pressed("Hand tool")).toBe("false");
+    expect(pane()?.contains("selection")).toBe(true); // a drag selects
+    fireEvent.click(button("Hand tool"));
+    expect(pressed("Hand tool")).toBe("true");
+    expect(pane()?.contains("draggable")).toBe(true); // a drag pans
+    expect(pane()?.contains("selection")).toBe(false);
+    fireEvent.click(button("Focus mode"));
+    expect(pressed("Focus mode")).toBe("true");
+    expect(useCanvasView.getState().focusMode).toBe(true);
+    expect(minimap()).not.toBeNull();
+    fireEvent.click(button("Minimap"));
+    expect(pressed("Minimap")).toBe("false");
+    expect(minimap()).toBeNull();
+  });
+
+  it("opens the Text box and Arrow tools; Esc goes back to selecting", () => {
+    render(<SkeletonCanvas />);
+    expect(screen.queryByRole("button", { name: "Text box" })).toBeNull();
+    fireEvent.click(button("Notes"));
+    fireEvent.click(button("Arrow"));
+    expect(pressed("Arrow")).toBe("true");
+    expect(screen.getByTestId("note-layer")).toBeDefined();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(pressed("Arrow")).toBe("false");
+    fireEvent.click(button("Text box"));
+    fireEvent.click(screen.getByTestId("note-layer"));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Note text" }));
+  });
+});
+
+describe("minimap (F-12)", () => {
+  it("is 120 × 80 px, answers the menu command, and carries no React Flow watermark", () => {
+    draw([[0, 0]]);
+    render(<SkeletonCanvas />);
+    expect((minimap() as HTMLElement).style.width).toBe("120px");
+    expect((minimap() as HTMLElement).style.height).toBe("80px");
+    expect(document.querySelector(".react-flow__attribution")).toBeNull();
+    act(() => void dispatchCommand("view.toggle_minimap"));
+    expect(minimap()).toBeNull();
+    act(() => void dispatchCommand("view.toggle_minimap"));
+    expect(minimap()).not.toBeNull();
+  });
+
+  it("hides when the canvas has no blocks", () => {
+    render(<SkeletonCanvas />);
+    expect(minimap()).toBeNull();
+  });
+
+  it("goes away on a narrow canvas (< 680 px)", () => {
+    draw([[0, 0]]);
+    canvas = { width: 679, height: 700 };
+    render(<SkeletonCanvas />);
+    expect(minimap()).toBeNull();
+    expect(button("Minimap").hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("selection bar", () => {
+  it("floats above the box around the selected blocks, kept inside the canvas", () => {
+    draw(
+      [
+        [100, 300],
+        [500, 200],
+      ],
+      2,
+    );
+    render(<SkeletonCanvas />);
+    // The box runs from x 100 to 680 and starts at y 200 (zoom 1): centred on 390, 8 px above 200.
+    const bar = screen.getByRole("toolbar", { name: "Arrange selected blocks" });
+    expect(bar.style.translate).toBe(
+      "clamp(8px, calc(390px - 50%), calc(1192px - 100%)) clamp(8px, calc(192px - 100%), calc(692px - 100%))",
+    );
+  });
+});
+
+describe("palette", () => {
+  const pick = async () => {
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    fireEvent.click(await screen.findByRole("option", { name: /PLS regression/ }));
+  };
+
+  it("puts a block in the middle of the view", async () => {
+    render(<SkeletonCanvas />);
+    await pick();
+    expect(state().nodes[0]?.position).toEqual({ x: 504, y: 294 });
+  });
+
+  it("puts it beside the selected block and wires it on", async () => {
+    draw([[100, 100]], 1);
+    render(<SkeletonCanvas />);
+    await pick();
+    expect(state().nodes[1]?.position).toEqual({ x: 300, y: 100 });
+    expect(state().edges).toMatchObject([{ source: "nd_1", target: "nd_2" }]);
+  });
+});
