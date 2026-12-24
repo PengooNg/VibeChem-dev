@@ -168,11 +168,15 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
   const canPopOut = hasProject && window.vibechem?.openPopout !== undefined;
   return (
     <>
-      {/* Beside the drawer (its 23.75rem and margins) or its icon strip, never under it. */}
+      {/* Beside the drawer (its 23.75rem, 29rem on wide screens, and margins) or its icon strip, never under it. */}
       <div
         ref={cards}
         className={`pointer-events-none absolute inset-y-0 left-0 ${
-          drawerOpen ? "right-[24.5rem] @max-2xl/canvas:hidden" : focusMode ? "right-0" : "right-14"
+          drawerOpen
+            ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden"
+            : focusMode
+              ? "right-0"
+              : "right-14"
         }`}
       >
         {showRegion ? (
