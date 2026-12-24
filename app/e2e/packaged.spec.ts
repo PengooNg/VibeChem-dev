@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
 
 import { roomy } from "./pointer";
+import { clickOpenProject } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const executablePath = process.env["VIBECHEM_PACKAGED_APP"];
@@ -40,7 +41,7 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
 
     await seedSnvProject(window, folder, { baseline: true });
     // Opening and running go through the page: the engine accepted the app origin (CORS + Origin check).
-    await window.getByRole("button", { name: "Open project" }).click({ timeout: 90_000 });
+    await clickOpenProject(window, { timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
     await window.getByRole("button", { name: "Run", exact: true }).click();
     // The baseline node runs pybaselines inside the frozen engine (T6.02).

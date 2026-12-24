@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Canvas shortcuts: key map (UI_GUIDE.md §8) and the C12 guard.
-import { describe, expect, it } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ignoredKey, shortcutFor } from "./shortcuts";
+import { dispatchCommand } from "@/state/commands";
+import { usePipeline } from "@/state/pipeline";
+
+import { type Action, ignoredKey, shortcutFor, useShortcuts } from "./shortcuts";
 
 const press = (key: string, init: KeyboardEventInit = {}) =>
   new KeyboardEvent("keydown", { key, ...init });
@@ -68,5 +72,52 @@ describe("ignoredKey (C12)", () => {
   it("lets keys on the canvas through", () => {
     expect(from(document.createElement("div"))).toBe(false);
     expect(from(document.createElement("button"))).toBe(false);
+  });
+});
+
+describe("useShortcuts", () => {
+  afterEach(() => {
+    cleanup();
+    usePipeline.setState({ nodes: [], edges: [], next: 1 });
+    usePipeline.temporal.getState().clear();
+  });
+  /** Every action's handler, recording the actions the canvas runs itself. */
+  const setup = () => {
+    const ran = vi.fn<(action: Action) => void>();
+    const handlers = new Proxy({} as Record<Action, () => void>, {
+      get: (_target, action) => () => {
+        ran(action as Action);
+      },
+    });
+    renderHook(() => {
+      useShortcuts(handlers);
+    });
+    return ran;
+  };
+  const type = (key: string, init: KeyboardEventInit = {}) => {
+    act(() => {
+      window.dispatchEvent(press(key, { cancelable: true, ...init }));
+    });
+  };
+
+  it("runs app commands through the registry, and the canvas's own actions itself", () => {
+    const ran = setup();
+    act(() => void usePipeline.getState().add("preprocess.snv"));
+    type("z", { ctrlKey: true });
+    expect(usePipeline.getState().nodes).toHaveLength(0);
+    type("y", { ctrlKey: true });
+    expect(usePipeline.getState().nodes).toHaveLength(1);
+    expect(ran).not.toHaveBeenCalled();
+    type("k", { ctrlKey: true });
+    expect(ran).toHaveBeenLastCalledWith("palette");
+  });
+
+  it("gives the menu the canvas's Fit and shortcut sheet", () => {
+    const ran = setup();
+    act(() => void usePipeline.getState().add("preprocess.snv"));
+    dispatchCommand("view.fit");
+    dispatchCommand("help.shortcuts");
+    type("f");
+    expect(ran.mock.calls).toEqual([["fit"], ["sheet"], ["fit"]]);
   });
 });

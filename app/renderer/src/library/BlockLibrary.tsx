@@ -2,28 +2,41 @@
 // app/renderer/src/library/BlockLibrary.tsx — block library panel (UI_GUIDE.md §5, §7; F-01, F-08).
 //
 // Entries come from `GET /blocks`, grouped by class and searchable. An entry is dragged onto the
-// canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Favourite and
-// recently used blocks are listed above the class groups (TASKS.md T6.17a).
+// canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Each class is a
+// collapsible section under a solid colour banner (DC-15). Favourites are listed above the
+// sections; recently used blocks drop down from the search box while it has the focus.
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Star } from "lucide-react";
+import { ChevronDown, Star } from "lucide-react";
+import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
-import { Glyph } from "@/canvas/glyphs/Glyph";
-import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { LearnPopover } from "@/learn/LearnPopover";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
 import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
+import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
-import { groupBlocks, type LibraryItem } from "./groupBlocks";
+import { groupBlocks, type LibraryGroup, type LibraryItem } from "./groupBlocks";
 import { useBlocks } from "./useBlocks";
 
 /** UI_GUIDE.md §7: tooltips open after 400 ms of hover (at once on keyboard focus). */
 const TIP_DELAY_MS = 400;
+/** After one tooltip was open, the next row's opens at once within this time. */
+const TIP_SKIP_DELAY_MS = 150;
+
+/** Banner colour of a block class (`ui/tokens.css`); a class without its own token uses Data's. */
+const bannerColor = (blockClass: string) =>
+  `var(--banner-${blockClass === "validate" ? "validation" : blockClass}, var(--banner-data))`;
+
+/** Dynamic variants, because an exiting element only sees the latest transition through `custom`. */
+const SECTION_VARIANTS = {
+  open: (transition: Transition) => ({ height: "auto", transition }),
+  collapsed: (transition: Transition) => ({ height: 0, transition }),
+};
 
 function Entry({
   item,
@@ -56,19 +69,14 @@ function Entry({
         useLibraryPrefs.getState().recordRecent(item.blockId);
         onAdd(item.blockId);
       }}
-      className="hover:bg-surface-2 focus-visible:ring-ring flex min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+      className="hover:bg-surface-2 focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center rounded-md px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <span
-        className="shrink-0"
-        style={{ color: `var(--block-${GLYPHS[item.blockId]?.cls ?? "data"})` }}
-      >
-        <Glyph name={item.blockId} size={20} />
-      </span>
       <span className="min-w-0 break-words">{item.title}</span>
     </button>
   );
   // The star is a sibling of the entry button: it toggles the favourite without adding the
-  // block or breaking the drag (UI_GUIDE.md §0 C1 keeps its hit area at 32 × 32 px).
+  // block or breaking the drag (UI_GUIDE.md §0 C1 keeps its hit area at 32 × 32 px). An unset star
+  // shows only while its row is hovered or has the focus.
   const star = (
     <button
       type="button"
@@ -78,7 +86,11 @@ function Entry({
       onClick={() => {
         useLibraryPrefs.getState().toggleFavorite(item.blockId);
       }}
-      className="hover:bg-surface-2 focus-visible:ring-ring inline-flex min-h-8 min-w-8 shrink-0 cursor-default items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
+      className={`hover:bg-surface-2 focus-visible:ring-ring inline-flex min-h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-opacity duration-(--dur-1) focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none ${
+        isFav
+          ? "opacity-100"
+          : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+      }`}
     >
       <Star
         aria-hidden
@@ -118,35 +130,98 @@ function Entry({
   );
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="group flex items-center gap-1">
       {entry}
       {star}
     </div>
   );
 }
 
-/** One Favourites/Recent row group above the class groups (TASKS.md T6.17a). */
-function PrefSection({
-  label,
-  items,
-  onAdd,
-  onLearnMore,
-}: {
-  label: string;
+interface EntryListProps {
   items: readonly LibraryItem[];
   onAdd: (blockId: string) => void;
   onLearnMore: (blockId: string) => void;
-}) {
+}
+
+function EntryList({ items, onAdd, onLearnMore }: EntryListProps) {
   return (
-    <section aria-label={label} className="mb-3">
+    <ul>
+      {items.map((item) => (
+        <li key={item.blockId}>
+          <Entry item={item} onAdd={onAdd} onLearnMore={onLearnMore} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The Favourites or Recent rows under a plain heading (TASKS.md T6.17a). */
+function PrefSection({ label, ...list }: EntryListProps & { label: string }) {
+  return (
+    <section aria-label={label}>
       <h3 className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">{label}</h3>
-      <ul>
-        {items.map((item) => (
-          <li key={item.blockId}>
-            <Entry item={item} onAdd={onAdd} onLearnMore={onLearnMore} />
-          </li>
-        ))}
-      </ul>
+      <EntryList {...list} />
+    </section>
+  );
+}
+
+/** One block class: a solid colour banner that folds its rows away (DC-15). */
+function ClassSection({
+  group,
+  searching,
+  transition,
+  onToggle,
+  ...list
+}: Omit<EntryListProps, "items"> & {
+  group: LibraryGroup;
+  /** A search opens every section, so no hit hides behind a folded banner. */
+  searching: boolean;
+  transition: Transition;
+  onToggle: (id: string, byPointer: boolean) => void;
+}) {
+  const folded = useLibraryPrefs((s) => s.collapsedSections.includes(group.blockClass));
+  const collapsed = folded && !searching;
+  return (
+    <section aria-label={group.classLabel} className="mb-1.5">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-disabled={searching}
+          onClick={(event) => {
+            // `detail` counts pointer clicks; Enter and Space give 0.
+            if (!searching) onToggle(group.blockClass, event.detail > 0);
+          }}
+          style={{ backgroundColor: bannerColor(group.blockClass) }}
+          className="focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default"
+        >
+          <span className="min-w-0 break-words">{group.classLabel}</span>
+          <motion.span
+            aria-hidden
+            className="inline-flex shrink-0"
+            initial={false}
+            animate={{ rotate: collapsed ? -90 : 0 }}
+            transition={transition}
+          >
+            <ChevronDown size={14} />
+          </motion.span>
+        </button>
+      </h3>
+      <AnimatePresence initial={false} custom={transition}>
+        {!collapsed && (
+          <motion.div
+            key="rows"
+            className="overflow-hidden"
+            custom={transition}
+            variants={SECTION_VARIANTS}
+            initial="collapsed"
+            animate="open"
+            exit="collapsed"
+          >
+            <EntryList items={group.items} {...list} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
@@ -158,6 +233,14 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const favorites = useLibraryPrefs((s) => s.favorites);
   const recent = useLibraryPrefs((s) => s.recent);
   const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const [recentOpen, setRecentOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const suppressRecentOnFocus = useRef(false);
+  // Sections glide only after a pointer click on a banner; the keyboard and searching are instant.
+  const [glide, setGlide] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const transition = glide && reducedMotion !== true ? SPRING_PANEL : INSTANT_TRANSITION;
   const items = (blocks.data ?? []).map((block) => ({
     blockId: block.block_id,
     blockClass: block.block_class,
@@ -167,13 +250,13 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     aliases: t(block.search_key, { defaultValue: "" }),
   }));
   const groups = groupBlocks(items, query, i18n.language);
-  // Favourites and Recent sit above the class groups on an unfiltered list (TASKS.md T6.17a).
+  // Favourites and Recent only complement an unfiltered list (TASKS.md T6.17a).
   const byId = new Map(items.map((item) => [item.blockId, item]));
   const saved = (ids: readonly string[]) =>
     ids.map((id) => byId.get(id)).filter((item): item is LibraryItem => item !== undefined);
-  const showPrefs = query.trim() === "" && blocks.isSuccess;
+  const showPrefs = !searching && blocks.isSuccess;
   const favItems = showPrefs ? saved(favorites) : [];
-  const recentItems = showPrefs ? saved(recent) : [];
+  const recentItems = showPrefs && recentOpen ? saved(recent) : [];
 
   // R88 (e): one polite live region says what was added, replaced by the next add and cleared.
   const [announcement, setAnnouncement] = useState("");
@@ -207,81 +290,117 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       >
         {announcement}
       </span>
-      <div className="flex flex-col gap-2 border-b p-3">
-        <h2 className="text-[13px] font-semibold">{t("library.title")}</h2>
-        <input
-          id={LIBRARY_SEARCH_ID}
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
+      <Tooltip.Provider delayDuration={TIP_DELAY_MS} skipDelayDuration={TIP_SKIP_DELAY_MS}>
+        <div
+          className="relative border-b p-3"
+          onFocus={() => {
+            if (suppressRecentOnFocus.current) {
+              suppressRecentOnFocus.current = false;
+              return;
+            }
+            setRecentOpen(true);
           }}
-          aria-label={t("library.search")}
-          placeholder={t("library.search")}
-          className="bg-surface-2 focus-visible:ring-ring h-8 w-full rounded-md border px-2 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
-        />
-        <p className="text-muted-foreground text-xs">{t("library.hint")}</p>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {blocks.isPending && (
-          <p role="status" className="text-muted-foreground p-2">
-            {t("library.loading")}
-          </p>
-        )}
-        {blocks.isError && (
-          <div className="flex flex-col items-start gap-2 p-2">
-            <p role="alert" className="text-state-error">
-              {errorText(blocks.error, t)}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                void blocks.refetch();
-              }}
-              className="hover:bg-surface-2 focus-visible:ring-ring h-8 rounded-md border px-3 focus-visible:ring-2 focus-visible:outline-none"
-            >
-              {t("library.retry")}
-            </button>
-          </div>
-        )}
-        {blocks.isSuccess && groups.length === 0 && (
-          <p role="status" className="text-muted-foreground p-2 break-words">
-            {items.length === 0 ? t("library.empty") : t("library.no_match", { query })}
-          </p>
-        )}
-        <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
-          {favItems.length > 0 && (
-            <PrefSection
-              label={t("library.favorites")}
-              items={favItems}
-              onAdd={addFromLibrary}
-              onLearnMore={openLearn}
-            />
-          )}
+          onBlur={(event) => {
+            // The focus may move on to a recent block, or into the Learn card a recent block opened.
+            const next = event.relatedTarget;
+            const stays =
+              next instanceof Element &&
+              (event.currentTarget.contains(next) || next.closest("[data-learn-popover]") !== null);
+            if (!stays) setRecentOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              if (document.activeElement !== searchInputRef.current) {
+                suppressRecentOnFocus.current = true;
+                searchInputRef.current?.focus();
+              }
+              setRecentOpen(false);
+            }
+          }}
+        >
+          <input
+            ref={searchInputRef}
+            id={LIBRARY_SEARCH_ID}
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setRecentOpen(true);
+              setGlide(false);
+            }}
+            aria-label={t("library.search")}
+            placeholder={t("library.search_short", { defaultValue: "Search (/)" })}
+            className="bg-surface-2 focus-visible:ring-ring h-8 w-full rounded-md border px-2 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+          />
+          {/* Floats over the list: pushing the rows down would move them away under a click that
+              takes the focus from the search box. */}
           {recentItems.length > 0 && (
-            <PrefSection
-              label={t("library.recent")}
-              items={recentItems}
-              onAdd={addFromLibrary}
-              onLearnMore={openLearn}
-            />
+            <div className="bg-surface absolute inset-x-2 top-full z-(--z-popover) -mt-1 max-h-72 overflow-y-auto rounded-lg border p-1 pt-2 shadow-float">
+              <PrefSection
+                label={t("library.recent")}
+                items={recentItems}
+                onAdd={addFromLibrary}
+                onLearnMore={(blockId) => {
+                  setRecentOpen(false);
+                  openLearn(blockId);
+                }}
+              />
+            </div>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {blocks.isPending && (
+            <p role="status" className="text-muted-foreground p-2">
+              {t("library.loading")}
+            </p>
+          )}
+          {blocks.isError && (
+            <div className="flex flex-col items-start gap-2 p-2">
+              <p role="alert" className="text-state-error">
+                {errorText(blocks.error, t)}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void blocks.refetch();
+                }}
+                className="hover:bg-surface-2 focus-visible:ring-ring h-8 rounded-md border px-3 focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {t("library.retry")}
+              </button>
+            </div>
+          )}
+          {blocks.isSuccess && groups.length === 0 && (
+            <p role="status" className="text-muted-foreground p-2 break-words">
+              {items.length === 0 ? t("library.empty") : t("library.no_match", { query })}
+            </p>
+          )}
+          {favItems.length > 0 && (
+            <div className="mb-3">
+              <PrefSection
+                label={t("library.favorites")}
+                items={favItems}
+                onAdd={addFromLibrary}
+                onLearnMore={openLearn}
+              />
+            </div>
           )}
           {groups.map((group) => (
-            <section key={group.blockClass} aria-label={group.classLabel} className="mb-3">
-              <h3 className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">
-                {group.classLabel}
-              </h3>
-              <ul>
-                {group.items.map((item) => (
-                  <li key={item.blockId}>
-                    <Entry item={item} onAdd={addFromLibrary} onLearnMore={openLearn} />
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <ClassSection
+              key={group.blockClass}
+              group={group}
+              searching={searching}
+              transition={transition}
+              onToggle={(id, byPointer) => {
+                setGlide(byPointer);
+                useLibraryPrefs.getState().toggleSection(id);
+              }}
+              onAdd={addFromLibrary}
+              onLearnMore={openLearn}
+            />
           ))}
-        </Tooltip.Provider>
-      </div>
+        </div>
+      </Tooltip.Provider>
     </aside>
   );
 }

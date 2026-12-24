@@ -76,9 +76,56 @@ export async function withApp(
   }
 }
 
+interface ClickOptions {
+  timeout?: number;
+}
+
+/** Pick `item` in the menu of the top-bar split button whose chevron is named `menu`. */
+export async function pickInMenu(
+  window: Page,
+  menu: string,
+  item: string,
+  options: ClickOptions = {},
+): Promise<void> {
+  await window.getByRole("button", { name: menu, exact: true }).click(options);
+  await window.getByRole("menu", { name: menu }).getByRole("menuitem", { name: item }).click();
+}
+
+/** Press Open in the top bar (its accessible name is "Open project"). */
+export async function clickOpenProject(window: Page, options: ClickOptions = {}): Promise<void> {
+  await window.getByRole("button", { name: "Open project" }).click(options);
+}
+
+/** Pick "New project" in the menu beside Open. */
+export async function clickNewProject(window: Page, options: ClickOptions = {}): Promise<void> {
+  await pickInMenu(window, "More project options", "New project", options);
+}
+
+/** The Auto-run switch of the top bar (Settings has another one). */
+export const autoRunSwitch = (window: Page) =>
+  window
+    .getByRole("toolbar", { name: "Execution controls" })
+    .getByRole("switch", { name: "Auto-run" });
+
+/** Switch Auto-run, which is on at every start, off. */
+export async function autoRunOff(window: Page): Promise<void> {
+  await autoRunSwitch(window).click();
+  await expect(autoRunSwitch(window)).not.toBeChecked();
+}
+
+/** Click item `id` (a command id) of the native menu; it must be enabled. */
+export async function clickAppMenu(app: ElectronApplication, id: string): Promise<void> {
+  const enabled = () =>
+    app.evaluate(({ Menu }, item) => Menu.getApplicationMenu()?.getMenuItemById(item)?.enabled, id);
+  await expect.poll(enabled, { message: `menu item ${id} is enabled` }).toBe(true);
+  await app.evaluate(({ Menu }, item) => {
+    Menu.getApplicationMenu()?.getMenuItemById(item)?.click({});
+  }, id);
+}
+
 /** Open the seeded project as a user does and wait until it is on the canvas. */
 export async function openProject(window: Page): Promise<void> {
-  await window.getByRole("button", { name: "Open project" }).click();
+  await clickOpenProject(window);
   await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 30_000 });
 }
 

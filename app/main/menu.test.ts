@@ -4,17 +4,48 @@
 import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
-import { citeStrings, diagnosticsMessage, isMenuLanguage, menuTemplate } from "./menu";
+import {
+  citeStrings,
+  diagnosticsMessage,
+  isMenuLanguage,
+  type MenuActions,
+  type MenuDynamicState,
+  menuState,
+  menuTemplate,
+} from "./menu";
 
 const noop = () => undefined;
+const actions = (extra: Partial<MenuActions> = {}): MenuActions => ({
+  command: noop,
+  native: noop,
+  ...extra,
+});
 
 const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
   items.flatMap((item) => [item, ...(Array.isArray(item.submenu) ? flat(item.submenu) : [])]);
 
+/** The item of a command in the English menu. */
+const itemOf = (
+  id: string,
+  {
+    platform = "win32",
+    state,
+    ...extra
+  }: Partial<MenuActions> & { platform?: NodeJS.Platform; state?: MenuDynamicState } = {},
+) => flat(menuTemplate("en", platform, false, actions(extra), state)).find((i) => i.id === id);
+type Click = (item: { checked: boolean }, window: undefined, event: object) => void;
+const click = (
+  item: MenuItemConstructorOptions | undefined,
+  event = {},
+  menuItem = { checked: false },
+) => {
+  (item?.click as unknown as Click)(menuItem, undefined, event);
+};
+
 describe("menuTemplate", () => {
   it.each(["en", "ja", "vi"] as const)("labels every %s entry from the i18n files", (language) => {
     for (const platform of ["win32", "darwin"] as const) {
-      for (const item of flat(menuTemplate(language, platform, true, noop, noop))) {
+      for (const item of flat(menuTemplate(language, platform, true, actions()))) {
         if (item.type === "separator") continue;
         expect(item.label, item.role).toBeTruthy();
         expect(item.label).not.toContain("app_menu.");
@@ -23,55 +54,142 @@ describe("menuTemplate", () => {
   });
 
   it("translates the labels", () => {
-    expect(menuTemplate("en", "linux", false, noop, noop)[0]?.label).toBe("File");
-    expect(menuTemplate("ja", "linux", false, noop, noop)[0]?.label).toBe("ファイル");
+    expect(menuTemplate("en", "linux", false, actions())[0]?.label).toBe("File");
+    expect(menuTemplate("ja", "linux", false, actions())[0]?.label).toBe("ファイル");
   });
 
-  it("keeps the clipboard shortcuts, and reload and developer tools out of the packaged app", () => {
+  it("shows the seven menus on every platform, after the app menu on macOS", () => {
+    const seven = ["File", "Edit", "View", "Block", "Run", "Window", "Help"];
+    const labels = (platform: NodeJS.Platform) =>
+      menuTemplate("en", platform, false, actions()).map((item) => item.label);
+    expect(labels("win32")).toEqual(seven);
+    expect(labels("linux")).toEqual(seven);
+    expect(labels("darwin")).toEqual(["VibeChem", ...seven]);
+  });
+
+  it("keeps reload and developer tools out of the packaged app", () => {
     const roles = (development: boolean) =>
-      flat(menuTemplate("en", "win32", development, noop, noop)).map((item) => item.role);
-    expect(roles(false)).toEqual(expect.arrayContaining(["undo", "cut", "copy", "paste", "quit"]));
+      flat(menuTemplate("en", "win32", development, actions())).map((item) => item.role);
+    expect(roles(false)).toContain("quit");
     expect(roles(false)).not.toContain("reload");
     expect(roles(false)).not.toContain("toggleDevTools");
     expect(roles(true)).toEqual(expect.arrayContaining(["reload", "toggleDevTools"]));
   });
 
-  it("has Help → Copy diagnostics on every platform", () => {
+  it("U02: Undo and Redo are commands for the page, not Chromium's text-only roles", () => {
     for (const platform of ["win32", "darwin", "linux"] as const) {
-      const copy = vi.fn();
-      const help = menuTemplate("en", platform, false, copy, noop).find(
-        (item) => item.role === "help",
-      );
-      const [item] = help?.submenu as MenuItemConstructorOptions[];
-      expect(item?.label).toBe("Copy diagnostics");
-      (item?.click as () => void)();
-      expect(copy).toHaveBeenCalled();
+      const command = vi.fn();
+      const undo = itemOf("edit.undo", { platform, command });
+      const redo = itemOf("edit.redo", { platform, command });
+      expect([undo?.role, redo?.role]).toEqual([undefined, undefined]);
+      expect(undo?.accelerator).toBe("CmdOrCtrl+Z");
+      expect(redo?.accelerator).toBe(platform === "darwin" ? "CmdOrCtrl+Shift+Z" : "Ctrl+Y");
+      click(undo);
+      click(redo);
+      expect(command.mock.calls).toEqual([[{ id: "edit.undo" }], [{ id: "edit.redo" }]]);
     }
   });
 
-  it("has Help → Cite VibeChem on every platform and calls its callback", () => {
+  it("routes the clipboard through the page and keeps its shortcuts", () => {
+    const keys = { cut: "X", copy: "C", paste: "V", select_all: "A" };
+    for (const [name, key] of Object.entries(keys)) {
+      const item = itemOf(`edit.${name}`);
+      expect(item?.role).toBeUndefined();
+      expect(item?.accelerator).toBe(`CmdOrCtrl+${key}`);
+    }
+  });
+
+  it("before the page reports its state, only text editing is enabled", () => {
+    expect(itemOf("edit.undo")?.enabled).toBe(true);
+    expect(itemOf("edit.paste")?.enabled).toBe(true);
+    expect(itemOf("run.all")?.enabled).toBe(false);
+    expect(itemOf("file.save")?.enabled).toBe(false);
+  });
+
+  it("follows the state of the page: enabled, checked, undo and redo labels", () => {
+    const state: MenuDynamicState = {
+      enabled: { "run.all": true, "edit.undo": false },
+      checked: { "run.auto_run": true },
+      undoLabel: "Undo delete R&D",
+      redoLabel: "Redo add SNV",
+    };
+    expect(itemOf("run.all", { state })?.enabled).toBe(true);
+    expect(itemOf("edit.undo", { state })?.enabled).toBe(false);
+    expect(itemOf("run.auto_run", { state })).toMatchObject({ type: "checkbox", checked: true });
+    expect(itemOf("view.focus_mode", { state })?.checked).toBe(false);
+    expect(itemOf("edit.undo", { state })?.label).toBe("Undo delete R&&D"); // no mnemonic
+    expect(itemOf("edit.redo", { state })?.label).toBe("Redo add SNV");
+  });
+
+  it("a click on a checkbox leaves its mark to the page", () => {
+    const command = vi.fn();
+    const menuItem = { checked: false }; // Electron flips the mark before it calls `click`
+    const state = { checked: { "run.auto_run": true } };
+    click(itemOf("run.auto_run", { command, state }), {}, menuItem);
+    expect(menuItem.checked).toBe(true);
+    expect(command).toHaveBeenCalledWith({ id: "run.auto_run" });
+  });
+
+  it("offers the core counts and the ways to align", () => {
+    const command = vi.fn();
+    const cores = (max: number, current: number) =>
+      itemOf("run.cores", { command, state: { cores: { current, max } } })
+        ?.submenu as MenuItemConstructorOptions[];
+    expect(cores(4, 2).map((i) => [i.label, i.checked])).toEqual([
+      ["1", false],
+      ["2", true],
+      ["3", false],
+      ["4", false],
+    ]);
+    // A large machine does not get a line per core.
+    const labels = cores(96, 6).map((i) => i.label);
+    expect(labels).toEqual(["1", "2", "4", "6", "8", "16", "32", "64", "96"]);
+    click(cores(4, 2)[2]);
+    expect(command).toHaveBeenCalledWith({ id: "run.cores", cores: 3 });
+    expect(itemOf("run.cores")?.enabled).toBe(false);
+    const align = itemOf("block.align", { command })?.submenu as MenuItemConstructorOptions[];
+    click(align[1]);
+    expect(command).toHaveBeenLastCalledWith({ id: "block.align", how: "align-top" });
+  });
+
+  it("C12: keys the page handles itself are only shown, and never taken from typing", () => {
+    for (const id of ["edit.duplicate", "edit.delete", "edit.find_block", "view.fit", "run.all"]) {
+      expect(itemOf(id), id).toMatchObject({ registerAccelerator: false });
+    }
+    expect(itemOf("edit.undo")?.registerAccelerator).toBeUndefined();
+    // macOS always registers: no bare keys there, and the page hears that a key was used.
+    expect(itemOf("view.fit", { platform: "darwin" })?.accelerator).toBeUndefined();
+    const command = vi.fn();
+    click(itemOf("edit.duplicate", { platform: "darwin", command }), {
+      triggeredByAccelerator: true,
+    });
+    expect(command).toHaveBeenCalledWith({ id: "edit.duplicate", keys: true });
+  });
+
+  it("has Copy diagnostics, Cite and Report a problem, run by the main process itself", () => {
     for (const platform of ["win32", "darwin", "linux"] as const) {
-      const cite = vi.fn();
-      const help = menuTemplate("en", platform, false, noop, cite).find(
+      const native = vi.fn();
+      const help = menuTemplate("en", platform, false, actions({ native })).find(
         (item) => item.role === "help",
       );
       const items = help?.submenu as MenuItemConstructorOptions[];
-      expect(items[1]?.label).toBe("Cite VibeChem");
-      (items[1]?.click as () => void)();
-      expect(cite).toHaveBeenCalledTimes(1);
+      expect(items[0]?.label).toBe("Copy diagnostics"); // e2e/diagnostics.spec.ts clicks the first
+      for (const id of ["help.copy_diagnostics", "help.cite", "help.report_problem"] as const) {
+        const item = items.find((i) => i.id === id);
+        expect(item?.enabled).toBeUndefined();
+        click(item);
+        expect(native).toHaveBeenLastCalledWith(id);
+      }
     }
   });
 
   it("translates the Cite VibeChem menu entry", () => {
-    const citeLabel = (language: "en" | "ja" | "vi", platform: NodeJS.Platform) => {
-      const help = menuTemplate(language, platform, false, noop, noop).find(
-        (item) => item.role === "help",
-      );
-      return (help?.submenu as MenuItemConstructorOptions[])[1]?.label;
-    };
-    expect(citeLabel("en", "linux")).toBe("Cite VibeChem");
-    expect(citeLabel("ja", "linux")).toBe("VibeChem を引用");
-    expect(citeLabel("vi", "linux")).toBe("Trích dẫn VibeChem");
+    const citeLabel = (language: "en" | "ja" | "vi") =>
+      flat(menuTemplate(language, "linux", false, actions())).find((i) => i.id === "help.cite")
+        ?.label;
+    expect(citeLabel("en")).toBe("Cite VibeChem");
+    expect(citeLabel("ja")).toBe("VibeChem を引用");
+    expect(citeLabel("vi")).toBe("Trích dẫn VibeChem");
   });
 
   it("gives the Cite VibeChem dialog texts in the app language", () => {
@@ -98,5 +216,31 @@ describe("menuTemplate", () => {
     expect(isMenuLanguage("fr")).toBe(false);
     expect(isMenuLanguage("toString")).toBe(false);
     expect(isMenuLanguage(undefined)).toBe(false);
+  });
+});
+
+describe("menuState", () => {
+  it("keeps only the fields of the menu, with their types", () => {
+    expect(
+      menuState({
+        enabled: { "run.all": true, "run.stop": "yes" },
+        checked: { "run.auto_run": false },
+        undoLabel: `Undo\u0000\n${"x".repeat(500)}`,
+        redoLabel: 3,
+        cores: { current: 2, max: 8 },
+        role: "quit",
+      }),
+    ).toEqual({
+      enabled: { "run.all": true },
+      checked: { "run.auto_run": false },
+      undoLabel: `Undo${"x".repeat(116)}`,
+      cores: { current: 2, max: 8 },
+    });
+  });
+
+  it("turns anything else into an empty state", () => {
+    for (const value of [null, undefined, "x", 3, [], { cores: { current: 0, max: 1e9 } }]) {
+      expect(menuState(value)).toEqual({ enabled: {}, checked: {} });
+    }
   });
 });

@@ -7,6 +7,7 @@ import { EngineRequestError, type EngineEvent } from "@/api/client";
 
 import { useCanvasView } from "./canvasView";
 import {
+  cancelActiveRun,
   explainRunRefusal,
   exportPython,
   exportReport,
@@ -574,5 +575,35 @@ describe("pipeline export functions (T6.14b cp2)", () => {
     expect(result).toBeNull();
     expect(useExecution.getState().error).toBeInstanceOf(EngineRequestError);
     expect((useExecution.getState().error as EngineRequestError).status).toBe(0);
+  });
+});
+
+describe("Stop switches Auto-run off (plan_phase7.md §6.5)", () => {
+  beforeEach(() => {
+    useExecution.setState({ autoRun: true, manualRunId: null, stoppedAutoRunNotice: false });
+  });
+  afterEach(() => {
+    useExecution.setState({ autoRun: true, manualRunId: null, stoppedAutoRunNotice: false });
+  });
+
+  it("says so once, until Auto-run is on again or the notice is dismissed", async () => {
+    await cancelActiveRun();
+    expect(useExecution.getState()).toMatchObject({ autoRun: false, stoppedAutoRunNotice: true });
+    useExecution.getState().setAutoRunEnabled(true);
+    expect(useExecution.getState()).toMatchObject({ autoRun: true, stoppedAutoRunNotice: false });
+
+    await cancelActiveRun();
+    useExecution.getState().toggleAutoRun();
+    expect(useExecution.getState()).toMatchObject({ autoRun: true, stoppedAutoRunNotice: false });
+
+    await cancelActiveRun();
+    useExecution.getState().dismissStoppedNotice();
+    expect(useExecution.getState()).toMatchObject({ autoRun: false, stoppedAutoRunNotice: false });
+  });
+
+  it("shows no notice when Auto-run was off already", async () => {
+    useExecution.setState({ autoRun: false });
+    await cancelActiveRun();
+    expect(useExecution.getState().stoppedAutoRunNotice).toBe(false);
   });
 });

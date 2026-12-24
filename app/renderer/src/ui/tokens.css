@@ -1,22 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* app/renderer/src/ui/tokens.css — design tokens from docs/UI_GUIDE.md §1–3. Change values there first.
-   Colour tokens come as one block per theme (UI_GUIDE §1.2) with the same names (tokens.test.ts checks it).
-   Golden hour is the look without a `data-theme`; the app sets one at start (settings/theme.ts). */
+/* app/renderer/src/ui/tokens.css — Phase 7 design tokens (Day & Night; 2026 Transformative Teal
+   + Cloud Dancer palette, DC-12/DC-14/DC-15). Colour tokens come as one block per theme with the
+   exact same names (tokens.test.ts verifies parity and WCAG AA contrast). */
 
-/* Not themed: type, spacing, radii, motion, layers (UI_GUIDE §0 C2, C7, C10, §3). */
+/* Not themed: typography, spacing, radii, motion curves/durations, z-layers. */
 :root {
   --font-ui: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
   --font-numbers: "IBM Plex Mono", ui-monospace, monospace;
   --font-read: "Source Serif 4 Variable", "Noto Serif JP", Georgia, "Times New Roman", serif;
   --space-unit: 4px;
-  --radius-card: 4px;
-  --radius-control: 3px;
+  --radius-card: 6px;
+  --radius-control: 4px;
   --radius-inner: 2px;
   --dur-1: 120ms;
   --dur-2: 180ms;
   --dur-3: 240ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --z-canvas: 0;
   --z-overlay: 10;
   --z-panel: 20;
@@ -27,136 +29,105 @@
   --z-modal: 70;
 }
 
-/* Golden hour: A+B warm paper, light. The look without a `data-theme`. */
+/* Day: 2026 Transformative Teal accent + Cloud Dancer neutral canvas. Default when no data-theme. */
 :root,
-[data-theme="golden-hour"] {
-  color-scheme: light;
-  --bg: #faf8f3;
-  --surface: #fffdf8;
-  --surface-2: #f3efe6;
-  --border: #e6e0d4;
-  --node-border: #d6cebf;
-  --node-border-done: #c9c0b0;
-  --node-border-selected: #6e675c;
-  /* One grey for idle, ready, queued, the running track and done; < 3:1, accepted (UI_GUIDE §2.3). */
-  --state-ring: #bcb3a2;
-  --text: #1f1d1a;
-  --text-muted: #6e675c;
-  --primary: #24427a;
-  --focus: #24427a;
-  --state-done: #16a34a;
-  --state-error: #b8322a;
-  /* Warning text needs 4.5:1 on --surface and --bg (R127 (d)): darkened from #a86f12, hue kept. */
-  --state-warning: #9b6711;
-  --shadow-float: 0 4px 16px rgb(31 29 26 / 0.12);
-
-  /* §2.2 Block classes: glyph tint only (OKLCH L 0.55 / C 0.125). */
-  --block-data: #0479b2;
-  --block-explore: #7d5eaf;
-  --block-preprocess: #008874;
-  --block-split: #9b6500;
-  --block-select: #a64f7c;
-  --block-model: #556cba;
-  --block-transfer: #ad5434;
-  --block-stats: #508130;
-  --block-imaging: #008499;
-  --block-deploy: #667384;
-}
-
-/* Campfire: A+B warm dark ("desk lamp"). */
-[data-theme="campfire"] {
-  color-scheme: dark;
-  --bg: #191714;
-  --surface: #221f1b;
-  --surface-2: #2c2823;
-  --border: #3b362f;
-  --node-border: #4e483f;
-  --node-border-done: #5a5348;
-  --node-border-selected: #a89f90;
-  --state-ring: #625b50;
-  --text: #eee9df;
-  --text-muted: #a89f90;
-  --primary: #8fa8d8;
-  --focus: #8fa8d8;
-  --state-done: #16a34a;
-  --state-error: #e0675d;
-  --state-warning: #e0a548;
-  --shadow-float: 0 4px 16px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
-
-  /* OKLCH L 0.76 / C 0.115 */
-  --block-data: #67bbf3;
-  --block-explore: #bca0ef;
-  --block-preprocess: #4ac9b4;
-  --block-split: #dca657;
-  --block-select: #e892bb;
-  --block-model: #95adfb;
-  --block-transfer: #ef9778;
-  --block-stats: #91c276;
-  --block-imaging: #40c5d9;
-  --block-deploy: #a5b2c4;
-}
-
-/* Daylight: direction A cool near-white, light (T4.06r prototype values, UI_GUIDE §1.1). */
 [data-theme="daylight"] {
   color-scheme: light;
-  --bg: #f7f8fa;
+  --bg: #f6f5f2;
   --surface: #ffffff;
-  --surface-2: #eef0f3;
-  --border: #dcdfe4;
-  --node-border: #cbd0d7;
-  --node-border-done: #bcc2ca;
-  --node-border-selected: #5b6470;
-  --state-ring: #afb5be;
-  --text: #111418;
-  --text-muted: #5b6470;
-  --primary: #111418;
-  --focus: #3d5afe;
-  --state-done: #16a34a;
-  --state-error: #c62828;
-  /* Warning text needs 4.5:1 on --surface and --bg (R127 (d)): darkened from #b26a00, hue kept. */
-  --state-warning: #a46200;
-  --shadow-float: 0 4px 16px rgb(17 20 24 / 0.12);
+  --surface-2: #eeece7;
+  --border: #dedbd3;
+  --node-border: #cbc6bc;
+  --node-border-done: #bbb5a9;
+  --node-border-selected: #555e66;
+  --state-ring: #adb4bc;
+  --text: #15191d;
+  --text-muted: #565f68;
+  --primary: #0f6e7a;
+  --primary-fg: #ffffff;
+  --focus: #0f6e7a;
+  --titlebar: #0f6e7a;
+  --titlebar-fg: #ffffff;
+  --state-done: #15803d;
+  --state-error: #c42b23;
+  --state-warning: #9a5b00;
+  --shadow-float: 0 8px 24px rgb(21 25 29 / 0.12), 0 1px 2px rgb(21 25 29 / 0.06);
 
-  --block-data: #0479b2;
-  --block-explore: #7d5eaf;
-  --block-preprocess: #008874;
-  --block-split: #9b6500;
-  --block-select: #a64f7c;
-  --block-model: #556cba;
-  --block-transfer: #ad5434;
-  --block-stats: #508130;
-  --block-imaging: #008499;
-  --block-deploy: #667384;
+  /* Block class glyph/accent colours (10 engine classes; >= 4.5:1 on white surfaces). */
+  --block-data: #0369a1;
+  --block-explore: #6e42ae;
+  --block-preprocess: #147553;
+  --block-split: #8a5600;
+  --block-select: #9d2f6a;
+  --block-model: #4350c7;
+  --block-transfer: #a54322;
+  --block-stats: #3d6d22;
+  --block-imaging: #0b6e80;
+  --block-deploy: #4f5d6d;
+
+  /* Collapsible block-menu section banners (solid background with crisp #ffffff text, >= 4.5:1). */
+  --banner-data: #0369a1;
+  --banner-explore: #6e42ae;
+  --banner-preprocess: #147553;
+  --banner-split: #8a5600;
+  --banner-select: #9d2f6a;
+  --banner-model: #4350c7;
+  --banner-transfer: #a54322;
+  --banner-stats: #3d6d22;
+  --banner-imaging: #0b6e80;
+  --banner-deploy: #4f5d6d;
+  --banner-validation: #6e42ae;
+  --banner-groups: #8a5600;
+  --banner-plots: #9d2f6a;
 }
 
-/* Moonlight: direction A cool dark. */
+/* Night: Luminous Transformative Teal accent on cool slate dark surfaces. */
 [data-theme="moonlight"] {
   color-scheme: dark;
-  --bg: #0e1013;
-  --surface: #15181c;
-  --surface-2: #1c2026;
-  --border: #2a2f36;
-  --node-border: #384049;
-  --node-border-done: #454c56;
-  --node-border-selected: #9aa3ae;
-  --state-ring: #4e5660;
-  --text: #e8ebef;
-  --text-muted: #9aa3ae;
-  --primary: #e8ebef;
-  --focus: #8c9eff;
-  --state-done: #16a34a;
-  --state-error: #ef5350;
-  --state-warning: #f0a830;
-  --shadow-float: 0 4px 16px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --bg: #0d1014;
+  --surface: #14181e;
+  --surface-2: #1c222a;
+  --border: #2a313b;
+  --node-border: #3a4350;
+  --node-border-done: #495362;
+  --node-border-selected: #9aa7b5;
+  --state-ring: #525d6b;
+  --text: #edf1f5;
+  --text-muted: #98a4b2;
+  --primary: #4ec4d1;
+  --primary-fg: #081417;
+  --focus: #4ec4d1;
+  --titlebar: #0e434b;
+  --titlebar-fg: #ffffff;
+  --state-done: #34d399;
+  --state-error: #f87171;
+  --state-warning: #f5b342;
+  --shadow-float: 0 10px 28px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.05);
 
+  /* Block class glyph/accent colours (luminous on dark cards). */
   --block-data: #67bbf3;
   --block-explore: #bca0ef;
   --block-preprocess: #4ac9b4;
-  --block-split: #dca657;
-  --block-select: #e892bb;
+  --block-split: #e0ae5a;
+  --block-select: #ec97c0;
   --block-model: #95adfb;
-  --block-transfer: #ef9778;
-  --block-stats: #91c276;
-  --block-imaging: #40c5d9;
+  --block-transfer: #f0997a;
+  --block-stats: #94c778;
+  --block-imaging: #4ec4d1;
   --block-deploy: #a5b2c4;
+
+  /* Collapsible block-menu section banners (deep jewel tones with crisp #ffffff text, >= 5.5:1). */
+  --banner-data: #0c4a6e;
+  --banner-explore: #4c2d80;
+  --banner-preprocess: #0f543c;
+  --banner-split: #6b4200;
+  --banner-select: #7a2252;
+  --banner-model: #2f3b96;
+  --banner-transfer: #7c3219;
+  --banner-stats: #2c5019;
+  --banner-imaging: #095261;
+  --banner-deploy: #374452;
+  --banner-validation: #4c2d80;
+  --banner-groups: #6b4200;
+  --banner-plots: #7a2252;
 }

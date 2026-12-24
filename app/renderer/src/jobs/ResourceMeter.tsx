@@ -1,146 +1,111 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/jobs/ResourceMeter.tsx — top-bar battery-style CPU / RAM / GPU meters
-// (TASKS.md T4.09c; DATA_MODEL.md §8.6; UI_GUIDE.md §0 C1/C2/C3/C6/C7/C8/C13/C16, §5).
+// app/renderer/src/jobs/ResourceMeter.tsx — the CPU · RAM (· GPU) chip of the top bar
+// (plan_phase7.md §2.2; DATA_MODEL.md §8.6). A click shows the usage, the cores and the runs.
+import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useShowTips } from "@/settings/appSettings";
 import { useSystemUsage } from "@/state/run";
 
-import { clampPercent, formatUsageTooltip, ramPercent } from "./format";
+import { clampPercent, formatUsageTooltip, ramPercent, usageLines } from "./format";
+import { JobsPanel } from "./JobsPanel";
 
 const WARNING_THRESHOLD = 90;
-
-interface MeterBarProps {
-  id: string;
-  label: string;
-  percent: number | null;
-  tooltip: string;
-  highSuffix: string;
-  ariaLabel: string;
-}
-
-function MeterBar({ id, label, percent, tooltip, highSuffix, ariaLabel }: MeterBarProps) {
-  const high = percent !== null && percent > WARNING_THRESHOLD;
-  const ratio = percent === null ? 0 : Math.max(0, Math.min(1, percent / 100));
-  const display = percent === null ? "—" : `${String(percent)}%`;
-  const accessibleName = high ? `${ariaLabel} (${highSuffix})` : ariaLabel;
-  // The tooltip breaks the usage down; it stays shut while the student tips are off.
-  const tips = useShowTips((s) => s.showStudentTips);
-
-  return (
-    <Tooltip.Root key={String(tips)} {...(tips ? {} : { open: false })}>
-      <Tooltip.Trigger asChild>
-        <button
-          type="button"
-          data-testid={id}
-          data-warning={high ? "true" : "false"}
-          aria-label={accessibleName}
-          className="hover:bg-surface-2 focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-default items-center gap-1.5 rounded-sm px-1.5 focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          <span className="text-muted-foreground text-[11px] font-medium whitespace-nowrap">
-            {label}
-          </span>
-          <span className="inline-flex items-center" aria-hidden="true">
-            <span
-              className={`bg-surface-2 relative inline-flex h-2.5 w-6 overflow-hidden rounded-[2px] border p-px ${
-                high ? "border-state-warning" : "border-node-border"
-              }`}
-            >
-              <span
-                className={`h-full w-full origin-left rounded-[1px] transition-transform duration-(--dur-1) ease-(--ease-out) motion-reduce:transition-none ${
-                  high ? "bg-state-warning" : "bg-muted-foreground"
-                }`}
-                style={{ transform: `scaleX(${String(ratio)})` }}
-              />
-            </span>
-            <span
-              className={`h-1.5 w-[2px] rounded-r-[1px] ${
-                high ? "bg-state-warning" : "bg-node-border"
-              }`}
-            />
-          </span>
-          <span
-            className={`w-[4ch] text-right font-mono text-[11px] leading-none tabular-nums ${
-              high ? "text-state-warning font-semibold" : "text-muted-foreground"
-            }`}
-          >
-            {display}
-          </span>
-        </button>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          sideOffset={6}
-          collisionPadding={8}
-          className="bg-surface text-foreground border-border z-(--z-tooltip) max-w-xl rounded-md border px-2.5 py-1.5 font-mono text-xs tabular-nums shadow-float"
-        >
-          {tooltip}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
 
 export function ResourceMeter() {
   const { t } = useTranslation();
   const usage = useSystemUsage((s) => s.usage);
-  const tooltip = formatUsageTooltip(usage, t);
-  const highSuffix = t("meter.high_suffix");
+  const tips = useShowTips((s) => s.showStudentTips);
+  const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState(false);
 
-  const cpuPct = usage === null ? null : clampPercent(usage.cpu_percent);
-  const ramPct = usage === null ? null : ramPercent(usage.ram_used_bytes, usage.ram_total_bytes);
   const gpus = usage?.gpus ?? [];
+  const parts = [
+    {
+      id: "meter-cpu",
+      label: t("meter.cpu"),
+      percent: usage === null ? null : clampPercent(usage.cpu_percent),
+    },
+    {
+      id: "meter-ram",
+      label: t("meter.ram"),
+      percent: usage === null ? null : ramPercent(usage.ram_used_bytes, usage.ram_total_bytes),
+    },
+    ...gpus.map((gpu, i) => ({
+      id: `meter-gpu-${String(i)}`,
+      label: gpus.length > 1 ? t("meter.gpu_indexed", { index: i + 1 }) : t("meter.gpu"),
+      percent: clampPercent(gpu.util_percent),
+    })),
+  ].map((part) => ({ ...part, high: part.percent !== null && part.percent > WARNING_THRESHOLD }));
+  // U18: one button with one name, which says what the chip shows.
+  const name = parts
+    .map(({ label, percent, high }) => {
+      if (percent === null) return t("meter.aria_waiting", { label });
+      const value = t("meter.aria_value", { label, percent });
+      return high ? `${value} (${t("meter.high_suffix")})` : value;
+    })
+    .join(" · ");
 
   return (
-    <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
-      <div
-        role="group"
-        aria-label={t("meter.group_label")}
-        data-testid="resource-meter"
-        className="flex shrink-0 items-center gap-0.5"
-      >
-        <MeterBar
-          id="meter-cpu"
-          label={t("meter.cpu")}
-          percent={cpuPct}
-          tooltip={tooltip}
-          highSuffix={highSuffix}
-          ariaLabel={
-            cpuPct === null
-              ? t("meter.aria_waiting", { label: t("meter.cpu") })
-              : t("meter.aria_value", { label: t("meter.cpu"), percent: cpuPct })
-          }
-        />
-        <MeterBar
-          id="meter-ram"
-          label={t("meter.ram")}
-          percent={ramPct}
-          tooltip={tooltip}
-          highSuffix={highSuffix}
-          ariaLabel={
-            ramPct === null
-              ? t("meter.aria_waiting", { label: t("meter.ram") })
-              : t("meter.aria_value", { label: t("meter.ram"), percent: ramPct })
-          }
-        />
-        {gpus.map((gpu, idx) => {
-          const gpuLabel =
-            gpus.length > 1 ? t("meter.gpu_indexed", { index: idx + 1 }) : t("meter.gpu");
-          const gpuPct = clampPercent(gpu.util_percent);
-          return (
-            <MeterBar
-              key={`${gpu.name}-${String(idx)}`}
-              id={`meter-gpu-${String(idx)}`}
-              label={gpuLabel}
-              percent={gpuPct}
-              tooltip={tooltip}
-              highSuffix={highSuffix}
-              ariaLabel={t("meter.aria_value", { label: gpuLabel, percent: gpuPct })}
-            />
-          );
-        })}
+    <Dialog.Root modal={false} open={open} onOpenChange={setOpen}>
+      <div data-testid="resource-meter" className="relative shrink-0">
+        <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
+          <Tooltip.Root open={tip && tips && !open} onOpenChange={setTip}>
+            <Tooltip.Trigger asChild>
+              <Dialog.Trigger
+                aria-label={`${t("meter.group_label")}: ${name}`}
+                className="hover:bg-surface-2 focus-visible:outline-focus text-muted-foreground h-8 cursor-pointer rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {parts.map(({ id, label, percent, high }, i) => (
+                  <Fragment key={id}>
+                    {i > 0 && " · "}
+                    <span
+                      data-testid={id}
+                      data-warning={high}
+                      className={high ? "text-state-warning font-semibold" : undefined}
+                    >
+                      {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
+                      <span
+                        className={`inline-block text-right font-mono tabular-nums ${
+                          percent === null ? "w-auto px-0.5" : "w-[4ch]"
+                        }`}
+                      >
+                        {percent === null ? "—" : `${String(percent)}%`}
+                      </span>
+                    </span>
+                  </Fragment>
+                ))}
+              </Dialog.Trigger>
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content
+                sideOffset={6}
+                collisionPadding={8}
+                className="bg-surface text-foreground border-border z-(--z-tooltip) max-w-xl rounded-md border px-2.5 py-1.5 font-mono text-xs tabular-nums shadow-float"
+              >
+                {formatUsageTooltip(usage, t)}
+              </Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+        <Dialog.Content
+          aria-describedby={undefined}
+          data-layer="float"
+          className="bg-surface text-foreground shadow-float absolute top-full right-0 z-(--z-popover) mt-1 max-h-[70vh] w-[min(28rem,calc(100vw-6rem))] overflow-y-auto rounded-lg border p-1 outline-none"
+        >
+          <div className="flex flex-col gap-1 p-2 text-xs">
+            <Dialog.Title className="font-semibold">{t("meter.group_label")}</Dialog.Title>
+            <ul className="text-muted-foreground font-mono tabular-nums">
+              {usageLines(usage, t).map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          </div>
+          <JobsPanel />
+        </Dialog.Content>
       </div>
-    </Tooltip.Provider>
+    </Dialog.Root>
   );
 }

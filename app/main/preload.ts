@@ -57,6 +57,18 @@ contextBridge.exposeInMainWorld("vibechem", {
   discardReport: (): Promise<unknown> => ipcRenderer.invoke("report:discard"),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
+  /** Move a backup copy of a closed pipeline file to the system trash/bin (Stage 3.4). */
+  trashPipelineFile: (
+    projectPath: string,
+    pipelineId: string,
+    displayName?: string,
+  ): Promise<boolean> =>
+    ipcRenderer.invoke(
+      "pipeline:trash-file",
+      projectPath,
+      pipelineId,
+      displayName,
+    ) as Promise<boolean>,
   /** Keeps changed computing settings for the next engine start (R79). */
   saveSettings: (values: unknown): Promise<unknown> => ipcRenderer.invoke("settings:save", values),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */
@@ -66,6 +78,24 @@ contextBridge.exposeInMainWorld("vibechem", {
     ipcRenderer.invoke("update:set-enabled", enabled),
   /** Opens the release page in the browser. */
   openDownloadPage: (): Promise<unknown> => ipcRenderer.invoke("update:open-page"),
+  /** Calls `listener` for each command picked in the native menu; returns the way to stop it. */
+  onMenuCommand: (listener: (command: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, command: unknown): void => {
+      listener(command);
+    };
+    ipcRenderer.on("menu:command", handler);
+    return () => {
+      ipcRenderer.removeListener("menu:command", handler);
+    };
+  },
+  /** Which commands the native menu shows as enabled and checked, and its undo labels. */
+  syncMenuState: (state: unknown): void => {
+    ipcRenderer.send("menu:sync-state", state);
+  },
+  /** Chromium's own text editing, for the text field that has the focus. */
+  nativeEdit: (
+    action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll",
+  ): Promise<unknown> => ipcRenderer.invoke("edit:native", action),
   /** The run and node ids now on screen, for Help → Copy diagnostics. */
   setRunContext: (context: unknown): void => {
     ipcRenderer.send("diagnostics:context", context);

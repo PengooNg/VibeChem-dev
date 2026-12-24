@@ -3,8 +3,11 @@
 //
 // React Flow handles Delete/Backspace, arrows, Space+drag and Esc itself; this file adds the rest
 // of the §8 keys that exist so far. Every shortcut is ignored in editable fields and while an IME
-// composition (JA input) is open.
+// composition (JA input) is open. Keys of an app command run it through the command registry, like
+// the menu does (state/commands.ts).
 import { useEffect, useRef } from "react";
+
+import { type CommandId, dispatchCommand, registerCommandHandler } from "@/state/commands";
 
 export type Action =
   | "undo"
@@ -25,6 +28,20 @@ export type Action =
   | "prev-tab"
   | "run-all"
   | "run-selected";
+
+/** The app command of an action; the other actions are the canvas's own. */
+const COMMAND_OF: Partial<Record<Action, CommandId>> = {
+  undo: "edit.undo",
+  redo: "edit.redo",
+  search: "edit.find_block",
+  "select-all": "edit.select_all",
+  duplicate: "edit.duplicate",
+  fit: "view.fit",
+  "focus-mode": "view.focus_mode",
+  "run-all": "run.all",
+  "run-selected": "run.selected",
+  sheet: "help.shortcuts",
+};
 
 /** C12: typing in a field or composing with an IME never fires a shortcut. */
 export function ignoredKey(event: KeyboardEvent): boolean {
@@ -60,12 +77,25 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
   return null;
 }
 
-/** Run `handlers[action]` for each shortcut pressed anywhere in the window. */
+/**
+ * Run the command of each shortcut pressed anywhere in the window, or `handlers[action]` when it is
+ * the canvas's own. Fit and the shortcut sheet need the canvas, so it is their command handler.
+ */
 export function useShortcuts(handlers: Record<Action, () => void>): void {
   const latest = useRef(handlers);
   useEffect(() => {
     latest.current = handlers;
   });
+  useEffect(() => {
+    const stops = (["fit", "sheet"] as const).map((action) =>
+      registerCommandHandler(action === "fit" ? "view.fit" : "help.shortcuts", () => {
+        latest.current[action]();
+      }),
+    );
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || ignoredKey(event)) return;
@@ -74,7 +104,9 @@ export function useShortcuts(handlers: Record<Action, () => void>): void {
       // A held key repeats undo/redo (as in editors), never a toggle or a jump.
       if (event.repeat && action !== "undo" && action !== "redo") return;
       event.preventDefault(); // e.g. `/` must not type into the search field it focuses
-      latest.current[action]();
+      const command = COMMAND_OF[action];
+      if (command === undefined) latest.current[action]();
+      else dispatchCommand(command);
     };
     window.addEventListener("keydown", onKey);
     return () => {

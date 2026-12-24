@@ -9,6 +9,7 @@ import { App } from "./App";
 import { LANGUAGES, resources } from "./i18n";
 import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
+import { dispatchCommand } from "./state/commands";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
@@ -92,29 +93,41 @@ describe("App", () => {
     useCanvasView.setState({ focusMode: false });
     renderApp();
 
-    const toggle = screen.getByRole("button", { name: "Focus mode" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
 
-    fireEvent.click(toggle);
-    const exit = screen.getByRole("button", { name: "Leave focus mode" });
-    expect(exit.getAttribute("aria-pressed")).toBe("true");
+    act(() => {
+      dispatchCommand("view.focus_mode");
+    });
+    expect(useCanvasView.getState().focusMode).toBe(true);
     expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
     expect(screen.queryByRole("tablist", { name: "Bottom drawer" })).toBeNull();
 
-    fireEvent.click(exit);
-    expect(screen.getByRole("button", { name: "Focus mode" }).getAttribute("aria-pressed")).toBe(
-      "false",
-    );
+    act(() => {
+      dispatchCommand("view.focus_mode");
+    });
+    expect(useCanvasView.getState().focusMode).toBe(false);
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
   });
 
-  it("switches Canvas/Guided from the header without changing the pipeline, undo or save", () => {
+  it("toggles the block library from the unified view.toggle_library command", () => {
+    renderApp();
+    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    act(() => {
+      dispatchCommand("view.toggle_library");
+    });
+    expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
+    act(() => {
+      dispatchCommand("view.toggle_library");
+    });
+    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+  });
+
+  it("switches Canvas/Guided mode without changing the pipeline, undo or save", () => {
     useCanvasView.setState({ mode: "canvas", focusMode: false });
     usePipeline.setState({
       meta: null,
@@ -159,24 +172,19 @@ describe("App", () => {
     const historyBefore = usePipeline.temporal.getState().pastStates.length;
     const saveBefore = useProject.getState().save;
 
-    const canvas = screen.getByRole("button", { name: "Canvas" });
-    const guided = screen.getByRole("button", { name: "Guided" });
-    expect(canvas.getAttribute("aria-pressed")).toBe("true");
-    expect(guided.getAttribute("aria-pressed")).toBe("false");
-
-    fireEvent.click(guided);
+    act(() => {
+      useCanvasView.getState().setMode("guided");
+    });
     expect(useCanvasView.getState().mode).toBe("guided");
-    expect(guided.getAttribute("aria-pressed")).toBe("true");
-    expect(canvas.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("heading", { name: "Guided mode" })).toBeTruthy();
     expect(snapshot()).toBe(before);
     expect(useProject.getState().save).toBe(saveBefore);
     expect(usePipeline.temporal.getState().pastStates).toHaveLength(historyBefore);
 
-    fireEvent.click(canvas);
+    act(() => {
+      useCanvasView.getState().setMode("canvas");
+    });
     expect(useCanvasView.getState().mode).toBe("canvas");
-    expect(canvas.getAttribute("aria-pressed")).toBe("true");
-    expect(guided.getAttribute("aria-pressed")).toBe("false");
     expect(snapshot()).toBe(before);
     expect(useProject.getState().save).toBe(saveBefore);
     expect(usePipeline.temporal.getState().pastStates).toHaveLength(historyBefore);

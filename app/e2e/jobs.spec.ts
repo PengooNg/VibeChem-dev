@@ -10,6 +10,7 @@ import { _electron as electron, type ElectronApplication, expect, test } from "@
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickNewProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const REPO_DIR = resolve(APP_DIR, "..");
@@ -47,7 +48,7 @@ test("Jobs panel shows progress, cancels a long run while staying responsive, an
   const app = await launch(folder, profile);
   try {
     const window = await roomy(app);
-    await window.getByRole("button", { name: "New project" }).click({ timeout: 90_000 });
+    await clickNewProject(window, { timeout: 90_000 });
     await expect(window.getByRole("status")).toHaveText("Saved");
 
     const manifest = JSON.parse(await readFile(join(folder, "project.json"), "utf8")) as {

@@ -6,7 +6,6 @@
     "label": "実行コントロール",
     "run": "実行",
     "run_selected": "選択ブロックまで実行",
-    "run_next": "次のブロックを実行",
     "auto_run_on": "軽量ブロックの自動実行：オン",
     "auto_run_off": "軽量ブロックの自動実行：オフ",
     "export": "書き出し",
@@ -21,35 +20,31 @@
     "export_report_pdf_title": "PDF レポートを書き出し",
     "report_disabled": "完了したブロックを1つ選択してください",
     "stop": "停止",
-    "group": "選択したブロックをグループ化",
     "focus_mode": "フォーカスモード",
     "focus_mode_exit": "フォーカスモードを終了",
     "tip": {
-      "group": "選択したブロックをグループ化  Ctrl+G",
-      "group_disabled": "グループに入っていないブロックを2つ以上選択してください",
       "run": "すべて実行  Ctrl+Enter",
-      "run_selected": "選択ブロックまで実行  Ctrl+Shift+Enter",
-      "run_selected_disabled": "先にブロックを選択してください",
       "run_disabled": "先にプロジェクトを開いてブロックを追加してください",
-      "run_next": "次のブロックを実行",
-      "run_next_disabled": "すべてのブロックが最新です",
-      "export": "パイプラインを書き出し",
-      "stop": "実行を停止",
-      "stop_disabled": "手動実行は進行中ではありません"
-    }
+      "stop": "実行を停止"
+    },
+    "auto_run": "自動実行"
   },
   "execution": {
     "refuse": {
       "no_project": "先にプロジェクトを開くか作成してください。",
       "empty_pipeline": "先にパイプラインへブロックを追加してください。",
       "no_selection": "先にブロック、グループ、フレームを選択してください。"
-    }
+    },
+    "stopped_notice": "停止しました。自動実行はオフになりました。",
+    "turn_back_on": "オンに戻す"
   },
   "hud": {
     "pipeline": "パイプライン",
     "running": "実行中 · {{block}} · {{done}} / {{total}} · {{clock}}",
-    "done": "完了 · {{count}} ブロック · {{clock}}",
-    "stopped_at": "{{block}} で停止しました"
+    "stopped_at": "{{block}} で停止しました",
+    "done_clock": "完了 · {{clock}}",
+    "done_blocks_one": "完了 · {{count}} ブロック · {{clock}}",
+    "done_blocks_other": "完了 · {{count}} ブロック · {{clock}}"
   },
   "canvas": {
     "label": "パイプラインキャンバス",
@@ -1391,7 +1386,8 @@
   "errors": {
     "engine": {
       "unreachable": "エンジンに接続できません。起動しているか確認してください。",
-      "request_failed": "エンジンがエラーを返しました（HTTP {{status}}）。"
+      "request_failed": "エンジンがエラーを返しました（HTTP {{status}}）。",
+      "internal_error": "エンジンで予期しないエラーが発生しました。「ヘルプ → 診断情報をコピー」を使って報告してください。"
     },
     "pipeline": {
       "port_type_mismatch": "{{from_type}} の出力（“{{from_port}}”）は {{to_type}} の入力（“{{to_port}}”）に接続できません。",
@@ -1484,7 +1480,6 @@
   "library": {
     "title": "ブロック",
     "search": "ブロックを検索",
-    "hint": "ブロックをキャンバスへドラッグするか、クリックします。",
     "loading": "ブロックを読み込み中…",
     "retry": "再試行",
     "empty": "エンジンにブロックがありません。",
@@ -1506,7 +1501,8 @@
       "stats": "統計",
       "imaging": "イメージング",
       "deploy": "運用とレポート"
-    }
+    },
+    "search_short": "検索 (/)"
   },
   "project": {
     "none": "プロジェクト未選択",
@@ -1516,8 +1512,7 @@
     "pick_open": "プロジェクトのフォルダーを選択",
     "save": {
       "saving": "保存中…",
-      "saved": "保存済み",
-      "failed": "未保存"
+      "saved": "保存済み"
     }
   },
   "engine": {
@@ -1529,12 +1524,6 @@
   },
   "settings": {
     "theme": "テーマ",
-    "themes": {
-      "daylight": "昼光",
-      "golden-hour": "ゴールデンアワー",
-      "moonlight": "月明かり",
-      "campfire": "たき火"
-    },
     "language": "言語",
     "languages": {
       "en": "English",
@@ -1545,8 +1534,7 @@
     "show_student_tips": "学生向けのヒントを表示する",
     "update_check": "更新を毎日確認する",
     "update_not_saved": "この設定は保存できませんでした。",
-    "on": "オン",
-    "off": "オフ"
+    "night_theme": "夜のテーマ"
   },
   "shortcuts": {
     "title": "キーボードショートカット",
@@ -1681,14 +1669,17 @@
     "save_as_template": "テンプレートとして保存",
     "close": "{{name}} を閉じる",
     "close_item": "タブを閉じる",
-    "delete": "パイプラインを削除…",
-    "confirm_delete": "パイプライン「{{name}}」をこのプロジェクトから削除しますか？ 元に戻せません。",
     "menu": "タブの操作：{{name}}",
-    "closed": "閉じたパイプライン：{{count}}",
     "run": {
       "running": "実行中",
       "error": "前回の実行は失敗しました"
-    }
+    },
+    "confirm": {
+      "message": "{{name}} を閉じますか？ パイプラインはごみ箱に移動します。保存していない結果は失われます。",
+      "close": "閉じる",
+      "cancel": "キャンセル"
+    },
+    "more": "ほかのパイプライン：{{n}}"
   },
   "templates": {
     "new": "テンプレートから新規作成",
@@ -1711,6 +1702,11 @@
     "classification_plsda": {
       "title": "分類：PLS-DA",
       "description": "SNV、PLS-DA、5 分割交差検証で正解率とクラス別の指標を求めます。"
+    },
+    "answer": {
+      "exploration": "試料にグループや外れ値はありますか？",
+      "regression": "スペクトルから測定値をどれだけ正確に予測できますか？",
+      "classification": "スペクトルでクラスを見分けられますか？"
     }
   },
   "inspector": {
@@ -1775,7 +1771,6 @@
     "empty": "このセッションではまだ実行がありません。",
     "cores_label": "使用する CPU コア数",
     "cores_default_option": "{{count}}（既定）",
-    "cores_used": "{{count}} コア",
     "progress_label": "{{name}} の進捗",
     "eta": "残り {{time}}",
     "cancel": "中止",
@@ -1787,7 +1782,9 @@
       "succeeded": "完了",
       "failed": "失敗",
       "cancelled": "中止済み"
-    }
+    },
+    "cores_count_one": "{{count}} コア",
+    "cores_count_other": "{{count}} コア"
   },
   "meter": {
     "group_label": "システムリソース",
@@ -1807,7 +1804,8 @@
   "run_error": {
     "unknown": "予期しないエラーでこのブロックが失敗しました。詳細はエンジンのログにあります。",
     "code": "このブロックは失敗しました ({{code}})。",
-    "title": "失敗の理由"
+    "title": "失敗の理由",
+    "run_failed": "実行に失敗しました（{{code}}）。"
   },
   "app_menu": {
     "file": "ファイル",
@@ -1835,7 +1833,33 @@
     "dev_tools": "開発者ツール",
     "help": "ヘルプ",
     "copy_diagnostics": "診断情報をコピー",
-    "cite_vibechem": "VibeChem を引用"
+    "cite_vibechem": "VibeChem を引用",
+    "block": "ブロック",
+    "run": "実行",
+    "open_recent": "最近使ったプロジェクトを開く（未対応）",
+    "save": "保存",
+    "save_copy": "コピーを保存…",
+    "switch_profile": "プロファイルを切り替え（未対応）",
+    "toggle_library": "ブロックライブラリの表示／非表示",
+    "toggle_drawer": "ドロワーの表示／非表示",
+    "toggle_minimap": "ミニマップの表示／非表示",
+    "toggle_theme": "昼／夜テーマを切り替え",
+    "block_settings": "ブロックの設定",
+    "change_source": "データソースを変更…",
+    "rename_block": "ブロック名を変更",
+    "block_docs": "ブロックのドキュメント",
+    "run_all": "すべて実行",
+    "auto_run": "軽量ブロックを自動実行",
+    "docs": "ドキュメント",
+    "example_data": "サンプルデータ",
+    "report_problem": "問題を報告…",
+    "check_updates": "更新を確認",
+    "undo_step": "元に戻す：{{step}}",
+    "redo_step": "やり直す：{{step}}",
+    "step_add": "{{name}} の追加",
+    "step_delete": "{{name}} の削除",
+    "step_move": "{{name}} の移動",
+    "step_connect": "ブロックの接続"
   },
   "diagnostics": {
     "copied": "診断情報をコピーしました",
@@ -1948,8 +1972,6 @@
     }
   },
   "predict": {
-    "button": "予測",
-    "button_disabled": "予測（先にプロジェクトを開くか作成してください）",
     "title": "予測",
     "close": "予測パネルを閉じる",
     "setup_label": "モデルとデータセット",
@@ -1997,9 +2019,6 @@
     }
   },
   "guided": {
-    "mode_label": "表示モード",
-    "canvas": "キャンバス",
-    "guided": "ガイド付き",
     "title": "ガイド付きモード",
     "steps": "ステップ",
     "step": "ステップ {{n}} / {{total}}",
@@ -2008,5 +2027,21 @@
     "no_issues": "このステップに問題は見つかりませんでした。",
     "empty": "まだステップがありません。テンプレートから始めるか、データをインポートしてください。",
     "select_hint": "Enter キーを押すと、右側でこのステップのパラメータを編集できます。Ctrl+Enter でパイプラインを実行します。"
+  },
+  "titlebar": {
+    "project_folder": "プロジェクトのフォルダー",
+    "save_failed": "保存に失敗しました"
+  },
+  "topbar": {
+    "import_menu": "データを取り込むその他の方法",
+    "import_files": "ファイルを読み込む…",
+    "apply_model": "保存済みモデルを適用 (.vcm)",
+    "not_available": "まだ利用できません",
+    "open": "開く",
+    "open_menu": "その他のプロジェクト操作",
+    "save_export": "保存と書き出し",
+    "save_menu": "保存と書き出しのオプション",
+    "save_copy": "プロジェクトのコピーを保存 (.vcz)",
+    "export_python": "Python スクリプトを書き出し (.py)"
   }
 }

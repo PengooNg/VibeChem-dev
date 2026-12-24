@@ -2,10 +2,23 @@
 // app/renderer/src/jobs/format.ts — pure formatting helpers for the Jobs panel and Run HUD (T4.09/T4.09b).
 import type { TFunction } from "i18next";
 
+import { nodeErrorText } from "@/api/errorText";
 import { formatClock } from "@/state/execution";
-import type { HudState, SystemUsage } from "@/state/run";
+import type { HudState, JobStatus, NodeError, SystemUsage } from "@/state/run";
 
 const BYTES_PER_GB = 1024 ** 3;
+
+/** Why a run failed: the failed block's reason, else the run's own, which blames no block (R124). */
+export function runFailureText(failure: NodeError, blockFailed: boolean, t: TFunction): string {
+  if (blockFailed) return nodeErrorText(failure, t);
+  const fallback = t("run_error.run_failed", {
+    code: failure.code ?? "?",
+    defaultValue: "The run failed ({{code}}).",
+  });
+  return failure.messageKey === null
+    ? fallback
+    : t(failure.messageKey, { ...failure.params, defaultValue: fallback });
+}
 
 /** Pure Run HUD pill text from one HUD state (unit-tested against a recorded event stream). */
 export function pillText(
@@ -29,10 +42,18 @@ export function pillText(
   }
   if (hud.kind === "done") {
     const count = Math.max(hud.doneNodes.length, hud.runNodes.length);
-    return t("hud.done", {
+    const clock = formatClock(hud.durationS ?? elapsedS);
+    // A run served from the cache names no block; its task count is not a block count (F-14).
+    if (count === 0) return t("hud.done_clock", { clock, defaultValue: "Done · {{clock}}" });
+    return t("hud.done_blocks", {
       count,
-      clock: formatClock(hud.durationS ?? elapsedS),
+      clock,
+      defaultValue_one: "Done · {{count}} block · {{clock}}",
+      defaultValue_other: "Done · {{count}} blocks · {{clock}}",
     });
+  }
+  if (hud.failedNodeId === null && hud.failure !== null) {
+    return runFailureText(hud.failure, false, t);
   }
   return t("hud.stopped_at", { block: nodeTitle });
 }
@@ -47,6 +68,11 @@ export function defaultCores(physicalCores: number): number {
 export function progressPercent(done: number, total: number): number {
   if (total <= 0) return 0;
   return Math.max(0, Math.min(100, Math.floor((done / total) * 100)));
+}
+
+/** Progress of a job; a finished one is at 100 % also when it had nothing to compute (F-14). */
+export function jobPercent(status: JobStatus, done: number, total: number): number {
+  return status === "succeeded" ? 100 : progressPercent(done, total);
 }
 
 /** Compact seconds formatter for ETA and elapsed duration (e.g. "< 1 s", "41 s", "2m 15s"). */
@@ -87,9 +113,9 @@ export function ramPercent(usedBytes: number, totalBytes: number): number {
   return clampPercent((usedBytes / totalBytes) * 100);
 }
 
-/** Build the hover label for the resource meter (TASKS.md T4.09c). */
-export function formatUsageTooltip(usage: SystemUsage | null, t: TFunction): string {
-  if (usage === null) return t("meter.waiting");
+/** What the machine uses now, one line per part (the chip's popover). */
+export function usageLines(usage: SystemUsage | null, t: TFunction): string[] {
+  if (usage === null) return [t("meter.waiting")];
   const cpuPct = clampPercent(usage.cpu_percent);
   const parts: string[] = [
     t("meter.tip_cpu", {
@@ -116,5 +142,10 @@ export function formatUsageTooltip(usage: SystemUsage | null, t: TFunction): str
       );
     }
   }
-  return parts.join(" · ");
+  return parts;
+}
+
+/** Build the hover label for the resource meter (TASKS.md T4.09c). */
+export function formatUsageTooltip(usage: SystemUsage | null, t: TFunction): string {
+  return usageLines(usage, t).join(" · ");
 }

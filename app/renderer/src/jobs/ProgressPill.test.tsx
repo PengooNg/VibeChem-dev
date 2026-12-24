@@ -135,6 +135,36 @@ describe("ProgressPill component", () => {
     usePipeline.setState({ nodes: [] });
   });
 
+  it("shows the reason of a run that failed without a failed block; a click opens Jobs (R124)", () => {
+    const onFocusNode = vi.fn();
+    const onOpenJobs = vi.fn();
+    useRun.setState({
+      ...EMPTY,
+      hud: {
+        ...EMPTY_HUD,
+        kind: "error",
+        runId: "run_1",
+        activeNodeId: "nd_pls",
+        failure: {
+          code: "RUN_OUT_OF_MEMORY",
+          messageKey: "errors.run.out_of_memory",
+          params: {},
+        },
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={onFocusNode} onOpenJobs={onOpenJobs} />
+      </QueryClientProvider>,
+    );
+    const pill = screen.getByTestId("progress-pill");
+    expect(pill.textContent).toContain("Out of memory");
+    expect(pill.title).toContain("Out of memory");
+    fireEvent.click(pill);
+    expect(onFocusNode).not.toHaveBeenCalled();
+    expect(onOpenJobs).toHaveBeenCalledTimes(1);
+  });
+
   it("focuses the running node on first click, opens Jobs on second click, and hides Done after 4 s", () => {
     vi.useFakeTimers();
     const onFocusNode = vi.fn();
@@ -152,6 +182,7 @@ describe("ProgressPill component", () => {
         runNodes: ["nd_src", "nd_pls"],
         doneNodes: ["nd_src"],
         failedNodeId: null,
+        failure: null,
       },
     });
     const client = new QueryClient();

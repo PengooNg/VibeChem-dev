@@ -97,7 +97,8 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | cmdk | 1.x via shadcn Command | Command palette and quick insert (T4.06f; revise 261206, approved) |
 | zundo | 2.x | zustand undo/redo history (T4.06e; revise 261206, approved; fallback: an own 60-line history in `state/pipeline.ts`) |
 | @dagrejs/dagre | 3.1.x (T6.17a: 3.1.5, exact pin) | Canvas DAG auto-layout (T6.17a; MIT; bundled by electron-vite) |
-| shadcn popover, hover-card, context-menu | Radix (`@radix-ui/react-popover`, `-hover-card` 1.2.4; `-context-menu` 2.4.2) | Learn popover, menus (T4.06f, T4.10b; revise 261206, approved; same family as the tooltip; MIT) |
+| shadcn popover, hover-card, context-menu, switch, dropdown-menu, dialog | Radix (`@radix-ui/react-popover`, `-hover-card` 1.2.4, `-context-menu` 2.4.2, `-switch` 1.4.6, `-dropdown-menu` 2.3.1, `-dialog` 1.3.6) | Learn popover, menus, toggle pills, split buttons, dialogs (T4.06f, T4.10b, Stage 3; MIT) |
+| motion | 15.x (`15.0.3`, MIT) | Interruptible spring motion, beUI MorphingTabs, state transitions (`motion/react`; Stage 3, approved in §11) |
 Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif JP (A+B, UI_GUIDE §3; installed in T4.06d, replacing Inter, JetBrains Mono and Noto Sans JP, which are removed): SIL Open Font Licence, bundled locally (no web fonts) through `@fontsource` / `@fontsource-variable` 5.x npm packages; Vite copies the font files into the build.
 
 ### 1.6 Frontend dev tools
@@ -260,7 +261,7 @@ Merge methods: squash for step PRs, merge commit for `phase-N → main`. `main` 
 - Dependabot opens one grouped PR per ecosystem per month against `main`; Quan merges it when CI is green; it reaches the phase branch through `[SYNC]`.
 
 ## 10. Electron security checklist
-`contextIsolation: true` · `sandbox: true` · `nodeIntegration: false` · no `remote` module · Content-Security-Policy restricting to `self` · no loading of remote URLs · preload exposes only a typed minimal API (engine port + token, file dialogs, print-to-PDF) · engine bound to 127.0.0.1 with token (DATA_MODEL.md §1) · every web permission request denied · one app instance per user (packaged).
+`contextIsolation: true` · `sandbox: true` · `nodeIntegration: false` · no `remote` module · Content-Security-Policy restricting to `self` · no loading of remote URLs · preload exposes only a typed minimal API (engine port + token, engine restart status, file dialogs, print-to-PDF, theme chrome sync, persistent settings save, update check, diagnostics context, native menu command/state sync, native text edit, and validated pipeline-copy trash) · engine bound to 127.0.0.1 with token (DATA_MODEL.md §1) · every web permission request denied · one app instance per user (packaged).
 
 The settings live in `app/main/security.ts`; `app/e2e/security.spec.ts` asserts the list item by item on the `app://` page, also in the packaged app (`VIBECHEM_PACKAGED_APP`) (T5.01).
 
@@ -305,7 +306,8 @@ Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reu
 | Auto-layout (Phase 6) | `@dagrejs/dagre` 3.1.x | MIT | Canvas auto-layout | approved (T6.17a: @dagrejs/dagre 3.1.x, MIT; elkjs rejected as EPL-2.0 is GPL-3.0-incompatible) |
 | Cache format for all results | Parquet for every cache entry | Apache-2.0 | One format | rejected (revise 261206, Quan asked: tables stay Arrow/Parquet, spectra stay memory-mapped `.npy` — D-027 zero-copy to workers; Parquet cannot be memory-mapped that way) |
 | Auto-generated parameter inspector (T4.07) | `@rjsf/core`, `@jsonforms/react` | Apache-2.0 / MIT | Generic JSON-schema form rendering | rejected (T4.07: `DATA_MODEL.md §5` `BlockDetail.params` is not JSON Schema — custom `wavelength_ranges`, `search_space`, `block_ref`, `odd_only`, `visible_if`, live-edit keeping raw invalid strings, per-field reset, i18n help, and engine `validate` issues would need a heavier adapter than a small typed React form over `schema.d.ts`) |
-| Morphing tabs & UI springs (Phase 7 Stage 3, `plan_phase7.md` §2.3, §0.5) | `motion` (`motion/react`, `LazyMotion`) | MIT | Interruptible tab/pill morphs and beUI MorphingTabs reference | approved (Quan 2026-12-22, `plan_phase7.md` §0.5 Rule 4; ~18 KB gz with `LazyMotion`; installed in Stage 3) |
+| Morphing tabs & UI springs (Phase 7 Stage 3, `plan_phase7.md` §2.3, §0.5) | `motion` (`motion/react`) | MIT | Interruptible tab/pill morphs and beUI MorphingTabs reference | approved (Quan 2026-12-22, `plan_phase7.md` §0.5 Rule 4; `15.0.3` exact pin installed in Stage 3) |
+| Toggle pills, split buttons, accessible dialogs (Phase 7 Stage 3, `DC-14`, `DC-17`) | `@radix-ui/react-switch` (`1.4.6`), `@radix-ui/react-dropdown-menu` (`2.3.1`), `@radix-ui/react-dialog` (`1.3.6`) | MIT | Accessible toggle pills (UIArc Switch), merged Save & Export / Import split menus (UIArc SplitButton), close-tab confirmation dialog | approved (Quan 2026-12-22, `DC-17`; same `@radix-ui/*` family already in `app/package.json`; installed in Stage 3) |
 | Fast Excel `.xlsx` import (Phase 7 Stage 2.7, `plan_phase7.md` §7.5, §0.5) | `python-calamine` (0.11.0+) | MIT | Rust-backed Excel reader: 1,000 × 1,500 `.xlsx` in ~1.1 s vs 6.9 s in openpyxl; Python 3.14 wheels for Windows/macOS/Linux (~1 MB) | approved (Quan 2026-12-22, `plan_phase7.md` §0.5 Rule 4; installed in Stage 2.7) |
 Add a row whenever a step finds a new candidate, even if rejected — it prevents the same search next time.
 

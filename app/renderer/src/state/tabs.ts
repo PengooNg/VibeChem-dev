@@ -4,8 +4,9 @@
 //
 // The canvas (`usePipeline`) holds one pipeline at a time. Leaving a tab saves it, keeps its drawn
 // state (blocks, selection) in memory and shows the other one, so selection survives a switch.
-// Which tabs are open and each tab's viewport are session-only (not in the pipeline
-// file); closing a tab never deletes the pipeline. A new tab starts blank or from a template
+// The tab order and each tab's viewport are session-only (not in the pipeline file). Closing a tab
+// removes its pipeline from the project; the file goes to the system bin when the main process
+// offers that (plan_phase7.md §2.3). A new tab starts blank or from a template
 // (`POST …/pipelines` with a `template_id`, DATA_MODEL.md §2.6); starting from a template while
 // the shown tab is still the untouched start canvas replaces that blank tab.
 import { create } from "zustand";
@@ -28,9 +29,9 @@ export interface View {
 }
 
 interface TabsState {
-  /** Every pipeline of the project, open or not. */
+  /** Every pipeline of the project; each one has a tab. */
   all: Tab[];
-  /** Ids of the tabs shown, in order. */
+  /** Ids of the tabs, in the order shown. */
   open: string[];
   active: string | null;
   views: Readonly<Record<string, View>>;
@@ -68,6 +69,14 @@ function guarded(work: () => Promise<void>): Promise<void> {
     }
   });
   return queue;
+}
+
+/** Give a pipeline just made its tab, so it can be reached even if showing it then fails. */
+function addTab({ pipeline_id, name }: PipelineFile): void {
+  useTabs.setState((s) => ({
+    all: [...s.all, { pipeline_id, name }],
+    open: [...s.open, pipeline_id],
+  }));
 }
 
 /** The project's pipelines became the tabs (after a project is opened or created, or closed). */
@@ -147,9 +156,7 @@ export const newFromTemplate = (templateId: string, name: string) =>
       path: { project_id },
       body: { name, template_id: templateId, dataset_id: datasetId },
     });
-    useTabs.setState((s) => ({
-      all: [...s.all, { pipeline_id: doc.pipeline_id, name: doc.name }],
-    }));
+    addTab(doc);
     await show(doc.pipeline_id, doc);
     // Inline remove: `remove` is itself guarded and would wait for this action forever.
     if (previous === null || previous === doc.pipeline_id || !previousBlank) return;
@@ -189,9 +196,7 @@ export const newTab = () =>
       path: { project_id },
       body: { name: i18n.t("tabs.new_name", { n }), template_id: null },
     });
-    useTabs.setState((s) => ({
-      all: [...s.all, { pipeline_id: doc.pipeline_id, name: doc.name }],
-    }));
+    addTab(doc);
     await show(doc.pipeline_id, doc);
   });
 
@@ -224,9 +229,7 @@ export const duplicate = (id: string) =>
       }).catch(() => undefined);
       throw error;
     });
-    useTabs.setState((s) => ({
-      all: [...s.all, { pipeline_id: stored.pipeline_id, name: stored.name }],
-    }));
+    addTab(stored);
     await show(stored.pipeline_id, stored);
   });
 
@@ -248,16 +251,29 @@ function neighbour(open: readonly string[], id: string): string | undefined {
   return open[at > 0 ? at - 1 : 1];
 }
 
-/** Hide tab `id`; the pipeline stays in the project. The last open tab stays. */
-export const close = (id: string) =>
-  guarded(async () => {
-    const { open, active } = useTabs.getState();
-    if (open.length <= 1) return;
-    if (active === id) await show(neighbour(open, id) as string);
-    useTabs.setState((s) => ({ open: s.open.filter((x) => x !== id) }));
-  });
+/** Put the tabs in the order `ids`; unknown ids are ignored, tabs not named keep their order after. */
+export function reorderTabs(ids: readonly string[]): void {
+  useTabs.setState((s) => ({
+    open: [...new Set([...ids, ...s.open])].filter((id) => s.open.includes(id)),
+  }));
+}
 
-/** Delete pipeline `id` from the project (the caller has confirmed). The last pipeline stays. */
+/** Whether pipeline `id` has no block. One not loaded this session counts as not empty. */
+export function isTabEmpty(id: string): boolean {
+  const nodes =
+    id === useTabs.getState().active ? usePipeline.getState().nodes : stash.get(id)?.nodes;
+  return nodes?.length === 0;
+}
+
+/** Move a backup copy of pipeline `id` to the system bin; propagates failure so no file is lost silently. */
+async function trashFile(id: string, displayName?: string): Promise<boolean> {
+  const trash = window.vibechem?.trashPipelineFile;
+  const path = useProject.getState().project?.path;
+  if (trash === undefined || path === undefined) return false;
+  return await trash(path, id, displayName);
+}
+
+/** Remove pipeline `id` from the project (the caller has confirmed). The last pipeline stays. */
 export const remove = (id: string) =>
   guarded(async () => {
     const { all, open, active } = useTabs.getState();
@@ -267,6 +283,8 @@ export const remove = (id: string) =>
       await show(neighbour(open, id) ?? (all.find((t) => t.pipeline_id !== id) as Tab).pipeline_id);
     }
     const { c, project_id } = await connection();
+    const tab = useTabs.getState().all.find((t) => t.pipeline_id === id);
+    await trashFile(id, tab?.name);
     await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
       path: { project_id, pipeline_id: id },
     });
@@ -276,6 +294,9 @@ export const remove = (id: string) =>
       open: s.open.filter((x) => x !== id),
     }));
   });
+
+/** Closing a tab removes its pipeline; there is no hidden list of closed ones. */
+export const close = remove;
 
 /** Show the open tab `by` places after (or before) the shown one, wrapping round. */
 export const step = (by: 1 | -1) => {

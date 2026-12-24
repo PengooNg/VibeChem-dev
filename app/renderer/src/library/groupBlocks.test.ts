@@ -74,4 +74,17 @@ describe("groupBlocks", () => {
     expect(ids("snv")).toEqual(["preprocess.snv"]);
     expect(ids("svx")).toEqual([]);
   });
+
+  it("finds a block by its full name and by its short name", () => {
+    const items: LibraryItem[] = [
+      { ...item("model.pls", "model", "Partial least squares regression"), shortTitle: "ＰＬＳＲ" },
+      item("model.svm", "model", "Support vector machine"),
+    ];
+    const ids = (query: string) =>
+      groupBlocks(items, query).flatMap((g) => g.items.map((i) => i.blockId));
+    expect(ids("partial least")).toEqual(["model.pls"]);
+    expect(ids("plsr")).toEqual(["model.pls"]);
+    expect(ids("psr")).toEqual(["model.pls"]); // abbreviates the short name
+    expect(ids("")).toEqual(["model.pls", "model.svm"]);
+  });
 });

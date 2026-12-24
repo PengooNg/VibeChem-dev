@@ -1,28 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/settings/ThemeSelect.tsx — theme setting (UI_GUIDE §1.2): the four themes by name.
+// app/renderer/src/settings/ThemeSelect.tsx — Day/Night toggle pill (plan_phase7.md §4, DC-14); the
+// new theme spreads from the pill.
+import { Moon, Sun } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { setTheme, type Theme, THEMES, useTheme } from "./theme";
+import { Switch } from "@/ui/Switch";
+
+import { isDarkTheme, toggleTheme, useTheme } from "./theme";
 
 export function ThemeSelect() {
   const { t } = useTranslation();
-  const theme = useTheme((s) => s.theme);
+  const night = useTheme((s) => isDarkTheme(s.theme));
+  const pill = useRef<HTMLButtonElement>(null);
   return (
     <label className="text-muted-foreground flex items-center justify-between gap-2">
       {t("settings.theme")}
-      <select
-        value={theme}
-        onChange={(event) => {
-          setTheme(event.target.value as Theme);
-        }}
-        className="bg-surface text-foreground focus-visible:outline-focus h-8 w-36 cursor-default rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        {THEMES.map((name) => (
-          <option key={name} value={name}>
-            {t(`settings.themes.${name}`)}
-          </option>
-        ))}
-      </select>
+      <span className="inline-flex items-center gap-1.5">
+        <Sun aria-hidden size={16} className={night ? "" : "text-foreground"} />
+        <Switch
+          ref={pill}
+          aria-label={t("settings.night_theme", { defaultValue: "Night theme" })}
+          checked={night}
+          onCheckedChange={() => {
+            const box = pill.current?.getBoundingClientRect();
+            toggleTheme(box && { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+          }}
+        />
+        <Moon aria-hidden size={16} className={night ? "text-foreground" : ""} />
+      </span>
     </label>
   );
 }

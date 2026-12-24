@@ -54,6 +54,12 @@ declare global {
       pickModelFile?(title: string, filterName: string): Promise<string | null>;
       /** Light or dark window chrome (Electron `nativeTheme`) for the chosen theme. */
       setTheme(mode: "light" | "dark"): Promise<void>;
+      /** Move a backup copy of a closed pipeline file to the system trash/bin (Stage 3.4). */
+      trashPipelineFile?(
+        projectPath: string,
+        pipelineId: string,
+        displayName?: string,
+      ): Promise<boolean>;
       /** The daily update check, made by the main process (ARCHITECTURE.md §3.9). */
       updateStatus?(): Promise<{ enabled: boolean; newVersion: string | null }>;
       setUpdateCheck?(enabled: boolean): Promise<{ enabled: boolean; newVersion: string | null }>;
@@ -62,6 +68,18 @@ declare global {
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
       /** Persist user-changed engine settings for replay on restart (R79). */
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
+      /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */
+      onMenuCommand?(listener: (command: unknown) => void): () => void;
+      /** What the native menu shows (state/commands.ts). */
+      syncMenuState?(state: {
+        enabled: Record<string, boolean>;
+        checked: Record<string, boolean>;
+        undoLabel: string;
+        redoLabel: string;
+        cores?: { current: number; max: number };
+      }): void;
+      /** Chromium's own text editing, for the text field that has the focus. */
+      nativeEdit?(action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll"): Promise<void>;
     };
   }
 }

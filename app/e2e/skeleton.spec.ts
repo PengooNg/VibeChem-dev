@@ -10,6 +10,7 @@ import { _electron as electron, expect, type Locator, test } from "@playwright/t
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickOpenProject } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -45,7 +46,7 @@ test("open a project, Run, the SNV spectra are drawn", async () => {
     const run = window.getByRole("button", { name: "Run", exact: true });
     await expect(run).toBeDisabled({ timeout: 90_000 }); // nothing drawn yet
     await seedSnvProject(window, folder);
-    await window.getByRole("button", { name: "Open project" }).click();
+    await clickOpenProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
 
     await expect(run).toBeEnabled();

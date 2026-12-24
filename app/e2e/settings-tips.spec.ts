@@ -16,6 +16,8 @@ interface Settings {
 
 const settingsButton = (window: Page) =>
   window.getByRole("button", { name: "Settings", exact: true });
+const nightSwitch = (window: Page) => window.getByRole("switch", { name: "Night theme" });
+const tipsSwitch = (window: Page) => window.getByRole("switch", { name: "Show tips for students" });
 
 test("theme and tips survive a restart, reach the engine, gate library tips and fit 640×400", async () => {
   await withApp(async (_folder, launch) => {
@@ -27,11 +29,12 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
     });
     const api = await engineApi(window);
 
-    // Pick moonlight and switch the student tips off.
+    // Switch to the night theme and switch the student tips off.
     await settingsButton(window).click();
-    await window.locator('select:has(option[value="moonlight"])').selectOption("moonlight");
+    await expect(nightSwitch(window)).toHaveAttribute("aria-checked", "false");
+    await nightSwitch(window).click();
     await expect(window.locator("html")).toHaveAttribute("data-theme", "moonlight");
-    const tips = window.getByRole("switch");
+    const tips = tipsSwitch(window);
     await expect(tips).toHaveAttribute("aria-checked", "true");
     await tips.click();
     await expect(tips).toHaveAttribute("aria-checked", "false");
@@ -67,10 +70,8 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
       )
       .toEqual(["moonlight", false]);
     await settingsButton(reopened).click();
-    await expect(reopened.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-    await expect(reopened.locator('select:has(option[value="moonlight"])')).toHaveValue(
-      "moonlight",
-    );
+    await expect(tipsSwitch(reopened)).toHaveAttribute("aria-checked", "false");
+    await expect(nightSwitch(reopened)).toHaveAttribute("aria-checked", "true");
     await reopened.keyboard.press("Escape");
 
     // With the tips off, hovering a library block shows neither the Learn hover card nor a tip.
@@ -82,8 +83,8 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
 
     // Switching the tips on brings the explanatory hover card and Tooltip.Root tips back.
     await settingsButton(reopened).click();
-    await reopened.getByRole("switch").click();
-    await expect(reopened.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    await tipsSwitch(reopened).click();
+    await expect(tipsSwitch(reopened)).toHaveAttribute("aria-checked", "true");
     await reopened.keyboard.press("Escape");
     await snv.hover();
     await expect(reopened.locator('[data-learn-popover="preprocess.snv"]')).toBeVisible();

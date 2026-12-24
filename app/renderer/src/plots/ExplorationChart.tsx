@@ -3,9 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useTheme } from "@/settings/theme";
-
 import type { ExplorationChart as ChartHandle, ExplorationChartSpec } from "./explorationCharts";
+import { rebuildChart, registerThemeRedraw } from "./palette";
 
 export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
   const { t } = useTranslation();
@@ -14,7 +13,6 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
   const [readout, setReadout] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const summaryId = useId();
-  const theme = useTheme((state) => state.theme);
 
   useEffect(() => {
     const element = container.current;
@@ -22,18 +20,26 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
     let cancelled = false;
     let observer: ResizeObserver | null = null;
     let built: ChartHandle | null = null;
+    let unregister: (() => void) | null = null;
     setReadout(null);
     setFailed(false);
     void import("./explorationCharts")
       .then(({ createExplorationChart }) => {
         if (cancelled) return;
-        built = createExplorationChart(
-          element,
-          spec,
-          { width: element.clientWidth, height: element.clientHeight },
-          setReadout,
-        );
-        chart.current = built;
+        const build = (): ChartHandle =>
+          createExplorationChart(
+            element,
+            spec,
+            { width: element.clientWidth, height: element.clientHeight },
+            setReadout,
+          );
+        let current = build();
+        built = chart.current = current;
+        unregister = registerThemeRedraw(() => {
+          current = rebuildChart(current, build);
+          built = chart.current = current;
+          setReadout(null);
+        });
         observer = new ResizeObserver(() => {
           if (element.clientWidth > 0 && element.clientHeight > 0) {
             built?.plot.setSize({ width: element.clientWidth, height: element.clientHeight });
@@ -46,11 +52,12 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
       });
     return () => {
       cancelled = true;
+      unregister?.();
       observer?.disconnect();
       chart.current = null;
       built?.destroy();
     };
-  }, [spec, theme]);
+  }, [spec]);
 
   return (
     <div className="flex min-w-0 flex-col gap-1">

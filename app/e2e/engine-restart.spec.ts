@@ -11,6 +11,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { clickNewProject } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -45,7 +46,7 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
       .getByRole("button", { name: "PLS regression", exact: true })
       .first()
       .press("Enter");
-    await window.getByRole("button", { name: "New project" }).click();
+    await clickNewProject(window);
     await expect(window.getByRole("status")).toHaveText("Saved");
     const pipelines = join(folder, "pipelines");
     const file = async () => {
