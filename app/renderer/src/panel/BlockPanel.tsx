@@ -113,6 +113,13 @@ const NO_ISSUES: readonly Issue[] = [];
 const FOCUS =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 outline-none";
 
+/**
+ * In a narrow and low window the two halves do not fit beside or below each other: there the panel
+ * shows one of them, and a button in its header goes to the other.
+ */
+type View = "settings" | "result";
+const ONE_HALF = "@max-lg:[@media(height<45rem)]:hidden";
+
 export function BlockPanel(props: BlockPanelProps) {
   const open = usePanel((s) => s.open && !s.poppedOut);
   const nodeId = usePanel((s) => s.nodeId);
@@ -160,6 +167,7 @@ function Surface({
   const root = useRef<HTMLElement>(null);
   const opener = useRef<Element | null>(null);
   const expanded = usePanel((s) => s.expanded);
+  const [view, setView] = useState<View>("settings");
   const { blockId } = node.data;
 
   const close = () => {
@@ -198,17 +206,18 @@ function Surface({
       aria-labelledby={titleId}
       tabIndex={-1}
       data-expanded={expanded}
+      data-view={windowed ? undefined : view}
       // `bottom-14`: clear of the canvas controls at the bottom left.
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
       className={cn(
-        "nokey bg-surface pointer-events-auto flex flex-col overflow-hidden outline-none",
+        "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
           : "shadow-float absolute inset-x-0 bottom-14 z-(--z-panel) mx-auto rounded-lg border",
         !windowed &&
           (expanded
             ? "h-[calc(100%-4.25rem)] w-[min(100%-1.5rem,96rem)]"
-            : "max-h-[min(68%,32rem)] w-[min(100%-1.5rem,60rem)]"),
+            : "max-h-[min(100%-4.25rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]"),
       )}
     >
       <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">
@@ -221,6 +230,24 @@ function Surface({
         <h2 id={titleId} className="text-foreground min-w-0 flex-1 truncate text-sm font-semibold">
           {node.data.label ?? t(`blocks.${blockId}.title`, { defaultValue: blockId })}
         </h2>
+        {!windowed && (
+          <button
+            type="button"
+            onClick={() => {
+              setView(view === "settings" ? "result" : "settings");
+            }}
+            className={cn(
+              "text-foreground hover:bg-surface-2 hidden h-8 shrink-0 cursor-pointer items-center rounded-md border px-2 text-xs font-medium @max-lg:[@media(height<45rem)]:inline-flex",
+              FOCUS,
+            )}
+          >
+            {view === "result"
+              ? t("panel.settings", { defaultValue: "Settings" })
+              : hasLivePreview(blockId)
+                ? t("panel.preview.title", { defaultValue: "Live preview" })
+                : t("right_drawer.tab.results", { defaultValue: "Results" })}
+          </button>
+        )}
         <HeaderButton
           label={t("panel.docs", { defaultValue: "Open the docs of this block" })}
           icon={CircleHelp}
@@ -258,13 +285,21 @@ function Surface({
           />
         )}
       </header>
-      <Loader key={node.id} node={node} windowed={windowed} {...body} />
+      <Loader
+        key={node.id}
+        node={node}
+        windowed={windowed}
+        view={windowed ? null : view}
+        {...body}
+      />
     </section>
   );
 }
 
 type BodyProps = Pick<BlockPanelProps, "renderPreview" | "jobSize" | "windowed" | "prepare"> & {
   node: PipelineNode;
+  /** The half a small window shows; null: always both. */
+  view: View | null;
 };
 
 function Loader({ node, ...rest }: BodyProps) {
@@ -302,12 +337,25 @@ function Body({
   jobSize = null,
   windowed = false,
   prepare = flush,
+  view,
 }: BodyProps & { detail: BlockDetail }) {
   const { t } = useTranslation();
   const { id: nodeId } = node;
   const blockId = detail.block_id;
   const expanded = usePanel((s) => s.expanded);
   const live = hasLivePreview(blockId);
+  const scroller = useRef<HTMLDivElement>(null);
+  const outcome = useRef<HTMLDivElement>(null);
+  // The numbers of a validation stand below its fold map: "Results" goes to them, past the map.
+  useEffect(() => {
+    const body = scroller.current;
+    if (body === null) return;
+    const past = view === "result" && blockId === VALIDATION_BLOCK ? outcome.current : null;
+    body.scrollTop =
+      past === null
+        ? 0
+        : body.scrollTop + past.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+  }, [view, blockId]);
   const projectId = useProject((s) => s.project?.project_id ?? null);
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(nodeId) === true);
@@ -477,11 +525,14 @@ function Body({
   );
 
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
+    <div ref={scroller} className="@container min-h-0 flex-1 overflow-y-auto">
       <div className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section
           aria-label={t("panel.settings", { defaultValue: "Settings" })}
-          className="flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto"
+          className={cn(
+            "flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto",
+            view === "result" && ONE_HALF,
+          )}
         >
           {params.length === 0 && !validates && (
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
@@ -502,6 +553,8 @@ function Body({
         <div
           className={cn(
             "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l",
+            view === "settings" && ONE_HALF,
+            view === "result" && "@max-lg:[@media(height<45rem)]:border-t-0",
             // At its small size the panel shows a whole plot without scrolling.
             !windowed && !expanded && "[--plot-max-h:clamp(5rem,14vh,12rem)]",
           )}
@@ -540,7 +593,9 @@ function Body({
                 />
               )}
               {/* The fold map gives the number of fits itself. */}
-              <LastResult nodeId={nodeId} jobSize={validates ? null : jobSize} detail={detail} />
+              <div ref={outcome} className="flex min-w-0 flex-col gap-3">
+                <LastResult nodeId={nodeId} jobSize={validates ? null : jobSize} detail={detail} />
+              </div>
             </>
           )}
         </div>

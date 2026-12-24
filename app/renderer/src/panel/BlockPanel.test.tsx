@@ -324,6 +324,21 @@ describe("BlockPanel", () => {
     expect(panel()).toBeNull();
   });
 
+  it("goes between the settings and the result in one step in a small window", async () => {
+    const button = (name: string) => screen.queryByRole("button", { name });
+    await show("nd_pls");
+    expect(panel()?.dataset["view"]).toBe("settings");
+    fireEvent.click(button("Results") as HTMLElement);
+    expect(panel()?.dataset["view"]).toBe("result");
+    fireEvent.click(button("Settings") as HTMLElement);
+    expect(panel()?.dataset["view"]).toBe("settings");
+    act(() => {
+      usePanel.getState().followNode("nd_sg");
+    });
+    expect(button("Results")).toBeNull();
+    expect(button("Live preview")).not.toBeNull();
+  });
+
   it("takes the focus on opening and gives it back on Esc", async () => {
     await show("nd_sg");
     expect(document.activeElement).toBe(panel());
