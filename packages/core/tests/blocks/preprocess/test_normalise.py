@@ -228,3 +228,53 @@ def test_reference_port_is_required_and_matches_the_axis() -> None:
     reference = next(p for p in meta.inputs if p.port_id == "reference")
     assert reference.required is True
     assert reference.axis_match == "spectra"
+
+
+def _plain_area(X: np.typing.NDArray[np.float64], axis: np.typing.NDArray[np.float64]) -> Any:
+    """The trapezoid rule over every step, as the block wrote it before gaps were left out."""
+    steps = np.abs(np.diff(axis))
+    return (0.5 * (X[:, 1:] + X[:, :-1]) * steps).sum(axis=1, keepdims=True)
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_area_leaves_out_the_gap_of_a_cut(descending: bool) -> None:
+    """Audit F02: the trapezoid rule also integrated across the removed region."""
+    # Ranges 0-3 and 100-102: row [1, 3, 3, 1 | 2, 4, 2] has area 2 + 3 + 2 and 3 + 3 = 13
+    row, axis = [1.0, 3.0, 3.0, 1.0, 2.0, 4.0, 2.0], [0.0, 1.0, 2.0, 3.0, 100.0, 101.0, 102.0]
+    if descending:
+        row, axis = row[::-1], axis[::-1]
+    out = run([row], method="area", axis=axis)
+    assert_reference(
+        method="area normalisation after a two-range cut",
+        dataset="hand calculation 1x7",
+        actual=float(out.X[0, 1]) * 13.0,
+        expected=row[1],
+        rtol=1e-10,
+        atol=1e-12,
+        source="hand calculation (METHODS.md#normalise)",
+    )
+    exact(out.X, [[v / 13.0 for v in row]], "area without the gap")
+
+
+def test_area_leaves_out_both_gaps_around_a_lone_point() -> None:
+    # Ranges 0-2, the point 100, 200-202: only the unit steps count, 2 * 2 with a flat row
+    axis = [0.0, 1.0, 2.0, 100.0, 200.0, 201.0, 202.0]
+    exact(run([[1.0] * 7], method="area", axis=axis).X, [[0.25] * 7], "area with a lone point")
+
+
+@pytest.mark.parametrize(
+    "axis",
+    [
+        np.linspace(400.0, 4000.0, 901),
+        1e7 / np.linspace(400.0, 4000.0, 901),  # wavelengths: the steps grow a hundredfold
+        1e7 / np.arange(1.0, 40.0),  # the most uneven axis a uniform one can convert to
+        1e7 / np.linspace(400.0, 4000.0, 10),
+        np.r_[np.arange(400.0, 1000.0, 1.0), np.arange(1000.0, 4000.0, 16.0)],  # two detectors
+        np.array([1.0, 50.0]),
+    ],
+    ids=["uniform", "converted", "extreme", "coarse", "two detectors", "two points"],
+)
+def test_area_without_a_gap_is_bit_for_bit_the_trapezoid_rule(axis: Any) -> None:
+    X = np.random.default_rng(12).uniform(0.5, 2.0, size=(3, axis.size))
+    out = run(X, method="area", axis=list(axis)).X
+    np.testing.assert_array_equal(out, X / _plain_area(X, axis))
