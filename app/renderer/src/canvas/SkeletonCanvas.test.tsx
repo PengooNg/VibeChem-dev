@@ -352,6 +352,99 @@ describe("the Block panel", () => {
   });
 });
 
+describe("Esc clears the selection (audit F16)", () => {
+  const selected = () => state().nodes.filter((n) => n.selected === true).length;
+  const esc = (target: Element = document.body, more = {}) =>
+    fireEvent.keyDown(target, { key: "Escape", ...more });
+  const show = () => {
+    draw(
+      [
+        [0, 0],
+        [400, 0],
+      ],
+      2,
+    );
+    render(<SkeletonCanvas />);
+  };
+  beforeEach(() => {
+    usePanel.getState().closePanel();
+  });
+
+  it("after Select all, wherever the focus is; blocks, wires and the region", () => {
+    show();
+    act(() => {
+      state().connect({
+        source: "nd_1",
+        sourceHandle: "spectra",
+        target: "nd_2",
+        targetHandle: "spectra",
+      });
+      state().onEdgesChange(
+        state().edges.map((e) => ({ type: "select", id: e.id, selected: true })),
+      );
+      useCanvasView.setState({ region: { kind: "frame", id: "frm_1" } });
+    });
+    esc();
+    expect(selected()).toBe(0);
+    expect(state().edges.some((e) => e.selected === true)).toBe(false);
+    expect(useCanvasView.getState().region).toBeNull();
+    act(() => void dispatchCommand("edit.select_all"));
+    expect(selected()).toBe(2);
+    esc(button("Zoom in"));
+    expect(selected()).toBe(0);
+  });
+
+  it("not while typing or composing", () => {
+    show();
+    const field = document.body.appendChild(document.createElement("input"));
+    esc(field);
+    field.remove();
+    esc(document.body, { isComposing: true });
+    expect(selected()).toBe(2);
+  });
+
+  it("not before the palette, the shortcut sheet, the panel or a menu is closed", async () => {
+    show();
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    esc(await screen.findByRole("combobox"));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(selected()).toBe(2);
+    fireEvent.keyDown(document.body, { key: "?" });
+    esc();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(selected()).toBe(2);
+    act(() => {
+      usePanel.getState().openPanel("nd_1");
+    });
+    esc();
+    expect(selected()).toBe(2);
+    act(() => {
+      usePanel.getState().closePanel();
+    });
+    // The settings menu of the title bar closes on the same key without claiming it.
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.dataset.layer = "float";
+    esc();
+    expect(selected()).toBe(2);
+    menu.className = "hint-popup"; // a hint does not use the key
+    esc();
+    menu.remove();
+    expect(selected()).toBe(0);
+  });
+
+  it("leaves a group first", () => {
+    show();
+    act(() => {
+      useCanvasView.getState().enter(state().group(["nd_1", "nd_2"], "G") ?? "");
+    });
+    esc();
+    expect(useCanvasView.getState().entered).toBeNull();
+    expect(selected()).toBe(2);
+    esc();
+    expect(selected()).toBe(0);
+  });
+});
+
 describe("Block menu commands on the canvas", () => {
   it("renames the selected block, and opens the data source only when App offers it", () => {
     draw([[0, 0]], 1);

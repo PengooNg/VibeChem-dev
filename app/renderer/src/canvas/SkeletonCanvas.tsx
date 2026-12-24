@@ -544,6 +544,8 @@ const DELETE_KEYS = ["Backspace", "Delete"];
 /** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
+/** A menu beside the canvas that closes on `Esc` without claiming the key (the settings menu). */
+const OPEN_MENU = '[data-layer="float"]:not(.react-flow *, .hint-popup)';
 const NO_WATERMARK = { hideAttribution: true };
 /** Small at rest; under the pointer it grows to 168 × 112 px (`hover:scale-140`). */
 const MINIMAP_SIZE = { width: 120, height: 80 };
@@ -816,6 +818,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     flow.current = instance;
   };
   const pane = useRef<HTMLDivElement>(null);
+  /** The wire in hand; `dropped`: `Esc` lets it go, so where it ends must not count. */
+  const wiring = useRef<"no" | "yes" | "dropped">("no");
   const onZoom = useCanvasHints(pane, nodes, edges.length);
   const [insert, setInsert] = useState<Insert | null>(null);
   const [portPick, setPortPick] = useState<{
@@ -1088,19 +1092,42 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       cancelAnimationFrame(frame);
     };
   }, [inGroup]);
-  // `Esc` leaves the group, unless it closes a panel first (C12: not while typing).
-  useEffect(() => {
-    if (inGroup === null) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || ignoredKey(event)) return;
-      if (insert !== null || palette || sheet || panelOpen) return;
+  // `Esc` lets go of a wire being drawn, else leaves the group, else clears the selection, unless
+  // something over the canvas has the key first (C12: not while typing). Menus and dialogs claim it.
+  // The listener stays the first one on the window, so what `Esc` closes is still open here.
+  const onEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || ignoredKey(event)) return;
+    if (wiring.current === "yes") {
+      wiring.current = "dropped";
+      document.dispatchEvent(new MouseEvent("mouseup")); // React Flow ends a wire on this only
+      return;
+    }
+    if (insert !== null || palette || sheet || panelOpen) return;
+    // The library's list of recent blocks closed and gave the focus back to its search field.
+    if (document.activeElement?.id === LIBRARY_SEARCH_ID) return;
+    if (document.querySelector(OPEN_MENU) !== null) return;
+    if (inGroup !== null) {
       useCanvasView.getState().leave();
+      return;
+    }
+    onNodesChange(chosen.map((n) => ({ type: "select", id: n.id, selected: false })));
+    onEdgesChange(
+      edges
+        .filter((e) => e.selected === true)
+        .map((e) => ({ type: "select", id: e.id, selected: false })),
+    );
+    setPickedGroup(null);
+    useCanvasView.getState().select(null);
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onEscape(event);
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", listener);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", listener);
     };
-  }, [inGroup, insert, palette, sheet, panelOpen]);
+  }, []);
 
   // A block added without a drop point may land outside the view: bring everything into view then.
   // One that can be seen leaves the view alone, except the first, which a fit centres.
@@ -1434,6 +1461,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   ];
 
   const onConnectEnd = (event: MouseEvent | TouchEvent, end: FinalConnectionState) => {
+    const dropped = wiring.current === "dropped";
+    wiring.current = "no";
+    if (dropped) return;
     const target = event.target instanceof Element ? event.target : null;
     const point = "changedTouches" in event ? event.changedTouches[0] : event;
     if (end.toHandle === null && end.fromHandle?.id != null && point !== undefined) {
@@ -1644,10 +1674,12 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           }) === null
         }
         onConnectStart={() => {
+          wiring.current = "yes";
           markUsed("drag_from_port");
           setRefused(null);
         }}
         onConnect={(connection) => {
+          if (wiring.current === "dropped") return;
           markUsed("drag_from_port");
           connect(connection);
         }}

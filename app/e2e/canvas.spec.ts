@@ -94,6 +94,18 @@ test("blocks are connected from beside a port, selected together, moved and dele
     // Start just right of the drawn port and release well left of the other: both miss the shapes.
     // Offsets are in port widths (10 canvas px), so they hold at any zoom the window size gives.
     const [a, b] = [await box(from), await box(to)];
+    // Esc drops the wire in hand, also over a port that would take it.
+    const wire = canvas.locator(".react-flow__connection");
+    await window.mouse.move(a.x + 1.4 * a.width, a.y + a.height / 2);
+    await window.mouse.down();
+    await window.mouse.move(b.x - 2 * b.width, b.y + b.height / 2, { steps: 12 });
+    await expect(wire).toHaveCount(1);
+    await window.keyboard.press("Escape");
+    await expect(wire).toHaveCount(0);
+    await window.mouse.up();
+    await expect(window.getByRole("listbox")).toHaveCount(0);
+    await expect(edges).toHaveCount(0);
+
     await window.mouse.move(a.x + 1.4 * a.width, a.y + a.height / 2);
     await window.mouse.down();
     await window.mouse.move(b.x - 2 * b.width, b.y + b.height / 2, { steps: 12 });
