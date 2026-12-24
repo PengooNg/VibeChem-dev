@@ -1892,7 +1892,7 @@
     },
     "figure": {
       "title": "Trình dựng hình vẽ",
-      "empty": "Thêm khung từ chế độ khám phá để bắt đầu tạo hình vẽ.",
+      "empty": "Chọn một khối có biểu đồ đường hoặc biểu đồ phân tán, rồi nhấn “{{button}}” trong thẻ {{tab}} để bắt đầu tạo hình vẽ.",
       "template": "Mẫu",
       "templates": {
         "single": "Một cột (85 mm)",

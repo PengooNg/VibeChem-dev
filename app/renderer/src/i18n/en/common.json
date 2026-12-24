@@ -1892,7 +1892,7 @@
     },
     "figure": {
       "title": "Figure composer",
-      "empty": "Add a panel from the exploration view to start a figure.",
+      "empty": "Select a block with a line or scatter plot, then press “{{button}}” in the {{tab}} tab to start a figure.",
       "template": "Template",
       "templates": {
         "single": "Single column (85 mm)",
