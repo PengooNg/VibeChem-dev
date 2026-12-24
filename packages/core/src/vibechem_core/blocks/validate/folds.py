@@ -22,14 +22,14 @@ Each block returns one ``FoldSet`` whose indices are ``row_index`` values. Shuff
 schemes take the Generator ``rng`` when given, else ``numpy.random.default_rng(seed)``,
 and pass one integer drawn from it to scikit-learn; ``FoldSet.seed`` is the ``seed``
 parameter, or with an explicit ``rng`` the drawn integer (``None`` when unshuffled).
-Schemes that ignore groups set ``groups_respected`` false when the input has
-``group_ids`` (the engine logs ``VALIDATION_GROUPS_IGNORED``, METHODS.md N10).
+``groups_respected`` describes the folds that were made: false when a scheme that ignores
+groups put rows of one ``group_ids`` group in training and validation of any fold (the engine
+logs ``VALIDATION_GROUPS_IGNORED``, METHODS.md N10).
 
 Group k-fold and Monte-Carlo CV group by ``group_by``: ``group_ids``, ``classes`` or
 ``metadata`` (one column or a comma-separated combination in ``group_column``).
-The chosen groups are never split; ``groups_respected`` is still about ``group_ids``: false
-when a chosen grouping (a Factor, say) puts rows of one replicate group in training and
-validation of any fold, as in ``split.by_group``.
+The chosen groups are never split; ``groups_respected`` is still about ``group_ids``, so a
+chosen grouping (a Factor, say) can make it false, as in ``split.by_group``.
 """
 
 from __future__ import annotations
@@ -44,7 +44,6 @@ from numpy.typing import NDArray
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, NoParams, Param, port
 from vibechem_core.blocks import group_codes
 from vibechem_core.blocks.split import (
-    groups_intact,
     n_test_units,
     require_two_groups,
     row_group_labels,
@@ -117,6 +116,13 @@ def _sk_validation(splitter: Any, n: int, groups: NDArray[np.intp] | None = None
     return (va for _, va in splitter.split(np.zeros((n, 1)), groups=groups))
 
 
+def _splits_group(codes: NDArray[np.intp], sizes: NDArray[np.intp], rows: Any) -> bool:
+    """True when validation ``rows`` hold some but not all rows of a group. Only these rows are
+    counted, so leave-one-out on many rows stays cheap."""
+    found, counts = np.unique(codes[rows], return_counts=True)
+    return bool((counts < sizes[found]).any())
+
+
 def _fold_set(
     spectra: SpectralDataset,
     scheme: str,
@@ -128,17 +134,23 @@ def _fold_set(
     """Build the ``FoldSet``: split i is fold ``i mod k`` of repeat ``i // k``.
 
     With ``groups`` (grouped schemes) a group found in both training and validation
-    raises ``RuntimeError`` (group-leak assertion, ported from pengoo), and
+    raises ``RuntimeError`` (group-leak assertion, ported from pengoo). With any scheme
     ``groups_respected`` tells whether every fold keeps the input's ``group_ids`` whole.
     """
     folds: list[Fold] = []
-    respected = groups is not None or spectra.group_ids is None
+    respected = True
+    chosen = None if groups is None else (groups, np.bincount(groups))
+    replicates = None
+    if spectra.group_ids is not None:
+        codes = np.unique(np.asarray(spectra.group_ids), return_inverse=True)[1]
+        replicates = (codes, np.bincount(codes))
     for i, positions in enumerate(validation):
         is_val = np.zeros(spectra.n_samples, dtype=bool)
         is_val[positions] = True
-        if groups is not None and np.intersect1d(groups[is_val], groups[~is_val]).size:
+        if chosen is not None and _splits_group(*chosen, positions):
             raise RuntimeError(f"{scheme} fold {i}: a group is in training and validation")
-        respected = respected and groups_intact(spectra, is_val)
+        if respected and replicates is not None:
+            respected = not _splits_group(*replicates, positions)
         rows = spectra.row_index
         folds.append(Fold(i % k, i // k, rows[~is_val], rows[is_val]))
     return FoldSet(
@@ -155,7 +167,7 @@ class KFold(Block):
     """k-fold CV (METHODS.md#k-fold)."""
 
     block_id = "validate.kfold"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-kfold"
     references = ("stone1974cv", "pedregosa2011sklearn")
     fitted = False
@@ -189,7 +201,7 @@ class VenetianBlinds(Block):
     """Venetian blinds CV (METHODS.md#venetian-blinds)."""
 
     block_id = "validate.venetian_blinds"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-venetian-blinds"
     references = ("eigenvector_cv",)
     fitted = False
@@ -211,7 +223,7 @@ class ContiguousBlocks(Block):
     """Contiguous-blocks CV (METHODS.md#contiguous-blocks)."""
 
     block_id = "validate.contiguous_blocks"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-contiguous-blocks"
     references = ("eigenvector_cv",)
     fitted = False
@@ -264,7 +276,7 @@ class RepeatedKFold(Block):
     """Repeated k-fold CV (METHODS.md#repeated-k-fold)."""
 
     block_id = "validate.repeated_kfold"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-repeated-kfold"
     references = ("pedregosa2011sklearn",)
     fitted = False
@@ -336,7 +348,7 @@ class MonteCarloCV(Block):
     """Monte-Carlo cross-validation (repeated random subsampling, METHODS.md#monte-carlo)."""
 
     block_id = "validate.monte_carlo"
-    version = "1.1.0"
+    version = "1.1.1"
     icon = "glyph-monte-carlo"
     references = ("xu2001mccv", "esbensen2010validation", "pedregosa2011sklearn")
     fitted = False

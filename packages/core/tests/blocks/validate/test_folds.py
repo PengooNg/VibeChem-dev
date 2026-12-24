@@ -270,3 +270,37 @@ def test_monte_carlo_cv_properties_reproducibility_and_group_awareness() -> None
             parse_params(MonteCarloParams, {"n_splits": 5, "size_by": "count", "n_test": 6}),
         )
     assert err.value.code == BLOCK_PARAM_INVALID
+
+
+@pytest.mark.parametrize(
+    ("scheme", "groups", "values", "respected"),
+    [
+        ("contiguous", ["a", "a", "b", "b", "c", "c"], {"k": 3}, True),
+        ("contiguous", ["a", "a", "b", "b", "c", "c"], {"k": 2}, False),
+        ("contiguous", ["a", "b", "c", "c", "b", "a"], {"k": 3}, False),
+        ("kfold", ["a", "a", "b", "b", "c", "c"], {"k": 3, "shuffle": False}, True),
+        ("venetian", ["a", "b", "a", "b", "a", "b"], {"k": 2}, True),
+        ("venetian", ["a", "a", "b", "b", "a", "b"], {"k": 2}, False),
+        # one row per group: no scheme can split a group
+        ("kfold", ["a", "b", "c", "d", "e", "f"], {"k": 3}, True),
+        ("repeated_kfold", ["a", "b", "c", "d", "e", "f"], {"k": 3}, True),
+        ("loo", ["a", "a", "b", "b", "c", "c"], {}, True),
+    ],
+)
+def test_groups_respected_describes_the_folds(
+    scheme: str, groups: list[str], values: dict[str, object], respected: bool
+) -> None:
+    """Audit F07: a scheme that ignores groups reported them as split when they were not."""
+    folds = run(scheme, make_dataset(6, groups), **values)
+    labels = np.asarray(groups)
+    split = any(
+        set(labels[f.train - OFFSET]) & set(labels[f.validation - OFFSET]) for f in folds.folds
+    )
+    assert folds.groups_respected is respected
+    assert split is not respected
+
+
+def test_monte_carlo_reports_groups_it_did_not_split() -> None:
+    params = parse_params(MonteCarloParams, {"n_splits": 4, "group_aware": False})
+    data = make_dataset(8, [f"g{i}" for i in range(8)])
+    assert MonteCarloCV().apply(data, params).groups_respected is True
