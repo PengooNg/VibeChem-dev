@@ -57,12 +57,12 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Reproduce: `p1_io.py`, check "thousands separators in values".
 - Smallest fix: remove the commas when the whole cell matches `\d{1,3}(,\d{3})+\.\d+`.
 
-### F09 · S2 · CONFIRMED · Opening an old project changes its cross-validation results
+### F09 · S2 · CONFIRMED, FIXED (`6ef50284`) · Opening an old project changes its cross-validation results
 - Where: `packages/engine/src/vibechem_engine/formats/upgrade.py` (conversion on open) with `runners/__init__.py:1620` (`_named_seed`).
 - What: `validate.cv`, `validate.nested_cv` and `validate.grid_search` become `validate.validation` when a project is opened. The seed of shuffled folds follows the node id, and the fold node is gone, so other folds are drawn. K-fold shuffles by default, so this hits the normal case. On `gasoline_nir` with 6 LV and the same seed, RMSECV goes from 0.2241 to 0.2108. For the grid search, the chosen LV count goes from 6 to 5.
 - The test `test_converted_pipeline_gives_the_same_numbers` covers unshuffled folds only. Its docstring says shuffled ones differ, but no user document does.
 - Reproduce: `d_reopen.py`, and `p1_sweep.py` checks "same bits after save, reopen, full rerun".
-- Smallest fix: store the old fold node's id in the converted test and seed from it. That needs a new field in DATA_MODEL first, so it is your decision. Until then, tell the user on opening that random folds were redrawn.
+- Smallest fix: store the old fold node's id in the converted test and seed from it. Done with the new field `seed_node` (approved by Quan, 2026-12-24): the gasoline case gives 0.2241 before and after. Two differences stay on purpose: replicates are never split now, and random steps inside an old search space have new ids. A project that was already upgraded keeps its new folds; its backup file still has the old form.
 
 ### F10 · S3 · CONFIRMED · With the app in Chinese, reports are written in English
 - Where: `app/renderer/src/state/execution.ts:263` (`uiLanguage` turns `zh` into `en`) and `packages/engine/src/vibechem_engine/report.py:84` (accepts `en`, `ja`, `vi` only).
@@ -115,7 +115,7 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Reproduce: `p2_compare_replicates.py`. In the new engine test the p-value was 0.0001 and is now 0.002.
 - Fix: one mean error per replicate (`group_ids`). `validate.validation` is now version 1.0.1, so cached results are computed again.
 - Still open: the separate `validate.compare` block gets tables without replicate IDs, so it keeps the problem. METHODS now says so. A real fix needs a `group_id` column in the predictions table (DATA_MODEL change).
-- For you to decide: "clearly better" is said at p < 0.10 (`compareModels.ts:25`). 0.05 is the usual limit for such a strong word.
+- "Clearly better" now needs p < 0.05 instead of 0.10 (`a6938ac1`, decided by Quan).
 
 ### F19 · S3 · CONFIRMED · Hint pop-ups cover the controls they are next to
 - Where: `app/renderer/src/hints/HintPopup.tsx`.
@@ -157,9 +157,9 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Dev packages that the app code, configs and scripts do not mention: `@playwright/cli`, `@testing-library/dom`. Check the skills and peer dependencies before removing them.
 - The glyph prototypes and the two `write_atomic` functions are already in RISKS.md (R126, R145).
 
-### F26 · for your decision · The default VIP is not the VIP of the cited papers
+### F26 · DECIDED (`1d5b7df7`) · The default VIP is not the VIP of the cited papers
 - `model.pls` switched to SIMPLS as its default, and `select.vip` follows it. VIP from SIMPLS weights (the MATLAB way) differs from Wold's definition: on `gasoline_nir` scores differ by up to about 1.1, and 1.0 is the selection limit. METHODS and R32 record the choice, but it was made while NIPALS was the default.
-- Option: let `select.vip` always use NIPALS weights. The predictions are the same.
+- Decided by Quan: the user chooses. `select.vip` has an `algorithm` setting; SIMPLS stays the default.
 
 ### F27 · S4 · CONFIRMED · One known advisory in shipped Python packages
 - `pillow 13.0.0`, GHSA-rr9w-vmjp-9cg9 (ImageMath). No fixed version exists yet, and VibeChem does not use ImageMath. `pnpm audit` finds nothing, in shipped or development packages. I did not read the GitHub Dependabot page.
