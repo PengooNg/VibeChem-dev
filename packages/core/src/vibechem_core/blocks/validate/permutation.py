@@ -21,7 +21,8 @@ Fitted:         No (the engine re-fits the model subgraph per fold and per permu
 Reviewer:       Quan
 
 Tests whether a regression (``model.pls``) or classification (``model.plsda``) model
-outperforms chance by repeatedly permuting the response ``y`` (or ``classes``), refitting
+outperforms chance by repeatedly permuting the response ``y`` (or ``classes``) across the
+samples (replicates, the rows of one ``group_ids`` value, stay together), refitting
 the preprocessing and model subgraph on every fold and on all training rows at the chosen
 latent-variable count, and comparing the original calibration and cross-validation scores
 (R² for regression, macro ROC-AUC for classification) against the permuted distribution.
@@ -79,11 +80,35 @@ class PermutationBaseline:
     is_classification: bool
 
 
+def _shuffled_rows(
+    group_ids: Sequence[str] | None, n_samples: int, rng: np.random.Generator
+) -> NDArray[np.intp]:
+    """The row whose response each row gets. Without groups: a shuffle of the rows. With
+    groups the replicates of a sample stay together: one shuffle of the groups, and each group
+    takes the rows of the group it drew, in random order, repeated or cut to its own size. A
+    row with an empty label is a group of its own."""
+    if group_ids is None:
+        return np.asarray(rng.permutation(n_samples), dtype=np.intp)
+    members: dict[str | int, list[int]] = {}
+    for i, group in enumerate(group_ids):
+        members.setdefault(group or i, []).append(i)
+    rows = list(members.values())
+    order = np.empty(n_samples, dtype=np.intp)
+    for own, drawn in zip(rows, rng.permutation(len(rows)), strict=True):
+        order[own] = np.resize(rng.permutation(rows[int(drawn)]), len(own))
+    return order
+
+
 def permute_target(
     spectra: SpectralDataset, rng: np.random.Generator
 ) -> tuple[SpectralDataset, NDArray[np.intp]]:
-    """Return a copy of ``spectra`` with ``y`` and/or ``classes`` permuted across rows."""
-    order = np.asarray(rng.permutation(spectra.n_samples), dtype=np.intp)
+    """Return a copy of ``spectra`` with ``y`` and/or ``classes`` permuted across its groups
+    (across its rows without ``group_ids``), and the row each response came from."""
+    order = _shuffled_rows(spectra.group_ids, spectra.n_samples, rng)
+    if spectra.classes is not None:  # a cut group can lose a class: draw again
+        labels = np.asarray(spectra.classes, dtype=np.str_)
+        while np.unique(labels[order]).size < np.unique(labels).size:
+            order = _shuffled_rows(spectra.group_ids, spectra.n_samples, rng)
     y_perm = None if spectra.y is None else spectra.y[order].copy()
     classes_perm = (
         None if spectra.classes is None else tuple(spectra.classes[int(i)] for i in order)
@@ -312,7 +337,7 @@ def prepare_permutation(
 
 class PermutationTest(Block):
     block_id = "validate.permutation"
-    version = "1.0.1"
+    version = "1.0.2"  # shuffles whole groups: older p-values must not be served
     icon = "glyph-permutation"
     references = ("lindgren1996permutation", "phipson2010permutation", "stone1974cv")
     fitted = False
