@@ -4290,7 +4290,6 @@ plots.exploration.variables_row,plots,Variables (row),变量（行）,変数 (�
 plots.exploration.variance_axis,plots,Explained variance (%),解释方差 (%),説明分散 (%),Phương sai giải thích (%),draft,
 plots.exploration.x_column,plots,X,X,X,X,draft,
 plots.exploration.y_column,plots,Y,Y,Y,Y,draft,
-plots.figure.auto_height,plots,Auto height,自动高度,高さを自動,Tự động chiều cao,draft,
 plots.figure.batch_export,plots,Batch export,批量导出,一括書き出し,Xuất hàng loạt,draft,
 plots.figure.batch_formats,plots,Batch formats,批量格式,一括形式,Định dạng hàng loạt,draft,
 plots.figure.clear,plots,Clear,清空,クリア,Xóa hết,draft,

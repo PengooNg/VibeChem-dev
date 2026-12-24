@@ -209,7 +209,7 @@ function SelectField({
   children: ReactNode;
 }) {
   const id = useId();
-  // `flex-auto`: the row wraps before a field is narrower than its longest option.
+  // `flex-auto`, here and in `NumberField`: the row wraps before a field is cut.
   return (
     <label
       htmlFor={id}
@@ -252,7 +252,7 @@ function NumberField({
   return (
     <label
       htmlFor={id}
-      className="text-muted-foreground flex min-w-32 flex-1 items-center gap-1.5 text-xs"
+      className="text-muted-foreground flex max-w-full min-w-32 flex-auto items-center gap-1.5 text-xs"
     >
       <span className="shrink-0">{label}</span>
       <input
@@ -282,7 +282,7 @@ function NumberField({
             onChange(Math.min(max, Math.max(min, parsed)));
           }
         }}
-        className={cn(FIELD, "cursor-text")}
+        className={cn(FIELD, "field-sizing-content min-w-16 cursor-text")}
       />
     </label>
   );
@@ -522,7 +522,7 @@ export function FigureComposerTab() {
           )}
           <NumberField
             label={t(FIGURE_I18N_KEYS.height)}
-            placeholder={t(FIGURE_I18N_KEYS.auto_height)}
+            placeholder={t("plots.viewer.resolution_auto")}
             value={state.customHeightMm}
             min={20}
             max={600}

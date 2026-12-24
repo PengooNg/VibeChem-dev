@@ -1902,7 +1902,6 @@
       },
       "width": "宽度 (mm)",
       "height": "高度 (mm)",
-      "auto_height": "自动高度",
       "dpi": "DPI",
       "font_size": "字号 (pt)",
       "line_width": "线宽 (pt)",

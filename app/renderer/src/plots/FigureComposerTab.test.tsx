@@ -119,7 +119,7 @@ describe("FigureComposerTab preflight", () => {
     expect(screen.getByText("140.0 × 105.0 mm")).toBeDefined();
 
     const height = screen.getByLabelText("Height (mm)");
-    expect(height.getAttribute("placeholder")).toBe("Auto height");
+    expect(height.getAttribute("placeholder")).toBe("Auto");
     fireEvent.change(height, { target: { value: "90" } });
     expect(screen.getByText("140.0 × 90.0 mm")).toBeDefined();
   });

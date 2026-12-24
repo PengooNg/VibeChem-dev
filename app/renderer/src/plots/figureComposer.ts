@@ -121,7 +121,6 @@ export const FIGURE_I18N_KEYS = {
   template: "plots.figure.template",
   width: "plots.figure.width",
   height: "plots.figure.height",
-  auto_height: "plots.figure.auto_height",
   dpi: "plots.figure.dpi",
   font_size: "plots.figure.font_size",
   line_width: "plots.figure.line_width",

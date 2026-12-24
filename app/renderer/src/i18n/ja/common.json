@@ -1902,7 +1902,6 @@
       },
       "width": "幅 (mm)",
       "height": "高さ (mm)",
-      "auto_height": "高さを自動",
       "dpi": "DPI",
       "font_size": "フォントサイズ (pt)",
       "line_width": "線幅 (pt)",

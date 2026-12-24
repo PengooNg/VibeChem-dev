@@ -1902,7 +1902,6 @@
       },
       "width": "Width (mm)",
       "height": "Height (mm)",
-      "auto_height": "Auto height",
       "dpi": "DPI",
       "font_size": "Font size (pt)",
       "line_width": "Line width (pt)",
