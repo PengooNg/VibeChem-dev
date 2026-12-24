@@ -44,6 +44,9 @@ GOLDEN_BITS = 28  # mantissa bits kept per array (about 8 digits): survives BLAS
 # means, loadings and rotations whose small entries come from cancellation, so their relative
 # error is far above BLAS last-bit noise and flips an element hash on one Linux runner.
 SUMMARY_NODES = frozenset({"nd_pls"})
+# The same holds for the refitted model that ``validate.cv`` passes on; its predictions and
+# metrics keep the element hash.
+SUMMARY_OUTPUTS = frozenset({("nd_cv", "model")})
 SUMMARY_BITS = 20  # about 6 digits: far above the noise, far below any real change
 
 
@@ -137,10 +140,11 @@ def _node_hashes(run: PipelineRun, pipeline: Pipeline) -> dict[str, str]:
     for node in pipeline.document["nodes"]:
         node_id = node["node_id"]
         parts = [
-            f"{task_id}/{name}/{label}:{_array_hash(arr, summary=node_id in SUMMARY_NODES)}"
+            f"{task_id}/{name}/{label}:{_array_hash(arr, summary=summary)}"
             for task_id, out in sorted(run.outputs.items())  # completion order varies
             if task_id.rsplit(":", 1)[0] == node_id  # also its per-fold ``select@`` tasks
             for name in sorted(out.values)
+            for summary in [node_id in SUMMARY_NODES or (node_id, name) in SUMMARY_OUTPUTS]
             for label, arr in _numbers(out.values[name])
             if arr.size  # an empty array adds nothing (e.g. no y)
         ]
