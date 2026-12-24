@@ -21,7 +21,8 @@ Reviewer:       Quan
 
 NaN source points split a spectrum into valid segments (the osp behaviour):
 target points are only interpolated inside a segment; points outside every
-segment follow ``fill_mode`` (see METHODS.md#interpolate).
+segment follow ``fill_mode`` (see METHODS.md#interpolate). A target point outside a
+segment by a rounding error only is its end point.
 """
 
 from __future__ import annotations
@@ -92,6 +93,13 @@ def _seg_kind(kind: str, n_points: int) -> str:
     return "linear" if kind == "cubic" and n_points < 4 else kind
 
 
+def _snap(x: NDArray[np.float64], first: float, last: float) -> NDArray[np.float64]:
+    """``x`` with the points just outside [``first``, ``last``] moved onto that end (relative
+    tolerance 1e-9, the one of ``check_axis``)."""
+    x = np.where((x < first) & np.isclose(x, first, rtol=1e-9, atol=0), first, x)
+    return np.where((x > last) & np.isclose(x, last, rtol=1e-9, atol=0), last, x)
+
+
 def _interp_row(
     x: NDArray[np.float64],
     y: NDArray[np.float64],
@@ -108,8 +116,9 @@ def _interp_row(
     fill_arg: Any = "extrapolate" if fill_mode == "extrapolate" else np.nan
     fitted: list[tuple[NDArray[np.float64], NDArray[np.float64], Any]] = []
     for sx, sy in segments:
+        at = _snap(x_new, sx[0], sx[-1])
         if sx.size == 1:
-            hit = x_new == sx[0]
+            hit = at == sx[0]
             result[hit] = sy[0]
             assigned |= hit
             fitted.append((sx, sy, None))
@@ -118,9 +127,9 @@ def _interp_row(
         fn = interp1d(
             sx, sy, kind=seg_kind, bounds_error=False, fill_value=fill_arg, assume_sorted=True
         )
-        inside = (x_new >= sx[0]) & (x_new <= sx[-1])
+        inside = (at >= sx[0]) & (at <= sx[-1])
         if inside.any():
-            result[inside] = fn(x_new[inside])
+            result[inside] = fn(at[inside])
             assigned |= inside
         fitted.append((sx, sy, fn))
     if fill_mode == "nan" or assigned.all():
@@ -150,7 +159,7 @@ def _interp_row(
 
 class Interpolate(Block):
     block_id = "data.interpolate"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-interpolate"
     fitted = False
     inputs = (
@@ -215,7 +224,7 @@ class Interpolate(Block):
             eval_x = (
                 np.clip(target_sorted, x_sorted[0], x_sorted[-1])
                 if params.fill_mode == "edge"
-                else target_sorted
+                else _snap(target_sorted, x_sorted[0], x_sorted[-1])
             )
             X_new[finite_rows] = fn(eval_x)
         for i in np.flatnonzero(~finite_rows):
