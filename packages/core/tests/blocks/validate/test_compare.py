@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import itertools
+import warnings
 from typing import Any, cast
 
 import numpy as np
@@ -435,8 +436,15 @@ def test_replicates_are_averaged_only_when_every_result_names_the_same() -> None
     unnamed = {k: v for k, v in units.items() if k != "s8"}
 
     def details(*given: dict[str, str] | None) -> dict[str, Any]:
-        out = ModelComparison().apply(models, ModelComparisonParams(), units=given or None)
-        return dict(out["results"].details)
+        """The details; they say ``mismatch`` exactly when the block warns."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out = ModelComparison().apply(models, ModelComparisonParams(), units=given or None)
+        found = dict(out["results"].details)
+        told = [(w.message.code, w.message.params) for w in caught if isinstance(w.message, VibeChemWarning)]  # fmt: skip
+        want = [("VALIDATION_REPLICATES_MISMATCH", {"port_id": "results", "n_samples": 9})]
+        assert told == (want if found["replicates"] == "mismatch" else [])
+        return found
 
     plain = details()
     assert (plain["replicates"], plain["n_replicates"]) == ("none", None)
@@ -451,3 +459,69 @@ def test_replicates_are_averaged_only_when_every_result_names_the_same() -> None
         (unnamed, unnamed),
     ):
         assert details(*given) == {**plain, "replicates": "mismatch"}
+
+
+@pytest.mark.parametrize("replicates", [False, True])
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1e6])
+def test_differences_of_rounding_size_are_no_differences(scale: float, replicates: bool) -> None:
+    """Audit F29: the same predictions computed in two ways gave a t-test p-value of 0.048."""
+    y = np.linspace(1.0, 9.37, 12) * scale
+    ids = [f"s{i}" for i in range(12)]
+    units = [{s: f"g{i // 3}" for i, s in enumerate(ids)}] * 2 if replicates else None
+    error = 0.1 * scale
+
+    def pair(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
+        models = [_results(ids, list(y), list(e)) for e in (a, b)]
+        out = ModelComparison().apply(models, ModelComparisonParams(), units=units)
+        return dict(out["results"].details["pairs"][0])
+
+    for other in ((y * 3.0 + 3.0 * error) / 3.0, y - error):
+        same = pair(y + error, other)
+        assert same["mean_sq_err_diff"] == 0.0
+        assert (same["ttest_stat"], same["ttest_p_value"]) == (0.0, 1.0)
+        assert (same["wilcoxon_stat"], same["wilcoxon_p_value"]) == (0.0, 1.0)
+        assert same["voet_p_value"] == 1.0
+    # a constant difference that is not zero: t is infinite (METHODS.md#model-comparison)
+    apart = pair(y + 2.0 * error, y + error)
+    assert (apart["ttest_stat"], apart["ttest_p_value"]) == (None, 0.0)
+    assert apart["mean_sq_err_diff"] == pytest.approx(3.0 * error**2, rel=1e-6)
+
+
+def test_the_rmses_are_those_of_the_test() -> None:
+    """Audit R2: with one replicate of 40 spectra, A was better over all rows and B in the test,
+    so ``delta_rmse`` and ``reject_voet`` together said the opposite of the test."""
+    rng = np.random.default_rng(0)
+    sizes = [40] + [2] * 11
+    groups = [f"r{i}" for i, size in enumerate(sizes) for _ in range(size)]
+    ids = [f"s{i}" for i in range(len(groups))]
+    big = np.array(groups) == "r0"
+    noise = rng.normal(scale=0.02, size=(2, big.size))
+    a, b = np.where(big, 0.9, 1.0) + noise[0], np.where(big, 1.05, 0.8) + noise[1]
+    assert np.mean(a**2) < np.mean(b**2)
+    models = [_results(ids, [0.0] * big.size, list(e)) for e in (a, b)]
+    units = dict(zip(ids, groups, strict=True))
+    out = ModelComparison().apply(models, ModelComparisonParams(), units=[units] * 2)
+    [pair] = out["results"].details["pairs"]
+    at = [(sum(sizes[:i]), sum(sizes[: i + 1])) for i in range(12)]
+    squares = [[float(v) ** 2 for v in e.tolist()] for e in (a, b)]
+    means = [sum(sum(s[lo:hi]) / (hi - lo) for lo, hi in at) / 12 for s in squares]
+    assert pair["reject_voet"]
+    assert pair["mean_sq_err_diff"] > 0.0
+    assert pair["delta_rmse"] > 0.0
+    assert (pair["rmse_a"], pair["rmse_b"]) == pytest.approx(tuple(np.sqrt(means)), rel=1e-12)
+
+
+@pytest.mark.parametrize("n", [10, 40])  # exact and Monte Carlo
+def test_the_p_values_do_not_depend_on_the_unit_of_y(n: int) -> None:
+    """Audit F33: a concentration in mol/L instead of umol/L turned p = 0.002 into 1."""
+    rng = np.random.default_rng(5)
+    ids = [f"s{i}" for i in range(n)]
+    y, a, b = rng.normal(10.0, 2.0, n), rng.normal(0.0, 0.1, n), rng.normal(0.0, 1.0, n)
+    found = []
+    for scale in (1.0, 1e-6, 1e-8, 1e6):
+        results = [_results(ids, list(y * scale), list((y + e) * scale)) for e in (a, b)]
+        found.append(ModelComparison().apply(results, ModelComparisonParams(n_perm=999))["table"])
+    assert found[0]["voet_p_value"][0] < 0.05
+    for table in found[1:]:
+        for name in ("voet_p_value", "ttest_p_value", "wilcoxon_p_value"):
+            assert table[name][0] == pytest.approx(found[0][name][0], rel=1e-6), name

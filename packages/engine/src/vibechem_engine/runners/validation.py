@@ -624,7 +624,8 @@ def comparison(
     The first fold test gives the headline number (``rmsecv``, or ``accuracy``), the fold
     errors and the p-values: those of ``validate.compare`` (van der Voet, Holm-adjusted over
     all pairs of models) between a model and the best one, on one mean error per replicate
-    (``units``: sample ID -> ``group_id``) when the rows have replicates. ``p_value`` is ``None`` for the best
+    (``units``: sample ID -> ``group_id``) when the rows have replicates. ``p_value`` is 1 where the
+    test points the other way: it is no evidence for the best model. It is ``None`` for the best
     model, for classes, for several Y columns and for models that failed or have other rows.
     ``runtime_s`` adds up the computing time of the model's own jobs, whatever ran beside them.
     """
@@ -717,4 +718,6 @@ def _rank(
     for pair in pairs:
         a, b = names[pair["model_a"]], names[pair["model_b"]]
         if best in (a, b):
-            rows[b if a == best else a]["p_value"] = pair["voet_p_adj"]
+            # The best has the lowest RMSECV over all rows; the replicates can favour the other
+            favours_best = pair["mean_sq_err_diff"] < 0.0 if a == best else pair["mean_sq_err_diff"] > 0.0  # fmt: skip
+            rows[b if a == best else a]["p_value"] = pair["voet_p_adj"] if favours_best else 1.0

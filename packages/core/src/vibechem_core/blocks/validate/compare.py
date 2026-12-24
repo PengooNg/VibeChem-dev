@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -44,6 +45,8 @@ from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.stats import BLOCK_STATS_INSUFFICIENT_SAMPLES
 from vibechem_core.data import Results
 from vibechem_core.errors import BlockInputError, VibeChemWarning
+
+VALIDATION_REPLICATES_MISMATCH = "VALIDATION_REPLICATES_MISMATCH"
 
 
 @dataclass(frozen=True)
@@ -133,6 +136,16 @@ def _aggregate_by_sample(
     return order, {sid: sq_sum[sid] / counts[sid] for sid in order}, y_true_by
 
 
+def _square_noise(
+    ids: list[str], y_true: NDArray[np.float64], y_pred: NDArray[np.float64]
+) -> float:
+    """Upper size of the rounding in a sample's mean squared error: that of the subtraction in
+    ``e``, squared with ``e``, for the largest values and the most repeated sample."""
+    rounding = 4.0 * float(np.finfo(np.float64).eps) * float(np.max(np.abs([y_true, y_pred])))
+    largest = float(np.max(np.abs(y_pred - y_true)))
+    return rounding * (2.0 * largest + rounding) * max(Counter(ids).values())
+
+
 def holm_bonferroni(p_values: Sequence[float]) -> NDArray[np.float64]:
     """Holm-Bonferroni step-down adjusted p-values, in the input order."""
     p = np.asarray(p_values, dtype=np.float64)
@@ -149,7 +162,7 @@ def holm_bonferroni(p_values: Sequence[float]) -> NDArray[np.float64]:
 
 class ModelComparison(Block):
     block_id = "validate.compare"
-    version = "1.0.1"  # counts a replicate once: 1.0.0 p-values must not be served
+    version = "1.0.2"  # counts a replicate once, warns when it cannot: no older results
     icon = "glyph-compare"
     references = ("vandervoet1994", "virtanen2020scipy")
     fitted = False
@@ -169,7 +182,8 @@ class ModelComparison(Block):
         """``units`` (engine only: a ``Results`` names no replicates) gives, per entry of
         ``results``, the replicate of each sample ID, or ``None`` when its rows name none. When
         all entries agree, the tests compare one mean squared error per replicate, because the
-        spectra of one replicate are not independent; the RMSEs stay those of all rows."""
+        spectra of one replicate are not independent. The RMSEs come from the same numbers, so
+        ``delta_rmse`` and the tests never point different ways."""
         # Step 1: Validate inputs and resolve the regression y column
         n_models = len(results)
         if n_models < 2:
@@ -184,9 +198,11 @@ class ModelComparison(Block):
             )
         col = _resolve_y_column(results, params.y_column)
         model_data: list[tuple[list[str], dict[str, float], dict[str, float]]] = []
+        noise: list[float] = []
         for result in results:
             ids, y_true, y_pred = _regression_arrays(result, col)
             model_data.append(_aggregate_by_sample(ids, y_true, y_pred))
+            noise.append(_square_noise(ids, y_true, y_pred))
 
         # Step 2: Pair models by common sample_id and average repeated squared errors
         common = [sid for sid in model_data[0][0] if all(sid in data[2] for data in model_data[1:])]
@@ -232,7 +248,8 @@ class ModelComparison(Block):
         ]
 
         # Step 3: One mean squared error per replicate, when every result puts every common
-        # sample in the same replicate; else every sample counts (never a wrong merge)
+        # sample in the same replicate; else every sample counts (never a wrong merge) and a
+        # warning says so
         named = [[(u or {}).get(sid) for sid in common] for u in units or ()]
         replicates = "none"
         n_units = n_common
@@ -240,11 +257,15 @@ class ModelComparison(Block):
         if any(label is not None for row in named for label in row):
             agreed = None not in named[0] and all(row == named[0] for row in named)
             replicates = "averaged" if agreed else "mismatch"
+        if replicates == "mismatch":
+            told = {"port_id": "results", "n_samples": n_common}
+            warnings.warn(VibeChemWarning(VALIDATION_REPLICATES_MISMATCH, told), stacklevel=2)
         if replicates == "averaged":
             codes = np.unique(cast(list[str], named[0]), return_inverse=True)[1]
             size = np.bincount(codes)
             n_units = int(size.size)
             tested = [np.bincount(codes, weights=e2) / size for e2 in e2_models]
+            noise = [value * int(size.max()) for value in noise]
             if n_units < 3:
                 raise BlockInputError(
                     BLOCK_STATS_INSUFFICIENT_SAMPLES,
@@ -256,20 +277,24 @@ class ModelComparison(Block):
                     },
                 )
 
-        # Step 4: Pairwise van der Voet, paired t-test and Wilcoxon tests
+        # Step 4: Pairwise van der Voet, paired t-test and Wilcoxon tests; differences that are
+        # only rounding are 0, and differences equal but for rounding are equal
         gen = rng if rng is not None else np.random.default_rng(params.seed)
         pairs: list[dict[str, Any]] = []
         ttest_stats: list[float] = []
         mode = "exact"
         for i in range(n_models):
             for j in range(i + 1, n_models):
-                rmse_a = float(math.sqrt(float(np.mean(e2_models[i]))))
-                rmse_b = float(math.sqrt(float(np.mean(e2_models[j]))))
                 e2_a, e2_b = tested[i], tested[j]
+                rmse_a = float(math.sqrt(float(np.mean(e2_a))))
+                rmse_b = float(math.sqrt(float(np.mean(e2_b))))
                 d = e2_a - e2_b
+                d[np.abs(d) <= noise[i] + noise[j]] = 0.0
+                if float(np.ptp(d)) <= noise[i] + noise[j]:
+                    d = np.full(n_units, d[0])
                 mean_d = float(np.mean(d))
                 t_obs = abs(mean_d)
-                eps = 1e-15 * max(1.0, t_obs)
+                eps = 1e-12 * float(np.mean(np.abs(d)))  # rounding of the means
                 if n_units <= 12 and (1 << n_units) <= params.n_perm:
                     bit = np.arange(1 << n_units)
                     signs = np.where(((bit[:, None] >> np.arange(n_units)) & 1) == 1, 1.0, -1.0)

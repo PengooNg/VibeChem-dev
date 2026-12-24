@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/tests/runners/test_compare_replicates.py
-"""``validate.compare`` in a pipeline counts a replicate once (audit F18, METHODS.md#model-comparison).
+"""``validate.compare`` and ``validate.iso12099`` in a pipeline count a replicate once (audit F18,
+R143 d, METHODS.md#model-comparison, #iso12099).
 
 The p-values are checked against the enumeration of every sign vector, written here from the
 prediction tables of the wired nodes.
@@ -19,12 +20,14 @@ import pytest
 
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Axis, Results, SpectralDataset
+from vibechem_core.errors import VibeChemWarning
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.pipeline import Pipeline
 from vibechem_engine.project.datasets import save_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
+from vibechem_engine.runners.validation import _rank  # pyright: ignore[reportPrivateUsage]
 
 from .test_runners import ThreadExecutor
 
@@ -118,7 +121,22 @@ def test_compare_block_counts_a_replicate_once(kind: str) -> None:
     assert p_value == pytest.approx(want, abs=1e-12)
     assert n_units == (5 if kind == "validate.test_set" else 10)
     assert (details["replicates"], details["n_replicates"]) == ("averaged", n_units)
-    assert details["n_samples"] == 4 * n_units  # the RMSEs are still those of all rows
+    assert details["n_samples"] == 4 * n_units  # the samples, not the replicates
+
+
+@pytest.mark.parametrize("kind", ["validate.cv", "validate.validation", "validate.test_set"])
+def test_iso12099_counts_a_replicate_once(kind: str) -> None:
+    doc = _two(kind)
+    doc["nodes"].append(_node("iso", "validate.iso12099"))
+    doc["edges"].append({"edge_id": "iso", "from_node": "judge0", "from_port": "results", "to_node": "iso", "to_port": "results"})  # fmt: skip
+    run = Pipeline(doc).run({"gas": _data(FOURS)}, seed=11, executor=ThreadExecutor())
+    assert run.status == "succeeded", dict(run.errors)
+    found = cast(Results, run.output("iso", "results"))
+    n_units = 5 if kind == "validate.test_set" else 10
+    assert (found.details["replicates"], found.details["n_replicates"]) == ("averaged", n_units)
+    assert found.details["bias"]["df"] == n_units - 1
+    warned = {(w.code, w.params["n"]) for w in run.outputs["iso:run"].warnings if isinstance(w, VibeChemWarning)}  # fmt: skip
+    assert ("METRIC_FEW_SAMPLES", n_units) in warned
 
 
 @pytest.mark.parametrize(
@@ -135,8 +153,11 @@ def test_two_datasets_must_name_the_same_replicates(
 ) -> None:
     given = {"nir": _data(first, "nir"), "raman": _data(second, "raman")}
     doc = _two("validate.cv", ("nir", "raman"))
-    p_value, details = _compared(Pipeline(doc).run(given, seed=11, executor=ThreadExecutor()))
+    run = Pipeline(doc).run(given, seed=11, executor=ThreadExecutor())
+    p_value, details = _compared(run)
     assert details["replicates"] == used
+    codes = [w.code for w in run.outputs["cmp:run"].warnings if isinstance(w, VibeChemWarning)]
+    assert codes == (["VALIDATION_REPLICATES_MISMATCH"] if used == "mismatch" else [])
     if used == "averaged":
         assert details["n_replicates"] == 10
         return
@@ -167,3 +188,31 @@ def test_a_change_of_only_the_groups_is_not_served_from_the_cache(tmp_path: Path
     assert "cmp:run" not in other.cached
     assert "cmp:run" in again.cached
     assert _compared(again) == _compared(first)
+
+
+@pytest.mark.parametrize("best_first", [True, False])
+@pytest.mark.parametrize("agrees", [True, False])
+def test_the_p_value_speaks_only_for_the_best_model(best_first: bool, agrees: bool) -> None:
+    """Audit R2: the best model has the lowest RMSECV over all rows, but the test compares
+    replicates. Where they are better for the other model, p = 0.002 made the app say that the
+    best one is "clearly better"."""
+    big = np.repeat([True, False], [40, 22])
+    ids = [f"s{i}" for i in range(62)]
+    units = {s: "r0" if i < 40 else f"r{1 + (i - 40) // 2}" for i, s in enumerate(ids)}
+    rng = np.random.default_rng(0)
+    best = np.where(big, 0.9, 0.7 if agrees else 1.0) + rng.normal(scale=0.02, size=62)
+    other = np.where(big, 1.05, 0.8) + rng.normal(scale=0.02, size=62)
+    pair = [best, other] if best_first else [other, best]
+    rows: list[dict[str, Any]] = [
+        {"rmsecv": float(np.sqrt(np.mean(e**2))), "accuracy": None, "y_columns": ["c"], "p_value": None, "is_best": False}
+        for e in pair
+    ]  # fmt: skip
+    index = {"row_index": np.arange(62), "sample_id": np.array(ids), "fold": np.zeros(62, dtype=int), "repeat": np.zeros(62, dtype=int)}  # fmt: skip
+    tables = {
+        k: Results(kind="cv", metrics={}, y_unit="", predictions={**index, "y_true_c": np.zeros(62), "y_pred_c": e})
+        for k, e in enumerate(pair)
+    }  # fmt: skip
+    _rank(rows, tables, units)
+    mine, its = (rows[0], rows[1]) if best_first else (rows[1], rows[0])
+    assert (mine["is_best"], mine["p_value"], its["is_best"]) == (True, None, False)
+    assert its["p_value"] < 0.05 if agrees else its["p_value"] == 1.0

@@ -417,24 +417,27 @@ export interface PairP {
   b: string;
   yColumn: string;
   p: number;
+  /** Mean squared error of `a` minus that of `b`, as tested: below 0, `a` is better. */
+  diff: number | null;
 }
 
 /** The pairs of a `validate.compare` table, under the node ids of its inputs. */
 export function comparePairs(compare: CompareSource, table: PredictionColumns): PairP[] {
-  const { model_a: a, model_b: b, voet_p_adj: p } = table;
+  const { model_a: a, model_b: b, voet_p_adj: p, mean_sq_err_diff: diff } = table;
   if (a === undefined || b === undefined || p === undefined) return [];
   const source = (name: unknown) => compare.inputs[Number(String(name).slice("model_".length)) - 1];
   return Array.from({ length: p.length }, (_, i) => i).flatMap((i) => {
     const [from, to, value] = [source(a[i]), source(b[i]), number(p[i])];
     return from === undefined || to === undefined || value === null
       ? []
-      : [{ a: from, b: to, yColumn: compare.yColumn, p: value }];
+      : [{ a: from, b: to, yColumn: compare.yColumn, p: value, diff: number(diff?.[i]) }];
   });
 }
 
 /**
  * Each row's p-value against the best row, where a Model comparison block tested the pair; else the
- * one the row has from its Validation block.
+ * one the row has from its Validation block. A test that points the other way gives 1, as in the
+ * engine: the best row has the lowest RMSECV over all rows, but the test compares replicates.
  */
 export function applyPValues(rows: readonly ModelRow[], pairs: readonly PairP[]): ModelRow[] {
   const best = bestRow(rows);
@@ -448,7 +451,10 @@ export function applyPValues(rows: readonly ModelRow[], pairs: readonly PairP[])
         ((pair.a === best.validationNodeId && pair.b === row.validationNodeId) ||
           (pair.b === best.validationNodeId && pair.a === row.validationNodeId)),
     );
-    return { ...row, pValue: found?.p ?? row.pValue };
+    if (found === undefined) return row;
+    const diff = found.diff ?? 0;
+    const against = found.a === best.validationNodeId ? diff > 0 : diff < 0;
+    return { ...row, pValue: against ? 1 : found.p };
   });
 }
 
