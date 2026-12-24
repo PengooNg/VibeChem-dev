@@ -1722,8 +1722,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         }}
       >
         <Background gap={16} size={1} color="var(--border)" />
-        <RenameBlockDialog key={active ?? "none"} />
-        {inGroup === null && <CanvasNotes key={active ?? "none"} />}
+        <RenameBlockDialog key={`rename-${active ?? "none"}`} />
+        {inGroup === null && <CanvasNotes key={`notes-${active ?? "none"}`} />}
         <Overview hasNodes={nodes.length > 0} />
         <CanvasControls
           onFit={fitAll}
