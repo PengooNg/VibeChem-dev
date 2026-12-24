@@ -249,8 +249,8 @@ def test_spearman_mtcars_reference() -> None:
 def test_correlation_small_n_and_perfect_r_have_finite_ci() -> None:
     ds = make_dataset(
         metadata={
-            "x": np.array([1.0, 2.0, 3.0]),
-            "y": np.array([2.0, 4.0, 6.0]),
+            "x": np.array([1.0, 2.0, 3.0, 4.0]),
+            "y": np.array([2.0, 4.0, 6.0, 8.0]),
         }
     )
     out = CorrelationTest().apply(
@@ -273,7 +273,7 @@ def test_correlation_small_n_and_perfect_r_have_finite_ci() -> None:
     for name in ("statistic", "p_value"):
         assert np.isfinite(table[name]).all()
 
-    # n=3, non-perfect: the interval falls back to r instead of NaN.
+    # n=3: Fisher's z has no standard error, so there is no interval (r itself looked certain).
     ds3 = make_dataset(
         metadata={
             "x": np.array([1.0, 2.0, 3.0]),
@@ -290,10 +290,9 @@ def test_correlation_small_n_and_perfect_r_have_finite_ci() -> None:
             y_column="y",
         ),
     )
-    r = float(out3["table"]["statistic"][0])
     assert np.isfinite(out3["table"]["p_value"][0])
-    assert out3["results"].details["ci_low"] == r
-    assert out3["results"].details["ci_high"] == r
+    assert out3["results"].details["ci_low"] is None
+    assert out3["results"].details["ci_high"] is None
 
 
 def test_correlation_targets_wavelength_and_multicolumn_y() -> None:

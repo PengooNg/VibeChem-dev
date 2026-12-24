@@ -12,7 +12,7 @@ const statsDescribeLearn: LearnContent = {
   },
   math: [
     {
-      tex: String.raw`\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s = \sqrt{\frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2}, \qquad \mathrm{SE} = \frac{s}{\sqrt{n}}, \qquad \mathrm{CI}_{1-c} = \bar{x} \pm t_{1-(1-c)/2,\,n-1}\,\mathrm{SE}`,
+      tex: String.raw`\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s = \sqrt{\frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2}, \qquad \mathrm{SE} = \frac{s}{\sqrt{n}}, \qquad \mathrm{CI}_{c} = \bar{x} \pm t_{1-(1-c)/2,\,n-1}\,\mathrm{SE}`,
       display: true,
       symbols: [
         {
@@ -36,7 +36,7 @@ const statsDescribeLearn: LearnContent = {
           meaningKey: "blocks.stats.describe.sym.SE",
         },
         {
-          symbol: String.raw`\mathrm{CI}_{1-c}`,
+          symbol: String.raw`\mathrm{CI}_{c}`,
           meaningKey: "blocks.stats.describe.sym.CI",
         },
         {

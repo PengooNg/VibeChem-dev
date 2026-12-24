@@ -269,7 +269,7 @@ def _param_invalid(param_id: str, constraint: str) -> ParamError:
 def _undefined_metric_rows(X: NDArray[np.float64], metric: str) -> list[ErrorParam]:
     """Rows that make ``correlation`` (constant) or ``cosine`` (zero-norm) distances NaN."""
     if metric == "correlation":
-        bad = np.flatnonzero(np.std(X, axis=1) == 0.0)
+        bad = np.flatnonzero(np.ptp(X, axis=1) == 0.0)  # a rounded mean leaves an SD > 0
     elif metric == "cosine":
         bad = np.flatnonzero(np.linalg.norm(X, axis=1) == 0.0)
     else:
@@ -279,7 +279,7 @@ def _undefined_metric_rows(X: NDArray[np.float64], metric: str) -> list[ErrorPar
 
 class HierarchicalClustering(Block):
     block_id = "explore.hierarchical"
-    version = "1.0.0"
+    version = "1.0.1"  # refuses constant spectra whatever the rounding
     icon = "glyph-hierarchical"
     references = ("ward1963hierarchical", "virtanen2020scipy")
     fitted = False

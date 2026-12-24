@@ -2042,7 +2042,7 @@
         "use_ir": "Tests whether mid-IR band intensities correlate with processing temperature, time, or another metadata covariate.",
         "use_general": "Checks associations among reference values or metadata columns during exploratory data analysis.",
         "limit_linear": "Pearson correlation only measures linear association and is sensitive to outliers; monotone nonlinear relationships are better captured with Spearman on ranks.",
-        "limit_small_n": "At least three paired observations are required, and a constant series raises zero_variance; small samples give wide confidence intervals and low power.",
+        "limit_small_n": "At least three paired observations are required, and a constant series raises zero_variance; small samples give wide confidence intervals and low power. With exactly three pairs no interval can be computed, so none is given.",
         "limit_independence": "Observations must be independent; repeated spectra or group-level replication inflate significance, and testing many wavelengths without correction multiplies false positives.",
         "limit_causality": "A significant correlation does not establish causation, and a metadata association may reflect a confounding variable; validate with designed experiments or calibration models."
       },

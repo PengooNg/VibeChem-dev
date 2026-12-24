@@ -2042,7 +2042,7 @@
         "use_ir": "Kiểm định cường độ dải hồng ngoại trung có tương quan với nhiệt độ, thời gian xử lý hoặc một biến metadata khác hay không.",
         "use_general": "Kiểm tra mối liên hệ giữa các giá trị tham chiếu hoặc các cột metadata trong phân tích dữ liệu khám phá.",
         "limit_linear": "Tương quan Pearson chỉ đo liên hệ tuyến tính và nhạy với ngoại lai; quan hệ phi tuyến đơn điệu được nắm bắt tốt hơn bằng Spearman trên hạng.",
-        "limit_small_n": "Cần ít nhất ba quan sát ghép cặp và chuỗi hằng số phát zero_variance; mẫu nhỏ cho khoảng tin cậy rộng và công suất thấp.",
+        "limit_small_n": "Cần ít nhất ba quan sát ghép cặp và chuỗi hằng số phát zero_variance; mẫu nhỏ cho khoảng tin cậy rộng và công suất thấp. Với đúng ba cặp thì không tính được khoảng tin cậy nên không có giá trị nào được đưa ra.",
         "limit_independence": "Các quan sát phải độc lập; phổ lặp lại hoặc nhân bản theo nhóm làm phồng ý nghĩa thống kê, và kiểm định nhiều bước sóng không hiệu chỉnh làm tăng dương tính giả.",
         "limit_causality": "Tương quan có ý nghĩa không chứng minh quan hệ nhân quả, và liên hệ metadata có thể phản ánh biến gây nhiễu; hãy xác minh bằng thí nghiệm có thiết kế hoặc mô hình hiệu chuẩn."
       },
