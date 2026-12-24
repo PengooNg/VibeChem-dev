@@ -255,3 +255,13 @@ export async function runAll(
     .toBe("succeeded");
   return mine();
 }
+
+/** Select one block on the canvas and show its results in the Right drawer. */
+export async function showResults(window: Page, id: string): Promise<Locator> {
+  const block = nodeOnCanvas(window, id);
+  await expect(block).toBeVisible({ timeout: 15_000 });
+  await block.focus();
+  await window.keyboard.press("Space"); // selects only; Enter opens the settings or the data source
+  await expect(block).toHaveClass(/selected/, { timeout: 10_000 });
+  return openDrawerTab(window, "Results");
+}
