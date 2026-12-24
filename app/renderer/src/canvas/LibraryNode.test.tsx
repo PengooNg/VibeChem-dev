@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/api/client";
 import type { BlockSummary } from "@/library/useBlocks";
 import { useExecution } from "@/state/execution";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { type PipelineNode, usePills, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { type NodeRun, useRun } from "@/state/run";
 
@@ -82,6 +82,15 @@ const BLOCKS = vi.hoisted(() => {
       "heavy",
       [input("model", "Model"), input("folds", "Folds")],
       [["results", "Results"]],
+    ),
+    block(
+      "validate.validation",
+      "heavy",
+      [input("model", "Model")],
+      [
+        ["results", "Results"],
+        ["model", "Model"],
+      ],
     ),
   ];
 }) as unknown as BlockSummary[];
@@ -470,4 +479,20 @@ describe("LibraryNode states", () => {
     show("cv");
     expect(screen.queryByText("Leakage-safe")).toBeNull();
   });
+});
+
+it("keeps the seed node of an upgraded test when its pills move (audit F09)", () => {
+  const tests = [
+    { id: "t1", type: "kfold", params: { k: 4 }, seed_node: "nd_folds" },
+    { id: "t2", type: "permutation", params: {} },
+  ];
+  usePipeline.setState({
+    nodes: [node("val", "validate.validation", { tests } as never)],
+    edges: [],
+  });
+  usePills.setState({ views: { val: "open" } });
+  show("val");
+  const pill = document.querySelector<HTMLElement>('[data-pill="t1"]');
+  fireEvent.keyDown(pill as HTMLElement, { key: "ArrowDown", altKey: true });
+  expect(usePipeline.getState().nodes[0]?.data.tests).toEqual([tests[1], tests[0]]);
 });

@@ -39,8 +39,9 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import re
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -276,6 +277,22 @@ def _held_out(tests: Sequence[ValidationTest]) -> ValidationTest | None:
 
 def _split_id(plan: ValidationPlan, held_out: ValidationTest | None) -> str | None:
     return None if held_out is None else f"{plan.node_id}.{held_out.id}.split"
+
+
+def seed_names(plan: ValidationPlan, tests: Sequence[ValidationTest]) -> Callable[[str], str]:
+    """The name a job of a sub-run of ``tests`` draws its seed under. An upgraded test
+    (``seed_node``) has the names its old blocks had: the fold block, and the validation node
+    itself, whose id did not change."""
+    old: dict[str, str] = {}
+    for test in tests:
+        if test.seed_node is not None:
+            base = f"{plan.node_id}.{test.id}"
+            old |= {base: plan.node_id, f"{base}.folds": test.seed_node}
+    if not old:
+        return str
+    longest_first = "|".join(re.escape(name) for name in sorted(old, key=len, reverse=True))
+    whole = re.compile(rf"(?<![\w.-])(?:{longest_first})(?![\w-])")
+    return lambda name: whole.sub(lambda found: old[found[0]], name)
 
 
 def model_pipeline(

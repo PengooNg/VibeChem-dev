@@ -286,6 +286,8 @@ export interface ValidationTest {
   type: string;
   params?: Readonly<Record<string, unknown>>;
   inner?: ValidationTest;
+  /** An upgraded test draws its folds as the fold block it replaced: keep it on every edit. */
+  seed_node?: string;
 }
 /** Each type of test and the block with its settings; `from_column` has no block. */
 export const TEST_BLOCKS: Readonly<Partial<Record<string, string>>> = {

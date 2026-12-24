@@ -107,6 +107,7 @@ class ValidationTest:
     type: str
     params: Mapping[str, Any] = field(default_factory=dict[str, Any])
     inner: ValidationTest | None = None
+    seed_node: str | None = None  # the fold block an upgraded test replaced: seeds follow it
 
     @property
     def split(self) -> SearchOption:
@@ -120,6 +121,8 @@ class ValidationTest:
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "type": self.type, "params": dict(self.params)}
+        if self.seed_node is not None:
+            out["seed_node"] = self.seed_node
         return out if self.inner is None else {**out, "inner": self.inner.to_json()}
 
 
@@ -161,19 +164,22 @@ def _test(item: object, default_id: str | None = None) -> ValidationTest:
     test_id, kind = entry.get("id", default_id), entry.get("type")
     if not isinstance(test_id, str) or not _TEST_ID.fullmatch(test_id):
         _invalid("type", value="id")
-    for key in entry.keys() - {"id", "type", "params", "inner"}:
+    for key in entry.keys() - {"id", "type", "params", "inner", "seed_node"}:
         _invalid("unknown", test=test_id, value=key)
     if kind not in TEST_TYPES:
         _invalid("not_a_choice", test=test_id, value="type")
     params = entry.get("params", {})
     if not isinstance(params, dict):
         _invalid("type", test=test_id, value="params")
+    seed_node = entry.get("seed_node")
+    if seed_node is not None and (not isinstance(seed_node, str) or not seed_node):
+        _invalid("type", test=test_id, value="seed_node")
     inner = entry.get("inner")
     if inner is not None:
         if kind == "permutation":
             _invalid("constraint", test=test_id, constraint="a permutation test has no inner test")
         inner = _fold_test(f"{test_id}-inner", inner)
-    test = ValidationTest(test_id, cast(str, kind), cast(dict[str, Any], params), inner)
+    test = ValidationTest(test_id, cast(str, kind), cast(dict[str, Any], params), inner, seed_node)
     _check_params(test)
     return test
 

@@ -252,7 +252,8 @@ function testsFrom(
   const back = (pill: ShellPill): ValidationTest[] => {
     const test = byId.get(pill.id);
     if (test === undefined) return [];
-    const own: ValidationTest = { id: test.id, type: test.type, params: test.params ?? {} };
+    const own: ValidationTest = { ...test, params: test.params ?? {} };
+    delete own.inner; // the pills say what is inside
     const [inner] = pill.inner === undefined ? [] : back(pill.inner);
     return [inner === undefined ? own : { ...own, inner }];
   };
