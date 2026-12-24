@@ -14,6 +14,23 @@ const CATEGORICAL = [
   "#6E675C",
 ] as const;
 
+/** The palettes of the plot blocks (`StyleParams.palette`); `okabe_ito` is the app's own. */
+export const PALETTES = ["okabe_ito", "tableau10", "viridis", "greys"] as const;
+export type PaletteName = (typeof PALETTES)[number];
+
+const TABLEAU10 = [
+  "#4E79A7",
+  "#F28E2B",
+  "#E15759",
+  "#76B7B2",
+  "#59A14F",
+  "#EDC948",
+  "#B07AA1",
+  "#FF9DA7",
+  "#9C755F",
+  "#BAB0AC",
+] as const;
+
 const VIRIDIS = [
   [68, 1, 84],
   [72, 40, 120],
@@ -48,6 +65,23 @@ export function viridis(value: number, alpha = 1): string {
 
 export function continuousColour(value: number, min: number, max: number): string {
   return viridis(max > min ? (value - min) / (max - min) : 0.5);
+}
+
+const grey = (level: number): string => `rgb(${Array(3).fill(Math.round(level)).join(", ")})`;
+
+/** Colour `index` of `count` groups. Ramps stop short of the ends that vanish on a day or night surface. */
+export function paletteColour(palette: PaletteName, index: number, count: number): string {
+  if (palette === "okabe_ito") return categoricalColour(index);
+  if (palette === "tableau10") return TABLEAU10[index % TABLEAU10.length] ?? TABLEAU10[0];
+  const at = count > 1 ? (index % count) / (count - 1) : 0;
+  return palette === "viridis" ? viridis(0.15 + 0.7 * at) : grey(95 + 95 * at);
+}
+
+/** The colour of a value on a scale; only the ramps are scales, the others use viridis. */
+export function scaleColour(palette: PaletteName, value: number, min: number, max: number): string {
+  if (palette !== "greys") return continuousColour(value, min, max);
+  const at = max > min ? (value - min) / (max - min) : 0.5;
+  return grey(60 + 160 * Math.min(1, Math.max(0, Number.isFinite(at) ? at : 0)));
 }
 
 const themeRedraws = new Set<() => void>();

@@ -32,6 +32,14 @@ export type PipelineFile = Schemas["PipelineFile"];
 export type Group = Schemas["Group"];
 /** An executable search group (`best_of`, `one_of`, `all_of`; Format 3, plan §6.7). */
 export type ExecGroup = Exclude<NonNullable<PipelineFile["groups"]>[number], Group>;
+/** The options of an executable group; each kind has its own (DATA_MODEL.md §6.3). */
+export type ExecGroupSettings = Partial<
+  Pick<Extract<ExecGroup, { kind: "best_of" }>, "allow_skip" | "scaling_last" | "ties"> &
+    Pick<Extract<ExecGroup, { kind: "one_of" }>, "allow_none">
+>;
+/** Values a parameter tries: a list, or a range with both ends (`node.try`, DATA_MODEL.md §6.3). */
+export type TryValues =
+  readonly (number | string | boolean)[] | { from: number; to: number; step: number };
 export function isExecGroup(g: NonNullable<PipelineFile["groups"]>[number]): g is ExecGroup {
   return "kind" in g;
 }
@@ -115,12 +123,18 @@ interface PipelineState {
   setTests: (nodeId: string, tests: readonly ValidationTest[]) => void;
   /** Set the values a block tries, by parameter; none left removes them. */
   setTry: (nodeId: string, tried: NonNullable<NodeFile["try"]>) => void;
+  /** Set the values one parameter tries; `null` or an empty list stops trying it. */
+  setTryParam: (nodeId: string, paramId: string, values: TryValues | null) => void;
   /**
    * Put an executable group round the blocks of `ids` that may stand in one, or an empty group when
-   * none may. Wires between the members go away: the group says how they follow each other.
+   * none may. Wires between the members go away: the group says how they follow each other. Some of
+   * the blocks of a group become a group inside it, and a group whose blocks are all in `ids` goes
+   * into the new one with others, as long as groups nest two levels at most.
    */
   addExecGroup: (kind: ExecGroup["kind"], ids: readonly string[]) => string;
   setExecGroup: (groupId: string, patch: { members?: string[]; folded?: boolean }) => void;
+  /** Set options of an executable group; those its kind does not have are left out. */
+  setExecGroupSettings: (groupId: string, patch: ExecGroupSettings) => void;
   /** Take an executable group away; its members stay. */
   removeExecGroup: (groupId: string) => void;
   /** Set a block's note; blank text removes it. */
@@ -295,7 +309,10 @@ const toFile = (tests: readonly ValidationTest[]) =>
 function parseTests(value: unknown): readonly ValidationTest[] {
   try {
     const list: unknown = typeof value === "string" ? JSON.parse(value) : value;
-    return Array.isArray(list) ? (list as ValidationTest[]) : [];
+    if (!Array.isArray(list)) return [];
+    // The older parameter is free text of a file: `[null]` must not stop the canvas.
+    const isTest = (item: unknown) => typeof item === "object" && item !== null;
+    return (list as ValidationTest[]).filter(isTest);
   } catch {
     return [];
   }
@@ -404,6 +421,64 @@ export function outerGroup(id: string, groups: readonly ExecGroup[]): ExecGroup 
 export function leavesOf(id: string, groups: readonly ExecGroup[]): string[] {
   const group = groups.find((g) => g.group_id === id);
   return group === undefined ? [id] : (group.members ?? []).flatMap((m) => leavesOf(m, groups));
+}
+
+/** Executable groups nest two levels at most (`MAX_GROUP_DEPTH` of graph/groups.py). */
+const isInside = (group: ExecGroup, groups: readonly ExecGroup[]) =>
+  parentGroup(group.group_id, groups) !== null;
+const holdsGroup = (group: ExecGroup, groups: readonly ExecGroup[]) =>
+  group.members?.some((m) => groups.some((g) => g.group_id === m)) === true;
+
+/** May `id`, new to `group`, become its member? The file refuses what this refuses. */
+function mayJoin(id: string, group: ExecGroup, groups: readonly ExecGroup[]): boolean {
+  if (parentGroup(id, groups) !== null) return false;
+  const inner = groups.find((g) => g.group_id === id);
+  return (
+    inner === undefined ||
+    (inner !== group && !isInside(group, groups) && !holdsGroup(inner, groups))
+  );
+}
+
+/** The visual groups after these blocks went into an executable group: the file allows one only. */
+function withoutBlocks(groups: Group[], ids: readonly string[]): Group[] {
+  const gone = new Set(ids);
+  return groups.some((g) => g.node_ids.some((id) => gone.has(id)))
+    ? prune({ groups, execGroups: [], frames: [] }, gone).groups
+    : groups;
+}
+
+/**
+ * What a new group round the blocks `ids` holds: blocks, or whole groups. `host` is the group they
+ * stand in when only some of its members are meant; the new group then takes their place in it.
+ */
+function unitsOf(
+  ids: readonly string[],
+  nodes: readonly PipelineNode[],
+  groups: readonly ExecGroup[],
+): { units: string[]; host: ExecGroup | null } {
+  const meant = new Set(ids.flatMap((id) => leavesOf(id, groups)));
+  const chosen = nodes.filter((n) => meant.has(n.id)).map((n) => n.id);
+  const host = chosen.length > 1 ? parentGroup(chosen[0] ?? "", groups) : null;
+  if (
+    host !== null &&
+    !isInside(host, groups) &&
+    chosen.length < (host.members?.length ?? 0) &&
+    chosen.every((id) => host.members?.includes(id))
+  ) {
+    return { units: chosen, host };
+  }
+  const units = chosen.flatMap((id) => {
+    const outer = outerGroup(id, groups);
+    if (outer === null) return [id];
+    const whole = leavesOf(outer.group_id, groups).every((leaf) => meant.has(leaf));
+    return whole && !holdsGroup(outer, groups) ? [outer.group_id] : [];
+  });
+  const [only, ...others] = [...new Set(units)];
+  // A group alone in another one would choose nothing.
+  if (others.length === 0 && groups.some((g) => g.group_id === only)) {
+    return { units: [], host: null };
+  }
+  return { units: [...new Set(units)], host: null };
 }
 
 /** The groups without one of them; its members go to the group round it. */
@@ -690,7 +765,12 @@ export const usePipeline = create<PipelineState>()(
         }));
       },
       group: (ids, label) => {
-        const taken = new Set(get().groups.flatMap((g) => g.node_ids));
+        const { groups, execGroups } = get();
+        // A block in two groups makes a file that cannot be saved, whatever their kinds.
+        const taken = new Set([
+          ...groups.flatMap((g) => g.node_ids),
+          ...execGroups.flatMap((g) => g.members ?? []),
+        ]);
         const members = get()
           .nodes.filter((n) => ids.includes(n.id) && !taken.has(n.id))
           .map((n) => n.id);
@@ -766,31 +846,79 @@ export const usePipeline = create<PipelineState>()(
           ),
         }));
       },
+      setTryParam: (nodeId, paramId, values) => {
+        const tried = get().nodes.find((n) => n.id === nodeId)?.data.tryParams ?? {};
+        const none = values === null || (Array.isArray(values) && values.length === 0);
+        const next = none
+          ? Object.fromEntries(Object.entries(tried).filter(([param]) => param !== paramId))
+          : { ...tried, [paramId]: values };
+        get().setTry(nodeId, next as NonNullable<NodeFile["try"]>);
+      },
       addExecGroup: (kind, ids) => {
         const { nodes, execGroups, next } = get();
-        const free = nodes.filter(
-          (n) => ids.includes(n.id) && parentGroup(n.id, execGroups) === null,
-        );
+        const { units, host } = unitsOf(ids, nodes, execGroups);
         const axis = kind === "one_of" ? "y" : "x"; // one above the other, else side by side
-        const members = free
-          .sort((a, b) => a.position[axis] - b.position[axis])
-          .reduce<PipelineNode[]>((all, n) => (fitsExecGroup(kind, n, all) ? [...all, n] : all), [])
-          .map((n) => n.id);
+        const blocksOf = (unit: string) => {
+          const leaves = leavesOf(unit, execGroups);
+          return nodes.filter((n) => leaves.includes(n.id));
+        };
+        const startOf = (unit: string) => Math.min(...blocksOf(unit).map((n) => n.position[axis]));
+        const members: string[] = [];
+        const leaves: PipelineNode[] = [];
+        for (const unit of units.sort((a, b) => startOf(a) - startOf(b))) {
+          const blocks = blocksOf(unit);
+          if (!blocks.every((n) => fitsExecGroup(kind, n, leaves))) continue;
+          members.push(unit);
+          leaves.push(...blocks);
+        }
         const id = `grp_${String(next)}`;
-        const inside = (e: Edge) => members.includes(e.source) && members.includes(e.target);
+        const within = new Set(leaves.map((n) => n.id));
+        const inside = (e: Edge) => within.has(e.source) && within.has(e.target);
+        const inHost = (g: ExecGroup): ExecGroup => {
+          if (g !== host || members.length === 0) return g;
+          const all = g.members ?? [];
+          const at = all.findIndex((m) => members.includes(m));
+          return withMembers(
+            g,
+            all.flatMap((m, i) => (i === at ? [id] : members.includes(m) ? [] : [m])),
+          );
+        };
         set((s) => ({
-          execGroups: [...s.execGroups, { group_id: id, kind, members, folded: false }],
+          execGroups: [...s.execGroups.map(inHost), { group_id: id, kind, members, folded: false }],
+          groups: withoutBlocks(s.groups, [...within]),
           edges: s.edges.some(inside) ? s.edges.filter((e) => !inside(e)) : s.edges,
           next: s.next + 1,
         }));
         return id;
       },
       setExecGroup: (groupId, { members, ...patch }) => {
+        set((s) => {
+          const allowed = (g: ExecGroup) =>
+            [...new Set(members)].filter(
+              (m) => g.members?.includes(m) === true || mayJoin(m, g, s.execGroups),
+            );
+          return {
+            execGroups: s.execGroups.map((g) => {
+              if (g.group_id !== groupId) return g;
+              const changed = { ...g, ...patch };
+              return members === undefined ? changed : withMembers(changed, allowed(g));
+            }),
+            ...(members === undefined ? {} : { groups: withoutBlocks(s.groups, members) }),
+          };
+        });
+      },
+      setExecGroupSettings: (groupId, { allow_skip, scaling_last, allow_none, ties }) => {
+        const given = (options: ExecGroupSettings) =>
+          Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
         set((s) => ({
           execGroups: s.execGroups.map((g) => {
-            if (g.group_id !== groupId) return g;
-            const changed = { ...g, ...patch };
-            return members === undefined ? changed : withMembers(changed, members);
+            if (g.group_id !== groupId || g.kind === "all_of") return g;
+            if (g.kind === "one_of") return { ...g, ...given({ allow_none }) };
+            // `withMembers` drops a tie that names no member: the file refuses it.
+            return withMembers(
+              { ...g, ...given({ allow_skip, scaling_last, ties }) },
+              g.members ?? [],
+            );
           }),
         }));
       },

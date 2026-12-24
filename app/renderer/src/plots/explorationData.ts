@@ -185,6 +185,8 @@ export interface BoxGroup {
   upper: number;
   outliers: Float64Array;
   violin: Kde;
+  /** The interval of the median; the box narrows to a waist between its ends. */
+  notch?: readonly [number, number];
 }
 
 export function boxViolin(
@@ -278,6 +280,8 @@ export interface XYPoint {
   x: number;
   y: number;
   colour?: number;
+  /** Value the point's area stands for; `NaN` when it is missing. */
+  size?: number;
   t2?: number;
   q?: number;
 }
