@@ -17,9 +17,7 @@ import importlib.resources
 import io
 import json
 import math
-import os
 import re
-import tempfile
 import threading
 from dataclasses import asdict, dataclass, field
 from functools import cache
@@ -35,6 +33,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from vibechem_engine.formats import _files
 
 if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays engine start-up
     from matplotlib.axes import Axes
@@ -498,20 +498,9 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
 
 
 def write_atomic(path: Path, data: bytes) -> None:
-    """Write ``data`` to ``path`` atomically (temporary file in the same folder, then replace)."""
+    """``formats._files.write_atomic``, after making the folder of ``path`` if it is missing."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}-", suffix=".tmp", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        tmp_path.replace(path)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
-
-
-_write_atomic = write_atomic  # previous private name kept working
+    _files.write_atomic(path, data)
 
 
 def write_figure(spec: FigureSpec, fmt: str, out_path: Path) -> Preflight:

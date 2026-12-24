@@ -305,3 +305,30 @@ def test_damaged_archives_end_in_a_coded_error(tmp_path: Path) -> None:
         except FormatError as exc:
             assert exc.code == "PROJECT_FILE_INVALID"  # noqa: PT017
             assert not folder.exists()
+
+
+@pytest.mark.parametrize("zip64", [False, True])
+def test_refuses_the_number_of_entries_before_it_reads_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, zip64: bool
+) -> None:
+    # reading 400,000 entries took 200 MB and 2 s before the limit was looked at (audit 2, R10)
+    path = archive(tmp_path, {})
+    n = 100_001
+    head = path.read_bytes()
+    end = head.rindex(b"PK\5\6")
+    size, offset = struct.unpack("<LL", head[end + 12 : end + 20])
+    tail = struct.pack("<4s4H2LH", b"PK\5\6", 0, 0, 0xFFFF, 0xFFFF, size, offset, 0)
+    if zip64:
+        tail = (
+            struct.pack("<4sQ2H2L4Q", b"PK\6\6", 44, 45, 45, 0, 0, n, n, size, offset)
+            + struct.pack("<4sLQL", b"PK\6\7", 0, end, 1)
+            + tail
+        )
+    else:
+        n = 0xFFFF
+        monkeypatch.setattr(archive_module, "MAX_ARCHIVE_ENTRIES", n - 1)
+    path.write_bytes(head[:end] + tail)
+    opened: list[object] = []
+    monkeypatch.setattr(zipfile, "ZipFile", opened.append)
+    assert refused(path) == {"reason": "too_large", "limit": n - 1}
+    assert not opened

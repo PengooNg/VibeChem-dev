@@ -22,7 +22,6 @@ import logging
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -49,6 +48,7 @@ from vibechem_engine.formats import (
     save_pipeline,
     save_template,
 )
+from vibechem_engine.formats._files import timestamp
 from vibechem_engine.formats._files import validate as validate_document
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.graph import (
@@ -108,10 +108,6 @@ class SaveAsTemplate(BaseModel):
     name: Annotated[str, Field(min_length=1)]
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _file(path: Path, pipeline_id: str) -> Path:
     return path / "pipelines" / f"{pipeline_id}.vcp.json"
 
@@ -142,7 +138,12 @@ def _contents(path: Path, project: ProjectFile, pipeline: PipelineFile) -> dict[
         try:
             info = dataset_info(path, dataset_id)
             has = {"y": info["y_columns"], "classes": info["class_columns"]}
-        except (OSError, KeyError, ValueError):  # not judged; a run reports the damaged dataset
+        except (
+            OSError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ):  # not judged; a run reports the damaged dataset
             _log.warning("validate: cannot read dataset %s metadata", dataset_id, exc_info=True)
             continue
         contents[dataset_id] = {target for target, columns in has.items() if columns}
@@ -167,7 +168,7 @@ def dataset_port_issues(
             has = {o["port_id"] for o in dataset_info(path, dataset_id)["outputs"]}
         except ParamError:
             continue  # an issue of the graph rules
-        except (OSError, KeyError, ValueError):
+        except (OSError, KeyError, TypeError, ValueError):
             _log.warning("validate: cannot read dataset %s metadata", dataset_id, exc_info=True)
             continue
         where: dict[str, ErrorParam] = {"direction": "output", "edge_id": None}
@@ -252,7 +253,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                         404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": body.dataset_id}
                     )
                 content = instantiate(template, body.dataset_id)
-            stamp = _now()
+            stamp = timestamp()
             pipeline = PipelineFile(
                 format_version=3,
                 pipeline_id=new_id("ppl"),
@@ -319,7 +320,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                 update={
                     "revision": stored.revision + 1,
                     "created_at": stored.created_at,
-                    "updated_at": _now(),
+                    "updated_at": timestamp(),
                 }
             )
             _save(session, path, saved)

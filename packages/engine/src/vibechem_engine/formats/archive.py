@@ -22,9 +22,11 @@ import zipfile
 import zlib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 from vibechem_engine.formats._files import (
     MAX_JSON_BYTES,
+    FormatError,
     fail,
     parse_json,
     validate,
@@ -32,7 +34,7 @@ from vibechem_engine.formats._files import (
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.formats.project import PROJECT_FILE_INVALID, ProjectFile
 
-__all__ = ["ZIP_ERRORS", "readable", "unpack_project"]
+__all__ = ["ZIP_ERRORS", "readable", "refused_name", "unpack_project"]
 
 _log = logging.getLogger(__name__)
 
@@ -122,6 +124,30 @@ def _checked(
     return entries
 
 
+def refused_name(names: Iterable[str], subfolders: Iterable[str]) -> str | None:
+    """The first of ``names`` that :func:`unpack_project` would refuse, for the exporter."""
+    infos: list[zipfile.ZipInfo] = []
+    for name in names:
+        info = zipfile.ZipInfo(name)
+        info.header_offset = 0
+        infos.append(info)
+    try:
+        _checked(infos, subfolders)
+    except FormatError as exc:
+        return str(exc.params["entry"])
+    return None
+
+
+def _claimed_entries(archive: str | os.PathLike[str]) -> int:
+    """The number of entries the end record gives; ``ZipFile`` reads them all to count them."""
+    with Path(archive).open("rb") as file:
+        try:
+            end: Any = zipfile._EndRecData(file)  # type: ignore[attr-defined]
+        except OSError:
+            end = None  # a damaged record: ``ZipFile`` refuses it
+    return 0 if end is None else int(end[zipfile._ECD_ENTRIES_TOTAL])  # type: ignore[attr-defined]
+
+
 def _check_project(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> None:
     """Refuse a ``project.json`` that :func:`load_project` would refuse."""
     if info.file_size > MAX_JSON_BYTES:
@@ -164,6 +190,9 @@ def unpack_project(
     subfolders = tuple(subfolders)
     try:
         try:
+            # an archive may give a smaller number than it has, so they are counted again below
+            if _claimed_entries(archive) > MAX_ARCHIVE_ENTRIES:
+                raise fail(PROJECT_FILE_INVALID, "too_large", limit=MAX_ARCHIVE_ENTRIES)
             with zipfile.ZipFile(archive) as zf:
                 infos = zf.infolist()
                 if len(infos) > MAX_ARCHIVE_ENTRIES:

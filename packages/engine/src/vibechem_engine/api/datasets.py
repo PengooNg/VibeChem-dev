@@ -17,7 +17,7 @@ project was closed meanwhile is dropped. ``POST …/imports`` waits for its job;
 
 from __future__ import annotations
 
-import hashlib
+import contextlib
 import json
 import logging
 import math
@@ -37,7 +37,7 @@ import numpy as np
 from fastapi import APIRouter, Response
 from fastapi.exceptions import RequestValidationError
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from vibechem_core.blocks.data.dataset import DATASET_PORT, RESERVED_PORTS
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
@@ -59,6 +59,7 @@ from vibechem_engine.api.models import (
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
+from vibechem_engine.formats._files import file_sha256 as _sha256
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project import not_writable
@@ -66,7 +67,9 @@ from vibechem_engine.project.datasets import (
     DATASET_IN_USE,
     DATASET_NOT_FOUND,
     DATASET_VALUES_NOT_FINITE,
+    DatasetDamaged,
     Range,
+    damaged,
     dataset_info,
     load_dataset_outputs,
     save_dataset,
@@ -78,6 +81,7 @@ __all__ = [
     "Commit",
     "ImportJob",
     "Inspect",
+    "checked_info",
     "make_datasets_router",
 ]
 
@@ -196,14 +200,6 @@ def _cell(value: Any) -> str:
             return ""
         return str(int(value)) if value.is_integer() and abs(value) < 2**53 else repr(value)
     return str(value)
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 class ImportJob:
@@ -572,6 +568,19 @@ def _info(
     }
 
 
+def checked_info(path: Path, dataset_id: str) -> dict[str, Any]:
+    """:func:`dataset_info` with every field of §2.5; ``DatasetDamaged`` if one is wrong."""
+    info = dataset_info(path, dataset_id)
+    try:
+        DatasetInfo.model_validate(info, strict=True)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        problem = ValueError(f"state.json {where}: {first['msg']}")
+        raise damaged(path, dataset_id, problem) from exc
+    return info
+
+
 def _users(path: Path, pipelines: tuple[str, ...], dataset_id: str) -> list[str]:
     """Pipelines with a ``data.dataset`` node reading ``dataset_id``."""
     users: list[str] = []
@@ -810,8 +819,8 @@ def make_datasets_router(session: Session) -> APIRouter:
         if len(set(columns)) != len(columns):
             raise invalid(("body", "options", "metadata"), "A column is named twice")
         try:
-            found, info = load_dataset_outputs(path, dataset_id), dataset_info(path, dataset_id)
-        except OSError:
+            found, info = load_dataset_outputs(path, dataset_id), checked_info(path, dataset_id)
+        except (OSError, DatasetDamaged):
             with session.lock:
                 known(project_id, dataset_id)  # 404 if it was deleted meanwhile
             raise
@@ -853,14 +862,19 @@ def make_datasets_router(session: Session) -> APIRouter:
 
     @router.get("/projects/{project_id}/datasets", **documented(DatasetList))
     def datasets(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        found: list[dict[str, Any]] = []
         with session.files:
             path, project = session.opened(project_id)
-            return {"datasets": [dataset_info(path, d) for d in project.datasets]}
+            for dataset_id in project.datasets:
+                # one damaged dataset (logged) does not hide the others
+                with contextlib.suppress(DatasetDamaged):
+                    found.append(checked_info(path, dataset_id))
+        return {"datasets": found}
 
     @router.get("/projects/{project_id}/datasets/{dataset_id}", **documented(DatasetInfo))
     def dataset(project_id: str, dataset_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.files:
-            return dataset_info(known(project_id, dataset_id), dataset_id)
+            return checked_info(known(project_id, dataset_id), dataset_id)
 
     @router.delete("/projects/{project_id}/datasets/{dataset_id}", status_code=204)
     def delete(project_id: str, dataset_id: str, force: bool = False) -> Response:  # pyright: ignore[reportUnusedFunction]

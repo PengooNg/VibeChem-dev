@@ -46,6 +46,7 @@ from vibechem_core.errors import ParamError, VibeChemError, message_key
 from vibechem_core.io import write_table
 from vibechem_core.registry import Registry
 from vibechem_engine.api import runs as runs_module
+from vibechem_engine.api.datasets import checked_info
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, ReportPreview, documented
@@ -55,13 +56,13 @@ from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
 from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_atomic, write_figure
-from vibechem_engine.formats import ProjectFile, load_pipeline, write_model
+from vibechem_engine.formats import ProjectFile, archive, load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
+from vibechem_engine.project import SUBFOLDERS
 from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
-    dataset_info,
     load_dataset,
     load_dataset_outputs,
     output_ref,
@@ -80,11 +81,21 @@ from vibechem_engine.report import (
 )
 from vibechem_engine.runners.cached import decode
 
-__all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router", "usable_path"]
+__all__ = [
+    "EXPORT_FILE_NAME_INVALID",
+    "EXPORT_FORMAT_UNAVAILABLE",
+    "EXPORT_TOO_LARGE",
+    "Exports",
+    "is_system_file",
+    "make_exports_router",
+    "usable_path",
+]
 
 _log = logging.getLogger(__name__)
 
 EXPORT_FORMAT_UNAVAILABLE = "EXPORT_FORMAT_UNAVAILABLE"
+EXPORT_FILE_NAME_INVALID = "EXPORT_FILE_NAME_INVALID"
+EXPORT_TOO_LARGE = "EXPORT_TOO_LARGE"
 PROJECT_PATH_NOT_WRITABLE = "PROJECT_PATH_NOT_WRITABLE"
 LINKED_FILES_SKIPPED = "LINKED_FILES_SKIPPED"  # preflight warning of a .vcz (R144 d)
 _MAX_NAME_BYTES = 510 if os.name == "nt" else 255  # 255 UTF-16 units, or 255 bytes
@@ -193,6 +204,11 @@ def _versions() -> dict[str, str]:
     return versions
 
 
+def is_system_file(name: str) -> bool:
+    """A file that macOS or Windows puts into any folder; it is no part of a project."""
+    return name.lower() in ("icon\r", ".ds_store", "thumbs.db", "desktop.ini")
+
+
 def _write_project_vcz(
     project_dir: Path, output_path: Path, *, include_cache: bool
 ) -> dict[str, Any] | None:
@@ -200,45 +216,72 @@ def _write_project_vcz(
 
     Returns a preflight that names the links left out (symlinks and Windows junctions; what
     they point to lies outside the project), or ``None`` without any. A missing output folder
-    is an ``OSError``: it may be mistyped, so it is not created.
+    is an ``OSError``: it may be mistyped, so it is not created. ``EXPORT_TOO_LARGE`` for a
+    project over the limits of :func:`archive.unpack_project`, ``EXPORT_FILE_NAME_INVALID`` for
+    a file name it refuses: no app could open the file. Files of the system are left out.
     """
     project_root = project_dir.resolve()
     target = output_path.resolve()
     parent = target.parent
     linked: list[str] = []
+    files: list[tuple[Path, str]] = []
+    folders: set[str] = set(SUBFOLDERS)
     if target.exists() and target.is_dir():
         raise IsADirectoryError(f"Output path is a directory: {target}")
+
+    # onerror: a folder that cannot be listed fails the export (R103 a), never skipped
+    for dirpath, dirnames, filenames in os.walk(project_root, onerror=_raise, followlinks=False):
+        current = Path(dirpath)
+        rel_dir = current.relative_to(project_root)
+        # Exclude cache/ at project root unless include_cache=True; skip symlinks.
+        kept_dirs: list[str] = []
+        for dname in sorted(dirnames):
+            child = current / dname
+            if not include_cache and rel_dir == Path() and dname == "cache":
+                continue
+            if child.is_symlink() or child.is_junction():
+                linked.append((rel_dir / dname).as_posix())
+                continue
+            kept_dirs.append(dname)
+            folders.add((rel_dir / dname).as_posix())
+        dirnames[:] = kept_dirs
+
+        for fname in sorted(filenames):
+            fpath = current / fname
+            arcname = fpath.relative_to(project_root).as_posix()
+            if is_system_file(fname):
+                continue
+            if fpath.is_symlink():
+                linked.append(arcname)
+                continue
+            files.append((fpath, arcname))
+
+    entries, names = len(files) + len(folders), [name for _, name in files]
+    if entries <= archive.MAX_ARCHIVE_ENTRIES and (name := archive.refused_name(names, SUBFOLDERS)):
+        raise ApiError(
+            422, EXPORT_FILE_NAME_INVALID, "A file name does not fit in an archive", {"file": name}
+        )
+    size = sum(file.stat().st_size for file, _ in files)
+    if entries > archive.MAX_ARCHIVE_ENTRIES or size > archive.MAX_ARCHIVE_BYTES:
+        raise ApiError(
+            422,
+            EXPORT_TOO_LARGE,
+            "Project is too large for one archive",
+            {
+                "entries": entries,
+                "max_entries": archive.MAX_ARCHIVE_ENTRIES,
+                "gigabytes": round(size / 1024**3, 1),
+                "max_gigabytes": round(archive.MAX_ARCHIVE_BYTES / 1024**3, 1),
+            },
+        )
 
     fd, tmp_name = tempfile.mkstemp(prefix=".vcz-", suffix=".tmp", dir=parent)
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            # onerror: a folder that cannot be listed fails the export (R103 a), never skipped
-            for dirpath, dirnames, filenames in os.walk(
-                project_root, onerror=_raise, followlinks=False
-            ):
-                current = Path(dirpath)
-                rel_dir = current.relative_to(project_root)
-                # Exclude cache/ at project root unless include_cache=True; skip symlinks.
-                kept_dirs: list[str] = []
-                for dname in sorted(dirnames):
-                    child = current / dname
-                    if not include_cache and rel_dir == Path() and dname == "cache":
-                        continue
-                    if child.is_symlink() or child.is_junction():
-                        linked.append((rel_dir / dname).as_posix())
-                        continue
-                    kept_dirs.append(dname)
-                dirnames[:] = kept_dirs
-
-                for fname in sorted(filenames):
-                    fpath = current / fname
-                    arcname = fpath.relative_to(project_root).as_posix()
-                    if fpath.is_symlink():
-                        linked.append(arcname)
-                        continue
-                    zf.write(fpath, arcname)
+            for fpath, arcname in files:
+                zf.write(fpath, arcname)
         tmp_path.replace(target)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
@@ -541,7 +584,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
             stored = dataset_id
             if port_id != DATASET_PORT:
-                if port_id not in {o["port_id"] for o in dataset_info(path, dataset_id)["outputs"]}:
+                if port_id not in {o["port_id"] for o in checked_info(path, dataset_id)["outputs"]}:
                     raise invalid(("body", "node_id"), f"The dataset has no output {port_id}")
                 stored = output_ref(dataset_id, port_id)
             options = body.options
@@ -619,7 +662,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 continue
             params = cast("Mapping[str, Any]", item.get("params", {}))
             dataset_id = str(params.get("dataset_id", ""))
-            info = dataset_info(path, dataset_id)
+            info = checked_info(path, dataset_id)
             datasets.append(
                 ReportDataset(
                     node_id=str(item["node_id"]),

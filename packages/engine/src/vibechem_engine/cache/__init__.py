@@ -45,6 +45,7 @@ from vibechem_core.block import (
     save_state,
 )
 from vibechem_engine.compiler import Task
+from vibechem_engine.formats._files import file_sha256
 
 __all__ = ["ENTRY_VERSION", "KEY_VERSION", "VERSIONS", "ResultCache", "check_key", "result_key"]
 
@@ -251,7 +252,7 @@ class ResultCache:
             staging = self._tmp / uuid.uuid4().hex
             save_state(state, staging)
             files = {
-                p.relative_to(staging).as_posix(): _sha256(p)
+                p.relative_to(staging).as_posix(): file_sha256(p)
                 for p in sorted(staging.rglob("*"))
                 if p.is_file()
             }
@@ -393,11 +394,6 @@ def _npy(data: bytes) -> np.ndarray[Any, Any]:
         return np.ndarray(shape, dtype, data, file.tell(), order="F" if fortran else "C")
     except TypeError as exc:  # fewer bytes than the header says
         raise ValueError(str(exc)) from None
-
-
-def _sha256(path: Path) -> str:
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _remove(path: Path) -> None:
