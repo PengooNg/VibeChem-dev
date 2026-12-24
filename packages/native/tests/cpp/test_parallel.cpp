@@ -61,12 +61,12 @@ struct ThirdFails {
     static inline int started = 0;
     std::jthread thread;
     template <class F>
-    explicit ThirdFails(F&& f) {
+    explicit ThirdFails(F f) {
         if (++started == 3) {
             throw std::system_error(
                 std::make_error_code(std::errc::resource_unavailable_try_again));
         }
-        thread = std::jthread(std::forward<F>(f));
+        thread = std::jthread(std::move(f));
     }
 };
 

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <stdexcept>
 #include <thread>
@@ -45,7 +46,7 @@ void parallel_for(std::size_t n_items, int n_threads, const Fn& fn) {
     // One slot per worker, so no lock is needed; declared before the threads so it
     // outlives them even when starting a thread throws.
     std::vector<std::exception_ptr> errors(n_workers);
-    enum class Gate { closed, open, aborted };
+    enum class Gate : std::uint8_t { closed, open, aborted };
     std::atomic<Gate> gate{Gate::closed};
     const auto set_gate = [&gate](Gate to) {
         gate.store(to);
