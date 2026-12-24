@@ -493,7 +493,7 @@ const xOf = (readout: string): number =>
 test("plot.spectra and the Results tab: spectra functions on real engine output", async () => {
   test.setTimeout(300_000);
   await withApp(async (folder, launch) => {
-    const { window } = await launch();
+    const { app, window } = await launch();
     const api = await engineApi(window);
     const { project_id } = await post<{ project_id: string }>(api, "/projects", {
       path: folder,
@@ -543,14 +543,15 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     };
     const before = await readAt(0.1);
     expect(before).toMatch(/batch-[01] · S\d+/);
-    expect(xOf(before)).toBeGreaterThanOrEqual(900);
-    expect(xOf(before)).toBeLessThan(920);
+    // R101 (c): cm⁻¹ is drawn reversed, from 978 on the left to 900 on the right.
+    expect(xOf(before)).toBeGreaterThan(958);
+    expect(xOf(before)).toBeLessThanOrEqual(978);
 
     // Zoom with the wheel, then reset; drag a range to zoom, then double-click to reset.
     const reset = figure.getByRole("button", { name: "Reset zoom" });
     await readAt(0.5); // the wheel zooms around the pointer
     await window.mouse.wheel(0, -400);
-    await expect.poll(async () => xOf(await readAt(0.1))).toBeGreaterThan(xOf(before));
+    await expect.poll(async () => xOf(await readAt(0.1))).toBeLessThan(xOf(before));
     await reset.click();
     await expect.poll(() => readAt(0.1)).toBe(before);
     await over.scrollIntoViewIfNeeded();
@@ -559,15 +560,16 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     await window.mouse.down();
     await window.mouse.move(area.x + area.width * 0.8, area.y + area.height / 2, { steps: 8 });
     await window.mouse.up();
-    await expect.poll(async () => xOf(await readAt(0.1))).toBeGreaterThan(925);
+    await expect.poll(async () => xOf(await readAt(0.1))).toBeLessThan(953);
     await over.dblclick();
     await expect.poll(() => readAt(0.1)).toBe(before);
 
-    // Range slider: moving its lower end by keyboard narrows the axis.
+    // Range slider: moving its lower end by keyboard narrows the axis, on the right.
+    const right = xOf(await readAt(0.9));
     const lower = figure.getByRole("slider", { name: /^Lowest visible value/ });
     await lower.focus();
     await window.keyboard.press("PageUp");
-    await expect.poll(async () => xOf(await readAt(0.1))).toBeGreaterThan(xOf(before));
+    await expect.poll(async () => xOf(await readAt(0.9))).toBeGreaterThan(right);
     await reset.click();
 
     // Lock view freezes the chart.
@@ -578,6 +580,17 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     await expect(figure.getByRole("button", { name: "Fit height" })).toBeDisabled();
     await lock.click();
     await expect(reset).toBeEnabled();
+
+    // The chart follows the window.
+    const widthOf = async (): Promise<number> => (await plot.boundingBox())?.width ?? 0;
+    const wide = await widthOf();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(900, 900);
+    });
+    await expect.poll(widthOf, { timeout: 15_000 }).toBeLessThan(wide - 50);
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 1000);
+    });
 
     // A block with several Spectra outputs shows each of them.
     const split = await showResults(window, "nd_split");

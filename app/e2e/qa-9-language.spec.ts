@@ -35,7 +35,7 @@ async function rawKeys(window: Page): Promise<string[]> {
   return [...new Set(text.match(RAW_KEY) ?? [])];
 }
 
-test("EN, JA and VI show translated strings and no raw keys", async () => {
+test("EN, JA, VI and ZH show translated strings and no raw keys", async () => {
   // The check itself finds a key and leaves file names and sentences alone.
   expect("Open project.open now".match(RAW_KEY)).toEqual(["project.open"]);
   expect("my.project.json of this project. Done".match(RAW_KEY)).toBeNull();
@@ -49,7 +49,7 @@ test("EN, JA and VI show translated strings and no raw keys", async () => {
     await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
     const language = window.locator('select:has(option[value="ja"])');
     let current = "en";
-    for (const lang of ["ja", "vi", "en"]) {
+    for (const lang of ["ja", "vi", "zh", "en"]) {
       // The Block panel, all of its settings shown ("SNV" is the block's name in every language).
       const panel = blockPanel(window);
       await inspect(window, snv.getByText("SNV", { exact: true }), panel);

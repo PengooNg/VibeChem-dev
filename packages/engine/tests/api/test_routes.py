@@ -84,6 +84,13 @@ def test_put_settings_replaces_them(client: TestClient, auth: dict[str, str]) ->
     assert client.get(f"{V1}/settings", headers=auth).json() == EXAMPLE
 
 
+def test_put_settings_accepts_chinese(client: TestClient, auth: dict[str, str]) -> None:
+    body = {**EXAMPLE, "language": "zh"}
+    response = client.put(f"{V1}/settings", json=body, headers=auth)
+    assert response.status_code == 200
+    assert client.get(f"{V1}/settings", headers=auth).json()["language"] == "zh"
+
+
 def test_put_settings_round_trips_moonlight(client: TestClient, auth: dict[str, str]) -> None:
     body = {**EXAMPLE, "theme": "moonlight"}
     response = client.put(f"{V1}/settings", json=body, headers=auth)

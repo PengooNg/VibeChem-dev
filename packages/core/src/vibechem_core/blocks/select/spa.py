@@ -46,8 +46,8 @@ from vibechem_core.errors import BlockInputError, ParamError
 
 @dataclass(frozen=True)
 class SPAParams:
-    n_segments: int = Param(10, min=2)
-    max_variables: int = Param(20, min=1)
+    n_segments: int = Param(10, min=2, essential=True, control="slider")
+    max_variables: int = Param(20, min=1, essential=True, control="slider")
 
 
 def projection_chain(Xc: NDArray[np.float64], start: int, length: int) -> NDArray[np.intp]:
@@ -73,7 +73,7 @@ def projection_chain(Xc: NDArray[np.float64], start: int, length: int) -> NDArra
 
 class SPA(Block):
     block_id = "select.spa"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-spa"
     references = ("araujo2001spa",)
     fitted = True

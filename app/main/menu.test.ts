@@ -43,15 +43,18 @@ const click = (
 };
 
 describe("menuTemplate", () => {
-  it.each(["en", "ja", "vi"] as const)("labels every %s entry from the i18n files", (language) => {
-    for (const platform of ["win32", "darwin"] as const) {
-      for (const item of flat(menuTemplate(language, platform, true, actions()))) {
-        if (item.type === "separator") continue;
-        expect(item.label, item.role).toBeTruthy();
-        expect(item.label).not.toContain("app_menu.");
+  it.each(["en", "ja", "vi", "zh"] as const)(
+    "labels every %s entry from the i18n files",
+    (language) => {
+      for (const platform of ["win32", "darwin"] as const) {
+        for (const item of flat(menuTemplate(language, platform, true, actions()))) {
+          if (item.type === "separator") continue;
+          expect(item.label, item.role).toBeTruthy();
+          expect(item.label).not.toContain("app_menu.");
+        }
       }
-    }
-  });
+    },
+  );
 
   it("translates the labels", () => {
     expect(menuTemplate("en", "linux", false, actions())[0]?.label).toBe("File");

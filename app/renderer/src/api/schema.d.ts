@@ -2607,7 +2607,7 @@ export interface components {
              * Language
              * @enum {string}
              */
-            language: "en" | "ja" | "vi";
+            language: "en" | "ja" | "vi" | "zh";
             /** Memory Budget Fraction */
             memory_budget_fraction: number;
             /** Show Student Tips */

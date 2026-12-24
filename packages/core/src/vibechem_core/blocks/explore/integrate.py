@@ -64,10 +64,15 @@ _BASELINE_METHODS = frozenset(
 
 @dataclass(frozen=True)
 class IntegrateParams:
-    method: str = Param("area_baseline", choices=METHODS)
-    ranges: WavelengthRanges = Param(((-1e9, 1e9),))  # noqa: RUF009
+    method: str = Param("area_baseline", choices=METHODS, essential=True)
+    ranges: WavelengthRanges = Param(  # noqa: RUF009
+        ((-1e9, 1e9),), essential=True, control="range_on_spectrum"
+    )
     baseline_ranges: WavelengthRanges = Param(  # noqa: RUF009
-        ((-1e9, 1e9),), visible_if=("method", ("area_separate_baseline",))
+        ((-1e9, 1e9),),
+        visible_if=("method", ("area_separate_baseline",)),
+        essential=True,
+        control="range_on_spectrum",
     )
 
 

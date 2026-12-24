@@ -96,7 +96,7 @@ class Settings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    language: Literal["en", "ja", "vi"]
+    language: Literal["en", "ja", "vi", "zh"]
     theme: Literal["daylight", "moonlight"] = "daylight"
     show_student_tips: bool
     cores_to_use: Annotated[int, Field(ge=1)]  # upper bound (logical cores) checked by PUT

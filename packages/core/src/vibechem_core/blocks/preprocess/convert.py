@@ -55,7 +55,13 @@ _CONVERTED_UNITS = frozenset({"absorbance", "log(1/r)", "kubelka_munk"})  # lowe
 
 @dataclass(frozen=True)
 class ConvertParams:
-    conversion: str = Param("transmittance_to_absorbance", choices=tuple(CONVERSIONS))
+    conversion: str = Param(
+        "transmittance_to_absorbance",
+        choices=tuple(CONVERSIONS),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
 
 
 class Convert(Block):

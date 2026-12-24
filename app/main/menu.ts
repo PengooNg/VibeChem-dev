@@ -10,16 +10,17 @@ import type { MenuItemConstructorOptions } from "electron";
 import en from "../renderer/src/i18n/en/common.json";
 import ja from "../renderer/src/i18n/ja/common.json";
 import vi from "../renderer/src/i18n/vi/common.json";
+import zh from "../renderer/src/i18n/zh/common.json";
 
-const STRINGS = { en, ja, vi };
+const STRINGS = { en, ja, vi, zh };
 export type MenuLanguage = keyof typeof STRINGS;
 
 export function isMenuLanguage(value: unknown): value is MenuLanguage {
   return typeof value === "string" && Object.hasOwn(STRINGS, value);
 }
 
-const DIALOG = { en: en.diagnostics, ja: ja.diagnostics, vi: vi.diagnostics };
-const CITE = { en: en.cite, ja: ja.cite, vi: vi.cite };
+const DIALOG = { en: en.diagnostics, ja: ja.diagnostics, vi: vi.diagnostics, zh: zh.diagnostics };
+const CITE = { en: en.cite, ja: ja.cite, vi: vi.cite, zh: zh.cite };
 
 /** The text of the box that says whether "Copy diagnostics" worked. */
 export function diagnosticsMessage(

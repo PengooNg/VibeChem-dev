@@ -36,9 +36,6 @@ importers:
       '@fontsource/ibm-plex-sans-jp':
         specifier: 5.3.2
         version: 5.3.2
-      '@fontsource/noto-serif-jp':
-        specifier: 5.3.2
-        version: 5.3.2
       '@playwright/cli':
         specifier: 0.1.23
         version: 0.1.23
@@ -613,9 +610,6 @@ packages:
 
   '@fontsource/ibm-plex-sans@5.3.1':
     resolution: {integrity: sha512-hoPG0UApEs3Ih291ylTaf0nRsX8XJOC6xixDJrjyycEUtsNaEG7u4d2YSljBtxfeMtyBJYITGZXq2ssa1J4nQA==}
-
-  '@fontsource/noto-serif-jp@5.3.2':
-    resolution: {integrity: sha512-vlykINRu2R4UgPfbf/Mh5KtgV+QWsAy6C0hMnLweIJdBAk05N5kim/MWG25R4TJRMbIDW03wQ+kKl/OyiX2L4Q==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4461,8 +4455,6 @@ snapshots:
   '@fontsource/ibm-plex-sans-jp@5.3.2': {}
 
   '@fontsource/ibm-plex-sans@5.3.1': {}
-
-  '@fontsource/noto-serif-jp@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/model/pls.py
 """
-Block:          PLS regression, NIPALS or SIMPLS (PLS1 and PLS2), with VIP
+Block:          PLS regression, SIMPLS (default) or NIPALS (PLS1 and PLS2), with VIP
 Class:          model
 Ports:          in  -> spectra     : Spectra   (requires y)
                 in  -> y_transform : Transform (optional; y scaling to invert)
@@ -12,8 +12,8 @@ Reference:      Wold, Ruhe, Wold & Dunn (1984); Geladi & Kowalski (1986);
                 Mevik & Wehrens (2007), J. Stat. Softw. 18(2); de Jong (1993), Chemom.
                 Intell. Lab. Syst. 18, 251-263 (SIMPLS); Wold, Johansson & Cocchi (1993) (VIP)
 METHODS:        docs/METHODS.md#pls, #pls-lv-sweep, #simpls, #vip
-Implementation: scikit-learn ``PLSRegression`` (NIPALS), wrapped; SIMPLS, LV sweep and
-                VIP own NumPy (VIP ported from pengoo ``calculate_vip``)
+Implementation: SIMPLS, LV sweep and VIP own NumPy; NIPALS is scikit-learn
+                ``PLSRegression``, wrapped (VIP ported from pengoo ``calculate_vip``)
 Fitted:         Yes (means, weights, loadings and rotations learned in ``fit``)
 Reviewer:       Quan
 
@@ -27,8 +27,8 @@ gives the predictions for every LV count 0 ... A from the same fit. When the
 state keeps its mean and scale and every prediction is mapped back to original Y
 units (METHODS.md §1, #y-scaling); :func:`original_y` maps the scaled y of the model's
 input back the same way, so validation compares both in original units.
-``algorithm = simpls`` fits de Jong's SIMPLS with the same parameters and rules (same
-predictions as NIPALS for PLS1); :func:`vip` gives the VIP of every variable from the
+``algorithm = simpls`` (default, Stage 7.5) fits de Jong's SIMPLS; ``nipals`` takes the same
+parameters and rules (same predictions for PLS1, not for PLS2); :func:`vip` gives the VIP of every variable from the
 state. The predictions table has the columns
 ``row_index``, ``sample_id`` and ``y_pred_<column>`` (DATA_MODEL.md §4.2 ``Results``).
 """
@@ -88,13 +88,13 @@ class PLSParams:
     )
     scale: bool = Param(False, advanced=True)
     algorithm: str = Param(
-        "nipals", choices=("nipals", "simpls"), advanced=True, control="segmented"
+        "simpls", choices=("nipals", "simpls"), advanced=True, control="segmented"
     )
 
 
 class PLS(Block):
     block_id = "model.pls"
-    version = "1.1.1"
+    version = "1.2.0"  # SIMPLS is the default: 1.1.x default results must not be served
     icon = "glyph-pls"
     references = (
         "wold1984collinearity",
@@ -164,8 +164,8 @@ class PLS(Block):
             )
 
         # Step 1: Centre X and Y with the training means (scale = true also divides by
-        # the training SDs, ddof 1; Q4). Step 2: NIPALS loop (scikit-learn) or SIMPLS
-        # (own code, #simpls); the largest-|w| element of each weight vector is positive (N16)
+        # the training SDs, ddof 1; Q4). Step 2: SIMPLS (own code, #simpls) or the NIPALS
+        # loop (scikit-learn); the largest-|w| element of each weight vector is positive (N16)
         if params.algorithm == "simpls":
             fit = _simpls(X, Y, n_lv, params.scale)
         else:

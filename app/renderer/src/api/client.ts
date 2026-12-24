@@ -6,6 +6,7 @@
 import { tableFromIPC, Type } from "apache-arrow";
 
 import type { ProfilesBridge } from "@/hints/profilesState";
+import type { TranslationOverride } from "@/i18n";
 import type { RecoveryInfo } from "@/shell/CrashRecoveryBanner";
 
 import type { components, paths } from "./schema";
@@ -77,6 +78,13 @@ declare global {
       openDownloadPage?(): Promise<void>;
       /** Run and node ids for Help → Copy diagnostics. */
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
+      /** The user's translation file (main/translations.ts). */
+      translations?: {
+        /** `language` is the one on screen; null when cancelled, rejects on a file it cannot use. */
+        pickAndLoad(language: string): Promise<TranslationOverride | null>;
+        get(): Promise<TranslationOverride | null>;
+        clear(): Promise<void>;
+      };
       /** Named sets of defaults (main/profiles.ts). */
       profiles?: ProfilesBridge;
       /** What there is to restore after a crash, or null (main/crashRecovery.ts). */

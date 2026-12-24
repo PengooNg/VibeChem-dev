@@ -30,6 +30,7 @@ const catalog = (en: object, ja: object = en, vi: object = en): Record<string, s
   "i18n/en/common.json": JSON.stringify(en),
   "i18n/ja/common.json": JSON.stringify(ja),
   "i18n/vi/common.json": JSON.stringify(vi),
+  "i18n/zh/common.json": JSON.stringify(en),
 });
 
 const codes = (root: string): FindingCode[] => checkI18n(root).map((f) => f.code);

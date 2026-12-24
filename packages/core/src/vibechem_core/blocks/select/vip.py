@@ -45,13 +45,18 @@ from vibechem_core.data import SpectralDataset
 
 @dataclass(frozen=True)
 class VIPParams(SelectionParams):
-    n_segments: int = Param(10, min=2, visible_if=("n_components_mode", ("search_max",)))
-    threshold: float = Param(1.0, min=0.0)
+    n_segments: int = Param(
+        10,
+        min=2,
+        visible_if=("n_components_mode", ("search_max",)),
+        control="slider",
+    )
+    threshold: float = Param(1.0, min=0.0, essential=True, control="slider")
 
 
 class VIP(Block):
     block_id = "select.vip"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-vip"
     references = ("wold1993vip", "chong2005vip", "mehmood2012review")
     fitted = True

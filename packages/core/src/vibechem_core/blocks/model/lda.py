@@ -43,9 +43,15 @@ from vibechem_core.data import SpectralDataset
 
 @dataclass(frozen=True)
 class LDAParams:
-    solver: str = Param("svd", choices=("svd", "lsqr", "eigen"))
+    solver: str = Param(
+        "svd", choices=("svd", "lsqr", "eigen"), essential=True, control="segmented"
+    )
     shrinkage: str = Param(
-        "none", choices=("none", "auto"), visible_if=("solver", ("lsqr", "eigen"))
+        "none",
+        choices=("none", "auto"),
+        visible_if=("solver", ("lsqr", "eigen")),
+        essential=True,
+        control="segmented",
     )
 
 

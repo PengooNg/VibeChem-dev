@@ -41,10 +41,10 @@ from vibechem_core.errors import BlockInputError, ParamError
 
 @dataclass(frozen=True)
 class ByColumnParams:
-    column: str = Param("")
-    train_value: str = Param("train")
-    test_value: str = Param("test")
-    group_aware: bool = Param(True)
+    column: str = Param("", essential=True, control="column_picker", preview=True)
+    train_value: str = Param("train", essential=True, preview=True)
+    test_value: str = Param("test", essential=True, preview=True)
+    group_aware: bool = Param(True, preview=True)
 
 
 class SplitByColumn(Block):

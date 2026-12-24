@@ -45,9 +45,16 @@ from vibechem_core.errors import BlockInputError
 
 @dataclass(frozen=True)
 class KNNParams:
-    n_neighbors: int = Param(5, min=1)
-    weights: str = Param("uniform", choices=("uniform", "distance"))
-    metric: str = Param("euclidean", choices=("euclidean", "manhattan", "cosine"))
+    n_neighbors: int = Param(5, min=1, essential=True, control="slider")
+    weights: str = Param(
+        "uniform", choices=("uniform", "distance"), essential=True, control="segmented"
+    )
+    metric: str = Param(
+        "euclidean",
+        choices=("euclidean", "manhattan", "cosine"),
+        essential=True,
+        control="segmented",
+    )
 
 
 class KNN(Block):

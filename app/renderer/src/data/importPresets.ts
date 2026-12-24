@@ -23,8 +23,24 @@ export function columnSignature(names: readonly string[]): string {
   return `${String(names.length)}-${(hash >>> 0).toString(16)}`;
 }
 
-/** Every saved setup by signature, oldest first; empty when nothing readable is stored. */
-function stored(): Record<string, ColumnPreset> {
+type Presets = Record<string, ColumnPreset>;
+
+/** A profile's setups go before this machine's (main/profiles.ts `importSetups.columnPresets`). */
+let profile: { presets: Presets; keep: (presets: Presets) => void } | null = null;
+
+/** Takes the setups of a profile and how to keep them; `null` is "no profile": this machine's only. */
+export function bindPresets(presets: Presets | null, keep?: (presets: Presets) => void): void {
+  profile = presets === null || keep === undefined ? null : { presets, keep };
+}
+
+/** `all` with `preset` as its newest, at most `LIMIT`. */
+function added(all: Presets, signature: string, preset: ColumnPreset): Presets {
+  const others = Object.entries(all).filter(([key]) => key !== signature);
+  return Object.fromEntries([...others, [signature, preset] as const].slice(-LIMIT));
+}
+
+/** This machine's setups by signature, oldest first; empty when nothing readable is stored. */
+function local(): Record<string, ColumnPreset> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     return typeof value === "object" && value !== null
@@ -49,13 +65,19 @@ export function presetOf({ columns, ranges }: Draft): ColumnPreset {
   };
 }
 
+/** Every setup on offer. */
+const stored = (): Presets => ({ ...local(), ...profile?.presets });
+
 /** Remember the setup of a table that was imported. */
 export function savePreset(draft: Draft): void {
   const signature = columnSignature(draft.columns.map((c) => c.name));
-  const others = Object.entries(stored()).filter(([key]) => key !== signature);
-  const kept = [...others, [signature, presetOf(draft)] as const].slice(-LIMIT);
+  const preset = presetOf(draft);
+  if (profile !== null) {
+    profile.presets = added(profile.presets, signature, preset);
+    profile.keep(profile.presets);
+  }
   try {
-    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
+    localStorage.setItem(KEY, JSON.stringify(added(local(), signature, preset)));
   } catch (error) {
     console.warn("[import] column setup not saved", error); // the import itself is done
   }

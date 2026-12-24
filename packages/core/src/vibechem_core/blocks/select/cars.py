@@ -49,8 +49,8 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class CARSParams(SelectionParams):
-    n_runs: int = Param(50, min=2, max=1000)
-    sample_ratio: float = Param(0.8, min=0.5, max=1.0)
+    n_runs: int = Param(50, min=2, max=1000, essential=True, control="slider")
+    sample_ratio: float = Param(0.8, min=0.5, max=1.0, essential=True, control="slider")
     seed: int = Param(0, min=0)
 
 
@@ -64,7 +64,7 @@ def decay_ratios(n_variables: int, n_runs: int) -> NDArray[np.float64]:
 
 class CARS(Block):
     block_id = "select.cars"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-cars"
     references = ("li2009cars",)
     fitted = True

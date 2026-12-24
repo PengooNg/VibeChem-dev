@@ -31,12 +31,28 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class SelectParams:
-    row_mode: str = Param("include", choices=("include", "exclude"))
-    row_sample_ids: str = Param("")
-    column_mode: str = Param("all", choices=("all", "include", "exclude"))
+    row_mode: str = Param(
+        "include",
+        choices=("include", "exclude"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    row_sample_ids: str = Param("", essential=True, preview=True)
+    column_mode: str = Param(
+        "all",
+        choices=("all", "include", "exclude"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
     # Default keeps every point of any real spectral axis (no-op until ranges are set).
     column_ranges: tuple[tuple[float, float], ...] = Param(
-        ((-1e9, 1e9),), visible_if=("column_mode", ("include", "exclude"))
+        ((-1e9, 1e9),),
+        visible_if=("column_mode", ("include", "exclude")),
+        essential=True,
+        control="range_on_spectrum",
+        preview=True,
     )
     reason: str = Param("")
 

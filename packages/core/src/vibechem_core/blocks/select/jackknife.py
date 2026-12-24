@@ -54,13 +54,13 @@ from vibechem_core.errors import VibeChemWarning
 
 @dataclass(frozen=True)
 class JackknifeParams(SelectionParams):
-    t_threshold: float = Param(2.0, min=0.0)
+    t_threshold: float = Param(2.0, min=0.0, essential=True, control="slider")
     iterative: bool = Param(False)
 
 
 class Jackknife(Block):
     block_id = "select.jackknife"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-jackknife"
     references = ("martens2000jackknife", "wold2001pls", "geladi1986pls")
     fitted = True

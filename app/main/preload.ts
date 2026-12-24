@@ -133,6 +133,13 @@ contextBridge.exposeInMainWorld("vibechem", {
     exportProfile: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:export", id),
     importProfile: (): Promise<unknown> => ipcRenderer.invoke("profiles:import"),
   },
+  /** The user's translation file: chosen in a dialog of the main process, kept on this computer. */
+  translations: {
+    pickAndLoad: (language: string): Promise<unknown> =>
+      ipcRenderer.invoke("translations:pick-and-load", language),
+    get: (): Promise<unknown> => ipcRenderer.invoke("translations:get"),
+    clear: (): Promise<unknown> => ipcRenderer.invoke("translations:clear"),
+  },
   /** What there is to restore after a crash, or null. */
   recoveryStatus: (): Promise<unknown> => ipcRenderer.invoke("recovery:status"),
   dismissRecovery: (): Promise<unknown> => ipcRenderer.invoke("recovery:dismiss"),

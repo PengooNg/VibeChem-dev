@@ -44,7 +44,7 @@ from vibechem_core.errors import BlockInputError
 
 @dataclass(frozen=True)
 class RidgeParams:
-    alpha: float = Param(0.001, min=1e-10)
+    alpha: float = Param(0.001, min=1e-10, essential=True, control="slider")
 
 
 class Ridge(Block):

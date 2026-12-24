@@ -25,6 +25,7 @@ import { useDrawer } from "./drawer/drawerState";
 import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
 import { HintPopup } from "./hints/HintPopup";
+import { markUsed } from "./hints/hintsState";
 import { loadProfiles } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { useLearn } from "./learn/state";
@@ -167,11 +168,15 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
   const canPopOut = hasProject && window.vibechem?.openPopout !== undefined;
   return (
     <>
-      {/* Beside the drawer (its 23.75rem and margins) or its icon strip, never under it. */}
+      {/* Beside the drawer (its 23.75rem, 29rem on wide screens, and margins) or its icon strip, never under it. */}
       <div
         ref={cards}
         className={`pointer-events-none absolute inset-y-0 left-0 ${
-          drawerOpen ? "right-[24.5rem] @max-2xl/canvas:hidden" : focusMode ? "right-0" : "right-14"
+          drawerOpen
+            ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden"
+            : focusMode
+              ? "right-0"
+              : "right-14"
         }`}
       >
         {showRegion ? (
@@ -180,7 +185,14 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
           <BlockPanel
             jobSize={jobSize}
             onOpenDocs={openDocs}
-            onPopOut={canPopOut ? (nodeId) => void popOut("panel", nodeId) : undefined}
+            onPopOut={
+              canPopOut
+                ? (nodeId) => {
+                    markUsed("drag_plot_out");
+                    void popOut("panel", nodeId);
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -319,7 +331,7 @@ export function App() {
   const [showLibrary, setShowLibrary] = useState(true);
   const [figureOpen, setFigureOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  // At start, so the active profile's hints apply before the first one could show.
+  // At start, so the active profile's settings apply, and its hints before the first one could show.
   useEffect(() => {
     void loadProfiles();
   }, []);

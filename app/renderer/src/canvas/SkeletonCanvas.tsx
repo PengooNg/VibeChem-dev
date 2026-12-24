@@ -50,6 +50,8 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/api/errorText";
 import { comparisonOf } from "@/drawer/compareModels";
 import { blockName } from "@/drawer/nodes";
+import { markUsed } from "@/hints/hintsState";
+import { useCanvasHints } from "@/hints/useHintTriggers";
 import { downstreamNodeIds } from "@/inspector/schema";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useLearn } from "@/learn/state";
@@ -582,7 +584,9 @@ function CanvasControls({
   onFit,
   onTidy,
   canNote,
+  onZoom,
 }: {
+  onZoom: () => void;
   onFit: () => void;
   onTidy: () => void;
   canNote: boolean;
@@ -601,8 +605,22 @@ function CanvasControls({
         aria-label={t("canvas.controls")}
         className="bg-surface absolute bottom-3 left-3 z-(--z-overlay) flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-lg border p-1"
       >
-        <Action label={t("canvas.zoom_in")} icon={ZoomIn} onClick={() => void zoomIn()} />
-        <Action label={t("canvas.zoom_out")} icon={ZoomOut} onClick={() => void zoomOut()} />
+        <Action
+          label={t("canvas.zoom_in")}
+          icon={ZoomIn}
+          onClick={() => {
+            onZoom();
+            void zoomIn();
+          }}
+        />
+        <Action
+          label={t("canvas.zoom_out")}
+          icon={ZoomOut}
+          onClick={() => {
+            onZoom();
+            void zoomOut();
+          }}
+        />
         <Action label={t("canvas.fit_view")} icon={Maximize} onClick={onFit} />
         <Action
           label={t("canvas.tidy", { defaultValue: "Tidy up" })}
@@ -753,6 +771,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     flow.current = instance;
   };
   const pane = useRef<HTMLDivElement>(null);
+  const onZoom = useCanvasHints(pane, nodes, edges.length);
   const [insert, setInsert] = useState<Insert | null>(null);
   const [portPick, setPortPick] = useState<{
     at: XYPosition;
@@ -1553,9 +1572,13 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           }) === null
         }
         onConnectStart={() => {
+          markUsed("drag_from_port");
           setRefused(null);
         }}
-        onConnect={connect}
+        onConnect={(connection) => {
+          markUsed("drag_from_port");
+          connect(connection);
+        }}
         onConnectEnd={onConnectEnd}
         onEdgeDoubleClick={(event, edge) => {
           const box = pane.current?.getBoundingClientRect();
@@ -1583,7 +1606,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         }}
         onNodeDoubleClick={(_, node) => {
           if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
-          if (node.type === "library") openBlock(node.id);
+          if (node.type !== "library") return;
+          if (node.data.blockId !== "data.dataset") markUsed("double_click_block");
+          openBlock(node.id);
         }}
         onNodeClick={(event, node) => {
           setPickedGroup(node.type === "execGroup" ? node.id : null);
@@ -1627,7 +1652,12 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         <Background gap={16} size={1} color="var(--border)" />
         {inGroup === null && <CanvasNotes key={active ?? "none"} />}
         <Overview hasNodes={nodes.length > 0} />
-        <CanvasControls onFit={fitAll} onTidy={runAutoLayout} canNote={inGroup === null} />
+        <CanvasControls
+          onFit={fitAll}
+          onTidy={runAutoLayout}
+          onZoom={onZoom}
+          canNote={inGroup === null}
+        />
         {sheet && (
           <ShortcutSheet
             onClose={() => {

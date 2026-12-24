@@ -120,6 +120,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "setTheme",
         "setUpdateCheck",
         "syncMenuState",
+        "translations",
         "trashPipelineFile",
         "updateStatus",
       ]);

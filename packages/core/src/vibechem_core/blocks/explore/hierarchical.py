@@ -247,11 +247,15 @@ def top_clusters(tree: Tree, k: int) -> list[Tree]:
 
 @dataclass(frozen=True)
 class HierarchicalParams:
-    linkage: str = Param("ward", choices=LINKAGES)
-    metric: str = Param("euclidean", choices=METRICS)
-    cut_mode: str = Param("n_clusters", choices=CUT_MODES)
-    n_clusters: int = Param(3, min=1, visible_if=("cut_mode", ("n_clusters",)))
-    height: float = Param(0.0, min=0.0, visible_if=("cut_mode", ("height",)))
+    linkage: str = Param("ward", choices=LINKAGES, essential=True, control="segmented")
+    metric: str = Param("euclidean", choices=METRICS, essential=True, control="segmented")
+    cut_mode: str = Param("n_clusters", choices=CUT_MODES, essential=True, control="segmented")
+    n_clusters: int = Param(
+        3, min=1, visible_if=("cut_mode", ("n_clusters",)), essential=True, control="slider"
+    )
+    height: float = Param(
+        0.0, min=0.0, visible_if=("cut_mode", ("height",)), essential=True, control="slider"
+    )
     optimal_ordering: bool = Param(False, advanced=True)
 
 

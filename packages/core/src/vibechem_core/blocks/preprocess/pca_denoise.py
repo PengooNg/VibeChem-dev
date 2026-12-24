@@ -39,7 +39,7 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class PCADenoiseParams:
-    n_components: int = Param(5, min=1)
+    n_components: int = Param(5, min=1, essential=True, control="slider", preview=True)
 
 
 class PCADenoise(Block):

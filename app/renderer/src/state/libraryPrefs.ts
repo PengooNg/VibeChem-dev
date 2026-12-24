@@ -43,6 +43,22 @@ export function loadLibraryPrefs(): Pick<
   };
 }
 
+const keepLocal = (favorites: string[]) => {
+  writeList(FAVORITES_KEY, favorites);
+};
+let keepFavorites = keepLocal;
+
+/** Takes the favourites of a profile and how to keep them; `null` is "no profile": this machine's. */
+export function bindFavorites(
+  favorites: readonly string[] | null,
+  keep?: (favorites: string[]) => void,
+): void {
+  keepFavorites = favorites === null || keep === undefined ? keepLocal : keep;
+  useLibraryPrefs.setState({
+    favorites: favorites === null ? readList(FAVORITES_KEY) : [...favorites],
+  });
+}
+
 interface LibraryPrefsState {
   favorites: string[];
   /** Most recently used first, at most `MAX_RECENT`. */
@@ -64,8 +80,8 @@ export const useLibraryPrefs = create<LibraryPrefsState>()((set, get) => ({
   ...loadLibraryPrefs(),
   toggleFavorite: (blockId) => {
     const favorites = toggled(get().favorites, blockId);
-    writeList(FAVORITES_KEY, favorites);
     set({ favorites });
+    keepFavorites(favorites);
   },
   recordRecent: (blockId) => {
     const recent = [blockId, ...get().recent.filter((id) => id !== blockId)].slice(0, MAX_RECENT);
@@ -90,5 +106,6 @@ export function resetLibraryPrefs(): void {
   } catch {
     // Storage unavailable: resetting the in-memory state below is enough.
   }
+  keepFavorites = keepLocal;
   useLibraryPrefs.setState({ favorites: [], recent: [], collapsedSections: [] });
 }

@@ -2203,10 +2203,15 @@
   "settings": {
     "theme": "テーマ",
     "language": "言語",
+    "language.load_file": "翻訳ファイルを読み込む",
+    "language.clear_file": "元に戻す",
+    "language.loaded": "{{file}} を{{language}}に適用中（{{count}} 件）。",
+    "language.load_failed": "このファイルは読み込めませんでした。key 列のある .csv ファイルか .json ファイルを使ってください。",
     "languages": {
       "en": "English",
       "ja": "日本語",
-      "vi": "Tiếng Việt"
+      "vi": "Tiếng Việt",
+      "zh": "简体中文"
     },
     "title": "設定",
     "show_student_tips": "学生向けのヒントを表示する",

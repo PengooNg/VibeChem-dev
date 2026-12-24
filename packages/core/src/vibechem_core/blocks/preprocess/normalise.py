@@ -52,8 +52,16 @@ METHODS = ("vector", "min_max", "area", "attribute")
 
 @dataclass(frozen=True)
 class NormaliseParams:
-    method: str = Param("vector", choices=METHODS)
-    attribute: str = Param("", visible_if=("method", ("attribute",)))
+    method: str = Param(
+        "vector", choices=METHODS, essential=True, control="segmented", preview=True
+    )
+    attribute: str = Param(
+        "",
+        visible_if=("method", ("attribute",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
 
 
 def _positions(mask: NDArray[np.bool_]) -> list[ErrorParam]:

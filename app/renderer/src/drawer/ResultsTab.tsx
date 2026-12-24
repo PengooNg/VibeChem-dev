@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import type { PlotKind } from "@/plots/explorationData";
+import { PlotsTab } from "@/plots/PlotsTab";
 import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
@@ -13,6 +15,17 @@ import { findSources, repeatChange, useValidationComparisons } from "./compareMo
 import { blockName, showNode, useSelectedNode } from "./nodes";
 
 const VALIDATION = "validate.validation";
+/** Diagnostic and dendrogram views not covered by standalone plot.* blocks. */
+const DIAGNOSTIC_PLOTS: ReadonlySet<PlotKind> = new Set([
+  "cv_curve",
+  "influence",
+  "model_spectra",
+  "confusion_matrix",
+  "roc_curve",
+  "permutation",
+  "selection_stability",
+  "dendrogram",
+]);
 
 /** A second copy of a model, on the same inputs and in the same Validation block. */
 function duplicateModel(nodeId: string): void {
@@ -107,6 +120,7 @@ function ThisBlock() {
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
       <ResultViewer nodeId={node.id} />
+      {!node.data.blockId.startsWith("plot.") && <PlotsTab onlyKinds={DIAGNOSTIC_PLOTS} />}
     </div>
   );
 }

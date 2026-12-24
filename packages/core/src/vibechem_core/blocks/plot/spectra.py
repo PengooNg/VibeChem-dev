@@ -111,13 +111,13 @@ class SpectraPlot(Block):
                 series.append({"type": "mean", **base, "y": mean, "sd": sd if params.show_sd else None})  # fmt: skip
 
         # Step 4: Assemble the figure; a line must not cross the gap between two ranges
+        unit = spectra.axis.unit if params.x_unit == "input" else params.x_unit
         encodings = {
             "color_by": params.color_by or None,
             "color_scale": scale,
-            "x_reversed": bool(x[0] > x[-1]) != params.invert_x,
+            "x_reversed": (unit == "cm-1" or bool(x[0] > x[-1])) != params.invert_x,
             "breaks": np.flatnonzero(np.diff(np.flatnonzero(keep)) > 1) + 1,
         }
-        unit = spectra.axis.unit if params.x_unit == "input" else params.x_unit
         figure = make_figure(
             "spectra", params, series, selection=selection, encodings=encodings,
             x=axis_label(key="plot.axis.spectral", unit=unit),

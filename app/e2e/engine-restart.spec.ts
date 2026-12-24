@@ -70,7 +70,7 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
     await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toBeVisible();
     // The new engine holds the project: a change is saved into the same folder.
-    await window.getByRole("button", { name: "Dismiss" }).click();
+    await window.getByRole("button", { name: "Dismiss", exact: true }).click();
     await library
       .getByRole("button", { name: "Savitzky–Golay", exact: true })
       .first()

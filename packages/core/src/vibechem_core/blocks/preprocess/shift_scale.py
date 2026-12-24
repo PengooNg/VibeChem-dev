@@ -26,8 +26,8 @@ from vibechem_core.data import SpectralDataset
 
 @dataclass(frozen=True)
 class ShiftScaleParams:
-    offset: float = Param(0.0)
-    scale: float = Param(1.0)
+    offset: float = Param(0.0, essential=True, preview=True)
+    scale: float = Param(1.0, essential=True, preview=True)
 
 
 class ShiftScale(Block):

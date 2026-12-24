@@ -48,8 +48,8 @@ from vibechem_core.errors import BlockInputError, ErrorParam, ParamError
 
 @dataclass(frozen=True)
 class EMSCParams:
-    order: int = Param(2, min=0)
-    scaling: bool = Param(True)
+    order: int = Param(2, min=0, essential=True, control="slider", preview=True)
+    scaling: bool = Param(True, essential=True, preview=True)
 
 
 def _polynomial(axis: NDArray[np.float64], order: int) -> NDArray[np.float64]:

@@ -80,11 +80,13 @@ def fit(
     return PLS().fit(scaling().apply(train, Y_TARGET, y_state), params, y_transform=y_state), y_state  # fmt: skip
 
 
-def fold_runs(data: SpectralDataset, folds: FoldSet, scaling: type[Block] | None) -> list[FoldRun]:
+def fold_runs(
+    data: SpectralDataset, folds: FoldSet, scaling: type[Block] | None, **values: Any
+) -> list[FoldRun]:
     """What the engine hands over: everything re-fitted per fold, y scaled in validation too."""
     out: list[FoldRun] = []
     for f in folds.folds:
-        state, y_state = fit(data.rows(f.train), scaling)
+        state, y_state = fit(data.rows(f.train), scaling, **values)
         validation = data.rows(f.validation)
         if scaling is not None and y_state is not None:
             validation = scaling().apply(validation, Y_TARGET, y_state)
@@ -96,11 +98,10 @@ def kfold(data: SpectralDataset, k: int = 5) -> FoldSet:
     return KFold().apply(data, parse_params(ShuffledFoldParams, {"k": k, "shuffle": False}))
 
 
-def cv(data: SpectralDataset, scaling: type[Block] | None) -> Results:
+def cv(data: SpectralDataset, scaling: type[Block] | None, **values: Any) -> Results:
     folds = kfold(data)
-    out = CrossValidation().apply(
-        fit(data, scaling)[0], folds, CVParams(), fold_runs(data, folds, scaling)
-    )
+    runs = fold_runs(data, folds, scaling, **values)
+    out = CrossValidation().apply(fit(data, scaling, **values)[0], folds, CVParams(), runs)
     return cast(Results, out["results"])
 
 
@@ -157,7 +158,7 @@ def test_scaled_pls2_scores_each_column_in_original_units() -> None:
     data = synthetic(k=2)
     folds = kfold(data)
     Y = cast(NDArray[np.float64], data.y)
-    result = cv(data, Autoscale)
+    result = cv(data, Autoscale, algorithm="nipals")  # as the scikit-learn loop
     n_lv = int(result.metrics["n_lv"])
 
     # Independent loop: Y scaled with each fold's training mean and SD, scikit-learn PLS2

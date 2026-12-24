@@ -50,15 +50,34 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class SelectivityRatioParams(SelectionParams):
-    n_segments: int = Param(10, min=2, visible_if=("n_components_mode", ("search_max",)))
-    criterion: str = Param("f_test", choices=("f_test", "threshold"))
-    alpha: float = Param(0.05, min=1e-6, max=0.5, visible_if=("criterion", ("f_test",)))
-    threshold: float = Param(1.0, min=0.0, visible_if=("criterion", ("threshold",)))
+    n_segments: int = Param(
+        10,
+        min=2,
+        visible_if=("n_components_mode", ("search_max",)),
+        control="slider",
+    )
+    criterion: str = Param(
+        "f_test", choices=("f_test", "threshold"), essential=True, control="segmented"
+    )
+    alpha: float = Param(
+        0.05,
+        min=1e-6,
+        max=0.5,
+        visible_if=("criterion", ("f_test",)),
+        control="slider",
+    )
+    threshold: float = Param(
+        1.0,
+        min=0.0,
+        visible_if=("criterion", ("threshold",)),
+        essential=True,
+        control="slider",
+    )
 
 
 class SelectivityRatio(Block):
     block_id = "select.selectivity_ratio"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-selectivity-ratio"
     references = ("rajalahti2009selectivity", "geladi1986pls", "wold2001pls")
     fitted = True

@@ -159,7 +159,8 @@ def test_one_component_matches_hand_calculation() -> None:
 @pytest.mark.parametrize("k", [1, 3])
 def test_matches_scikit_learn(scale: bool, k: int) -> None:
     X, Y = random_data(30, 8, k, seed=2)
-    state = PLS().fit(make_dataset(X, Y), params(n_components=4, scale=scale))
+    chosen = params(n_components=4, scale=scale, algorithm="nipals")  # the wrapped one
+    state = PLS().fit(make_dataset(X, Y), chosen)
     table = PLS().apply(make_dataset(X[:7], Y[:7]), params(), state)
     sk: Any = PLSRegression(n_components=4, scale=scale, max_iter=10_000, tol=1e-20)  # as pls.py
     reference = np.asarray(sk.fit(X, Y).predict(X[:7])).reshape(7, k)
@@ -367,7 +368,7 @@ def test_vip_matches_hand_calculation() -> None:
         ss.append(float((t @ t) * q**2))
         x0, y0 = x0 - np.outer(t, x0.T @ t / (t @ t)), y0 - t * q
     W, SS = np.column_stack(ws), np.array(ss)
-    state = PLS().fit(make_dataset(X, y), params(n_components=2))
+    state = PLS().fit(make_dataset(X, y), params(n_components=2, algorithm="nipals"))
     lib(vip(state, 1), np.sqrt(6) * np.abs(W[:, 0]), "A = 1")
     for j, (actual, value) in enumerate(zip(vip(state), np.sqrt(6 * (W**2 @ SS) / SS.sum()),
                                             strict=True)):  # fmt: skip
@@ -525,7 +526,7 @@ def test_simpls_pls2_matches_r_pls(r_reference: dict[str, Any]) -> None:
 def test_vip_pls1_matches_r_plsvarsel(
     r_reference: dict[str, Any], gasoline: tuple[SpectralDataset, SpectralDataset]
 ) -> None:
-    state = PLS().fit(gasoline[0], params(n_components=5))
+    state = PLS().fit(gasoline[0], params(n_components=5, algorithm="nipals"))
     for a in range(1, 6):
         assert_against_r(vip(state, a), r_reference["vip_pls1"]["vip"][str(a)],
                          method="PLS VIP (PLS1)", dataset=f"gasoline_nir rows 1-50, {a} LV",
@@ -534,7 +535,8 @@ def test_vip_pls1_matches_r_plsvarsel(
 
 def test_vip_pls2_matches_r_mixomics(r_reference: dict[str, Any]) -> None:
     # Regression test for #60: NIPALS PLS2 stopped early with scikit-learn's tol=1e-06.
-    state = fit_quietly(r_oliveoil(r_reference, "Y_auto"), n_components=5)
+    data = r_oliveoil(r_reference, "Y_auto")
+    state = fit_quietly(data, n_components=5, algorithm="nipals")
     for a in range(1, 6):
         assert_against_r(vip(state, a), r_reference["vip_pls2"]["vip"][str(a)],
                          method="PLS VIP (PLS2)", dataset=f"R oliveoil, autoscaled Y, {a} LV",

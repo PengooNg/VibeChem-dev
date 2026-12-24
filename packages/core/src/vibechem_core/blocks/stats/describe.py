@@ -42,12 +42,28 @@ GROUP_BY = ("all", "classes", "group_ids", "metadata")
 
 @dataclass(frozen=True)
 class DescribeParams:
-    target: str = Param("y", choices=TARGETS)
-    column: str = Param("", visible_if=("target", ("y", "metadata")))
-    wavelength: float = Param(0.0, visible_if=("target", ("wavelength",)))
-    group_by: str = Param("all", choices=GROUP_BY)
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    confidence: float = Param(0.95, min=0.5, max=0.9999)
+    target: str = Param("y", choices=TARGETS, essential=True, control="segmented", preview=True)
+    column: str = Param(
+        "",
+        visible_if=("target", ("y", "metadata")),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    wavelength: float = Param(
+        0.0, visible_if=("target", ("wavelength",)), essential=True, preview=True
+    )
+    group_by: str = Param(
+        "all", choices=GROUP_BY, essential=True, control="segmented", preview=True
+    )
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    confidence: float = Param(0.95, min=0.5, max=0.9999, control="slider", preview=True)
 
 
 class Describe(Block):

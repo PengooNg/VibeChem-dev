@@ -41,8 +41,8 @@ INITS = ("k-means++", "random")
 
 @dataclass(frozen=True)
 class KMeansParams:
-    n_clusters: int = Param(3, min=1)
-    init: str = Param("k-means++", choices=INITS)
+    n_clusters: int = Param(3, min=1, essential=True, control="slider")
+    init: str = Param("k-means++", choices=INITS, control="segmented")
     n_init: int = Param(10, min=1, max=100, advanced=True)
     max_iter: int = Param(300, min=1, max=10000, advanced=True)
     seed: int = Param(0, min=0)

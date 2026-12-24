@@ -25,7 +25,7 @@ from vibechem_core.errors import ParamError
 
 @dataclass(frozen=True)
 class DetrendParams:
-    degree: int = Param(2, min=1)
+    degree: int = Param(2, min=1, essential=True, control="slider", preview=True)
 
 
 class Detrend(Block):

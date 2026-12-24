@@ -46,16 +46,36 @@ ALTERNATIVES = ("two-sided", "less", "greater")
 
 @dataclass(frozen=True)
 class CorrelationTestParams:
-    method: str = Param("pearson", choices=METHODS)
-    x_target: str = Param("y", choices=TARGETS)
-    x_column: str = Param("", visible_if=("x_target", ("y", "metadata")))
-    x_wavelength: float = Param(0.0, visible_if=("x_target", ("wavelength",)))
-    y_target: str = Param("metadata", choices=TARGETS)
-    y_column: str = Param("", visible_if=("y_target", ("y", "metadata")))
-    y_wavelength: float = Param(0.0, visible_if=("y_target", ("wavelength",)))
-    alternative: str = Param("two-sided", choices=ALTERNATIVES)
-    confidence: float = Param(0.95, min=0.5, max=0.9999)
-    alpha: float = Param(0.05, min=0.0001, max=0.5)
+    method: str = Param(
+        "pearson", choices=METHODS, essential=True, control="segmented", preview=True
+    )
+    x_target: str = Param("y", choices=TARGETS, essential=True, control="segmented", preview=True)
+    x_column: str = Param(
+        "",
+        visible_if=("x_target", ("y", "metadata")),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    x_wavelength: float = Param(
+        0.0, visible_if=("x_target", ("wavelength",)), essential=True, preview=True
+    )
+    y_target: str = Param(
+        "metadata", choices=TARGETS, essential=True, control="segmented", preview=True
+    )
+    y_column: str = Param(
+        "",
+        visible_if=("y_target", ("y", "metadata")),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    y_wavelength: float = Param(
+        0.0, visible_if=("y_target", ("wavelength",)), essential=True, preview=True
+    )
+    alternative: str = Param("two-sided", choices=ALTERNATIVES, control="segmented", preview=True)
+    confidence: float = Param(0.95, min=0.5, max=0.9999, control="slider", preview=True)
+    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider", preview=True)
 
 
 class CorrelationTest(Block):

@@ -47,18 +47,38 @@ ALTERNATIVES = ("two-sided", "less", "greater")
 
 @dataclass(frozen=True)
 class RankTestsParams:
-    test: str = Param("mann_whitney", choices=TESTS)
-    target: str = Param("y", choices=TARGETS)
-    column: str = Param("", visible_if=("target", ("y", "metadata")))
-    wavelength: float = Param(0.0, visible_if=("target", ("wavelength",)))
-    group_by: str = Param("classes", choices=GROUPINGS)
-    group_column: str = Param("", visible_if=("group_by", ("metadata",)))
+    test: str = Param(
+        "mann_whitney", choices=TESTS, essential=True, control="segmented", preview=True
+    )
+    target: str = Param("y", choices=TARGETS, essential=True, control="segmented", preview=True)
+    column: str = Param(
+        "",
+        visible_if=("target", ("y", "metadata")),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
+    wavelength: float = Param(
+        0.0, visible_if=("target", ("wavelength",)), essential=True, preview=True
+    )
+    group_by: str = Param(
+        "classes", choices=GROUPINGS, essential=True, control="segmented", preview=True
+    )
+    group_column: str = Param(
+        "",
+        visible_if=("group_by", ("metadata",)),
+        essential=True,
+        control="column_picker",
+        preview=True,
+    )
     alternative: str = Param(
         "two-sided",
         choices=ALTERNATIVES,
         visible_if=("test", ("mann_whitney", "wilcoxon")),
+        control="segmented",
+        preview=True,
     )
-    alpha: float = Param(0.05, min=0.0001, max=0.5)
+    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider", preview=True)
 
 
 class RankTests(Block):

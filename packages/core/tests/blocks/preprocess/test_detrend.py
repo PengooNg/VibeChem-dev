@@ -55,6 +55,9 @@ def test_metadata_and_default() -> None:
             "label_key": "blocks.preprocess.detrend.params.degree",
             "tooltip_key": "blocks.preprocess.detrend.params.degree.tip",
             "advanced": False,
+            "essential": True,
+            "control": "slider",
+            "preview": True,
         }
     ]
     out = Detrend().apply(

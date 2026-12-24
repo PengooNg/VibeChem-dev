@@ -35,7 +35,6 @@ from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.split import (
     SPLIT_OUTPUTS,
     SplitOutputs,
-    SplitParams,
     holdout,
     n_test_units,
     require_two_groups,
@@ -44,6 +43,7 @@ from vibechem_core.blocks.split import (
 )
 from vibechem_core.blocks.split.kennard_stone import (
     CHUNK,
+    PanelSplitParams,
     Rows,
     distance_space,
     first_max,
@@ -54,9 +54,17 @@ from vibechem_core.data import SpectralDataset
 
 
 @dataclass(frozen=True)
-class DuplexParams(SplitParams):
-    space: str = Param("x", choices=("x", "pca"))
-    variance: float = Param(0.99, min=0.01, max=1.0, visible_if=("space", ("pca",)))
+class DuplexParams(PanelSplitParams):
+    space: str = Param("x", choices=("x", "pca"), essential=True, control="segmented", preview=True)
+    variance: float = Param(
+        0.99,
+        min=0.01,
+        max=1.0,
+        visible_if=("space", ("pca",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
 
 
 def _farthest_in_pool(rows: Rows, pool: NDArray[np.intp], cap: int, tol: float) -> list[int]:

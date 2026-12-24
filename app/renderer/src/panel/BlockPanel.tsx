@@ -458,7 +458,7 @@ function Body({
           aria-label={t("panel.settings", { defaultValue: "Settings" })}
           className="flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto"
         >
-          {params.length === 0 && (
+          {params.length === 0 && !validates && (
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
           )}
           {validates && <TestSettings node={node} changed={changed} />}

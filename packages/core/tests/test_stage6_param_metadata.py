@@ -104,4 +104,8 @@ def test_split_metadata_changes_neither_shared_rules_nor_duplex() -> None:
         for name, spec in param_specs(PanelSplitParams)
     }
     assert curated == plain
-    assert all(not UI_KEYS & p.keys() for p in entries(Duplex).values())
+    # Stage 10.3 curates Duplex through PanelSplitParams
+    assert any(p.get("essential") for p in entries(Duplex).values())
+    assert not any(
+        spec.essential or spec.control or spec.preview for _, spec in param_specs(SplitParams)
+    )
