@@ -17,6 +17,7 @@ import {
 import { useBlocks } from "@/library/useBlocks";
 
 import { isExecGroup, type PipelineFile, toDocument, usePipeline } from "./pipeline";
+import { clearUndoneMarks, doubtfulMarks, useRun } from "./run";
 
 export type Project = Schemas["ProjectManifest"];
 export type NodeLimits = Schemas["NodeLimitsOut"];
@@ -51,11 +52,15 @@ export const useProject = create<ProjectState>()(() => ({
   checked: null,
 }));
 
+/** Only the newest `validate` may take a mark back: an older answer can be from during a run. */
+let asked = 0;
+
 /** Validate the open pipeline (after a save, an open or a run); a failure clears the badge. */
 export async function validate(): Promise<void> {
   const { project } = useProject.getState();
   const meta = usePipeline.getState().meta;
   if (project === null || meta === null) return;
+  const mine = ++asked;
   try {
     const c = await getEngineConnection();
     const v = await request(
@@ -81,6 +86,10 @@ export async function validate(): Promise<void> {
         issues: v.issues,
       },
     });
+    // The answer must be about what the canvas shows: every save asks again, and none is pending.
+    if (mine === asked && JSON.stringify(currentDocument()) === lastSaved) {
+      clearUndoneMarks(meta.pipeline_id, v.stale_nodes);
+    }
   } catch (error) {
     console.error("[validate]", error);
     if (
@@ -230,6 +239,9 @@ async function save(versions: Readonly<Record<string, string>>): Promise<void> {
     // Nothing to write: an earlier failure no longer matters (e.g. after an undo).
     if (useProject.getState().save === "failed")
       useProject.setState({ save: "saved", error: null });
+    // An edit undone before it was saved: ask about the marks it left.
+    const stale = useProject.getState().checked?.staleNodes ?? [];
+    if (doubtfulMarks(useRun.getState(), doc.pipeline_id, stale).length > 0) await validate();
     return;
   }
   const computeChanged = computeFingerprint(doc) !== lastCompute;
