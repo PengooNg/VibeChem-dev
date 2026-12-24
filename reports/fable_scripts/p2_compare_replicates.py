@@ -22,7 +22,9 @@ def rate(replicates, n=20, rounds=400):
             m = len(e)
             t = {"row_index": np.arange(m), "sample_id": np.array([f"s{i}" for i in range(m)]), "fold": np.zeros(m, int), "repeat": np.zeros(m, int), "y_true_y": np.zeros(m), "y_pred_y": e}
             out.append(Results(kind="cv", metrics={"rmsecv": float(np.sqrt((e**2).mean()))}, y_unit="", predictions=t))
-        r = ModelComparison().apply(results=out, params=P, rng=rng)
+        # the engine names the replicate of each row, as in runners/__init__.py
+        units = {f"s{i}": f"g{i // replicates}" for i in range(n * replicates)}
+        r = ModelComparison().apply(results=out, params=P, rng=rng, units=[units, units])
         hits += r["table"]["voet_p_value"][0] < 0.10
     return hits / rounds
 

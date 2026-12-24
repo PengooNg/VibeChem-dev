@@ -19,6 +19,9 @@ def flat(o, pre=""):
 
 
 T = {lng: {f.stem: flat(json.loads(f.read_text(encoding="utf-8"))) for f in (I18N / lng).glob("*.json")} for lng in LANGS}
+# the family overviews have a file of their own, by language
+for lng, texts in json.loads((SRC / "learn/overviews.i18n.json").read_text(encoding="utf-8")).items():
+    T[lng]["learn"] = flat({"overviews": texts.get("overviews", texts)}) | T[lng]["learn"]
 VAR = re.compile(r"\{\{\s*-?\s*(\w+)")
 
 
@@ -34,7 +37,8 @@ for lng in LANGS[1:]:
         X(f"{lng} {ns}", "no key that English lacks", lambda en=en, got=got: (not (m := sorted({plural(k) for k in got} - {plural(k) for k in en})), f"{len(m)} extra: {m[:8]}"))
         X(f"{lng} {ns}", "same placeholders", lambda en=en, got=got: (not (m := [k for k in en if k in got and set(VAR.findall(str(en[k]))) != set(VAR.findall(str(got[k])))]), f"{len(m)}: {m[:6]}"))
         X(f"{lng} {ns}", "no empty text", lambda got=got: (not (m := [k for k, v in got.items() if not str(v).strip()]), f"{m[:6]}"))
-        long_en = lambda k, en=en: len(str(en[k]).split()) >= 4 and not k.startswith("refs.") and not re.search(r"[\\$]|https?:|\{\{.*\{\{", str(en[k]))
+        # lists of option codes, number ranges and key names are the same in every language
+        long_en = lambda k, en=en: len(str(en[k]).split()) >= 4 and not k.endswith(("_range", ".keys")) and not k.startswith("refs.") and not re.search(r"[\\$]|https?:|\{\{.*\{\{", str(en[k]))
         X(f"{lng} {ns}", "sentences are translated", lambda en=en, got=got, long_en=long_en: (len(m := [k for k in en if k in got and got[k] == en[k] and long_en(k)]) == 0, f"{len(m)} still English: {m[:8]}"))
 
 # every parameter, option and title of every block has a text in every language
@@ -88,6 +92,8 @@ for b in BLOCKS.block_ids():
         t = content.get(b)
         if t is None:
             return False, "no page"
+        for other in re.findall(r"^import \w+ from \"\./([\w.]+)\"", t, re.M):  # a page may reuse another page's rows
+            t += content.get(other, "")
         doc = set(re.findall(r"param(?:Id|_id)?:\s*\"(\w+)\"", t)) | set(re.findall(r"nameKey:\s*\"[^\"]*params\.(\w+)", t))
         extra, lack = doc - names, names - doc
         style = {"title", "font", "font_size", "palette", "legend_position", "legend_size", "x_title", "y_title", "title_distance", "subplot_titles", "selected_rows"}
