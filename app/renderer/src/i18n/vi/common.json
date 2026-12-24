@@ -2948,6 +2948,7 @@
       "solver_not_converged": "Bộ giải dừng sau {{max_iter}} lần lặp khi chưa hội tụ, nên các hệ số có thể chưa chính xác. Hãy tăng giới hạn số lần lặp.",
       "split_stratum_too_small": "Một số tầng có quá ít mẫu để chia nên được đưa vào tập huấn luyện ({{strata}}). Hãy kiểm tra phân bố lớp hoặc giá trị.",
       "pca_q_limit_approximated": "Không tính được giới hạn Q thông thường cho dữ liệu này (h0 = {{h0}}) nên dùng giới hạn xấp xỉ. Hãy kiểm tra kỹ các mẫu gần giới hạn Q."
+      "simca_rejects_own": "Lớp {{class_name}} chỉ có {{n}} mẫu và mô hình của nó loại quá nhiều mẫu của chính lớp đó: khi kiểm tra trên các mẫu để riêng, khoảng {{percent}} % thay vì {{expected}} %. Hãy thêm mẫu cho lớp này, hoặc đừng hiểu “không thuộc lớp nào” là “mẫu lạ”.",
     },
     "data": {
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."

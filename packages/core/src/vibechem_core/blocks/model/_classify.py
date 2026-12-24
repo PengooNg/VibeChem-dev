@@ -213,11 +213,11 @@ def _scores_for(model_type: str, state: State, X: NDArray[np.float64]) -> NDArra
         model.fit(a["X_train"], a["y_codes"])
         return np.asarray(model.predict_proba(X), dtype=np.float64)
     if model_type == "simca":
-        return 1.0 - _simca_distances(state, X)[2]
+        return 1.0 - class_distances(state, X)[2]
     raise ValueError(f"unknown classifier model_type {model_type!r}")
 
 
-def _simca_distances(
+def class_distances(
     state: State, X: NDArray[np.float64]
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     from vibechem_core.blocks.explore.pca import PCA, PCAParams  # noqa: PLC0415
@@ -266,7 +266,7 @@ def simca_distances(
     state: State, spectra: SpectralDataset
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Per-class T², Q and relative distance d, each ``(n, G)``, for a SIMCA state."""
-    return _simca_distances(state, _checked_X(spectra, state))
+    return class_distances(state, _checked_X(spectra, state))
 
 
 def simca_membership(state: State, scores: NDArray[np.float64]) -> dict[str, NDArray[np.bool_]]:

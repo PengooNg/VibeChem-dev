@@ -2948,6 +2948,7 @@
       "solver_not_converged": "求解器迭代 {{max_iter}} 次后仍未收敛，系数可能不准确。请提高迭代次数上限。",
       "split_stratum_too_small": "部分分层的样品过少无法划分，已全部归入训练集（{{strata}}）。请检查类别或数值的分布。",
       "pca_q_limit_approximated": "这些数据无法计算常规的 Q 限（h0 = {{h0}}），因此使用近似限值。请仔细核对接近 Q 限的样品。"
+      "simca_rejects_own": "类别 {{class_name}} 只有 {{n}} 个样品，其模型拒绝了过多本类样品：用留出的样品检查时，约为 {{percent}} %，而不是 {{expected}} %。请为该类别增加样品，或不要把“不属于任何类别”理解为“异类样品”。",
     },
     "data": {
       "missing_values_removed": "运行前已移除 {{count}} 条含缺失值的光谱。"

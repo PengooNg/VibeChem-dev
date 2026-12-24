@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 from typing import Any, cast
 
 import numpy as np
@@ -22,6 +23,7 @@ from vibechem_core.blocks.model._classify import BLOCK_CLASS_TOO_SMALL
 from vibechem_core.blocks.model.pls import predict_sweep, truncate
 from vibechem_core.blocks.model.simca import (
     BLOCK_SIMCA_COMPONENTS_CAPPED,
+    BLOCK_SIMCA_REJECTS_OWN,
     SIMCA,
     SIMCAParams,
     _dof,  # pyright: ignore[reportPrivateUsage]
@@ -31,6 +33,9 @@ from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.reference_datasets import load_expected, load_reference_dataset
 from vibechem_core.testing import assert_close
+
+# The self-check has tests of its own below; small classes set it off everywhere else.
+pytestmark = pytest.mark.filterwarnings("ignore:BLOCK_SIMCA_REJECTS_OWN")
 
 
 def make_dataset(X: Any, classes: Any | None, *, axis: Axis | None = None) -> SpectralDataset:
@@ -276,3 +281,57 @@ def test_predict_sweep_and_truncate_are_no_ops() -> None:
         "q_c",
     ]
     assert table["member_a"].dtype == np.bool_
+
+
+def _own_warnings(data: SpectralDataset, **chosen: Any) -> dict[str, dict[str, Any]]:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        SIMCA().fit(data, params(**chosen))
+    found = [w.message for w in caught if isinstance(w.message, VibeChemWarning)]
+    own = [m for m in found if m.code == BLOCK_SIMCA_REJECTS_OWN]
+    return {str(m.params["class_name"]): dict(m.params) for m in own}
+
+
+def _class_rows(rng: np.random.Generator, n: int, sources: np.ndarray, at: float) -> np.ndarray:
+    """``n`` rows of a class: three sources of variation and noise in every channel."""
+    signal = rng.normal(size=(n, 3)) @ sources
+    return at + signal + rng.normal(0.0, 0.3, size=(n, sources.shape[1]))
+
+
+@pytest.mark.parametrize("acceptance", ["dd_simca", "classic"])
+def test_a_small_class_says_how_many_of_its_own_rows_it_rejects(acceptance: str) -> None:
+    rng = np.random.default_rng(7)
+    sources = rng.normal(size=(3, 100))
+    few, many = _class_rows(rng, 12, sources, 0.0), _class_rows(rng, 150, sources, 5.0)
+    data = make_dataset(np.vstack([few, many]), ["few"] * 12 + ["many"] * 150)
+    found = _own_warnings(data, n_components=3, acceptance=acceptance)
+    assert list(found) == ["few"]  # above 100 rows a class is not checked
+    assert (found["few"]["n"], found["few"]["expected"]) == (12, 5)
+
+    # What it says is about what new rows of the class get.
+    state = SIMCA().fit(data, params(n_components=3, acceptance=acceptance))
+    new = make_dataset(_class_rows(rng, 500, sources, 0.0), ["few"] * 500)
+    members = np.asarray(SIMCA().apply(new, params(), state)["member_few"], dtype=bool)
+    rejected = 100 * float(1 - members.mean())
+    assert rejected > 30
+    assert abs(rejected - found["few"]["percent"]) < 30
+
+
+@pytest.mark.parametrize("acceptance", ["dd_simca", "classic"])
+def test_a_class_with_enough_rows_says_nothing(acceptance: str) -> None:
+    rng = np.random.default_rng(8)
+    sources = rng.normal(size=(3, 5))
+    rows = [_class_rows(rng, 100, sources, at) for at in (0.0, 5.0)]
+    data = make_dataset(np.vstack(rows), ["a"] * 100 + ["b"] * 100)
+    assert _own_warnings(data, n_components=3, acceptance=acceptance) == {}
+
+
+def test_the_self_check_leaves_replicates_out_together() -> None:
+    """Three spectra of each sample: with the other two in the model, the third always fits."""
+    rng = np.random.default_rng(3)
+    samples = rng.normal(size=(12, 40))
+    X = np.repeat(samples, 3, axis=0) + rng.normal(0.0, 0.01, size=(36, 40))
+    apart = make_dataset(np.vstack([X, X + 9.0]), ["a"] * 36 + ["b"] * 36)
+    assert _own_warnings(apart, n_components=2) == {}
+    together = replace(apart, group_ids=[f"g{i // 3}" for i in range(72)])
+    assert _own_warnings(together, n_components=2)["a"]["percent"] > 30

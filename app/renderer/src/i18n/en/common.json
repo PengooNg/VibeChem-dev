@@ -2948,6 +2948,7 @@
       "solver_not_converged": "The solver stopped after {{max_iter}} iterations before it converged, so the coefficients may be inexact. Increase the iteration limit.",
       "split_stratum_too_small": "Some strata have too few samples to split, so they went to the training set ({{strata}}). Check how the classes or values are spread.",
       "pca_q_limit_approximated": "The usual Q limit cannot be calculated for these data (h0 = {{h0}}), so an approximate limit is used. Check samples near the Q limit with care."
+      "simca_rejects_own": "Class {{class_name}} has only {{n}} samples, and its model rejects too many of its own: in a check on left-out samples about {{percent}} % instead of {{expected}} %. Add more samples of this class, or do not read “no class” as “foreign”.",
     },
     "data": {
       "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
