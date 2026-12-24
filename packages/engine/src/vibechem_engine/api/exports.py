@@ -352,13 +352,13 @@ TABLE_PORTS = frozenset({"Table", "Spectra", "Results", "Folds"})
 
 
 def _result_value(
-    path: Path, key: str, producer: Producer, runs: Runs, cap_bytes: int
+    path: Path, project_id: str, key: str, producer: Producer, runs: Runs, cap_bytes: int
 ) -> tuple[object, tuple[Warning, ...]]:
     """The value of a result key of this session, from its dataset folder or the cache, and
     the warnings its block raised."""
     if producer.dataset_id is not None:
         return load_dataset(path, producer.dataset_id), ()
-    state = runs.open_cache(path, cap_bytes).peek(key)
+    state = runs.open_cache(project_id, cap_bytes).peek(key)
     if state is None:
         raise ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
     return decode(state)
@@ -515,7 +515,9 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             if producer is None:
                 columns = _dataset_columns(path, str(dataset_id))
             else:
-                value, _ = _result_value(path, str(result_key), producer, runs, cap_bytes)
+                value, _ = _result_value(
+                    path, project_id, str(result_key), producer, runs, cap_bytes
+                )
                 columns = data_columns(value, None)
             write_table(out_path, columns, fmt)
 
@@ -529,7 +531,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
             if body.node_id is None:
                 raise invalid(("body", "node_id"), "Required for a model export")
-            doc = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
+            doc = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json", upgrade=False).model_dump(mode="json")  # fmt: skip
             try:
                 dataset_id = check_exportable(doc, body.node_id)
                 doc, port_id = _packaged_output(doc, body.node_id)
@@ -600,7 +602,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         cap_bytes = settings.cache_cap_bytes
         snapshot = _latest_snapshot(project.project_id, pipeline_id, node_id)
         seed = settings.default_seed if snapshot is None else int(snapshot["seed"])
-        state, record = runs.node_view(path, project, doc, node_id, cap_bytes, seed)
+        state, record = runs.node_view(project, doc, node_id, cap_bytes, seed)
         if state != "done" or record is None:
             return "Run the pipeline first: this node has no up-to-date results"
         result_key = next((p.result_key for p in record.ports if p.port_type == "Results"), None)
@@ -638,7 +640,9 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         def load() -> ReportSource:
-            value, warned = _result_value(path, result_key, producer, runs, cap_bytes)
+            value, warned = _result_value(
+                path, project.project_id, result_key, producer, runs, cap_bytes
+            )
             if not isinstance(value, Results):
                 raise ValueError(f"Result {result_key} of node {node_id} is not Results")  # noqa: TRY004
             return ReportSource(
@@ -690,7 +694,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             named = False
             for pipeline_id in pipeline_ids:
                 file = path / "pipelines" / f"{pipeline_id}.vcp.json"
-                doc = load_pipeline(file).model_dump(mode="json")
+                doc = load_pipeline(file, upgrade=False).model_dump(mode="json")
                 nodes = cast("list[dict[str, Any]]", doc["nodes"])
                 for node in sorted(nodes, key=lambda n: n["node_id"] != body.node_id):
                     is_named = pipeline_id == body.pipeline_id and node["node_id"] == body.node_id
@@ -735,7 +739,9 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             path, project = session.opened(project_id)
             if body.pipeline_id is None or body.pipeline_id not in project.pipelines:
                 raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
-            stored = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json")
+            stored = load_pipeline(
+                path / "pipelines" / f"{body.pipeline_id}.vcp.json", upgrade=False
+            )
             doc = stored.model_dump(mode="json")
             try:
                 options = PythonOptions.model_validate(body.options)

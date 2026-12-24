@@ -27,6 +27,7 @@ import vibechem_engine.cache as cache_module
 from vibechem_core.block import State
 from vibechem_core.blocks import default_registry
 from vibechem_engine.cache import ResultCache
+from vibechem_engine.project import cache_dir
 
 from .api import conftest as api_conftest
 from .api import test_results, test_runs
@@ -210,7 +211,7 @@ def test_a_truncated_result_makes_its_node_stale_and_a_run_brings_it_back(
     "Unknown result" is not the first sign of the damage."""
     test_results.ran(project, pipeline)
     key = test_results.key_of(project, pipeline, "nd_snv", "spectra")
-    array = next((project.folder / "cache" / "entries" / key[4:] / "arrays").glob("*.npy"))
+    array = next((cache_dir(project.id) / "entries" / key[4:] / "arrays").glob("*.npy"))
     array.write_bytes(array.read_bytes()[:-8])
     response = Pipelines(project).validate(pipeline["pipeline_id"])
     assert response.json()["stale_nodes"] == ["nd_snv"]

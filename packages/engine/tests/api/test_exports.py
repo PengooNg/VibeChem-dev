@@ -35,6 +35,7 @@ def test_export_project_vcz_excludes_cache_by_default_and_includes_when_asked(
     client: Any, auth: dict[str, str], tmp_path: Path
 ) -> None:
     proj = Project(client, auth, tmp_path / "demo.vibechem")
+    # a folder an older version left behind: today's cache is outside the project
     cache_file = proj.folder / "cache" / "entry.bin"
     cache_file.parent.mkdir(parents=True, exist_ok=True)
     cache_file.write_bytes(b"cached")

@@ -23,6 +23,7 @@ import vibechem_engine.api.records as records_module
 import vibechem_engine.api.runs as runs_module
 from vibechem_engine.api.estimates import NodeLimits
 from vibechem_engine.executor import MappedArray
+from vibechem_engine.project import cache_dir
 from vibechem_engine.runners import run_pipeline
 
 from .test_datasets import Project, check_error
@@ -180,7 +181,7 @@ def test_the_run_gets_the_project_cache_dataset_keys_and_memory_budget(
 
     monkeypatch.setattr(runs_module, "run_pipeline", spy)
     finished(project, started(project, pipeline))
-    assert seen["cache"].root == project.folder / "cache"
+    assert seen["cache"].root == cache_dir(project.id)
     dataset_id = pipeline["nodes"][0]["params"]["dataset_id"]
     info = project.client.get(f"{project.url}/datasets/{dataset_id}", headers=project.auth).json()
     assert seen["source_keys"] == {"nd_src": {"spectra": info["result_key"]}}

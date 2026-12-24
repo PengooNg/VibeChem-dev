@@ -50,7 +50,7 @@ from vibechem_engine.api.security import PREVIEW_MODE_HEADER
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
-from vibechem_engine.project import not_writable
+from vibechem_engine.project import cache_dir, not_writable
 from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
     dataset_info,
@@ -390,23 +390,23 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     """Router for the node output, result and cache routes of the open project."""
     router = APIRouter()
 
-    def read(path: Path, key: str, dataset_id: str | None) -> object | None:
+    def read(path: Path, project_id: str, key: str, dataset_id: str | None) -> object | None:
         """The value stored under ``key``, or ``None`` if it is missing or damaged; other
         errors (a locked file, out of memory) reach the caller."""
         try:
             if dataset_id is not None:
                 return load_dataset(path, dataset_id)
-            state = open_cache(path).peek(key)
+            state = open_cache(project_id).peek(key)
             return None if state is None else decode(state)[0]
         except (FileNotFoundError, ValueError, TypeError, KeyError):
             _log.warning("result %s cannot be read", key, exc_info=True)
             return None
 
-    def open_cache(path: Path) -> ResultCache:
+    def open_cache(project_id: str) -> ResultCache:
         try:
-            return runs.open_cache(path, session.settings.cache_cap_bytes)
+            return runs.open_cache(project_id, session.settings.cache_cap_bytes)
         except OSError as exc:
-            raise not_writable(path, exc) from exc
+            raise not_writable(cache_dir(project_id), exc) from exc
 
     def gone(key: str) -> ApiError:
         return ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
@@ -427,14 +427,14 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             folder = path / "data" / dataset_id
             size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
             return path, producer, size, str(dataset_info(path, dataset_id)["created_at"])
-        info = open_cache(path).info(key)
+        info = open_cache(project_id).info(key)
         if info is None:
             raise gone(key)
         created = datetime.fromtimestamp(info[1], UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return path, producer, info[0], created
 
-    def value_of(path: Path, key: str, producer: Producer) -> object:
-        value = read(path, key, producer.dataset_id)
+    def value_of(path: Path, project_id: str, key: str, producer: Producer) -> object:
+        value = read(path, project_id, key, producer.dataset_id)
         if value is None:
             raise gone(key)
         return value
@@ -444,7 +444,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         with session.lock:
             path, producer, size, created = known(project_id, result_key)
             # shortcut: loads the whole result for its summary; store summaries if large ones are slow
-            value = value_of(path, result_key, producer)
+            value = value_of(path, project_id, result_key, producer)
             return {
                 "result_key": result_key,
                 "port_type": _port_type(value, producer),
@@ -469,7 +469,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 raise ApiError(413, RESULT_TOO_LARGE_USE_EXPORT, "The result is too large to send",
                                {"result_key": result_key, "size_bytes": size,
                                 "max_bytes": MAX_DATA_BYTES})  # fmt: skip
-            columns = data_columns(value_of(path, result_key, producer), table)
+            columns = data_columns(value_of(path, project_id, result_key, producer), table)
             return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
 
     @router.get(
@@ -487,7 +487,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     ) -> Response:
         with session.lock:
             path, producer, _, _ = known(project_id, result_key)
-            value = value_of(path, result_key, producer)
+            value = value_of(path, project_id, result_key, producer)
             port_type = _port_type(value, producer)
             view = view or _DEFAULT_VIEW.get(port_type)
             if view == "spectra" and isinstance(value, SpectralDataset):
@@ -513,7 +513,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     def figure_spec(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             path, producer, _, _ = known(project_id, result_key)
-            value = value_of(path, result_key, producer)
+            value = value_of(path, project_id, result_key, producer)
             if not isinstance(value, FigureSpec):
                 raise invalid(
                     ("path", "result_key"), f"Not a Figure result: {_port_type(value, producer)}"
@@ -523,23 +523,23 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     @router.get("/projects/{project_id}/cache", **documented(CacheInfo))
     def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
-            path, _ = session.opened(project_id)
-            cache = open_cache(path)
+            session.opened(project_id)
+            cache = open_cache(project_id)
             return {"size_bytes": cache.size_bytes, "cap_bytes": cache.cap_bytes,
                     "entries": len(cache)}  # fmt: skip
 
     @router.post("/projects/{project_id}/cache/clear", **documented(CacheCleared))
     def clear(project_id: str, body: ClearCache) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:  # held while deleting: no run can start meanwhile
-            path, _ = session.opened(project_id)
+            session.opened(project_id)
             if body.scope == "all" and runs.active(project_id):
                 raise ApiError(409, RUN_ALREADY_ACTIVE, "A run is active",
                                {"project_id": project_id})  # fmt: skip
-            cache = open_cache(path)
+            cache = open_cache(project_id)
             try:
                 freed = cache.clear(unused_only=body.scope == "unused")
             except OSError as exc:  # e.g. a locked file: what could be deleted is gone
-                raise not_writable(path, exc) from exc
+                raise not_writable(cache_dir(project_id), exc) from exc
         return {"freed_bytes": freed}
 
     @router.get(
@@ -552,12 +552,12 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             if pipeline_id not in project.pipelines:
                 raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
                                {"pipeline_id": pipeline_id})  # fmt: skip
-            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
+            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json", upgrade=False).model_dump(mode="json")  # fmt: skip
             if all(n["node_id"] != node_id for n in doc["nodes"]):
                 raise invalid(("path", "node_id"), "Unknown node id")
             settings = session.settings
             state, record = runs.node_view(
-                path, project, doc, node_id, settings.cache_cap_bytes, settings.default_seed
+                project, doc, node_id, settings.cache_cap_bytes, settings.default_seed
             )
             found: list[dict[str, Any]] = []
             ports: tuple[Port, ...] = () if record is None else runs.ports(pipeline_id, node_id, record)  # fmt: skip
@@ -566,7 +566,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 producer = None if key is None else runs.records.producers.get((project_id, key))
                 value = None
                 if key is not None and producer is not None:
-                    value = read(path, key, producer.dataset_id)
+                    value = read(path, project_id, key, producer.dataset_id)
                 if value is None or producer is None:
                     state = "stale" if state == "done" else state
                     continue
@@ -586,7 +586,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             if pipeline_id not in project.pipelines:
                 raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
                                {"pipeline_id": pipeline_id})  # fmt: skip
-            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
+            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json", upgrade=False).model_dump(mode="json")  # fmt: skip
             cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed
         if all(n["node_id"] != node_id for n in doc["nodes"]):
             raise ApiError(404, REQUEST_INVALID, "Unknown node id",
@@ -605,12 +605,12 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 raise unknown from exc
 
         def cached(source: str, port_id: str) -> object | None:
-            state, record = runs.node_view(path, project, doc, source, cap, seed)
+            state, record = runs.node_view(project, doc, source, cap, seed)
             if state != "done" or record is None:
                 return None
             ports = runs.ports(pipeline_id, source, record)
             key = next((p.result_key for p in ports if p.port_id == port_id), None)
-            return None if key is None else read(path, key, None)
+            return None if key is None else read(path, project_id, key, None)
 
         found = preview.live_preview(
             doc, node_id, body.params,

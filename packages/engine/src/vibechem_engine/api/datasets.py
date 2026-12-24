@@ -576,7 +576,7 @@ def _users(path: Path, pipelines: tuple[str, ...], dataset_id: str) -> list[str]
     """Pipelines with a ``data.dataset`` node reading ``dataset_id``."""
     users: list[str] = []
     for pipeline_id in pipelines:
-        doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json")
+        doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json", upgrade=False)
         if any(
             n.block_id == DATASET_BLOCK and n.params.get("dataset_id") == dataset_id
             for n in doc.nodes

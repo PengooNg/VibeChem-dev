@@ -3,7 +3,7 @@
 """Built-in pipeline templates and pipeline instantiation (DATA_MODEL.md §2.6, §6.7).
 
 Three built-in templates ship with the engine: NIR PLS with nested CV, PCA exploration
-and PLS-DA classification. They are written as dictionaries and validated as
+and PLS-DA classification; the two models are tested by one Validation node. They are written as dictionaries and validated as
 :class:`~vibechem_engine.formats.template.TemplateFile` on first use, so importing this
 module stays cheap (no numpy or core blocks). :func:`instantiate` copies a template's
 nodes, edges, groups and frames for a new pipeline and fills every ``data.dataset``
@@ -64,26 +64,24 @@ _NIR_PLS: dict[str, Any] = {
             "label": None,
         },
         {
-            "node_id": "nd_folds",
-            "block_id": "validate.kfold",
-            "block_version": "1.0.0",
-            "params": {"k": 5, "shuffle": True, "seed": 0},
-            "position": {"x": 300, "y": 320},
-            "label": None,
-        },
-        {
             "node_id": "nd_cv",
-            "block_id": "validate.nested_cv",
+            "block_id": "validate.validation",
             "block_version": "1.0.0",
-            "params": {
-                "inner_folds": {
-                    "block_id": "validate.kfold",
-                    "params": {"k": 3, "shuffle": True, "seed": 0},
-                },
-                "n_jobs": 1,
-            },
-            "position": {"x": 1080, "y": 220},
+            "params": {},
+            "position": {"x": 1080, "y": 120},
             "label": None,
+            "tests": (
+                {
+                    "id": "t1",
+                    "type": "kfold",
+                    "params": {"k": 5, "shuffle": True, "seed": 0},
+                    "inner": {
+                        "id": "t2",
+                        "type": "kfold",
+                        "params": {"k": 3, "shuffle": True, "seed": 0},
+                    },
+                },
+            ),
         },
     ),
     "edges": (
@@ -110,24 +108,10 @@ _NIR_PLS: dict[str, Any] = {
         },
         {
             "edge_id": "eg_4",
-            "from_node": "nd_src",
-            "from_port": "spectra",
-            "to_node": "nd_folds",
-            "to_port": "spectra",
-        },
-        {
-            "edge_id": "eg_5",
             "from_node": "nd_pls",
             "from_port": "model",
             "to_node": "nd_cv",
             "to_port": "model",
-        },
-        {
-            "edge_id": "eg_6",
-            "from_node": "nd_folds",
-            "from_port": "folds",
-            "to_node": "nd_cv",
-            "to_port": "folds",
         },
     ),
     "groups": (),
@@ -220,20 +204,15 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
             "label": None,
         },
         {
-            "node_id": "nd_folds",
-            "block_id": "validate.kfold",
-            "block_version": "1.0.0",
-            "params": {"k": 5, "shuffle": True, "seed": 0},
-            "position": {"x": 300, "y": 320},
-            "label": None,
-        },
-        {
             "node_id": "nd_cv",
-            "block_id": "validate.cv",
-            "block_version": "1.1.1",
+            "block_id": "validate.validation",
+            "block_version": "1.0.0",
             "params": {},
-            "position": {"x": 820, "y": 220},
+            "position": {"x": 820, "y": 120},
             "label": None,
+            "tests": (
+                {"id": "t1", "type": "kfold", "params": {"k": 5, "shuffle": True, "seed": 0}},
+            ),
         },
     ),
     "edges": (
@@ -253,24 +232,10 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
         },
         {
             "edge_id": "eg_3",
-            "from_node": "nd_src",
-            "from_port": "spectra",
-            "to_node": "nd_folds",
-            "to_port": "spectra",
-        },
-        {
-            "edge_id": "eg_4",
             "from_node": "nd_plsda",
             "from_port": "model",
             "to_node": "nd_cv",
             "to_port": "model",
-        },
-        {
-            "edge_id": "eg_5",
-            "from_node": "nd_folds",
-            "from_port": "folds",
-            "to_node": "nd_cv",
-            "to_port": "folds",
         },
     ),
     "groups": (),

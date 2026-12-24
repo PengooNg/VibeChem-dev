@@ -25,11 +25,12 @@ from __future__ import annotations
 
 import itertools
 import json
+import logging
 import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from vibechem_engine.formats._files import validate
+from vibechem_engine.formats._files import FormatError, validate
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.formats.pipeline import PIPELINE_FILE_INVALID, PipelineFile
 
@@ -37,7 +38,9 @@ if TYPE_CHECKING:
     from vibechem_core.block import SearchOption
     from vibechem_core.registry import Registry
 
-__all__ = ["upgrade_to_validation_v3"]
+__all__ = ["upgrade_to_validation_v3", "upgraded"]
+
+_log = logging.getLogger(__name__)
 
 _CV = "validate.cv"
 _NESTED = "validate.nested_cv"
@@ -46,6 +49,24 @@ _STEP_WIDTH = 260.0  # canvas distance between two new nodes, as in the built-in
 _ROW_HEIGHT = 140.0
 
 type Doc = dict[str, Any]
+
+
+def upgraded(pipeline: PipelineFile, *, old_format: bool) -> PipelineFile:
+    """``pipeline`` in the Phase 7 forms when it is of an old format or holds an old
+    validation block that converts; else ``pipeline`` itself."""
+    old = _count_old(pipeline)
+    if not old and not old_format:
+        return pipeline
+    try:
+        new = upgrade_to_validation_v3(pipeline.model_dump(mode="json"))
+    except FormatError:  # a valid file always opens
+        _log.warning("pipeline %s cannot be upgraded", pipeline.pipeline_id, exc_info=True)
+        return pipeline
+    return new if old_format or _count_old(new) < old else pipeline
+
+
+def _count_old(pipeline: PipelineFile) -> int:
+    return sum(n.block_id in (_CV, _NESTED, _GRID) for n in pipeline.nodes)
 
 
 def upgrade_to_validation_v3(

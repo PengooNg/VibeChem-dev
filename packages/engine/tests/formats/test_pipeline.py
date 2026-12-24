@@ -208,7 +208,11 @@ def test_v1_and_v2_files_migrate_to_v3_in_memory(tmp_path: Path) -> None:
     loaded_v2 = load_pipeline(path_v2)
     assert loaded_v2.format_version == 3
     assert loaded_v2.annotations == ()
-    assert len(loaded_v2.groups) == 1
+    assert loaded_v2.groups == ()  # a visual group opens as a frame
+    label = PIPELINE_V2["groups"][0]["label"]
+    assert label in [f.label for f in loaded_v2.frames]
+    kept = load_pipeline(path_v2, upgrade=False)
+    assert [g["label"] for g in kept.model_dump()["groups"]] == [label]
 
 
 @pytest.mark.parametrize(

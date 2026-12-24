@@ -23,7 +23,7 @@ V1 = "/api/v1"
 BUILTINS: list[dict[str, Any]] = [
     {"template_id": "tpl_nir_pls", "kind": "builtin", "title_key": "templates.nir_pls.title",
      "name": None, "description_key": "templates.nir_pls.description", "task": "regression",
-     "n_nodes": 6},
+     "n_nodes": 5},
     {"template_id": "tpl_explore_pca", "kind": "builtin",
      "title_key": "templates.explore_pca.title", "name": None,
      "description_key": "templates.explore_pca.description", "task": "exploration",
@@ -31,7 +31,7 @@ BUILTINS: list[dict[str, Any]] = [
     {"template_id": "tpl_classification_plsda", "kind": "builtin",
      "title_key": "templates.classification_plsda.title", "name": None,
      "description_key": "templates.classification_plsda.description", "task": "classification",
-     "n_nodes": 5},
+     "n_nodes": 4},
 ]  # fmt: skip
 
 
@@ -232,7 +232,7 @@ def test_save_as_template_round_trip(project: Project) -> None:
         "name": "My PLS",
         "description_key": None,
         "task": None,
-        "n_nodes": 6,
+        "n_nodes": 5,
     }
     file = project.folder / "templates" / f"{template_id}.vct.json"
     assert file.is_file()

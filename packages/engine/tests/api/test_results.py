@@ -21,6 +21,7 @@ from vibechem_core.block import State
 from vibechem_core.blocks.model.pls import vip
 from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_engine.api.records import Producer, Records, fingerprint
+from vibechem_engine.project import cache_dir
 from vibechem_engine.project.datasets import load_dataset
 from vibechem_engine.runners import PipelineRun, run_pipeline
 
@@ -364,7 +365,7 @@ def test_result_refusals(
 def test_a_damaged_entry_is_gone_not_served(project: Project, pipeline: dict[str, Any]) -> None:
     ran(project, pipeline)
     key = key_of(project, pipeline, "nd_snv", "spectra")
-    array = next((project.folder / "cache" / "entries" / key[4:] / "arrays").glob("*.npy"))
+    array = next((cache_dir(project.id) / "entries" / key[4:] / "arrays").glob("*.npy"))
     array.write_bytes(array.read_bytes()[:-8])
     check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")
     assert outputs(project, pipeline, "nd_snv") == {
@@ -410,8 +411,11 @@ def test_cache_size_and_clear(project: Project, pipeline: dict[str, Any]) -> Non
     assert cache_info(project) == full
     assert outputs(project, pipeline, "nd_cv")["state"] == "idle"  # session-only
 
+    # opening the project turned K-fold + CV into one Validation node
+    pipeline = get(project, f"pipelines/{pipeline['pipeline_id']}").json()
+    assert "nd_folds" not in {n["node_id"] for n in pipeline["nodes"]}
     changed = edited(project, pipeline, "nd_pls", n_components=2)
-    ran(project, changed)  # kfold and snv are loaded; pls and cv run anew
+    ran(project, changed)  # snv is loaded; pls and the validation run anew
     both = cache_info(project)
     removed = freed(project, "unused")  # the old pls and cv entries
     assert 0 < removed < full["size_bytes"]

@@ -30,7 +30,7 @@ from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import read_model
 from vibechem_engine.formats.package import fits_axis, predict
 from vibechem_engine.ids import new_id
-from vibechem_engine.project import not_writable
+from vibechem_engine.project import cache_dir, not_writable
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset_outputs
 from vibechem_engine.runners.cached import encode
 
@@ -121,9 +121,9 @@ def _store(
     ).encode()
     key = "res_" + hashlib.sha256(mark).hexdigest()
     try:
-        runs.open_cache(path, cap_bytes).put(key, encode(table))
+        runs.open_cache(project_id, cap_bytes).put(key, encode(table))
     except OSError as exc:
-        raise not_writable(path, exc) from exc
+        raise not_writable(cache_dir(project_id), exc) from exc
     ad = package.manifest.applicability
     entry = next(e for e in package.manifest.states if e.node_id == ad.model_node)
     with runs.lock:

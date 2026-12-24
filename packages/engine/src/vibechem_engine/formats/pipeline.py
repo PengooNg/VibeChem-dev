@@ -385,10 +385,23 @@ class PipelineFile(StrictModel):
         return self
 
 
-def load_pipeline(path: str | os.PathLike[str]) -> PipelineFile:
-    """Read, migrate and validate a pipeline file; ``FormatError`` if it is invalid."""
-    doc = migrate("pipeline", read_json(path, PIPELINE_FILE_INVALID), PIPELINE_FILE_INVALID)
-    return validate(PipelineFile, doc, PIPELINE_FILE_INVALID)
+def load_pipeline(path: str | os.PathLike[str], *, upgrade: bool = True) -> PipelineFile:
+    """Read, migrate and validate a pipeline file; ``FormatError`` if it is invalid.
+
+    A file of format 1 or 2, or one with an older validation block, comes back in the Phase 7
+    forms (:func:`~vibechem_engine.formats.upgrade.upgraded`). ``upgrade=False`` reads it as
+    stored: the open project's pipelines were upgraded when it opened, and the engine must
+    hold the nodes the canvas shows.
+    """
+    found = read_json(path, PIPELINE_FILE_INVALID)
+    version = found.get("format_version")
+    doc = migrate("pipeline", found, PIPELINE_FILE_INVALID)
+    pipeline = validate(PipelineFile, doc, PIPELINE_FILE_INVALID)
+    if not upgrade:
+        return pipeline
+    from vibechem_engine.formats.upgrade import upgraded  # noqa: PLC0415  (it imports this module)
+
+    return upgraded(pipeline, old_format=version != doc["format_version"])
 
 
 def save_pipeline(pipeline: PipelineFile, path: str | os.PathLike[str]) -> None:
