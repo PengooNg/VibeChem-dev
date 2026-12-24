@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/figure-composer.spec.ts — T6.12b cp3a: the figure composer builds a two-panel
-// single-column figure from real engine plots, warns live on low font/DPI, and batch-exports
+// single-column figure from the plots of two plot blocks, warns live on low font/DPI, and batch-exports
 // real TIFF and PDF files to disk, then shows the post-export file size.
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import { clickAppMenu, engineEvents, openProject, runAll, showResults, withApp } from "./qa";
 import { edge, engineApi, importCsv, node, seedPipeline } from "./seed";
-
-async function selectNode(window: Page, id: string): Promise<void> {
-  const nodeEl = nodeOnCanvas(window, id);
-  await expect(nodeEl).toBeVisible({ timeout: 15_000 });
-  await nodeEl.focus();
-  await window.keyboard.press("Enter");
-  await expect(nodeEl).toHaveClass(/selected/, { timeout: 10_000 });
-}
 
 function hasTiffMagic(bytes: Buffer): boolean {
   return (
@@ -45,52 +37,35 @@ test("figure composer exports a two-panel TIFF and PDF and shows live warnings",
       at,
       [
         node("nd_src", "data.dataset", { dataset_id: datasetId }, 40, 160),
-        node("nd_folds", "validate.kfold", { k: 3 }, 280, 320),
-        node(
-          "nd_pls",
-          "model.pls",
-          { n_components: 3, n_components_mode: "fixed" },
-          280,
-          140,
-          "1.1.0",
-        ),
-        node("nd_cv", "validate.cv", {}, 560, 220, "1.1.0"),
+        node("nd_pca", "explore.pca", { n_components: 2 }, 300, 60),
+        node("nd_scores", "plot.scatter", { preset: "pca_scores" }, 560, 60),
+        node("nd_spectra", "plot.spectra", { show: "mean" }, 300, 260),
       ],
       [
-        edge("nd_src", "spectra", "nd_folds", "spectra"),
-        edge("nd_src", "spectra", "nd_pls", "spectra"),
-        edge("nd_pls", "model", "nd_cv", "model"),
-        edge("nd_folds", "folds", "nd_cv", "folds"),
+        edge("nd_src", "spectra", "nd_pca", "spectra"),
+        edge("nd_pca", "scores", "nd_scores", "table"),
+        { ...edge("nd_src", "spectra", "nd_spectra", "spectra"), edge_id: "eg_spectra" },
       ],
     );
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
-    // Plots tab: add the CV curve (panel a) and the influence plot (panel b).
-    await selectNode(window, "nd_cv");
-    await window.getByRole("tab", { name: "Plots", exact: true }).click();
-    await expect(window.getByLabel("Plot type")).toBeVisible({ timeout: 15_000 });
+    // Results tab: add the PCA score plot (panel a) and the mean spectrum (panel b).
+    for (const [id, title] of [
+      ["nd_scores", "Scatter plot"],
+      ["nd_spectra", "Spectra plot"],
+    ] as const) {
+      const results = await showResults(window, id);
+      await expect(results.getByRole("heading", { name: title })).toBeVisible();
+      await results.getByRole("button", { name: "Add to figure" }).click();
+    }
 
-    await window.getByLabel("Plot type").selectOption("cv_curve");
-    await expect(window.getByRole("img", { name: "CV curve", exact: true })).toBeVisible({
-      timeout: 15_000,
-    });
-    await window.getByRole("button", { name: "Add to figure" }).click();
-
-    await window.getByLabel("Plot type").selectOption("influence");
-    await expect(window.getByRole("img", { name: "Influence", exact: true })).toBeVisible({
-      timeout: 15_000,
-    });
-    await window.getByRole("button", { name: "Add to figure" }).click();
-
-    // Figure tab: single-column template, two labelled panels and the scaled preview.
-    await window.getByRole("tab", { name: "Figure", exact: true }).click();
-    await expect(window.getByRole("combobox", { name: "Template", exact: true })).toHaveValue(
+    // File → Export → Figures: single-column template, two labelled panels and the scaled preview.
+    await clickAppMenu(app, "file.export_figure");
+    const figure = window.getByRole("dialog", { name: "Figure composer" });
+    await expect(figure.getByRole("combobox", { name: "Template", exact: true })).toHaveValue(
       "single",
     );
-    const figure = window
-      .locator('[role="tabpanel"]')
-      .filter({ has: window.getByRole("combobox", { name: "Template", exact: true }) });
     await expect(figure.getByText("85.0 × 31.9 mm")).toBeVisible();
     const panels = figure.getByRole("listitem");
     await expect(panels).toHaveCount(2);
@@ -102,7 +77,7 @@ test("figure composer exports a two-panel TIFF and PDF and shows live warnings",
 
     // Live preflight warnings: font below 6 pt and DPI below 300 appear and clear immediately.
     const fontInput = window.getByLabel("Font size (pt)");
-    const dpiInput = window.getByLabel("DPI");
+    const dpiInput = window.getByRole("spinbutton", { name: "DPI" });
     const fontWarning = window.locator('[data-preflight-warning="FONT_BELOW_6PT"]');
     const dpiWarning = window.locator('[data-preflight-warning="DPI_BELOW_300"]');
 
