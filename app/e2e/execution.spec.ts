@@ -232,12 +232,11 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar 
 
     await api(`/projects/${projectId}/close`, { method: "POST" });
 
-    // Collapse the bottom preview drawer so the canvas has full height on smaller screens (macOS).
-    await window.getByRole("button", { name: "Collapse drawer" }).click();
-
     // Open the seeded project cleanly once in the UI.
     await clickOpenProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 15_000,
+    });
 
     const canvas = window.locator(".react-flow");
     const sgNode = canvas.locator('.react-flow__node[data-id="nd_sg"]');

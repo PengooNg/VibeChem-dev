@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/App.tsx — main window: accent TitleBar, streamlined TopBar, block library,
-// morphing canvas tabs, canvas with the floating Right drawer and Block panel, bottom drawer
-// (Spectra, Plots, Figure, Jobs).
-import { ChevronDown, ChevronUp } from "lucide-react";
+// morphing canvas tabs, canvas with the floating Right drawer and Block panel, and the figure
+// composer's dialog.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -25,7 +24,6 @@ import { useDrawer } from "./drawer/drawerState";
 import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
-import { JobsPanel } from "./jobs/JobsPanel";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { LIBRARY_SEARCH_ID } from "./library/dragType";
@@ -35,10 +33,8 @@ import { usePanel } from "./panel/panelState";
 import { closePopOut, popOut, usePopoutHost } from "./panel/popoutLink";
 import { RegionCard } from "./panel/RegionCard";
 import { useJobSize } from "./panel/useJobSize";
-import { FigureComposerTab } from "./plots/FigureComposerTab";
+import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
-import { PlotsTab } from "./plots/PlotsTab";
-import { SpectraTab } from "./plots/SpectraTab";
 import {
   EXPORTABLE_MODEL_BLOCKS,
   resetPredict,
@@ -55,47 +51,11 @@ import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state
 import { useExecution } from "./state/execution";
 import { addSmart, usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
-import { useEngineEvents, useRun } from "./state/run";
+import { useEngineEvents } from "./state/run";
 import { syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 import { TitleBar } from "./ui/shell/TitleBar";
 import { TopBar } from "./ui/shell/TopBar";
-
-/** Bottom-drawer height in px, remembered on this machine (R106 S4 (18)). */
-const DRAWER_HEIGHT_KEY = "vibechem.drawerHeight";
-const DRAWER_DEFAULT_HEIGHT = 240;
-const DRAWER_MIN_HEIGHT = 140;
-
-/** Upper bound for the drawer height (never below the minimum in a tiny window). */
-function maxDrawerHeight(): number {
-  return Math.max(DRAWER_MIN_HEIGHT, Math.round(window.innerHeight * 0.65));
-}
-
-/** Keep the drawer height between 140 px and 65 % of the window (R106 S4 (18)). */
-function clampDrawerHeight(height: number): number {
-  return Math.min(Math.max(height, DRAWER_MIN_HEIGHT), maxDrawerHeight());
-}
-
-/** The saved drawer height, or `null` to size naturally to the active tab's content. */
-function readDrawerHeight(): number | null {
-  try {
-    const raw = window.localStorage.getItem(DRAWER_HEIGHT_KEY);
-    if (raw === null) return null;
-    const saved = Number.parseInt(raw, 10);
-    return Number.isFinite(saved) ? clampDrawerHeight(saved) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Remember the drawer height; storage failures never throw (as in `settings/theme.ts`). */
-function saveDrawerHeight(height: number): void {
-  try {
-    window.localStorage.setItem(DRAWER_HEIGHT_KEY, String(height));
-  } catch {
-    // Private or broken storage: keep the in-memory value and carry on.
-  }
-}
 
 /** The windows about data. They stay outside focus mode's rules: `Ctrl/⌘+I` works there too. */
 function DataWindows({ projectId }: { projectId: string }) {
@@ -128,6 +88,15 @@ function DataWindows({ projectId }: { projectId: string }) {
 /** Shows the docs of a block in the Right drawer. */
 function openDocs(blockId: string): void {
   useLearn.getState().openLearn(blockId);
+}
+
+/** The runs are listed under the CPU · RAM button of the top bar: open it. */
+function openJobs(): void {
+  document
+    .querySelector<HTMLButtonElement>(
+      '[data-testid="resource-meter"] button[aria-expanded="false"]',
+    )
+    ?.click();
 }
 
 /** A canvas narrower than this (Tailwind's `@2xl`) has no room for the panel beside the drawer, rem. */
@@ -277,20 +246,7 @@ export function App() {
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
-  const [drawerOpen, setDrawerOpen] = useState(true);
-  const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "figure" | "jobs">("spectra");
-  const [drawerHeight, setDrawerHeight] = useState<number | null>(readDrawerHeight);
-  const drawerPanelRef = useRef<HTMLDivElement>(null);
-  const figureTab = useRef<HTMLButtonElement>(null);
-  const drawerDrag = useRef<{ startY: number; startHeight: number } | null>(null);
-  useEffect(() => {
-    if (drawerHeight !== null) saveDrawerHeight(drawerHeight);
-  }, [drawerHeight]);
-  const currentDrawerHeight = () =>
-    drawerHeight ??
-    (drawerPanelRef.current !== null && drawerPanelRef.current.offsetHeight > 0
-      ? drawerPanelRef.current.offsetHeight
-      : DRAWER_DEFAULT_HEIGHT);
+  const [figureOpen, setFigureOpen] = useState(false);
   useEngineEvents();
   useEngineRecovery();
   useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
@@ -302,7 +258,8 @@ export function App() {
         setShowLibrary((open) => !open);
       }),
       registerCommandHandler("view.toggle_drawer", () => {
-        setDrawerOpen((open) => !open);
+        const { tab, toggleTab } = useDrawer.getState();
+        toggleTab(tab); // the floating Right drawer is the only drawer
       }),
       registerCommandHandler("edit.find_block", () => {
         useCanvasView.getState().setFocusMode(false);
@@ -327,16 +284,11 @@ export function App() {
       for (const cleanup of cleanups) cleanup();
     };
   }, [t]);
-  // File → Export: figures are put together in their tab.
+  // File → Export: figures are put together in their dialog.
   useEffect(
     () =>
       registerCommandHandler("file.export_figure", () => {
-        useCanvasView.getState().setFocusMode(false);
-        setDrawerTab("figure");
-        setDrawerOpen(true);
-        window.requestAnimationFrame(() => {
-          figureTab.current?.focus();
-        });
+        setFigureOpen(true);
       }),
     [],
   );
@@ -360,12 +312,6 @@ export function App() {
       });
     });
   }, [modelId, modelName, projectId, pipelineId, t]);
-  const activeJobs = useRun(
-    (s) =>
-      Object.values(s.jobs).filter(
-        (j) => j.status === "queued" || j.status === "running" || j.status === "cancelling",
-      ).length,
-  );
   // R101 (h): the alert bar also carries the visible reason a Run did nothing.
   const banner =
     headerError !== null ? errorText(headerError, t) : refusalKey !== null ? t(refusalKey) : null;
@@ -374,12 +320,7 @@ export function App() {
     <div className="flex h-screen flex-col">
       <header className="shrink-0">
         <TitleBar />
-        <TopBar
-          onOpenJobs={() => {
-            setDrawerTab("jobs");
-            setDrawerOpen(true);
-          }}
-        />
+        <TopBar onOpenJobs={openJobs} />
       </header>
       <EngineNotice />
       {banner !== null && (
@@ -433,145 +374,6 @@ export function App() {
             )}
             <CanvasCards focusMode={focusMode} />
           </div>
-          {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a), the Figure
-              composer (T6.12b) and Jobs.
-              Focus mode hides it; its height is remembered (R106 S4 (18)). */}
-          {!focusMode && (
-            <div className="bg-background relative flex shrink-0 flex-col border-t">
-              {drawerOpen && (
-                <div
-                  role="separator"
-                  aria-orientation="horizontal"
-                  aria-label={t("drawer.resize")}
-                  aria-valuemin={DRAWER_MIN_HEIGHT}
-                  aria-valuemax={maxDrawerHeight()}
-                  aria-valuenow={drawerHeight ?? DRAWER_DEFAULT_HEIGHT}
-                  tabIndex={0}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    // jsdom has no pointer capture; the drag still tracks on this element.
-                    event.currentTarget.setPointerCapture?.(event.pointerId);
-                    drawerDrag.current = {
-                      startY: event.clientY,
-                      startHeight: currentDrawerHeight(),
-                    };
-                  }}
-                  onPointerMove={(event) => {
-                    const drag = drawerDrag.current;
-                    if (drag === null) return;
-                    setDrawerHeight(
-                      clampDrawerHeight(drag.startHeight + (drag.startY - event.clientY)),
-                    );
-                  }}
-                  onPointerUp={(event) => {
-                    drawerDrag.current = null;
-                    event.currentTarget.releasePointerCapture?.(event.pointerId);
-                  }}
-                  onPointerCancel={(event) => {
-                    drawerDrag.current = null;
-                    event.currentTarget.releasePointerCapture?.(event.pointerId);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowUp") {
-                      event.preventDefault();
-                      setDrawerHeight(clampDrawerHeight(currentDrawerHeight() + 16));
-                    } else if (event.key === "ArrowDown") {
-                      event.preventDefault();
-                      setDrawerHeight(clampDrawerHeight(currentDrawerHeight() - 16));
-                    }
-                  }}
-                  className="hover:bg-focus/30 focus-visible:outline-focus absolute inset-x-0 -top-1.5 h-2 cursor-ns-resize focus-visible:outline-2 focus-visible:outline-offset-0"
-                />
-              )}
-              <div className="bg-surface flex min-h-10 shrink-0 items-center justify-between border-b px-2">
-                <div
-                  role="tablist"
-                  aria-label={t("drawer.title")}
-                  className="flex h-full items-center gap-1"
-                >
-                  {(["spectra", "plots", "figure"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      ref={tab === "figure" ? figureTab : undefined}
-                      type="button"
-                      role="tab"
-                      aria-selected={drawerTab === tab}
-                      onClick={() => {
-                        setDrawerTab(tab);
-                        setDrawerOpen(true);
-                      }}
-                      className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-pointer items-center border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                        drawerTab === tab
-                          ? "text-foreground border-primary"
-                          : "text-muted-foreground hover:text-foreground border-transparent"
-                      }`}
-                    >
-                      {t(`drawer.${tab}`)}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={drawerTab === "jobs"}
-                    onClick={() => {
-                      setDrawerTab("jobs");
-                      setDrawerOpen(true);
-                    }}
-                    className={`focus-visible:outline-focus -mb-px inline-flex h-full cursor-pointer items-center gap-1.5 border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                      drawerTab === "jobs"
-                        ? "text-foreground border-primary"
-                        : "text-muted-foreground hover:text-foreground border-transparent"
-                    }`}
-                  >
-                    <span>{t("drawer.jobs")}</span>
-                    {activeJobs > 0 && (
-                      <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums">
-                        {activeJobs}
-                      </span>
-                    )}
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  aria-label={drawerOpen ? t("drawer.collapse") : t("drawer.expand")}
-                  aria-expanded={drawerOpen}
-                  onClick={() => {
-                    setDrawerOpen((open) => !open);
-                  }}
-                  className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-                >
-                  {drawerOpen ? (
-                    <ChevronDown aria-hidden size={14} />
-                  ) : (
-                    <ChevronUp aria-hidden size={14} />
-                  )}
-                </button>
-              </div>
-              {drawerOpen && (
-                <div
-                  ref={drawerPanelRef}
-                  role="tabpanel"
-                  // Until it is resized: as tall as its content, but the canvas keeps its room.
-                  className={`overflow-y-auto ${drawerHeight === null ? "max-h-[35vh]" : ""}`}
-                  style={
-                    drawerHeight === null
-                      ? undefined
-                      : { height: `clamp(8.75rem, ${String(drawerHeight)}px, 65vh)` }
-                  }
-                >
-                  {drawerTab === "spectra" ? (
-                    <SpectraTab />
-                  ) : drawerTab === "plots" ? (
-                    <PlotsTab />
-                  ) : drawerTab === "figure" ? (
-                    <FigureComposerTab />
-                  ) : (
-                    <JobsPanel />
-                  )}
-                </div>
-              )}
-            </div>
-          )}
         </main>
         {/* Focus mode gives the canvas the whole workspace (TASKS.md T6.17a). */}
         {!focusMode && predictOpen && projectId !== undefined && (
@@ -579,6 +381,12 @@ export function App() {
         )}
       </div>
       {projectId !== undefined && <DataWindows projectId={projectId} />}
+      <FigureComposerModal
+        open={figureOpen}
+        onClose={() => {
+          setFigureOpen(false);
+        }}
+      />
     </div>
   );
 }

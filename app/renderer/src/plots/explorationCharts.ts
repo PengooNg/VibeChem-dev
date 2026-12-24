@@ -5,18 +5,28 @@ import "uplot/dist/uPlot.min.css";
 
 import uPlot from "uplot";
 
-import type {
-  BiplotVector,
-  BoxGroup,
-  GroupBar,
-  HistogramKde,
-  PlotKind,
-  XYPoint,
-  XYSeries,
+import {
+  applyView,
+  type ChartView,
+  type PlotArea,
+  pointerControls,
+  reportArea,
+  type ViewHandle,
+} from "./chartView";
+import {
+  type BiplotVector,
+  type BoxGroup,
+  type GroupBar,
+  type HistogramKde,
+  paddedRange,
+  type PlotKind,
+  type XYPoint,
+  type XYSeries,
 } from "./explorationData";
+import { type Linear, linear, traceLine, tracePlan } from "./lineTrace";
 import { nearestPointIndex } from "./scatterData";
 import { categoricalColour, continuousColour, viridis } from "./palette";
-import { formatValue } from "./units";
+import { INTEGER_STEPS, tickLabels } from "./units";
 
 export type CartesianPlotKind = Exclude<
   PlotKind,
@@ -29,6 +39,28 @@ export interface ExtraLine {
   /** Named token, or a categorical colour index (colour-blind-safe palette). */
   colour?: "primary" | "muted" | "viridis" | number;
   dashed?: boolean;
+}
+
+/** One of several named lines: hovering it makes the others pale. */
+export interface ChartLine {
+  label: string;
+  x: ArrayLike<number>;
+  y: ArrayLike<number>;
+  /** Index of the categorical colour. */
+  colour: number;
+}
+
+/** What is drawn of each group; everything is on unless it says `false`. */
+export interface ChartStyle {
+  box?: boolean;
+  violin?: boolean;
+  outliers?: boolean;
+  /** The density curve over a histogram. */
+  density?: boolean;
+  /** ± SD on bars. */
+  errorBars?: boolean;
+  /** Each box or bar in its own colour; off unless it says `true`. */
+  colourGroups?: boolean;
 }
 
 export interface ExplorationChartSpec {
@@ -52,9 +84,19 @@ export interface ExplorationChartSpec {
   categories?: readonly string[];
   zero?: "x" | "y" | "both";
   xDirection?: 1 | -1;
+  /** Named lines, drawn instead of the single line of `x` and `y`. */
+  lines?: readonly ChartLine[];
+  lineReadout?: (line: ChartLine, index: number) => string;
+  /** x counts something (folds, latent variables): its ticks are whole numbers only (F-15). */
+  integerX?: boolean;
+  /** Draw every (x, y) as a point of its own, alone or on the line. */
+  markers?: "only" | "with_line";
+  style?: ChartStyle;
+  /** Names of the categorical colours, in their order. */
+  legend?: readonly string[];
 }
 
-export interface ExplorationChart {
+export interface ExplorationChart extends ViewHandle {
   plot: uPlot;
   destroy: () => void;
 }
@@ -63,34 +105,71 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+/** Opacity of everything beside the point, line or group under the pointer. */
+const DIMMED = 0.25;
+
 function drawLine(
   u: uPlot,
   x: ArrayLike<number>,
   y: ArrayLike<number>,
   colour: string,
   dashed: boolean,
+  width = 1.6,
 ): void {
   const dpr = window.devicePixelRatio || 1;
+  // Any two values fix the linear map of an axis.
+  const map = (key: "x" | "y"): Linear =>
+    linear(0, 1, u.valToPos(0, key, true), u.valToPos(1, key, true));
   u.ctx.strokeStyle = colour;
-  u.ctx.lineWidth = 1.6 * dpr;
+  u.ctx.lineWidth = width * dpr;
   u.ctx.setLineDash(dashed ? [5 * dpr, 4 * dpr] : []);
   u.ctx.beginPath();
-  let pen = false;
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const xv = x[i] ?? Number.NaN;
-    const yv = y[i] ?? Number.NaN;
-    if (!Number.isFinite(xv) || !Number.isFinite(yv)) {
-      pen = false;
-      continue;
-    }
-    const px = u.valToPos(xv, "x", true);
-    const py = u.valToPos(yv, "y", true);
-    if (pen) u.ctx.lineTo(px, py);
-    else u.ctx.moveTo(px, py);
-    pen = true;
-  }
+  traceLine(u.ctx, y, tracePlan(x, 0, Math.min(x.length, y.length) - 1, map("x"), dpr), map("y"));
   u.ctx.stroke();
   u.ctx.setLineDash([]);
+}
+
+/** The point of `lines` closest to the pointer, in pixels. */
+function nearestOnLines(
+  lines: readonly ChartLine[],
+  toX: (value: number) => number,
+  toY: (value: number) => number,
+  left: number,
+  top: number,
+): { line: number; index: number } {
+  let best = { line: -1, index: -1 };
+  let bestGap = Infinity;
+  lines.forEach((line, at) => {
+    for (let i = 0; i < line.x.length; i++) {
+      const x = line.x[i] ?? Number.NaN;
+      const y = line.y[i] ?? Number.NaN;
+      const gap = Math.hypot(toX(x) - left, toY(y) - top);
+      if (gap < bestGap) {
+        bestGap = gap;
+        best = { line: at, index: i };
+      }
+    }
+  });
+  return best;
+}
+
+/** Every (x, y) the vertical scale must reach, to fit it to a part of the x axis. */
+function* extents(spec: ExplorationChartSpec): Generator<readonly [number, number]> {
+  const pairs = function* (x: ArrayLike<number>, y: ArrayLike<number>) {
+    for (let i = 0; i < x.length; i++) yield [x[i] ?? Number.NaN, y[i] ?? Number.NaN] as const;
+  };
+  for (const line of spec.lines ?? []) yield* pairs(line.x, line.y);
+  if (spec.lines === undefined) yield* pairs(spec.x, spec.y);
+  for (const line of spec.extraLines ?? []) yield* pairs(line.x, line.y);
+  for (const [i, box] of (spec.boxes ?? []).entries()) {
+    for (const y of [box.lower, box.upper, ...box.outliers]) yield [i, y];
+  }
+  for (const [i, bar] of (spec.bars ?? []).entries()) {
+    for (const y of [0, bar.mean - bar.sd, bar.mean + bar.sd]) yield [i, y];
+  }
+  if (spec.histogram !== undefined) {
+    for (const x of spec.x) yield [x, 0];
+  }
 }
 
 function pointColour(spec: ExplorationChartSpec, point: XYPoint, primary: string): string {
@@ -104,6 +183,7 @@ export function createExplorationChart(
   spec: ExplorationChartSpec,
   size: { width: number; height: number },
   onReadout: (text: string | null) => void,
+  options: { locked?: boolean; onArea?: (area: PlotArea) => void } = {},
 ): ExplorationChart {
   const muted = token("--text-muted") || "#6E675C";
   const border = token("--border") || "#E6E0D4";
@@ -113,9 +193,26 @@ export function createExplorationChart(
   const fontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const font = `${String(fontSize * 0.75)}px ${token("--font-ui") || "sans-serif"}`;
   const dpr = window.devicePixelRatio || 1;
+  /** The point, box, bar or bin under the pointer; with `lines`, a point of `hoveredLine`. */
   let hovered = -1;
+  let hoveredLine = -1;
+  const style = spec.style ?? {};
+  const alpha = (index: number, base = 1): number =>
+    hovered < 0 ? base : hovered === index ? 1 : base * DIMMED;
+  const groupColour = (index: number, single: string): string =>
+    style.colourGroups === true ? categoricalColour(index) : single;
+
+  const full: ChartView = { x: spec.xRange, y: spec.yRange };
+  const controls = pointerControls({
+    wheel: "xy",
+    locked: options.locked,
+    onReset: () => {
+      applyView(plot, full);
+    },
+  });
 
   const axis: uPlot.Axis = {
+    values: (_self, ticks, _axis, _space, step) => tickLabels(ticks, step),
     stroke: muted,
     grid: { stroke: border, width: 1 },
     ticks: { stroke: border, width: 1 },
@@ -127,12 +224,10 @@ export function createExplorationChart(
     label: spec.xLabel,
     labelSize: fontSize * 1.5,
     size: fontSize * 2.5,
+    ...(spec.integerX === true || spec.categories !== undefined ? { incrs: INTEGER_STEPS } : {}),
     ...(spec.categories === undefined
       ? {}
-      : {
-          values: (_self, ticks: number[]) =>
-            ticks.map((tick) => spec.categories?.[Math.round(tick)] ?? formatValue(tick)),
-        }),
+      : { values: (_self, ticks: number[]) => ticks.map((tick) => spec.categories?.[tick] ?? "") }),
   };
   const yAxis: uPlot.Axis = {
     ...axis,
@@ -158,6 +253,7 @@ export function createExplorationChart(
   const isBar = spec.kind === "bar" || spec.kind === "pca_variance";
 
   const hooks: uPlot.Hooks.Arrays = {
+    ready: [controls.ready],
     draw: [
       (u) => {
         const { ctx, bbox } = u;
@@ -185,7 +281,43 @@ export function createExplorationChart(
           ctx.setLineDash([]);
         }
 
-        if (isLine) drawLine(u, spec.x, spec.y, primary, false);
+        /** A filled point on a line; the one under the pointer is larger. */
+        const dot = (x: number, y: number, colour: string, large: boolean): void => {
+          ctx.fillStyle = colour;
+          ctx.beginPath();
+          ctx.arc(
+            u.valToPos(x, "x", true),
+            u.valToPos(y, "y", true),
+            (large ? 5 : 3.25) * dpr,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        };
+        if (spec.lines !== undefined) {
+          spec.lines.forEach((line, i) => {
+            const colour = categoricalColour(line.colour);
+            const on = i === hoveredLine;
+            ctx.globalAlpha = hoveredLine < 0 || on ? 1 : DIMMED;
+            if (spec.markers !== "only") {
+              drawLine(u, line.x, line.y, colour, false, on ? 2.6 : 1.6);
+            }
+            for (let j = 0; j < line.x.length; j++) {
+              const large = on && j === hovered;
+              if (spec.markers === undefined && !large) continue;
+              dot(line.x[j] ?? 0, line.y[j] ?? 0, colour, large);
+            }
+          });
+          ctx.globalAlpha = 1;
+        } else if (isLine) {
+          if (spec.markers !== "only") drawLine(u, spec.x, spec.y, primary, false);
+          for (let i = 0; i < spec.x.length; i++) {
+            if (spec.markers === undefined && i !== hovered) continue;
+            ctx.globalAlpha = alpha(i);
+            dot(spec.x[i] ?? 0, spec.y[i] ?? 0, primary, i === hovered);
+          }
+          ctx.globalAlpha = 1;
+        }
 
         if (isScatter && spec.points !== undefined) {
           const radius = 3.25 * dpr;
@@ -196,7 +328,12 @@ export function createExplorationChart(
             const colour = pointColour(spec, point, primary);
             ctx.fillStyle = colour;
             ctx.strokeStyle = colour;
-            ctx.globalAlpha = hovered === i ? 1 : 0.78;
+            // The class of the point under the pointer stays; the other points turn pale.
+            const sameClass =
+              spec.colour?.kind === "category" &&
+              point.colour !== undefined &&
+              point.colour === spec.points[hovered]?.colour;
+            ctx.globalAlpha = sameClass && i !== hovered ? 0.78 : alpha(i, 0.78);
             ctx.beginPath();
             ctx.arc(
               u.valToPos(point.x, "x", true),
@@ -220,16 +357,17 @@ export function createExplorationChart(
             const right = u.valToPos(i + 0.34, "x", true);
             const base = u.valToPos(0, "y", true);
             const top = u.valToPos(bar.mean, "y", true);
-            ctx.fillStyle = spec.kind === "pca_variance" ? viridis(0.55, 0.82) : primary;
-            ctx.globalAlpha = spec.kind === "pca_variance" ? 1 : 0.78;
+            const variance = spec.kind === "pca_variance";
+            ctx.fillStyle = variance ? viridis(0.55, 0.82) : groupColour(i, primary);
+            ctx.globalAlpha = alpha(i, variance ? 1 : 0.78);
             ctx.fillRect(
               Math.min(left, right),
               Math.min(base, top),
               Math.abs(right - left),
               Math.abs(base - top),
             );
-            ctx.globalAlpha = 1;
-            if (bar.sd > 0) {
+            ctx.globalAlpha = alpha(i);
+            if (bar.sd > 0 && style.errorBars !== false) {
               const lo = u.valToPos(bar.mean - bar.sd, "y", true);
               const hi = u.valToPos(bar.mean + bar.sd, "y", true);
               ctx.strokeStyle = text;
@@ -244,6 +382,7 @@ export function createExplorationChart(
               ctx.stroke();
             }
           }
+          ctx.globalAlpha = 1;
         }
 
         if (spec.kind === "histogram_kde" && spec.histogram !== undefined) {
@@ -253,7 +392,8 @@ export function createExplorationChart(
             const left = u.valToPos(histogram.edges[i] ?? 0, "x", true);
             const right = u.valToPos(histogram.edges[i + 1] ?? 0, "x", true);
             const top = u.valToPos(histogram.density[i] ?? 0, "y", true);
-            ctx.fillStyle = viridis(0.5, 0.48);
+            ctx.globalAlpha = alpha(i);
+            ctx.fillStyle = viridis(0.5, hovered === i ? 0.85 : 0.48);
             ctx.fillRect(
               left,
               Math.min(base, top),
@@ -269,19 +409,24 @@ export function createExplorationChart(
               Math.abs(base - top),
             );
           }
-          drawLine(u, histogram.kde.x, histogram.kde.y, primary, false);
+          ctx.globalAlpha = 1;
+          if (style.density !== false) {
+            drawLine(u, histogram.kde.x, histogram.kde.y, primary, false);
+          }
         }
 
         if (spec.kind === "box_violin" && spec.boxes !== undefined) {
           for (let i = 0; i < spec.boxes.length; i++) {
             const box = spec.boxes[i];
-            if (box === undefined) continue;
+            if (box === undefined || box.count === 0) continue;
+            const base = alpha(i);
+            ctx.globalAlpha = base;
             const centre = u.valToPos(i, "x", true);
             const left = u.valToPos(i - 0.24, "x", true);
             const right = u.valToPos(i + 0.24, "x", true);
             let maxDensity = 0;
             for (const density of box.violin.y) maxDensity = Math.max(maxDensity, density);
-            if (maxDensity > 0) {
+            if (maxDensity > 0 && style.violin !== false) {
               ctx.beginPath();
               for (let j = 0; j < box.violin.x.length; j++) {
                 const y = u.valToPos(box.violin.x[j] ?? 0, "y", true);
@@ -296,9 +441,11 @@ export function createExplorationChart(
                 ctx.lineTo(centre - width, y);
               }
               ctx.closePath();
-              ctx.fillStyle = viridis(0.55, 0.25);
+              ctx.fillStyle = groupColour(i, viridis(0.55));
+              ctx.globalAlpha = base * 0.25;
               ctx.fill();
-              ctx.strokeStyle = viridis(0.45);
+              ctx.globalAlpha = base;
+              ctx.strokeStyle = groupColour(i, viridis(0.45));
               ctx.lineWidth = dpr;
               ctx.stroke();
             }
@@ -309,8 +456,12 @@ export function createExplorationChart(
             const lower = u.valToPos(box.lower, "y", true);
             const upper = u.valToPos(box.upper, "y", true);
             ctx.strokeStyle = text;
-            ctx.fillStyle = surface;
             ctx.lineWidth = 1.25 * dpr;
+            ctx.beginPath();
+            ctx.moveTo(left, median);
+            ctx.lineTo(right, median);
+            ctx.stroke();
+            if (style.box === false) continue;
             ctx.beginPath();
             ctx.moveTo(centre, lower);
             ctx.lineTo(centre, upper);
@@ -319,19 +470,28 @@ export function createExplorationChart(
             ctx.moveTo(centre - 5 * dpr, upper);
             ctx.lineTo(centre + 5 * dpr, upper);
             ctx.stroke();
+            ctx.fillStyle = surface;
             ctx.fillRect(left, Math.min(q1, q3), right - left, Math.abs(q3 - q1));
+            if (style.colourGroups === true) {
+              ctx.fillStyle = categoricalColour(i);
+              ctx.globalAlpha = base * 0.3;
+              ctx.fillRect(left, Math.min(q1, q3), right - left, Math.abs(q3 - q1));
+              ctx.globalAlpha = base;
+            }
             ctx.strokeRect(left, Math.min(q1, q3), right - left, Math.abs(q3 - q1));
             ctx.beginPath();
             ctx.moveTo(left, median);
             ctx.lineTo(right, median);
             ctx.stroke();
-            ctx.fillStyle = primary;
+            if (style.outliers === false) continue;
+            ctx.fillStyle = groupColour(i, primary);
             for (const outlier of box.outliers) {
               ctx.beginPath();
               ctx.arc(centre, u.valToPos(outlier, "y", true), 2.5 * dpr, 0, Math.PI * 2);
               ctx.fill();
             }
           }
+          ctx.globalAlpha = 1;
         }
 
         for (const line of spec.extraLines ?? []) {
@@ -365,31 +525,37 @@ export function createExplorationChart(
         }
         ctx.restore();
       },
+      reportArea(options.onArea),
     ],
     setCursor: [
       (u) => {
         const { left, top, idx } = u.cursor;
+        const outside = left === undefined || top === undefined || left < 0 || top < 0;
+        const toX = (value: number) => u.valToPos(value, "x");
+        const toY = (value: number) => u.valToPos(value, "y");
         let next = -1;
-        if (isScatter && spec.points !== undefined) {
-          next =
-            left === undefined || top === undefined || left < 0 || top < 0
-              ? -1
-              : nearestPointIndex(
-                  spec.x,
-                  spec.y,
-                  (value) => u.valToPos(value, "x"),
-                  (value) => u.valToPos(value, "y"),
-                  left,
-                  top,
-                );
+        let nextLine = -1;
+        if (spec.lines !== undefined) {
+          if (!outside) {
+            ({ line: nextLine, index: next } = nearestOnLines(spec.lines, toX, toY, left, top));
+          }
+        } else if ((isScatter && spec.points !== undefined) || spec.markers === "only") {
+          next = outside ? -1 : nearestPointIndex(spec.x, spec.y, toX, toY, left, top);
+        } else if (outside) {
+          next = -1;
         } else if (idx !== null && idx !== undefined && idx >= 0 && idx < spec.readouts.length) {
           next = idx;
         }
-        if (next !== hovered) {
-          hovered = next;
-          onReadout(next >= 0 ? (spec.readouts[next] ?? null) : null);
-          if (isScatter) u.redraw(false, false);
-        }
+        if (next === hovered && nextLine === hoveredLine) return;
+        hovered = next;
+        hoveredLine = nextLine;
+        const line = spec.lines?.[nextLine];
+        onReadout(
+          line === undefined
+            ? (spec.readouts[next] ?? null)
+            : (spec.lineReadout?.(line, next) ?? line.label),
+        );
+        u.redraw(false, false);
       },
     ],
   };
@@ -400,12 +566,13 @@ export function createExplorationChart(
       width: Math.max(160, size.width),
       height: Math.max(180, size.height),
       legend: { show: false },
-      cursor: { points: { show: false }, x: false, y: false, drag: { x: false, y: false } },
+      cursor: { ...controls.cursor, x: false, y: false },
       scales: {
         x: {
           time: false,
           auto: false,
-          range: () => spec.xRange,
+          // It must follow `setScale`: a fixed range here would undo every zoom.
+          range: (_self, min, max) => [min, max],
           ...(spec.xDirection === undefined ? {} : { dir: spec.xDirection }),
         },
         y: { auto: false, range: () => spec.yRange },
@@ -417,5 +584,25 @@ export function createExplorationChart(
     data,
     element,
   );
-  return { plot, destroy: () => plot.destroy() };
+  applyView(plot, full);
+  return {
+    plot,
+    setLocked: controls.setLocked,
+    reset: () => {
+      if (!controls.isLocked()) applyView(plot, full);
+    },
+    setRange: (min, max) => {
+      if (!controls.isLocked()) plot.setScale("x", { min, max });
+    },
+    fitHeight: () => {
+      const { min, max } = plot.scales["x"] ?? {};
+      if (controls.isLocked() || typeof min !== "number" || typeof max !== "number") return;
+      const seen: number[] = [];
+      for (const [x, y] of extents(spec)) if (x >= min && x <= max) seen.push(y);
+      if (seen.length === 0) return;
+      const [low, high] = paddedRange(seen, 0.06);
+      plot.setScale("y", { min: low, max: high });
+    },
+    destroy: () => plot.destroy(),
+  };
 }

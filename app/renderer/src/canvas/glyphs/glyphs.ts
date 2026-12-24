@@ -107,6 +107,89 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   },
 
   // §3, §14 Exploration, plotting, diagnostics — violet
+  // Plot blocks: plotting is violet too (UI_GUIDE.md §2.2 has no class of its own for it).
+  "plot.spectra": {
+    cls: "explore",
+    d: [AXES, "M6 16c2 0 2.5-9 4.5-9s2.5 9 4.5 9 2-4 5-4", "M6 18c2 0 2.5-5 4.5-5s2.5 5 4.5 5h5"],
+  },
+  "plot.scatter": {
+    cls: "explore",
+    d: [AXES],
+    dots: [
+      [8, 16],
+      [10, 12],
+      [13, 14],
+      [14.5, 9],
+      [17, 11],
+      [19, 6],
+    ],
+  },
+  "plot.box": {
+    cls: "explore",
+    d: ["M5 9h5v7H5zM5 12h5M7.5 9V4M7.5 16v4", "M14 7h5v6h-5zM14 11h5M16.5 7V3M16.5 13v6"],
+  },
+  "plot.violin": {
+    cls: "explore",
+    d: [
+      "M7.5 3c0 5 3.5 6 3.5 9.5S8 16 7.5 21C7 16 4 16 4 12.5S7.5 8 7.5 3z",
+      "M16.5 3c0 3 4 3.500 4 7S17 15 16.5 21c-.5-6-4-7.500-4-11s4-4 4-7z",
+    ],
+  },
+  "plot.distribution": {
+    cls: "explore",
+    d: [
+      "M3 20h18",
+      "M5 20v-4h3.500v4M8.500 20V9H12v11M12 20v-8h3.500v8M15.500 20v-3H19v3",
+      "M3 17c4 0 4-13 7.500-13s3.500 13 10.500 13",
+    ],
+  },
+  "plot.bar": {
+    cls: "explore",
+    d: [AXES, "M7 20v-7h3v7M12 20V7h3v13M17 20v-10h3v10"],
+  },
+  "plot.line": {
+    cls: "explore",
+    d: [AXES, "m7 16 4-6 4 3 5-8"],
+    dots: [
+      [7, 16],
+      [11, 10],
+      [15, 13],
+      [20, 5],
+    ],
+  },
+  "plot.heatmap": {
+    cls: "explore",
+    d: ["M3 4h15v16H3zM8 4v16M13 4v16M3 9.300h15M3 14.700h15", "M21 4v16"],
+    dots: [
+      [5.5, 6.7, 1.8],
+      [10.5, 12, 1.8],
+      [15.5, 17.3, 1.8],
+      [10.5, 6.7, 1],
+    ],
+  },
+  "plot.spectral_map": {
+    cls: "explore",
+    d: ["M3 3h18v18H3z", oval(10, 11, 4.5, 3.5), oval(10, 11, 2, 1.5), ring(16, 16, 2.5)],
+  },
+  "plot.linear_projection": {
+    cls: "explore",
+    d: [CROSS, "m12 12 6-5m-3 .2 3-.2-.4 3", "m12 12-5 5m.4-3-.4 3 3-.4"],
+    dots: [
+      [6, 7],
+      [8.5, 9],
+      [16, 16],
+      [18, 14.5],
+    ],
+  },
+  "plot.combine": {
+    cls: "explore",
+    d: [
+      "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
+      "m5 9 2-3 2 2",
+      "M15 9V7M17 9V5M19 9V8",
+    ],
+  },
+
   "explore.pca": {
     cls: "explore",
     d: ["M4 20 20 4", "m9 9 6 6"],

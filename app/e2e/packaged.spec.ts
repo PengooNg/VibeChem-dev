@@ -42,7 +42,9 @@ test("packaged app: bundled engine answers the app://vibechem page", async () =>
     await seedSnvProject(window, folder, { baseline: true });
     // Opening and running go through the page: the engine accepted the app origin (CORS + Origin check).
     await clickOpenProject(window, { timeout: 90_000 });
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 15_000,
+    });
     await window.getByRole("button", { name: "Run", exact: true }).click();
     // The baseline node runs pybaselines inside the frozen engine (T6.02).
     const last = window.locator('.react-flow__node[data-id="nd_baseline"]');

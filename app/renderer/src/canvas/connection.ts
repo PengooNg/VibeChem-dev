@@ -186,8 +186,14 @@ export function compatiblePorts(
     .sort((a, b) => rank(a) - rank(b));
 }
 
+/** A port as it is named: `Figure` may be newer than the generated API types. */
+interface NamedPort {
+  port_id: string;
+  port_type: OutputPort["port_type"] | "Figure";
+}
+
 /** What a port type carries, as `canvas.carries.<key>` and in English. */
-const CARRIES: Readonly<Record<OutputPort["port_type"], readonly [string, string]>> = {
+const CARRIES: Readonly<Record<NamedPort["port_type"], readonly [string, string]>> = {
   Spectra: ["xy", "X and Y"],
   Table: ["table", "Table"],
   Model: ["model", "Model"],
@@ -195,6 +201,7 @@ const CARRIES: Readonly<Record<OutputPort["port_type"], readonly [string, string
   Folds: ["folds", "Folds"],
   Results: ["results", "Results"],
   ImageCube: ["image_cube", "Image cube"],
+  Figure: ["figure", "Figure"],
 };
 /** `Spectra` inputs a block reads only for their spectra or axis, never for Y. */
 const X_ONLY = new Set(["reference", "target_axis"]);
@@ -203,13 +210,15 @@ const X_ONLY = new Set(["reference", "target_axis"]);
  * What a port carries ("X and Y", "Model"), for its dot and the port picker. Where two of its
  * `siblings` (the ports of its side) carry the same, the port's own name tells them apart.
  */
-export function portLabel(port: OutputPort, siblings: readonly OutputPort[], t: TFunction): string {
-  const carries = (p: OutputPort) =>
+export function portLabel(port: NamedPort, siblings: readonly NamedPort[], t: TFunction): string {
+  const carries = (p: NamedPort) =>
     p.port_type === "Spectra" && X_ONLY.has(p.port_id)
       ? (["x", "X"] as const)
       : CARRIES[p.port_type];
   const [key, text] = carries(port);
-  const label = t(`canvas.carries.${key}`, { defaultValue: text });
+  // `Figure` is named by its port-type key (`GET /port-types` `description_key`).
+  const labelKey = key === "figure" ? "ports.figure" : `canvas.carries.${key}`;
+  const label = t(labelKey, { defaultValue: text });
   return siblings.filter((p) => carries(p)[0] === key).length > 1
     ? `${label} (${port.port_id})`
     : label;

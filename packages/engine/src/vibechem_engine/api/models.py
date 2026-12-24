@@ -42,6 +42,7 @@ __all__ = [
     "PredictionResult",
     "Problem",
     "ProjectManifest",
+    "ReportPreview",
     "ResultSummary",
     "RunList",
     "RunSnapshot",
@@ -472,7 +473,43 @@ class TableSummary(_Out):
     columns: list[TableColumn]
 
 
-type Summary = StateSummary | SpectraSummary | FoldsSummary | ResultsSummary | TableSummary
+class FigureAxisLabel(_Out):
+    """``text`` as it is, else the translation of ``key``."""
+
+    text: str | None
+    key: str | None
+    unit: str | None
+
+
+class FigureSubplots(_Out):
+    rows: int
+    cols: int
+    titles: list[str]
+
+
+class FigureSummary(_Out):
+    """What a plot block drew, without its points."""
+
+    kind: str
+    title: str
+    n_series: int
+    subplots: FigureSubplots
+    axis_labels: dict[str, FigureAxisLabel]
+    n_selected: int
+    warnings: list[CodedWarning]
+
+
+class FigureData(BaseModel):
+    """Full serialised ``FigureSpec`` returned by ``GET …/results/{result_key}/figure``."""
+
+    model_config = ConfigDict(extra="allow")
+    kind: str
+    title: str
+
+
+type Summary = (
+    StateSummary | SpectraSummary | FoldsSummary | ResultsSummary | TableSummary | FigureSummary
+)
 
 
 class NodeOutput(_Out):
@@ -740,6 +777,12 @@ class ExportStatus(_Out):
     output_path: str
     error: dict[str, Any] | None = None
     preflight: dict[str, Any] | None = None
+
+
+class ReportPreview(_Out):
+    """The HTML of ``POST …/exports/preview``; nothing is written to disk."""
+
+    html: str
 
 
 class PredictionModel(_Out):

@@ -17,10 +17,8 @@ import { COMMANDS, dispatchCommand } from "./state/commands";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
+import { useRun } from "./state/run";
 import { useTabs } from "./state/tabs";
-
-// uPlot needs a real canvas; the e2e tests cover drawing.
-vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 
 // The block library has its own tests; here the engine lists no blocks.
 const engine = vi.hoisted(() => ({ datasets: [] as object[] }));
@@ -99,7 +97,11 @@ describe("App", () => {
     renderApp();
     expect(screen.queryAllByTitle("Not run yet")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Run" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("tab", { name: "Spectra" }).getAttribute("aria-selected")).toBe("true");
+    // The bottom drawer (Spectra, Plots, Figure, Jobs) is gone: the canvas has the full height.
+    expect(screen.queryByRole("tablist", { name: "Bottom drawer" })).toBeNull();
+    for (const name of ["Spectra", "Plots", "Figure", "Jobs"]) {
+      expect(screen.queryByRole("tab", { name })).toBeNull();
+    }
   });
 
   it("shows a failed run start under the app bar until it is dismissed", () => {
@@ -112,13 +114,12 @@ describe("App", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("focus mode hides the library, right drawer and bottom drawer, and restores them", () => {
+  it("focus mode hides the library and right drawer, and restores them", () => {
     useCanvasView.setState({ focusMode: false });
     renderApp();
 
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
-    expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
 
     act(() => {
       dispatchCommand("view.focus_mode");
@@ -126,7 +127,6 @@ describe("App", () => {
     expect(useCanvasView.getState().focusMode).toBe(true);
     expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Data and results" })).toBeNull();
-    expect(screen.queryByRole("tablist", { name: "Bottom drawer" })).toBeNull();
 
     act(() => {
       dispatchCommand("view.focus_mode");
@@ -134,7 +134,6 @@ describe("App", () => {
     expect(useCanvasView.getState().focusMode).toBe(false);
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
-    expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
   });
 
   it("opens a block in the panel, its docs in the drawer, and offers a window of its own", async () => {
@@ -225,32 +224,6 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(useExecution.getState().refusalKey).toBeNull();
-  });
-
-  it("resizes the bottom drawer with ArrowUp/ArrowDown and persists the height (R106 S4 (18))", () => {
-    window.localStorage.removeItem("vibechem.drawerHeight");
-    useCanvasView.setState({ focusMode: false });
-    renderApp();
-
-    const separator = screen.getByRole("separator", { name: "Resize drawer" });
-    expect(separator.getAttribute("aria-valuenow")).toBe("240");
-    fireEvent.keyDown(separator, { key: "ArrowUp" });
-    expect(separator.getAttribute("aria-valuenow")).toBe("256");
-    expect(window.localStorage.getItem("vibechem.drawerHeight")).toBe("256");
-    fireEvent.keyDown(separator, { key: "ArrowDown" });
-    expect(separator.getAttribute("aria-valuenow")).toBe("240");
-    expect(window.localStorage.getItem("vibechem.drawerHeight")).toBe("240");
-  });
-
-  it("keeps the bottom drawer to a third of the window until it is resized", () => {
-    window.localStorage.removeItem("vibechem.drawerHeight");
-    renderApp();
-    const content = screen.getByRole("tabpanel");
-    expect(content.className).toContain("max-h-[35vh]");
-    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize drawer" }), { key: "ArrowUp" });
-    expect(content.className).not.toContain("max-h");
-    expect(content.style.height).toContain("256px");
-    window.localStorage.removeItem("vibechem.drawerHeight");
   });
 
   it("tells the panel of a model block how much it computes", async () => {
@@ -367,11 +340,20 @@ describe("App", () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it("shows the figure composer in the bottom drawer and resets it on project change", () => {
+  it("opens the figure composer in a dialog from File → Export → Figures, and closes it on Esc", () => {
     renderApp();
-    fireEvent.click(screen.getByRole("tab", { name: "Figure" }));
-    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+    act(() => {
+      expect(dispatchCommand("file.export_figure")).toBe(true);
+    });
+    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
+    expect(within(dialog).getByText(/Add a panel from the exploration view/)).toBeDefined();
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: "Close" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+  });
 
+  it("empties the figure composer on project change", () => {
+    renderApp();
     act(() => {
       useFigureComposer.getState().addPanel({
         id: "p0",
@@ -381,21 +363,31 @@ describe("App", () => {
       });
     });
     expect(useFigureComposer.getState().panels).toHaveLength(1);
-
     act(() => {
       useProject.setState({ project: { project_id: "prj_9" } as never });
     });
     expect(useFigureComposer.getState().panels).toHaveLength(0);
   });
 
-  it("opens the Figure tab from File → Export → Figures", () => {
+  it("shows or hides the right drawer from view.toggle_drawer", () => {
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse drawer" }));
+    expect(useDrawer.getState().open).toBe(false);
     act(() => {
-      expect(dispatchCommand("file.export_figure")).toBe(true);
+      dispatchCommand("view.toggle_drawer");
     });
-    expect(screen.getByRole("tab", { name: "Figure" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
+    expect(useDrawer.getState().open).toBe(true);
+    act(() => {
+      dispatchCommand("view.toggle_drawer");
+    });
+    expect(useDrawer.getState().open).toBe(false);
+  });
+
+  it("opens the job list under the resource meter from the progress pill", () => {
+    useRun.setState({ hud: { ...useRun.getState().hud, kind: "done", durationS: 1 } });
+    renderApp();
+    fireEvent.click(screen.getByTestId("progress-pill"));
+    expect(screen.getByRole("dialog", { name: "System resources" })).toBeDefined();
+    useRun.setState(useRun.getInitialState(), true);
   });
 
   it("exports the selected model from File → Export → Model, and only a model it can", async () => {

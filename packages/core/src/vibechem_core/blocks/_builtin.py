@@ -28,6 +28,17 @@ from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.model.qda import QDA
 from vibechem_core.blocks.model.ridge import Ridge
 from vibechem_core.blocks.model.simca import SIMCA
+from vibechem_core.blocks.plot.bar import BarPlot
+from vibechem_core.blocks.plot.box import BoxPlot
+from vibechem_core.blocks.plot.combine import CombinePlots
+from vibechem_core.blocks.plot.distribution import DistributionPlot
+from vibechem_core.blocks.plot.heatmap import HeatmapPlot
+from vibechem_core.blocks.plot.line import LinePlot
+from vibechem_core.blocks.plot.linear_projection import LinearProjectionPlot
+from vibechem_core.blocks.plot.scatter import ScatterPlot
+from vibechem_core.blocks.plot.spectra import SpectraPlot
+from vibechem_core.blocks.plot.spectral_map import SpectralMapPlot
+from vibechem_core.blocks.plot.violin import ViolinPlot
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection
 from vibechem_core.blocks.preprocess.convert import Convert
 from vibechem_core.blocks.preprocess.cut import Cut
@@ -98,6 +109,8 @@ def build_registry() -> Registry:
         ShiftScale, RangeScale, Scale, Normalise, NormaliseReference, EMSC, Despike, PCADenoise,
         BaselineCorrection, VIP, SelectivityRatio, Jackknife, IPLS, SPA, CARS,
         Describe, NormalityTest, GroupTests, RankTests, CorrelationTest,
+        SpectraPlot, ScatterPlot, BoxPlot, ViolinPlot, DistributionPlot, BarPlot, LinePlot,
+        HeatmapPlot, SpectralMapPlot, LinearProjectionPlot, CombinePlots,
     ):  # fmt: skip
         registry.register(block)
     return registry

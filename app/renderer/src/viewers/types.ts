@@ -2,6 +2,7 @@
 // app/renderer/src/viewers/types.ts — what the shared result viewers draw (plan_phase7.md §9): one data
 // shape per kind of result, free of engine types, so the drawer, the Block panel (live preview) and
 // the pop-out windows feed the same viewers.
+import type { FigureData } from "./figure";
 
 export interface NumberItem {
   id: string;
@@ -100,6 +101,7 @@ export interface TextData {
 }
 
 export type ViewerPayload =
+  | { kind: "figure"; data: FigureData }
   | { kind: "numbers"; data: NumbersData }
   | { kind: "table"; data: TableData }
   | { kind: "spectra"; data: SpectraPreviewData }

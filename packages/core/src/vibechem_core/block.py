@@ -52,7 +52,9 @@ BLOCK_INPUT_AXIS_MISMATCH = "BLOCK_INPUT_AXIS_MISMATCH"
 # Raised by ``parse_params`` when a parameter value breaks its schema (§5.3).
 BLOCK_PARAM_INVALID = "BLOCK_PARAM_INVALID"
 
-PORT_TYPES = frozenset({"Spectra", "Table", "Model", "Transform", "Folds", "Results", "ImageCube"})
+PORT_TYPES = frozenset(
+    {"Spectra", "Table", "Model", "Transform", "Folds", "Results", "ImageCube", "Figure"}
+)
 """Port type names of DATA_MODEL.md §4.1."""
 REQUIREMENTS = frozenset({"y", "classes", "groups", "spatial"})
 """Values allowed in an input port's ``requires`` (DATA_MODEL.md §4.3)."""

@@ -9,7 +9,9 @@ import {
   compactRows,
   findPeaks,
   groupMeanSd,
+  linesInBox,
   meanSd,
+  overviewLine,
   rowLookup,
   rowMeta,
   variableColumns,
@@ -242,5 +244,38 @@ describe("compactRows", () => {
   it("is empty for no rows and drops what the engine would refuse", () => {
     expect(compactRows([])).toBe("");
     expect(compactRows([-1, 1.5, 3])).toBe("3");
+  });
+});
+
+describe("linesInBox", () => {
+  const x = [0, 10, 20];
+  const lines = [
+    [1, 1, 1],
+    [5, 5, 5],
+    [0, 9, 0],
+    [Number.NaN, 5, 1],
+  ];
+  it("finds the spectra with a point in the box, or that cross it between two points", () => {
+    expect(linesInBox(x, lines, { x: [5, 15], y: [4, 6] })).toEqual([1, 3]);
+    expect(linesInBox(x, lines, { x: [0, 20], y: [4, 6] })).toEqual([1, 2, 3]);
+    // A box between two points of the axis reads the nearest one.
+    expect(linesInBox(x, lines, { x: [8, 9], y: [8, 10] })).toEqual([2]);
+    expect(linesInBox(x, [], { x: [0, 20], y: [0, 9] })).toEqual([]);
+  });
+
+  it("averages evenly spaced spectra for the overview", () => {
+    expect(
+      Array.from(
+        overviewLine(
+          [
+            [1, 2],
+            [100, 100],
+            [3, 4],
+            [100, 100],
+          ],
+          2,
+        ),
+      ),
+    ).toEqual([2, 3]);
   });
 });

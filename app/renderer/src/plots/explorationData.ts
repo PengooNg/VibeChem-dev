@@ -387,6 +387,10 @@ export function buildXYSeries(
   };
 }
 
+/** One order of the groups for every plot, so a group keeps its place and its colour. */
+export const byLabel = (a: string, b: string): number =>
+  a.localeCompare(b, undefined, { numeric: true });
+
 export interface GroupBar {
   label: string;
   mean: number;
@@ -419,7 +423,7 @@ export function meanSdByGroup(
       sd,
       count: values.length,
     };
-  }).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }).sort((a, b) => byLabel(a.label, b.label));
 }
 
 export interface BiplotVector {

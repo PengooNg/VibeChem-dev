@@ -246,6 +246,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/exports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Report */
+        post: operations["preview_report_api_v1_projects__project_id__exports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/exports/{export_id}": {
         parameters: {
             query?: never;
@@ -500,6 +517,23 @@ export interface paths {
         };
         /** Data */
         get: operations["data_api_v1_projects__project_id__results__result_key__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/results/{result_key}/figure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Figure Spec */
+        get: operations["figure_spec_api_v1_projects__project_id__results__result_key__figure_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1161,6 +1195,60 @@ export interface components {
              */
             status: "queued" | "running" | "succeeded" | "failed";
         };
+        /**
+         * FigureAxisLabel
+         * @description ``text`` as it is, else the translation of ``key``.
+         */
+        FigureAxisLabel: {
+            /** Key */
+            key: string | null;
+            /** Text */
+            text: string | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /**
+         * FigureData
+         * @description Full serialised ``FigureSpec`` returned by ``GET …/results/{result_key}/figure``.
+         */
+        FigureData: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** FigureSubplots */
+        FigureSubplots: {
+            /** Cols */
+            cols: number;
+            /** Rows */
+            rows: number;
+            /** Titles */
+            titles: string[];
+        };
+        /**
+         * FigureSummary
+         * @description What a plot block drew, without its points.
+         */
+        FigureSummary: {
+            /** Axis Labels */
+            axis_labels: {
+                [key: string]: components["schemas"]["FigureAxisLabel"];
+            };
+            /** Kind */
+            kind: string;
+            /** N Selected */
+            n_selected: number;
+            /** N Series */
+            n_series: number;
+            subplots: components["schemas"]["FigureSubplots"];
+            /** Title */
+            title: string;
+            /** Warnings */
+            warnings: components["schemas"]["CodedWarning"][];
+        };
         /** FloatParam */
         FloatParam: {
             /** Advanced */
@@ -1351,7 +1439,7 @@ export interface components {
              * Port Type
              * @enum {string}
              */
-            port_type: "Spectra" | "Table" | "Model" | "Transform" | "Folds" | "Results" | "ImageCube";
+            port_type: "Spectra" | "Table" | "Model" | "Transform" | "Folds" | "Results" | "ImageCube" | "Figure";
             /** Refit Per Fold */
             refit_per_fold?: true | null;
             /** Required */
@@ -1959,7 +2047,7 @@ export interface components {
              * Port Type
              * @enum {string}
              */
-            port_type: "Spectra" | "Table" | "Model" | "Transform" | "Folds" | "Results" | "ImageCube";
+            port_type: "Spectra" | "Table" | "Model" | "Transform" | "Folds" | "Results" | "ImageCube" | "Figure";
         };
         Params: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -2193,6 +2281,32 @@ export interface components {
             node_id: string;
             /** Param */
             param: string;
+        };
+        /** @enum {string} */
+        ReportFormat: "html" | "md" | "txt";
+        /**
+         * ReportPreview
+         * @description The HTML of ``POST …/exports/preview``; nothing is written to disk.
+         */
+        ReportPreview: {
+            /** Html */
+            html: string;
+        };
+        /**
+         * ReportPreviewRequest
+         * @description A report export without the file: ``format`` is the file type to show.
+         */
+        ReportPreviewRequest: {
+            /** @default html */
+            format?: components["schemas"]["ReportFormat"];
+            /** Node Id */
+            node_id?: string | null;
+            /** Options */
+            options?: {
+                [key: string]: unknown;
+            };
+            /** Pipeline Id */
+            pipeline_id?: string | null;
         };
         /** ResultProducer */
         ResultProducer: {
@@ -2711,7 +2825,7 @@ export interface components {
             /** To */
             to: string;
         };
-        Summary: components["schemas"]["StateSummary"] | components["schemas"]["SpectraSummary"] | components["schemas"]["FoldsSummary"] | components["schemas"]["ResultsSummary"] | components["schemas"]["TableSummary"];
+        Summary: components["schemas"]["StateSummary"] | components["schemas"]["SpectraSummary"] | components["schemas"]["FoldsSummary"] | components["schemas"]["ResultsSummary"] | components["schemas"]["TableSummary"] | components["schemas"]["FigureSummary"];
         /** SummaryAxis */
         SummaryAxis: {
             /** Max */
@@ -3407,6 +3521,41 @@ export interface operations {
             };
         };
     };
+    preview_report_api_v1_projects__project_id__exports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPreview"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_export_api_v1_projects__project_id__exports__export_id__get: {
         parameters: {
             query?: never;
@@ -4031,6 +4180,38 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.apache.arrow.stream": unknown;
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    figure_spec_api_v1_projects__project_id__results__result_key__figure_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                result_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureData"];
                 };
             };
             /** @description Error (problem details) */

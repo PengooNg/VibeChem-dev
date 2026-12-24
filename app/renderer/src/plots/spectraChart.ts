@@ -2,20 +2,37 @@
 // app/renderer/src/plots/spectraChart.ts — the spectra chart on uPlot, without React (UI_GUIDE.md §2.4):
 // lines or density (raster + mean ± SD), drag, wheel and keyboard zoom, hover and keyboard read-out,
 // group mean ± SD bands, peak labels, line selection and an inverted x axis. The e2e test times it.
+// The spectra are not uPlot series: one hook draws them all, which keeps 2,000 of them under 100 ms.
 import "uplot/dist/uPlot.min.css";
 
 import uPlot from "uplot";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
 
-import { findPeaks, meanSd } from "./spectraStats";
-import { formatValue } from "./units";
+import { type PlotArea, pointerControls, reportArea, type ViewHandle } from "./chartView";
+import {
+  closestIndex,
+  indexRange,
+  type Linear,
+  linear,
+  traceLine,
+  type TracePlan,
+  tracePlan,
+  valueRange,
+} from "./lineTrace";
+import { findPeaks, linesInBox, meanSd } from "./spectraStats";
+import { formatValue, tickLabels } from "./units";
 
 /** One colour for every spectrum: viridis at 0.5, semi-transparent so overlaps read as density. */
 const LINE = "rgba(33, 145, 140, 0.55)";
 const DENSITY_RGB = "33, 145, 140";
 /** Selected spectra drawn over everything else. */
 const SELECTED = "rgba(184, 50, 42, 0.9)";
+/** The spectrum under the pointer, and how much of the others the surface colour covers. */
+const ACTIVE = "rgb(33, 145, 140)";
+const VEIL_ALPHA = 0.7;
+/** Points drawn per redraw over all spectra; above it, columns get wider than a pixel. */
+const MAX_POINTS = 600_000;
 /** Alpha of a mean ± SD band. */
 const BAND_ALPHA = 0.18;
 
@@ -64,16 +81,20 @@ export interface ChartInput {
   onReadout: (readout: Readout | null) => void;
   /** A click on a spectrum toggles its row (R101 b). */
   onSelectRow?: ((row: number) => void) | undefined;
+  /** The rows of the spectra that pass through a Shift+drag box. */
+  onBrushRows?: ((rows: number[]) => void) | undefined;
+  /** The visible x range and the place of the plot area, whenever they change. */
+  onArea?: ((area: PlotArea) => void) | undefined;
+  /** Start with a frozen view. */
+  locked?: boolean | undefined;
   /** Text of a peak label; the default is the x value alone. */
   formatPeak?: ((x: number) => string) | undefined;
 }
 
-export interface SpectraChart {
+export interface SpectraChart extends ViewHandle {
   plot: uPlot;
   /** Change what is drawn over the spectra and redraw; the paths of the spectra are kept. */
   setDisplay: (display: ChartDisplay) => void;
-  /** Back to the full x and y range. */
-  reset: () => void;
   /** Zoom x by `factor` (< 1 zooms in) around the keyboard cursor, else the middle of the view. */
   zoomBy: (factor: number) => void;
   /** Step the keyboard cursor `stepsX` points to the right (+) or left (−) and `stepsY` spectra down (+) or up (−). */
@@ -91,22 +112,6 @@ function token(name: string): string {
 
 function pixelRatio(): number {
   return window.devicePixelRatio || 1;
-}
-
-/** Wheel zooms x around the pointer; `uPlot` resets on a double click by itself. */
-function wheelZoom(u: uPlot): void {
-  u.over.addEventListener(
-    "wheel",
-    (event) => {
-      event.preventDefault();
-      const { min, max } = u.scales["x"] ?? {};
-      if (min === undefined || max === undefined || min === null || max === null) return;
-      const at = u.posToVal(event.offsetX, "x");
-      const factor = event.deltaY < 0 ? 0.8 : 1.25;
-      u.setScale("x", { min: at - (at - min) * factor, max: at + (max - at) * factor });
-    },
-    { passive: false },
-  );
 }
 
 /** Density raster as an offscreen image (columns × bins, top row = highest y), alpha = log count. */
@@ -135,6 +140,34 @@ function rasterImage(preview: Extract<SpectraPreview, { mode: "density" }>): HTM
   return canvas;
 }
 
+/** What `x` looks like in the current view: its points on screen, plus one beyond each edge. */
+function viewPlan(u: uPlot, x: ArrayLike<number>, columnWidth: number): TracePlan {
+  const { min, max } = u.scales["x"] ?? {};
+  const from = min ?? 0;
+  const to = max ?? 1;
+  const [first, last] = indexRange(x, from, to);
+  const toX = linear(from, to, u.valToPos(from, "x", true), u.valToPos(to, "x", true));
+  return tracePlan(x, Math.max(0, first - 1), Math.min(x.length - 1, last + 1), toX, columnWidth);
+}
+
+function viewHeight(u: uPlot): Linear {
+  const { min, max } = u.scales["y"] ?? {};
+  const from = min ?? 0;
+  const to = max ?? 1;
+  return linear(from, to, u.valToPos(from, "y", true), u.valToPos(to, "y", true));
+}
+
+/** Run `paint` with the drawing limited to the plot area. */
+function insidePlot(u: uPlot, paint: (ctx: CanvasRenderingContext2D) => void): void {
+  const { ctx, bbox } = u;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+  ctx.clip();
+  paint(ctx);
+  ctx.restore();
+}
+
 /** Stroke `lines` over the plot area, breaking at a missing value. */
 function strokeLines(
   u: uPlot,
@@ -143,48 +176,24 @@ function strokeLines(
   colour: string,
   width: number,
 ): void {
-  const { ctx, bbox } = u;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
-  ctx.clip();
-  ctx.strokeStyle = colour;
-  ctx.lineWidth = width * pixelRatio();
-  for (const line of lines) {
-    ctx.beginPath();
-    let pen = false;
-    for (let i = 0; i < line.length; i++) {
-      const value = line[i];
-      const at = x[i];
-      if (value === undefined || at === undefined || Number.isNaN(value)) {
-        pen = false;
-        continue;
-      }
-      const px = u.valToPos(at, "x", true);
-      const py = u.valToPos(value, "y", true);
-      if (pen) ctx.lineTo(px, py);
-      else ctx.moveTo(px, py);
-      pen = true;
+  const plan = viewPlan(u, x, pixelRatio());
+  const toY = viewHeight(u);
+  insidePlot(u, (ctx) => {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width * pixelRatio();
+    for (const line of lines) {
+      ctx.beginPath();
+      traceLine(ctx, line, plan, toY);
+      ctx.stroke();
     }
-    ctx.stroke();
-  }
-  ctx.restore();
+  });
 }
 
-/** The index of the x point nearest to `value` (x ascends). */
-function closestIndex(x: ArrayLike<number>, value: number): number {
-  let best = -1;
-  let bestGap = Infinity;
-  for (let i = 0; i < x.length; i++) {
-    const at = x[i];
-    if (at === undefined) continue;
-    const gap = Math.abs(at - value);
-    if (gap < bestGap) {
-      bestGap = gap;
-      best = i;
-    }
-  }
-  return best;
+/** A y range with some air around the data, on round numbers. */
+function padded(range: [number, number] | null): { yMin: number; yMax: number } {
+  if (range === null) return { yMin: 0, yMax: 1 };
+  const [min, max] = uPlot.rangeNum(range[0], range[1], 0.1, true);
+  return { yMin: min ?? range[0], yMax: max ?? range[1] };
 }
 
 export function createSpectraChart(element: HTMLElement, input: ChartInput): SpectraChart {
@@ -198,7 +207,8 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   const border = token("--border");
   const surface = token("--surface");
   const fontFamily = token("--font-ui");
-  const axis = {
+  const axis: uPlot.Axis = {
+    values: (_u, ticks, _axis, _space, step) => tickLabels(ticks, step),
     stroke: token("--text-muted"),
     grid: { stroke: border, width: 1 },
     ticks: { stroke: border, width: 1 },
@@ -217,29 +227,101 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   /** Mean spectrum of the lines, computed when the first peak label needs it. */
   let meanSpectrum: Float64Array | undefined;
 
-  // Step 2: data and series by mode. Lines: one series per spectrum, no markers.
+  /** The spectrum drawn on top of the pale others, and the x index it is read at. */
+  let active = -1;
+  let activeAt = -1;
+  const activeLayer = document.createElement("canvas");
+  activeLayer.setAttribute("aria-hidden", "true");
+  activeLayer.style.cssText =
+    "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+  /** Draw the active spectrum on its own layer: the other spectra are not drawn again. */
+  const paintActive = (u: uPlot): void => {
+    const ctx = activeLayer.getContext("2d");
+    if (preview.mode !== "lines" || ctx === null) return;
+    const { left, top, width, height } = u.bbox;
+    if (activeLayer.width !== width) activeLayer.width = width;
+    if (activeLayer.height !== height) activeLayer.height = height;
+    ctx.clearRect(0, 0, width, height);
+    const line = preview.y[active];
+    if (line === undefined || preview.y.length < 2) return;
+    ctx.globalAlpha = VEIL_ALPHA;
+    ctx.fillStyle = surface;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.translate(-left, -top);
+    const colour = selectedLines.includes(active)
+      ? SELECTED
+      : (display.lineColours?.[active] ?? ACTIVE);
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 2 * pixelRatio();
+    ctx.beginPath();
+    traceLine(ctx, line, viewPlan(u, preview.x, pixelRatio()), viewHeight(u));
+    ctx.stroke();
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(
+      u.valToPos(preview.x[activeAt] ?? 0, "x", true),
+      u.valToPos(line[activeAt] ?? 0, "y", true),
+      3.5 * pixelRatio(),
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+  };
+  const setActive = (u: uPlot, line: number, at: number): void => {
+    if (line === active && at === activeAt) return;
+    active = line;
+    activeAt = at;
+    paintActive(u);
+  };
+
+  // Step 2: data and series by mode. Lines: drawn in one hook, so uPlot only gets the x values.
   // Density: mean and ± SD as series, the raster and the selected rows drawn in hooks.
   let data: uPlot.AlignedData;
   let series: uPlot.Series[];
   let bands: uPlot.Band[] | undefined;
   let full: { yMin: number; yMax: number };
   if (preview.mode === "lines") {
-    data = [preview.x, ...preview.y];
-    series = [
-      {},
-      ...preview.y.map(() => ({
-        // Read on every draw: a new colour needs a redraw, not a rebuild.
-        stroke: (_u: uPlot, seriesIdx: number): string =>
-          display.lineColours?.[seriesIdx - 1] ?? LINE,
-        width: 1,
-        points: { show: false },
-      })),
-    ];
-    full = { yMin: NaN, yMax: NaN };
+    data = [preview.x, new Float32Array(preview.x.length)];
+    series = [{}, { paths: () => null, points: { show: false } }];
+    full = padded(valueRange(preview.y));
+    /** One path per spectrum, kept until the view or the size changes. */
+    let paths: Path2D[] = [];
+    let pathsFor = "";
+    hooks.draw?.push((u) => {
+      const { left, top, width, height } = u.bbox;
+      const x = u.scales["x"];
+      const y = u.scales["y"];
+      const view = [left, top, width, height, x?.min, x?.max, y?.min, y?.max].join();
+      if (view !== pathsFor) {
+        pathsFor = view;
+        // Two points per column: the budget sets how narrow the columns can be.
+        const widest = (2 * width * preview.y.length) / MAX_POINTS;
+        const plan = viewPlan(u, preview.x, Math.max(pixelRatio(), widest));
+        const toY = viewHeight(u);
+        paths = preview.y.map((line) => {
+          const path = new Path2D();
+          traceLine(path, line, plan, toY);
+          return path;
+        });
+      }
+      insidePlot(u, (ctx) => {
+        ctx.lineWidth = pixelRatio();
+        // Each spectrum has its own stroke: overlaps must add up.
+        paths.forEach((path, i) => {
+          ctx.strokeStyle = display.lineColours?.[i] ?? LINE;
+          ctx.stroke(path);
+        });
+      });
+      paintActive(u);
+    });
     hooks.setCursor?.push((u) => {
       const { idx, top } = u.cursor;
       const at = keyboard && keyIdx >= 0 ? keyIdx : idx;
       if (at === null || at === undefined || top === undefined || top < 0) {
+        setActive(u, -1, -1);
         input.onReadout(null);
         return;
       }
@@ -261,9 +343,11 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       const x = preview.x[at];
       const y = preview.y[best]?.[at];
       if (x === undefined || y === undefined) {
+        setActive(u, -1, -1);
         input.onReadout(null);
         return;
       }
+      setActive(u, best, at);
       input.onReadout({ x, y, row: preview.rows?.[best] ?? best });
     });
   } else {
@@ -503,18 +587,48 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       keyboard = false;
     });
   };
-  hooks.ready = [wheelZoom, selectOnClick, pointerTakesOver];
+  const xFirst = preview.x[0] ?? 0;
+  const xLast = preview.x[preview.x.length - 1] ?? 0;
+  const showAll = (): void => {
+    plot.batch(() => {
+      plot.setScale("x", { min: xFirst, max: xLast });
+      plot.setScale("y", { min: full.yMin, max: full.yMax });
+    });
+  };
+  const { onBrushRows } = input;
+  const controls = pointerControls({
+    wheel: "x",
+    locked: input.locked,
+    onReset: showAll,
+    onBrush:
+      onBrushRows === undefined || preview.mode !== "lines"
+        ? undefined
+        : (box) => {
+            onBrushRows(linesInBox(preview.x, preview.y, box).map((i) => preview.rows?.[i] ?? i));
+          },
+  });
+  hooks.ready = [
+    controls.ready,
+    selectOnClick,
+    pointerTakesOver,
+    (u) => {
+      u.over.prepend(activeLayer);
+    },
+  ];
+  hooks.setSelect = [controls.setSelect];
+  hooks.draw?.push(reportArea(input.onArea));
 
-  // Step 5: build; the y range of a density preview is the raster's, so the raster fills the plot.
+  // Step 5: build; the y range is fixed (the raster's, or that of all lines), so moving along x keeps
+  // the vertical scale. "Fit height" changes it.
   const plot = new uPlot(
     {
       width: input.width,
       height: input.height,
       legend: { show: false },
-      cursor: { points: { show: false }, drag: { x: true, y: true, uni: 30 } },
+      cursor: controls.cursor,
       scales: {
         x: { time: false, dir: invertX ? -1 : 1 },
-        y: preview.mode === "density" ? { auto: false, range: [full.yMin, full.yMax] } : {},
+        y: { auto: false, range: () => [full.yMin, full.yMax] },
       },
       axes: [
         { ...axis, label: input.xLabel },
@@ -528,10 +642,36 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     element,
   );
 
-  const xFirst = preview.x[0] ?? 0;
-  const xLast = preview.x[preview.x.length - 1] ?? 0;
   return {
     plot,
+    setLocked: controls.setLocked,
+    setRange: (min, max): void => {
+      if (!controls.isLocked()) plot.setScale("x", { min, max });
+    },
+    fitHeight: (): void => {
+      const { min, max } = plot.scales["x"] ?? {};
+      if (controls.isLocked() || typeof min !== "number" || typeof max !== "number") return;
+      const [first, last] = indexRange(preview.x, min, max);
+      let range: [number, number] | null;
+      if (preview.mode === "lines") {
+        range = valueRange(preview.y, first, last);
+      } else {
+        // The lowest and highest cell of the raster that holds a spectrum.
+        const { bins, counts } = preview;
+        let low = bins;
+        let high = -1;
+        for (let at = first * bins; at < (last + 1) * bins; at++) {
+          if ((counts[at] ?? 0) === 0) continue;
+          low = Math.min(low, at % bins);
+          high = Math.max(high, at % bins);
+        }
+        const cell = (full.yMax - full.yMin) / bins;
+        range = high < 0 ? null : [full.yMin + low * cell, full.yMin + (high + 1) * cell];
+      }
+      if (range === null) return;
+      const { yMin, yMax } = padded(range);
+      plot.setScale("y", { min: yMin, max: yMax });
+    },
     setDisplay: (next: ChartDisplay): void => {
       display = next;
       selectedLines = [];
@@ -545,15 +685,12 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
       plot.redraw(false);
     },
     reset: () => {
-      plot.batch(() => {
-        plot.setScale("x", { min: xFirst, max: xLast });
-        plot.setData(data, true);
-        if (preview.mode === "density") plot.setScale("y", { min: full.yMin, max: full.yMax });
-      });
+      if (!controls.isLocked()) showAll();
     },
     zoomBy: (factor: number): void => {
       const count = preview.x.length;
       const { min, max } = plot.scales["x"] ?? {};
+      if (controls.isLocked()) return;
       if (count < 2 || min === undefined || max === undefined || min === null || max === null) {
         return;
       }

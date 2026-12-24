@@ -1,17 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Accessible, resizing React wrapper for the shared exploration uPlot renderer.
+// Accessible, resizing React wrapper for the shared exploration uPlot renderer: read-out, legend, the
+// view buttons and, under long axes, the range slider.
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { applyView, type ChartView, type PlotArea, readView } from "./chartView";
 import type { ExplorationChart as ChartHandle, ExplorationChartSpec } from "./explorationCharts";
-import { rebuildChart, registerThemeRedraw } from "./palette";
+import { categoricalColour, rebuildChart, registerThemeRedraw } from "./palette";
+import { FitHeightButton, LockViewButton, ResetZoomButton } from "./PlotButtons";
+import { PlotRangeSlider } from "./PlotRangeSlider";
+import { formatValue } from "./units";
+import { useLockView } from "./useLockView";
+
+/** A shorter axis is seen at a glance: its slider would only take space. */
+const LONG_AXIS_POINTS = 20;
+const LONG_AXIS_GROUPS = 8;
+
+/** The line a range slider shows in small, when the plot has a long enough axis for one. */
+function sliderOverview(spec: ExplorationChartSpec) {
+  if (spec.points !== undefined && spec.kind !== "line") return undefined;
+  const line = spec.lines?.[0] ?? spec;
+  if (spec.categories !== undefined) {
+    return spec.categories.length > LONG_AXIS_GROUPS ? line : undefined;
+  }
+  return spec.histogram !== undefined || line.x.length > LONG_AXIS_POINTS ? line : undefined;
+}
+
+/** Two specs with the same axes: a new chart for the second one keeps the zoom of the first. */
+const axesOf = (spec: ExplorationChartSpec): string =>
+  [spec.kind, spec.xLabel, spec.yLabel, ...spec.xRange, ...spec.yRange].join("|");
 
 export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ChartHandle | null>(null);
+  const before = useRef<{ axes: string; view: ChartView } | null>(null);
   const [readout, setReadout] = useState<string | null>(null);
+  const [area, setArea] = useState<PlotArea | null>(null);
   const [failed, setFailed] = useState(false);
+  const { locked, toggle, isLocked } = useLockView(chart);
   const summaryId = useId();
 
   useEffect(() => {
@@ -32,9 +59,16 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
             spec,
             { width: element.clientWidth, height: element.clientHeight },
             setReadout,
+            { locked: isLocked(), onArea: setArea },
           );
         let current = build();
         built = chart.current = current;
+        const last = before.current;
+        const reaches =
+          last !== null && last.view.x[0] < spec.xRange[1] && last.view.x[1] > spec.xRange[0];
+        if (last !== null && (last.axes === axesOf(spec) || (isLocked() && reaches))) {
+          applyView(current.plot, last.view);
+        }
         unregister = registerThemeRedraw(() => {
           current = rebuildChart(current, build);
           built = chart.current = current;
@@ -55,34 +89,84 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
       unregister?.();
       observer?.disconnect();
       chart.current = null;
+      const view = built === null ? null : readView(built.plot);
+      if (view !== null) before.current = { axes: axesOf(spec), view };
       built?.destroy();
     };
-  }, [spec]);
+  }, [spec, isLocked]);
+
+  const overview = sliderOverview(spec);
+  const points =
+    spec.lines?.reduce((sum, line) => sum + line.x.length, 0) ??
+    spec.points?.length ??
+    spec.x.length;
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <LockViewButton locked={locked} onToggle={toggle} />
+        <FitHeightButton locked={locked} onClick={() => chart.current?.fitHeight()} />
+        <ResetZoomButton locked={locked} onClick={() => chart.current?.reset()} />
+      </div>
+      {/* Two lines are always kept, and the text never widens the panel: the plot must not move. */}
       <p
         aria-live="polite"
-        className="text-muted-foreground min-h-5 truncate font-mono text-xs tabular-nums"
+        className="text-muted-foreground line-clamp-2 min-h-[2lh] w-0 min-w-full font-mono text-xs break-words tabular-nums"
       >
         {readout ?? t("plots.exploration.hover_hint")}
       </p>
+      {spec.legend !== undefined && spec.legend.length > 1 && (
+        <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          {spec.legend.map((label, index) => (
+            <li key={index} className="flex min-w-0 items-center gap-1">
+              <span
+                aria-hidden
+                className="size-3 shrink-0 rounded-sm border"
+                style={{ backgroundColor: categoricalColour(index) }}
+              />
+              <span className="text-muted-foreground truncate">{label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {failed ? (
         <p role="alert" className="text-state-error text-xs">
           {t("plots.exploration.failed")}
         </p>
       ) : (
-        <div
-          ref={container}
-          role="img"
-          aria-label={spec.title}
-          aria-describedby={summaryId}
-          data-plot-kind={spec.kind}
-          data-x-label={spec.xLabel}
-          data-y-label={spec.yLabel}
-          data-point-count={spec.points?.length ?? spec.x.length}
-          className="bg-surface h-[clamp(16rem,32vh,26rem)] w-full min-w-0 overflow-hidden rounded-md border"
-        />
+        <>
+          <div
+            ref={container}
+            role="img"
+            aria-label={spec.title}
+            aria-describedby={summaryId}
+            data-plot-kind={spec.kind}
+            data-x-label={spec.xLabel}
+            data-y-label={spec.yLabel}
+            data-point-count={points}
+            className="bg-surface h-[clamp(16rem,32vh,26rem)] w-full min-w-0 overflow-hidden rounded-md border"
+          />
+          {overview !== undefined && (
+            <PlotRangeSlider
+              min={spec.xRange[0]}
+              max={spec.xRange[1]}
+              value={area === null ? spec.xRange : [area.min, area.max]}
+              onChange={([from, to]) => chart.current?.setRange(from, to)}
+              label={spec.xLabel}
+              valueText={(value) =>
+                spec.categories === undefined
+                  ? formatValue(value).replaceAll("-", "−")
+                  : (spec.categories[
+                      Math.min(Math.max(Math.round(value), 0), spec.categories.length - 1)
+                    ] ?? "")
+              }
+              inverted={spec.xDirection === -1}
+              disabled={locked}
+              overview={overview}
+              {...(area === null ? {} : { area })}
+            />
+          )}
+        </>
       )}
       <p id={summaryId} className="sr-only">
         {spec.summary}
