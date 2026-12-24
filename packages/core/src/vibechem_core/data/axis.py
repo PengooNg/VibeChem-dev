@@ -23,6 +23,24 @@ AxisUnit = Literal["nm", "cm-1", "um", "index"]
 AXIS_UNITS: tuple[AxisUnit, ...] = get_args(AxisUnit)
 
 
+GAP_FACTOR = 10.0
+GAP_NEIGHBOURS = 3
+
+
+def gap_steps(steps: NDArray[np.float64]) -> NDArray[np.bool_]:
+    """Which of the axis steps (their sizes, in axis order) cross a removed region.
+
+    A gap is more than ``GAP_FACTOR`` times wider than the smallest of the ``GAP_NEIGHBOURS``
+    steps before it and than the smallest of those after it (METHODS.md#normalise). Steps that
+    grow in one direction, as on wavelengths converted from wavenumbers, are no gaps, and
+    neither are the first and the last step.
+    """
+    k = GAP_NEIGHBOURS
+    padded = np.pad(np.asarray(steps, dtype=np.float64), k, constant_values=np.inf)
+    smallest = np.lib.stride_tricks.sliding_window_view(padded, k).min(axis=1)
+    return steps > GAP_FACTOR * np.maximum(smallest[: steps.size], smallest[k + 1 :])
+
+
 @dataclass(frozen=True, eq=False)
 class Axis:
     """Spectral axis: one value per variable, strictly monotonic, with a unit.

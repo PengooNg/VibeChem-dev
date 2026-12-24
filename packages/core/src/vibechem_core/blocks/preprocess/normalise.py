@@ -45,13 +45,10 @@ from vibechem_core.blocks.preprocess import (
     check_axis,
 )
 from vibechem_core.data import SpectralDataset
+from vibechem_core.data.axis import gap_steps
 from vibechem_core.errors import BlockInputError, ErrorParam
 
 METHODS = ("vector", "min_max", "area", "attribute")
-# Area: a step this many times wider than the typical step around it is a gap, and "around" is
-# this many steps on each side (METHODS.md#normalise).
-GAP_FACTOR = 10.0
-GAP_NEIGHBOURS = 3
 
 
 @dataclass(frozen=True)
@@ -70,21 +67,6 @@ class NormaliseParams:
 
 def _positions(mask: NDArray[np.bool_]) -> list[ErrorParam]:
     return [int(i) for i in np.flatnonzero(mask)]
-
-
-def _gaps(steps: NDArray[np.float64]) -> NDArray[np.bool_]:
-    """Steps across a removed region: far wider than the median of the steps next to them.
-
-    Compared with the steps near it, not with the whole axis: on wavelengths converted from
-    wavenumbers the steps grow smoothly, up to a hundredfold.
-    """
-    if steps.size < 2:
-        return np.zeros(steps.shape, dtype=bool)
-    k = GAP_NEIGHBOURS
-    around = np.lib.stride_tricks.sliding_window_view(
-        np.pad(steps, k, constant_values=np.nan), 2 * k + 1
-    )
-    return steps > GAP_FACTOR * np.nanmedian(np.delete(around, k, axis=1), axis=1)
 
 
 class Normalise(Block):
@@ -117,7 +99,7 @@ class Normalise(Block):
             # positive area as an ascending axis. A step across a gap (a range that was cut
             # out) has no signal under it and does not count.
             steps = np.abs(np.diff(spectra.axis.values))
-            steps[_gaps(steps)] = 0.0
+            steps[gap_steps(steps)] = 0.0
             divisor = (0.5 * (X[:, 1:] + X[:, :-1]) * steps).sum(axis=1, keepdims=True)
             self._reject(~(divisor.ravel() > 0), BLOCK_DIVISOR_INVALID)
         else:

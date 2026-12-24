@@ -270,3 +270,43 @@ def test_value_at_cuts_an_open_range_to_the_axis() -> None:
         params = parse_params(IntegrateParams, {"method": "value_at", "ranges": ranges})
         table = BandIntegration().apply(ds, params)
         assert next(v[0] for k, v in table.items() if k.startswith("value_at")) == value
+
+
+GAP_AXIS = [0.0, 1.0, 2.0, 3.0, 100.0, 101.0, 102.0, 103.0]
+
+
+@pytest.mark.parametrize("descending", [False, True])
+@pytest.mark.parametrize("method", ["area_zero", "area_separate_baseline", "area_baseline_abs"])
+def test_an_area_leaves_out_the_gap_of_a_cut(method: str, descending: bool) -> None:
+    """Audit R5: a flat signal of 1 on 0-3 and 100-103 had area 103 instead of 6."""
+    level = 1.0 if method == "area_zero" else 0.0
+    row = np.ones(8) if level else np.array([0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+    axis = np.array(GAP_AXIS)
+    ds = make_dataset(
+        row[None, ::-1] if descending else row[None], axis[::-1] if descending else axis
+    )
+    table = BandIntegration().apply(ds, IntegrateParams(method=method, ranges=((0.0, 103.0),)))
+    column = next(k for k in table if k not in ("row_index", "sample_id"))
+    assert float(table[column][0]) == pytest.approx(6.0 if level else 2.0, rel=1e-12)
+
+
+def test_a_band_that_only_crosses_the_gap_has_no_area() -> None:
+    ds = make_dataset([[1.0] * 8], GAP_AXIS)
+    with pytest.raises(ParamError) as info:
+        BandIntegration().apply(ds, IntegrateParams(method="area_zero", ranges=((3.0, 100.0),)))
+    assert info.value.params["param_id"] == "ranges"
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_value_at_refuses_a_wavelength_inside_the_gap(descending: bool) -> None:
+    """Audit R5: 60 gave the value at 100."""
+    axis = GAP_AXIS[::-1] if descending else GAP_AXIS
+    ds = make_dataset([list(map(float, axis))], axis)
+    for target, found in ((3.9, 3.0), (99.2, 100.0)):  # within one step of a kept point
+        out = BandIntegration().apply(
+            ds, IntegrateParams(method="value_at", ranges=((target, target),))
+        )
+        assert float(next(v for k, v in out.items() if k.startswith("value"))[0]) == found
+    with pytest.raises(ParamError) as info:
+        BandIntegration().apply(ds, IntegrateParams(method="value_at", ranges=((60.0, 60.0),)))
+    assert info.value.params["constraint"] == "wavelength <= 3 or >= 100"

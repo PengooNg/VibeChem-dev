@@ -271,8 +271,19 @@ def test_area_leaves_out_both_gaps_around_a_lone_point() -> None:
         1e7 / np.linspace(400.0, 4000.0, 10),
         np.r_[np.arange(400.0, 1000.0, 1.0), np.arange(1000.0, 4000.0, 16.0)],  # two detectors
         np.array([1.0, 50.0]),
+        1e7 / np.arange(4.0, 4000.0, 8.0),  # audit R6: the first step was lost
+        np.array([1200.0, 1202.0, 1204.0, 1600.0, 2000.0]),  # and most of a filter instrument
     ],
-    ids=["uniform", "converted", "extreme", "coarse", "two detectors", "two points"],
+    ids=[
+        "uniform",
+        "converted",
+        "extreme",
+        "coarse",
+        "two detectors",
+        "two points",
+        "small first",
+        "filters",
+    ],
 )
 def test_area_without_a_gap_is_bit_for_bit_the_trapezoid_rule(axis: Any) -> None:
     X = np.random.default_rng(12).uniform(0.5, 2.0, size=(3, axis.size))

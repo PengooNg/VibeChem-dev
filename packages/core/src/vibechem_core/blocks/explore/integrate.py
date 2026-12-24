@@ -7,7 +7,7 @@
 # Changes: Orange Table/Qt/bottleneck plumbing replaced by SpectralDataset, NumPy,
 # SciPy trapezoid and a Table output; NaN interpolation dropped (METHODS.md N1);
 # empty band ranges raise BLOCK_PARAM_INVALID instead of returning NaN; so do an area over a
-# single point and a value_at outside the axis.
+# single point and a value_at outside the axis. Areas leave out the gap of a cut.
 """
 Block:          Band integration (area, peak height, peak position, value at x)
 Class:          explore
@@ -46,6 +46,7 @@ from scipy import integrate as sp_integrate  # pyright: ignore[reportMissingType
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, WavelengthRanges, port
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import SpectralDataset
+from vibechem_core.data.axis import gap_steps
 from vibechem_core.errors import BlockInputError, ParamError
 
 METHODS = (
@@ -87,7 +88,8 @@ def nearest_point(axis: NDArray[np.float64], target: float, param_id: str) -> in
     """Position of the axis point closest to ``target`` (also used by the ``stats.*`` blocks).
 
     ``BLOCK_PARAM_INVALID`` when ``target`` lies more than one axis step outside the axis (the
-    step at that end; a one-point axis has none), relative tolerance 1e-9 as in ``check_axis``.
+    step at that end; a one-point axis has none) or inside a region that was cut out (the step
+    next to it), relative tolerance 1e-9 as in ``check_axis``.
     """
     idx = int(np.argmin(np.abs(axis - target)))
     first, last = float(axis.min()), float(axis.max())
@@ -102,7 +104,29 @@ def nearest_point(axis: NDArray[np.float64], target: float, param_id: str) -> in
                     "constraint": f"{first:.10g} <= wavelength <= {last:.10g}",
                 },
             )
+        return idx
+    x = np.sort(axis)
+    steps = np.diff(x)
+    at = int(np.searchsorted(x, target, side="right")) - 1  # x[at] <= target < x[at + 1]
+    if at < steps.size and gap_steps(steps)[at]:
+        near = 1.0 + 1e-9
+        if target - x[at] > near * steps[at - 1] and x[at + 1] - target > near * steps[at + 1]:
+            limits = f"wavelength <= {x[at]:.10g} or >= {x[at + 1]:.10g}"
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {"param_id": param_id, "reason": "constraint", "constraint": limits},
+            )
     return idx
+
+
+def _area(
+    y: NDArray[np.float64], x: NDArray[np.float64], gaps: NDArray[np.bool_]
+) -> NDArray[np.float64]:
+    """Trapezoid rule over every row of ``y``; a step across a gap has no signal under it."""
+    if not gaps.any():
+        return np.asarray(cast(Any, sp_integrate).trapezoid(y, x, axis=1), dtype=np.float64)
+    steps = np.where(gaps, 0.0, np.diff(x))
+    return (0.5 * (y[:, 1:] + y[:, :-1]) * steps).sum(axis=1)
 
 
 def _edge_baseline(x: NDArray[np.float64], y: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -196,12 +220,13 @@ class BandIntegration(Block):
             x_sorted = axis
             X_sorted = X
 
+        axis_gaps = gap_steps(np.diff(x_sorted))
+
         table: dict[str, NDArray[Any]] = {
             "row_index": spectra.row_index,
             "sample_id": np.array(spectra.sample_ids, dtype=np.str_),
         }
         used = {"row_index", "sample_id"}
-        trapezoid_fn: Any = cast(Any, sp_integrate).trapezoid
 
         baseline_pairs: tuple[tuple[float, float], ...] | None = None
         if params.method == "area_separate_baseline":
@@ -235,9 +260,10 @@ class BandIntegration(Block):
             # for an area a band of one point (it has no width)
             start = int(np.searchsorted(x_sorted, lo, side="left"))
             stop = int(np.searchsorted(x_sorted, hi, side="right"))
-            needed = 2 if params.method in _AREA_METHODS else 1
-            if stop - start < needed:
-                at_least = "two axis points" if needed == 2 else "one axis point"
+            gaps = axis_gaps[start : max(start, stop - 1)]
+            needs_area = params.method in _AREA_METHODS
+            if stop - start < 1 or (needs_area and gaps.all()):  # a gap has no width either
+                at_least = "two axis points" if needs_area else "one axis point"
                 raise ParamError(
                     BLOCK_PARAM_INVALID,
                     {
@@ -261,9 +287,9 @@ class BandIntegration(Block):
 
             # Step 4: Compute trapezoidal area, peak height or peak position
             if params.method in ("area_baseline", "area_separate_baseline", "area_zero"):
-                values = np.asarray(trapezoid_fn(signal, x_s, axis=1), dtype=np.float64)
+                values = _area(signal, x_s, gaps)
             elif params.method == "area_baseline_abs":
-                values = np.asarray(trapezoid_fn(np.abs(signal), x_s, axis=1), dtype=np.float64)
+                values = _area(np.abs(signal), x_s, gaps)
             elif params.method in ("peak_height_baseline", "peak_height_zero"):
                 values = np.max(signal, axis=1).astype(np.float64, copy=False)
             else:  # peak_position_baseline / peak_position_zero
