@@ -11,7 +11,7 @@ import { _electron as electron, expect, type Page, test } from "@playwright/test
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
-import { clickOpenProject, openProjectButton } from "./qa";
+import { clickOpenProject, openProjectButton, toggleJobs } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -167,9 +167,8 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
     await api(`${at}/close`, { method: "POST" });
 
     await clickOpenProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved");
-    await window.getByRole("tab", { name: /Jobs/ }).click();
-    const jobs = window.getByRole("region", { name: "Jobs" });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
+    const jobs = await toggleJobs(window);
     await watchProgress(window);
 
     const start = () =>

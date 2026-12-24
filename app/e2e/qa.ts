@@ -166,6 +166,12 @@ export async function expectDataset(
   await closeBlockPanel(window);
 }
 
+/** Open or close the Jobs panel, behind the CPU · RAM button of the top bar. */
+export async function toggleJobs(window: Page): Promise<Locator> {
+  await window.getByTestId("resource-meter").locator('button[aria-haspopup="dialog"]').click();
+  return window.getByRole("region", { name: "Jobs" });
+}
+
 /** The Right drawer: a strip of four icons while it is closed, else a card with four tabs. */
 export const rightDrawer = (window: Page) =>
   window.getByRole("complementary", { name: "Data and results" });
@@ -254,4 +260,49 @@ export async function runAll(
     })
     .toBe("succeeded");
   return mine();
+}
+
+/** Select one block on the canvas and show its results in the Right drawer. */
+export async function showResults(window: Page, id: string): Promise<Locator> {
+  const block = nodeOnCanvas(window, id);
+  await expect(block).toBeVisible({ timeout: 15_000 });
+  await block.focus();
+  await window.keyboard.press("Space"); // selects only; Enter opens the settings or the data source
+  await expect(block).toHaveClass(/selected/, { timeout: 10_000 });
+  return openDrawerTab(window, "Results");
+}
+
+/** True when some canvas under `plot` holds more than one colour, so more than its background. */
+async function canvasHasInk(plot: Locator): Promise<boolean> {
+  return plot.locator("canvas").evaluateAll((canvases) =>
+    canvases.some((element) => {
+      const canvas = element as HTMLCanvasElement;
+      if (canvas.width === 0 || canvas.height === 0) return false;
+      const ctx = canvas.getContext("2d");
+      if (ctx === null) return false;
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const colours = new Set<string>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        if ((pixels[i + 3] ?? 0) === 0) continue;
+        colours.add(
+          `${String(pixels[i])},${String(pixels[i + 1])},${String(pixels[i + 2])},${String(pixels[i + 3])}`,
+        );
+        if (colours.size > 1) return true;
+      }
+      return false;
+    }),
+  );
+}
+
+/** The one chart of `kind` under `scope`: drawn, with its axes named and a text alternative. */
+export async function expectDrawnChart(scope: Locator, kind: string): Promise<Locator> {
+  const plot = scope.locator(`[role="img"][data-plot-kind="${kind}"]`);
+  await expect(plot).toBeVisible({ timeout: 30_000 });
+  // An ungrouped box or violin plot has nothing to name on x.
+  if (kind !== "box_violin") await expect(plot).toHaveAttribute("data-x-label", /\S/);
+  await expect(plot).toHaveAttribute("data-y-label", /\S/);
+  await expect(plot.locator("canvas").first()).toBeVisible();
+  await expect.poll(() => canvasHasInk(plot), { timeout: 10_000 }).toBe(true);
+  await expect(plot).toHaveAccessibleDescription(/.{20,}/);
+  return plot;
 }

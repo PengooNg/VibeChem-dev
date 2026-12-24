@@ -141,7 +141,6 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     const window = await roomy(app);
     await expect(openProjectButton(window)).toBeVisible({ timeout: 90_000 });
     const savedPipeline = await seed(window, folder);
-    await window.getByRole("button", { name: "Collapse drawer" }).click();
     await clickOpenProject(window);
     await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
       timeout: 15_000,

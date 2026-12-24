@@ -31,7 +31,9 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     // Tab 1 holds a Dataset → SNV pipeline over gasoline NIR.
     await seedSnvProject(window, folder);
     await clickOpenProject(window, { timeout: 90_000 });
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 15_000,
+    });
     const tabs = window.getByRole("tablist", { name: "Pipelines" });
     await expect(tabs.getByRole("tab")).toHaveCount(1);
 
