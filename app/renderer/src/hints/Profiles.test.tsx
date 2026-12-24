@@ -9,10 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindHints, markUsed, useHints } from "./hintsState";
 import { ProfileMenu } from "./ProfileMenu";
 import { ProfileSettingsSection, ShowHintsAgain } from "./ProfileSettingsSection";
-import { type ProfileList, type ProfilesBridge, useProfiles } from "./profilesState";
+import { emptySettings, type ProfileList, type ProfilesBridge, useProfiles } from "./profilesState";
 
-const ann = { id: "a", name: "Ann", settings: { seenHints: ["drag_from_port"] } };
-const bob = { id: "b", name: "Bob", settings: {} };
+const ann = {
+  id: "a",
+  name: "Ann",
+  settings: { ...emptySettings(), seenHints: ["drag_from_port"] },
+};
+const bob = { id: "b", name: "Bob", settings: emptySettings() };
 
 function fakeBridge(start: ProfileList) {
   let list = start;
@@ -20,7 +24,10 @@ function fakeBridge(start: ProfileList) {
   return {
     list: vi.fn(() => Promise.resolve(list)),
     create: vi.fn((name: string) =>
-      set({ profiles: [...list.profiles, { id: "n", name, settings: {} }], activeId: "n" }),
+      set({
+        profiles: [...list.profiles, { id: "n", name, settings: emptySettings() }],
+        activeId: "n",
+      }),
     ),
     switchTo: vi.fn((activeId: string | null) => set({ ...list, activeId })),
     update: vi.fn(() => Promise.resolve()),
@@ -29,7 +36,10 @@ function fakeBridge(start: ProfileList) {
     ),
     exportProfile: vi.fn(() => Promise.resolve()),
     importProfile: vi.fn(() =>
-      set({ ...list, profiles: [...list.profiles, { id: "i", name: "Imported", settings: {} }] }),
+      set({
+        ...list,
+        profiles: [...list.profiles, { id: "i", name: "Imported", settings: emptySettings() }],
+      }),
     ),
   } satisfies ProfilesBridge;
 }

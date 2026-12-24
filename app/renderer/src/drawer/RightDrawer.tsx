@@ -25,7 +25,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { isEmptyDatasetId } from "@/data/importData";
+import { markUsed } from "@/hints/hintsState";
+import { usePopOutHint } from "@/hints/useHintTriggers";
 import { useLearn } from "@/learn/state";
+import { usePipeline } from "@/state/pipeline";
+import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { DUR_DRAWER_IN, EASE_DRAWER } from "@/ui/motion";
 
@@ -59,6 +64,22 @@ const KEY_STEP = 5;
 const TIP_DELAY_MS = 400;
 const ICON_BUTTON =
   "text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2";
+
+/** Data lists some result or dataset, or Results shows the selected block's: worth a window. */
+function useHasResult(tab: DrawerTab): boolean {
+  const selected = useSelectedNode()?.id;
+  const hasDataset = usePipeline((s) =>
+    s.nodes.some(
+      (n) => n.data.blockId === "data.dataset" && !isEmptyDatasetId(n.data.params?.["dataset_id"]),
+    ),
+  );
+  return useRun((s) => {
+    const ran = (run: (typeof s.nodes)[string] | undefined) =>
+      run?.state === "done" || run?.stored === true;
+    if (tab === "data") return hasDataset || Object.values(s.nodes).some(ran);
+    return tab === "results" && selected !== undefined && ran(s.nodes[selected]);
+  });
+}
 
 /** The block Docs shows: the last one selected, or asked for by a "Learn more" link. */
 function useDocsBlock(): [string | null, (blockId: string) => void] {
@@ -174,6 +195,12 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
   const moveFocus = useRef(false);
   /** Slide in only for a mouse click; the keyboard and code get the card at once (UI_GUIDE §1.3). */
   const [slide, setSlide] = useState(false);
+  const popOutButton = useRef<HTMLButtonElement>(null);
+  const hasResult = useHasResult(tab);
+  usePopOutHint(
+    popOutButton,
+    open && !hidden && !poppedOut.includes(tab as PopOutTab) && hasResult,
+  );
 
   useEffect(() => {
     if (!moveFocus.current) return;
@@ -346,10 +373,12 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
         </div>
         {canPopOut !== null && !poppedOut.includes(canPopOut) && onPopOut !== undefined && (
           <button
+            ref={popOutButton}
             type="button"
             aria-label={popOutText}
             title={popOutText}
             onClick={() => {
+              markUsed("drag_plot_out");
               onPopOut(canPopOut);
             }}
             className={ICON_BUTTON}

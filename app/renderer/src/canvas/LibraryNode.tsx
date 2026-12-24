@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
 import { isEmptyDatasetId } from "@/data/importData";
+import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
 import { openBlockPanel } from "@/panel/popoutLink";
@@ -611,12 +612,15 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const inputs = widgetPorts(block.inputs, "target", wiredIn);
   const outs = widgetPorts(outputs, "source", wiredOut);
   const markers = (
-    <NodeMarkers
-      validates={
-        block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results")
-      }
-      locked={locked.length > 0}
-    />
+    <>
+      <NodeMarkers
+        validates={
+          block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results")
+        }
+        locked={locked.length > 0}
+      />
+      {waits && limit !== null && <WaitingBlockHint nodeId={id} />}
+    </>
   );
 
   if (hasPills) {

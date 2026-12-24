@@ -6,6 +6,7 @@ import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 import { pollExport } from "@/api/exportPoll";
+import { ranManually } from "@/hints/hintsState";
 import i18next from "@/i18n";
 
 import { selectedTargets, useCanvasView } from "./canvasView";
@@ -156,7 +157,10 @@ export async function startRun(options: {
   if (project === null) return null;
   if (lane === "manual" && useExecution.getState().manualRunId !== null) return null;
   useExecution.setState({ refusalKey: null });
-  if (lane === "manual") useExecution.setState({ error: null, refusalKey: null });
+  if (lane === "manual") {
+    useExecution.setState({ error: null, refusalKey: null });
+    ranManually(options.targets ?? []); // before the run state redraws the waiting blocks
+  }
   try {
     await flush();
     const meta = usePipeline.getState().meta;

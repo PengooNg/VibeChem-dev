@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
 import { importErrorText, importFile } from "@/data/importData";
+import { useStopAutoRunHint } from "@/hints/useHintTriggers";
 import { ExecutionToolbar } from "@/jobs/ExecutionToolbar";
 import { ProgressPill } from "@/jobs/ProgressPill";
 import { ResourceMeter } from "@/jobs/ResourceMeter";
@@ -77,6 +78,8 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const predictOpen = usePredict((s) => s.open);
   const requestFocusNode = useExecution((s) => s.requestFocusNode);
   const importButton = useRef<HTMLButtonElement>(null);
+  const runTools = useRef<HTMLDivElement>(null);
+  useStopAutoRunHint(runTools);
   useAutosave();
 
   const pick = useMutation({
@@ -262,7 +265,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         <div className="flex min-w-28 flex-1 basis-0 justify-center">
           <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           <ExecutionToolbar />
           <ResourceMeter />
           <SettingsMenu />

@@ -25,6 +25,7 @@ import { useDrawer } from "./drawer/drawerState";
 import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
 import { HintPopup } from "./hints/HintPopup";
+import { markUsed } from "./hints/hintsState";
 import { loadProfiles } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { useLearn } from "./learn/state";
@@ -180,7 +181,14 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
           <BlockPanel
             jobSize={jobSize}
             onOpenDocs={openDocs}
-            onPopOut={canPopOut ? (nodeId) => void popOut("panel", nodeId) : undefined}
+            onPopOut={
+              canPopOut
+                ? (nodeId) => {
+                    markUsed("drag_plot_out");
+                    void popOut("panel", nodeId);
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -319,7 +327,7 @@ export function App() {
   const [showLibrary, setShowLibrary] = useState(true);
   const [figureOpen, setFigureOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  // At start, so the active profile's hints apply before the first one could show.
+  // At start, so the active profile's settings apply, and its hints before the first one could show.
   useEffect(() => {
     void loadProfiles();
   }, []);

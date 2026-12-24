@@ -115,6 +115,22 @@ export function showHint(id: HintId, anchor: Element): boolean {
   return true;
 }
 
+/** The blocks drawn now that wait because they are over the auto-run limit. */
+const waiting = new Set<string>();
+
+/** Returns the way to stop, for when the block no longer waits. */
+export function watchWaitingBlock(nodeId: string): () => void {
+  waiting.add(nodeId);
+  return () => void waiting.delete(nodeId);
+}
+
+/** A run the user started (no targets: all blocks): running a waiting block ends its hint. */
+export function ranManually(targets: readonly string[]): void {
+  if (targets.length === 0 ? waiting.size > 0 : targets.some((id) => waiting.has(id))) {
+    markUsed("block_waiting");
+  }
+}
+
 /** Takes the hint away without counting it: it could not be read (its anchor left the page). */
 export function closeHint(): void {
   const { activeHint } = useHints.getState();
