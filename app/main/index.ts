@@ -44,6 +44,7 @@ import {
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
+import { prepareExampleData } from "./exampleData";
 import {
   ABOUT_CREDITS,
   citeStrings,
@@ -646,6 +647,9 @@ void app.whenReady().then(() => {
       return listener(event, ...args);
     });
   };
+
+  // Help → Example data: the path of the example file, written in the profile folder.
+  handle("example:prepare", () => prepareExampleData(app.getPath("userData")));
 
   // Named sets of defaults (plan_phase7.md §3.3). profiles.ts checks every value from the page.
   const profiles = createProfilesStore(join(app.getPath("userData"), "profiles.json"));

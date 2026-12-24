@@ -3,10 +3,17 @@
 //
 // `pnpm e2e` builds main + preload first; Playwright serves the renderer with Vite and each
 // test launches Electron, which starts the dev engine (main/engine.ts, needs `uv sync`).
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { defineConfig } from "@playwright/test";
 
 /** Renderer port; `VIBECHEM_E2E_PORT` picks another when 5179 is taken. */
 export const RENDERER_PORT = Number(process.env["VIBECHEM_E2E_PORT"] ?? 5179);
+
+// The engine of every test caches its results here, never in the user's own cache folder; the specs
+// hand their environment to Electron. `withApp` (e2e/qa.ts) puts them in its throwaway profile.
+process.env["VIBECHEM_CACHE_DIR"] ??= join(tmpdir(), "vibechem-e2e-cache");
 
 export default defineConfig({
   testDir: "e2e",

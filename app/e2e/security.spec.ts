@@ -96,6 +96,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "discardReport",
         "dismissRecovery",
         "engine",
+        "exampleData",
         "nativeEdit",
         "onEngineStatus",
         "onMenuCommand",

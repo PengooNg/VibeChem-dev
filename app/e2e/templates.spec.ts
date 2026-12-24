@@ -11,6 +11,8 @@ import { expect, test } from "@playwright/test";
 
 import {
   autoRunOff,
+  clickAppMenu,
+  clickNewProject,
   engineEvents,
   nodeOnCanvas,
   openProject,
@@ -18,7 +20,7 @@ import {
   runAll,
   withApp,
 } from "./qa";
-import { engineApi, importCsv, node, seedPipeline } from "./seed";
+import { engineApi, importCsv, node, projectDatasets, seedPipeline } from "./seed";
 
 test("start from the NIR PLS template, run nested CV and export its HTML report", async () => {
   test.setTimeout(240_000);
@@ -38,9 +40,11 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
     await window.getByRole("button", { name: /^NIR calibration: PLS with nested CV/ }).click();
 
     // The template's nodes are on the canvas and the blank starting tab has been replaced.
-    for (const id of ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_folds", "nd_cv"]) {
+    // Its folds are a test of the Validation node, not a block of their own.
+    for (const id of ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_cv"]) {
       await expect(nodeOnCanvas(window, id)).toBeVisible({ timeout: 15_000 });
     }
+    await expect(window.locator(".react-flow__node")).toHaveCount(5);
     await expect(tabs.getByRole("tab")).toHaveCount(1);
     await expect(tabs.getByRole("tab")).toHaveText("NIR calibration: PLS with nested CV");
 
@@ -64,6 +68,40 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
+  });
+});
+
+test("Example data: from the start screen and Help, into the NIR PLS template, which runs", async () => {
+  test.setTimeout(240_000);
+  await withApp(async (folder, launch) => {
+    const { app, window } = await launch();
+    await clickNewProject(window);
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 30_000,
+    });
+    await autoRunOff(window);
+    const main = window.getByRole("main");
+    const panel = window.getByRole("dialog", { name: "Import data" });
+    const commit = panel.getByRole("button", { name: "Import", exact: true });
+
+    // The start screen opens the import window on the example; no file dialog is asked.
+    await main.getByRole("button", { name: "Example data" }).click();
+    await expect(commit).toBeEnabled({ timeout: 30_000 });
+    await expect(panel).toContainText("example-wheat-nir");
+    await window.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    // Help → Example data fills the template's empty Dataset block.
+    await main.getByRole("button", { name: /^NIR calibration: PLS with nested CV/ }).click();
+    await expect(nodeOnCanvas(window, "nd_cv")).toBeVisible({ timeout: 15_000 });
+    await clickAppMenu(app, "help.example_data");
+    await commit.click({ timeout: 30_000 });
+    await expect(panel).toBeHidden({ timeout: 30_000 });
+    await expect(window.locator(".react-flow__node")).toHaveCount(5);
+    expect(await projectDatasets(window, folder)).toMatchObject([
+      { n_samples: 18, n_variables: 40 },
+    ]);
+    await runAll(window, await engineEvents(window));
   });
 });
 

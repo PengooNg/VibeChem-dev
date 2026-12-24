@@ -34,7 +34,7 @@ import {
 } from "./seed";
 
 const NIR_CARD = { name: /^NIR calibration: PLS with nested CV/ };
-const NIR_NODES = ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_folds", "nd_cv"];
+const NIR_NODES = ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_cv"];
 
 const blocks = (window: Page) => window.locator(".react-flow__node");
 const badge = (window: Page, id: string, kind: string) =>
@@ -200,7 +200,7 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     const ddof = panel.locator('[data-param-id="ddof"]').getByRole("radio");
     await inspect(window, nodeOnCanvas(window, "nd_snv").getByText("SNV"), ddof.first());
     await expect(panel).toBeFocused();
-    await nodeOnCanvas(window, "nd_baseline").getByText("Baseline correction").click();
+    await nodeOnCanvas(window, "nd_baseline").getByText("Baseline", { exact: true }).click();
     await expect(panel.getByRole("heading", { name: "Baseline correction" })).toBeVisible();
     await expect(panel.locator("[data-param-id]").first()).toBeVisible();
     expect(

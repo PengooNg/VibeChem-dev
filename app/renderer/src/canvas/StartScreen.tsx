@@ -3,7 +3,7 @@
 // U07). Without a project: make or open one. With one: import data, use a dataset the project
 // already has, or start from a template.
 import { useQuery } from "@tanstack/react-query";
-import { FileUp, FolderOpen, FolderPlus } from "lucide-react";
+import { FileSpreadsheet, FileUp, FolderOpen, FolderPlus } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +21,8 @@ export interface StartScreenProps {
   projectId: string | undefined;
   /** Pick a data file for the open project. */
   onImport: () => void;
+  /** Import the example data set into the open project. */
+  onExampleData: () => void;
   /** Why the last import started here failed. */
   importError: Error | null;
 }
@@ -117,7 +119,12 @@ function Welcome() {
   );
 }
 
-function StartData({ projectId, onImport, importError }: StartScreenProps & { projectId: string }) {
+function StartData({
+  projectId,
+  onImport,
+  onExampleData,
+  importError,
+}: StartScreenProps & { projectId: string }) {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -133,10 +140,16 @@ function StartData({ projectId, onImport, importError }: StartScreenProps & { pr
           {importErrorText(importError, t)}
         </p>
       )}
-      <Button variant="primary" className="self-start" onClick={onImport}>
-        <FileUp aria-hidden size={16} />
-        {t("import.button")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" onClick={onImport}>
+          <FileUp aria-hidden size={16} />
+          {t("import.button")}
+        </Button>
+        <Button onClick={onExampleData}>
+          <FileSpreadsheet aria-hidden size={16} />
+          {t("app_menu.example_data", { defaultValue: "Example data" })}
+        </Button>
+      </div>
       <ExistingDatasets projectId={projectId} />
     </section>
   );

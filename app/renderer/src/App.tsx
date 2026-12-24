@@ -58,7 +58,7 @@ import {
 import { ReportProblemModal } from "./shell/ReportProblemModal";
 import { UpdateNotice } from "./settings/UpdateNotice";
 import { useCanvasView } from "./state/canvasView";
-import { registerCommandHandler, useMenuCommandBridge } from "./state/commands";
+import { dispatchCommand, registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { startRun, useExecution } from "./state/execution";
 import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
@@ -95,6 +95,17 @@ function DataWindows({ projectId }: { projectId: string }) {
       )}
     </>
   );
+}
+
+/** Help → Example data: the example is written to disk, then imported like any other file. */
+async function openExample(projectId: string): Promise<void> {
+  const path = await window.vibechem?.exampleData?.();
+  if (path !== undefined) await openImportModal({ projectId, paths: [path] });
+}
+
+/** The Help menu's command, so the Import menu and the start screen do the same as it. */
+function onExampleData(): void {
+  dispatchCommand("help.example_data");
 }
 
 /** Shows the docs of a block in the Right drawer. */
@@ -387,6 +398,11 @@ export function App() {
       for (const cleanup of cleanups) cleanup();
     };
   }, [t]);
+  // Help → Example data needs a project to import into.
+  useEffect(() => {
+    if (projectId === undefined) return;
+    return registerCommandHandler("help.example_data", () => openExample(projectId));
+  }, [projectId]);
   // File → Export: figures are put together in their dialog.
   useEffect(
     () =>
@@ -446,7 +462,7 @@ export function App() {
     <div className="flex h-screen flex-col">
       <header className="shrink-0">
         <TitleBar />
-        <TopBar onOpenJobs={openJobs} />
+        <TopBar onOpenJobs={openJobs} onExampleData={onExampleData} />
       </header>
       <EngineNotice />
       <CrashRecoveryBanner onRestore={restoreWork} />
@@ -498,6 +514,7 @@ export function App() {
                 onImport={() => {
                   if (projectId !== undefined) doImport(projectId);
                 }}
+                onExampleData={onExampleData}
               />
             )}
             <CanvasCards focusMode={focusMode} />

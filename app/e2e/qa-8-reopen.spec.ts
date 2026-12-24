@@ -62,6 +62,8 @@ test("a closed and reopened project has the same pipeline and results", async ()
       ],
     );
     await openProject(first.window);
+    // Opening upgrades the fold block and Cross-validate to one Validation node (ADR-015).
+    await expect(nodeOnCanvas(first.window, "nd_folds")).toHaveCount(0);
     await runAll(first.window, await engineEvents(first.window));
     const before = await results(first.window, at, pipelineId);
     const saved = await pipelineFile(folder);
@@ -69,10 +71,10 @@ test("a closed and reopened project has the same pipeline and results", async ()
 
     const { window } = await launch();
     await openProject(window);
-    for (const id of ["nd_src", "nd_folds", ...NODES]) {
+    for (const id of ["nd_src", ...NODES]) {
       await expect(nodeOnCanvas(window, id)).toBeVisible();
     }
-    await expect(window.locator(".react-flow__edge")).toHaveCount(5);
+    await expect(window.locator(".react-flow__edge")).toHaveCount(3);
     expect(await pipelineFile(folder)).toBe(saved);
 
     const events = await engineEvents(window);

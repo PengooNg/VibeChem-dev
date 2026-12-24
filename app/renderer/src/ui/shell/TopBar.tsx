@@ -168,11 +168,16 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                 label: t("app_menu.example_data", { defaultValue: "Example data" }),
                 separator: true,
                 ...blocked(
-                  onExampleData === undefined
-                    ? t("topbar.not_available", { defaultValue: "Not available yet" })
-                    : null,
+                  noProject ??
+                    (onExampleData === undefined
+                      ? t("topbar.not_available", { defaultValue: "Not available yet" })
+                      : null),
                 ),
-                onSelect: () => onExampleData?.(),
+                onSelect: () => {
+                  // As for an import: Cancel gives the focus back to this, not to the menu's item.
+                  importButton.current?.focus();
+                  onExampleData?.();
+                },
               },
             ]}
           >

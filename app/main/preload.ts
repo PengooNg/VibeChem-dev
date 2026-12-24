@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld("vibechem", {
     allFilesFilterName?: string,
   ): Promise<unknown> =>
     ipcRenderer.invoke("data:pick-file", title, filterName, allFilesFilterName),
+  /** Writes the example data set (Help → Example data) and returns its path. */
+  exampleData: (): Promise<unknown> => ipcRenderer.invoke("example:prepare"),
   /** Path of a file the user dropped on the window (for the local engine); "" when it has none. */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */

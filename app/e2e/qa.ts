@@ -42,6 +42,8 @@ export async function withApp(
     const env: Record<string, string> = {
       ...(process.env as Record<string, string>),
       VIBECHEM_E2E: "1",
+      // Results are cached in the throwaway profile, never in the user's own cache folder.
+      VIBECHEM_CACHE_DIR: join(profile, "engine-cache"),
     };
     delete env["ELECTRON_RENDERER_URL"];
     const renderer = `http://localhost:${String(RENDERER_PORT)}`;
