@@ -108,3 +108,17 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 ### F17 · S4 · CONFIRMED · File > Open recent is always disabled
 - Where: `app/renderer/src/state/commands.ts:324`; the label reads "Open recent (not available yet)".
 - Smallest fix: hide it until it works.
+
+### F18 · S2 · CONFIRMED, FIXED in the Validation node · Compare models counts replicate spectra as independent samples
+- Where: `packages/engine/src/vibechem_engine/runners/validation.py` (`_rank`) and `packages/core/src/vibechem_core/blocks/validate/compare.py`.
+- What: the p-value behind "X is clearly better than the others" took every spectrum as its own sample. With triplicates, two equally good models were called clearly different in 33 % of cases instead of 10 %.
+- Reproduce: `p2_compare_replicates.py`. In the new engine test the p-value was 0.0001 and is now 0.002.
+- Fix: one mean error per replicate (`group_ids`). `validate.validation` is now version 1.0.1, so cached results are computed again.
+- Still open: the separate `validate.compare` block gets tables without replicate IDs, so it keeps the problem. METHODS now says so. A real fix needs a `group_id` column in the predictions table (DATA_MODEL change).
+- For you to decide: "clearly better" is said at p < 0.10 (`compareModels.ts:25`). 0.05 is the usual limit for such a strong word.
+
+### F19 · S3 · CONFIRMED · Hint pop-ups cover the controls they are next to
+- Where: `app/renderer/src/hints/HintPopup.tsx`.
+- What: hints lie over the Open and Save & Export buttons and over the "Compare models" switch until they time out or are closed.
+- Screenshots: `.cache/fable/shots/compare_models.png` and `pca_panel.png`.
+- Smallest fix: place the hint where it does not overlap a control.

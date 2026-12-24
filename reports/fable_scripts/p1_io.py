@@ -160,7 +160,7 @@ IO("read_jcamp", "real files", lambda: (lambda a, b: (len(spectral(a)[0]) > 100 
 def opus():
     t = read_file(DATA / "peach_juice.0")
     a, m = spectral(t)
-    ref = np.array([[float(q) for q in line.replace(",", " ").split()] for line in (DATA / "peach_juice.dpt").read_text().split("\n") if line.strip() and not line.startswith("#")])
+    ref = np.array([[float(q) for q in line.replace(",", " ").split()] for line in (DATA / "peach_juice.dpt").read_text().split("\n") if line.strip()[:1].isdigit()])
     return a.size == len(ref) and close(a, ref[:, 0], 1e-5, 1e-2)[0] and close(m[0], ref[:, 1], 1e-3, 2e-5)[0], f"{a[:2]} {ref[:2, 0]} {np.abs(m[0] - ref[:, 1]).max():.2g}"
 
 

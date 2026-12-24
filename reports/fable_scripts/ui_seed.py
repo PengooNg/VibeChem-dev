@@ -8,7 +8,7 @@ import numpy as np
 from engine import Engine, Project
 
 folder = Path(sys.argv[1])
-chain = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+chain = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # extra blocks in rows of ten
 folder.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(5)
 n, p = 48, 60
@@ -25,6 +25,9 @@ D = pr.load(csv, name="demo", sample_id="sample_id", group_id="group", y=["conc"
 S = "src.spectra>"
 nodes = {"src": ("data.dataset", {"dataset_id": D["dataset_id"]}), "snv": ("preprocess.snv", {}), "pls": ("model.pls", {"n_components": 4}), "val": ("validate.validation", {}), "pca": ("explore.pca", {"n_components": 3}), "spec": ("plot.spectra", {}), "scat": ("plot.scatter", {"x": "pc_1", "y": "pc_2"})}
 wires = [S + "snv.spectra", "snv.spectra>pls.spectra", "pls.model>val.model", "snv.spectra>pca.spectra", "snv.spectra>spec.spectra", "pca.scores>scat.table"]
+if "two" in sys.argv:  # a second model for the Compare models view
+    nodes["pcr"] = ("model.pcr", {"n_components": 4})
+    wires += ["snv.spectra>pcr.spectra", "pcr.model>val.model"]
 last = "src"
 for i in range(chain):
     nodes[f"c{i}"] = ("preprocess.mean_centre", {}) if i % 2 else ("preprocess.snv", {})

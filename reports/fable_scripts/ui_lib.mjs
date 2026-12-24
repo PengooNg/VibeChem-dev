@@ -32,9 +32,9 @@ export async function check(func, kind, fn) {
 }
 export const done = () => console.log(`${ok} ok, ${bad} bad`);
 
-export function seed(chain = 0) {
+export function seed(chain = 0, ...more) {
   const dir = mkdtempSync(join(tmpdir(), "fable-ui-"));
-  const out = execFileSync("uv", ["run", "--no-sync", "python", "-W", "ignore", join(import.meta.dirname, "ui_seed.py"), dir, String(chain)], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const out = execFileSync("uv", ["run", "--no-sync", "python", "-W", "ignore", join(import.meta.dirname, "ui_seed.py"), dir, String(chain), ...more], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   return { dir, ...JSON.parse(out.trim().split("\n").at(-1)) };
 }
 

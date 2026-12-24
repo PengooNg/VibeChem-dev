@@ -20,10 +20,16 @@ for line in (ROOT / "reports/fable_scripts/finding_map.tsv").read_text(encoding=
         func, kind, ids = line.split("\t")
         FIND[func, kind] = ids
 
+# A script leaves either <name>.jsonl or, run in parts, <name>.<n>.jsonl: the newer set counts.
+sets = defaultdict(lambda: {"whole": [], "parts": []})
+for f in (ROOT / ".cache/fable").glob("*.jsonl"):
+    name, _, part = f.stem.partition(".")
+    if name not in ("ui_probe", "peek", "ui_look"):
+        sets[name]["parts" if part else "whole"].append(f)
+age = lambda files: max((q.stat().st_mtime for q in files), default=0)
+logs = [f for v in sets.values() for f in max(v.values(), key=age)]
 latest = {}
-for f in sorted((ROOT / ".cache/fable").glob("*.jsonl"), key=lambda q: q.stat().st_mtime):
-    if f.stem in ("ui_probe",):
-        continue
+for f in sorted(logs, key=lambda q: q.stat().st_mtime):
     for line in f.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         r["script"] = f.name.split(".")[0]
