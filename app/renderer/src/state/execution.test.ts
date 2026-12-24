@@ -9,6 +9,7 @@ import { useCanvasView } from "./canvasView";
 import {
   cancelActiveRun,
   explainRunRefusal,
+  exportProjectVcz,
   exportPython,
   formatClock,
   nextStaleNode,
@@ -477,5 +478,39 @@ describe("Stop switches Auto-run off (plan_phase7.md §6.5)", () => {
     useExecution.setState({ autoRun: false });
     await cancelActiveRun();
     expect(useExecution.getState().stoppedAutoRunNotice).toBe(false);
+  });
+});
+
+describe("exportProjectVcz", () => {
+  const job = { export_id: "exp_1", output_path: "/out/p.vcz", status: "succeeded" };
+
+  beforeEach(() => {
+    requestMock.mockReset();
+    window.vibechem = {
+      saveFile: () => Promise.resolve("/out/p.vcz"),
+    } as unknown as NonNullable<typeof window.vibechem>;
+    useProject.setState({ project: { project_id: PROJECT, name: "p" } as never });
+    usePipeline.setState({ meta: null });
+    useExecution.setState({ error: null, refusalKey: null });
+  });
+  afterEach(() => {
+    delete window.vibechem;
+    useProject.setState({ project: null });
+  });
+
+  it("says that linked files were left out", async () => {
+    requestMock.mockImplementation((_c: unknown, method: string) =>
+      Promise.resolve(
+        method === "post" ? job : { ...job, preflight: { warnings: ["LINKED_FILES_SKIPPED"] } },
+      ),
+    );
+    await expect(exportProjectVcz("Export")).resolves.toBe("exp_1");
+    expect(useExecution.getState().refusalKey).toBe("warnings.linked.files_skipped");
+  });
+
+  it("shows the failure of the background job", async () => {
+    requestMock.mockResolvedValue({ ...job, status: "failed", error: null });
+    await expect(exportProjectVcz("Export")).resolves.toBeNull();
+    expect(useExecution.getState().error).toBeInstanceOf(EngineRequestError);
   });
 });

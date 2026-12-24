@@ -319,7 +319,7 @@ const DEFINITIONS = {
     shortcut: { display: "Ctrl/⌘+O", accelerator: "CmdOrCtrl+O" },
     execute: () => openProject(i18n.t("project.pick_open")),
   },
-  // Stage 9.3 gives this and `file.switch_profile` their handlers; the label says so until then.
+  // Stage 9.3 gives this its handler; the label says so until then.
   "file.open_recent": {
     menu: "file",
     labelKey: "app_menu.open_recent",
@@ -402,10 +402,11 @@ const DEFINITIONS = {
     labelKey: "app_menu.export_figure",
     defaultLabel: "Figures…",
   },
+  // App registers this one: it opens "All settings" at its Profile section.
   "file.switch_profile": {
     menu: "file",
     labelKey: "app_menu.switch_profile",
-    defaultLabel: "Switch profile (not available yet)",
+    defaultLabel: "Switch profile",
   },
   "file.quit": { menu: "file", labelKey: "app_menu.quit", defaultLabel: "Quit VibeChem" },
 

@@ -6,7 +6,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, type Ref, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request } from "@/api/client";
@@ -26,6 +26,7 @@ import {
   PREF_OPTIONS,
   type Prefs,
   setPref,
+  useAllSettings,
   useAppPrefs,
   useShowTips,
 } from "./appSettings";
@@ -131,10 +132,18 @@ function Select<T extends string | number>(props: SelectProps<T>) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  children,
+  ref,
+}: {
+  title: string;
+  children: ReactNode;
+  ref?: Ref<HTMLElement>;
+}) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2 border-t pt-3">
+    <section ref={ref} aria-labelledby={id} className="flex flex-col gap-2 border-t pt-3">
       <h3 id={id} className="text-[13px] font-semibold">
         {title}
       </h3>
@@ -392,7 +401,13 @@ function About() {
   );
 }
 
-function Sections({ run }: { run: (command: CommandId) => void }) {
+function Sections({
+  run,
+  profileRef,
+}: {
+  run: (command: CommandId) => void;
+  profileRef: Ref<HTMLElement>;
+}) {
   const { t } = useTranslation();
   const prefs = useAppPrefs();
 
@@ -428,7 +443,7 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
           <ShowHintsAgain />
         </Row>
       </Section>
-      <Section title={t("settings.all.profile", { defaultValue: "Profile" })}>
+      <Section ref={profileRef} title={t("settings.all.profile", { defaultValue: "Profile" })}>
         <ProfileSettingsSection />
       </Section>
       <Section title={t("settings.all.appearance", { defaultValue: "Appearance" })}>
@@ -477,17 +492,15 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
           <TranslationFile />
         </Row>
         <Row>
-          <Later>
-            <Select
-              label={t("settings.all.decimal_sign", { defaultValue: "Decimal sign" })}
-              value={prefs.decimal_sign}
-              options={PREF_OPTIONS.decimal_sign}
-              text={(v) => decimalText[v]}
-              onChange={(v) => {
-                setPref("decimal_sign", v);
-              }}
-            />
-          </Later>
+          <Select
+            label={t("settings.all.decimal_sign", { defaultValue: "Decimal sign" })}
+            value={prefs.decimal_sign}
+            options={PREF_OPTIONS.decimal_sign}
+            text={(v) => decimalText[v]}
+            onChange={(v) => {
+              setPref("decimal_sign", v);
+            }}
+          />
         </Row>
         <Row
           help={{
@@ -498,17 +511,15 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
             }),
           }}
         >
-          <Later>
-            <Select
-              label={figures}
-              value={prefs.sig_figs}
-              options={PREF_OPTIONS.sig_figs}
-              text={String}
-              onChange={(v) => {
-                setPref("sig_figs", v);
-              }}
-            />
-          </Later>
+          <Select
+            label={figures}
+            value={prefs.sig_figs}
+            options={PREF_OPTIONS.sig_figs}
+            text={String}
+            onChange={(v) => {
+              setPref("sig_figs", v);
+            }}
+          />
         </Row>
       </Section>
       <Section title={t("settings.all.computing", { defaultValue: "Computing" })}>
@@ -600,6 +611,7 @@ export function AllSettingsDialog({
   const { t } = useTranslation();
   // A Help command runs once the dialog is gone, so that what it opens keeps the focus.
   const then = useRef<CommandId | null>(null);
+  const profile = useRef<HTMLElement>(null);
   const title = t("settings.all.title", { defaultValue: "All settings" });
   return (
     <Dialog.Root
@@ -613,6 +625,13 @@ export function AllSettingsDialog({
           <Dialog.Content
             aria-modal="true"
             aria-describedby={undefined}
+            // File → Switch profile opens the dialog at its profile list.
+            onOpenAutoFocus={(event) => {
+              const list = profile.current?.querySelector("select");
+              if (useAllSettings.getState().open !== "profile" || !list) return;
+              event.preventDefault();
+              list.focus();
+            }}
             onKeyDown={(event) => {
               event.stopPropagation(); // no canvas shortcut from inside the dialog
             }}
@@ -638,6 +657,7 @@ export function AllSettingsDialog({
             <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
               <Tooltip.Provider delayDuration={400}>
                 <Sections
+                  profileRef={profile}
                   run={(command) => {
                     then.current = command;
                     onClose();

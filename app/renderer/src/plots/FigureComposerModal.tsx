@@ -2,16 +2,66 @@
 // app/renderer/src/plots/FigureComposerModal.tsx — the figure composer in a dialog, opened by
 // File → Export → Figures (plan_phase7.md §10).
 import * as Dialog from "@radix-ui/react-dialog";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { type ProfileSettings, useActiveProfileSettings } from "@/hints/profilesState";
+import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 
+import {
+  type FigureComposerSettings,
+  type FigureFormat,
+  GENERIC_JOURNAL,
+  JOURNAL_PRESETS,
+  journalSettings,
+  useFigureComposer,
+} from "./figureComposer";
 import { FigureComposerTab } from "./FigureComposerTab";
+
+const FORMATS: readonly FigureFormat[] = ["tiff", "pdf", "eps", "svg", "png"];
+
+/**
+ * A profile's figure style as composer options; a value the composer does not know is left out.
+ * `font` and `palette` have no option here.
+ */
+function profileOptions({
+  journalSize,
+  dpi,
+  fileType,
+}: ProfileSettings["figureStyle"]): Partial<FigureComposerSettings> {
+  const format = FORMATS.find((f) => f === fileType);
+  const template = (["single", "one_and_half", "double"] as const).find(
+    (name) => name === journalSize,
+  );
+  const journal =
+    journalSize !== undefined &&
+    journalSize !== GENERIC_JOURNAL &&
+    Object.hasOwn(JOURNAL_PRESETS, journalSize)
+      ? journalSettings(journalSize)
+      : {};
+  return {
+    ...journal,
+    ...(template && { template }),
+    ...(dpi === undefined ? {} : { dpi }),
+    ...(format && { format }),
+  };
+}
 
 export function FigureComposerModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const opener = useRef<Element | null>(null);
+  // The profile's style is where a project's export options start: once, so that a choice made in
+  // the composer is kept when it is opened again.
+  const projectId = useProject((s) => s.project?.project_id);
+  const style = useActiveProfileSettings()?.figureStyle;
+  const applied = useRef("");
+  useEffect(() => {
+    const key = JSON.stringify([projectId, style]);
+    if (!open || style === undefined || applied.current === key) return;
+    applied.current = key;
+    useFigureComposer.getState().setSettings(profileOptions(style));
+  }, [open, projectId, style]);
   return (
     <Dialog.Root
       open={open}

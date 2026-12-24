@@ -3,6 +3,8 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAppPrefs } from "@/settings/appSettings";
+
 import { formatNumber } from "./format";
 import type { NumberItem, NumbersData } from "./types";
 
@@ -10,12 +12,14 @@ export function NumbersViewer({ data }: { data: NumbersData }) {
   const { t } = useTranslation();
   const selectId = useId();
   const [picked, setPicked] = useState("");
+  const { sig_figs, decimal_sign } = useAppPrefs();
   const variants = data.variants ?? [];
   const items = variants.find((v) => v.label === picked)?.items ?? data.items;
 
   const text = ({ value, unit }: NumberItem) => {
     if (value === null) return t("metrics.undefined");
-    const shown = typeof value === "number" ? formatNumber(value) : value;
+    const shown =
+      typeof value === "number" ? formatNumber(value, sig_figs, decimal_sign === "comma") : value;
     return unit ? `${shown}\u2009${unit}` : shown;
   };
 

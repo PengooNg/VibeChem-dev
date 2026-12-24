@@ -25,7 +25,8 @@ interface ExecutionState {
   focusNodeRequest: { nodeId: string; seq: number } | null;
   /** Last explicit execution error (auto-run validation errors are quiet). */
   error: Error | null;
-  /** Why a Run action refused to start (R101 (h)); `null` when there is nothing to explain. */
+  /** Why a Run action refused to start (R101 (h)), or what a project export left out; `null` when
+   *  there is nothing to explain. */
   refusalKey: string | null;
   /** Stop has switched Auto-run off; shown until dismissed or Auto-run is on again. */
   stoppedAutoRunNotice: boolean;
@@ -287,7 +288,7 @@ export async function exportProjectVcz(dialogTitle: string): Promise<string | nu
     useExecution.setState({ error: new EngineRequestError(0) });
     return null;
   }
-  useExecution.setState({ error: null });
+  useExecution.setState({ error: null, refusalKey: null });
   const safeName = safeFileName(project.name, "project");
   try {
     const outputPath = await window.vibechem.saveFile(dialogTitle, `${safeName}.vcz`);
@@ -303,6 +304,15 @@ export async function exportProjectVcz(dialogTitle: string): Promise<string | nu
         options: { include_cache: false },
       },
     });
+    // The archive is written in the background: wait, to say what failed or was left out.
+    await pollExport(c, project.project_id, res, { maxPolls: 4000 });
+    const done = await request(c, "get", "/api/v1/projects/{project_id}/exports/{export_id}", {
+      path: { project_id: project.project_id, export_id: res.export_id },
+    });
+    const warnings = done.preflight?.["warnings"];
+    if (Array.isArray(warnings) && warnings.includes("LINKED_FILES_SKIPPED")) {
+      useExecution.setState({ refusalKey: "warnings.linked.files_skipped" });
+    }
     return res.export_id;
   } catch (error) {
     useExecution.setState({ error: error as Error });

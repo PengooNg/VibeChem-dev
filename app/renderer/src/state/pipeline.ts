@@ -26,6 +26,7 @@ import { create } from "zustand";
 import type { Schemas } from "@/api/client";
 import { type Compatibility, matchingPort, outputPorts, refusal } from "@/canvas/connection";
 import type { PillView } from "@/canvas/stage7/PillNodeShell";
+import type { ProfileSettings } from "@/hints/profilesState";
 import type { BlockSummary } from "@/library/useBlocks";
 
 export type PipelineFile = Schemas["PipelineFile"];
@@ -300,6 +301,41 @@ export const TEST_BLOCKS: Readonly<Partial<Record<string, string>>> = {
 };
 /** `DEFAULT_TESTS` of validation.py: what a block without tests of its own runs. */
 const DEFAULT_TESTS: readonly ValidationTest[] = [{ id: "t1", type: "kfold", params: { k: 5 } }];
+
+/** The fold tests that take a number of folds, and a seed (`validation.py`). */
+const WITH_K: ReadonlySet<string> = new Set([
+  "kfold",
+  "venetian",
+  "contiguous",
+  "repeated_kfold",
+  "group_kfold",
+]);
+const WITH_SEED: ReadonlySet<string> = new Set([
+  "kfold",
+  "repeated_kfold",
+  "group_kfold",
+  "monte_carlo",
+]);
+
+let validationDefaults: ProfileSettings["validation"] = {};
+/** The active profile's validation defaults, for the Validation blocks added from now on. */
+export function setValidationDefaults(defaults: ProfileSettings["validation"] = {}): void {
+  validationDefaults = defaults;
+}
+
+/** A new block's tests from those defaults; `null` leaves the block's own. */
+function defaultTests(): readonly ValidationTest[] | null {
+  const { scheme, folds, seed } = validationDefaults;
+  if (scheme === undefined && folds === undefined && seed === undefined) return null;
+  // A scheme that needs more than these (a column, a test set) cannot come from a profile.
+  const fold = scheme === "loo" || WITH_K.has(scheme ?? "") || WITH_SEED.has(scheme ?? "");
+  const type = scheme !== undefined && fold ? scheme : "kfold";
+  const params = {
+    ...(folds !== undefined && WITH_K.has(type) ? { k: folds } : {}),
+    ...(seed !== undefined && WITH_SEED.has(type) ? { seed } : {}),
+  };
+  return [{ id: "t1", type, params }];
+}
 
 /** In the saved document a test is a plain JSON object. */
 const toFile = (tests: readonly ValidationTest[]) =>
@@ -658,11 +694,12 @@ export const usePipeline = create<PipelineState>()(
         set((s) => {
           const slot = position === undefined ? firstFreeSlot(s.nodes) : s.unplaced;
           const at = position ?? slotPosition(slot);
+          const tests = blockId === VALIDATION_BLOCK ? defaultTests() : null;
           const node: PipelineNode = {
             id,
             type: "library",
             position: at,
-            data: { blockId },
+            data: { blockId, ...(tests && { tests: toFile(tests) }) },
           };
           return {
             nodes: [...s.nodes, node],

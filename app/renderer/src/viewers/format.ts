@@ -4,12 +4,16 @@ import { formatValue } from "@/plots/units";
 
 import type { TableCell, TableColumnData } from "./types";
 
+/** `text` with a decimal comma, and points between the thousands. */
+export const withComma = (text: string): string =>
+  text.replace(/[.,]/g, (mark) => (mark === "." ? "," : "."));
+
 /** Counts stay exact with thousands separators; other values get `digits` significant figures. */
-export function formatNumber(value: number, digits = 3): string {
+export function formatNumber(value: number, digits = 3, comma = false): string {
   const text = Number.isSafeInteger(value)
     ? value.toLocaleString("en-US")
     : formatValue(value, digits);
-  return text.replaceAll("-", "−");
+  return (comma ? withComma(text) : text).replaceAll("-", "−");
 }
 
 export function isMissing(cell: TableCell | undefined): boolean {

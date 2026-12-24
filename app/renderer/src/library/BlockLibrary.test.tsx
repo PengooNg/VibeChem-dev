@@ -261,19 +261,46 @@ describe("BlockLibrary", () => {
       expect(screen.getByRole("button", { name }).querySelector("svg")).toBeNull();
   });
 
-  it("lists only the Validation block in the Validate section (DC-15)", async () => {
+  it("lists Validation, ISO 12099 and Compare, not the single tests (DC-15)", async () => {
     request.mockResolvedValue({
       blocks: [
         ...BLOCKS,
         block("validate.kfold", "validate"),
         block("validate.validation", "validate"),
+        block("validate.iso12099", "validate"),
+        block("validate.compare", "validate"),
       ],
     });
+    useLibraryPrefs.setState({ favorites: ["validate.kfold"] });
     renderLibrary();
-    expect(await screen.findByRole("button", { name: "Validation" })).toBeDefined();
+    const section = await screen.findByRole("region", { name: "Validate" });
+    expect(section.querySelectorAll("li")).toHaveLength(3);
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
     expect(screen.queryByRole("button", { name: /k-fold/i })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "k-fold" } });
     expect(screen.queryByRole("button", { name: /^k-fold/i })).toBeNull();
+  });
+
+  it("lists one scaling block, found by the old names", async () => {
+    const old = ["mean_centre", "autoscale", "pareto", "range_scale", "shift_scale"];
+    request.mockResolvedValue({
+      blocks: ["scale", ...old].map((name) => block(`preprocess.${name}`, "preprocess")),
+    });
+    renderLibrary();
+    const section = await screen.findByRole("region", { name: "Preprocess" });
+    expect(section.querySelectorAll("li")).toHaveLength(1);
+    for (const query of [
+      "mean centre",
+      "autoscale",
+      "pareto",
+      "range scaling",
+      "shift and scale",
+    ]) {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+      expect(
+        screen.getByRole("region", { name: "Preprocess" }).querySelectorAll("li"),
+      ).toHaveLength(1);
+    }
   });
 
   it("folds a section, remembers it, and opens it while searching", async () => {

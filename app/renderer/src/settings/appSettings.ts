@@ -41,6 +41,9 @@ export function setShowStudentTips(showStudentTips: boolean): void {
   }
 }
 
+/** The "All settings" dialog: closed, open, or open with the focus in its Profile section. */
+export const useAllSettings = create<{ open: false | "top" | "profile" }>(() => ({ open: false }));
+
 /** The values each app preference can take; main/settings.ts checks the same ones. */
 export const PREF_OPTIONS = {
   autosave_interval_s: [0, 30, 60, 300],

@@ -5,9 +5,10 @@ import { ArrowDown, ArrowUp, Check, Copy, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAppPrefs } from "@/settings/appSettings";
 import { Button } from "@/ui/Button";
 
-import { copyText, formatNumber, isMissing, toTsv } from "./format";
+import { copyText, formatNumber, isMissing, toTsv, withComma } from "./format";
 import type { TableCell, TableData } from "./types";
 
 /** Rows added to the page at a time. */
@@ -21,9 +22,9 @@ const BINS = 12;
 
 type Sort = { column: number; descending: boolean } | null;
 
-function cellText(cell: TableCell | undefined): string {
+function cellText(cell: TableCell | undefined, digits: number, comma: boolean): string {
   if (cell === undefined || isMissing(cell)) return "–";
-  return typeof cell === "number" ? formatNumber(cell, 4) : String(cell);
+  return typeof cell === "number" ? formatNumber(cell, digits, comma) : String(cell);
 }
 
 /** Numbers by value, text in natural order; a missing value stays last in both directions. */
@@ -67,13 +68,15 @@ function Spark({
   histogram: NonNullable<ReturnType<typeof histogramOf>>;
 }) {
   const { t } = useTranslation();
+  const { sig_figs, decimal_sign } = useAppPrefs();
+  const number = (value: number) => formatNumber(value, sig_figs, decimal_sign === "comma");
   const top = Math.max(...counts);
   const label = t("viewers.plot.histogram_summary", {
     defaultValue: "Histogram of {{x}}: {{n}} values from {{from}} to {{to}}.",
     x: name,
-    n: formatNumber(n),
-    from: formatNumber(min),
-    to: formatNumber(max),
+    n: number(n),
+    from: number(min),
+    to: number(max),
   });
   return (
     <svg
@@ -97,6 +100,9 @@ export function TableViewer({ data }: { data: TableData }) {
   const [sort, setSort] = useState<Sort>(null);
   const [limit, setLimit] = useState(PAGE);
   const [copy, setCopy] = useState<"done" | "failed" | null>(null);
+  // What is shown follows the number preferences; the copy keeps full precision and points.
+  const { sig_figs, decimal_sign } = useAppPrefs();
+  const comma = decimal_sign === "comma";
   const query = useDeferredValue(search).trim().toLowerCase();
   const columns = data.columns.slice(0, MAX_COLUMNS);
   /** The header of a number column sits right, like its values. */
@@ -126,13 +132,14 @@ export function TableViewer({ data }: { data: TableData }) {
               .some(
                 (cell) =>
                   !isMissing(cell) &&
-                  (String(cell).toLowerCase().includes(query) || cellText(cell).includes(query)),
+                  (String(cell).toLowerCase().includes(query) ||
+                    cellText(cell, sig_figs, comma).includes(query)),
               ),
           );
     return sort === null
       ? found
       : [...found].sort((a, b) => compare(a[sort.column], b[sort.column], sort.descending));
-  }, [data.rows, query, sort]);
+  }, [data.rows, query, sort, sig_figs, comma]);
 
   useEffect(() => {
     if (copy === null) return;
@@ -145,7 +152,7 @@ export function TableViewer({ data }: { data: TableData }) {
   }, [copy]);
 
   const total = data.rows.length;
-  const count = (n: number) => n.toLocaleString("en-US");
+  const count = (n: number) => formatNumber(n, sig_figs, comma);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -270,12 +277,18 @@ export function TableViewer({ data }: { data: TableData }) {
                   return (
                     <td
                       key={column.id}
-                      title={isMissing(cell) ? undefined : String(cell)}
+                      title={
+                        isMissing(cell)
+                          ? undefined
+                          : comma && typeof cell === "number"
+                            ? withComma(String(cell))
+                            : String(cell)
+                      }
                       className={`max-w-[18ch] truncate border-b px-2 py-1 tabular-nums ${
                         typeof cell === "number" ? "text-right font-mono" : ""
                       }`}
                     >
-                      {cellText(cell)}
+                      {cellText(cell, sig_figs, comma)}
                     </td>
                   );
                 })}

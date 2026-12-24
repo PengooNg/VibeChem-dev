@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pipeline store: placing blocks and drawing edges.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { BlockSummary } from "@/library/useBlocks";
 
@@ -12,6 +12,7 @@ import {
   NOTE_MAX,
   type PipelineFile,
   setDataSource,
+  setValidationDefaults,
   startBatch,
   testsOf,
   toDocument,
@@ -702,5 +703,33 @@ describe("values to try and executable groups", () => {
   it("leaves out what is no test in the older text parameter", () => {
     const data = { blockId: "validate.validation", params: { tests: '[null, 3, {"id": "t1"}]' } };
     expect(flatTests(testsOf(data))).toEqual([{ id: "t1" }]);
+  });
+});
+
+describe("validation defaults of a profile", () => {
+  afterEach(() => {
+    setValidationDefaults();
+  });
+  const added = (blockId: string) => {
+    const id = usePipeline.getState().add(blockId);
+    return usePipeline.getState().nodes.find((n) => n.id === id)?.data;
+  };
+
+  it("gives a new Validation block their folds and seed, and other blocks nothing", () => {
+    expect(added("validate.validation")?.tests).toBeUndefined();
+    setValidationDefaults({ scheme: "kfold", folds: 7, seed: 3 });
+    expect(added("validate.validation")?.tests).toEqual([
+      { id: "t1", type: "kfold", params: { k: 7, seed: 3 } },
+    ]);
+    expect(added("model.pls")?.tests).toBeUndefined();
+  });
+
+  it("leaves out what a scheme does not take, and a scheme a profile cannot give", () => {
+    setValidationDefaults({ scheme: "loo", folds: 7, seed: 3 });
+    expect(added("validate.validation")?.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);
+    setValidationDefaults({ scheme: "from_column", folds: 3 });
+    expect(added("validate.validation")?.tests).toEqual([
+      { id: "t1", type: "kfold", params: { k: 3 } },
+    ]);
   });
 });

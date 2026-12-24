@@ -8,6 +8,7 @@ import { Table, tableToIPC, vectorFromArray } from "apache-arrow";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useAppPrefs } from "@/settings/appSettings";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
@@ -51,6 +52,31 @@ describe("formatNumber", () => {
   });
 });
 
+describe("number preferences", () => {
+  afterEach(() => {
+    useAppPrefs.setState({ decimal_sign: "point", sig_figs: 4 });
+  });
+
+  it("shows numbers and tables with the saved decimal sign and significant figures", () => {
+    useAppPrefs.setState({ decimal_sign: "comma", sig_figs: 2 });
+    const items = [
+      { id: "rmsecv", label: "RMSECV", value: 0.27649 },
+      { id: "n", label: "Samples", value: 1557 },
+    ];
+    show(<ResultViewer payload={{ kind: "numbers", data: { items } }} />);
+    expect(screen.getByText("RMSECV").nextElementSibling?.textContent).toBe("0,28");
+    expect(screen.getByText("Samples").nextElementSibling?.textContent).toBe("1.557");
+    cleanup();
+
+    const data: TableData = { columns: [{ id: "y", label: "y" }], rows: [[1.2345]] };
+    show(<ResultViewer payload={{ kind: "table", data }} />);
+    const cell = screen.getByRole("cell");
+    expect(cell.textContent).toBe("1,2");
+    expect(cell.getAttribute("title")).toBe("1,2345");
+    expect(toTsv(data.columns, data.rows)).toBe("y\n1.2345"); // exports keep the point
+  });
+});
+
 describe("numbers", () => {
   const items = [
     { id: "rmsecv", label: "RMSECV", value: 0.27649, unit: "%" },
@@ -60,7 +86,7 @@ describe("numbers", () => {
 
   it("shows units, and says which number cannot be computed", () => {
     show(<ResultViewer payload={{ kind: "numbers", data: { items } }} />);
-    expect(value("RMSECV")).toBe("0.276\u2009%");
+    expect(value("RMSECV")).toBe("0.2765\u2009%"); // 4 significant figures, the default
     expect(value("RPD")).toBe("Cannot be computed");
     expect(screen.queryByText(/out of date/)).toBeNull();
   });
@@ -419,7 +445,7 @@ describe("a node's stored outputs", () => {
     expect(await screen.findByText("Predicted against measured (Brix)")).toBeTruthy();
     const [first] = screen.getAllByRole("term");
     expect(first?.textContent).toBe("Prediction error (RMSECV)");
-    expect(first?.nextElementSibling?.textContent).toBe("0.276\u2009%");
+    expect(first?.nextElementSibling?.textContent).toBe("0.2765\u2009%");
     expect(screen.queryByText(/leakage/)).toBeNull();
   });
 

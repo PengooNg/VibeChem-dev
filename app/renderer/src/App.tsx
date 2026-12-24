@@ -26,7 +26,7 @@ import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
 import { HintPopup } from "./hints/HintPopup";
 import { markUsed } from "./hints/hintsState";
-import { loadProfiles } from "./hints/profilesState";
+import { loadProfiles, useActiveProfileSettings } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
@@ -48,7 +48,7 @@ import {
   usePredict,
 } from "./predict/predictData";
 import { PredictPanel } from "./predict/PredictPanel";
-import { useSettingsSync } from "./settings/appSettings";
+import { useAllSettings, useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
 import {
   CrashRecoveryBanner,
@@ -61,7 +61,7 @@ import { useCanvasView } from "./state/canvasView";
 import { registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { startRun, useExecution } from "./state/execution";
-import { addSmart, usePipeline } from "./state/pipeline";
+import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
 import { flush, markSaved, useProject, validate } from "./state/project";
 import { useCrashes, useEngineEvents } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
@@ -339,6 +339,11 @@ export function App() {
   useEffect(() => {
     void loadProfiles();
   }, []);
+  // A new Validation block starts with the active profile's folds.
+  const validationDefaults = useActiveProfileSettings()?.validation;
+  useEffect(() => {
+    setValidationDefaults(validationDefaults);
+  }, [validationDefaults]);
   useEngineEvents();
   useEngineRecovery();
   useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
@@ -370,6 +375,9 @@ export function App() {
         );
         button?.click();
         button?.focus();
+      }),
+      registerCommandHandler("file.switch_profile", () => {
+        useAllSettings.setState({ open: "profile" });
       }),
       registerCommandHandler("help.report_problem", () => {
         setProblemOpen(true);
