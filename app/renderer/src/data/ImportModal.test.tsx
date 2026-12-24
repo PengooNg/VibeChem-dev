@@ -182,7 +182,9 @@ describe("reading", () => {
       } as never);
     };
     await open();
-    expect(screen.getByRole("alert").textContent).toBe("The file is damaged and cannot be read.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The file is damaged and cannot be read. Use another copy, or export it again from the instrument software.",
+    );
     expect(button("Import").disabled).toBe(true);
     // The rules show even though nothing was read: another one may help.
     expect(box("Encoding")).toBeTruthy();

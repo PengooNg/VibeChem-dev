@@ -21,10 +21,10 @@
           "emsc": "Scatter and a curved baseline, corrected in one step.",
           "savgol": "Noise, or baseline offset and slope: smooth, or take a 1st or 2nd derivative.",
           "baseline": "A broad background such as Raman fluorescence, and you want to keep the band shapes.",
-          "mean_centre": "The usual last step before PCA or PLS when all channels share one unit.",
+          "mean_centre": "PCA and PLS centre the spectra by themselves. Add this step only when you want to see the centred data or centre them for another method.",
           "autoscale": "Variables with different units, or weak bands that must count as much as strong ones. It also scales up noise."
         },
-        "rule": "Compare chains with Preprocessing grid search. Report the final error from nested cross-validation or an external test set."
+        "rule": "To compare several options, put them in a “Best of” or “One of” group and connect a Validation block. Report the final error from nested cross-validation or an external test set."
       },
       "baseline": {
         "title": "Which baseline method?",
@@ -33,7 +33,7 @@
           "polynomial": "Simple, gentle curvature. High orders oscillate near the ends of the spectrum.",
           "als": "Flexible curved backgrounds. Tune λ (stiffness) and p (asymmetry).",
           "airpls": "Like AsLS, but the weights adapt on their own, so you tune λ only.",
-          "snip": "Narrow peaks on a broad background. The half-window must be wider than the widest real peak.",
+          "snip": "Narrow peaks on a broad background. The half-window must be wider than half of the widest real peak, but not much wider.",
           "rubberband": "A background that runs under the spectrum like a stretched band. Nothing to tune.",
           "linear": "A plain tilt: one straight line between the two end points.",
           "detrend": "A linear or quadratic trend in NIR spectra, usually right after SNV.",
@@ -133,10 +133,10 @@
           "emsc": "散乱と曲がったベースラインを一度に補正します。",
           "savgol": "ノイズや、ベースラインのオフセットと傾き。平滑化するか、1 次・2 次微分をとります。",
           "baseline": "ラマンの蛍光のような広いバックグラウンドがあり、バンド形状を残したい場合。",
-          "mean_centre": "全チャンネルの単位が同じなら、PCA や PLS の前の定番の最後の処理です。",
+          "mean_centre": "PCA と PLS は内部で自動的に平均中心化します。中心化したデータを見たいときや、ほかの手法のために中心化するときだけ追加します。",
           "autoscale": "単位の違う変数や、弱いバンドも強いバンドと同じ重みにしたい場合。ノイズも拡大されます。"
         },
-        "rule": "前処理グリッドサーチで組み合わせを比較します。最終的な誤差はネスト交差検証か外部テストセットで報告します。"
+        "rule": "複数の候補を比較するには、「ベスト・オブ」または「いずれか」のグループにまとめ、「検証」ブロックを接続します。最終的な誤差はネスト交差検証か外部テストセットで報告します。"
       },
       "baseline": {
         "title": "どのベースライン法を使う？",
@@ -145,7 +145,7 @@
           "polynomial": "単純でゆるやかな曲がり。次数が高いとスペクトルの端で振動します。",
           "als": "自由に曲がるバックグラウンド。λ（硬さ）と p（非対称性）を調整します。",
           "airpls": "AsLS に似ていますが重みが自動で決まるので、調整するのは λ だけです。",
-          "snip": "広いバックグラウンド上の鋭いピーク。半窓幅は最も広い本物のピークより広くします。",
+          "snip": "広いバックグラウンド上の鋭いピーク。半窓幅は、最も幅の広い本物のピークの半分より広くしますが、広げすぎないようにします。",
           "rubberband": "張ったゴムひものようにスペクトルの下を通るバックグラウンド。調整する値はありません。",
           "linear": "単純な傾き。両端の 2 点を結ぶ直線を引きます。",
           "detrend": "NIR スペクトルの直線または 2 次の傾向。ふつう SNV の直後に使います。",
@@ -245,10 +245,10 @@
           "emsc": "Hiệu chỉnh tán xạ và đường nền cong trong một bước.",
           "savgol": "Nhiễu, hoặc đường nền lệch và nghiêng: làm trơn, hoặc lấy đạo hàm bậc 1 hay bậc 2.",
           "baseline": "Nền rộng như huỳnh quang Raman, và bạn muốn giữ nguyên hình dạng dải phổ.",
-          "mean_centre": "Bước cuối thường dùng trước PCA hoặc PLS khi mọi kênh cùng một đơn vị.",
+          "mean_centre": "PCA và PLS tự quy tâm phổ. Chỉ thêm bước này khi bạn muốn xem dữ liệu đã quy tâm hoặc cần quy tâm cho phương pháp khác.",
           "autoscale": "Các biến khác đơn vị, hoặc dải yếu cần được tính ngang dải mạnh. Nhiễu cũng bị phóng đại."
         },
-        "rule": "So sánh các chuỗi bằng Tìm lưới tiền xử lý. Báo cáo sai số cuối từ kiểm định chéo lồng nhau hoặc tập kiểm tra ngoài."
+        "rule": "Để so sánh nhiều lựa chọn, hãy đặt chúng vào nhóm “Tốt nhất trong” hoặc “Một trong” rồi nối với khối Kiểm định. Báo cáo sai số cuối từ kiểm định chéo lồng nhau hoặc tập kiểm tra ngoài."
       },
       "baseline": {
         "title": "Chọn cách hiệu chỉnh nền nào?",
@@ -257,7 +257,7 @@
           "polynomial": "Độ cong đơn giản, thoải. Bậc cao bị dao động ở hai đầu phổ.",
           "als": "Nền cong linh hoạt. Chỉnh λ (độ cứng) và p (độ bất đối xứng).",
           "airpls": "Giống AsLS, nhưng trọng số tự thích nghi nên chỉ cần chỉnh λ.",
-          "snip": "Đỉnh hẹp trên nền rộng. Nửa cửa sổ phải rộng hơn đỉnh thật rộng nhất.",
+          "snip": "Đỉnh hẹp trên nền rộng. Nửa cửa sổ phải rộng hơn một nửa đỉnh thật rộng nhất, nhưng không nên rộng hơn nhiều.",
           "rubberband": "Nền chạy bên dưới phổ như một sợi dây chun kéo căng. Không có gì để chỉnh.",
           "linear": "Nền chỉ bị nghiêng: một đường thẳng nối hai điểm đầu cuối.",
           "detrend": "Xu hướng bậc 1 hoặc bậc 2 trong phổ NIR, thường ngay sau SNV.",

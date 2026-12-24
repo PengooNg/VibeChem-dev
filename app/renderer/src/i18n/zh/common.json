@@ -149,7 +149,7 @@
       },
       "select": {
         "title": "选择行/列",
-        "tip": "按样品 ID 保留或删除行，按波长区间保留或删除光谱轴上的点。您填写的原因会写入数据集历史，因此被排除的样品始终有据可查。",
+        "tip": "按样品 ID 或因子取值保留或删除行，按波长区间保留或删除光谱轴上的点。您填写的原因会写入数据集历史，因此被排除的样品始终有据可查。",
         "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 波长区间, select, exclude, rows, columns, sample IDs, filter, wavelength range",
         "params": {
           "row_mode": "行选择",
@@ -157,7 +157,7 @@
           "row_mode.options.exclude": "删除所列的行",
           "row_sample_ids": "样品 ID（逗号分隔）",
           "filter_column": "因子列",
-          "filter_column.tip": "用于筛选行的样品因子（元数据列）名称。",
+          "filter_column.tip": "用于筛选行的样品因子（元数据列）名称。用逗号分隔多个列名可按其组合筛选。",
           "filter_values": "因子取值（逗号分隔）",
           "filter_values.tip": "在因子列中要匹配的值，用逗号分隔。匹配的行是保留还是删除由“行选择”决定。",
           "drop_missing_y": "删除缺少 Y 的行",
@@ -172,7 +172,7 @@
       },
       "interpolate": {
         "title": "插值/重采样",
-        "tip": "在新的坐标轴上重新计算每条光谱：可用所连接数据集的坐标轴，也可用等间距坐标轴 (linspace)。不会跨越缺失数据的空缺进行插值；超出数据范围的点由填充方式决定。",
+        "tip": "在新的坐标轴上重新计算每条光谱：可用所连接数据集的坐标轴，也可用等间距坐标轴 (linspace)。不会跨越缺失数据的空缺进行插值；空缺之内和数据范围之外的点由填充方式决定。",
         "search": "插值, 重采样, 坐标轴, 网格, 等间距, 公共轴, interpolate, resample, axis, grid, linspace, common axis",
         "params": {
           "target": "目标坐标轴",
@@ -185,7 +185,7 @@
           "kind.options.linear": "线性",
           "kind.options.nearest": "最近邻",
           "kind.options.cubic": "三次",
-          "fill_mode": "超出数据范围时",
+          "fill_mode": "超出数据范围或位于空缺内时",
           "fill_mode.options.extrapolate": "外推",
           "fill_mode.options.nan": "保留为缺失 (NaN)",
           "fill_mode.options.edge": "取最近的端点值"
@@ -193,7 +193,7 @@
       },
       "average": {
         "title": "重复样平均",
-        "tip": "将每组重复样的光谱平均为一行（均值或中位数）。可按组 ID、类别、元数据列或样品 ID 分组，也可将所有行合为一组，并可选择组内类别不一致时的处理方式。",
+        "tip": "将每组重复样的光谱平均为一行（均值或中位数）。可按组 ID、类别、一个或多个元数据列或样品 ID 分组，也可将所有行合为一组，并可选择组内类别不一致时的处理方式。",
         "search": "平均, 重复样, 分组, 均值, 中位数, 合并, average, replicates, group, mean, median, collapse",
         "params": {
           "method": "方法",
@@ -360,7 +360,7 @@
       },
       "smooth": {
         "title": "平滑",
-        "tip": "用邻近点的高斯加权平均、移动平均或中位数替换每个点，以降低噪声。中位数最能保留尖锐谱带并去除孤立尖峰。",
+        "tip": "用邻近点的高斯加权平均、移动平均或中位数替换每个点，以降低噪声。中位数去除孤立尖峰的效果最好，并能保留陡峭的台阶，但会压平比窗口更窄的谱带。",
         "search": "平滑, 高斯, 移动平均, 均值滤波, 中值滤波, 噪声, 去噪, smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
         "params": {
           "method": "方法",
@@ -404,35 +404,35 @@
       },
       "normalise": {
         "title": "归一化",
-        "tip": "将每条光谱除以一个数：其总和、最大值、最小值或某个元数据值。当各样品的总信号应具有可比性时使用。",
+        "tip": "将每条光谱除以一个数：其矢量长度、极差（先减去最小值）、面积或某个元数据值。当样品之间总体强度的差异并不重要时使用。",
         "search": "归一化, 面积, 总和, 最大值, 最小值, 元数据, 缩放, normalise, normalize, area, sum, maximum, minimum, metadata, scale",
         "params": {
           "method": "方法",
           "method.options.vector": "矢量（单位长度）",
           "method.options.min_max": "最小–最大",
-          "method.options.area": "面积（总和）",
+          "method.options.area": "面积",
           "method.options.attribute": "元数据值",
           "attribute": "元数据键"
         }
       },
       "normalise_reference": {
         "title": "参比归一化",
-        "tip": "将每条光谱逐点除以参比光谱（默认为训练集均值，也可提供参比）。当相对形状重要而绝对水平会变化时使用。",
-        "search": "参比归一化, 归一化, 逐点, 矢量归一化, normalise by reference, normalize, pointwise, vector normalisation"
+        "tip": "将每条光谱逐点除以您所连接的参比光谱；参比有多行时先取平均。用于去除光源、背景或白板参比的响应轮廓。",
+        "search": "参比归一化, 归一化, 逐点, 比值, 背景, 白板, normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
       "emsc": {
         "title": "EMSC",
         "short_title": "EMSC",
-        "tip": "扩展多元信号校正：将每条光谱拟合为参比光谱、多项式基线以及可选干扰项之和。当散射、基线和已知干扰需要一并校正时使用。",
-        "search": "EMSC, 扩展多元信号校正, 扩展多元散射校正, 散射, 基线, 多项式, 干扰, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
+        "tip": "扩展多元信号校正：将每条光谱拟合为参比光谱（默认为训练集均值）与多项式基线之和，然后去除基线和散射系数。当散射和弯曲基线需要一并校正时使用。",
+        "search": "EMSC, 扩展多元信号校正, 扩展多元散射校正, 散射, 基线, 多项式, extended multiplicative signal correction, scatter, baseline, polynomial",
         "params": {
           "order": "多项式阶数",
-          "scaling": "按每条光谱缩放参比"
+          "scaling": "除以散射系数"
         }
       },
       "despike": {
         "title": "尖峰去除",
-        "tip": "检测并替换拉曼或 LIBS 光谱中的宇宙射线尖峰。提供两种方法：Whitaker 与 Hayes (2018) 使用一阶差分的修正 z 分数；Coca-López (2024) 查找窄峰。两种方法都不改动非尖峰的点。",
+        "tip": "检测并替换拉曼光谱中的宇宙射线尖峰。提供两种方法：Whitaker 与 Hayes (2018) 使用一阶差分的修正 z 分数；Coca-López (2024) 查找窄峰，需将最小突出度设为高于噪声。两种方法都只改动被标记的点。",
         "search": "尖峰, 宇宙射线, 去尖峰, 拉曼, 伪影, spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, artifact",
         "params": {
           "method": "方法",
@@ -440,7 +440,7 @@
           "method.options.coca_lopez": "Coca-López（峰宽）",
           "max_width": "最大尖峰宽度（通道数）",
           "threshold": "修正 z 分数阈值",
-          "window": "替换窗口（点数）",
+          "window": "替换半窗口（点数）",
           "width": "最大尖峰宽度（坐标轴单位）",
           "prominence": "最小峰突出度"
         }
@@ -735,7 +735,7 @@
       },
       "cv": {
         "title": "交叉验证",
-        "tip": "在每一折上重新拟合 PLS 或 PLS-DA 模型，并建议潜变量数。请将其连接到一个模型和一个折划分模块。",
+        "tip": "在每一折上重新拟合所连接的模型，报告其误差并选择潜变量数。请将其连接到一个模型和一个折划分模块。",
         "search": "CV, 交叉验证, 验证, cross-validation, validation, RMSECV",
         "params": {
           "aggregation": "各折的合并方式",
@@ -795,7 +795,7 @@
         "search": "CV, 分组, k 折, 重复样, 交叉验证, group, k-fold, replicates, cross-validation",
         "params": {
           "k": "折数 (k)",
-          "shuffle": "打乱行顺序",
+          "shuffle": "打乱组顺序",
           "seed": "随机种子",
           "group_by": "分组依据",
           "group_by.options.group_ids": "组 ID",
@@ -856,7 +856,7 @@
           "y_variance_ratio": "y 方差比警告",
           "search_space": "搜索空间",
           "n_jobs": "并行工作进程数",
-          "inner_folds": "内层折数"
+          "inner_folds": "内层折"
         }
       },
       "monte_carlo": {
@@ -1210,7 +1210,7 @@
       },
       "group_tests": {
         "title": "参数组间检验",
-        "tip": "进行单样本、独立样本（Welch 或 Student）或配对 t 检验，以及采用 I/II/III 型平方和的单因素或双因素方差分析，并可选 Tukey HSD 多重比较。",
+        "tip": "进行单样本、独立样本（Welch 或 Student）或配对 t 检验，单因素方差分析，以及采用 I/II/III 型平方和的双因素方差分析，并可选 Tukey HSD 多重比较。",
         "search": "t 检验, 方差分析, 组间比较, 参数检验, t-test, ANOVA, Tukey HSD, group comparison, parametric, Welch, Student",
         "params": {
           "target": "数据系列",
@@ -1510,7 +1510,7 @@
       },
       "bar": {
         "title": "柱状图",
-        "tip": "为每行绘制一个柱，或为每组绘制均值柱，并带标准差、标准误或置信区间误差棒。预设可绘制 VIP 得分或回归系数，并在可用时显示参考线。",
+        "tip": "为每行绘制一个柱，或为每组绘制均值柱，并带标准差、标准误或置信区间误差棒。预设可绘制带参考线（VIP = 1）的 VIP 得分，或回归系数。",
         "search": "柱状图, 条形图, 均值, 误差棒, 标准差, 标准误, 置信区间, 回归系数, bar, bar chart, mean, error bars, sd, se, ci, vip, coefficients",
         "params": {
           "title": "标题",
@@ -1678,7 +1678,7 @@
       },
       "linear_projection": {
         "title": "线性投影（双标图）",
-        "tip": "将样品和变量载荷投影到所选列的两个主成分上，并以向量形式绘制最长的载荷。请先对各列进行自标度化或中心化；可选择成分和向量数。",
+        "tip": "将样品和变量载荷投影到所选列的两个主成分上，并以向量形式绘制最长的载荷。模块会自行对各列做自标度化或中心化；可选择标度化方式、成分和向量数。",
         "search": "双标图, 线性投影, 得分, 载荷, 向量, 成分, biplot, linear projection, pca, scores, loadings, vectors, components",
         "params": {
           "title": "标题",
@@ -2056,7 +2056,7 @@
   },
   "errors": {
     "engine": {
-      "unreachable": "无法连接计算引擎。请检查它是否在运行。",
+      "unreachable": "无法连接计算引擎。它可能正在重启，请稍候再试。如果仍然如此，请重启 VibeChem。",
       "request_failed": "引擎返回错误 (HTTP {{status}})。",
       "internal_error": "引擎发生意外错误。请使用“帮助 → 复制诊断信息”进行报告。"
     },
@@ -2107,19 +2107,18 @@
         "not_a_spectra_step": "该模块必须对光谱进行变换。",
         "too_many_candidates": "搜索空间超过候选数上限。",
         "too_many_lv": "潜变量数超过上限。",
-        "search_too_large": "总搜索迭代次数超过上限。",
-        "serial_too_large": "搜索规模过大，单个工作进程无法完成；请增大 n_jobs。"
+        "search_too_large": "总搜索迭代次数超过上限。"
       },
-      "constant_spectra": "部分光谱为平直线（方差为零），无法进行标度化。请移除这些行或检查导入设置。",
+      "constant_spectra": "部分光谱或参比光谱为平直线（各点数值相同），因此无法计算此步骤。请移除这些行或检查导入设置。",
       "msc_slope_invalid": "MSC/EMSC：部分光谱在参比上升处反而下降（斜率 ≤ 0）。请检查这些行，或改用 SNV。",
-      "values_not_positive": "部分光谱含有小于或等于 0 的值，转换会得到无穷大。请检查这些行，或先用“平移与缩放”从百分数换算。",
+      "values_not_positive": "部分光谱含有小于或等于 0 的值，转换会得到无穷大。请检查这些行，或先用“区间截取”去掉含有此类数值的区域（通常是噪声较大的两端）。",
       "missing_values": "输入含有缺失值（输入 {{port_id}}）。请移除含缺失值的行。如果缺少的是 Y 值，请在此模块之前添加“选择行/列”模块，并开启“删除缺少 Y 的行”。",
-      "constant_response": "所有参考值 (y) 都相同，无法建模。请检查参考值列。",
+      "constant_response": "所有参考值 (y) 都相同，或所有样品属于同一类别，因此无法建模。请检查参考值列或类别列。",
       "input_requirement_missing": "输入缺少此模块所需的内容（{{requirement}}）。请连接具备该内容的输入。",
-      "input_rows_mismatch": "各输入的共同样品过少。请连接来自同一数据集的输入。",
-      "input_axis_mismatch": "输入的光谱轴与此模块要求的不一致。请将两个输入截取到相同范围。",
+      "input_rows_mismatch": "各输入不匹配：共同样品过少，或同一样品的参考值不一致。请连接来自同一数据集的输入，并检查样品 ID 是否重复。",
+      "input_axis_mismatch": "输入的光谱轴与此模块要求的不一致。应为 {{expected}}；实际为 {{found}}。请使用坐标轴相同的数据，或在此模块之前添加“插值/重采样”模块。",
       "selection_empty": "没有变量通过筛选规则。请降低阈值或检查数据。",
-      "class_too_small": "类别 {{class_name}} 的样品过少（现有 {{found}} 个，需要 {{minimum}} 个）。请先减少变量（例如用 PCA），或收集更多样品。",
+      "class_too_small": "无法对这些类别建模：只有一个类别，或某个类别的样品数相对于变量数过少。请先减少变量（例如用 PCA），或收集更多样品。",
       "requirement": {
         "y": "参考值 (Y)",
         "classes": "类别标签",
@@ -2139,10 +2138,10 @@
       "divisor_invalid": "归一化时不能除以零、负值或缺失值。请移除相关光谱或区域，或改用其他归一化方法。",
       "mlr_underdetermined": "此处 MLR 没有唯一解（训练行数：{{n_train}}，变量数：{{n_variables}}，秩：{{rank}}）。请先减少变量，或改用 PLS。",
       "not_found": "VibeChem 中没有模块“{{block_id}}”。请更新 VibeChem，或从流程中移除该模块。",
-      "stats_insufficient_samples": "无法用这些数据计算该统计量（{{test}}）。请检查每组样品是否足够，且数值是否并非全部相同。"
+      "stats_insufficient_samples": "无法用这些数据计算该统计量（{{test}}）。请检查组或模型的数量是否足够、每组样品是否足够，且数值是否并非全部相同。"
     },
     "run": {
-      "out_of_memory": "即使每次只运行一个任务，内存仍不足。请减少 CPU 核心数、增大内存预算或减少数据量。",
+      "out_of_memory": "即使每次只运行一个任务，内存仍不足。请减少 CPU 核心数、提高内存上限或减少数据量。",
       "pipeline_invalid": "无法运行。{{block}}：{{reason}}",
       "more_problems": "其他问题：{{count}} 个。",
       "issue_code": "此设置无法运行（{{code}}）。",
@@ -2161,7 +2160,7 @@
         "row_length": "第 {{row}} 行有 {{found}} 个值，应为 {{expected}} 个。请修正该行后重新导入。",
         "duplicate_column": "有两列同名为 {{column}}。请重命名其中一列。",
         "axis": "光谱轴表头顺序错乱或缺少表头行。请检查首行和波长列。",
-        "corrupt": "文件已损坏，无法读取。",
+        "corrupt": "文件已损坏，无法读取。请使用其他副本，或从仪器软件重新导出。",
         "no_id_match": "没有在所有文件中都相同的 ID。请检查 ID 列，或将 01 与 1 视为相同。"
       },
       "format_unknown": "VibeChem 无法读取 {{format}} 文件。请选择受支持的文件，或将数据另存为 CSV。",
@@ -2176,7 +2175,8 @@
       }
     },
     "dataset": {
-      "not_found": "当前打开的项目中没有该数据集。",
+      "not_found": "当前打开的项目中没有该数据集。请选择其他数据集，或重新导入数据。",
+      "damaged": "数据集“{{name}}”的文件已损坏或缺失。请重新导入原始数据，或使用项目的其他副本。",
       "values_not_finite": "列 {{column}} 含有空值或非数值（共 {{count}} 个单元格）。请修正文件，或不导入该参考值列。",
       "in_use": "仍有流程在使用此数据集。请先从流程中移除其数据模块，再删除数据集。"
     },
@@ -2195,7 +2195,9 @@
       "invalid": "引擎无法处理此请求。请检查输入的值后重试。"
     },
     "export": {
-      "format_unavailable": "引擎无法在此写出 {{format}} 文件。请使用桌面应用，或选择其他格式。"
+      "format_unavailable": "引擎无法在此写出 {{format}} 文件。请使用桌面应用，或选择其他格式。",
+      "file_name_invalid": "由于“{{file}}”的名称问题，无法将项目保存为一个 .vcz 文件：名称中含有某些系统不允许的字符，或另有名称几乎相同的文件。请在项目文件夹中重命名或删除该文件，然后重试。",
+      "too_large": "此项目过大，无法保存为一个 .vcz 文件：共有 {{entries}} 个文件和文件夹（上限 {{max_entries}}），数据量为 {{gigabytes}} GB（上限 {{max_gigabytes}} GB）。请删除不再需要的数据集，或改为直接复制项目文件夹。"
     },
     "result": {
       "not_found": "此结果已不可用。请重新运行流程。",
@@ -2250,6 +2252,8 @@
     "pick_archive": "选择项目副本 (.vcz)",
     "pick_archive_filter": "VibeChem 项目副本",
     "pick_archive_folder": "选择项目的存放位置（将在其中新建文件夹）",
+    "archive_unpacking": "正在解压项目副本… 完成后会自动打开。较大的项目可能需要几分钟。",
+    "archive_unpacked": "项目副本已解压到 {{path}}。由于期间打开了另一个项目，因此没有打开该副本。",
     "save": {
       "saving": "正在保存…",
       "saved": "已保存"
@@ -2537,7 +2541,6 @@
     "empty": "在画布上选择一个模块即可编辑其参数。",
     "loading": "正在加载参数…",
     "no_params": "此模块没有参数。",
-    "advanced": "高级",
     "reset_default": "恢复默认值",
     "reset_field": "将 {{name}} 恢复默认值",
     "param_help": "{{name}} 的帮助",
@@ -2551,8 +2554,6 @@
     "range_to": "区间终点",
     "range_add": "添加区间",
     "range_remove": "移除区间",
-    "output_title": "输出预览",
-    "output_empty": "运行此模块以预览其输出。",
     "output_shape": "{{rows, number}} × {{cols, number}}",
     "dataset_none": "（无数据集）",
     "change_source": {
@@ -2851,7 +2852,6 @@
     }
   },
   "metrics": {
-    "title": "验证指标",
     "undefined": "无法计算",
     "outdated": "这些数值可能已过期。请运行流程以更新。",
     "column_select": "响应 (y)",
@@ -2914,13 +2914,13 @@
     "flagged_summary": "{{total, number}} 个样品中有 {{flagged, number}} 个被标记",
     "flagged_counts": "超出 T²：{{t2, number}} · 超出 Q：{{q, number}}",
     "y_range_warning": "超出训练 Y 范围",
+    "block_changed": "保存此模型后，“{{block}}”模块已有变化（保存时为版本 {{found}}，现为 {{installed}}），预测结果可能与以前不同。为稳妥起见，请重新建立并保存模型。",
+    "unit_unknown": "无法核对信号单位（模型：{{expected}}，数据：{{found}}）。请确认数据是以相同方式测得的。",
     "flagged_only": "仅看标记样品（{{count, number}}）",
     "export_csv": "导出 CSV",
     "table_label": "预测值",
     "col_sample": "样品",
     "col_t2": "T²",
-    "block_changed": "保存此模型后，“{{block}}”模块已有变化（保存时为版本 {{found}}，现为 {{installed}}），预测结果可能与以前不同。为稳妥起见，请重新建立并保存模型。",
-    "unit_unknown": "无法核对信号单位（模型：{{expected}}，数据：{{found}}）。请确认数据是以相同方式测得的。",
     "col_q": "Q",
     "col_status": "适用性",
     "in_domain": "适用域内",
@@ -2966,7 +2966,8 @@
     "validation": {
       "class_missing_in_fold": "类别 {{class}} 在第 {{fold}} 折（第 {{repeat}} 次重复）中没有训练行，该折无法预测它。请减少折数，或增加该类别的样品。",
       "groups_ignored": "数据包含 {{n_groups}} 个样品组，但当前折划分会拆开同一组，结果可能好于实际。请使用分组 k 折。",
-      "search_parallel_only": "此搜索共 {{n_iterations}} 次迭代，超过单个工作进程的上限，因此使用 {{workers}} 个进程运行。如过慢请减少尝试的取值。",
+      "replicates_mismatch": "各模型标注的重复样不一致，因此 {{n_samples}} 个样品逐个计数，p 值可能偏小。请为所有数据集指定相同的“重复样”列。",
+      "search_parallel_only": "此搜索共 {{n_iterations}} 次迭代，使用 {{workers}} 个工作进程运行，可能耗时较长。如过慢请减少尝试的取值。",
       "y_scales_differ": "各 Y 列的离散程度差异很大（方差比 {{ratio}}，上限 {{threshold}}），成分数将由最大的一列决定。请开启标度化。"
     },
     "linked": {

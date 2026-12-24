@@ -131,7 +131,7 @@
         "param_method_effect": "mean（默认）在高斯型波动下噪声最低；median 能抵抗偶发的异常扫描或尖峰。",
         "param_group_by_range": "group_ids, classes, metadata, sample_id, all",
         "param_group_by_effect": "选择用哪种标识来界定重复样；all 会把整个数据集合并为一条光谱。",
-        "param_group_column_effect": "当 group_by 设为 metadata 时，用于对行分组的元数据列名称。",
+        "param_group_column_effect": "当 group_by 为 metadata 时，用来确定分组的元数据列。用逗号分隔多个列名可按其组合分组，例如“Cultivar, Farm”；加上 group_ids 可使各重复样仍分属不同的组。",
         "param_class_conflict_range": "drop, majority, first, error",
         "param_class_conflict_effect": "控制同一组内各行类别标签不一致时的处理方式。",
         "use_nir": "对每个谷物或粉末样品的多次重新装样或重复扫描取平均，以便在 PLS 校正前提高信噪比。",
@@ -139,7 +139,7 @@
         "use_general": "将技术重复合并为每个生物或实物样品一行，使重复样不会在交叉验证各折之间泄漏。",
         "limit_variance": "取平均会掩盖样品内重复测量的离散程度；如果关心测量重复性，请先查看信噪比或对重复样做 PCA。",
         "limit_spatial": "会丢弃空间像素坐标，因为平均后的光谱不再对应单一的空间位置。",
-        "limit_conflict": "同一组内类别标签不一致时，默认舍弃类别（class_conflict = drop），除非选择 majority、first 或 error。"
+        "limit_conflict": "只要有一个组内的类别标签不一致，默认设置（class_conflict = drop）就会去掉结果中所有行的类别标签。如需避免，请选择 majority、first 或 error。"
       },
       "dataset": {
         "summary": "将已导入的光谱数据集载入流程。",
@@ -156,8 +156,8 @@
         "param_output_ports_effect": "数据集中各光谱区间的 ID，以逗号分隔；每个区间对应一个输出端口。留空时只有一个输出（spectra），内容为第一个区间。",
         "use_general": "将同一个数据集连接到多个并行分支，以并排比较不同的预处理链或探索性图形。",
         "use_nir": "将带有参考浓度 (Y) 和重复样组 ID 的校正光谱送入无数据泄漏的交叉验证。",
-        "limit_missing": "X 中含有 NaN 的行会在流程入口处被拒绝，除非紧接其后的是“缺失值处理”或“插值/重采样”模块。",
-        "limit_axis": "同一数据集中的所有光谱共用一个光谱轴；在不同网格上测得的光谱必须先插值到公共轴。",
+        "limit_missing": "X 中含有 NaN 的行会在运行开始时被移除，并给出警告。只有当直接连接此输出的模块全部是“缺失值处理”或“插值/重采样”时，这些行才会保留。",
+        "limit_axis": "同一光谱区间内的所有光谱共用一个光谱轴；在不同网格上测得的光谱必须先插值到公共轴。",
         "limit_groups": "重复样应在导入时就带有 group_ids，这样分组划分和交叉验证才不会把重复样同时放入训练集和测试集。"
       },
       "impute": {
@@ -177,8 +177,8 @@
         "use_general": "当多文件导入或检测器故障造成光谱值缺失时，紧接在“数据集”之后使用。",
         "use_ir": "用 remove_columns 剔除检测器坏点，使训练光谱与将来的测试光谱保持一致。",
         "limit_all_nan": "除常数填充外，如果某个训练通道全部为 NaN，其他策略都会报错，而不会悄悄用零代替。",
-        "limit_spectral": "按列填补不考虑相邻波长；对于光谱内部的空缺，“插值/重采样”通常更符合物理实际。",
-        "limit_placement": "如果原始数据集含有 NaN，本模块必须直接连接在“数据集”之后，因为其他模块不接受含 NaN 的输入。"
+        "limit_spectral": "按列填补不考虑相邻波长，因此填入的值可能与该光谱自身的形状不符。“插值/重采样”同样不会跨越这类空缺；如果空缺处很重要，请删除相应的行或列。",
+        "limit_placement": "请直接连接到“数据集”。如果同一输出还连接了“缺失值处理”和“插值/重采样”以外的模块，含 NaN 的行会在到达本模块之前就被移除。"
       },
       "interpolate": {
         "summary": "将光谱重采样到共用的波长轴或波数轴上。",
@@ -198,7 +198,7 @@
         "param_kind_range": "linear, nearest, cubic",
         "param_kind_effect": "节点之间的插值阶数；cubic 在谱峰处给出更平滑的曲线，linear 则可避免过冲。",
         "param_fill_mode_range": "nan, extrapolate, edge",
-        "param_fill_mode_effect": "设定源数据范围之外的目标点如何填充：NaN、外推曲线或最近的边界值。",
+        "param_fill_mode_effect": "设定测量范围之外或缺失空缺之内的目标点如何填充：NaN（默认）、外推曲线或最近的边界值。",
         "use_general": "使新采集的一批光谱或参比光谱与已拟合校正模型所要求的坐标轴完全一致。",
         "use_nir": "在进行 Savitzky–Golay 求导之前，将光谱重采样到等间距波长网格，使 Δλ 严格恒定。",
         "use_raman": "将光栅校准略有差异的拉曼光谱对齐到同一个拉曼位移轴上。",
@@ -207,8 +207,8 @@
         "limit_unit": "使用 second_input 时，两个数据集的坐标轴单位必须相同（例如均为 cm⁻¹ 或均为 nm）。"
       },
       "select": {
-        "summary": "按 ID 保留或排除特定样品，按轴区间保留或排除光谱通道。",
-        "overview": "“选择行/列”沿行方向（按 sample_id）和/或光谱轴方向（按波长或波数区间）取数据集的子集，并使所有样品注释保持对应。本模块不需要拟合；可选填的原因会记录在数据集历史中，便于追溯。",
+        "summary": "按 ID 或因子取值保留或排除样品，按轴区间保留或排除光谱通道。",
+        "overview": "“选择行/列”沿行方向（按 sample_id、因子取值或 Y 是否缺失）和/或光谱轴方向（按波长或波数区间）取数据集的子集，并使所有样品注释保持对应。本模块不需要拟合；可选填的原因会记录在数据集历史中，便于追溯。",
         "popover_use": "排除已确认的离群样品，或屏蔽无信息的区域，例如水或金刚石 ATR 的谱带。",
         "sym": {
           "s_i": "第 i 行的 sample_id",
@@ -217,10 +217,10 @@
           "range": "column_ranges 中指定的第 r 个轴区间（含端点）"
         },
         "param_row_mode_range": "include, exclude",
-        "param_row_mode_effect": "决定所列样品 ID 是保留 (include) 还是删除 (exclude)。",
+        "param_row_mode_effect": "保留 (include) 或删除 (exclude) 与所列样品 ID 或因子取值匹配的行。两个列表都填写时，只有两者都保留的行才会留下。",
         "param_row_sample_ids_effect": "要保留或排除的样品 ID 列表，用逗号分隔；留空则保留所有行。",
-        "param_filter_column_effect": "指定按其取值来选择行的样品因子（元数据列）。",
-        "param_filter_values_effect": "要匹配的因子取值，用逗号分隔；row_mode 决定保留（include）还是删除（exclude）匹配的行。",
+        "param_filter_column_effect": "指定按其取值来选择行的样品因子（元数据列）；也可使用 Replicate 和 class。用逗号分隔多个列名可按其组合筛选。",
+        "param_filter_values_effect": "要匹配的因子取值，用逗号分隔；组合取值写成 A x North 的形式。row_mode 决定保留（include）还是删除（exclude）匹配的行。因子和取值都填写后，筛选才会生效。",
         "param_drop_missing_y_effect": "删除任一 Y 列中有缺失值的行，与 row_mode 的设置无关。分组、类别和元数据仍与各自的行对应。输入必须包含 Y。",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "保留全部通道 (all)、仅保留 column_ranges 之内的通道 (include)，或仅保留其外的通道 (exclude)。",
@@ -229,8 +229,8 @@
         "use_general": "在探索性 PCA 和模型校正之前，移除有记录的仪器故障数据或空白参比扫描。",
         "use_ir": "在散射校正之前，排除金刚石 ATR 吸收区（约 1900–2300 cm⁻¹）或大气 CO₂ 谱带。",
         "limit_empty": "如果选择后没有剩余的行或光谱通道，则拒绝执行。",
-        "limit_unknown_id": "row_sample_ids 中所列的每个 ID 都必须存在于输入数据集中；拼写错误会引发参数错误，而不会被悄悄忽略。",
-        "limit_comma": "本身含有逗号的样品 ID 无法在逗号分隔的列表中单独指定。"
+        "limit_unknown_id": "所列的每个样品 ID 和因子取值都必须存在于输入数据集中；拼写错误会引发参数错误，而不会被悄悄忽略。",
+        "limit_comma": "由于用逗号分隔各项，本身含有逗号的样品 ID 或因子取值无法列入。"
       },
       "transform_columns": {
         "summary": "对所选 Y 列或元数据列进行 log10、ln、平方根、幂或 1/x 变换。",
@@ -281,7 +281,7 @@
         "use_raman": "用 samples 相关矩阵找出重复扫描、批次偏移或异常光谱。",
         "limit_collinearity": "当数据集中各组分的含量同步变化时，某一波长处的高相关性并不能证明直接的化学因果关系。",
         "limit_nonlinear": "Pearson 相关会漏掉非单调关系，并可能被单个极端离群值扭曲。",
-        "limit_constant": "方差为零的通道或响应会得到 NaN 相关系数，而不是报错；spectrum 模式需要响应 Y。"
+        "limit_constant": "方差为零的通道、光谱或响应没有相关系数，结果为 NaN 并给出警告；如果所有响应都是常数，模块会报错并停止。spectrum 模式需要响应 Y。"
       },
       "hierarchical": {
         "summary": "将光谱归入层次树（树状图），并将其切分为若干簇。",
@@ -324,13 +324,13 @@
         "param_method_range": "area_baseline, area_baseline_abs, area_separate_baseline, area_zero, peak_height_baseline, peak_height_zero, peak_position_baseline, peak_position_zero, value_at",
         "param_method_effect": "选择是积分面积（以边缘、独立或零为基线）、求峰高或峰位，还是读取区间中点处的强度。",
         "param_ranges_effect": "要积分或测量的一个或多个 [lo, hi] 光谱区间（含端点）。",
-        "param_baseline_ranges_effect": "仅在 method 为 area_separate_baseline 时使用的锚定区间（所有谱带共用一对，或每个谱带各一对）。",
+        "param_baseline_ranges_effect": "仅在 method 为 area_separate_baseline 时使用的锚定区间（每个谱带各一对；保持默认值时，所有谱带都使用连接光谱轴两端的基线）。",
         "use_ir": "以局部边缘为基线对羰基、羟基或酰胺谱带积分，跟踪氧化程度或聚合物结晶度。",
         "use_raman": "去除荧光基线后，测量不同振动谱带的峰面积比（例如碳材料的 D/G 谱带）。",
         "use_nir": "在建立全光谱多元模型之前，提取简单的谱带高度或面积作诊断检查。",
         "limit_overlap": "谱带重叠会使单变量面积产生偏差；无法分离谱峰时，请使用多元校正（例如 PLS）。",
         "limit_baseline": "边缘基线积分假定区间的两个端点位于真实基线上；端点有噪声或处于肩峰上时，面积会失真。",
-        "limit_empty_range": "任何不包含光谱轴点的积分区间或基线区间都会引发参数错误。"
+        "limit_empty_range": "计算面积的区间至少要包含两个轴点，计算峰高、峰位的区间和基线区间至少要包含一个，否则会引发参数错误。value_at 取最近的轴点，因此其区间可以落在两个轴点之间，但超出光谱轴的距离不能大于一个轴间隔。"
       },
       "kmeans": {
         "summary": "将光谱划分为围绕学习得到的质心的 k 个簇。",
@@ -357,7 +357,7 @@
         "use_nir": "对进厂原料的光谱分组，以识别不同的供应商或样品群体。",
         "limit_k_choice": "必须事先选定 k；请尝试多个 k 值，或先查看 PCA 得分和层次聚类。",
         "limit_spherical": "假定各簇在欧氏空间中大致呈球形且方差相近；细长或嵌套的分组可能被不合理地拆开。",
-        "limit_outliers": "由于质心是按平方距离得到的均值，极端离群光谱可能把质心拉向自己。"
+        "limit_outliers": "质心是簇内光谱的均值，而距离按平方计入，因此极端离群光谱可能把质心拉向自己。"
       },
       "pca": {
         "summary": "将光谱压缩为正交的主成分，并计算用于识别离群样品的 Hotelling T² 和 Q 统计量。",
@@ -402,15 +402,15 @@
         "param_output_effect": "返回均值与标准差之比 (snr)、组平均光谱 (mean) 或重复样标准差光谱 (std)。",
         "param_group_by_range": "group_ids, classes, metadata, all",
         "param_group_by_effect": "选择如何将光谱划分为重复样组。",
-        "param_group_column_effect": "当 group_by 为 metadata 时使用的元数据列名。",
+        "param_group_column_effect": "当 group_by 为 metadata 时使用的元数据列名。用逗号分隔多个列名可按其组合分组。",
         "param_ddof_range": "0 或 1",
         "param_ddof_effect": "为 1（默认）时使用样本标准差 (n_g − 1)，为 0 时使用总体标准差 (n_g)。",
         "use_nir": "在设置“区间截取”之前，找出噪声较大的检测器边缘（例如透过率低的水谱带或 InGaAs 阵列的两端）。",
         "use_ir": "比较不同光谱区域的扫描次数设置或 ATR 接触重复性。",
         "use_raman": "通过标准物质的重复测量，评估激光功率和积分时间的设置。",
-        "limit_singleton": "只有一个重复样（或重复样完全相同、标准差为 0）的组会得到 NaN，而不是无穷大。",
+        "limit_singleton": "只有一个重复样的组，或重复样完全相同（标准差为 0）的组，信噪比为 NaN 并给出警告，而不是无穷大；ddof = 1 时，单个重复样的标准差也为 NaN。",
         "limit_zero_mean": "均值接近零的区域（例如扣除基线后的过零点）会给出偏低或符号反转的信噪比，容易误导。",
-        "limit_replicates": "每组必须是真正的重复扫描；若把无关样品分到一组，测到的是生物学变异，而不是仪器噪声。"
+        "limit_replicates": "每组必须是真正的重复扫描；若把无关样品分到一组，测到的是样品间的差异，而不是仪器噪声。"
       }
     },
     "preprocess": {
@@ -465,7 +465,7 @@
         "limit_overfit": "λ 过小、多项式次数过高或 SNIP 窗口过窄，都会使基线拱入宽峰，扣掉真实信号。",
         "limit_negative_peaks": "AsLS、airPLS、SNIP 和橡皮筋法假定谱峰朝上；使用前请先将透射率转换为吸光度。",
         "limit_poly_edges": "高次多项式可能在光谱两端振荡；复杂背景最好使用 AsLS、airPLS 或 SNIP。",
-        "limit_lambda_scale": "λ 的实际刚度取决于光谱点数 p，因此重采样或大幅截取后请重新调整 λ。"
+        "limit_lambda_scale": "λ 相同时，数据点越密，基线越软；因此重采样到更密的坐标轴后应增大 λ，到更疏的坐标轴后应减小 λ。仅截取区间不会改变点间距，影响要小得多。"
       },
       "convert": {
         "summary": "在透射率与吸光度之间转换，或将反射率转换为 log(1/R) 或 Kubelka–Munk。",
@@ -504,7 +504,7 @@
       },
       "despike": {
         "summary": "检测并替换光谱中狭窄的宇宙射线尖峰，不改动其他点。",
-        "overview": "“尖峰去除”用于去除仅占单个或少数几个通道的窄宇宙射线尖峰，可采用 Whitaker–Hayes 的一阶差分修正 z 分数法，或 Coca-López 的峰宽与突出度法。仅被标记的尖峰点以局部插值替换，其余各点保持不变。本模块不需要拟合。",
+        "overview": "“尖峰去除”用于去除仅占单个或少数几个通道的窄宇宙射线尖峰，可采用 Whitaker–Hayes 的一阶差分修正 z 分数法，或 Coca-López 的峰宽与突出度法。仅替换被标记的点：用邻近正常点的平均值 (Whitaker–Hayes)，或用线性插值 (Coca-López)；其余各点保持不变。本模块不需要拟合。",
         "popover_use": "在基线校正、平滑或 PCA 之前，去除 CCD 拉曼光谱中的宇宙射线尖峰。",
         "sym": {
           "d_k": "相邻通道 x_{k+1} 与 x_k 的一阶差分",
@@ -513,7 +513,7 @@
           "z_k": "修正 z 分数，用于标记异常大的跳变"
         },
         "param_method_range": "whitaker_hayes, coca_lopez",
-        "param_method_effect": "whitaker_hayes（默认）标记符号相反的急剧差分跳变；coca_lopez 按宽度和突出度标记窄峰。",
+        "param_method_effect": "whitaker_hayes（默认）标记符号相反的急剧差分跳变，向上和向下的尖峰都能识别；coca_lopez 按宽度和突出度标记窄峰，只能识别向上的尖峰。",
         "param_threshold_range": "threshold ≥ 0.1",
         "param_threshold_unit": "修正 z 分数",
         "param_threshold_effect": "whitaker_hayes 的灵敏度阈值；数值越低，能捕捉到越小的尖峰，但也可能误标尖锐的真实谱带。",
@@ -526,11 +526,11 @@
         "param_width_unit": "坐标轴单位",
         "param_width_effect": "coca_lopez 中视为尖峰的最大峰宽（半高处）。",
         "param_prominence_range": "prominence ≥ 0",
-        "param_prominence_effect": "coca_lopez 将窄峰标记为尖峰所需的最小峰突出度。",
+        "param_prominence_effect": "coca_lopez 将窄峰标记为尖峰所需的最小峰突出度（以信号单位表示）。为 0（默认）时，包括噪声在内的所有窄极大值都会被视为尖峰，因此请将其设为明显高于噪声水平的值。",
         "use_raman": "色散型 CCD 拉曼光谱的标准第一步；宇宙射线会在其中产生 1–3 个像素宽的强尖峰。",
         "use_general": "在 PCA 或基线拟合之前，清除孤立的单通道检测器异常。",
-        "limit_sharp_bands": "如果阈值过低或宽度过大，非常窄的真实拉曼峰（例如 520 cm⁻¹ 处的晶体硅峰）可能被削掉。",
-        "limit_edges": "位于首个或最后一个通道上的尖峰，在 whitaker_hayes 中无法由内部差分从两侧界定。",
+        "limit_sharp_bands": "如果 threshold 过低，或 max_width、width 过大，与尖峰一样窄的真实谱峰（例如 520 cm⁻¹ 处的晶体硅峰、LIBS 的发射谱线）可能被削掉。",
+        "limit_edges": "位于第一个或最后一个通道上的尖峰有一侧没有相邻点，因此两种方法都无法检出。",
         "limit_before_smooth": "务必在平滑或 Savitzky–Golay 之前进行尖峰去除；平滑会把尖峰展宽成宽的假峰。"
       },
       "detrend": {
@@ -567,11 +567,11 @@
           "x_tilde": "样品 i 经 EMSC 校正后的光谱"
         },
         "param_order_range": "0 ≤ order ≤ p − 2",
-        "param_order_effect": "与散射同时去除的多项式基线的次数；0 等同于 MSC，2（默认）去除偏移、倾斜和弯曲。",
+        "param_order_effect": "与散射同时去除的多项式基线的次数；0 等同于 MSC（启用 scaling 时），2（默认）去除偏移、倾斜和弯曲。",
         "param_scaling_range": "true, false",
         "param_scaling_effect": "为 true（默认）时除以 b_i 以校正乘性散射；为 false 时仅减去多项式基线。",
         "use_nir": "对漫反射测量的粉末、谷物和完整水果，同时校正颗粒大小引起的散射和弯曲基线。",
-        "use_ir": "校正细胞和组织的 FTIR 透射或显微光谱中的类米氏散射和基线弯曲。",
+        "use_ir": "校正细胞和组织的 FTIR 透射或显微光谱中平滑的散射基线和厚度差异。强米氏散射需要专门的米氏模型，本模块不提供。",
         "use_raman": "归一化乘性强度变化，同时去除低阶多项式形式的荧光漂移。",
         "limit_fitted": "这是拟合模块：平均参比光谱 m 必须在交叉验证内部由训练行得到，以避免泄漏。",
         "limit_slope": "启用 scaling 时，b_i ≤ 0（与参比反相关）的光谱或平直的光谱会引发错误。",
@@ -621,7 +621,7 @@
         "sym": {
           "z_ij": "样品 i 在通道 j 处的归一化值",
           "norm2": "光谱 i 的欧氏 (L2) 范数 √(Σ_j x_{i,j}²)",
-          "A_i": "光谱 i 沿真实光谱轴的梯形积分面积"
+          "A_i": "光谱 i 沿真实光谱轴的梯形积分面积；较宽的空缺（例如被截去的区间）不计入"
         },
         "param_method_range": "vector, min_max, area, attribute",
         "param_method_effect": "vector 缩放为单位 L2 范数；min_max 将每条光谱映射到 [0, 1]；area 除以积分面积；attribute 除以某个元数据列。",
@@ -629,7 +629,7 @@
         "use_ir": "在基线校正之后，矢量或面积归一化可消除膜厚或 ATR 接触面积的差异。",
         "use_raman": "矢量归一化可补偿各次采集之间的激光功率波动或焦点漂移。",
         "use_nir": "属性归一化将光谱除以元数据中记录的光程或积分时间。",
-        "limit_zero_divisor": "平直或全零的光谱 (vector/min-max)，以及非正的面积或元数据值，都会引发错误，而不会产生 NaN。",
+        "limit_zero_divisor": "全零的光谱 (vector)、平直的光谱 (min_max)，以及非正的面积或元数据值，都会引发错误，而不会产生 NaN。",
         "limit_area_negative": "面积归一化要求净面积为正；请先扣除基线，以免负值区域抵消正峰。",
         "limit_absolute": "会消除绝对强度差异；如果总体强度本身就与目标浓度成正比，请不要使用。"
       },
@@ -702,7 +702,7 @@
         "use_general": "当校正集设计良好、各特征具有明确的取值范围时，适合用于比较这些特征。",
         "use_nir": "可按校正集跨度对选定的光谱特征或参考响应进行标度化。",
         "limit_outliers": "对单个离群样品极为敏感，因为最小值和最大值只取决于两个极端点。",
-        "limit_new_data": "超出训练集最小/最大值的新样品会得到 [−1, 1] 之外的值，不会被截断。",
+        "limit_new_data": "数值不会被截断：训练行都落在 [−1, 1] 之内，但远超训练范围的新样品可能超出该区间。",
         "limit_constant": "训练集中取值恒定的通道（极差 = 0）保持标度为 1，并给出警告。"
       },
       "savgol": {
@@ -730,7 +730,7 @@
         "param_mode_effect": "控制边缘处理方式：interp（默认）直接用末端窗口拟合的多项式计算；其他模式在滤波前对光谱进行延拓。",
         "use_nir": "一阶导数（例如窗口 11–21、polyorder 2、deriv 1）去除基线偏移；二阶导数（polyorder 2–3、deriv 2）去除线性倾斜，并分辨宽而重叠的倍频谱带。",
         "use_ir": "轻度平滑（deriv 0、窄窗口）可降低检测器噪声，同时保持中红外尖锐的峰形。",
-        "use_raman": "平滑或一阶/二阶导数可抑制缓慢变化的荧光背景，并分开相距很近的振动谱带。",
+        "use_raman": "一阶或二阶导数可抑制缓慢变化的荧光背景，并分开相距很近的振动谱带。仅做平滑 (deriv 0) 只能降低噪声，背景仍会保留。",
         "limit_broadening": "窗口宽于谱带，或多项式次数过低，都会使峰高和峰宽失真。",
         "limit_noise": "求一阶或二阶导数会放大高频噪声；提高导数阶数时请适当加宽窗口。",
         "limit_spacing": "假定坐标轴近似等间距：若步长偏差超过 1%，导数将改为以每点为单位，并给出警告。",
@@ -770,7 +770,7 @@
         "param_sigma_range": "sigma ≥ 0.1",
         "param_sigma_unit": "点",
         "param_sigma_effect": "当 method 为 gaussian 时高斯核的宽度；σ 越大，平滑越强。",
-        "param_window_range": "奇数，≥ 3",
+        "param_window_range": "奇数，3 ≤ window ≤ p",
         "param_window_unit": "点",
         "param_window_effect": "moving_average 和 median 的窗口长度；窗口越大，去除的噪声越多，但会压平窄峰。",
         "use_nir": "轻度高斯平滑可降低近红外宽倍频谱带上的随机噪声。",
@@ -788,7 +788,7 @@
           "z_ij": "样品 i 在通道 j 处经 SNV 归一化的值",
           "x_ij": "样品 i 在通道 j 处的吸光度或强度",
           "x_bar": "样品 i 在全部 p 个光谱通道上的均值",
-          "s_i": "样品 i 在全部 p 个通道上的标准差（自由度修正为 ddof）",
+          "s_i": "样品 i 在全部 p 个通道上的标准差（除数为 p − ddof）",
           "p": "光谱通道数（坐标轴点数）",
           "ddof": "标准差分母中的自由度修正量（0 或 1）"
         },
@@ -867,7 +867,7 @@
         "use_raman": "借助 L2 部分保留相关谱带组，使共线通道很多的拉曼校正更稳定。",
         "limit_fitted": "这是拟合模块：训练集均值和系数由它所见到的行得到；请在交叉验证内部调整 alpha 和 l1_ratio，以避免泄漏。",
         "limit_scaling": "X 只做中心化而不做标度化，因此通道数值大小的差异会改变实际的惩罚力度；如果各谱带的尺度差别很大，请在上游做自标度化或区间标度化。",
-        "limit_collinearity": "L1 部分最多选择 n 个变量，并可能从一组相关变量中任意选取一个；l1_ratio 小于 1 有利于成组选择，但不能保证稳定。",
+        "limit_collinearity": "l1_ratio = 1（即 Lasso）时最多保留 n 个变量，并可能从一组相关变量中任意选取一个；l1_ratio 小于 1 时可以保留多于 n 个变量，并有利于成组选择，但不能保证稳定。",
         "limit_linear": "建立光谱与响应之间的线性关系；非线性响应、基线漂移或散射应在上游校正。"
       },
       "knn": {
@@ -901,7 +901,7 @@
         "use_raman": "对类别簇不能线性分开的药物或生物批次拉曼光谱进行分类。",
         "limit_fitted": "保存全部训练光谱：内存占用和预测耗时随校正集增大，并且必须在每个交叉验证折内重新拟合本模块。",
         "limit_preprocessing": "距离对未校正的散射、基线漂移和通道标度很敏感，因此训练光谱和新光谱必须采用相同的预处理和标度化。",
-        "limit_dimensionality": "当相关通道很多时，各距离趋于相近，需要调整 k；kNN 无法外推到训练点云之外，一个离群近邻就可能改变投票结果。",
+        "limit_dimensionality": "当只含噪声的通道很多时，各距离趋于相近，近邻失去意义，因此请去除这类通道并调整 k；kNN 无法外推到训练点云之外，一个离群近邻就可能改变投票结果。",
         "limit_imbalance": "类别不平衡时，多数类可能主导邻域投票；请查看各类别的指标，而不要只看准确率。"
       },
       "lasso": {
@@ -1020,7 +1020,7 @@
         "param_solver_range": "svd, lsqr, eigen",
         "param_solver_effect": "作用于 PCA 得分的 LDA 求解器：svd 稳定且无需矩阵求逆；lsqr 求解最小二乘方程；eigen 使用特征值分解；lsqr 和 eigen 支持收缩。",
         "param_shrinkage_range": "none, auto",
-        "param_shrinkage_effect": "得分空间中 LDA 协方差的正则化。auto 采用 Ledoit–Wolf 收缩，在得分个数接近每类样品数时有帮助；none 保留经验协方差。",
+        "param_shrinkage_effect": "得分空间中 LDA 协方差的正则化。auto 采用 Ledoit–Wolf 收缩，在得分个数接近训练样品总数时有帮助；none 保留经验协方差。",
         "use_nir": "当共线通道使直接 LDA 病态时，将近红外光谱按质量或真伪分类。",
         "use_ir": "在线性分类之前将中红外光谱压缩为少数几个 PCA 得分，使模型在 p >> n 时保持稳定。",
         "use_raman": "对拉曼光谱分类，可调节 PCA 得分个数和收缩，在维数与类别分离之间取得平衡。",
@@ -1143,7 +1143,7 @@
           "R_g": "类别 g 正则化协方差的旋转矩阵（特征向量）",
           "S_g": "正则化协方差特征值的对角矩阵 (scalings_g) 及其第 j 个特征值 S_{g,j}",
           "p": "光谱通道数",
-          "j": "光谱通道的索引",
+          "j": "特征值的索引，从 1 到 p",
           "pi_g": "类别 g 的先验概率",
           "g": "类别标签的索引",
           "c_hat": "预测类别（判别得分的 argmax）",
@@ -1153,11 +1153,11 @@
           "I": "p × p 单位矩阵"
         },
         "param_reg_param_range": "0 ≤ reg_param ≤ 1",
-        "param_reg_param_effect": "按 (1 − λ)Σ_g + λI 将每个类别的协方差向单位矩阵正则化。当每类样品数相对于通道数很少时，正值可稳定奇异或病态的类别协方差；较大的值使各类别更接近球形，并降低 QDA 的灵活性。",
+        "param_reg_param_effect": "按 (1 − λ)Σ_g + λI 将每个类别的协方差向单位矩阵正则化。正值可稳定病态的类别协方差，但每个类别的训练样品数仍不得少于通道数；较大的值使各类别更接近球形，并降低 QDA 的灵活性。",
         "use_nir": "当各类别的平均光谱和样品间变异都不同时，将近红外光谱按质量或品种分类。",
         "use_ir": "区分峰宽和基线离散程度随化学族而异的中红外光谱类别。",
         "use_raman": "当各类别的簇在通道空间中方向和宽度不同时，对样品的拉曼光谱进行分类。",
-        "limit_sample_size": "每个类别的协方差有 p(p + 1) / 2 个参数，因此 QDA 每类所需的样品数远多于 LDA，也远多于通道数；样品很少时，除非 reg_param > 0，否则协方差是奇异的。",
+        "limit_sample_size": "每个类别的协方差有 p(p + 1) / 2 个参数，因此 QDA 每类所需的样品数远多于 LDA。每个类别的训练样品数都必须多于通道数（reg_param > 0 时不得少于通道数），否则模块会报错停止，因此请先选出少数变量。",
         "limit_overfit": "各自独立的协方差使边界更灵活，但也容易拟合噪声和离群值；请检查各类别的离散程度，并通过交叉验证调整 reg_param。",
         "limit_fitted": "这是拟合模块：各类别的均值、协方差、旋转矩阵和缩放值由训练行得到；请在每个交叉验证折内拟合，并采用一致的预处理。",
         "limit_imbalance": "类别先验会进入对数后验；类别不平衡时多数类可能主导预测，因此请查看各类别的指标，而不要只看准确率。"
@@ -1231,14 +1231,14 @@
         "param_acceptance_range": "dd_simca, classic",
         "param_acceptance_effect": "接受准则：dd_simca 采用数据驱动、按卡方归一化并合并 h 与 q 的总距离；classic 将 T² 和 Q 分别与置信水平 1 − alpha 下的 PCA 控制限比较。",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
-        "param_alpha_effect": "每个类别模型的第一类错误，即错误拒绝本类样品的概率；alpha 越小，接受区域越宽（误拒的本类样品更少，误收的非本类样品更多）；classic 以 1 − alpha 作为 PCA 置信水平。",
+        "param_alpha_effect": "每个类别模型的名义第一类错误，即错误拒绝本类样品的概率；alpha 越小，接受区域越宽（误拒的本类样品更少，误收的非本类样品更多）。classic 对 T² 和 Q 分别采用置信水平 1 − alpha，因此两个控制限合起来的拒绝率可达 alpha 的约两倍。",
         "use_nir": "按产品或产地检验近红外样品的真伪或类别归属，同时允许一条光谱被多个类别模型接受。",
         "use_ir": "通过检验各类别的 PCA 子空间和正交残差距离，在中红外光谱中发现掺假或异常批次。",
         "use_raman": "为每种材料类别单独建模，并标记落在所有类别模型之外的拉曼光谱。",
-        "limit_small_class": "由矩估计得到的 DD-SIMCA 自由度 N_h 和 N_q 需要每个类别有足够的训练行；只有三行的类别，其矩估计不稳定，卡方近似也不可靠，因此请收集更多有代表性的样品，或谨慎解释 d。",
+        "limit_small_class": "由矩估计得到的 DD-SIMCA 自由度 N_h 和 N_q 需要每个类别有足够的训练行；只有三行的类别，其矩估计不稳定，卡方近似也不可靠。训练行少而通道多时，两种准则对本类新样品的拒绝率都会远高于 alpha，因此请收集更多有代表性的样品，或谨慎解释 d。",
         "limit_fitted": "这是拟合模块：每个类别的 PCA、h0、q0、N_h 和 N_q 仅由训练行得到；请在交叉验证内部拟合，并注意某一折中缺失的类别在该折得分为 0，绝不会被判为归属。",
-        "limit_components": "成分过少会把化学变异留在 Q 中，从而拒绝有效样品；过多则会把噪声吸收进 h，可能接受离群样品。n_components 对各类别设有上限，应通过交叉验证调整，或借助接受情况图检查。",
-        "limit_acceptance": "一个样品可能被多个类别模型接受，也可能不被任何模型接受，这是 SIMCA 固有的特点；alpha 控制的是每个类别对本类样品的误拒率，而同时检验多个类别模型会增加误收的机会，因此请慎重选择 alpha，并逐个模型检查归属。"
+        "limit_components": "成分过少时，类别本身的变异留在 Q 中并放宽其控制限，因此会接受其他类别的样品；成分过多时，模型拟合了训练行的噪声，会拒绝本类的新样品。n_components 对各类别设有上限；请通过检查未参与训练的样品的归属情况来选择。",
+        "limit_acceptance": "一个样品可能被多个类别模型接受，也可能不被任何模型接受，这是 SIMCA 固有的特点；alpha 控制的是每个类别对本类样品的误拒率，而不是接受其他类别样品的比例；同时检验多个类别模型会增加误收的机会，因此请慎重选择 alpha，并逐个模型检查归属。"
       }
     },
     "select": {
@@ -1265,14 +1265,14 @@
         "param_sample_ratio_range": "0.5 ≤ sample_ratio ≤ 1",
         "param_sample_ratio_effect": "每次 CARS 运行中无放回抽取的抽样单元比例（0.5 到 1 之间）。",
         "param_seed_range": "seed ≥ 0",
-        "param_seed_effect": "numpy.random.Generator 的种子；相同的种子会重现完全相同的随机抽取和划分。",
+        "param_seed_effect": "numpy.random.Generator 的种子；相同的种子会重现完全相同的随机抽取。交叉验证分段是固定的，与种子无关。",
         "use_nir": "当存在数百个重叠通道时，为水分或蛋白质的近红外校正找出精简的波长子集。",
         "use_ir": "当混合物的有信息吸收谱带较为稀疏时，为 PLS 模型筛选中红外通道。",
         "use_raman": "将大量拉曼通道缩减为小子集，并用固定的交叉验证段为每个候选子集评分。",
         "limit_seed": "CARS 是随机算法：结果取决于种子和样品抽取，因此请固定并报告种子，并检查所选谱带在化学上是否合理。",
         "limit_leakage": "这是需要拟合的变量筛选：在验证内部必须仅用每一折的训练行重新拟合；若先在所有行上拟合一次再做交叉验证，会造成泄漏并给出过于乐观的误差。",
         "limit_single_target": "本模块要求恰好一个参考值列；多响应问题需要单独的单列目标，或改用其他筛选方法。",
-        "limit_empty_and_cost": "选择结果为空会引发 BLOCK_SELECTION_EMPTY；在大数据集上，n_runs 次运行乘以 n_segments 段的 PLS 拟合可能很慢；请在确认稳定性之后再减少运行次数。"
+        "limit_empty_and_cost": "即使数据只有噪声，CARS 也总会保留至少一个通道，因此请将其 RMSECV 与全光谱的结果比较。每次运行约需 n_segments 次 PLS 拟合，在大数据集上可能很慢；请在确认稳定性之后再减少 n_runs。"
       },
       "ipls": {
         "summary": "将波长划分为连续区间，并根据交叉验证的 PLS 误差加入或移除区间。",
@@ -1319,7 +1319,7 @@
         "param_n_components_mode_range": "search_max, fixed",
         "param_n_components_mode_effect": "search_max 通过交叉验证调整潜变量数，上限为 n_components；fixed 严格使用 n_components。",
         "param_n_segments_range": "n_segments ≥ 2",
-        "param_n_segments_effect": "用于给候选子集评分的固定百叶窗交叉验证段数；存在重复样组时，各组保持完整。",
+        "param_n_segments_effect": "固定百叶窗交叉验证段数。依次留出每一段重新拟合 PLS 模型，以得到标准误；search_max 也用同样的分段选择潜变量数；存在重复样组时，各组保持完整。",
         "param_t_threshold_range": "t_threshold ≥ 0",
         "param_t_threshold_effect": "刀切法 t 的绝对值阈值；保留 |t| 严格大于此值的变量。",
         "param_iterative_effect": "为 true 时，只要交叉验证的 RMSECV 不增大，就反复移除不显著的变量。",
@@ -1346,7 +1346,7 @@
         "param_n_components_mode_range": "search_max, fixed",
         "param_n_components_mode_effect": "search_max 通过交叉验证调整潜变量数，上限为 n_components；fixed 严格使用 n_components。",
         "param_n_segments_range": "n_segments ≥ 2",
-        "param_n_segments_effect": "用于给候选子集评分的固定百叶窗交叉验证段数；存在重复样组时，各组保持完整。",
+        "param_n_segments_effect": "search_max 用来选择潜变量数的固定百叶窗交叉验证段数；存在重复样组时，各组保持完整。",
         "param_criterion_range": "f_test, threshold",
         "param_criterion_effect": "选择性比率的阈值规则：F 检验临界值，或固定的选择性比率阈值。",
         "param_alpha_range": "1e-06 ≤ alpha ≤ 0.5",
@@ -1371,7 +1371,7 @@
           "j": "其余候选变量的索引",
           "norm": "用于选出共线性最小的剩余变量的欧氏范数"
         },
-        "param_n_segments_range": "n_segments ≥ 2",
+        "param_n_segments_range": "2 ≤ n_segments ≤ n_train",
         "param_n_segments_effect": "用于给候选子集评分的固定百叶窗交叉验证段数；存在重复样组时，各组保持完整。",
         "param_max_variables_range": "max_variables ≥ 1",
         "param_max_variables_effect": "投影链中的最大变量数；同时受通道数和最小训练段样品数减一的限制。",
@@ -1380,7 +1380,7 @@
         "use_raman": "根据交叉验证的 MLR 误差选择较短的拉曼波长链及其长度，而不依赖 PLS 成分。",
         "limit_single_target": "SPA 要求恰好一个参考值列；多响应目标需要分别运行，或改用其他筛选方法。",
         "limit_collinearity_not_relevance": "投影链最小化的是共线性，不一定是预测误差；请务必将所选 MLR 的交叉验证误差与全光谱模型或 PLS 模型比较。",
-        "limit_cost_and_constant": "对数千个通道，从每个起点构建并交叉验证波长链可能非常耗时；取值恒定的列或恒定的 y 会使搜索停止，或引发恒定响应错误。",
+        "limit_cost_and_constant": "对数千个通道，从每个起点构建并交叉验证波长链可能非常耗时。取值恒定的列不会被选中；如果所有列都恒定，模块会报告选择结果为空的错误，而恒定的 y 会引发恒定响应错误。",
         "limit_leakage": "SPA 是需要拟合的变量筛选：在验证内部仅用每一折的训练行重新拟合；在分折之前对所有行只筛选一次会造成泄漏。"
       },
       "vip": {
@@ -1400,7 +1400,7 @@
         "param_n_components_mode_range": "search_max, fixed",
         "param_n_components_mode_effect": "search_max 通过交叉验证调整潜变量数，上限为 n_components；fixed 严格使用 n_components。",
         "param_n_segments_range": "n_segments ≥ 2",
-        "param_n_segments_effect": "用于给候选子集评分的固定百叶窗交叉验证段数；存在重复样组时，各组保持完整。",
+        "param_n_segments_effect": "search_max 用来选择潜变量数的固定百叶窗交叉验证段数；存在重复样组时，各组保持完整。",
         "param_threshold_range": "threshold ≥ 0",
         "param_algorithm_range": "nipals, simpls",
         "param_algorithm_effect": "用于计算 VIP 得分权重的 PLS 算法：nipals 给出 Wold 等人的 VIP，simpls（默认）给出 MATLAB plsregress 的 VIP。只有一列 Y 时预测相同，但得分不同，因此保留的变量可能不同。",
@@ -1427,17 +1427,17 @@
         "param_column_effect": "存放训练和测试标签的元数据列名称；每一行都必须与 train_value 或 test_value 匹配。",
         "param_train_value_effect": "将某行归入训练集的标签值（默认“train”）。",
         "param_test_value_effect": "将某行归入测试集的标签值（默认“test”）；必须与 train_value 不同。",
-        "param_group_aware_effect": "为 true 时，group_id 相同的行保持在划分的同一侧；为 false 时允许一个组跨越训练集和测试集，并记录 groups_respected = false。",
+        "param_group_aware_effect": "为 true 时，会把 group_id 相同的行分到两侧的划分将被拒绝；为 false 时允许这样的划分，并记录 groups_respected = false。",
         "use_general": "沿用元数据中预先指定的外部测试批次或采集批次，无需重新设定划分的随机种子。",
         "use_nir": "当某一列标明了测量装置时，使特定仪器的验证集与校正光谱分开。",
-        "use_ir": "利用已有的批次标签，将整批样品归入训练集或测试集，使重复样保持在一起。",
+        "use_ir": "用一个将每行标为训练或测试的列，把整批样品归入其中一侧；若批次列的标签多于两种，请使用“按组划分”。",
         "limit_labels": "无法识别的单元格值、训练侧或测试侧为空，或 train_value 与 test_value 相同，都会引发参数错误；请先清理标签列。",
         "limit_leakage": "启用 group_aware 时，拆散分组的划分会被拒绝；关闭后会记录 groups_respected = false，验证结果可能过于乐观。",
         "limit_balance": "本模块信任您的标签，不会重新平衡类别或响应范围，因此请在建模之前确认两个集合都覆盖了预期的多样性。"
       },
       "by_group": {
         "summary": "将整组样品留出到测试集，使任何组都不会同时出现在训练集和测试集中。",
-        "overview": "“按组划分”根据 group_ids、classes 或某个元数据列确定每一行的组标签，然后将完整的组归入测试集。测试组可由逗号分隔的列表明确指定，也可按比例或数量以带种子的随机抽取选定。留出结果会记录 group_ids 是否得到遵守，防止重复光谱或批次在划分两侧之间泄漏。",
+        "overview": "“按组划分”根据 group_ids、classes 或某个元数据列确定每一行的组标签，然后将完整的组归入测试集。测试组可由逗号分隔的列表明确指定，也可按比例或数量以带种子的随机抽取选定。所选的组不会同时出现在两侧。留出结果还会记录 group_ids 中的重复样是否保持完整，因为按 classes 或其他列分组时仍可能把它们拆开。",
         "popover_use": "当存在重复样时，按批次、样品或类别名称建立贴近实际的留出测试集。",
         "sym": {
           "G": "唯一组标签的集合，按首次出现的顺序排列",
@@ -1448,11 +1448,11 @@
         },
         "param_group_by_range": "group_ids, classes, metadata",
         "param_group_by_effect": "组标签的来源：group_ids、classes，或在 group_column 中选定的元数据列。",
-        "param_group_column_effect": "当 group_by 为 metadata 时存放组标签的元数据列；在该模式下必须设置。",
+        "param_group_column_effect": "当 group_by 为 metadata 时存放组标签的元数据列；在该模式下必须设置。用逗号分隔多个列名可按其组合分组。",
         "param_select_by_range": "groups, fraction, count",
         "param_select_by_effect": "测试组的选择方式：由 test_groups 按名称指定，或按比例或数量以带种子的随机抽取选定。",
         "param_test_groups_effect": "当 select_by 为 groups 时留出的组名，用逗号分隔；每个名称都必须存在于数据中。",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "当留出大小按比例设定时，放入测试集的单元比例（0 到 1 之间）。",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "当 select_by 为 count 时，留出到测试集的整组个数；至少须保留一个组用于训练。",
@@ -1476,7 +1476,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "选择留出大小按单元比例 (test_fraction) 还是确切数目 (n_test) 设定。",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "当留出大小按比例设定时，放入测试集的单元比例（0 到 1 之间）。",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "当留出大小按数量设定时，放入测试集的抽样单元数；至少须保留一个单元用于训练。",
@@ -1489,7 +1489,7 @@
         "use_raman": "在比较拉曼分类器之前，使两个集合都能代表性地覆盖基线变化和荧光样品的变异。",
         "use_ir": "不经随机抽取，由少量样品形成两个化学上相似的中红外样品集。",
         "limit_edge_sizes": "当任一集合只要求一个样品时，初始化会改为选取剩余样品中距离总和最大的单元，因此很小的划分主要由该规则决定。",
-        "limit_design_only": "划分是设计步骤，而不是拟合的模型：距离由输入光谱计算，其中包括测试行，因此绝不要在划分内部重新拟合预处理或变量筛选。",
+        "limit_design_only": "划分是设计步骤，而不是拟合的模型：距离由输入光谱计算，其中包括测试行。请在划分之后，仅用训练行拟合预处理和变量筛选。",
         "limit_groups": "分组感知模式保持各组完整，但当各单元大小不同时，实际数量可能只是接近所要求的大小；请检查实际行数。"
       },
       "kennard_stone": {
@@ -1504,7 +1504,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "选择留出大小按单元比例 (test_fraction) 还是确切数目 (n_test) 设定。",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "当留出大小按比例设定时，放入测试集的单元比例（0 到 1 之间）。",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "当留出大小按数量设定时，放入测试集的抽样单元数；至少须保留一个单元用于训练。",
@@ -1534,7 +1534,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "选择留出大小按单元比例 (test_fraction) 还是确切数目 (n_test) 设定。",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "当留出大小按比例设定时，放入测试集的单元比例（0 到 1 之间）。",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "当留出大小按数量设定时，放入测试集的抽样单元数；至少须保留一个单元用于训练。",
@@ -1564,7 +1564,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "选择留出大小按单元比例 (test_fraction) 还是确切数目 (n_test) 设定。",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "当留出大小按比例设定时，放入测试集的单元比例（0 到 1 之间）。",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "当留出大小按数量设定时，放入测试集的抽样单元数；至少须保留一个单元用于训练。",
@@ -1577,9 +1577,9 @@
         "param_variance_effect": "当 space 为 pca 时保留的光谱方差比例；用于确定参与距离计算的 PCA 得分个数。",
         "use_nir": "选取既覆盖光谱变异又覆盖水分、脂肪或蛋白质参考值范围的回归校正子集。",
         "use_ir": "建立混合物定量模型时，按光谱与浓度的联合距离对中红外校正样品排序。",
-        "use_raman": "在拉曼定量中，使校正集和测试集在化学多样性和参考值覆盖上保持均衡。",
+        "use_raman": "在拉曼定量中，选取既覆盖化学多样性又覆盖参考值范围的校正样品。",
         "limit_constant_y": "如果所有参考值都相同（即 max d_y 为零），SPXY 会引发恒定响应错误，而不会悄悄退回到 Kennard–Stone。",
-        "limit_outliers": "单个极端参考值会决定 max d_y，并可能主导联合距离，使选择偏向该样品。",
+        "limit_outliers": "单个极端参考值会决定 max d_y：该样品最先被选中，而其他样品之间的参考值差异变得很小，选择几乎只由光谱决定。划分前请检查参考值中的异常值。",
         "limit_optimistic_groups": "与 Kennard–Stone 一样，测试集可能显得比新样品更容易预测；若不启用 group_aware，重复样组还会造成泄漏。"
       }
     },
@@ -1608,8 +1608,8 @@
         "use_ir": "比较用于中红外定量的不同模型类型，而不只依赖单一的总体 RMSEP 值。",
         "use_general": "检验两个候选模型之间的差异在多重两两比较校正之后是否仍然显著。",
         "limit_pairs": "进行所有两两比较会增加假阳性；请使用 Holm 校正后的 p 值，仅当校正后的值低于 alpha 时才拒绝原假设。",
-        "limit_common_samples": "模型只在共同的 sample_id 上配对，且参考值必须一致；缺少 ID 或 y_true 相互矛盾都会引发错误。",
-        "limit_repeats": "重复交叉验证的多行会按样品取平均，因此检验反映的是样品层面的准确度，而不是各折之间的变异。"
+        "limit_common_samples": "模型只在所有模型共有的 sample_id 上配对，其余样品会被剔除并给出警告。共同样品少于 3 个，或同一样品的参考值不一致，都会引发错误。",
+        "limit_repeats": "重复交叉验证的多行会按样品取平均，因此检验反映的是样品层面的准确度，而不是各折之间的变异。在流程中，如果所有模型标注的重复样（group_ids）一致，重复光谱只算一个样品；否则模块会给出警告，并逐条光谱计数。"
       },
       "contiguous_blocks": {
         "summary": "按输入顺序将各行切分为 k 个大小相近的连续验证块。",
@@ -1628,13 +1628,13 @@
         "use_ir": "当中红外扫描遵循时间或仪器测量批次的先后顺序时，使用连续块。",
         "use_general": "使具有自然顺序的测量保持在连续的折中，而不打乱时间或运行结构。",
         "limit_order": "结果在很大程度上取决于输入顺序；如果各行按某种趋势排序，各块可能分别对应不同的化学状态，从而使误差偏大或偏小。",
-        "limit_groups": "此方案忽略 group_ids；存在重复光谱时，相邻的重复样可能跨越块边界并造成泄漏。",
+        "limit_groups": "这个单独的模块忽略 group_ids，因此跨越块边界的重复样会造成泄漏，并给出警告。“验证”模块会将重复样保持在一起。",
         "limit_k": "k 必须介于 2 与抽样单元数之间；k 大于数据量时会被拒绝，而不会悄悄改为留一法。"
       },
       "cv": {
-        "summary": "在每一折上重新拟合 PLS 或 PLS-DA 模型，并通过交叉验证选择潜变量数。",
-        "overview": "“交叉验证”在每一折的训练行上重新拟合上游子图和所连接的模型，并在一系列潜变量数下预测验证行。它将各折误差合并计算或取平均，应用所选的潜变量数规则，并在选定的数目下报告 PLS 回归、PLS2 或 PLS-DA 分类的交叉验证指标。输出模型是截断到所选成分数的输入模型。",
-        "popover_use": "为 PLS、PLS2 和 PLS-DA 模型选择潜变量数并估计校正误差。",
+        "summary": "在每一折上重新拟合所连接的模型，并通过交叉验证选择潜变量数。",
+        "overview": "“交叉验证”在每一折的训练行上重新拟合上游子图和所连接的模型，并在一系列潜变量数下预测验证行。它将各折误差合并计算或取平均，应用所选的潜变量数规则，并报告选定数目下的回归或分类交叉验证指标。输出模型是截断到所选成分数的输入模型。MLR、Ridge、LDA 等没有成分的模型无需选择数目，只进行评分。",
+        "popover_use": "为 PLS、PCR 或 PLS-DA 选择潜变量数，并估计任何回归或分类模型的误差。",
         "sym": {
           "RMSECV_a": "使用 a 个潜变量时的交叉验证均方根误差",
           "PRESS_a": "使用 a 个潜变量时的预测残差平方和",
@@ -1665,9 +1665,9 @@
         "use_ir": "在每个训练折上重新拟合预处理，使标度化和散射校正不会泄漏，从而估计中红外校正误差。",
         "use_raman": "在类别不平衡的情况下，用宏平均、加权平均和可选的微平均指标对 PLS-DA 拉曼分类器进行交叉验证。",
         "limit_selection_bias": "潜变量数是在用于报告指标的同一批折上选择的，因此交叉验证误差偏乐观；若要无偏地估计调参过程，请使用嵌套交叉验证。",
-        "limit_folds": "每次重复中每一行必须恰好预测一次；留出式的折，或预测重复、缺失，都会引发折无效错误。",
-        "limit_groups": "设置了 group_ids 却使用不分组的折时，会记录“分组被忽略”的警告；请使用分组 k 折或按组划分，以防止重复样泄漏。",
-        "limit_plsda_pls2": "PLS-DA 要求每一折中都有类别标签，并会标记严重的不平衡；未经标度化且各 Y 列方差差别很大的 PLS2 会触发标度警告，并逐列报告细节。"
+        "limit_folds": "每次重复中每一行必须恰好预测一次；留出式的折，或预测重复、缺失，都会引发折无效错误。只有随机抽取子集的蒙特卡罗折例外。",
+        "limit_groups": "若某些折把同一组 (group_ids) 的行同时放入训练集和验证集，会记录“分组被忽略”的警告；请使用分组 k 折，以防止重复样泄漏。",
+        "limit_plsda_pls2": "PLS-DA 要求每一行都有类别标签。若某一折的训练行中缺少某个类别，只会给出警告，但该折对这一类别的结果不可信；严重的不平衡也会被标记。未经标度化且各 Y 列方差差别很大的 PLS2 会触发标度警告，并逐列报告细节。"
       },
       "grid_search": {
         "summary": "在共用的折上对每个候选预处理链进行交叉验证，并对候选方案排名。",
@@ -1706,13 +1706,13 @@
         "use_ir": "对中红外光谱的基线校正和平滑链进行排名，无需逐一手动尝试每种组合。",
         "use_raman": "比较拉曼数据的基线校正和归一化链，同时使所有候选方案共用相同的折。",
         "limit_selection_bias": "胜出的链及其 RMSECV 是在相同的折上选出的，因此所报告的得分偏乐观；请用嵌套交叉验证报告真实可信的误差。",
-        "limit_caps": "候选方案数和潜变量数都有上限；超出上限会在运行前引发参数错误；若串行搜索超过单个工作进程的上限，则需要更多进程。",
+        "limit_caps": "候选方案超过 1000 个，或候选方案与潜变量数的组合超过 50 000 个时，搜索会在运行前被拒绝。组合超过 1000 个且使用多个工作进程时，还会警告搜索可能耗时较长。",
         "limit_no_model": "搜索不返回拟合好的模型：最佳链的状态不会保留，因此请在画布上重新连接所选模块，并对其运行交叉验证。",
         "limit_failed_candidate": "任何一个候选方案在运行时失败，整个搜索都会失败；在启动大型网格之前，请先检查选项参数和数据要求。"
       },
       "group_kfold": {
         "summary": "将每个组恰好分配到一个验证折，使任何组都不会同时出现在训练集和验证集中。",
-        "overview": "“分组 k 折”以组而不是以行进行 k 折交叉验证：每个 group_id 恰好属于一个验证折，该组的所有行一起验证。启用 shuffle 时，由带种子的 Generator 先对各组排序，再切分为 k 个大小相近的集合；当需要多个元数据列才能标识重复样时，应在上游构建组合的组标签。由于分组正是本模块的目的，缺少组标签会引发错误。",
+        "overview": "“分组 k 折”以组而不是以行进行 k 折交叉验证：每个组恰好属于一个验证折，其所有行一起验证。组可取自 group_ids、classes 或元数据列；指定多列时，由本模块组合各列的标签。启用 shuffle 时，由带种子的 Generator 先打乱各组的顺序，再切分为 k 个大小相近的集合。由于分组正是本模块的目的，缺少组标签会引发错误。",
         "popover_use": "对重复光谱、嵌套样品或具有批次结构的光谱数据进行无泄漏的交叉验证。",
         "sym": {
           "G": "唯一组标签的集合",
@@ -1723,7 +1723,7 @@
         },
         "param_k_range": "k ≥ 2",
         "param_k_effect": "折数 (k)；每个单元属于一个验证折，行或组尽可能均匀地分配。",
-        "param_shuffle_effect": "在分配折之前，用带种子的 Generator 打乱行或组；为 false 时保持输入顺序。",
+        "param_shuffle_effect": "为 true 时，用带种子的 Generator 打乱各组，再切分为组数相近的 k 份；为 false 时，先分配最大的组，使各折的行数相近。",
         "param_seed_range": "seed ≥ 0",
         "param_seed_effect": "numpy.random.Generator 的种子；相同的种子会重现完全相同的随机抽取和划分。",
         "use_nir": "对粉末或谷物的近红外光谱进行交叉验证，使同一样品的重复扫描保持在同一折中。",
@@ -1755,14 +1755,14 @@
         "use_nir": "确认近红外校正模型在留出的验证集上没有显著的偏差或斜率漂移。",
         "use_ir": "将模型转移到新仪器或新样品集之后，检查中红外预测结果表是否存在系统性偏移。",
         "use_raman": "在将模型用于日常筛查之前，检验拉曼定量预测的偏差和斜率。",
-        "limit_samples": "至少需要三个唯一样品；验证样品少于 20 个时，模块还会按 ISO 12099 对 SEP 给出警告，少于 10 个时对偏差给出警告。",
-        "limit_repeats": "同一 sample_id 的重复预测行会取平均，且其参考值必须恒定；相互矛盾或非有限的值会引发错误。",
+        "limit_samples": "至少需要三个样品。样品数低于 ISO 12099 的最低要求（SEP 为 20 个，偏差为 10 个）时，模块会给出警告。group_ids 相同的重复样只算一个样品。",
+        "limit_repeats": "同一 sample_id 的重复预测行会取平均，且其参考值必须恒定；相互矛盾或非有限的值会引发错误。在流程中，group_ids 相同的重复光谱会先取平均再做两项检验，而 RMSEP 和 SEP 仍按单条光谱计算。",
         "limit_zero_variance": "SEP 为零而偏差不为零，或斜率检验中预测值恒定，都会报告为零方差错误，而不会给出误导性的 p 值。",
         "limit_interpretation": "偏差不显著并不证明准确；请查看 RMSEP、SEP 和残差图，并且绝不要用检验所用的测试预测来调整模型。"
       },
       "kfold": {
         "summary": "将抽样单元划分为 k 个大小相近的折，每折恰好验证一次。",
-        "overview": "k 折交叉验证将各行（分组时为整组）划分为 k 折，各折大小最多相差一个单元。可选择用带种子的 numpy.random.Generator 打乱各行；每一折依次作为验证集，其余各行构成其训练集。折只生成一次，参与比较的所有模型和潜变量数都使用相同的折。",
+        "overview": "k 折交叉验证将各行划分为 k 折，各折大小最多相差一行。可选择用带种子的 numpy.random.Generator 打乱各行；每一折依次作为验证集，其余各行构成其训练集。折只生成一次，参与比较的所有模型和潜变量数都使用相同的折。作为“验证”模块中的一项检验时，按完整的重复样组 (group_ids) 而不是按单行分配。",
         "popover_use": "在回归和分类中，对独立样品采用标准的 5 折或 10 折交叉验证方案。",
         "sym": {
           "D": "数据集中的全部抽样单元",
@@ -1777,7 +1777,7 @@
         "use_nir": "用可重现的带种子分折，对独立近红外样品的 PLS 校正进行交叉验证。",
         "use_ir": "在调整模型复杂度之前，对相互独立的中红外光谱估计分类器误差。",
         "use_raman": "当单次拉曼分折可能受偶然波动左右时，请使用重复 k 折。",
-        "limit_replicates": "普通 k 折把各行视为相互独立；当重复光谱具有相同的 group_ids 时，请使用分组 k 折以避免泄漏。",
+        "limit_replicates": "这个单独的模块把各行视为相互独立；当重复光谱具有相同的 group_ids 时，请使用分组 k 折，或使用会将重复样保持在一起的“验证”模块。",
         "limit_small_n": "对小数据集，单次分折会明显影响误差估计；请重复交叉验证，或使用留一法并加以比较。",
         "limit_k_bound": "k 至少为 2，且不得大于抽样单元数；超过该上限的 k 会引发参数错误。"
       },
@@ -1794,7 +1794,7 @@
         "use_ir": "估计小型中红外谱库的交叉验证误差；存在 group_ids 时保持各组完整。",
         "use_raman": "在决定是否需要重复 k 折之前，用留一法作为小型拉曼数据集的参照方案。",
         "limit_optimistic": "当样品彼此非常相似时，留出一个样品会得到过于乐观的误差，因为其余近似重复的样品仍在训练集中。",
-        "limit_cost": "每个潜变量数都需要拟合 n 次模型，对大数据集或潜变量很多的情况计算代价高昂。",
+        "limit_cost": "每个样品（或每个组）都要重新拟合一次模型，对大数据集计算代价高昂。",
         "limit_fold_variance": "各折误差的方差不能直接与 k 折比较；合并计算的 RMSECV 主要由各个单独的留一误差决定。"
       },
       "monte_carlo": {
@@ -1811,7 +1811,7 @@
         "param_n_splits_effect": "独立随机划分训练集/验证集的次数。",
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "选择留出大小按单元比例 (test_fraction) 还是确切数目 (n_test) 设定。",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "当留出大小按比例设定时，放入测试集的单元比例（0 到 1 之间）。",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "当留出大小按数量设定时，放入测试集的抽样单元数；至少须保留一个单元用于训练。",
@@ -1821,9 +1821,9 @@
         "use_nir": "通过多次随机划分校正集/验证集，估计近红外留出 RMSEP 的变异。",
         "use_raman": "在保持重复样组完整的前提下，对拉曼样品重复随机划分，考察分类器误差的稳定性。",
         "use_general": "当数据集规模中等时，得到留出误差的分布，而不是单次划分的结果。",
-        "limit_not_partition": "与 k 折不同，各次划分并不构成对所有行的分割；有些行从未被验证，另一些行则多次出现在验证集中，因此各次划分的误差并不相互独立。",
+        "limit_not_partition": "与 k 折不同，各次划分并不构成对所有行的分割；划分次数较少时，有些行可能从未被验证，另一些行则多次出现在验证集中，因此各次划分的误差并不相互独立。",
         "limit_variance": "n_splits 较小时误差估计波动较大；请增大 n_splits，或使用重复 k 折使其稳定。",
-        "limit_groups": "关闭 group_aware 会允许重复样组同时出现在训练集和验证集中；启用后，任何组都不会跨越划分。",
+        "limit_groups": "关闭 group_aware 会允许重复样组同时出现在训练集和验证集中；启用后，所选的组不会跨越划分，但按 classes 或其他列分组时，重复样仍可能被拆开。",
         "limit_size": "n_test 必须介于 1 与单元数减 1 之间；极端的测试比例会使训练数据过少，无法稳定拟合。"
       },
       "nested_cv": {
@@ -1892,7 +1892,7 @@
         "use_raman": "检验拉曼 PLS-DA 模型的 ROC-AUC 是否高于由置换类别指示值得到的零分布。",
         "limit_resolution": "可达到的最小 p 值为 1/(B + 1)；采用默认的 100 次置换时，即使很强的模型也只能报告约 0.0099，因此需要更严格的界限时请增大 B。",
         "limit_cost": "每次置换都要在全部行和每一折上重新拟合完整流程，因此计算代价随 B 和折数增长。",
-        "limit_folds": "输入的折必须是有效的分割；留出式的折会被拒绝，而设有 group_ids 却不分组的折会记录“分组被忽略”的警告。",
+        "limit_folds": "输入的折必须是有效的分割；留出式的折会被拒绝，而把同一分组拆开的折会记录“分组被忽略”的警告。group_ids 相同的行作为一个样品一起置换；分组少于五个时，p 值不可能很小。",
         "limit_interpretation": "置换 p 值显著，说明在随机标签下不太可能出现这种关系，但并不证明因果关系，也不保证模型能推广到新批次。"
       },
       "repeated_kfold": {
@@ -1917,11 +1917,11 @@
         "use_raman": "当所比较的各拉曼流程误差之差接近各次划分之间的波动时，使用重复 k 折。",
         "limit_repeat_variability": "重复能反映划分带来的变异，但不能反映独立实物样品数量有限所带来的不确定性；每次重复使用的都是同一批数据。",
         "limit_cost": "计算代价随重复次数和 k 线性增长；对大型模型，请减少折数或重复次数。",
-        "limit_not_grouped": "它重复的是普通的逐行 k 折；除非改用分组 k 折或分组的折，否则重复样组仍会泄漏。"
+        "limit_not_grouped": "这个单独的模块重复的是普通的逐行 k 折，因此重复样会泄漏；请使用分组 k 折，或使用会将重复样保持在一起的“验证”模块。"
       },
       "test_set": {
         "summary": "在留出的或外部测试光谱上评价已拟合的模型，不重新拟合。",
-        "overview": "“外部测试集”用已拟合的回归或分类模型预测留出的光谱，并报告预测集指标和每个样品的预测值。运行时的泄漏防护会拒绝与模型在同一来源的训练行中有任何相同 row_index 的输入；静态编译器还要求两者分别来自同一划分的训练侧和测试侧。上游预处理的状态从划分边界开始按原样重放，绝不在测试光谱上重新拟合。",
+        "overview": "“外部测试集”用已拟合的回归或分类模型预测留出的光谱，并报告预测集指标和每个样品的预测值。运行时的泄漏防护会拒绝与模型在同一来源的训练行中有任何相同 row_index 的输入。若模型与测试光谱来自同一数据，两者还必须是同一划分的训练侧和测试侧。上游预处理的状态从划分边界开始按原样重放，绝不在测试光谱上重新拟合。",
         "popover_use": "在真正留出的测试样品上，报告光谱模型的最终外部验证指标。",
         "sym": {
           "RMSEP": "测试集上的预测均方根误差",
@@ -1938,7 +1938,7 @@
         "use_raman": "在留出样品上评价拉曼回归或 PLS-DA，同时强制保证训练行与测试光谱没有重叠。",
         "limit_leakage": "模型训练行与同一来源的测试光谱只要有任何相同的 row_index，就会引发 PIPELINE_LEAKAGE；请连接同一个真实划分的两侧。",
         "limit_no_refit": "不进行任何重新拟合，预处理由已保存的训练状态重放，因此测试集绝不影响校正参数。",
-        "limit_representativeness": "指标的可信程度取决于测试集的覆盖范围；校正域之外的外部批次可能给出有偏或非有限的指标。",
+        "limit_representativeness": "指标的可信程度取决于测试集的覆盖范围；对于校正域之外的外部批次，模型需要外推，误差可能很大且有偏。",
         "limit_selection": "不要通过反复对该测试集评分来选择模型或参数；那样会把外部测试变成训练数据。"
       },
       "venetian_blinds": {
@@ -1957,7 +1957,7 @@
         "use_general": "当不希望使用带种子的随机打乱时，对有序的行采用确定性的分折。",
         "use_ir": "当中红外光谱按稳定的顺序记录，且相邻行不属于同一重复样组时，使用百叶窗法。",
         "limit_order": "该方案完全取决于行顺序；如果各行按某种趋势排序，每一折都会抽到趋势的各个部分，而不是相互独立的状态，这可能掩盖漂移。",
-        "limit_groups": "各行逐一分配，忽略 group_ids；存在重复样时，请使用分组 k 折或考虑分组的划分。",
+        "limit_groups": "这个单独的模块逐行分配，忽略 group_ids；存在重复样时，请使用分组 k 折，或使用会将重复样保持在一起的“验证”模块。",
         "limit_k": "k 必须介于 2 与行数之间；k 大于数据量时会以参数错误拒绝。"
       },
       "validation": {
@@ -1979,7 +1979,7 @@
         "use_raman": "当预处理和潜变量设置是在小数据集上调整得到时，检验拉曼分类器或校正模型。",
         "use_general": "在每一折内选择潜变量数和预处理，并只报告留出行上的误差。",
         "limit_selection_bias": "当同一批折既用于选择预处理或潜变量数，又用于评分时，所报告的误差偏乐观；请添加内层检验，或使用嵌套交叉验证。",
-        "limit_folds": "所有外层折合起来必须使每一行恰好留出一次；无效的折会引发参数错误或验证错误。",
+        "limit_folds": "一项检验的所有折合起来，必须在每次重复中使每一行恰好留出一次（只有蒙特卡罗抽取例外）；无效的折会引发参数错误或验证错误。",
         "limit_groups": "无论在选择折还是评判折中，同一组的重复样都保持在一起；尚未选定的组需要内层检验才能可靠地选择。",
         "limit_combinations": "可执行组与待尝试取值的组合上限为 1000 种；若被拒绝，请减少组成员或待尝试的取值。",
         "limit_validation_required": "可执行组和待尝试的取值需要下游的“验证”模块来选出胜者。",
@@ -2006,7 +2006,7 @@
     },
     "stats": {
       "correlation": {
-        "summary": "检验两个所选数据系列之间的 Pearson 或 Spearman 相关性，并报告相关系数、统计量和 p 值。",
+        "summary": "检验两个所选数据系列之间的 Pearson 或 Spearman 相关性，并报告相关系数和 p 值。",
         "overview": "“相关性检验”从 y、元数据列或最接近指定波长的通道中选取两个数值系列，然后以双侧、小于或大于的备择假设评价 Pearson 线性相关或 Spearman 秩相关。输出为统计表以及 kind = statistics 的 Results 对象；Pearson 置信区间以 ci_low 和 ci_high 保存在 results.details 中。成对样品少于三个 (df = n − 2 < 1)，或 x 或 y 恒定，会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，原因为 too_few_samples 或 zero_variance；非有限的输入会引发 BLOCK_MISSING_VALUES。",
         "popover_use": "在校正建模之前，检查哪些波长与参考性质相关，或两个元数据变量之间是否存在关联。",
         "sym": {
@@ -2026,11 +2026,11 @@
         "param_method_effect": "相关系数：pearson 在原始值上衡量线性关联；spearman 对秩求相关，可捕捉单调的非线性关系，并限制离群值的影响。",
         "param_x_target_range": "y, metadata, wavelength",
         "param_x_target_effect": "第一个系列的来源：参考值 y 列、元数据列，或最接近 x_wavelength 的光谱通道。",
-        "param_x_column_effect": "当 x_target = metadata 时用作 x 系列的元数据列；其他情况下忽略。",
+        "param_x_column_effect": "x 系列所用的列：x_target = y 时为 Y 列的名称（留空则取第一列），x_target = metadata 时为元数据列；x_target = wavelength 时忽略。",
         "param_x_wavelength_effect": "当 x_target = wavelength 时，用作 x 系列的最近光谱通道的波长，以光谱轴单位表示。",
         "param_y_target_range": "y, metadata, wavelength",
         "param_y_target_effect": "第二个系列的来源：参考值 y 列、元数据列，或最接近 y_wavelength 的光谱通道。",
-        "param_y_column_effect": "当 y_target = metadata 时用作 y 系列的元数据列；其他情况下忽略。",
+        "param_y_column_effect": "y 系列所用的列：y_target = y 时为 Y 列的名称（留空则取第一列），y_target = metadata 时为元数据列；y_target = wavelength 时忽略。",
         "param_y_wavelength_effect": "当 y_target = wavelength 时，用作 y 系列的最近光谱通道的波长，以光谱轴单位表示。",
         "param_alternative_range": "two-sided, less, greater",
         "param_alternative_effect": "p 值的备择假设：two-sided 检验 r ≠ 0，less 检验 r < 0，greater 检验 r > 0。",
@@ -2048,7 +2048,7 @@
       },
       "describe": {
         "summary": "按组汇总所选数值系列的均值、标准差、置信区间、四分位数和偏度。",
-        "overview": "“描述性统计”从 y、元数据列或最接近指定波长的通道中选取一个数值系列，然后计算各组的汇总量：样本均值、ddof = 1 的样本标准差、标准误、指定置信水平下的双侧 Student t 置信区间、四分位数 Q25、中位数和 Q75 及四分位距、最小值、最大值，以及有偏的 Fisher–Pearson 偏度和超额峰度。分组可以是所有行、类别、group_ids 或某个元数据列。任何观测少于两个的组都会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，原因为 too_few_samples；恒定的组 (s = 0) 的置信上下限等于均值，偏度和峰度为零；非有限的输入会引发 BLOCK_MISSING_VALUES。输出为汇总表以及 kind = statistics 的 Results 对象。",
+        "overview": "“描述性统计”从 y、元数据列或最接近指定波长的通道中选取一个数值系列，然后计算各组的汇总量：样本均值、ddof = 1 的样本标准差、标准误、指定置信水平下的双侧 Student t 置信区间、四分位数 Q25、中位数和 Q75 及四分位距、最小值、最大值，以及有偏的 Fisher–Pearson 偏度和超额峰度。分组可以是所有行、类别、group_ids 或某个元数据列。任何观测少于两个的组都会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，原因为 too_few_samples；恒定的组 (s = 0) 的置信上下限等于均值，偏度和峰度为零；非有限的输入会引发 BLOCK_MISSING_VALUES。输出为汇总表，每组一行。",
         "popover_use": "在划分和校正之前，按类别或批次查看参考值或元数据协变量的分布。",
         "sym": {
           "xbar": "所选系列的样本均值",
@@ -2067,11 +2067,11 @@
         },
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "要汇总的系列：参考值 y 列、元数据列，或最接近 wavelength 的光谱通道。",
-        "param_column_effect": "当 target = metadata 时使用的元数据列；其他情况下忽略。",
+        "param_column_effect": "系列所用的列：target = y 时为 Y 列的名称（留空则取第一列），target = metadata 时为元数据列；target = wavelength 时忽略。",
         "param_wavelength_effect": "当 target = wavelength 时使用的最近光谱通道的波长，以光谱轴单位表示。",
         "param_group_by_range": "all, classes, group_ids, metadata",
         "param_group_by_effect": "汇总的分组方式：所有行合在一起、每个类别一行、每个重复样 group_id 一行，或元数据列的每个取值一行。",
-        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。",
+        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。用逗号分隔多个列名可按其组合分组。",
         "param_confidence_range": "0.5 ≤ confidence ≤ 0.9999",
         "param_confidence_effect": "均值的双侧 Student t 置信区间的置信水平。",
         "use_nir": "在划分之前，按类别或批次检查近红外参考值的分布，发现偏斜的范围、离群值或不均衡的校正集。",
@@ -2112,7 +2112,7 @@
           "p": "由 F 分布得到的 p 值",
           "sf": "具有分子自由度和残差自由度的 F 分布的生存函数",
           "RSS": "普通最小二乘拟合的残差平方和",
-          "X0": "离差编码的截距列",
+          "X0": "截距列（全为 1）",
           "XA": "因子 A 的离差编码列",
           "XB": "因子 B 的离差编码列",
           "XAB": "因子 A 与 B 交互作用的离差编码列",
@@ -2124,11 +2124,11 @@
         "param_test_effect": "统计检验：单样本 t 检验、独立两样本 t 检验、配对 t 检验、单因素方差分析或双因素方差分析。当两组包含相同的重复 ID 且各出现一次时，按重复 ID 配对，否则按表格行顺序配对。",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "要检验的系列：参考值 y 列、元数据列，或最接近 wavelength 的光谱通道。",
-        "param_column_effect": "当 target = metadata 时使用的元数据列；其他情况下忽略。",
+        "param_column_effect": "系列所用的列：target = y 时为 Y 列的名称（留空则取第一列），target = metadata 时为元数据列；target = wavelength 时忽略。",
         "param_wavelength_effect": "当 target = wavelength 时使用的最近光谱通道的波长，以光谱轴单位表示。",
         "param_group_by_range": "classes, group_ids, metadata",
         "param_group_by_effect": "检验的分组变量：样品类别、重复样 group_ids 或元数据列（对于单样本 t 检验，所有行构成单个样本）。",
-        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。",
+        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。用逗号分隔多个列名可按其组合分组。",
         "param_factor_b_by_range": "classes, group_ids, metadata",
         "param_factor_b_by_effect": "双因素方差分析第二因子的来源：样品类别、重复样 group_ids 或元数据列。",
         "param_factor_b_column_effect": "当 factor_b_by = metadata 时用作因子 B 的元数据列；其他来源时忽略。",
@@ -2136,7 +2136,7 @@
         "param_equal_var_range": "false, true",
         "param_equal_var_effect": "对于 ttest_ind，false（默认）采用 Welch 方差不等 t 检验；true 采用假设方差相等的 Student 合并方差 t 检验。",
         "param_alternative_range": "two-sided, less, greater",
-        "param_alternative_effect": "t 检验备择假设的方向：two-sided（双侧）、less（小于）或 greater（大于）。",
+        "param_alternative_effect": "t 检验备择假设的方向：two-sided（双侧）、less（小于）或 greater（大于）。less 表示表格中先出现的那一组数值较小。在单样本检验中，表示小于参考均值。",
         "param_ss_type_range": "1, 2, 3",
         "param_ss_type_effect": "双因素方差分析的平方和：I 型为顺序平方和，II 型为分层边际平方和，III 型为在和为零的对比编码下的偏边际平方和。",
         "param_tukey_hsd_range": "false, true",
@@ -2147,13 +2147,13 @@
         "use_ir": "用单因素或双因素方差分析，检验中红外谱带强度在不同处理或加工条件之间是否存在差异。",
         "use_general": "在校正之前，评价温度、湿度或储存时间等元数据协变量在各组之间是否存在差异。",
         "limit_multiple_comparisons": "进行大量 t 检验或事后比较会增加假阳性；请使用 Tukey HSD 或其他多重性校正，并区分预先计划的检验与探索性检验。",
-        "limit_assumptions": "t 检验和方差分析假定各观测相互独立，且组内残差近似正态；Welch 方法可处理方差不等，但重复光谱造成的相关性违反模型假设，此时秩检验可能更合适。",
-        "limit_two_way_unbalanced": "在双因素方差分析中，I、II 和 III 型平方和仅在均衡完整设计下一致；数据不均衡或单元格缺失时，请根据设计选择 ss_type，并注意空单元格会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES。",
+        "limit_assumptions": "t 检验和方差分析假定各观测相互独立，且组内残差近似正态；Welch 方法可处理方差不等。同一样品的重复光谱并不相互独立，请先取平均；如果残差明显偏离正态，可改用秩检验，但秩检验同样要求观测相互独立。",
+        "limit_two_way_unbalanced": "在双因素方差分析中，I、II 和 III 型平方和仅在均衡完整设计下一致；数据不均衡时，请根据设计选择 ss_type。只要有空单元格，无论选哪一型都会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES。",
         "limit_small_groups": "每组至少需要两个观测，配对检验要求各组长度相等；方差为零或残差自由度为零的极小组会失败或检验功效很低；合并数据或增加重复会有所帮助。"
       },
       "normality": {
         "summary": "用 Shapiro–Wilk 检验各组的正态性，或用 Levene 检验各组之间的方差齐性。",
-        "overview": "可对从 y、元数据列或最近波长中选取的数值系列检查正态性和方差齐性。当 test = shapiro 时，用 Shapiro–Wilk W 统计量逐组检验；有多个组时，Results 的指标中记录最不利情形的最小 W 和最小 p 值。当 test = levene 时，Levene 统计量比较至少两个组的方差齐性，默认采用稳健的 Brown–Forsythe 中位数中心，也可采用均值或截尾均值作为中心。对于 Shapiro，n < 3 的组引发 too_few_samples，恒定的组引发 zero_variance；对于 Levene，group_by = all 无效，组数少于两个引发 too_few_groups，任何 n < 2 的组引发 too_few_samples，所有组均恒定则引发 zero_variance；以上均作为 BLOCK_STATS_INSUFFICIENT_SAMPLES 报告。非有限的统计量或 p 值同样引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，而不会悄悄返回 NaN；alpha 设定显著性水平。输出为表格以及 kind = statistics 的 Results 对象。",
+        "overview": "可对从 y、元数据列或最近波长中选取的数值系列检查正态性和方差齐性。当 test = shapiro 时，用 Shapiro–Wilk W 统计量逐组检验；有多个组时，Results 的指标中记录最不利情形的最小 W 和最小 p 值。当 test = levene 时，Levene 统计量比较至少两个组的方差齐性，默认采用稳健的 Brown–Forsythe 中位数中心，也可采用均值或截尾均值作为中心。对于 Shapiro，n < 3 的组引发 too_few_samples，恒定的组引发 zero_variance；对于 Levene，group_by = all 会以 BLOCK_PARAM_INVALID 被拒绝，组数少于两个引发 too_few_groups，任何 n < 2 的组引发 too_few_samples，所有组均恒定则引发 zero_variance；上述各原因均作为 BLOCK_STATS_INSUFFICIENT_SAMPLES 报告。非有限的统计量或 p 值同样引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，而不会悄悄返回 NaN；alpha 设定显著性水平。输出为表格以及 kind = statistics 的 Results 对象。",
         "popover_use": "在对参考值、元数据或谱带强度进行 t 检验或方差分析之前，验证正态性和等方差假设。",
         "sym": {
           "W": "Shapiro–Wilk W 统计量",
@@ -2176,11 +2176,11 @@
         "param_test_effect": "要运行的检验：shapiro 对每组进行 Shapiro–Wilk 正态性检验；levene 对至少两个组进行 Levene 方差齐性检验。",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "要检验的系列：参考值 y 列、元数据列，或最接近 wavelength 的光谱通道。",
-        "param_column_effect": "当 target = metadata 时使用的元数据列；其他情况下忽略。",
+        "param_column_effect": "系列所用的列：target = y 时为 Y 列的名称（留空则取第一列），target = metadata 时为元数据列；target = wavelength 时忽略。",
         "param_wavelength_effect": "当 target = wavelength 时使用的最近光谱通道的波长，以光谱轴单位表示。",
         "param_group_by_range": "all, classes, group_ids, metadata",
         "param_group_by_effect": "检验的分组方式：所有行为一组、每个类别一组、每个重复样 group_id 一组，或元数据列的每个取值一组；levene 不接受 all。",
-        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。",
+        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。用逗号分隔多个列名可按其组合分组。",
         "param_center_range": "median, mean, trimmed",
         "param_center_effect": "Levene 检验中用于计算绝对离差的中心：median 为稳健的 Brown–Forsythe 检验（默认），mean 为经典 Levene 检验，trimmed 使用截尾均值。",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
@@ -2195,7 +2195,7 @@
       },
       "rank_tests": {
         "summary": "用非参数的 Mann–Whitney U、Wilcoxon 符号秩或 Kruskal–Wallis H 检验比较两个或多个组。",
-        "overview": "非参数秩检验在各类别、group_ids 或元数据分组之间比较所选的数值系列，不假定正态性。Mann–Whitney U 检验两个独立组，Wilcoxon 符号秩检验恰好两个等长组之间的成对差值，Kruskal–Wallis H 检验两个或多个独立组。Mann–Whitney 和 Wilcoxon 要求恰好两个组，每组至少需要两个观测，Wilcoxon 要求各组长度相等；成对差值全为零，或 Kruskal–Wallis 的数值全部相同，会引发 zero_variance。以上情况都会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，原因为 wrong_group_count、too_few_groups、too_few_samples、unequal_pair_lengths 或 zero_variance。备择假设可为 two-sided、less 或 greater，alpha 设定显著性水平。输出为表格以及 kind = statistics 的 Results 对象。",
+        "overview": "非参数秩检验在各类别、group_ids 或元数据分组之间比较所选的数值系列，不假定正态性。Mann–Whitney U 检验两个独立组，Wilcoxon 符号秩检验恰好两个等长组之间的成对差值，Kruskal–Wallis H 检验两个或多个独立组。Mann–Whitney 和 Wilcoxon 要求恰好两个组，每组至少需要两个观测，Wilcoxon 要求各组长度相等；成对差值全为零，或 Kruskal–Wallis 的数值全部相同，会引发 zero_variance。以上情况都会引发 BLOCK_STATS_INSUFFICIENT_SAMPLES，原因为 wrong_group_count、too_few_groups、too_few_samples、unequal_pair_lengths 或 zero_variance。Mann–Whitney 和 Wilcoxon 的备择假设可为 two-sided、less 或 greater；alpha 设定显著性水平。输出为表格以及 kind = statistics 的 Results 对象。",
         "popover_use": "当分布偏斜、样本量小或为有序数据时，比较各类别之间的参考值或谱带强度。",
         "sym": {
           "U1": "第一组的 Mann–Whitney U 统计量",
@@ -2222,13 +2222,13 @@
         "param_test_effect": "要运行的秩检验：Mann–Whitney U 用于两个独立组，Wilcoxon 符号秩检验用于两个等长的配对组，Kruskal–Wallis H 用于两个或多个独立组。当两组包含相同的重复 ID 且各出现一次时，按重复 ID 配对，否则按表格行顺序配对。",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "要检验的系列：参考值 y 列、元数据列，或最接近 wavelength 的光谱通道。",
-        "param_column_effect": "当 target = metadata 时使用的元数据列；其他情况下忽略。",
+        "param_column_effect": "系列所用的列：target = y 时为 Y 列的名称（留空则取第一列），target = metadata 时为元数据列；target = wavelength 时忽略。",
         "param_wavelength_effect": "当 target = wavelength 时使用的最近光谱通道的波长，以光谱轴单位表示。",
         "param_group_by_range": "classes, group_ids, metadata",
         "param_group_by_effect": "分组变量：样品类别、重复样 group_ids 或元数据列。",
-        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。",
+        "param_group_column_effect": "当 group_by = metadata 时使用的元数据列；其他分组方式下忽略。用逗号分隔多个列名可按其组合分组。",
         "param_alternative_range": "two-sided, less, greater",
-        "param_alternative_effect": "检验备择假设的方向：two-sided（双侧）、less（小于）或 greater（大于）。",
+        "param_alternative_effect": "Mann–Whitney 和 Wilcoxon 检验备择假设的方向：two-sided（双侧）、less（小于）或 greater（大于）。Kruskal–Wallis 检验没有方向，忽略此项。less 表示表格中先出现的那一组数值较小。",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
         "param_alpha_effect": "判断秩检验是否显著时采用的显著性水平 α。",
         "use_nir": "用 Mann–Whitney U 比较两个产品类别或批次之间偏斜的近红外参考值或谱带强度。",
@@ -2243,7 +2243,7 @@
     "plot": {
       "spectra": {
         "summary": "沿光谱轴绘制光谱，或绘制带标准差带的组均值。",
-        "overview": "“光谱图”在输入的光谱轴上将每一行绘制为一条曲线，或绘制组均值并可选标准差带。colour_by 将文本列用作分组，将数值列用作色标；x_range 截取坐标轴上的点，x_unit 改变显示单位。本模块不需要拟合。",
+        "overview": "“光谱图”在输入的光谱轴上将每一行绘制为一条曲线，或绘制组均值并可选标准差带。color_by 将文本列以及不同取值不超过 12 个的整数列用作分组，将其他数值列用作色标；x_range 截取坐标轴上的点，x_unit 改变显示单位。本模块不需要拟合。",
         "popover_use": "在建模之前，查看原始或预处理后的光谱、组均值、标准差范围和坐标轴单位。",
         "sym": {
           "x": "坐标轴位置（通道的波长、波数或序号）",
@@ -2253,13 +2253,13 @@
         "use_nir": "在 SNV 或 Savitzky–Golay 之前，查看原始近红外光谱、散射和基线偏移。",
         "use_ir": "在不同样品和波数单位之间比较吸光度或透射率曲线。",
         "use_raman": "查看拉曼光谱的荧光基线、宇宙射线尖峰和重复样离散程度。",
-        "use_general": "查看预处理前后的任何光谱结果，或任何带数值坐标轴的表格。",
+        "use_general": "查看任意模块输出的光谱，比较预处理前后的变化。",
         "limit_gaps": "x_range 之外的点不会出现在图中；曲线不会跨越各保留区间之间的空缺。",
         "limit_dense": "数千条光谱叠加后会难以辨读；n 较大时，请绘制组均值或其中一部分光谱。"
       },
       "scatter": {
         "summary": "用两个数值列为每行绘制一个点，可选颜色、大小、标签和子图。",
-        "overview": "“散点图”从数值列取 x 和 y，按分组列或连续列为各点着色，用数值列设置标记大小，用文本列添加标签，并按另一列拆分子图。缺少 x 或 y 的行会被略去，并在警告中计数。预设可填入 pca_scores 或 predicted_vs_measured 的列，后者还会添加 1:1 参考线。本模块不需要拟合。",
+        "overview": "“散点图”从数值列取 x 和 y，按分组列或连续列为各点着色，用数值列设置标记大小，用任意列添加标签，并按另一列拆分子图。缺少 x 或 y 的行会被略去，并在警告中计数。预设可填入 pca_scores 或 predicted_vs_measured 的列，后者还会添加 1:1 参考线。本模块不需要拟合。",
         "popover_use": "绘制 PCA 得分、预测值对实测值，或任意两列，以检查其关系。",
         "sym": {
           "x": "横轴数值",
@@ -2348,14 +2348,14 @@
         },
         "use_nir": "查看近红外校正的 RMSECV 对潜变量数曲线和模型载荷。",
         "use_ir": "绘制少量中红外光谱或载荷谱，比较各光谱谱带。",
-        "use_raman": "绘制带标准误带的重复样平均光谱，判断谱峰的重复性。",
+        "use_raman": "绘制带标准差带的重复样平均光谱，判断谱峰的重复性。",
         "use_general": "以任意 X 列为横轴绘制一个或多个 Y 列，并显示组均值和误差带。",
-        "limit_x": "折线按 X 的顺序连接各点；X 未排序或有重复值时可能出现误导性的锯齿。",
-        "limit_error_curve": "RMSECV 误差带取自各折的列；若预设缺少这些列，则没有误差带。"
+        "limit_x": "各行先按 X 排序再连线，因此不保留原有顺序；多行具有相同的 X 时会出现竖直的台阶，此时请显示组均值。",
+        "limit_error_curve": "RMSECV 误差带取自交叉验证结果中各折的列；若缺少这些列却要求绘制误差带，会被拒绝。"
       },
       "heatmap": {
         "summary": "绘制样品 × 变量的彩色矩阵或相关矩阵，可选聚类。",
-        "overview": "“热图”将所选数值列绘制为样品 × 变量矩阵，或绘制其 Pearson 相关矩阵，并可按所选连接规则对行和列聚类，再对叶节点排序。它会返回用于树状图的顺序和连接结果。存在缺失值时不会绘图；在聚类视图或相关视图中，超过 5000 行或 5000 个变量会被拒绝。本模块不需要拟合。",
+        "overview": "“热图”将所选数值列绘制为样品 × 变量矩阵，或绘制其 Pearson 相关矩阵，并可按所选连接规则对行和列聚类，再对叶节点排序。它会返回用于树状图的顺序和连接结果。缺失值显示为空白单元格，但聚类和相关矩阵不接受缺失值。对超过 5000 行或 5000 个变量聚类，或计算超过 5000 个变量的相关矩阵，会被拒绝。本模块不需要拟合。",
         "popover_use": "查看光谱或变量的排列顺序、批次模式和相关性，并在旁边显示树状图。",
         "sym": {
           "r": "两个变量之间的 Pearson 相关系数",
@@ -2364,14 +2364,14 @@
         },
         "use_nir": "在 PLS 校正之前，查看样品 × 波长矩阵和波长之间的相关性。",
         "use_ir": "对中红外数据集中的样品或官能团谱带聚类，揭示分组和批次漂移。",
-        "use_raman": "查看拉曼成像或批次的相关性，行和列按层次聚类排序。",
+        "use_raman": "查看拉曼成像或某一批次的光谱，行和列按层次聚类排序。",
         "use_general": "按相似性对任意数值表格排序并着色，或显示其相关矩阵。",
-        "limit_missing": "任何所选列或变量中只要有 NaN，热图就会拒绝绘制。",
+        "limit_missing": "在数值视图中，NaN 显示为空白单元格；但只要所选列中有 NaN，聚类和相关矩阵就会拒绝绘制。",
         "limit_clustering": "聚类取决于标度和距离；单位不同时，请先做自标度化或选择变量。"
       },
       "spectral_map": {
         "summary": "由像素值为每个光谱区间绘制一幅图像，并给出所选区域的平均光谱和标准差。",
-        "overview": "“光谱成像图”从展开的 ImageCube 或两个数值型元数据列取得像素的行列位置，计算所选的谱带测量值（区间中点处的值、扣除基线的面积、从零起算的面积或峰高），并为每个区间绘制一幅图像。它还会汇总所选区域的平均光谱和标准差。存在缺失值时不会绘图。本模块不需要拟合。",
+        "overview": "“光谱成像图”从展开的 ImageCube 或两个数值型元数据列取得像素的行列位置，计算所选的谱带测量值（区间中点处的值、扣除基线的面积、从零起算的面积或峰高），并为每个区间绘制一幅图像。如果选择了行，还会给出该区域的平均光谱和标准差。存在缺失值时不会绘图。本模块不需要拟合。",
         "popover_use": "由展开的图像立方体，绘制样品表面上谱带强度或积分面积的分布。",
         "sym": {
           "i": "某一像素位置处的光谱",
@@ -2380,14 +2380,14 @@
         },
         "use_nir": "由近红外图像立方体，绘制谷物或食品表面上水分或蛋白质谱带的分布。",
         "use_ir": "对组织或聚合物切片上的中红外谱带面积成像，观察空间不均匀性。",
-        "use_raman": "绘制矿物或生物样品上的拉曼峰强度或比值分布。",
+        "use_raman": "绘制矿物或生物样品上的拉曼峰高或谱带面积分布。",
         "use_general": "由图像立方体或元数据网格，按像素坐标绘制任意谱带特征的分布。",
-        "limit_grid": "像素位置必须构成完整且唯一的网格；坐标重复或缺失会被拒绝。",
+        "limit_grid": "每一行都要有像素位置，且同一位置只能使用一次；坐标缺失或重复会被拒绝。没有光谱的网格单元保持空白。",
         "limit_size": "位置网格的上限为 4 000 000 个像素，因此非常大的图请先重采样或裁剪。"
       },
       "linear_projection": {
         "summary": "将样品和变量载荷投影到两个主成分上，绘制双标图。",
-        "overview": "“线性投影”对所选各列进行中心化（可选除以其标准差），取解释方差最大的两个特征向量，以点表示样品得分，以从原点出发的箭头表示最长的变量载荷，所有箭头按同一系数拉伸。只有向量的方向和相对长度有意义。超出矩阵秩的成分会被拒绝。本模块不需要拟合。",
+        "overview": "“线性投影”对所选各列进行中心化（可选除以其标准差），取所选的两个主成分（默认为解释方差最大的前两个），以点表示样品得分，以从原点出发的箭头表示最长的变量载荷，所有箭头按同一系数拉伸。只有向量的方向和相对长度有意义。超出矩阵秩的成分会被拒绝。本模块不需要拟合。",
         "popover_use": "对所选各列，同时考察 PCA 的得分和载荷结构。",
         "sym": {
           "x": "样品在 X 轴成分上的得分",
@@ -2398,12 +2398,12 @@
         "use_ir": "同时查看中红外样品分组和官能团的载荷方向。",
         "use_raman": "结合波长向量查看拉曼样品的聚类，以解释光谱差异。",
         "use_general": "为任意一组数值列显示 PCA 双标图，可选颜色和箭头数量。",
-        "limit_vectors": "拉伸后的载荷并不是预测值；其长度只是把载荷的相对大小换算到得分空间中显示。",
+        "limit_vectors": "箭头是按同一系数拉伸、以适应得分范围的载荷：可以比较方向和相对长度，但不能按得分轴的刻度读取长度。",
         "limit_rank": "成分编号不能超过所选矩阵的数值秩；取值恒定的列会被置零。"
       },
       "combine": {
         "summary": "将连接的各图排成网格，可选子图字母、共用坐标轴和共用图例。",
-        "overview": "“组合图”按连线顺序将连接的各图放入行 × 列的网格，可选添加大写或小写子图字母，也可不加；启用共用坐标轴时，对所有数值型子图计算统一的 X 或 Y 轴范围。共用图例按各子图中一致的顺序，将每个系列名称列出一次。网格放不下所有图，或坐标轴单位混杂时，会被拒绝。本模块不需要拟合。",
+        "overview": "“组合图”按连线顺序将连接的各图放入行 × 列的网格，可选添加大写或小写子图字母，也可不加；启用共用坐标轴时，所有子图采用相同的 X 或 Y 轴范围。共用图例按各子图中一致的顺序，将每个系列名称列出一次。网格放不下所有图，或共用的坐标轴单位不同、不是数值轴时，会被拒绝。本模块不需要拟合。",
         "popover_use": "将多幅图组合成一个带标号的网格，共用坐标轴和同一个图例。",
         "sym": {
           "rows": "网格中的子图行数",
@@ -2414,8 +2414,8 @@
         "use_ir": "将红外光谱与系数柱状图以共用坐标轴组合成论文用的组图。",
         "use_raman": "将拉曼成像图、光谱曲线和载荷图排成一幅多子图的组图。",
         "use_general": "用子图字母、共用坐标范围和同一个图例，将任意绘图模块组合成网格。",
-        "limit_shared_units": "共用的 X 或 Y 轴只适用于数值型子图，并要求所有图的坐标轴单位相同。",
-        "limit_small_grid": "固定的行数或列数必须能容纳所有的图，否则组合会被拒绝。"
+        "limit_shared_units": "共用 X 或 Y 轴要求所连接的每幅图都是单位相同的数值轴；箱线图、小提琴图、直方图和热图不能共用坐标轴。",
+        "limit_small_grid": "行数和列数都固定时，网格必须容得下所有的图，否则会被拒绝；保持为 0 的行数或列数会按图的数量自动确定。"
       }
     }
   },
@@ -2445,7 +2445,7 @@
         "step2": "样品以确定性的方式打乱，分成 5 个大小相等的折，每折 3 个。",
         "step3": "第 1 轮留出第 1 折，在未见过的行上测量验证误差。",
         "step4": "其余各折依次轮流作为留出的验证部分。",
-        "step5": "对 5 轮误差取平均，得到一个总体的 RMSECV 估计。"
+        "step5": "将 5 轮的误差合并为一个总体的 RMSECV 估计。"
       },
       "venetian": {
         "step1": "从同样的 15 个样品开始，按顺序排成一行。",
@@ -2473,7 +2473,7 @@
         "step2": "每一轮用 14 个样品训练，仅用 1 行进行验证。",
         "step3": "第 1 轮取出样品 1，用样品 2–15 训练模型。",
         "step4": "单个验证格依次移过全部 15 个样品。",
-        "step5": "对全部 15 个单样品误差取平均，得到最终的留一法 RMSECV。"
+        "step5": "对 15 个平方误差取平均再开平方，即得到留一法的 RMSECV。"
       },
       "nested_cv": {
         "step1": "从同样的 15 个样品开始；嵌套交叉验证将调参与测试分开。",
@@ -2521,7 +2521,7 @@
         "step1": "原始吸光度中，高频检测器噪声叠加在真实谱峰上。",
         "step2": "在当前波数周围放置一个局部多项式窗口。",
         "step3": "窗口沿光谱滑动，每一步拟合出一个平滑点。",
-        "step4": "噪声被平均掉，而峰高和峰宽得以保持。",
+        "step4": "噪声被平均掉。只要窗口比谱峰窄，峰高和峰宽就几乎不变。",
         "step5": "平滑后的光谱可用于校正或求导。"
       },
       "baseline": {
@@ -2584,10 +2584,10 @@
         "emsc": "一步同时校正散射和弯曲基线。",
         "savgol": "噪声，或基线偏移与倾斜：进行平滑，或求一阶、二阶导数。",
         "baseline": "宽背景（如拉曼荧光），且希望保留谱带形状。",
-        "mean_centre": "当所有通道单位一致时，PCA 或 PLS 之前常用的最后一步。",
+        "mean_centre": "PCA 和 PLS 会自行对光谱做均值中心化。只有想查看中心化后的数据，或需要为其他方法做中心化时，才添加这一步。",
         "autoscale": "变量单位不同，或弱谱带需与强谱带同等看待。它也会放大噪声。"
       },
-      "rule": "用“预处理网格搜索”比较不同处理链。最终误差应来自嵌套交叉验证或外部测试集。"
+      "rule": "要比较多个选项，请将它们放入“择优”或“任选其一”组，并连接“验证”模块。最终误差应来自嵌套交叉验证或外部测试集。"
     },
     "baseline": {
       "title": "选哪种基线方法？",
@@ -2596,7 +2596,7 @@
         "polynomial": "简单平缓的弯曲。高阶多项式会在光谱两端振荡。",
         "als": "适应弯曲背景的灵活方法。调节 λ（刚度）和 p（非对称性）。",
         "airpls": "类似 AsLS，但权重自动调整，只需调节 λ。",
-        "snip": "宽背景上的窄峰。半窗宽度必须大于最宽的真实峰。",
+        "snip": "宽背景上的窄峰。半窗宽度必须大于最宽真实峰宽度的一半，但不宜过大。",
         "rubberband": "像拉紧的橡皮筋一样贴在光谱下方的背景。无需调参。",
         "linear": "单纯的倾斜：两端点之间的一条直线。",
         "detrend": "近红外光谱中的线性或二次趋势，通常紧接在 SNV 之后。",

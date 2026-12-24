@@ -131,7 +131,7 @@
         "param_method_effect": "mean (default) gives the lowest noise under Gaussian variation; median resists occasional outlier scans or spikes.",
         "param_group_by_range": "group_ids, classes, metadata, sample_id, all",
         "param_group_by_effect": "Selects which identifier defines replicates; all collapses the entire dataset into one spectrum.",
-        "param_group_column_effect": "Name of the metadata column used to group rows when group_by is set to metadata.",
+        "param_group_column_effect": "Metadata column that defines the groups when group_by is metadata. Separate several names with commas to group by their combination, for example “Cultivar, Farm”; add group_ids to keep replicates apart.",
         "param_class_conflict_range": "drop, majority, first, error",
         "param_class_conflict_effect": "Controls what happens when rows inside one group have different class labels.",
         "use_nir": "Average repeated repacks or scans of each grain or powder sample to improve signal-to-noise ratio before PLS calibration.",
@@ -139,7 +139,7 @@
         "use_general": "Collapse technical replicates into one row per biological or physical sample so replicates cannot leak across CV folds.",
         "limit_variance": "Averaging hides within-sample replicate spread; inspect SNR or replicate PCA first if measurement repeatability matters.",
         "limit_spatial": "Drops spatial pixel coordinates because an averaged spectrum has no single spatial position.",
-        "limit_conflict": "Mixed class labels inside one group will drop classes by default (class_conflict = drop) unless you pick majority, first, or error."
+        "limit_conflict": "If even one group contains different class labels, the default (class_conflict = drop) removes the class labels of every row in the result. Choose majority, first, or error to avoid this."
       },
       "dataset": {
         "summary": "Loads an imported spectral dataset into the pipeline.",
@@ -156,8 +156,8 @@
         "param_output_ports_effect": "Comma-separated IDs of the dataset's spectral ranges; each one gets its own output port. When empty, the block has one output (spectra) with the first range.",
         "use_general": "Connect a single dataset to parallel branches to compare preprocessing chains or exploratory plots side by side.",
         "use_nir": "Feed calibration spectra with reference concentrations (Y) and replicate group IDs into leakage-safe cross-validation.",
-        "limit_missing": "Rows containing NaN in X are rejected at pipeline entry unless Impute or Interpolate sits directly downstream.",
-        "limit_axis": "All spectra in one dataset share one spectral axis; spectra measured on different grids must be interpolated to a common axis.",
+        "limit_missing": "Rows with NaN in X are removed at the start of a run, with a warning. They stay only when every block connected directly to this output is Impute or Interpolate.",
+        "limit_axis": "Within one spectral range, all spectra share one axis; spectra measured on different grids must be interpolated to a common axis.",
         "limit_groups": "Replicate samples should carry group_ids at import time so grouped splits and CV never place replicates in both train and test."
       },
       "impute": {
@@ -177,8 +177,8 @@
         "use_general": "Place immediately after Dataset when multi-file imports or detector glitches introduce missing spectral entries.",
         "use_ir": "Use remove_columns to drop dead detector pixels consistently across training and future test spectra.",
         "limit_all_nan": "Non-constant strategies reject any training channel that is entirely NaN instead of silently substituting zero.",
-        "limit_spectral": "Column-wise imputation ignores neighbouring wavelengths; for gaps within a spectrum, Interpolate is usually more physically faithful.",
-        "limit_placement": "Must sit directly downstream of Dataset if the raw dataset contains NaN, because other blocks reject NaN inputs."
+        "limit_spectral": "Column-wise imputation ignores neighbouring wavelengths, so a filled value may not fit the shape of its own spectrum. Interpolate does not bridge such gaps either; drop the row or column when the gap matters.",
+        "limit_placement": "Connect it directly to Dataset. If the same output also feeds a block other than Impute or Interpolate, the rows with NaN are removed before they reach this block."
       },
       "interpolate": {
         "summary": "Resamples spectra onto a shared wavelength or wavenumber axis.",
@@ -198,7 +198,7 @@
         "param_kind_range": "linear, nearest, cubic",
         "param_kind_effect": "Interpolation order between knots; cubic gives smoother curves across peaks while linear avoids overshoot.",
         "param_fill_mode_range": "nan, extrapolate, edge",
-        "param_fill_mode_effect": "Sets how target points outside the source span are filled: NaN, extrapolated curve, or nearest boundary value.",
+        "param_fill_mode_effect": "Sets how target points outside the measured range, or inside a gap of missing values, are filled: NaN (default), the extrapolated curve, or the nearest boundary value.",
         "use_general": "Match a newly acquired batch or reference spectrum to the exact axis expected by a fitted calibration model.",
         "use_nir": "Resample spectra onto a uniform wavelength grid before Savitzky–Golay derivatives so Δλ is strictly constant.",
         "use_raman": "Align Raman spectra collected with slightly different grating calibrations onto one shared Raman-shift axis.",
@@ -207,8 +207,8 @@
         "limit_unit": "When using second_input, both datasets must share the same axis unit (for example both cm⁻¹ or both nm)."
       },
       "select": {
-        "summary": "Keeps or excludes specific samples by ID and spectral channels by axis ranges.",
-        "overview": "Select subsets a dataset along rows (by sample_id) and/or along the spectral axis (by wavelength or wavenumber ranges), keeping all sample annotations aligned. Not fitted; it records an optional reason in the dataset history for auditability.",
+        "summary": "Keeps or excludes samples by ID or factor value, and spectral channels by axis ranges.",
+        "overview": "Select subsets a dataset along rows (by sample_id, factor values, or missing Y) and/or along the spectral axis (by wavelength or wavenumber ranges), keeping all sample annotations aligned. Not fitted; it records an optional reason in the dataset history for auditability.",
         "popover_use": "Excluding confirmed outlier samples or masking uninformative regions such as water or diamond-ATR bands.",
         "sym": {
           "s_i": "sample_id of row i",
@@ -217,10 +217,10 @@
           "range": "inclusive axis interval r specified in column_ranges"
         },
         "param_row_mode_range": "include, exclude",
-        "param_row_mode_effect": "Determines whether the listed sample IDs are kept (include) or removed (exclude).",
+        "param_row_mode_effect": "Keeps (include) or removes (exclude) the rows that match the listed sample IDs or factor values. When both lists are filled in, a row stays only if both of them keep it.",
         "param_row_sample_ids_effect": "Comma-separated list of sample IDs to include or exclude; leave blank to keep all rows.",
-        "param_filter_column_effect": "Names the sample factor (metadata column) whose values choose the rows.",
-        "param_filter_values_effect": "Comma-separated factor values to match; row_mode sets whether matching rows are kept (include) or removed (exclude).",
+        "param_filter_column_effect": "Sample factor (metadata column) whose values choose the rows; Replicate and class work too. Separate several names with commas to filter by their combination.",
+        "param_filter_values_effect": "Comma-separated factor values to match; write combined values as A x North. row_mode sets whether matching rows are kept (include) or removed (exclude). The filter is off until both the factor and its values are given.",
         "param_drop_missing_y_effect": "Leaves out every row with a missing value in any Y column, whatever row_mode says. Groups, classes and metadata stay with their rows. The input must have Y.",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "Keeps all channels (all), only channels inside column_ranges (include), or channels outside them (exclude).",
@@ -229,8 +229,8 @@
         "use_general": "Remove documented instrument failures or blank reference scans before exploratory PCA and model calibration.",
         "use_ir": "Exclude the ATR diamond absorption region (around 1900–2300 cm⁻¹) or atmospheric CO₂ band before scatter correction.",
         "limit_empty": "Rejects selections that leave zero rows or zero spectral channels.",
-        "limit_unknown_id": "Every ID listed in row_sample_ids must exist in the input dataset; typos raise a parameter error instead of failing silently.",
-        "limit_comma": "Sample IDs containing a literal comma cannot be addressed individually in the comma-separated list."
+        "limit_unknown_id": "Every listed sample ID and factor value must exist in the input dataset; typos raise a parameter error instead of failing silently.",
+        "limit_comma": "Sample IDs and factor values that contain a comma cannot be listed, because the comma separates the entries."
       },
       "transform_columns": {
         "summary": "Applies log10, ln, square root, a power or 1/x to chosen Y or metadata columns.",
@@ -281,7 +281,7 @@
         "use_raman": "Use the samples correlation matrix to spot duplicate scans, batch shifts, or unusual spectra.",
         "limit_collinearity": "High correlation at a wavelength does not prove direct chemical causality when constituents covary in the dataset.",
         "limit_nonlinear": "Pearson correlation misses non-monotonic relationships and can be distorted by a single extreme outlier.",
-        "limit_constant": "Zero-variance channels or responses yield NaN correlation rather than an error; spectrum mode requires a response Y."
+        "limit_constant": "A channel, spectrum or response with zero variance gets NaN and a warning, not a correlation; if every response is constant, the block stops with an error. The spectrum mode requires a response Y."
       },
       "hierarchical": {
         "summary": "Groups spectra into a hierarchical tree (dendrogram) and cuts it into clusters.",
@@ -324,13 +324,13 @@
         "param_method_range": "area_baseline, area_baseline_abs, area_separate_baseline, area_zero, peak_height_baseline, peak_height_zero, peak_position_baseline, peak_position_zero, value_at",
         "param_method_effect": "Selects whether to integrate area (with edge, separate, or zero baseline), find peak height/position, or read intensity at range midpoints.",
         "param_ranges_effect": "One or more inclusive [lo, hi] spectral bands to integrate or measure.",
-        "param_baseline_ranges_effect": "Anchor intervals used only when method is area_separate_baseline (one shared pair or one pair per band).",
+        "param_baseline_ranges_effect": "Anchor intervals used only when method is area_separate_baseline (one pair per band; if left at the default, the baseline runs between the two ends of the axis for every band).",
         "use_ir": "Integrate carbonyl, hydroxyl, or amide bands with local edge baselines to track oxidation or polymer crystallinity.",
         "use_raman": "Measure peak area ratios of distinct vibrational bands (such as D/G carbon bands) after fluorescence baseline removal.",
         "use_nir": "Extract simple band heights or areas for diagnostic checks before building full-spectrum multivariate models.",
         "limit_overlap": "Overlapping bands bias univariate areas; use multivariate calibration (such as PLS) when peaks cannot be isolated.",
         "limit_baseline": "Edge-baseline integration assumes the two range endpoints sit on true baseline; noisy or shouldered endpoints distort the area.",
-        "limit_empty_range": "Any integration or baseline range that contains zero axis points raises a parameter error."
+        "limit_empty_range": "An area needs at least two axis points in its range, a peak height or position and a baseline range at least one; otherwise the block stops with a parameter error. value_at takes the nearest axis point, so its range may lie between two points, but not outside the axis by more than one axis step."
       },
       "kmeans": {
         "summary": "Partitions spectra into k clusters around learned centroids.",
@@ -357,7 +357,7 @@
         "use_nir": "Group incoming raw-material spectra to detect distinct suppliers or sample populations.",
         "limit_k_choice": "You must choose k in advance; try several values of k or inspect PCA scores and hierarchical clustering first.",
         "limit_spherical": "Assumes roughly equal-variance spherical clusters in Euclidean space; elongated or nested groups can be split awkwardly.",
-        "limit_outliers": "Because centroids are means of squared distances, extreme outlier spectra can pull a centroid toward themselves."
+        "limit_outliers": "Each centroid is the mean of its spectra and distances count squared, so extreme outlier spectra can pull a centroid toward themselves."
       },
       "pca": {
         "summary": "Compresses spectra into orthogonal principal components and computes Hotelling's T² and Q outlier statistics.",
@@ -402,15 +402,15 @@
         "param_output_effect": "Returns the ratio mean/SD (snr), the group mean spectrum (mean), or the replicate standard deviation spectrum (std).",
         "param_group_by_range": "group_ids, classes, metadata, all",
         "param_group_by_effect": "Chooses how spectra are grouped into replicate sets.",
-        "param_group_column_effect": "Metadata column name used when group_by is metadata.",
+        "param_group_column_effect": "Metadata column name used when group_by is metadata. Separate several names with commas to group by their combination.",
         "param_ddof_range": "0 or 1",
         "param_ddof_effect": "Uses sample SD (n_g − 1) when 1 (default), or population SD (n_g) when 0.",
         "use_nir": "Identify noisy detector edges (such as low-throughput water bands or ends of an InGaAs array) before setting Range cut.",
         "use_ir": "Compare scan-count settings or ATR contact repeatability across spectral regions.",
         "use_raman": "Evaluate laser-power and integration-time settings on replicate standard measurements.",
-        "limit_singleton": "Groups with only one replicate (or identical replicates with SD = 0) yield NaN rather than infinity.",
+        "limit_singleton": "The SNR of a group with a single replicate, or with identical replicates (SD = 0), is NaN with a warning, not infinity; with ddof = 1 the SD of a single replicate is NaN too.",
         "limit_zero_mean": "Near-zero mean regions (for example baseline-subtracted zero crossings) produce misleadingly low or sign-flipping SNR.",
-        "limit_replicates": "Requires genuine replicate scans per group; grouping unrelated samples measures biological variation rather than instrument noise."
+        "limit_replicates": "Requires genuine replicate scans per group; grouping unrelated samples measures variation between samples rather than instrument noise."
       }
     },
     "preprocess": {
@@ -436,7 +436,7 @@
       },
       "baseline": {
         "summary": "Estimates and subtracts smooth background baselines using polynomial, AsLS, airPLS, SNIP, rubber-band, or linear methods.",
-        "overview": "Baseline correction removes slowly varying background offsets and curvature from each spectrum so peaks sit on zero. Six row-wise methods are provided: polynomial least squares, asymmetric least squares (AsLS), adaptive iteratively reweighted PLS (airPLS), SNIP clipping, lower convex hull (rubber-band), and linear endpoint subtraction. Not fitted.",
+        "overview": "Baseline correction removes slowly varying background offsets and curvature from each spectrum so peaks sit on zero. Six row-wise methods are provided: polynomial least squares, asymmetric least squares (AsLS), adaptive iteratively reweighted penalized least squares (airPLS), SNIP clipping, lower convex hull (rubber-band), and linear endpoint subtraction. Not fitted.",
         "popover_use": "Removing Raman fluorescence backgrounds or tilted FTIR/NIR baselines before normalisation or modelling.",
         "sym": {
           "b_hat": "estimated baseline vector minimising weighted squared error plus smoothness penalty (AsLS / airPLS)",
@@ -465,7 +465,7 @@
         "limit_overfit": "Too small a λ, too high a polynomial degree, or too narrow a SNIP window will bend up into broad peaks and remove real signal.",
         "limit_negative_peaks": "AsLS, airPLS, SNIP, and rubber-band assume peaks point upward; convert transmittance to absorbance before applying them.",
         "limit_poly_edges": "High-degree polynomials can oscillate near spectrum edges; prefer AsLS, airPLS, or SNIP for complex backgrounds.",
-        "limit_lambda_scale": "The effective stiffness of λ grows with the number of spectral points p, so re-tune λ if you resample or cut heavily."
+        "limit_lambda_scale": "The same λ gives a softer baseline when the points lie closer together, so increase λ after resampling to a finer axis and lower it for a coarser one. Cutting a range keeps the point spacing and matters much less."
       },
       "convert": {
         "summary": "Converts between transmittance and absorbance, or turns reflectance into log(1/R) or Kubelka–Munk.",
@@ -504,7 +504,7 @@
       },
       "despike": {
         "summary": "Detects and replaces narrow cosmic-ray spikes in spectra without altering other points.",
-        "overview": "Despike removes narrow, single- or few-channel cosmic-ray spikes using either the Whitaker–Hayes modified z-score of first differences or the Coca-López peak-width and prominence method. Only flagged spike points are replaced by local interpolation; every other point stays unchanged. Not fitted.",
+        "overview": "Despike removes narrow, single- or few-channel cosmic-ray spikes using either the Whitaker–Hayes modified z-score of first differences or the Coca-López peak-width and prominence method. Only flagged points are replaced: by the mean of nearby clean points (Whitaker–Hayes) or by linear interpolation (Coca-López). Every other point stays unchanged. Not fitted.",
         "popover_use": "Removing cosmic-ray spikes from CCD Raman spectra before baseline correction, smoothing, or PCA.",
         "sym": {
           "d_k": "first difference between adjacent channels x_{k+1} and x_k",
@@ -513,7 +513,7 @@
           "z_k": "modified z-score flagging abnormally large jumps"
         },
         "param_method_range": "whitaker_hayes, coca_lopez",
-        "param_method_effect": "whitaker_hayes (default) flags sharp opposite-sign difference jumps; coca_lopez flags narrow peaks by width and prominence.",
+        "param_method_effect": "whitaker_hayes (default) flags sharp opposite-sign difference jumps, upward or downward; coca_lopez flags narrow peaks by width and prominence, upward spikes only.",
         "param_threshold_range": "threshold ≥ 0.1",
         "param_threshold_unit": "modified z",
         "param_threshold_effect": "Sensitivity cutoff for whitaker_hayes; lower values catch smaller spikes but risk flagging sharp real bands.",
@@ -526,11 +526,11 @@
         "param_width_unit": "axis units",
         "param_width_effect": "Maximum peak width (at half height) treated as a spike in coca_lopez.",
         "param_prominence_range": "prominence ≥ 0",
-        "param_prominence_effect": "Minimum peak prominence required before coca_lopez flags a narrow peak as a spike.",
+        "param_prominence_effect": "Minimum peak prominence, in signal units, before coca_lopez flags a narrow peak as a spike. With 0 (default) every narrow maximum counts, noise included, so set it well above the noise level.",
         "use_raman": "Standard first step for dispersive CCD Raman spectra where cosmic rays produce intense 1–3 pixel spikes.",
         "use_general": "Clean isolated single-channel detector glitches before PCA or baseline fitting.",
-        "limit_sharp_bands": "Very narrow genuine Raman peaks (such as crystalline silicon at 520 cm⁻¹) can be clipped if threshold is too low or width is too large.",
-        "limit_edges": "Spikes sitting on the very first or last channel cannot be bracketed by interior differences in whitaker_hayes.",
+        "limit_sharp_bands": "Genuine peaks as narrow as a spike (crystalline silicon at 520 cm⁻¹, emission lines in LIBS) can be clipped if threshold is too low, or max_width or width is too large.",
+        "limit_edges": "Neither method finds a spike on the very first or last channel, because it has no neighbour on one side.",
         "limit_before_smooth": "Always run Despike before smoothing or Savitzky–Golay; smoothing spreads a spike into a broad false peak."
       },
       "detrend": {
@@ -567,11 +567,11 @@
           "x_tilde": "EMSC-corrected spectrum of sample i"
         },
         "param_order_range": "0 ≤ order ≤ p − 2",
-        "param_order_effect": "Degree of the polynomial baseline removed simultaneously with scatter; 0 equals MSC, 2 (default) removes offset, slope, and curvature.",
+        "param_order_effect": "Degree of the polynomial baseline removed simultaneously with scatter; 0 equals MSC (with scaling on), 2 (default) removes offset, slope, and curvature.",
         "param_scaling_range": "true, false",
         "param_scaling_effect": "When true (default), divides by b_i to correct multiplicative scatter; when false, subtracts only the polynomial baseline.",
         "use_nir": "Correct particle-size scatter and curvilinear baselines together in diffuse reflectance powders, grains, and intact fruits.",
-        "use_ir": "Correct Mie-like scattering and baseline curvature in FTIR transmission or micro-spectroscopy of cells and tissues.",
+        "use_ir": "Correct smooth scatter baselines and thickness differences in FTIR transmission or micro-spectroscopy of cells and tissues. Strong Mie scattering needs a dedicated Mie model, which this block does not have.",
         "use_raman": "Normalise multiplicative intensity changes while stripping low-order polynomial fluorescence drift.",
         "limit_fitted": "Fitted block: the mean reference spectrum m must be learned on training rows inside cross-validation to avoid leakage.",
         "limit_slope": "With scaling enabled, spectra with b_i ≤ 0 (anti-correlated with the reference) or flat spectra raise an error.",
@@ -621,7 +621,7 @@
         "sym": {
           "z_ij": "normalised value of sample i at channel j",
           "norm2": "Euclidean (L2) norm √(Σ_j x_{i,j}²) of spectrum i",
-          "A_i": "trapezoidal area of spectrum i across the real spectral axis"
+          "A_i": "trapezoidal area of spectrum i across the real spectral axis; a wide gap, such as a range that was cut out, adds nothing"
         },
         "param_method_range": "vector, min_max, area, attribute",
         "param_method_effect": "vector scales to unit L2 norm; min_max maps each spectrum to [0, 1]; area divides by integrated area; attribute divides by a metadata column.",
@@ -629,7 +629,7 @@
         "use_ir": "Vector or area normalisation removes film-thickness or ATR contact-area differences after baseline correction.",
         "use_raman": "Vector normalisation compensates for laser-power fluctuations or focus drift across acquisitions.",
         "use_nir": "Attribute normalisation divides spectra by a recorded path length or integration time stored in metadata.",
-        "limit_zero_divisor": "Flat or all-zero spectra (vector/min-max) and non-positive areas or metadata values raise an error instead of producing NaN.",
+        "limit_zero_divisor": "All-zero spectra (vector), flat spectra (min_max), and non-positive areas or metadata values raise an error instead of producing NaN.",
         "limit_area_negative": "Area normalisation requires positive net area; subtract baselines first so negative regions do not cancel positive peaks.",
         "limit_absolute": "Removes absolute intensity differences; avoid when overall intensity is itself proportional to the target concentration."
       },
@@ -702,7 +702,7 @@
         "use_general": "Useful when comparing features with well-defined bounded ranges across a clean calibration design.",
         "use_nir": "Can scale selected spectral features or reference responses by their calibration span.",
         "limit_outliers": "Extremely sensitive to single-sample outliers because min and max depend on only two extreme points.",
-        "limit_new_data": "New samples outside the training min/max produce values outside [−1, 1] without clipping.",
+        "limit_new_data": "Values are not clipped: training rows stay within [−1, 1], but new samples far outside the training range can go beyond it.",
         "limit_constant": "Constant training channels (range = 0) keep scale 1 and emit a warning."
       },
       "savgol": {
@@ -730,7 +730,7 @@
         "param_mode_effect": "Controls edge handling: interp (default) evaluates the polynomial fitted to the end window; the other modes pad the spectrum before filtering.",
         "use_nir": "First derivative (e.g. window 11–21, polyorder 2, deriv 1) removes baseline offsets; second derivative (polyorder 2–3, deriv 2) removes linear slopes and resolves broad overlapping overtones.",
         "use_ir": "Mild smoothing (deriv 0, narrow window) reduces detector noise while keeping sharp mid-IR peak shapes intact.",
-        "use_raman": "Smoothing or first/second derivatives suppress slowly varying fluorescence backgrounds and separate closely spaced vibrational bands.",
+        "use_raman": "First or second derivatives suppress slowly varying fluorescence backgrounds and separate closely spaced vibrational bands. Smoothing alone (deriv 0) reduces noise but keeps the background.",
         "limit_broadening": "A window wider than a spectral band, or too low a polynomial degree, distorts peak height and width.",
         "limit_noise": "Taking 1st or 2nd derivatives amplifies high-frequency noise; widen the window slightly when increasing derivative order.",
         "limit_spacing": "Assumes an approximately uniform axis: if step sizes deviate by more than 1%, derivatives fall back to per-point units with a warning.",
@@ -770,7 +770,7 @@
         "param_sigma_range": "sigma ≥ 0.1",
         "param_sigma_unit": "points",
         "param_sigma_effect": "Width of the Gaussian kernel when method is gaussian; larger σ smooths more strongly.",
-        "param_window_range": "odd integer ≥ 3",
+        "param_window_range": "odd integer, 3 ≤ window ≤ p",
         "param_window_unit": "points",
         "param_window_effect": "Window length for moving_average and median; larger windows remove more noise but flatten narrow peaks.",
         "use_nir": "Mild Gaussian smoothing reduces random noise on broad NIR overtone bands.",
@@ -788,7 +788,7 @@
           "z_ij": "SNV-normalised value of sample i at channel j",
           "x_ij": "absorbance or intensity of sample i at channel j",
           "x_bar": "mean of sample i across all p spectral channels",
-          "s_i": "standard deviation of sample i across all p channels (with ddof degrees of freedom)",
+          "s_i": "standard deviation of sample i across all p channels (divisor p − ddof)",
           "p": "number of spectral channels (axis points)",
           "ddof": "delta degrees of freedom in the standard deviation denominator (0 or 1)"
         },
@@ -867,7 +867,7 @@
         "use_raman": "Stabilises Raman calibrations with many collinear channels by keeping groups of correlated bands through the L2 component.",
         "limit_fitted": "Fitted block: training means and coefficients are learned from the rows it sees — tune alpha and l1_ratio inside cross-validation to avoid leakage.",
         "limit_scaling": "X is centred but not scaled, so channel magnitude differences change the effective penalty; autoscale or range-scale upstream when bands have very different scales.",
-        "limit_collinearity": "The L1 part selects at most n variables and may pick one variable arbitrarily from a correlated group; l1_ratio below 1 favours grouped selection but does not guarantee stability.",
+        "limit_collinearity": "With l1_ratio = 1 (the Lasso), at most n variables are kept and one variable may be picked arbitrarily from a correlated group; l1_ratio below 1 can keep more than n variables and favours grouped selection, but does not guarantee stability.",
         "limit_linear": "Models a linear relation between spectra and response; nonlinear responses, baseline drift, or scatter should be corrected upstream."
       },
       "knn": {
@@ -901,7 +901,7 @@
         "use_raman": "Classifies Raman spectra from pharmaceutical or biological batches where class clusters are not linearly separable.",
         "limit_fitted": "Stores the training spectra: memory and prediction cost grow with the calibration set, and the block must be re-fitted inside every cross-validation fold.",
         "limit_preprocessing": "Distances are sensitive to uncorrected scatter, baseline drift, and channel scaling, so apply identical preprocessing and scaling to training and new spectra.",
-        "limit_dimensionality": "With many correlated channels, distances become similar and k must be tuned; kNN cannot extrapolate beyond the training cloud and one outlier neighbour can flip a vote.",
+        "limit_dimensionality": "With many channels that carry only noise, all distances become similar and neighbours lose their meaning, so remove such channels and tune k; kNN cannot extrapolate beyond the training cloud and one outlier neighbour can flip a vote.",
         "limit_imbalance": "Majority classes can dominate a neighbourhood vote when classes are imbalanced; inspect per-class metrics rather than accuracy alone."
       },
       "lasso": {
@@ -1016,11 +1016,11 @@
         "param_n_components_range": "1 ≤ n_components ≤ min(n − 1, p, rank)",
         "param_n_components_effect": "Maximum number of PCA scores offered to LDA and the upper end of the k sweep; search_max caps it at n_min with a warning, while fixed uses it as the exact count.",
         "param_n_components_mode_range": "search_max, fixed",
-        "param_n_components_mode_effect": "search_max evaluates k = 1 … n_components and caps n_components at n_min with a warning; fixed uses exactly n_components PCA scores and rejects larger values.",
+        "param_n_components_mode_effect": "search_max evaluates k = 1 … n_components and caps n_components at n_min with a warning; fixed uses exactly n_components PCA scores and rejects values above n_min.",
         "param_solver_range": "svd, lsqr, eigen",
         "param_solver_effect": "LDA solver applied to the PCA scores: svd is stable without matrix inversion, lsqr solves least-squares equations, and eigen uses eigendecomposition; lsqr and eigen support shrinkage.",
         "param_shrinkage_range": "none, auto",
-        "param_shrinkage_effect": "Regularisation of the LDA covariance in score space. auto applies Ledoit–Wolf shrinkage, which helps when the number of scores approaches the class sample size; none keeps the empirical covariance.",
+        "param_shrinkage_effect": "Regularisation of the LDA covariance in score space. auto applies Ledoit–Wolf shrinkage, which helps when the number of scores approaches the total number of training samples; none keeps the empirical covariance.",
         "use_nir": "Classifies NIR spectra into quality or authentication classes when collinear channels make direct LDA ill-conditioned.",
         "use_ir": "Reduces mid-IR spectra to a few PCA scores before linear class separation, keeping the model stable under p >> n.",
         "use_raman": "Classifies Raman spectra with a tunable number of PCA scores and shrinkage to balance dimensionality and class separation.",
@@ -1143,7 +1143,7 @@
           "R_g": "rotation matrix (eigenvectors) of the regularised covariance of class g",
           "S_g": "diagonal matrix of regularised covariance eigenvalues (scalings_g) and its j-th eigenvalue S_{g,j}",
           "p": "number of spectral channels",
-          "j": "spectral channel index",
+          "j": "index of the eigenvalue, from 1 to p",
           "pi_g": "prior probability of class g",
           "g": "class label index",
           "c_hat": "predicted class (argmax over discriminant scores)",
@@ -1153,11 +1153,11 @@
           "I": "p × p identity matrix"
         },
         "param_reg_param_range": "0 ≤ reg_param ≤ 1",
-        "param_reg_param_effect": "Regularises each class covariance toward the identity as (1 − λ)Σ_g + λI. A positive value stabilises singular or ill-conditioned class covariances when class samples are few relative to channels; a large value makes classes more spherical and reduces the flexibility of QDA.",
+        "param_reg_param_effect": "Regularises each class covariance toward the identity as (1 − λ)Σ_g + λI. A positive value stabilises ill-conditioned class covariances, but every class still needs at least as many training samples as there are channels; a large value makes classes more spherical and reduces the flexibility of QDA.",
         "use_nir": "Classifies NIR spectra into quality or variety classes when classes differ in both mean spectrum and sample-to-sample variability.",
         "use_ir": "Separates mid-IR spectral classes whose peak widths and baseline spreads differ between chemical families.",
         "use_raman": "Classifies Raman spectra of samples whose class clusters have different orientations and widths in channel space.",
-        "limit_sample_size": "Each class covariance has p(p + 1) / 2 parameters, so QDA needs far more samples per class than LDA and channels; with few samples the covariance is singular unless reg_param > 0.",
+        "limit_sample_size": "Each class covariance has p(p + 1) / 2 parameters, so QDA needs far more samples per class than LDA. The block stops with an error unless every class has more training samples than channels (at least as many when reg_param > 0), so select a few variables first.",
         "limit_overfit": "Separate covariances make boundaries flexible and prone to fitting noise and outliers; inspect class spreads and tune reg_param by cross-validation.",
         "limit_fitted": "Fitted block: class means, covariances, rotations, and scalings are learned from training rows — fit inside each cross-validation fold with consistent preprocessing.",
         "limit_imbalance": "Class priors enter the log-posterior; imbalanced classes can dominate predictions, so inspect per-class metrics rather than accuracy alone."
@@ -1231,13 +1231,13 @@
         "param_acceptance_range": "dd_simca, classic",
         "param_acceptance_effect": "Acceptance rule: dd_simca uses the data-driven chi-square-normalised full distance combining h and q; classic compares T² and Q separately with PCA limits at confidence 1 − alpha.",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
-        "param_alpha_effect": "Type-I error of each class model: the chance of rejecting a sample that belongs to the class. A smaller alpha widens the acceptance region (fewer rejected true members, more false members), and classic uses 1 − alpha as the PCA confidence level.",
+        "param_alpha_effect": "Nominal type-I error of each class model: the chance of rejecting a sample that belongs to the class. A smaller alpha widens the acceptance region (fewer rejected true members, more false members). classic uses 1 − alpha as the confidence level of T² and of Q separately, so the two limits together can reject about twice alpha.",
         "use_nir": "Checks NIR sample authenticity or class membership by product or origin while allowing a spectrum to be accepted by several class models.",
         "use_ir": "Detects adulteration or outlier batches in mid-IR spectra by testing each class's PCA subspace and orthogonal residual distance.",
         "use_raman": "Models each material class separately and flags Raman spectra that fall outside every class model.",
-        "limit_small_class": "Moment-matched DD-SIMCA degrees of freedom N_h and N_q need enough training rows per class; a class with only three rows gives unstable moments and an unreliable chi-square approximation, so collect more representatives or interpret d cautiously.",
+        "limit_small_class": "Moment-matched DD-SIMCA degrees of freedom N_h and N_q need enough training rows per class; a class with only three rows gives unstable moments and an unreliable chi-square approximation. With few rows and many channels, both rules reject new samples of the class far more often than alpha, so collect more representative samples or interpret d cautiously.",
         "limit_fitted": "Fitted block: each class PCA, h0, q0, N_h, and N_q are learned from training rows only — fit inside cross-validation, and note that a class missing from a fold gets score 0 and is never a member there.",
-        "limit_components": "Too few components leave chemical variation in Q and reject valid samples; too many absorb noise into h and can accept outliers. n_components is capped per class and should be tuned by cross-validation or inspected with acceptance plots.",
+        "limit_components": "With too few components, real variation of the class stays in Q and widens its limit, so samples of other classes are accepted; with too many, the model fits the noise of its training rows and rejects new samples of its own class. n_components is capped per class; choose it by checking the membership of samples that were not used for training.",
         "limit_acceptance": "A sample can be accepted by several class models or by none, which is inherent to SIMCA; alpha controls how often each class wrongly rejects its own samples, not how often it accepts others, and testing several class models raises the chance of a false accept, so choose alpha deliberately and inspect membership per model."
       }
     },
@@ -1265,14 +1265,14 @@
         "param_sample_ratio_range": "0.5 ≤ sample_ratio ≤ 1",
         "param_sample_ratio_effect": "Fraction of sampling units drawn without replacement in each CARS run (between 0.5 and 1).",
         "param_seed_range": "seed ≥ 0",
-        "param_seed_effect": "Seed for the numpy.random.Generator; the same seed reproduces identical random draws and splits.",
+        "param_seed_effect": "Seed for the numpy.random.Generator; the same seed reproduces identical random draws. The cross-validation segments are fixed and do not depend on it.",
         "use_nir": "Find a compact wavelength subset for NIR moisture or protein calibration when hundreds of overlapping channels are present.",
         "use_ir": "Screen mid-IR channels for a PLS model of mixtures whose informative absorption bands are sparse.",
         "use_raman": "Shrink many Raman channels to a small subset while using fixed cross-validation segments to score each candidate.",
         "limit_seed": "CARS is stochastic: results depend on seed and sample draws, so fix and report the seed and check that selected bands are chemically plausible.",
         "limit_leakage": "This is a fitted selection: inside validation it must be re-fitted on each fold's training rows only; fitting once on all rows then cross-validating leaks and gives optimistic errors.",
         "limit_single_target": "The block requires exactly one reference column; multi-response problems need a separate single-column target or another selection method.",
-        "limit_empty_and_cost": "Empty selections raise BLOCK_SELECTION_EMPTY, and n_runs with n_segments PLS fits can be slow on large datasets; reduce runs only after checking stability."
+        "limit_empty_and_cost": "CARS always keeps at least one channel, even in pure noise, so compare its RMSECV with that of the full spectrum. Each run needs about n_segments PLS fits, which can be slow on large datasets; reduce n_runs only after checking stability."
       },
       "ipls": {
         "summary": "Splits wavelengths into contiguous intervals and adds or removes intervals by cross-validated PLS error.",
@@ -1292,7 +1292,7 @@
         "param_n_segments_range": "n_segments ≥ 2",
         "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments used to score candidate subsets; replicate groups are kept whole when present.",
         "param_n_intervals_range": "n_intervals ≥ 2",
-        "param_n_intervals_effect": "Number of contiguous wavelength intervals the spectral axis is split into; the axis is divided evenly with the first intervals one channel wider.",
+        "param_n_intervals_effect": "Number of contiguous wavelength intervals the spectral axis is split into; the axis is divided evenly, and if the channels do not divide exactly, the first intervals are one channel wider.",
         "param_direction_range": "forward, backward",
         "param_direction_effect": "Forward starts with the best single interval and adds intervals; backward starts with all intervals and removes them.",
         "use_nir": "Locate informative NIR wavelength intervals for moisture or protein PLS models instead of using the full spectrum.",
@@ -1319,7 +1319,7 @@
         "param_n_components_mode_range": "search_max, fixed",
         "param_n_components_mode_effect": "search_max tunes the latent-variable count by cross-validation up to n_components; fixed uses exactly n_components.",
         "param_n_segments_range": "n_segments ≥ 2",
-        "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments used to score candidate subsets; replicate groups are kept whole when present.",
+        "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments. The PLS model is refitted without each segment in turn to get the standard errors, and search_max uses the same segments to choose the number of latent variables; replicate groups are kept whole when present.",
         "param_t_threshold_range": "t_threshold ≥ 0",
         "param_t_threshold_effect": "Absolute jackknife t threshold; variables with |t| strictly above this value are kept.",
         "param_iterative_effect": "When true, repeatedly remove insignificant variables as long as cross-validated RMSECV does not increase.",
@@ -1346,7 +1346,7 @@
         "param_n_components_mode_range": "search_max, fixed",
         "param_n_components_mode_effect": "search_max tunes the latent-variable count by cross-validation up to n_components; fixed uses exactly n_components.",
         "param_n_segments_range": "n_segments ≥ 2",
-        "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments used to score candidate subsets; replicate groups are kept whole when present.",
+        "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments that search_max uses to choose the number of latent variables; replicate groups are kept whole when present.",
         "param_criterion_range": "f_test, threshold",
         "param_criterion_effect": "Threshold rule for selectivity ratios: an F-test critical value or a fixed selectivity-ratio threshold.",
         "param_alpha_range": "1e-06 ≤ alpha ≤ 0.5",
@@ -1371,7 +1371,7 @@
           "j": "remaining candidate variable index",
           "norm": "Euclidean norm used to choose the least collinear remaining variable"
         },
-        "param_n_segments_range": "n_segments ≥ 2",
+        "param_n_segments_range": "2 ≤ n_segments ≤ n_train",
         "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments used to score candidate subsets; replicate groups are kept whole when present.",
         "param_max_variables_range": "max_variables ≥ 1",
         "param_max_variables_effect": "Maximum number of variables in a projection chain; also bounded by the channel count and the smallest training segment minus one.",
@@ -1380,7 +1380,7 @@
         "use_raman": "Choose a small Raman wavelength chain and length by cross-validated MLR error without relying on PLS components.",
         "limit_single_target": "SPA requires exactly one reference column; multi-response targets need separate runs or another selection method.",
         "limit_collinearity_not_relevance": "The projection chain minimizes collinearity, not necessarily prediction error; always compare the selected MLR's cross-validated error with the full-spectrum or PLS model.",
-        "limit_cost_and_constant": "Building and cross-validating a chain from every start can be costly for thousands of channels, and constant columns or constant y stop the search or raise a constant-response error.",
+        "limit_cost_and_constant": "Building and cross-validating a chain from every start can be costly for thousands of channels. Constant columns are never selected; if every column is constant the block raises a selection-empty error, and a constant y raises a constant-response error.",
         "limit_leakage": "SPA is a fitted selection: inside validation it is re-fitted on each fold's training rows only; selection fitted once on all rows before folds leaks."
       },
       "vip": {
@@ -1400,7 +1400,7 @@
         "param_n_components_mode_range": "search_max, fixed",
         "param_n_components_mode_effect": "search_max tunes the latent-variable count by cross-validation up to n_components; fixed uses exactly n_components.",
         "param_n_segments_range": "n_segments ≥ 2",
-        "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments used to score candidate subsets; replicate groups are kept whole when present.",
+        "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments that search_max uses to choose the number of latent variables; replicate groups are kept whole when present.",
         "param_threshold_range": "threshold ≥ 0",
         "param_algorithm_range": "nipals, simpls",
         "param_algorithm_effect": "PLS algorithm whose weights make the VIP scores: nipals gives the VIP of Wold et al., simpls (default) that of MATLAB plsregress. Predictions agree for one Y column, but the scores differ, so other variables can be kept.",
@@ -1427,17 +1427,17 @@
         "param_column_effect": "Name of the metadata column holding the train and test labels; every row must match train_value or test_value.",
         "param_train_value_effect": "Label value that assigns a row to the training set (default “train”).",
         "param_test_value_effect": "Label value that assigns a row to the test set (default “test”); must differ from train_value.",
-        "param_group_aware_effect": "When true, rows sharing a group_id stay on the same side of the split; false allows a group to span training and test and records groups_respected = false.",
+        "param_group_aware_effect": "When true, a split that would put rows of one group_id on both sides is refused; false allows it and records groups_respected = false.",
         "use_general": "Honour a pre-assigned external test batch or acquisition campaign stored in metadata without reseeding the split.",
         "use_nir": "Keep an instrument-specific validation set separate from calibration spectra when the column marks the measurement setup.",
-        "use_ir": "Assign whole sample batches to training or test using an existing batch label so replicates stay together.",
+        "use_ir": "Assign whole sample batches to training or test with a column that marks every row as one of the two; for a batch column with more labels, use Split by group.",
         "limit_labels": "Unrecognized cell values, empty train or test sides, or equal train_value and test_value raise a parameter error; clean the label column first.",
         "limit_leakage": "With group_aware on, a split that breaks a group is refused; turning it off records groups_respected = false and risks optimistic validation.",
         "limit_balance": "The block trusts your labels and does not rebalance classes or response ranges, so verify both sets cover the intended diversity before modelling."
       },
       "by_group": {
         "summary": "Holds out whole groups into the test set so no group spans training and test.",
-        "overview": "Split by group resolves a group label for each row from group_ids, classes, or a metadata column, then assigns complete groups to the test set. Test groups are chosen either by an explicit comma-separated list or by a seeded random draw according to a fraction or count. The resulting hold-out records whether group_ids were respected, preventing replicate spectra or batches from leaking across the split.",
+        "overview": "Split by group resolves a group label for each row from group_ids, classes, or a metadata column, then assigns complete groups to the test set. Test groups are chosen either by an explicit comma-separated list or by a seeded random draw according to a fraction or count. No chosen group ends up on both sides. The hold-out also records whether the replicates in group_ids stayed whole, because grouping by classes or by another column can still split them.",
         "popover_use": "Creating a realistic hold-out test set by batch, sample, or class name when replicates are present.",
         "sym": {
           "G": "set of unique group labels in first-appearance order",
@@ -1448,11 +1448,11 @@
         },
         "param_group_by_range": "group_ids, classes, metadata",
         "param_group_by_effect": "Source of the group labels: group_ids, classes, or a metadata column selected in group_column.",
-        "param_group_column_effect": "Metadata column holding group labels when group_by is metadata; it must be set in that mode.",
+        "param_group_column_effect": "Metadata column holding group labels when group_by is metadata; it must be set in that mode. Separate several names with commas to group by their combination.",
         "param_select_by_range": "groups, fraction, count",
         "param_select_by_effect": "How test groups are chosen: named groups from test_groups, or a seeded random draw by fraction or count.",
         "param_test_groups_effect": "Comma-separated group names held out when select_by is groups; every name must exist in the data.",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "Fraction of units placed in the test set when the hold-out size is set by fraction (between 0 and 1).",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "Number of whole groups held out in the test set when select_by is count; at least one group must remain for training.",
@@ -1460,7 +1460,7 @@
         "param_seed_effect": "Seed for the numpy.random.Generator; the same seed reproduces identical random draws and splits.",
         "use_general": "Hold out entire subjects, sites, or production batches for an external validation that mirrors deployment.",
         "use_nir": "Separate powder or grain batches so particle-size scatter seen in test samples is genuinely unseen by the calibration.",
-        "use_ir": "Keep all spectra from one sample preparation plate or instrument session in the same side of the split.",
+        "use_ir": "Keep all spectra from one sample preparation plate or instrument session on the same side of the split.",
         "limit_group_source": "Missing group_ids or classes, unknown names in test_groups, or selecting all groups raise parameter errors; group labels must be present and valid.",
         "limit_group_count": "At least two distinct groups are required, and with count or fraction selection enough groups must remain for training.",
         "limit_imbalance": "Random group hold-outs can put most samples or a rare class on one side, so inspect the resulting group membership when groups differ in size."
@@ -1476,7 +1476,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "Choose whether the hold-out size is a fraction (test_fraction) or an exact number (n_test) of units.",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "Fraction of units placed in the test set when the hold-out size is set by fraction (between 0 and 1).",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "Number of sampling units placed in the test set when the hold-out size is set by count; at least one unit must remain for training.",
@@ -1489,7 +1489,7 @@
         "use_raman": "Give both sets representative coverage of baseline and fluorescent-sample variation before comparing Raman classifiers.",
         "use_ir": "Form two chemically similar mid-IR sets from a small sample panel without a random draw.",
         "limit_edge_sizes": "When either requested set has only one slot, initialisation falls back to the unit with the largest sum of distances in the remaining pool, so very small splits are dominated by that rule.",
-        "limit_design_only": "The split is a design step, not a fitted model: distances use the input spectra, including test rows, so never refit preprocessing or selection inside it.",
+        "limit_design_only": "The split is a design step, not a fitted model: distances use the input spectra, including test rows. Fit preprocessing and variable selection after the split, on the training rows only.",
         "limit_groups": "Group-aware mode keeps groups whole but can make the requested sizes approximate when unit sizes differ; check the actual row counts."
       },
       "kennard_stone": {
@@ -1504,7 +1504,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "Choose whether the hold-out size is a fraction (test_fraction) or an exact number (n_test) of units.",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "Fraction of units placed in the test set when the hold-out size is set by fraction (between 0 and 1).",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "Number of sampling units placed in the test set when the hold-out size is set by count; at least one unit must remain for training.",
@@ -1534,7 +1534,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "Choose whether the hold-out size is a fraction (test_fraction) or an exact number (n_test) of units.",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "Fraction of units placed in the test set when the hold-out size is set by fraction (between 0 and 1).",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "Number of sampling units placed in the test set when the hold-out size is set by count; at least one unit must remain for training.",
@@ -1564,7 +1564,7 @@
         },
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "Choose whether the hold-out size is a fraction (test_fraction) or an exact number (n_test) of units.",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "Fraction of units placed in the test set when the hold-out size is set by fraction (between 0 and 1).",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "Number of sampling units placed in the test set when the hold-out size is set by count; at least one unit must remain for training.",
@@ -1577,9 +1577,9 @@
         "param_variance_effect": "Fraction of spectral variance kept when space is pca; used to choose how many PCA scores enter the distances.",
         "use_nir": "Select a regression calibration subset that covers both the spectral variation and the reference range of moisture, fat, or protein.",
         "use_ir": "Order mid-IR calibration samples by joint spectral and concentration distance when building a quantitative mixture model.",
-        "use_raman": "Balance chemical diversity and reference-value coverage across calibration and test sets in Raman quantitation.",
+        "use_raman": "Choose Raman calibration samples that cover both the chemical diversity and the range of the reference values.",
         "limit_constant_y": "If all reference values are equal (so max d_y is zero), SPXY raises a constant-response error instead of silently falling back to Kennard–Stone.",
-        "limit_outliers": "A single extreme reference value sets max d_y and can dominate the joint distance, pulling selection toward that sample.",
+        "limit_outliers": "A single extreme reference value sets max d_y: that sample is picked first, and the reference differences between all other samples become so small that the spectra alone decide. Check the reference values for outliers before the split.",
         "limit_optimistic_groups": "Like Kennard–Stone, the test set can look easier than new samples, and replicate groups leak unless group_aware is on."
       }
     },
@@ -1608,8 +1608,8 @@
         "use_ir": "Compare model families for mid-IR quantification without relying only on a single aggregate RMSEP value.",
         "use_general": "Test whether the difference between two candidate models remains significant after correcting for multiple pairwise comparisons.",
         "limit_pairs": "All pairwise comparisons multiply false positives; use the Holm-adjusted p-values and reject only when the adjusted value is below alpha.",
-        "limit_common_samples": "Models are paired only on common sample_id values with matching reference values; missing IDs or conflicting y_true raise errors.",
-        "limit_repeats": "Repeated cross-validation rows are averaged per sample, so the test measures sample-level accuracy rather than fold-to-fold variability."
+        "limit_common_samples": "Models are paired only on sample_id values that all of them have; other samples are left out with a warning. Fewer than 3 common samples, or different reference values for one sample, raise an error.",
+        "limit_repeats": "Repeated cross-validation rows are averaged per sample, so the test measures sample-level accuracy rather than fold-to-fold variability. In a pipeline, replicate spectra count as one sample if all models name the same replicates (group_ids); otherwise the block warns and counts every spectrum."
       },
       "contiguous_blocks": {
         "summary": "Cuts rows in input order into k consecutive validation blocks of near-equal size.",
@@ -1628,13 +1628,13 @@
         "use_ir": "Use consecutive blocks when mid-IR scans follow a time or instrument-session sequence.",
         "use_general": "Keep naturally ordered measurements in contiguous folds instead of shuffling unrelated time or run structure.",
         "limit_order": "Results depend strongly on input order; if rows are sorted by a trend, blocks may isolate different chemical regimes and inflate or deflate error.",
-        "limit_groups": "This scheme ignores group_ids; when replicate spectra are present, adjacent replicates can straddle block boundaries and leak.",
+        "limit_groups": "This separate block ignores group_ids, so replicates that lie across a block border leak, with a warning. The Validation block keeps replicates together.",
         "limit_k": "k must be between 2 and the number of sampling units; k larger than the data count is rejected rather than silently switching to leave-one-out."
       },
       "cv": {
-        "summary": "Refits a PLS or PLS-DA model on each fold and selects the latent-variable count by cross-validation.",
-        "overview": "Cross-validation re-fits the upstream subgraph and the wired model on every fold's training rows and predicts the validation rows for a sweep of latent-variable counts. It pools or averages fold errors, applies the chosen LV-number rule, and reports CV metrics at the selected count for PLS regression, PLS2, or PLS-DA classification. The output model is the input model truncated to the selected number of components.",
-        "popover_use": "Selecting the number of latent variables and estimating calibration error for PLS, PLS2, and PLS-DA models.",
+        "summary": "Refits the wired model on each fold and selects the number of latent variables by cross-validation.",
+        "overview": "Cross-validation re-fits the upstream subgraph and the wired model on every fold's training rows and predicts the validation rows for a sweep of latent-variable counts. It pools or averages fold errors, applies the chosen LV-number rule, and reports the CV metrics at the selected count for regression or classification. The output model is the input model truncated to the selected number of components. Models without components, such as MLR, Ridge or LDA, are only scored: there is no count to choose.",
+        "popover_use": "Selecting the number of latent variables of PLS, PCR or PLS-DA, and estimating the error of any regression or classification model.",
         "sym": {
           "RMSECV_a": "root mean squared cross-validation error at a latent variables",
           "PRESS_a": "prediction residual sum of squares at a latent variables",
@@ -1665,9 +1665,9 @@
         "use_ir": "Estimate mid-IR calibration error with preprocessing re-fitted on each training fold so scaling and scatter correction do not leak.",
         "use_raman": "Cross-validate PLS-DA Raman classifiers with macro, weighted, and optional micro-averaged metrics under class imbalance.",
         "limit_selection_bias": "The LV count is chosen on the same folds used to report metrics, so the CV error is optimistic; use nested cross-validation for an unbiased estimate of the tuning procedure.",
-        "limit_folds": "Each row must be predicted once per repeat; hold-out folds or duplicate/missing predictions raise a folds-invalid error.",
-        "limit_groups": "Non-grouped folds with group_ids set log a groups-ignored warning; use group k-fold or a grouped split to prevent replicate leakage.",
-        "limit_plsda_pls2": "PLS-DA needs class labels in every fold and flags severe imbalance; unscaled PLS2 with very different Y variances triggers a scale warning and reports per-column details."
+        "limit_folds": "Each row must be predicted once per repeat; hold-out folds or duplicate/missing predictions raise a folds-invalid error. Only Monte-Carlo folds, which draw random subsets, are exempt.",
+        "limit_groups": "Folds that put rows of one group (group_ids) in both training and validation log a groups-ignored warning; use group k-fold to prevent replicate leakage.",
+        "limit_plsda_pls2": "PLS-DA needs a class label for every row. A class without training rows in a fold only gives a warning, but that fold cannot be trusted for the class; severe imbalance is flagged too. Unscaled PLS2 with very different Y variances triggers a scale warning and reports per-column details."
       },
       "grid_search": {
         "summary": "Cross-validates every candidate preprocessing chain on shared folds and ranks the candidates.",
@@ -1706,13 +1706,13 @@
         "use_ir": "Rank baseline and smoothing chains for mid-IR spectra without manually trying each combination one at a time.",
         "use_raman": "Compare baseline-correction and normalisation chains for Raman data while sharing folds across every candidate.",
         "limit_selection_bias": "The winning chain and its RMSECV were chosen on the same folds, so the reported score is optimistic; report an honest error with nested cross-validation.",
-        "limit_caps": "Candidate count and LV count are capped; exceeding the limits raises a parameter error before running, and a serial search above the worker limit needs more jobs.",
+        "limit_caps": "A search is refused before it runs if it has more than 1000 candidates, or more than 50 000 combinations of candidate and LV count. Above 1000 of these combinations, a search on several workers also warns that it can take long.",
         "limit_no_model": "The search does not return a fitted model: the best chain's states are not kept, so rewire the chosen blocks on the canvas and run CV on them.",
         "limit_failed_candidate": "If any candidate fails at run time, the whole search fails; validate option parameters and data requirements before launching a large grid."
       },
       "group_kfold": {
         "summary": "Assigns every group to exactly one validation fold so no group spans training and validation.",
-        "overview": "Group k-fold performs k-fold cross-validation over groups rather than rows: every group_id belongs to exactly one validation fold and all rows of that group are validated together. With shuffle enabled the seeded Generator orders groups before cutting them into k near-equal sets; a combined group label is built upstream when several metadata columns identify a replicate. Missing group labels raise an error because grouping is the purpose of the block.",
+        "overview": "Group k-fold performs k-fold cross-validation over groups rather than rows: every group belongs to exactly one validation fold and all its rows are validated together. The groups come from group_ids, from classes, or from metadata columns, whose labels the block combines. With shuffle enabled the seeded Generator orders groups before cutting them into k near-equal sets. Missing group labels raise an error because grouping is the purpose of the block.",
         "popover_use": "Cross-validating replicate spectra, nested samples, or batch-structured spectroscopic data without leakage.",
         "sym": {
           "G": "set of unique group labels",
@@ -1723,7 +1723,7 @@
         },
         "param_k_range": "k ≥ 2",
         "param_k_effect": "Number of folds (k); each unit belongs to one validation fold and rows or groups are split as evenly as possible.",
-        "param_shuffle_effect": "Shuffle rows or groups with the seeded Generator before assigning folds; false keeps the input order.",
+        "param_shuffle_effect": "When true, groups are shuffled with the seeded Generator and cut into k sets of nearly equal group count; when false, the largest groups are placed first, so that the folds get similar numbers of rows.",
         "param_seed_range": "seed ≥ 0",
         "param_seed_effect": "Seed for the numpy.random.Generator; the same seed reproduces identical random draws and splits.",
         "use_nir": "Cross-validate powder or grain NIR spectra where repeated scans of the same sample must stay in one fold.",
@@ -1755,14 +1755,14 @@
         "use_nir": "Verify that a near-infrared calibration does not show significant bias or slope drift on a held-out validation set.",
         "use_ir": "Check mid-IR prediction tables for systematic offset after transferring a model to a new instrument or sample set.",
         "use_raman": "Test bias and slope on Raman quantitative predictions before accepting the model for routine screening.",
-        "limit_samples": "At least three unique samples are required; ISO 12099 also warns below 20 validation samples for SEP and below 10 for bias.",
-        "limit_repeats": "Repeated prediction rows for one sample_id are averaged and the reference must be constant; conflicting or non-finite values raise errors.",
+        "limit_samples": "At least three samples are required. The block warns below 20 samples for SEP and below 10 for bias, the minimum of ISO 12099. Replicates with the same group_ids value count as one sample.",
+        "limit_repeats": "Repeated prediction rows for one sample_id are averaged and the reference must be constant; conflicting or non-finite values raise errors. In a pipeline, replicate spectra with the same group_ids value are averaged for the two tests, while RMSEP and SEP stay those of single spectra.",
         "limit_zero_variance": "Zero SEP with non-zero bias, or constant predictions in the slope test, is reported as a zero-variance error rather than a misleading p-value.",
         "limit_interpretation": "A non-significant bias does not prove accuracy; inspect RMSEP, SEP, and residual plots, and never tune a model on the test predictions used for the test."
       },
       "kfold": {
         "summary": "Splits the sampling units into k near-equal folds and validates each fold exactly once.",
-        "overview": "k-fold cross-validation partitions the rows, or whole groups when grouped, into k folds whose sizes differ by at most one unit. Rows are optionally shuffled with the seeded numpy.random.Generator, and each fold serves as the validation set once while the remaining rows form its training set. Folds are generated once and reused by every model and LV count compared on them.",
+        "overview": "k-fold cross-validation partitions the rows into k folds whose sizes differ by at most one. Rows are optionally shuffled with the seeded numpy.random.Generator, and each fold serves as the validation set once while the remaining rows form its training set. Folds are generated once and reused by every model and LV count compared on them. As a test of the Validation block it deals out whole replicates (group_ids) instead of single rows.",
         "popover_use": "A standard 5- or 10-fold CV scheme for independent samples in regression and classification.",
         "sym": {
           "D": "all sampling units in the dataset",
@@ -1777,7 +1777,7 @@
         "use_nir": "Cross-validate PLS calibration of independent NIR samples with a reproducible seeded fold assignment.",
         "use_ir": "Estimate classifier error for independent mid-IR spectra before tuning model complexity.",
         "use_raman": "Use repeated k-fold when a single Raman fold split might be dominated by chance variation.",
-        "limit_replicates": "Plain k-fold treats rows as independent; when replicate spectra share group_ids, use group k-fold to avoid leakage.",
+        "limit_replicates": "This separate block treats rows as independent; when replicate spectra share group_ids, use group k-fold or the Validation block, which keeps replicates together.",
         "limit_small_n": "With small datasets, a single fold assignment can heavily affect error estimates; repeat the CV or use leave-one-out and compare.",
         "limit_k_bound": "k must be at least 2 and no greater than the number of sampling units; k above that limit raises a parameter error."
       },
@@ -1794,7 +1794,7 @@
         "use_ir": "Estimate cross-validated error for small mid-IR libraries, keeping each group whole when group_ids are present.",
         "use_raman": "Use leave-one-out as a reference scheme for small Raman datasets before deciding whether repeated k-fold is needed.",
         "limit_optimistic": "When samples are very similar, leaving one out gives an optimistic error because the remaining near-duplicates are still in training.",
-        "limit_cost": "It requires n model fits per LV count, which becomes expensive for large datasets or many latent variables.",
+        "limit_cost": "It refits the model once for every sample (or group), which becomes expensive for large datasets.",
         "limit_fold_variance": "The fold-level error variance is not directly comparable to k-fold; pooled RMSECV is dominated by individual leave-one-out errors."
       },
       "monte_carlo": {
@@ -1811,7 +1811,7 @@
         "param_n_splits_effect": "Number of independent random train/validation splits to draw.",
         "param_size_by_range": "fraction, count",
         "param_size_by_effect": "Choose whether the hold-out size is a fraction (test_fraction) or an exact number (n_test) of units.",
-        "param_test_fraction_range": "0 ≤ test_fraction ≤ 1",
+        "param_test_fraction_range": "0 < test_fraction < 1",
         "param_test_fraction_effect": "Fraction of units placed in the test set when the hold-out size is set by fraction (between 0 and 1).",
         "param_n_test_range": "n_test ≥ 1",
         "param_n_test_effect": "Number of sampling units placed in the test set when the hold-out size is set by count; at least one unit must remain for training.",
@@ -1821,9 +1821,9 @@
         "use_nir": "Estimate the variability of NIR hold-out RMSEP across many random calibration/validation splits.",
         "use_raman": "Repeat random splits of Raman samples while keeping replicate groups whole to see classifier error stability.",
         "use_general": "Get a distribution of hold-out errors instead of one split when the dataset is moderate in size.",
-        "limit_not_partition": "Unlike k-fold, splits do not partition all rows; some rows are never validated and others appear in many validation sets, so rows lack per-fold error independence.",
+        "limit_not_partition": "Unlike k-fold, splits do not partition all rows; with few splits some rows may never be validated, while others appear in many validation sets, so the errors of the splits are not independent.",
         "limit_variance": "With small n_splits the error estimate is noisy; increase n_splits or use repeated k-fold to stabilize it.",
-        "limit_groups": "Turning off group_aware allows replicate groups to span training and validation; with it on, no group ever crosses the split.",
+        "limit_groups": "Turning off group_aware allows replicate groups to span training and validation; with it on, the chosen groups never cross the split, but replicates can when you group by classes or another column.",
         "limit_size": "n_test must stay between 1 and the number of units minus 1; extreme test fractions leave too little training data for stable fits."
       },
       "nested_cv": {
@@ -1892,7 +1892,7 @@
         "use_raman": "Test whether a Raman PLS-DA model's ROC-AUC exceeds the null distribution from permuted class indicators.",
         "limit_resolution": "The smallest attainable p-value is 1/(B + 1); with the default 100 permutations a strong model still reports about 0.0099, so increase B when a tighter bound is required.",
         "limit_cost": "Each permutation refits the full pipeline on all rows and every fold, so cost grows with B and the number of folds.",
-        "limit_folds": "The input Folds must be a valid partition; hold-out folds are rejected, and non-grouped folds with group_ids log a groups-ignored warning.",
+        "limit_folds": "The input Folds must be a valid partition; hold-out folds are rejected, and folds that split a group log a groups-ignored warning. Rows with the same group_ids value are shuffled together, as one sample; with fewer than five groups the p-value cannot become small.",
         "limit_interpretation": "A significant permutation p-value shows the relationship is unlikely under random labels but does not prove causality or that the model will generalize to new batches."
       },
       "repeated_kfold": {
@@ -1916,12 +1916,12 @@
         "use_ir": "Check how sensitive a mid-IR classifier's error is to the particular fold partition.",
         "use_raman": "Use repeated k-fold when comparing Raman pipelines whose errors are close to the split-to-split noise level.",
         "limit_repeat_variability": "Repeats capture split variability but not uncertainty from a limited number of independent physical samples; the data are reused in every repeat.",
-        "limit_cost": "Cost scales linearly with repeats and k; reduce folds or repeats for large models instead of overfitting the validation budget.",
-        "limit_not_grouped": "It repeats plain row-based k-fold; replicate groups still leak unless group k-fold or grouped folds are used instead."
+        "limit_cost": "Cost scales linearly with repeats and k; for slow models, use fewer folds or fewer repeats.",
+        "limit_not_grouped": "This separate block repeats plain row-based k-fold, so replicates leak; use group k-fold or the Validation block, which keeps replicates together."
       },
       "test_set": {
         "summary": "Evaluates an already-fitted model on held-out or external test spectra without refitting.",
-        "overview": "External test-set validation predicts held-out spectra with a fitted regression or classification model and reports prediction-set metrics and per-sample predictions. A run-time leakage guard rejects inputs that share any fitted row_index with the model's training rows of the same source, and the static compiler also requires opposite train and test halves of a common split. Upstream preprocessing states are replayed from the split boundary, never refitted on the test spectra.",
+        "overview": "External test-set validation predicts held-out spectra with a fitted regression or classification model and reports prediction-set metrics and per-sample predictions. A run-time leakage guard rejects inputs that share any fitted row_index with the model's training rows of the same source. If the model and the test spectra come from the same data, they must also be the train and test halves of one split. Upstream preprocessing states are replayed from the split boundary, never refitted on the test spectra.",
         "popover_use": "Reporting final external validation metrics for a spectroscopic model on truly held-out test samples.",
         "sym": {
           "RMSEP": "root mean squared prediction error on the test set",
@@ -1938,7 +1938,7 @@
         "use_raman": "Evaluate Raman regression or PLS-DA on held-out samples while enforcing that no training row overlaps the test spectra.",
         "limit_leakage": "Sharing any row_index between model training rows and test spectra of the same source raises PIPELINE_LEAKAGE; wire opposite sides of a real split.",
         "limit_no_refit": "Nothing is refitted and preprocessing is replayed from the stored training states, so the test set never influences calibration parameters.",
-        "limit_representativeness": "The metrics are only as good as the test set's coverage; an external batch outside the calibration domain can produce biased or non-finite metrics.",
+        "limit_representativeness": "The metrics are only as good as the test set's coverage; for an external batch outside the calibration domain the model extrapolates, and its errors can be large and biased.",
         "limit_selection": "Do not choose models or parameters by repeatedly scoring this test set; that turns the external test into training data."
       },
       "venetian_blinds": {
@@ -1957,7 +1957,7 @@
         "use_general": "Use a deterministic fold assignment for ordered rows when a seeded random shuffle is undesirable.",
         "use_ir": "Apply venetian blinds to mid-IR spectra recorded in a stable order when neighbouring rows do not share replicate groups.",
         "limit_order": "The scheme depends completely on row order; if rows are sorted by a trend, each fold samples every part of the trend rather than independent regimes, which can hide drift.",
-        "limit_groups": "Rows are assigned one by one and group_ids are ignored; when replicates exist, use group k-fold or group-aware splits.",
+        "limit_groups": "This separate block assigns rows one by one and ignores group_ids; when replicates exist, use group k-fold or the Validation block, which keeps replicates together.",
         "limit_k": "k must lie between 2 and the number of rows; k larger than the data count is rejected with a parameter error."
       },
       "validation": {
@@ -1979,7 +1979,7 @@
         "use_raman": "Check Raman classifiers or calibrations when preprocessing and latent-variable settings are tuned on small data.",
         "use_general": "Choose latent variables and preprocessing inside each fold and report only the error on the held-out rows.",
         "limit_selection_bias": "When the same folds choose preprocessing or latent variables and score them, the reported error is optimistic; add an inner test or use nested cross-validation.",
-        "limit_folds": "Each outer fold must leave every row out once; invalid folds raise a parameter or validation error.",
+        "limit_folds": "Together, the folds of a test must leave every row out exactly once per repeat (only Monte-Carlo draws are exempt); invalid folds raise a parameter or validation error.",
         "limit_groups": "Replicates of one group stay together in both choosing and judging folds; an open group needs an inner test to choose safely.",
         "limit_combinations": "Executable groups and values to try are capped at 1000 combinations; reduce members or values to try if refused.",
         "limit_validation_required": "Executable groups and values to try need a downstream Validation node to choose the winner.",
@@ -2006,7 +2006,7 @@
     },
     "stats": {
       "correlation": {
-        "summary": "Tests Pearson or Spearman correlation between two chosen data series and reports the correlation, statistic, and p-value.",
+        "summary": "Tests Pearson or Spearman correlation between two chosen data series and reports the correlation coefficient and its p-value.",
         "overview": "Correlation tests select two numeric series from y, a metadata column, or the channel nearest a requested wavelength, then evaluate Pearson's linear correlation or Spearman's rank correlation with a two-sided, less, or greater alternative. The output is a statistics table plus a Results object with kind = statistics; the Pearson confidence interval is stored in results.details as ci_low and ci_high. Fewer than three paired samples (df = n − 2 < 1) or a constant x or y raises BLOCK_STATS_INSUFFICIENT_SAMPLES with reason too_few_samples or zero_variance, and non-finite input raises BLOCK_MISSING_VALUES.",
         "popover_use": "Checking which wavelengths correlate with a reference property, or whether two metadata variables are associated, before calibration modelling.",
         "sym": {
@@ -2026,11 +2026,11 @@
         "param_method_effect": "Correlation coefficient: pearson measures linear association on raw values; spearman correlates ranks and captures monotone nonlinear relationships while limiting outlier influence.",
         "param_x_target_range": "y, metadata, wavelength",
         "param_x_target_effect": "Source of the first series: the reference y column, a metadata column, or the spectral channel nearest x_wavelength.",
-        "param_x_column_effect": "Metadata column used as the x series when x_target = metadata; ignored for other targets.",
+        "param_x_column_effect": "Column of the x series: with x_target = y the name of the Y column (empty takes the first one), with x_target = metadata the metadata column; ignored for x_target = wavelength.",
         "param_x_wavelength_effect": "Wavelength of the nearest spectral channel used as the x series when x_target = wavelength, in the spectral axis unit.",
         "param_y_target_range": "y, metadata, wavelength",
         "param_y_target_effect": "Source of the second series: the reference y column, a metadata column, or the spectral channel nearest y_wavelength.",
-        "param_y_column_effect": "Metadata column used as the y series when y_target = metadata; ignored for other targets.",
+        "param_y_column_effect": "Column of the y series: with y_target = y the name of the Y column (empty takes the first one), with y_target = metadata the metadata column; ignored for y_target = wavelength.",
         "param_y_wavelength_effect": "Wavelength of the nearest spectral channel used as the y series when y_target = wavelength, in the spectral axis unit.",
         "param_alternative_range": "two-sided, less, greater",
         "param_alternative_effect": "Alternative hypothesis for the p-value: two-sided tests r ≠ 0, less tests r < 0, and greater tests r > 0.",
@@ -2048,7 +2048,7 @@
       },
       "describe": {
         "summary": "Summarises a chosen numeric series with group-wise mean, standard deviation, confidence interval, quartiles, and skewness.",
-        "overview": "Descriptive statistics select a numeric series from y, a metadata column, or the channel nearest a requested wavelength, then compute per-group summaries: sample mean, sample standard deviation with ddof = 1, standard error, a two-sided Student-t confidence interval at the requested confidence, quartiles Q25, median and Q75 with the interquartile range, minimum, maximum, and biased Fisher–Pearson skewness and excess kurtosis. Groups can be all rows, classes, group_ids, or a metadata column. Any group with fewer than two observations raises BLOCK_STATS_INSUFFICIENT_SAMPLES with reason too_few_samples; a constant group (s = 0) produces confidence bounds equal to the mean and zero skewness and kurtosis, while non-finite inputs raise BLOCK_MISSING_VALUES. The output is a summary table plus a Results object with kind = statistics.",
+        "overview": "Descriptive statistics select a numeric series from y, a metadata column, or the channel nearest a requested wavelength, then compute per-group summaries: sample mean, sample standard deviation with ddof = 1, standard error, a two-sided Student-t confidence interval at the requested confidence, quartiles Q25, median and Q75 with the interquartile range, minimum, maximum, and biased Fisher–Pearson skewness and excess kurtosis. Groups can be all rows, classes, group_ids, or a metadata column. Any group with fewer than two observations raises BLOCK_STATS_INSUFFICIENT_SAMPLES with reason too_few_samples; a constant group (s = 0) produces confidence bounds equal to the mean and zero skewness and kurtosis, while non-finite inputs raise BLOCK_MISSING_VALUES. The output is a summary table with one row per group.",
         "popover_use": "Inspecting the distribution of reference values or metadata covariates by class or batch before splitting and calibrating.",
         "sym": {
           "xbar": "sample mean of the selected series",
@@ -2067,11 +2067,11 @@
         },
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Series to summarise: the reference y column, a metadata column, or the spectral channel nearest wavelength.",
-        "param_column_effect": "Metadata column used when target = metadata; ignored for other targets.",
+        "param_column_effect": "Column of the series: with target = y the name of the Y column (empty takes the first one), with target = metadata the metadata column; ignored for target = wavelength.",
         "param_wavelength_effect": "Wavelength of the nearest spectral channel used when target = wavelength, in the spectral axis unit.",
         "param_group_by_range": "all, classes, group_ids, metadata",
         "param_group_by_effect": "Grouping for the summaries: all rows together, one row per class, one row per replicate group_id, or one row per metadata column value.",
-        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings.",
+        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings. Separate several names with commas to group by their combination.",
         "param_confidence_range": "0.5 ≤ confidence ≤ 0.9999",
         "param_confidence_effect": "Confidence level for the two-sided Student-t confidence interval of the mean.",
         "use_nir": "Checks the distribution of NIR reference values per class or batch to spot skewed ranges, outliers, or unbalanced calibration sets before splitting.",
@@ -2112,7 +2112,7 @@
           "p": "p-value from the F distribution",
           "sf": "survival function of the F distribution with the numerator and residual degrees of freedom",
           "RSS": "residual sum of squares of an ordinary least-squares fit",
-          "X0": "deviation-coded intercept column",
+          "X0": "intercept column (all ones)",
           "XA": "deviation-coded columns for factor A",
           "XB": "deviation-coded columns for factor B",
           "XAB": "deviation-coded interaction columns for factors A and B",
@@ -2124,11 +2124,11 @@
         "param_test_effect": "Statistical test: one-sample t, independent two-sample t, paired t, one-way ANOVA, or two-way factorial ANOVA. Paired rows are matched by replicate ID when both groups hold the same IDs once, otherwise by table order.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Series to test: the reference y column, a metadata column, or the spectral channel nearest wavelength.",
-        "param_column_effect": "Metadata column used when target = metadata; ignored for other targets.",
+        "param_column_effect": "Column of the series: with target = y the name of the Y column (empty takes the first one), with target = metadata the metadata column; ignored for target = wavelength.",
         "param_wavelength_effect": "Wavelength of the nearest spectral channel used when target = wavelength, in the spectral axis unit.",
         "param_group_by_range": "classes, group_ids, metadata",
         "param_group_by_effect": "Grouping variable for the test: sample classes, replicate group_ids, or a metadata column (for one-sample t the rows form the single sample).",
-        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings.",
+        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings. Separate several names with commas to group by their combination.",
         "param_factor_b_by_range": "classes, group_ids, metadata",
         "param_factor_b_by_effect": "Source of the second factor for two-way ANOVA: sample classes, replicate group_ids, or a metadata column.",
         "param_factor_b_column_effect": "Metadata column used as factor B when factor_b_by = metadata; ignored for other sources.",
@@ -2136,7 +2136,7 @@
         "param_equal_var_range": "false, true",
         "param_equal_var_effect": "For ttest_ind, false (default) uses Welch's unequal-variance t-test; true uses the Student pooled-variance t-test assuming equal variances.",
         "param_alternative_range": "two-sided, less, greater",
-        "param_alternative_effect": "Alternative hypothesis direction for t-tests: two-sided, less, or greater.",
+        "param_alternative_effect": "Alternative hypothesis direction for t-tests: two-sided, less, or greater. “less” means that the group that comes first in the table has the smaller values. With a one-sample test, it means below the reference mean.",
         "param_ss_type_range": "1, 2, 3",
         "param_ss_type_effect": "Sums of squares for two-way ANOVA: Type I sequential, Type II hierarchical marginal, or Type III partial marginal under sum-to-zero contrasts.",
         "param_tukey_hsd_range": "false, true",
@@ -2147,13 +2147,13 @@
         "use_ir": "Tests whether a mid-IR band intensity differs across treatments or processing conditions with one-way or two-way ANOVA.",
         "use_general": "Evaluates whether metadata covariates such as temperature, humidity, or storage time differ between groups before calibration.",
         "limit_multiple_comparisons": "Running many t-tests or post-hoc comparisons inflates false positives; use Tukey HSD or another multiplicity correction and distinguish planned from exploratory tests.",
-        "limit_assumptions": "t-tests and ANOVA assume independent observations and approximately normal residuals within groups; Welch handles unequal variances, but dependence from replicate spectra violates the model and rank tests may be preferable.",
-        "limit_two_way_unbalanced": "In two-way ANOVA, Type I, II, and III sums of squares agree only for balanced complete designs; with unbalanced data or missing cells choose ss_type by design and note that empty cells raise BLOCK_STATS_INSUFFICIENT_SAMPLES.",
+        "limit_assumptions": "t-tests and ANOVA assume independent observations and approximately normal residuals within groups; Welch handles unequal variances. Replicate spectra of one sample are not independent, so average them first; if the residuals are clearly not normal, use rank tests, which need independent observations too.",
+        "limit_two_way_unbalanced": "In two-way ANOVA, Type I, II, and III sums of squares agree only for balanced complete designs; with unbalanced data choose ss_type by design. No type helps with an empty cell: it always raises BLOCK_STATS_INSUFFICIENT_SAMPLES.",
         "limit_small_groups": "Each group needs at least two observations, paired tests need equal group lengths, and tiny groups with zero variance or zero residual df fail or have little power; pooling or collecting more repeats helps."
       },
       "normality": {
         "summary": "Tests per-group normality with Shapiro–Wilk or homogeneity of variance across groups with Levene.",
-        "overview": "Normality and variance homogeneity can be checked on a selected numeric series from y, a metadata column, or the nearest wavelength. With test = shapiro, each group is tested with the Shapiro–Wilk W statistic; multi-group runs record the worst-case minimum W and minimum p-value in the Results metrics. With test = levene, the Levene statistic compares variance homogeneity across at least two groups using robust Brown–Forsythe median centring by default, or mean or trimmed-mean centring. For Shapiro, groups with n < 3 raise too_few_samples and constant groups raise zero_variance; for Levene, group_by = all is invalid, fewer than two groups raise too_few_groups, any group with n < 2 raises too_few_samples, and all-constant groups raise zero_variance, all as BLOCK_STATS_INSUFFICIENT_SAMPLES. Non-finite statistics or p-values also raise BLOCK_STATS_INSUFFICIENT_SAMPLES instead of returning silent NaN, and alpha sets the significance level. The output is a table plus a Results object with kind = statistics.",
+        "overview": "Normality and variance homogeneity can be checked on a selected numeric series from y, a metadata column, or the nearest wavelength. With test = shapiro, each group is tested with the Shapiro–Wilk W statistic; multi-group runs record the worst-case minimum W and minimum p-value in the Results metrics. With test = levene, the Levene statistic compares variance homogeneity across at least two groups using robust Brown–Forsythe median centring by default, or mean or trimmed-mean centring. For Shapiro, groups with n < 3 raise too_few_samples and constant groups raise zero_variance; for Levene, group_by = all is refused with BLOCK_PARAM_INVALID, fewer than two groups raise too_few_groups, any group with n < 2 raises too_few_samples, and all-constant groups raise zero_variance; these reasons all come with BLOCK_STATS_INSUFFICIENT_SAMPLES. Non-finite statistics or p-values also raise BLOCK_STATS_INSUFFICIENT_SAMPLES instead of returning silent NaN, and alpha sets the significance level. The output is a table plus a Results object with kind = statistics.",
         "popover_use": "Validating normality and equal-variance assumptions before t-tests or ANOVA on reference values, metadata, or band intensities.",
         "sym": {
           "W": "Shapiro–Wilk W statistic",
@@ -2176,11 +2176,11 @@
         "param_test_effect": "Test to run: shapiro applies the Shapiro–Wilk normality test per group; levene applies the Levene variance homogeneity test across at least two groups.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Series to test: the reference y column, a metadata column, or the spectral channel nearest wavelength.",
-        "param_column_effect": "Metadata column used when target = metadata; ignored for other targets.",
+        "param_column_effect": "Column of the series: with target = y the name of the Y column (empty takes the first one), with target = metadata the metadata column; ignored for target = wavelength.",
         "param_wavelength_effect": "Wavelength of the nearest spectral channel used when target = wavelength, in the spectral axis unit.",
         "param_group_by_range": "all, classes, group_ids, metadata",
         "param_group_by_effect": "Grouping for the test: all rows as one group, one group per class, one per replicate group_id, or one per metadata column value; all is rejected for levene.",
-        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings.",
+        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings. Separate several names with commas to group by their combination.",
         "param_center_range": "median, mean, trimmed",
         "param_center_effect": "Centre used to form the absolute deviations in Levene's test: median gives the robust Brown–Forsythe test (default), mean gives classic Levene, and trimmed uses a trimmed mean.",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
@@ -2195,8 +2195,8 @@
       },
       "rank_tests": {
         "summary": "Compares two or more groups with non-parametric Mann–Whitney U, Wilcoxon signed-rank, or Kruskal–Wallis H tests.",
-        "overview": "Non-parametric rank tests compare a selected numeric series across classes, group_ids, or metadata groups without assuming normality. Mann–Whitney U tests two independent groups, Wilcoxon signed-rank tests a paired difference between exactly two equal-length groups, and Kruskal–Wallis H tests two or more independent groups. Exactly two groups are required for Mann–Whitney and Wilcoxon, each group needs at least two observations, Wilcoxon requires equal group lengths, and all-zero paired differences or all-identical Kruskal–Wallis values raise zero_variance; these conditions raise BLOCK_STATS_INSUFFICIENT_SAMPLES with reasons wrong_group_count, too_few_groups, too_few_samples, unequal_pair_lengths, or zero_variance. The alternative is two-sided, less, or greater, and alpha sets the significance level. The output is a table plus a Results object with kind = statistics.",
-        "popover_use": "Comparing reference values or band intensities between classes when distributions are skewed, small, or ordinal.",
+        "overview": "Non-parametric rank tests compare a selected numeric series across classes, group_ids, or metadata groups without assuming normality. Mann–Whitney U tests two independent groups, Wilcoxon signed-rank tests a paired difference between exactly two equal-length groups, and Kruskal–Wallis H tests two or more independent groups. Exactly two groups are required for Mann–Whitney and Wilcoxon, each group needs at least two observations, Wilcoxon requires equal group lengths, and all-zero paired differences or all-identical Kruskal–Wallis values raise zero_variance; these conditions raise BLOCK_STATS_INSUFFICIENT_SAMPLES with reasons wrong_group_count, too_few_groups, too_few_samples, unequal_pair_lengths, or zero_variance. For Mann–Whitney and Wilcoxon the alternative is two-sided, less, or greater; alpha sets the significance level. The output is a table plus a Results object with kind = statistics.",
+        "popover_use": "Comparing reference values or band intensities between classes when the data are skewed or ordinal, or the groups are small.",
         "sym": {
           "U1": "Mann–Whitney U statistic for the first group",
           "R1": "sum of ranks in group 1",
@@ -2222,13 +2222,13 @@
         "param_test_effect": "Rank test to run: Mann–Whitney U for two independent groups, Wilcoxon signed-rank for two paired equal-length groups, or Kruskal–Wallis H for two or more independent groups. Paired rows are matched by replicate ID when both groups hold the same IDs once, otherwise by table order.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Series to test: the reference y column, a metadata column, or the spectral channel nearest wavelength.",
-        "param_column_effect": "Metadata column used when target = metadata; ignored for other targets.",
+        "param_column_effect": "Column of the series: with target = y the name of the Y column (empty takes the first one), with target = metadata the metadata column; ignored for target = wavelength.",
         "param_wavelength_effect": "Wavelength of the nearest spectral channel used when target = wavelength, in the spectral axis unit.",
         "param_group_by_range": "classes, group_ids, metadata",
         "param_group_by_effect": "Grouping variable: sample classes, replicate group_ids, or a metadata column.",
-        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings.",
+        "param_group_column_effect": "Metadata column used when group_by = metadata; ignored for other groupings. Separate several names with commas to group by their combination.",
         "param_alternative_range": "two-sided, less, greater",
-        "param_alternative_effect": "Alternative hypothesis direction for the test: two-sided, less, or greater.",
+        "param_alternative_effect": "Alternative hypothesis direction for Mann–Whitney and Wilcoxon: two-sided, less, or greater. Kruskal–Wallis has no direction and ignores it. “less” means that the group that comes first in the table has the smaller values.",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
         "param_alpha_effect": "Significance level α used when deciding whether the rank test is significant.",
         "use_nir": "Compares skewed NIR reference values or band intensities between two product classes or batches with Mann–Whitney U.",
@@ -2243,7 +2243,7 @@
     "plot": {
       "spectra": {
         "summary": "Draws spectra or group means with an SD band over the spectral axis.",
-        "overview": "The spectra plot draws every row as a line, or the group mean with an optional SD band, on the input spectral axis. colour_by uses text columns as groups and numeric columns as a colour scale; x_range cuts the axis points and x_unit changes the display unit. It is not fitted.",
+        "overview": "The spectra plot draws every row as a line, or the group mean with an optional SD band, on the input spectral axis. color_by uses text columns, and whole-number columns with at most 12 different values, as groups, and other numeric columns as a colour scale; x_range cuts the axis points and x_unit changes the display unit. It is not fitted.",
         "popover_use": "Inspecting raw or preprocessed spectra, group means, SD spread and axis units before modelling.",
         "sym": {
           "x": "axis position (channel wavelength, wavenumber or index)",
@@ -2253,13 +2253,13 @@
         "use_nir": "Check raw NIR spectra, scatter and baseline offsets before SNV or Savitzky–Golay.",
         "use_ir": "Compare absorbance or transmittance profiles across samples and wavenumber units.",
         "use_raman": "Inspect fluorescence baselines, cosmic spikes and replicate spread across Raman spectra.",
-        "use_general": "View any Spectra result or table with a numeric axis before and after preprocessing.",
+        "use_general": "View the spectra that any block returns, before and after preprocessing.",
         "limit_gaps": "Points outside x_range are dropped from the plot; a line does not bridge gaps between kept ranges.",
         "limit_dense": "Thousands of spectra overlaid become unreadable; plot group means or a subset when n is large."
       },
       "scatter": {
         "summary": "Plots one point per row from two numeric columns with optional colour, size, labels and panels.",
-        "overview": "The scatter plot takes x and y from numeric columns, colours points by a group or continuous column, sets marker size from a numeric column, attaches labels from text columns and splits panels by another column. Rows with a missing x or y are left out and counted in warnings. Presets fill pca_scores or predicted_vs_measured columns and add a 1:1 line for the latter. Not fitted.",
+        "overview": "The scatter plot takes x and y from numeric columns, colours points by a group or continuous column, sets marker size from a numeric column, attaches labels from any columns and splits panels by another column. Rows with a missing x or y are left out and counted in warnings. Presets fill pca_scores or predicted_vs_measured columns and add a 1:1 line for the latter. Not fitted.",
         "popover_use": "Plot PCA scores, predicted against measured values, or any two columns to check relationships.",
         "sym": {
           "x": "horizontal numeric value",
@@ -2270,7 +2270,7 @@
         "use_ir": "Compare absorbance bands or metadata covariates two at a time across infrared samples.",
         "use_raman": "Inspect peak ratios or two component scores of Raman spectra for clustering and drift.",
         "use_general": "Relate any two numeric table columns with colour, size, labels and panel splits.",
-        "limit_missing": "Rows without finite x or y are silently omitted from the plot and only counted in warnings.",
+        "limit_missing": "Rows without finite x or y are left out of the plot and only counted in a warning.",
         "limit_overplot": "Overplotting hides density in large datasets; use transparency, smaller markers or binning."
       },
       "box": {
@@ -2348,14 +2348,14 @@
         },
         "use_nir": "Inspect RMSECV versus latent variables and model loadings for NIR calibration.",
         "use_ir": "Draw a handful of mid-IR profiles or loading spectra to compare spectral bands.",
-        "use_raman": "Plot replicate mean spectra with SE bands to judge peak repeatability.",
-        "use_general": "Plot any X column against one or more Y columns with group means and error bands.",
-        "limit_x": "Lines connect points in X order; unsorted or duplicated X can create misleading zigzags.",
-        "limit_error_curve": "The RMSECV error band is read from fold columns; a preset without those columns has no band."
+        "use_raman": "Plot replicate mean spectra with SD bands to judge peak repeatability.",
+        "use_general": "Plot one or more Y columns against any X column, with group means and error bands.",
+        "limit_x": "The rows are sorted by X before they are joined, so their original order is lost, and several rows with the same X make vertical steps; show the group mean when X values repeat.",
+        "limit_error_curve": "The RMSECV error band is read from the fold columns of the cross-validation results; asking for a band when they are missing is refused."
       },
       "heatmap": {
         "summary": "Draws a samples × variables colour matrix or correlation matrix with optional clustering.",
-        "overview": "The heat map draws selected numeric columns as a samples × variables matrix, or their Pearson correlation matrix, optionally clustering rows and columns with the chosen linkage and ordering the leaves. It returns the order and linkage for a dendrogram. Missing values stop the plot; more than 5000 rows or variables in a clustered or correlation view is refused. Not fitted.",
+        "overview": "The heat map draws selected numeric columns as a samples × variables matrix, or their Pearson correlation matrix, optionally clustering rows and columns with the chosen linkage and ordering the leaves. It returns the order and linkage for a dendrogram. Missing values stay empty cells, but clustering and the correlation matrix refuse them. Clustering more than 5000 rows or variables, or correlating more than 5000 variables, is refused. Not fitted.",
         "popover_use": "Inspect the order of spectra or variables, batch patterns and correlations, with a dendrogram beside the map.",
         "sym": {
           "r": "Pearson correlation coefficient between two variables",
@@ -2364,14 +2364,14 @@
         },
         "use_nir": "Screen sample-by-wavelength matrices and wavelength correlations before PLS calibration.",
         "use_ir": "Cluster samples or functional-group bands in mid-IR datasets to reveal groups and batch drift.",
-        "use_raman": "View Raman map or batch correlations with rows and columns ordered by hierarchical clustering.",
+        "use_raman": "View the Raman spectra of a map or batch with rows and columns ordered by hierarchical clustering.",
         "use_general": "Order and colour any numeric table by similarity or display its correlation matrix.",
-        "limit_missing": "A NaN in any selected column or variable makes the heat map refuse to draw.",
+        "limit_missing": "A NaN is an empty cell in the values view, but clustering and the correlation matrix refuse to draw when any selected column holds one.",
         "limit_clustering": "Clustering depends on scale and distance; autoscale or select variables first when units differ."
       },
       "spectral_map": {
         "summary": "Draws one image per spectral range from pixel values and adds the mean spectrum and SD of the selection.",
-        "overview": "The spectral map takes pixel row and column positions from an unfolded ImageCube or from two numeric metadata columns, evaluates the chosen band measurement (value at range midpoint, baseline area, zero-referenced area or peak height), and draws one image per range. It also sums the selected area's mean spectrum and SD. Missing values stop the map. Not fitted.",
+        "overview": "The spectral map takes pixel row and column positions from an unfolded ImageCube or from two numeric metadata columns, evaluates the chosen band measurement (value at range midpoint, baseline area, zero-referenced area or peak height), and draws one image per range. If rows are selected, it adds the mean spectrum and SD of that area. Missing values stop the map. Not fitted.",
         "popover_use": "Map band intensity or integrated area over a sample surface from an unfolded image cube.",
         "sym": {
           "i": "spectrum at one pixel position",
@@ -2380,14 +2380,14 @@
         },
         "use_nir": "Map moisture or protein bands across grain or food surfaces from NIR image cubes.",
         "use_ir": "Image mid-IR band areas across tissue or polymer sections to see spatial heterogeneity.",
-        "use_raman": "Map Raman peak intensity or ratio over mineral or biological samples.",
+        "use_raman": "Map Raman peak height or band area over mineral or biological samples.",
         "use_general": "Map any spectral band feature over pixel coordinates from an image cube or metadata grid.",
-        "limit_grid": "Pixel positions must form a complete unique grid; duplicate or missing coordinates are refused.",
+        "limit_grid": "Every row needs a pixel position and each position may be used only once; missing or duplicate coordinates are refused. Grid cells without a spectrum stay empty.",
         "limit_size": "Position grids are capped at 4 000 000 pixels, so resample or crop very large maps first."
       },
       "linear_projection": {
         "summary": "Projects samples and variable loadings on two principal components as a biplot.",
-        "overview": "The linear projection centres the chosen columns (optionally dividing by their SD), takes the two eigenvectors explaining the most variance and returns sample scores as points and the longest variable loadings as arrows from the origin, stretched by one common factor. Only vector directions and relative lengths are meaningful. Components beyond the matrix rank are refused. Not fitted.",
+        "overview": "The linear projection centres the chosen columns (optionally dividing by their SD), takes the two chosen principal components (by default the first two, with the most variance) and returns sample scores as points and the longest variable loadings as arrows from the origin, stretched by one common factor. Only vector directions and relative lengths are meaningful. Components beyond the matrix rank are refused. Not fitted.",
         "popover_use": "Explore PCA score and loading structure together for selected columns.",
         "sym": {
           "x": "sample score on the X component",
@@ -2398,12 +2398,12 @@
         "use_ir": "View mid-IR sample groups and functional-group loading directions together.",
         "use_raman": "Inspect Raman sample clusters with wavelength vectors to explain spectral differences.",
         "use_general": "Display a PCA biplot of any numeric column set with optional colour and arrow count.",
-        "limit_vectors": "Stretched loadings are not predictions; their lengths only compress relative loading size into the score space.",
+        "limit_vectors": "The arrows are loadings stretched by one common factor to fit the scores: compare their directions and relative lengths, not their lengths with the score axes.",
         "limit_rank": "The component numbers cannot exceed the numerical rank of the selected matrix, and constant columns are zeroed."
       },
       "combine": {
         "summary": "Arranges connected figures in a grid with optional panel letters, shared axes and a shared legend.",
-        "overview": "Combine plots places the connected figures into a rows × columns grid in edge order, adds optional upper-case, lower-case or no panel letters, and computes one X or Y limit across every numeric panel when shared axes are on. A shared legend lists every series name once in the same order across panels. A grid too small for all figures or mixed axis units is refused. Not fitted.",
+        "overview": "Combine plots places the connected figures into a rows × columns grid in edge order, adds optional upper-case, lower-case or no panel letters, and gives all panels the same X or Y range when shared axes are on. A shared legend lists every series name once in the same order across panels. A grid too small for all figures is refused, and so are shared axes that differ in unit or are not numeric. Not fitted.",
         "popover_use": "Combine several plots into one labelled grid with shared axes and a single legend.",
         "sym": {
           "rows": "number of panel rows in the grid",
@@ -2414,8 +2414,8 @@
         "use_ir": "Combine infrared spectra and coefficient bars with shared axes for a publication panel.",
         "use_raman": "Arrange Raman maps, profiles and loading plots in one multi-panel figure.",
         "use_general": "Combine any plot blocks into a grid with panel letters, shared limits and one legend.",
-        "limit_shared_units": "Shared X or Y axes compare numeric panels only and require the same axis unit across all figures.",
-        "limit_small_grid": "A fixed row or column count must leave room for every figure, otherwise the combination is refused."
+        "limit_shared_units": "Shared X or Y axes need a numeric axis with the same unit in every connected figure; box plots, violin plots, histograms and heat maps cannot share axes.",
+        "limit_small_grid": "If both the row and the column count are fixed, the grid must have a cell for every figure, otherwise it is refused; a count left at 0 follows from the number of figures."
       }
     }
   },
@@ -2445,7 +2445,7 @@
         "step2": "Samples shuffle deterministically into 5 equal folds of 3.",
         "step3": "Round 1 holds out Fold 1 to measure validation error on unseen rows.",
         "step4": "Each remaining fold takes one turn as the held-out validation slice.",
-        "step5": "Average the 5 round errors to report one overall RMSECV estimate."
+        "step5": "Combine the errors of the 5 rounds into one overall RMSECV estimate."
       },
       "venetian": {
         "step1": "Start with the same 15 ordered samples in one row.",
@@ -2458,7 +2458,7 @@
         "step1": "Start with the same 15 ordered samples (time, batch, or sequence).",
         "step2": "Adjacent triples stay together in 5 contiguous blocks.",
         "step3": "Block 1 tests whether the model generalizes to an unseen sequence segment.",
-        "step4": "Each sequential block is held out in turn for harder realism.",
+        "step4": "Each block is held out in turn, which is a harder and more realistic test.",
         "step5": "Mean error reflects block-level drift more honestly than random folds."
       },
       "group_kfold": {
@@ -2473,7 +2473,7 @@
         "step2": "Every round trains on 14 samples and validates on just 1 lone row.",
         "step3": "Round 1 lifts out sample 1 while samples 2–15 train the model.",
         "step4": "The single validation tile marches across all 15 samples in sequence.",
-        "step5": "All 15 single-sample errors average into the final LOO RMSECV."
+        "step5": "Average the 15 squared errors and take the square root: that is the LOO RMSECV."
       },
       "nested_cv": {
         "step1": "Start with the same 15 samples; Nested CV separates tuning from testing.",
@@ -2521,7 +2521,7 @@
         "step1": "Raw absorbance contains high-frequency detector noise over real peaks.",
         "step2": "Place a local polynomial window around the current wavenumber.",
         "step3": "Slide the window across the spectrum, fitting one smooth point per step.",
-        "step4": "Noise averages out while peak heights and widths stay preserved.",
+        "step4": "Noise averages out. If the window is narrower than the peaks, their height and width hardly change.",
         "step5": "The smoothed spectrum is ready for calibration or derivatives."
       },
       "baseline": {

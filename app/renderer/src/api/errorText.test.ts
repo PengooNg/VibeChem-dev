@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // User-visible text of a failed engine request.
-import i18next from "@/i18n";
+import i18next, { LANGUAGES } from "@/i18n";
 import { usePipeline } from "@/state/pipeline";
 
 import { describe, expect, it } from "vitest";
@@ -33,7 +33,7 @@ describe("errorText", () => {
     const unknown = new EngineRequestError(409, problem("X_Y", "errors.x.y"));
     expect(errorText(unknown, t)).toBe("The engine returned an error (HTTP 409).");
     expect(errorText(new EngineRequestError(0), t)).toBe(
-      "Cannot reach the engine. Check that it is running.",
+      "Cannot reach the engine. It may be restarting: wait a moment and try again. If this stays, restart VibeChem.",
     );
   });
 });
@@ -87,6 +87,50 @@ describe("issueText", () => {
     expect(noPort).not.toMatch(/[{}]/);
   });
 
+  // Each issue of `POST /validate` with a value in its text, and the params the engine sends with it
+  // (graph/__init__.py, graph/groups.py, pipeline.py, compiler/). R149 (a).
+  const group = { group_id: "grp_1", kind: "best_of" };
+  const versions = { block_id: "model.pls", found: "1.0.0", installed: "2.0.0" };
+  it.each<[string, Record<string, unknown>]>([
+    ["errors.pipeline.required_input_missing", {}],
+    ["errors.pipeline.input_multiple_edges", {}],
+    ["errors.pipeline.port_unknown", { direction: "input", edge_id: "edg_1" }],
+    [
+      "errors.pipeline.port_type_mismatch",
+      { from_port: "model", to_port: "spectra", from_type: "Model", to_type: "Spectra" },
+    ],
+    [
+      "errors.pipeline.conversion_unsupported",
+      { from_type: "Spectra", to_type: "Table", rule: "values" },
+    ],
+    ["errors.pipeline.block_unknown", { block_id: "model.gone" }],
+    ["errors.pipeline.block_version_mismatch", versions],
+    ["warnings.pipeline.block_version_changed", versions],
+    [
+      "errors.pipeline.group_member_invalid",
+      { ...group, block_id: "plot.scatter", reason: "mixed" },
+    ],
+    ["errors.pipeline.group_too_deep", { ...group, limit: 3 }],
+    ["errors.pipeline.group_too_small", { ...group, n_members: 1, minimum: 2 }],
+    ["errors.pipeline.group_ties_invalid", { ...group, tie: ["nd_1", "nd_2"] }],
+    ["errors.pipeline.group_unresolved", { group_id: "grp_1" }],
+    ["errors.pipeline.validation_required", { group_id: "grp_1", reason: "no_validation" }],
+    [
+      "errors.pipeline.too_many_combinations",
+      { n_combinations: 9000, limit: 5000, n_one_after_another: 90 },
+    ],
+    ["errors.block.input_requirement_missing", { port_id: "y", requirement: "y" }],
+  ])("leaves no placeholder in %s, in any language (R149 (a))", (message_key, params) => {
+    for (const lng of LANGUAGES) {
+      const text = issueText(
+        { ...base, code: "SOME_CODE", port_id: "spectra", message_key, params },
+        "model.pls",
+        i18next.getFixedT(lng),
+      );
+      expect(text, lng).not.toMatch(/\{\{|\}\}|SOME_CODE/);
+    }
+  });
+
   it("says what an input lacks in words, not by its code", () => {
     const issue = {
       ...base,
@@ -122,7 +166,7 @@ describe("nodeErrorText", () => {
         t,
       ),
     ).toBe(
-      "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
+      "Some spectra, or the reference spectrum, are flat (the same value at every point), so this step cannot be calculated. Remove those rows or check the import.",
     );
     expect(
       nodeErrorText(

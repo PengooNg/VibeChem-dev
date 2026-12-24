@@ -1069,7 +1069,7 @@ A reserved type is implemented (and this table updated to "implemented") in the 
 | `not_a_fold_block` | *(`inner_folds`, proposed T2.10d)* The block is not a fold block: its inputs are not exactly one `Spectra` input, or it has no `Folds` output |
 | `not_a_spectra_step` | *(`search_space`, proposed T2.10c)* An option's block is not a chain step: its first input is not `Spectra`, another input is required, or it has no `Spectra` output |
 | `too_many_candidates` / `too_many_lv` / `search_too_large` | *(`search_space`, proposed T2.10c, caps decided by Quan 2026-11-28)* More than 1000 candidates (N), more than 1000 LV counts (M, the model block's `n_components`), or N·M > 50000; params `n_candidates`, `n_lv`, `n_iterations`, `limit`; checked before any candidate runs (METHODS.md N31) |
-| `serial_too_large` | *(`n_jobs`, proposed T2.10c, Quan 2026-11-28 option A)* The search has N·M > 1000 iterations and only one worker (w = 1); params `n_iterations`, `workers`, `limit` (1000); checked before any candidate runs, after the caps (METHODS.md N31) |
+| `serial_too_large` | No longer raised *(T3)*: a search is never refused for having only one worker. Was *(`n_jobs`, proposed T2.10c)*: N·M > 1000 iterations with w = 1 |
 
 For `search_space` the error also has `slot` and `option` (0-based positions); `value` is the block id (`unknown_block`, `not_a_spectra_step`) or the option's `param_id` (an option parameter's own reason, e.g. `not_odd`). These are raised when the search runs, as node errors of the search node. For `inner_folds` (`validate.nested_cv`) `value` is the block id (`unknown_block`, `not_a_fold_block`) or the fold block's `param_id` (its own reason, e.g. `below_min`); raised before anything runs, as a node error of the nested node.
 

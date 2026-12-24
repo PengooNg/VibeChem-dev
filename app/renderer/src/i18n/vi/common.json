@@ -149,7 +149,7 @@
       },
       "select": {
         "title": "Chọn / loại trừ hàng và cột",
-        "tip": "Giữ hoặc loại bỏ hàng theo ID mẫu và các điểm trục theo khoảng bước sóng. Lý do bạn nhập được ghi vào lịch sử dữ liệu, nên các mẫu bị loại trừ vẫn được giải thích.",
+        "tip": "Giữ hoặc loại bỏ hàng theo ID mẫu hoặc giá trị yếu tố, và các điểm trục theo khoảng bước sóng. Lý do bạn nhập được ghi vào lịch sử dữ liệu, nên các mẫu bị loại trừ vẫn được giải thích.",
         "search": "select, exclude, rows, columns, chọn, loại trừ, hàng, cột, ID mẫu",
         "params": {
           "row_mode": "Chọn hàng",
@@ -157,7 +157,7 @@
           "row_mode.options.exclude": "Loại bỏ các hàng đã liệt kê",
           "row_sample_ids": "ID mẫu (phân cách bằng dấu phẩy)",
           "filter_column": "Cột yếu tố",
-          "filter_column.tip": "Tên yếu tố mẫu (cột siêu dữ liệu) dùng để lọc hàng.",
+          "filter_column.tip": "Tên yếu tố mẫu (cột siêu dữ liệu) dùng để lọc hàng. Viết nhiều tên cách nhau bằng dấu phẩy để lọc theo tổ hợp của chúng.",
           "filter_values": "Giá trị yếu tố (phân cách bằng dấu phẩy)",
           "filter_values.tip": "Các giá trị cần khớp trong cột yếu tố, phân cách bằng dấu phẩy. Mục Chọn hàng quyết định giữ hay loại bỏ các hàng khớp.",
           "drop_missing_y": "Bỏ hàng thiếu Y",
@@ -172,7 +172,7 @@
       },
       "interpolate": {
         "title": "Nội suy / lấy mẫu lại",
-        "tip": "Đánh giá lại mỗi phổ trên một trục mới — trục của tập dữ liệu được kết nối hoặc một linspace đều. Các điểm trong khoảng thiếu dữ liệu không được bắc cầu; ngoài phạm vi dữ liệu, cách điền sẽ quyết định.",
+        "tip": "Đánh giá lại mỗi phổ trên một trục mới — trục của tập dữ liệu được kết nối hoặc một linspace đều. Khối không nội suy qua khoảng thiếu dữ liệu: bên trong khoảng thiếu và ngoài phạm vi dữ liệu, cách điền sẽ quyết định.",
         "search": "interpolate, resample, axis, linspace, nội suy, trục, lấy mẫu lại",
         "params": {
           "target": "Trục đích",
@@ -185,7 +185,7 @@
           "kind.options.linear": "Tuyến tính",
           "kind.options.nearest": "Gần nhất",
           "kind.options.cubic": "Bậc ba",
-          "fill_mode": "Ngoài phạm vi dữ liệu",
+          "fill_mode": "Ngoài dữ liệu hoặc trong khoảng thiếu",
           "fill_mode.options.extrapolate": "Ngoại suy",
           "fill_mode.options.nan": "Để trống (NaN)",
           "fill_mode.options.edge": "Giá trị mép gần nhất"
@@ -193,7 +193,7 @@
       },
       "average": {
         "title": "Trung bình các lặp lại",
-        "tip": "Trung bình các phổ lặp lại của mỗi nhóm thành một hàng cho mỗi nhóm (trung bình hoặc trung vị). Có thể gom theo ID nhóm, lớp, cột metadata, ID mẫu hoặc tất cả hàng, và chọn cách xử lý khi lớp trong nhóm không đồng nhất.",
+        "tip": "Trung bình các phổ lặp lại của mỗi nhóm thành một hàng cho mỗi nhóm (trung bình hoặc trung vị). Có thể gom theo ID nhóm, lớp, một hoặc nhiều cột metadata, ID mẫu hoặc tất cả hàng, và chọn cách xử lý khi lớp trong nhóm không đồng nhất.",
         "search": "average, replicates, group, mean, median, trung bình, trung vị, nhóm",
         "params": {
           "method": "Phương pháp",
@@ -360,7 +360,7 @@
       },
       "smooth": {
         "title": "Làm trơn",
-        "tip": "Giảm nhiễu bằng cách thay mỗi điểm bằng trung bình có trọng số Gauss, trung bình trượt hoặc trung vị của các điểm lân cận. Trung vị giữ được các dải hẹp và loại bỏ gai đơn lẻ tốt nhất.",
+        "tip": "Giảm nhiễu bằng cách thay mỗi điểm bằng trung bình có trọng số Gauss, trung bình trượt hoặc trung vị của các điểm lân cận. Trung vị loại bỏ gai đơn lẻ tốt nhất và giữ được các bậc dốc đứng, nhưng làm phẳng các dải hẹp hơn cửa sổ.",
         "search": "làm trơn, làm mượt, Gauss, trung bình trượt, lọc trung bình, lọc trung vị, nhiễu, khử nhiễu",
         "params": {
           "method": "Phương pháp",
@@ -404,35 +404,35 @@
       },
       "normalise": {
         "title": "Chuẩn hóa",
-        "tip": "Chia từng phổ cho một số: tổng, giá trị lớn nhất, nhỏ nhất hoặc một giá trị metadata. Dùng khi muốn tổng tín hiệu so sánh được giữa các mẫu.",
+        "tip": "Chia từng phổ cho một số: độ dài vector, khoảng biến thiên (sau khi trừ giá trị nhỏ nhất), diện tích hoặc một giá trị metadata. Dùng khi khác biệt về cường độ tổng thể giữa các mẫu không quan trọng.",
         "search": "chuẩn hóa, normalize, diện tích, tổng, lớn nhất, nhỏ nhất, metadata, tỷ lệ",
         "params": {
           "method": "Phương pháp",
           "method.options.vector": "Vector (độ dài đơn vị)",
           "method.options.min_max": "Tối thiểu–tối đa",
-          "method.options.area": "Diện tích (tổng)",
+          "method.options.area": "Diện tích",
           "method.options.attribute": "Giá trị metadata",
           "attribute": "Khóa metadata"
         }
       },
       "normalise_reference": {
         "title": "Chuẩn hóa theo phổ tham chiếu",
-        "tip": "Chia từng điểm của phổ cho phổ tham chiếu (mặc định là trung bình huấn luyện, hoặc một phổ tùy chỉnh). Dùng khi hình dạng tương đối quan trọng nhưng mức độ tuyệt đối biến thiên.",
-        "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, chuẩn hóa vector"
+        "tip": "Chia từng điểm của mỗi phổ cho phổ tham chiếu mà bạn nối vào; nếu có nhiều hàng tham chiếu thì lấy trung bình trước. Dùng để loại đặc trưng của đèn, nền hoặc mẫu trắng chuẩn.",
+        "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, tỷ số, nền, tham chiếu trắng"
       },
       "emsc": {
         "title": "EMSC",
         "short_title": "EMSC",
-        "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: khớp từng phổ với phổ tham chiếu cộng thêm đường cơ sở đa thức và các hạng nhiễu tùy chọn. Dùng khi cần hiệu chỉnh cùng lúc 산란, đường cơ sở và nhiễu đã biết.",
-        "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, 산란, đường cơ sở, đa thức, nhiễu",
+        "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: khớp từng phổ với phổ tham chiếu (mặc định là phổ trung bình của tập huấn luyện) cộng một đường nền đa thức, rồi loại đường nền và hệ số tán xạ. Dùng khi cần hiệu chỉnh cùng lúc tán xạ và đường nền cong.",
+        "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, tán xạ, đường nền, đường cơ sở, đa thức",
         "params": {
           "order": "Bậc đa thức",
-          "scaling": "Tỷ lệ phổ tham chiếu theo từng phổ"
+          "scaling": "Chia cho hệ số tán xạ"
         }
       },
       "despike": {
         "title": "Loại bỏ spike",
-        "tip": "Phát hiện và thay thế spike nhiễu cosmic-ray trong phổ Raman hoặc LIBS. Hai phương pháp: Whitaker & Hayes (2018) dùng z-score sửa đổi của sai phân bậc nhất; Coca-López (2024) tìm các đỉnh hẹp. Cả hai đều giữ nguyên các điểm không phải spike.",
+        "tip": "Phát hiện và thay thế spike do tia vũ trụ trong phổ Raman. Hai phương pháp: Whitaker & Hayes (2018) dùng z-score sửa đổi của sai phân bậc nhất; Coca-López (2024) tìm các đỉnh hẹp và cần độ nổi bật tối thiểu cao hơn mức nhiễu. Cả hai chỉ thay đổi các điểm bị phát hiện là spike.",
         "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, nhiễu",
         "params": {
           "method": "Phương pháp",
@@ -440,7 +440,7 @@
           "method.options.coca_lopez": "Coca-López (độ rộng đỉnh)",
           "max_width": "Độ rộng spike tối đa (kênh)",
           "threshold": "Ngưỡng z-score sửa đổi",
-          "window": "Cửa sổ thay thế (điểm)",
+          "window": "Nửa cửa sổ thay thế (điểm)",
           "width": "Độ rộng spike tối đa (đơn vị trục)",
           "prominence": "Độ nổi bật đỉnh tối thiểu"
         }
@@ -554,7 +554,7 @@
           "group_by.options.metadata": "Cột siêu dữ liệu",
           "group_by.options.all": "Tất cả các dòng (một nhóm)",
           "group_column": "Cột siêu dữ liệu",
-          "ddof": "Bậc tự do (ddof)",
+          "ddof": "Hiệu chỉnh bậc tự do (ddof)",
           "ddof.options.0": "0 (tổng thể)",
           "ddof.options.1": "1 (mẫu)"
         }
@@ -735,7 +735,7 @@
       },
       "cv": {
         "title": "Kiểm định chéo",
-        "tip": "Khớp lại mô hình PLS hoặc PLS-DA trên từng phần và gợi ý số biến ẩn. Nối khối này với một mô hình và một khối chia phần.",
+        "tip": "Khớp lại mô hình được nối trên từng phần, báo cáo sai số và chọn số biến ẩn. Nối khối này với một mô hình và một khối chia phần.",
         "search": "CV, kiểm định chéo, thẩm định, RMSECV",
         "params": {
           "aggregation": "Gộp các fold",
@@ -795,7 +795,7 @@
         "search": "CV, nhóm, k-fold, lặp, kiểm định chéo",
         "params": {
           "k": "Số fold (k)",
-          "shuffle": "Xáo trộn hàng",
+          "shuffle": "Xáo trộn nhóm",
           "seed": "Hạt giống ngẫu nhiên",
           "group_by": "Nhóm theo",
           "group_by.options.group_ids": "Mã nhóm",
@@ -1182,9 +1182,9 @@
         }
       },
       "normality": {
-        "title": "Kiểm định chuẩn tắc và phương sai",
-        "tip": "Kiểm tra tính chuẩn tắc của từng nhóm bằng Shapiro-Wilk, hoặc tính đồng nhất phương sai bằng kiểm định Levene (tâm trung vị, trung bình hoặc cắt gọt).",
-        "search": "chuẩn tắc, Shapiro-Wilk, Levene, phương sai, đồng nhất, kiểm định",
+        "title": "Kiểm định tính chuẩn và phương sai",
+        "tip": "Kiểm tra tính chuẩn của từng nhóm bằng Shapiro-Wilk, hoặc tính đồng nhất phương sai bằng kiểm định Levene (tâm trung vị, trung bình hoặc cắt gọt).",
+        "search": "tính chuẩn, phân phối chuẩn, Shapiro-Wilk, Levene, phương sai, đồng nhất, kiểm định",
         "params": {
           "target": "Chuỗi",
           "target.options.y": "Giá trị Y",
@@ -1200,7 +1200,7 @@
           "alpha": "Mức ý nghĩa (alpha)",
           "group_by.options.all": "Tất cả hàng (một nhóm)",
           "test": "Kiểm định",
-          "test.options.shapiro": "Chuẩn tắc Shapiro-Wilk",
+          "test.options.shapiro": "Tính chuẩn Shapiro-Wilk",
           "test.options.levene": "Đồng nhất phương sai Levene",
           "center": "Tâm Levene",
           "center.options.median": "Trung vị (Brown-Forsythe)",
@@ -1210,7 +1210,7 @@
       },
       "group_tests": {
         "title": "Kiểm định nhóm tham số",
-        "tip": "Chạy kiểm định t một mẫu, hai mẫu độc lập (Welch hoặc Student) hoặc theo cặp, ANOVA một chiều hoặc hai chiều với tổng bình phương loại I/II/III, và so sánh Tukey HSD tùy chọn.",
+        "tip": "Chạy kiểm định t một mẫu, hai mẫu độc lập (Welch hoặc Student) hoặc theo cặp, ANOVA một chiều, ANOVA hai chiều với tổng bình phương loại I/II/III, và so sánh Tukey HSD tùy chọn.",
         "search": "kiểm định t, ANOVA, Tukey HSD, so sánh nhóm, tham số, Welch, Student",
         "params": {
           "target": "Chuỗi",
@@ -1466,7 +1466,7 @@
       },
       "distribution": {
         "title": "Biểu đồ tần số",
-        "tip": "Chia mỗi nhóm theo cùng các biên và vẽ tần số hoặc mật độ bằng cột, tuỳ chọn kèm đường chuẩn tắc hoặc mật độ hạt nhân. Chọn số khoảng tự động hoặc cố định.",
+        "tip": "Chia mỗi nhóm theo cùng các biên và vẽ tần số hoặc mật độ bằng cột, tuỳ chọn kèm đường phân phối chuẩn hoặc mật độ hạt nhân. Chọn số khoảng tự động hoặc cố định.",
         "search": "biểu đồ tần số, phân bố, khoảng chia, mật độ, đường chuẩn, KDE, tần số",
         "params": {
           "title": "Tiêu đề",
@@ -1500,7 +1500,7 @@
           "bins": "Số khoảng",
           "curve": "Đường phủ chồng",
           "curve.options.none": "Không",
-          "curve.options.normal": "Chuẩn tắc",
+          "curve.options.normal": "Phân phối chuẩn",
           "curve.options.kde": "Mật độ hạt nhân",
           "stat": "Chiều cao cột",
           "stat.options.count": "Tần số",
@@ -1510,7 +1510,7 @@
       },
       "bar": {
         "title": "Biểu đồ cột",
-        "tip": "Vẽ một cột mỗi hàng hoặc cột trung bình mỗi nhóm kèm thanh sai số SD, SE hoặc CI. Cài sẵn vẽ điểm VIP hoặc hệ số hồi quy kèm đường tham chiếu khi có.",
+        "tip": "Vẽ một cột mỗi hàng hoặc cột trung bình mỗi nhóm kèm thanh sai số SD, SE hoặc CI. Cài sẵn vẽ điểm VIP kèm đường tham chiếu tại 1, hoặc hệ số hồi quy.",
         "search": "biểu đồ cột, trung bình, thanh sai số, SD, SE, khoảng tin cậy, VIP, hệ số",
         "params": {
           "title": "Tiêu đề",
@@ -1678,7 +1678,7 @@
       },
       "linear_projection": {
         "title": "Chiếu tuyến tính (biplot)",
-        "tip": "Chiếu các mẫu và tải biến lên hai thành phần chính của các cột đã chọn và vẽ các tải dài nhất dưới dạng vectơ. Co giãn hoặc trừ trung bình các cột trước; chọn thành phần và số vectơ.",
+        "tip": "Chiếu các mẫu và tải biến lên hai thành phần chính của các cột đã chọn và vẽ các tải dài nhất dưới dạng vectơ. Khối tự chuẩn hóa thang đo hoặc trừ trung bình các cột; hãy chọn cách co giãn, thành phần và số vectơ.",
         "search": "biplot, chiếu tuyến tính, PCA, điểm, tải, vectơ, thành phần",
         "params": {
           "title": "Tiêu đề",
@@ -1708,7 +1708,7 @@
           "color_by": "Tô màu theo",
           "label_by": "Nhãn theo",
           "scaling": "Co giãn",
-          "scaling.options.autoscale": "Tự co giãn",
+          "scaling.options.autoscale": "Chuẩn hóa thang đo",
           "scaling.options.centre": "Trừ trung bình",
           "x_component": "Thành phần X",
           "y_component": "Thành phần Y",
@@ -2056,7 +2056,7 @@
   },
   "errors": {
     "engine": {
-      "unreachable": "Không kết nối được với engine. Hãy kiểm tra engine đang chạy.",
+      "unreachable": "Không kết nối được với engine. Có thể engine đang khởi động lại: hãy chờ một chút rồi thử lại. Nếu vẫn vậy, hãy khởi động lại VibeChem.",
       "request_failed": "Engine trả về lỗi (HTTP {{status}}).",
       "internal_error": "Engine gặp lỗi không mong muốn. Dùng Trợ giúp → Sao chép thông tin chẩn đoán để báo lỗi."
     },
@@ -2107,19 +2107,18 @@
         "not_a_spectra_step": "Khối phải biến đổi phổ.",
         "too_many_candidates": "Không gian tìm kiếm vượt quá số ứng viên tối đa.",
         "too_many_lv": "Số biến tiềm ẩn vượt quá giới hạn.",
-        "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn.",
-        "serial_too_large": "Tìm kiếm quá lớn cho một tiến trình; hãy tăng n_jobs."
+        "search_too_large": "Tổng số lần lặp tìm kiếm vượt quá giới hạn."
       },
-      "constant_spectra": "Có phổ phẳng (phương sai bằng 0) nên không thể chuẩn hoá. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
+      "constant_spectra": "Có phổ, hoặc phổ tham chiếu, bị phẳng (mọi điểm cùng một giá trị) nên không thể tính bước này. Hãy bỏ các hàng đó hoặc kiểm tra lại dữ liệu nhập.",
       "msc_slope_invalid": "MSC/EMSC: có phổ có độ dốc so với phổ tham chiếu ≤ 0. Hãy kiểm tra các hàng đó hoặc dùng SNV thay thế.",
-      "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm, nên phép chuyển đổi sẽ cho giá trị vô hạn. Hãy kiểm tra các hàng đó, hoặc đổi từ phần trăm bằng khối Dịch và nhân trước.",
+      "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm, nên phép chuyển đổi sẽ cho giá trị vô hạn. Hãy kiểm tra các hàng đó, hoặc dùng khối Cắt vùng phổ để bỏ vùng có giá trị như vậy (thường là đầu phổ nhiều nhiễu) trước.",
       "missing_values": "Đầu vào có giá trị thiếu (đầu vào {{port_id}}). Hãy bỏ các hàng có giá trị thiếu. Nếu thiếu giá trị Y, hãy thêm khối “Chọn / loại trừ hàng và cột” trước khối này và bật “Bỏ hàng thiếu Y”.",
-      "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu.",
+      "constant_response": "Mọi giá trị tham chiếu (y) đều bằng nhau, hoặc mọi mẫu thuộc cùng một lớp, nên không có gì để lập mô hình. Hãy kiểm tra cột giá trị tham chiếu hoặc cột lớp.",
       "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
-      "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
-      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng.",
+      "input_rows_mismatch": "Các đầu vào không khớp nhau: có quá ít mẫu chung, hoặc cùng một mẫu lại có giá trị tham chiếu khác nhau. Hãy nối các đầu vào từ cùng một bộ dữ liệu và kiểm tra mã mẫu bị trùng.",
+      "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Cần {{expected}}; hiện có {{found}}. Hãy dùng dữ liệu cùng trục, hoặc thêm khối Nội suy / lấy mẫu lại trước khối này.",
       "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu.",
-      "class_too_small": "Lớp {{class_name}} có quá ít mẫu (có {{found}}, cần {{minimum}}). Hãy giảm số biến trước (ví dụ bằng PCA) hoặc thêm mẫu.",
+      "class_too_small": "Không thể lập mô hình các lớp: chỉ có một lớp, hoặc có lớp quá ít mẫu so với số biến. Hãy giảm số biến trước (ví dụ bằng PCA) hoặc thêm mẫu.",
       "requirement": {
         "y": "giá trị tham chiếu (Y)",
         "classes": "nhãn lớp",
@@ -2139,7 +2138,7 @@
       "divisor_invalid": "Không thể chuẩn hoá bằng cách chia cho 0, giá trị âm hoặc giá trị thiếu. Hãy bỏ các phổ hoặc vùng liên quan, hoặc chọn phương pháp chuẩn hoá khác.",
       "mlr_underdetermined": "MLR không có nghiệm duy nhất ở đây (số hàng huấn luyện: {{n_train}}, số biến: {{n_variables}}, hạng: {{rank}}). Hãy chọn bớt biến trước, hoặc dùng PLS.",
       "not_found": "VibeChem không có khối “{{block_id}}”. Hãy cập nhật VibeChem, hoặc gỡ khối đó khỏi quy trình.",
-      "stats_insufficient_samples": "Không thể tính thống kê này từ dữ liệu ({{test}}). Hãy kiểm tra rằng mỗi nhóm có đủ mẫu và các giá trị không giống hệt nhau."
+      "stats_insufficient_samples": "Không thể tính thống kê này từ dữ liệu ({{test}}). Hãy kiểm tra rằng có đủ số nhóm hoặc mô hình, mỗi nhóm có đủ mẫu và các giá trị không giống hệt nhau."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
@@ -2161,7 +2160,7 @@
         "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}. Hãy sửa hàng đó rồi nhập lại tệp.",
         "duplicate_column": "Có hai cột tên {{column}}. Hãy đổi tên một cột.",
         "axis": "Tiêu đề trục phổ không đúng thứ tự hoặc thiếu dòng tiêu đề. Hãy kiểm tra dòng đầu tiên và các cột bước sóng.",
-        "corrupt": "Tệp bị hỏng nên không đọc được.",
+        "corrupt": "Tệp bị hỏng nên không đọc được. Hãy dùng một bản sao khác, hoặc xuất lại từ phần mềm của thiết bị.",
         "no_id_match": "Không có ID nào trùng nhau giữa các tệp. Hãy kiểm tra cột ID, hoặc chọn “Coi 01 và 1 là một”."
       },
       "format_unknown": "VibeChem không đọc được tệp {{format}}. Hãy chọn tệp được hỗ trợ, hoặc lưu dữ liệu dạng CSV.",
@@ -2176,7 +2175,8 @@
       }
     },
     "dataset": {
-      "not_found": "Bộ dữ liệu này không có trong dự án đang mở.",
+      "not_found": "Bộ dữ liệu này không có trong dự án đang mở. Hãy chọn bộ dữ liệu khác, hoặc nhập lại dữ liệu.",
+      "damaged": "Tệp của bộ dữ liệu “{{name}}” bị hỏng hoặc bị thiếu. Hãy nhập lại dữ liệu gốc hoặc dùng một bản sao khác của dự án.",
       "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó.",
       "in_use": "Một quy trình vẫn đang dùng bộ dữ liệu này. Hãy gỡ khối dữ liệu khỏi quy trình rồi xoá bộ dữ liệu."
     },
@@ -2195,7 +2195,9 @@
       "invalid": "Bộ máy tính toán không xử lý được yêu cầu này. Hãy kiểm tra các giá trị đã nhập rồi thử lại."
     },
     "export": {
-      "format_unavailable": "Bộ máy tính toán không ghi được tệp {{format}} ở đây. Hãy dùng ứng dụng máy tính, hoặc chọn định dạng khác."
+      "format_unavailable": "Bộ máy tính toán không ghi được tệp {{format}} ở đây. Hãy dùng ứng dụng máy tính, hoặc chọn định dạng khác.",
+      "file_name_invalid": "Không lưu được dự án thành một tệp .vcz vì tên của “{{file}}”: tên có ký tự mà một số hệ thống không cho phép, hoặc có tệp khác gần như trùng tên. Hãy đổi tên hoặc xoá tệp đó trong thư mục dự án rồi thử lại.",
+      "too_large": "Dự án quá lớn để lưu vào một tệp .vcz: có {{entries}} tệp và thư mục (tối đa {{max_entries}}) và {{gigabytes}} GB dữ liệu (tối đa {{max_gigabytes}} GB). Hãy xoá các bộ dữ liệu không còn cần, hoặc sao chép cả thư mục dự án."
     },
     "result": {
       "not_found": "Kết quả này không còn nữa. Hãy chạy lại quy trình.",
@@ -2250,6 +2252,8 @@
     "pick_archive": "Chọn bản sao dự án (.vcz)",
     "pick_archive_filter": "Bản sao dự án VibeChem",
     "pick_archive_folder": "Chọn nơi đặt dự án (một thư mục mới sẽ được tạo ở đó)",
+    "archive_unpacking": "Đang giải nén bản sao dự án… Dự án sẽ tự mở khi xong. Dự án lớn có thể mất vài phút.",
+    "archive_unpacked": "Bản sao dự án hiện nằm ở {{path}}. Bản sao chưa được mở vì trong lúc đó một dự án khác đã được mở.",
     "save": {
       "saving": "Đang lưu…",
       "saved": "Đã lưu"
@@ -2537,7 +2541,6 @@
     "empty": "Chọn một khối trên canvas để chỉnh sửa tham số.",
     "loading": "Đang tải tham số…",
     "no_params": "Khối này không có tham số.",
-    "advanced": "Nâng cao",
     "reset_default": "Đặt lại mặc định",
     "reset_field": "Đặt lại {{name}} về mặc định",
     "param_help": "Trợ giúp cho {{name}}",
@@ -2551,8 +2554,6 @@
     "range_to": "Cuối khoảng",
     "range_add": "Thêm khoảng",
     "range_remove": "Xóa khoảng",
-    "output_title": "Xem trước đầu ra",
-    "output_empty": "Chạy khối này để xem trước đầu ra.",
     "output_shape": "{{rows, number}} × {{cols, number}}",
     "dataset_none": "(không có bộ dữ liệu)",
     "change_source": {
@@ -2851,7 +2852,6 @@
     }
   },
   "metrics": {
-    "title": "Chỉ số kiểm định",
     "undefined": "Không tính được",
     "outdated": "Các số này có thể đã cũ. Hãy chạy pipeline để cập nhật.",
     "column_select": "Biến đáp ứng (y)",
@@ -2914,13 +2914,13 @@
     "flagged_summary": "{{flagged, number}} trên {{total, number}} mẫu bị cảnh báo",
     "flagged_counts": "Vượt T²: {{t2, number}} · Vượt Q: {{q, number}}",
     "y_range_warning": "Ngoài khoảng Y huấn luyện",
+    "block_changed": "Khối {{block}} đã thay đổi kể từ khi mô hình này được lưu (phiên bản {{found}}, hiện là {{installed}}), nên kết quả dự đoán có thể khác trước. Để chắc chắn, hãy xây dựng và lưu lại mô hình.",
+    "unit_unknown": "Không kiểm tra được đơn vị tín hiệu (mô hình: {{expected}}, dữ liệu: {{found}}). Hãy chắc chắn rằng dữ liệu được đo theo cùng một cách.",
     "flagged_only": "Chỉ mẫu cảnh báo ({{count, number}})",
     "export_csv": "Xuất CSV",
     "table_label": "Bảng dự đoán",
     "col_sample": "Mẫu",
     "col_t2": "T²",
-    "block_changed": "Khối {{block}} đã thay đổi kể từ khi mô hình này được lưu (phiên bản {{found}}, hiện là {{installed}}), nên kết quả dự đoán có thể khác trước. Để chắc chắn, hãy xây dựng và lưu lại mô hình.",
-    "unit_unknown": "Không kiểm tra được đơn vị tín hiệu (mô hình: {{expected}}, dữ liệu: {{found}}). Hãy chắc chắn rằng dữ liệu được đo theo cùng một cách.",
     "col_q": "Q",
     "col_status": "Miền áp dụng",
     "in_domain": "Trong miền",
@@ -2966,7 +2966,8 @@
     "validation": {
       "class_missing_in_fold": "Lớp {{class}} không có hàng huấn luyện ở phần {{fold}} (lần lặp {{repeat}}) nên phần đó không dự đoán được lớp này. Hãy giảm số phần, hoặc thêm mẫu của lớp đó.",
       "groups_ignored": "Dữ liệu có {{n_groups}} nhóm mẫu nhưng cách chia phần này tách rời các nhóm, nên kết quả có thể đẹp hơn thực tế. Hãy dùng k-fold theo nhóm.",
-      "search_parallel_only": "Lần tìm kiếm này có {{n_iterations}} lần lặp, vượt giới hạn của một tiến trình, nên chạy trên {{workers}} tiến trình. Nếu quá chậm, hãy giảm số giá trị cần thử.",
+      "replicates_mismatch": "Các mô hình không ghi cùng mẫu lặp, nên từng mẫu trong {{n_samples}} mẫu được tính riêng và trị p có thể quá nhỏ. Hãy dùng cùng một cột Mẫu lặp cho mọi bộ dữ liệu.",
+      "search_parallel_only": "Lần tìm kiếm này có {{n_iterations}} lần lặp và chạy trên {{workers}} tiến trình, nên có thể mất nhiều thời gian. Nếu quá chậm, hãy giảm số giá trị cần thử.",
       "y_scales_differ": "Các cột Y có độ phân tán rất khác nhau (tỉ số phương sai {{ratio}}, giới hạn {{threshold}}) nên cột lớn nhất quyết định số thành phần. Hãy bật chuẩn hoá."
     },
     "linked": {

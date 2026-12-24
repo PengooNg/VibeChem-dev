@@ -149,7 +149,7 @@
       },
       "select": {
         "title": "Select rows / columns",
-        "tip": "Keeps or drops rows by sample ID and axis points by wavelength range. The reason you give is written into the dataset history, so excluded samples stay explained.",
+        "tip": "Keeps or drops rows by sample ID or factor value, and axis points by wavelength range. The reason you give is written into the dataset history, so excluded samples stay explained.",
         "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
         "params": {
           "row_mode": "Row selection",
@@ -157,7 +157,7 @@
           "row_mode.options.exclude": "Drop listed rows",
           "row_sample_ids": "Sample IDs (comma-separated)",
           "filter_column": "Factor column",
-          "filter_column.tip": "Name of the sample factor (metadata column) used to filter rows.",
+          "filter_column.tip": "Name of the sample factor (metadata column) used to filter rows. Separate several names with commas to filter by their combination.",
           "filter_values": "Factor values (comma-separated)",
           "filter_values.tip": "Values to match in the factor column, separated by commas. Row selection sets whether matching rows are kept or dropped.",
           "drop_missing_y": "Drop rows without Y",
@@ -172,7 +172,7 @@
       },
       "interpolate": {
         "title": "Interpolate / resample",
-        "tip": "Re-evaluates every spectrum on a new axis — the axis of a connected dataset or an evenly spaced linspace. Points inside a missing-data gap are not bridged; outside the data range the fill mode decides.",
+        "tip": "Re-evaluates every spectrum on a new axis — the axis of a connected dataset or an evenly spaced linspace. It never interpolates across a gap of missing values: inside a gap and outside the data range, the fill mode decides.",
         "search": "interpolate, resample, axis, grid, linspace, common axis",
         "params": {
           "target": "Target axis",
@@ -185,7 +185,7 @@
           "kind.options.linear": "Linear",
           "kind.options.nearest": "Nearest",
           "kind.options.cubic": "Cubic",
-          "fill_mode": "Outside the data range",
+          "fill_mode": "Outside the data or in a gap",
           "fill_mode.options.extrapolate": "Extrapolate",
           "fill_mode.options.nan": "Leave missing (NaN)",
           "fill_mode.options.edge": "Nearest edge value"
@@ -193,7 +193,7 @@
       },
       "average": {
         "title": "Average replicates",
-        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). You can group by group IDs, classes, a metadata column, sample ID, or all rows, and choose how mixed classes are resolved.",
+        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). You can group by group IDs, classes, one or more metadata columns, sample ID, or all rows, and choose how mixed classes are resolved.",
         "search": "average, replicates, group, mean, median, collapse",
         "params": {
           "method": "Method",
@@ -360,7 +360,7 @@
       },
       "smooth": {
         "title": "Smoothing",
-        "tip": "Reduces noise by replacing each point with a Gaussian-weighted mean, a moving average or the median of its neighbours. The median keeps sharp bands and removes isolated spikes best.",
+        "tip": "Reduces noise by replacing each point with a Gaussian-weighted mean, a moving average or the median of its neighbours. The median removes isolated spikes best and keeps steep steps, but it flattens bands narrower than the window.",
         "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
         "params": {
           "method": "Method",
@@ -404,35 +404,35 @@
       },
       "normalise": {
         "title": "Normalise",
-        "tip": "Divides every spectrum by a single number: its sum, its maximum, its minimum or a metadata value. Use it when the total signal should be comparable across samples.",
+        "tip": "Divides every spectrum by a single number: its vector length, its range (after subtracting the minimum), its area or a metadata value. Use it when differences in overall intensity between samples do not matter.",
         "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
         "params": {
           "method": "Method",
           "method.options.vector": "Vector (unit length)",
           "method.options.min_max": "Min–max",
-          "method.options.area": "Area (sum)",
+          "method.options.area": "Area",
           "method.options.attribute": "Metadata value",
           "attribute": "Metadata key"
         }
       },
       "normalise_reference": {
         "title": "Normalise by reference",
-        "tip": "Divides every spectrum point-by-point by a reference spectrum (the training mean by default, or a supplied reference). Use it when the same relative shape matters but absolute levels vary.",
-        "search": "normalise by reference, normalize, pointwise, vector normalisation"
+        "tip": "Divides every spectrum point by point by the reference spectrum you connect; several reference rows are averaged first. Use it to remove the profile of a lamp, background or white reference.",
+        "search": "normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
       "emsc": {
         "title": "EMSC",
         "short_title": "EMSC",
-        "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
-        "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
+        "tip": "Extended multiplicative signal correction: fits each spectrum to a reference (by default the training mean) plus a polynomial baseline, then removes the baseline and the scatter factor. Use it when scatter and a curved baseline need to be corrected together.",
+        "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial",
         "params": {
           "order": "Polynomial order",
-          "scaling": "Scale reference to each spectrum"
+          "scaling": "Divide by the scatter factor"
         }
       },
       "despike": {
         "title": "Spike removal",
-        "tip": "Detects and replaces cosmic-ray spikes in Raman or LIBS spectra. Two methods: Whitaker & Hayes (2018) uses modified z-scores of the first differences; Coca-López (2024) finds narrow peaks. Both leave non-spike points exactly as they were.",
+        "tip": "Detects and replaces cosmic-ray spikes in Raman spectra. Two methods: Whitaker & Hayes (2018) uses modified z-scores of the first differences; Coca-López (2024) finds narrow peaks and needs a minimum prominence above the noise. Both change only the points they flag.",
         "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, artifact",
         "params": {
           "method": "Method",
@@ -440,7 +440,7 @@
           "method.options.coca_lopez": "Coca-López (peak width)",
           "max_width": "Max spike width (channels)",
           "threshold": "Modified z-score threshold",
-          "window": "Replacement window (points)",
+          "window": "Replacement half-window (points)",
           "width": "Maximum spike width (axis units)",
           "prominence": "Minimum peak prominence"
         }
@@ -554,7 +554,7 @@
           "group_by.options.metadata": "Metadata column",
           "group_by.options.all": "All rows (one group)",
           "group_column": "Metadata column",
-          "ddof": "Degrees of freedom (ddof)",
+          "ddof": "Degrees-of-freedom correction (ddof)",
           "ddof.options.0": "0 (population)",
           "ddof.options.1": "1 (sample)"
         }
@@ -735,7 +735,7 @@
       },
       "cv": {
         "title": "Cross-validation",
-        "tip": "Refits a PLS or PLS-DA model on each fold and suggests the number of latent variables. Connect it to a model and a fold block.",
+        "tip": "Refits the wired model on each fold, reports its error and chooses the number of latent variables. Connect it to a model and a fold block.",
         "search": "CV, cross-validation, validation, RMSECV",
         "params": {
           "aggregation": "Combine folds",
@@ -795,7 +795,7 @@
         "search": "CV, group, k-fold, replicates, cross-validation",
         "params": {
           "k": "Folds (k)",
-          "shuffle": "Shuffle rows",
+          "shuffle": "Shuffle groups",
           "seed": "Random seed",
           "group_by": "Group by",
           "group_by.options.group_ids": "Group IDs",
@@ -1210,7 +1210,7 @@
       },
       "group_tests": {
         "title": "Parametric group tests",
-        "tip": "Runs one-sample, independent (Welch or Student) or paired t-tests, one-way or two-way ANOVA with Type I/II/III sums of squares, and optional Tukey HSD comparisons.",
+        "tip": "Runs one-sample, independent (Welch or Student) or paired t-tests, one-way ANOVA, or two-way ANOVA with Type I/II/III sums of squares, and optional Tukey HSD comparisons.",
         "search": "t-test, ANOVA, Tukey HSD, group comparison, parametric, Welch, Student",
         "params": {
           "target": "Series",
@@ -1510,7 +1510,7 @@
       },
       "bar": {
         "title": "Bar chart",
-        "tip": "Draws one bar per row or a mean bar per group with SD, SE or CI error bars. Presets plot VIP scores or regression coefficients with a reference line when available.",
+        "tip": "Draws one bar per row or a mean bar per group with SD, SE or CI error bars. Presets plot VIP scores with a line at 1, or regression coefficients.",
         "search": "bar, bar chart, mean, error bars, sd, se, ci, vip, coefficients",
         "params": {
           "title": "Title",
@@ -1678,7 +1678,7 @@
       },
       "linear_projection": {
         "title": "Linear projection (biplot)",
-        "tip": "Projects samples and variable loadings on two principal components of the chosen columns and draws the longest loadings as vectors. Autoscale or centre the columns first; choose the components and vector count.",
+        "tip": "Projects samples and variable loadings on two principal components of the chosen columns and draws the longest loadings as vectors. The block autoscales or centres the columns itself; choose the scaling, the components and the vector count.",
         "search": "biplot, linear projection, pca, scores, loadings, vectors, components",
         "params": {
           "title": "Title",
@@ -2056,7 +2056,7 @@
   },
   "errors": {
     "engine": {
-      "unreachable": "Cannot reach the engine. Check that it is running.",
+      "unreachable": "Cannot reach the engine. It may be restarting: wait a moment and try again. If this stays, restart VibeChem.",
       "request_failed": "The engine returned an error (HTTP {{status}}).",
       "internal_error": "The engine hit an unexpected error. Use Help → Copy diagnostics to report it."
     },
@@ -2107,19 +2107,18 @@
         "not_a_spectra_step": "Block must transform spectra.",
         "too_many_candidates": "Search space exceeds the candidate limit.",
         "too_many_lv": "Latent variable count exceeds the limit.",
-        "search_too_large": "Total search iterations exceed the limit.",
-        "serial_too_large": "Search is too large for a single worker; increase n_jobs."
+        "search_too_large": "Total search iterations exceed the limit."
       },
-      "constant_spectra": "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.",
+      "constant_spectra": "Some spectra, or the reference spectrum, are flat (the same value at every point), so this step cannot be calculated. Remove those rows or check the import.",
       "msc_slope_invalid": "MSC/EMSC: some spectra fall where the reference rises (slope ≤ 0). Check those rows, or use SNV instead.",
-      "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or convert from percent with Shift and scale first.",
+      "values_not_positive": "Some spectra have values of 0 or below, so the conversion would give infinite values. Check those rows, or remove the region with such values (often a noisy end) with Range cut first.",
       "missing_values": "The input has missing values (input {{port_id}}). Remove the rows with missing values. If Y values are missing, add a “Select rows / columns” block before this one and turn on “Drop rows without Y”.",
-      "constant_response": "All reference values (y) are equal, so there is nothing to model. Check the reference column.",
+      "constant_response": "All reference values (y) are equal, or all samples are in one class, so there is nothing to model. Check the reference or class column.",
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
-      "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
-      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range.",
+      "input_rows_mismatch": "The inputs do not fit together: they share too few samples, or give different reference values for the same sample. Connect inputs that come from the same dataset, and check for repeated sample IDs.",
+      "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Expected {{expected}}; found {{found}}. Use data with the same axis, or add an Interpolate / resample block before this one.",
       "selection_empty": "No variable passed the selection rule. Lower the threshold or check the data.",
-      "class_too_small": "Too few samples in class {{class_name}} ({{found}} found, {{minimum}} needed). Reduce variables first (for example with PCA) or gather more samples.",
+      "class_too_small": "The classes cannot be modelled: there is only one class, or a class has too few samples for this many variables. Reduce the variables first (for example with PCA) or gather more samples.",
       "requirement": {
         "y": "reference values (Y)",
         "classes": "class labels",
@@ -2139,10 +2138,10 @@
       "divisor_invalid": "Normalisation cannot divide by zero, a negative value or a missing value. Remove the spectra or the region concerned, or choose another normalisation method.",
       "mlr_underdetermined": "MLR has no unique solution here (training rows: {{n_train}}, variables: {{n_variables}}, rank: {{rank}}). Select fewer variables first, or use PLS.",
       "not_found": "VibeChem has no block “{{block_id}}”. Update VibeChem, or remove the block from the pipeline.",
-      "stats_insufficient_samples": "This statistic cannot be calculated from these data ({{test}}). Check that every group has enough samples and that the values are not all equal."
+      "stats_insufficient_samples": "This statistic cannot be calculated from these data ({{test}}). Check that there are enough groups or models, that each has enough samples, and that the values are not all equal."
     },
     "run": {
-      "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
+      "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a higher memory limit or less data.",
       "pipeline_invalid": "Cannot run. {{block}}: {{reason}}",
       "more_problems": "More problems: {{count}}.",
       "issue_code": "This setup cannot run ({{code}}).",
@@ -2161,7 +2160,7 @@
         "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected. Fix that row and import the file again.",
         "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
         "axis": "The spectral axis headers are out of order or missing a header row. Check the first row and wavelength columns.",
-        "corrupt": "The file is damaged and cannot be read.",
+        "corrupt": "The file is damaged and cannot be read. Use another copy, or export it again from the instrument software.",
         "no_id_match": "No ID is the same in all files. Check the ID column, or treat 01 and 1 as the same."
       },
       "format_unknown": "VibeChem cannot read {{format}} files. Choose a supported file, or save the data as CSV.",
@@ -2176,7 +2175,8 @@
       }
     },
     "dataset": {
-      "not_found": "This dataset is not in the open project.",
+      "not_found": "This dataset is not in the open project. Choose another dataset, or import the data again.",
+      "damaged": "The files of the dataset “{{name}}” are damaged or missing. Import the original data again, or use another copy of the project.",
       "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column.",
       "in_use": "A pipeline still uses this dataset. Remove its data block from the pipeline, then delete the dataset."
     },
@@ -2195,7 +2195,9 @@
       "invalid": "The engine could not use this request. Check the values you entered and try again."
     },
     "export": {
-      "format_unavailable": "The engine cannot write {{format}} files here. Use the desktop app, or choose another format."
+      "format_unavailable": "The engine cannot write {{format}} files here. Use the desktop app, or choose another format.",
+      "file_name_invalid": "The project cannot be saved as one .vcz file because of the name of “{{file}}”: it has a character that some systems do not allow, or another file has nearly the same name. Rename or remove that file in the project folder, then try again.",
+      "too_large": "This project is too large for one .vcz file: it has {{entries}} files and folders (limit {{max_entries}}) and {{gigabytes}} GB of data (limit {{max_gigabytes}} GB). Remove datasets you no longer need, or copy the project folder instead."
     },
     "result": {
       "not_found": "This result is no longer available. Run the pipeline again.",
@@ -2250,6 +2252,8 @@
     "pick_archive": "Choose a project copy (.vcz)",
     "pick_archive_filter": "VibeChem project copy",
     "pick_archive_folder": "Choose where to put the project (it gets a new folder there)",
+    "archive_unpacking": "Unpacking the project copy… It opens by itself when it is ready. A large project can take a few minutes.",
+    "archive_unpacked": "The project copy is now in {{path}}. It was not opened, because another project was opened in the meantime.",
     "save": {
       "saving": "Saving…",
       "saved": "Saved"
@@ -2537,7 +2541,6 @@
     "empty": "Select a block on the canvas to edit its parameters.",
     "loading": "Loading parameters…",
     "no_params": "This block has no parameters.",
-    "advanced": "Advanced",
     "reset_default": "Reset to default",
     "reset_field": "Reset {{name}} to default",
     "param_help": "Help for {{name}}",
@@ -2551,8 +2554,6 @@
     "range_to": "Range end",
     "range_add": "Add range",
     "range_remove": "Remove range",
-    "output_title": "Output preview",
-    "output_empty": "Run this block to preview its output.",
     "output_shape": "{{rows, number}} × {{cols, number}}",
     "dataset_none": "(no dataset)",
     "change_source": {
@@ -2851,7 +2852,6 @@
     }
   },
   "metrics": {
-    "title": "Validation metrics",
     "undefined": "Cannot be computed",
     "outdated": "These numbers may be out of date. Run the pipeline to update them.",
     "column_select": "Response (y)",
@@ -2914,13 +2914,13 @@
     "flagged_summary": "{{flagged, number}} of {{total, number}} samples flagged",
     "flagged_counts": "Outside T²: {{t2, number}} · Outside Q: {{q, number}}",
     "y_range_warning": "Outside training Y range",
+    "block_changed": "{{block}} has changed since this model was saved (version {{found}}, now {{installed}}), so the predictions can differ from earlier ones. Build and save the model again to be safe.",
+    "unit_unknown": "The signal unit could not be checked (model: {{expected}}, data: {{found}}). Make sure the data were measured the same way.",
     "flagged_only": "Flagged only ({{count, number}})",
     "export_csv": "Export CSV",
     "table_label": "Predictions",
     "col_sample": "Sample",
     "col_t2": "T²",
-    "block_changed": "{{block}} has changed since this model was saved (version {{found}}, now {{installed}}), so the predictions can differ from earlier ones. Build and save the model again to be safe.",
-    "unit_unknown": "The signal unit could not be checked (model: {{expected}}, data: {{found}}). Make sure the data were measured the same way.",
     "col_q": "Q",
     "col_status": "Applicability",
     "in_domain": "In domain",
@@ -2966,7 +2966,8 @@
     "validation": {
       "class_missing_in_fold": "Class {{class}} has no training rows in fold {{fold}} (repeat {{repeat}}), so that fold cannot predict it. Use fewer folds, or add samples of that class.",
       "groups_ignored": "The data have {{n_groups}} sample groups, but these folds split groups apart, so the results may look better than they are. Use group k-fold.",
-      "search_parallel_only": "This search has {{n_iterations}} iterations, above the limit for one worker, so it runs on {{workers}} workers. Reduce the values to try if it is too slow.",
+      "replicates_mismatch": "The models do not name the same replicates, so each of the {{n_samples}} samples was counted on its own and the p-values may be too small. Choose the same Replicate column for all datasets.",
+      "search_parallel_only": "This search has {{n_iterations}} iterations and runs on {{workers}} workers, so it can take long. Reduce the values to try if it is too slow.",
       "y_scales_differ": "The Y columns have very different spreads (variance ratio {{ratio}}, limit {{threshold}}), so the largest one controls the number of components. Use scaling to balance them."
     },
     "linked": {
