@@ -17,6 +17,7 @@ import { togglePredict, usePredict } from "@/predict/predictData";
 import { SettingsMenu } from "@/settings/SettingsMenu";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
+import { useArchive } from "@/state/openAt";
 import { usePipeline } from "@/state/pipeline";
 import { flush, newProject, openProject, useAutosave, useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
@@ -71,6 +72,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const nodes = usePipeline((s) => s.nodes);
   const predictOpen = usePredict((s) => s.open);
   const requestFocusNode = useExecution((s) => s.requestFocusNode);
+  const openingCopy = useArchive((s) => s.step !== null);
   const importButton = useRef<HTMLButtonElement>(null);
   const runTools = useRef<HTMLDivElement>(null);
   useStopAutoRunHint(runTools);
@@ -203,6 +205,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               },
               {
                 label: t("project.open_archive"),
+                ...blocked(openingCopy ? t("project.archive_unpacking") : null),
                 onSelect: () => dispatchCommand("file.open_archive"),
               },
               {

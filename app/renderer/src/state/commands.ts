@@ -34,7 +34,7 @@ import {
   startRun,
   useExecution,
 } from "./execution";
-import { openProjectArchive } from "./openAt";
+import { openProjectArchive, useArchive } from "./openAt";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
 import { flush, newProject, openProject, useProject } from "./project";
 import { useRun } from "./run";
@@ -98,6 +98,7 @@ export function commandState() {
     /** What Run to selected runs. */
     targets,
     running: manualRunId !== null,
+    openingCopy: useArchive.getState().step !== null,
     autoRun,
     focusMode,
     openPopouts: poppedOutKinds(),
@@ -324,6 +325,7 @@ const DEFINITIONS = {
     menu: "file",
     labelKey: "project.open_archive",
     defaultLabel: "Open project copy (.vcz)…",
+    when: (s) => !s.openingCopy,
     execute: () =>
       openProjectArchive({
         file: i18n.t("project.pick_archive"),
@@ -923,6 +925,7 @@ export function useMenuCommandBridge(): void {
       usePipeline,
       usePipeline.temporal,
       useProject,
+      useArchive,
       useCanvasView,
       useExecution,
       useRun,

@@ -28,6 +28,7 @@ import { HintPopup } from "./hints/HintPopup";
 import { markUsed } from "./hints/hintsState";
 import { loadProfiles, useActiveProfileSettings } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
+import { ArchiveNotice } from "./jobs/ArchiveNotice";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { LIBRARY_SEARCH_ID } from "./library/dragType";
@@ -441,6 +442,7 @@ export function App() {
         <TopBar onOpenJobs={openJobs} onExampleData={onExampleData} />
       </header>
       <EngineNotice />
+      <ArchiveNotice />
       <CrashRecoveryBanner onRestore={restoreWork} />
       <CrashedBlockNotice />
       {banner !== null && (
