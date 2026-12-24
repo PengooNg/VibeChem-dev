@@ -5,7 +5,6 @@
 // Every port keeps its own React Flow handle, on the arc at its dot, so saved edges stay as they
 // are. While a wire is being drawn, the ports it may end on take over the arc (`connection.ts`).
 import {
-  type Edge,
   Handle,
   type NodeProps,
   Position,
@@ -17,10 +16,10 @@ import type { TFunction } from "i18next";
 import { Play, Square } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 
 import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
-import { isEmptyDatasetId } from "@/data/importData";
 import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
@@ -30,10 +29,8 @@ import {
   chainedEdges,
   flatTests,
   freshTestId,
-  leavesOf,
   LV_MODELS,
   openChoices,
-  outerGroup,
   pillCount,
   type PipelineNode,
   setPillsOpen,
@@ -51,6 +48,15 @@ import { useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 
 import {
+  blockFacts,
+  type BlockFacts,
+  checkByNode,
+  engineErrors,
+  failedNodes,
+  lacksData,
+  wiredPorts,
+} from "./blockFacts";
+import {
   BlockWidget,
   type PortPlace,
   type PortSide,
@@ -62,12 +68,10 @@ import { Glyph } from "./glyphs/Glyph";
 import {
   arcPath,
   arcPoint,
-  type ArcSide,
   CARD_HEIGHT,
   CARD_WIDTH,
   DOT_RADIUS,
   hitZones,
-  orderConnectedPorts,
   portSlots,
 } from "./nodeGeometry";
 import { NodeMarkers } from "./NodeMarkers";
@@ -103,60 +107,30 @@ function handleStyle({ x, y, hit }: PortPlace): CSSProperties {
 /** Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. */
 const roundScale = (scale: number) => Math.round(scale * 100) / 100;
 
-/** A dataset block without a real dataset id (including the template placeholder `"dataset"`). */
-const lacksData = (node: PipelineNode) =>
-  node.data.blockId === "data.dataset" && isEmptyDatasetId(node.data.params?.["dataset_id"]);
-
-type Graph = Pick<ReturnType<typeof usePipeline.getState>, "edges" | "execGroups">;
+/** Blocks whose handles are to be measured in the next frame. */
+const toMeasure = new Set<string>();
 
 /**
- * Required inputs without a wire, from the canvas itself, so they show and clear at once. A wire into
- * an executable group feeds all of its blocks; without one only the first block asks for it.
+ * React Flow measures handles once: tell it when dots of `id` move along an arc, come or go
+ * (`layout` changes). All blocks that change together are measured together: each measuring is a
+ * change that every block hears of.
  */
-function missingInputs(id: string, block: BlockSummary | undefined, { edges, execGroups }: Graph) {
-  const group = outerGroup(id, execGroups);
-  const mates = group === null ? [id] : leavesOf(group.group_id, execGroups);
-  const fed =
-    mates[0] !== id || edges.some((e) => mates.includes(e.target) && !mates.includes(e.source));
-  return (block?.inputs ?? []).filter(
-    (p, i) =>
-      p.required &&
-      !(group !== null && i === 0 && fed) &&
-      !edges.some((e) => e.target === id && e.targetHandle === p.port_id),
-  );
-}
-
-/** The engine's errors on a block; its missing-input ones lag behind `missingInputs`. */
-const engineErrors = (id: string, issues: readonly Issue[]) =>
-  issues.filter(
-    (i) =>
-      i.node_id === id && i.severity === "error" && i.code !== "PIPELINE_REQUIRED_INPUT_MISSING",
-  );
-
-/**
- * The locked block upstream that holds `id` up, or `null`: the nearest one that cannot run, else
- * one whose last run failed. Only that block shows the lock (§6.4, root cause only).
- */
-function heldUpBy(
-  id: string,
-  edges: readonly Edge[],
-  cannotRun: (id: string) => boolean,
-  failed: (id: string) => boolean,
-): string | null {
-  const seen = new Set([id]);
-  const visit = (at: string): string | null => {
-    for (const e of edges) {
-      if (e.target !== at || seen.has(e.source)) continue;
-      seen.add(e.source);
-      if (cannotRun(e.source)) return e.source;
-      const root = visit(e.source);
-      if (root !== null) return root;
-      if (failed(e.source)) return e.source;
+function useMeasuredHandles(id: string, layout: string): void {
+  const updateNodeInternals = useUpdateNodeInternals();
+  useEffect(() => {
+    if (toMeasure.size === 0) {
+      requestAnimationFrame(() => {
+        updateNodeInternals([...toMeasure]);
+        toMeasure.clear();
+      });
     }
-    return null;
-  };
-  return visit(id);
+    toMeasure.add(id);
+  }, [id, layout, updateNodeInternals]);
 }
+
+const NO_PORTS: readonly string[] = [];
+const NO_ISSUES: readonly Issue[] = [];
+const NO_FACTS: BlockFacts = { missing: [], blockedBy: undefined };
 
 /** What to connect: data, or the thing the port takes. */
 function connectText(port: BlockSummary["inputs"][number], block: BlockSummary, t: TFunction) {
@@ -440,18 +414,10 @@ function SidePorts(props: {
   );
 }
 
-/** Wired ports of one side, top to bottom, as one string: a drag redraws only if the order changes. */
-const useWiredPorts = (id: string, side: ArcSide) =>
-  usePipeline((s) => orderConnectedPorts(s.edges, s.nodes, id, side).join("\n"))
-    .split("\n")
-    .filter((port) => port !== "");
-
 export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
-  const edges = usePipeline((s) => s.edges);
-  const execGroups = usePipeline((s) => s.execGroups);
   const run = useRun((s) => s.nodes[id]);
   const project = useProject((s) => s.project);
   const checked = useProject((s) => s.checked);
@@ -461,42 +427,29 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const from = useConnection((c) =>
     c.inProgress ? { nodeId: c.fromNode.id, id: c.fromHandle.id, type: c.fromHandle.type } : null,
   );
-  const wiredIn = useWiredPorts(id, "left");
-  const wiredOut = useWiredPorts(id, "right");
-  // `validate` lists nodes whose results are out of date; a live run state wins.
-  const isStale = (nodeId: string) => checked?.staleNodes.includes(nodeId) === true;
-  const issues = checked?.issues ?? [];
-  const failedNodes = useRun((s) =>
-    Object.keys(s.nodes)
-      .filter((nodeId) => s.nodes[nodeId]?.state === "error")
-      .join("\n"),
-  ).split("\n");
-  const blockerId = usePipeline((s) => {
-    const cannotRun = (nodeId: string) => {
-      const node = s.nodes.find((n) => n.id === nodeId);
-      if (node === undefined) return false;
-      const block = blocks?.find((b) => b.block_id === node.data.blockId);
-      return (
-        lacksData(node) ||
-        missingInputs(nodeId, block, s).length > 0 ||
-        engineErrors(nodeId, issues).length > 0
-      );
-    };
-    const failed = (nodeId: string) => failedNodes.includes(nodeId) && !isStale(nodeId);
-    return heldUpBy(id, chainedEdges(s.edges, s.execGroups), cannotRun, failed);
-  });
-  const blockerData = usePipeline((s) => s.nodes.find((n) => n.id === blockerId)?.data);
+  // One result for all blocks each; the selectors below only read this block's share of it.
+  const wiredIn = usePipeline(
+    useShallow((s) => wiredPorts(s.edges, s.nodes).get(id)?.left ?? NO_PORTS),
+  );
+  const wiredOut = usePipeline(
+    useShallow((s) => wiredPorts(s.edges, s.nodes).get(id)?.right ?? NO_PORTS),
+  );
+  const failed = useRun((s) => failedNodes(s.nodes));
+  const factsOf = (s: ReturnType<typeof usePipeline.getState>) =>
+    blockFacts(s.nodes, s.edges, s.execGroups, blocks, checked, failed).get(id) ?? NO_FACTS;
+  const missing = usePipeline(useShallow((s) => factsOf(s).missing));
+  const blockedBy = usePipeline((s) => factsOf(s).blockedBy);
+  const { issues: allIssues, stale } = checkByNode(checked);
+  const issues = allIssues.get(id) ?? NO_ISSUES;
   const block = blocks?.find((b) => b.block_id === data.blockId);
 
   const outputs = block === undefined ? [] : outputPorts(block, data.params);
 
-  // React Flow measures handles once: tell it when dots move along an arc, come or go.
-  const updateNodeInternals = useUpdateNodeInternals();
   const ports = outputs.map((p) => p.port_id).join();
-  const layout = `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}|${ports}`;
-  useEffect(() => {
-    updateNodeInternals(id);
-  }, [id, layout, updateNodeInternals]);
+  useMeasuredHandles(
+    id,
+    `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}|${ports}`,
+  );
 
   const pillView = usePills((s) => s.views[id] ?? "auto");
   const editor = usePillEditor(id, data, blocks ?? []);
@@ -525,7 +478,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     const wire = from === null ? null : toConnection(from, { nodeId: id, id: port, type });
     if (wire === null || compatibility === undefined) return undefined;
     // Read, not subscribed: a subscription would redraw every node on every drag frame.
-    const { nodes } = usePipeline.getState();
+    const { nodes, edges } = usePipeline.getState();
     return refusal(wire, nodes, edges, blocks, compatibility) === null;
   };
   const widgetPorts = (
@@ -546,26 +499,27 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
 
   const live = run?.state ?? "idle";
   const busy = live === "queued" || live === "running";
-  const state = isStale(id) && !busy ? "stale" : live;
+  // `validate` lists nodes whose results are out of date; a live run state wins.
+  const state = stale.has(id) && !busy ? "stale" : live;
   const isData = block.block_id === "data.dataset";
-  const noData = lacksData({ data } as PipelineNode);
+  const noData = lacksData(data);
 
   // Locked: what this block itself lacks. A failed run counts unless a block upstream is locked.
   const lacks = [
     ...(noData
       ? [t("canvas.lock.choose_dataset", { defaultValue: "Import or choose a dataset" })]
       : []),
-    ...missingInputs(id, block, { edges, execGroups }).map((p) => connectText(p, block, t)),
-    ...engineErrors(id, issues).map((i) => issueText(i, block.block_id, t)),
+    ...missing.map((p) => connectText(p, block, t)),
+    ...engineErrors(issues).map((i) => issueText(i, block.block_id, t)),
   ];
   const locked =
-    lacks.length === 0 && state === "error" && blockerId === null
+    lacks.length === 0 && state === "error" && blockedBy === undefined
       ? [nodeErrorText(run?.error, t)]
       : lacks;
   const waitingFor =
-    lacks.length === 0 && blockerData !== undefined
+    lacks.length === 0 && blockedBy !== undefined
       ? t("canvas.waiting_for", {
-          name: nameOf(blockerData),
+          name: nameOf(blockedBy),
           defaultValue: "Waiting for {{name}}",
         })
       : undefined;
@@ -602,7 +556,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const waits = runnable && !auto && !manual && (state === "idle" || state === "stale");
 
   const warnings = issues
-    .filter((i) => i.node_id === id && i.severity === "warning")
+    .filter((i) => i.severity === "warning")
     .map((i) => issueText(i, block.block_id, t));
 
   // A block pinned to wait, or with Auto-run off, waits whatever its size: then no limit is named.
@@ -687,14 +641,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
             openBlockPanel(id);
           }}
           {...editor}
-          pills={editor.pills.map((pill) =>
-            withStatus(
-              pill,
-              issues.filter((i) => i.node_id === id),
-              block.block_id,
-              t,
-            ),
-          )}
+          pills={editor.pills.map((pill) => withStatus(pill, issues, block.block_id, t))}
           status={status}
           running={manualRun}
           progress={live === "queued" ? 0 : run?.progress}

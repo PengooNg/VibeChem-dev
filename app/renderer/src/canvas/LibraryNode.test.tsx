@@ -4,7 +4,7 @@
 import "@/i18n";
 
 import type { Edge } from "@xyflow/react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
@@ -20,7 +20,13 @@ const xyflow = vi.hoisted(() => ({
   measure: vi.fn(),
 }));
 const startRun = vi.hoisted(() => vi.fn());
+const chained = vi.hoisted(() => vi.fn());
 
+vi.mock("@/state/pipeline", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/state/pipeline")>();
+  chained.mockImplementation(real.chainedEdges);
+  return { ...real, chainedEdges: chained };
+});
 vi.mock("@/state/execution", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   startRun,
@@ -169,6 +175,9 @@ function look(id: string) {
   return result;
 }
 
+/** The blocks that changed are measured together in the next frame. */
+const nextFrame = () => new Promise(requestAnimationFrame);
+
 beforeEach(() => {
   xyflow.scale = 1;
   xyflow.wire = null;
@@ -204,7 +213,7 @@ describe("LibraryNode handles", () => {
     }
   });
 
-  it("orders wired dots by the height of the other blocks, and measures them again", () => {
+  it("orders wired dots by the height of the other blocks, and measures them again", async () => {
     const place = (highFirst: boolean) => {
       usePipeline.setState({
         nodes: [
@@ -222,7 +231,8 @@ describe("LibraryNode handles", () => {
     };
     expect(place(true)).toBe(true);
     expect(place(false)).toBe(false);
-    expect(xyflow.measure).toHaveBeenCalledWith("cv");
+    await nextFrame();
+    expect(xyflow.measure.mock.lastCall?.[0]).toContain("cv");
   });
 
   it("gives a drawn wire the whole card of a block with one matching port", () => {
@@ -273,7 +283,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
     expect(sources()).toEqual([["spectra", "X and Y"]]);
   });
 
-  it("measures the handles again when the ports change, and only then", () => {
+  it("measures the handles again when the ports change, and only then", async () => {
     const props = (output_ports: string, label?: string) =>
       ({
         id: "data",
@@ -282,11 +292,14 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
       }) as unknown as Parameters<typeof LibraryNode>[0];
     dataset({ dataset_id: "ds_1" });
     const { rerender } = render(<LibraryNode {...props("nir,ch")} />);
+    await nextFrame();
     xyflow.measure.mockClear();
     rerender(<LibraryNode {...props("nir,ch", "Honey")} />);
+    await nextFrame();
     expect(xyflow.measure).not.toHaveBeenCalled();
     rerender(<LibraryNode {...props("nir,raman")} />);
-    expect(xyflow.measure).toHaveBeenCalledExactlyOnceWith("data");
+    await nextFrame();
+    expect(xyflow.measure).toHaveBeenCalledExactlyOnceWith(["data"]);
   });
 
   it("lets a wire from a named port end on a block that takes spectra", () => {
@@ -478,6 +491,47 @@ describe("LibraryNode states", () => {
     usePipeline.setState((s) => ({ edges: s.edges.filter((e) => e.id !== "e4") }));
     show("cv");
     expect(screen.queryByText("Leakage-safe")).toBeNull();
+  });
+});
+
+describe("many blocks (audit F21)", () => {
+  const COUNT = 40;
+  const ids = Array.from({ length: COUNT }, (_, i) => `n${String(i)}`);
+  const row = ids.map((id) => node(id, "preprocess.snv"));
+  const showAll = () => {
+    usePipeline.setState({
+      nodes: row,
+      edges: ids.slice(1).map((id, i) => wire(ids[i] ?? "", "spectra", id, "spectra")),
+    });
+    render(
+      row.map(({ id, data }) => (
+        <LibraryNode
+          key={id}
+          {...({ id, data, selected: false } as unknown as Parameters<typeof LibraryNode>[0])}
+        />
+      )),
+    );
+  };
+
+  it("are measured together, not one after the other", async () => {
+    await nextFrame();
+    xyflow.measure.mockClear();
+    showAll();
+    await nextFrame();
+    expect(xyflow.measure).toHaveBeenCalledExactlyOnceWith(ids);
+  });
+
+  it("follow the wires once per change, whatever their number", () => {
+    chained.mockClear();
+    showAll();
+    expect(chained).toHaveBeenCalledOnce();
+    chained.mockClear();
+    act(() => {
+      usePipeline.getState().place({ n3: { x: 10, y: 10 } });
+    });
+    expect(chained).toHaveBeenCalledOnce();
+    // Every block after the first waits for the one that lacks a wire.
+    expect(screen.getAllByRole("img", { name: "Waiting for SNV" })).toHaveLength(COUNT - 1);
   });
 });
 
