@@ -9,6 +9,7 @@ import json
 import zipfile
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -587,3 +588,36 @@ def test_a_package_without_a_signal_unit_is_model_package_invalid(
         predict(old, _gasoline(3, 0))
     assert raised.value.code == "MODEL_PACKAGE_INVALID"
     assert raised.value.params["reason"] == "applicability"
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {"row_mode": "exclude", "row_sample_ids": "s1, s4"},
+        {"filter_column": "site", "filter_values": "N"},
+        {"drop_missing_y": True},
+    ],
+)
+def test_the_choice_of_training_rows_does_not_touch_new_spectra(rows: dict[str, Any]) -> None:
+    """Audit F28: a model trained without an outlier could not predict a new file, and left out
+    the rows of a file that has the same sample IDs."""
+    train = replace(_narrow_gasoline(), metadata={"site": np.array(list("NS") * 20)})
+    doc = _model_doc("model.pls", {"n_components": 3, "n_components_mode": "fixed"})
+    source = next(n["node_id"] for n in doc["nodes"] if n["block_id"] == "data.dataset")
+    doc["nodes"].append(_node("nd_sel", "data.select", rows))
+    for edge in doc["edges"]:
+        if edge["from_node"] == source:
+            edge["from_node"] = "nd_sel"
+    doc["edges"].append(
+        {"edge_id": "eg_sel", "from_node": source, "from_port": "spectra",
+         "to_node": "nd_sel", "to_port": "spectra"}
+    )  # fmt: skip
+    model = next(n["node_id"] for n in doc["nodes"] if n["block_id"] == "model.pls")
+    package = build_package(doc, model, train, name="m", executor=_inline())
+    same_ids = replace(train, y=None, y_columns=(), y_units=(), metadata=None)
+    new = replace(same_ids, sample_ids=[f"new{i}" for i in range(train.n_samples)])
+    for data in (new, same_ids):
+        table = predict(package, data).table
+        assert list(table["sample_id"]) == list(data.sample_ids)
+        assert np.isfinite(table["y_pred_octane"]).all()
+    assert package.manifest.pipeline.nodes[-1].params == rows  # the file still says what was done
