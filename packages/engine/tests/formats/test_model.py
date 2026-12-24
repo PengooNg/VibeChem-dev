@@ -327,3 +327,60 @@ def test_rejects_forged_npy_v3_0_huge_shape(tmp_path: Path) -> None:
     params = params_of(zip_with(tmp_path, entries))
     assert params["reason"] == "state"
     assert params["index"] == 0
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("damage", [b"\x01", b"\x0c(", b"'''", b"\x00", b"[" * 300])
+def test_damaged_array_header_is_a_state_error(tmp_path: Path, version: int, damage: bytes) -> None:
+    """Audit F20: ``tokenize.TokenError`` and others came out of the header parser uncoded."""
+    header = b"{'descr': '<f8', 'fortran_order': False, 'shape': (1L,), " + damage + b"}\n"
+    size = len(header).to_bytes(2 if version == 1 else 4, "little")
+    npy_bytes = b"\x93NUMPY" + bytes([version, 0]) + size + header + b"\x00" * 8
+    entries = {**GOOD_STATE, "states/0/arrays/0.npy": npy_bytes}
+    params = params_of(zip_with(tmp_path, entries))
+    assert (params["reason"], params["index"]) == ("state", 0)
+
+
+def test_impossible_array_shapes_are_state_errors(tmp_path: Path) -> None:
+    """No bytes are missing (one length is 0), but NumPy cannot count such a shape."""
+    for version, shape in ((1, (2**70, 0)), (3, (2**70, 0)), (1, (-(2**70), 1))):
+        header = f"{{'descr': '<f8', 'fortran_order': False, 'shape': {shape}, }}\n".encode()
+        size = len(header).to_bytes(2 if version == 1 else 4, "little")
+        data = b"\x93NUMPY" + bytes([version, 0]) + size + header
+        params = params_of(zip_with(tmp_path, {**GOOD_STATE, "states/0/arrays/0.npy": data}))
+        assert params["reason"] == "state"
+
+
+def test_damaged_packages_end_in_a_coded_error(tmp_path: Path) -> None:
+    """Audit F20: random bytes in an array header, and anywhere in the zip."""
+    good = zip_with(tmp_path, GOOD_STATE).read_bytes()
+    array = GOOD_STATE["states/0/arrays/0.npy"]
+    rng = np.random.default_rng(20261224)
+    for i in range(400):
+        if i % 2:
+            raw = bytearray(array)
+            for at in rng.integers(0, 90, 4):
+                raw[at] = int(rng.integers(256))
+            path = zip_with(tmp_path, {**GOOD_STATE, "states/0/arrays/0.npy": bytes(raw)})
+        else:
+            raw = bytearray(good)
+            for at in rng.integers(0, len(raw), 6):
+                raw[at] = int(rng.integers(256))
+            path = tmp_path / "damaged.vcm"
+            path.write_bytes(bytes(raw))
+        try:
+            read_model(path)
+        except FormatError as exc:
+            assert exc.code == "MODEL_PACKAGE_INVALID"  # noqa: PT017
+
+
+def test_entry_at_an_impossible_place_is_a_zip_error(tmp_path: Path) -> None:
+    """A negative offset made ``zipfile`` seek before the file: an ``OSError``, not a code."""
+    path = zip_with(tmp_path, GOOD_STATE)
+    raw = bytearray(path.read_bytes())
+    end = raw.index(b"PK\x05\x06")
+    raw[end + 16 : end + 20] = (int.from_bytes(raw[end + 16 : end + 20], "little") + 9).to_bytes(
+        4, "little"
+    )
+    path.write_bytes(bytes(raw))
+    assert params_of(path)["reason"] == "zip"

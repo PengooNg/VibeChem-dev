@@ -24,8 +24,8 @@ import os
 import re
 import struct
 import tempfile
+import tokenize
 import zipfile
-import zlib
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -48,6 +48,7 @@ from vibechem_engine.formats._files import (
     repeated,
     validate,
 )
+from vibechem_engine.formats.archive import ZIP_ERRORS, readable
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.formats.pipeline import NodeId, PipelineFile
 
@@ -68,8 +69,11 @@ MAX_MODEL_BYTES = 2 * 1024**3
 """Largest total uncompressed size of a model package read (§6.4)."""
 
 MAX_MODEL_ENTRIES = 10_000
-_COMPRESSIONS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-_UNSUPPORTED_FLAGS = 0x1 | 0x20 | 0x40  # encrypted, patched data, strong encryption
+_ARRAY_ERRORS = (
+    ValueError, TypeError, SyntaxError, tokenize.TokenError,
+    OverflowError, RecursionError, MemoryError,
+)  # fmt: skip
+"""What NumPy raises on a damaged ``.npy`` file (audit F20)."""
 _INDEX = r"(?:0|[1-9][0-9]{0,8})"  # ASCII, no leading zero: one spelling per index
 _ENTRY = re.compile(
     rf"manifest\.json|states/(?:{_INDEX}/(?:state\.json|arrays/(?:{_INDEX}\.npy)?)?)?"
@@ -184,7 +188,7 @@ def read_model(path: str | os.PathLike[str]) -> ModelPackage:
     try:
         with zipfile.ZipFile(path) as zf:
             return _read(zf)
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+    except ZIP_ERRORS as exc:
         raise fail(MODEL_PACKAGE_INVALID, "zip", detail=str(exc)[:200]) from None
 
 
@@ -221,8 +225,8 @@ def _read(zf: zipfile.ZipFile) -> ModelPackage:
     for info in infos:
         if not _ENTRY.fullmatch(info.filename) or info.filename in twice:
             raise fail(MODEL_PACKAGE_INVALID, "entry", entry=info.filename[:200])
-        if info.flag_bits & _UNSUPPORTED_FLAGS or info.compress_type not in _COMPRESSIONS:
-            detail = f"{info.filename[:200]}: encrypted or unsupported compression"
+        if not readable(info):
+            detail = f"{info.filename[:200]}: damaged, encrypted or unsupported compression"
             raise fail(MODEL_PACKAGE_INVALID, "zip", detail=detail)
         by_name[info.filename] = info
     if sum(info.file_size for info in infos) > MAX_MODEL_BYTES:
@@ -272,12 +276,16 @@ def _read(zf: zipfile.ZipFile) -> ModelPackage:
                     (root / name.removeprefix(f"states/{i}/")).write_bytes(data)
             try:
                 state = load_state(root)
-            except (ValueError, FileNotFoundError) as exc:
+            except (*_ARRAY_ERRORS, FileNotFoundError) as exc:
                 raise fail(MODEL_PACKAGE_INVALID, "state", index=i, detail=str(exc)[:200]) from None
             if len(list((root / "arrays").iterdir())) != len(state.arrays):
                 raise fail(MODEL_PACKAGE_INVALID, "state", index=i, detail="extra array files")
             states.append(state)
     return ModelPackage(manifest, states)
+
+
+_MAX_NPY_HEADER = 10_000
+"""``np.load`` refuses longer headers."""
 
 
 def _read_npy_header_3_0(buffer: io.BytesIO) -> tuple[tuple[int, ...], bool, np.dtype[Any]]:
@@ -286,6 +294,8 @@ def _read_npy_header_3_0(buffer: io.BytesIO) -> tuple[tuple[int, ...], bool, np.
     if len(raw_len) != 4:
         raise ValueError("truncated .npy v3.0 header length")
     header_len = struct.unpack("<I", raw_len)[0]
+    if header_len > _MAX_NPY_HEADER:
+        raise ValueError(".npy v3.0 header is too long")
     raw_header = buffer.read(header_len)
     if len(raw_header) != header_len:
         raise ValueError("truncated .npy v3.0 header")
@@ -320,7 +330,7 @@ def _npy_fits(data: bytes) -> bool:
             header = _read_npy_header_3_0(buffer)
         else:
             return False
-    except (ValueError, TypeError, SyntaxError, UnicodeDecodeError):
+    except _ARRAY_ERRORS:
         return False
     shape, _, dtype = header
     if dtype.hasobject:

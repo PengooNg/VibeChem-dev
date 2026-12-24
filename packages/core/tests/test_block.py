@@ -390,6 +390,23 @@ def test_load_state_rejects_empty_npy(tmp_path: Path) -> None:
         load_state(tmp_path)
 
 
+@pytest.mark.parametrize(
+    ("good", "bad"),
+    [(b"'descr'", b"'des\x0cr\\"), (b"'<f8'", b"'<f\x00'"), (b"(3,)", b"(3,(")],
+)
+def test_load_state_gives_a_value_error_for_a_damaged_array_header(
+    tmp_path: Path, good: bytes, bad: bytes
+) -> None:
+    """NumPy lets errors of its header parser through (audit F20)."""
+    save_state(State(arrays={"m": np.arange(3.0)}), tmp_path)
+    path = tmp_path / "arrays" / "0.npy"
+    raw = path.read_bytes()
+    assert good in raw
+    path.write_bytes(raw.replace(good, bad))
+    with pytest.raises(ValueError, match=r"arrays/0.npy is damaged"):
+        load_state(tmp_path)
+
+
 def test_save_state_refuses_a_directory_that_holds_a_state(tmp_path: Path) -> None:
     save_state(State(arrays={"a": [1], "b": [2]}), tmp_path / "one")
     with pytest.raises(FileExistsError):

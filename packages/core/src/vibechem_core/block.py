@@ -30,6 +30,7 @@ import math
 import operator
 import os
 import re
+import tokenize
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -760,6 +761,8 @@ def load_state(directory: str | os.PathLike[str]) -> State:
             loaded: object = np.load(root / "arrays" / f"{i}.npy", allow_pickle=False)
         except EOFError:
             raise ValueError(f"arrays/{i}.npy is empty (state array {name!r})") from None
+        except (tokenize.TokenError, SyntaxError, TypeError, OverflowError, RecursionError) as exc:
+            raise ValueError(f"arrays/{i}.npy is damaged (state array {name!r}): {exc}") from None
         if isinstance(loaded, np.ndarray):
             arrays[name] = cast(NDArray[Any], loaded)
             continue
