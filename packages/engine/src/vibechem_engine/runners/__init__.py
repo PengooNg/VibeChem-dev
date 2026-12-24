@@ -113,6 +113,7 @@ from vibechem_core.blocks.validate import (
 from vibechem_core.blocks.validate.compare import ModelComparison
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
+from vibechem_core.blocks.validate.iso12099 import ISO12099Test
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
 from vibechem_core.blocks.validate.permutation import (
     PermutationBaseline,
@@ -614,6 +615,9 @@ def _steps(
                 values[key] = done[i.task_id].values[i.output]
         if node["block_id"] == ModelComparison.block_id:
             values["units"] = [_judged_replicates(i.task_id, compiled, by_id, done) for i in task.inputs]  # fmt: skip
+        elif node["block_id"] == ISO12099Test.block_id:
+            [judged] = task.inputs
+            values["units"] = _judged_replicates(judged.task_id, compiled, by_id, done)
         replay: tuple[ReplayStep, ...] | VibeChemError = ()
         if task.kind == "run" and node["block_id"] == TEST_SET:
             try:
