@@ -148,13 +148,13 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Where: `app/renderer/src/canvas/LibraryNode.tsx:449-498`. Every block searches the whole pipeline (`heldUpBy`, `orderConnectedPorts`, `missingInputs`) at every store change, and each one calls `updateNodeInternals` for itself, which causes the next change.
 - Reproduce: `ui_profile_open.mjs 200`.
 - Smallest fix: compute the blockers and wired ports of all blocks once per change in one shared selector, and measure all blocks with one `updateNodeInternals([...ids])`.
-- Fixed: @F21@
+- Fixed: 207 blocks are on the screen and the window answers 3.7 s after the click (`ui_profile_open.mjs 200`, with its profiler running). What a block must know about the rest of the pipeline is worked out once per change for all blocks, and their ports are measured together.
 
 ### F22 · S3 · CONFIRMED, FIXED (`1ba4fb3e`) · `select.spa` takes 56 s on 300 spectra with 1,000 points
 - Where: `packages/core/src/vibechem_core/blocks/select/spa.py:125-160`. It builds one chain per start variable in Python, so the time grows with the square of the number of points (250 points: 2.5 s). Inside cross-validation this repeats for every fold.
 - Reproduce: `p3_speed.py`.
 - Smallest fix: update the projections of all start variables together as one array, or move the chain to the native package.
-- Fixed: @F22@
+- Fixed: all chains grow together as one array: 1.6 s on one thread for 300 x 1,000, with the same selection as before.
 
 ### F23 · S3 · CONFIRMED, FIXED (`64ec7456`) · One missing Y value stops the whole model
 - What: a row with an empty reference value makes the model fail with `BLOCK_MISSING_VALUES`. The error is clear, but the only way out is to list the sample IDs by hand: `data.impute` looks at X only and `data.select` cannot filter empty cells.
@@ -188,7 +188,9 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Reproduce: `p2_workflows.py`, check "rows chosen by ID".
 - Fixed: the row choices are ignored when a saved model predicts. The choice of wavelengths still applies.
 
-## Ten slowest actions (this computer, nothing else running)
+## Ten slowest actions before the fixes (this computer, nothing else running)
+
+The first two are fixed (F22: 1.6 s, F21: 3.7 s); the other eight are as they were.
 
 | Time | Action | Cause |
 |---|---|---|
