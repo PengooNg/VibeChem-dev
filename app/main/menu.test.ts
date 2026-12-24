@@ -5,6 +5,7 @@ import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ABOUT_CREDITS,
   citeStrings,
   diagnosticsMessage,
   isMenuLanguage,
@@ -55,6 +56,11 @@ describe("menuTemplate", () => {
       }
     },
   );
+
+  it("credits React Flow for the About box, whose canvas watermark is hidden", () => {
+    expect(ABOUT_CREDITS).toContain("React Flow");
+    expect(ABOUT_CREDITS).toContain("webkid");
+  });
 
   it("translates the labels", () => {
     expect(menuTemplate("en", "linux", false, actions())[0]?.label).toBe("File");

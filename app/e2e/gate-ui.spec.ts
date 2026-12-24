@@ -147,7 +147,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
       to_node: to,
       to_port: toPort,
     });
-    const saved = await api<{ revision: number }>(`${at}/pipelines/${pipelineId}`, {
+    await api(`${at}/pipelines/${pipelineId}`, {
       method: "PUT",
       headers: { "If-Match": String(current.revision) },
       body: JSON.stringify({
@@ -184,10 +184,12 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     await expect(
       canvas.getByRole("group", { name: "Connection from Dataset to SNV", exact: true }),
     ).toHaveCount(1);
+    // Opening turned the fold and CV blocks into one Validation block: a new revision.
+    const opened = await api<{ revision: number }>(`${at}/pipelines/${pipelineId}`);
     const run = (targets: string[]) =>
       post<{ run_id: string }>(`${at}/runs`, {
         pipeline_id: pipelineId,
-        revision: saved.revision,
+        revision: opened.revision,
         targets,
         mode: "full",
         lane: "manual",

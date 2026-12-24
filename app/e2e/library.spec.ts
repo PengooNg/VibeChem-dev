@@ -39,9 +39,15 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await banner.click();
     await expect(section.getByRole("listitem")).not.toHaveCount(0);
 
-    for (const title of ["Smoothing", "Signal conversion", "Shift and scale", "Range scaling"]) {
+    for (const title of ["Smoothing", "Signal conversion"]) {
       await search.fill(title);
       await expect(library.getByRole("button", { name: title, exact: true })).toBeVisible();
+    }
+    // One Scale block stands for the five old scaling blocks and is found by their names.
+    for (const old of ["Shift and scale", "Range scaling"]) {
+      await search.fill(old);
+      await expect(library.getByRole("button", { name: "Scale", exact: true })).toBeVisible();
+      await expect(library.getByRole("button", { name: old, exact: true })).toHaveCount(0);
     }
 
     await search.fill("savitzky");

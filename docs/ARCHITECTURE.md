@@ -73,11 +73,11 @@ HoneyNIR.vibechem/
   project.json           manifest (format version, datasets, pipelines)
   data/                  imported data: Parquet (tables), .npy (matrices)
   pipelines/*.vcp.json   pipeline files (JSON Schema validated)
-  cache/                 content-addressed results + index (size cap, LRU)
   models/*.vcm           zip: manifest.json + .npy arrays (no pickle)
   reports/               HTML (engine) and PDF (desktop app print-to-PDF)
 ```
-Sharing: "Export project" → `.vcz` zip (cache optional). Imaging (P2): chunked Zarr or memory-mapped `.npy`, tiled processing.
+The content-addressed results (size cap, LRU) are in the user's cache folder of the system, one folder per project id (ADR-006, DATA_MODEL.md §6.6).
+Sharing: "Export project" → `.vcz` zip (without the cache). Imaging (P2): chunked Zarr or memory-mapped `.npy`, tiled processing.
 
 ## 3. Deep dive
 
@@ -193,6 +193,7 @@ Format: Status · Date · Context · Options · Decision · Consequences · Acti
 **Options:** project folder (inspectable, git-friendly, per-file corruption) · single SQLite file · single HDF5 file.
 **Decision:** Project folder; `.vcz` zip export for sharing.
 **Consequences:** Relative paths only; revisit single-file default if users ask for it.
+**Note (Quan, 2026-12-24):** the result cache is not in the project folder but in the user's cache folder of the system, in a sub-folder named after the `project_id` (paths: DATA_MODEL.md §6.6; `VIBECHEM_CACHE_DIR` overrides it). It holds only what a run can compute again, so shared, synced and backed-up project folders stay small. The size cap is per project; the cache of a deleted project stays until the user or the system clears it. A `cache/` folder of an older project is neither read nor deleted.
 
 ### ADR-007 No pickle in any shareable file
 **Status:** Accepted · 2026-11-24 (proposed 2026-11-17)

@@ -56,6 +56,9 @@ export function citeStrings(language: MenuLanguage): CiteStrings {
   };
 }
 
+/** Third-party credit of the About box (`app.setAboutPanelOptions`); names are not translated. */
+export const ABOUT_CREDITS = "Canvas: React Flow (MIT) © webkid GmbH, reactflow.dev";
+
 /** EN text of the keys the string files do not have yet. */
 const FALLBACK: Readonly<Record<string, string>> = {
   "app_menu.block": "Block",
@@ -63,7 +66,7 @@ const FALLBACK: Readonly<Record<string, string>> = {
   "app_menu.open_recent": "Open recent (not available yet)",
   "app_menu.save": "Save",
   "app_menu.save_copy": "Save a copy…",
-  "app_menu.switch_profile": "Switch profile (not available yet)",
+  "app_menu.switch_profile": "Switch profile",
   "app_menu.toggle_library": "Show or hide the block library",
   "app_menu.toggle_drawer": "Show or hide the drawer",
   "app_menu.toggle_minimap": "Show or hide the minimap",

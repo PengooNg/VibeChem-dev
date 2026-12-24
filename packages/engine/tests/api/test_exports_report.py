@@ -22,6 +22,7 @@ from vibechem_core.data import Results
 from vibechem_engine import references
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.figures import FigureSpec, render_figure
+from vibechem_engine.project import cache_dir
 from vibechem_engine.report import reference_keys
 from vibechem_engine.report_text import TEXT
 from vibechem_engine.runners.cached import decode
@@ -217,7 +218,7 @@ def test_report_export_matches_stored_results_and_is_self_contained(
     stored: Any = pa.ipc.open_stream(data_response.content).read_all()
     assert int(stored.num_rows) == 60
 
-    state = ResultCache(proj.folder / "cache", 1 << 30).peek(result_key)
+    state = ResultCache(cache_dir(proj.id), 1 << 30).peek(result_key)
     assert state is not None
     stored_value = decode(state)[0]
     assert isinstance(stored_value, Results)

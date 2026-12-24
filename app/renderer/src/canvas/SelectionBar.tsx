@@ -3,6 +3,9 @@
 //
 // Floats just above the box around the selected blocks, kept inside the canvas, on the overlay layer
 // (§0 C10); the canvas unmounts it below two selected blocks. Delete sits apart behind a divider (§0 C1b).
+// Group opens the kinds: Best of, One of, All of (§6.7), or a plain canvas group. With a model
+// selected, one press adds a Validation block for the models (§6.3).
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { type Rect, useStore, useViewport } from "@xyflow/react";
 import {
@@ -14,15 +17,18 @@ import {
   Frame,
   Group,
   type LucideIcon,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ExecGroup } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
 import type { Arrange } from "./arrange";
+import { EXEC_KINDS } from "./selectionActions";
 
 /** UI_GUIDE.md §0 C8: tooltips open after 400 ms of rest. */
 export const TIP_DELAY_MS = 400;
@@ -67,6 +73,11 @@ interface SelectionBarProps {
   count: number;
   canGroup: boolean;
   onGroup: () => void;
+  /** Whether enough selected blocks may stand in a group of this kind. */
+  canExecGroup: (kind: ExecGroup["kind"]) => boolean;
+  onExecGroup: (kind: ExecGroup["kind"]) => void;
+  /** Given while a model is selected. */
+  onValidate?: () => void;
   onFrame: () => void;
   onArrange: (how: Arrange) => void;
   onDuplicate: () => void;
@@ -80,11 +91,67 @@ const ARRANGE: [Arrange, string, LucideIcon][] = [
   ["distribute-v", "selection.distribute_v", AlignVerticalDistributeCenter],
 ];
 
+const ITEM =
+  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2";
+
+/** The Group button and its kinds. */
+function GroupMenu({
+  canGroup,
+  onGroup,
+  canExecGroup,
+  onExecGroup,
+}: Pick<SelectionBarProps, "canGroup" | "onGroup" | "canExecGroup" | "onExecGroup">) {
+  const { t } = useTranslation();
+  const label = t("library.groups");
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <Button aria-label={label} title={label} className="rounded-sm border-0 px-2">
+          <Group aria-hidden size={16} />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          side="bottom"
+          sideOffset={4}
+          collisionPadding={8}
+          data-layer="float"
+          // Keys in the menu are never the canvas's.
+          onKeyDown={(event) => {
+            event.stopPropagation();
+          }}
+          className="menu-pop bg-surface text-foreground shadow-float z-(--z-popover) min-w-44 rounded-lg border p-1"
+        >
+          {EXEC_KINDS.map((kind) => (
+            <DropdownMenu.Item
+              key={kind}
+              className={ITEM}
+              disabled={!canExecGroup(kind)}
+              onSelect={() => {
+                onExecGroup(kind);
+              }}
+            >
+              {t(`canvas.exec_group.${kind}`)}
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Separator className="bg-border my-1 h-px" />
+          <DropdownMenu.Item className={ITEM} disabled={!canGroup} onSelect={onGroup}>
+            {canGroup ? t("selection.group") : t("selection.group_disabled")}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 export function SelectionBar({
   bounds,
   count,
   canGroup,
   onGroup,
+  canExecGroup,
+  onExecGroup,
+  onValidate,
   onFrame,
   onArrange,
   onDuplicate,
@@ -123,12 +190,19 @@ export function SelectionBar({
           />
         ))}
         <Action label={t("selection.duplicate")} icon={Copy} onClick={onDuplicate} />
-        <Action
-          label={canGroup ? t("selection.group") : t("selection.group_disabled")}
-          icon={Group}
-          disabled={!canGroup}
-          onClick={onGroup}
+        <GroupMenu
+          canGroup={canGroup}
+          onGroup={onGroup}
+          canExecGroup={canExecGroup}
+          onExecGroup={onExecGroup}
         />
+        {onValidate !== undefined && (
+          <Action
+            label={t("blocks.validate.validation.title")}
+            icon={ShieldCheck}
+            onClick={onValidate}
+          />
+        )}
         <Action label={t("selection.frame")} icon={Frame} onClick={onFrame} />
         <span aria-hidden className="bg-border mx-1 h-5 w-px" />
         <Action label={t("selection.delete")} icon={Trash2} onClick={onDelete} />

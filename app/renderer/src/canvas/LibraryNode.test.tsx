@@ -305,6 +305,41 @@ describe("LibraryNode handles of ports a wire does not fit", () => {
   });
 });
 
+describe("LibraryNode pill states (§6.4)", () => {
+  const badge = () => document.querySelector<HTMLElement>("[data-badge]");
+
+  it("shows the worst of the pills on the folded card, naming the tried value", () => {
+    usePipeline.setState({
+      nodes: [node("snv", "preprocess.snv", { tryParams: { ddof: [0, 1] } })],
+      edges: [],
+    });
+    useRun.setState({ nodes: { snv: run("done") } });
+    checked([
+      issue("snv", "BLOCK_PARAM_INVALID", {
+        severity: "warning",
+        params: { param_id: "ddof", reason: "constraint", constraint: "x" },
+      }),
+      issue("other", "BLOCK_PARAM_INVALID", { params: { param_id: "ddof" } }),
+    ]);
+    show("snv");
+    expect(badge()?.dataset.badge).toBe("warning");
+  });
+
+  it("puts a locked badge on the pill the engine refuses", () => {
+    usePipeline.setState({
+      nodes: [node("snv", "preprocess.snv", { tryParams: { ddof: [0, 1] } })],
+      edges: WIRES.slice(0, 1),
+    });
+    checked([
+      issue("snv", "BLOCK_PARAM_INVALID", {
+        params: { param_id: "ddof", reason: "constraint", constraint: "x" },
+      }),
+    ]);
+    show("snv");
+    expect(document.querySelector("li [data-badge]")?.getAttribute("data-badge")).toBe("locked");
+  });
+});
+
 describe("LibraryNode states", () => {
   it("locks only the root cause; blocks after it dim and name it", () => {
     usePipeline.setState({ nodes: [node("data", "data.dataset"), ...CHAIN.slice(1)] });

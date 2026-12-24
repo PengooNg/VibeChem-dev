@@ -71,7 +71,7 @@ import {
   portSlots,
 } from "./nodeGeometry";
 import { NodeMarkers } from "./NodeMarkers";
-import type { NodeStatus } from "./stage7/nodeStatus";
+import { issueStatus, type NodeStatus } from "./stage7/nodeStatus";
 import { PillNodeShell, type ShellPill } from "./stage7/PillNodeShell";
 import { usePortTypes } from "./usePortTypes";
 
@@ -257,6 +257,25 @@ function testsFrom(
     return [inner === undefined ? own : { ...own, inner }];
   };
   return pills.flatMap(back);
+}
+
+/**
+ * The pill with the badge of what the engine says about its test (`params.test`) or about the
+ * parameter it tries values of (`params.param_id`); folded, the card shows the worst of them.
+ */
+function withStatus(
+  pill: ShellPill,
+  issues: readonly Issue[],
+  blockId: string,
+  t: TFunction,
+): ShellPill {
+  const about = issues.filter((i) => (i.params["test"] ?? i.params["param_id"]) === pill.id);
+  const status = issueStatus(about, blockId, t);
+  return {
+    ...pill,
+    ...(status === undefined ? {} : { status }),
+    ...(pill.inner === undefined ? {} : { inner: withStatus(pill.inner, issues, blockId, t) }),
+  };
 }
 
 /** The next kind of test the "+" adds, before another choice in the panel. */
@@ -667,6 +686,14 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
             openBlockPanel(id);
           }}
           {...editor}
+          pills={editor.pills.map((pill) =>
+            withStatus(
+              pill,
+              issues.filter((i) => i.node_id === id),
+              block.block_id,
+              t,
+            ),
+          )}
           status={status}
           running={manualRun}
           progress={live === "queued" ? 0 : run?.progress}

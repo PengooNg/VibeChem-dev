@@ -4,6 +4,7 @@
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { portLabel } from "@/canvas/connection";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
@@ -76,6 +77,9 @@ function SourceView({ source, dimmed }: { source: ResultSource; dimmed?: boolean
   );
 }
 
+/** The engine sends only the port types of DATA_MODEL.md §4; its schema says just `string`. */
+type NamedPort = Parameters<typeof portLabel>[0];
+
 function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
   const { t } = useTranslation();
   const { list, error, fetching } = useNodeOutputs(nodeId);
@@ -106,23 +110,27 @@ function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
           })}
         </p>
       )}
-      {list.map((output) => (
-        // A group, not a landmark: a port can have the name of a section of the page ("model").
-        <div key={output.port_id} role="group" aria-label={output.port_id} className="min-w-0">
-          {list.length > 1 && (
-            <h3 className="text-muted-foreground mb-2 text-xs font-semibold">{output.port_id}</h3>
-          )}
-          <SourceView
-            key={output.result_key}
-            source={{
-              resultKey: output.result_key,
-              portType: output.port_type,
-              summary: output.summary,
-            }}
-            dimmed={dimmed}
-          />
-        </div>
-      ))}
+      {list.map((output) => {
+        // The name the port has on the canvas, in the user's language.
+        const name = portLabel(output as NamedPort, list as NamedPort[], t);
+        return (
+          // A group, not a landmark: a port can have the name of a section of the page ("model").
+          <div key={output.port_id} role="group" aria-label={name} className="min-w-0">
+            {list.length > 1 && (
+              <h3 className="text-muted-foreground mb-2 text-xs font-semibold">{name}</h3>
+            )}
+            <SourceView
+              key={output.result_key}
+              source={{
+                resultKey: output.result_key,
+                portType: output.port_type,
+                summary: output.summary,
+              }}
+              dimmed={dimmed}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/export.spec.ts — T6.14b: after a run with a finished Results node, the Export menu
-// disables the report items until one finished block is selected, then exports a self-contained
-// HTML report, prints a PDF report (cleaning its temporary folder), and exports a runnable
-// Python script whose metrics come from the same pipeline.
+// app/e2e/export.spec.ts — T6.14b: after a run with a finished Results node, the report items of
+// the Export menu open the report dialog, which exports a self-contained HTML report and prints a
+// PDF report (cleaning its temporary folder); the menu also exports a runnable Python script whose
+// metrics come from the same pipeline.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { autoRunOff, engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import { autoRunOff, engineEvents, openProject, runAll, withApp } from "./qa";
 import { edge, engineApi, importCsv, node, seedPipeline } from "./seed";
 
 const REPORT_TMP_PREFIX = "vibechem-report-";
@@ -29,7 +29,7 @@ function reportTempDirs(): string[] {
   });
 }
 
-test("report exports need one finished block, then export HTML, PDF and a runnable Python script", async () => {
+test("the report dialog exports HTML and PDF; the menu exports a runnable Python script", async () => {
   test.setTimeout(240_000);
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
@@ -81,31 +81,21 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
         }, target);
       };
 
-      // With no node selected both report items are disabled and explain why.
-      await openExportMenu();
-      const htmlItem = menu.getByRole("menuitem", { name: "Export HTML report" });
-      const pdfItem = menu.getByRole("menuitem", { name: "Export PDF report" });
-      await expect(htmlItem).toBeDisabled();
-      await expect(pdfItem).toBeDisabled();
-      await expect(htmlItem).toContainText("Select one finished block");
-      await expect(pdfItem).toContainText("Select one finished block");
-      await window.keyboard.press("Escape");
-      await expect(menu).toBeHidden();
+      const dialog = window.getByRole("dialog", { name: "Export report" });
+      /** Open the report dialog from the menu, save from it and close it. */
+      const exportReport = async (item: string, target: string) => {
+        await stubSaveDialog(target);
+        await openExportMenu();
+        await menu.getByRole("menuitem", { name: item }).click();
+        await dialog.getByRole("button", { name: "Export", exact: true }).click();
+        await expect.poll(() => existsSync(target), { timeout: 60_000 }).toBe(true);
+        await window.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      };
 
-      // Select the finished cross-validation node (Enter on the focused block selects it).
-      const cvNode = nodeOnCanvas(window, "nd_cv");
-      await expect(cvNode).toBeVisible({ timeout: 15_000 });
-      await cvNode.focus();
-      await window.keyboard.press("Enter");
-      await expect(cvNode).toHaveClass(/selected/, { timeout: 10_000 });
-
-      // 1. Self-contained HTML report of the CV results.
+      // 1. Self-contained HTML report of the pipeline's results, without a selected block.
       const htmlPath = join(outDir, "report.html");
-      await stubSaveDialog(htmlPath);
-      await openExportMenu();
-      await htmlItem.click();
-      await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
-      await expect(menu).toBeHidden();
+      await exportReport("Export HTML report", htmlPath);
       const html = readFileSync(htmlPath, "utf8");
       expect(html).toContain("Pipeline 1");
       expect(html).toContain("<td>rmsecv</td>");
@@ -115,11 +105,7 @@ test("report exports need one finished block, then export HTML, PDF and a runnab
       // 2. PDF report printed from the same HTML; the temporary report folder must be removed.
       const beforeReportDirs = new Set(reportTempDirs());
       const pdfPath = join(outDir, "report.pdf");
-      await stubSaveDialog(pdfPath);
-      await openExportMenu();
-      await pdfItem.click();
-      await expect.poll(() => existsSync(pdfPath), { timeout: 60_000 }).toBe(true);
-      await expect(menu).toBeHidden();
+      await exportReport("Export PDF report", pdfPath);
       const pdf = readFileSync(pdfPath);
       expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       expect(pdf.byteLength).toBeGreaterThan(2000);

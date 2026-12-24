@@ -62,6 +62,6 @@ The first window looks like this. To begin, click **New project** (the page icon
 
 ![VibeChem's first window: block list on the left, empty canvas, "No project open" at the top](img/first-window.en.png)
 
-Then click **Import data** in the top bar and pick your spectra file; VibeChem shows a preview and suggests a role for each column. On the empty canvas, **Start from a template** builds a ready pipeline (for example NIR PLS with nested cross-validation) around your data. If you prefer a step-by-step list to the canvas, switch the view at the top from **Canvas** to **Guided**.
+Then click **Import data** in the top bar and pick your spectra file; VibeChem shows a preview and suggests a role for each column. On the empty canvas, **Start from a template** builds a ready pipeline (for example NIR PLS with nested cross-validation) around your data.
 
 You can change the language under the gear icon at the top right.

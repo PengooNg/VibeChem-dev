@@ -42,6 +42,8 @@ declare global {
           | "data"
           | "py"
           | "html"
+          | "md"
+          | "txt"
           | "tiff"
           | "pdf"
           | "eps"
@@ -54,6 +56,8 @@ declare global {
       printReportPdf?(pdfPath: string): Promise<void>;
       /** Remove the temporary report files after a PDF export succeeds or fails. */
       discardReport?(): Promise<void>;
+      /** Writes the example data set (Help → Example data) and returns its path. */
+      exampleData?(): Promise<string>;
       /** File dialog for data file(s) to import: their paths, or null when cancelled. */
       pickDataFile(
         title: string,

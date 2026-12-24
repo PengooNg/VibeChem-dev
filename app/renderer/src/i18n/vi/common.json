@@ -18,7 +18,6 @@
     "export_report_html_title": "Xuất báo cáo HTML",
     "export_report_pdf": "Báo cáo (PDF)",
     "export_report_pdf_title": "Xuất báo cáo PDF",
-    "report_disabled": "Chọn một khối đã hoàn tất",
     "stop": "Dừng",
     "focus_mode": "Chế độ tập trung",
     "focus_mode_exit": "Thoát chế độ tập trung",
@@ -117,7 +116,10 @@
       "use_winner": "Dùng mục này: {{name}}",
       "use_this": "Dùng mục này",
       "fold": "Thu gọn {{name}}",
-      "does_not_fit": "Khối này không thể đặt trong nhóm này."
+      "does_not_fit": "Khối này không thể đặt trong nhóm này.",
+      "allow_skip": "Được phép bỏ qua bước",
+      "scaling_last": "Chia tỷ lệ đặt ở cuối",
+      "allow_none": "Có thể không dùng khối nào"
     },
     "click_to_run": "Nhấp để chạy.",
     "limit": {
@@ -154,6 +156,10 @@
           "row_mode.options.include": "Giữ các hàng đã liệt kê",
           "row_mode.options.exclude": "Loại bỏ các hàng đã liệt kê",
           "row_sample_ids": "ID mẫu (phân cách bằng dấu phẩy)",
+          "filter_column": "Cột yếu tố",
+          "filter_column.tip": "Tên yếu tố mẫu (cột siêu dữ liệu) dùng để lọc hàng.",
+          "filter_values": "Giá trị yếu tố (phân cách bằng dấu phẩy)",
+          "filter_values.tip": "Các giá trị cần khớp trong cột yếu tố, phân cách bằng dấu phẩy. Mục Chọn hàng quyết định giữ hay loại bỏ các hàng khớp.",
           "column_mode": "Chọn cột",
           "column_mode.options.all": "Giữ tất cả",
           "column_mode.options.include": "Giữ các khoảng",
@@ -294,6 +300,7 @@
       },
       "baseline": {
         "title": "Hiệu chỉnh đường nền",
+        "short_title": "Đường nền",
         "tip": "Ước lượng nền trơn dưới mỗi phổ rồi trừ đi. Đa thức, AsLS và airPLS khớp một đường cong trơn; SNIP cắt đỉnh lặp lại; rubber band lấy bao lồi dưới và linear dùng đường thẳng qua hai điểm đầu cuối.",
         "search": "đường nền, nền, đa thức, ALS, AsLS, airPLS, SNIP, rubber band, bao lồi, tuyến tính, hiệu chỉnh",
         "params": {
@@ -413,6 +420,7 @@
       },
       "emsc": {
         "title": "EMSC",
+        "short_title": "EMSC",
         "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: khớp từng phổ với phổ tham chiếu cộng thêm đường cơ sở đa thức và các hạng nhiễu tùy chọn. Dùng khi cần hiệu chỉnh cùng lúc 산란, đường cơ sở và nhiễu đã biết.",
         "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, 산란, đường cơ sở, đa thức, nhiễu",
         "params": {
@@ -478,6 +486,7 @@
       },
       "hierarchical": {
         "title": "Phân cụm phân cấp",
+        "short_title": "Phân cụm",
         "tip": "Nhóm dần các phổ giống nhau thành cây dendrogram và cắt thành các cụm theo số cụm hoặc độ cao gộp.",
         "search": "phân cụm phân cấp, HCA, dendrogram, cây phân cụm, ward, liên kết",
         "params": {
@@ -634,6 +643,7 @@
       },
       "elastic_net": {
         "title": "Hồi quy Elastic Net",
+        "short_title": "Elastic Net",
         "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng kết hợp phạt Lasso và Ridge, giữ một số hệ số bằng 0 đồng thời chia sẻ các bước sóng tương quan. Độ mạnh của phạt (alpha) và tỷ lệ L1 (l1_ratio) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
         "search": "Elastic Net, L1, L2, hồi quy có điều chuẩn, thưa, hồi quy, hiệu chuẩn",
         "params": {
@@ -897,6 +907,7 @@
       },
       "compare": {
         "title": "So sánh mô hình",
+        "short_title": "So sánh",
         "tip": "So sánh hai hoặc nhiều mô hình theo từng mẫu bằng kiểm định ngẫu nhiên hoá van der Voet, kiểm định t ghép cặp và kiểm định hạng có dấu Wilcoxon, hiệu chỉnh p-value giữa các cặp.",
         "search": "so sánh, so sánh mô hình, van der Voet, kiểm định t ghép cặp, Wilcoxon, chọn mô hình",
         "params": {
@@ -907,7 +918,8 @@
         }
       },
       "iso12099": {
-        "title": "Kiểm định độ lệch và độ dốc ISO 12099",
+        "title": "Kiểm định độ lệch và độ dốc (ISO 12099)",
+        "short_title": "Lệch & dốc",
         "tip": "Kiểm định xem bảng dự đoán có độ lệch đáng kể và độ dốc hồi quy tham chiếu theo dự đoán có khác 1 không, theo ISO 12099:2010.",
         "search": "ISO 12099, độ lệch, độ dốc, hệ số chặn, độ chính xác, tính tuyến tính, kiểm định",
         "params": {
@@ -1054,6 +1066,7 @@
     "select": {
       "vip": {
         "title": "Chọn biến bằng VIP",
+        "short_title": "VIP",
         "tip": "Giữ các bước sóng có điểm VIP cao hơn ngưỡng, dựa trên mô hình PLS khớp với phổ huấn luyện. Các bước sóng dưới ngưỡng bị loại bỏ.",
         "search": "VIP, tầm quan trọng biến, chọn biến, chọn bước sóng, PLS",
         "params": {
@@ -1067,6 +1080,7 @@
       },
       "selectivity_ratio": {
         "title": "Chọn biến theo tỉ số chọn lọc",
+        "short_title": "Chọn lọc",
         "tip": "Đánh giá mỗi bước sóng bằng tỉ số giữa phần được mô hình PLS giải thích theo phép chiếu mục tiêu và phần dư, giữ các bước sóng vượt giá trị tới hạn F hoặc ngưỡng tỉ số đặt trước.",
         "search": "tỉ số chọn lọc, chiếu mục tiêu, SR, kiểm định F, chọn biến, chọn bước sóng",
         "params": {
@@ -1084,6 +1098,7 @@
       },
       "jackknife": {
         "title": "Chọn biến bằng kiểm định jackknife",
+        "short_title": "Jackknife",
         "tip": "So sánh hệ số PLS của từng bước sóng với sai số chuẩn jackknife khi bỏ lần lượt từng đoạn kiểm định chéo (các nhóm được giữ nguyên), giữ các bước sóng có giá trị kiểm định vượt ngưỡng.",
         "search": "jackknife, kiểm định bất định, chọn biến, chọn bước sóng, bỏ từng mẫu, PLS",
         "params": {
@@ -1098,6 +1113,7 @@
       },
       "ipls": {
         "title": "Chọn biến bằng PLS theo khoảng",
+        "short_title": "iPLS",
         "tip": "Chia các bước sóng thành các khoảng liên tiếp rồi thêm dần từng khoảng (tiến) hoặc bỏ dần từng khoảng (lùi) khi sai số PLS kiểm định chéo giảm, dùng nhóm làm đơn vị chia khi có nhóm.",
         "search": "iPLS, PLS theo khoảng, chọn khoảng, chọn tiến, chọn lùi, chọn bước sóng, PLS",
         "params": {
@@ -1114,6 +1130,7 @@
       },
       "spa": {
         "title": "Chọn biến bằng phép chiếu liên tiếp",
+        "short_title": "SPA",
         "tip": "Xây dựng các dãy bước sóng ít tương quan nhất bằng cách chiếu lần lượt, rồi giữ dãy và độ dài có sai số MLR kiểm định chéo nhỏ nhất.",
         "search": "SPA, phép chiếu liên tiếp, đa cộng tuyến, chọn biến, chọn bước sóng, MLR",
         "params": {
@@ -1123,6 +1140,7 @@
       },
       "cars": {
         "title": "Lấy mẫu cạnh tranh thích nghi có trọng số",
+        "short_title": "CARS",
         "tip": "Lặp lại nhiều lần khớp PLS ngẫu nhiên, xếp hạng bước sóng theo độ lớn hệ số và bốc chọn cạnh tranh, giữ tập con có sai số kiểm định chéo nhỏ nhất.",
         "search": "CARS, lấy mẫu cạnh tranh có trọng số, Monte Carlo, lấy mẫu, chọn bước sóng, PLS",
         "params": {
@@ -2043,29 +2061,34 @@
     "pipeline": {
       "port_type_mismatch": "Đầu ra {{from_type}} (“{{from_port}}”) không thể nối vào đầu vào {{to_type}} (“{{to_port}}”).",
       "input_multiple_edges": "Đầu vào “{{to_port}}” chỉ nhận một kết nối. Hãy gỡ kết nối hiện có trước.",
-      "cycle": "Kết nối này sẽ tạo thành vòng lặp. Dữ liệu trong pipeline phải chảy theo một chiều.",
-      "port_unknown": "Khối này không có cổng đó.",
+      "cycle": "Kết nối này sẽ tạo thành vòng lặp. Dữ liệu trong pipeline phải chảy theo một chiều. Hãy nối vào một khối phía sau.",
+      "port_unknown": "Khối này không có cổng đó. Hãy xoá dây nối rồi nối lại.",
       "revision_conflict": "Pipeline đã bị thay đổi ở nơi khác. Hãy mở lại dự án để tiếp tục.",
       "required_input_missing": "đầu vào “{{port}}” chưa được nối.",
-      "block_unknown": "khối này không có trong phiên bản VibeChem này.",
-      "conversion_unsupported": "chưa thể chuyển đầu ra {{from_type}} thành đầu vào {{to_type}}.",
+      "block_unknown": "khối này không có trong phiên bản VibeChem này. Hãy cập nhật VibeChem, hoặc gỡ khối này.",
+      "conversion_unsupported": "chưa thể chuyển đầu ra {{from_type}} thành đầu vào {{to_type}}. Hãy nối một khối cho ra {{to_type}}.",
       "block_version_mismatch": "khối này được lưu bằng phiên bản không khớp với phiên bản đã cài. Hãy xóa khối rồi thêm lại.",
-      "folds_source_mismatch": "các phần chia (folds) và mô hình phải đến từ cùng một tập dữ liệu.",
+      "folds_source_mismatch": "các phần chia (folds) và mô hình phải đến từ cùng một tập dữ liệu. Hãy nối cả hai vào cùng một khối dữ liệu.",
       "leakage": "một bước có huấn luyện sẽ học từ dữ liệu kiểm định hoặc dữ liệu thử. Hãy chia dữ liệu trước bước này.",
       "test_branch_mismatch": "Phổ thử không đi qua phần đầu của chuỗi tiền xử lý khi huấn luyện mô hình, nên không thể áp dụng chuỗi đó. Huấn luyện: {{expected}}; nhánh thử: {{found}}. Hãy nối trực tiếp các hàng thử vào khối tập thử, hoặc cho chúng qua cùng các bước đầu.",
-      "group_member_invalid": "khối này ({{block_id}}) không thể nằm trong nhóm {{kind}} “{{group_id}}” ({{reason}}).",
-      "group_too_deep": "nhóm {{kind}} “{{group_id}}” lồng sâu hơn {{limit}} cấp.",
-      "group_too_small": "nhóm {{kind}} “{{group_id}}” cần ít nhất {{minimum}} thành viên (hiện có {{n_members}}).",
-      "group_ties_invalid": "quan hệ thứ tự ({{tie}}) trong nhóm {{kind}} “{{group_id}}” không hợp lệ.",
+      "group_member_invalid": "khối này ({{block_id}}) không thể nằm trong nhóm {{kind}} “{{group_id}}” ({{reason}}). Hãy đưa khối này ra khỏi nhóm.",
+      "group_too_deep": "nhóm {{kind}} “{{group_id}}” lồng sâu hơn {{limit}} cấp. Hãy bỏ nhóm một cấp.",
+      "group_too_small": "nhóm {{kind}} “{{group_id}}” cần ít nhất {{minimum}} thành viên (hiện có {{n_members}}). Hãy thêm khối vào nhóm, hoặc bỏ nhóm.",
+      "group_ties_invalid": "quan hệ thứ tự ({{tie}}) trong nhóm {{kind}} “{{group_id}}” không hợp lệ. Hãy đổi thứ tự các khối trong nhóm.",
       "group_unresolved": "nhóm “{{group_id}}” vẫn chưa được chọn; hãy nối nó vào khối Kiểm định hoặc chọn bằng “Dùng mục này”.",
       "validation_required": "hãy thêm khối Kiểm định để đánh giá lựa chọn này.",
-      "too_many_combinations": "lựa chọn này có {{n_combinations}} tổ hợp, vượt quá giới hạn {{limit}}. Hãy bớt khối hoặc số giá trị cần thử (dùng lần lượt: {{n_one_after_another}})."
+      "too_many_combinations": "lựa chọn này có {{n_combinations}} tổ hợp, vượt quá giới hạn {{limit}}. Hãy bớt khối hoặc số giá trị cần thử (dùng lần lượt: {{n_one_after_another}}).",
+      "file_invalid": "Không đọc được tệp quy trình này. Tệp có thể bị hỏng hoặc thuộc phiên bản mới hơn. Hãy cập nhật VibeChem, hoặc khôi phục tệp từ bản sao.",
+      "not_found": "Quy trình này không còn trong dự án. Hãy mở lại dự án.",
+      "running": "Không thể thay đổi khi quy trình đang chạy. Hãy dừng lại hoặc chờ chạy xong rồi thử lại."
     },
     "project": {
       "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
-      "path_not_writable": "VibeChem không thể ghi vào thư mục này.",
-      "path_not_found": "Thư mục này không chứa dự án VibeChem.",
-      "file_invalid": "Không đọc được tệp dự án trong thư mục này."
+      "path_not_writable": "VibeChem không thể ghi vào thư mục này. Hãy chọn thư mục khác.",
+      "path_not_found": "Không có thư mục này hoặc thư mục không chứa dự án VibeChem. Hãy chọn thư mục đang tồn tại; để mở dự án, thư mục phải có tệp project.json.",
+      "file_invalid": "Không đọc được tệp dự án trong thư mục này. Hãy khôi phục tệp từ bản sao, hoặc chọn dự án khác.",
+      "already_open": "Một dự án khác đang mở. Hãy đóng dự án đó rồi mở dự án này.",
+      "not_found": "Dự án này không còn được mở. Hãy mở lại."
     },
     "block": {
       "param_invalid": "Giá trị không hợp lệ ({{reason}}).",
@@ -2103,31 +2126,43 @@
         "predictive_model": "mô hình dự đoán Y hoặc lớp",
         "data": "dữ liệu",
         "single_input": "một đầu vào được kết nối",
-        "spectral_model": "mô hình huấn luyện trên phổ"
-      }
+        "spectral_model": "mô hình huấn luyện trên phổ",
+        "predictions": "giá trị dự đoán",
+        "regression_predictions": "giá trị dự đoán của mô hình hồi quy",
+        "validated_n_components": "số thành phần được chọn bằng kiểm định",
+        "y_column": "một cột Y",
+        "y_scaling_transform": "một bước chuẩn hoá Y",
+        "y_scaled_by_transform": "giá trị Y đã được chuẩn hoá bởi bước chuẩn hoá Y đang nối"
+      },
+      "divisor_invalid": "Không thể chuẩn hoá bằng cách chia cho 0, giá trị âm hoặc giá trị thiếu. Hãy bỏ các phổ hoặc vùng liên quan, hoặc chọn phương pháp chuẩn hoá khác.",
+      "mlr_underdetermined": "MLR không có nghiệm duy nhất ở đây (số hàng huấn luyện: {{n_train}}, số biến: {{n_variables}}, hạng: {{rank}}). Hãy chọn bớt biến trước, hoặc dùng PLS.",
+      "not_found": "VibeChem không có khối “{{block_id}}”. Hãy cập nhật VibeChem, hoặc gỡ khối đó khỏi quy trình.",
+      "stats_insufficient_samples": "Không thể tính thống kê này từ dữ liệu ({{test}}). Hãy kiểm tra rằng mỗi nhóm có đủ mẫu và các giá trị không giống hệt nhau."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
       "pipeline_invalid": "Không thể chạy. {{block}}: {{reason}}",
       "more_problems": "Số vấn đề khác: {{count}}.",
-      "issue_code": "Không thể chạy cấu hình này ({{code}})."
+      "issue_code": "Không thể chạy cấu hình này ({{code}}).",
+      "already_active": "Đang có một lượt chạy. Hãy chờ chạy xong hoặc dừng lại rồi chạy tiếp.",
+      "not_found": "Bộ máy tính toán không còn thông tin về lượt chạy này, có thể do đã khởi động lại. Hãy chạy lại quy trình."
     },
     "validation": {
-      "folds_invalid": "Các fold không chứa mỗi hàng đúng một lần (lần lặp {{repeat}})."
+      "folds_invalid": "Các fold không chứa mỗi hàng đúng một lần (lần lặp {{repeat}}). Hãy đổi thiết lập chia phần, hoặc chọn phương pháp kiểm định khác."
     },
     "import": {
-      "file_invalid": "Không đọc được tệp này dưới dạng bảng.",
+      "file_invalid": "Không đọc được tệp này dưới dạng bảng. Hãy kiểm tra tệp, hoặc chọn tệp khác.",
       "file_invalid_reason": {
         "encoding": "Tệp không phải văn bản UTF-8. Hãy lưu thành CSV UTF-8 rồi thử lại.",
-        "empty": "Tệp không có dữ liệu.",
-        "no_spectra": "Tệp có trục nhưng không có phổ.",
-        "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}.",
+        "empty": "Tệp không có dữ liệu. Hãy chọn tệp khác.",
+        "no_spectra": "Tệp có trục nhưng không có phổ. Hãy kiểm tra bố cục tệp, hoặc chọn tệp khác.",
+        "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}. Hãy sửa hàng đó rồi nhập lại tệp.",
         "duplicate_column": "Có hai cột tên {{column}}. Hãy đổi tên một cột.",
         "axis": "Tiêu đề trục phổ không đúng thứ tự hoặc thiếu dòng tiêu đề. Hãy kiểm tra dòng đầu tiên và các cột bước sóng.",
         "corrupt": "Tệp bị hỏng nên không đọc được.",
         "no_id_match": "Không có ID nào trùng nhau giữa các tệp. Hãy kiểm tra cột ID, hoặc chọn “Coi 01 và 1 là một”."
       },
-      "format_unknown": "VibeChem không đọc được tệp {{format}}.",
+      "format_unknown": "VibeChem không đọc được tệp {{format}}. Hãy chọn tệp được hỗ trợ, hoặc lưu dữ liệu dạng CSV.",
       "not_found": "Hãy chọn lại tệp.",
       "refused": {
         "y": "Cột giá trị tham chiếu có chứa chữ. Hãy đổi vai trò của cột đó.",
@@ -2140,12 +2175,33 @@
     },
     "dataset": {
       "not_found": "Bộ dữ liệu này không có trong dự án đang mở.",
-      "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó."
+      "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó.",
+      "in_use": "Một quy trình vẫn đang dùng bộ dữ liệu này. Hãy gỡ khối dữ liệu khỏi quy trình rồi xoá bộ dữ liệu."
     },
     "model": {
-      "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}.",
+      "axis_mismatch": "Trục phổ của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}. Hãy dùng dữ liệu cùng trục, hoặc thêm khối Nội suy / lấy mẫu lại.",
       "signal_unit_mismatch": "Đơn vị tín hiệu của bộ dữ liệu không khớp với mô hình. Cần {{expected}}; hiện có {{found}}. Hãy chuyển dữ liệu sang {{expected}} trước.",
       "package_invalid": "Không tải được gói mô hình này. Hãy kiểm tra tệp .vcm của VibeChem."
+    },
+    "auth": {
+      "token_invalid": "Ứng dụng không xác thực được với bộ máy tính toán. Hãy khởi động lại VibeChem."
+    },
+    "origin": {
+      "forbidden": "Bộ máy tính toán đã từ chối một yêu cầu không đến từ ứng dụng. Hãy khởi động lại VibeChem."
+    },
+    "request": {
+      "invalid": "Bộ máy tính toán không xử lý được yêu cầu này. Hãy kiểm tra các giá trị đã nhập rồi thử lại."
+    },
+    "export": {
+      "format_unavailable": "Bộ máy tính toán không ghi được tệp {{format}} ở đây. Hãy dùng ứng dụng máy tính, hoặc chọn định dạng khác."
+    },
+    "result": {
+      "not_found": "Kết quả này không còn nữa. Hãy chạy lại quy trình.",
+      "too_large_use_export": "Kết quả này quá lớn để hiển thị. Hãy dùng Xuất để lưu ra tệp."
+    },
+    "template": {
+      "file_invalid": "Không đọc được tệp mẫu này. Hãy kiểm tra tệp, hoặc chọn mẫu khác.",
+      "not_found": "Mẫu này không còn nữa. Hãy mở lại danh sách mẫu và chọn mẫu khác."
     }
   },
   "library": {
@@ -2603,7 +2659,7 @@
     "open_recent": "Mở gần đây (chưa có)",
     "save": "Lưu",
     "save_copy": "Lưu một bản sao…",
-    "switch_profile": "Đổi hồ sơ (chưa có)",
+    "switch_profile": "Đổi hồ sơ",
     "toggle_library": "Hiện hoặc ẩn thư viện khối",
     "toggle_drawer": "Hiện hoặc ẩn ngăn kéo",
     "toggle_minimap": "Hiện hoặc ẩn bản đồ thu nhỏ",
@@ -2660,7 +2716,9 @@
     "no_spectra": "Không tìm thấy cột phổ. Tiêu đề các cột phổ phải là số theo thứ tự, ví dụ bước sóng.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Có {{count}} mã mẫu bị lặp. Hãy đổi vai trò của cột đó hoặc sửa tệp.",
-      "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ trống hoặc không phải số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp trước khi nhập."
+      "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ trống hoặc không phải số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp trước khi nhập.",
+      "IMPORT_AXIS_MISMATCH": "Các tệp dùng {{axes}} trục phổ khác nhau nên các phổ được đặt trên một trục chung có chỗ trống. Hãy thêm khối Nội suy / lấy mẫu lại trước khi lập mô hình.",
+      "IMPORT_FILE_INVALID": "Giá trị trục bị sai thứ tự ở cột {{column}}. Hãy kiểm tra cột này có thuộc phổ không; nếu không, hãy gán vai trò khác."
     },
     "cancel": "Hủy",
     "submit": "Nhập",
@@ -2869,14 +2927,51 @@
     "in_domain": "Trong miền",
     "flag_t2": "Vượt T²",
     "flag_q": "Vượt Q",
-    "flag_y_range": "Ngoài khoảng Y"
+    "flag_y_range": "Ngoài khoảng Y",
+    "not_exportable": "Không thể lưu mô hình này: nó không có một giới hạn T² và Q duy nhất để kiểm tra phổ mới."
   },
   "warnings": {
     "block": {
-      "selection_insignificant_kept": "{{count}} biến được giữ lại không đạt kiểm định jackknife vì loại chúng không cải thiện kết quả kiểm định chéo."
+      "selection_insignificant_kept": "{{count}} biến được giữ lại không đạt kiểm định jackknife vì loại chúng không cải thiện kết quả kiểm định chéo.",
+      "axis_not_uniform": "Bước trục không đều (độ lệch tương đối lớn nhất {{max_deviation}}) nên bộ lọc tính theo từng điểm. Nếu cần đơn vị vật lý, hãy thêm khối Nội suy / lấy mẫu lại trước.",
+      "constant_columns": "Một số biến có cùng giá trị ở mọi hàng nên không thể chuẩn hoá hay so sánh. Hãy cắt bỏ nếu không cần.",
+      "constant_spectra": "Một số phổ bị phẳng (mọi điểm cùng một giá trị) nên không xác định được tương quan. Hãy kiểm tra hoặc bỏ các hàng đó.",
+      "input_requirement_missing": "Số thành phần của mô hình này không được chọn bằng kiểm định, nên phép thử có thể không phản ánh đúng hiệu năng. Hãy thêm khối Kiểm định hoặc đặt số thành phần cố định.",
+      "input_rows_mismatch": "Các đầu vào có chung {{n_common}} mẫu; các mẫu còn lại ({{n_dropped}}) đã bị bỏ ra. Nếu điều này ngoài dự kiến, hãy kiểm tra mã mẫu.",
+      "pca_components_capped": "Đã yêu cầu {{from}} thành phần nhưng dữ liệu chỉ cho phép {{to}}, nên đã dùng {{to}}. Hãy giảm số thành phần.",
+      "pca_lda_components_capped": "Đã yêu cầu {{from}} thành phần nhưng dữ liệu chỉ cho phép {{to}}, nên đã dùng {{to}}. Hãy giảm số thành phần.",
+      "pcr_components_capped": "Đã yêu cầu {{from}} thành phần nhưng dữ liệu chỉ cho phép {{to}}, nên đã dùng {{to}}. Hãy giảm số thành phần.",
+      "pls_components_capped": "Đã yêu cầu {{from}} biến tiềm ẩn nhưng dữ liệu chỉ cho phép {{to}}, nên đã dùng {{to}}. Hãy giảm số tối đa.",
+      "pls_equivalent_mlr": "PLS đã dùng {{n_components}} thành phần, mức tối đa. Điều này tương đương hồi quy tuyến tính bội và dễ quá khớp. Hãy dùng ít thành phần hơn.",
+      "pls_precision_lost": "SIMPLS mất độ chính xác số ở thành phần {{n_components}} (độ lệch {{max_deviation}}), nên thành phần đó và các thành phần sau đã bị bỏ. Hãy dùng ít thành phần hơn, hoặc chọn NIPALS.",
+      "selection_empty": "Trong {{count}} trên {{n_permutations}} vòng hoán vị, không biến nào đạt tiêu chí chọn. Hãy kiểm tra ngưỡng chọn.",
+      "simca_components_capped": "Lớp {{class_name}}: đã yêu cầu {{from}} thành phần nhưng chỉ có thể dùng {{to}}, nên đã dùng {{to}}. Hãy giảm số thành phần.",
+      "solver_not_converged": "Bộ giải dừng sau {{max_iter}} lần lặp khi chưa hội tụ, nên các hệ số có thể chưa chính xác. Hãy tăng giới hạn số lần lặp.",
+      "split_stratum_too_small": "Một số tầng có quá ít mẫu để chia nên được đưa vào tập huấn luyện ({{strata}}). Hãy kiểm tra phân bố lớp hoặc giá trị.",
+      "pca_q_limit_approximated": "Không tính được giới hạn Q thông thường cho dữ liệu này (h0 = {{h0}}) nên dùng giới hạn xấp xỉ. Hãy kiểm tra kỹ các mẫu gần giới hạn Q."
     },
     "data": {
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."
+    },
+    "metric": {
+      "classes_severely_unbalanced": "Các lớp rất mất cân bằng trong tập “{{set}}” (lớn nhất so với nhỏ nhất: {{ratio}}, giới hạn {{threshold}}). Hãy xem kết quả từng lớp, không chỉ độ chính xác chung.",
+      "few_samples": "{{metric}} chỉ được tính từ {{n}} mẫu; ISO 12099 yêu cầu ít nhất {{minimum}}. Hãy thêm mẫu.",
+      "undefined": "Không thể tính {{metric}} với dữ liệu này nên để trống. Hãy kiểm tra rằng có đủ mẫu và các giá trị không giống hệt nhau."
+    },
+    "model": {
+      "signal_unit_mismatch": "Dữ liệu được ghi là {{found}}, nhưng phép chuyển đổi này bắt đầu từ {{expected}}. Hãy kiểm tra đơn vị tín hiệu của dữ liệu."
+    },
+    "pipeline": {
+      "block_version_changed": "Khối này được lưu với phiên bản {{found}}; hiện đang dùng phiên bản {{installed}}. Hãy kiểm tra kết quả."
+    },
+    "validation": {
+      "class_missing_in_fold": "Lớp {{class}} không có hàng huấn luyện ở phần {{fold}} (lần lặp {{repeat}}) nên phần đó không dự đoán được lớp này. Hãy giảm số phần, hoặc thêm mẫu của lớp đó.",
+      "groups_ignored": "Dữ liệu có {{n_groups}} nhóm mẫu nhưng cách chia phần này tách rời các nhóm, nên kết quả có thể đẹp hơn thực tế. Hãy dùng k-fold theo nhóm.",
+      "search_parallel_only": "Lần tìm kiếm này có {{n_iterations}} lần lặp, vượt giới hạn của một tiến trình, nên chạy trên {{workers}} tiến trình. Nếu quá chậm, hãy giảm số giá trị cần thử.",
+      "y_scales_differ": "Các cột Y có độ phân tán rất khác nhau (tỉ số phương sai {{ratio}}, giới hạn {{threshold}}) nên cột lớn nhất quyết định số thành phần. Hãy bật chuẩn hoá."
+    },
+    "linked": {
+      "files_skipped": "Bản sao dự án không chứa các tệp hoặc thư mục liên kết. Hãy chép chúng vào thư mục dự án rồi xuất lại."
     }
   },
   "titlebar": {
@@ -3145,7 +3240,8 @@
       "tests": "Phép kiểm định",
       "inner": "{{name}} (bên trong)",
       "run_first": "Chạy khối này để xem các fold."
-    }
+    },
+    "try_several": "Thử nhiều giá trị"
   },
   "ports": {
     "figure": "Hình vẽ"
@@ -3221,5 +3317,18 @@
     "open_github": "Mở trong trình duyệt (GitHub Issues)",
     "open_failed": "Không mở được trình duyệt hoặc chương trình thư. Hãy sao chép thủ công.",
     "close": "Đóng"
+  },
+  "report_export": {
+    "title": "Xuất báo cáo",
+    "scope": "Phạm vi",
+    "project": "Toàn bộ dự án",
+    "selected": "Các khối đã chọn",
+    "form": "Nội dung",
+    "summary": "Tóm tắt",
+    "full": "Báo cáo đầy đủ",
+    "methods": "Mô tả phương pháp",
+    "warnings": "Cảnh báo",
+    "tables": "Bảng",
+    "figures": "Hình"
   }
 }

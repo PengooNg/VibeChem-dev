@@ -14,10 +14,11 @@ vi.mock("@/api/client", async (importOriginal) => ({
   request,
 }));
 
+import { useProfiles } from "@/hints/profilesState";
 import { useProject } from "@/state/project";
 
 import { AllSettingsDialog } from "./AllSettingsDialog";
-import { setShowStudentTips, useAppPrefs } from "./appSettings";
+import { setShowStudentTips, useAllSettings, useAppPrefs } from "./appSettings";
 
 const SETTINGS = {
   language: "en",
@@ -78,6 +79,16 @@ async function select(name: string): Promise<HTMLSelectElement> {
 }
 
 describe("All settings", () => {
+  it("opens with the focus on the profile list when asked for it", async () => {
+    useAllSettings.setState({ open: "profile" });
+    useProfiles.setState({ list: { profiles: [], activeId: null }, failed: false });
+    open();
+    const list = screen.getByRole("combobox", { name: "Active profile" });
+    await vi.waitFor(() => expect(document.activeElement).toBe(list));
+    useAllSettings.setState({ open: false });
+    useProfiles.setState({ list: null });
+  });
+
   it("has the eleven sections in order", () => {
     open();
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([

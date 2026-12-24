@@ -4,7 +4,7 @@
 // and the compact `rows` string of a selection. No React, no uPlot, no DOM.
 import type { DecodedColumn, DecodedTable } from "@/api/client";
 
-import { closestIndex, indexRange } from "./lineTrace";
+import { closestIndex, indexRange, valueRange } from "./lineTrace";
 import { categoricalColour, continuousColour } from "./palette";
 
 /** A numeric column with at most this many distinct finite values is categorical (UI_GUIDE §2.4: ≤ 8 classes). */
@@ -197,8 +197,8 @@ function toVariable(column: DecodedColumn): VariableColumn {
       Number.isFinite(value) ? value : undefined,
     );
     const finite = values.filter((value): value is number => value !== undefined);
-    const min = finite.length === 0 ? Number.NaN : Math.min(...finite);
-    const max = finite.length === 0 ? Number.NaN : Math.max(...finite);
+    // Not `Math.min(...finite)`: a long column has more values than a call takes arguments.
+    const [min, max] = valueRange([finite]) ?? [Number.NaN, Number.NaN];
     if (new Set(finite).size <= MAX_CATEGORIES) {
       const categories: string[] = [];
       for (const value of finite) {

@@ -17,6 +17,7 @@ Report: ``reports/limits_<date>.csv`` (``--quick``: ``limits_<date>_quick.csv``)
   above that is the engine's own overhead.
 * ``million_values`` is what the engine counts: fits * n * p * the weight in the code table.
 * A stopped case has empty ``seconds`` and ``weight``.
+* kNN does its work when it predicts, so its time is a fit and the prediction of one fold.
 * MLR and QDA need more samples than variables, so they get fewer variables (column ``p``).
 
 ``--verify`` ends with exit code 1 when a measured weight is more than 2 times above or below
@@ -183,6 +184,9 @@ def _task(case: Case, data: SpectralDataset) -> Callable[[], object]:
         params_type = cast("type[object]", block.params_type)
         params = parse_params(params_type, case.params)
         fitted = block()
+        if case.block_id == "model.knn":  # its fit only stores the rows: time a fold, both parts
+            held_out = data.rows(np.arange(0, case.n, FOLDS))
+            return lambda: fitted.apply(held_out, params, fitted.fit(data, params))  # type: ignore[attr-defined]
         return lambda: fitted.fit(data, params)  # type: ignore[attr-defined]
 
     from vibechem_engine.pipeline import Pipeline  # noqa: PLC0415

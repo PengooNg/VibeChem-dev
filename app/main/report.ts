@@ -7,6 +7,9 @@ import type { WebPreferences } from "electron";
 
 import { WEB_PREFERENCES } from "./security";
 
+/** A print that takes longer than this is given up. */
+export const PRINT_TIMEOUT_MS = 60_000;
+
 export interface ReportFs {
   mkdtemp(prefix: string): Promise<string>;
   exists(path: string): Promise<boolean>;
@@ -31,7 +34,7 @@ export interface ReportPrinter {
   tempPath(): Promise<string>;
   /** Prints the prepared HTML report to `pdfPath`, which must be an absolute `.pdf` path. */
   printPdf(pdfPath: unknown): Promise<void>;
-  /** Removes the prepared report folder, if there is one. */
+  /** Cancels a print under way and removes the prepared report folder. Never rejects. */
   discard(): Promise<void>;
 }
 
@@ -42,15 +45,50 @@ export function createReportPrinter(options: {
 }): ReportPrinter {
   const { fs } = options;
   let pending: { dir: string; html: string } | null = null;
+  /** How to give up each print under way. */
+  const printing = new Set<(reason: unknown) => void>();
 
-  const discard = async (): Promise<void> => {
+  /** A folder that cannot be removed stays in the temp directory: not a failed export. */
+  const remove = async ({ dir }: { dir: string }): Promise<void> => {
+    try {
+      await fs.rm(dir, { recursive: true, force: true });
+    } catch (error) {
+      console.warn("[report] temporary folder not removed", error);
+    }
+  };
+
+  /** Settles as `work` does, unless it takes too long or the report is discarded. */
+  const bounded = <T>(work: Promise<T>): Promise<T> =>
+    new Promise((resolve, reject) => {
+      const giveUp = (reason: unknown): void => {
+        clearTimeout(timer);
+        printing.delete(giveUp);
+        reject(reason as Error);
+      };
+      const timer = setTimeout(() => {
+        giveUp(new Error("report:print-pdf: timed out"));
+      }, PRINT_TIMEOUT_MS);
+      printing.add(giveUp);
+      work.then((value) => {
+        clearTimeout(timer);
+        printing.delete(giveUp);
+        resolve(value);
+      }, giveUp);
+    });
+
+  const drop = async (): Promise<void> => {
     const old = pending;
     pending = null;
-    if (old !== null) await fs.rm(old.dir, { recursive: true, force: true });
+    if (old !== null) await remove(old);
+  };
+
+  const discard = async (): Promise<void> => {
+    for (const giveUp of printing) giveUp(new Error("report:print-pdf: cancelled"));
+    await drop();
   };
 
   const tempPath = async (): Promise<string> => {
-    await discard();
+    await drop();
     const dir = await fs.mkdtemp(join(options.tmp, "vibechem-report-"));
     const html = join(dir, "report.html");
     pending = { dir, html };
@@ -82,8 +120,11 @@ export function createReportPrinter(options: {
       },
     });
     try {
-      await window.loadFile(report.html);
-      const pdf = await window.printToPDF({ printBackground: true, pageSize: "A4" });
+      const pdf = await bounded(
+        window
+          .loadFile(report.html)
+          .then(() => window.printToPDF({ printBackground: true, pageSize: "A4" })),
+      );
       const temporary = `${pdfPath}.tmp`;
       try {
         await fs.writeFile(temporary, pdf);
@@ -96,7 +137,9 @@ export function createReportPrinter(options: {
       try {
         window.close();
       } finally {
-        await discard();
+        // Only this report: a newer one may have been prepared while this one printed.
+        if (pending === report) pending = null;
+        await remove(report);
       }
     }
   };

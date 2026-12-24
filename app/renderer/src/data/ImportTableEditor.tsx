@@ -56,6 +56,8 @@ const FOLD_FEATURES = 2;
 const FOLD_OTHERS = 8;
 /** Columns an unfolded run shows at first, and adds each time. */
 const PAGE = 50;
+/** Columns of the table on screen at first, and added each time: thousands would stall the window. */
+const COLUMN_PAGE = 200;
 
 /** One column of the table on screen: a file column, or a run of them folded into one. */
 interface Cell {
@@ -218,7 +220,9 @@ export function ImportTableEditor({
   const [open, setOpen] = useState<Readonly<Record<string, number>>>({});
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [anchor, setAnchor] = useState<number | null>(null);
-  const cells = useMemo(() => layoutCells({ columns }, open), [columns, open]);
+  const [shown, setShown] = useState(COLUMN_PAGE);
+  const all = useMemo(() => layoutCells({ columns }, open), [columns, open]);
+  const cells = useMemo(() => all.slice(0, shown), [all, shown]);
   const rows = preview.preview_rows;
   const paths = useMemo(
     () =>
@@ -626,6 +630,20 @@ export function ImportTableEditor({
           </tbody>
         </table>
       </div>
+      {all.length > cells.length && (
+        <button
+          type="button"
+          className={button}
+          onClick={() => {
+            setShown((n) => n + COLUMN_PAGE);
+          }}
+        >
+          {t("import.table.show_more", {
+            count: all.length - cells.length,
+            defaultValue: "Show more ({{count, number}} hidden)",
+          })}
+        </button>
+      )}
     </div>
   );
 }

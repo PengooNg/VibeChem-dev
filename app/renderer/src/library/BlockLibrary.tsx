@@ -34,6 +34,15 @@ const TIP_SKIP_DELAY_MS = 150;
 const bannerColor = (blockClass: string) =>
   `var(--banner-${blockClass === "validate" ? "validation" : blockClass}, var(--banner-data))`;
 
+/** The Validation block merges the other blocks of its class; these two are not tests of it. */
+const VALIDATE_LISTED = new Set([VALIDATION_BLOCK, "validate.iso12099", "validate.compare"]);
+/** `preprocess.scale` does what each of these did, and is found by their names. */
+const OLD_SCALING = new Set(
+  ["mean_centre", "autoscale", "pareto", "range_scale", "shift_scale"].map(
+    (name) => `preprocess.${name}`,
+  ),
+);
+
 /** Dynamic variants, because an exiting element only sees the latest transition through `custom`. */
 const SECTION_VARIANTS = {
   open: (transition: Transition) => ({ height: "auto", transition }),
@@ -325,15 +334,17 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     tip: t(block.tooltip_key),
     aliases: t(block.search_key, { defaultValue: "" }),
   }));
-  // Validation stands first in its section: the other blocks there are its tests one by one.
-  const groups = groupBlocks(items, query, i18n.language).map((group) => {
-    const first = group.items.filter((item) => item.blockId === VALIDATION_BLOCK);
-    return first.length === 0
-      ? group
-      : { ...group, items: [...first, ...group.items.filter((item) => !first.includes(item))] };
-  });
+  // Not listed: the single tests of the Validation block (DC-15) and the old scaling blocks. They
+  // stay in quick insert, the palette and saved pipelines.
+  const merged = items.some((item) => item.blockId === VALIDATION_BLOCK);
+  const listed = items.filter(
+    (item) =>
+      !OLD_SCALING.has(item.blockId) &&
+      (!merged || item.blockClass !== "validate" || VALIDATE_LISTED.has(item.blockId)),
+  );
+  const groups = groupBlocks(listed, query, i18n.language);
   // Favourites and Recent only complement an unfiltered list (TASKS.md T6.17a).
-  const byId = new Map(items.map((item) => [item.blockId, item]));
+  const byId = new Map(listed.map((item) => [item.blockId, item]));
   const saved = (ids: readonly string[]) =>
     ids.map((id) => byId.get(id)).filter((item): item is LibraryItem => item !== undefined);
   const showPrefs = !searching && blocks.isSuccess;

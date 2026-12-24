@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pipeline store: placing blocks and drawing edges.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { BlockSummary } from "@/library/useBlocks";
 
 import {
   addSmart,
   endBatch,
+  type ExecGroup,
+  flatTests,
   NOTE_MAX,
   type PipelineFile,
   setDataSource,
+  setValidationDefaults,
   startBatch,
+  testsOf,
   toDocument,
   usePipeline,
 } from "./pipeline";
@@ -563,5 +567,169 @@ describe("setDataSource", () => {
     expect(usePipeline.getState().nodes[0]?.data.params).toEqual({ dataset_id: "ds_3" });
     usePipeline.temporal.getState().undo();
     expect(drawn()).toEqual(["a:nir", "b:ch", "c:ch"]);
+  });
+});
+
+describe("values to try and executable groups", () => {
+  const state = () => usePipeline.getState();
+  const groupOf = (id: string) => state().execGroups.find((g) => g.group_id === id);
+  const undoSteps = () => usePipeline.temporal.getState().pastStates.length;
+  /** Steps `a` to `e` from left to right, wired in a row. */
+  const steps = (execGroups: ExecGroup[] = []) => {
+    const ids = ["a", "b", "c", "d", "e"];
+    usePipeline.setState({
+      nodes: ids.map((id, i) => ({
+        id,
+        type: "library" as const,
+        position: { x: i * 200, y: 0 },
+        data: { blockId: "preprocess.snv" },
+      })),
+      edges: ids
+        .slice(1)
+        .map((target, i) => ({ id: `eg_${target}`, source: ids[i] ?? "", target })),
+      groups: [],
+      execGroups,
+      next: 50,
+    });
+    usePipeline.temporal.getState().clear();
+  };
+  const best = (group_id: string, members: string[], rest = {}): ExecGroup => ({
+    group_id,
+    kind: "best_of",
+    members,
+    ...rest,
+  });
+  /** What the file refuses: deeper than two levels, or a member of two groups (formats/pipeline.py). */
+  const valid = () => {
+    const { groups, execGroups } = state();
+    const members = new Map(execGroups.map((g) => [g.group_id, g.members ?? []]));
+    const all = [...members.values(), ...groups.map((g) => g.node_ids)].flat();
+    const deep = [...members.values()].some((outer) =>
+      outer.some((m) => members.get(m)?.some((inner) => members.has(inner))),
+    );
+    return !deep && new Set(all).size === all.length;
+  };
+
+  it("sets the values of one parameter in one undo step, beside those of the others", () => {
+    steps();
+    const tried = () => state().nodes[0]?.data.tryParams;
+    state().setTryParam("a", "window", [5, 15]);
+    state().setTryParam("a", "deriv", { from: 0, to: 2, step: 1 });
+    state().setTryParam("a", "window", [5, 25]);
+    expect(tried()).toEqual({ window: [5, 25], deriv: { from: 0, to: 2, step: 1 } });
+    expect(undoSteps()).toBe(3);
+    state().setTryParam("a", "window", [5, 25]);
+    expect(undoSteps()).toBe(3);
+    state().setTryParam("a", "window", null);
+    state().setTryParam("a", "deriv", []);
+    expect(tried()).toBeUndefined();
+    usePipeline.temporal.getState().undo();
+    expect(tried()).toEqual({ deriv: { from: 0, to: 2, step: 1 } });
+  });
+
+  it("sets only the options the kind of a group has, and no tie of a stranger", () => {
+    steps([
+      best("g1", ["a", "b"]),
+      { group_id: "g2", kind: "one_of", members: ["c", "d"] },
+      { group_id: "g3", kind: "all_of", members: ["e"] },
+    ]);
+    const patch = { allow_skip: false, allow_none: true };
+    state().setExecGroupSettings("g1", { ...patch, ties: [["a", "b"], ["a", "e"]] }); // prettier-ignore
+    expect(undoSteps()).toBe(1);
+    state().setExecGroupSettings("g2", patch);
+    state().setExecGroupSettings("g3", patch);
+    expect(state().execGroups).toEqual([
+      best("g1", ["a", "b"], { allow_skip: false, ties: [["a", "b"]] }),
+      { group_id: "g2", kind: "one_of", members: ["c", "d"], allow_none: true },
+      { group_id: "g3", kind: "all_of", members: ["e"] },
+    ]);
+    // One option leaves the others as they are.
+    state().setExecGroupSettings("g1", { scaling_last: false });
+    expect(groupOf("g1")).toMatchObject({ allow_skip: false, ties: [["a", "b"]] });
+  });
+
+  it("makes a group of some blocks of a group inside it, in their place", () => {
+    steps([best("g1", ["a", "b", "c", "d"], { ties: [["a", "b"], ["c", "d"]] })]); // prettier-ignore
+    const id = state().addExecGroup("one_of", ["b", "c"]);
+    expect(groupOf("g1")).toMatchObject({ members: ["a", id, "d"], ties: [] });
+    expect(groupOf(id)).toMatchObject({ kind: "one_of", members: ["b", "c"] });
+    expect(undoSteps()).toBe(1);
+    expect(valid()).toBe(true);
+    // Two levels are the most: no group goes into the inner one.
+    const third = state().addExecGroup("best_of", ["b", "c"]);
+    expect(groupOf(third)?.members).toEqual([]);
+    expect(valid()).toBe(true);
+  });
+
+  it("takes a whole group into a new one, but not a part of it, nor one that holds a group", () => {
+    steps([best("g1", ["b", "c"])]);
+    const outer = state().addExecGroup("best_of", ["a", "b", "c"]);
+    expect(groupOf(outer)?.members).toEqual(["a", "g1"]);
+    expect(state().edges.map((e) => e.id)).toEqual(["eg_d", "eg_e"]);
+    expect(valid()).toBe(true);
+    const third = state().addExecGroup("best_of", ["a", "b", "c", "d", "e"]);
+    expect(groupOf(third)?.members).toEqual(["d", "e"]);
+    expect(valid()).toBe(true);
+    steps([best("g1", ["b", "c"])]);
+    expect(groupOf(state().addExecGroup("best_of", ["a", "b"]))?.members).toEqual(["a"]);
+    // A group alone in another one would choose nothing: an empty frame, as before.
+    steps([best("g1", ["b", "c"])]);
+    expect(groupOf(state().addExecGroup("best_of", ["b", "c"]))?.members).toEqual([]);
+  });
+
+  it("refuses members that the file refuses", () => {
+    steps([best("g1", ["a", "g2"]), best("g2", ["b"]), best("g3", ["c"])]);
+    state().setExecGroup("g2", { members: ["b", "g3"] }); // a third level
+    state().setExecGroup("g3", { members: ["c", "g1", "g3", "b", "d", "d"] });
+    expect(groupOf("g2")?.members).toEqual(["b"]);
+    expect(groupOf("g3")?.members).toEqual(["c", "d"]);
+    expect(valid()).toBe(true);
+  });
+
+  it("never leaves a block in a visual group and an executable one: that file cannot be saved", () => {
+    steps();
+    state().group(["a", "b", "c"], "Preprocessing");
+    state().addExecGroup("best_of", ["c", "d"]);
+    expect(state().groups[0]?.node_ids).toEqual(["a", "b"]);
+    expect(valid()).toBe(true);
+    state().setExecGroup("grp_51", { members: ["c", "d", "b"] });
+    expect(state().groups).toEqual([]); // one block is no group
+    expect(state().group(["b", "c", "d"], "Again")).toBeNull();
+    expect(valid()).toBe(true);
+    usePipeline.temporal.getState().undo();
+    expect(state().groups[0]?.node_ids).toEqual(["a", "b"]);
+  });
+
+  it("leaves out what is no test in the older text parameter", () => {
+    const data = { blockId: "validate.validation", params: { tests: '[null, 3, {"id": "t1"}]' } };
+    expect(flatTests(testsOf(data))).toEqual([{ id: "t1" }]);
+  });
+});
+
+describe("validation defaults of a profile", () => {
+  afterEach(() => {
+    setValidationDefaults();
+  });
+  const added = (blockId: string) => {
+    const id = usePipeline.getState().add(blockId);
+    return usePipeline.getState().nodes.find((n) => n.id === id)?.data;
+  };
+
+  it("gives a new Validation block their folds and seed, and other blocks nothing", () => {
+    expect(added("validate.validation")?.tests).toBeUndefined();
+    setValidationDefaults({ scheme: "kfold", folds: 7, seed: 3 });
+    expect(added("validate.validation")?.tests).toEqual([
+      { id: "t1", type: "kfold", params: { k: 7, seed: 3 } },
+    ]);
+    expect(added("model.pls")?.tests).toBeUndefined();
+  });
+
+  it("leaves out what a scheme does not take, and a scheme a profile cannot give", () => {
+    setValidationDefaults({ scheme: "loo", folds: 7, seed: 3 });
+    expect(added("validate.validation")?.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);
+    setValidationDefaults({ scheme: "from_column", folds: 3 });
+    expect(added("validate.validation")?.tests).toEqual([
+      { id: "t1", type: "kfold", params: { k: 3 } },
+    ]);
   });
 });

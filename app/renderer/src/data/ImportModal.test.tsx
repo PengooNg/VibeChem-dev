@@ -396,3 +396,23 @@ describe("saved column setup", () => {
     expect(screen.queryByRole("button", { name: "Apply saved column setup" })).toBeNull();
   });
 });
+
+describe("file list", () => {
+  it("names the detected type beside each file of the kind the engine read it from", async () => {
+    engine = () => preview({ detected_format: "jcamp" });
+    await open(["C:\\data\\a.JDX", "C:\\data\\b.jdx", "C:\\data\\c.csv"]);
+    await screen.findByText(/60 samples/);
+    const row = (name: string) => within(screen.getByText(name).closest("li") as HTMLElement);
+    expect(row("a.JDX").getByText("jcamp")).toBeTruthy();
+    expect(row("b.jdx").getByText("jcamp")).toBeTruthy();
+    expect(row("c.csv").queryByText("jcamp")).toBeNull();
+  });
+
+  it("names no type while the files are not read", async () => {
+    engine = () => {
+      throw new EngineRequestError(500);
+    };
+    await open();
+    expect(screen.queryByText("csv")).toBeNull();
+  });
+});

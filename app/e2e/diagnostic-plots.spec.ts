@@ -58,7 +58,7 @@ async function preview(window: Page, at: string, resultKey: string, view: "scatt
 
 /** The numbers of the `results` output; a CV block's `model` output has its own. */
 const keyNumbers = (tab: Locator) =>
-  tab.getByRole("group", { name: "results", exact: true }).getByLabel("Key numbers", {
+  tab.getByRole("group", { name: "Results", exact: true }).getByLabel("Key numbers", {
     exact: true,
   });
 

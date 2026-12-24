@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -34,6 +35,7 @@ def test_export_project_vcz_excludes_cache_by_default_and_includes_when_asked(
     client: Any, auth: dict[str, str], tmp_path: Path
 ) -> None:
     proj = Project(client, auth, tmp_path / "demo.vibechem")
+    # a folder an older version left behind: today's cache is outside the project
     cache_file = proj.folder / "cache" / "entry.bin"
     cache_file.parent.mkdir(parents=True, exist_ok=True)
     cache_file.write_bytes(b"cached")
@@ -252,3 +254,56 @@ def test_data_export_accepts_uppercase_suffix_and_isolates_projects(
         headers=auth,
     )
     check_error(stolen, 404, "RESULT_NOT_FOUND")
+
+
+def _link(link: Path, target: Path) -> None:
+    if os.name == "nt" and target.is_dir():  # a junction needs no administrator rights
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True
+        )
+        return
+    try:
+        link.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError:
+        pytest.skip("this user cannot create file links")
+
+
+@pytest.mark.parametrize("folder", [True, False], ids=["folder", "file"])
+def test_linked_entries_are_left_out_with_a_warning(
+    client: Any, auth: dict[str, str], tmp_path: Path, folder: bool
+) -> None:
+    """U14 / R144 (d): the archive holds no linked file, and the finished export says which."""
+    proj = Project(client, auth, tmp_path / "linked.vibechem")
+    secret = tmp_path / "outside" / "secret.txt"
+    secret.parent.mkdir()
+    secret.write_text("private", encoding="utf-8")
+    _link(proj.folder / "data" / "elsewhere", secret.parent if folder else secret)
+    out = tmp_path / "linked.vcz"
+    done = _wait_export(proj, _export(proj, out).json()["export_id"])
+    assert done["status"] == "succeeded"
+    assert done["preflight"] == {
+        "warnings": ["LINKED_FILES_SKIPPED"],
+        "warning_details": [
+            {"code": "LINKED_FILES_SKIPPED", "value": "data/elsewhere", "limit": None}
+        ],
+    }
+    with zipfile.ZipFile(out) as zf:
+        assert not [name for name in zf.namelist() if "elsewhere" in name]
+
+
+def test_an_export_without_links_has_no_warning(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    proj = Project(client, auth, tmp_path / "plain.vibechem")
+    done = _wait_export(proj, _export(proj, tmp_path / "plain.vcz").json()["export_id"])
+    assert done["preflight"] is None
+
+
+def test_a_mistyped_export_folder_is_not_created(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    proj = Project(client, auth, tmp_path / "typo.vibechem")
+    out = tmp_path / "Dokuments" / "typo.vcz"
+    done = _wait_export(proj, _export(proj, out).json()["export_id"])
+    assert (done["status"], done["error"]["code"]) == ("failed", "PROJECT_PATH_NOT_WRITABLE")
+    assert not out.parent.exists()

@@ -37,6 +37,18 @@ const selectLearn: LearnContent = {
       effectKey: "blocks.data.select.param_row_sample_ids_effect",
     },
     {
+      paramId: "filter_column",
+      labelKey: "blocks.data.select.params.filter_column",
+      defaultText: '""',
+      effectKey: "blocks.data.select.param_filter_column_effect",
+    },
+    {
+      paramId: "filter_values",
+      labelKey: "blocks.data.select.params.filter_values",
+      defaultText: '""',
+      effectKey: "blocks.data.select.param_filter_values_effect",
+    },
+    {
       paramId: "column_mode",
       labelKey: "blocks.data.select.params.column_mode",
       defaultText: "all",

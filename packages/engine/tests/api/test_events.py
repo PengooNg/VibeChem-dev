@@ -65,7 +65,15 @@ def test_no_auth_message_in_time_closes_with_4401(
     assert closed.value.code == 4401
 
 
-@pytest.mark.parametrize("first", [{"type": "auth", "token": "wrong"}, {"type": "ping"}, [1]])
+@pytest.mark.parametrize(
+    "first",
+    [
+        {"type": "auth", "token": "wrong"},
+        {"type": "auth", "token": "\ud800"},
+        {"type": "ping"},
+        [1],
+    ],
+)
 def test_a_wrong_first_message_closes_with_4401(client: TestClient, first: object) -> None:
     with client.websocket_connect(URL) as ws:
         ws.send_json(first)

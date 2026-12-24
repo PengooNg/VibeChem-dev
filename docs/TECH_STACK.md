@@ -112,7 +112,7 @@ Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif
 | `@axe-core/playwright` (`4.14.1`) | Automated WCAG 2.1 AA accessibility scans inside Electron Playwright E2E tests (MIT; dev-only, Phase 7) |
 
 ### 1.7 CI and repository services
-GitHub Actions standard runners (`ubuntu-latest`, `windows-latest`, `macos-latest` = Apple Silicon, `macos-15-intel` = Intel), Dependabot (monthly grouped updates + security alerts), secret scanning + push protection, rulesets (§8.1), CODEOWNERS, issue forms, Zenodo integration (at release).
+GitHub Actions standard runners (`ubuntu-latest`, `windows-latest`, `macos-latest` = Apple Silicon, `macos-15-intel` = Intel), Dependabot (weekly grouped updates + security alerts), secret scanning + push protection, rulesets (§8.1), CODEOWNERS, issue forms, Zenodo integration (at release).
 
 ## 2. Developer setup (Windows first; macOS/Linux equivalents in brackets)
 1. Install **Git for Windows** (Claude Code on Windows uses its Bash), **GitHub CLI** (`winget install GitHub.cli`, then `gh auth login`), **Visual Studio 2022 Build Tools** with "Desktop development with C++" [macOS: `xcode-select --install`; Linux: `build-essential`].

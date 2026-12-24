@@ -114,8 +114,17 @@ def _fixed(weight: float) -> Callable[[Any, int, int], float]:
     return lambda _params, _n, _p: weight
 
 
-def _decomposition(_params: Any, n: int, p: int) -> float:
-    return max(1.0, min(n, p) / 80)
+def _growing(
+    scale: float, exponent: float = 1.0, floor: float = 0.0
+) -> Callable[[Any, int, int], float]:
+    """``(m / scale) ** exponent`` with m = min(n, p), but at least ``floor``: a PLS fit costs
+    n * p, a decomposition n * p * m and an iteration count something in between."""
+    return lambda _params, n, p: max(floor, (min(n, p) / scale) ** exponent)
+
+
+def _of_500(n: int, p: int) -> float:
+    """min(n, p) in units of the middle measured size."""
+    return max(1, min(n, p)) / 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,28 +140,35 @@ class BlockLimit:
     """A single fit fast enough to run by itself at any size that fits in memory."""
 
 
+# Fitted to reports/limits_2026-12-24.csv (60x400, 500x1500, 2000x2000): within 2x of every
+# measured weight, and 100 million values take at most 5 s from 500 spectra on
 LIMITS: Mapping[str, BlockLimit] = {
     # One fit, always automatic; the weight counts when a validation block repeats it
     "model.pls": BlockLimit(weight=_fixed(1), automatic=True),
-    "model.ridge": BlockLimit(weight=_fixed(1), automatic=True),
+    "model.ridge": BlockLimit(weight=_growing(1200, floor=1), automatic=True),
     "model.knn": BlockLimit(weight=_fixed(1), automatic=True),
-    "model.simca": BlockLimit(weight=_fixed(4), automatic=True),
-    "model.pcr": BlockLimit(weight=_decomposition, automatic=True),
-    "model.plsda": BlockLimit(weight=_decomposition, automatic=True),
-    "model.lda": BlockLimit(weight=_decomposition, automatic=True),
-    "model.pca_lda": BlockLimit(weight=_decomposition, automatic=True),
-    "model.qda": BlockLimit(weight=_decomposition, automatic=True),
-    "model.mlr": BlockLimit(weight=_decomposition, automatic=True),
+    "model.simca": BlockLimit(weight=_fixed(5.8), automatic=True),
+    "model.pcr": BlockLimit(weight=_growing(80, floor=1), automatic=True),
+    "model.plsda": BlockLimit(weight=_growing(90, 1.5, floor=10), automatic=True),
+    "model.lda": BlockLimit(weight=_growing(80, floor=2), automatic=True),
+    "model.pca_lda": BlockLimit(weight=_growing(80, floor=8), automatic=True),
+    "model.qda": BlockLimit(weight=_growing(80, floor=2), automatic=True),
+    "model.mlr": BlockLimit(weight=_growing(23.64, 0.8, floor=1), automatic=True),
     # Slow even once
-    "model.lasso": BlockLimit(weight=_fixed(50)),
-    "model.elastic_net": BlockLimit(weight=_fixed(50)),
+    "model.lasso": BlockLimit(weight=lambda _q, n, p: 2.4 * min(n, p) ** 0.5),
+    "model.elastic_net": BlockLimit(weight=lambda _q, n, p: 2.4 * min(n, p) ** 0.5),
     # Variable selection: many inner PLS or MLR fits, counted in the weight
-    "select.vip": BlockLimit(weight=_fixed(12)),
-    "select.selectivity_ratio": BlockLimit(weight=_fixed(15)),
-    "select.jackknife": BlockLimit(weight=_fixed(20)),
-    "select.cars": BlockLimit(("n_runs",), weight=lambda q, _n, _p: 25 * q.n_runs / 50),
-    "select.ipls": BlockLimit(("n_intervals",), weight=lambda q, _n, _p: 285 * q.n_intervals / 20),
-    "select.spa": BlockLimit(weight=lambda _q, _n, p: 2 * p),
+    "select.vip": BlockLimit(weight=_fixed(8)),
+    "select.selectivity_ratio": BlockLimit(weight=lambda _q, n, p: 10.2 * _of_500(n, p) ** 0.15),
+    "select.jackknife": BlockLimit(weight=lambda _q, n, p: 17.3 * _of_500(n, p) ** 0.15),
+    "select.cars": BlockLimit(
+        ("n_runs",), weight=lambda q, n, p: 42 * q.n_runs / 50 * _of_500(n, p) ** -0.5
+    ),
+    "select.ipls": BlockLimit(
+        ("n_intervals",),
+        weight=lambda q, n, p: 350 * q.n_intervals / 20 * _of_500(n, p) ** -0.25,
+    ),
+    "select.spa": BlockLimit(weight=lambda _q, _n, p: 1.6 * p),
     # Repeats the fit of its model chain
     "validate.cv": BlockLimit(fits=_cv_fits, fits_limit=1000),
     "validate.permutation": BlockLimit(("n_permutations",), _permutation_fits, 2000),

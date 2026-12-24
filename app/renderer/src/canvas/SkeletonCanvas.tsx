@@ -47,7 +47,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/api/errorText";
+import { errorText, nodeErrorText } from "@/api/errorText";
 import { comparisonOf } from "@/drawer/compareModels";
 import { blockName } from "@/drawer/nodes";
 import { markUsed } from "@/hints/hintsState";
@@ -92,9 +92,10 @@ import {
   VALIDATION_BLOCK,
 } from "@/state/pipeline";
 import { runsByItself, useProject } from "@/state/project";
-import { useRun } from "@/state/run";
+import { markStale, useRun } from "@/state/run";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
+import { GroupSettingsEditor } from "@/validation/GroupSettingsEditor";
 
 import { ArcEdge } from "./ArcEdge";
 import { arrange } from "./arrange";
@@ -124,8 +125,11 @@ import {
   DOT_RADIUS,
 } from "./nodeGeometry";
 import { PortPickerPopover } from "./PortPickerPopover";
+import { useRenameBlock } from "./renameBlock";
+import { RenameBlockDialog } from "./RenameBlockDialog";
 import { RegionNode } from "./RegionNode";
 import { Action, SelectionBar, TIP_DELAY_MS } from "./SelectionBar";
+import { addValidation, canValidate, membersOf } from "./selectionActions";
 import { ignoredKey, useShortcuts } from "./shortcuts";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { ExecutableGroupFrame } from "./stage7/ExecutableGroupFrame";
@@ -135,6 +139,7 @@ import {
   groupLayout,
   type GroupMember,
 } from "./stage7/groupCombinations";
+import { issueStatus, type NodeStatus, worstStatus } from "./stage7/nodeStatus";
 import { type LayoutNode, type Offset, pillNodeSize, solvePillLayout } from "./stage7/pillLayout";
 import { usePortTypes } from "./usePortTypes";
 
@@ -422,25 +427,41 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
   const execGroups = usePipeline((s) => s.execGroups);
   const view = usePills((s) => s.views[id] ?? "auto");
   const winner = useGroupWinner(group);
+  const issues = useProject((s) => s.checked?.issues);
+  const runs = useRun((s) => s.nodes);
   const folded = group.folded === true;
   const nameOf = {
     best_of: t("canvas.exec_group.best_of", { defaultValue: "Best of" }),
     one_of: t("canvas.exec_group.one_of", { defaultValue: "One of" }),
     all_of: t("canvas.exec_group.all_of", { defaultValue: "All of" }),
   };
+  // What the engine says, or the last run said, about one block of the group.
+  const statusOf = (nodeId: string): NodeStatus | undefined => {
+    const run = runs[nodeId];
+    if (run?.state === "error") return { kind: "locked", text: nodeErrorText(run.error, t) };
+    return issueStatus(
+      (issues ?? []).filter(
+        (i) => i.node_id === nodeId && i.code !== "PIPELINE_REQUIRED_INPUT_MISSING",
+      ),
+      nodes.find((n) => n.id === nodeId)?.data.blockId ?? "",
+      t,
+    );
+  };
   const modelOf = (g: ExecGroup): ExecutableGroup => ({
     ...g,
     id: g.group_id,
     members: (g.members ?? []).map((member): GroupMember => {
       const inner = execGroups.find((other) => other.group_id === member);
+      const status = worstStatus(leavesOf(member, execGroups).map(statusOf));
       if (inner !== undefined) {
-        return { id: member, label: nameOf[inner.kind], group: modelOf(inner) };
+        return { id: member, label: nameOf[inner.kind], status, group: modelOf(inner) };
       }
       const node = nodes.find((n) => n.id === member);
       if (node === undefined) return { id: member, label: member };
       return {
         id: member,
         label: blockName(node, t),
+        status,
         tries: settingsOf(node.data),
         scaling: SCALING_BLOCKS.has(node.data.blockId),
       };
@@ -456,8 +477,14 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
     };
   }, [id, isOpen]);
   const outermost = parentGroup(id, execGroups) === null;
+  const settingsChanged = () => {
+    const [first = ""] = leavesOf(id, execGroups);
+    const wires = chainedEdges(usePipeline.getState().edges, execGroups);
+    markStale(downstreamNodeIds(first, [...wires]));
+  };
   return (
     <div
+      className="group/exec"
       // A selection elsewhere must not be dragged along with the frame.
       onPointerDownCapture={() => {
         const { nodes: all, onNodesChange } = usePipeline.getState();
@@ -481,6 +508,24 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
         selected={picked}
       >
         <GroupEnds folded={folded} height={groupLayout(group.kind, sizes).height} />
+        {!folded && group.kind !== "all_of" && (
+          // Above the frame, clear of its blocks; shown while the group is picked or has the focus.
+          <div
+            className={`nodrag nopan nokey bg-surface border-node-border absolute bottom-full left-0 mb-1 w-max rounded-lg border px-2 ${
+              picked ? "" : "invisible group-focus-within/exec:visible"
+            }`}
+          >
+            <GroupSettingsEditor
+              groupId={id}
+              labels={{
+                allow_skip: t("canvas.exec_group.allow_skip"),
+                scaling_last: t("canvas.exec_group.scaling_last"),
+                allow_none: t("canvas.exec_group.allow_none"),
+              }}
+              onChanged={settingsChanged}
+            />
+          </div>
+        )}
       </ExecutableGroupFrame>
     </div>
   );
@@ -901,6 +946,23 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       }),
     [],
   );
+  // Block → Rename block and Change data source act on the one selected block.
+  const renameChosen = useEffectEvent(() => {
+    if (chosen.length === 1 && chosen[0] !== undefined)
+      useRenameBlock.setState({ id: chosen[0].id });
+  });
+  const changeChosenSource = useEffectEvent(() => {
+    if (chosen.length === 1 && chosen[0] !== undefined) onOpenChangeDataSource?.(chosen[0].id);
+  });
+  const hasSourceDialog = onOpenChangeDataSource !== undefined;
+  useEffect(() => registerCommandHandler("block.rename", () => renameChosen()), []);
+  useEffect(
+    () =>
+      hasSourceDialog
+        ? registerCommandHandler("block.change_source", () => changeChosenSource())
+        : undefined,
+    [hasSourceDialog],
+  );
   // `Enter` on the focused block, or on the canvas with one block selected. On a control inside a
   // block (Run, a badge) it presses that control.
   const onEnter = useEffectEvent((event: KeyboardEvent) => {
@@ -1004,6 +1066,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
   useEffect(() => {
     useCanvasView.setState({ entered: null, region: null, notes: [], tool: "select" });
+    useRenameBlock.setState({ id: null }); // block ids start again in every pipeline
     usePanel.getState().closePanel(); // block ids start again in every pipeline
   }, [active]);
   useEffect(() => {
@@ -1089,7 +1152,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           by === undefined
             ? n
             : { ...n, position: { x: n.position.x + by.dx, y: n.position.y + by.dy } };
-        return block === undefined ? at : { ...at, ariaLabel: t(block.title_key) };
+        return block === undefined ? at : { ...at, ariaLabel: n.data.label ?? t(block.title_key) };
       }),
     [nodes, blocks, drawing.offsets, t],
   );
@@ -1502,6 +1565,15 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         const found = nodes.find((n) => n.id === id);
         if (found !== undefined) useLearn.getState().openLearn(found.data.blockId);
       }}
+      onRename={(id) => {
+        useRenameBlock.setState({ id });
+      }}
+      onSettings={(id) => {
+        useCanvasView.getState().setFocusMode(false);
+        openBlockPanel(id);
+      }}
+      onChangeSource={onOpenChangeDataSource}
+      hasSource={(id) => nodes.some((n) => n.id === id && n.data.blockId === "data.dataset")}
       onDuplicate={(id) => {
         duplicate(actsOn(id));
       }}
@@ -1650,7 +1722,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         }}
       >
         <Background gap={16} size={1} color="var(--border)" />
-        {inGroup === null && <CanvasNotes key={active ?? "none"} />}
+        <RenameBlockDialog key={`rename-${active ?? "none"}`} />
+        {inGroup === null && <CanvasNotes key={`notes-${active ?? "none"}`} />}
         <Overview hasNodes={nodes.length > 0} />
         <CanvasControls
           onFit={fitAll}
@@ -1693,6 +1766,21 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
             onGroup={() => {
               groupSelection(groupLabel);
             }}
+            // A group of one is no group yet: two of the selected blocks must fit.
+            canExecGroup={(kind) => membersOf(kind, chosen, execGroups) >= 2}
+            onExecGroup={(kind) => {
+              usePipeline.getState().addExecGroup(
+                kind,
+                chosen.map((n) => n.id),
+              );
+            }}
+            onValidate={
+              canValidate(chosen, blocks ?? [])
+                ? () => {
+                    addValidation(blocks ?? [], compatibility);
+                  }
+                : undefined
+            }
             onFrame={() => {
               frameSelection(frameLabel);
             }}

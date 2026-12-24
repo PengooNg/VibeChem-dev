@@ -3,8 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ChartStyle } from "./explorationCharts";
 import type { TableMatrix } from "./explorationData";
-import { registerThemeRedraw, viridis } from "./palette";
+import { chartFont, titleGap } from "./figureStyle";
+import { registerThemeRedraw, scaleColour } from "./palette";
 import { formatValue } from "./units";
 
 export interface HeatmapModel extends TableMatrix {
@@ -14,6 +16,7 @@ export interface HeatmapModel extends TableMatrix {
   xLabel: string;
   yLabel: string;
   valueLabel: string;
+  style?: ChartStyle;
 }
 
 interface Layout {
@@ -49,24 +52,28 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
       const ctx = target.getContext("2d");
       if (ctx === null) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const { style = {} } = model;
+      const { palette = "okabe_ito" } = style;
+      const { font, em: rem } = chartFont(style, token);
+      const gap = titleGap(style);
+      const bar = style.legendPosition !== "none"; // the colour bar is the legend of a heat map
       const surface = token("--surface");
       const text = token("--text");
       const muted = token("--text-muted");
       const border = token("--border");
       ctx.fillStyle = surface;
       ctx.fillRect(0, 0, width, height);
-      ctx.font = `${String(rem * 0.75)}px ${token("--font-ui")}`;
+      ctx.font = font;
+      const left = rem * 5 + gap;
       const current = {
-        left: rem * 5,
+        left,
         top: rem * 1.5,
-        width: Math.max(1, width - rem * 10.5),
-        height: Math.max(1, height - rem * 4.5),
+        width: Math.max(1, width - left - rem * (bar ? 5.5 : 1)),
+        height: Math.max(1, height - rem * 4.5 - gap),
       };
       layout.current = current;
       const cellWidth = current.width / Math.max(1, model.cols);
       const cellHeight = current.height / Math.max(1, model.rows);
-      const domain = model.max > model.min ? model.max - model.min : 1;
       const surface2 = token("--surface-2") || surface;
       for (let row = 0; row < model.rows; row++) {
         for (let col = 0; col < model.cols; col++) {
@@ -74,7 +81,7 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
           ctx.fillStyle =
             value === undefined || !Number.isFinite(value)
               ? surface2
-              : viridis((value - model.min) / domain);
+              : scaleColour(palette, value, model.min, model.max);
           ctx.fillRect(
             current.left + col * cellWidth,
             current.top + row * cellHeight,
@@ -120,11 +127,12 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
       ctx.fillText(model.yLabel, 0, 0);
       ctx.restore();
 
+      if (!bar) return;
       const barX = current.left + current.width + rem;
       const barWidth = rem * 0.8;
       const segments = 40;
       for (let i = 0; i < segments; i++) {
-        ctx.fillStyle = viridis(1 - i / (segments - 1));
+        ctx.fillStyle = scaleColour(palette, segments - 1 - i, 0, segments - 1);
         ctx.fillRect(
           barX,
           current.top + (i * current.height) / segments,

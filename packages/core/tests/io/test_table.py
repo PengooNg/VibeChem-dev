@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import vibechem_core.io.table as table_module
 from vibechem_core.errors import VibeChemError
 from vibechem_core.io import (
     IMPORT_AXIS_MISMATCH,
@@ -389,6 +390,20 @@ def test_malformed_xlsx(tmp_path: Path, make: Callable[[Path], Path]) -> None:
     with pytest.raises(VibeChemError) as err:
         read_table(make(tmp_path))
     assert dict(err.value.params) == {"reason": "corrupt"}
+
+
+def test_xlsx_that_unpacks_to_too_much_is_refused_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A zip bomb: small on disk, larger than the memory once unpacked."""
+    path = _xlsx_with_sheet_xml(tmp_path, b"<worksheet>" + b" " * 1_000_000)
+    monkeypatch.setattr(table_module, "MAX_XLSX_BYTES", 500_000)
+    with pytest.raises(VibeChemError) as err:
+        read_table(path)
+    assert dict(err.value.params) == {"reason": "corrupt"}
+    assert "unpacks to" in str(err.value.__cause__)
+    with pytest.raises(VibeChemError):
+        table_module.list_sheets(path)
 
 
 def test_xlsx_entity_expansion_is_rejected(tmp_path: Path) -> None:

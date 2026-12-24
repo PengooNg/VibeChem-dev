@@ -21,6 +21,7 @@ from typing import Any, cast
 import numpy as np
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, State, parse_params
+from vibechem_core.blocks.model._classify import single_class_state
 from vibechem_core.blocks.model._external_y import attach_external_y
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.permutation import (
@@ -275,16 +276,16 @@ def _run_subgraph(
         train_kwargs = {to_p: train_vals[(fn, fp)] for to_p, fn, fp in step.inputs}
 
         if step.fitted:
-            state = cast(
-                State,
-                _call_block(
-                    block.fit,
-                    train_kwargs,
-                    parsed,
-                    run_seed,
-                    f"{scope_tag}:{step.node_id}:fit",
-                ),
-            )
+            tag = f"{scope_tag}:{step.node_id}:fit"
+            try:
+                state = cast(State, _call_block(block.fit, train_kwargs, parsed, run_seed, tag))
+            except BlockInputError as exc:
+                # a fold (``val_ds``) of the shuffled rows that trains on one class (N29)
+                data = train_kwargs.get("spectra")
+                one = single_class_state(block.block_id, data, exc) if val_ds is not None and isinstance(data, SpectralDataset) else None  # fmt: skip
+                if one is None:
+                    raise
+                state = one
             for sp in step.state_ports:
                 train_vals[(step.node_id, sp)] = state
                 if val_vals is not None:

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -35,10 +37,13 @@ def select(**values: object) -> SpectralDataset:
 
 def test_metadata_and_default_keeps_everything() -> None:
     meta = Select.metadata()
+    assert meta.version == "1.1.0"  # results cached before the Factor filter are not served
     assert meta.fitted is False
     assert [name for name, _ in meta.params] == [
         "row_mode",
         "row_sample_ids",
+        "filter_column",
+        "filter_values",
         "column_mode",
         "column_ranges",
         "reason",
@@ -145,3 +150,121 @@ def test_invalid_mode_is_rejected_by_parse_params() -> None:
         "reason": "not_a_choice",
         "value": "keep",
     }
+
+
+# ---- Factor / Replicate filter ---------------------------------------------------------
+
+
+def factors() -> SpectralDataset:
+    """Six rows: Cultivar A A A B B B, Farm North South (blank) North South South."""
+    return SpectralDataset(
+        np.arange(18, dtype=np.float64).reshape(6, 3),
+        Axis([100.0, 200.0, 300.0], "nm"),
+        signal_unit="absorbance",
+        sample_ids=["s0", "s1", "s2", "s3", "s4", "s5"],
+        row_index=[10, 11, 12, 13, 14, 15],
+        source_id="ds_test",
+        group_ids=["r1", "r1", "r2", "r2", "r3", "r3"],
+        classes=["low", "high", "low", "high", "low", "high"],
+        class_column="grade",
+        metadata={
+            "Cultivar": np.array(["A", "A", "A", "B", "B", "B"]),
+            "Farm": np.array(["North", "South", " ", "North", "South", "South"]),
+            "dose": np.array([1.0, 2.5, np.nan, 1.0, 2.5, 3.0]),
+            "Dose, mg/L": np.array(["1", "2", "1", "2", "1", "2"]),
+        },
+    )
+
+
+def kept(**values: object) -> list[int]:
+    out = Select().apply(factors(), parse_params(SelectParams, values))
+    return [int(i) - 10 for i in out.row_index]
+
+
+@pytest.mark.parametrize(
+    ("column", "values", "matching"),
+    [
+        ("Cultivar", "A", [0, 1, 2]),
+        ("Farm", " South ,North", [0, 1, 3, 4, 5]),
+        ("dose", "1, 2.5", [0, 1, 3, 4]),  # numbers as they are shown: 1.0 is "1"
+        ("Dose, mg/L", "2", [1, 3, 5]),  # one column whose name holds a comma
+        ("Replicate", "r1, r3", [0, 1, 4, 5]),
+        ("group", "r2", [2, 3]),
+        ("group_id", "r2", [2, 3]),
+        ("__replicate__", "r2", [2, 3]),
+        ("class", "high", [1, 3, 5]),
+        ("grade", "high", [1, 3, 5]),  # the class under its own column name
+        ("Cultivar, Farm", "A \u00d7 North, B \u00d7 South", [0, 4, 5]),
+        ("Cultivar, Farm", "A x North,B X South", [0, 4, 5]),
+        ("Farm, Replicate", "South x r3", [4, 5]),
+    ],
+)
+def test_factor_filter_include_and_exclude(column: str, values: str, matching: list[int]) -> None:
+    given = {"filter_column": column, "filter_values": values}
+    assert kept(**given) == matching
+    # a row with an empty cell matches nothing, so exclude keeps it
+    assert kept(row_mode="exclude", **given) == [i for i in range(6) if i not in matching]
+
+
+def test_factor_filter_is_off_until_column_and_values_are_set() -> None:
+    assert kept(filter_column="Cultivar") == list(range(6))
+    assert kept(filter_values="A") == list(range(6))
+
+
+def test_metadata_column_wins_over_the_replicate_and_class_names() -> None:
+    data = make_dataset()
+    named = dataclasses.replace(data, metadata={"group": np.array(["p", "q", "p", "q"])})
+    params = parse_params(SelectParams, {"filter_column": "group", "filter_values": "q"})
+    assert Select().apply(named, params).sample_ids == ("b", "d")
+
+
+def test_factor_filter_composes_with_sample_ids_and_columns() -> None:
+    given: dict[str, object] = {
+        "row_sample_ids": "s5, s0, s1",
+        "filter_column": "Cultivar",
+        "filter_values": "A",
+    }
+    assert kept(**given) == [0, 1]
+    assert kept(row_mode="exclude", **given) == [3, 4]
+    params = parse_params(
+        SelectParams, {**given, "column_mode": "include", "column_ranges": [[150, 300]]}
+    )
+    out = Select().apply(factors(), params)
+    np.testing.assert_array_equal(out.X, [[1, 2], [4, 5]])
+    assert out.metadata is not None
+    assert out.metadata["Farm"].tolist() == ["North", "South"]
+    assert out.history[-1] == (
+        "Select(rows=include 2, filter=Cultivar: A, cols=include 2, reason='')"
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "params"),
+    [
+        ({"filter_column": "nope", "filter_values": "A"},
+         {"param_id": "filter_column", "value": "nope"}),
+        ({"filter_column": "Cultivar, nope", "filter_values": "A"},
+         {"param_id": "filter_column", "value": "nope"}),
+        ({"filter_column": ",", "filter_values": "A"}, {"param_id": "filter_column"}),
+        ({"filter_column": "Cultivar", "filter_values": "A, C"},
+         {"param_id": "filter_values", "value": "C"}),
+        ({"filter_column": "Cultivar", "filter_values": "A, B", "row_mode": "exclude"},
+         {"param_id": "filter_values"}),
+        ({"filter_column": "Cultivar", "filter_values": "A", "row_sample_ids": "s4"},
+         {"param_id": "filter_values"}),  # each keeps rows, both together none
+    ],
+)  # fmt: skip
+def test_factor_filter_errors(values: dict[str, object], params: dict[str, str]) -> None:
+    with pytest.raises(ParamError) as info:
+        kept(**values)
+    assert info.value.code == BLOCK_PARAM_INVALID
+    assert dict(info.value.params) == {"reason": "constraint", **params}
+
+
+@pytest.mark.parametrize("name", ["Replicate", "class"])
+def test_factor_filter_needs_the_replicate_or_class_it_names(name: str) -> None:
+    data = dataclasses.replace(make_dataset(), group_ids=None)
+    params = parse_params(SelectParams, {"filter_column": name, "filter_values": "g1"})
+    with pytest.raises(ParamError) as info:
+        Select().apply(data, params)
+    assert info.value.params["param_id"] == "filter_column"

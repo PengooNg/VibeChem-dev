@@ -42,6 +42,8 @@ export async function withApp(
     const env: Record<string, string> = {
       ...(process.env as Record<string, string>),
       VIBECHEM_E2E: "1",
+      // Results are cached in the throwaway profile, never in the user's own cache folder.
+      VIBECHEM_CACHE_DIR: join(profile, "engine-cache"),
     };
     delete env["ELECTRON_RENDERER_URL"];
     const renderer = `http://localhost:${String(RENDERER_PORT)}`;
@@ -196,11 +198,17 @@ export async function closeDrawer(window: Page): Promise<void> {
 
 /**
  * Select a finished block by its title (its glyph is the Run button) and check the size of its
- * output, "samples × variables", in the Data tab of the Right drawer.
+ * output, "samples × variables", in the Data tab of the Right drawer. `fullName` is the name there of
+ * a block whose card shows a short one.
  */
-export async function expectOutputShape(window: Page, title: Locator, shape: string) {
+export async function expectOutputShape(
+  window: Page,
+  title: Locator,
+  shape: string,
+  fullName?: string,
+) {
   await title.click();
-  const name = await title.innerText();
+  const name = fullName ?? (await title.innerText());
   const data = await openDrawerTab(window, "Data");
   await expect(
     data

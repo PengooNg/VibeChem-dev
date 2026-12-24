@@ -5,7 +5,7 @@
 ## Now
 | Phase | Branch | Phase PR | Last merged step | Next step | Updated | Machine |
 |---|---|---|---|---|---|---|
-| 7 | `t7-phase7-work` | #232 (→ `phase-7`) | `T6.21` (`#180`, merged `2026-12-18`) | Track 0 committed & pushed; waiting for Quan's `phase7-feedback-form.xlsx` + `UI-sources.xlsx` | 2026-12-20 | work-pc |
+| 7 | `t7-phase7-work` | #232 (→ `phase-7`) | `T6.21` (`#180`, merged `2026-12-18`) | Stage-by-stage audit of Stages 0S–10 (skipped, partial and changed items), then the `T7.99` gate | 2026-12-24 | work-pc |
 
 ## Needs you
 - 2026-12-20 · T7.00 · action · Remove `"superpowers@claude-plugins-official": true` from `.claude/settings.json` (Quan-only file).
@@ -15,6 +15,7 @@
 ## Step log
 | Date | Step | Result | PR | Size est → actual (cp) | Reuse decision | Notes | Model |
 |---|---|---|---|---|---|---|---|
+| 2026-12-24 | T7.00–T7.10 (Stages 0S–10) | Phase 7 overhaul committed: 0S dependency overrides; 1 bug fixes; 2 engine speed, limits and kept settings; 3 window frame, themes and menu; 4 canvas (Guided mode removed); 5 import window; 6 block panel, Right drawer and result viewers; 7 `validate.validation`, groups and pipeline format 3; 8 plot blocks, figure composer and reports (bottom drawer removed); 9 profiles, hints, Learn pages and animations, crash recovery, problem reports; 10 installer trim, translation CSV and loader, `zh`, SIMPLS default. | #232 | not recorded | — | Written from the git log, not from stage reports; the checklist audit of skipped and partial items is still open | — |
 | 2026-12-20 | T7.00 cp5 | Track 0 harness reset: vendored MIT `taste-skill` (hooks stripped), removed 13 redundant skills + 9 stale handoffs, archived Phases 0–6 docs/decisions/closed risks under `docs/archive/`, added `UI_GUIDE.md` §1.3 Color Principle, updated Phase 7 two-tier evaluation scheme (`deepseek-v4.1-flash` swarm, fast worker proxy, once-per-section cleanroom gate, Emil Kowalski + Taste Skill UI critique). | #232 | S: 1 → 1 | vendor `Leonxlnx/taste-skill` (MIT) | `check_doc_refs.py`, `scripts/tests/`, and `check.py --fast` run before push | neon |
 | 2026-12-19 | T7.00 cp4 | Added cleaned VibeChem brand SVGs (`assets/brand/`), multi-OS icons (`app/build/icon.{png,ico,icns}` + window icon), README/App/index.html wiring, unit test, and `PengooNg/orange3` + `PengooNg/orange-spectroscopy` fork pins (`THIRD_PARTY.md`, `TECH_STACK.md`). | #232 | S: 1 → 1 | Playwright Chromium + Pillow; no new dependency | `check.py --fast` PASS (2330 Python + 796 app tests) | neon |
 | 2026-12-18 | T7.00 cp2–cp3 | Added and simplified `docs/research/phase7-feedback-form.xlsx` (4-sheet zero-sort intake preloaded with 104 tests). | #232 | S: 1 → 2 | `openpyxl` (installed) | Reload verified (4 sheets, 10 DVs, 323 formulas) | neon |

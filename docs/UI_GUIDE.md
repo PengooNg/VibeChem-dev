@@ -11,7 +11,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 - **C2 Concentric radii.** A boxed element inside a padded rounded box uses `R_inner = R_outer − padding` (minimum 2 px). Tokens: `--radius-card` 8 px, `--radius-control` 6 px, `--radius-inner` 4 px. Never the same radius on parent and child.
 - **C3 Numbers.** Every number that changes or is compared uses JetBrains Mono or `tabular-nums`: timers, counters, parameter values, metrics, shapes ("120 × 1,557"), axis read-outs. Timers have a fixed width (`ch`). Units after a thin space (`12 nm`, `1 650 cm⁻¹`); `×` for shapes; minus sign `−`.
 - **C4 Surfaces.** Panels and nodes separate by `--surface` steps and 1 px `--border` hairlines only. Elevation (`--shadow-float`) only on floating layers: popover, menu, tooltip, drag preview, refusal note, floating bar. Rings (0 blur: focus, selection) and inset shadows (class edge) are not elevation. Dark mode floating layers add `inset 0 1px 0 rgb(255 255 255 / 0.04)`.
-- **C5 Neutrals.** Greys come from the active theme's neutral tokens (§2.1 warm ramp; §1.2 lists the four themes). No `#000000` or `#808080`, no greys outside the active theme's ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).*
+- **C5 Neutrals.** Greys come from the active theme's neutral tokens (§2.1 warm ramp; §1.2 lists the two themes). No `#000000` or `#808080`, no greys outside the active theme's ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).*
 - **C6 Colour = meaning.** As §1.2 and §2: hues only for class, state and data; never colour alone (shape, ring style or text too).
 - **C7 Motion.** Tokens: `--dur-1` 120 ms (hover, press, focus), `--dur-2` 180 ms (popover, menu, tooltip enter), `--dur-3` 240 ms (panel, dock). Exit = 0.7 × enter. Enter `--ease-out: cubic-bezier(0.16, 1, 0.3, 1)`; exit `--ease-in: cubic-bezier(0.4, 0, 1, 1)`. No bounce or overshoot. Buttons press with `active:scale-[0.98]`; never nodes or draggable rows. Chrome transitions ≤ 300 ms; longer motion only in Learn animations (`data-motion="explain"`). Under `prefers-reduced-motion` nothing loops or slides: state shows statically (queued ring still, progress arc still drawn); Learn animations show the end frame with step buttons. Only motion marked `data-motion="essential"` may run. Loops on the canvas are slow and linear: queued-ring dashes one turn per 4.8 s, running-edge dashes 0.6 s per 12 px; both stop under `prefers-reduced-motion`.
 - **C8 Hover intent.** Library tooltip and Learn popover open after 400 ms of rest, at once on keyboard focus; close after a 150 ms grace; moving the pointer into the popover keeps it open (Radix hoverable content with its pointer grace area). A fast sweep opens nothing. Dragging an entry closes and suppresses it. `Esc` closes. One transient surface at a time.
@@ -69,16 +69,14 @@ Shared by all three: no class stripe (class = glyph tint, 10 hues at equal OKLCH
 
 ## 2. Colour palette
 
-### 1.2 Themes — *decided by Quan, 2026-12-06*
-Four themes, same token names, chosen in settings (T4.06h; first start follows the OS):
-| Theme | Light/dark | Palette |
+### 1.2 Themes — *decided by Quan, 2026-12-06; two themes since Phase 7 (§1.3)*
+Two themes, Day and Night, with the same token names, chosen in the top bar or in Settings; first start follows the OS (T4.06h).
+| Theme | Light/dark | Shown as |
 |---|---|---|
-| daylight | light | direction A, cool near-white |
-| golden hour | light | A+B warm paper (default look of §1.1) |
-| moonlight | dark | direction A, cool dark |
-| campfire | dark | A+B warm dark ("desk lamp") |
-Components read tokens only. Contrast numbers are checked per theme; the exceptions in C1 and §2.3 apply to all four.
-*Built in T4.06h (2026-12-06):* `data-theme="daylight|golden-hour|moonlight|campfire"` on the root; values in `app/renderer/src/ui/tokens.css` (daylight and moonlight = the direction A values of §1.1 and the T4.06r prototype; class hues as §2.2). The choice is kept on this machine (renderer storage), the window chrome follows it (light or dark), and the theme setting sits in the top bar until a settings panel exists. Contrast on `--surface` (daylight / moonlight): `--text` 18.5 / 14.9, `--text-muted` 6.0 / 7.0 (5.3 / 6.4 on `--surface-2`), `--primary` 18.5 / 14.9, `--focus` 5.1 / 7.2, `--state-error` 5.6 / 5.1, `--state-warning` 4.2 / 8.8, `--node-border-selected` 6.0 / 7.0, class hues ≥ 4.4 / ≥ 7.9, `--state-ring` 2.1 / 2.4 (the §2.3 exception).
+| daylight | light | Day |
+| moonlight | dark | Night |
+Components read tokens only. Contrast is checked per theme (`app/renderer/src/ui/tokens.test.ts`).
+*Built:* `data-theme="daylight|moonlight"` on the root; values in `app/renderer/src/ui/tokens.css`. The retired names `golden-hour` and `campfire` are read as `daylight` and `moonlight`. The choice is kept on this machine (renderer storage) and the window chrome follows it.
 
 ### 1.3 Phase 7 Color Principle & Visual Reset Criteria
 *Added 2026-12-20; finalized 2026-12-22 (`plan_phase7.md` §1–§11, §14.2).* Apply these rules across Stages 0 and 3–10:
@@ -124,21 +122,19 @@ Components read tokens only. Contrast numbers are checked per theme; the excepti
 > 10 hues is the upper limit. Equal lightness makes some pairs collapse under colour-vision deficiency (R92 a), so class is always also shown by the glyph, the library group and the tooltip, never by colour alone. Final class names follow the card-sort study (S2).
 
 ### 2.3 Run states (F-02)
-*Revised by Quan, 2026-12-06 (T4.06r, A+B).* The ring around the node symbol is the state indicator. **No ring is ever filled.** The ring always carries the state's name (accessible name and tooltip), so colour is never the only cue. One grey, the same hue, for idle, ready to run, queued, the running track and done: `--state-ring`, barely darker than the node border (§1.1). The ring is drawn on every block, also an unconnected one, at every zoom; only `error` replaces it with the blocked sign. **Graphics-contrast exception, accepted by Quan 2026-12-06:** the ring grey is 2.0:1 (light) / 2.4:1 (dark) on `--surface`, below WCAG 1.4.11's 3:1, because the state is also carried by shape (gap, dashes, closed ring, progress arc, blocked sign) and by the accessible name and tooltip, so colour is never the only cue (C6). Red `--state-error` only for `error` (border and blocked sign); "check this result" never colours the border. Border and ring do not compete: the ring is only 1.3–1.4:1 against the node border. `--state-warning` only for the "check this result" mark. Stale is never red.
-| State | Ring | Node border | Symbol on hover |
-|---|---|---|---|
-| `idle`, not connected, no stored data | closed `--state-ring` (always drawn; Quan 2026-12-06) | `--node-border` | — |
-| `idle`, connected, nothing to compute | closed `--state-ring` | `--node-border` | Run |
-| ready to run (heavy block waiting, or `stale`; display rule, no API state) | `--state-ring` with a gap at 12 o'clock | `--node-border` | Run |
-| `queued` | dashed `--state-ring`, dashes rotating slowly: one turn in 4.8 s (Quan 2026-12-06: half the first speed); still under `prefers-reduced-motion` | `--node-border` | not hoverable |
-| `running` | `--primary` progress arc (% of parallel tasks done) over the `--state-ring` track + animated edge flow | `--node-border` | Stop |
-| `done` | closed `--state-ring` | `--node-border-done` (a step lighter than before) | Run |
-| `error` | no state ring: one thin `--state-error` blocked sign (a single circle with a slash, a little larger than the symbol, stroke about 1.3 px at near zoom: half the first draft; it takes the ring's place) over the symbol, which is slightly blurred and softened but stays recognisable, never fully covered (Quan 2026-12-06); message in inspector | `--state-error` | not hoverable |
-Selected: border `--node-border-selected` (same hue, darker) and one pixel bolder (a 0-blur ring, no layout shift), no `--focus` colour; a click on the empty canvas returns it to normal. Only computing blocks get the hover action (not Dataset), at every zoom, far included (Quan, 2026-12-06); at far zoom the hidden hit area reaches above and below the node (§0 C1 exception).
+*Since Phase 7 (§1.3, `plan_phase7.md` §6.2, §6.4; `app/renderer/src/canvas/BlockWidget.tsx`). This replaces the state ring of T4.06r: the symbol has no ring.* A state is never carried by colour alone: it has a shape (outline, badge icon) and a text (C6).
+| State | On the block card | Symbol on hover |
+|---|---|---|
+| never run, no result | pale symbol | Run |
+| done | no mark | Run |
+| running (manual run) | 3 px outline filling clockwise in `--focus`; queued shows only the pale track. An auto-run dims the symbol quietly, with no outline | Stop |
+| waits for Run | blue play badge, which runs the block | Run |
+| check this result | amber triangle badge | Run |
+| locked (cannot run, or the run failed) | red lock badge whose text says why and what to do | — |
 
-**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) looks like a `done` block (border `--node-border-done`, no red; revised by Quan, 2026-12-06), keeps the Run hover of a computing block, plus a small exclamation mark (`!` on `--state-warning`) at the node's top right, clear of the fit marker. The mark has the accessible name and tooltip "Check this result" (`canvas.check_result`); the warning text goes in the inspector and the tooltip. A `stale` or `error` look wins over this; the mark stays. No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
+At most one badge: Locked, else Wait for Run, else Warning; none while running. Stale is never red. Selected: a thicker border in `--node-border-selected`, no `--focus` colour; a click on the empty canvas returns it to normal. Only computing blocks get the hover action (not Dataset).
 
-**Data position marker:** pill "● Data here · 120 × 1,557" under the furthest `done` block on each branch. The dot (and the check of the "Leakage-safe" badge, §6) is drawn as a small SVG in `--state-done`, never a Unicode glyph, so it looks the same in every font and language; the strings hold only the words (Quan, 2026-12-10, T5.00b).
+**Check this result** (display rule, not a node state): a node whose run sent warnings the user should verify (§3 `log` events, level `warning`, with its `node_id`) shows the warning badge with the name "Check this result" (`canvas.check_result`). No new state, API field or accept action (decided by Quan, 2026-12-05; wired in T4.06b).
 
 ### 2.4 Data visualisation
 - Continuous Y: sequential perceptually-uniform map (viridis-family). Classes: ≤ 8 colourblind-safe categorical colours.

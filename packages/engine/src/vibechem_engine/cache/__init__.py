@@ -8,7 +8,7 @@ parameter change alters that task's keys and, through ``input_keys``, every key
 downstream.
 
 :class:`ResultCache` stores one :class:`~vibechem_core.block.State` per key in the
-project's ``cache/`` folder (layout: DATA_MODEL.md §6.6), with a size cap (least
+project's cache folder (``vibechem_engine.project.cache_dir``; layout: DATA_MODEL.md §6.6), with a size cap (least
 recently used entries go first) and a SHA-256 checksum per file: a damaged entry is
 deleted and reported as a miss, so the task is recomputed. ``key in cache`` compares file
 sizes only; a hit reads each file once and hashes the bytes it parses. ``used`` holds the keys
@@ -152,7 +152,7 @@ class _Entry:
 
 
 class ResultCache:
-    """The result cache in folder ``root`` (a project's ``cache/``), capped at ``cap_bytes``.
+    """The result cache in folder ``root`` (``project.cache_dir``), capped at ``cap_bytes``.
 
     Opening scans ``root/entries/`` (rebuilding the in-memory index) and deletes leftovers
     in ``root/tmp/``. One engine process owns the folder; the methods are thread-safe

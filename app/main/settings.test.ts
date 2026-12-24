@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/settings.test.ts — the settings file and its replay to every engine start (R79).
 // @vitest-environment node
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -84,6 +84,19 @@ describe("settings file", () => {
     store.save({ cores_to_use: 3 });
     expect(store.read()).toEqual({ cores_to_use: 3 });
     expect(readFileSync(`${file}.bak`, "utf8")).toBe(text);
+  });
+
+  it("never moves aside or replaces a file it cannot read", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // A folder in the file's place: reading fails, but not with "not found" (a locked file does so).
+    mkdirSync(file, { recursive: true });
+    const store = createSettingsStore(file);
+
+    expect(store.read()).toEqual({});
+    expect(() => {
+      store.save({ cores_to_use: 3 });
+    }).toThrow();
+    expect(readdirSync(join(folder, "user"))).toEqual(["settings.json"]);
   });
 
   it("drops values the engine would refuse, and unknown names", () => {

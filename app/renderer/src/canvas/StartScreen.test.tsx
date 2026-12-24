@@ -52,14 +52,21 @@ const CORN = { dataset_id: "ds_2", name: "Corn", n_samples: 80, n_variables: 155
 
 function show(props: Partial<StartScreenProps> = {}) {
   const onImport = vi.fn();
+  const onExampleData = vi.fn();
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <StartScreen projectId="prj_1" importError={null} onImport={onImport} {...props} />
+      <StartScreen
+        projectId="prj_1"
+        importError={null}
+        onImport={onImport}
+        onExampleData={onExampleData}
+        {...props}
+      />
     </QueryClientProvider>,
   );
-  return onImport;
+  return { onImport, onExampleData };
 }
 
 /** Levels of the headings, in reading order. */
@@ -92,10 +99,12 @@ describe("StartScreen without a project", () => {
 
 describe("StartScreen with an empty project", () => {
   it("imports data and shows the templates, without an empty dataset list", async () => {
-    const onImport = show();
+    const { onImport, onExampleData } = show();
     await screen.findByRole("button", { name: /Explore: PCA/ });
     fireEvent.click(screen.getByRole("button", { name: "Import data" }));
     expect(onImport).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Example data" }));
+    expect(onExampleData).toHaveBeenCalledOnce();
     expect(screen.getByRole("heading", { name: "Start from a template" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Use an existing dataset" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();

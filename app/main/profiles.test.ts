@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createProfilesStore, type ProfileSettings } from "./profiles";
+import { createProfilesStore, type ProfileSettings, readProfileFile } from "./profiles";
 import { createSettingsStore } from "./settings";
 
 const SETTINGS: ProfileSettings = {
@@ -177,6 +177,16 @@ describe("profiles", () => {
     expect(readFileSync(settingsFile, "utf8")).toBe(settingsBefore);
     expect(readFileSync(projectFile, "utf8")).toBe('{"default_seed":1}');
     expect(readdirSync(folder).sort()).toEqual(["project.json", "user"]);
+  });
+});
+
+describe("a file to import", () => {
+  it("is read up to 5 MB and refused above it, by its size on disk", () => {
+    const path = join(folder, "import.json");
+    writeFileSync(path, "x".repeat(5_000_000));
+    expect(readProfileFile(path)).toHaveLength(5_000_000);
+    writeFileSync(path, "x".repeat(5_000_001));
+    expect(() => readProfileFile(path)).toThrow("too large");
   });
 });
 

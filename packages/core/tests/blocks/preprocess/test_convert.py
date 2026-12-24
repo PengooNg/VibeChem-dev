@@ -15,7 +15,7 @@ from vibechem_core.blocks.preprocess import BLOCK_VALUES_NOT_POSITIVE
 from vibechem_core.blocks.preprocess.convert import Convert, ConvertParams
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale, ShiftScaleParams
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, ParamError
 from vibechem_core.testing import assert_close, assert_reference
 
 LOG2 = 0.30102999566398120  # log10(2)
@@ -117,3 +117,12 @@ def test_shift_scale_matches_hand_calculation() -> None:
 def test_shift_scale_defaults_are_identity() -> None:
     x = [[1.5, -2.0, 3.25]]
     assert_close(shift_scale(x).X, x, rtol=0, atol=0, name="identity")
+
+
+@pytest.mark.parametrize(("name", "value"), [("scale", 1e308), ("offset", 1.79e308)])
+def test_a_shift_scale_beyond_the_number_range_names_the_parameter(name: str, value: float) -> None:
+    """B32-B39: it was a ValueError about the data."""
+    data = make_dataset([[1e307, 50.0]])
+    with pytest.raises(ParamError) as err:
+        ShiftScale().apply(data, parse_params(ShiftScaleParams, {name: value}))
+    assert (err.value.params["param_id"], err.value.params["reason"]) == (name, "constraint")

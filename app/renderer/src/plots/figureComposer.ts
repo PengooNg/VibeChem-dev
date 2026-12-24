@@ -534,7 +534,7 @@ export async function exportFigure(
   });
 }
 
-function joinFolder(folderPath: string, fileName: string): string {
+export function joinFolder(folderPath: string, fileName: string): string {
   if (folderPath.endsWith("/") || folderPath.endsWith("\\")) return `${folderPath}${fileName}`;
   const separator = folderPath.includes("\\") && !folderPath.includes("/") ? "\\" : "/";
   return `${folderPath}${separator}${fileName}`;

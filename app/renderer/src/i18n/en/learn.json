@@ -120,7 +120,6 @@
       "average": {
         "summary": "Combines replicate spectra into one mean or median spectrum per group.",
         "overview": "Average collapses multiple replicate measurements that share a group label into a single representative spectrum. It averages both X and numeric responses/metadata over non-NaN entries without fitting across groups, and preserves group labels so downstream group-aware validation stays consistent.",
-        "intuition": "Replaces repeated scans of the same sample with one cleaner spectrum, reducing random measurement noise before modelling.",
         "popover_use": "Averaging triplicate NIR, IR, or Raman scans of each physical sample before splitting or calibration.",
         "sym": {
           "x_bar": "mean intensity of group g at channel j",
@@ -145,7 +144,6 @@
       "dataset": {
         "summary": "Loads an imported spectral dataset into the pipeline.",
         "overview": "Dataset is the entry source block of a pipeline. It supplies the spectral matrix X, the shared spectral axis, optional response targets Y, class labels, group IDs, and sample metadata to downstream blocks without modifying values.",
-        "intuition": "Acts as the starting tap for a workflow, feeding your imported spectra and sample annotations into preprocessing, exploration, or modelling.",
         "popover_use": "Starting any analysis pipeline from a dataset imported into the current VibeChem project.",
         "sym": {
           "X": "spectral matrix with n samples and p spectral channels",
@@ -164,7 +162,6 @@
       "impute": {
         "summary": "Detects, removes, or fills missing (NaN) values in the spectral matrix.",
         "overview": "Impute handles missing entries in X by replacing them with column statistics learned on training rows (mean, median, most frequent, or a constant), dropping rows or training-flagged columns with NaN, or raising an error. Fitted on training rows so validation and test sets never leak statistics or change channel count.",
-        "intuition": "Repairs or removes gaps in the spectral matrix using only training-set rules so downstream math never hits NaN.",
         "popover_use": "Cleaning datasets with missing channels or detector dropouts right after the Dataset block.",
         "sym": {
           "x_tilde": "output value for sample i at channel j",
@@ -185,7 +182,6 @@
       "interpolate": {
         "summary": "Resamples spectra onto a shared wavelength or wavenumber axis.",
         "overview": "Interpolate evaluates every spectrum on a new spectral axis taken from either a second dataset or a uniform linear grid. It interpolates only inside contiguous non-NaN segments and applies the chosen fill mode outside them. Not fitted; each spectrum is resampled on its own.",
-        "intuition": "Re-grids spectra onto matching axis points so measurements from different instruments or scan settings can be compared or combined.",
         "popover_use": "Aligning spectra from two spectrometers or harmonising slightly shifted wavenumber grids.",
         "sym": {
           "x_tilde": "resampled intensity of sample i at target axis position λ'_k",
@@ -212,7 +208,6 @@
       "select": {
         "summary": "Keeps or excludes specific samples by ID and spectral channels by axis ranges.",
         "overview": "Select subsets a dataset along rows (by sample_id) and/or along the spectral axis (by wavelength or wavenumber ranges), keeping all sample annotations aligned. Not fitted; it records an optional reason in the dataset history for auditability.",
-        "intuition": "Filters out confirmed outlier samples or unwanted spectral regions while keeping a clear record of what was excluded and why.",
         "popover_use": "Excluding confirmed outlier samples or masking uninformative regions such as water or diamond-ATR bands.",
         "sym": {
           "s_i": "sample_id of row i",
@@ -223,6 +218,8 @@
         "param_row_mode_range": "include, exclude",
         "param_row_mode_effect": "Determines whether the listed sample IDs are kept (include) or removed (exclude).",
         "param_row_sample_ids_effect": "Comma-separated list of sample IDs to include or exclude; leave blank to keep all rows.",
+        "param_filter_column_effect": "Names the sample factor (metadata column) whose values choose the rows.",
+        "param_filter_values_effect": "Comma-separated factor values to match; row_mode sets whether matching rows are kept (include) or removed (exclude).",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "Keeps all channels (all), only channels inside column_ranges (include), or channels outside them (exclude).",
         "param_column_ranges_effect": "One or more inclusive [lo, hi] intervals in axis units used when column_mode is include or exclude.",
@@ -236,7 +233,6 @@
       "transform_columns": {
         "summary": "Applies log10, ln, square root, a power or 1/x to chosen Y or metadata columns.",
         "overview": "Transform columns first adds a fixed offset to each value of the chosen columns, then applies one elementary function. The result replaces the column or is added as a new one named after the column and the method. The spectra (X) never change. Nothing is learned from the data, so the block is safe inside cross-validation.",
-        "intuition": "A logarithm turns equal ratios into equal steps, so a few very large reference values no longer dominate the fit.",
         "popover_use": "Taking log10 of a concentration that spans several orders of magnitude before PLS calibration.",
         "sym": {
           "z": "transformed value",
@@ -267,7 +263,6 @@
       "correlation": {
         "summary": "Computes Pearson or Spearman correlations between spectra and responses, samples, or wavelengths.",
         "overview": "Correlation measures linear (Pearson) or rank-monotonic (Spearman) association across three views: each wavelength against reference Y (correlation spectrum), all pairs of samples (n × n matrix), or all pairs of wavelengths (p × p matrix). Not fitted.",
-        "intuition": "Highlights which spectral bands rise or fall together with a target property, or which samples and wavelengths behave similarly.",
         "popover_use": "Quickly spotting wavelength regions correlated with a concentration target before modelling.",
         "sym": {
           "r": "Pearson correlation coefficient between vectors u and v (for Spearman, u and v are replaced by their ranks)",
@@ -289,7 +284,6 @@
       "hierarchical": {
         "summary": "Groups spectra into a hierarchical tree (dendrogram) and cuts it into clusters.",
         "overview": "Hierarchical clustering starts with each spectrum as its own cluster and repeatedly merges the two closest clusters using the chosen distance metric and linkage rule. It outputs both the full merge tree (dendrogram) and flat cluster labels cut by cluster count or merge height. Not fitted.",
-        "intuition": "Builds a family tree of spectra so you can see how tightly samples group and at what similarity level clusters split apart.",
         "popover_use": "Exploring natural sample groupings or batch structure in IR, Raman, or NIR datasets without fixing k upfront.",
         "sym": {
           "d_ward": "Ward linkage merge distance between clusters A and B (minimises increase in within-cluster variance)",
@@ -318,7 +312,6 @@
       "integrate": {
         "summary": "Computes band areas, peak heights, peak positions, or point intensities over wavelength ranges.",
         "overview": "Band integration reduces each spectrum to scalar features across one or more user-defined intervals using the composite trapezoidal rule. It supports zero-referenced or linear-baseline-subtracted areas, absolute areas, peak heights, peak positions, and single-point lookups. Not fitted.",
-        "intuition": "Measures the area or height of specific chemical absorption bands, turning full spectra into interpretable univariate numbers.",
         "popover_use": "Quantifying isolated IR or Raman peak areas and band ratios for quick Beer–Lambert checks or mapping.",
         "sym": {
           "A": "integrated band area by the composite trapezoidal rule on ascending axis points",
@@ -340,7 +333,6 @@
       "kmeans": {
         "summary": "Partitions spectra into k clusters around learned centroids.",
         "overview": "k-Means finds k cluster centroids on the training spectra that minimise within-cluster squared Euclidean distance (inertia) using Lloyd's algorithm with k-means++ seeding. It is fitted: new spectra are assigned to the nearest training centroid without moving centroids.",
-        "intuition": "Finds k typical average spectra and assigns every sample to whichever prototype it resembles most closely.",
         "popover_use": "Unsupervised grouping of large spectral datasets or hyperspectral pixels into k distinct spectral types.",
         "sym": {
           "C_c": "set of training spectra assigned to cluster c",
@@ -368,7 +360,6 @@
       "pca": {
         "summary": "Compresses spectra into orthogonal principal components and computes Hotelling's T² and Q outlier statistics.",
         "overview": "Principal Component Analysis (PCA) mean-centres the training spectra and finds A orthogonal loading directions capturing maximum variance via full SVD. It computes sample scores, leverage, Hotelling's T² (distance inside the model plane), Q / SPE (residual distance off the plane), and statistical confidence limits. Fitted on training rows only.",
-        "intuition": "Rotates your spectral space onto a few main axes of variation so you can see sample clusters, trends, and outliers in two or three dimensions.",
         "popover_use": "Exploratory visualisation, outlier screening (T² vs Q), and checking spectral structure before supervised modelling.",
         "sym": {
           "X0": "mean-centred spectral matrix using training column means",
@@ -397,7 +388,6 @@
       "snr": {
         "summary": "Calculates per-wavelength signal-to-noise ratio, mean, or standard deviation across replicate groups.",
         "overview": "SNR per group partitions spectra by a grouping key and computes the replicate mean, standard deviation (with configurable ddof), or their ratio (mean / SD) at every spectral channel. Not fitted; outputs one spectrum per group.",
-        "intuition": "Shows which spectral regions are stable and repeatable across repeated scans, and which noisy ends should be cut.",
         "popover_use": "Auditing instrument repeatability and choosing reliable wavelength ranges from replicate measurements.",
         "sym": {
           "snr": "signal-to-noise ratio of group g at spectral channel j",
@@ -425,7 +415,6 @@
       "autoscale": {
         "summary": "Mean-centres each channel and divides by its training-set standard deviation.",
         "overview": "Autoscaling (unit-variance scaling) subtracts the training column mean and divides each channel by its training sample standard deviation (ddof = 1). Fitted on training rows only so validation and test sets reuse the exact training mean and scale.",
-        "intuition": "Gives every variable equal weight (variance 1) so small-intensity channels are not drowned out by large peaks.",
         "popover_use": "Scaling mixed-unit variables or making weak spectral features compete equally with strong bands.",
         "sym": {
           "x_tilde": "autoscaled value of sample i at channel j",
@@ -446,7 +435,6 @@
       "baseline": {
         "summary": "Estimates and subtracts smooth background baselines using polynomial, AsLS, airPLS, SNIP, rubber-band, or linear methods.",
         "overview": "Baseline correction removes slowly varying background offsets and curvature from each spectrum so peaks sit on zero. Six row-wise methods are provided: polynomial least squares, asymmetric least squares (AsLS), adaptive iteratively reweighted PLS (airPLS), SNIP clipping, lower convex hull (rubber-band), and linear endpoint subtraction. Not fitted.",
-        "intuition": "Traces the smooth floor underneath the spectral peaks and subtracts it so peak heights reflect chemical absorption or scattering.",
         "popover_use": "Removing Raman fluorescence backgrounds or tilted FTIR/NIR baselines before normalisation or modelling.",
         "sym": {
           "b_hat": "estimated baseline vector minimising weighted squared error plus smoothness penalty (AsLS / airPLS)",
@@ -480,7 +468,6 @@
       "convert": {
         "summary": "Converts between transmittance and absorbance, or turns reflectance into log(1/R) or Kubelka–Munk.",
         "overview": "Signal conversion applies standard optical transformations point by point: transmittance T to absorbance A, absorbance A to transmittance T, diffuse reflectance R to pseudo-absorbance log(1/R), or R to the Kubelka–Munk remission function f(R). Not fitted.",
-        "intuition": "Transforms raw detector ratios (transmittance or reflectance) into scales that are approximately linear with analyte concentration.",
         "popover_use": "Converting IR transmittance to absorbance or diffuse reflectance NIR/IR spectra to log(1/R) or Kubelka–Munk.",
         "sym": {
           "A": "absorbance (−log₁₀ T)",
@@ -499,7 +486,6 @@
       "cut": {
         "summary": "Keeps only the spectral channels inside one or more wavelength or wavenumber intervals.",
         "overview": "Range cut trims the spectral axis to the union of one or more inclusive [lo, hi] intervals while preserving original axis order (ascending or descending). Not fitted; it reduces noise and focuses downstream blocks on informative bands.",
-        "intuition": "Crops out noisy detector edges or uninformative dead zones so they cannot distort scatter correction, PCA, or calibration.",
         "popover_use": "Trimming noisy spectrum ends or selecting the fingerprint region before SNV, derivatives, or modelling.",
         "sym": {
           "J_keep": "set of retained channel indices in original axis order",
@@ -517,7 +503,6 @@
       "despike": {
         "summary": "Detects and replaces narrow cosmic-ray spikes in spectra without altering other points.",
         "overview": "Despike removes narrow, single- or few-channel cosmic-ray spikes using either the Whitaker–Hayes modified z-score of first differences or the Coca-López peak-width and prominence method. Only flagged spike points are replaced by local interpolation; every other point stays unchanged. Not fitted.",
-        "intuition": "Spots sudden needle-thin spikes that are far sharper than real vibrational bands and bridges across them cleanly.",
         "popover_use": "Removing cosmic-ray spikes from CCD Raman spectra before baseline correction, smoothing, or PCA.",
         "sym": {
           "d_k": "first difference between adjacent channels x_{k+1} and x_k",
@@ -547,7 +532,6 @@
       "detrend": {
         "summary": "Fits a polynomial in the spectral axis to each spectrum and subtracts it.",
         "overview": "Detrend fits a degree-D polynomial of the true spectral axis (mapped to [−1, 1] for numerical stability) to each spectrum by least squares and subtracts the fitted trend. Row-wise and not fitted; classically paired after SNV for diffuse reflectance NIR.",
-        "intuition": "Removes an overall linear tilt or gentle quadratic bow across each spectrum so baseline curvature does not carry over into modelling.",
         "popover_use": "Removing linear or quadratic baseline curvature from NIR spectra, especially right after SNV.",
         "sym": {
           "x_tilde": "detrended intensity of sample i at channel j",
@@ -568,7 +552,6 @@
       "emsc": {
         "summary": "Removes additive offset, polynomial baseline, and multiplicative scatter against a reference spectrum.",
         "overview": "Extended Multiplicative Signal Correction (EMSC) regresses each spectrum on a reference spectrum m plus polynomial baseline terms up to degree D, then subtracts the baseline and optionally divides by the fitted scatter slope b_i. Fitted: m is learned from training rows (or a second reference input).",
-        "intuition": "Generalises MSC by separating multiplicative path-length scatter from linear or quadratic baseline curvature in one simultaneous fit.",
         "popover_use": "Correcting both multiplicative scatter and curved baselines in NIR, FTIR, or Raman spectra.",
         "sym": {
           "x_i": "spectrum of sample i",
@@ -593,7 +576,6 @@
       "mean_centre": {
         "summary": "Subtracts the training-set mean of each spectral channel (or response column).",
         "overview": "Mean-centring shifts every column so its training-set mean is zero, without changing the relative variance of spectral channels. Fitted on training rows only so validation and test rows are shifted by the training mean.",
-        "intuition": "Moves the coordinate origin to the average spectrum so models focus on differences between samples rather than the shared average shape.",
         "popover_use": "Standard centring step before linear models or exploration when channels share the same physical unit.",
         "sym": {
           "x_tilde": "mean-centred value of sample i at channel j",
@@ -613,7 +595,6 @@
       "msc": {
         "summary": "Regresses each spectrum on a reference spectrum to remove additive offset and multiplicative scatter.",
         "overview": "Multiplicative Scatter Correction (MSC) models each spectrum as a linear function of a reference spectrum m (a_i + b_i·m) via ordinary least squares, then removes the offset a_i and divides by the slope b_i. Fitted: m defaults to the training-set mean spectrum (or an optional reference input).",
-        "intuition": "Lines every spectrum up against the average training spectrum so vertical shifts and path-length stretch match across samples.",
         "popover_use": "Removing additive and multiplicative light-scattering effects in diffuse reflectance NIR spectra.",
         "sym": {
           "x_i": "spectrum of sample i",
@@ -632,7 +613,6 @@
       "normalise": {
         "summary": "Scales each spectrum by its vector norm, min-max range, integrated area, or a metadata attribute.",
         "overview": "Normalisation divides each spectrum independently by a row-wise scalar so spectra of different total intensity, thickness, or concentration become comparable. Supports L2 vector norm, min-max [0, 1], trapezoidal area, and division by a positive numeric metadata column. Not fitted.",
-        "intuition": "Resizes each spectrum to a common scale so shape and relative band ratios can be compared across varying sample amounts or laser powers.",
         "popover_use": "Normalising Raman or FTIR spectra to unit vector length or unit area when sample thickness or laser power varies.",
         "sym": {
           "z_ij": "normalised value of sample i at channel j",
@@ -652,7 +632,6 @@
       "normalise_reference": {
         "summary": "Divides every spectrum point by point by a reference spectrum.",
         "overview": "Normalisation by reference divides each channel of every sample spectrum by the corresponding channel of a connected reference input (averaged if multiple reference rows are supplied). Not fitted; requires an exact axis match.",
-        "intuition": "Cancels out an instrument's wavelength-dependent lamp, filter, or detector response by dividing by a measured white or blank reference.",
         "popover_use": "Dividing sample spectra by a lamp/background reference spectrum or computing ratio spectra.",
         "sym": {
           "z_ij": "reference-normalised value of sample i at channel j",
@@ -669,7 +648,6 @@
       "pareto": {
         "summary": "Mean-centres each channel and divides by the square root of its training standard deviation.",
         "overview": "Pareto scaling subtracts the training column mean and divides by √s_j (with sample SD, ddof = 1). It sits halfway between Mean-centring and Autoscaling, reducing the dominance of large peaks without inflating baseline noise as aggressively as unit-variance scaling. Fitted on training rows only.",
-        "intuition": "Gently boosts medium and weak spectral peaks while keeping quiet noise channels from taking over.",
         "popover_use": "Compromise column scaling for IR, Raman, or metabolomics-style spectra where weak peaks matter.",
         "sym": {
           "x_tilde": "Pareto-scaled value of sample i at channel j",
@@ -689,7 +667,6 @@
       "pca_denoise": {
         "summary": "Denoises spectra by projecting onto the first A training principal components and reconstructing.",
         "overview": "PCA denoising fits a full-SVD PCA on the training spectra, keeps only the first A principal components, and reconstructs each spectrum in the original spectral space. Random uncorrelated noise mostly resides in higher components and is discarded. Fitted on training rows only.",
-        "intuition": "Keeps the shared spectral patterns that repeat across many samples and drops the random channel-to-channel jitter.",
         "popover_use": "Multivariate noise reduction across large Raman, IR, or NIR datasets where spectra share a low-rank structure.",
         "sym": {
           "x_tilde": "reconstructed (denoised) spectrum of sample i",
@@ -709,7 +686,6 @@
       "range_scale": {
         "summary": "Mean-centres each channel and divides by its training-set range (max − min).",
         "overview": "Range scaling subtracts the training column mean and divides by the training column span (max − min), so every training channel has mean 0 and span 1. Fitted on training rows only; distinct from row-wise min-max normalisation.",
-        "intuition": "Scales every column by its total observed biological or chemical spread rather than its standard deviation.",
         "popover_use": "Comparing variables relative to their full calibration range when extreme values are known to be clean.",
         "sym": {
           "x_tilde": "range-scaled value of sample i at channel j",
@@ -728,7 +704,6 @@
       "savgol": {
         "summary": "Smooths spectra or takes derivatives by fitting a local polynomial in a moving window.",
         "overview": "Savitzky–Golay filtering fits a degree-P polynomial by least squares inside a moving window of w points and evaluates the fitted curve (d = 0) or its d-th derivative at the window centre. It runs independently on each spectrum and needs no fitting across samples.",
-        "intuition": "Fits a tiny local curve over neighbouring points so noise averages out while peak positions, heights, and widths stay sharper than with a plain moving average.",
         "popover_use": "Noise smoothing (d = 0) or baseline-suppressing 1st and 2nd derivatives in NIR, IR, and Raman spectra.",
         "sym": {
           "x_hat": "smoothed value (d = 0) or d-th derivative of sample i at channel j",
@@ -760,7 +735,6 @@
       "shift_scale": {
         "summary": "Multiplies every spectral value by a fixed scale factor and adds a constant offset.",
         "overview": "Shift and scale applies a uniform affine transform (scale · x + offset) to every entry of the spectral matrix without changing the signal unit metadata. Point-wise and not fitted.",
-        "intuition": "Applies a simple linear unit conversion—like turning percent transmittance into a 0–1 fraction—or shifts spectra by a fixed constant.",
         "popover_use": "Converting percent transmittance/reflectance (0–100%) to fractions (scale = 0.01) before Signal conversion.",
         "sym": {
           "z_ij": "transformed intensity of sample i at channel j",
@@ -780,7 +754,6 @@
       "smooth": {
         "summary": "Smooths spectra with a Gaussian, moving-average, or median filter along the axis.",
         "overview": "Smooth reduces high-frequency random noise in each spectrum using a Gaussian kernel, an unweighted moving average, or a running median with nearest-edge padding. Row-wise and not fitted.",
-        "intuition": "Blends neighbouring points (or takes their local median) so random detector jitter cancels out along the spectrum.",
         "popover_use": "Quick noise reduction on NIR, IR, or Raman spectra, or median filtering against mild impulsive noise.",
         "sym": {
           "z_ij": "smoothed intensity of sample i at channel j",
@@ -806,7 +779,6 @@
       "snv": {
         "summary": "Centres each spectrum to zero mean and scales it to unit standard deviation.",
         "overview": "Standard Normal Variate (SNV) normalises each spectrum on its own across the spectral axis. Because every sample uses only its own mean and standard deviation, SNV is not fitted and can sit anywhere inside cross-validation without data leakage.",
-        "intuition": "Puts every spectrum on the same baseline level and vertical spread so particle-size and path-length scatter do not hide chemical bands.",
         "popover_use": "Diffuse reflectance NIR spectra of powders, grains, or solids with additive and multiplicative scatter.",
         "sym": {
           "z_ij": "SNV-normalised value of sample i at channel j",
@@ -829,7 +801,6 @@
       "scale": {
         "summary": "Centres or scales each variable with one of five methods, on the spectra or on Y.",
         "overview": "Scale puts mean centring, autoscaling, Pareto scaling, range scaling, and shift and scale in one block, so you can compare them by changing one setting. The first four subtract the training mean; three of them also divide by a spread learned from the training rows. Shift and scale uses two fixed numbers and learns nothing. The results are the same as those of the separate blocks.",
-        "intuition": "Centring moves every variable to zero; scaling then decides how much weight each one carries in the model.",
         "popover_use": "Mean centring spectra before PCA or PLS, or autoscaling variables that have different units.",
         "sym": {
           "z_ij": "scaled value of sample i for variable j",
@@ -861,7 +832,6 @@
       "elastic_net": {
         "summary": "Fits a regularised linear regression that blends L1 sparsity with L2 grouping to predict reference values from spectra.",
         "overview": "Elastic Net minimises a least-squares loss on mean-centred spectra and responses with a mixed penalty on the coefficients, fitting each Y column separately by coordinate descent through scikit-learn ElasticNet. X and Y are centred with training means only and the intercept is not penalised. A fit that reaches max_iter keeps its last coefficients and logs a solver warning. The fitted model stores training means and regression coefficients only, so its cross-validation sweep has two levels (training mean and fitted model) and reports n_lv = 1; tune alpha and l1_ratio inside cross-validation.",
-        "intuition": "Shrinks noisy spectral coefficients to zero while keeping groups of correlated bands together, trading a little bias for a simpler, more stable calibration.",
         "popover_use": "Sparse wavelength selection and stable calibration when hundreds of correlated NIR, IR, or Raman channels compete for a small calibration set.",
         "sym": {
           "b": "regression coefficient vector for one response column",
@@ -899,7 +869,6 @@
       "knn": {
         "summary": "Classifies a spectrum by the majority or distance-weighted vote of its k nearest training spectra.",
         "overview": "k-Nearest Neighbours is a non-parametric classifier: fit stores the training spectra, class codes, and class priors, and apply compares each new spectrum with all stored training rows. Distances use the euclidean, manhattan, or cosine metric, and votes are either uniform or weighted by inverse distance. Predicted class scores are the class vote fractions assigned with the max rule, breaking ties by the lowest sorted class index. At least two classes are required and n_neighbors must not exceed the number of training rows.",
-        "intuition": "Assumes that spectra close together under the chosen distance are likely to share the same class, so prediction is a local neighbourhood vote.",
         "popover_use": "Simple non-parametric classification of NIR, IR, or Raman spectra into quality grades or sample classes without fitting a parametric boundary.",
         "sym": {
           "d": "distance between the query spectrum and training spectrum i for the three metric choices",
@@ -934,7 +903,6 @@
       "lasso": {
         "summary": "Fits a sparse linear regression with an L1 penalty that sets unimportant spectral coefficients to exactly zero.",
         "overview": "The Lasso minimises a least-squares loss on mean-centred spectra and responses plus an L1 penalty on the coefficients, fitting each Y column separately by coordinate descent through scikit-learn Lasso. X and Y are centred with training means and the intercept is not penalised. Larger alpha removes more channels and yields a sparser calibration; a fit that reaches max_iter keeps the last coefficients and logs a solver warning. Like Ridge, the state stores training means and coefficients only, so cross-validation reports n_lv = 1 and alpha is tuned as a model option.",
-        "intuition": "Adds a budget on the absolute size of coefficients, which automatically pushes weak spectral channels out of the model entirely.",
         "popover_use": "Interpretable wavelength selection and sparse calibration from collinear NIR, IR, or Raman spectra.",
         "sym": {
           "b": "regression coefficient vector for one response column",
@@ -969,7 +937,6 @@
       "lda": {
         "summary": "Separates classes with a linear discriminant boundary built from the pooled within-class covariance and class priors.",
         "overview": "Linear Discriminant Analysis estimates one Gaussian mean per class and a shared pooled within-class covariance on the training spectra, then assigns each new spectrum to the class with the largest linear discriminant score. It supports the svd, lsqr, and eigen solvers and optional automatic shrinkage of the covariance estimate. At least two classes and at least two training samples per class are required. The fitted state has no tuning parameter, so cross-validation reports n_lv = 1, and predicted scores follow the max rule with ties broken by the lowest sorted class index. The binary case stores ±0.5 of the coefficient vector and intercept so score_<second> − score_<first> equals the linear discriminant decision value.",
-        "intuition": "Finds the direction that best separates class means relative to the spread within classes, then projects every spectrum onto it.",
         "popover_use": "Linear classification of NIR, IR, or Raman spectra into two or more sample classes when class covariances are similar.",
         "sym": {
           "delta_g": "linear discriminant score of class g for spectrum x",
@@ -999,7 +966,6 @@
       "mlr": {
         "summary": "Fits ordinary least squares to predict reference values from a few selected variables with an intercept.",
         "overview": "Multiple Linear Regression solves ordinary least squares on every variable in X after centring X and Y with training means. It is meant for a small set of variables such as selected wavelengths or band areas, not full spectra. The fit is computed as PCR with all A = p components through SVD of X₀: B = (X₀ᵀX₀)⁻¹X₀ᵀY₀ = V S⁻¹ Uᵀ Y₀. If the numerical rank r of X₀ is smaller than p (more variables than training rows minus one, or collinear columns), the block raises BLOCK_MLR_UNDERDETERMINED and asks for variable selection upstream. There is no tuning parameter: the validation sweep has two levels (training mean and fitted model), so cross-validation reports n_lv = 1, and the Q limit is null because the p components span X.",
-        "intuition": "Draws the exact straight-line fit through all selected variables at once, with no regularisation or latent compression.",
         "popover_use": "Classical Beer–Lambert style calibration from a small set of chosen wavelengths or integrated band areas.",
         "sym": {
           "B": "regression coefficient matrix (p × k) applied to centred spectra",
@@ -1027,7 +993,6 @@
       "pca_lda": {
         "summary": "Compresses mean-centred spectra with PCA, then classifies the first k scores with linear discriminant analysis.",
         "overview": "PCA-LDA performs full-SVD PCA on mean-centred training spectra using the PCR rank rule, then fits linear discriminant analysis on the first k principal-component scores for every k = 1 … A. The fit stores sign-fixed loadings and sweep coefficients and intercepts for all k, giving an exact (A + 1, n, G) cross-validation sweep with tuning_param = n_components. In search_max mode n_components is capped at n_min = min(n − 1, p, rank) with BLOCK_PCA_LDA_COMPONENTS_CAPPED; in fixed mode exceeding n_min raises BLOCK_PARAM_INVALID. At least two classes with at least two training samples per class are required, and predictions follow the max rule with ties broken by the lowest sorted class index.",
-        "intuition": "First summarises spectra with a few variance-maximising components, then draws a linear class boundary in that lower-dimensional space.",
         "popover_use": "Classifying NIR, IR, or Raman spectra when collinearity and p >> n make direct LDA unstable but PCA scores are low-dimensional.",
         "sym": {
           "X0": "spectral matrix centred by its training mean spectrum",
@@ -1063,7 +1028,6 @@
       "pcr": {
         "summary": "Regresses reference values on principal-component scores of the centred spectra.",
         "overview": "Principal Component Regression performs full-SVD PCA on mean-centred training spectra and keeps the first A loading directions V_A. The scores T = X₀V_A are orthogonal, so each component's least-squares Y-loading is independent: q_a = Y₀ᵀt_a / (t_aᵀt_a), giving B = V_A Qᵀ and prediction ŷ = ȳ + (x − x̄)B. X is not scaled. Components are fitted sequentially, so coefficients for every a = 1 … A follow the same LV sweep and truncation rules as PLS, and the state uses the same array names as model.pls so validation treats both alike. The component bound is n_min = min(n_train − 1, p, rank(X₀)); search_max caps n_components at n_min with BLOCK_PCR_COMPONENTS_CAPPED, fixed raises BLOCK_PARAM_INVALID above n_min, and constant responses raise BLOCK_CONSTANT_RESPONSE.",
-        "intuition": "Uses the main axes of spectral variation as new predictors, then runs ordinary least squares on those uncorrelated scores.",
         "popover_use": "Quantitative calibration from collinear spectra when you want a transparent PCA-based alternative to PLS that still supports LV sweeps and cross-validation.",
         "sym": {
           "X0": "spectral matrix centred by its training mean spectrum",
@@ -1099,7 +1063,6 @@
       "pls": {
         "summary": "Predicts one or more reference properties from spectra using a few latent variables.",
         "overview": "Partial Least Squares (PLS) projects mean-centred spectra onto A latent variables that maximise covariance with the response Y, then regresses Y on those scores. VibeChem supports SIMPLS (default) and NIPALS for both single-target (PLS1) and multi-target (PLS2) calibration, plus VIP scores for variable interpretation.",
-        "intuition": "Compresses hundreds of correlated spectral channels into a handful of composite directions that track the target property instead of raw spectral variance alone.",
         "popover_use": "Quantitative calibration of concentrations or physical properties from collinear NIR, IR, or Raman spectra.",
         "sym": {
           "X": "spectral matrix (n × p), mean-centred spectra X₀, and training-set column means",
@@ -1139,7 +1102,6 @@
       "plsda": {
         "summary": "Classifies samples by fitting PLS2 to a dummy-coded class matrix and assigning the class with the largest predicted value.",
         "overview": "PLS-DA builds an n × G indicator matrix Y with classes sorted by label, fits PLS2 on mean-centred X and Y without Y scaling, and predicts the indicator values for each spectrum. The predicted class is the argmax over the G predicted values, with ties broken by the lowest class index; in the binary case the row sums of the predictions stay 1, so the max rule is equivalent to checking whether the second class score exceeds 0.5. Training with only one class raises BLOCK_CONSTANT_RESPONSE. A class missing from a training fold has a constant indicator column in that fold and cannot be learned there; the fold logs a warning. The PLS parameters n_components and n_components_mode follow model.pls, and validation selects the LV count from the indicator PRESS.",
-        "intuition": "Turns class membership into 0/1 columns and lets PLS find the spectral directions that predict those columns, then picks the highest predicted column.",
         "popover_use": "Classifying NIR, IR, or Raman spectra into product grades, origins, or sample classes while returning per-class scores for ROC analysis.",
         "sym": {
           "y_ig": "indicator entry equal to 1 if sample i belongs to class g, and its predicted value",
@@ -1169,7 +1131,6 @@
       "qda": {
         "summary": "Classifies spectra with class-specific quadratic boundaries estimated from each class's mean and covariance.",
         "overview": "Quadratic Discriminant Analysis fits a separate Gaussian mean and covariance to each class and evaluates the exact quadratic log-posterior for every new spectrum. Each class covariance is regularised by reg_param as (1 − λ)Σ_g + λI before the rotation and scaling are stored; reg_param = 0 keeps the empirical covariance. Scores are computed in NumPy from the stored per-class means, priors, rotations, and scalings, and the predicted class is the argmax with ties broken by the lowest sorted class index. At least two classes, at least two training samples per class, and strictly positive finite scalings are required. The state has no tuning parameter, so cross-validation reports n_lv = 1.",
-        "intuition": "Lets every class have its own spread and orientation, so the boundary between two classes curves instead of being a shared flat plane.",
         "popover_use": "Classifying NIR, IR, or Raman spectra when classes differ in both mean spectrum and variability or peak width.",
         "sym": {
           "delta_g": "quadratic discriminant log-posterior score of class g for spectrum x",
@@ -1200,7 +1161,6 @@
       "ridge": {
         "summary": "Fits a least-squares linear regression with an L2 penalty that stabilises collinear spectral coefficients.",
         "overview": "Ridge regression minimises the least-squares loss on mean-centred spectra and responses plus an L2 penalty on the coefficient matrix. It is fitted with scikit-learn Ridge on the centred data and leaves the intercept unpenalised; X is not scaled. The closed form is B = (X₀ᵀX₀ + αI)⁻¹X₀ᵀY₀, and more variables than samples is allowed because the penalty makes the system solvable. The state stores training means and coefficients only, with no scores or loadings, so cross-validation reports n_lv = 1; alpha is tuned as a model option inside grid search or nested cross-validation.",
-        "intuition": "Shrinks all coefficients toward zero by a controllable amount so highly correlated spectral channels share the signal instead of fighting each other.",
         "popover_use": "Stable quantitative calibration from full collinear NIR, IR, or Raman spectra when a penalised linear model is preferred over latent variables.",
         "sym": {
           "B": "regression coefficient matrix (p × k) applied to centred spectra",
@@ -1227,7 +1187,6 @@
       "simca": {
         "summary": "Models each class with its own PCA subspace and accepts samples whose data-driven or classic distance falls below the class limit.",
         "overview": "Soft Independent Modelling of Class Analogy fits one PCA model per class on that class's training rows only, centred per class and not scaled. A sample is accepted by every class model whose acceptance rule it passes, so it may belong to no class, one class, or several. With acceptance = dd_simca (default), the full distance f combines score distance h (Hotelling's T²) and orthogonal distance q using moment-matched degrees of freedom N_h and N_q, and compares f with a chi-square critical value at type-I error alpha. With classic, T² and Q are compared separately with the PCA limits T²_lim and Q_lim at confidence 1 − alpha. The score score_<class> is 1 − d (larger is closer; a member has score > 0), and class_pred is the class with the largest score even when the sample is accepted by no class. Each class requests n_components capped at min(n^g − 2, p − 1) with BLOCK_SIMCA_COMPONENTS_CAPPED; fewer than two classes or a class with fewer than three training rows raises BLOCK_CLASS_TOO_SMALL. The state has no tuning parameter, so cross-validation reports n_lv = 1.",
-        "intuition": "Builds a separate picture of normal variation inside each class and calls a new spectrum a member only if it is not too far from that class's subspace or centre.",
         "popover_use": "Class membership and authenticity testing of NIR, IR, or Raman spectra where a sample may resemble several classes or none.",
         "sym": {
           "h_i_g": "score distance (Hotelling's T²) of row i to the PCA model of class g",
@@ -1282,7 +1241,6 @@
       "cars": {
         "summary": "Runs repeated random PLS fits where wavelengths compete by coefficient size and keeps the subset with the lowest cross-validated error.",
         "overview": "Competitive adaptive reweighted sampling (CARS) starts with all spectral columns and runs n_runs Monte-Carlo iterations. Each run samples a fraction of sampling units, fits a PLS model on the current columns, ranks variables by absolute coefficient, shrinks the set with an exponentially decreasing function, and draws a new subset by adaptive reweighted sampling proportional to coefficient weights. Every resulting subset is scored by fixed-segment cross-validated RMSECV, and the subset with the lowest error is kept; all randomness comes from one seeded Generator.",
-        "intuition": "Let wavelengths compete in many random PLS runs: important variables keep winning while noisy ones drop out, and the best surviving subset wins by cross-validation.",
         "popover_use": "Selecting compact wavelength subsets for PLS calibration of overlapping NIR, IR, or Raman bands.",
         "sym": {
           "r_i": "exponentially decreasing function value at run i",
@@ -1315,7 +1273,6 @@
       "ipls": {
         "summary": "Splits wavelengths into contiguous intervals and adds or removes intervals by cross-validated PLS error.",
         "overview": "Interval PLS divides the spectral axis into n_intervals contiguous intervals. In forward mode it starts from the best single interval and repeatedly adds the interval whose union gives the lowest RMSECV while that error strictly improves; in backward mode it starts with all intervals and removes the interval whose removal gives the lowest RMSECV while the error does not increase, never removing the last interval. Each subset is scored by a PLS model with fixed venetian-blind segments, using whole groups when group_ids are present.",
-        "intuition": "Treat each contiguous band of wavelengths as a candidate block, then greedily build up (forward) or prune down (backward) the combination that cross-validates best.",
         "popover_use": "Finding informative spectral regions for PLS calibration while preserving interpretable contiguous bands.",
         "sym": {
           "M": "number of contiguous intervals",
@@ -1345,7 +1302,6 @@
       "jackknife": {
         "summary": "Tests each wavelength's PLS coefficient against its jackknife standard error and keeps coefficients above the threshold.",
         "overview": "The jackknife uncertainty test computes a full-data PLS model at the chosen LV count and refits it once per cross-validation segment, leaving that segment out. For each variable it estimates a standard error from the spread of segment coefficients around the full-model coefficient, forms a t statistic, and keeps variables whose |t| exceeds t_threshold. With iterative enabled, the block repeatedly removes insignificant variables while cross-validated RMSECV does not increase, keeping the best accepted subset.",
-        "intuition": "If a wavelength's PLS coefficient changes a lot when one segment is left out, its t value is small and it is probably noise; keep coefficients that stay large relative to their uncertainty.",
         "popover_use": "Screening PLS wavelengths with a significance-like t threshold and optional iterative backward elimination.",
         "sym": {
           "s_j": "jackknife standard error of channel j's coefficient",
@@ -1374,7 +1330,6 @@
       "selectivity_ratio": {
         "summary": "Rates each wavelength by how much the target projection of a PLS model explains and keeps those above a threshold.",
         "overview": "Selectivity ratio projects the centred training spectra onto the normalized PLS regression vector of the first response column, reconstructs the explained part from the one-component target projection, and forms the ratio of explained sum of squares to residual sum of squares for each variable. Variables above an F-test critical value for the chosen alpha or above a fixed threshold are selected. Constant columns receive score zero, and perfectly explained columns receive infinite selectivity.",
-        "intuition": "A wavelength gets a high selectivity ratio when the model can reconstruct it accurately from the target-related PLS direction rather than leaving it in the residual.",
         "popover_use": "Selecting variables with strong target-projected signal relative to residual noise in PLS models.",
         "sym": {
           "SR_j": "selectivity ratio of channel j",
@@ -1405,7 +1360,6 @@
       "spa": {
         "summary": "Builds chains of minimally collinear wavelengths by orthogonal projections and keeps the chain and length with the lowest cross-validated MLR error.",
         "overview": "The successive projections algorithm centres the training spectra, starts a chain from every variable in turn, and repeatedly deflates the remaining columns by orthogonal projection onto the last chosen variable to select the most dissimilar next variable. Every prefix of every chain is cross-validated by MLR on fixed venetian-blind segments, and the chain length with the smallest RMSECV is selected, breaking ties by fewer variables and then lower start index. Finally MLR is refitted on all training rows for the selected variables.",
-        "intuition": "Grow chains of wavelengths that add the most new direction after projecting away what earlier members already explain, then let cross-validation choose the best chain and length.",
         "popover_use": "Choosing a small set of non-collinear wavelengths for interpretable MLR or screening spectroscopy.",
         "sym": {
           "v_j_t": "deflated spectral column j at step t of a projection chain",
@@ -1428,7 +1382,6 @@
       "vip": {
         "summary": "Keeps the wavelengths whose VIP score exceeds a threshold using a PLS model fitted on the training spectra.",
         "overview": "Variable selection by VIP fits a PLS model on the training rows, computes each channel's variable importance in projection at the selected latent-variable count, and keeps channels with VIP strictly above threshold. In search_max mode the LV count is chosen by fixed-segment cross-validated RMSECV up to n_components; in fixed mode exactly n_components is used. The fitted state stores the axis, selected column indices, VIP scores, and n_lv, and apply restricts spectra to the kept columns without refitting.",
-        "intuition": "Rank variables by how much they contribute to explaining the response across the PLS components, then drop those with below-average importance.",
         "popover_use": "Quickly screening spectral channels with the widely used VIP > 1 rule before refitting or interpreting a PLS model.",
         "sym": {
           "VIP_j": "variable importance in projection of channel j",
@@ -1459,7 +1412,6 @@
       "by_column": {
         "summary": "Splits rows into training and test sets using an existing metadata column of labels.",
         "overview": "Split by column partitions rows according to a user-supplied metadata column that already marks each row as training or test. The block checks that the column exists, that train_value and test_value are non-empty and distinct, and that every row matches one of the two labels. When group_aware is true and group_ids are present, any split that would place rows of the same group on both sides is rejected.",
-        "intuition": "Use your own predefined assignment—such as by batch, site, or acquisition date—instead of drawing a random split.",
         "popover_use": "Respecting a pre-defined external test set or batch assignment stored in an imported metadata column.",
         "sym": {
           "T_set": "training and test row-index sets",
@@ -1480,7 +1432,6 @@
       "by_group": {
         "summary": "Holds out whole groups into the test set so no group spans training and test.",
         "overview": "Split by group resolves a group label for each row from group_ids, classes, or a metadata column, then assigns complete groups to the test set. Test groups are chosen either by an explicit comma-separated list or by a seeded random draw according to a fraction or count. The resulting hold-out records whether group_ids were respected, preventing replicate spectra or batches from leaking across the split.",
-        "intuition": "Keep every replicate, batch, or subject together on one side so the test score reflects genuinely new units rather than memorized duplicates.",
         "popover_use": "Creating a realistic hold-out test set by batch, sample, or class name when replicates are present.",
         "sym": {
           "G": "set of unique group labels in first-appearance order",
@@ -1511,7 +1462,6 @@
       "duplex": {
         "summary": "Builds training and test sets that both cover the spectral space by alternating farthest-point picks.",
         "overview": "The Duplex split starts from two sample sets that share spectral coverage: the two most distant samples enter training, the next two most distant enter test, and the sets then alternate taking the remaining sample farthest from their own members. Distances are computed in raw spectra or in PCA scores fitted on the split input. When groups are present, the selection runs on unit means and expands units back to rows so replicates stay whole.",
-        "intuition": "Deal samples alternately to training and test by how far they sit from the samples each set already contains, so both sets see the full chemical range.",
         "popover_use": "Creating a balanced calibration and test pair for exploratory modeling or small spectroscopic datasets.",
         "sym": {
           "a1b1": "farthest pair assigned to the training set",
@@ -1539,7 +1489,6 @@
       "kennard_stone": {
         "summary": "Selects training samples spread evenly over the spectral space using a farthest-point ordering.",
         "overview": "Kennard–Stone orders samples by spectral distance: it starts with the two most distant samples (or the sample nearest the mean), then repeatedly adds the remaining sample whose distance to its nearest selected sample is largest. The first n_train rows of the order become training and the rest test. Distances may be computed in raw spectra or in PCA scores fitted on the split input, and group-aware mode orders group means before expanding them to rows.",
-        "intuition": "Pepper the calibration set across the whole spectral range first, then let the test set fill in the gaps.",
         "popover_use": "Building a calibration set that spans the spectral range for quantitative chemometric models.",
         "sym": {
           "d_ij": "Euclidean distance between samples i and j in the chosen space",
@@ -1570,7 +1519,6 @@
       "random": {
         "summary": "Divides samples randomly into training and test sets, optionally stratified by class or response quantile.",
         "overview": "The random split draws test rows with a seeded numpy.random.Generator, optionally stratifying so both sets retain the class composition or the response-quantile range. Stratification can use classes or y binned into n_bins quantile bins, and strata with fewer than two rows are assigned to training with a warning. When group_ids are present, group-aware mode draws whole groups so replicates never bridge the split.",
-        "intuition": "Shuffle the sample list reproducibly and set aside a share for testing, keeping important classes or value ranges represented on both sides.",
         "popover_use": "A simple reproducible hold-out when samples are independent and a more structured split is not needed.",
         "sym": {
           "n_h": "number of units in stratum h",
@@ -1601,7 +1549,6 @@
       "spxy": {
         "summary": "Extends Kennard–Stone to a joint distance in spectra and reference values so both ranges are covered.",
         "overview": "SPXY applies the Kennard–Stone farthest-point ordering to a distance that adds the normalized spectral distance and the normalized reference distance. Each part is divided by its own maximum, so spectra and response contribute on comparable scales. The block requires y, rejects constant responses with a dedicated error, and supports the same start, distance space, and group-aware options as Kennard–Stone.",
-        "intuition": "Spread calibration samples evenly across both the spectra and the property being predicted, not just one of them.",
         "popover_use": "Choosing a regression calibration subset when both spectral diversity and response-range coverage matter.",
         "sym": {
           "d_xy": "joint SPXY distance between samples i and j",
@@ -1634,7 +1581,6 @@
       "compare": {
         "summary": "Compares two or more regression models sample by sample with paired randomisation, t, and Wilcoxon tests.",
         "overview": "Model comparison pairs the prediction tables of two or more regression models on their common sample_id values. Squared errors are averaged over repeated rows per sample, then every model pair is tested with van der Voet's two-sided sign-swap randomisation test, a paired t-test, and a Wilcoxon signed-rank test. Holm–Bonferroni adjustment is applied across all model pairs separately for each of the three p-value families.",
-        "intuition": "Ask whether one model's sample-level errors are consistently smaller than another's, then correct for testing many model pairs at once.",
         "popover_use": "Choosing between candidate calibration models after cross-validation using their paired sample-level predictions.",
         "sym": {
           "d_i": "difference of squared prediction errors of models a and b on common sample i",
@@ -1662,7 +1608,6 @@
       "contiguous_blocks": {
         "summary": "Cuts rows in input order into k consecutive validation blocks of near-equal size.",
         "overview": "Contiguous blocks keeps the input row order and slices it into k unbroken validation folds. The first n mod k blocks contain one extra row, matching scikit-learn KFold with shuffle disabled. Each row is validated once, and the block is a fold generator only: no preprocessing or model is fitted inside it.",
-        "intuition": "Use unbroken stretches of rows as folds so neighbouring measurements stay grouped rather than being spread across folds.",
         "popover_use": "Cross-validating data collected in time, acquisition, or run order where adjacent rows are related.",
         "sym": {
           "n_f": "number of rows in fold f",
@@ -1683,7 +1628,6 @@
       "cv": {
         "summary": "Refits a PLS or PLS-DA model on each fold and selects the latent-variable count by cross-validation.",
         "overview": "Cross-validation re-fits the upstream subgraph and the wired model on every fold's training rows and predicts the validation rows for a sweep of latent-variable counts. It pools or averages fold errors, applies the chosen LV-number rule, and reports CV metrics at the selected count for PLS regression, PLS2, or PLS-DA classification. The output model is the input model truncated to the selected number of components.",
-        "intuition": "Hide each fold in turn, refit everything from preprocessing to model on the rest, and see how well the held-out spectra are predicted.",
         "popover_use": "Selecting the number of latent variables and estimating calibration error for PLS, PLS2, and PLS-DA models.",
         "sym": {
           "RMSECV_a": "root mean squared cross-validation error at a latent variables",
@@ -1722,7 +1666,6 @@
       "grid_search": {
         "summary": "Cross-validates every candidate preprocessing chain on shared folds and ranks the candidates.",
         "overview": "The preprocessing grid search expands the ordered slots of search_space into candidate chains and cross-validates each chain with the same model, folds, CV parameters, and LV rule. Candidates are deduplicated and checked against size caps before running; the search reports one row per candidate and the best candidate by smallest RMSECV at its selected LV count. Its best score is optimistic because the chain was selected on the same folds.",
-        "intuition": "Try every sensible combination of scatter correction, detrending, derivatives, and scaling, then pick the chain that cross-validates best.",
         "popover_use": "Systematically comparing preprocessing recipes instead of relying on habit or a single default chain.",
         "sym": {
           "N": "number of candidate chains after deduplication",
@@ -1764,7 +1707,6 @@
       "group_kfold": {
         "summary": "Assigns every group to exactly one validation fold so no group spans training and validation.",
         "overview": "Group k-fold performs k-fold cross-validation over groups rather than rows: every group_id belongs to exactly one validation fold and all rows of that group are validated together. With shuffle enabled the seeded Generator orders groups before cutting them into k near-equal sets; a combined group label is built upstream when several metadata columns identify a replicate. Missing group labels raise an error because grouping is the purpose of the block.",
-        "intuition": "Keep all spectra of a replicate, batch, or subject in the same fold so validation always measures performance on unseen groups.",
         "popover_use": "Cross-validating replicate spectra, nested samples, or batch-structured spectroscopic data without leakage.",
         "sym": {
           "G": "set of unique group labels",
@@ -1788,7 +1730,6 @@
       "iso12099": {
         "summary": "Tests a prediction table for significant bias and for a reference-on-prediction slope different from one.",
         "overview": "Following ISO 12099:2010 §5.4.1–§5.4.2, the block averages repeated predictions per unique sample_id, computes residuals as prediction minus reference, and runs two-sided Student-t tests. The bias test checks whether mean residual differs from zero with standard error SEP/√n; the slope test regresses reference on prediction and checks whether the slope differs from one. Results include confidence intervals, t statistics, degrees of freedom, and rejection flags.",
-        "intuition": "Check whether a model systematically over- or under-predicts and whether its predictions need a slope correction before routine use.",
         "popover_use": "Checking a fitted regression model's external or prediction-set predictions for ISO 12099 bias and slope compliance.",
         "sym": {
           "e": "prediction residuals, predicted minus reference",
@@ -1816,7 +1757,6 @@
       "kfold": {
         "summary": "Splits the sampling units into k near-equal folds and validates each fold exactly once.",
         "overview": "k-fold cross-validation partitions the rows, or whole groups when grouped, into k folds whose sizes differ by at most one unit. Rows are optionally shuffled with the seeded numpy.random.Generator, and each fold serves as the validation set once while the remaining rows form its training set. Folds are generated once and reused by every model and LV count compared on them.",
-        "intuition": "Take turns hiding each slice of the samples, fit on the other slices, and average the validation error over all folds.",
         "popover_use": "A standard 5- or 10-fold CV scheme for independent samples in regression and classification.",
         "sym": {
           "D": "all sampling units in the dataset",
@@ -1838,7 +1778,6 @@
       "loo": {
         "summary": "Leaves out one sample, or one whole group when groups are present, per fold.",
         "overview": "Leave-one-out cross-validation creates one fold per sampling unit: a fold leaves out a single row, or all rows of one group when group_ids are present. The model is refitted n times, and all but one unit are used for training each time. It has no tunable parameters and wraps LeaveOneOut or LeaveOneGroupOut behaviour with exact row indices.",
-        "intuition": "Hold out one sample at a time and test on it, using as much data as possible for each fit.",
         "popover_use": "Cross-validating very small spectroscopic datasets where each sample matters.",
         "sym": {
           "V_i": "validation unit for fold i (one row, or all rows of one group)",
@@ -1855,7 +1794,6 @@
       "monte_carlo": {
         "summary": "Draws many independent random train/validation splits with a fixed test share.",
         "overview": "Monte-Carlo cross-validation repeats random sub-sampling n_splits times, each drawing a fresh train/validation partition that holds out a fraction or count of sampling units. When group-aware mode is active and group_ids are present, whole groups are held out so no group spans training and validation. Validation subsets overlap across splits, so CV aggregation averages split errors and records repeat variability.",
-        "intuition": "Shuffle and hold out a test share many times, then see how model error varies across those independent draws.",
         "popover_use": "Assessing split-to-split variability of hold-out error for spectroscopic calibration or classification models.",
         "sym": {
           "RMSECV_r": "root mean squared validation error of split r",
@@ -1885,7 +1823,6 @@
       "nested_cv": {
         "summary": "Chooses preprocessing and latent variables inside each outer fold, then tests that choice on the held-out fold.",
         "overview": "Nested cross-validation adds an outer evaluation loop around preprocessing and LV tuning. On each outer fold's training rows an inner fold block and a grid search select the best preprocessing chain and LV count; that chain and model are refitted on the outer training rows and predict the outer validation rows. The outer predictions give an unbiased estimate of the whole tuning procedure, avoiding the optimistic bias of reporting the inner search score.",
-        "intuition": "Pretend each outer fold is a brand-new dataset: tune preprocessing and LV count only on its training part, then test the tuned model on its hidden part.",
         "popover_use": "Reporting an honest error after choosing preprocessing and latent variables, especially for small spectroscopic datasets.",
         "sym": {
           "theta": "a tuning setting (chain and LV count) and the full candidate space",
@@ -1929,7 +1866,6 @@
       "permutation": {
         "summary": "Shuffles response values repeatedly and refits the pipeline to test whether the model beats chance.",
         "overview": "The permutation test builds a null distribution by permuting the response across samples n_permutations times, refitting the preprocessing and model subgraph on all rows and on every fold's training rows at the chosen LV count, and scoring calibration and cross-validation performance. Exact Monte-Carlo p-values compare the original score against the permuted scores; regression reports Spearman correlation intercept lines, and classification uses macro one-vs-rest ROC-AUC and indicator-matrix cosine similarity.",
-        "intuition": "Shuffle the reference labels many times; if the real model is no better than these shuffled models, it is probably fitting noise.",
         "popover_use": "Checking that a spectroscopic regression or classification model captures a real X–Y relationship rather than chance correlation.",
         "sym": {
           "p": "exact Monte-Carlo permutation p-value",
@@ -1956,7 +1892,6 @@
       "repeated_kfold": {
         "summary": "Runs k-fold cross-validation several times with fresh random fold assignments.",
         "overview": "Repeated k-fold creates repeats independent k-fold partitions, each using a new shuffle from the seeded generator. Every repeat is a complete partition in which each row is validated once, and metrics such as RMSECV are computed per repeat before taking their mean and standard deviation over repeats. This shows how much the error depends on the particular fold assignment.",
-        "intuition": "Reshuffle the samples and run k-fold again several times to see how stable your error estimate is.",
         "popover_use": "Quantifying how much a cross-validated calibration error depends on the random fold split.",
         "sym": {
           "D": "all sampling units in the dataset",
@@ -1981,7 +1916,6 @@
       "test_set": {
         "summary": "Evaluates an already-fitted model on held-out or external test spectra without refitting.",
         "overview": "External test-set validation predicts held-out spectra with a fitted regression or classification model and reports prediction-set metrics and per-sample predictions. A run-time leakage guard rejects inputs that share any fitted row_index with the model's training rows of the same source, and the static compiler also requires opposite train and test halves of a common split. Upstream preprocessing states are replayed from the split boundary, never refitted on the test spectra.",
-        "intuition": "Open the sealed test envelope once: predict the untouched spectra with the frozen model and report how well it does.",
         "popover_use": "Reporting final external validation metrics for a spectroscopic model on truly held-out test samples.",
         "sym": {
           "RMSEP": "root mean squared prediction error on the test set",
@@ -2004,7 +1938,6 @@
       "venetian_blinds": {
         "summary": "Assigns every k-th row in input order to the same validation fold.",
         "overview": "Venetian blinds cross-validation follows the input row order and sends row i (0-based) to fold i mod k. The scheme is deterministic and has no shuffle: it is useful when rows arrive in a meaningful sequence, such as samples sorted by a reference value, and neighbouring rows are not replicates. Every row is validated exactly once, with the remaining rows forming each fold's training set.",
-        "intuition": "Deal rows cyclically into k blinds so each fold gets an even spread from across the ordered list.",
         "popover_use": "A deterministic CV scheme for ordered rows when adjacent samples are not replicates and shuffling could break a sequence.",
         "sym": {
           "fold_i": "validation fold assigned to row i",
@@ -2024,7 +1957,6 @@
       "validation": {
         "summary": "Runs cross-validation, test sets and permutation tests for one or more wired models in one Validation node.",
         "overview": "The Validation node collects every test of each wired model in one place. Its tests are ordered pills, at most two levels deep: an inner fold test chooses (for example latent variables and preprocessing settings), and the outer test judges the held-out rows. Executable groups (Best of, One of, All of) and values to try upstream of the model expand into candidate chains that are refitted inside each fold, so only the outer error is reported. The first test gives the metrics shown on the node and the settings of the model output.",
-        "intuition": "Put all the ways you might preprocess or tune a model under one Validation block, let the inner folds choose, and measure only what is left out.",
         "popover_use": "Comparing several candidate models or preprocessing choices on the same folds and reporting an honest cross-validated error.",
         "sym": {
           "n_models": "number of models wired into the Validation node",
@@ -2070,7 +2002,6 @@
       "correlation": {
         "summary": "Tests Pearson or Spearman correlation between two chosen data series and reports the correlation, statistic, and p-value.",
         "overview": "Correlation tests select two numeric series from y, a metadata column, or the channel nearest a requested wavelength, then evaluate Pearson's linear correlation or Spearman's rank correlation with a two-sided, less, or greater alternative. The output is a statistics table plus a Results object with kind = statistics; the Pearson confidence interval is stored in results.details as ci_low and ci_high. Fewer than three paired samples (df = n − 2 < 1) or a constant x or y raises BLOCK_STATS_INSUFFICIENT_SAMPLES with reason too_few_samples or zero_variance, and non-finite input raises BLOCK_MISSING_VALUES.",
-        "intuition": "Measures how strongly two series move together, either in a straight line (Pearson) or in rank order (Spearman), and asks whether the association could arise by chance.",
         "popover_use": "Checking which wavelengths correlate with a reference property, or whether two metadata variables are associated, before calibration modelling.",
         "sym": {
           "r": "sample Pearson correlation coefficient",
@@ -2112,7 +2043,6 @@
       "describe": {
         "summary": "Summarises a chosen numeric series with group-wise mean, standard deviation, confidence interval, quartiles, and skewness.",
         "overview": "Descriptive statistics select a numeric series from y, a metadata column, or the channel nearest a requested wavelength, then compute per-group summaries: sample mean, sample standard deviation with ddof = 1, standard error, a two-sided Student-t confidence interval at the requested confidence, quartiles Q25, median and Q75 with the interquartile range, minimum, maximum, and biased Fisher–Pearson skewness and excess kurtosis. Groups can be all rows, classes, group_ids, or a metadata column. Any group with fewer than two observations raises BLOCK_STATS_INSUFFICIENT_SAMPLES with reason too_few_samples; a constant group (s = 0) produces confidence bounds equal to the mean and zero skewness and kurtosis, while non-finite inputs raise BLOCK_MISSING_VALUES. The output is a summary table plus a Results object with kind = statistics.",
-        "intuition": "Describes the centre, spread, and shape of each group so you can spot skew, outliers, and uneven reference ranges before modelling.",
         "popover_use": "Inspecting the distribution of reference values or metadata covariates by class or batch before splitting and calibrating.",
         "sym": {
           "xbar": "sample mean of the selected series",
@@ -2149,7 +2079,6 @@
       "group_tests": {
         "summary": "Runs parametric t-tests, one-way ANOVA, and two-way factorial ANOVA with optional Tukey HSD pair comparisons.",
         "overview": "Parametric group tests compare a selected numeric series across classes, group_ids, or metadata groups. Available tests are one-sample t (ttest_1samp against popmean), independent two-sample t (ttest_ind with Welch df by default when equal_var = false, or Student pooled variance when equal_var = true), paired t (ttest_paired requiring equal group lengths), one-way ANOVA (anova_oneway with optional Tukey HSD), and two-way factorial ANOVA (anova_twoway with a second factor from factor_b_by, Type I, II, or III sums of squares computed from nested OLS residual sums of squares under sum-to-zero contrasts, and optional marginal Tukey HSD). Edge cases such as wrong group count, fewer than two groups or levels, group n < 2, unequal paired sizes, empty (A, B) cells, zero residual degrees of freedom, or zero variance raise BLOCK_STATS_INSUFFICIENT_SAMPLES with the corresponding reason. The output is a statistics table plus a Results object with kind = statistics; pairwise Tukey rows are stored in details.tukey_hsd, or details.tukey_hsd_a and details.tukey_hsd_b for two-way ANOVA.",
-        "intuition": "Asks whether group means differ beyond what sampling noise would explain, and for two-way designs separates the effects of two factors and their interaction.",
         "popover_use": "Testing whether reference values or band intensities differ between classes, treatments, or metadata groups before modelling.",
         "sym": {
           "t1": "one-sample t statistic",
@@ -2219,7 +2148,6 @@
       "normality": {
         "summary": "Tests per-group normality with Shapiro–Wilk or homogeneity of variance across groups with Levene.",
         "overview": "Normality and variance homogeneity can be checked on a selected numeric series from y, a metadata column, or the nearest wavelength. With test = shapiro, each group is tested with the Shapiro–Wilk W statistic; multi-group runs record the worst-case minimum W and minimum p-value in the Results metrics. With test = levene, the Levene statistic compares variance homogeneity across at least two groups using robust Brown–Forsythe median centring by default, or mean or trimmed-mean centring. For Shapiro, groups with n < 3 raise too_few_samples and constant groups raise zero_variance; for Levene, group_by = all is invalid, fewer than two groups raise too_few_groups, any group with n < 2 raises too_few_samples, and all-constant groups raise zero_variance, all as BLOCK_STATS_INSUFFICIENT_SAMPLES. Non-finite statistics or p-values also raise BLOCK_STATS_INSUFFICIENT_SAMPLES instead of returning silent NaN, and alpha sets the significance level. The output is a table plus a Results object with kind = statistics.",
-        "intuition": "Checks whether each group looks Gaussian and whether groups have similar spread before trusting parametric tests or ANOVA.",
         "popover_use": "Validating normality and equal-variance assumptions before t-tests or ANOVA on reference values, metadata, or band intensities.",
         "sym": {
           "W": "Shapiro–Wilk W statistic",
@@ -2262,7 +2190,6 @@
       "rank_tests": {
         "summary": "Compares two or more groups with non-parametric Mann–Whitney U, Wilcoxon signed-rank, or Kruskal–Wallis H tests.",
         "overview": "Non-parametric rank tests compare a selected numeric series across classes, group_ids, or metadata groups without assuming normality. Mann–Whitney U tests two independent groups, Wilcoxon signed-rank tests a paired difference between exactly two equal-length groups, and Kruskal–Wallis H tests two or more independent groups. Exactly two groups are required for Mann–Whitney and Wilcoxon, each group needs at least two observations, Wilcoxon requires equal group lengths, and all-zero paired differences or all-identical Kruskal–Wallis values raise zero_variance; these conditions raise BLOCK_STATS_INSUFFICIENT_SAMPLES with reasons wrong_group_count, too_few_groups, too_few_samples, unequal_pair_lengths, or zero_variance. The alternative is two-sided, less, or greater, and alpha sets the significance level. The output is a table plus a Results object with kind = statistics.",
-        "intuition": "Ranks all observations and compares their distributions, so the test does not need Gaussian data and is less sensitive to outliers.",
         "popover_use": "Comparing reference values or band intensities between classes when distributions are skewed, small, or ordinal.",
         "sym": {
           "U1": "Mann–Whitney U statistic for the first group",
@@ -2311,7 +2238,6 @@
       "spectra": {
         "summary": "Draws spectra or group means with an SD band over the spectral axis.",
         "overview": "The spectra plot draws every row as a line, or the group mean with an optional SD band, on the input spectral axis. colour_by uses text columns as groups and numeric columns as a colour scale; x_range cuts the axis points and x_unit changes the display unit. It is not fitted.",
-        "intuition": "Shows the whole spectral shape and how replicate scans or groups compare at a glance.",
         "popover_use": "Inspecting raw or preprocessed spectra, group means, SD spread and axis units before modelling.",
         "sym": {
           "x": "axis position (channel wavelength, wavenumber or index)",
@@ -2328,7 +2254,6 @@
       "scatter": {
         "summary": "Plots one point per row from two numeric columns with optional colour, size, labels and panels.",
         "overview": "The scatter plot takes x and y from numeric columns, colours points by a group or continuous column, sets marker size from a numeric column, attaches labels from text columns and splits panels by another column. Rows with a missing x or y are left out and counted in warnings. Presets fill pca_scores or predicted_vs_measured columns and add a 1:1 line for the latter. Not fitted.",
-        "intuition": "Pairs two measurements sample by sample so clusters, trends and outliers stand out.",
         "popover_use": "Plot PCA scores, predicted against measured values, or any two columns to check relationships.",
         "sym": {
           "x": "horizontal numeric value",
@@ -2345,7 +2270,6 @@
       "box": {
         "summary": "Summarises each group with quartiles, whiskers, mean and optional notches or sample points.",
         "overview": "The box plot computes quartiles, whiskers at the furthest values within 1.5 IQR, the mean and an optional notched median interval for each group or panel. Values outside the whiskers are always listed as outliers; show_points adds every finite point. Missing values are omitted and counted in warnings. Not fitted.",
-        "intuition": "Compares medians, spread and outliers across groups without assuming a distribution.",
         "popover_use": "Compare reference values or band features across cultivars, batches or classes.",
         "sym": {
           "q1": "first quartile (25th percentile)",
@@ -2362,7 +2286,6 @@
       "violin": {
         "summary": "Draws group kernel densities and quartiles as violin shapes with optional sample points.",
         "overview": "The violin plot estimates a Gaussian kernel density for each group on 128 grid points spanning two bandwidths past the observed range, and overlays box statistics. Bandwidth follows Scott, Silverman or a custom factor. A group with zero spread has no density and is named in warnings. Not fitted.",
-        "intuition": "Shows whether a group is single-peaked, skewed or split into subpopulations, not only its quartiles.",
         "popover_use": "Check distribution shape and multimodality of reference values or band areas across groups.",
         "sym": {
           "x": "measured value",
@@ -2379,7 +2302,6 @@
       "distribution": {
         "summary": "Draws histograms with shared bin edges and optional normal or kernel-density curves.",
         "overview": "The histogram shares bin edges across every group and panel, choosing automatic bin counts from the Sturges and Freedman–Diaconis rules or a fixed count. Bars show counts or densities and may overlay a normal or kernel-density curve scaled to the bars. Missing values are omitted and counted in warnings. Not fitted.",
-        "intuition": "Shows where values pile up, how wide they spread and whether groups share the same scale.",
         "popover_use": "Check reference-value or residual distributions and choose transformations or thresholds.",
         "sym": {
           "x": "binned value",
@@ -2396,7 +2318,6 @@
       "bar": {
         "summary": "Draws per-row or grouped mean bars with optional SD, SE or confidence-interval error bars.",
         "overview": "The bar chart draws one bar per row or one mean bar per group with error half-widths from SD, SE or a t-based confidence interval. Presets plot VIP scores or regression coefficients and can add a VIP = 1 reference line. Missing values are omitted and counted in warnings. Not fitted.",
-        "intuition": "Compares a few categories or variables directly and shows how uncertain each mean is.",
         "popover_use": "Plot VIP scores, regression coefficients or selected band features for interpretation.",
         "sym": {
           "y": "bar height (value or group mean)",
@@ -2413,7 +2334,6 @@
       "line": {
         "summary": "Draws lines by column and group, or spectral profiles, with optional SD or SE bands.",
         "overview": "The line plot draws one line per Y column and group against a chosen X column, or one profile per spectrum over the spectral axis. Group means can carry SD or SE bands, and presets plot model loadings or the RMSECV-versus-LV curve with the chosen LV marker. Rows missing X are omitted and counted. Not fitted.",
-        "intuition": "Connects ordered values so trends, peaks and curves across a wavelength range stand out.",
         "popover_use": "Plot loadings, RMSECV versus latent variables, calibration curves or a few spectral profiles.",
         "sym": {
           "x": "ordered X column or spectral axis position",
@@ -2430,7 +2350,6 @@
       "heatmap": {
         "summary": "Draws a samples × variables colour matrix or correlation matrix with optional clustering.",
         "overview": "The heat map draws selected numeric columns as a samples × variables matrix, or their Pearson correlation matrix, optionally clustering rows and columns with the chosen linkage and ordering the leaves. It returns the order and linkage for a dendrogram. Missing values stop the plot; more than 5000 rows or variables in a clustered or correlation view is refused. Not fitted.",
-        "intuition": "Shows the big picture of many samples or wavelengths as a colour pattern instead of dozens of lines.",
         "popover_use": "Inspect spectra or variables order, batch patterns and correlations, and feed the clinician a dendrogram.",
         "sym": {
           "r": "Pearson correlation coefficient between two variables",
@@ -2447,7 +2366,6 @@
       "spectral_map": {
         "summary": "Draws one image per spectral range from pixel values and adds the mean spectrum and SD of the selection.",
         "overview": "The spectral map takes pixel row and column positions from an unfolded ImageCube or from two numeric metadata columns, evaluates the chosen band measurement (value at range midpoint, baseline area, zero-referenced area or peak height), and draws one image per range. It also sums the selected area's mean spectrum and SD. Missing values stop the map. Not fitted.",
-        "intuition": "Turns hyperspectral pixels into a spatial chemical image for the chosen band range.",
         "popover_use": "Map band intensity or integrated area over a sample surface from an unfolded image cube.",
         "sym": {
           "i": "spectrum at one pixel position",
@@ -2464,7 +2382,6 @@
       "linear_projection": {
         "summary": "Projects samples and variable loadings on two principal components as a biplot.",
         "overview": "The linear projection centres the chosen columns (optionally dividing by their SD), takes the two eigenvectors explaining the most variance and returns sample scores as points and the longest variable loadings as arrows from the origin, stretched by one common factor. Only vector directions and relative lengths are meaningful. Components beyond the matrix rank are refused. Not fitted.",
-        "intuition": "Shows samples and variables together so you can see which variables pull samples in which direction.",
         "popover_use": "Explore PCA score and loading structure together for selected columns.",
         "sym": {
           "x": "sample score on the X component",
@@ -2481,7 +2398,6 @@
       "combine": {
         "summary": "Arranges connected figures in a grid with optional panel letters, shared axes and a shared legend.",
         "overview": "Combine plots places the connected figures into a rows × columns grid in edge order, adds optional upper-case, lower-case or no panel letters, and computes one X or Y limit across every numeric panel when shared axes are on. A shared legend lists every series name once in the same order across panels. A grid too small for all figures or mixed axis units is refused. Not fitted.",
-        "intuition": "Builds a multi-panel publication figure from separate plots without drawing them again.",
         "popover_use": "Combine several plots into one labelled grid with shared axes and a single legend.",
         "sym": {
           "rows": "number of panel rows in the grid",

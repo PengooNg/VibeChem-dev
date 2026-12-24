@@ -202,6 +202,15 @@ describe("ExecutableGroupFrame", () => {
     expect(screen.queryByRole("button", { name: "Add another block." }) !== null).toBe(locked);
   });
 
+  it("keeps a member's lock visible when folded", () => {
+    const status = { kind: "locked" as const, text: "Connect data" };
+    const { container } = show({
+      folded: true,
+      group: group("best_of", [SNV, { ...MSC, status }]),
+    });
+    expect(container.querySelector("[data-badge]")?.getAttribute("data-badge")).toBe("locked");
+  });
+
   it("folds from its title into a pill node, and unfolds from there", () => {
     const { onFoldedChange } = show();
     fireEvent.click(screen.getByRole("button", { name: "Best of" }));

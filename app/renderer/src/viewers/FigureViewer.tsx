@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ExplorationChart } from "@/plots/ExplorationChart";
 import type { ExplorationChartSpec } from "@/plots/explorationCharts";
 import { MAX_FIGURE_PANELS, useFigureComposer } from "@/plots/figureComposer";
+import { withFigureDetails } from "@/plots/figureStyle";
 import { HeatmapCanvas } from "@/plots/HeatmapCanvas";
 import { Stage8PlotRenderer } from "@/plots/Stage8PlotRenderer";
 import { Button } from "@/ui/Button";
@@ -44,7 +45,10 @@ function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
 
 export function FigureViewer({ figure, limits }: { figure: FigureData; limits?: Limits }) {
   const { t } = useTranslation();
-  const charts = useMemo(() => figureCharts(figure, t, limits), [figure, limits, t]);
+  const charts = useMemo(
+    () => withFigureDetails(figureCharts(figure, t, limits), figure, limits),
+    [figure, limits, t],
+  );
   return (
     <div className="flex min-w-0 flex-col gap-2" data-figure-kind={figure.kind}>
       {figure.warnings?.map(({ code, params }) => {

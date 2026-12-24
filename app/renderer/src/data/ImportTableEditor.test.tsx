@@ -186,3 +186,33 @@ describe("import table", () => {
     expect(screen.queryByRole("combobox", { name: /selected to/ })).toBeNull();
   });
 });
+
+describe("a very wide table", () => {
+  it("shows its columns a page at a time", () => {
+    const names = Array.from({ length: 450 }, (_, i) => `m${String(i)}`);
+    store.setState({
+      draft: suggestDraft({
+        ...PREVIEW,
+        columns: names,
+        n_columns: names.length,
+        preview_rows: [names.map(() => "1")],
+        suggested_roles: {
+          ...PREVIEW.suggested_roles,
+          sample_id: null,
+          y: [],
+          metadata: names,
+          spectral_columns: null,
+        },
+        column_stats: names.map((name) => stat(name, "number")),
+      }),
+    });
+    render(<Host />);
+    const shown = () => screen.getAllByRole("checkbox").length;
+    expect(shown()).toBe(200);
+    fireEvent.click(screen.getByRole("button", { name: "Show more (250 hidden)" }));
+    expect(shown()).toBe(400);
+    fireEvent.click(screen.getByRole("button", { name: "Show more (50 hidden)" }));
+    expect(shown()).toBe(450);
+    expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
+  }, 30_000); // role queries over 450 columns: over the 5 s default on a loaded machine
+});

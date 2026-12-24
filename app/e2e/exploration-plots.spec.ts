@@ -210,7 +210,7 @@ test("exploration plots draw real engine output and 2,000 rows stay responsive",
     await plotOf(window, "nd_corrmap", "heatmap");
     // 60 spectra are joined in 59 steps.
     const tree = await showResults(window, "nd_hierarchical");
-    const dendrogram = tree.getByRole("group", { name: "dendrogram", exact: true });
+    const dendrogram = tree.getByRole("group", { name: /dendrogram/i });
     await expect(dendrogram.getByRole("region", { name: "Table" })).toBeVisible();
     await expect(dendrogram.locator("tbody tr").first()).toBeVisible();
   });

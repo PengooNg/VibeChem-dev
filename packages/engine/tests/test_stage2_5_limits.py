@@ -95,7 +95,8 @@ def test_pls_5_fold_runs_by_itself(tmp_path: Path) -> None:
 
 def test_elastic_net_5_fold_waits_for_its_values(tmp_path: Path) -> None:
     got = _limits(tmp_path, (500, 1500), ("model.elastic_net", {}), check=("validate.cv", {}))
-    assert (got.fits, got.values) == (6, 225_000_000)
+    assert got.fits == 6
+    assert got.values == pytest.approx(6 * 500 * 1500 * 2.4 * 500**0.5)
     assert got.wait_reason == "values"
     assert not got.auto_run_eligible
 
@@ -125,7 +126,7 @@ def test_default_search_of_252_combinations_waits_for_its_fits(tmp_path: Path) -
 
 @pytest.mark.parametrize(
     ("shape", "values", "reason"),
-    [((200, 400), 64_000_000, None), ((60, 1000), 120_000_000, "values")],
+    [((200, 400), 51_200_000, None), ((80, 1000), 128_000_000, "values")],
 )
 def test_spa_grows_with_the_square_of_the_variables(
     tmp_path: Path, shape: tuple[int, int], values: int, reason: str | None
@@ -136,13 +137,14 @@ def test_spa_grows_with_the_square_of_the_variables(
 
 @pytest.mark.parametrize(
     ("shape", "values", "reason"),
-    [((60, 400), 6_840_000, None), ((500, 1500), 213_750_000, "values")],
+    [((60, 400), 14_272_000, None), ((500, 1500), 262_500_000, "values")],
 )
 def test_ipls_auto_runs_small_and_waits_large(
     tmp_path: Path, shape: tuple[int, int], values: int, reason: str | None
 ) -> None:
     got = _limits(tmp_path, shape, ("select.ipls", {}))
-    assert (got.fits, got.values, got.wait_reason) == (1, values, reason)
+    assert (got.fits, got.wait_reason) == (1, reason)
+    assert got.values == pytest.approx(values, rel=1e-3)
 
 
 # --- Fits ----------------------------------------------------------------------------------
@@ -205,20 +207,28 @@ def test_every_fold_block_has_a_fold_count_from_its_own_defaults() -> None:
         ("model.pls", {}, 60, 400, 1),
         ("model.ridge", {}, 60, 400, 1),
         ("model.knn", {}, 60, 400, 1),
-        ("model.simca", {}, 60, 400, 4),
-        ("model.lasso", {}, 60, 400, 50),
-        ("model.elastic_net", {}, 60, 400, 50),
-        *((f"model.{m}", {}, 60, 400, 1) for m in ("pcr", "plsda", "lda", "pca_lda", "qda", "mlr")),
+        ("model.ridge", {}, 2400, 4000, 2),
+        ("model.simca", {}, 60, 400, 5.8),
+        ("model.lasso", {}, 100, 400, 24),
+        ("model.elastic_net", {}, 400, 2500, 48),
+        ("model.pcr", {}, 60, 400, 1),
+        ("model.lda", {}, 60, 400, 2),
+        ("model.qda", {}, 60, 5, 2),
+        ("model.pca_lda", {}, 60, 400, 8),
+        ("model.mlr", {}, 60, 5, 1),
+        ("model.mlr", {}, 2000, 23.64 * 32, 16),
+        ("model.plsda", {}, 60, 400, 10),
+        ("model.plsda", {}, 2000, 1440, 64),
         ("model.pcr", {}, 500, 1500, 500 / 80),
         ("model.qda", {}, 2000, 160, 2),
-        ("select.vip", {}, 60, 400, 12),
-        ("select.selectivity_ratio", {}, 60, 400, 15),
-        ("select.jackknife", {}, 60, 400, 20),
-        ("select.cars", {}, 60, 400, 25),
-        ("select.cars", {"n_runs": 100}, 60, 400, 50),
-        ("select.ipls", {}, 60, 400, 285),
-        ("select.ipls", {"n_intervals": 10}, 60, 400, 142.5),
-        ("select.spa", {}, 60, 400, 800),
+        ("select.vip", {}, 60, 400, 8),
+        ("select.selectivity_ratio", {}, 500, 1500, 10.2),
+        ("select.jackknife", {}, 500, 1500, 17.3),
+        ("select.cars", {}, 500, 1500, 42),
+        ("select.cars", {"n_runs": 100}, 500, 1500, 84),
+        ("select.ipls", {}, 500, 1500, 350),
+        ("select.ipls", {"n_intervals": 10}, 500, 1500, 175),
+        ("select.spa", {}, 60, 400, 640),
         ("preprocess.snv", {}, 60, 400, 0),
     ],
 )
@@ -226,11 +236,36 @@ def test_weights(block_id: str, params: dict[str, Any], n: int, p: int, expected
     assert block_weight(REGISTRY, block_id, params, n, p) == pytest.approx(expected)
 
 
+def _measured() -> list[dict[str, str]]:
+    """The timed rows of blocks with a weight of their own in the committed measurement.
+
+    Without ``model.knn``: that file timed its fit only, and kNN does its work in ``apply``.
+    """
+    with (ROOT / "reports" / "limits_2026-12-24.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    return [
+        r
+        for r in rows
+        if r["seconds"] and LIMITS[r["block"]].weight is not None and r["block"] != "model.knn"
+    ]
+
+
+@pytest.mark.parametrize("row", _measured(), ids=lambda r: f"{r['block']}-{r['n']}x{r['p']}")
+def test_weights_match_the_measurement(row: dict[str, str]) -> None:
+    """§12.8: no weight is more than twofold off, and what the limit lets run takes about 5 s
+    (from 500 spectra on: below that a PLS fit is mostly fixed cost, whatever the weight)."""
+    n, p, seconds = int(row["n"]), int(row["p"]), float(row["seconds"])
+    weight = block_weight(REGISTRY, row["block"], {}, n, p)
+    assert 0.5 <= float(row["weight"]) / weight <= 2
+    if n >= 500:
+        assert seconds * MEDIUM_VALUES_LIMIT / (n * p * weight) <= 5
+
+
 def test_a_selection_before_the_model_is_refitted_in_every_fold(tmp_path: Path) -> None:
     """The engine re-fits the whole chain per fold, so its weights add up."""
     chain = [(b, DEFAULTS) for b in ("preprocess.snv", "select.spa", "model.pls")]
-    got = _limits(tmp_path, (60, 400), *chain, check=("validate.cv", {}))
-    assert got.values == 6 * 60 * 400 * (800 + 1)
+    got = _limits(tmp_path, (80, 400), *chain, check=("validate.cv", {}))
+    assert got.values == 6 * 80 * 400 * (640 + 1)
     assert got.wait_reason == "values"
 
 
@@ -270,7 +305,7 @@ def test_single_steps_run_by_themselves_whatever_their_size(tmp_path: Path, bloc
 @pytest.mark.parametrize(("preset", "waits"), [("low", True), ("medium", False), ("high", False)])
 def test_presets_scale_both_limits(tmp_path: Path, preset: Preset, waits: bool) -> None:
     factor = {"low": 0.5, "medium": 1.0, "high": 2.0}[preset]
-    # SPA at 200 x 400 is 64 million: over half of the medium limit
+    # SPA at 200 x 400 is 51 million: over half of the medium limit
     spa = _limits(tmp_path, (200, 400), ("select.spa", {}), preset=preset)
     assert spa.values_limit == factor * MEDIUM_VALUES_LIMIT
     assert (spa.wait_reason == "values") is waits

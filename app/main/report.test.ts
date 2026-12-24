@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createReportPrinter,
+  PRINT_TIMEOUT_MS,
   type ReportFs,
   type ReportWindow,
   type ReportWindowOptions,
@@ -145,5 +146,84 @@ describe("createReportPrinter", () => {
     const rmCalls = (fs.rm as ReturnType<typeof vi.fn>).mock.calls.length;
     await printer.discard();
     expect((fs.rm as ReturnType<typeof vi.fn>).mock.calls.length).toBe(rmCalls);
+  });
+
+  it.each(["loadFile", "printToPDF"] as const)(
+    "gives up after the time limit when %s never ends",
+    async (stuck) => {
+      vi.useFakeTimers();
+      try {
+        const { printer, fs, window, files } = setup();
+        vi.mocked(window[stuck]).mockReturnValueOnce(new Promise<never>(() => undefined));
+        const html = await printer.tempPath();
+
+        const failed = expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow(
+          /timed out/,
+        );
+        await vi.advanceTimersByTimeAsync(PRINT_TIMEOUT_MS);
+        await failed;
+
+        expect(window.close).toHaveBeenCalledTimes(1);
+        expect(fs.rm).toHaveBeenCalledWith(dirname(html), { recursive: true, force: true });
+        expect(files.size).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("cancels a print that is under way when the report is discarded (app quit)", async () => {
+    const { printer, fs, window, files } = setup();
+    vi.mocked(window.printToPDF).mockReturnValueOnce(new Promise<never>(() => undefined));
+    const html = await printer.tempPath();
+
+    const failed = expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow(
+      /cancelled/,
+    );
+    await vi.waitFor(() => {
+      expect(window.printToPDF).toHaveBeenCalled();
+    });
+    await printer.discard();
+    await failed;
+
+    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(fs.rm).toHaveBeenCalledWith(dirname(html), { recursive: true, force: true });
+    expect(files.size).toBe(0);
+  });
+
+  it("keeps a report prepared while an earlier one is still printing", async () => {
+    const { printer, window, files } = setup();
+    let finish: (pdf: Uint8Array) => void = () => undefined;
+    vi.mocked(window.printToPDF).mockReturnValueOnce(
+      new Promise<Uint8Array>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await printer.tempPath();
+    const first = printer.printPdf(join(process.cwd(), "first.pdf"));
+    await vi.waitFor(() => {
+      expect(window.printToPDF).toHaveBeenCalled();
+    });
+    await printer.tempPath();
+    finish(PDF);
+    await first;
+
+    await printer.printPdf(join(process.cwd(), "second.pdf"));
+    expect(files.size).toBe(2);
+  });
+
+  it("reports success when only the temporary folder cannot be removed", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { printer, fs, files } = setup();
+    await printer.tempPath();
+    vi.mocked(fs.rm).mockRejectedValueOnce(new Error("EBUSY"));
+    const target = join(process.cwd(), "report.pdf");
+
+    await printer.printPdf(target);
+
+    expect(files.get(target)).toBe(PDF);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

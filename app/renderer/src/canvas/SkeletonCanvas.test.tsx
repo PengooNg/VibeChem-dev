@@ -3,6 +3,7 @@
 // palette, in a real React Flow with a canvas box of a given size (jsdom has no layout).
 import "@/i18n";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getViewportForBounds } from "@xyflow/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +66,7 @@ beforeEach(() => {
     nodes: [],
     edges: [],
     groups: [],
+    execGroups: [],
     frames: [],
     annotations: [],
     unplaced: 0,
@@ -239,6 +241,25 @@ describe("palette", () => {
   });
 });
 
+describe("executable groups", () => {
+  it("have their settings on the frame", async () => {
+    draw([
+      [0, 0],
+      [400, 0],
+    ]);
+    usePipeline.setState({
+      execGroups: [{ group_id: "grp_1", kind: "best_of", members: ["nd_1", "nd_2"] }],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SkeletonCanvas />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByLabelText("Scaling comes last"));
+    expect(state().execGroups[0]).toMatchObject({ scaling_last: false });
+  });
+});
+
 describe("the Block panel", () => {
   const drawn = (id: string) =>
     waitFor(() => {
@@ -328,5 +349,28 @@ describe("the Block panel", () => {
     });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(useCanvasView.getState().entered).toBeNull();
+  });
+});
+
+describe("Block menu commands on the canvas", () => {
+  it("renames the selected block, and opens the data source only when App offers it", () => {
+    draw([[0, 0]], 1);
+    render(<SkeletonCanvas />);
+    act(() => {
+      expect(dispatchCommand("block.change_source")).toBe(false);
+      expect(dispatchCommand("block.rename")).toBe(true);
+    });
+    expect(screen.getByRole("textbox", { name: "Rename block" })).toBeDefined();
+  });
+
+  it("gives Change data source the selected Dataset block", () => {
+    state().add("data.dataset", { x: 0, y: 0 });
+    usePipeline.setState((s) => ({ nodes: s.nodes.map((n) => ({ ...n, selected: true })) }));
+    const open = vi.fn();
+    render(<SkeletonCanvas onOpenChangeDataSource={open} />);
+    act(() => {
+      expect(dispatchCommand("block.change_source")).toBe(true);
+    });
+    expect(open).toHaveBeenCalledWith("nd_1");
   });
 });

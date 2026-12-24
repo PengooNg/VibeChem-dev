@@ -36,6 +36,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
+from vibechem_core.blocks.model._classify import predict_classifier_table
 from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.data import SpectralDataset
@@ -111,6 +112,8 @@ class PLSDA(Block):
         state: State,
         y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
+        if "model_type" in state.values:  # a CV fold that trained on one class (N29)
+            return predict_classifier_table(state, spectra)
         classes = cast(list[str], state.values["classes"])
 
         # Step 4: Predicted indicator values y = y_mean + (x - x_mean) B (PLS block)

@@ -3,8 +3,12 @@
 """Single-spreadsheet translation pipeline for ``app/renderer/src/i18n``.
 
 The CSV at ``docs/i18n/translations.csv`` (UTF-8 with BOM, Excel friendly) is the
-review surface for EN/ZH/JA/VI catalogs.  The locale JSON files stay the source of
-truth shipped to the renderer.  Stdlib only: ``csv``, ``json``, ``pathlib``.
+review surface for EN/ZH/JA/VI catalogs.  It holds both namespaces of each locale:
+``common.json`` under its own keys and ``learn.json`` under keys prefixed ``learn.``
+(as ``app/main/translations.ts`` reads them).  As at runtime, the ``learn`` namespace
+includes the family overviews of ``learn/overviews.i18n.json``, the folder beside the
+i18n one (a locale without a section there keeps them in its ``learn.json``).  The JSON
+files stay the source of truth shipped to the renderer.  Stdlib only: ``csv``, ``json``, ``pathlib``.
 
 Commands::
 
@@ -17,6 +21,10 @@ Commands::
 complete for ``pnpm check:i18n``.  Existing key order is preserved when a locale
 catalog already exists at the destination (new keys are appended sorted), which
 keeps ``export`` -> ``build`` byte-identical for the shipped files.
+
+``status`` is ``draft`` unless a person set ``reviewed`` in the CSV.  ``export``
+keeps that mark only while the row's four texts stay as they were reviewed and
+none is empty; a text equal to the English one counts as translated only then.
 """
 
 from __future__ import annotations
@@ -39,6 +47,8 @@ DEFAULT_CSV_PATH = ROOT / "docs" / "i18n" / "translations.csv"
 DEFAULT_GLOSSARY_PATH = ROOT / "docs" / "i18n" / "glossary.csv"
 
 LOCALES: tuple[str, ...] = ("en", "zh", "ja", "vi")
+NAMESPACES: tuple[str, ...] = ("common", "learn")
+LEARN_PREFIX = "learn."
 SHIPPED_LOCALES: tuple[str, ...] = ("en", "ja", "vi")
 STATUSES: tuple[str, ...] = ("draft", "reviewed")
 CSV_COLUMNS: tuple[str, ...] = ("key", "place", "en", "zh", "ja", "vi", "status", "note")
@@ -107,11 +117,50 @@ def load_locale(path: Path) -> dict[str, str]:
     return _flatten(_load_raw(path), str(path))
 
 
+def _namespace_of(key: str) -> str:
+    return "learn" if key.startswith(LEARN_PREFIX) else "common"
+
+
+def _overviews_path(i18n_dir: Path) -> Path:
+    return i18n_dir.parent / "learn" / "overviews.i18n.json"
+
+
+def _load_overviews(i18n_dir: Path) -> dict[str, dict[str, object]]:
+    """``{locale: {"overviews": ...}}`` of the family overview texts; ``{}`` without the file."""
+    path = _overviews_path(i18n_dir)
+    if not path.exists():
+        return {}
+    sections: dict[str, dict[str, object]] = {}
+    for locale, section in _load_raw(path).items():
+        keys = list(cast("dict[str, object]", section)) if isinstance(section, dict) else []
+        if locale not in LOCALES or keys != ["overviews"]:
+            raise I18nCsvError(f"{path}: {locale!r} must be a locale holding only 'overviews'")
+        sections[locale] = cast("dict[str, object]", section)
+    return sections
+
+
 def _read_catalogs(i18n_dir: Path) -> dict[str, dict[str, str]]:
+    """``{locale: {csv key: text}}`` over both namespaces; missing files are empty."""
+    overviews = _load_overviews(i18n_dir)
     catalogs: dict[str, dict[str, str]] = {}
     for locale in LOCALES:
-        path = i18n_dir / locale / "common.json"
-        catalogs[locale] = load_locale(path) if path.exists() else {}
+        flat: dict[str, str] = {}
+        for namespace in NAMESPACES:
+            path = i18n_dir / locale / f"{namespace}.json"
+            if not path.exists():
+                continue
+            prefix = LEARN_PREFIX if namespace == "learn" else ""
+            for name, value in load_locale(path).items():
+                key = prefix + name
+                if _namespace_of(key) != namespace:
+                    raise I18nCsvError(f"{path}: {name} is reserved for learn.json")
+                flat[key] = value
+        for name, value in _flatten(overviews.get(locale, {}), "overviews.i18n.json").items():
+            key = LEARN_PREFIX + name
+            if key in flat:
+                raise I18nCsvError(f"{locale}: {name} is in learn.json and overviews.i18n.json")
+            flat[key] = value
+        catalogs[locale] = flat
     return catalogs
 
 
@@ -169,9 +218,19 @@ def _build_nested(flat: dict[str, str], template: dict[str, object] | None) -> d
     return root
 
 
-def _default_status(values: dict[str, str]) -> str:
-    complete = all(values[locale].strip() != "" for locale in SHIPPED_LOCALES)
-    return "reviewed" if complete else "draft"
+def _status(values: dict[str, str], existing: TranslationRow | None) -> str:
+    """``reviewed`` only if a person set it for exactly these texts, none of them empty.
+
+    Nothing here can tell that a translation is good, so no row starts as reviewed: a filled
+    cell may be machine text or the English fallback of ``build``.
+    """
+    reviewed = (
+        existing is not None
+        and existing.status == "reviewed"
+        and existing.translations() == values
+        and all(text.strip() != "" for text in values.values())
+    )
+    return "reviewed" if reviewed else "draft"
 
 
 def read_translation_csv(csv_path: Path) -> list[TranslationRow]:
@@ -252,11 +311,6 @@ def export_translations(i18n_dir: Path, csv_path: Path) -> list[TranslationRow]:
     for key in keys:
         values = {locale: catalogs[locale].get(key, "") for locale in LOCALES}
         existing = metadata.get(key)
-        status = (
-            existing.status
-            if existing is not None and existing.status != ""
-            else _default_status(values)
-        )
         rows.append(
             TranslationRow(
                 key=key,
@@ -265,7 +319,7 @@ def export_translations(i18n_dir: Path, csv_path: Path) -> list[TranslationRow]:
                 zh=values["zh"],
                 ja=values["ja"],
                 vi=values["vi"],
-                status=status,
+                status=_status(values, existing),
                 note=existing.note if existing is not None else "",
             )
         )
@@ -304,15 +358,21 @@ def _placeholder_errors(rows: Sequence[TranslationRow]) -> list[str]:
     return errors
 
 
-def _template_for(locale: str, i18n_dir: Path, explicit: Path | None) -> dict[str, object] | None:
+def _template_for(
+    namespace: str, locale: str, i18n_dir: Path, explicit: Path | None
+) -> dict[str, object] | None:
     if explicit is not None:
         if not explicit.exists():
             raise I18nCsvError(f"missing order template: {explicit}")
-        return _load_raw(explicit)
-    own = i18n_dir / locale / "common.json"
+        if namespace == "common":
+            return _load_raw(explicit)
+        sibling = explicit.with_name(f"{namespace}.json")
+        if sibling.exists():
+            return _load_raw(sibling)
+    own = i18n_dir / locale / f"{namespace}.json"
     if own.exists():
         return _load_raw(own)
-    en_path = i18n_dir / "en" / "common.json"
+    en_path = i18n_dir / "en" / f"{namespace}.json"
     if en_path.exists():
         return _load_raw(en_path)
     return None
@@ -346,11 +406,14 @@ def build_translations(
     order_from: Path | None = None,
     override_file: Path | None = None,
 ) -> list[Path]:
-    """Rebuild the four locale ``common.json`` files from the CSV.
+    """Rebuild the ``common.json``, ``learn.json`` and overview texts from the CSV.
 
-    Empty non-EN cells fall back to English.  ``order_from`` overrides the key
-    order template (default: the destination locale's existing catalog, then its
-    EN catalog).  Returns the written file paths.
+    Empty non-EN cells fall back to English.  ``order_from`` names a ``common.json``
+    that sets the key order (its sibling ``learn.json`` sets that file's order;
+    default: the destination locale's existing catalog, then its EN catalog).  The
+    order template also says which locales keep ``overviews.*`` in
+    ``overviews.i18n.json``.  A file with no texts is not written.  Returns the written
+    file paths.
     """
     if not csv_path.exists():
         raise I18nCsvError(f"missing translations CSV: {csv_path}")
@@ -361,20 +424,48 @@ def build_translations(
     if errors:
         raise I18nCsvError("; ".join(errors))
     written: list[Path] = []
-    templates = {locale: _template_for(locale, i18n_dir, order_from) for locale in LOCALES}
+    # Read every order template before the first write: they may be among the outputs.
+    templates = {
+        (namespace, locale): _template_for(namespace, locale, i18n_dir, order_from)
+        for namespace in NAMESPACES
+        for locale in LOCALES
+    }
+    overviews = _load_overviews(order_from.parent.parent if order_from else i18n_dir)
+    overview_texts: dict[str, object] = {}
     for locale in LOCALES:
+        # A learn order template without the overviews (EN's) takes their order from the
+        # overviews file, so a locale that keeps them in learn.json gets the same order.
+        section = overviews.get(locale, overviews.get("en"))
+        if section is not None:
+            merged = dict(templates["learn", locale] or {})
+            merged.setdefault("overviews", section["overviews"])
+            templates["learn", locale] = merged
+    for (namespace, locale), template in templates.items():
         flat: dict[str, str] = {}
         for row in rows:
-            base = row.en
+            if _namespace_of(row.key) != namespace:
+                continue
+            name = row.key.removeprefix(LEARN_PREFIX) if namespace == "learn" else row.key
             value = row.translations()[locale]
-            flat[row.key] = base if locale != "en" and value.strip() == "" else value
-        nested = _build_nested(flat, templates[locale])
-        out_path = i18n_dir / locale / "common.json"
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        text = json.dumps(nested, ensure_ascii=False, indent=2) + "\n"
-        out_path.write_text(text, encoding="utf-8", newline="\n")
-        written.append(out_path)
+            flat[name] = row.en if locale != "en" and value.strip() == "" else value
+        if not flat:
+            continue
+        nested = _build_nested(flat, template)
+        if namespace == "learn" and locale in overviews and "overviews" in nested:
+            overview_texts[locale] = {"overviews": nested.pop("overviews")}
+        if nested:
+            written.append(_write_json(i18n_dir / locale / f"{namespace}.json", nested))
+    if overview_texts:
+        ordered = {name: overview_texts[name] for name in overviews if name in overview_texts}
+        written.append(_write_json(_overviews_path(i18n_dir), ordered))
     return written
+
+
+def _write_json(path: Path, data: dict[str, object]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
 
 
 def check_glossary(glossary_path: Path) -> list[str]:
@@ -427,35 +518,47 @@ def _check_round_trip(
     i18n_dir: Path, csv_path: Path, rows: Sequence[TranslationRow], errors: list[str]
 ) -> None:
     en_path = i18n_dir / "en" / "common.json"
-    existing = [locale for locale in LOCALES if (i18n_dir / locale / "common.json").exists()]
+
+    def catalog_files(root: Path) -> dict[str, Path]:
+        files = {
+            f"{locale}/{namespace}.json": root / locale / f"{namespace}.json"
+            for locale in LOCALES
+            for namespace in NAMESPACES
+        }
+        files["learn/overviews.i18n.json"] = _overviews_path(root)
+        return files
+
+    def differing(built: Path) -> list[str]:
+        rebuilt = catalog_files(built)
+        return [
+            name
+            for name, path in catalog_files(i18n_dir).items()
+            if path.exists()
+            and (not rebuilt[name].exists() or path.read_bytes() != rebuilt[name].read_bytes())
+        ]
+
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
         tmp_csv = tmp_root / "translations.csv"
-        tmp_i18n = tmp_root / "i18n"
+        tmp_i18n = tmp_root / "export" / "i18n"
         try:
             export_translations(i18n_dir, tmp_csv)
             build_translations(tmp_csv, tmp_i18n, order_from=en_path)
         except I18nCsvError as exc:
             errors.append(f"round-trip failed: {exc}")
         else:
-            for locale in existing:
-                original = (i18n_dir / locale / "common.json").read_bytes()
-                rebuilt = (tmp_i18n / locale / "common.json").read_bytes()
-                if original != rebuilt:
-                    errors.append(f"round-trip differs for {locale}/common.json")
+            errors.extend(f"round-trip differs for {name}" for name in differing(tmp_i18n))
         if not rows or _validate_rows(rows) or _placeholder_errors(rows):
             return
-        sync_i18n = tmp_root / "sync_i18n"
+        sync_i18n = tmp_root / "sync" / "i18n"  # its own parent, for its own overviews file
         try:
             build_translations(csv_path, sync_i18n, order_from=en_path)
         except I18nCsvError as exc:
             errors.append(f"build from translations CSV failed: {exc}")
             return
-        for locale in existing:
-            original = (i18n_dir / locale / "common.json").read_bytes()
-            rebuilt = (sync_i18n / locale / "common.json").read_bytes()
-            if original != rebuilt:
-                errors.append(f"translations CSV is out of sync with {locale}/common.json")
+        errors.extend(
+            f"translations CSV is out of sync with {name}" for name in differing(sync_i18n)
+        )
 
 
 def check_translations(i18n_dir: Path, csv_path: Path, glossary_path: Path) -> list[str]:
@@ -546,7 +649,7 @@ def _build_parser() -> argparse.ArgumentParser:
     export_cmd.add_argument("--i18n-dir", type=Path, default=DEFAULT_I18N_DIR)
     export_cmd.add_argument("--out", type=Path, default=DEFAULT_CSV_PATH)
 
-    build_cmd = sub.add_parser("build", help="write locale common.json from translations.csv")
+    build_cmd = sub.add_parser("build", help="write locale JSON from translations.csv")
     build_cmd.add_argument("--csv", type=Path, default=DEFAULT_CSV_PATH)
     build_cmd.add_argument("--i18n-dir", type=Path, default=DEFAULT_I18N_DIR)
     build_cmd.add_argument("--order-from", type=Path, default=None)

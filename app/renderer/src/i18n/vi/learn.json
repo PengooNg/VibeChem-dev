@@ -120,7 +120,6 @@
       "average": {
         "summary": "Gộp các phổ lặp lại thành một phổ trung bình hoặc trung vị cho mỗi nhóm.",
         "overview": "Average gộp nhiều phép đo lặp lại có cùng nhãn nhóm thành một phổ đại diện duy nhất. Khối lấy trung bình cả X lẫn các đáp ứng/siêu dữ liệu dạng số trên các mục không phải NaN mà không huấn luyện giữa các nhóm, và giữ nguyên nhãn nhóm để kiểm định nhóm ở hạ nguồn vẫn nhất quán.",
-        "intuition": "Thay các lần quét lặp lại của cùng một mẫu bằng một phổ sạch hơn, giảm nhiễu đo ngẫu nhiên trước khi mô hình hóa.",
         "popover_use": "Lấy trung bình ba lần quét NIR, IR hoặc Raman của từng mẫu vật lý trước khi chia dữ liệu hoặc hiệu chuẩn.",
         "sym": {
           "x_bar": "cường độ trung bình của nhóm g tại kênh j",
@@ -145,7 +144,6 @@
       "dataset": {
         "summary": "Nạp một tập dữ liệu quang phổ đã nhập vào đường ống.",
         "overview": "Dataset là khối nguồn vào của đường ống. Nó cung cấp ma trận phổ X, trục phổ dùng chung, đáp ứng mục tiêu tùy chọn Y, nhãn lớp, ID nhóm và siêu dữ liệu mẫu cho các khối hạ nguồn mà không sửa đổi giá trị.",
-        "intuition": "Đóng vai trò điểm xuất phát cho quy trình, đưa phổ đã nhập và chú thích mẫu vào tiền xử lý, khám phá hoặc mô hình hóa.",
         "popover_use": "Bắt đầu bất kỳ đường ống phân tích nào từ tập dữ liệu đã nhập vào dự án VibeChem hiện tại.",
         "sym": {
           "X": "ma trận phổ với n mẫu và p kênh phổ",
@@ -164,7 +162,6 @@
       "impute": {
         "summary": "Phát hiện, loại bỏ hoặc điền các giá trị thiếu (NaN) trong ma trận phổ.",
         "overview": "Impute xử lý các mục thiếu trong X bằng cách thay bằng thống kê cột học trên các hàng huấn luyện (mean, median, most_frequent hoặc hằng số), loại bỏ hàng hoặc cột bị đánh dấu NaN ở tập huấn luyện, hoặc báo lỗi. Được khớp trên hàng huấn luyện nên tập kiểm định và kiểm tra không bao giờ rò rỉ thống kê hay thay đổi số kênh.",
-        "intuition": "Sửa chữa hoặc loại bỏ khoảng trống trong ma trận phổ chỉ bằng quy tắc tập huấn luyện để toán học hạ nguồn không bao giờ gặp NaN.",
         "popover_use": "Làm sạch tập dữ liệu có kênh thiếu hoặc mất tín hiệu đầu thu ngay sau khối Dataset.",
         "sym": {
           "x_tilde": "giá trị đầu ra cho mẫu i tại kênh j",
@@ -185,7 +182,6 @@
       "interpolate": {
         "summary": "Lấy mẫu lại các phổ lên một trục bước sóng hoặc số sóng dùng chung.",
         "overview": "Interpolate đánh giá mỗi phổ trên một trục phổ mới lấy từ một tập dữ liệu thứ hai hoặc một lưới tuyến tính đều. Khối chỉ nội suy bên trong các đoạn liên tục không chứa NaN và áp dụng chế độ điền đã chọn ra ngoài chúng. Không được khớp; mỗi phổ được lấy mẫu lại riêng.",
-        "intuition": "Đặt lại lưới phổ lên các điểm trục khớp nhau để các phép đo từ thiết bị hoặc thiết lập quét khác nhau có thể so sánh hoặc kết hợp.",
         "popover_use": "Căn chỉnh phổ từ hai máy quang phổ hoặc đồng nhất các lưới số sóng lệch nhẹ.",
         "sym": {
           "x_tilde": "cường độ được lấy mẫu lại của mẫu i tại vị trí trục đích λ'_k",
@@ -212,7 +208,6 @@
       "select": {
         "summary": "Giữ lại hoặc loại trừ các mẫu cụ thể theo ID và các kênh phổ theo khoảng trục.",
         "overview": "Select chia tập con dữ liệu theo hàng (theo sample_id) và/hoặc theo trục phổ (theo khoảng bước sóng hoặc số sóng), giữ tất cả chú thích mẫu thẳng hàng. Không được khớp; khối ghi lại một lý do tùy chọn trong lịch sử tập dữ liệu để kiểm toán.",
-        "intuition": "Lọc ra các mẫu ngoại lai đã xác nhận hoặc vùng phổ không mong muốn đồng thời lưu hồ sơ rõ ràng về những gì đã loại và vì sao.",
         "popover_use": "Loại các mẫu ngoại lai đã xác nhận hoặc che các vùng ít thông tin như dải nước hoặc dải ATR kim cương.",
         "sym": {
           "s_i": "sample_id của hàng i",
@@ -223,6 +218,8 @@
         "param_row_mode_range": "include, exclude",
         "param_row_mode_effect": "Quyết định các ID mẫu được liệt kê sẽ được giữ (include) hay loại bỏ (exclude).",
         "param_row_sample_ids_effect": "Danh sách ID mẫu cách nhau bằng dấu phẩy để giữ hoặc loại; để trống để giữ mọi hàng.",
+        "param_filter_column_effect": "Chỉ định yếu tố mẫu (cột siêu dữ liệu) có giá trị dùng để chọn hàng.",
+        "param_filter_values_effect": "Danh sách giá trị yếu tố cần khớp, cách nhau bằng dấu phẩy; row_mode quyết định giữ (include) hay loại (exclude) các hàng khớp.",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "Giữ mọi kênh (all), chỉ các kênh bên trong column_ranges (include) hoặc các kênh bên ngoài chúng (exclude).",
         "param_column_ranges_effect": "Một hoặc nhiều khoảng đóng [lo, hi] theo đơn vị trục dùng khi column_mode là include hoặc exclude.",
@@ -236,7 +233,6 @@
       "transform_columns": {
         "summary": "Áp dụng log10, ln, căn bậc hai, lũy thừa hoặc 1/x cho các cột Y hoặc siêu dữ liệu đã chọn.",
         "overview": "Khối Biến đổi cột cộng một độ lệch cố định vào từng giá trị của các cột đã chọn rồi áp dụng một hàm sơ cấp. Kết quả thay thế cột gốc hoặc được thêm thành cột mới, đặt tên theo tên cột và phương pháp. Phổ (X) không bao giờ thay đổi. Khối không học gì từ dữ liệu nên an toàn khi dùng trong kiểm định chéo.",
-        "intuition": "Logarit biến các tỉ lệ bằng nhau thành các bước bằng nhau, nhờ đó vài giá trị tham chiếu rất lớn không còn chi phối mô hình.",
         "popover_use": "Lấy log10 của nồng độ trải qua nhiều bậc độ lớn trước khi hiệu chuẩn PLS.",
         "sym": {
           "z": "giá trị sau biến đổi",
@@ -267,7 +263,6 @@
       "correlation": {
         "summary": "Tính tương quan Pearson hoặc Spearman giữa phổ với đáp ứng, mẫu hoặc bước sóng.",
         "overview": "Correlation đo mối liên kết tuyến tính (Pearson) hoặc đơn điệu theo hạng (Spearman) theo ba góc nhìn: từng bước sóng với Y tham chiếu (phổ tương quan), mọi cặp mẫu (ma trận n × n) hoặc mọi cặp bước sóng (ma trận p × p). Không được khớp.",
-        "intuition": "Làm nổi bật các dải phổ nào tăng hoặc giảm cùng với thuộc tính mục tiêu, hoặc các mẫu và bước sóng nào hành xử tương tự.",
         "popover_use": "Nhanh chóng phát hiện các vùng bước sóng tương quan với nồng độ mục tiêu trước khi mô hình hóa.",
         "sym": {
           "r": "hệ số tương quan Pearson giữa vector u và v (với Spearman, u và v được thay bằng hạng của chúng)",
@@ -289,7 +284,6 @@
       "hierarchical": {
         "summary": "Nhóm các phổ thành một cây phân cấp (dendrogram) và cắt thành các cụm.",
         "overview": "Phân cụm phân cấp bắt đầu với mỗi phổ là một cụm riêng và liên tục gộp hai cụm gần nhất theo chỉ số khoảng cách và quy tắc liên kết đã chọn. Khối xuất ra cả cây gộp đầy đủ (dendrogram) lẫn nhãn cụm phẳng được cắt theo số cụm hoặc chiều cao gộp. Không được khớp.",
-        "intuition": "Dựng cây gia phả của các phổ để bạn thấy các mẫu nhóm chặt đến mức nào và các cụm tách ra ở mức tương đồng nào.",
         "popover_use": "Khám phá nhóm mẫu tự nhiên hoặc cấu trúc lô trong tập dữ liệu IR, Raman hoặc NIR mà không cần cố định k trước.",
         "sym": {
           "d_ward": "khoảng cách gộp liên kết Ward giữa cụm A và B (tối thiểu hóa mức tăng phương sai trong cụm)",
@@ -318,7 +312,6 @@
       "integrate": {
         "summary": "Tính diện tích dải, chiều cao đỉnh, vị trí đỉnh hoặc cường độ điểm trên các khoảng bước sóng.",
         "overview": "Tích phân dải rút gọn mỗi phổ thành các đặc trưng vô hướng trên một hoặc nhiều khoảng do người dùng định nghĩa bằng quy tắc hình thang ghép. Khối hỗ trợ diện tích tham chiếu về 0 hoặc trừ đường nền tuyến tính, diện tích tuyệt đối, chiều cao đỉnh, vị trí đỉnh và tra cứu một điểm. Không được khớp.",
-        "intuition": "Đo diện tích hoặc chiều cao của các dải hấp thụ hóa học cụ thể, biến toàn bộ phổ thành các số đơn biến dễ diễn giải.",
         "popover_use": "Định lượng diện tích đỉnh IR hoặc Raman tách biệt và tỷ lệ dải để kiểm tra Beer–Lambert nhanh hoặc lập bản đồ.",
         "sym": {
           "A": "diện tích dải tích phân theo quy tắc hình thang ghép trên các điểm trục tăng dần",
@@ -340,7 +333,6 @@
       "kmeans": {
         "summary": "Phân chia các phổ thành k cụm quanh các trọng tâm đã học.",
         "overview": "k-Means tìm k trọng tâm cụm trên các phổ huấn luyện nhằm tối thiểu hóa tổng bình phương khoảng cách Euclidean trong cụm (inertia) bằng thuật toán Lloyd với khởi tạo k-means++. Có huấn luyện: các phổ mới được gán cho trọng tâm huấn luyện gần nhất mà không di chuyển trọng tâm.",
-        "intuition": "Tìm k phổ trung bình tiêu biểu và gán mỗi mẫu vào nguyên mẫu mà nó giống nhất.",
         "popover_use": "Nhóm không giám sát tập dữ liệu phổ lớn hoặc pixel siêu phổ thành k loại phổ khác biệt.",
         "sym": {
           "C_c": "tập phổ huấn luyện được gán cho cụm c",
@@ -368,7 +360,6 @@
       "pca": {
         "summary": "Nén các phổ thành các thành phần chính trực giao và tính thống kê ngoại lai Hotelling T² và Q.",
         "overview": "Phân tích thành phần chính (PCA) trung bình hóa tâm các phổ huấn luyện và tìm A hướng tải trực giao nắm bắt phương sai tối đa bằng SVD đầy đủ. Khối tính điểm mẫu, đòn bẩy, Hotelling T² (khoảng cách bên trong mặt phẳng mô hình), Q / SPE (khoảng cách phần dư ra khỏi mặt phẳng) và giới hạn tin cậy thống kê. Chỉ khớp trên hàng huấn luyện.",
-        "intuition": "Xoay không gian phổ lên vài trục biến thiên chính để bạn có thể thấy cụm mẫu, xu hướng và ngoại lai trong hai hoặc ba chiều.",
         "popover_use": "Trực quan hóa khám phá, sàng lọc ngoại lai (T² so với Q) và kiểm tra cấu trúc phổ trước mô hình hóa có giám sát.",
         "sym": {
           "X0": "ma trận phổ đã trừ trung bình dùng trung bình cột tập huấn luyện",
@@ -397,7 +388,6 @@
       "snr": {
         "summary": "Tính tỷ số tín hiệu/nhiễu, trung bình hoặc độ lệch chuẩn theo từng bước sóng trên các nhóm lặp.",
         "overview": "SNR theo nhóm chia phổ theo khóa nhóm và tính trung bình lặp, độ lệch chuẩn (với ddof cấu hình được) hoặc tỷ số của chúng (trung bình / SD) tại mọi kênh phổ. Không được khớp; xuất một phổ cho mỗi nhóm.",
-        "intuition": "Cho thấy các vùng phổ nào ổn định và tái lập được qua các lần quét lặp, và các đầu nhiễu nào nên cắt.",
         "popover_use": "Kiểm toán độ tái lập của thiết bị và chọn khoảng bước sóng đáng tin cậy từ các phép đo lặp.",
         "sym": {
           "snr": "tỷ số tín hiệu/nhiễu của nhóm g tại kênh phổ j",
@@ -425,7 +415,6 @@
       "autoscale": {
         "summary": "Trung bình hóa tâm từng kênh và chia cho độ lệch chuẩn tập huấn luyện của nó.",
         "overview": "Autoscaling (co giãn phương sai đơn vị) trừ trung bình cột tập huấn luyện và chia từng kênh cho độ lệch chuẩn mẫu tập huấn luyện (ddof = 1). Chỉ khớp trên hàng huấn luyện nên tập kiểm định và kiểm tra dùng lại đúng trung bình và thang đo huấn luyện.",
-        "intuition": "Cho mọi biến trọng số bằng nhau (phương sai 1) để các kênh cường độ nhỏ không bị các đỉnh lớn át đi.",
         "popover_use": "Co giãn các biến khác đơn vị hoặc làm các đặc trưng phổ yếu cạnh tranh ngang bằng với dải mạnh.",
         "sym": {
           "x_tilde": "giá trị đã autoscale của mẫu i tại kênh j",
@@ -446,7 +435,6 @@
       "baseline": {
         "summary": "Ước lượng và trừ đường nền nền trơn bằng các phương pháp đa thức, AsLS, airPLS, SNIP, rubber-band hoặc tuyến tính.",
         "overview": "Hiệu chỉnh đường nền loại bỏ độ lệch nền biến thiên chậm và độ cong khỏi từng phổ để các đỉnh nằm trên 0. Cung cấp sáu phương pháp theo hàng: bình phương tối thiểu đa thức, bình phương tối thiểu không đối xứng (AsLS), PLS tái trọng số lặp thích ứng (airPLS), cắt SNIP, bao lồi dưới (rubber-band) và trừ tuyến tính hai đầu. Không được khớp.",
-        "intuition": "Vạch sàn trơn bên dưới các đỉnh phổ và trừ đi để chiều cao đỉnh phản ánh hấp thụ hoặc tán xạ hóa học.",
         "popover_use": "Loại nền huỳnh quang Raman hoặc đường nền FTIR/NIR nghiêng trước khi chuẩn hóa hoặc mô hình hóa.",
         "sym": {
           "b_hat": "vector đường nền ước lượng tối thiểu hóa sai số bình phương có trọng số cộng phạt trơn (AsLS / airPLS)",
@@ -480,7 +468,6 @@
       "convert": {
         "summary": "Chuyển đổi giữa truyền qua và hấp thụ, hoặc biến phản xạ thành log(1/R) hay Kubelka–Munk.",
         "overview": "Chuyển đổi tín hiệu áp dụng các phép biến đổi quang học chuẩn theo từng điểm: truyền qua T sang hấp thụ A, hấp thụ A sang truyền qua T, phản xạ khuếch tán R sang giả hấp thụ log(1/R), hoặc R sang hàm remission Kubelka–Munk f(R). Không được khớp.",
-        "intuition": "Biến các tỷ số đầu thu thô (truyền qua hoặc phản xạ) thành các thang đo gần tuyến tính với nồng độ chất phân tích.",
         "popover_use": "Chuyển truyền qua IR sang hấp thụ hoặc phổ NIR/IR phản xạ khuếch tán sang log(1/R) hay Kubelka–Munk.",
         "sym": {
           "A": "hấp thụ (−log₁₀ T)",
@@ -499,7 +486,6 @@
       "cut": {
         "summary": "Chỉ giữ các kênh phổ nằm trong một hoặc nhiều khoảng bước sóng hoặc số sóng.",
         "overview": "Range cut cắt trục phổ về hợp của một hoặc nhiều khoảng đóng [lo, hi] trong khi giữ nguyên thứ tự trục gốc (tăng hoặc giảm). Không được khớp; khối giảm nhiễu và tập trung các khối hạ nguồn vào các dải nhiều thông tin.",
-        "intuition": "Cắt bỏ các biên đầu thu nhiễu hoặc vùng chết ít thông tin để chúng không làm méo hiệu chỉnh tán xạ, PCA hoặc hiệu chuẩn.",
         "popover_use": "Tỉa các đầu phổ nhiễu hoặc chọn vùng vân tay trước SNV, đạo hàm hoặc mô hình hóa.",
         "sym": {
           "J_keep": "tập chỉ số kênh được giữ theo thứ tự trục gốc",
@@ -517,7 +503,6 @@
       "despike": {
         "summary": "Phát hiện và thay thế các gai tia vũ trụ hẹp trong phổ mà không làm thay đổi các điểm khác.",
         "overview": "Despike loại các gai tia vũ trụ hẹp ở một hoặc vài kênh bằng điểm z hiệu chỉnh của hiệu bậc một Whitaker–Hayes hoặc phương pháp bề rộng và độ nổi bật đỉnh Coca-López. Chỉ các điểm gai bị gắn cờ được thay bằng nội suy cục bộ; mọi điểm khác giữ nguyên. Không được khớp.",
-        "intuition": "Phát hiện các gai kim đột ngột cực nhọn so với dải dao động thật và bắc cầu qua chúng một cách gọn gàng.",
         "popover_use": "Loại gai tia vũ trụ khỏi phổ Raman CCD trước hiệu chỉnh đường nền, làm mượt hoặc PCA.",
         "sym": {
           "d_k": "hiệu bậc một giữa các kênh lân cận x_{k+1} và x_k",
@@ -547,7 +532,6 @@
       "detrend": {
         "summary": "Khớp một đa thức theo trục phổ cho từng phổ và trừ đi.",
         "overview": "Detrend khớp đa thức bậc D theo trục phổ thật (ánh xạ về [−1, 1] để ổn định số) cho từng phổ bằng bình phương tối thiểu và trừ xu hướng đã khớp. Theo hàng và không huấn luyện; cổ điển được ghép sau SNV cho NIR phản xạ khuếch tán.",
-        "intuition": "Loại độ nghiêng tuyến tính tổng thể hoặc độ cong bậc hai nhẹ trên từng phổ để độ cong đường nền không mang sang mô hình hóa.",
         "popover_use": "Loại độ cong đường nền tuyến tính hoặc bậc hai khỏi phổ NIR, đặc biệt ngay sau SNV.",
         "sym": {
           "x_tilde": "cường độ đã khử xu hướng của mẫu i tại kênh j",
@@ -568,7 +552,6 @@
       "emsc": {
         "summary": "Loại độ lệch cộng, đường nền đa thức và tán xạ nhân so với một phổ tham chiếu.",
         "overview": "Hiệu chỉnh tín hiệu nhân mở rộng (EMSC) hồi quy từng phổ lên phổ tham chiếu m cộng các số hạng đường nền đa thức tới bậc D, sau đó trừ đường nền và tùy chọn chia cho độ dốc tán xạ b_i đã khớp. Có huấn luyện: m được học từ các hàng huấn luyện (hoặc đầu vào tham chiếu thứ hai).",
-        "intuition": "Tổng quát hóa MSC bằng cách tách tán xạ chiều dài đường quang nhân khỏi độ cong đường nền tuyến tính hoặc bậc hai trong một lần khớp đồng thời.",
         "popover_use": "Hiệu chỉnh cả tán xạ nhân lẫn đường nền cong trong phổ NIR, FTIR hoặc Raman.",
         "sym": {
           "x_i": "phổ của mẫu i",
@@ -593,7 +576,6 @@
       "mean_centre": {
         "summary": "Trừ trung bình tập huấn luyện của từng kênh phổ (hoặc cột đáp ứng).",
         "overview": "Mean-centring dịch chuyển từng cột sao cho trung bình tập huấn luyện bằng 0 mà không thay đổi phương sai tương đối giữa các kênh phổ. Chỉ khớp trên hàng huấn luyện nên các hàng kiểm định và kiểm tra được dịch bởi trung bình huấn luyện.",
-        "intuition": "Dời gốc tọa độ về phổ trung bình để mô hình tập trung vào khác biệt giữa các mẫu thay vì hình dạng trung bình dùng chung.",
         "popover_use": "Bước trung tâm hóa chuẩn trước mô hình tuyến tính hoặc khám phá khi các kênh dùng chung đơn vị vật lý.",
         "sym": {
           "x_tilde": "giá trị đã trừ trung bình của mẫu i tại kênh j",
@@ -613,7 +595,6 @@
       "msc": {
         "summary": "Hồi quy từng phổ lên một phổ tham chiếu để loại độ lệch cộng và tán xạ nhân.",
         "overview": "Hiệu chỉnh tán xạ nhân (MSC) mô hình hóa từng phổ như một hàm tuyến tính của phổ tham chiếu m (a_i + b_i·m) bằng bình phương tối thiểu thường, sau đó loại độ lệch a_i và chia cho độ dốc b_i. Có huấn luyện: m mặc định là phổ trung bình tập huấn luyện (hoặc đầu vào tham chiếu tùy chọn).",
-        "intuition": "Căn mọi phổ với phổ trung bình tập huấn luyện để độ dịch dọc và độ giãn chiều dài đường quang khớp nhau giữa các mẫu.",
         "popover_use": "Loại tác động tán xạ ánh sáng cộng và nhân trong phổ NIR phản xạ khuếch tán.",
         "sym": {
           "x_i": "phổ của mẫu i",
@@ -632,7 +613,6 @@
       "normalise": {
         "summary": "Co giãn từng phổ theo chuẩn vector, khoảng min–max, diện tích tích phân hoặc thuộc tính siêu dữ liệu.",
         "overview": "Chuẩn hóa chia từng phổ một cách độc lập cho một vô hướng theo hàng để các phổ có tổng cường độ, độ dày hoặc nồng độ khác nhau trở nên so sánh được. Hỗ trợ chuẩn vector L2, min–max [0, 1], diện tích hình thang và chia cho cột siêu dữ liệu số dương. Không được khớp.",
-        "intuition": "Thay đổi kích thước từng phổ về thang đo chung để có thể so sánh hình dạng và tỷ lệ dải tương đối khi lượng mẫu hoặc công suất laser thay đổi.",
         "popover_use": "Chuẩn hóa phổ Raman hoặc FTIR về độ dài vector đơn vị hoặc diện tích đơn vị khi độ dày mẫu hoặc công suất laser thay đổi.",
         "sym": {
           "z_ij": "giá trị đã chuẩn hóa của mẫu i tại kênh j",
@@ -652,7 +632,6 @@
       "normalise_reference": {
         "summary": "Chia từng điểm phổ cho một phổ tham chiếu theo từng điểm.",
         "overview": "Chuẩn hóa theo tham chiếu chia từng kênh của mọi phổ mẫu cho kênh tương ứng của đầu vào tham chiếu được nối (lấy trung bình nếu cung cấp nhiều hàng tham chiếu). Không được khớp; yêu cầu trục khớp chính xác.",
-        "intuition": "Triệt tiêu đáp ứng đèn, bộ lọc hoặc đầu thu phụ thuộc bước sóng của thiết bị bằng cách chia cho tham chiếu trắng hoặc trắng đo được.",
         "popover_use": "Chia phổ mẫu cho phổ tham chiếu đèn/nền hoặc tính phổ tỷ số.",
         "sym": {
           "z_ij": "giá trị đã chuẩn hóa theo tham chiếu của mẫu i tại kênh j",
@@ -669,7 +648,6 @@
       "pareto": {
         "summary": "Trung tâm hóa trung bình từng kênh và chia cho căn bậc hai độ lệch chuẩn tập huấn luyện.",
         "overview": "Pareto scaling trừ trung bình cột tập huấn luyện và chia cho √s_j (với SD mẫu, ddof = 1). Nó nằm giữa Mean-centring và Autoscaling, giảm sự chi phối của các đỉnh lớn mà không khuếch đại nhiễu đường nền mạnh mẽ như co giãn phương sai đơn vị. Chỉ khớp trên hàng huấn luyện.",
-        "intuition": "Nâng nhẹ các đỉnh phổ trung bình và yếu trong khi ngăn các kênh nhiễu yên tĩnh chiếm ưu thế.",
         "popover_use": "Co giãn cột thỏa hiệp cho phổ IR, Raman hoặc kiểu metabolomics nơi các đỉnh yếu quan trọng.",
         "sym": {
           "x_tilde": "giá trị đã Pareto scale của mẫu i tại kênh j",
@@ -689,7 +667,6 @@
       "pca_denoise": {
         "summary": "Khử nhiễu phổ bằng cách chiếu lên A thành phần chính huấn luyện đầu tiên và tái tạo lại.",
         "overview": "Khử nhiễu PCA khớp một PCA SVD đầy đủ trên các phổ huấn luyện, chỉ giữ A thành phần chính đầu tiên và tái tạo từng phổ trong không gian phổ gốc. Nhiễu ngẫu nhiên không tương quan phần lớn nằm ở các thành phần cao hơn và bị loại bỏ. Chỉ khớp trên hàng huấn luyện.",
-        "intuition": "Giữ các mẫu phổ chung lặp lại trên nhiều mẫu và bỏ đi rung nhiễu ngẫu nhiên giữa các kênh.",
         "popover_use": "Giảm nhiễu đa biến trên các tập dữ liệu Raman, IR hoặc NIR lớn nơi các phổ chia sẻ cấu trúc hạng thấp.",
         "sym": {
           "x_tilde": "phổ được tái tạo (đã khử nhiễu) của mẫu i",
@@ -709,7 +686,6 @@
       "range_scale": {
         "summary": "Trung tâm hóa trung bình từng kênh và chia cho khoảng tập huấn luyện (max − min).",
         "overview": "Range scaling trừ trung bình cột tập huấn luyện và chia cho biên độ cột tập huấn luyện (max − min), nên mọi kênh huấn luyện có trung bình 0 và biên độ 1. Chỉ khớp trên hàng huấn luyện; khác với chuẩn hóa min–max theo hàng.",
-        "intuition": "Co giãn từng cột theo độ trải rộng sinh học hoặc hóa học quan sát được thay vì độ lệch chuẩn của nó.",
         "popover_use": "So sánh các biến tương đối với toàn bộ dải hiệu chuẩn khi biết các giá trị cực đoan là sạch.",
         "sym": {
           "x_tilde": "giá trị đã co giãn theo khoảng của mẫu i tại kênh j",
@@ -728,7 +704,6 @@
       "savgol": {
         "summary": "Làm mượt phổ hoặc lấy đạo hàm bằng cách khớp đa thức cục bộ trong cửa sổ trượt.",
         "overview": "Bộ lọc Savitzky–Golay khớp một đa thức bậc P theo bình phương tối thiểu trong cửa sổ trượt gồm w điểm và lấy giá trị tại tâm cửa sổ (d = 0) hoặc đạo hàm bậc d của đa thức đó. Phép lọc chạy độc lập trên từng phổ và không cần huấn luyện giữa các mẫu.",
-        "intuition": "Khớp một đường cong cục bộ nhỏ qua các điểm lân cận để triệt nhiễu mà vẫn giữ vị trí, chiều cao và bề rộng đỉnh sắc nét hơn trung bình trượt thông thường.",
         "popover_use": "Làm mượt nhiễu (d = 0) hoặc lấy đạo hàm bậc 1, bậc 2 để khử đường nền cho phổ NIR, IR và Raman.",
         "sym": {
           "x_hat": "giá trị làm mượt (d = 0) hoặc đạo hàm bậc d của mẫu i tại kênh j",
@@ -760,7 +735,6 @@
       "shift_scale": {
         "summary": "Nhân mọi giá trị phổ với một hệ số co giãn cố định và cộng một độ lệch hằng số.",
         "overview": "Shift and scale áp dụng biến đổi affine đồng nhất (scale · x + offset) cho mọi mục của ma trận phổ mà không thay đổi siêu dữ liệu đơn vị tín hiệu. Theo từng điểm và không huấn luyện.",
-        "intuition": "Áp dụng chuyển đổi đơn vị tuyến tính đơn giản—như biến truyền qua phần trăm thành phân số 0–1—hoặc dịch phổ bởi một hằng số cố định.",
         "popover_use": "Chuyển truyền qua/phản xạ phần trăm (0–100%) thành phân số (scale = 0.01) trước khi Signal conversion.",
         "sym": {
           "z_ij": "cường độ đã biến đổi của mẫu i tại kênh j",
@@ -780,7 +754,6 @@
       "smooth": {
         "summary": "Làm mượt phổ bằng bộ lọc Gauss, trung bình trượt hoặc trung vị dọc theo trục.",
         "overview": "Smooth giảm nhiễu ngẫu nhiên tần số cao trong từng phổ bằng hạt nhân Gauss, trung bình trượt không trọng số hoặc trung vị chạy với đệm biên gần nhất. Theo hàng và không huấn luyện.",
-        "intuition": "Pha trộn các điểm lân cận (hoặc lấy trung vị cục bộ của chúng) để rung nhiễu đầu thu ngẫu nhiên triệt tiêu dọc theo phổ.",
         "popover_use": "Giảm nhiễu nhanh trên phổ NIR, IR hoặc Raman, hoặc lọc trung vị chống nhiễu xung nhẹ.",
         "sym": {
           "z_ij": "cường độ đã làm mượt của mẫu i tại kênh j",
@@ -806,7 +779,6 @@
       "snv": {
         "summary": "Đưa mỗi phổ về trung bình 0 và độ lệch chuẩn bằng 1.",
         "overview": "Biến chuẩn hóa chuẩn (SNV) chuẩn hóa từng phổ độc lập dọc theo trục bước sóng. Vì mỗi mẫu chỉ dùng trung bình và độ lệch chuẩn của chính nó, SNV không cần huấn luyện (không fitted) và an toàn khi đặt ở bất kỳ vị trí nào trong kiểm định chéo mà không gây rò rỉ dữ liệu.",
-        "intuition": "Đưa mọi phổ về cùng mức đường nền và biên độ để tán xạ do kích thước hạt và độ dài đường quang không che lấp các dải hấp thụ hóa học.",
         "popover_use": "Phổ NIR phản xạ khuếch tán của bột, hạt hoặc chất rắn có tán xạ cộng và nhân.",
         "sym": {
           "z_ij": "giá trị sau chuẩn hóa SNV của mẫu i tại kênh j",
@@ -829,7 +801,6 @@
       "scale": {
         "summary": "Căn giữa hoặc co giãn từng biến bằng một trong năm phương pháp, trên phổ hoặc trên Y.",
         "overview": "Khối Co giãn thang đo gộp trừ trung bình, chuẩn hóa thang đo, chuẩn hóa Pareto, chuẩn hóa theo khoảng, dịch và nhân vào một chỗ, nên bạn có thể so sánh chúng chỉ bằng cách đổi một thiết lập. Bốn phương pháp đầu trừ trung bình của tập huấn luyện; ba trong số đó còn chia cho độ phân tán tính từ các hàng huấn luyện. Dịch và nhân dùng hai hằng số và không học gì. Kết quả giống hệt các khối riêng lẻ.",
-        "intuition": "Căn giữa đưa mọi biến về quanh 0; co giãn quyết định mỗi biến có trọng số lớn đến đâu trong mô hình.",
         "popover_use": "Trừ trung bình phổ trước PCA hoặc PLS, hoặc chuẩn hóa thang đo các biến khác đơn vị.",
         "sym": {
           "z_ij": "giá trị sau co giãn của mẫu i tại biến j",
@@ -861,7 +832,6 @@
       "elastic_net": {
         "summary": "Mô hình hồi quy tuyến tính có điều chuẩn kết hợp tính thưa thớt L1 và tính nhóm L2 để dự đoán giá trị tham chiếu từ phổ.",
         "overview": "Elastic Net cực tiểu hóa tổn thất bình phương tối thiểu trên phổ và đáp ứng đã trừ trung bình với hình phạt hỗn hợp trên hệ số, ước lượng riêng từng cột Y bằng phương pháp tọa độ giảm dần qua ElasticNet của scikit-learn. X và Y chỉ được trừ trung bình tập huấn luyện và hệ số chặn không bị phạt. Nếu đạt max_iter, mô hình giữ hệ số cuối cùng và ghi cảnh báo bộ giải. Mô hình chỉ lưu trung bình huấn luyện và hệ số hồi quy, nên dải kiểm định chéo có hai mức (trung bình huấn luyện và mô hình đã khớp) và báo cáo n_lv = 1; hãy tinh chỉnh alpha và l1_ratio bên trong kiểm định chéo.",
-        "intuition": "Thu gọn hệ số phổ nhiễu về zero trong khi giữ các nhóm dải tương quan với nhau, đánh đổi một chút độ chệch để lấy mô hình hiệu chuẩn đơn giản và ổn định hơn.",
         "popover_use": "Chọn bước sóng thưa thớt và hiệu chuẩn ổn định khi hàng trăm kênh NIR, IR hoặc Raman tương quan cạnh tranh trên tập hiệu chuẩn nhỏ.",
         "sym": {
           "b": "vector hệ số hồi quy cho một cột đáp ứng",
@@ -899,7 +869,6 @@
       "knn": {
         "summary": "Phân loại một phổ bằng bỏ phiếu đa số hoặc bỏ phiếu có trọng số theo khoảng cách của k phổ huấn luyện gần nhất.",
         "overview": "k Láng giềng Gần nhất (kNN) là bộ phân loại phi tham số: fit lưu các phổ huấn luyện, mã lớp và xác suất tiên nghiệm của lớp; apply so sánh từng phổ mới với toàn bộ các hàng huấn luyện đã lưu. Khoảng cách dùng metric euclidean, manhattan hoặc cosine, và lá phiếu có trọng số đều hoặc theo nghịch đảo khoảng cách. Điểm dự đoán của lớp là tỷ lệ phiếu bầu, chọn lớp có giá trị lớn nhất và hòa giải bằng chỉ số lớp nhỏ nhất theo thứ tự sắp xếp. Cần ít nhất hai lớp và n_neighbors không được vượt quá số hàng huấn luyện.",
-        "intuition": "Giả định rằng các phổ gần nhau theo thước đo khoảng cách đã chọn có nhiều khả năng cùng lớp, nên dự đoán chỉ là bỏ phiếu lân cận cục bộ.",
         "popover_use": "Phân loại phi tham số đơn giản phổ NIR, IR hoặc Raman vào các hạng chất lượng hoặc lớp mẫu mà không cần khớp ranh giới tham số.",
         "sym": {
           "d": "khoảng cách giữa phổ truy vấn và phổ huấn luyện i theo ba lựa chọn metric",
@@ -934,7 +903,6 @@
       "lasso": {
         "summary": "Khớp mô hình hồi quy tuyến tính thưa thớt với hình phạt L1 đưa các hệ số phổ không quan trọng về đúng zero.",
         "overview": "Lasso cực tiểu hóa tổn thất bình phương tối thiểu trên phổ và đáp ứng đã trừ trung bình cộng với hình phạt L1 trên hệ số, ước lượng riêng từng cột Y bằng tọa độ giảm dần qua Lasso của scikit-learn. X và Y được trừ trung bình tập huấn luyện và hệ số chặn không bị phạt. Alpha lớn hơn loại bỏ nhiều kênh hơn và cho mô hình hiệu chuẩn thưa thớt hơn; nếu đạt max_iter, mô hình giữ hệ số cuối cùng và ghi cảnh báo bộ giải. Giống Ridge, trạng thái chỉ lưu trung bình huấn luyện và hệ số, nên kiểm định chéo báo cáo n_lv = 1 và alpha được tinh chỉnh như một tùy chọn mô hình.",
-        "intuition": "Đặt ngân sách cho tổng giá trị tuyệt đối của hệ số, tự động loại bỏ hoàn toàn các kênh phổ yếu khỏi mô hình.",
         "popover_use": "Chọn bước sóng dễ diễn giải và hiệu chuẩn thưa thớt từ phổ NIR, IR hoặc Raman đa cộng tuyến.",
         "sym": {
           "b": "vector hệ số hồi quy cho một cột đáp ứng",
@@ -969,7 +937,6 @@
       "lda": {
         "summary": "Tách các lớp bằng ranh giới phân biệt tuyến tính dựa trên hiệp phương sai gộp trong lớp và xác suất tiên nghiệm của lớp.",
         "overview": "Phân tích Phân biệt Tuyến tính (LDA) ước lượng một trung bình Gauss cho mỗi lớp và hiệp phương sai gộp chung trong lớp trên các phổ huấn luyện, rồi gán mỗi phổ mới vào lớp có điểm phân biệt tuyến tính lớn nhất. Khối hỗ trợ các bộ giải svd, lsqr và eigen cùng tùy chọn co nhỏ tự động (shrinkage) cho ước lượng hiệp phương sai. Cần ít nhất hai lớp và ít nhất hai mẫu huấn luyện mỗi lớp. Trạng thái khớp không có tham số tinh chỉnh nên kiểm định chéo báo cáo n_lv = 1, điểm dự đoán theo quy tắc max và hòa giải bằng chỉ số lớp nhỏ nhất. Trường hợp nhị phân lưu ±0.5 của vector hệ số và hệ số chặn để score_<second> − score_<first> bằng giá trị quyết định phân biệt tuyến tính.",
-        "intuition": "Tìm hướng tách trung bình các lớp tốt nhất so với độ tán xạ trong lớp, rồi chiếu mọi phổ lên hướng đó.",
         "popover_use": "Phân loại tuyến tính phổ NIR, IR hoặc Raman vào hai hay nhiều lớp mẫu khi hiệp phương sai các lớp tương tự nhau.",
         "sym": {
           "delta_g": "điểm phân biệt tuyến tính của lớp g cho phổ x",
@@ -999,7 +966,6 @@
       "mlr": {
         "summary": "Khớp bình phương tối thiểu thường để dự đoán giá trị tham chiếu từ một vài biến được chọn với hệ số chặn.",
         "overview": "Hồi quy Tuyến tính Đa biến giải bình phương tối thiểu thường trên mọi biến trong X sau khi trừ trung bình tập huấn luyện cho X và Y. Khối dành cho một tập biến nhỏ như bước sóng được chọn hoặc diện tích dải, không dành cho toàn bộ phổ. Mô hình được tính như PCR với đủ A = p thành phần qua SVD của X₀: B = (X₀ᵀX₀)⁻¹X₀ᵀY₀ = V S⁻¹ Uᵀ Y₀. Nếu hạng số trị r của X₀ nhỏ hơn p (nhiều biến hơn số hàng huấn luyện trừ một, hoặc có cột đa cộng tuyến), khối phát BLOCK_MLR_UNDERDETERMINED và yêu cầu chọn biến ở thượng nguồn. Không có tham số tinh chỉnh: dải kiểm định có hai mức (trung bình huấn luyện và mô hình đã khớp), nên kiểm định chéo báo cáo n_lv = 1 và giới hạn Q bằng null vì p thành phần bao trùm X.",
-        "intuition": "Vẽ đường hồi quy chính xác qua toàn bộ biến đã chọn cùng lúc, không điều chuẩn hay nén thành biến ẩn.",
         "popover_use": "Hiệu chuẩn kiểu Beer–Lambert cổ điển từ một tập nhỏ bước sóng được chọn hoặc diện tích dải tích phân.",
         "sym": {
           "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
@@ -1027,7 +993,6 @@
       "pca_lda": {
         "summary": "Nén phổ đã trừ trung bình bằng PCA, rồi phân loại k điểm số đầu tiên bằng phân tích phân biệt tuyến tính.",
         "overview": "PCA-LDA thực hiện PCA SVD đầy đủ trên phổ huấn luyện đã trừ trung bình theo quy tắc hạng của PCR, sau đó khớp phân tích phân biệt tuyến tính trên k điểm số thành phần chính đầu tiên cho mọi k = 1 … A. Mô hình lưu tải đã cố định dấu cùng hệ số và hệ số chặn quét cho mọi k, tạo dải kiểm định chéo chính xác (A + 1, n, G) với tuning_param = n_components. Ở chế độ search_max, n_components được giới hạn ở n_min = min(n − 1, p, rank) kèm BLOCK_PCA_LDA_COMPONENTS_CAPPED; ở chế độ fixed, vượt n_min phát BLOCK_PARAM_INVALID. Cần ít nhất hai lớp với ít nhất hai mẫu huấn luyện mỗi lớp, và dự đoán theo quy tắc max, hòa giải bằng chỉ số lớp nhỏ nhất.",
-        "intuition": "Trước hết tóm tắt phổ bằng vài thành phần tối đa hóa phương sai, rồi vẽ ranh giới lớp tuyến tính trong không gian chiều thấp đó.",
         "popover_use": "Phân loại phổ NIR, IR hoặc Raman khi đa cộng tuyến và p >> n làm LDA trực tiếp bất ổn nhưng điểm PCA lại ở chiều thấp.",
         "sym": {
           "X0": "ma trận phổ đã trừ phổ trung bình tập huấn luyện",
@@ -1063,7 +1028,6 @@
       "pcr": {
         "summary": "Hồi quy giá trị tham chiếu theo các điểm số thành phần chính của phổ đã trừ trung bình.",
         "overview": "Hồi quy Thành phần Chính (PCR) thực hiện PCA SVD đầy đủ trên phổ huấn luyện đã trừ trung bình và giữ A hướng tải đầu tiên V_A. Điểm số T = X₀V_A trực giao, nên tải Y của từng thành phần được tính độc lập: q_a = Y₀ᵀt_a / (t_aᵀt_a), cho B = V_A Qᵀ và dự đoán ŷ = ȳ + (x − x̄)B. X không được co giãn. Các thành phần được khớp tuần tự nên hệ số cho mọi a = 1 … A theo cùng quy tắc quét LV và cắt bớt như PLS, và trạng thái dùng cùng tên mảng với model.pls để kiểm định xử lý cả hai như nhau. Giới hạn thành phần là n_min = min(n_train − 1, p, rank(X₀)); search_max giới hạn n_components ở n_min kèm BLOCK_PCR_COMPONENTS_CAPPED, fixed phát BLOCK_PARAM_INVALID khi vượt n_min, và đáp ứng hằng số phát BLOCK_CONSTANT_RESPONSE.",
-        "intuition": "Dùng các trục biến thiên chính của phổ làm biến dự báo mới, rồi chạy bình phương tối thiểu thường trên các điểm số không tương quan đó.",
         "popover_use": "Hiệu chuẩn định lượng từ phổ đa cộng tuyến khi muốn một phương án thay thế PLS dựa trên PCA minh bạch, vẫn hỗ trợ quét LV và kiểm định chéo.",
         "sym": {
           "X0": "ma trận phổ đã trừ phổ trung bình tập huấn luyện",
@@ -1099,7 +1063,6 @@
       "pls": {
         "summary": "Dự đoán một hoặc nhiều đại lượng tham chiếu từ phổ thông qua một vài biến ẩn.",
         "overview": "Hồi quy Bình phương Tối thiểu Từng phần (PLS) chiếu phổ đã trừ trung bình lên A biến ẩn tối đa hóa hiệp phương sai với biến đáp ứng Y, rồi hồi quy Y theo các điểm số (scores) đó. VibeChem hỗ trợ SIMPLS (mặc định) và NIPALS cho cả một mục tiêu (PLS1) lẫn nhiều mục tiêu (PLS2), kèm chỉ số VIP để diễn giải biến.",
-        "intuition": "Nén hàng trăm kênh bước sóng tương quan chặt thành một vài hướng tổ hợp bám theo đại lượng cần đo thay vì chỉ bám theo phương sai phổ.",
         "popover_use": "Hiệu chuẩn định lượng nồng độ hoặc tính chất vật lý từ phổ NIR, IR hoặc Raman có đa cộng tuyến cao.",
         "sym": {
           "X": "ma trận phổ (n × p), phổ đã trừ trung bình X₀ và vector trung bình cột tập huấn luyện",
@@ -1139,7 +1102,6 @@
       "plsda": {
         "summary": "Phân loại mẫu bằng cách khớp PLS2 lên ma trận lớp mã hóa giả và gán lớp có giá trị dự đoán lớn nhất.",
         "overview": "PLS-DA xây ma trận chỉ thị n × G của các lớp đã sắp xếp theo nhãn, khớp PLS2 trên X và Y đã trừ trung bình mà không co giãn Y, rồi dự đoán giá trị chỉ thị cho từng phổ. Lớp dự đoán là argmax trên G giá trị dự đoán, hòa giải bằng chỉ số lớp nhỏ nhất; ở trường hợp nhị phân, tổng hàng dự đoán vẫn bằng 1 nên quy tắc max tương đương kiểm tra điểm lớp thứ hai có lớn hơn 0.5 hay không. Huấn luyện chỉ một lớp phát BLOCK_CONSTANT_RESPONSE. Lớp vắng mặt trong một nếp huấn luyện có cột chỉ thị hằng số và không học được ở đó; mỗi nếp ghi cảnh báo. Tham số PLS n_components và n_components_mode theo model.pls, và kiểm định chọn số LV từ PRESS của ma trận chỉ thị.",
-        "intuition": "Biến thành viên lớp thành các cột 0/1, để PLS tìm các hướng phổ dự đoán những cột đó, rồi chọn cột có giá trị dự đoán cao nhất.",
         "popover_use": "Phân loại phổ NIR, IR hoặc Raman vào hạng sản phẩm, xuất xứ hoặc lớp mẫu đồng thời trả điểm từng lớp cho phân tích ROC.",
         "sym": {
           "y_ig": "giá trị chỉ thị bằng 1 nếu mẫu i thuộc lớp g, và giá trị dự đoán của nó",
@@ -1169,7 +1131,6 @@
       "qda": {
         "summary": "Phân loại phổ bằng các ranh giới bậc hai riêng cho từng lớp, ước lượng từ trung bình và hiệp phương sai của mỗi lớp.",
         "overview": "Phân tích Phân biệt Bậc hai (QDA) khớp một trung bình và hiệp phương sai Gauss riêng cho từng lớp rồi đánh giá đúng log hậu nghiệm bậc hai cho mỗi phổ mới. Hiệp phương sai của từng lớp được điều chuẩn bởi reg_param thành (1 − λ)Σ_g + λI trước khi lưu phép quay và co giãn; reg_param = 0 giữ hiệp phương sai thực nghiệm. Điểm được tính trong NumPy từ trung bình, tiên nghiệm, phép quay và co giãn đã lưu của từng lớp, và lớp dự đoán là argmax với hòa giải bằng chỉ số lớp nhỏ nhất. Cần ít nhất hai lớp, ít nhất hai mẫu huấn luyện mỗi lớp và các giá trị co giãn hữu hạn dương. Trạng thái không có tham số tinh chỉnh nên kiểm định chéo báo cáo n_lv = 1.",
-        "intuition": "Cho phép mỗi lớp có độ tán xạ và hướng riêng, nên ranh giới giữa hai lớp cong đi thay vì là một mặt phẳng chung.",
         "popover_use": "Phân loại phổ NIR, IR hoặc Raman khi các lớp khác nhau cả phổ trung bình lẫn độ biến thiên hoặc độ rộng đỉnh.",
         "sym": {
           "delta_g": "điểm log hậu nghiệm phân biệt bậc hai của lớp g cho phổ x",
@@ -1200,7 +1161,6 @@
       "ridge": {
         "summary": "Khớp mô hình hồi quy tuyến tính bình phương tối thiểu với hình phạt L2 giúp ổn định hệ số phổ đa cộng tuyến.",
         "overview": "Hồi quy Ridge cực tiểu hóa tổn thất bình phương tối thiểu trên phổ và đáp ứng đã trừ trung bình cộng với hình phạt L2 trên ma trận hệ số. Mô hình được khớp bằng Ridge của scikit-learn trên dữ liệu đã trừ trung bình, không phạt hệ số chặn và không co giãn X. Dạng đóng là B = (X₀ᵀX₀ + αI)⁻¹X₀ᵀY₀, và cho phép số biến nhiều hơn số mẫu vì hình phạt làm hệ phương trình có nghiệm. Trạng thái chỉ lưu trung bình huấn luyện và hệ số, không có điểm số hay tải, nên kiểm định chéo báo cáo n_lv = 1; alpha được tinh chỉnh như tùy chọn mô hình trong tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
-        "intuition": "Co tất cả hệ số về zero theo mức có thể điều khiển để các kênh phổ tương quan mạnh chia sẻ tín hiệu thay vì cạnh tranh nhau.",
         "popover_use": "Hiệu chuẩn định lượng ổn định từ toàn bộ phổ NIR, IR hoặc Raman đa cộng tuyến khi ưu tiên mô hình tuyến tính có điều chuẩn hơn biến ẩn.",
         "sym": {
           "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
@@ -1227,7 +1187,6 @@
       "simca": {
         "summary": "Mô hình hóa từng lớp bằng không gian con PCA riêng và chấp nhận mẫu khi khoảng cách dữ liệu hoặc cổ điển dưới giới hạn của lớp.",
         "overview": "SIMCA (Soft Independent Modelling of Class Analogy) khớp một mô hình PCA cho từng lớp chỉ trên các hàng huấn luyện của lớp đó, trừ trung bình theo lớp và không co giãn. Một mẫu được chấp nhận bởi mọi mô hình lớp có quy tắc chấp nhận mà nó thỏa, nên mẫu có thể thuộc không lớp nào, một lớp hoặc nhiều lớp. Với acceptance = dd_simca (mặc định), khoảng cách tổng f kết hợp khoảng cách điểm h (T² Hotelling) và khoảng cách trực giao q bằng bậc tự do khớp moment N_h và N_q, rồi so f với giá trị tới hạn chi-square ở sai số loại I alpha. Với classic, T² và Q được so riêng với giới hạn PCA T²_lim và Q_lim ở độ tin cậy 1 − alpha. Điểm score_<class> là 1 − d (lớn hơn là gần hơn; thành viên có điểm > 0), và class_pred là lớp có điểm lớn nhất ngay cả khi mẫu không được lớp nào chấp nhận. Mỗi lớp yêu cầu n_components được giới hạn ở min(n^g − 2, p − 1) kèm BLOCK_SIMCA_COMPONENTS_CAPPED; ít hơn hai lớp hoặc lớp có ít hơn ba hàng huấn luyện phát BLOCK_CLASS_TOO_SMALL. Trạng thái không có tham số tinh chỉnh nên kiểm định chéo báo cáo n_lv = 1.",
-        "intuition": "Dựng bức tranh riêng về biến thiên bình thường bên trong từng lớp và gọi một phổ mới là thành viên chỉ khi nó không quá xa không gian con hoặc tâm của lớp đó.",
         "popover_use": "Kiểm tra tư cách thành viên lớp và tính xác thực của phổ NIR, IR hoặc Raman khi một mẫu có thể giống nhiều lớp hoặc không giống lớp nào.",
         "sym": {
           "h_i_g": "khoảng cách điểm (T² Hotelling) của hàng i đến mô hình PCA lớp g",
@@ -1282,7 +1241,6 @@
       "cars": {
         "summary": "Chạy lặp lại các lần khớp PLS ngẫu nhiên nơi các bước sóng cạnh tranh theo độ lớn hệ số và giữ tập con có sai số kiểm định chéo nhỏ nhất.",
         "overview": "Lấy mẫu tái trọng số thích nghi cạnh tranh (CARS) bắt đầu với mọi cột phổ và chạy n_runs vòng lặp Monte-Carlo. Mỗi vòng lấy mẫu một phần đơn vị lấy mẫu, khớp mô hình PLS trên các cột hiện tại, xếp hạng biến theo hệ số tuyệt đối, thu gọn tập bằng hàm giảm theo hàm mũ, và rút tập con mới bằng lấy mẫu tái trọng số thích nghi tỉ lệ với trọng số hệ số. Mọi tập con kết quả được chấm điểm bằng RMSECV kiểm định chéo theo đoạn cố định, và tập con có sai số nhỏ nhất được giữ; mọi tính ngẫu nhiên đến từ một bộ sinh có hạt giống.",
-        "intuition": "Cho các bước sóng cạnh tranh trong nhiều vòng PLS ngẫu nhiên: biến quan trọng tiếp tục thắng còn biến nhiễu bị loại, và tập con sống sót tốt nhất thắng nhờ kiểm định chéo.",
         "popover_use": "Chọn tập con bước sóng gọn nhẹ cho hiệu chuẩn PLS các dải NIR, hồng ngoại hoặc Raman chồng lấp.",
         "sym": {
           "r_i": "giá trị hàm giảm theo hàm mũ tại vòng i",
@@ -1315,7 +1273,6 @@
       "ipls": {
         "summary": "Chia bước sóng thành các khoảng liên tiếp và thêm hoặc loại các khoảng theo sai số PLS kiểm định chéo.",
         "overview": "Interval PLS chia trục phổ thành n_intervals khoảng liên tiếp. Ở chế độ forward, khối bắt đầu bằng khoảng đơn tốt nhất và lặp lại việc thêm khoảng có hợp nhất cho RMSECV thấp nhất miễn là sai số cải thiện chặt chẽ; ở chế độ backward, khối bắt đầu với mọi khoảng và loại khoảng mà sau khi loại cho RMSECV thấp nhất miễn là sai số không tăng, không bao giờ loại khoảng cuối. Mỗi tập con được chấm điểm bằng mô hình PLS với các đoạn venetian-blind cố định, dùng nguyên nhóm khi có group_ids.",
-        "intuition": "Coi từng dải bước sóng liên tiếp là một khối ứng viên, rồi tham lam xây dựng dần (forward) hoặc cắt bớt dần (backward) tổ hợp kiểm định chéo tốt nhất.",
         "popover_use": "Tìm các vùng phổ thông tin cho hiệu chuẩn PLS trong khi giữ các dải liên tiếp dễ diễn giải.",
         "sym": {
           "M": "số khoảng liên tiếp",
@@ -1345,7 +1302,6 @@
       "jackknife": {
         "summary": "Kiểm định hệ số PLS của từng bước sóng so với sai số chuẩn jackknife và giữ các hệ số vượt ngưỡng.",
         "overview": "Kiểm định bất định jackknife tính mô hình PLS toàn dữ liệu tại số biến tiềm ẩn đã chọn và khớp lại một lần cho mỗi đoạn kiểm định chéo, để lại đoạn đó ngoài. Với từng biến, khối ước lượng sai số chuẩn từ độ phân tán hệ số các đoạn quanh hệ số mô hình đầy đủ, tạo thống kê t, và giữ các biến có |t| vượt t_threshold. Khi bật iterative, khối liên tục loại các biến không có ý nghĩa miễn là RMSECV kiểm định chéo không tăng, giữ tập con được chấp nhận tốt nhất.",
-        "intuition": "Nếu hệ số PLS của một bước sóng thay đổi nhiều khi bỏ một đoạn, trị t nhỏ và nó có lẽ là nhiễu; hãy giữ các hệ số lớn so với bất định của chúng.",
         "popover_use": "Sàng lọc bước sóng PLS bằng ngưỡng t kiểu ý nghĩa và tùy chọn loại lùi lặp lại.",
         "sym": {
           "s_j": "sai số chuẩn jackknife của hệ số kênh j",
@@ -1374,7 +1330,6 @@
       "selectivity_ratio": {
         "summary": "Đánh giá từng bước sóng theo mức phép chiếu mục tiêu của mô hình PLS giải thích được và giữ các bước sóng vượt ngưỡng.",
         "overview": "Tỉ số chọn lọc chiếu phổ huấn luyện đã trừ trung bình lên vector hồi quy PLS chuẩn hóa của cột phản hồi đầu tiên, tái tạo phần được giải thích từ phép chiếu mục tiêu một thành phần, và tạo tỉ số tổng bình phương được giải thích trên tổng bình phương phần dư cho từng biến. Các biến vượt giá trị tới hạn kiểm định F cho alpha đã chọn hoặc vượt ngưỡng cố định được chọn. Cột hằng nhận điểm 0, và cột được giải thích hoàn toàn nhận độ chọn lọc vô hạn.",
-        "intuition": "Một bước sóng có tỉ số chọn lọc cao khi mô hình tái tạo chính xác nó từ hướng PLS liên quan mục tiêu thay vì để nó trong phần dư.",
         "popover_use": "Chọn các biến có tín hiệu chiếu mục tiêu mạnh so với nhiễu phần dư trong mô hình PLS.",
         "sym": {
           "SR_j": "tỉ số chọn lọc của kênh j",
@@ -1405,7 +1360,6 @@
       "spa": {
         "summary": "Xây dựng chuỗi các bước sóng ít cộng tuyến bằng chiếu trực giao và giữ chuỗi cùng độ dài có sai số MLR kiểm định chéo nhỏ nhất.",
         "overview": "Thuật toán chiếu liên tiếp trừ trung bình phổ huấn luyện, bắt chuỗi từ từng biến lần lượt, và lặp lại việc giảm các cột còn lại bằng chiếu trực giao lên biến vừa chọn để chọn biến kế tiếp khác biệt nhất. Mọi tiền tố của mọi chuỗi được kiểm định chéo bằng MLR trên các đoạn venetian-blind cố định, và độ dài chuỗi có RMSECV nhỏ nhất được chọn, hòa bằng ít biến hơn rồi chỉ số bắt đầu thấp hơn. Cuối cùng MLR được khớp lại trên mọi hàng huấn luyện cho các biến đã chọn.",
-        "intuition": "Phát triển chuỗi bước sóng bổ sung hướng mới nhiều nhất sau khi chiếu bỏ phần các thành viên trước đã giải thích, rồi để kiểm định chéo chọn chuỗi và độ dài tốt nhất.",
         "popover_use": "Chọn một bộ nhỏ bước sóng ít cộng tuyến cho MLR dễ diễn giải hoặc phổ sàng lọc.",
         "sym": {
           "v_j_t": "cột phổ đã giảm của j tại bước t của chuỗi chiếu",
@@ -1428,7 +1382,6 @@
       "vip": {
         "summary": "Giữ các bước sóng có điểm VIP vượt ngưỡng bằng mô hình PLS khớp trên phổ huấn luyện.",
         "overview": "Chọn biến theo VIP khớp mô hình PLS trên hàng huấn luyện, tính mức quan trọng trong phép chiếu của từng kênh tại số biến tiềm ẩn đã chọn, và giữ các kênh có VIP lớn hơn hẳn threshold. Ở chế độ search_max, số biến tiềm ẩn được chọn bằng RMSECV kiểm định chéo theo đoạn cố định tới n_components; ở chế độ fixed, dùng đúng n_components. Trạng thái đã khớp lưu trục, chỉ số cột đã chọn, điểm VIP và n_lv, và apply giới hạn phổ vào các cột được giữ mà không khớp lại.",
-        "intuition": "Xếp hạng biến theo mức chúng đóng góp giải thích phản hồi qua các thành phần PLS, rồi loại các biến có mức quan trọng dưới trung bình.",
         "popover_use": "Sàng lọc nhanh các kênh phổ với quy tắc VIP > 1 thông dụng trước khi khớp lại hoặc diễn giải mô hình PLS.",
         "sym": {
           "VIP_j": "mức quan trọng trong phép chiếu (VIP) của kênh j",
@@ -1459,7 +1412,6 @@
       "by_column": {
         "summary": "Chia các hàng thành tập huấn luyện và tập kiểm định bằng một cột siêu dữ liệu nhãn có sẵn.",
         "overview": "Chia theo cột phân chia các hàng theo một cột siêu dữ liệu do người dùng cung cấp, trong đó mỗi hàng đã được đánh dấu là huấn luyện hoặc kiểm định. Khối kiểm tra cột tồn tại, train_value và test_value khác rỗng và khác nhau, và mọi hàng khớp với một trong hai nhãn. Khi group_aware là true và có group_ids, mọi phép chia đặt các hàng cùng nhóm ở cả hai phía đều bị từ chối.",
-        "intuition": "Dùng chính phân công định sẵn của bạn—chẳng hạn theo lô, địa điểm hoặc ngày thu thập—thay vì rút ngẫu nhiên.",
         "popover_use": "Tôn trọng một tập kiểm định bên ngoài hoặc phân công theo lô đã định sẵn trong cột siêu dữ liệu đã nhập.",
         "sym": {
           "T_set": "tập chỉ số hàng huấn luyện và kiểm định",
@@ -1480,7 +1432,6 @@
       "by_group": {
         "summary": "Giữ lại nguyên nhóm vào tập kiểm định để không nhóm nào xuất hiện ở cả huấn luyện lẫn kiểm định.",
         "overview": "Chia theo nhóm xác định nhãn nhóm cho từng hàng từ group_ids, classes hoặc cột siêu dữ liệu, rồi gán nguyên nhóm vào tập kiểm định. Nhóm kiểm định được chọn bằng danh sách tên cách nhau bằng dấu phẩy hoặc rút ngẫu nhiên có hạt giống theo tỉ lệ hay số lượng. Phép giữ lại ghi nhận liệu group_ids có được tôn trọng hay không, ngăn phổ lặp lại hoặc lô rò rỉ qua phép chia.",
-        "intuition": "Giữ mọi mẫu lặp, lô hoặc đối tượng cùng một phía để điểm kiểm định phản ánh đơn vị mới thực sự thay vì bản trùng đã ghi nhớ.",
         "popover_use": "Tạo tập kiểm định giữ lại thực tế theo lô, mẫu hoặc tên lớp khi có các mẫu lặp lại.",
         "sym": {
           "G": "tập nhãn nhóm duy nhất theo thứ tự xuất hiện đầu tiên",
@@ -1511,7 +1462,6 @@
       "duplex": {
         "summary": "Xây dựng tập huấn luyện và tập kiểm định cùng bao phủ không gian phổ bằng cách luân phiên chọn điểm xa nhất.",
         "overview": "Phép chia Duplex bắt đầu bằng hai tập mẫu cùng chia sẻ độ bao phủ phổ: hai mẫu xa nhau nhất vào tập huấn luyện, hai mẫu xa nhau nhất kế tiếp vào tập kiểm định, sau đó hai tập luân phiên lấy mẫu còn lại xa nhất so với các thành viên của chính nó. Khoảng cách được tính trên phổ thô hoặc trên điểm PCA khớp với đầu vào phép chia. Khi có nhóm, việc chọn chạy trên trung bình đơn vị rồi mở rộng đơn vị trở lại hàng để giữ nguyên nhóm lặp lại.",
-        "intuition": "Chia mẫu luân phiên vào huấn luyện và kiểm định theo độ xa của chúng so với các mẫu mỗi tập đã có, để cả hai tập đều thấy toàn bộ miền hóa học.",
         "popover_use": "Tạo cặp hiệu chuẩn và kiểm định cân bằng cho mô hình hóa khám phá hoặc bộ dữ liệu phổ nhỏ.",
         "sym": {
           "a1b1": "cặp xa nhất được gán vào tập huấn luyện",
@@ -1539,7 +1489,6 @@
       "kennard_stone": {
         "summary": "Chọn các mẫu huấn luyện trải đều khắp không gian phổ bằng thứ tự điểm xa nhất.",
         "overview": "Kennard–Stone sắp xếp các mẫu theo khoảng cách phổ: bắt đầu bằng hai mẫu xa nhau nhất (hoặc mẫu gần trung bình nhất), sau đó lặp lại việc thêm mẫu còn lại có khoảng cách tới mẫu đã chọn gần nhất là lớn nhất. n_train hàng đầu của thứ tự trở thành tập huấn luyện và phần còn lại là kiểm định. Khoảng cách có thể tính trên phổ thô hoặc điểm PCA khớp với đầu vào phép chia, và chế độ tôn trọng nhóm sắp xếp trung bình nhóm trước khi mở rộng thành hàng.",
-        "intuition": "Rải tập hiệu chuẩn khắp toàn bộ dải phổ trước, rồi để tập kiểm định lấp các khoảng trống.",
         "popover_use": "Xây dựng tập hiệu chuẩn bao phủ toàn dải phổ cho các mô hình hóa học lượng.",
         "sym": {
           "d_ij": "khoảng cách Euclid giữa mẫu i và j trong không gian đã chọn",
@@ -1570,7 +1519,6 @@
       "random": {
         "summary": "Chia mẫu ngẫu nhiên thành tập huấn luyện và tập kiểm định, tùy chọn phân tầng theo lớp hoặc phân vị phản hồi.",
         "overview": "Phép chia ngẫu nhiên rút các hàng kiểm định bằng numpy.random.Generator có hạt giống, tùy chọn phân tầng để cả hai tập giữ thành phần lớp hoặc miền phân vị phản hồi. Phân tầng có thể dùng classes hoặc y chia thành n_bins khoảng phân vị, và tầng có dưới hai hàng được gán vào huấn luyện kèm cảnh báo. Khi có group_ids, chế độ tôn trọng nhóm rút nguyên nhóm để mẫu lặp không bắc qua phép chia.",
-        "intuition": "Xáo trộn danh sách mẫu một cách tái lập được và để riêng một phần cho kiểm định, giữ các lớp hoặc miền giá trị quan trọng hiện diện ở cả hai phía.",
         "popover_use": "Một phép giữ lại đơn giản, tái lập được khi các mẫu độc lập và không cần cách chia có cấu trúc hơn.",
         "sym": {
           "n_h": "số đơn vị trong tầng h",
@@ -1601,7 +1549,6 @@
       "spxy": {
         "summary": "Mở rộng Kennard–Stone thành khoảng cách kết hợp giữa phổ và giá trị tham chiếu để bao phủ cả hai dải.",
         "overview": "SPXY áp dụng thứ tự điểm xa nhất của Kennard–Stone cho khoảng cách bằng tổng khoảng cách phổ đã chuẩn hóa và khoảng cách giá trị tham chiếu đã chuẩn hóa. Mỗi phần được chia cho giá trị lớn nhất của chính nó để phổ và phản hồi đóng góp trên thang đo so sánh được. Khối yêu cầu y, từ chối phản hồi hằng bằng lỗi riêng, và hỗ trợ cùng tùy chọn điểm bắt đầu, không gian khoảng cách và tôn trọng nhóm như Kennard–Stone.",
-        "intuition": "Trải các mẫu hiệu chuẩn đều trên cả phổ lẫn thuộc tính cần dự đoán, không chỉ một trong hai.",
         "popover_use": "Chọn tập con hiệu chuẩn hồi quy khi cả độ đa dạng phổ lẫn độ bao phủ dải phản hồi đều quan trọng.",
         "sym": {
           "d_xy": "khoảng cách kết hợp SPXY giữa mẫu i và j",
@@ -1634,7 +1581,6 @@
       "compare": {
         "summary": "So sánh từng mẫu hai hoặc nhiều mô hình hồi quy bằng các kiểm định ngẫu nhiên hóa ghép cặp, t và Wilcoxon.",
         "overview": "So sánh mô hình ghép các bảng dự đoán của hai hoặc nhiều mô hình hồi quy theo các giá trị sample_id chung. Bình phương sai số được lấy trung bình trên các hàng lặp của mỗi mẫu, sau đó mọi cặp mô hình được kiểm định bằng kiểm định ngẫu nhiên hóa lật dấu hai phía van der Voet, kiểm định t ghép cặp và kiểm định hạng có dấu Wilcoxon. Hiệu chỉnh Holm–Bonferroni được áp dụng trên mọi cặp mô hình riêng cho từng họ trị p trong ba họ.",
-        "intuition": "Hỏi xem sai số theo mẫu của một mô hình có nhất quán nhỏ hơn mô hình kia không, rồi hiệu chỉnh việc kiểm định nhiều cặp mô hình cùng lúc.",
         "popover_use": "Chọn giữa các mô hình hiệu chuẩn ứng viên sau kiểm định chéo bằng dự đoán theo mẫu đã ghép cặp.",
         "sym": {
           "d_i": "hiệu bình phương sai số dự đoán của mô hình a và b trên mẫu chung i",
@@ -1662,7 +1608,6 @@
       "contiguous_blocks": {
         "summary": "Cắt các hàng theo thứ tự đầu vào thành k khối kiểm định liên tiếp có kích thước gần bằng nhau.",
         "overview": "Khối liên tiếp giữ thứ tự hàng đầu vào và cắt thành k nếp kiểm định không gián đoạn. n mod k khối đầu có thêm một hàng, khớp với KFold của scikit-learn khi tắt xáo trộn. Mỗi hàng được kiểm định đúng một lần, và khối chỉ sinh nếp: không khớp tiền xử lý hay mô hình bên trong.",
-        "intuition": "Dùng các đoạn hàng liên tục làm nếp để các phép đo lân cận nằm cùng nhóm thay vì trải khắp các nếp.",
         "popover_use": "Kiểm định chéo dữ liệu được thu theo thứ tự thời gian, đợt hoặc lần chạy mà các hàng lân cận có liên quan.",
         "sym": {
           "n_f": "số hàng trong nếp f",
@@ -1683,7 +1628,6 @@
       "cv": {
         "summary": "Khớp lại mô hình PLS hoặc PLS-DA trên từng nếp và chọn số biến tiềm ẩn bằng kiểm định chéo.",
         "overview": "Kiểm định chéo khớp lại đồ thị con thượng nguồn và mô hình được nối trên hàng huấn luyện của từng nếp rồi dự đoán hàng kiểm định cho một dải số biến tiềm ẩn. Khối gộp hoặc lấy trung bình sai số các nếp, áp dụng quy tắc chọn số biến tiềm ẩn, và báo cáo chỉ số CV tại số đã chọn cho hồi quy PLS, PLS2 hoặc phân loại PLS-DA. Mô hình đầu ra là mô hình đầu vào được cắt còn số thành phần đã chọn.",
-        "intuition": "Lần lượt giấu từng nếp, khớp lại mọi thứ từ tiền xử lý đến mô hình trên phần còn lại, và xem phổ bị giữ lại được dự đoán tốt đến đâu.",
         "popover_use": "Chọn số biến tiềm ẩn và ước lượng sai số hiệu chuẩn cho các mô hình PLS, PLS2 và PLS-DA.",
         "sym": {
           "RMSECV_a": "căn trung bình bình phương sai số kiểm định chéo tại a biến tiềm ẩn",
@@ -1722,7 +1666,6 @@
       "grid_search": {
         "summary": "Kiểm định chéo mọi chuỗi tiền xử lý ứng viên trên các nếp chung và xếp hạng các ứng viên.",
         "overview": "Tìm kiếm lưới tiền xử lý mở rộng các vị trí có thứ tự của search_space thành các chuỗi ứng viên và kiểm định chéo từng chuỗi với cùng mô hình, các nếp, tham số CV và quy tắc biến tiềm ẩn. Các ứng viên được loại trùng và kiểm tra giới hạn kích thước trước khi chạy; tìm kiếm báo một hàng mỗi ứng viên và ứng viên tốt nhất theo RMSECV nhỏ nhất tại số biến tiềm ẩn đã chọn. Điểm tốt nhất là lạc quan vì chuỗi được chọn trên cùng các nếp.",
-        "intuition": "Thử mọi tổ hợp hợp lý của hiệu chỉnh tán xạ, khử xu hướng, đạo hàm và chuẩn hóa, rồi chọn chuỗi kiểm định chéo tốt nhất.",
         "popover_use": "So sánh có hệ thống các công thức tiền xử lý thay vì dựa vào thói quen hoặc một chuỗi mặc định duy nhất.",
         "sym": {
           "N": "số chuỗi ứng viên sau khi loại trùng",
@@ -1764,7 +1707,6 @@
       "group_kfold": {
         "summary": "Gán mỗi nhóm vào đúng một nếp kiểm định để không nhóm nào xuất hiện ở cả huấn luyện lẫn kiểm định.",
         "overview": "Group k-fold thực hiện kiểm định chéo k nếp trên các nhóm thay vì hàng: mỗi group_id thuộc đúng một nếp kiểm định và mọi hàng của nhóm đó được kiểm định cùng nhau. Khi bật shuffle, bộ sinh có hạt giống sắp thứ tự nhóm trước khi cắt thành k tập gần đều; nhãn nhóm kết hợp được tạo ở thượng nguồn khi nhiều cột siêu dữ liệu cùng nhận diện một mẫu lặp. Thiếu nhãn nhóm gây lỗi vì mục đích của khối chính là nhóm hóa.",
-        "intuition": "Giữ mọi phổ của một mẫu lặp, lô hoặc đối tượng trong cùng một nếp để kiểm định luôn đo hiệu năng trên nhóm chưa thấy.",
         "popover_use": "Kiểm định chéo phổ lặp lại, mẫu lồng nhau hoặc dữ liệu phổ có cấu trúc lô mà không rò rỉ.",
         "sym": {
           "G": "tập nhãn nhóm duy nhất",
@@ -1788,7 +1730,6 @@
       "iso12099": {
         "summary": "Kiểm định bảng dự đoán xem có độ lệch có ý nghĩa và độ dốc tham chiếu theo dự đoán khác một hay không.",
         "overview": "Theo ISO 12099:2010 §5.4.1–§5.4.2, khối lấy trung bình các dự đoán lặp theo từng sample_id duy nhất, tính phần dư bằng dự đoán trừ tham chiếu, và chạy kiểm định Student t hai phía. Kiểm định độ lệch xem trung bình phần dư có khác 0 với sai số chuẩn SEP/√n hay không; kiểm định độ dốc hồi quy tham chiếu theo dự đoán và xem độ dốc có khác 1 hay không. Kết quả gồm khoảng tin cậy, thống kê t, bậc tự do và cờ bác bỏ.",
-        "intuition": "Kiểm tra xem mô hình có dự đoán cao hoặc thấp một cách hệ thống và có cần hiệu chỉnh độ dốc trước khi dùng thường xuyên hay không.",
         "popover_use": "Kiểm tra dự đoán trên tập bên ngoài hoặc tập dự đoán của mô hình hồi quy đã khớp theo tiêu chuẩn ISO 12099 về độ lệch và độ dốc.",
         "sym": {
           "e": "phần dư dự đoán, dự đoán trừ tham chiếu",
@@ -1816,7 +1757,6 @@
       "kfold": {
         "summary": "Chia các đơn vị lấy mẫu thành k nếp gần đều và kiểm định mỗi nếp đúng một lần.",
         "overview": "Kiểm định chéo k nếp phân chia các hàng, hoặc nguyên nhóm khi được nhóm, thành k nếp có kích thước chênh nhau tối đa một đơn vị. Các hàng tùy chọn được xáo trộn bằng numpy.random.Generator có hạt giống, và mỗi nếp làm tập kiểm định đúng một lần trong khi các hàng còn lại tạo tập huấn luyện. Các nếp được tạo một lần và tái sử dụng cho mọi mô hình và số biến tiềm ẩn được so sánh trên chúng.",
-        "intuition": "Lần lượt giấu từng phần mẫu, khớp trên các phần còn lại, và tổng hợp sai số kiểm định trên mọi nếp.",
         "popover_use": "Lược đồ CV tiêu chuẩn 5 hoặc 10 nếp cho các mẫu độc lập trong hồi quy và phân loại.",
         "sym": {
           "D": "tất cả đơn vị lấy mẫu trong bộ dữ liệu",
@@ -1838,7 +1778,6 @@
       "loo": {
         "summary": "Để lại một mẫu, hoặc cả một nhóm khi có nhóm, cho mỗi nếp.",
         "overview": "Kiểm định chéo leave-one-out tạo một nếp cho mỗi đơn vị lấy mẫu: một nếp để lại một hàng, hoặc mọi hàng của một nhóm khi có group_ids. Mô hình được khớp lại n lần, mỗi lần mọi đơn vị trừ một đơn vị được dùng để huấn luyện. Khối không có tham số điều chỉnh và bao bọc hành vi LeaveOneOut hoặc LeaveOneGroupOut với chỉ số hàng chính xác.",
-        "intuition": "Giữ lại từng mẫu một để kiểm định, dùng càng nhiều dữ liệu càng tốt cho mỗi lần khớp.",
         "popover_use": "Kiểm định chéo các bộ dữ liệu phổ rất nhỏ nơi mỗi mẫu đều quan trọng.",
         "sym": {
           "V_i": "đơn vị kiểm định cho nếp i (một hàng, hoặc mọi hàng của một nhóm)",
@@ -1855,7 +1794,6 @@
       "monte_carlo": {
         "summary": "Rút nhiều phép chia ngẫu nhiên độc lập giữa huấn luyện và kiểm định với tỉ lệ kiểm định cố định.",
         "overview": "Kiểm định chéo Monte-Carlo lặp lại việc lấy mẫu con ngẫu nhiên n_splits lần, mỗi lần rút một phân hoạch huấn luyện/kiểm định mới giữ lại một tỉ lệ hoặc số lượng đơn vị lấy mẫu. Khi bật chế độ tôn trọng nhóm và có group_ids, toàn bộ nhóm được giữ lại để không nhóm nào xuất hiện ở cả huấn luyện lẫn kiểm định. Các tập kiểm định con chồng lấp giữa các phép chia, nên tổng hợp CV lấy trung bình sai số phép chia và ghi biến thiên giữa các lần lặp.",
-        "intuition": "Xáo trộn và giữ lại một phần kiểm định nhiều lần, rồi xem sai số mô hình biến thiên thế nào qua các lần rút độc lập đó.",
         "popover_use": "Đánh giá biến thiên sai số giữ lại giữa các phép chia cho mô hình hiệu chuẩn hoặc phân loại phổ.",
         "sym": {
           "RMSECV_r": "căn trung bình bình phương sai số kiểm định của phép chia r",
@@ -1885,7 +1823,6 @@
       "nested_cv": {
         "summary": "Chọn tiền xử lý và biến tiềm ẩn bên trong từng nếp ngoài, rồi kiểm định lựa chọn đó trên nếp bị giữ lại.",
         "overview": "Kiểm định chéo lồng thêm một vòng đánh giá ngoài bao quanh việc tinh chỉnh tiền xử lý và biến tiềm ẩn. Trên hàng huấn luyện của từng nếp ngoài, một khối nếp trong và tìm kiếm lưới chọn chuỗi tiền xử lý và số biến tiềm ẩn tốt nhất; chuỗi và mô hình đó được khớp lại trên hàng huấn luyện ngoài rồi dự đoán hàng kiểm định ngoài. Dự đoán ngoài cho ước lượng không thiên lệch cho toàn bộ quy trình tinh chỉnh, tránh thiên lệch lạc quan khi báo điểm tìm kiếm bên trong.",
-        "intuition": "Coi mỗi nếp ngoài như một bộ dữ liệu hoàn toàn mới: chỉ tinh chỉnh tiền xử lý và số biến tiềm ẩn trên phần huấn luyện của nó, rồi kiểm định mô hình đã tinh chỉnh trên phần bị giấu.",
         "popover_use": "Báo cáo sai số trung thực sau khi chọn tiền xử lý và biến tiềm ẩn, đặc biệt cho bộ dữ liệu phổ nhỏ.",
         "sym": {
           "theta": "một thiết lập tinh chỉnh (chuỗi và số biến tiềm ẩn) và toàn bộ không gian ứng viên",
@@ -1929,7 +1866,6 @@
       "permutation": {
         "summary": "Xáo trộn giá trị phản hồi nhiều lần và khớp lại chuỗi xử lý để kiểm định xem mô hình có vượt quá ngẫu nhiên hay không.",
         "overview": "Kiểm định hoán vị xây dựng phân phối không bằng cách hoán vị phản hồi giữa các mẫu n_permutations lần, khớp lại đồ thị con tiền xử lý và mô hình trên mọi hàng và trên hàng huấn luyện của từng nếp tại số biến tiềm ẩn đã chọn, và chấm điểm hiệu năng hiệu chuẩn cùng kiểm định chéo. Trị p Monte-Carlo chính xác so sánh điểm gốc với các điểm hoán vị; hồi quy báo đường chặn tương quan Spearman, còn phân loại dùng ROC-AUC one-vs-rest vĩ mô và độ tương tự cosin của ma trận chỉ thị.",
-        "intuition": "Xáo trộn nhãn tham chiếu nhiều lần; nếu mô hình thật không tốt hơn các mô hình đã xáo trộn này, nó có lẽ đang khớp nhiễu.",
         "popover_use": "Kiểm tra mô hình hồi quy hoặc phân loại phổ nắm bắt quan hệ X–Y thật chứ không phải tương quan ngẫu nhiên.",
         "sym": {
           "p": "trị p hoán vị Monte-Carlo chính xác",
@@ -1956,7 +1892,6 @@
       "repeated_kfold": {
         "summary": "Chạy kiểm định chéo k nếp nhiều lần với các cách gán nếp ngẫu nhiên mới.",
         "overview": "K nếp lặp lại tạo ra repeats phân hoạch k nếp độc lập, mỗi phân hoạch dùng một lần xáo trộn mới từ bộ sinh có hạt giống. Mỗi lần lặp là một phân hoạch đầy đủ trong đó mỗi hàng được kiểm định đúng một lần, và các chỉ số như RMSECV được tính theo từng lần lặp trước khi lấy trung bình và độ lệch chuẩn qua các lần lặp. Điều này cho thấy sai số phụ thuộc bao nhiêu vào cách gán nếp cụ thể.",
-        "intuition": "Xáo trộn lại các mẫu và chạy k nếp nhiều lần nữa để xem ước lượng sai số ổn định đến đâu.",
         "popover_use": "Định lượng mức độ sai số hiệu chuẩn kiểm định chéo phụ thuộc vào phép chia nếp ngẫu nhiên.",
         "sym": {
           "D": "tất cả đơn vị lấy mẫu trong bộ dữ liệu",
@@ -1981,7 +1916,6 @@
       "test_set": {
         "summary": "Đánh giá mô hình đã khớp trên phổ kiểm định giữ lại hoặc bên ngoài mà không khớp lại.",
         "overview": "Kiểm định trên tập kiểm định bên ngoài dự đoán phổ bị giữ lại bằng mô hình hồi quy hoặc phân loại đã khớp và báo cáo chỉ số tập dự đoán cùng dự đoán từng mẫu. Bộ bảo vệ rò rỉ lúc chạy từ chối đầu vào chia sẻ bất kỳ fitted row_index nào với hàng huấn luyện của mô hình cùng nguồn, và trình biên dịch tĩnh cũng yêu cầu nửa train và test đối diện của một phép chia chung. Trạng thái tiền xử lý thượng nguồn được phát lại từ ranh giới phép chia, không bao giờ khớp lại trên phổ kiểm định.",
-        "intuition": "Mở phong bì kiểm định đã niêm phong đúng một lần: dự đoán phổ chưa chạm bằng mô hình đã đóng băng và báo cáo hiệu năng.",
         "popover_use": "Báo cáo chỉ số kiểm định bên ngoài cuối cùng cho mô hình phổ trên các mẫu kiểm định thực sự bị giữ lại.",
         "sym": {
           "RMSEP": "căn trung bình bình phương sai số dự đoán trên tập kiểm định",
@@ -2004,7 +1938,6 @@
       "venetian_blinds": {
         "summary": "Gán mỗi hàng thứ k theo thứ tự đầu vào vào cùng một nếp kiểm định.",
         "overview": "Kiểm định chéo venetian blinds theo thứ tự hàng đầu vào và gửi hàng i (bắt đầu từ 0) vào nếp i mod k. Lược đồ mang tính xác định và không xáo trộn: hữu ích khi các hàng đến theo trình tự có ý nghĩa, chẳng hạn mẫu được sắp theo giá trị tham chiếu, và hàng lân cận không phải mẫu lặp. Mỗi hàng được kiểm định đúng một lần, các hàng còn lại tạo tập huấn luyện của từng nếp.",
-        "intuition": "Chia các hàng theo chu kỳ vào k dải để mỗi nếp nhận một phần trải đều từ khắp danh sách có thứ tự.",
         "popover_use": "Lược đồ CV xác định cho hàng có thứ tự khi các mẫu lân cận không phải mẫu lặp và xáo trộn có thể phá vỡ trình tự.",
         "sym": {
           "fold_i": "nếp kiểm định được gán cho hàng i",
@@ -2024,7 +1957,6 @@
       "validation": {
         "summary": "Chạy kiểm định chéo, tập kiểm tra và kiểm định hoán vị cho một hoặc nhiều mô hình đã nối trong một nút Kiểm định.",
         "overview": "Nút Kiểm định gom mọi kiểm định của từng mô hình đã nối vào một chỗ. Các kiểm định là những pill có thứ tự, lồng tối đa hai cấp: kiểm định fold bên trong chọn (ví dụ biến tiềm ẩn và thiết lập tiền xử lý), còn kiểm định bên ngoài đánh giá các hàng bị giữ lại. Các nhóm thực thi (Tốt nhất trong, Một trong, Tất cả) và các giá trị cần thử ở thượng nguồn mô hình được khai triển thành các chuỗi ứng viên được khớp lại trong từng fold, nên chỉ sai số bên ngoài được báo cáo. Kiểm định đầu tiên cung cấp các chỉ số hiển thị trên nút và thiết lập của đầu ra mô hình.",
-        "intuition": "Đặt mọi cách tiền xử lý hoặc tinh chỉnh mô hình dưới một khối Kiểm định, để các fold bên trong chọn, rồi chỉ đo những gì bị giữ lại.",
         "popover_use": "So sánh nhiều mô hình ứng viên hoặc lựa chọn tiền xử lý trên cùng các fold và báo cáo sai số kiểm định chéo trung thực.",
         "sym": {
           "n_models": "số mô hình được nối vào nút Kiểm định",
@@ -2070,7 +2002,6 @@
       "correlation": {
         "summary": "Kiểm định tương quan Pearson hoặc Spearman giữa hai chuỗi dữ liệu được chọn và báo cáo hệ số tương quan, thống kê và trị p.",
         "overview": "Kiểm định tương quan chọn hai chuỗi số từ y, một cột metadata hoặc kênh gần bước sóng yêu cầu nhất, rồi đánh giá tương quan tuyến tính Pearson hoặc tương quan hạng Spearman với giả thuyết đối hai phía, less hoặc greater. Đầu ra là bảng thống kê và đối tượng Results với kind = statistics; khoảng tin cậy Pearson được lưu trong results.details dưới dạng ci_low và ci_high. Ít hơn ba cặp quan sát (df = n − 2 < 1) hoặc x hay y hằng số phát BLOCK_STATS_INSUFFICIENT_SAMPLES với lý do too_few_samples hoặc zero_variance, và đầu vào không hữu hạn phát BLOCK_MISSING_VALUES.",
-        "intuition": "Đo mức độ hai chuỗi biến thiên cùng nhau theo đường thẳng (Pearson) hoặc theo thứ hạng (Spearman), và hỏi liệu mối liên hệ đó có thể do ngẫu nhiên không.",
         "popover_use": "Kiểm tra bước sóng nào tương quan với tính chất tham chiếu, hoặc hai biến metadata có liên hệ không, trước khi xây dựng mô hình hiệu chuẩn.",
         "sym": {
           "r": "hệ số tương quan Pearson mẫu",
@@ -2112,7 +2043,6 @@
       "describe": {
         "summary": "Tóm tắt một chuỗi số được chọn bằng trung bình, độ lệch chuẩn, khoảng tin cậy, tứ phân vị và độ lệch theo nhóm.",
         "overview": "Thống kê mô tả chọn một chuỗi số từ y, một cột metadata hoặc kênh gần bước sóng yêu cầu nhất, rồi tính tóm tắt theo nhóm: trung bình mẫu, độ lệch chuẩn mẫu với ddof = 1, sai số chuẩn, khoảng tin cậy Student-t hai phía ở mức tin cậy yêu cầu, tứ phân vị Q25, trung vị và Q75 cùng khoảng tứ phân vị, giá trị nhỏ nhất, lớn nhất, độ lệch Fisher–Pearson có chệch và độ nhọn vượt (excess kurtosis). Nhóm có thể là toàn bộ hàng, lớp, group_ids hoặc một cột metadata. Nhóm có ít hơn hai quan sát phát BLOCK_STATS_INSUFFICIENT_SAMPLES với lý do too_few_samples; nhóm hằng số (s = 0) cho biên khoảng tin cậy bằng trung bình và độ lệch, độ nhọn bằng 0, còn đầu vào không hữu hạn phát BLOCK_MISSING_VALUES. Đầu ra là bảng tóm tắt và đối tượng Results với kind = statistics.",
-        "intuition": "Mô tả tâm, độ tán xạ và hình dạng của từng nhóm để phát hiện độ lệch, ngoại lai và khoảng giá trị tham chiếu không đều trước khi mô hình hóa.",
         "popover_use": "Kiểm tra phân bố của giá trị tham chiếu hoặc biến metadata theo lớp hay lô trước khi chia tập và hiệu chuẩn.",
         "sym": {
           "xbar": "trung bình mẫu của chuỗi được chọn",
@@ -2149,7 +2079,6 @@
       "group_tests": {
         "summary": "Chạy kiểm định t tham số, ANOVA một chiều và ANOVA nhân tố hai chiều cùng so sánh cặp Tukey HSD tùy chọn.",
         "overview": "Kiểm định nhóm tham số so sánh một chuỗi số được chọn giữa các lớp, group_ids hoặc nhóm metadata. Các kiểm định gồm t một mẫu (ttest_1samp so với popmean), t hai mẫu độc lập (ttest_ind với bậc tự do Welch theo mặc định khi equal_var = false, hoặc phương sai gộp Student khi equal_var = true), t ghép cặp (ttest_paired cần độ dài nhóm bằng nhau), ANOVA một chiều (anova_oneway kèm Tukey HSD tùy chọn) và ANOVA nhân tố hai chiều (anova_twoway với nhân tố thứ hai từ factor_b_by, tổng bình phương loại I, II hoặc III tính từ hiệu tổng bình phương phần dư OLS lồng nhau dưới mã đối chiếu tổng bằng không, cùng Tukey HSD biên tùy chọn). Các trường hợp biên như sai số nhóm, ít hơn hai nhóm hoặc mức, n < 2 mỗi nhóm, kích thước ghép cặp không bằng, ô (A, B) trống, bậc tự do phần dư bằng 0 hoặc phương sai bằng 0 phát BLOCK_STATS_INSUFFICIENT_SAMPLES với lý do tương ứng. Đầu ra là bảng thống kê và đối tượng Results với kind = statistics; các hàng cặp Tukey được lưu trong details.tukey_hsd, hoặc details.tukey_hsd_a và details.tukey_hsd_b cho ANOVA hai chiều.",
-        "intuition": "Hỏi xem trung bình các nhóm khác nhau có vượt quá mức nhiễu lấy mẫu giải thích được không, và với thiết kế hai chiều tách hiệu ứng của hai nhân tố cùng tương tác của chúng.",
         "popover_use": "Kiểm tra giá trị tham chiếu hoặc cường độ dải có khác nhau giữa các lớp, nghiệm thức hoặc nhóm metadata trước khi mô hình hóa.",
         "sym": {
           "t1": "thống kê t một mẫu",
@@ -2219,7 +2148,6 @@
       "normality": {
         "summary": "Kiểm định tính chuẩn theo nhóm bằng Shapiro–Wilk hoặc tính đồng nhất phương sai giữa các nhóm bằng Levene.",
         "overview": "Tính chuẩn và đồng nhất phương sai có thể được kiểm tra trên một chuỗi số được chọn từ y, một cột metadata hoặc kênh gần bước sóng nhất. Với test = shapiro, mỗi nhóm được kiểm định bằng thống kê W Shapiro–Wilk; khi có nhiều nhóm, Results metrics ghi nhận W nhỏ nhất và trị p nhỏ nhất trong trường hợp xấu nhất. Với test = levene, thống kê Levene so sánh đồng nhất phương sai giữa ít nhất hai nhóm, mặc định dùng căn giữa trung vị Brown–Forsythe bền vững hoặc căn giữa theo trung bình hay trung bình cắt. Với Shapiro, nhóm n < 3 phát too_few_samples và nhóm hằng số phát zero_variance; với Levene, group_by = all không hợp lệ, ít hơn hai nhóm phát too_few_groups, nhóm có n < 2 phát too_few_samples và mọi nhóm hằng số phát zero_variance, tất cả dưới dạng BLOCK_STATS_INSUFFICIENT_SAMPLES. Thống kê hoặc trị p không hữu hạn cũng phát BLOCK_STATS_INSUFFICIENT_SAMPLES thay vì trả NaN im lặng, và alpha đặt mức ý nghĩa. Đầu ra là bảng và đối tượng Results với kind = statistics.",
-        "intuition": "Kiểm tra xem từng nhóm có trông giống Gauss không và các nhóm có độ tán xạ tương tự nhau không trước khi tin vào kiểm định tham số hay ANOVA.",
         "popover_use": "Xác nhận giả định chuẩn và phương sai bằng nhau trước khi chạy kiểm định t hoặc ANOVA trên giá trị tham chiếu, metadata hoặc cường độ dải.",
         "sym": {
           "W": "thống kê W Shapiro–Wilk",
@@ -2262,7 +2190,6 @@
       "rank_tests": {
         "summary": "So sánh hai hoặc nhiều nhóm bằng các kiểm định phi tham số Mann–Whitney U, Wilcoxon hạng có dấu hoặc Kruskal–Wallis H.",
         "overview": "Kiểm định hạng phi tham số so sánh một chuỗi số được chọn giữa các lớp, group_ids hoặc nhóm metadata mà không giả định tính chuẩn. Mann–Whitney U kiểm định hai nhóm độc lập, Wilcoxon hạng có dấu kiểm định hiệu ghép cặp giữa đúng hai nhóm có độ dài bằng nhau, và Kruskal–Wallis H kiểm định từ hai nhóm độc lập trở lên. Mann–Whitney và Wilcoxon yêu cầu đúng hai nhóm, mỗi nhóm cần ít nhất hai quan sát, Wilcoxon yêu cầu độ dài nhóm bằng nhau, và hiệu ghép cặp toàn zero hoặc giá trị Kruskal–Wallis hoàn toàn giống nhau phát zero_variance; các điều kiện này phát BLOCK_STATS_INSUFFICIENT_SAMPLES với lý do wrong_group_count, too_few_groups, too_few_samples, unequal_pair_lengths hoặc zero_variance. Giả thuyết đối là two-sided, less hoặc greater, và alpha đặt mức ý nghĩa. Đầu ra là bảng và đối tượng Results với kind = statistics.",
-        "intuition": "Xếp hạng mọi quan sát và so sánh phân bố của chúng, nên kiểm định không cần dữ liệu Gauss và ít nhạy với ngoại lai hơn.",
         "popover_use": "So sánh giá trị tham chiếu hoặc cường độ dải giữa các lớp khi phân bố bị lệch, mẫu nhỏ hoặc dữ liệu thứ bậc.",
         "sym": {
           "U1": "thống kê U Mann–Whitney cho nhóm thứ nhất",
@@ -2311,7 +2238,6 @@
       "spectra": {
         "summary": "Vẽ phổ hoặc trung bình nhóm kèm dải SD trên trục phổ.",
         "overview": "Đồ thị phổ vẽ từng hàng dưới dạng đường hoặc trung bình nhóm kèm dải SD tuỳ chọn trên trục phổ gốc. colour_by dùng cột văn bản làm nhóm và cột số làm thang màu; x_range cắt các điểm trục và x_unit đổi đơn vị hiển thị. Không huấn luyện.",
-        "intuition": "Trình bày toàn bộ hình dáng phổ và sự khác nhau giữa các lần đo hay nhóm trong nháy mắt.",
         "popover_use": "Kiểm tra phổ gốc hoặc đã tiền xử lý, trung bình nhóm, độ lệch SD và đơn vị trục trước khi mô hình hoá.",
         "sym": {
           "x": "vị trí trục (bước sóng, số sóng hoặc chỉ số)",
@@ -2328,7 +2254,6 @@
       "scatter": {
         "summary": "Vẽ một điểm mỗi hàng từ hai cột số với màu, cỡ, nhãn và panel tuỳ chọn.",
         "overview": "Biểu đồ phân tán lấy x và y từ cột số, tô màu điểm theo nhóm hoặc cột liên tục, đặt cỡ theo cột số, gắn nhãn theo cột văn bản và chia panel theo cột khác. Hàng thiếu x hoặc y bị bỏ và đếm trong cảnh báo. Cài sẵn điền cột điểm PCA hoặc dự đoán so với đo đạc và thêm đường 1:1 cho trường hợp sau. Không huấn luyện.",
-        "intuition": "Ghép hai đại lượng theo từng mẫu để thấy cụm, xu hướng và ngoại lai.",
         "popover_use": "Vẽ điểm PCA, dự đoán so với đo đạc hoặc hai cột bất kỳ để kiểm tra quan hệ.",
         "sym": {
           "x": "giá trị số trên trục hoành",
@@ -2345,7 +2270,6 @@
       "box": {
         "summary": "Tóm tắt từng nhóm bằng tứ phân vị, râu, trung bình và tuỳ chọn khía hoặc điểm mẫu.",
         "overview": "Biểu đồ hộp tính tứ phân vị, râu đến giá trị xa nhất trong 1,5 IQR, trung bình và khoảng lõm trung vị tuỳ chọn cho từng nhóm hoặc panel. Giá trị ngoài râu luôn được ghi là ngoại lai; show_points thêm mọi điểm hữu hạn. Giá trị thiếu bị bỏ và đếm trong cảnh báo. Không huấn luyện.",
-        "intuition": "So sánh trung vị, độ phân tán và ngoại lai giữa các nhóm mà không giả định phân bố.",
         "popover_use": "So sánh giá trị tham chiếu hoặc đặc trưng dải giữa giống, lô hoặc lớp.",
         "sym": {
           "q1": "tứ phân vị thứ nhất (bách phân vị 25)",
@@ -2362,7 +2286,6 @@
       "violin": {
         "summary": "Vẽ mật độ hạt nhân và tứ phân vị từng nhóm dưới dạng violin, tuỳ chọn kèm điểm mẫu.",
         "overview": "Biểu đồ violin ước lượng mật độ hạt nhân Gauss cho từng nhóm trên lưới 128 điểm trải rộng hai lần bề rộng dải ngoài miền quan sát và phủ thống kê hộp. Bề rộng dải theo Scott, Silverman hoặc hệ số tuỳ chỉnh. Nhóm phương sai bằng 0 không có mật độ và được nêu trong cảnh báo. Không huấn luyện.",
-        "intuition": "Cho thấy nhóm là đơn đỉnh, lệch hay tách thành các nhóm con, không chỉ tứ phân vị.",
         "popover_use": "Kiểm tra hình dáng phân bố và tính đa đỉnh của giá trị tham chiếu hoặc diện tích dải theo nhóm.",
         "sym": {
           "x": "giá trị đo",
@@ -2379,7 +2302,6 @@
       "distribution": {
         "summary": "Vẽ biểu đồ tần số với biên khoảng dùng chung và tuỳ chọn đường chuẩn tắc hoặc mật độ hạt nhân.",
         "overview": "Biểu đồ tần số dùng chung biên khoảng cho mọi nhóm và panel, chọn số khoảng tự động theo quy tắc Sturges và Freedman–Diaconis hoặc số cố định. Cột biểu thị tần số hoặc mật độ và có thể phủ đường chuẩn tắc hoặc mật độ hạt nhân co theo cột. Giá trị thiếu bị bỏ và đếm trong cảnh báo. Không huấn luyện.",
-        "intuition": "Cho thấy giá trị dồn ở đâu, trải rộng bao nhiêu và các nhóm có cùng thang đo không.",
         "popover_use": "Kiểm tra phân bố giá trị tham chiếu hoặc phần dư và chọn phép biến đổi hay ngưỡng.",
         "sym": {
           "x": "giá trị được chia khoảng",
@@ -2396,7 +2318,6 @@
       "bar": {
         "summary": "Vẽ cột theo hàng hoặc trung bình nhóm kèm thanh sai số SD, SE hoặc khoảng tin cậy.",
         "overview": "Biểu đồ cột vẽ một cột mỗi hàng hoặc một cột trung bình mỗi nhóm với nửa chiều rộng sai số từ SD, SE hoặc khoảng tin cậy dựa trên phân bố t. Cài sẵn vẽ điểm VIP hoặc hệ số hồi quy và có thể thêm đường tham chiếu VIP = 1. Giá trị thiếu bị bỏ và đếm trong cảnh báo. Không huấn luyện.",
-        "intuition": "So sánh trực tiếp vài phạm trù hoặc biến và cho thấy độ bất định của từng trung bình.",
         "popover_use": "Vẽ điểm VIP, hệ số hồi quy hoặc đặc trưng dải đã chọn để diễn giải.",
         "sym": {
           "y": "chiều cao cột (giá trị hoặc trung bình nhóm)",
@@ -2413,7 +2334,6 @@
       "line": {
         "summary": "Vẽ đường theo cột và nhóm, hoặc biên dạng phổ, kèm dải SD hoặc SE tuỳ chọn.",
         "overview": "Biểu đồ đường vẽ một đường cho mỗi cột Y và nhóm theo cột X đã chọn, hoặc mỗi phổ một biên dạng trên trục phổ. Trung bình nhóm có thể kèm dải SD hoặc SE, và cài sẵn vẽ tải mô hình hoặc đường RMSECV theo LV kèm dấu LV đã chọn. Hàng thiếu X bị bỏ và đếm. Không huấn luyện.",
-        "intuition": "Nối các giá trị theo thứ tự để thấy xu hướng, đỉnh và đường cong trên dải bước sóng.",
         "popover_use": "Vẽ tải, RMSECV theo biến ẩn, đường hiệu chuẩn hoặc vài biên dạng phổ.",
         "sym": {
           "x": "cột X có thứ tự hoặc vị trí trục phổ",
@@ -2430,7 +2350,6 @@
       "heatmap": {
         "summary": "Vẽ ma trận màu mẫu × biến hoặc ma trận tương quan kèm tuỳ chọn phân cụm.",
         "overview": "Bản đồ nhiệt vẽ các cột số đã chọn dưới dạng ma trận mẫu × biến hoặc ma trận tương quan Pearson, tuỳ chọn phân cụm hàng và cột theo phương pháp liên kết đã chọn và sắp thứ tự lá. Trả về thứ tự và ma trận liên kết cho dendrogram. Giá trị thiếu dừng đồ thị; hơn 5000 hàng hoặc biến trong chế độ phân cụm hoặc tương quan bị từ chối. Không huấn luyện.",
-        "intuition": "Cho thấy bức tranh tổng thể của nhiều mẫu hoặc bước sóng bằng mẫu màu thay vì hàng chục đường.",
         "popover_use": "Xem thứ tự phổ hoặc biến, kiểu lô và tương quan, và tạo dendrogram đi kèm.",
         "sym": {
           "r": "hệ số tương quan Pearson giữa hai biến",
@@ -2447,7 +2366,6 @@
       "spectral_map": {
         "summary": "Vẽ một ảnh cho mỗi khoảng phổ từ giá trị điểm ảnh và bổ sung phổ trung bình cùng SD của vùng chọn.",
         "overview": "Bản đồ phổ lấy vị trí hàng cột điểm ảnh từ ImageCube đã mở hoặc từ hai cột siêu dữ liệu số, tính phép đo dải đã chọn (giá trị tại giữa khoảng, diện tích trên đường nền, diện tích từ mốc 0 hoặc chiều cao đỉnh) và vẽ một ảnh cho mỗi khoảng. Bổ sung phổ trung bình và SD của vùng được chọn. Giá trị thiếu dừng bản đồ. Không huấn luyện.",
-        "intuition": "Biến điểm ảnh siêu phổ thành ảnh hoá học không gian cho dải đã chọn.",
         "popover_use": "Lập bản đồ cường độ hoặc diện tích tích phân trên bề mặt mẫu từ khối ảnh đã mở.",
         "sym": {
           "i": "phổ tại một vị trí điểm ảnh",
@@ -2464,7 +2382,6 @@
       "linear_projection": {
         "summary": "Chiếu mẫu và tải biến lên hai thành phần chính dưới dạng biplot.",
         "overview": "Chiếu tuyến tính trừ trung bình các cột đã chọn (tuỳ chọn chia cho SD), lấy hai vectơ riêng giải thích phương sai lớn nhất và trả điểm mẫu cùng tải biến dài nhất dưới dạng mũi tên từ gốc, kéo giãn bởi một hệ số chung. Chỉ hướng và độ dài tương đối của vectơ có ý nghĩa. Thành phần vượt hạng ma trận bị từ chối. Không huấn luyện.",
-        "intuition": "Hiển thị mẫu và biến cùng lúc để thấy biến nào kéo mẫu theo hướng nào.",
         "popover_use": "Khám phá đồng thời cấu trúc điểm PCA và tải của các cột đã chọn.",
         "sym": {
           "x": "điểm mẫu trên thành phần X",
@@ -2481,7 +2398,6 @@
       "combine": {
         "summary": "Xếp các hình được kết nối thành lưới với tuỳ chọn ký hiệu panel, trục dùng chung và chú giải dùng chung.",
         "overview": "Kết hợp đồ thị đặt các hình được kết nối vào lưới hàng × cột theo thứ tự cạnh, thêm ký hiệu panel chữ hoa, chữ thường hoặc không có, và tính một giới hạn X hoặc Y chung cho mọi panel số khi bật trục dùng chung. Chú giải dùng chung liệt kê mỗi tên chuỗi một lần theo cùng thứ tự giữa các panel. Lưới quá nhỏ cho mọi hình hoặc trộn đơn vị trục bị từ chối. Không huấn luyện.",
-        "intuition": "Dựng hình xuất bản nhiều panel từ các đồ thị riêng mà không vẽ lại.",
         "popover_use": "Kết hợp nhiều đồ thị thành một lưới có nhãn, trục dùng chung và một chú giải.",
         "sym": {
           "rows": "số hàng panel trong lưới",

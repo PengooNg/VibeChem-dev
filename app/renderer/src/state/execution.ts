@@ -25,7 +25,8 @@ interface ExecutionState {
   focusNodeRequest: { nodeId: string; seq: number } | null;
   /** Last explicit execution error (auto-run validation errors are quiet). */
   error: Error | null;
-  /** Why a Run action refused to start (R101 (h)); `null` when there is nothing to explain. */
+  /** Why a Run action refused to start (R101 (h)), or what a project export left out; `null` when
+   *  there is nothing to explain. */
   refusalKey: string | null;
   /** Stop has switched Auto-run off; shown until dismissed or Auto-run is on again. */
   stoppedAutoRunNotice: boolean;
@@ -287,7 +288,7 @@ export async function exportProjectVcz(dialogTitle: string): Promise<string | nu
     useExecution.setState({ error: new EngineRequestError(0) });
     return null;
   }
-  useExecution.setState({ error: null });
+  useExecution.setState({ error: null, refusalKey: null });
   const safeName = safeFileName(project.name, "project");
   try {
     const outputPath = await window.vibechem.saveFile(dialogTitle, `${safeName}.vcz`);
@@ -303,20 +304,20 @@ export async function exportProjectVcz(dialogTitle: string): Promise<string | nu
         options: { include_cache: false },
       },
     });
+    // The archive is written in the background: wait, to say what failed or was left out.
+    await pollExport(c, project.project_id, res, { maxPolls: 4000 });
+    const done = await request(c, "get", "/api/v1/projects/{project_id}/exports/{export_id}", {
+      path: { project_id: project.project_id, export_id: res.export_id },
+    });
+    const warnings = done.preflight?.["warnings"];
+    if (Array.isArray(warnings) && warnings.includes("LINKED_FILES_SKIPPED")) {
+      useExecution.setState({ refusalKey: "warnings.linked.files_skipped" });
+    }
     return res.export_id;
   } catch (error) {
     useExecution.setState({ error: error as Error });
     return null;
   }
-}
-
-/** Base file name `<pipelineName>-<nodeLabel or node_id>` shared by the report exports. */
-function reportBaseName(nodeId: string): string {
-  const meta = usePipeline.getState().meta;
-  const node = usePipeline.getState().nodes.find((n) => n.id === nodeId);
-  const pipelineName = safeFileName(meta?.name ?? "", "pipeline");
-  const nodeName = safeFileName(node?.data.label ?? nodeId, nodeId);
-  return `${pipelineName}-${nodeName}`;
 }
 
 /** Export the whole pipeline as a runnable Python script (DATA_MODEL §2.9; T6.14b). */
@@ -348,101 +349,6 @@ export async function exportPython(dialogTitle: string): Promise<string | null> 
     });
     return await pollExport(c, project.project_id, job);
   } catch (error) {
-    useExecution.setState({ error: error as Error });
-    return null;
-  }
-}
-
-/** Export one finished node as a self-contained HTML report (DATA_MODEL §2.9). */
-export async function exportReport(
-  dialogTitle: string,
-  language: "en" | "ja" | "vi",
-  nodeId: string,
-): Promise<string | null> {
-  const project = useProject.getState().project;
-  const meta = usePipeline.getState().meta;
-  if (project === null || meta === null) return null;
-  const bridge = window.vibechem;
-  if (bridge === undefined) {
-    useExecution.setState({ error: new EngineRequestError(0) });
-    return null;
-  }
-  useExecution.setState({ error: null });
-  try {
-    const base = reportBaseName(nodeId);
-    const outputPath = await bridge.saveFile(dialogTitle, `${base}.html`, "html");
-    if (outputPath === null) return null;
-    await flush();
-    const c = await getEngineConnection();
-    const job = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
-      path: { project_id: project.project_id },
-      body: {
-        kind: "report",
-        format: "html",
-        pipeline_id: meta.pipeline_id,
-        node_id: nodeId,
-        output_path: outputPath,
-        options: { language },
-      },
-    });
-    return await pollExport(c, project.project_id, job);
-  } catch (error) {
-    useExecution.setState({ error: error as Error });
-    return null;
-  }
-}
-
-/**
- * Export one finished node as a PDF report: the engine writes HTML to a temporary path, the
- * main process prints it to `pdfPath`, and the temp files are discarded on any error.
- */
-export async function exportReportPdf(
-  dialogTitle: string,
-  language: "en" | "ja" | "vi",
-  nodeId: string,
-): Promise<string | null> {
-  const project = useProject.getState().project;
-  const meta = usePipeline.getState().meta;
-  if (project === null || meta === null) return null;
-  const bridge = window.vibechem;
-  if (bridge === undefined) {
-    useExecution.setState({ error: new EngineRequestError(0) });
-    return null;
-  }
-  const { reportTempPath, printReportPdf } = bridge;
-  const discardReport = bridge.discardReport?.bind(bridge);
-  if (reportTempPath === undefined || printReportPdf === undefined || discardReport === undefined) {
-    useExecution.setState({ error: new EngineRequestError(0) });
-    return null;
-  }
-  useExecution.setState({ error: null });
-  try {
-    const base = reportBaseName(nodeId);
-    const pdfPath = await bridge.saveFile(dialogTitle, `${base}.pdf`, "pdf");
-    if (pdfPath === null) return null;
-    const htmlPath = await reportTempPath();
-    await flush();
-    const c = await getEngineConnection();
-    const job = await request(c, "post", "/api/v1/projects/{project_id}/exports", {
-      path: { project_id: project.project_id },
-      body: {
-        kind: "report",
-        format: "html",
-        pipeline_id: meta.pipeline_id,
-        node_id: nodeId,
-        output_path: htmlPath,
-        options: { language },
-      },
-    });
-    await pollExport(c, project.project_id, job);
-    await printReportPdf(pdfPath);
-    return pdfPath;
-  } catch (error) {
-    try {
-      await discardReport();
-    } catch {
-      // Report the original export error.
-    }
     useExecution.setState({ error: error as Error });
     return null;
   }

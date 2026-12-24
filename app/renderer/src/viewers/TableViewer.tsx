@@ -5,9 +5,10 @@ import { ArrowDown, ArrowUp, Check, Copy, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAppPrefs } from "@/settings/appSettings";
 import { Button } from "@/ui/Button";
 
-import { copyText, formatNumber, isMissing, toTsv } from "./format";
+import { copyText, formatNumber, isMissing, toTsv, withComma } from "./format";
 import type { TableCell, TableData } from "./types";
 
 /** Rows added to the page at a time. */
@@ -16,12 +17,14 @@ const PAGE = 100;
 const MAX_COLUMNS = 40;
 /** How long the copy button says what happened, ms. */
 const COPIED_MS = 2000;
+/** Bars of the small histogram of a number column. */
+const BINS = 12;
 
 type Sort = { column: number; descending: boolean } | null;
 
-function cellText(cell: TableCell | undefined): string {
+function cellText(cell: TableCell | undefined, digits: number, comma: boolean): string {
   if (cell === undefined || isMissing(cell)) return "–";
-  return typeof cell === "number" ? formatNumber(cell, 4) : String(cell);
+  return typeof cell === "number" ? formatNumber(cell, digits, comma) : String(cell);
 }
 
 /** Numbers by value, text in natural order; a missing value stays last in both directions. */
@@ -35,12 +38,71 @@ function compare(a: TableCell | undefined, b: TableCell | undefined, descending:
   return descending ? -order : order;
 }
 
+/** The finite numbers of a column in equal bins; `null` when they have no spread to show. */
+function histogramOf(rows: TableData["rows"], column: number) {
+  const values: number[] = [];
+  let [min, max] = [Infinity, -Infinity];
+  for (const row of rows) {
+    const value = row[column];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    values.push(value);
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const span = max - min;
+  // Empty, constant, or so wide that the width itself overflows.
+  if (!(span > 0) || !Number.isFinite(span)) return null;
+  const counts = new Array<number>(BINS).fill(0);
+  for (const value of values) {
+    const bin = Math.min(BINS - 1, Math.floor(((value - min) / span) * BINS));
+    counts[bin] = (counts[bin] ?? 0) + 1;
+  }
+  return { counts, n: values.length, min, max };
+}
+
+function Spark({
+  name,
+  histogram: { counts, n, min, max },
+}: {
+  name: string;
+  histogram: NonNullable<ReturnType<typeof histogramOf>>;
+}) {
+  const { t } = useTranslation();
+  const { sig_figs, decimal_sign } = useAppPrefs();
+  const number = (value: number) => formatNumber(value, sig_figs, decimal_sign === "comma");
+  const top = Math.max(...counts);
+  const label = t("viewers.plot.histogram_summary", {
+    defaultValue: "Histogram of {{x}}: {{n}} values from {{from}} to {{to}}.",
+    x: name,
+    n: number(n),
+    from: number(min),
+    to: number(max),
+  });
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${String(BINS)} 1`}
+      preserveAspectRatio="none"
+      className="fill-muted-foreground block h-5 w-full px-2 pb-1"
+    >
+      <title>{label}</title>
+      {counts.map((count, i) => (
+        <rect key={i} x={i + 0.1} width={0.8} y={1 - count / top} height={count / top} />
+      ))}
+    </svg>
+  );
+}
+
 export function TableViewer({ data }: { data: TableData }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>(null);
   const [limit, setLimit] = useState(PAGE);
   const [copy, setCopy] = useState<"done" | "failed" | null>(null);
+  // What is shown follows the number preferences; the copy keeps full precision and points.
+  const { sig_figs, decimal_sign } = useAppPrefs();
+  const comma = decimal_sign === "comma";
   const query = useDeferredValue(search).trim().toLowerCase();
   const columns = data.columns.slice(0, MAX_COLUMNS);
   /** The header of a number column sits right, like its values. */
@@ -49,6 +111,14 @@ export function TableViewer({ data }: { data: TableData }) {
       data.columns
         .slice(0, MAX_COLUMNS)
         .map((_, i) => typeof data.rows.find((row) => !isMissing(row[i]))?.[i] === "number"),
+    [data],
+  );
+
+  const histograms = useMemo(
+    () =>
+      data.columns
+        .slice(0, MAX_COLUMNS)
+        .map((column, i) => (column.histogram === true ? histogramOf(data.rows, i) : null)),
     [data],
   );
 
@@ -62,13 +132,14 @@ export function TableViewer({ data }: { data: TableData }) {
               .some(
                 (cell) =>
                   !isMissing(cell) &&
-                  (String(cell).toLowerCase().includes(query) || cellText(cell).includes(query)),
+                  (String(cell).toLowerCase().includes(query) ||
+                    cellText(cell, sig_figs, comma).includes(query)),
               ),
           );
     return sort === null
       ? found
       : [...found].sort((a, b) => compare(a[sort.column], b[sort.column], sort.descending));
-  }, [data.rows, query, sort]);
+  }, [data.rows, query, sort, sig_figs, comma]);
 
   useEffect(() => {
     if (copy === null) return;
@@ -81,7 +152,7 @@ export function TableViewer({ data }: { data: TableData }) {
   }, [copy]);
 
   const total = data.rows.length;
-  const count = (n: number) => n.toLocaleString("en-US");
+  const count = (n: number) => formatNumber(n, sig_figs, comma);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -165,12 +236,15 @@ export function TableViewer({ data }: { data: TableData }) {
               {columns.map((column, index) => {
                 const active = sort?.column === index;
                 const label = column.unit ? `${column.label} (${column.unit})` : column.label;
+                const histogram = histograms[index];
                 return (
                   <th
                     key={column.id}
                     scope="col"
+                    // The histogram inside must not become part of the column's name.
+                    aria-label={histogram ? label : undefined}
                     aria-sort={!active ? undefined : sort.descending ? "descending" : "ascending"}
-                    className="bg-surface-2 sticky top-0 border-b p-0 text-left font-semibold"
+                    className="bg-surface-2 sticky top-0 border-b p-0 text-left align-top font-semibold"
                   >
                     <button
                       type="button"
@@ -189,6 +263,7 @@ export function TableViewer({ data }: { data: TableData }) {
                           (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
                       </span>
                     </button>
+                    {histogram && <Spark name={label} histogram={histogram} />}
                   </th>
                 );
               })}
@@ -202,12 +277,18 @@ export function TableViewer({ data }: { data: TableData }) {
                   return (
                     <td
                       key={column.id}
-                      title={isMissing(cell) ? undefined : String(cell)}
+                      title={
+                        isMissing(cell)
+                          ? undefined
+                          : comma && typeof cell === "number"
+                            ? withComma(String(cell))
+                            : String(cell)
+                      }
                       className={`max-w-[18ch] truncate border-b px-2 py-1 tabular-nums ${
                         typeof cell === "number" ? "text-right font-mono" : ""
                       }`}
                     >
-                      {cellText(cell)}
+                      {cellText(cell, sig_figs, comma)}
                     </td>
                   );
                 })}

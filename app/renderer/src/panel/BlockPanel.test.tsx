@@ -246,6 +246,19 @@ describe("panelState", () => {
 });
 
 describe("BlockPanel", () => {
+  it("offers Try several only while a Validation block is downstream", async () => {
+    await show("nd_sg");
+    const boxes = () => screen.queryAllByRole("textbox", { name: /^Try several: / });
+    expect(boxes()).toHaveLength(0);
+    act(() => {
+      usePipeline.setState((s) => ({
+        nodes: [...s.nodes, node("nd_val", "validate.validation")],
+        edges: [...s.edges, { id: "e_val", source: "nd_sg", target: "nd_val" }],
+      }));
+    });
+    expect(boxes().length).toBeGreaterThan(0);
+  });
+
   it("shows settings beside the live preview, with the full data", async () => {
     await show("nd_sg");
     expect(within(panel() as HTMLElement).getByRole("region", { name: "Settings" })).toBeTruthy();

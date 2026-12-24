@@ -10,6 +10,7 @@ import { CoresControl } from "@/jobs/JobsPanel";
 import { Button } from "@/ui/Button";
 
 import { AllSettingsDialog, AutoRunToggle } from "./AllSettingsDialog";
+import { useAllSettings } from "./appSettings";
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
 import { TipsToggle } from "./TipsToggle";
@@ -18,7 +19,7 @@ import { UpdateCheckSetting } from "./UpdateCheckSetting";
 export function SettingsMenu() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [all, setAll] = useState(false);
+  const all = useAllSettings((s) => s.open !== false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -72,7 +73,7 @@ export function SettingsMenu() {
           <Button
             onClick={() => {
               setOpen(false);
-              setAll(true);
+              useAllSettings.setState({ open: "top" });
             }}
           >
             {t("settings.all.open", { defaultValue: "All settings…" })}
@@ -82,7 +83,7 @@ export function SettingsMenu() {
       <AllSettingsDialog
         open={all}
         onClose={() => {
-          setAll(false);
+          useAllSettings.setState({ open: false });
         }}
         returnFocus={() => button.current?.focus()}
       />

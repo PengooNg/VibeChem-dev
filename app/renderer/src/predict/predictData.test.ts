@@ -56,6 +56,21 @@ afterEach(() => {
 });
 
 describe("predictionsToCsv", () => {
+  it("never writes a sample id a spreadsheet would run", () => {
+    const table: PredictionTable = {
+      sampleIds: ["=1+1"],
+      columns: [{ name: "@x", values: new Float64Array([-2]) }],
+      t2: new Float64Array([1]),
+      q: new Float64Array([1]),
+      outsideT2: [false],
+      outsideQ: [false],
+      outsideYRange: [false],
+    };
+    const [header, row] = predictionsToCsv(table).split("\n");
+    expect(header).toContain("sample_id,y_pred_@x,"); // the prefix already makes it text
+    expect(row).toBe("'=1+1,-2,1,1,false,false,false");
+  });
+
   it("serialises headers, multi-Y columns, numbers, booleans and RFC 4180 quotes", () => {
     const table: PredictionTable = {
       sampleIds: ['sample, "1"', "s2"],
@@ -298,6 +313,11 @@ describe("fileBasename", () => {
 
 describe("EXPORTABLE_MODEL_BLOCKS", () => {
   it("matches the engine's exportable regression models", () => {
-    expect([...EXPORTABLE_MODEL_BLOCKS].sort()).toEqual(["model.mlr", "model.pcr", "model.pls"]);
+    expect([...EXPORTABLE_MODEL_BLOCKS].sort()).toEqual([
+      "model.mlr",
+      "model.pcr",
+      "model.pls",
+      "model.plsda",
+    ]);
   });
 });

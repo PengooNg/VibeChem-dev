@@ -313,6 +313,10 @@ describe("table helpers", () => {
   it("quotes CSV cells that need it", () => {
     expect(toCsv([["PLS, SNV", 'a "b"', "1.20"]])).toBe('"PLS, SNV","a ""b""",1.20\n');
   });
+
+  it("never writes a cell a spreadsheet would run", () => {
+    expect(toCsv([["=1+1", "@x", "-0.50"]])).toBe("'=1+1,'@x,-0.50\n");
+  });
 });
 
 describe("repeats", () => {

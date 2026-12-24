@@ -212,6 +212,8 @@ export interface BiplotPoint {
   y: number;
   label: string;
   group?: string | undefined;
+  /** Row of the input, as `selected_rows` names it; without it the point cannot be selected. */
+  row?: number | undefined;
 }
 
 /** Scores as points and loadings as arrows from the origin. */
@@ -222,6 +224,7 @@ export interface BiplotData {
   points: readonly BiplotPoint[];
   /** Loadings in their own units; one common factor scales them to the scores. */
   loadings: readonly { label: string; x: number; y: number }[];
+  style?: ChartStyle | undefined;
 }
 
 export function biplotSpec(
@@ -234,8 +237,8 @@ export function biplotSpec(
   const kept = data.points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const groups = [...new Set(kept.flatMap((p) => (p.group === undefined ? [] : [p.group])))];
   const coloured = options.colourGroups && groups.length > 0;
-  const points = kept.map<XYPoint>((p, row) => ({
-    row,
+  const points = kept.map<XYPoint>((p) => ({
+    row: p.row ?? Number.NaN,
     sampleId: p.label,
     x: p.x,
     y: p.y,
@@ -291,6 +294,7 @@ export function biplotSpec(
     xRange,
     yRange,
     zero: "both",
+    ...(data.style === undefined ? {} : { style: data.style }),
   };
 }
 

@@ -70,6 +70,7 @@ from vibechem_engine.executor import ProcessExecutor, WarmPools
 from vibechem_engine.formats import PipelineFile, ProjectFile, load_pipeline
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
+from vibechem_engine.project import cache_dir
 from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
     dataset_info,
@@ -293,7 +294,7 @@ class Runs:
         self.hub, self.registry = hub, registry
         self.lock = threading.Lock()
         self.runs: dict[str, _Run] = {}  # start order
-        self.caches: dict[Path, ResultCache] = {}
+        self.caches: dict[str, ResultCache] = {}  # by project_id
         self.records = Records()
         self.data_ports: dict[tuple[str, str], tuple[Port, ...]] = {}
         """The outputs of the data nodes with named ``output_ports``, by ``(pipeline_id,
@@ -328,22 +329,23 @@ class Runs:
                                "code": error.code, "message_key": error.message_key,
                                "params": dict(error.params)})  # fmt: skip
 
-    def open_cache(self, path: Path, cap_bytes: int) -> ResultCache:
+    def open_cache(self, project_id: str, cap_bytes: int) -> ResultCache:
         """The project's result cache (one instance until the project closes); ``OSError``
         if the folder cannot be used."""
         with self.lock:
-            cache = self.caches.get(path)
+            cache = self.caches.get(project_id)
             if cache is None:
-                cache = self.caches[path] = ResultCache(path / "cache", cap_bytes)
+                cache = ResultCache(cache_dir(project_id), cap_bytes)
+                self.caches[project_id] = cache
             cache.cap_bytes = cap_bytes  # the settings may have changed
             return cache
 
-    def cache(self, path: Path, cap_bytes: int) -> ResultCache | None:
+    def cache(self, project_id: str, cap_bytes: int) -> ResultCache | None:
         """:meth:`open_cache`, or ``None`` (do without it) if it cannot be opened."""
         try:
-            return self.open_cache(path, cap_bytes)
+            return self.open_cache(project_id, cap_bytes)
         except Exception:  # noqa: BLE001  (R71 e: a cache problem never fails the run)
-            _log.warning("cache: cannot open %s, running without it", path, exc_info=True)
+            _log.warning("cache of %s: cannot open it, running without", project_id, exc_info=True)
             return None
 
     def active(self, project_id: str) -> bool:
@@ -352,7 +354,7 @@ class Runs:
             return any(r.active() and r.project_id == project_id for r in self.runs.values())
 
     def node_view(
-        self, path: Path, project: ProjectFile, doc: dict[str, Any], node_id: str,
+        self, project: ProjectFile, doc: dict[str, Any], node_id: str,
         cap_bytes: int, seed: int,
     ) -> tuple[str, NodeRecord | None]:  # fmt: skip
         """State of ``node_id`` in the stored pipeline ``doc`` (§2.6) and the record whose
@@ -376,21 +378,21 @@ class Runs:
         if record.dataset_id is not None:
             present = record.dataset_id in project.datasets
         else:
-            cache = self.cache(path, cap_bytes)
+            cache = self.cache(project.project_id, cap_bytes)
             present = cache is not None and all(
                 p.result_key is not None and p.result_key in cache for p in record.ports
             )
         return ("done" if present else "stale"), record
 
     def stale_nodes(
-        self, path: Path, project: ProjectFile, pipeline: PipelineFile, cap_bytes: int, seed: int
+        self, project: ProjectFile, pipeline: PipelineFile, cap_bytes: int, seed: int
     ) -> list[str]:
         """The ``stale`` nodes of ``pipeline``, in node order."""
         doc = pipeline.model_dump(mode="json")
         return [
             n["node_id"]
             for n in doc["nodes"]
-            if self.node_view(path, project, doc, n["node_id"], cap_bytes, seed)[0] == "stale"
+            if self.node_view(project, doc, n["node_id"], cap_bytes, seed)[0] == "stale"
         ]
 
     def stop_all(self) -> None:
@@ -500,7 +502,7 @@ def _work(
                 for n, (_, key) in produced.items()
             }
             budget = int(settings.memory_budget_fraction * psutil.virtual_memory().available)
-            cache = runs.cache(path, settings.cache_cap_bytes)
+            cache = runs.cache(project.project_id, settings.cache_cap_bytes)
             rows = max((d.n_samples for out in sources.values() for d in out.values()), default=0)
             estimates = estimate_pipeline(path, project, doc, runs.registry)
             if run.cores > 1 and _small(doc, estimates, runs.registry, rows):
@@ -587,7 +589,9 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
             if body.pipeline_id not in project.pipelines:
                 raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
                                {"pipeline_id": body.pipeline_id})  # fmt: skip
-            stored = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json")
+            stored = load_pipeline(
+                path / "pipelines" / f"{body.pipeline_id}.vcp.json", upgrade=False
+            )
             if body.revision != stored.revision:
                 raise ApiError(409, PIPELINE_REVISION_CONFLICT, "The pipeline was changed elsewhere",
                                {"pipeline_id": body.pipeline_id, "revision": stored.revision})  # fmt: skip

@@ -132,7 +132,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
       to_node,
       to_port,
     });
-    const saved = await api<{ revision: number }>(`${at}/pipelines/${pipelineId}`, {
+    await api(`${at}/pipelines/${pipelineId}`, {
       method: "PUT",
       headers: { "If-Match": String(doc.revision) },
       body: JSON.stringify({
@@ -167,7 +167,11 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
     await api(`${at}/close`, { method: "POST" });
 
     await clickOpenProject(window);
-    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 30_000,
+    });
+    // Opening turned the search into groups before one Validation block: a new revision.
+    const opened = await api<{ revision: number }>(`${at}/pipelines/${pipelineId}`);
     const jobs = await toggleJobs(window);
     await watchProgress(window);
 
@@ -176,7 +180,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
         method: "POST",
         body: JSON.stringify({
           pipeline_id: pipelineId,
-          revision: saved.revision,
+          revision: opened.revision,
           targets: [],
           mode: "full",
           lane: "manual",

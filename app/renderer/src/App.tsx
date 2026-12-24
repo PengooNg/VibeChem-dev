@@ -26,7 +26,7 @@ import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
 import { HintPopup } from "./hints/HintPopup";
 import { markUsed } from "./hints/hintsState";
-import { loadProfiles } from "./hints/profilesState";
+import { loadProfiles, useActiveProfileSettings } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
@@ -39,6 +39,8 @@ import { RegionCard } from "./panel/RegionCard";
 import { useJobSize } from "./panel/useJobSize";
 import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
+import type { ReportType } from "./plots/reportExport";
+import { ReportExportModal } from "./plots/ReportExportModal";
 import {
   EXPORTABLE_MODEL_BLOCKS,
   resetPredict,
@@ -46,7 +48,7 @@ import {
   usePredict,
 } from "./predict/predictData";
 import { PredictPanel } from "./predict/PredictPanel";
-import { useSettingsSync } from "./settings/appSettings";
+import { useAllSettings, useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
 import {
   CrashRecoveryBanner,
@@ -56,10 +58,10 @@ import {
 import { ReportProblemModal } from "./shell/ReportProblemModal";
 import { UpdateNotice } from "./settings/UpdateNotice";
 import { useCanvasView } from "./state/canvasView";
-import { registerCommandHandler, useMenuCommandBridge } from "./state/commands";
+import { dispatchCommand, registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { startRun, useExecution } from "./state/execution";
-import { addSmart, usePipeline } from "./state/pipeline";
+import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
 import { flush, markSaved, useProject, validate } from "./state/project";
 import { useCrashes, useEngineEvents } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
@@ -93,6 +95,17 @@ function DataWindows({ projectId }: { projectId: string }) {
       )}
     </>
   );
+}
+
+/** Help → Example data: the example is written to disk, then imported like any other file. */
+async function openExample(projectId: string): Promise<void> {
+  const path = await window.vibechem?.exampleData?.();
+  if (path !== undefined) await openImportModal({ projectId, paths: [path] });
+}
+
+/** The Help menu's command, so the Import menu and the start screen do the same as it. */
+function onExampleData(): void {
+  dispatchCommand("help.example_data");
 }
 
 /** Shows the docs of a block in the Right drawer. */
@@ -330,11 +343,18 @@ export function App() {
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
   const [figureOpen, setFigureOpen] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [problemOpen, setProblemOpen] = useState(false);
+  /** The report dialog, open with this file type chosen. */
+  const [reportType, setReportType] = useState<ReportType | null>(null);
   // At start, so the active profile's settings apply, and its hints before the first one could show.
   useEffect(() => {
     void loadProfiles();
   }, []);
+  // A new Validation block starts with the active profile's folds.
+  const validationDefaults = useActiveProfileSettings()?.validation;
+  useEffect(() => {
+    setValidationDefaults(validationDefaults);
+  }, [validationDefaults]);
   useEngineEvents();
   useEngineRecovery();
   useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
@@ -367,14 +387,22 @@ export function App() {
         button?.click();
         button?.focus();
       }),
+      registerCommandHandler("file.switch_profile", () => {
+        useAllSettings.setState({ open: "profile" });
+      }),
       registerCommandHandler("help.report_problem", () => {
-        setReportOpen(true);
+        setProblemOpen(true);
       }),
     ];
     return () => {
       for (const cleanup of cleanups) cleanup();
     };
   }, [t]);
+  // Help → Example data needs a project to import into.
+  useEffect(() => {
+    if (projectId === undefined) return;
+    return registerCommandHandler("help.example_data", () => openExample(projectId));
+  }, [projectId]);
   // File → Export: figures are put together in their dialog.
   useEffect(
     () =>
@@ -383,6 +411,17 @@ export function App() {
       }),
     [],
   );
+  // File → Export → Report: both entries open the report dialog, with their file type chosen.
+  useEffect(() => {
+    const cleanups = (["html", "pdf"] as const).map((type) =>
+      registerCommandHandler(`file.export_report_${type}`, () => {
+        setReportType(type);
+      }),
+    );
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, []);
   // A model is exported from its block, so the command is there while one is selected.
   const selected = useSelectedNode();
   const isExportable = selected !== undefined && EXPORTABLE_MODEL_BLOCKS.has(selected.data.blockId);
@@ -423,7 +462,7 @@ export function App() {
     <div className="flex h-screen flex-col">
       <header className="shrink-0">
         <TitleBar />
-        <TopBar onOpenJobs={openJobs} />
+        <TopBar onOpenJobs={openJobs} onExampleData={onExampleData} />
       </header>
       <EngineNotice />
       <CrashRecoveryBanner onRestore={restoreWork} />
@@ -475,6 +514,7 @@ export function App() {
                 onImport={() => {
                   if (projectId !== undefined) doImport(projectId);
                 }}
+                onExampleData={onExampleData}
               />
             )}
             <CanvasCards focusMode={focusMode} />
@@ -493,9 +533,28 @@ export function App() {
         }}
       />
       <ReportProblemModal
-        open={reportOpen}
+        open={problemOpen}
         onClose={() => {
-          setReportOpen(false);
+          setProblemOpen(false);
+        }}
+      />
+      <ReportExportModal
+        open={reportType !== null}
+        initialType={reportType ?? "html"}
+        onClose={() => {
+          setReportType(null);
+        }}
+        text={{
+          title: t("report_export.title"),
+          scope: t("report_export.scope"),
+          project: t("report_export.project"),
+          selected: t("report_export.selected"),
+          form: t("report_export.form"),
+          full: t("report_export.full"),
+          methods: t("report_export.methods"),
+          warnings: t("report_export.warnings"),
+          tables: t("report_export.tables"),
+          figures: t("report_export.figures"),
         }}
       />
       <HintPopup />

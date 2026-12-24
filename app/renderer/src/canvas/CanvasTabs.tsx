@@ -42,6 +42,7 @@ import { Button } from "@/ui/Button";
 import { INSTANT_TRANSITION, SPRING_GLIDE } from "@/ui/motion";
 
 import { TemplateMenu } from "./TemplateMenu";
+import { truncateMiddle } from "./truncateMiddle";
 
 /** Sizes in px. A tab narrower than `MIN_TAB` has no readable label left (U03). */
 const MIN_TAB = 96;
@@ -73,6 +74,19 @@ function fitTabs(open: readonly string[], active: string | null, width: number) 
   if (active !== null && open.includes(active) && !visible.includes(active))
     visible = [...visible.slice(0, -1), active];
   return { visible, tabWidth: clamp(Math.floor(rail / visible.length), MIN_TAB, MAX_TAB) };
+}
+
+/** A tab's name: one too long for it keeps its end; the full name is still read out. */
+function TabName({ name, width }: { name: string; width: number }) {
+  // About 7 px a character, after the padding and the close button.
+  const short = truncateMiddle(name, Math.floor((width - 44) / 7));
+  if (short === name) return name;
+  return (
+    <>
+      <span aria-hidden>{short}</span>
+      <span className="sr-only">{name}</span>
+    </>
+  );
 }
 
 /** `ids` with `id` at index `to`. */
@@ -464,7 +478,7 @@ export function CanvasTabs() {
                       >
                         <Mark state={tabMark(jobs, id)} />
                         <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
-                          {tab.name}
+                          <TabName name={tab.name} width={tabWidth} />
                         </span>
                       </button>
                     )}

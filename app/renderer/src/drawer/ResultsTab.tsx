@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
 import type { PlotKind } from "@/plots/explorationData";
+import { PlotSelectionProvider } from "@/plots/PlotSelectionProvider";
 import { PlotsTab } from "@/plots/PlotsTab";
 import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
 import { ResultViewer } from "@/viewers/ResultViewer";
@@ -119,7 +120,9 @@ function ThisBlock() {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
-      <ResultViewer nodeId={node.id} />
+      <PlotSelectionProvider nodeId={node.id}>
+        <ResultViewer nodeId={node.id} />
+      </PlotSelectionProvider>
       {!node.data.blockId.startsWith("plot.") && <PlotsTab onlyKinds={DIAGNOSTIC_PLOTS} />}
     </div>
   );

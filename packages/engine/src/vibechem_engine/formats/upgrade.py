@@ -13,7 +13,8 @@
   and judge, as before;
 - a visual group → a frame. ``collapsed`` and ``promoted_params`` have no place in a frame.
 
-A group member has one edge from each node before the group and one to each node after it.
+A group member has one edge from each node before the group. One edge out of a group is an edge
+of the whole group, so a node outside any group gets one, from the first member.
 
 The validation node keeps the id of the old one, so its results stay wired. A validation
 block that cannot be said this way (no fold block on its ``folds`` port, an unknown block, a
@@ -25,11 +26,12 @@ from __future__ import annotations
 
 import itertools
 import json
+import logging
 import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from vibechem_engine.formats._files import validate
+from vibechem_engine.formats._files import FormatError, validate
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.formats.pipeline import PIPELINE_FILE_INVALID, PipelineFile
 
@@ -37,7 +39,9 @@ if TYPE_CHECKING:
     from vibechem_core.block import SearchOption
     from vibechem_core.registry import Registry
 
-__all__ = ["upgrade_to_validation_v3"]
+__all__ = ["upgrade_to_validation_v3", "upgraded"]
+
+_log = logging.getLogger(__name__)
 
 _CV = "validate.cv"
 _NESTED = "validate.nested_cv"
@@ -46,6 +50,24 @@ _STEP_WIDTH = 260.0  # canvas distance between two new nodes, as in the built-in
 _ROW_HEIGHT = 140.0
 
 type Doc = dict[str, Any]
+
+
+def upgraded(pipeline: PipelineFile, *, old_format: bool) -> PipelineFile:
+    """``pipeline`` in the Phase 7 forms when it is of an old format or holds an old
+    validation block that converts; else ``pipeline`` itself."""
+    old = _count_old(pipeline)
+    if not old and not old_format:
+        return pipeline
+    try:
+        new = upgrade_to_validation_v3(pipeline.model_dump(mode="json"))
+    except FormatError:  # a valid file always opens
+        _log.warning("pipeline %s cannot be upgraded", pipeline.pipeline_id, exc_info=True)
+        return pipeline
+    return new if old_format or _count_old(new) < old else pipeline
+
+
+def _count_old(pipeline: PipelineFile) -> int:
+    return sum(n.block_id in (_CV, _NESTED, _GRID) for n in pipeline.nodes)
 
 
 def upgrade_to_validation_v3(
@@ -229,6 +251,7 @@ def _expand_search(
     before = [(feed["from_node"], feed["from_port"])]
     for i, (options, optional) in enumerate(steps):
         after: list[tuple[str, str]] = []
+        grouped = optional or len(options) > 1
         for j, option in enumerate(options):
             meta = registry.meta(option.block_id)
             node_id = _fresh(f"nd_{stem}s{i}o{j}", used)
@@ -237,11 +260,11 @@ def _expand_search(
                  "params": dict(option.params), "label": None,
                  "position": {"x": x + _STEP_WIDTH * i, "y": y + _ROW_HEIGHT * j}}
             )  # fmt: skip
-            for source in before:
+            for source in before if grouped else before[:1]:
                 add_edge(source, node_id, meta.inputs[0].port_id)
             after.append((node_id, str(spectra_output(meta))))
         before = after
-        if optional or len(options) > 1:
+        if grouped:
             doc["groups"].append(
                 {"group_id": _fresh(f"grp_{stem}s{i}", used), "kind": "one_of",
                  "members": [n for n, _ in after], "allow_none": optional}
@@ -259,7 +282,7 @@ def _expand_search(
         models.append(copy)
     for node, params in zip(models, variants, strict=True):
         node["params"] = params
-        for source in before:
+        for source in before if len(models) > 1 else before[:1]:
             add_edge(source, node["node_id"], first_port)
     if full_grid and varying:
         model["try"] = varying

@@ -6,8 +6,11 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { useProject } from "@/state/project";
 
+import { useProfiles } from "@/hints/profilesState";
+
 import type { FigurePanel } from "./figureComposer";
 import { useFigureComposer } from "./figureComposer";
+import { FigureComposerModal } from "./FigureComposerModal";
 import { FigureComposerTab } from "./FigureComposerTab";
 
 // The store, preflight and panel helpers stay real; only the engine round-trip is mocked.
@@ -351,5 +354,35 @@ describe("FigureComposerTab export", () => {
     fireEvent.click(screen.getByRole("button", { name: "Batch export" }));
     expect(pickFolder).not.toHaveBeenCalled();
     expect(mockExportBatch).not.toHaveBeenCalled();
+  });
+});
+
+describe("FigureComposerModal and the profile's figure style", () => {
+  const figureStyle = { journalSize: "double", dpi: 600, fileType: "pdf", font: "Arial" };
+  const modal = (open: boolean) => <FigureComposerModal open={open} onClose={() => undefined} />;
+
+  afterEach(() => {
+    useProfiles.setState({ list: null });
+  });
+
+  it("starts the export options from it once, and keeps a later choice", () => {
+    useProfiles.setState({
+      list: {
+        activeId: "a",
+        profiles: [{ id: "a", name: "Ann", settings: { figureStyle } as never }],
+      },
+    });
+    const { rerender } = render(modal(true));
+    expect(useFigureComposer.getState()).toMatchObject({
+      template: "double",
+      dpi: 600,
+      format: "pdf",
+    });
+    act(() => {
+      useFigureComposer.getState().setSettings({ dpi: 300 });
+    });
+    rerender(modal(false));
+    rerender(modal(true));
+    expect(useFigureComposer.getState().dpi).toBe(300);
   });
 });

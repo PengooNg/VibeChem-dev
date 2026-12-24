@@ -212,12 +212,12 @@ def _limits_out(limits: Mapping[str, NodeLimits]) -> dict[str, dict[str, Any]]:
     }
 
 
-type StaleNodes = Callable[[Path, ProjectFile, PipelineFile, int, int], list[str]]
+type StaleNodes = Callable[[ProjectFile, PipelineFile, int, int], list[str]]
 
 
 def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRouter:
     """Router for the §2.6 pipeline routes of the open project in ``session``;
-    ``stale_nodes(path, project, pipeline, cache_cap_bytes, default_seed)`` lists the nodes whose run
+    ``stale_nodes(project, pipeline, cache_cap_bytes, default_seed)`` lists the nodes whose run
     results are out of date."""
     router = APIRouter()
 
@@ -277,7 +277,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
     def pipelines(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.files:
             path, project = session.opened(project_id)
-            docs = [load_pipeline(_file(path, p)) for p in project.pipelines]
+            docs = [load_pipeline(_file(path, p), upgrade=False) for p in project.pipelines]
         return {
             "pipelines": [
                 {"pipeline_id": d.pipeline_id, "name": d.name, "revision": d.revision,
@@ -290,7 +290,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
     def get(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.files:
             path = known(project_id, pipeline_id)
-            return load_pipeline(_file(path, pipeline_id)).model_dump(mode="json")
+            return load_pipeline(_file(path, pipeline_id), upgrade=False).model_dump(mode="json")
 
     @router.put("/projects/{project_id}/pipelines/{pipeline_id}", **documented(PipelineFile))
     def put(  # pyright: ignore[reportUnusedFunction]
@@ -303,7 +303,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             raise invalid(("header", "if-match"), "If-Match must be the pipeline's revision")
         with session.files:
             path = known(project_id, pipeline_id)
-            stored = load_pipeline(_file(path, pipeline_id))
+            stored = load_pipeline(_file(path, pipeline_id), upgrade=False)
             if int(if_match) != stored.revision:
                 raise ApiError(
                     409,
@@ -344,7 +344,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
     ) -> dict[str, Any]:
         with session.files:
             path = known(project_id, pipeline_id)
-            pipeline = load_pipeline(_file(path, pipeline_id))
+            pipeline = load_pipeline(_file(path, pipeline_id), upgrade=False)
             template = TemplateFile(
                 format_version=1,
                 template_id=new_id("tpl"),
@@ -378,7 +378,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             generation = session.generation
             path = known(project_id, pipeline_id)
             project = session.opened(project_id)[1]
-            pipeline = load_pipeline(_file(path, pipeline_id))
+            pipeline = load_pipeline(_file(path, pipeline_id), upgrade=False)
             contents = _contents(path, project, pipeline)
             port_issues = dataset_port_issues(path, project, pipeline.model_dump(mode="json"))
         found = _validation(pipeline, contents, port_issues)
@@ -387,7 +387,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed
             return {
                 **found,
-                "stale_nodes": stale_nodes(path, project, pipeline, cap, seed),
+                "stale_nodes": stale_nodes(project, pipeline, cap, seed),
                 "est_s": estimate_pipeline(path, project, pipeline, default_registry()),
                 "limits": _limits_out(
                     pipeline_limits(

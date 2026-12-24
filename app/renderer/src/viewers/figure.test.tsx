@@ -195,3 +195,12 @@ describe("a Figure output in the result viewer", () => {
     expect(useFigureComposer.getState().panels).toHaveLength(1);
   });
 });
+
+describe("a scatter of very many points", () => {
+  it("takes its colour scale without overflowing the stack", () => {
+    const x = Array.from({ length: 200_000 }, (_, i) => i);
+    const series = [{ type: "points", panel: 0, x, y: x, color: x }];
+    const spec = only(figure("scatter", series, { encodings: { color_scale: true } }));
+    expect(spec.colour).toMatchObject({ kind: "continuous", min: 0, max: 199_999 });
+  });
+});

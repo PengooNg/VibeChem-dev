@@ -18,7 +18,6 @@
     "export_report_html_title": "Export HTML report",
     "export_report_pdf": "Report (PDF)",
     "export_report_pdf_title": "Export PDF report",
-    "report_disabled": "Select one finished block",
     "stop": "Stop",
     "focus_mode": "Focus mode",
     "focus_mode_exit": "Leave focus mode",
@@ -117,7 +116,10 @@
       "use_winner": "Use this: {{name}}",
       "use_this": "Use this",
       "fold": "Fold {{name}}",
-      "does_not_fit": "This block cannot stand in this group."
+      "does_not_fit": "This block cannot stand in this group.",
+      "allow_skip": "Steps may be left out",
+      "scaling_last": "Scaling comes last",
+      "allow_none": "Using none is an option"
     },
     "click_to_run": "Click to run it.",
     "limit": {
@@ -154,6 +156,10 @@
           "row_mode.options.include": "Keep listed rows",
           "row_mode.options.exclude": "Drop listed rows",
           "row_sample_ids": "Sample IDs (comma-separated)",
+          "filter_column": "Factor column",
+          "filter_column.tip": "Name of the sample factor (metadata column) used to filter rows.",
+          "filter_values": "Factor values (comma-separated)",
+          "filter_values.tip": "Values to match in the factor column, separated by commas. Row selection sets whether matching rows are kept or dropped.",
           "column_mode": "Column selection",
           "column_mode.options.all": "Keep all",
           "column_mode.options.include": "Keep ranges",
@@ -294,6 +300,7 @@
       },
       "baseline": {
         "title": "Baseline correction",
+        "short_title": "Baseline",
         "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
         "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
@@ -413,6 +420,7 @@
       },
       "emsc": {
         "title": "EMSC",
+        "short_title": "EMSC",
         "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
         "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
         "params": {
@@ -478,6 +486,7 @@
       },
       "hierarchical": {
         "title": "Hierarchical clustering",
+        "short_title": "Clustering",
         "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
         "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
@@ -634,6 +643,7 @@
       },
       "elastic_net": {
         "title": "Elastic Net regression",
+        "short_title": "Elastic Net",
         "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
         "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
         "params": {
@@ -897,6 +907,7 @@
       },
       "compare": {
         "title": "Model comparison",
+        "short_title": "Compare",
         "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
         "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
         "params": {
@@ -907,7 +918,8 @@
         }
       },
       "iso12099": {
-        "title": "ISO 12099 bias and slope tests",
+        "title": "Bias & slope check (ISO 12099)",
+        "short_title": "Bias & slope",
         "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
         "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
         "params": {
@@ -1054,6 +1066,7 @@
     "select": {
       "vip": {
         "title": "Variable selection by VIP",
+        "short_title": "VIP",
         "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
         "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
         "params": {
@@ -1067,6 +1080,7 @@
       },
       "selectivity_ratio": {
         "title": "Selectivity ratio selection",
+        "short_title": "Selectivity",
         "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1084,6 +1098,7 @@
       },
       "jackknife": {
         "title": "Jackknife selection",
+        "short_title": "Jackknife",
         "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
         "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
         "params": {
@@ -1098,6 +1113,7 @@
       },
       "ipls": {
         "title": "Interval PLS selection",
+        "short_title": "iPLS",
         "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
         "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
         "params": {
@@ -1114,6 +1130,7 @@
       },
       "spa": {
         "title": "Successive projections selection",
+        "short_title": "SPA",
         "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
         "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
         "params": {
@@ -1123,6 +1140,7 @@
       },
       "cars": {
         "title": "Competitive adaptive reweighted sampling",
+        "short_title": "CARS",
         "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
         "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
         "params": {
@@ -2043,29 +2061,34 @@
     "pipeline": {
       "port_type_mismatch": "A {{from_type}} output (“{{from_port}}”) cannot feed a {{to_type}} input (“{{to_port}}”).",
       "input_multiple_edges": "Input “{{to_port}}” takes one connection only. Remove the existing one first.",
-      "cycle": "This connection would make a loop. Data must flow one way through a pipeline.",
-      "port_unknown": "This block has no such port.",
+      "cycle": "This connection would make a loop. Data must flow one way through a pipeline. Connect it to a later block instead.",
+      "port_unknown": "This block has no such port. Delete the wire and connect it again.",
       "revision_conflict": "The pipeline was changed elsewhere. Open the project again to keep working.",
       "required_input_missing": "the input “{{port}}” is not connected.",
-      "block_unknown": "this block is not available in this version of VibeChem.",
-      "conversion_unsupported": "a {{from_type}} output cannot be turned into a {{to_type}} input yet.",
+      "block_unknown": "this block is not available in this version of VibeChem. Update VibeChem, or remove the block.",
+      "conversion_unsupported": "a {{from_type}} output cannot be turned into a {{to_type}} input yet. Connect a block that gives {{to_type}}.",
       "block_version_mismatch": "this block was saved with a version that does not match the installed one. Delete it and add it again.",
-      "folds_source_mismatch": "the folds and the model must come from the same dataset.",
+      "folds_source_mismatch": "the folds and the model must come from the same dataset. Connect both to the same data block.",
       "leakage": "a fitted step would learn from validation or test data. Split the data before this step.",
       "test_branch_mismatch": "The test spectra do not pass through the start of the model's training preprocessing, so it cannot be applied to them. Training: {{expected}}; test branch: {{found}}. Connect the test rows straight to the test set, or give them the same first steps.",
-      "group_member_invalid": "this block ({{block_id}}) cannot be in the {{kind}} group “{{group_id}}” ({{reason}}).",
-      "group_too_deep": "the {{kind}} group “{{group_id}}” nests deeper than {{limit}} levels.",
-      "group_too_small": "the {{kind}} group “{{group_id}}” needs at least {{minimum}} members (has {{n_members}}).",
-      "group_ties_invalid": "the tie ({{tie}}) in the {{kind}} group “{{group_id}}” is not allowed.",
+      "group_member_invalid": "this block ({{block_id}}) cannot be in the {{kind}} group “{{group_id}}” ({{reason}}). Remove the block from the group.",
+      "group_too_deep": "the {{kind}} group “{{group_id}}” nests deeper than {{limit}} levels. Remove one level of grouping.",
+      "group_too_small": "the {{kind}} group “{{group_id}}” needs at least {{minimum}} members (has {{n_members}}). Add a block to the group, or ungroup it.",
+      "group_ties_invalid": "the tie ({{tie}}) in the {{kind}} group “{{group_id}}” is not allowed. Change the order of the blocks in the group.",
       "group_unresolved": "the group “{{group_id}}” is not chosen yet; connect it to a Validation block or choose it with “Use this”.",
       "validation_required": "add a Validation block so this choice can be measured.",
-      "too_many_combinations": "this choice has {{n_combinations}} combinations; the limit is {{limit}}. Use fewer blocks or values to try (one after another: {{n_one_after_another}})."
+      "too_many_combinations": "this choice has {{n_combinations}} combinations; the limit is {{limit}}. Use fewer blocks or values to try (one after another: {{n_one_after_another}}).",
+      "file_invalid": "This pipeline file cannot be read. It may be damaged or from a newer version. Update VibeChem, or restore the file from a copy.",
+      "not_found": "This pipeline is no longer in the project. Open the project again.",
+      "running": "This cannot be changed while the pipeline runs. Stop the run or wait for it to end, then try again."
     },
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
-      "path_not_writable": "VibeChem cannot write to this folder.",
-      "path_not_found": "This folder holds no VibeChem project.",
-      "file_invalid": "The project file in this folder cannot be read."
+      "path_not_writable": "VibeChem cannot write to this folder. Choose another folder.",
+      "path_not_found": "The folder is missing or holds no VibeChem project. Choose a folder that exists; to open a project, it needs a project.json file.",
+      "file_invalid": "The project file in this folder cannot be read. Restore the file from a copy, or choose another project.",
+      "already_open": "Another project is already open. Close it first, then open this one.",
+      "not_found": "This project is no longer open. Open it again."
     },
     "block": {
       "param_invalid": "Invalid value ({{reason}}).",
@@ -2103,31 +2126,43 @@
         "predictive_model": "a model that predicts Y or classes",
         "data": "data",
         "single_input": "one connected input",
-        "spectral_model": "a model trained on spectra"
-      }
+        "spectral_model": "a model trained on spectra",
+        "predictions": "predictions",
+        "regression_predictions": "predictions of a regression model",
+        "validated_n_components": "a number of components chosen by validation",
+        "y_column": "a Y column",
+        "y_scaling_transform": "a Y scaling step",
+        "y_scaled_by_transform": "Y values scaled by the connected Y scaling step"
+      },
+      "divisor_invalid": "Normalisation cannot divide by zero, a negative value or a missing value. Remove the spectra or the region concerned, or choose another normalisation method.",
+      "mlr_underdetermined": "MLR has no unique solution here (training rows: {{n_train}}, variables: {{n_variables}}, rank: {{rank}}). Select fewer variables first, or use PLS.",
+      "not_found": "VibeChem has no block “{{block_id}}”. Update VibeChem, or remove the block from the pipeline.",
+      "stats_insufficient_samples": "This statistic cannot be calculated from these data ({{test}}). Check that every group has enough samples and that the values are not all equal."
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
       "pipeline_invalid": "Cannot run. {{block}}: {{reason}}",
       "more_problems": "More problems: {{count}}.",
-      "issue_code": "This setup cannot run ({{code}})."
+      "issue_code": "This setup cannot run ({{code}}).",
+      "already_active": "A run is already in progress. Wait for it to end or stop it, then run again.",
+      "not_found": "The engine no longer knows this run; it may have restarted. Run the pipeline again."
     },
     "validation": {
-      "folds_invalid": "The folds do not cover every row exactly once (repeat {{repeat}})."
+      "folds_invalid": "The folds do not cover every row exactly once (repeat {{repeat}}). Change the fold settings, or choose another validation method."
     },
     "import": {
-      "file_invalid": "This file cannot be read as a table.",
+      "file_invalid": "This file cannot be read as a table. Check the file, or choose another one.",
       "file_invalid_reason": {
         "encoding": "The file is not UTF-8 text. Save it as CSV UTF-8 and try again.",
-        "empty": "The file holds no data.",
-        "no_spectra": "The file holds an axis but no spectra.",
-        "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected.",
+        "empty": "The file holds no data. Choose another file.",
+        "no_spectra": "The file holds an axis but no spectra. Check the layout of the file, or choose another one.",
+        "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected. Fix that row and import the file again.",
         "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
         "axis": "The spectral axis headers are out of order or missing a header row. Check the first row and wavelength columns.",
         "corrupt": "The file is damaged and cannot be read.",
         "no_id_match": "No ID is the same in all files. Check the ID column, or treat 01 and 1 as the same."
       },
-      "format_unknown": "VibeChem cannot read {{format}} files.",
+      "format_unknown": "VibeChem cannot read {{format}} files. Choose a supported file, or save the data as CSV.",
       "not_found": "Pick the file again.",
       "refused": {
         "y": "A reference value column holds text. Give it another role.",
@@ -2140,12 +2175,33 @@
     },
     "dataset": {
       "not_found": "This dataset is not in the open project.",
-      "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column."
+      "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column.",
+      "in_use": "A pipeline still uses this dataset. Remove its data block from the pipeline, then delete the dataset."
     },
     "model": {
-      "axis_mismatch": "The dataset's spectral axis does not match the model. Expected {{expected}}; found {{found}}.",
+      "axis_mismatch": "The dataset's spectral axis does not match the model. Expected {{expected}}; found {{found}}. Use data with the same axis, or add an Interpolate / resample block.",
       "signal_unit_mismatch": "The dataset's signal unit does not match the model. Expected {{expected}}; found {{found}}. Convert the data to {{expected}} first.",
       "package_invalid": "This model package cannot be loaded. Check that it is a valid VibeChem .vcm file."
+    },
+    "auth": {
+      "token_invalid": "The app could not sign in to its engine. Restart VibeChem."
+    },
+    "origin": {
+      "forbidden": "The engine refused a request that did not come from the app. Restart VibeChem."
+    },
+    "request": {
+      "invalid": "The engine could not use this request. Check the values you entered and try again."
+    },
+    "export": {
+      "format_unavailable": "The engine cannot write {{format}} files here. Use the desktop app, or choose another format."
+    },
+    "result": {
+      "not_found": "This result is no longer available. Run the pipeline again.",
+      "too_large_use_export": "This result is too large to show here. Use Export to save it to a file."
+    },
+    "template": {
+      "file_invalid": "This template file cannot be read. Check the file, or choose another template.",
+      "not_found": "This template is no longer available. Open the template list again and choose another one."
     }
   },
   "library": {
@@ -2603,7 +2659,7 @@
     "open_recent": "Open recent (not available yet)",
     "save": "Save",
     "save_copy": "Save a copy…",
-    "switch_profile": "Switch profile (not available yet)",
+    "switch_profile": "Switch profile",
     "toggle_library": "Show or hide the block library",
     "toggle_drawer": "Show or hide the drawer",
     "toggle_minimap": "Show or hide the minimap",
@@ -2660,7 +2716,9 @@
     "no_spectra": "No spectral columns found. The column headers of the spectra must be numbers, such as wavelengths in order.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Repeated sample IDs: {{count}}. Give that column another role, or fix the file.",
-      "IMPORT_NON_NUMERIC_VALUES": "Empty or non-numeric spectral cells: {{count}}, the first in column {{column}}. Fix the file before importing."
+      "IMPORT_NON_NUMERIC_VALUES": "Empty or non-numeric spectral cells: {{count}}, the first in column {{column}}. Fix the file before importing.",
+      "IMPORT_AXIS_MISMATCH": "The files use {{axes}} different spectral axes, so the spectra were put on one shared axis with gaps. Add an Interpolate / resample block before modelling.",
+      "IMPORT_FILE_INVALID": "The axis values go out of order at column {{column}}. Check that this column belongs to the spectrum; if not, give it another role."
     },
     "cancel": "Cancel",
     "submit": "Import",
@@ -2869,14 +2927,51 @@
     "in_domain": "In domain",
     "flag_t2": "Outside T²",
     "flag_q": "Outside Q",
-    "flag_y_range": "Outside Y range"
+    "flag_y_range": "Outside Y range",
+    "not_exportable": "This model cannot be saved: it has no single T² and Q limit to check new spectra with."
   },
   "warnings": {
     "block": {
-      "selection_insignificant_kept": "{{count}} kept variables do not pass the jackknife test, because removing them did not improve cross-validation."
+      "selection_insignificant_kept": "{{count}} kept variables do not pass the jackknife test, because removing them did not improve cross-validation.",
+      "axis_not_uniform": "The axis steps are uneven (largest relative deviation {{max_deviation}}), so the filter works per point. Add an Interpolate / resample block first if you need physical units.",
+      "constant_columns": "Some variables have the same value in every row, so they cannot be scaled or compared. Remove them if you do not need them.",
+      "constant_spectra": "Some spectra are flat (the same value at every point), so their correlation is not defined. Check or remove those rows.",
+      "input_requirement_missing": "The number of components of this model was not chosen by validation, so the test may not show its real performance. Add a Validation block or set a fixed number of components.",
+      "input_rows_mismatch": "The inputs share {{n_common}} samples; the other samples ({{n_dropped}}) were left out. Check the sample IDs if you did not expect this.",
+      "pca_components_capped": "{{from}} components were asked for, but these data allow only {{to}}, so {{to}} were used. Lower the number of components.",
+      "pca_lda_components_capped": "{{from}} components were asked for, but these data allow only {{to}}, so {{to}} were used. Lower the number of components.",
+      "pcr_components_capped": "{{from}} components were asked for, but these data allow only {{to}}, so {{to}} were used. Lower the number of components.",
+      "pls_components_capped": "{{from}} latent variables were asked for, but these data allow only {{to}}, so {{to}} were used. Lower the maximum.",
+      "pls_equivalent_mlr": "PLS used {{n_components}} components, the most possible. This equals multiple linear regression and can overfit. Use fewer components.",
+      "pls_precision_lost": "SIMPLS lost numerical precision at component {{n_components}} (deviation {{max_deviation}}), so that component and later ones were dropped. Use fewer components, or choose NIPALS.",
+      "selection_empty": "No variable passed the selection in {{count}} of {{n_permutations}} permutation rounds. Check the selection threshold.",
+      "simca_components_capped": "Class {{class_name}}: {{from}} components were asked for, but only {{to}} are possible, so {{to}} were used. Lower the number of components.",
+      "solver_not_converged": "The solver stopped after {{max_iter}} iterations before it converged, so the coefficients may be inexact. Increase the iteration limit.",
+      "split_stratum_too_small": "Some strata have too few samples to split, so they went to the training set ({{strata}}). Check how the classes or values are spread.",
+      "pca_q_limit_approximated": "The usual Q limit cannot be calculated for these data (h0 = {{h0}}), so an approximate limit is used. Check samples near the Q limit with care."
     },
     "data": {
       "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."
+    },
+    "metric": {
+      "classes_severely_unbalanced": "The classes are very unbalanced in set “{{set}}” (largest to smallest: {{ratio}}, limit {{threshold}}). Check the result of each class, not only the overall accuracy.",
+      "few_samples": "{{metric}} comes from only {{n}} samples; ISO 12099 asks for at least {{minimum}}. Add more samples.",
+      "undefined": "{{metric}} cannot be calculated for these data, so it is left empty. Check that there are enough samples and that the values are not all equal."
+    },
+    "model": {
+      "signal_unit_mismatch": "The data are labelled {{found}}, but this conversion starts from {{expected}}. Check the signal unit of the data."
+    },
+    "pipeline": {
+      "block_version_changed": "This block was saved with version {{found}}; version {{installed}} is used now. Check the results."
+    },
+    "validation": {
+      "class_missing_in_fold": "Class {{class}} has no training rows in fold {{fold}} (repeat {{repeat}}), so that fold cannot predict it. Use fewer folds, or add samples of that class.",
+      "groups_ignored": "The data have {{n_groups}} sample groups, but these folds split groups apart, so the results may look better than they are. Use group k-fold.",
+      "search_parallel_only": "This search has {{n_iterations}} iterations, above the limit for one worker, so it runs on {{workers}} workers. Reduce the values to try if it is too slow.",
+      "y_scales_differ": "The Y columns have very different spreads (variance ratio {{ratio}}, limit {{threshold}}), so the largest one controls the number of components. Use scaling to balance them."
+    },
+    "linked": {
+      "files_skipped": "The project copy leaves out linked files or folders. Add copies of them to the project folder, then export again."
     }
   },
   "titlebar": {
@@ -3145,7 +3240,8 @@
       "tests": "Tests",
       "inner": "{{name}} (inside)",
       "run_first": "Run this block to see its folds."
-    }
+    },
+    "try_several": "Try several"
   },
   "ports": {
     "figure": "Figure"
@@ -3221,5 +3317,18 @@
     "open_github": "Open in browser (GitHub Issues)",
     "open_failed": "The browser or mail program could not be opened. Copy the text by hand.",
     "close": "Close"
+  },
+  "report_export": {
+    "title": "Export report",
+    "scope": "Range",
+    "project": "Whole project",
+    "selected": "Selected blocks",
+    "form": "Contents",
+    "summary": "Summary",
+    "full": "Full report",
+    "methods": "Methods text",
+    "warnings": "Warnings",
+    "tables": "Tables",
+    "figures": "Figures"
   }
 }

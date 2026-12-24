@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import type { DecodedTable } from "@/api/client";
 
 import { ExplorationChart } from "./ExplorationChart";
-import type { ChartStyle } from "./explorationCharts";
 import { groupingColumns, numericColumns } from "./explorationData";
 import { OptionCheck, OptionSelect, PlotOptions } from "./PlotOptions";
 import {
@@ -29,6 +28,8 @@ export interface DistributionPlotProps {
   /** `false` hides the option row, when the parent has its own controls. */
   showOptions?: boolean | undefined;
 }
+
+type Check = "outliers" | "density" | "errorBars" | "colourGroups";
 
 const noUnit = (): string => "";
 
@@ -72,7 +73,7 @@ export function DistributionPlot({
     onOptionsChange?.({ ...shown, ...part });
   };
   const columns = numeric.map((name) => ({ value: name, label: name }));
-  const check = (key: keyof ChartStyle, label: string, byDefault = true) => (
+  const check = (key: Check, label: string, byDefault = true) => (
     <OptionCheck
       key={key}
       label={label}

@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* app/renderer/src/settings/appearance.css — what "Motion" and "Density" of All settings change.
+   appSettings.ts puts both choices on <html> and loads this file. */
+
+/* Reduced motion, as the system setting does it, for this app only. JavaScript animations are
+   switched off in appSettings.ts. Only motion marked essential may run (UI_GUIDE.md §0 C7). */
+:root[data-motion="reduced"] *:not([data-motion="essential"], [data-motion="essential"] *),
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  animation-delay: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+:root[data-motion="reduced"]::view-transition-new(root) {
+  animation-duration: 0.01ms !important;
+}
+
+/* Compact: less room between things. A control keeps the normal unit, so it stays 32 px to hit
+   (UI_GUIDE.md §0 C1). */
+:root[data-density="compact"] {
+  --space-unit: 3.5px;
+}
+:root[data-density="compact"]
+  :is(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [role="option"],
+    [role^="menuitem"],
+    [role="tab"],
+    [role="separator"],
+    .react-flow
+  ) {
+  --space-unit: 4px;
+}

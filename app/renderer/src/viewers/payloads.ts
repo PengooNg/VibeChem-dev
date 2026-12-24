@@ -209,7 +209,12 @@ export function loadedTable(
   return {
     missing,
     data: {
-      columns: columns.map(({ name }, i) => ({ id: String(i), label: name })),
+      columns: columns.map(({ name }, i) => ({
+        id: String(i),
+        label: name,
+        // Data without spectra is read by the spread of each column (plan_phase7.md §8).
+        ...(portType === "Table" && !ROW_COLUMNS.has(name) ? { histogram: true } : {}),
+      })),
       rows: Array.from({ length: table.numRows }, (_, row) =>
         columns.map((column): TableCell => column.values[row] ?? null),
       ),
@@ -239,9 +244,9 @@ export function labelledTable(
   };
   return {
     ...data,
-    columns: data.columns.map(({ id, label }) => {
-      const unit = units.get(label);
-      return { id, label: names[label] ?? label, ...(unit ? { unit } : {}) };
+    columns: data.columns.map((column) => {
+      const unit = units.get(column.label);
+      return { ...column, label: names[column.label] ?? column.label, ...(unit ? { unit } : {}) };
     }),
   };
 }

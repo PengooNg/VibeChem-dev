@@ -27,6 +27,7 @@ from vibechem_engine.formats import (
     TemplateFile,
     load_pipeline,
     save_pipeline,
+    save_project,
     upgrade_to_validation_v3,
 )
 from vibechem_engine.project import create_project, open_project
@@ -180,9 +181,12 @@ def test_project_folder_keeps_phase7_fields(tmp_path: Path) -> None:
 
 
 def _upgraded(tmp_path: Path, doc: dict[str, Any]) -> dict[str, Any]:
-    """The converted document, after a save/load round trip; converting again changes nothing."""
+    """The converted document, after a save/load round trip; converting again changes nothing, and
+    the engine accepts it when it accepted ``doc``."""
     new = upgrade_to_validation_v3(doc)
     assert upgrade_to_validation_v3(new.model_dump(mode="json")) == new
+    if not compile_pipeline(doc, default_registry()).issues:
+        assert not compile_pipeline(new.model_dump(mode="json"), default_registry()).issues
     return _round_trip(tmp_path, new)
 
 
@@ -453,3 +457,66 @@ def test_converted_pipeline_gives_the_same_numbers(block_id: str) -> None:
     np.testing.assert_allclose(
         got.predictions["y_pred_octane"], want.predictions["y_pred_octane"], rtol=1e-9
     )
+
+
+# ---- Upgrade on load and on open ---------------------------------------------------------
+
+
+def _old_format(doc: dict[str, Any], version: int) -> dict[str, Any]:
+    """``doc`` as a file of format 1 or 2."""
+    old = {**doc, "format_version": version}
+    return {**old, "groups": [], "frames": []} if version == 2 else old
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("block_id", ["validate.cv", "validate.nested_cv", "validate.grid_search"])
+def test_loading_upgrades_old_validation_blocks(
+    tmp_path: Path, version: int, block_id: str
+) -> None:
+    doc = _search(block_id)
+    path = _write(tmp_path, _old_format(doc, version))
+    before = path.read_bytes()
+    assert load_pipeline(path) == upgrade_to_validation_v3(doc)
+    kept = load_pipeline(path, upgrade=False)
+    assert [n.block_id for n in kept.nodes] == [n["block_id"] for n in doc["nodes"]]
+    assert path.read_bytes() == before
+
+
+def test_loading_leaves_what_cannot_be_upgraded(tmp_path: Path) -> None:
+    doc = _search("validate.cv")
+    doc["edges"].pop()  # no folds
+    doc["groups"] = [{"group_id": "grp_1", "label": "G", "node_ids": ["nd_pre"]}]
+    path = _write(tmp_path, doc)
+    loaded = load_pipeline(path)
+    assert loaded == load_pipeline(path, upgrade=False)
+    assert len(loaded.groups) == 1  # a format 3 file is all or nothing
+
+
+def test_opening_a_project_upgrades_its_pipelines_once(tmp_path: Path) -> None:
+    folder = tmp_path / "proj"
+    project = create_project(folder, "p")
+    pipelines = folder / "pipelines"
+    old, new = _old_format(_search("validate.cv"), 2), _full_document()
+    docs = {"ppl_old": json.dumps(old), "ppl_new": json.dumps(new), "ppl_bad": "{"}
+    for pipeline_id, text in docs.items():
+        doc = text.replace("ppl_1", pipeline_id)
+        (pipelines / f"{pipeline_id}.vcp.json").write_text(doc, encoding="utf-8")
+    texts = {p.name: p.read_bytes() for p in pipelines.iterdir()}
+    listed = project.model_copy(update={"pipelines": (*docs, "ppl_gone")})
+    save_project(listed, folder / "project.json")
+
+    assert open_project(folder) == listed  # a broken or missing pipeline does not stop it
+    stored = load_pipeline(pipelines / "ppl_old.vcp.json", upgrade=False)
+    want = upgrade_to_validation_v3(json.loads(texts["ppl_old.vcp.json"]))
+    assert stored.revision == 1  # a client that shows the old document notices
+    assert stored.nodes == want.nodes
+    assert stored.edges == want.edges
+    (backup,) = pipelines.glob("*.bak-*")
+    assert backup.name.startswith("ppl_old.vcp.json.bak-")
+    assert backup.read_bytes() == texts["ppl_old.vcp.json"]
+    for name in ("ppl_new.vcp.json", "ppl_bad.vcp.json"):
+        assert (pipelines / name).read_bytes() == texts[name]
+
+    after = {p.name: p.read_bytes() for p in pipelines.iterdir()}
+    open_project(folder)
+    assert {p.name: p.read_bytes() for p in pipelines.iterdir()} == after

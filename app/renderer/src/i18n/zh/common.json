@@ -18,7 +18,6 @@
     "export_report_html_title": "导出 HTML 报告",
     "export_report_pdf": "报告 (PDF)",
     "export_report_pdf_title": "导出 PDF 报告",
-    "report_disabled": "请选择一个已完成的模块",
     "stop": "停止",
     "focus_mode": "专注模式",
     "focus_mode_exit": "退出专注模式",
@@ -117,7 +116,10 @@
       "use_winner": "使用此项：{{name}}",
       "use_this": "使用此项",
       "fold": "折叠 {{name}}",
-      "does_not_fit": "此模块不能放入该组。"
+      "does_not_fit": "此模块不能放入该组。",
+      "allow_skip": "可以省略步骤",
+      "scaling_last": "缩放放在最后",
+      "allow_none": "可以一个都不用"
     },
     "click_to_run": "点击即可运行。",
     "limit": {
@@ -154,6 +156,10 @@
           "row_mode.options.include": "Keep listed rows",
           "row_mode.options.exclude": "Drop listed rows",
           "row_sample_ids": "Sample IDs (comma-separated)",
+          "filter_column": "因子列",
+          "filter_column.tip": "用于筛选行的样品因子（元数据列）名称。",
+          "filter_values": "因子取值（逗号分隔）",
+          "filter_values.tip": "在因子列中要匹配的值，用逗号分隔。匹配的行是保留还是删除由“行选择”决定。",
           "column_mode": "Column selection",
           "column_mode.options.all": "Keep all",
           "column_mode.options.include": "Keep ranges",
@@ -294,6 +300,7 @@
       },
       "baseline": {
         "title": "基线校正",
+        "short_title": "基线",
         "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
         "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
@@ -413,6 +420,7 @@
       },
       "emsc": {
         "title": "EMSC",
+        "short_title": "EMSC",
         "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
         "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
         "params": {
@@ -478,6 +486,7 @@
       },
       "hierarchical": {
         "title": "层次聚类",
+        "short_title": "聚类",
         "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
         "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
@@ -634,6 +643,7 @@
       },
       "elastic_net": {
         "title": "弹性网络回归",
+        "short_title": "弹性网络",
         "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
         "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
         "params": {
@@ -897,6 +907,7 @@
       },
       "compare": {
         "title": "模型比较",
+        "short_title": "比较",
         "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
         "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
         "params": {
@@ -907,7 +918,8 @@
         }
       },
       "iso12099": {
-        "title": "ISO 12099 偏差与斜率检验",
+        "title": "偏差与斜率检验（ISO 12099）",
+        "short_title": "偏差与斜率",
         "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
         "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
         "params": {
@@ -1054,6 +1066,7 @@
     "select": {
       "vip": {
         "title": "按 VIP 选择变量",
+        "short_title": "VIP",
         "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
         "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
         "params": {
@@ -1067,6 +1080,7 @@
       },
       "selectivity_ratio": {
         "title": "选择性比率筛选",
+        "short_title": "选择性比率",
         "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1084,6 +1098,7 @@
       },
       "jackknife": {
         "title": "刀切法筛选",
+        "short_title": "刀切法",
         "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
         "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
         "params": {
@@ -1098,6 +1113,7 @@
       },
       "ipls": {
         "title": "区间 PLS 筛选",
+        "short_title": "iPLS",
         "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
         "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
         "params": {
@@ -1114,6 +1130,7 @@
       },
       "spa": {
         "title": "连续投影算法筛选",
+        "short_title": "SPA",
         "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
         "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
         "params": {
@@ -1123,6 +1140,7 @@
       },
       "cars": {
         "title": "竞争性自适应重加权采样",
+        "short_title": "CARS",
         "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
         "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
         "params": {
@@ -2043,29 +2061,34 @@
     "pipeline": {
       "port_type_mismatch": "{{from_type}} 输出（“{{from_port}}”）不能接入 {{to_type}} 输入（“{{to_port}}”）。",
       "input_multiple_edges": "输入“{{to_port}}”只接受一个连接。请先移除现有连接。",
-      "cycle": "此连接会形成环路。数据在流程中只能单向流动。",
-      "port_unknown": "此模块没有该端口。",
+      "cycle": "此连接会形成环路。数据在流程中只能单向流动。请改为连接到后续模块。",
+      "port_unknown": "此模块没有该端口。请删除连线后重新连接。",
       "revision_conflict": "流程已在别处被修改。请重新打开项目后继续。",
       "required_input_missing": "输入“{{port}}”未连接。",
-      "block_unknown": "此版本的 VibeChem 不提供该模块。",
-      "conversion_unsupported": "{{from_type}} 输出暂时无法转换为 {{to_type}} 输入。",
+      "block_unknown": "此版本的 VibeChem 不提供该模块。请更新 VibeChem，或移除该模块。",
+      "conversion_unsupported": "{{from_type}} 输出暂时无法转换为 {{to_type}} 输入。请连接能输出 {{to_type}} 的模块。",
       "block_version_mismatch": "此模块保存时的版本与已安装版本不一致。请删除后重新添加。",
-      "folds_source_mismatch": "折划分与模型必须来自同一数据集。",
+      "folds_source_mismatch": "折划分与模型必须来自同一数据集。请将两者连接到同一个数据模块。",
       "leakage": "某个拟合步骤会从验证或测试数据中学习。请在该步骤之前划分数据。",
       "test_branch_mismatch": "测试光谱未经过模型训练预处理的起始步骤，因此无法对其应用。训练分支：{{expected}}；测试分支：{{found}}。请将测试行直接连接到测试集，或为其添加相同的起始步骤。",
-      "group_member_invalid": "此模块（{{block_id}}）不能放入 {{kind}} 组“{{group_id}}”（{{reason}}）。",
-      "group_too_deep": "{{kind}} 组“{{group_id}}”的嵌套超过 {{limit}} 层。",
-      "group_too_small": "{{kind}} 组“{{group_id}}”至少需要 {{minimum}} 个成员（现有 {{n_members}} 个）。",
-      "group_ties_invalid": "{{kind}} 组“{{group_id}}”中的绑定（{{tie}}）不被允许。",
+      "group_member_invalid": "此模块（{{block_id}}）不能放入 {{kind}} 组“{{group_id}}”（{{reason}}）。请将该模块移出分组。",
+      "group_too_deep": "{{kind}} 组“{{group_id}}”的嵌套超过 {{limit}} 层。请解除一层分组。",
+      "group_too_small": "{{kind}} 组“{{group_id}}”至少需要 {{minimum}} 个成员（现有 {{n_members}} 个）。请向分组添加模块，或解除分组。",
+      "group_ties_invalid": "{{kind}} 组“{{group_id}}”中的绑定（{{tie}}）不被允许。请调整分组内模块的顺序。",
       "group_unresolved": "组“{{group_id}}”尚未选定；请将其连接到验证模块，或点击“使用此项”进行选择。",
       "validation_required": "请添加验证模块，以便评估此选择。",
-      "too_many_combinations": "此选择共有 {{n_combinations}} 种组合；上限为 {{limit}}。请减少待尝试的模块或取值（逐个依次尝试：{{n_one_after_another}}）。"
+      "too_many_combinations": "此选择共有 {{n_combinations}} 种组合；上限为 {{limit}}。请减少待尝试的模块或取值（逐个依次尝试：{{n_one_after_another}}）。",
+      "file_invalid": "无法读取此流程文件。它可能已损坏或来自更新的版本。请更新 VibeChem，或用副本恢复该文件。",
+      "not_found": "项目中已没有此流程。请重新打开项目。",
+      "running": "流程运行时无法更改。请停止运行或等待结束后重试。"
     },
     "project": {
       "path_not_empty": "此文件夹不为空。请为新项目选择空文件夹。",
-      "path_not_writable": "VibeChem 无法写入此文件夹。",
-      "path_not_found": "此文件夹中没有 VibeChem 项目。",
-      "file_invalid": "无法读取此文件夹中的项目文件。"
+      "path_not_writable": "VibeChem 无法写入此文件夹。请选择其他文件夹。",
+      "path_not_found": "该文件夹不存在或其中没有 VibeChem 项目。请选择一个存在的文件夹；要打开项目，其中需要有 project.json 文件。",
+      "file_invalid": "无法读取此文件夹中的项目文件。请用副本恢复该文件，或选择其他项目。",
+      "already_open": "已打开另一个项目。请先将其关闭，再打开此项目。",
+      "not_found": "此项目已未处于打开状态。请重新打开。"
     },
     "block": {
       "param_invalid": "取值无效（{{reason}}）。",
@@ -2103,31 +2126,43 @@
         "predictive_model": "可预测 Y 或类别的模型",
         "data": "数据",
         "single_input": "一个已连接的输入",
-        "spectral_model": "基于光谱训练的模型"
-      }
+        "spectral_model": "基于光谱训练的模型",
+        "predictions": "预测值",
+        "regression_predictions": "回归模型的预测值",
+        "validated_n_components": "经验证选定的成分数",
+        "y_column": "一个 Y 列",
+        "y_scaling_transform": "Y 标度化步骤",
+        "y_scaled_by_transform": "经所连接的 Y 标度化步骤处理过的 Y 值"
+      },
+      "divisor_invalid": "归一化时不能除以零、负值或缺失值。请移除相关光谱或区域，或改用其他归一化方法。",
+      "mlr_underdetermined": "此处 MLR 没有唯一解（训练行数：{{n_train}}，变量数：{{n_variables}}，秩：{{rank}}）。请先减少变量，或改用 PLS。",
+      "not_found": "VibeChem 中没有模块“{{block_id}}”。请更新 VibeChem，或从流程中移除该模块。",
+      "stats_insufficient_samples": "无法用这些数据计算该统计量（{{test}}）。请检查每组样本是否足够，且数值是否并非全部相同。"
     },
     "run": {
       "out_of_memory": "即使每次只运行一个任务，内存仍不足。请减少 CPU 核心数、增大内存预算或减少数据量。",
       "pipeline_invalid": "无法运行。{{block}}：{{reason}}",
       "more_problems": "其他问题：{{count}} 个。",
-      "issue_code": "此设置无法运行（{{code}}）。"
+      "issue_code": "此设置无法运行（{{code}}）。",
+      "already_active": "已有运行正在进行。请等待其结束或停止后再运行。",
+      "not_found": "引擎中已没有这次运行的记录，可能已重新启动。请重新运行流程。"
     },
     "validation": {
-      "folds_invalid": "折划分未做到每行恰好覆盖一次（重复 {{repeat}}）。"
+      "folds_invalid": "折划分未做到每行恰好覆盖一次（重复 {{repeat}}）。请更改折的设置，或选择其他验证方法。"
     },
     "import": {
-      "file_invalid": "无法将此文件作为表格读取。",
+      "file_invalid": "无法将此文件作为表格读取。请检查该文件，或选择其他文件。",
       "file_invalid_reason": {
         "encoding": "文件不是 UTF-8 文本。请另存为 CSV UTF-8 后重试。",
-        "empty": "文件中没有数据。",
-        "no_spectra": "文件包含坐标轴但没有光谱。",
-        "row_length": "第 {{row}} 行有 {{found}} 个值，应为 {{expected}} 个。",
+        "empty": "文件中没有数据。请选择其他文件。",
+        "no_spectra": "文件包含坐标轴但没有光谱。请检查文件布局，或选择其他文件。",
+        "row_length": "第 {{row}} 行有 {{found}} 个值，应为 {{expected}} 个。请修正该行后重新导入。",
         "duplicate_column": "有两列同名为 {{column}}。请重命名其中一列。",
         "axis": "光谱轴表头顺序错乱或缺少表头行。请检查首行和波长列。",
         "corrupt": "文件已损坏，无法读取。",
         "no_id_match": "没有在所有文件中都相同的 ID。请检查 ID 列，或将 01 与 1 视为相同。"
       },
-      "format_unknown": "VibeChem 无法读取 {{format}} 文件。",
+      "format_unknown": "VibeChem 无法读取 {{format}} 文件。请选择受支持的文件，或将数据另存为 CSV。",
       "not_found": "请重新选择文件。",
       "refused": {
         "y": "某个参考值列含有文本。请为其指定其他角色。",
@@ -2140,12 +2175,33 @@
     },
     "dataset": {
       "not_found": "当前打开的项目中没有该数据集。",
-      "values_not_finite": "列 {{column}} 含有空值或非数值（共 {{count}} 个单元格）。请修正文件，或不导入该参考值列。"
+      "values_not_finite": "列 {{column}} 含有空值或非数值（共 {{count}} 个单元格）。请修正文件，或不导入该参考值列。",
+      "in_use": "仍有流程在使用此数据集。请先从流程中移除其数据模块，再删除数据集。"
     },
     "model": {
-      "axis_mismatch": "数据集的光谱轴与模型不匹配。应为 {{expected}}；实际为 {{found}}。",
+      "axis_mismatch": "数据集的光谱轴与模型不匹配。应为 {{expected}}；实际为 {{found}}。请使用坐标轴相同的数据，或添加“插值/重采样”模块。",
       "signal_unit_mismatch": "数据集的信号单位与模型不匹配。应为 {{expected}}；实际为 {{found}}。请先将数据转换为 {{expected}}。",
       "package_invalid": "无法加载此模型包。请确认它是有效的 VibeChem .vcm 文件。"
+    },
+    "auth": {
+      "token_invalid": "应用无法通过计算引擎的验证。请重新启动 VibeChem。"
+    },
+    "origin": {
+      "forbidden": "引擎拒绝了并非来自本应用的请求。请重新启动 VibeChem。"
+    },
+    "request": {
+      "invalid": "引擎无法处理此请求。请检查输入的值后重试。"
+    },
+    "export": {
+      "format_unavailable": "引擎无法在此写出 {{format}} 文件。请使用桌面应用，或选择其他格式。"
+    },
+    "result": {
+      "not_found": "此结果已不可用。请重新运行流程。",
+      "too_large_use_export": "此结果过大，无法在此显示。请使用导出将其保存到文件。"
+    },
+    "template": {
+      "file_invalid": "无法读取此模板文件。请检查该文件，或选择其他模板。",
+      "not_found": "此模板已不可用。请重新打开模板列表并选择其他模板。"
     }
   },
   "library": {
@@ -2603,7 +2659,7 @@
     "open_recent": "打开最近项目（暂不可用）",
     "save": "保存",
     "save_copy": "另存副本…",
-    "switch_profile": "切换配置档案（暂不可用）",
+    "switch_profile": "切换配置档案",
     "toggle_library": "显示或隐藏模块库",
     "toggle_drawer": "显示或隐藏抽屉面板",
     "toggle_minimap": "显示或隐藏缩略图",
@@ -2660,7 +2716,9 @@
     "no_spectra": "未找到光谱列。光谱的列标题必须是数字，例如按顺序排列的波长。",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "重复的样品 ID：{{count}} 个。请为该列指定其他角色，或修正文件。",
-      "IMPORT_NON_NUMERIC_VALUES": "空白或非数值的光谱单元格：{{count}} 个，首个位于列 {{column}}。请在导入前修正文件。"
+      "IMPORT_NON_NUMERIC_VALUES": "空白或非数值的光谱单元格：{{count}} 个，首个位于列 {{column}}。请在导入前修正文件。",
+      "IMPORT_AXIS_MISMATCH": "这些文件使用了 {{axes}} 种不同的光谱轴，光谱已合并到带空缺的公共轴上。建模前请添加“插值/重采样”模块。",
+      "IMPORT_FILE_INVALID": "列 {{column}} 处的坐标轴数值顺序错乱。请确认该列是否属于光谱；如不是，请指定其他角色。"
     },
     "cancel": "取消",
     "submit": "导入",
@@ -2869,14 +2927,51 @@
     "in_domain": "适用域内",
     "flag_t2": "超出 T²",
     "flag_q": "超出 Q",
-    "flag_y_range": "超出 Y 范围"
+    "flag_y_range": "超出 Y 范围",
+    "not_exportable": "无法保存此模型：它没有单一的 T² 和 Q 限值可用于检查新光谱。"
   },
   "warnings": {
     "block": {
-      "selection_insignificant_kept": "保留的 {{count}} 个变量未通过刀切法检验，因为移除它们并不能改善交叉验证结果。"
+      "selection_insignificant_kept": "保留的 {{count}} 个变量未通过刀切法检验，因为移除它们并不能改善交叉验证结果。",
+      "axis_not_uniform": "坐标轴步长不均匀（最大相对偏差 {{max_deviation}}），因此滤波器按数据点计算。如需物理单位，请先添加“插值/重采样”模块。",
+      "constant_columns": "部分变量在所有行中取值相同，无法标度化或比较。如不需要请将其裁掉。",
+      "constant_spectra": "部分光谱为平直线（各点数值相同），无法定义其相关性。请检查或移除这些行。",
+      "input_requirement_missing": "该模型的成分数未经验证选定，测试结果可能无法反映其真实性能。请添加“验证”模块或设定固定的成分数。",
+      "input_rows_mismatch": "各输入共有 {{n_common}} 个样本；其余 {{n_dropped}} 个样本已被排除。如非预期，请检查样本编号。",
+      "pca_components_capped": "要求 {{from}} 个成分，但这些数据最多支持 {{to}} 个，因此使用了 {{to}} 个。请降低成分数。",
+      "pca_lda_components_capped": "要求 {{from}} 个成分，但这些数据最多支持 {{to}} 个，因此使用了 {{to}} 个。请降低成分数。",
+      "pcr_components_capped": "要求 {{from}} 个成分，但这些数据最多支持 {{to}} 个，因此使用了 {{to}} 个。请降低成分数。",
+      "pls_components_capped": "要求 {{from}} 个潜变量，但这些数据最多支持 {{to}} 个，因此使用了 {{to}} 个。请降低最大值。",
+      "pls_equivalent_mlr": "PLS 使用了可能的最多成分数 {{n_components}}。这等同于多元线性回归，容易过拟合。请减少成分数。",
+      "pls_precision_lost": "SIMPLS 在第 {{n_components}} 个成分处丧失数值精度（偏差 {{max_deviation}}），该成分及其后的成分已舍弃。请减少成分数，或改用 NIPALS。",
+      "selection_empty": "在 {{n_permutations}} 轮置换中有 {{count}} 轮没有变量通过筛选。请检查筛选阈值。",
+      "simca_components_capped": "类别 {{class_name}}：要求 {{from}} 个成分，但最多只能使用 {{to}} 个，因此使用了 {{to}} 个。请降低成分数。",
+      "solver_not_converged": "求解器迭代 {{max_iter}} 次后仍未收敛，系数可能不准确。请提高迭代次数上限。",
+      "split_stratum_too_small": "部分分层样本过少无法划分，已全部归入训练集（{{strata}}）。请检查类别或数值的分布。",
+      "pca_q_limit_approximated": "这些数据无法计算常规的 Q 限（h0 = {{h0}}），因此使用近似限值。请仔细核对接近 Q 限的样本。"
     },
     "data": {
       "missing_values_removed": "运行前已移除 {{count}} 条含缺失值的光谱。"
+    },
+    "metric": {
+      "classes_severely_unbalanced": "数据集“{{set}}”中类别严重不平衡（最大与最小之比：{{ratio}}，上限 {{threshold}}）。请查看各类别的结果，而不仅是总体准确率。",
+      "few_samples": "{{metric}} 仅由 {{n}} 个样本计算得出；ISO 12099 要求至少 {{minimum}} 个。请增加样本。",
+      "undefined": "无法用这些数据计算 {{metric}}，因此留空。请检查样本是否足够，且数值是否并非全部相同。"
+    },
+    "model": {
+      "signal_unit_mismatch": "数据标注为 {{found}}，但此转换以 {{expected}} 为起点。请检查数据的信号单位。"
+    },
+    "pipeline": {
+      "block_version_changed": "此模块以版本 {{found}} 保存；现在使用版本 {{installed}}。请检查结果。"
+    },
+    "validation": {
+      "class_missing_in_fold": "类别 {{class}} 在第 {{fold}} 折（第 {{repeat}} 次重复）中没有训练行，该折无法预测它。请减少折数，或增加该类别的样本。",
+      "groups_ignored": "数据包含 {{n_groups}} 个样本组，但当前折划分会拆开同一组，结果可能好于实际。请使用分组 k 折。",
+      "search_parallel_only": "此搜索共 {{n_iterations}} 次迭代，超过单个工作进程的上限，因此使用 {{workers}} 个进程运行。如过慢请减少尝试的取值。",
+      "y_scales_differ": "各 Y 列的离散程度差异很大（方差比 {{ratio}}，上限 {{threshold}}），成分数将由最大的一列决定。请开启标度化。"
+    },
+    "linked": {
+      "files_skipped": "项目副本不包含链接的文件或文件夹。请将它们复制到项目文件夹中，然后重新导出。"
     }
   },
   "titlebar": {
@@ -3145,7 +3240,8 @@
       "tests": "检验",
       "inner": "{{name}}（内层）",
       "run_first": "运行此模块即可查看其折划分。"
-    }
+    },
+    "try_several": "尝试多个值"
   },
   "ports": {
     "figure": "图件"
@@ -3221,5 +3317,18 @@
     "open_github": "在浏览器中打开 (GitHub Issues)",
     "open_failed": "无法打开浏览器或邮件程序。请手动复制文本。",
     "close": "关闭"
+  },
+  "report_export": {
+    "title": "导出报告",
+    "scope": "范围",
+    "project": "整个项目",
+    "selected": "所选模块",
+    "form": "内容",
+    "summary": "摘要",
+    "full": "完整报告",
+    "methods": "方法说明",
+    "warnings": "警告",
+    "tables": "表格",
+    "figures": "图"
   }
 }

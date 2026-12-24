@@ -31,10 +31,7 @@ import {
   exportPipelineJson,
   exportProjectVcz,
   exportPython,
-  exportReport,
-  exportReportPdf,
   startRun,
-  uiLanguage,
   useExecution,
 } from "./execution";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
@@ -88,7 +85,6 @@ export function commandState() {
   const { autoRun, manualRunId } = useExecution.getState();
   const project = useProject.getState().project;
   const targets = selectedTargets(nodes, groups, frames, region);
-  const [target] = targets;
   const now = { nodes, edges };
   return {
     editing: isEditableElement(document.activeElement),
@@ -100,13 +96,6 @@ export function commandState() {
     wireSelected: edges.some((e) => e.selected === true),
     /** What Run to selected runs. */
     targets,
-    /** The one finished block a report can be made of. */
-    reportNode:
-      targets.length === 1 &&
-      target !== undefined &&
-      useRun.getState().nodes[target]?.state === "done"
-        ? target
-        : null,
     running: manualRunId !== null,
     autoRun,
     focusMode,
@@ -330,7 +319,7 @@ const DEFINITIONS = {
     shortcut: { display: "Ctrl/⌘+O", accelerator: "CmdOrCtrl+O" },
     execute: () => openProject(i18n.t("project.pick_open")),
   },
-  // Stage 9.3 gives this and `file.switch_profile` their handlers; the label says so until then.
+  // Stage 9.3 gives this its handler; the label says so until then.
   "file.open_recent": {
     menu: "file",
     labelKey: "app_menu.open_recent",
@@ -393,25 +382,13 @@ const DEFINITIONS = {
     menu: "file",
     labelKey: "toolbar.export_report_html",
     defaultLabel: "Report (HTML)",
-    when: (s) => s.hasPipeline && s.reportNode !== null,
-    execute: () =>
-      exportReport(
-        i18n.t("toolbar.export_report_html_title"),
-        uiLanguage(),
-        commandState().reportNode ?? "",
-      ),
+    when: (s) => s.hasPipeline && s.hasBlocks,
   },
   "file.export_report_pdf": {
     menu: "file",
     labelKey: "toolbar.export_report_pdf",
     defaultLabel: "Report (PDF)",
-    when: (s) => s.hasPipeline && s.reportNode !== null,
-    execute: () =>
-      exportReportPdf(
-        i18n.t("toolbar.export_report_pdf_title"),
-        uiLanguage(),
-        commandState().reportNode ?? "",
-      ),
+    when: (s) => s.hasPipeline && s.hasBlocks,
   },
   // App registers the export handlers: a saved model needs a selected model block.
   "file.export_model": {
@@ -425,10 +402,11 @@ const DEFINITIONS = {
     labelKey: "app_menu.export_figure",
     defaultLabel: "Figures…",
   },
+  // App registers this one: it opens "All settings" at its Profile section.
   "file.switch_profile": {
     menu: "file",
     labelKey: "app_menu.switch_profile",
-    defaultLabel: "Switch profile (not available yet)",
+    defaultLabel: "Switch profile",
   },
   "file.quit": { menu: "file", labelKey: "app_menu.quit", defaultLabel: "Quit VibeChem" },
 
@@ -824,6 +802,10 @@ export function registerCommandHandler(id: CommandId, fn: Handler): () => void {
     );
   };
 }
+
+/** Whether a component has given this command its action; follows the registrations. */
+export const useCommandHandled = (id: CommandId): boolean =>
+  useCommands((s) => s.handlers[id] !== undefined);
 
 /** Chromium's own text editing; `execCommand` in a plain browser. */
 async function editText(action: TextEdit): Promise<void> {

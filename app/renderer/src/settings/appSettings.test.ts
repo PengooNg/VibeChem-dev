@@ -179,3 +179,40 @@ describe("computing settings kept for the next engine start (R79)", () => {
     await vi.waitFor(() => expect(logged).toHaveBeenCalled());
   });
 });
+
+describe("the appearance preferences", () => {
+  const root = document.documentElement;
+
+  afterEach(() => {
+    root.style.fontSize = "";
+  });
+
+  it("are on the page from the start and follow every change", async () => {
+    window.localStorage.setItem(
+      "vibechem.prefs",
+      JSON.stringify({ motion: "reduced", density: "compact", font_size: "large" }),
+    );
+    const settings = await loadAppSettings();
+    const { MotionGlobalConfig } = await import("motion/react");
+
+    expect(root.dataset["motion"]).toBe("reduced");
+    expect(root.dataset["density"]).toBe("compact");
+    expect(root.style.fontSize).toBe("112.5%");
+    expect(MotionGlobalConfig.skipAnimations).toBe(true);
+
+    settings.setPref("motion", "system");
+    settings.setPref("density", "comfortable");
+
+    expect(root.dataset["motion"]).toBe("system");
+    expect(root.dataset["density"]).toBe("comfortable");
+    expect(MotionGlobalConfig.skipAnimations).toBe(false);
+  });
+
+  it("follow a change made in another window", async () => {
+    await loadAppSettings();
+    window.localStorage.setItem("vibechem.prefs", JSON.stringify({ density: "compact" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "vibechem.prefs" }));
+
+    expect(root.dataset["density"]).toBe("compact");
+  });
+});
