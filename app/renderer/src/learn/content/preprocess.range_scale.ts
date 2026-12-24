@@ -8,7 +8,6 @@ const rangeScaleLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.range_scale.summary",
     overviewKey: "blocks.preprocess.range_scale.overview",
-    intuitionKey: "blocks.preprocess.range_scale.intuition",
     popoverUseKey: "blocks.preprocess.range_scale.popover_use",
   },
   math: [
@@ -37,10 +36,6 @@ const rangeScaleLearn: LearnContent = {
       rangeKey: "blocks.preprocess.range_scale.param_target_range",
       effectKey: "blocks.preprocess.range_scale.param_target_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.preprocess.range_scale.use_general" },
-    { modality: "NIR", textKey: "blocks.preprocess.range_scale.use_nir" },
   ],
   limits: [
     "blocks.preprocess.range_scale.limit_outliers",

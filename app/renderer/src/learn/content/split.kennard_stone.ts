@@ -8,7 +8,6 @@ const splitKennardStoneLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.split.kennard_stone.summary",
     overviewKey: "blocks.split.kennard_stone.overview",
-    intuitionKey: "blocks.split.kennard_stone.intuition",
     popoverUseKey: "blocks.split.kennard_stone.popover_use",
   },
   math: [
@@ -84,11 +83,6 @@ const splitKennardStoneLearn: LearnContent = {
       rangeKey: "blocks.split.kennard_stone.param_variance_range",
       effectKey: "blocks.split.kennard_stone.param_variance_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.split.kennard_stone.use_nir" },
-    { modality: "IR", textKey: "blocks.split.kennard_stone.use_ir" },
-    { modality: "Raman", textKey: "blocks.split.kennard_stone.use_raman" },
   ],
   limits: [
     "blocks.split.kennard_stone.limit_optimistic",

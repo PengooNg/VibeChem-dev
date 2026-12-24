@@ -8,7 +8,6 @@ const selectSelectivityRatioLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.select.selectivity_ratio.summary",
     overviewKey: "blocks.select.selectivity_ratio.overview",
-    intuitionKey: "blocks.select.selectivity_ratio.intuition",
     popoverUseKey: "blocks.select.selectivity_ratio.popover_use",
   },
   math: [
@@ -78,11 +77,6 @@ const selectSelectivityRatioLearn: LearnContent = {
       rangeKey: "blocks.select.selectivity_ratio.param_threshold_range",
       effectKey: "blocks.select.selectivity_ratio.param_threshold_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.select.selectivity_ratio.use_nir" },
-    { modality: "IR", textKey: "blocks.select.selectivity_ratio.use_ir" },
-    { modality: "Raman", textKey: "blocks.select.selectivity_ratio.use_raman" },
   ],
   limits: [
     "blocks.select.selectivity_ratio.limit_single_target",

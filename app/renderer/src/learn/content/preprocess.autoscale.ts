@@ -8,7 +8,6 @@ const autoscaleLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.autoscale.summary",
     overviewKey: "blocks.preprocess.autoscale.overview",
-    intuitionKey: "blocks.preprocess.autoscale.intuition",
     popoverUseKey: "blocks.preprocess.autoscale.popover_use",
   },
   math: [
@@ -35,11 +34,6 @@ const autoscaleLearn: LearnContent = {
       rangeKey: "blocks.preprocess.autoscale.param_target_range",
       effectKey: "blocks.preprocess.autoscale.param_target_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.preprocess.autoscale.use_general" },
-    { modality: "NIR", textKey: "blocks.preprocess.autoscale.use_nir" },
-    { modality: "IR", textKey: "blocks.preprocess.autoscale.use_ir" },
   ],
   limits: [
     "blocks.preprocess.autoscale.limit_noise",

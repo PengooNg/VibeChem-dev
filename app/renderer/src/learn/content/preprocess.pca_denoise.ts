@@ -8,7 +8,6 @@ const pcaDenoiseLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.pca_denoise.summary",
     overviewKey: "blocks.preprocess.pca_denoise.overview",
-    intuitionKey: "blocks.preprocess.pca_denoise.intuition",
     popoverUseKey: "blocks.preprocess.pca_denoise.popover_use",
   },
   math: [
@@ -35,15 +34,11 @@ const pcaDenoiseLearn: LearnContent = {
       effectKey: "blocks.preprocess.pca_denoise.param_n_components_effect",
     },
   ],
-  uses: [
-    { modality: "Raman", textKey: "blocks.preprocess.pca_denoise.use_raman" },
-    { modality: "IR", textKey: "blocks.preprocess.pca_denoise.use_ir" },
-    { modality: "NIR", textKey: "blocks.preprocess.pca_denoise.use_nir" },
-  ],
   limits: [
     "blocks.preprocess.pca_denoise.limit_minor_signal",
     "blocks.preprocess.pca_denoise.limit_fitted",
     "blocks.preprocess.pca_denoise.limit_outliers",
+    "blocks.preprocess.pca_denoise.use_nir",
   ],
   refs: ["pedregosa2011sklearn"],
 };

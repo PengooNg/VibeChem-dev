@@ -606,7 +606,8 @@
           "n_components_mode": "PC choice",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number"
-        }
+        },
+        "short_title": "PCR"
       },
       "mlr": {
         "title": "Multiple linear regression",
@@ -2244,7 +2245,6 @@
       "sig_figs": "Significant figures",
       "general": "General",
       "profile": "Profile",
-      "profile_note": "Profiles are not available yet. These settings are for this computer.",
       "appearance": "Appearance",
       "font_size": "Text size",
       "density": "Density",
@@ -3157,5 +3157,64 @@
       "pixel_x": "Pixel X",
       "pixel_y": "Pixel Y"
     }
+  },
+  "hints": {
+    "double_click_block": "Double-click a block to open its settings and live preview.",
+    "drag_from_port": "Drag from a port dot to wire blocks together.",
+    "middle_button_pan": "Hold the middle mouse button (or Space) to pan the canvas.",
+    "stop_autorun_off": "Stop turned Auto-run off so edits will not restart the job.",
+    "block_waiting": "This block is over the auto-run limit; click Run or its play badge to run it.",
+    "drag_plot_out": "Pop out Data, Results, or the Block panel into a separate window anytime.",
+    "label": "Hint",
+    "dismiss": "Dismiss hint",
+    "show_again": "Show hints again"
+  },
+  "profile": {
+    "name": "Profile name",
+    "create": "Create",
+    "start_line": "Shared computer? Create a profile.",
+    "failed": "The profile could not be saved or read.",
+    "active": "Active profile",
+    "none": "No profile",
+    "remove_named": "Remove {{name}}",
+    "cancel": "Cancel",
+    "import": "Import",
+    "export": "Export",
+    "remove": "Remove"
+  },
+  "recovery": {
+    "prompt": "VibeChem closed unexpectedly. Restore your work?",
+    "restored": "Your work was restored after a crash.",
+    "failed": "Your work could not be restored. Open the project by hand.",
+    "restore": "Restore",
+    "dismiss": "Dismiss"
+  },
+  "engine_crash": {
+    "named": "The engine stopped while {{block}} was running.",
+    "locked": "{{block}} is Locked: the engine stopped twice while it ran. Change the block or its input, or report the problem.",
+    "run_again": "Run again",
+    "dismiss": "Dismiss"
+  },
+  "report": {
+    "title": "Report a problem or send feedback",
+    "description": "VibeChem sends nothing itself. Your browser or mail program opens with the text below. Do not type sample names or data.",
+    "summary": "Summary",
+    "steps": "Steps to reproduce, or your feedback",
+    "screenshot": "I will attach a screenshot",
+    "screenshot_heading": "Screenshot",
+    "screenshot_body": "I will attach a screenshot.",
+    "screenshot_hint": "VibeChem does not take or send it. Attach it in the browser or mail program, and check that it shows no sample data.",
+    "preview": "Exact text to be shared",
+    "diagnostics": "Diagnostics",
+    "paste": "(paste the diagnostics here)",
+    "no_diagnostics": "Diagnostics could not be read. You can still report without them.",
+    "copy": "Copy diagnostics",
+    "copied": "Diagnostics copied.",
+    "copy_failed": "Diagnostics were not copied.",
+    "cut": "The link could not hold all of the text. Use Copy diagnostics and paste it, and check that your own text is complete.",
+    "open_email": "Open in email",
+    "open_github": "Open in browser (GitHub Issues)",
+    "open_failed": "The browser or mail program could not be opened. Copy the text by hand.",
+    "close": "Close"
   }
 }

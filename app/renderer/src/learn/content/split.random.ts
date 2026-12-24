@@ -8,7 +8,6 @@ const splitRandomLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.split.random.summary",
     overviewKey: "blocks.split.random.overview",
-    intuitionKey: "blocks.split.random.intuition",
     popoverUseKey: "blocks.split.random.popover_use",
   },
   math: [
@@ -84,11 +83,6 @@ const splitRandomLearn: LearnContent = {
       rangeKey: "blocks.split.random.param_seed_range",
       effectKey: "blocks.split.random.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.split.random.use_nir" },
-    { modality: "IR", textKey: "blocks.split.random.use_ir" },
-    { modality: "Raman", textKey: "blocks.split.random.use_raman" },
   ],
   limits: [
     "blocks.split.random.limit_small_strata",

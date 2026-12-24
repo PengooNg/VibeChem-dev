@@ -48,7 +48,7 @@ describe("LearnPopover", () => {
     }
   });
 
-  it("opens on focus, omits the empty animation slot, and fires onLearnMore", async () => {
+  it("opens on focus, shows the block's animation, and fires onLearnMore", async () => {
     const onLearnMore = vi.fn();
     render(
       <LearnPopover
@@ -66,8 +66,12 @@ describe("LearnPopover", () => {
 
     const learnMore = await screen.findByRole("button", { name: "Learn more" });
     expect(screen.getByText(/Centres each spectrum/i)).toBeDefined();
-    expect(document.querySelector('[data-learn-slot="animation"]')).toBeNull();
-    expect(document.querySelector('[data-motion="explain"]')).toBeNull();
+    expect(screen.queryByText(/intuition/i)).toBeNull();
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-learn-slot="animation"] [data-motion="explain"]'),
+      ).not.toBeNull();
+    });
 
     fireEvent.click(learnMore);
     expect(onLearnMore).toHaveBeenCalledWith("preprocess.snv");
@@ -126,12 +130,10 @@ describe("LearnPopover", () => {
       intro: {
         summaryKey: "blocks.preprocess.snv.summary",
         overviewKey: "blocks.preprocess.snv.overview",
-        intuitionKey: "blocks.preprocess.snv.intuition",
         popoverUseKey: "blocks.preprocess.snv.popover_use",
       },
       math: [],
       params: [],
-      uses: [],
       limits: [],
       refs: [],
       animation: () =>

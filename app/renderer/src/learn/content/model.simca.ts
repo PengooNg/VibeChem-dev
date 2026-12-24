@@ -8,7 +8,6 @@ const simcaLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.simca.summary",
     overviewKey: "blocks.model.simca.overview",
-    intuitionKey: "blocks.model.simca.intuition",
     popoverUseKey: "blocks.model.simca.popover_use",
   },
   math: [
@@ -223,11 +222,6 @@ const simcaLearn: LearnContent = {
       rangeKey: "blocks.model.simca.param_alpha_range",
       effectKey: "blocks.model.simca.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.simca.use_nir" },
-    { modality: "IR", textKey: "blocks.model.simca.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.simca.use_raman" },
   ],
   limits: [
     "blocks.model.simca.limit_small_class",

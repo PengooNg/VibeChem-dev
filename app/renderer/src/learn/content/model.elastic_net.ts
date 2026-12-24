@@ -8,7 +8,6 @@ const elasticNetLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.elastic_net.summary",
     overviewKey: "blocks.model.elastic_net.overview",
-    intuitionKey: "blocks.model.elastic_net.intuition",
     popoverUseKey: "blocks.model.elastic_net.popover_use",
   },
   math: [
@@ -125,11 +124,6 @@ const elasticNetLearn: LearnContent = {
       rangeKey: "blocks.model.elastic_net.param_max_iter_range",
       effectKey: "blocks.model.elastic_net.param_max_iter_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.model.elastic_net.use_nir" },
-    { modality: "IR", textKey: "blocks.model.elastic_net.use_ir" },
-    { modality: "Raman", textKey: "blocks.model.elastic_net.use_raman" },
   ],
   limits: [
     "blocks.model.elastic_net.limit_fitted",

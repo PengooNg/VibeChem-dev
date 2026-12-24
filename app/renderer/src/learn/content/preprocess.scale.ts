@@ -8,7 +8,6 @@ const scaleLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.scale.summary",
     overviewKey: "blocks.preprocess.scale.overview",
-    intuitionKey: "blocks.preprocess.scale.intuition",
     popoverUseKey: "blocks.preprocess.scale.popover_use",
   },
   math: [
@@ -60,11 +59,6 @@ const scaleLearn: LearnContent = {
       defaultText: "1",
       effectKey: "blocks.preprocess.scale.param_scale_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.preprocess.scale.use_nir" },
-    { modality: "Raman", textKey: "blocks.preprocess.scale.use_raman" },
-    { modality: "General", textKey: "blocks.preprocess.scale.use_general" },
   ],
   limits: [
     "blocks.preprocess.scale.limit_noise",

@@ -71,9 +71,8 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
     await window.waitForTimeout(450);
     const popover = window.locator('[data-learn-popover="preprocess.snv"]');
     await expect(popover).toBeVisible();
-    // Empty animation slot is hidden (UI_GUIDE §7.1).
-    await expect(popover.locator('[data-learn-slot="animation"]')).toHaveCount(0);
-    await expect(popover.locator('[data-motion="explain"]')).toHaveCount(0);
+    // SNV has an animation (UI_GUIDE §7.1).
+    await expect(popover.locator('[data-learn-slot="animation"]')).toHaveCount(1);
 
     // Clicking "Learn more" opens the Docs tab with KaTeX rendered and leaves the canvas viewport unchanged (C11).
     await popover.getByRole("button", { name: "Learn more" }).click();
@@ -81,17 +80,19 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
     await expect(dock.getByRole("tab", { name: "Docs" })).toHaveAttribute("aria-selected", "true");
     const panel = dock.locator('[data-learn-panel="preprocess.snv"]');
     await expect(panel).toBeVisible();
+    await panel.locator("summary").click(); // the formula is folded away (plan_phase7.md §11.1)
     await expect(panel.locator('[data-katex-rendered="true"]').first()).toBeVisible();
-    await expect(panel.locator('[data-learn-slot="animation"]')).toHaveCount(0);
+    await expect(panel.locator('[data-learn-slot="animation"]')).toHaveCount(1);
     await expect(panel.locator('[data-learn-slot="demo"]')).toHaveCount(0);
 
     const afterTransform = await viewport.getAttribute("style");
     expect(afterTransform).toBe(initialTransform);
 
-    // The remaining two pilot blocks (Savitzky-Golay and PLS) also open popover + panel with no empty boxes.
+    // The other two pilot blocks (Savitzky-Golay and PLS) also open popover + panel; PLS, without an
+    // animation, draws no empty box.
     for (const pilot of [
-      { blockId: "preprocess.savgol", name: "Savitzky–Golay" },
-      { blockId: "model.pls", name: "PLS regression" },
+      { blockId: "preprocess.savgol", name: "Savitzky–Golay", animations: 1 },
+      { blockId: "model.pls", name: "PLS regression", animations: 0 },
     ]) {
       const btn = library.getByRole("button", { name: pilot.name, exact: true }).first();
       await btn.scrollIntoViewIfNeeded();
@@ -104,12 +105,15 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
       await window.waitForTimeout(450);
       const pop = window.locator(`[data-learn-popover="${pilot.blockId}"]`);
       await expect(pop).toBeVisible();
-      await expect(pop.locator('[data-learn-slot="animation"]')).toHaveCount(0);
+      await expect(pop.locator('[data-learn-slot="animation"]')).toHaveCount(pilot.animations);
       await pop.getByRole("button", { name: "Learn more" }).click();
       const pilotPanel = dock.locator(`[data-learn-panel="${pilot.blockId}"]`);
       await expect(pilotPanel).toBeVisible();
+      await pilotPanel.locator("summary").click();
       await expect(pilotPanel.locator('[data-katex-rendered="true"]').first()).toBeVisible();
-      await expect(pilotPanel.locator('[data-learn-slot="animation"]')).toHaveCount(0);
+      await expect(pilotPanel.locator('[data-learn-slot="animation"]')).toHaveCount(
+        pilot.animations,
+      );
       await expect(pilotPanel.locator('[data-learn-slot="demo"]')).toHaveCount(0);
     }
   } finally {

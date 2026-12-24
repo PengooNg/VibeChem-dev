@@ -4,6 +4,8 @@
 //
 // It must hold no file path, file name or data value, so it is built from an allow-list: each
 // field is copied only when it matches what the engine writes. Log message text is never copied.
+// Also the link of "Report a problem" (plan_phase7.md §12.6): the browser or mail program sends the
+// report, the app sends nothing.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -193,4 +195,66 @@ export function buildDiagnostics(input: {
     null,
     2,
   );
+}
+
+/** The only page a report link opens; the fields of the form go in its query. */
+const ISSUE_URL = "https://github.com/PengooNg/VibeChem/issues/new";
+/** `shell.openExternal` takes no longer URL on Windows. */
+export const MAX_URL = 2081;
+
+function linkOf(target: "github" | "email", title: string, body: string): string {
+  const [t, b] = [encodeURIComponent(title), encodeURIComponent(body)];
+  // shortcut: the project has no support address yet, so the user fills it in.
+  return target === "github"
+    ? `${ISSUE_URL}?title=${t}&body=${b}`
+    : `mailto:?subject=${t}&body=${b}`;
+}
+
+/**
+ * The link that hands a report to the browser or the mail program. `target` and `report` come from
+ * the page, so only the two fixed kinds of link can result. A `body` too long for a link is
+ * replaced by `shortBody`, cut if needed, and `complete` is false.
+ */
+export function problemReportUrl(
+  target: unknown,
+  report: unknown,
+): { url: string; complete: boolean } {
+  if (target !== "github" && target !== "email") throw new Error("report: bad target");
+  const { title, body, shortBody } = (report ?? {}) as Record<string, unknown>;
+  if (typeof title !== "string" || typeof body !== "string" || typeof shortBody !== "string") {
+    throw new Error("report: title, body and shortBody must be text");
+  }
+  const whole = linkOf(target, title, body);
+  if (whole.length <= MAX_URL) return { url: whole, complete: true };
+  const head = Array.from(title).slice(0, 100).join(""); // by character, not by half of one
+  const rest = Array.from(shortBody).slice(0, MAX_URL);
+  let url = linkOf(target, head, rest.join(""));
+  while (url.length > MAX_URL && rest.length > 0) {
+    rest.length -= Math.ceil((url.length - MAX_URL) / 12); // one character encodes to <= 12
+    url = linkOf(target, head, rest.join(""));
+  }
+  return { url, complete: false };
+}
+
+const ERROR_VERBS =
+  /\b(add|change|check|choose|close|connect|enter|free|import|increase|install|lower|open|pick|reduce|remove|rename|restart|run|save|select|set|split|try|update|use)\b/i;
+
+export type ErrorMessageProblem = "empty" | "traceback" | "internal_name" | "no_fix";
+
+/**
+ * What makes an English error message of the engine unfit to show (plan_phase7.md §12.6: plain
+ * words and what to do). A check for tests; "no_fix" only looks for a word that asks for an action.
+ */
+export function errorMessageProblems(message: string): ErrorMessageProblem[] {
+  if (message.trim() === "") return ["empty"];
+  const problems: ErrorMessageProblem[] = [];
+  if (/Traceback \(most recent call last\)|^\s*File "|^\s*at \S+ \(/m.test(message)) {
+    problems.push("traceback");
+  }
+  // An exception class or an error code is for the log, not for the reader.
+  if (/\b[A-Z]\w*(Error|Exception)\b|\b[A-Z]{2,}(_[A-Z0-9]+)+\b/.test(message)) {
+    problems.push("internal_name");
+  }
+  if (!ERROR_VERBS.test(message)) problems.push("no_fix");
+  return problems;
 }

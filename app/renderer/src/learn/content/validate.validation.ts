@@ -10,7 +10,6 @@ const validateValidationLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.validation.summary",
     overviewKey: "blocks.validate.validation.overview",
-    intuitionKey: "blocks.validate.validation.intuition",
     popoverUseKey: "blocks.validate.validation.popover_use",
   },
   math: cv.math,
@@ -22,11 +21,6 @@ const validateValidationLearn: LearnContent = {
       effectKey: "blocks.validate.validation.param_tests_effect",
     },
     ...cv.params,
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.validation.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.validation.use_ir" },
-    { modality: "Raman", textKey: "blocks.validate.validation.use_raman" },
   ],
   limits: [
     "blocks.validate.cv.limit_selection_bias",

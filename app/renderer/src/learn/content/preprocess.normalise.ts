@@ -8,7 +8,6 @@ const normaliseLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.preprocess.normalise.summary",
     overviewKey: "blocks.preprocess.normalise.overview",
-    intuitionKey: "blocks.preprocess.normalise.intuition",
     popoverUseKey: "blocks.preprocess.normalise.popover_use",
   },
   math: [
@@ -36,11 +35,6 @@ const normaliseLearn: LearnContent = {
       defaultText: '""',
       effectKey: "blocks.preprocess.normalise.param_attribute_effect",
     },
-  ],
-  uses: [
-    { modality: "IR", textKey: "blocks.preprocess.normalise.use_ir" },
-    { modality: "Raman", textKey: "blocks.preprocess.normalise.use_raman" },
-    { modality: "NIR", textKey: "blocks.preprocess.normalise.use_nir" },
   ],
   limits: [
     "blocks.preprocess.normalise.limit_zero_divisor",

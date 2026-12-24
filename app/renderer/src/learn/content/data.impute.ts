@@ -8,7 +8,6 @@ const imputeLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.data.impute.summary",
     overviewKey: "blocks.data.impute.overview",
-    intuitionKey: "blocks.data.impute.intuition",
     popoverUseKey: "blocks.data.impute.popover_use",
   },
   math: [
@@ -43,10 +42,6 @@ const imputeLearn: LearnContent = {
       defaultText: "0",
       effectKey: "blocks.data.impute.param_fill_value_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.data.impute.use_general" },
-    { modality: "IR", textKey: "blocks.data.impute.use_ir" },
   ],
   limits: [
     "blocks.data.impute.limit_all_nan",

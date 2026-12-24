@@ -8,49 +8,19 @@
 // the DOM while empty (UI_GUIDE.md §7.1).
 import * as HoverCard from "@radix-ui/react-hover-card";
 import { ArrowUpRight } from "lucide-react";
-import { type ComponentType, type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 
-import { loadLearnContent } from "./registry";
-import type { LearnAnimation, LearnAnimationProps, LearnContent } from "./types";
+import { AnimationSlot } from "./AnimationSlot";
+import { findLearnAnimation, loadLearnContent } from "./registry";
+import type { LearnContent } from "./types";
 
 /** UI_GUIDE.md §0 C8: open after 400 ms of hover rest, close after 150 ms grace. */
 export const LEARN_OPEN_DELAY_MS = 400;
 export const LEARN_CLOSE_DELAY_MS = 150;
-
-function LazyAnimationSlot({ loader }: { loader: LearnAnimation }) {
-  const [Comp, setComp] = useState<ComponentType<LearnAnimationProps> | null>(null);
-  const reducedMotion =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  useEffect(() => {
-    let cancelled = false;
-    void loader().then((mod) => {
-      if (!cancelled) setComp(() => mod.default);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [loader]);
-
-  if (Comp === null) return null;
-  return (
-    <div data-motion="explain" data-learn-slot="animation" className="my-2">
-      <Comp
-        playing={!reducedMotion}
-        reducedMotion={reducedMotion}
-        onEnd={() => {
-          // Reserved for Quan's future Learn animation end callback.
-        }}
-      />
-    </div>
-  );
-}
 
 export interface LearnPopoverProps {
   blockId: string;
@@ -89,6 +59,7 @@ export function LearnPopover({
   }, [effectiveOpen, blockId]);
 
   const glyphClass = GLYPHS[blockId]?.cls ?? "data";
+  const animation = content === null ? undefined : findLearnAnimation(content);
 
   return (
     <HoverCard.Root
@@ -160,14 +131,7 @@ export function LearnPopover({
                 {t(content.intro.summaryKey)}
               </p>
 
-              {content.animation !== undefined && <LazyAnimationSlot loader={content.animation} />}
-
-              <p className="text-muted-foreground leading-relaxed break-words text-pretty">
-                <span className="text-foreground font-medium">
-                  {t("popover.intuition_label")}:{" "}
-                </span>
-                {t(content.intro.intuitionKey)}
-              </p>
+              {animation !== undefined && <AnimationSlot key={blockId} loader={animation} />}
 
               <p className="text-muted-foreground leading-relaxed break-words text-pretty">
                 <span className="text-foreground font-medium">{t("popover.use_label")}: </span>

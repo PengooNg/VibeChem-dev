@@ -8,7 +8,6 @@ const snrLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.explore.snr.summary",
     overviewKey: "blocks.explore.snr.overview",
-    intuitionKey: "blocks.explore.snr.intuition",
     popoverUseKey: "blocks.explore.snr.popover_use",
   },
   math: [
@@ -52,11 +51,6 @@ const snrLearn: LearnContent = {
       rangeKey: "blocks.explore.snr.param_ddof_range",
       effectKey: "blocks.explore.snr.param_ddof_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.explore.snr.use_nir" },
-    { modality: "IR", textKey: "blocks.explore.snr.use_ir" },
-    { modality: "Raman", textKey: "blocks.explore.snr.use_raman" },
   ],
   limits: [
     "blocks.explore.snr.limit_singleton",

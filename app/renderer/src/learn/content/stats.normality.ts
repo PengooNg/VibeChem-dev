@@ -8,7 +8,6 @@ const statsNormalityLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.stats.normality.summary",
     overviewKey: "blocks.stats.normality.overview",
-    intuitionKey: "blocks.stats.normality.intuition",
     popoverUseKey: "blocks.stats.normality.popover_use",
   },
   math: [
@@ -139,11 +138,6 @@ const statsNormalityLearn: LearnContent = {
       rangeKey: "blocks.stats.normality.param_alpha_range",
       effectKey: "blocks.stats.normality.param_alpha_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.stats.normality.use_nir" },
-    { modality: "IR", textKey: "blocks.stats.normality.use_ir" },
-    { modality: "General", textKey: "blocks.stats.normality.use_general" },
   ],
   limits: [
     "blocks.stats.normality.limit_normality_power",

@@ -5,6 +5,9 @@
 // (`schema.d.ts`, `pnpm gen:api`); `pnpm typecheck` fails when that file is stale.
 import { tableFromIPC, Type } from "apache-arrow";
 
+import type { ProfilesBridge } from "@/hints/profilesState";
+import type { RecoveryInfo } from "@/shell/CrashRecoveryBanner";
+
 import type { components, paths } from "./schema";
 
 /** Port + session token of the local engine, handed over by the preload (main/preload.ts). */
@@ -21,8 +24,11 @@ declare global {
     /** Set by the Electron preload; absent in a plain browser. */
     vibechem?: {
       engine(): Promise<EngineConnection>;
-      /** Calls `listener` on an engine restart (`restarting`, `restarted`, `failed`); returns the unsubscribe. */
-      onEngineStatus?(listener: (status: unknown) => void): () => void;
+      /**
+       * Calls `listener` on an engine restart (`restarting`, `restarted`, `failed`), with the block
+       * that was running when there was one; returns the unsubscribe.
+       */
+      onEngineStatus?(listener: (status: unknown, crash?: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
       saveFile(
         title: string,
@@ -71,6 +77,25 @@ declare global {
       openDownloadPage?(): Promise<void>;
       /** Run and node ids for Help → Copy diagnostics. */
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
+      /** Named sets of defaults (main/profiles.ts). */
+      profiles?: ProfilesBridge;
+      /** What there is to restore after a crash, or null (main/crashRecovery.ts). */
+      recoveryStatus?(): Promise<RecoveryInfo | null>;
+      dismissRecovery?(): Promise<void>;
+      /** Where the user is now: what a restore opens again. */
+      setRecoveryPlace?(place: {
+        lastProjectPath: string | null;
+        lastPipelineId: string | null;
+      }): Promise<void>;
+      /** The block the engine is running, or null: a crash is blamed on it. */
+      setActiveNode?(nodeId: string | null, blockName?: string): Promise<void>;
+      /** The diagnostics block, without paths, file names and data. */
+      reportDiagnostics?(): Promise<string>;
+      /** Hands a problem report to the browser or the mail program. */
+      openReport?(
+        target: "github" | "email",
+        report: { title: string; body: string; shortBody: string },
+      ): Promise<{ complete: boolean }>;
       /** Persist user-changed engine settings for replay on restart (R79). */
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
       /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */

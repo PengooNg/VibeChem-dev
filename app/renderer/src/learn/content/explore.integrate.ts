@@ -8,7 +8,6 @@ const integrateLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.explore.integrate.summary",
     overviewKey: "blocks.explore.integrate.overview",
-    intuitionKey: "blocks.explore.integrate.intuition",
     popoverUseKey: "blocks.explore.integrate.popover_use",
   },
   math: [
@@ -43,11 +42,6 @@ const integrateLearn: LearnContent = {
       defaultText: "[[-1e9, 1e9]]",
       effectKey: "blocks.explore.integrate.param_baseline_ranges_effect",
     },
-  ],
-  uses: [
-    { modality: "IR", textKey: "blocks.explore.integrate.use_ir" },
-    { modality: "Raman", textKey: "blocks.explore.integrate.use_raman" },
-    { modality: "NIR", textKey: "blocks.explore.integrate.use_nir" },
   ],
   limits: [
     "blocks.explore.integrate.limit_overlap",

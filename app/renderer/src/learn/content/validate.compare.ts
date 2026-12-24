@@ -8,7 +8,6 @@ const validateCompareLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.validate.compare.summary",
     overviewKey: "blocks.validate.compare.overview",
-    intuitionKey: "blocks.validate.compare.intuition",
     popoverUseKey: "blocks.validate.compare.popover_use",
   },
   math: [
@@ -75,11 +74,6 @@ const validateCompareLearn: LearnContent = {
       rangeKey: "blocks.validate.compare.param_seed_range",
       effectKey: "blocks.validate.compare.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "NIR", textKey: "blocks.validate.compare.use_nir" },
-    { modality: "IR", textKey: "blocks.validate.compare.use_ir" },
-    { modality: "General", textKey: "blocks.validate.compare.use_general" },
   ],
   limits: [
     "blocks.validate.compare.limit_pairs",

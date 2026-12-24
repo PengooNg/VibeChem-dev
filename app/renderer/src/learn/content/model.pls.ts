@@ -8,7 +8,6 @@ const plsLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.model.pls.summary",
     overviewKey: "blocks.model.pls.overview",
-    intuitionKey: "blocks.model.pls.intuition",
     popoverUseKey: "blocks.model.pls.popover_use",
   },
   math: [
@@ -85,20 +84,6 @@ const plsLearn: LearnContent = {
       defaultText: "nipals",
       rangeKey: "blocks.model.pls.param_algorithm_range",
       effectKey: "blocks.model.pls.param_algorithm_effect",
-    },
-  ],
-  uses: [
-    {
-      modality: "NIR",
-      textKey: "blocks.model.pls.use_nir",
-    },
-    {
-      modality: "IR",
-      textKey: "blocks.model.pls.use_ir",
-    },
-    {
-      modality: "Raman",
-      textKey: "blocks.model.pls.use_raman",
     },
   ],
   limits: [

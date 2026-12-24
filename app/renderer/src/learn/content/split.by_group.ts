@@ -8,7 +8,6 @@ const splitByGroupLearn: LearnContent = {
   intro: {
     summaryKey: "blocks.split.by_group.summary",
     overviewKey: "blocks.split.by_group.overview",
-    intuitionKey: "blocks.split.by_group.intuition",
     popoverUseKey: "blocks.split.by_group.popover_use",
   },
   math: [
@@ -87,11 +86,6 @@ const splitByGroupLearn: LearnContent = {
       rangeKey: "blocks.split.by_group.param_seed_range",
       effectKey: "blocks.split.by_group.param_seed_effect",
     },
-  ],
-  uses: [
-    { modality: "General", textKey: "blocks.split.by_group.use_general" },
-    { modality: "NIR", textKey: "blocks.split.by_group.use_nir" },
-    { modality: "IR", textKey: "blocks.split.by_group.use_ir" },
   ],
   limits: [
     "blocks.split.by_group.limit_group_source",
