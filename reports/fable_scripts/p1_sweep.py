@@ -28,6 +28,11 @@ e = Engine()
 pr = Project(e, tmp / "p.vibechem")
 D = pr.load(csv, sample_id="sample_id", group_id="group", y=["conc"], class_label="class", metadata=["fac", "pair", "part", "num", "px", "py"])
 src = ("data.dataset", {"dataset_id": D["dataset_id"]})
+# The same rows without replicates, for the validation blocks: a project upgraded on opening keeps
+# replicates together (F09, on purpose), so its numbers may only be compared where there are none.
+csv2 = tmp / "d2.csv"
+csv2.write_text(csv.read_text(encoding="utf-8").replace("sample_id,group,", "sample_id,plot,", 1), encoding="utf-8")
+D2 = pr.load(csv2, sample_id="sample_id", y=["conc"], class_label="class", metadata=["plot", "fac", "pair"])
 S = "src.spectra>"
 fac = {"group_by": "metadata", "group_column": "fac"}
 pair = {"group_by": "metadata", "group_column": "pair"}
@@ -67,9 +72,9 @@ W2.append(f"{S}vip.spectra")
 for i in ("model_pls", "model_plsda", "model_simca"):
     P2["v_" + i] = ("validate.validation", {})
     W2.append(f"{i}.model>v_{i}.model")
-P3, W3 = {"src": src, "m": ("model.pls", {"n_components": 3}), "r": ("model.ridge", {})}, [S + "m.spectra", S + "r.spectra"]
+P3, W3 = {"src": ("data.dataset", {"dataset_id": D2["dataset_id"]}), "m": ("model.pls", {"n_components": 3}), "r": ("model.ridge", {})}, [S + "m.spectra", S + "r.spectra"]
 for b in ("kfold", "loo", "group_kfold", "venetian_blinds", "contiguous_blocks", "repeated_kfold", "monte_carlo"):
-    P3[b] = (f"validate.{b}", {})
+    P3[b] = (f"validate.{b}", {"group_by": "metadata", "group_column": "plot"} if b == "group_kfold" else {})
     W3.append(f"{S}{b}.spectra")
 for i, b, par in (("cv", "cv", {}), ("cv2", "cv", {}), ("gs", "grid_search", {"search_space": [[None, {"block_id": "preprocess.snv", "params": {}}]], "n_jobs": 1}), ("nc", "nested_cv", {}), ("pt", "permutation", {"n_permutations": 9})):
     P3[i] = (f"validate.{b}", par)
@@ -90,6 +95,12 @@ PIPES = {"single": (P1, W1), "models": (P2, W2), "validate": (P3, W3), "plots": 
 
 area = lambda b: {"data": "data", "preprocess": "preprocess", "explore": "explore", "stats": "stats", "split": "split", "select": "select", "model": "model", "validate": "validate", "plot": "plot"}[b.split(".")[0]]
 docs, before = {}, {}
+
+
+def numbers(o, at=""):
+    if isinstance(o, dict):
+        return {k: v for q, w in o.items() for k, v in numbers(w, f"{at}{q}.").items()}
+    return {at: o} if isinstance(o, (int, float)) and not isinstance(o, bool) else {}
 
 
 def grab(pro, d, nodes):
@@ -125,12 +136,21 @@ e = Engine()
 pr = Project(e, tmp / "p.vibechem", create=False)
 for name, (nodes, _) in PIPES.items():
     d = pr.ok("GET", f"/pipelines/{docs[name]['pipeline_id']}")
-    check("engine", "project file", f"{name}: nodes, params, edges unchanged after reopening", lambda d=d, name=name: (d["nodes"] == docs[name]["nodes"] and d["edges"] == docs[name]["edges"], ""))
+    old_blocks = {q["node_id"]: q for q in docs[name]["nodes"]}
+    upgraded = {q["node_id"] for q in d["nodes"] if q["block_id"] == "validate.validation" != old_blocks.get(q["node_id"], q)["block_id"]}
+    if upgraded:
+        check("engine", "project file", f"{name}: only the validation blocks change on reopening", lambda d=d, o=old_blocks, u=upgraded: (all({**q, "position": 0} == {**o[q["node_id"]], "position": 0} for q in d["nodes"] if q["node_id"] in o and q["node_id"] not in u), sorted(u)))  # blocks move aside for the new ones
+    else:
+        check("engine", "project file", f"{name}: nodes, params, edges unchanged after reopening", lambda d=d, name=name: (d["nodes"] == docs[name]["nodes"] and d["edges"] == docs[name]["edges"], ""))
     r = pr.run(d, mode="full")
     after = grab(pr, d, nodes)
     for i, (b, _p) in nodes.items():
-        def eq(i=i, name=name, after=after):
+        def eq(i=i, name=name, after=after, upgraded=upgraded):
             a, z = before[name][i], after[i]
+            if nid(i) in upgraded:  # another block with more to say: every number both have
+                old, new = (numbers(json.loads(q[1]["results"][1])) for q in (a, z))
+                both = old.keys() & new.keys()
+                return a[0] == z[0] == "done" and len(both) > 5 and all(old[k] == new[k] for k in both), f"{len(both)} numbers, different: {[k for k in both if old[k] != new[k]][:6]}"
             diff = [k for k in a[1] if a[1][k] != z[1].get(k)]
             return a[0] == z[0] == "done" and not diff, f"{a[0]} {z[0]} differs {diff}"
         check(area(b), b, "same bits after save, reopen, full rerun", eq)
