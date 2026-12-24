@@ -15,10 +15,11 @@ await menu("run.auto_run");
 await menu("run.all");
 await until(async () => (await state(page, "val")) === "done", 60_000);
 if (mode === "night") await menu("view.toggle_theme");
-if (mode === "ja" || mode === "vi") {
+const LANGUAGE = { ja: "日本語", vi: "Tiếng Việt", zh: "简体中文" }[mode];
+if (LANGUAGE !== undefined) {
   await menu("edit.settings");
   await page.waitForTimeout(300);
-  await page.locator("select").filter({ hasText: "日本語" }).first().selectOption({ label: mode === "ja" ? "日本語" : "Tiếng Việt" });
+  await page.locator("select").filter({ hasText: "日本語" }).first().selectOption({ label: LANGUAGE });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(600);
 }
@@ -29,9 +30,12 @@ const views = {
   docs: async () => { await page.keyboard.press("Escape"); await select(page, "pls"); await menu("block.docs"); await page.waitForTimeout(1200); },
   settings: async () => { await menu("edit.settings"); await page.waitForTimeout(400); await page.getByRole("dialog").or(page.getByRole("group")).last().getByRole("button").last().click().catch(() => undefined); await page.waitForTimeout(500); },
   report: async () => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await select(page, "val"); await menu("file.export_report_html"); await page.waitForTimeout(1500); },
+  figures: async () => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await select(page, "val"); await menu("file.export_figure"); await page.waitForTimeout(1500); },
   import: async () => { await page.keyboard.press("Escape"); await a.set({ open: [s.csv] }); await menu("file.import_data"); await page.waitForTimeout(2500); },
 };
+const wanted = process.argv[3]?.split(","); // e.g. `ui_a11y.mjs vi figures`
 for (const [name, go] of Object.entries(views)) {
+  if (wanted !== undefined && !wanted.includes(name)) continue;
   try {
     await go();
   } catch (error) {
@@ -57,6 +61,7 @@ for (const [name, go] of Object.entries(views)) {
         const text = (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 40);
         const scrolls = (() => { for (let p = e.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) return true; return false; })();
         if ((r.right > innerWidth + 2 || r.left < -2) && !scrolls) out.push(`outside: ${text}`);
+        else if (/^(INPUT|SELECT)$/.test(e.tagName) && !scrolls && (document.querySelector("[role=dialog]") === null || e.closest("[role=dialog]") !== null) && r.y > 0 && r.bottom < innerHeight && (() => { const q = document.elementFromPoint(r.right - 2, r.y + r.height / 2); return q !== null && q !== e && !e.contains(q) && !q.contains(e); })()) out.push(`field partly covered: ${e.id || text}`);
         else if (e.tagName === "BUTTON" && e.scrollWidth > e.clientWidth + 3 && text) out.push(`cut: ${text}`);
         else if (e.tagName === "BUTTON" && top !== null && !e.contains(top) && !top.contains(e) && r.y > 0 && r.bottom < innerHeight && !document.querySelector("[role=dialog], [role=group][aria-label], [data-radix-popper-content-wrapper]") && text) out.push(`covered: ${text}`);
       }
