@@ -10,7 +10,7 @@ import { _electron as electron, expect, type Locator, type Page, test } from "@p
 
 import { RENDERER_PORT } from "../playwright.config";
 import { box, drawEdge, roomy } from "./pointer";
-import { clickAppMenu, openProjectButton } from "./qa";
+import { clickAppMenu, openDrawerTab, openProjectButton, rightDrawer } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -89,17 +89,17 @@ test("favourites survive an Electron restart", async () => {
   }
 });
 
-test("focus mode hides the block library and bottom drawer, then restores them", async () => {
+test("focus mode hides the block library and Right drawer, then restores them", async () => {
   const userData = await tempProfile();
   const app = await launch(userData);
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Blocks" });
-    const drawer = window.getByRole("tablist", { name: "Bottom drawer" });
+    const drawer = rightDrawer(window);
     await expect(library.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
       timeout: 90_000,
     });
-    await expect(drawer).toBeVisible();
+    await openDrawerTab(window, "Results"); // focus mode must keep the open tab
 
     // In with the shortcut, out with View → Focus mode.
     await window.keyboard.press("ControlOrMeta+Shift+F");
@@ -108,7 +108,10 @@ test("focus mode hides the block library and bottom drawer, then restores them",
 
     await clickAppMenu(app, "view.focus_mode");
     await expect(library).toBeVisible();
-    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("tab", { name: "Results" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   } finally {
     await app.close();
     await rm(userData, { recursive: true, force: true });
