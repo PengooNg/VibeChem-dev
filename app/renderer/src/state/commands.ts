@@ -825,6 +825,10 @@ export function registerCommandHandler(id: CommandId, fn: Handler): () => void {
   };
 }
 
+/** Whether a component has given this command its action; follows the registrations. */
+export const useCommandHandled = (id: CommandId): boolean =>
+  useCommands((s) => s.handlers[id] !== undefined);
+
 /** Chromium's own text editing; `execCommand` in a plain browser. */
 async function editText(action: TextEdit): Promise<void> {
   if (action !== "delete" && window.vibechem?.nativeEdit !== undefined) {

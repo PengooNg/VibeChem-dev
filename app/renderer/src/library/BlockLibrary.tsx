@@ -325,13 +325,13 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     tip: t(block.tooltip_key),
     aliases: t(block.search_key, { defaultValue: "" }),
   }));
-  // Validation stands first in its section: the other blocks there are its tests one by one.
-  const groups = groupBlocks(items, query, i18n.language).map((group) => {
-    const first = group.items.filter((item) => item.blockId === VALIDATION_BLOCK);
-    return first.length === 0
-      ? group
-      : { ...group, items: [...first, ...group.items.filter((item) => !first.includes(item))] };
-  });
+  // The Validation section lists the one Validation block (DC-15): the other blocks of its class
+  // are its tests one by one. They stay in quick insert, the palette and saved pipelines.
+  const merged = items.some((item) => item.blockId === VALIDATION_BLOCK);
+  const listed = items.filter(
+    (item) => !merged || item.blockClass !== "validate" || item.blockId === VALIDATION_BLOCK,
+  );
+  const groups = groupBlocks(listed, query, i18n.language);
   // Favourites and Recent only complement an unfiltered list (TASKS.md T6.17a).
   const byId = new Map(items.map((item) => [item.blockId, item]));
   const saved = (ids: readonly string[]) =>

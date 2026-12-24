@@ -36,6 +36,7 @@ import {
 } from "./pillLayout";
 import { PILL_INSET, rowsHeight, shellOutline, shellSeams, shellWidth } from "./pillShape";
 import { StatusBadge } from "./StatusBadge";
+import { truncateMiddle } from "@/canvas/truncateMiddle";
 
 export interface ShellPill extends Pill {
   label: string;
@@ -409,7 +410,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
           {props.icon ?? <Glyph name={props.glyph ?? ""} />}
         </span>
         <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
-          {props.title}
+          {truncateMiddle(props.title, 32)}
         </span>
       </button>
       {rows > 0 && (

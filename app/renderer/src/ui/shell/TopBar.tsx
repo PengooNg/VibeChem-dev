@@ -16,7 +16,7 @@ import { ResourceMeter } from "@/jobs/ResourceMeter";
 import { togglePredict, usePredict } from "@/predict/predictData";
 import { SettingsMenu } from "@/settings/SettingsMenu";
 import { selectedTargets, useCanvasView } from "@/state/canvasView";
-import { type CommandId, COMMANDS, dispatchCommand } from "@/state/commands";
+import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { flush, newProject, openProject, useAutosave, useProject } from "@/state/project";
@@ -81,6 +81,9 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const runTools = useRef<HTMLDivElement>(null);
   useStopAutoRunHint(runTools);
   useAutosave();
+  // App gives these two their action: a model only while a model block is selected.
+  const canExportModel = useCommandHandled("file.export_model");
+  const canExportFigure = useCommandHandled("file.export_figure");
 
   const pick = useMutation({
     mutationFn: (kind: "new" | "open") =>
@@ -254,6 +257,17 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                 label: t("toolbar.export_report_pdf_title"),
                 ...blocked(noReport),
                 onSelect: () => dispatchCommand("file.export_report_pdf"),
+              },
+              {
+                label: t("app_menu.export_model"),
+                separator: true,
+                ...blocked(noPipeline ?? (canExportModel ? null : t("predict.no_model"))),
+                onSelect: () => dispatchCommand("file.export_model"),
+              },
+              {
+                label: t("app_menu.export_figure"),
+                ...blocked(noPipeline ?? (canExportFigure ? null : t("topbar.not_available"))),
+                onSelect: () => dispatchCommand("file.export_figure"),
               },
             ]}
           >

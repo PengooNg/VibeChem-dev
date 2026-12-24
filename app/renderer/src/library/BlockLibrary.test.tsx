@@ -261,6 +261,21 @@ describe("BlockLibrary", () => {
       expect(screen.getByRole("button", { name }).querySelector("svg")).toBeNull();
   });
 
+  it("lists only the Validation block in the Validate section (DC-15)", async () => {
+    request.mockResolvedValue({
+      blocks: [
+        ...BLOCKS,
+        block("validate.kfold", "validate"),
+        block("validate.validation", "validate"),
+      ],
+    });
+    renderLibrary();
+    expect(await screen.findByRole("button", { name: "Validation" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /k-fold/i })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "k-fold" } });
+    expect(screen.queryByRole("button", { name: /^k-fold/i })).toBeNull();
+  });
+
   it("folds a section, remembers it, and opens it while searching", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();

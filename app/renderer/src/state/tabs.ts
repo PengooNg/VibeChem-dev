@@ -15,7 +15,7 @@ import { type EngineConnection, getEngineConnection, request } from "@/api/clien
 import i18n from "@/i18n";
 
 import { currentDocument, flush, markSaved, useProject, validate } from "./project";
-import { endBatch, type PipelineFile, usePipeline } from "./pipeline";
+import { endBatch, type PipelineFile, usePills, usePipeline } from "./pipeline";
 import type { JobRun } from "./run";
 
 export interface Tab {
@@ -41,12 +41,22 @@ interface TabsState {
 const EMPTY: TabsState = { all: [], open: [], active: null, views: {}, error: null };
 export const useTabs = create<TabsState>()(() => EMPTY);
 
-/** The drawn state of tabs that are open but not shown. */
-type Drawn = Pick<
-  ReturnType<typeof usePipeline.getState>,
-  "meta" | "nodes" | "edges" | "groups" | "frames" | "annotations" | "unplaced" | "next"
->;
-const stash = new Map<string, Drawn>();
+/**
+ * What a tab that is not shown keeps: every field of the canvas store, so that a field added there
+ * later is never left behind (or taken over by another tab), and how its pills were shown.
+ */
+interface Kept {
+  canvas: Partial<ReturnType<typeof usePipeline.getState>>;
+  pills: ReturnType<typeof usePills.getState>["views"];
+}
+const stash = new Map<string, Kept>();
+
+const snapshot = (): Kept => ({
+  canvas: Object.fromEntries(
+    Object.entries(usePipeline.getState()).filter(([, value]) => typeof value !== "function"),
+  ),
+  pills: usePills.getState().views,
+});
 
 async function connection(): Promise<{ c: EngineConnection; project_id: string }> {
   const project = useProject.getState().project;
@@ -111,31 +121,11 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
   await flush(); // a failed save leaves the old canvas showing; the bar says why
   // Stash under the pipeline the canvas really holds (the shown tab may have changed meanwhile).
   const shown = usePipeline.getState().meta?.pipeline_id ?? active;
-  if (shown !== null) {
-    const {
-      meta,
-      nodes,
-      edges,
-      groups,
-      frames,
-      annotations,
-      unplaced,
-      next: serial,
-    } = usePipeline.getState();
-    stash.set(shown, {
-      meta,
-      nodes,
-      edges,
-      groups,
-      frames,
-      annotations,
-      unplaced,
-      next: serial,
-    });
-  }
+  if (shown !== null) stash.set(shown, snapshot());
   if (kept !== undefined) {
-    usePipeline.setState(kept);
+    usePipeline.setState(kept.canvas);
     usePipeline.temporal.getState().clear();
+    usePills.setState({ views: kept.pills, focus: null });
   } else if (doc !== undefined) usePipeline.getState().load(doc);
   markSaved();
   useProject.setState({ checked: null }); // the badge belonged to the tab just left
@@ -146,15 +136,17 @@ async function show(id: string, doc?: PipelineFile): Promise<void> {
 /** Show tab `id`. */
 export const activate = (id: string) => guarded(() => show(id));
 
-/** Whether the canvas is still the untouched start canvas: no edges, no notes, and only Dataset blocks. */
+/** Whether the canvas is still the untouched start canvas: no edges, notes or groups, and only Dataset blocks. */
 export function isStartCanvas(
   nodes: readonly { data: { blockId: string } }[],
   edges: readonly unknown[],
   annotations: readonly unknown[] = [],
+  execGroups: readonly unknown[] = [],
 ): boolean {
   return (
     edges.length === 0 &&
     annotations.length === 0 &&
+    execGroups.length === 0 &&
     nodes.every((n) => n.data.blockId === "data.dataset")
   );
 }
@@ -165,7 +157,12 @@ export const newFromTemplate = (templateId: string, name: string) =>
     if (useProject.getState().project === null) return;
     const previous = useTabs.getState().active;
     const current = usePipeline.getState();
-    const previousBlank = isStartCanvas(current.nodes, current.edges, current.annotations);
+    const previousBlank = isStartCanvas(
+      current.nodes,
+      current.edges,
+      current.annotations,
+      current.execGroups,
+    );
     const canvasDataset = usePipeline
       .getState()
       .nodes.find((n) => n.data.blockId === "data.dataset")?.data.params?.["dataset_id"];
@@ -300,10 +297,13 @@ export function reorderTabs(ids: readonly string[]): void {
   }));
 }
 
-/** Whether pipeline `id` has no blocks and no free notes. One not loaded this session counts as not empty. */
+/** Whether pipeline `id` has no blocks, groups or free notes. One not loaded this session counts as not empty. */
 export function isTabEmpty(id: string): boolean {
-  const source = id === useTabs.getState().active ? usePipeline.getState() : stash.get(id);
-  return source !== undefined && source.nodes.length === 0 && source.annotations.length === 0;
+  const source = id === useTabs.getState().active ? usePipeline.getState() : stash.get(id)?.canvas;
+  return (
+    source !== undefined &&
+    [source.nodes, source.annotations, source.execGroups].every((list) => list?.length === 0)
+  );
 }
 
 /** Move a backup copy of pipeline `id` to the system bin; propagates failure so no file is lost silently. */

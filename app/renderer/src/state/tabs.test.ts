@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineRequestError } from "@/api/client";
 
 import type { PipelineFile } from "./pipeline";
-import { usePipeline } from "./pipeline";
+import { usePills, usePipeline } from "./pipeline";
 import { markSaved, useProject } from "./project";
 import type { JobRun, JobStatus } from "./run";
 import {
@@ -192,6 +192,35 @@ describe("tabs", () => {
     const [node] = usePipeline.getState().nodes;
     expect(node?.id).toBe("nd_1");
     expect(node?.selected).toBe(true);
+  });
+
+  it("never drops or leaks executable groups when switching tabs (Grp-tabs, data loss)", async () => {
+    usePipeline.getState().load({ ...doc("ppl_1", "One"), nodes: [block("nd_1"), block("nd_2")] });
+    markSaved();
+    const group = usePipeline.getState().addExecGroup("best_of", ["nd_1", "nd_2"]);
+    usePills.setState({ views: { nd_1: "open" } });
+    const groups = usePipeline.getState().execGroups;
+
+    await activate("ppl_2");
+    usePipeline.getState().addExecGroup("all_of", []);
+    expect(usePills.getState().views).toEqual({}); // block ids start again in every pipeline
+    await activate("ppl_1");
+
+    expect(usePipeline.getState().execGroups).toEqual(groups);
+    expect(usePipeline.getState().execGroups.map((g) => g.group_id)).toEqual([group]);
+    expect(usePills.getState().views).toEqual({ nd_1: "open" });
+    // What the engine holds still has each tab's own groups, also after leaving again.
+    await activate("ppl_2");
+    expect(store.docs.get("ppl_1")?.groups).toEqual(groups);
+    expect(usePipeline.getState().execGroups.map((g) => g.kind)).toEqual(["all_of"]);
+  });
+
+  it("does not treat a tab that holds only an executable group as blank or empty", async () => {
+    store.datasets = [{ dataset_id: "ds_1" }];
+    usePipeline.getState().addExecGroup("best_of", []);
+    expect(isTabEmpty("ppl_1")).toBe(false);
+    await newFromTemplate("tpl_nir_pls", "NIR calibration");
+    expect(store.deleted).toEqual([]);
   });
 
   it("closing removes the pipeline and keeps the last tab", async () => {

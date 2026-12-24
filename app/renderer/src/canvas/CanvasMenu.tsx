@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/CanvasMenu.tsx — right-click menus of the canvas (UI_GUIDE.md §8).
 //
-// On a block of the drawn pipeline: Run to here, auto-run, Duplicate, Learn, Delete. On the empty
-// canvas: Add block…, Fit, Auto-layout. Elsewhere (edges, minimap, controls) no menu opens.
+// On a block of the drawn pipeline: Run to here, auto-run, Rename, Block settings, Change data
+// source (a Dataset block), Duplicate, Learn, Delete. On the empty canvas: Add block…, Fit, Auto-layout. Elsewhere (edges, minimap, controls) no menu opens.
 // Non-modal (§0 C11), on the menu layer (§0 C10).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { XYPosition } from "@xyflow/react";
@@ -21,6 +21,11 @@ interface CanvasMenuProps {
   /** Run the block with what it needs upstream (R106 (7)). */
   onRunToHere?: (id: string) => void;
   onLearn?: (id: string) => void;
+  onRename: (id: string) => void;
+  onSettings: (id: string) => void;
+  /** Offered for the blocks `hasSource` names (Dataset blocks). */
+  onChangeSource?: (id: string) => void;
+  hasSource?: (id: string) => boolean;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   /** Open the block picker at a point in window px. */
@@ -40,6 +45,10 @@ export function CanvasMenu({
   onToggleAutoRun,
   onRunToHere,
   onLearn,
+  onRename,
+  onSettings,
+  onChangeSource,
+  hasSource,
   onDuplicate,
   onDelete,
   onAddBlock,
@@ -49,11 +58,11 @@ export function CanvasMenu({
   const { t } = useTranslation();
   const [target, setTarget] = useState<Target | null>(null);
   // R127 (b): when the menu closes by a choice or Esc, focus goes back to the element that opened
-  // it, else to the canvas pane — never `body`. One exception: "Add block…" opens the picker, whose
-  // search field takes the focus itself.
+  // it, else to the canvas pane — never `body`. Exceptions: what "Add block…", "Rename block" and
+  // "Change data source…" open takes the focus itself.
   const opener = useRef<HTMLElement | null>(null);
   const pane = useRef<HTMLDivElement>(null);
-  const pickerPicked = useRef(false);
+  const focusMoves = useRef(false);
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>
@@ -82,11 +91,11 @@ export function CanvasMenu({
           collisionPadding={8}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (!pickerPicked.current) {
+            if (!focusMoves.current) {
               // The opener may be gone with its node: then the pane takes the focus (R127 (b)).
               (opener.current?.isConnected === true ? opener.current : pane.current)?.focus();
             }
-            pickerPicked.current = false;
+            focusMoves.current = false;
           }}
           className="bg-surface z-(--z-popover) min-w-44 max-w-72 rounded-lg border p-1 shadow-float"
         >
@@ -114,6 +123,34 @@ export function CanvasMenu({
                   </ContextMenu.Item>
                   <ContextMenu.Separator className="bg-border my-1 h-px" />
                 </>
+              )}
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  focusMoves.current = true;
+                  onRename(target.id);
+                }}
+              >
+                {t("app_menu.rename_block")}
+              </ContextMenu.Item>
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  onSettings(target.id);
+                }}
+              >
+                {t("app_menu.block_settings")}
+              </ContextMenu.Item>
+              {onChangeSource !== undefined && hasSource?.(target.id) === true && (
+                <ContextMenu.Item
+                  className={ITEM}
+                  onSelect={() => {
+                    focusMoves.current = true;
+                    onChangeSource(target.id);
+                  }}
+                >
+                  {t("app_menu.change_source")}
+                </ContextMenu.Item>
               )}
               <ContextMenu.Item
                 className={ITEM}
@@ -149,7 +186,7 @@ export function CanvasMenu({
               <ContextMenu.Item
                 className={ITEM}
                 onSelect={() => {
-                  pickerPicked.current = true; // the picker's search field takes the focus
+                  focusMoves.current = true; // the picker's search field takes the focus
                   onAddBlock(target.at);
                 }}
               >

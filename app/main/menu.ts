@@ -56,6 +56,9 @@ export function citeStrings(language: MenuLanguage): CiteStrings {
   };
 }
 
+/** Third-party credit of the About box (`app.setAboutPanelOptions`); names are not translated. */
+export const ABOUT_CREDITS = "Canvas: React Flow (MIT) © webkid GmbH, reactflow.dev";
+
 /** EN text of the keys the string files do not have yet. */
 const FALLBACK: Readonly<Record<string, string>> = {
   "app_menu.block": "Block",

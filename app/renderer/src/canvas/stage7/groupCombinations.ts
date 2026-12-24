@@ -2,6 +2,7 @@
 // app/renderer/src/canvas/stage7/groupCombinations.ts — how many combinations an executable group
 // stands for, and where its members sit in the frame (plan_phase7.md §6.7, DATA_MODEL.md §9.6).
 import type { Rect } from "../nodeGeometry";
+import type { NodeStatus } from "./nodeStatus";
 
 export type GroupKind = "best_of" | "one_of" | "all_of";
 
@@ -10,6 +11,8 @@ export interface GroupMember {
   label: string;
   /** How many settings of the block are tried (its value pills multiplied); 1 without any. */
   tries?: number;
+  /** Locked or warning, so that a folded group does not hide it. */
+  status?: NodeStatus;
   /** A scaling step, which `scaling_last` keeps behind all others. */
   scaling?: boolean;
   /** The member is itself a group; `tries` is then not used. */

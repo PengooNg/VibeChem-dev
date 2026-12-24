@@ -28,6 +28,10 @@ import {
   type Rect,
 } from "./nodeGeometry";
 import type { PortType } from "./PortShape";
+import { truncateMiddle } from "./truncateMiddle";
+
+/** About what two lines of the card hold; a longer own name is shortened in the middle. */
+const CARD_NAME_MAX = 32;
 
 /** Node states of DATA_MODEL.md §3. */
 export type RunState = "idle" | "queued" | "running" | "done" | "stale" | "error";
@@ -418,7 +422,7 @@ export function BlockWidget(props: BlockWidgetProps) {
           runControl={props.runControl}
         />
         <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
-          {displayTitle}
+          {truncateMiddle(displayTitle, CARD_NAME_MAX)}
         </span>
       </div>
       <svg

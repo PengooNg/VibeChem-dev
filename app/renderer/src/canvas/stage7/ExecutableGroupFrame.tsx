@@ -169,6 +169,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
             type: "value",
             label: m.label,
             value: (m.tries ?? 1) > 1 ? `×${String(m.tries)}` : undefined,
+            status: m.status,
           }))}
           view={props.view}
           onViewChange={props.onViewChange}

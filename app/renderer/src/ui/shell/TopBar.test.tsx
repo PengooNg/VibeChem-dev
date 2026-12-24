@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineRequestError } from "@/api/client";
 import i18n from "@/i18n";
 import { usePredict } from "@/predict/predictData";
+import { registerCommandHandler } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { markSaved, useProject } from "@/state/project";
@@ -189,11 +190,42 @@ describe("TopBar actions", () => {
     );
     await openMenu("Save and export options");
     const items = screen.getAllByRole("menuitem");
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(8);
     for (const item of items) {
       expect(isOff(item)).toBe(true);
       expect(item.textContent).toContain("Open or create a project first.");
     }
+  });
+
+  it("exports a model or figures from Save & Export once App gives the commands", async () => {
+    const model = vi.fn();
+    const figure = vi.fn();
+    openPipeline();
+    renderBar();
+    let item = await openMenu("Save and export options");
+    expect(isOff(item(/Model \(\.vcm\)/))).toBe(true);
+    expect(item(/Model \(\.vcm\)/).textContent).toContain("No model selected");
+    let stops: (() => void)[] = [];
+    act(() => {
+      stops = [
+        registerCommandHandler("file.export_model", model),
+        registerCommandHandler("file.export_figure", figure),
+      ];
+    });
+    fireEvent.click(item(/Model \(\.vcm\)/));
+    expect(model).toHaveBeenCalledOnce();
+    // The closing menu hands the focus back to its button before it can be opened again.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Save and export options" }),
+      );
+    });
+    item = await openMenu("Save and export options");
+    fireEvent.click(item(/Figures/));
+    expect(figure).toHaveBeenCalledOnce();
+    act(() => {
+      for (const stop of stops) stop();
+    });
   });
 
   it("imports a data file; a failure is dismissible and goes with its project", async () => {

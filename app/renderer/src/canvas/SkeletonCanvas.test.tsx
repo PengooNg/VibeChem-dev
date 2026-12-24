@@ -330,3 +330,26 @@ describe("the Block panel", () => {
     expect(useCanvasView.getState().entered).toBeNull();
   });
 });
+
+describe("Block menu commands on the canvas", () => {
+  it("renames the selected block, and opens the data source only when App offers it", () => {
+    draw([[0, 0]], 1);
+    render(<SkeletonCanvas />);
+    act(() => {
+      expect(dispatchCommand("block.change_source")).toBe(false);
+      expect(dispatchCommand("block.rename")).toBe(true);
+    });
+    expect(screen.getByRole("textbox", { name: "Rename block" })).toBeDefined();
+  });
+
+  it("gives Change data source the selected Dataset block", () => {
+    state().add("data.dataset", { x: 0, y: 0 });
+    usePipeline.setState((s) => ({ nodes: s.nodes.map((n) => ({ ...n, selected: true })) }));
+    const open = vi.fn();
+    render(<SkeletonCanvas onOpenChangeDataSource={open} />);
+    act(() => {
+      expect(dispatchCommand("block.change_source")).toBe(true);
+    });
+    expect(open).toHaveBeenCalledWith("nd_1");
+  });
+});
