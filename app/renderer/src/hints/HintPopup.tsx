@@ -11,10 +11,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { closeHint, type HintId, ignoreHint, useHints, watchHintSuppression } from "./hintsState";
+import { placeHint } from "./place";
 
 const HINT_MS = 8000;
-/** Space to the anchor and to the window's edges, in px. */
-const GAP = 8;
+/** How often the hint looks whether something opened under it, or its anchor moved, in ms. */
+const LOOK_MS = 250;
+/** The second is for a window with no free place for the first. */
+const WIDTHS = ["min(18rem, calc(100vw - 1rem))", "min(12rem, calc(100vw - 1rem))"] as const;
 
 const TEXT: Record<HintId, (t: TFunction) => string> = {
   double_click_block: (t) =>
@@ -41,14 +44,25 @@ const TEXT: Record<HintId, (t: TFunction) => string> = {
     }),
 };
 
-/** Below the anchor, above it when there is no room, and always inside the window. */
-function beside(anchor: Element, popup: HTMLElement) {
-  const at = anchor.getBoundingClientRect();
-  const { offsetWidth: width, offsetHeight: height } = popup;
-  const below = at.bottom + GAP;
-  const top = below + height + GAP <= window.innerHeight ? below : at.top - GAP - height;
-  const left = Math.min(at.left, window.innerWidth - GAP - width);
-  return { left: Math.max(GAP, left), top: Math.max(GAP, top) };
+interface PopupPlace {
+  left: number;
+  top: number;
+  maxWidth: (typeof WIDTHS)[number];
+}
+
+/** The first width with a free place, that of `last` before the other; null when there is none. */
+function findPlace(anchor: Element, popup: HTMLElement, last?: PopupPlace): PopupPlace | null {
+  const order = last?.maxWidth === WIDTHS[1] ? [WIDTHS[1], WIDTHS[0]] : WIDTHS;
+  const before = popup.style.maxWidth;
+  for (const maxWidth of order) {
+    popup.style.maxWidth = maxWidth; // to measure it
+    const size = { width: popup.offsetWidth, height: popup.offsetHeight };
+    const keep = last?.maxWidth === maxWidth ? last : undefined;
+    const place = placeHint(anchor, popup, size, keep);
+    if (place !== null) return { left: place.left, top: place.top, maxWidth };
+  }
+  popup.style.maxWidth = before;
+  return null;
 }
 
 function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
@@ -57,10 +71,16 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
   const hidden = useHints((s) => s.dragging || s.typing);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const paused = hidden || hovered || focused;
+  const held = hovered || focused;
+  // Without a place where it covers nothing it waits, as it does during a drag.
+  const [noRoom, setNoRoom] = useState(false);
+  const paused = hidden || noRoom || held;
   const box = useRef<HTMLDivElement>(null);
   const left = useRef(HINT_MS);
-  const [place, setPlace] = useState({ left: 0, top: 0 });
+  const at = useRef<PopupPlace>(undefined);
+  /** Where the anchor was at the last look. */
+  const seen = useRef("");
+  const [place, setPlace] = useState<PopupPlace>({ left: 0, top: 0, maxWidth: WIDTHS[0] });
 
   useEffect(() => {
     if (paused) return;
@@ -75,19 +95,39 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
     };
   }, [paused, id, anchor]);
 
-  // `hidden`: the anchor may have moved with the drag that just ended.
   useLayoutEffect(() => {
+    if (hidden) return;
     const update = () => {
-      if (box.current !== null) setPlace(beside(anchor, box.current));
+      const popup = box.current;
+      if (popup === null) return;
+      const { left, top } = anchor.getBoundingClientRect();
+      const now = `${String(left)} ${String(top)}`;
+      // It keeps a free place, so that it does not jump about while it is read.
+      const last = now === seen.current ? at.current : undefined;
+      seen.current = now;
+      const next = findPlace(anchor, popup, last);
+      setNoRoom(next === null);
+      const { current } = at;
+      if (
+        next === null ||
+        (next.left === current?.left &&
+          next.top === current.top &&
+          next.maxWidth === current.maxWidth)
+      ) {
+        return;
+      }
+      at.current = next;
+      setPlace(next);
     };
-    update();
+    // Under the pointer or with the focus it stays put; only a new window size moves it.
+    const look = held ? undefined : setInterval(update, LOOK_MS);
+    if (!held) update();
     window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
     return () => {
+      clearInterval(look);
       window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
     };
-  }, [anchor, hidden]);
+  }, [anchor, hidden, held]);
 
   const countdown = {
     animationDuration: `${String(HINT_MS)}ms`,
@@ -99,8 +139,9 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
       role="group"
       aria-label={t("hints.label", { defaultValue: "Hint" })}
       data-layer="float"
-      className="hint-popup bg-surface text-foreground shadow-float fixed z-(--z-tooltip) flex max-w-[min(18rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-md text-xs"
-      style={{ ...place, visibility: hidden ? "hidden" : "visible" }}
+      // `w-max`: else the browser narrows it near the right edge, and the measure with it.
+      className="hint-popup bg-surface text-foreground shadow-float fixed z-(--z-tooltip) flex w-max flex-col overflow-hidden rounded-md text-xs"
+      style={{ ...place, visibility: hidden || noRoom ? "hidden" : "visible" }}
       onPointerEnter={() => {
         setHovered(true);
       }}

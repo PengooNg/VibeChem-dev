@@ -85,6 +85,59 @@ describe("HintPopup", () => {
     expect(ignored()).toBe(1);
   });
 
+  it("moves off a control that opens under it, but not while it is read, and never takes the focus", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(288);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+    const box = (left: number, top: number, width: number, height: number) => () =>
+      new DOMRect(left, top, width, height);
+    anchor.getBoundingClientRect = box(300, 300, 32, 32);
+    anchor.focus();
+    open();
+    expect(popup().style).toMatchObject({ left: "300px", top: "340px" });
+    fireEvent.pointerEnter(popup());
+    const added = document.body.appendChild(document.createElement("button"));
+    added.getBoundingClientRect = box(300, 340, 288, 56);
+    wait(1000);
+    expect(popup().style.top).toBe("340px");
+    fireEvent.pointerLeave(popup());
+    wait(1000);
+    expect(popup().style.top).not.toBe("340px");
+    expect(document.activeElement).toBe(anchor);
+    vi.restoreAllMocks();
+  });
+
+  it("becomes narrower when only a narrow place is free", () => {
+    const narrow = (e: HTMLElement) => e.style.maxWidth.includes("12rem");
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return narrow(this) ? 192 : 288;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(90);
+    anchor.getBoundingClientRect = () => new DOMRect(0, 0, window.innerWidth - 220, 768);
+    open();
+    expect(narrow(popup())).toBe(true);
+    expect(Number.parseFloat(popup().style.left)).toBeGreaterThanOrEqual(window.innerWidth - 212);
+    vi.restoreAllMocks();
+  });
+
+  it("waits, without counting down, while every place covers a control", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(288);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+    const cover = document.body.appendChild(document.createElement("button"));
+    cover.getBoundingClientRect = () => new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    open();
+    expect(screen.queryByRole("group", { name: "Hint" })).toBeNull(); // visibility: hidden
+    wait(60_000);
+    expect(ignored()).toBe(0);
+    cover.remove();
+    wait(250);
+    expect(popup()).toBeTruthy();
+    wait(8000);
+    expect(ignored()).toBe(1);
+    vi.restoreAllMocks();
+  });
+
   it("counts a dismiss as ignored", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss hint" }));
