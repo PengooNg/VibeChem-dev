@@ -1,6 +1,6 @@
 # VibeChem audit, 2026-12-24
 
-Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, working alone (Fable is not included in the Pro plan). The open findings were then fixed by ten Opus 5.6 agents, at Quan's request; every change was reviewed, tested and committed one finding at a time.
+Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, working alone (Fable is not included in the Pro plan). The open findings were then fixed by ten Opus 5.6 agents, at Quan's request; every change was reviewed, tested and committed one finding at a time. In a second round (2026-12-25) two more agents reviewed those commits, four compared every text with the code, and four fixed older open items; see "Second round".
 
 - **CONFIRMED**: a script or test fails because of it. **PLAUSIBLE**: seen in the code only.
 - Severity: S1 = silent wrong result or lost data. S2 = wrong result in some cases, crash, or security. S3 = misleading or awkward. S4 = small.
@@ -188,6 +188,45 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Reproduce: `p2_workflows.py`, check "rows chosen by ID".
 - Fixed: the row choices are ignored when a saved model predicts. The choice of wavelengths still applies.
 
+### F29 · S2 · CONFIRMED, FIXED (`b94f6258`) · Constant data passed the t-tests as highly significant
+- What: three values of 0.1 gave t = 1e16 and p = 1e-32. The mean of equal values is rounded, so their SD is 1e-17 and the guard `std == 0` did not see it. The same in the two-sample and the paired test, `stats.describe`, correlation distances in `explore.hierarchical`, and (fixed in `a9299c3e` and `212bbbe5`) the ISO 12099 tests and the model comparison.
+- Normal data are not affected.
+
+### F30 · S3 · CONFIRMED, FIXED (`b94f6258`) · Two-way ANOVA refused valid data in small units
+- What: values around 1e-8, such as band areas, were "zero variance". The same data times 1e6 gave a result.
+
+### F31 · S3 · CONFIRMED, FIXED (`b94f6258`) · A correlation of three samples showed an interval of zero width
+- Fixed: no interval is given; Fisher's z has no standard error for n = 3.
+
+### F32 · S3 · CONFIRMED, FIXED (`8e65e56a`) · One flat interval stopped the whole `select.ipls` block
+- What: an interval of zeros ended the block with a message about `n_components`. It is now scored and never chosen. The LDA page also showed a covariance divided by n - G; scikit-learn divides by n.
+
+### F33 · S2 · CONFIRMED, FIXED (`212bbbe5`) · The model comparison depended on the unit of Y
+- What: the sign-swap test had an absolute tolerance of 1e-15. With Y in units of about 1e-7, two clearly different models got p = 1.
+
+## Second round: review of the fixes, and older open items
+
+"Audit R1" to "audit R11" are the numbers of the independent review of the engine commits. They have nothing to do with the rows of `docs/RISKS.md`.
+
+| Id | Severity | What the first round had wrong or left out | Commit |
+|---|---|---|---|
+| R1 | S1 | A saved model with area normalisation after a cut predicted other values (up to 1.6 RON) after F02, with no warning. The Predict panel now says which block has changed since the model was saved. The old numbers do not come back: build and save the model again. | `1b8d7f0a` |
+| R2 | S2 | Compare models could call the wrong model clearly better when replicates are very uneven: the best model is chosen over all rows, the test compares replicates. No claim is made when the two disagree. | `212bbbe5` |
+| R3 | S2 | The fix of F28 was missing for `validate.test_set`: external test rows were left out, or the node failed. | `7421c52c` |
+| R4 | S2 | The fix of F08 could read wrong numbers: an axis from 1.0 instead of 1000, or 1.234 as 1234. A number that nothing settles now stays text. | `da9295d2` |
+| R5, R6 | S3, S4 | The gap of a cut still counted in band areas and in the spectral map; and the gap rule dropped real wide steps of filter instruments. | `6ff6980a` |
+| R7, R8, R9 | S4 | An axis end at 0, an empty replicate label, a scale without an inverse. | `7d120a47` |
+| R10, R11 | S4 | A project copy with very many entries used much memory before it was refused; a Mac icon file made a copy that could not be opened. | `013f78ee` |
+| App | S3 | A copy with one damaged pipeline left the app without a project; a copy could be unpacked twice; a hint whose block was gone blocked all others. | `3a0f1e4f`, `cd69fc8c` |
+
+Older open items that are closed now:
+
+- **Replicates in the validation statistics** (R143 a, c, d in RISKS): with triplicates and nothing to find, the permutation test gave a "significant" training score in 86 % of the runs, now 4.5 %; the ISO 12099 bias test in 27 %, now 5 % (`d045e07f`, `a9299c3e`).
+- **Texts**: every block text and message was compared with the code. About 160 of the English ones were wrong or misleading (45 in explore, stats and plot, 16 in model and select, 44 in data and preprocess, 56 in validate, split and messages). They are corrected in all four languages (`50048f9c`). METHODS has new sections on spike removal and PCA denoising.
+- **Damaged datasets** get an error that names them, and the other datasets stay usable (`013f78ee`).
+- **Speed with 207 blocks**: dragging a block 15 to 47 frames per second, a selection of 51 blocks 17 to 60, zooming 36 to 75, undo of a drag 520 to 50 ms, measured old against new on a busy computer (`fbf017c2`). Editing a setting, starting a run and starting a wire still take 0.1 to 0.2 s there. The drag speed in the first round (about 100 frames per second with 107 blocks) was wrong: that test did not move a block.
+- **Small interface faults** of R149 and R127 (`b066f072`). One is left: the middle one of three stacked ports is small when the canvas is zoomed far out.
+
 ## Ten slowest actions before the fixes (this computer, nothing else running)
 
 The first two are fixed (F22: 1.6 s, F21: 3.7 s); the other eight are as they were.
@@ -205,7 +244,7 @@ The first two are fixed (F22: 1.6 s, F21: 3.7 s); the other eight are as they we
 | 2.9 s | ALS baseline, 2,000 x 2,000 | One solve per spectrum |
 | 2.3 s | Export 300 x 1,000 to Excel | openpyxl writes cell by cell |
 
-Fast enough: import of a 2,000 x 2,000 CSV 1.7 s, previews 0.1 to 0.2 s, cached rerun 0.2 s, dragging and zooming at about 100 frames per second with 107 blocks.
+Fast enough: import of a 2,000 x 2,000 CSV 1.7 s, previews 0.1 to 0.2 s, cached rerun 0.2 s, zooming at 70 frames per second with 107 blocks.
 
 ## Worst screen faults
 
@@ -224,4 +263,21 @@ All ten are fixed; the numbers in brackets lead to the finding or the commit.
 
 Three Learn texts were wrong as well (`2c537031`): a smaller SIMCA alpha widens the acceptance region, alpha is the rate of falsely rejected members, and a good classifier must clearly beat the same one trained on shuffled labels. English, Japanese and Vietnamese said the opposite.
 
-Accessibility: 30 axe scans (WCAG 2.1 A and AA; six screens in day, night, small window, JA and VI) found nothing serious, and 30 layout checks found no cut or covered button. A screen reader was not tried.
+Accessibility: 42 axe scans (WCAG 2.1 A and AA; seven screens in day, night, small window, JA, VI and ZH) found nothing serious, and 42 layout checks found no cut or covered control. A screen reader was not tried.
+
+## Open: decisions for Quan
+
+1. **Empty Y cells on import.** The import refuses a file with an empty Y cell (N1). `data.select` can now leave such rows out (F23), which helps little while the import refuses them. Proposal: accept the file with a clear warning.
+2. **Spike removal, Coca-López.** With its default prominence of 0, 97 % of the points of a spectrum of pure noise change. Proposal: a default from the noise of the spectrum. This changes results, so it needs a decision; the Learn page warns about it.
+3. **SIMCA with few rows per class.** At alpha = 0.05 and 20 rows, 40 to 80 % of new samples of the class itself are rejected in a simulation. METHODS and the Learn page say so. Proposal: a warning in the app.
+4. **Plots only tests use.** `SpectraOutput`, `SpectraViewer`, `ValidationPlots` and `ScatterPlot` are not reachable in the app. `SpectraViewer` has a density mode and line selection that the new viewer does not offer. Remove them, or bring them back?
+5. **A damaged dataset** is left out of the dataset list and logged. Showing it as damaged needs a new API field.
+
+## Not checked
+
+- macOS and Linux: every run was on Windows 11.
+- A real screen reader, and 125 to 200 % zoom after the layout changes.
+- Files from real instruments beyond the ones in `testdata/`.
+- Project copies above about 1 GB.
+- Japanese, Vietnamese and Chinese by a native reader; Chinese is a machine translation.
+- The full text of the two spike removal papers (no access); the code was compared with their abstracts.
