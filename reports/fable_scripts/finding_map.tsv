@@ -30,3 +30,5 @@ Learn validate.validation	parameters	F13
 Undo of a parameter	done state	F15
 Edit > Select all	Esc clears	F16
 File > Open recent	works or	F17
+validate.compare	replicate spectra	F18
+model package .vcm	only coded errors	F20

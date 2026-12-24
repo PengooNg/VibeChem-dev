@@ -122,3 +122,76 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - What: hints lie over the Open and Save & Export buttons and over the "Compare models" switch until they time out or are closed.
 - Screenshots: `.cache/fable/shots/compare_models.png` and `pca_panel.png`.
 - Smallest fix: place the hint where it does not overlap a control.
+
+### F20 · S3 · CONFIRMED · Some damaged `.vcm` files give an unnamed internal error
+- Where: `packages/engine/src/vibechem_engine/formats/model.py`, `_npy_fits`.
+- What: a control character in an array header raises `tokenize.TokenError`, which the function does not catch. Part of 250 randomly damaged packages ended this way. No code ran and no file was written: path traversal, pickles, 8 TB arrays and zip bombs are all refused correctly.
+- Reproduce: `p3_security.py`, check "250 damaged packages".
+- Smallest fix: add `tokenize.TokenError` to the `except` line.
+
+### F21 · S3 · CONFIRMED · Opening a project with many blocks freezes the window
+- Times until the blocks appear: 32 blocks 2 s, 57 blocks 4 s, 107 blocks 8 to 10 s, 207 blocks 25 to 40 s. The window does not react during that time. Dragging and zooming are smooth afterwards.
+- Where: `app/renderer/src/canvas/LibraryNode.tsx:449-498`. Every block searches the whole pipeline (`heldUpBy`, `orderConnectedPorts`, `missingInputs`) at every store change, and each one calls `updateNodeInternals` for itself, which causes the next change.
+- Reproduce: `ui_profile_open.mjs 200`.
+- Smallest fix: compute the blockers and wired ports of all blocks once per change in one shared selector, and measure all blocks with one `updateNodeInternals([...ids])`.
+
+### F22 · S3 · CONFIRMED · `select.spa` takes 56 s on 300 spectra with 1,000 points
+- Where: `packages/core/src/vibechem_core/blocks/select/spa.py:125-160`. It builds one chain per start variable in Python, so the time grows with the square of the number of points (250 points: 2.5 s). Inside cross-validation this repeats for every fold.
+- Reproduce: `p3_speed.py`.
+- Smallest fix: update the projections of all start variables together as one array, or move the chain to the native package.
+
+### F23 · S3 · CONFIRMED · One missing Y value stops the whole model
+- What: a row with an empty reference value makes the model fail with `BLOCK_MISSING_VALUES`. The error is clear, but the only way out is to list the sample IDs by hand: `data.impute` looks at X only and `data.select` cannot filter empty cells.
+- Reproduce: `p2_workflows.py`, check "NaN in Y" (it passes, because a clear error was accepted there).
+- Smallest fix: let `data.impute` remove rows with an empty Y, or have the model leave them out with a warning, as already happens for X.
+
+### F24 · S3 · CONFIRMED · File > Export > Figures opens an empty composer for a selected plot block
+- What: with a finished plot block selected, the composer says "Add a panel from the exploration view to start a figure". No screen is called "exploration view".
+- Screenshot: `.cache/fable/shots/figures.png`. The Template and Columns fields are also cut off ("Single c", "A"; the first is R149 f).
+- Smallest fix: add the selected plot as the first panel, and name the "Add to figure" button in the hint.
+
+### F25 · S4 · CONFIRMED · Code that nothing uses (listed, not changed)
+- `app/renderer/src/inspector/InspectorDock.tsx` (323 lines) and `plots/SpectraTab.tsx` (86 lines): only their own tests import them.
+- Used by tests only: `core/metrics.py:204 roc_auc`, `engine/figures.py:103 recommended_formats`, `engine/report.py:821 load_presets`, `engine/compiler/combinations.py:108 sequential_candidates`.
+- Repeated helpers: 13 private `_invalid`, 5 `_cell`, 4 `_text`, 4 `_param_invalid`.
+- Dev packages that the app code, configs and scripts do not mention: `@playwright/cli`, `@testing-library/dom`. Check the skills and peer dependencies before removing them.
+- The glyph prototypes and the two `write_atomic` functions are already in RISKS.md (R126, R145).
+
+### F26 · for your decision · The default VIP is not the VIP of the cited papers
+- `model.pls` switched to SIMPLS as its default, and `select.vip` follows it. VIP from SIMPLS weights (the MATLAB way) differs from Wold's definition: on `gasoline_nir` scores differ by up to about 1.1, and 1.0 is the selection limit. METHODS and R32 record the choice, but it was made while NIPALS was the default.
+- Option: let `select.vip` always use NIPALS weights. The predictions are the same.
+
+### F27 · S4 · CONFIRMED · One known advisory in shipped Python packages
+- `pillow 13.0.0`, GHSA-rr9w-vmjp-9cg9 (ImageMath). No fixed version exists yet, and VibeChem does not use ImageMath. `pnpm audit` finds nothing, in shipped or development packages. I did not read the GitHub Dependabot page.
+
+## Ten slowest actions (this computer, nothing else running)
+
+| Time | Action | Cause |
+|---|---|---|
+| 55.7 s | `select.spa`, 300 x 1,000 | Python loop over every start variable (F22) |
+| 25 to 40 s | Open a project with 207 blocks | Every block re-reads the pipeline (F21) |
+| 8.1 s | PCA, 2,000 x 2,000 | Full SVD; the covariance route takes 0.9 s instead of 2.3 s for the decomposition (R130 c) |
+| 7.2 s | First run in the app, 7 blocks with validation | Starting the worker processes; later runs are much faster |
+| 4.9 s | First 5-fold validation of a session, 300 x 1,000 | Same; the larger 2,000 x 2,000 case then took 2.3 s |
+| 4.5 s | `select.ipls`, 300 x 1,000 | Many small cross-validations |
+| 3.3 s | Hierarchical clustering, 2,000 x 2,000 | All pair distances |
+| 2.9 s | Engine start | Python imports; the window itself is ready in 0.8 s |
+| 2.9 s | ALS baseline, 2,000 x 2,000 | One solve per spectrum |
+| 2.3 s | Export 300 x 1,000 to Excel | openpyxl writes cell by cell |
+
+Fast enough: import of a 2,000 x 2,000 CSV 1.7 s, previews 0.1 to 0.2 s, cached rerun 0.2 s, dragging and zooming at about 100 frames per second with 107 blocks.
+
+## Worst screen faults
+
+1. Many blocks freeze the window while opening (F21).
+2. Hints cover the controls beside them (F19).
+3. The figure composer opens empty and names a screen that does not exist (F24).
+4. "Clearly better" at p < 0.10 (F18).
+5. Good results marked out of date after undo (F15).
+6. Chinese is mostly English in the Learn pages (F12), and reports are English (F10).
+7. In an 800 x 600 window the Block panel shows about two settings and no result without scrolling (`small_validation.png`).
+8. The range field in the import window cuts "2000.000-1000.000" (`small_import.png`).
+9. Esc does not clear the selection (F16).
+10. A menu item that never works (F17).
+
+Accessibility: 30 axe scans (WCAG 2.1 A and AA; six screens in day, night, small window, JA and VI) found nothing serious, and 30 layout checks found no cut or covered button. A screen reader was not tried.
