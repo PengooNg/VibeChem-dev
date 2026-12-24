@@ -24,10 +24,11 @@ def test_electron_builder_keeps_only_vibechem_electron_locales() -> None:
 def _built_assets() -> Path:
     assets = OUT / "assets"
     if not assets.is_dir() or not any(assets.glob("*.css")):
-        if shutil.which("pnpm") is None or not (APP / "node_modules").is_dir():
+        pnpm = shutil.which("pnpm")  # full path: Windows cannot start the bare name of a .cmd
+        if pnpm is None or not (APP / "node_modules").is_dir():
             pytest.skip("app build output missing and pnpm/node_modules unavailable")
         build = subprocess.run(
-            ["pnpm", "--dir", "app", "build"],
+            [pnpm, "--dir", "app", "build"],
             cwd=ROOT,
             capture_output=True,
             text=True,
