@@ -293,7 +293,8 @@ def sklearn_pls2_curve(
 
 def pls_cv(data: SpectralDataset, scale: bool) -> Results:
     folds = kfold(data)
-    params = parse_params(PLSParams, {"n_components": N_LV, "scale": scale})
+    values = {"n_components": N_LV, "scale": scale, "algorithm": "nipals"}  # as scikit-learn
+    params = parse_params(PLSParams, values)
     fold_runs = [FoldRun(f, PLS().fit(data.rows(f.train), params), data.rows(f.validation)) for f in folds.folds]  # fmt: skip
     out = CrossValidation().apply(PLS().fit(data, params), folds, parse_params(CVParams, {}), fold_runs)  # fmt: skip
     return cast(Results, out["results"])
