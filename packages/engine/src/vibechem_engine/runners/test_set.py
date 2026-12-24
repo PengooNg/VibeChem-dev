@@ -29,6 +29,7 @@ from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, Task
+from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.graph import known_metas, target_wire
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
@@ -290,7 +291,7 @@ def apply_replay(
         }
         if step.state is not None:
             kwargs["state"] = step.state
-        with warnings.catch_warnings(record=True) as caught:
+        with WARNINGS_LOCK, warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             out: Any = block.apply(**kwargs, params=params)
         raised.extend(w.message for w in caught if isinstance(w.message, Warning))
