@@ -27,7 +27,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
   | buttons | `default` (desktop convention); links `pointer` |
   | disabled control | `not-allowed` |
 - **C10 Layers.** z-index only from `--z-*`: canvas 0 · canvas overlays (minimap, floating bar, HUD) 10 · docked panels 20 · dock overlay 30 · popover/menu 40 · tooltip 50 · toast 60 · modal 70. A tooltip never shows while a modal is open.
-- **C11 Non-modal first.** Only a destructive confirm, file dialogs, and the Phase 7 Import table editor (§1.4, `plan_phase7.md` §7.1) may be modal. Learn/Docs, Block panel, Right drawer, and logs never block the canvas.
+- **C11 Non-modal first.** Only a destructive confirm, file dialogs, the Phase 7 Import table editor (§1.4, `plan_phase7.md` §7.1) and the Change data source dialog of a Dataset block may be modal. Learn/Docs, Block panel, Right drawer, and logs never block the canvas.
 - **C12 Keyboard.** Shortcut table §8. Every shortcut is ignored while focus is in an editable field or an IME composition is active (`event.isComposing`, JA input).
 - **C13 Focus.** Every focusable element shows a 2 px `--focus` ring with 2 px offset on `:focus-visible`. Never `outline: none` without a replacement.
 - **C14 Optical alignment.** Triangle icons (Run, play) shift 1 px right in their box; icons in circles are centred on their visual mass, not their box.
@@ -208,7 +208,7 @@ Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (
 - **Canvas mode** (default) and **Guided mode** (same pipeline as a vertical stepper).
 - Collapsible panels; zoom, pan, snap-to-grid; **minimap + zoom controls bottom-right** of the canvas (layer §0 C10). Auto-layout: Phase 6.
 - Empty state: "Start from a template" cards + "Import data" (not built yet).
-- **Import data** (T5.05b): a top-bar button next to New / Open project opens the system file dialog; the import panel then takes the right dock's place (docked, not a modal, §0 C11): dataset name, one role per non-spectral column, the spectral column range, axis and signal units, warnings, Cancel / Import. Import adds a Dataset block to the canvas.
+- **Import data** (Stage 5, `plan_phase7.md` §7.1–§7.4; modal exception in §0 C11): a centred, fluid modal window inside the canvas (leaving the block menu visible at `>= 1,000 px`, Esc closes and returns focus to opener). Shows file list with reading progress/Cancel/Retry/Remove, summary line, reading-rule guesses (orientation, decimal, delimiter, encoding), multi-sheet Excel selection, Stack/Join toggle, overlapping named spectral ranges with column-snapping sliders, and a table-is-the-editor preview (first 10–20 rows, role colours + type icons, folded spectral sparklines, no unit/signal-type question). Import fills empty Dataset blocks or adds Dataset block(s) in a column.
 - **Validation metrics** (T5.05c): the Inspector's output preview lists the metrics of a `Results` output, prediction error (RMSECV) first, three significant figures, the Y unit where the value has one, and a note when the numbers may be out of date.
 - **Refused action** (T5.05c): why Run (or a tab action) was refused is shown in full in a bar under the top bar, with Dismiss; for a pipeline problem it names the block and the input.
 - **Jobs tab:** running/queued parallel jobs with progress, ETA, cores used, cancel.

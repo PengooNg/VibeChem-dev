@@ -39,14 +39,15 @@ export function ResourceMeter() {
       percent: clampPercent(gpu.util_percent),
     })),
   ].map((part) => ({ ...part, high: part.percent !== null && part.percent > WARNING_THRESHOLD }));
-  // U18: one button with one name, which says what the chip shows.
-  const name = parts
+  // U18: one button with one name, which holds what the chip shows (WCAG 2.5.3).
+  const shown = parts
     .map(({ label, percent, high }) => {
-      if (percent === null) return t("meter.aria_waiting", { label });
+      if (percent === null) return `${label} —`;
       const value = t("meter.aria_value", { label, percent });
       return high ? `${value} (${t("meter.high_suffix")})` : value;
     })
     .join(" · ");
+  const name = usage === null ? `${shown} (${t("meter.waiting")})` : shown;
 
   return (
     <Dialog.Root modal={false} open={open} onOpenChange={setOpen}>
@@ -68,7 +69,6 @@ export function ResourceMeter() {
                     >
                       {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
                       <span
-                        aria-hidden={percent === null ? true : undefined}
                         className={`inline-block text-right font-mono tabular-nums ${
                           percent === null ? "w-auto px-0.5" : "w-[4ch]"
                         }`}

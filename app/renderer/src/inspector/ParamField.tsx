@@ -7,14 +7,17 @@ import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { type RefObject, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getEngineConnection, request } from "@/api/client";
+import { getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { pollExport } from "@/api/exportPoll";
-import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
+import { notifyDatasetsChanged, openChangeDataSource, useDatasetsVersion } from "@/data/importData";
+import { useCanvasView } from "@/state/canvasView";
+import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
+import { CombinedGroupPicker } from "./CombinedGroupPicker";
 import {
   formatNumber,
   formatRange,
@@ -66,7 +69,65 @@ function parseNumeric(raw: string, integer: boolean): { ok: true; value: number 
   return { ok: true, value: n };
 }
 
-async function loadProjectDatasets(projectId: string) {
+type Dataset = Schemas["DatasetInfo"];
+
+/** Blocks whose `group_column` takes several columns (DATA_MODEL.md §4.2); the others take one. */
+const COMBINED_GROUP_BLOCKS = [
+  "data.average",
+  "split.by_group",
+  "validate.group_kfold",
+  "validate.monte_carlo",
+  "explore.snr",
+];
+const takesCombinedGroups = (param: ParamSpec, values: ParamValues): boolean =>
+  param.param_id === "group_column" &&
+  values["group_by"] === "metadata" &&
+  COMBINED_GROUP_BLOCKS.some((id) => param.label_key === `blocks.${id}.params.group_column`);
+
+/**
+ * The block a field edits: the selected one, else the block of the selected group that shows this
+ * parameter in the group's panel. `null` when two of them hold the same value.
+ */
+function useEditedNode(paramId: string, value: string): string | null {
+  const region = useCanvasView((s) => s.region);
+  return usePipeline(({ nodes, groups }) => {
+    const [selected, ...others] = nodes.filter((n) => n.selected === true);
+    if (selected !== undefined) return others.length === 0 ? selected.id : null;
+    const group = region?.kind === "group" && groups.find((g) => g.group_id === region.id);
+    const shown = (group ? (group.promoted_params ?? []) : []).filter(
+      (p) =>
+        p.param === paramId &&
+        nodes.find((n) => n.id === p.node_id)?.data.params?.[paramId] === value,
+    );
+    return shown.length === 1 ? (shown[0]?.node_id ?? null) : null;
+  });
+}
+
+/**
+ * Run `apply`, which gives one block another `dataset_id`, and let the block's output ports and wires
+ * follow, in one undo entry. Without a `nodeId` (two promoted fields that show the same dataset) the
+ * block is the one `apply` changed. A `dataset` that is not known has the one default output.
+ */
+function withPorts(
+  apply: () => void,
+  datasetId: string,
+  dataset: Dataset | undefined,
+  nodeId: string | null,
+): void {
+  const idIn = (id: string) =>
+    usePipeline.getState().nodes.find((n) => n.id === id)?.data.params?.["dataset_id"];
+  const before = usePipeline
+    .getState()
+    .nodes.filter((n) => n.data.blockId === "data.dataset")
+    .map((n) => ({ id: n.id, datasetId: n.data.params?.["dataset_id"] }));
+  startBatch();
+  apply();
+  const target = nodeId ?? before.find((n) => idIn(n.id) !== n.datasetId)?.id;
+  if (target !== undefined) setDataSource(target, dataset ?? { dataset_id: datasetId });
+  endBatch();
+}
+
+async function loadProjectDatasets(projectId: string): Promise<Dataset[]> {
   const c = await getEngineConnection();
   const data = await request(c, "get", "/api/v1/projects/{project_id}/datasets", {
     path: { project_id: projectId },
@@ -122,8 +183,9 @@ function DatasetIdSelect({
   const [mergeDraft, setMergeDraft] = useState<MergeDraft | null>(null);
   const [datasetItems, setDatasetItems] = useState<{
     projectId: string;
-    items: Array<{ dataset_id: string; name: string; n_samples: number; n_variables: number }>;
+    items: Dataset[];
   } | null>(null);
+  const nodeId = useEditedNode("dataset_id", value);
   const items =
     datasetItems !== null && datasetItems.projectId === projectId ? datasetItems.items : [];
 
@@ -151,6 +213,18 @@ function DatasetIdSelect({
 
   const known = items.some((d) => d.dataset_id === value);
 
+  /** Put a dataset in the block; its output ports and wires change with it, in one undo entry. */
+  const choose = (next: string, dataset: Dataset | undefined) => {
+    withPorts(
+      () => {
+        onChange(next);
+      },
+      next,
+      dataset,
+      nodeId,
+    );
+  };
+
   const pickMergeFile = async () => {
     if (projectId === undefined || value === "" || window.vibechem === undefined) return;
     setBusy("merge");
@@ -167,7 +241,8 @@ function DatasetIdSelect({
       const c = await getEngineConnection();
       const preview = await request(c, "post", "/api/v1/projects/{project_id}/imports", {
         path: { project_id: projectId },
-        body: { paths, format_hint: "auto" },
+        // A metadata table has a row per sample; numeric IDs must not pass for a spectral axis.
+        body: { paths, format_hint: "auto", orientation: "rows" },
       });
       if (useProject.getState().project?.project_id !== projectId) return;
       const columns = preview.columns ?? [];
@@ -220,7 +295,7 @@ function DatasetIdSelect({
         items: [...(current?.projectId === projectId ? current.items : []), merged],
       }));
       notifyDatasetsChanged();
-      onChange(merged.dataset_id);
+      choose(merged.dataset_id, merged);
       setMergeDraft(null);
       const report = merged.merge;
       const miss = report.unmatched_dataset.length + report.unmatched_table.length;
@@ -279,8 +354,12 @@ function DatasetIdSelect({
         disabled={busy !== null}
         value={value}
         onChange={(event) => {
+          const next = event.target.value;
           setMergeDraft(null);
-          onChange(event.target.value);
+          choose(
+            next,
+            items.find((d) => d.dataset_id === next),
+          );
         }}
         className={cn(
           "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-default rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
@@ -295,7 +374,18 @@ function DatasetIdSelect({
           </option>
         ))}
       </select>
-      <div className="flex gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {nodeId !== null && projectId !== undefined && (
+          <Button
+            disabled={busy !== null}
+            onClick={() => {
+              openChangeDataSource(nodeId);
+            }}
+            className="text-xs"
+          >
+            {t("inspector.change_source.open", { defaultValue: "Change data source…" })}
+          </Button>
+        )}
         <Button
           disabled={value === "" || busy !== null}
           onClick={() => void pickMergeFile()}
@@ -410,6 +500,81 @@ function DatasetIdSelect({
   );
 }
 
+/** Ids of the datasets that feed a block, one per line (a string, so the store compares it). */
+function upstreamDatasets(
+  nodeId: string | null,
+  { nodes, edges }: Pick<ReturnType<typeof usePipeline.getState>, "nodes" | "edges">,
+): string {
+  const seen = new Set(nodeId === null ? [] : [nodeId]);
+  for (const id of seen) for (const e of edges) if (e.target === id) seen.add(e.source);
+  return nodes
+    .filter((n) => seen.has(n.id) && n.data.blockId === "data.dataset")
+    .map((n) => String(n.data.params?.["dataset_id"] ?? ""))
+    .join("\n");
+}
+
+/** `group_column` with the columns of the datasets upstream, or of the whole project without one. */
+function GroupColumnField({
+  id,
+  value,
+  hasError,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  hasError: boolean;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const projectId = useProject((s) => s.project?.project_id);
+  const version = useDatasetsVersion((s) => s.version);
+  const nodeId = useEditedNode("group_column", value);
+  const upstream = usePipeline((s) => upstreamDatasets(nodeId, s)).split("\n");
+  const [loaded, setLoaded] = useState<{
+    projectId: string;
+    datasets: readonly Dataset[];
+    error: Error | null;
+  } | null>(null);
+  useEffect(() => {
+    if (projectId === undefined) return;
+    let cancelled = false;
+    loadProjectDatasets(projectId).then(
+      (datasets) => {
+        if (!cancelled) setLoaded({ projectId, datasets, error: null });
+      },
+      (e: unknown) => {
+        const error = e instanceof Error ? e : new Error(String(e));
+        if (!cancelled) setLoaded({ projectId, datasets: [], error });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, version]);
+
+  const current = loaded?.projectId === projectId ? loaded : null;
+  const all = current?.datasets ?? [];
+  const fed = all.filter((d) => upstream.includes(d.dataset_id));
+  const datasets = fed.length > 0 ? fed : all;
+  return (
+    <>
+      <CombinedGroupPicker
+        id={id}
+        value={value}
+        availableColumns={datasets.flatMap((d) => [...d.factor_columns, ...d.metadata_columns])}
+        hasReplicates={datasets.some((d) => d.has_groups)}
+        hasError={hasError}
+        onChange={onChange}
+      />
+      {current !== null && current.error !== null && (
+        <p role="alert" className="text-state-error text-xs">
+          {errorText(current.error, t)}
+        </p>
+      )}
+    </>
+  );
+}
+
 export interface ParamFieldProps {
   param: ParamSpec;
   value: unknown;
@@ -501,7 +666,8 @@ export function ParamField({
     setNumericDraft(null);
     setJsonDraft(null);
     setRangeDrafts({});
-    onReset();
+    if (param.param_id === "dataset_id") withPorts(onReset, String(param.default), undefined, null);
+    else onReset();
   };
 
   const renderControl = () => {
@@ -601,6 +767,16 @@ export function ParamField({
               }}
               hasError={hasError}
               inputRef={firstInputRef as RefObject<HTMLSelectElement | null> | undefined}
+            />
+          );
+        }
+        if (takesCombinedGroups(param, allValues)) {
+          return (
+            <GroupColumnField
+              id={fieldId}
+              value={typeof value === "string" ? value : ""}
+              hasError={hasError}
+              onChange={onChange}
             />
           );
         }

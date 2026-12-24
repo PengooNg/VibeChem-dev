@@ -9,6 +9,7 @@ import {
   endBatch,
   NOTE_MAX,
   type PipelineFile,
+  setDataSource,
   startBatch,
   toDocument,
   usePipeline,
@@ -500,3 +501,67 @@ const META = {
   created_at: "2026-12-05T10:00:00Z",
   updated_at: "2026-12-05T10:05:00Z",
 };
+
+describe("setDataSource", () => {
+  const wire = (id: string, sourceHandle: string, target: string, source = "data") => ({
+    id,
+    source,
+    sourceHandle,
+    target,
+    targetHandle: "spectra",
+  });
+  const draw = (ports: string, edges: ReturnType<typeof wire>[]) => {
+    const params = { dataset_id: "ds_1", ...(ports === "" ? {} : { output_ports: ports }) };
+    const data = { blockId: "data.dataset", params };
+    usePipeline.setState({
+      nodes: [{ id: "data", type: "library", position: { x: 0, y: 0 }, data }],
+      edges,
+    });
+    usePipeline.temporal.getState().clear();
+  };
+  const drawn = () => usePipeline.getState().edges.map((e) => `${e.id}:${String(e.sourceHandle)}`);
+  const many = { dataset_id: "ds_2", outputs: [{ port_id: "nir" }, { port_id: "ch" }] };
+  const one = { dataset_id: "ds_3", outputs: [{ port_id: "spectra" }] };
+
+  it("leaves a wire on its lost port when the number of outputs changes", () => {
+    draw("", [wire("a", "spectra", "x"), wire("b", "spectra", "y", "other")]);
+    setDataSource("data", many);
+    expect(drawn()).toEqual(["a:spectra", "b:spectra"]);
+    expect(usePipeline.getState().nodes[0]?.data.params).toEqual({
+      dataset_id: "ds_2",
+      output_ports: "nir,ch",
+    });
+  });
+
+  it("keeps a wire on the port of the same name, wherever that port is now", () => {
+    draw("uv,ch,vis", [wire("a", "ch", "x"), wire("b", "uv", "y")]);
+    setDataSource("data", many);
+    expect(drawn()).toEqual(["a:ch", "b:uv"]);
+  });
+
+  it("follows ports that were renamed one for one, by place, but no other block's", () => {
+    draw("uv,vis", [
+      wire("a", "vis", "x"),
+      wire("b", "uv", "y"),
+      wire("c", "gone", "z"),
+      wire("d", "uv", "z", "other"),
+    ]);
+    setDataSource("data", many);
+    expect(drawn()).toEqual(["a:ch", "b:nir", "c:gone", "d:uv"]);
+  });
+
+  it("does not feed a lost port's branch from a range that was there before", () => {
+    draw("ch,uv", [wire("a", "ch", "x"), wire("b", "uv", "y")]);
+    setDataSource("data", many); // `ch` now has the place of `uv`
+    expect(drawn()).toEqual(["a:ch", "b:uv"]);
+  });
+
+  it("keeps every wire when the ranges become one, and undoes it all at once", () => {
+    draw("nir,ch", [wire("a", "nir", "x"), wire("b", "ch", "x"), wire("c", "ch", "y")]);
+    setDataSource("data", one);
+    expect(drawn()).toEqual(["a:nir", "b:ch", "c:ch"]);
+    expect(usePipeline.getState().nodes[0]?.data.params).toEqual({ dataset_id: "ds_3" });
+    usePipeline.temporal.getState().undo();
+    expect(drawn()).toEqual(["a:nir", "b:ch", "c:ch"]);
+  });
+});

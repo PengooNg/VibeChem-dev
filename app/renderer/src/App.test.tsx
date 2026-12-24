@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "./api/client";
 import { App } from "./App";
+import { closeImport, openChangeDataSource, useImport } from "./data/importData";
 import { LANGUAGES, resources } from "./i18n";
 import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
@@ -58,6 +59,13 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   };
+  // Nor does it have the matrix React Flow reads the zoom from when a block is on the canvas.
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      m22 = 1;
+    },
+  );
 });
 
 afterEach(() => {
@@ -193,6 +201,47 @@ describe("App", () => {
     expect(within(bar).getByRole("alert").textContent).toBe(
       "The engine returned an error (HTTP 500).",
     );
+  });
+
+  it("shows the import window in focus mode, and its read error only there", async () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    window.vibechem = { pickDataFile: () => Promise.resolve("a.csv") } as never;
+    renderApp();
+    act(() => {
+      useCanvasView.setState({ focusMode: true });
+    });
+    // The mocked engine's answer is no preview: the read fails.
+    fireEvent.click(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Import data" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Import data" });
+    expect(await within(dialog).findByRole("alert")).toBeDefined();
+    act(closeImport);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull(); // nor does the bar or start screen repeat it
+    delete window.vibechem;
+  });
+
+  it("goes from Change data source to an import for the same block", async () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    act(() => {
+      usePipeline.getState().add("data.dataset");
+    });
+    act(() => {
+      openChangeDataSource("nd_1");
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Change data source" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import new source…" }));
+    expect(await screen.findByRole("dialog", { name: "Import data" })).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "Change data source" })).toBeNull();
+    expect(useImport.getState().pending).toMatchObject({
+      targetNodeId: "nd_1",
+      projectId: "prj_1",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20)); // the closed window's focus timer
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    act(closeImport);
   });
 
   it("closes Settings on Esc and gives focus back to the Settings button (R127 (b))", () => {

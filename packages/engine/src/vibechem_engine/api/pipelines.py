@@ -28,6 +28,8 @@ from fastapi import APIRouter, Body, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.blocks import default_registry
+from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
+from vibechem_core.errors import ErrorParam, ParamError
 from vibechem_engine.api.estimates import estimate_pipeline
 from vibechem_engine.api.models import PipelineList, TemplateEntry, Validation, documented
 from vibechem_engine.api.projects import Session, invalid
@@ -53,9 +55,10 @@ from vibechem_engine.graph import (
     PIPELINE_PORT_TYPE_MISMATCH,
     PIPELINE_PORT_UNKNOWN,
     PIPELINE_REQUIRED_INPUT_MISSING,
+    GraphIssue,
 )
 from vibechem_engine.ids import new_id
-from vibechem_engine.pipeline import Pipeline
+from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
 from vibechem_engine.project import not_writable
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info
 from vibechem_engine.templates import instantiate
@@ -65,6 +68,7 @@ __all__ = [
     "PIPELINE_REVISION_CONFLICT",
     "CreatePipeline",
     "SaveAsTemplate",
+    "dataset_port_issues",
     "make_pipelines_router",
 ]
 
@@ -142,7 +146,39 @@ def _contents(path: Path, project: ProjectFile, pipeline: PipelineFile) -> dict[
     return contents
 
 
-def _validation(pipeline: PipelineFile, contents: Mapping[str, set[str]]) -> dict[str, Any]:
+def dataset_port_issues(
+    path: Path, project: ProjectFile, doc: Mapping[str, Any]
+) -> list[GraphIssue]:
+    """``PIPELINE_PORT_UNKNOWN`` for each ``output_ports`` id of a data node that its dataset
+    has no range for. A dataset that is missing or damaged is not judged."""
+    issues: list[GraphIssue] = []
+    for node in doc["nodes"]:
+        params = node.get("params", {})
+        dataset_id = params.get("dataset_id")
+        if node["block_id"] != DATASET_BLOCK or dataset_id not in project.datasets:
+            continue
+        try:
+            named = [p for p in dataset_output_ports(params) if p != DATASET_PORT]
+            if not named:
+                continue
+            has = {o["port_id"] for o in dataset_info(path, dataset_id)["outputs"]}
+        except ParamError:
+            continue  # an issue of the graph rules
+        except (OSError, KeyError, ValueError):
+            _log.warning("validate: cannot read dataset %s metadata", dataset_id, exc_info=True)
+            continue
+        where: dict[str, ErrorParam] = {"direction": "output", "edge_id": None}
+        issues += [
+            GraphIssue(PIPELINE_PORT_UNKNOWN, node["node_id"], p, where)
+            for p in named
+            if p not in has
+        ]
+    return issues
+
+
+def _validation(
+    pipeline: PipelineFile, contents: Mapping[str, set[str]], port_issues: list[GraphIssue]
+) -> dict[str, Any]:
     try:
         checked = Pipeline(pipeline)
         issues = checked.validate(contents) if contents else checked.validate()
@@ -153,6 +189,7 @@ def _validation(pipeline: PipelineFile, contents: Mapping[str, set[str]]) -> dic
             "Malformed pipeline",
             {"pipeline_id": pipeline.pipeline_id, "reason": str(exc)},
         ) from exc
+    issues = [*issues, *port_issues]
     errors = {i.code for i in issues if i.severity == "error"}
     return {
         "valid": not errors,
@@ -330,7 +367,8 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
             project = session.opened(project_id)[1]
             pipeline = load_pipeline(_file(path, pipeline_id))
             contents = _contents(path, project, pipeline)
-        found = _validation(pipeline, contents)
+            port_issues = dataset_port_issues(path, project, pipeline.model_dump(mode="json"))
+        found = _validation(pipeline, contents, port_issues)
         with session.files:  # a closing project waits: stale_nodes may open its cache
             path, project = session.opened(project_id, generation)
             cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed

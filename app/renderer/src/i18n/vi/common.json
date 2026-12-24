@@ -103,7 +103,8 @@
         "tip": "Đưa phổ và giá trị tham chiếu vào quy trình. Mọi quy trình đều bắt đầu từ khối này.",
         "search": "dữ liệu, phổ, nhập, bảng, mẫu",
         "params": {
-          "dataset_id": "Bộ dữ liệu"
+          "dataset_id": "Bộ dữ liệu",
+          "output_ports": "Cổng đầu ra"
         }
       },
       "select": {
@@ -693,7 +694,12 @@
         "params": {
           "k": "Số fold (k)",
           "shuffle": "Xáo trộn hàng",
-          "seed": "Hạt giống ngẫu nhiên"
+          "seed": "Hạt giống ngẫu nhiên",
+          "group_by": "Nhóm theo",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Tên cột siêu dữ liệu"
         }
       },
       "grid_search": {
@@ -763,6 +769,11 @@
           "test_fraction": "Tỉ lệ kiểm định",
           "n_test": "Số mẫu kiểm định",
           "group_aware": "Giữ nguyên nhóm",
+          "group_by": "Nhóm theo",
+          "group_by.options.group_ids": "Mã nhóm",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.metadata": "Cột siêu dữ liệu",
+          "group_column": "Tên cột siêu dữ liệu",
           "seed": "Hạt giống ngẫu nhiên"
         }
       },
@@ -1480,7 +1491,8 @@
         "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}.",
         "duplicate_column": "Có hai cột tên {{column}}. Hãy đổi tên một cột.",
         "axis": "Tiêu đề trục phổ không đúng thứ tự hoặc thiếu dòng tiêu đề. Hãy kiểm tra dòng đầu tiên và các cột bước sóng.",
-        "corrupt": "Tệp bị hỏng nên không đọc được."
+        "corrupt": "Tệp bị hỏng nên không đọc được.",
+        "no_id_match": "Không có ID nào trùng nhau giữa các tệp. Hãy kiểm tra cột ID, hoặc chọn “Coi 01 và 1 là một”."
       },
       "format_unknown": "VibeChem không đọc được tệp {{format}}.",
       "not_found": "Hãy chọn lại tệp.",
@@ -1488,7 +1500,9 @@
         "y": "Cột giá trị tham chiếu có chứa chữ. Hãy đổi vai trò của cột đó.",
         "spectral_columns": "Cột đầu và cột cuối phải là cột phổ của tệp này, đúng thứ tự trong tệp.",
         "roles": "Vai trò đã chọn không khớp với tệp: hãy kiểm tra mã mẫu bị lặp, giá trị trục sai thứ tự, hoặc một cột được dùng hai lần.",
-        "paths": "Không mở được tệp."
+        "paths": "Không mở được tệp. {{detail}}",
+        "body": "Không đọc được tệp với các thiết lập này: {{detail}}",
+        "ranges": "Cột đầu và cột cuối của mỗi dải phải là cột số của tệp này, đúng thứ tự trong tệp."
       }
     },
     "dataset": {
@@ -1783,7 +1797,29 @@
     "output_title": "Xem trước đầu ra",
     "output_empty": "Chạy khối này để xem trước đầu ra.",
     "output_shape": "{{rows, number}} × {{cols, number}}",
-    "dataset_none": "(không có bộ dữ liệu)"
+    "dataset_none": "(không có bộ dữ liệu)",
+    "change_source": {
+      "open": "Đổi nguồn dữ liệu…",
+      "title": "Đổi nguồn dữ liệu",
+      "description": "Chọn một bộ dữ liệu đã nhập cho khối này, hoặc nhập nguồn mới.",
+      "loading": "Đang tải các bộ dữ liệu…",
+      "empty": "Dự án này chưa có bộ dữ liệu nào được nhập.",
+      "current": "Đang dùng",
+      "targets": "Y: {{names}}",
+      "classes": "Lớp: {{names}}",
+      "groups": "Nhóm: {{n, number}}",
+      "outputs": "Đầu ra: {{n, number}}",
+      "import_new": "Nhập nguồn mới…",
+      "cancel": "Hủy"
+    },
+    "group_picker": {
+      "columns": "Gom nhóm theo cột",
+      "replicate": "Mẫu lặp",
+      "comma": "Không dùng được cột có dấu phẩy trong tên ở đây.",
+      "placeholder": "Tên các cột, cách nhau bằng dấu phẩy",
+      "none": "Chưa chọn cột nào.",
+      "preview": "Nhóm:"
+    }
   },
   "drawer": {
     "title": "Ngăn dưới",
@@ -1832,8 +1868,7 @@
     "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} nhân",
     "tip_ram": "RAM {{used}} / {{total}} GB",
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
-    "aria_value": "{{label}} {{percent}}%",
-    "aria_waiting": "{{label}}: đang chờ dữ liệu"
+    "aria_value": "{{label}} {{percent}}%"
   },
   "run_error": {
     "unknown": "Khối này lỗi do một sự cố không lường trước. Chi tiết có trong nhật ký của engine.",
@@ -1921,29 +1956,8 @@
     "pick_filter": "Tệp dữ liệu (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
     "pick_all_files": "Tất cả tệp",
     "title": "Nhập dữ liệu",
-    "shape": "{{rows, number}} hàng × {{columns, number}} cột",
     "name": "Tên bộ dữ liệu",
     "columns": "Vai trò của cột",
-    "role": {
-      "sample_id": "Mã mẫu",
-      "group_id": "Nhóm",
-      "y": "Giá trị tham chiếu (y)",
-      "class_label": "Lớp",
-      "metadata": "Thông tin thêm",
-      "ignore": "Bỏ qua"
-    },
-    "spectra": "Phổ",
-    "spectra_found": "Tìm thấy {{total, number}} cột phổ, từ {{from}} đến {{to}}.",
-    "from": "Cột đầu",
-    "to": "Cột cuối",
-    "axis_unit": "Đơn vị trục",
-    "axis": {
-      "nm": "Bước sóng (nm)",
-      "cm-1": "Số sóng (cm⁻¹)",
-      "um": "Bước sóng (µm)",
-      "index": "Thứ tự điểm"
-    },
-    "signal_unit": "Loại tín hiệu",
     "no_spectra": "Không tìm thấy cột phổ. Tiêu đề các cột phổ phải là số theo thứ tự, ví dụ bước sóng.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Có {{count}} mã mẫu bị lặp. Hãy đổi vai trò của cột đó hoặc sửa tệp.",
@@ -1951,10 +1965,8 @@
     },
     "cancel": "Hủy",
     "submit": "Nhập",
-    "range_changed": "Các cột phổ nằm ngoài khoảng từ cột đầu đến cột cuối sẽ không được nhập.",
     "empty_hint": "Nhập dữ liệu để bắt đầu xây dựng pipeline.",
     "preview": "Xem trước (các dòng đầu)",
-    "range_changed_columns": "Các cột bị bỏ khỏi dải phổ: {{columns}}{{more}}",
     "merge_metadata": "Gộp metadata…",
     "pick_merge_title": "Chọn bảng metadata",
     "merged_name": "{{name}} + metadata",
@@ -1967,7 +1979,122 @@
     "merge_ok": "Đã gộp metadata.",
     "export_data": "Xuất dữ liệu…",
     "export_title": "Xuất bộ dữ liệu",
-    "export_ok": "Đã xuất dữ liệu."
+    "export_ok": "Đã xuất dữ liệu.",
+    "description": "Kiểm tra vai trò của từng cột rồi nhập. Tệp gốc không bị thay đổi.",
+    "close": "Đóng cửa sổ nhập",
+    "files": "Tệp",
+    "add_files": "Thêm tệp…",
+    "drop_hint": "hoặc thả tệp vào đây. Tệp chỉ nằm trên máy tính này.",
+    "drop_failed": "Không xác định được vị trí các tệp vừa thả. Hãy dùng “Thêm tệp…”.",
+    "retry": "Thử lại",
+    "retry_file": "Thử lại {{name}}",
+    "remove": "Bỏ",
+    "remove_file": "Bỏ {{name}}",
+    "reading": "Đang đọc…",
+    "cancel_reading": "Dừng đọc",
+    "read_cancelled": "Đã dừng đọc tệp.",
+    "read_in": "Đã đọc trong {{seconds}} giây",
+    "seconds": "{{seconds}} giây",
+    "rules": "Cách đọc tệp",
+    "rule": {
+      "auto": "Tự động",
+      "auto_found": "Tự động: {{value}}",
+      "orientation": "Hướng dữ liệu",
+      "rows": "Mẫu theo hàng",
+      "in_columns": "Mẫu theo cột",
+      "decimal": "Dấu thập phân",
+      "delimiter": "Dấu phân cách",
+      "encoding": "Bảng mã",
+      "point": "Dấu chấm (.)",
+      "comma": "Dấu phẩy (,)",
+      "semicolon": "Dấu chấm phẩy (;)",
+      "tab": "Tab",
+      "space": "Dấu cách"
+    },
+    "orientation_reason": {
+      "strictly_monotonic_first_column": "Cột đầu có vẻ là trục phổ"
+    },
+    "title_rows_one": "Đã bỏ qua {{count, number}} dòng tiêu đề phía trên bảng.",
+    "title_rows_other": "Đã bỏ qua {{count, number}} dòng tiêu đề phía trên bảng.",
+    "combine": {
+      "title": "Ghép các tệp",
+      "stack": "Xếp chồng",
+      "join": "Nối theo ID",
+      "stack_hint": "Các hàng của mỗi tệp được xếp dưới các hàng của tệp trước.",
+      "column": "Cột ID",
+      "suggested": "Mã mẫu (tự động)",
+      "normalize": "Coi 01 và 1 là một"
+    },
+    "sheets": {
+      "title": "Trang tính",
+      "include": "Nhập trang tính {{sheet}}",
+      "apply": "Áp dụng cho mọi trang tính có cùng các cột",
+      "applied_one": "Đã áp dụng cho {{count, number}} trang tính khác.",
+      "applied_other": "Đã áp dụng cho {{count, number}} trang tính khác."
+    },
+    "submit_sheets": "Nhập {{count, number}} trang tính",
+    "summary_one": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu",
+    "summary_other": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu",
+    "summary_first_rows_one": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu trong {{rows, number}} hàng đầu",
+    "summary_first_rows_other": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu trong {{rows, number}} hàng đầu",
+    "preset": {
+      "found": "Bạn đã từng nhập một tệp có các cột này.",
+      "apply": "Áp dụng thiết lập cột đã lưu"
+    },
+    "ranges": {
+      "title": "Dải phổ",
+      "name": "Tên dải",
+      "first": "Cột đầu",
+      "last": "Cột cuối",
+      "variables_one": "{{count, number}} biến",
+      "variables_other": "{{count, number}} biến",
+      "add": "Thêm dải",
+      "remove": "Xóa dải {{name}}",
+      "none": "Hãy gán vai trò Đặc trưng (X) cho ít nhất một cột.",
+      "unnamed": "Hãy đặt tên cho mọi dải.",
+      "duplicate": "Có hai dải trùng tên. Hãy đổi tên một dải."
+    },
+    "column_role": {
+      "sample_id": "ID",
+      "group_id": "Mẫu lặp",
+      "factor": "Yếu tố",
+      "features": "Đặc trưng (X)",
+      "target": "Mục tiêu (Y)",
+      "info": "Thông tin",
+      "skip": "Bỏ qua"
+    },
+    "type": {
+      "number": "số",
+      "category": "phân loại",
+      "text": "văn bản",
+      "boolean": "có/không",
+      "date": "ngày"
+    },
+    "problem": {
+      "duplicate_ids": "Cùng một ID xuất hiện ở nhiều hàng.",
+      "all_missing": "Không có giá trị",
+      "constant": "Mọi hàng cùng một giá trị"
+    },
+    "table": {
+      "role": "Vai trò",
+      "type": "Kiểu",
+      "folded": "{{type}} × {{total}}",
+      "levels_one": "{{count, number}} giá trị",
+      "levels_other": "{{count, number}} giá trị",
+      "missing": "thiếu {{percent}}%",
+      "duplicate_ids_one": "{{count, number}} ID bị lặp",
+      "duplicate_ids_other": "{{count, number}} ID bị lặp",
+      "use_as_class": "Dùng làm lớp",
+      "use_as_number": "Dùng làm số",
+      "select_hint": "Đánh dấu các cột để gán cùng một vai trò. Shift + nhấp để chọn một dãy cột liền nhau.",
+      "set_selected": "Đặt {{count, number}} cột đã chọn thành …",
+      "clear_selection": "Bỏ chọn",
+      "select_column": "Chọn {{name}}",
+      "expand": "Mở rộng",
+      "fold": "Thu gọn",
+      "show_more": "Hiện thêm (còn ẩn {{count, number}})",
+      "spectrum": "Phổ của hàng {{row}}, {{range}}"
+    }
   },
   "metrics": {
     "title": "Chỉ số kiểm định",

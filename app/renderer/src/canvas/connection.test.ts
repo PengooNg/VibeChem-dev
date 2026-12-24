@@ -11,6 +11,7 @@ import type { BlockSummary } from "@/library/useBlocks";
 import {
   compatiblePorts,
   matchingPort,
+  outputPorts,
   portLabel,
   refusal,
   refusalText,
@@ -269,5 +270,36 @@ describe("matchingPort", () => {
     expect(matchingPort(pls, "target", "Model", COMPAT)).toBe("model");
     expect(matchingPort(pls, "target", "Spectra", COMPAT)).toBeNull();
     expect(matchingPort(snv, "target", "Table", COMPAT)).toBe("spectra");
+  });
+});
+
+describe("outputs of a Dataset block", () => {
+  const blocks = [block("data.dataset", [], [["spectra", "Spectra"]]), ...BLOCKS];
+  const [dataset, snv] = blocks as [BlockSummary, BlockSummary];
+  const data = (output_ports?: string) => ({
+    id: "d",
+    data: { blockId: "data.dataset", params: { output_ports } },
+  });
+  const target = { id: "a", data: { blockId: "snv" } };
+  const ids = (b: BlockSummary, output_ports: unknown) =>
+    outputPorts(b, { output_ports }).map((p) => p.port_id);
+
+  it("are the named ranges, else the declared port", () => {
+    expect(ids(dataset, "nir, ch")).toEqual(["nir", "ch"]);
+    expect(ids(dataset, "")).toEqual(["spectra"]);
+    expect(ids(dataset, undefined)).toEqual(["spectra"]);
+    expect(ids(snv, "nir,ch")).toEqual(["spectra"]); // no other block names its ports
+  });
+
+  it("are what an edge may start from", () => {
+    const from = (sourceHandle: string) => {
+      const wire = { source: "d", sourceHandle, target: "a", targetHandle: "spectra" };
+      return refusal(wire, [data("nir,ch"), target], [], blocks, COMPAT)?.code ?? null;
+    };
+    expect(from("ch")).toBeNull();
+    expect(from("spectra")).toBe("PIPELINE_PORT_UNKNOWN");
+    expect(
+      compatiblePorts(data("nir,ch"), target, blocks, [], COMPAT).map((p) => p.sourcePort.port_id),
+    ).toEqual(["nir", "ch"]);
   });
 });

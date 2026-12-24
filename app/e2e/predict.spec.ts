@@ -56,6 +56,7 @@ test("train, save model package, predict on a second file with one flagged sampl
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
     const api = await engineApi(window);
+    // Trains on "absorbance"; predicting on the Stage 5 import ("arbitrary") succeeds with a warning.
     const { at, datasetId } = await importCsv(api, folder);
     await seedPipeline(
       api,
@@ -112,7 +113,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     await predictPanel.getByRole("button", { name: "Choose model…" }).click();
     await expect(predictPanel.getByText("gasoline_pls.vcm")).toBeVisible();
 
-    // Step 3: import a second CSV containing 2 normal spectra + 1 outlier via the reused ImportPanel.
+    // Step 3: import a second CSV containing 2 normal spectra + 1 outlier via the same import window.
     const unknownsPath = join(folder, "unknowns.csv");
     writeUnknownsCsv(unknownsPath);
     await app.evaluate(({ dialog }, chosen) => {
@@ -121,7 +122,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     }, unknownsPath);
     await predictPanel.getByRole("button", { name: "Import CSV…" }).click();
 
-    const importPanel = window.getByRole("complementary", { name: "Import data" });
+    const importPanel = window.getByRole("dialog", { name: "Import data" });
     await expect(importPanel.getByRole("combobox", { name: "sample" })).toHaveValue("sample_id");
     await importPanel.getByRole("button", { name: "Import", exact: true }).click();
     await expect(importPanel).toBeHidden({ timeout: 30_000 });

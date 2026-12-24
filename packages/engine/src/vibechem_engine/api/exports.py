@@ -34,10 +34,13 @@ from typing import Any, Literal, cast
 
 import numpy as np
 from fastapi import APIRouter
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from vibechem_core.data import Results
-from vibechem_core.errors import VibeChemError, message_key
+from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
+from vibechem_core.blocks.validate.cv import CrossValidation
+from vibechem_core.data import Axis, Results
+from vibechem_core.errors import ParamError, VibeChemError, message_key
 from vibechem_core.io import write_table
 from vibechem_core.registry import Registry
 from vibechem_engine.api import runs as runs_module
@@ -54,7 +57,13 @@ from vibechem_engine.formats import load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
-from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info, load_dataset
+from vibechem_engine.project.datasets import (
+    DATASET_NOT_FOUND,
+    dataset_info,
+    load_dataset,
+    load_dataset_outputs,
+    output_ref,
+)
 from vibechem_engine.pyexport import PythonOptions, render_script
 from vibechem_engine.report import (
     ReportDataset,
@@ -303,6 +312,29 @@ def _result_value(path: Path, key: str, producer: Producer, runs: Runs, cap_byte
     return decode(state)[0]
 
 
+def _dataset_columns(path: Path, dataset_id: str) -> list[tuple[str, NDArray[Any]]]:
+    """The table of a dataset with every range: one column per axis value, in axis order.
+
+    Ranges that hold other numbers at the same axis value (joined files) are written one
+    after the other instead, with columns named ``<port_id>_<axis value>``.
+    """
+    outputs = load_dataset_outputs(path, dataset_id)
+    first = next(iter(outputs.values()))
+    if len(outputs) == 1:
+        return data_columns(first, None)
+    X = np.hstack([d.X for d in outputs.values()])
+    axis = np.concatenate([d.axis.values for d in outputs.values()])
+    values, at, same = np.unique(axis, return_index=True, return_inverse=True)
+    if np.array_equal(X[:, at[same]], X, equal_nan=True):
+        if first.axis.p > 1 and first.axis.values[0] > first.axis.values[-1]:
+            values, at = values[::-1], at[::-1]
+        return data_columns(first.with_X(X[:, at], axis=Axis(values, first.axis.unit)), None)
+    columns = data_columns(first, None)  # …, the first range, row_index
+    names = [f"{port_id}_{float(v)}" for port_id, d in outputs.items() for v in d.axis.values]
+    spectra = [(name, X[:, j]) for j, name in enumerate(names)]
+    return [*columns[: -first.axis.p - 1], *spectra, columns[-1]]
+
+
 def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
     """The report steps of a cut pipeline document in topological order (no data sources)."""
     nodes = cast("list[dict[str, Any]]", part["nodes"])
@@ -334,6 +366,45 @@ def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
             )
         )
     return steps
+
+
+def _packaged_output(doc: dict[str, Any], node_id: str) -> tuple[dict[str, Any], str]:
+    """``doc`` for a package of the model ``node_id``, and the dataset output it is trained on.
+
+    A package predicts from one ``Spectra`` (§6.4), so a data node with named outputs (§4.3)
+    becomes a plain one whose ``spectra`` is the output in use. ``PackageError`` when the
+    model and its cross-validation use several outputs, or one the node does not have.
+    """
+    blocks = {n["node_id"]: n["block_id"] for n in doc["nodes"]}
+    cvs = [
+        e["to_node"]
+        for e in doc["edges"]
+        if e["from_node"] == node_id and blocks.get(e["to_node"]) == CrossValidation.block_id
+    ]
+    part = cut(doc, [node_id, *cvs])
+    sources = {n["node_id"]: n for n in part["nodes"] if n["block_id"] == DATASET_BLOCK}
+    if not any(n["params"].get("output_ports") for n in sources.values()):
+        return doc, DATASET_PORT
+    used = sorted({e["from_port"] for e in part["edges"] if e["from_node"] in sources})
+    if len(used) != 1:
+        raise PackageError(f"A package takes one output of its dataset, the model uses {', '.join(used)}", "node_id")  # fmt: skip
+    [port_id] = used
+    try:
+        known = all(port_id in dataset_output_ports(n["params"]) for n in sources.values())
+    except ParamError as err:
+        raise PackageError(f"The data source node cannot be read: {err}", "node_id") from None
+    if not known:
+        raise PackageError(f"The data source node has no output {port_id}", "node_id")
+    nodes = [
+        {**n, "params": {k: v for k, v in n["params"].items() if k != "output_ports"}}
+        if n["node_id"] in sources
+        else n
+        for n in part["nodes"]
+    ]
+    edges = [
+        {**e, "from_port": DATASET_PORT} if e["from_node"] in sources else e for e in part["edges"]
+    ]
+    return {**part, "nodes": nodes, "edges": edges}, port_id
 
 
 def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRouter:
@@ -390,10 +461,11 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
         def write() -> None:
             if producer is None:
-                value = load_dataset(path, str(dataset_id))
+                columns = _dataset_columns(path, str(dataset_id))
             else:
                 value = _result_value(path, str(result_key), producer, runs, cap_bytes)
-            write_table(out_path, data_columns(value, None), fmt)
+                columns = data_columns(value, None)
+            write_table(out_path, columns, fmt)
 
         return exports.start(project_id, out_path, write)
 
@@ -408,10 +480,16 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             doc = load_pipeline(path / "pipelines" / f"{body.pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
             try:
                 dataset_id = check_exportable(doc, body.node_id)
+                doc, port_id = _packaged_output(doc, body.node_id)
             except PackageError as err:
                 raise invalid(("body", err.location or "node_id"), str(err)) from None
             if dataset_id not in project.datasets:
                 raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
+            stored = dataset_id
+            if port_id != DATASET_PORT:
+                if port_id not in {o["port_id"] for o in dataset_info(path, dataset_id)["outputs"]}:
+                    raise invalid(("body", "node_id"), f"The dataset has no output {port_id}")
+                stored = output_ref(dataset_id, port_id)
             options = body.options
             confidence = options.get("confidence", 0.95)
             if isinstance(confidence, bool):
@@ -434,7 +512,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         spill_root = Path(tempfile.gettempdir())
 
         def write() -> None:
-            data = load_dataset(path, dataset_id)
+            data = load_dataset(path, stored)
             with tempfile.TemporaryDirectory(prefix="vibechem_export_", dir=spill_root, ignore_cleanup_errors=True) as spill:  # fmt: skip
                 pool = runs_module.make_executor(cores, Path(spill))
                 try:

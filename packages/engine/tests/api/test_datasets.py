@@ -83,7 +83,7 @@ def test_inspect_previews_the_file_and_suggests_roles(project: Project) -> None:
     body = response.json()
     assert body["import_id"].startswith("imp_")
     assert (body["detected_format"], body["n_rows"], body["n_columns"]) == ("csv", 60, 403)
-    assert len(body["preview_rows"]) == 10
+    assert len(body["preview_rows"]) == 20
     assert body["preview_rows"][0][:2] == ["1", "85.3"]  # numeric cells written back as text
     assert body["columns"][:2] == ["sample", "octane"]
     assert len(body["columns"]) == body["n_columns"]
@@ -173,6 +173,7 @@ def test_merge_adds_metadata_by_sample_id_and_keeps_the_source(
         "matched": 2,
         "unmatched_dataset": [str(i) for i in range(2, 60)],
         "unmatched_table": ["999"],
+        "leading_zero_matches": 0,
         "columns": ["origin", "batch"],
     }
     assert [f["path"] for f in body["source_files"]] == [CSV.as_posix(), table.as_posix()]

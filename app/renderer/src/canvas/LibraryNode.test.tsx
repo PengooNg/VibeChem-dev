@@ -227,6 +227,74 @@ describe("LibraryNode handles", () => {
   });
 });
 
+describe("LibraryNode outputs of a dataset with several named ranges", () => {
+  const sources = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-handletype="source"]')].map((h) => [
+      h.dataset.handleid,
+      h.title,
+    ]);
+  const dataset = (params: PipelineNode["data"]["params"]) => {
+    usePipeline.setState({
+      nodes: [node("data", "data.dataset", { params }), ...CHAIN.slice(1)],
+      edges: [],
+    });
+  };
+
+  it("shows one Spectra port per name", () => {
+    dataset({ dataset_id: "ds_1", output_ports: "nir, ch,nir," });
+    show("data");
+    expect(sources()).toEqual([
+      ["nir", "X and Y (nir)"],
+      ["ch", "X and Y (ch)"],
+    ]);
+  });
+
+  it.each([undefined, "", " , ", 3])("keeps the declared port for output_ports = %j", (value) => {
+    dataset({ dataset_id: "ds_1", output_ports: value });
+    show("data");
+    expect(sources()).toEqual([["spectra", "X and Y"]]);
+  });
+
+  it("ignores output_ports on any other block", () => {
+    usePipeline.setState({
+      nodes: [node("snv", "preprocess.snv", { params: { output_ports: "nir,ch" } })],
+      edges: [],
+    });
+    show("snv");
+    expect(sources()).toEqual([["spectra", "X and Y"]]);
+  });
+
+  it("measures the handles again when the ports change, and only then", () => {
+    const props = (output_ports: string, label?: string) =>
+      ({
+        id: "data",
+        data: { blockId: "data.dataset", label, params: { dataset_id: "ds_1", output_ports } },
+        selected: false,
+      }) as unknown as Parameters<typeof LibraryNode>[0];
+    dataset({ dataset_id: "ds_1" });
+    const { rerender } = render(<LibraryNode {...props("nir,ch")} />);
+    xyflow.measure.mockClear();
+    rerender(<LibraryNode {...props("nir,ch", "Honey")} />);
+    expect(xyflow.measure).not.toHaveBeenCalled();
+    rerender(<LibraryNode {...props("nir,raman")} />);
+    expect(xyflow.measure).toHaveBeenCalledExactlyOnceWith("data");
+  });
+
+  it("lets a wire from a named port end on a block that takes spectra", () => {
+    dataset({ dataset_id: "ds_1", output_ports: "nir,ch" });
+    xyflow.wire = { nodeId: "data", id: "ch", type: "source" };
+    const zone = () => {
+      show("snv");
+      const width = handle("target", "spectra")?.style.getPropertyValue("--hit-width");
+      cleanup();
+      return width;
+    };
+    expect(zone()).toBe("130px"); // the whole card: this port takes the wire
+    xyflow.wire = { nodeId: "data", id: "spectra", type: "source" }; // no longer a port of "data"
+    expect(zone()).not.toBe("130px");
+  });
+});
+
 describe("LibraryNode handles of ports a wire does not fit", () => {
   it("let the wire through to the one it fits", () => {
     usePipeline.setState({ nodes: [...CHAIN, node("cv", "validate.cv")] });

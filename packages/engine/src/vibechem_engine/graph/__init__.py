@@ -14,6 +14,8 @@ leakage rules still run.
 
 An unknown ``block_id`` is ``PIPELINE_BLOCK_UNKNOWN`` and an edge port the block does
 not have is ``PIPELINE_PORT_UNKNOWN`` (R50); edges touching an unknown block are skipped.
+A ``data.dataset`` node has the output ports its ``output_ports`` parameter names
+(:func:`node_meta`); a bad value is ``BLOCK_PARAM_INVALID`` and skips the node's edges too.
 A repeated ``node_id`` or an edge to a missing node is a malformed document, which the
 pipeline file rejects at load (T2.03), so it raises ``ValueError``. A missing key raises
 ``KeyError``.
@@ -24,13 +26,15 @@ pipeline file rejects at load (T2.03), so it raises ``ValueError``. A missing ke
 
 from __future__ import annotations
 
+import contextlib
 import graphlib
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta
-from vibechem_core.errors import ErrorParam, message_key
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta, port
+from vibechem_core.blocks.data.dataset import DATASET_PORT, Dataset, dataset_output_ports
+from vibechem_core.errors import ErrorParam, ParamError, message_key
 from vibechem_core.registry import Registry
 from vibechem_engine.ports import is_compatible, refuses_unsupervised_model
 
@@ -42,6 +46,8 @@ __all__ = [
     "PIPELINE_PORT_UNKNOWN",
     "PIPELINE_REQUIRED_INPUT_MISSING",
     "GraphIssue",
+    "known_metas",
+    "node_meta",
     "target_issues",
     "unsupervised_model_issues",
     "validate_graph",
@@ -79,6 +85,20 @@ class GraphIssue:
         }
 
 
+def node_meta(node: Mapping[str, Any], registry: Registry) -> BlockMeta:
+    """The block metadata of ``node``, with the output ports this node has.
+
+    Only ``data.dataset`` nodes choose theirs (§4.3); ``ParamError`` if ``output_ports`` is bad.
+    """
+    meta = registry.meta(node["block_id"])
+    if meta.block_id != Dataset.block_id:
+        return meta
+    ports = dataset_output_ports(node.get("params", {}))
+    if ports == (DATASET_PORT,):
+        return meta
+    return replace(meta, outputs=tuple(port(p, "Spectra") for p in ports))
+
+
 def _port_types(meta: BlockMeta, direction: Literal["inputs", "outputs"]) -> dict[str, str]:
     return {p.port_id: p.port_type for p in getattr(meta, direction)}
 
@@ -103,7 +123,11 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
                 GraphIssue(PIPELINE_BLOCK_UNKNOWN, node_id, params={"block_id": node["block_id"]})
             )
             continue
-        metas[node_id] = registry.meta(node["block_id"])
+        try:
+            metas[node_id] = node_meta(node, registry)
+        except ParamError as error:
+            unknown.add(node_id)
+            issues.append(GraphIssue(error.code, node_id, params=error.params))
 
     connected: set[tuple[str, str]] = set()
     predecessors: dict[str, set[str]] = {node_id: set() for node_id in metas}
@@ -159,17 +183,19 @@ def validate_graph(pipeline: Mapping[str, Any], registry: Registry) -> list[Grap
     return issues
 
 
-def _known_metas(pipeline: Mapping[str, Any], registry: Registry) -> dict[str, BlockMeta]:
-    return {
-        n["node_id"]: registry.meta(n["block_id"])
-        for n in pipeline["nodes"]
-        if n["block_id"] in registry
-    }
+def known_metas(pipeline: Mapping[str, Any], registry: Registry) -> dict[str, BlockMeta]:
+    """:func:`node_meta` by ``node_id``, without the nodes ``validate_graph`` cannot read."""
+    metas: dict[str, BlockMeta] = {}
+    for n in pipeline["nodes"]:
+        if n["block_id"] in registry:
+            with contextlib.suppress(ParamError):
+                metas[n["node_id"]] = node_meta(n, registry)
+    return metas
 
 
 def unsupervised_model_issues(pipeline: Mapping[str, Any], registry: Registry) -> list[GraphIssue]:
     """Edges that feed an unsupervised model to a validation block, in edge order."""
-    metas = _known_metas(pipeline, registry)
+    metas = known_metas(pipeline, registry)
     return [
         GraphIssue(
             BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -197,7 +223,7 @@ def target_issues(
     no entry in ``sources`` is unknown and never reported. ``groups`` is not checked:
     ``explore.snr`` creates it.
     """
-    metas = _known_metas(pipeline, registry)
+    metas = known_metas(pipeline, registry)
     feeds: dict[tuple[str, str], set[str]] = {}
     before: dict[str, set[str]] = {node_id: set() for node_id in metas}
     for e in pipeline["edges"]:

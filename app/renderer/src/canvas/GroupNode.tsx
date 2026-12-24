@@ -14,6 +14,7 @@ import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 
+import { outputPorts } from "./connection";
 import type { GroupData, OuterPort } from "./groupView";
 import { PortShape, type PortType } from "./PortShape";
 
@@ -53,9 +54,10 @@ export function GroupNode({ data }: NodeProps<GroupNodeType>) {
   const select = useCanvasView((s) => s.select);
   const state = aggregate(data.members.map((id) => runs[id]?.state));
   const typeOf = (p: OuterPort, side: "inputs" | "outputs"): PortType => {
-    const blockId = nodes.find((n) => n.id === p.node)?.data.blockId;
-    const block = blocks?.find((b) => b.block_id === blockId);
-    const port = (side === "inputs" ? block?.inputs : block?.outputs)?.find(
+    const inner = nodes.find((n) => n.id === p.node)?.data;
+    const block = blocks?.find((b) => b.block_id === inner?.blockId);
+    if (block === undefined) return "Spectra";
+    const port = (side === "inputs" ? block.inputs : outputPorts(block, inner?.params)).find(
       (q) => q.port_id === p.port,
     );
     return (port?.port_type ?? "Spectra") as PortType;

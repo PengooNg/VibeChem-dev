@@ -141,6 +141,17 @@ describe("StartScreen with datasets in the project", () => {
     expect(usePipeline.getState().nodes).toEqual([]);
   });
 
+  it("gives the block a port for each output of the dataset, in the same undo step", async () => {
+    engine.datasets = [{ ...CORN, outputs: [{ port_id: "nir" }, { port_id: "uv" }] }];
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: /^Corn/ }));
+    expect(usePipeline.getState().nodes[0]?.data.params).toEqual({
+      dataset_id: "ds_2",
+      output_ports: "nir,uv",
+    });
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+  });
+
   it("reads the list again when the datasets change", async () => {
     engine.datasets = [GASOLINE];
     show();

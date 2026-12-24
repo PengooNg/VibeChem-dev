@@ -280,6 +280,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/imports/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Job */
+        post: operations["start_job_api_v1_projects__project_id__imports_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/imports/jobs/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["get_job_api_v1_projects__project_id__imports_jobs__import_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Job
+         * @description Stop reading and forget the job, with what it read and was not committed.
+         */
+        delete: operations["cancel_job_api_v1_projects__project_id__imports_jobs__import_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/imports/{import_id}/commit": {
         parameters: {
             query?: never;
@@ -746,6 +784,34 @@ export interface components {
             params: components["schemas"]["Params"];
         };
         /**
+         * ColumnStat
+         * @description One column of the import. ``pct_missing`` is 0 to 100; ``duplicate_count`` counts the
+         *     values that occur more than once; ``min`` and ``max`` are for numbers only.
+         */
+        ColumnStat: {
+            /** Duplicate Count */
+            duplicate_count: number;
+            /**
+             * Inferred Type
+             * @enum {string}
+             */
+            inferred_type: "number" | "category" | "text" | "boolean" | "date";
+            /** Max */
+            max: number | null;
+            /** Min */
+            min: number | null;
+            /** N Missing */
+            n_missing: number;
+            /** N Unique */
+            n_unique: number;
+            /** Name */
+            name: string;
+            /** Pct Missing */
+            pct_missing: number;
+            /** Problems */
+            problems: string[];
+        };
+        /**
          * Commit
          * @description ``POST …/imports/{import_id}/commit`` body.
          */
@@ -834,8 +900,12 @@ export interface components {
             created_at: string;
             /** Dataset Id */
             dataset_id: string;
+            /** Factor Columns */
+            factor_columns: string[];
             /** Has Groups */
             has_groups: boolean;
+            /** Info Columns */
+            info_columns: string[];
             /** Metadata Columns */
             metadata_columns: string[];
             /** N Groups */
@@ -846,6 +916,8 @@ export interface components {
             n_variables: number;
             /** Name */
             name: string;
+            /** Outputs */
+            outputs: components["schemas"]["DatasetOutput"][];
             /** Result Key */
             result_key: string;
             /** Signal Unit */
@@ -859,6 +931,16 @@ export interface components {
         DatasetList: {
             /** Datasets */
             datasets: components["schemas"]["DatasetInfo"][];
+        };
+        /** DatasetOutput */
+        DatasetOutput: {
+            axis: components["schemas"]["DatasetAxis"];
+            /** N Variables */
+            n_variables: number;
+            /** Name */
+            name: string;
+            /** Port Id */
+            port_id: string;
         };
         /** Edge */
         Edge: {
@@ -1076,12 +1158,41 @@ export interface components {
             /** Library */
             library: string;
         };
+        /** ImportJobStatus */
+        ImportJobStatus: {
+            /** Done */
+            done: number;
+            /** Elapsed S */
+            elapsed_s: number;
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
+            /** Import Id */
+            import_id: string;
+            preview?: components["schemas"]["ImportPreview"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "reading" | "done" | "failed" | "cancelled";
+            /** Total */
+            total: number;
+        };
         /** ImportPreview */
         ImportPreview: {
+            /** Column Stats */
+            column_stats: components["schemas"]["ColumnStat"][];
             /** Columns */
             columns: string[];
+            /** Decimal */
+            decimal: ("." | ",") | null;
+            /** Delimiter */
+            delimiter: string | null;
             /** Detected Format */
             detected_format: string;
+            /** Encoding */
+            encoding: string | null;
             /** Import Id */
             import_id: string;
             /** N Columns */
@@ -1090,9 +1201,22 @@ export interface components {
             n_rows: number;
             /** Needs Interpolation */
             needs_interpolation: boolean;
+            /**
+             * Orientation
+             * @enum {string}
+             */
+            orientation: "rows" | "columns";
+            /** Orientation Reason */
+            orientation_reason: string | null;
             /** Preview Rows */
             preview_rows: string[][];
+            /** Sheet */
+            sheet: string | null;
+            /** Sheets */
+            sheets: string[];
             suggested_roles: components["schemas"]["SuggestedRoles"];
+            /** Title Rows */
+            title_rows: string[];
             /** Warnings */
             warnings: components["schemas"]["CodedWarning"][];
         };
@@ -1124,13 +1248,42 @@ export interface components {
          */
         Inspect: {
             /**
+             * Combine
+             * @default stack
+             * @enum {string}
+             */
+            combine?: "stack" | "join";
+            /** Decimal */
+            decimal?: ("." | ",") | null;
+            /** Delimiter */
+            delimiter?: string | null;
+            /** Encoding */
+            encoding?: string | null;
+            /**
              * Format Hint
              * @default auto
              * @enum {string}
              */
             format_hint?: "auto" | "csv" | "tsv" | "xlsx" | "jcamp" | "spc" | "spa" | "perkinelmer" | "wdf" | "opus";
+            /** Header Row */
+            header_row?: number | null;
+            /** Join Column */
+            join_column?: string | null;
+            /**
+             * Normalize Numeric Ids
+             * @default false
+             */
+            normalize_numeric_ids?: boolean;
+            /**
+             * Orientation
+             * @default auto
+             * @enum {string}
+             */
+            orientation?: "auto" | "rows" | "columns";
             /** Paths */
             paths: string[];
+            /** Sheet */
+            sheet?: string | null;
         };
         /** IntParam */
         IntParam: {
@@ -1270,7 +1423,11 @@ export interface components {
             format_hint?: "auto" | "csv" | "tsv" | "xlsx" | "jcamp" | "spc" | "spa" | "perkinelmer" | "wdf" | "opus";
             /** Name */
             name: string;
-            /** @default {} */
+            /**
+             * @default {
+             *       "normalize_numeric_ids": false
+             *     }
+             */
             options?: components["schemas"]["MergeOptions"];
             /** Paths */
             paths: string[];
@@ -1282,6 +1439,11 @@ export interface components {
         MergeOptions: {
             /** Metadata */
             metadata?: string[] | null;
+            /**
+             * Normalize Numeric Ids
+             * @default false
+             */
+            normalize_numeric_ids?: boolean;
             /** Sample Id */
             sample_id?: string | null;
         };
@@ -1289,6 +1451,11 @@ export interface components {
         MergeReport: {
             /** Columns */
             columns: string[];
+            /**
+             * Leading Zero Matches
+             * @default 0
+             */
+            leading_zero_matches?: number;
             /** Matched */
             matched: number;
             /** Unmatched Dataset */
@@ -1305,8 +1472,12 @@ export interface components {
             created_at: string;
             /** Dataset Id */
             dataset_id: string;
+            /** Factor Columns */
+            factor_columns: string[];
             /** Has Groups */
             has_groups: boolean;
+            /** Info Columns */
+            info_columns: string[];
             merge: components["schemas"]["MergeReport"];
             /** Metadata Columns */
             metadata_columns: string[];
@@ -1318,6 +1489,8 @@ export interface components {
             n_variables: number;
             /** Name */
             name: string;
+            /** Outputs */
+            outputs: components["schemas"]["DatasetOutput"][];
             /** Result Key */
             result_key: string;
             /** Signal Unit */
@@ -1341,6 +1514,24 @@ export interface components {
             n_components: number;
             /** Y Columns */
             y_columns: string[];
+        };
+        /**
+         * NamedRange
+         * @description One of ``roles.ranges``: a run of numeric columns that becomes an output.
+         */
+        NamedRange: {
+            /** From */
+            from: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @default features
+             * @constant
+             */
+            role?: "features";
+            /** To */
+            to: string;
         };
         /** NativeFallback */
         NativeFallback: {
@@ -1810,25 +2001,37 @@ export interface components {
         };
         /**
          * Roles
-         * @description ``roles`` of the commit body.
+         * @description ``roles`` of the commit body. ``ranges`` may overlap each other and, when given,
+         *     define the outputs of the dataset; else ``spectral_columns`` is its one range.
+         *     ``factors`` and ``info`` are added to ``metadata``.
          */
         Roles: {
             /**
              * Axis Unit
+             * @default index
              * @enum {string}
              */
-            axis_unit: "nm" | "cm-1" | "um" | "index";
+            axis_unit?: "nm" | "cm-1" | "um" | "index";
             /** Class Label */
             class_label: string | null;
+            /** Factors */
+            factors?: string[];
             /** Group Id */
             group_id: string | null;
+            /** Info */
+            info?: string[];
             /** Metadata */
             metadata: string[];
+            /** Ranges */
+            ranges?: components["schemas"]["NamedRange"][] | null;
             /** Sample Id */
             sample_id: string | null;
-            /** Signal Unit */
-            signal_unit: string;
-            spectral_columns: components["schemas"]["SpectralRange"];
+            /**
+             * Signal Unit
+             * @default arbitrary
+             */
+            signal_unit?: string;
+            spectral_columns?: components["schemas"]["SpectralRange"] | null;
             /** Y */
             y: string[];
         };
@@ -2906,6 +3109,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImportPreview"];
                 };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_job_api_v1_projects__project_id__imports_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Inspect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobStatus"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_job_api_v1_projects__project_id__imports_jobs__import_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobStatus"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_job_api_v1_projects__project_id__imports_jobs__import_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error (problem details) */
             default: {

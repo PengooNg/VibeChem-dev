@@ -15,17 +15,28 @@ from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks import default_registry
+from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
 from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.errors import ErrorParam, VibeChemError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.executor import Executor, ProcessExecutor, default_workers
 from vibechem_engine.formats import PipelineFile, load_pipeline
-from vibechem_engine.graph import GraphIssue, target_issues, unsupervised_model_issues
+from vibechem_engine.graph import (
+    GraphIssue,
+    known_metas,
+    target_issues,
+    unsupervised_model_issues,
+)
 from vibechem_engine.ports import edge_rule, is_compatible
 from vibechem_engine.runners import PipelineRun, run_pipeline
+
+type NodeData = SpectralDataset | Mapping[str, SpectralDataset]
+"""The data of one ``dataset_id``: one dataset, or its outputs by port id (§4.3)."""
 
 __all__ = [
     "DATASET_BLOCK",
@@ -109,7 +120,9 @@ class Pipeline:
                 issues.append(GraphIssue(error.code, node["node_id"], params=error.params))
         issues += self._promoted_param_issues(nodes_by_id)
         compiled = compile_pipeline(self.document, self.registry)
-        issues += [*compiled.issues, *self._conversion_issues()]
+        # a bad ``output_ports`` type is found by the parameter check and by the graph rules
+        issues += [i for i in compiled.issues if i not in issues]
+        issues += self._conversion_issues()
         issues += unsupervised_model_issues(self.document, self.registry)
         known = contents or {}
         sources = {
@@ -140,11 +153,7 @@ class Pipeline:
 
     def _conversion_issues(self) -> list[GraphIssue]:
         # shortcut: implicit §4.4 conversions are refused until runners execute them (R71 b, R60 a).
-        types = {
-            n["node_id"]: self.registry.meta(n["block_id"])
-            for n in self.document["nodes"]
-            if n["block_id"] in self.registry
-        }
+        types = known_metas(self.document, self.registry)
         issues: list[GraphIssue] = []
         for e in self.document["edges"]:
             src, dst = types.get(e["from_node"]), types.get(e["to_node"])
@@ -172,15 +181,17 @@ class Pipeline:
 
     def run(
         self,
-        data: Mapping[str, SpectralDataset] | None = None,
+        data: Mapping[str, NodeData] | None = None,
         *,
         seed: int = 0,
         max_workers: int | None = None,
         executor: Executor | None = None,
     ) -> PipelineRun:
-        """Run the pipeline; ``data`` maps each ``dataset_id`` to its dataset.
+        """Run the pipeline; ``data`` maps each ``dataset_id`` to its dataset, or to its
+        outputs by port id (``load_dataset_outputs``) when a node names ``output_ports``.
 
-        Raises ``DataMismatch`` for a ``dataset_id`` without data or data no node uses, and
+        Raises ``DataMismatch`` for a ``dataset_id`` without data, data no node uses, outputs
+        a node names but ``data`` lacks, or outputs of one dataset with different rows, and
         ``PipelineInvalid`` for a pipeline with error issues (``validate``); both are ``ValueError``. A failed node does not raise: see
         ``PipelineRun.status`` and ``PipelineRun.errors``. Without ``executor`` a process
         pool of ``max_workers`` (default: the physical cores) runs the tasks.
@@ -190,7 +201,7 @@ class Pipeline:
         unused = sorted(set(data) - set(self.dataset_ids))
         if missing or unused:
             raise DataMismatch(f"data missing for {missing}, not used by any node: {unused}")
-        contents = {dataset_id: _targets(dataset) for dataset_id, dataset in data.items()}
+        contents = {dataset_id: _targets(_first(value)) for dataset_id, value in data.items()}
         errors = [i for i in self.validate(contents) if i.severity == "error"]
         if errors:
             codes = ", ".join(sorted({i.code for i in errors}))
@@ -198,7 +209,7 @@ class Pipeline:
             invalid.args = (f"pipeline is invalid: {codes}",)
             raise invalid
         compiled = compile_pipeline(self.document, self.registry)
-        sources = {n["node_id"]: {"spectra": data[_dataset_id(n)]} for n in self._sources()}
+        sources = {n["node_id"]: _node_outputs(n, data[_dataset_id(n)]) for n in self._sources()}
         if executor is not None:
             return run_pipeline(
                 compiled, self.document, self.registry, sources, executor, root_seed=seed
@@ -216,6 +227,27 @@ class Pipeline:
 
 def _dataset_id(node: Mapping[str, Any]) -> str:
     return str(node.get("params", {}).get("dataset_id", "dataset"))
+
+
+def _first(value: NodeData) -> SpectralDataset:
+    return value if isinstance(value, SpectralDataset) else next(iter(value.values()))
+
+
+def _node_outputs(node: Mapping[str, Any], value: NodeData) -> dict[str, SpectralDataset]:
+    """The outputs of data node ``node``; ``spectra`` is the first (or only) one of ``value``."""
+    first = _first(value)
+    given: Mapping[str, SpectralDataset] = {} if isinstance(value, SpectralDataset) else value
+    ports = dataset_output_ports(node.get("params", {}))
+    if missing := sorted(set(ports) - {DATASET_PORT} - set(given)):
+        raise DataMismatch(f"node {node['node_id']!r}: no data for the outputs {missing}")
+    found = {p: first if p == DATASET_PORT else given[p] for p in ports}
+    # the leakage rules take the outputs of a data node for the same rows
+    for port_id, output in found.items():
+        if output.source_id != first.source_id or not np.array_equal(
+            output.row_index, first.row_index
+        ):
+            raise DataMismatch(f"node {node['node_id']!r}: output {port_id!r} has other rows")
+    return found
 
 
 def _targets(data: SpectralDataset) -> set[str]:

@@ -69,6 +69,7 @@ import { CanvasNotes } from "./CanvasNotes";
 import {
   compatiblePorts,
   matchingPort,
+  outputPorts,
   type PortPair,
   refusal,
   refusalText,
@@ -272,9 +273,11 @@ function CanvasControls({
 interface SkeletonCanvasProps {
   /** Focus the first field of the Inspector dock (double-click on a block, T4.07). */
   onInspect?: () => void;
+  /** Open "Change data source" (double-click on a Dataset block); without it: `onInspect`. */
+  onOpenChangeDataSource?: (nodeId: string) => void;
 }
 
-export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
+export function SkeletonCanvas({ onInspect, onOpenChangeDataSource }: SkeletonCanvasProps) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const portTypes = usePortTypes();
@@ -680,8 +683,10 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
           } else {
             const fromBlock = blocks?.find((b) => b.block_id === sourceNode.data.blockId);
             const destBlock = blocks?.find((b) => b.block_id === destNode.data.blockId);
+            const outputs =
+              fromBlock === undefined ? [] : outputPorts(fromBlock, sourceNode.data.params);
             const firstOut =
-              fromSide === "source" ? end.fromHandle.id : (fromBlock?.outputs[0]?.port_id ?? null);
+              fromSide === "source" ? end.fromHandle.id : (outputs[0]?.port_id ?? null);
             const firstIn =
               fromSide === "target" ? end.fromHandle.id : (destBlock?.inputs[0]?.port_id ?? null);
             const reason = why({
@@ -704,11 +709,15 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
       // A wire let go on the empty canvas opens quick insert, filtered to blocks it can feed.
       if (target?.closest(".react-flow__node, .react-flow__panel") === null) {
         const { nodeId, id, type: side } = end.fromHandle;
-        const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
-        const block = blocks?.find((b) => b.block_id === blockId);
-        const port = (side === "source" ? block?.outputs : block?.inputs)?.find(
-          (p) => p.port_id === id,
-        );
+        const data = nodes.find((n) => n.id === nodeId)?.data;
+        const block = blocks?.find((b) => b.block_id === data?.blockId);
+        const ports =
+          block === undefined
+            ? []
+            : side === "source"
+              ? outputPorts(block, data?.params)
+              : block.inputs;
+        const port = ports.find((p) => p.port_id === id);
         if (port !== undefined) {
           openInsert(
             { x: point.clientX, y: point.clientY },
@@ -867,7 +876,11 @@ export function SkeletonCanvas({ onInspect }: SkeletonCanvasProps) {
           onNodesChange(
             nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === node.id })),
           );
-          onInspect?.();
+          if (node.data.blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
+            onOpenChangeDataSource(node.id);
+          } else {
+            onInspect?.();
+          }
         }}
         onNodeClick={(_, node) => {
           if (node.type === "library") useCanvasView.getState().select(null);

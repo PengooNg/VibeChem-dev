@@ -287,9 +287,22 @@ The desktop engine reads files directly from disk (Electron passes paths from th
 
 **Step 1 — `POST /projects/{project_id}/imports`** → `200`
 ```json
-{ "paths": ["D:/data/honey_nir.csv"], "format_hint": "auto" }
+{
+  "paths": ["D:/data/honey_nir.csv"],
+  "format_hint": "auto",
+  "sheet": null,
+  "delimiter": null,
+  "encoding": null,
+  "decimal": null,
+  "orientation": "auto",
+  "header_row": null,
+  "combine": "stack",
+  "join_column": null,
+  "normalize_numeric_ids": false
+}
 ```
-Response:
+All fields except `paths` are optional (defaults shown). For non-blocking UI reads with progress and Cancel (F-01, `plan_phase7.md` §7.5), `POST /projects/{project_id}/imports/jobs` accepts the same body and returns `202` `{ "import_id", "status": "reading", "done", "total", "elapsed_s" }`; `GET /projects/{project_id}/imports/jobs/{import_id}` polls `{ "import_id", "status", "done", "total", "elapsed_s", "preview"?, "error"? }`; `DELETE /projects/{project_id}/imports/jobs/{import_id}` cancels the active read (`204`).
+Response (`ImportPreview`):
 ```json
 {
   "import_id": "imp_01JD8S…",
@@ -307,10 +320,31 @@ Response:
     "spectral_columns": { "from": "1100", "to": "2498", "count": 1557, "axis_unit": "nm" }
   },
   "warnings": [ { "code": "IMPORT_DUPLICATE_SAMPLE_IDS", "params": { "count": 3 } } ],
-  "needs_interpolation": false
+  "needs_interpolation": false,
+  "sheets": [],
+  "sheet": null,
+  "encoding": "utf-8",
+  "delimiter": ",",
+  "decimal": ".",
+  "orientation": "rows",
+  "orientation_reason": null,
+  "title_rows": [],
+  "column_stats": [
+    {
+      "name": "Sample",
+      "inferred_type": "text",
+      "n_missing": 0,
+      "pct_missing": 0.0,
+      "n_unique": 237,
+      "min": null,
+      "max": null,
+      "duplicate_count": 3,
+      "problems": ["duplicate_ids"]
+    }
+  ]
 }
 ```
-`columns` lists every column of the import in file order and is parallel to each `preview_rows` entry (R114 (a), T6.03b): the import screen shows the names above the cells and which columns each role leaves out.
+`preview_rows` returns up to 20 rows (`PREVIEW_ROWS = 20`, Stage 5 §7.2). `columns` lists every column of the import in file order and is parallel to each `preview_rows` entry and `column_stats` (R114 (a), T6.03b, Stage 5 §7.2). `combine`: `"stack"` (default; concatenate rows across files) or `"join"` (merge side-by-side by `join_column` / suggested sample ID, optionally matching leading-zero numeric IDs when `normalize_numeric_ids: true`). Missing-value words `NA`, `-`, `n.d.` (case-insensitive) parse as missing (`NaN`) in numeric columns.
 `format_hint`: `auto` | `csv` | `tsv` | `xlsx` | `jcamp` | `spc` | `spa` | `perkinelmer` | `wdf` | `opus` *(the last four proposed T1.06b)*. Role suggestions and parsing rules for CSV/TSV/Excel (comment lines, headerless axis + spectra files, the spectral column run, the axis-unit guess) are documented in `vibechem_core/io/table.py` (T1.05); JCAMP-DX (`.jdx`, `.dx`, `.jcamp`) and Galactic SPC (`.spc`) rules in `vibechem_core/io/jcamp.py` and `io/spc.py` (T1.06), Thermo OMNIC SPA (`.spa`), PerkinElmer (`.sp`), Renishaw WiRE (`.wdf`) and Bruker OPUS (`.0`, `.1`, …) rules in `io/spa.py`, `io/perkinelmer.py`, `io/wdf.py` and `io/opus.py` (T1.06b; maps and data series → `IMPORT_FILE_INVALID` reason `unsupported`; the OPUS data block is the file's first unless the reader's `block` option asks for absorbance, sample or reference — not yet an API field): one row per spectrum (per SPC subfile, per WDF spectrum), a `title` text column, spectral columns named by their axis value, the axis unit taken from the file when it is nm, cm⁻¹ or µm. `axis_unit` is a guess the user confirms at commit. Multiple paths are concatenated (Multifile behaviour, `vibechem_core/io/multifile.py`): a `source_file` text column first, columns matched by name, spectral columns by axis value on the union axis; axis mismatch (also between the subfiles of one SPC file) → warning `IMPORT_AXIS_MISMATCH` + `needs_interpolation: true` *(proposed T1.06)*.
 
 **Step 2 — `POST /projects/{project_id}/imports/{import_id}/commit`** → `201` dataset
@@ -323,13 +357,19 @@ Response:
     "y": ["Adulteration_pct"],
     "class_label": null,
     "metadata": ["Origin"],
+    "factors": ["Origin"],
+    "info": [],
     "spectral_columns": { "from": "1100", "to": "2498" },
+    "ranges": [
+      { "name": "NIR 1100-2498", "from": "1100", "to": "2498", "role": "features" }
+    ],
     "axis_unit": "nm",
     "signal_unit": "absorbance"
   },
   "interpolate_to": null
 }
 ```
+*(Updated Stage 5, `plan_phase7.md` §7.2–§7.4):* `axis_unit` defaults to `"index"` and `signal_unit` defaults to `"arbitrary"` (the import window does not ask for units or signal type). `factors` and `info` are optional subsets stored inside `metadata` and exposed as `factor_columns` and `info_columns` on `DatasetInfo`. When `ranges` is given (one or more named numeric runs), overlapping spectral ranges are allowed (lifting the one-role-per-column rule across `ranges`). One range creates one output; multiple named ranges store extra named `Spectra` outputs on the same dataset sharing `source_id`, `row_index`, targets, and groups so leakage checks still hold.
 Dataset object (also `GET …/datasets/{dataset_id}`):
 ```json
 {
@@ -342,6 +382,11 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
   "y_columns": ["Adulteration_pct"],
   "class_columns": [],
   "metadata_columns": ["Origin"],
+  "factor_columns": ["Origin"],
+  "info_columns": [],
+  "outputs": [
+    { "port_id": "spectra", "name": "NIR 1100-2498", "n_variables": 1557, "axis": { "unit": "nm", "min": 1100.0, "max": 2498.0, "step": 0.9 } }
+  ],
   "has_groups": true,
   "n_groups": 80,
   "source_files": [ { "path": "D:/data/honey_nir.csv", "sha256": "9f2c…" } ],
@@ -362,13 +407,14 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
   "name": "Honey NIR 2026 + lab results",
   "options": {
     "sample_id": "Sample",
-    "metadata": ["Origin", "Harvest_date"]
+    "metadata": ["Origin", "Harvest_date"],
+    "normalize_numeric_ids": false
   }
 }
 ```
-The table is read like an import (same readers, `format_hint`, `source_files`). `options.sample_id` names its sample-ID column (default: the reader's suggestion, where the table has one; `null` → `422 REQUEST_INVALID` at `body.options.sample_id`); `options.metadata` lists the columns to add (default: every column the reader suggests as metadata). Merge rules:
+The table is read like an import (same readers, `format_hint`, `source_files`). `options.sample_id` names its sample-ID column (default: the reader's suggestion, where the table has one; `null` → `422 REQUEST_INVALID` at `body.options.sample_id`); `options.metadata` lists the columns to add (default: every column the reader suggests as metadata); `options.normalize_numeric_ids` (`false` default, Stage 5 §7.3) matches digit-only IDs ignoring leading zeros (`01` = `1`). Merge rules:
 - Rows pair by **sample ID only**, never by position. Every dataset sample ID must appear at most once in the table (`IMPORT_DUPLICATE_SAMPLE_IDS` otherwise); a repeated ID is a `422 REQUEST_INVALID`.
-- IDs present on one side only are reported, never guessed: response `merge.unmatched_dataset` (samples of the dataset with no table row; they get NaN in a merged numeric column and `""` in a merged text column, and keep every other metadata column) and `merge.unmatched_table` (table rows with no dataset sample; they are not added).
+- IDs present on one side only are reported, never guessed: response `merge.unmatched_dataset` (samples of the dataset with no table row; they get NaN in a merged numeric column and `""` in a merged text column, and keep every other metadata column), `merge.unmatched_table` (table rows with no dataset sample; they are not added), and `merge.leading_zero_matches` (count of unmatched dataset IDs that `normalize_numeric_ids: true` would match).
 - A merged column is replaced for the whole dataset: matched samples take the table value, unmatched samples the NaN/`""` above. Metadata columns not in `options.metadata` stay unchanged.
 - Datasets are immutable (§6.2), so a merge writes a **new** dataset (`data/<new_dataset_id>/`) with the merged metadata and returns its dataset object plus `merge: { "matched": 238, "unmatched_dataset": ["S004"], "unmatched_table": ["S999"], "columns": ["Origin", "Harvest_date"] }`. The source dataset is unchanged.
 
@@ -677,7 +723,7 @@ Rendering: pixel size = `round(width_mm ÷ 25.4 × dpi)` × `round(height_mm ÷ 
 }
 ```
 `applicability` fields *(T6.13a)*: `n_samples`; `n_outside_t2` and `n_outside_q` count the rows above the T² and Q limits of §6.4; `axis_check` is `"ok"` (an axis mismatch is an error, below); `y_range_warning` as §6.4. The result `result_key` is a `Table` (§4.2) with the columns `row_index`, `sample_id`, `y_pred_<column>`, `t2`, `q`, `outside_t2`, `outside_q`, `outside_y_range` (booleans per row). `dataset_id` must be a dataset of the project (`404 DATASET_NOT_FOUND`); a `model_path` that is not an absolute path to a file → `422 REQUEST_INVALID` (`body.model_path`). The prediction runs inside the POST (a package and one dataset are small next to a run), which returns `202`; the first GET already shows `succeeded`. A package or axis error is returned by the POST itself.
-Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Data in another `signal_unit` than the training data → `422 MODEL_SIGNAL_UNIT_MISMATCH` with `params.expected` / `params.found` (the two units) *(bug #228)*. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
+Axis mismatch the model can't handle (another unit, point count or values, relative tolerance 1e-9) → `422 MODEL_AXIS_MISMATCH` with `params.expected` / `params.found` (`"<p> points, <first> to <last> <unit>"`). Data in another explicit `signal_unit` than the training data → `422 MODEL_SIGNAL_UNIT_MISMATCH` with `params.expected` / `params.found` (the two units) *(bug #228)*; when either side is `"arbitrary"` (Stage 5 §7.3 default), prediction proceeds with a warning rather than blocking. On a multi-range dataset, the output whose axis matches the model is chosen automatically. Packages are loaded without pickle (ADR-007); invalid manifest → `422 MODEL_PACKAGE_INVALID`.
 
 ### 2.11 Cache
 **`GET …/cache`** → `{ "size_bytes": 1830492011, "cap_bytes": 5368709120, "entries": 4120 }`
@@ -760,7 +806,7 @@ Fields are the logical content; storage in the cache is `.npy` for arrays and Ar
 | `spatial` | `{ "height": int, "width": int, "pixel": int64[n], "cube_id": str }` \| null | Set only when the rows were unfolded from an `ImageCube` (§4.4); `pixel` = row-major pixel index |
 | `history` | str[] | Applied steps, e.g. `"SNV(ddof=1)"` |
 
-**Averaged rows (`data.average`, T6.03a; updated D3 Quan 2026-12-14; METHODS.md#average).** One row per group, in first-appearance order of the chosen `group_by` key (`group_ids`, `classes`, a `metadata` column `group_column`, `sample_id`, or `all`): `sample_id` = the group label, `row_index` = the first member's `row_index`, `group_ids` = the group label, `spatial` = null (averaged pixels have no position). `y` and numeric metadata are aggregated like `X` (integer metadata widens to `float64`; RISKS.md R134); mixed `classes` follow `class_conflict` (`drop`, `majority`, `first`, or `error`).
+**Averaged rows (`data.average`, T6.03a; updated D3 Quan 2026-12-14 & Stage 5 §7.6; METHODS.md#average).** One row per group, in first-appearance order of the chosen `group_by` key (`group_ids`, `classes`, a `metadata` column or comma-separated Replicate/Factor combination in `group_column` joined with `" × "` such as `"Cultivar × Farm"`, `sample_id`, or `all`): `sample_id` = the group label, `row_index` = the first member's `row_index`, `group_ids` = the original replicate `group_id` when every member of an averaged row shares one (preserving replicate provenance for downstream grouped CV), else the group label, `spatial` = null (averaged pixels have no position). `y` and numeric metadata are aggregated like `X` (integer metadata widens to `float64`; RISKS.md R134); mixed `classes` follow `class_conflict` (`drop`, `majority`, `first`, or `error`). Combined `" × "` factor/replicate grouping also works in `split.by_group`, `validate.group_kfold`, and `validate.monte_carlo`.
 
 Result summary `content` (§2.8): `{ "shape": [n, p], "axis": {unit, min, max}, "signal_unit", "y_columns", "has_classes", "has_groups", "has_spatial" }`.
 
@@ -799,7 +845,7 @@ Summary `content`: `{ "kind", "producer", "n_fitted": n, ... block-specific (e.g
 | `seed` | int \| null | Seed used (null for deterministic schemes) |
 
 Summary `content`: `{ "scheme", "n_folds", "n_repeats", "n_samples", "groups_respected" }`.
-Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` entries *(T1.10)*. Hold-out split blocks set `groups_respected: false` when the input has `group_ids` and `group_aware` is off; the engine turns that into `VALIDATION_GROUPS_IGNORED`. A block with several data outputs returns a dict keyed by output `port_id` (accepted, Quan 2026-11-26); a block with one output returns the object itself. CV fold blocks (T1.11) set `groups_respected: false` when the input has `group_ids` and the scheme ignores them (k-fold, venetian blinds, contiguous blocks, repeated k-fold); leave-one-out with groups is leave-one-group-out, and group k-fold `requires: ["groups"]`.
+Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` entries *(T1.10)*. Hold-out split blocks set `groups_respected: false` when the input has `group_ids` and `group_aware` is off; the engine turns that into `VALIDATION_GROUPS_IGNORED`. A block with several data outputs returns a dict keyed by output `port_id` (accepted, Quan 2026-11-26); a block with one output returns the object itself. CV fold blocks (T1.11) set `groups_respected: false` when the input has `group_ids` and the scheme ignores them (k-fold, venetian blinds, contiguous blocks, repeated k-fold); leave-one-out with groups is leave-one-group-out, and group k-fold `requires: ["groups"]`. Group k-fold and Monte-Carlo CV grouped by `classes` or `metadata` set `groups_respected: false` when a fold splits a `group_ids` group, as `split.by_group` does *(Stage 5)*.
 
 **`Results`**
 | Field | Type | Notes |
@@ -837,6 +883,7 @@ Inputs: `port_id`, `port_type`, `required`, `multiple` (already in §2.3) plus t
 | `refit_per_fold` | false | Only on `Model`/`Transform` inputs of validation blocks: the upstream subgraph that produced this state is re-fitted per fold (§4.6) instead of being applied as is |
 
 `port_id` is `snake_case`, unique per direction within a block. i18n: `blocks.<block_id>.ports.<port_id>` (label) and `….tip`.
+*(Stage 5, `plan_phase7.md` §7.4):* A `data.dataset` node with non-empty `params.output_ports` (comma-separated `snake_case` port ids matching the committed dataset's named ranges) exposes each named port as a `Spectra` output port instead of only `spectra`. All outputs of one `data.dataset` node share the same `source_id`, `row_index`, targets, and groups so §4.6 leakage checks treat them as one data source. Missing values are removed per output (METHODS.md N1). A `.vcm` export (§2.9) takes one output: the package stores a plain data node whose `spectra` is the output the model was trained on, and a model whose own inputs or cross-validation folds use several outputs is refused (`422 REQUEST_INVALID` at `body.node_id`).
 
 ### 4.4 Compatibility rules
 An edge `from_type → to_type` is valid if the types are equal **or** the pair is listed here. Everything else → `PIPELINE_PORT_TYPE_MISMATCH` (params `from_port`, `to_port`, `from_type`, `to_type`, §1 error body). Rules are returned by `GET /port-types` as `compatibility`.
@@ -1111,7 +1158,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PROJECT_PATH_NOT_WRITABLE` | 422 | `engine/project` | No write permission |
 | `PROJECT_ALREADY_OPEN` | 409 | `engine/project` | Another project is open |
 | `IMPORT_FORMAT_UNKNOWN` | 422 | `core/io` | File type not recognised (`params.format`: the extension or `format_hint`) |
-| `IMPORT_FILE_INVALID` | 422 | `core/io` | The file cannot be read as a table: `params.reason` ∈ `encoding` (not UTF-8), `empty` (also: a spectrum with fewer than 2 points), `no_spectra` (headerless file with one column), `row_length` (+ `row`, `expected`, `found`), `duplicate_column` (+ `column`; also a clash between merged files), `corrupt` (unreadable Excel, JCAMP-DX, SPC, SPA, PerkinElmer, WDF or OPUS file, e.g. truncated, or a point count that disagrees with the header) *(proposed T1.05; vendor formats T1.06b)*; `unsupported` (+ `feature` ∈ `compound`, `peak_table` for JCAMP-DX, `spc_version` + `version` for SPC; `wdf_map` for WDF maps, `opus_block` + `block` and `opus_series` for OPUS *(proposed T1.06b)*), `axis` (axis values not finite and strictly monotonic) *(proposed T1.06)* |
+| `IMPORT_FILE_INVALID` | 422 | `core/io` | The file cannot be read as a table: `params.reason` ∈ `encoding` (not UTF-8), `empty` (also: a spectrum with fewer than 2 points), `no_spectra` (headerless file with one column), `row_length` (+ `row`, `expected`, `found`), `duplicate_column` (+ `column`; also a clash between merged files), `no_id_match` (+ `leading_zero_matches`: a file joined by sample ID shares no ID with the files before it; the number of samples that `normalize_numeric_ids: true` would match, 0 if none) *(Stage 5)*, `corrupt` (unreadable Excel, JCAMP-DX, SPC, SPA, PerkinElmer, WDF or OPUS file, e.g. truncated, or a point count that disagrees with the header) *(proposed T1.05; vendor formats T1.06b)*; `unsupported` (+ `feature` ∈ `compound`, `peak_table` for JCAMP-DX, `spc_version` + `version` for SPC; `wdf_map` for WDF maps, `opus_block` + `block` and `opus_series` for OPUS *(proposed T1.06b)*), `axis` (axis values not finite and strictly monotonic) *(proposed T1.06)* |
 | `IMPORT_DUPLICATE_SAMPLE_IDS` | warning | `core/io` | Repeated sample IDs (`params.count`: number of IDs that occur more than once) |
 | `IMPORT_NON_NUMERIC_VALUES` | warning | `core/io` | Spectral cells that are empty or not finite numbers, read as NaN (`params.count`, `params.column`: the first such column) *(proposed T1.05)* |
 | `IMPORT_AXIS_MISMATCH` | warning | `core/io` | Spectra on different axes were put on the union axis, missing points NaN; the import result has `needs_interpolation: true` (`params.axes`: number of distinct axes) *(proposed T1.06)* |

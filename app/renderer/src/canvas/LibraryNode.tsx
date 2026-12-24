@@ -34,7 +34,7 @@ import {
   type RingRunControl,
   type WidgetPort,
 } from "./BlockWidget";
-import { portLabel, refusal, toConnection } from "./connection";
+import { outputPorts, portLabel, refusal, toConnection } from "./connection";
 import { type ArcSide, DOT_RADIUS, orderConnectedPorts } from "./nodeGeometry";
 import { NodeMarkers } from "./NodeMarkers";
 import { usePortTypes } from "./usePortTypes";
@@ -166,9 +166,12 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const blockerData = usePipeline((s) => s.nodes.find((n) => n.id === blockerId)?.data);
   const block = blocks?.find((b) => b.block_id === data.blockId);
 
-  // React Flow measures handles once: tell it when dots move along an arc.
+  const outputs = block === undefined ? [] : outputPorts(block, data.params);
+
+  // React Flow measures handles once: tell it when dots move along an arc, come or go.
   const updateNodeInternals = useUpdateNodeInternals();
-  const layout = `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}`;
+  const ports = outputs.map((p) => p.port_id).join();
+  const layout = `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}|${ports}`;
   useEffect(() => {
     updateNodeInternals(id);
   }, [id, layout, updateNodeInternals]);
@@ -183,7 +186,8 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     const wire = from === null ? null : toConnection(from, { nodeId: id, id: port, type });
     if (wire === null || compatibility === undefined) return undefined;
     // Read, not subscribed: a subscription would redraw every node on every drag frame.
-    return refusal(wire, usePipeline.getState().nodes, edges, blocks, compatibility) === null;
+    const { nodes } = usePipeline.getState();
+    return refusal(wire, nodes, edges, blocks, compatibility) === null;
   };
   const widgetPorts = (
     list: readonly BlockSummary["outputs"][number][],
@@ -261,7 +265,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     .map((i) => issueText(i, block.block_id, t));
 
   const handle = (port: WidgetPort, side: PortSide, place: PortPlace) => {
-    const siblings = side === "in" ? block.inputs : block.outputs;
+    const siblings = side === "in" ? block.inputs : outputs;
     return (
       <Handle
         id={port.name}
@@ -299,7 +303,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         selected={selected}
         fitted={block.fitted}
         inputs={widgetPorts(block.inputs, "target", wiredIn)}
-        outputs={widgetPorts(block.outputs, "source", wiredOut)}
+        outputs={widgetPorts(outputs, "source", wiredOut)}
         scale={scale}
         runControl={runControl}
         portSlot={handle}

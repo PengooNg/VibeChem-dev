@@ -237,3 +237,30 @@ describe("palette", () => {
     expect(state().edges).toMatchObject([{ source: "nd_1", target: "nd_2" }]);
   });
 });
+
+describe("double-click on a block", () => {
+  it("opens the data source of a Dataset, and the Inspector field of any other block", async () => {
+    draw([
+      [0, 0],
+      [400, 0],
+    ]);
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n, i) => (i === 0 ? { ...n, data: { blockId: "data.dataset" } } : n)),
+    }));
+    const [onInspect, onOpenChangeDataSource] = [vi.fn(), vi.fn()];
+    render(<SkeletonCanvas {...{ onInspect, onOpenChangeDataSource }} />);
+    const drawn = (id: string) =>
+      waitFor(() => {
+        const element = document.querySelector(`.react-flow__node[data-id="${id}"]`);
+        if (element === null) throw new Error(`no ${id}`);
+        return element;
+      });
+    fireEvent.doubleClick(await drawn("nd_1"));
+    expect(onOpenChangeDataSource).toHaveBeenCalledExactlyOnceWith("nd_1");
+    expect(onInspect).not.toHaveBeenCalled();
+    expect(state().nodes.map((n) => n.selected)).toEqual([true, false]);
+    fireEvent.doubleClick(await drawn("nd_2"));
+    expect(onInspect).toHaveBeenCalledOnce();
+    expect(onOpenChangeDataSource).toHaveBeenCalledOnce();
+  });
+});

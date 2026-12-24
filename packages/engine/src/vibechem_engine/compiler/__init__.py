@@ -47,7 +47,7 @@ from vibechem_engine.compiler.leakage import (
     split_nodes,
     upstream,
 )
-from vibechem_engine.graph import GraphIssue, validate_graph
+from vibechem_engine.graph import GraphIssue, node_meta, validate_graph
 from vibechem_engine.ports import RuleName, edge_rule
 
 __all__ = [
@@ -261,7 +261,7 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
     issues = validate_graph(pipeline, registry)
     if any(i.severity == "error" for i in issues):
         return CompiledPipeline((), {}, tuple(issues))
-    metas = {n["node_id"]: registry.meta(n["block_id"]) for n in pipeline["nodes"]}
+    metas = {n["node_id"]: node_meta(n, registry) for n in pipeline["nodes"]}
     edges = tuple(pipeline["edges"])
     predecessors: dict[str, set[str]] = {node_id: set() for node_id in metas}
     for e in edges:
@@ -288,16 +288,22 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
                 plans[node_id] = plan
             else:
                 issues += plan
-    sources = {
-        n["node_id"]: json.dumps([n["block_id"], n.get("params", {})], sort_keys=True)
-        for n in pipeline["nodes"]
-    }
+    sources = {n["node_id"]: _source_identity(n) for n in pipeline["nodes"]}
     issues += fitted_before(metas, g.incoming, g.rank, split_nodes(edges))
     issues += row_leaks(metas, g.incoming, g.rank, [p.scope() for p in plans.values()], sources)
     issues = list({(i.code, i.node_id, i.port_id): i for i in issues}.values())
     if any(i.severity == "error" for i in issues):
         return CompiledPipeline((), {}, tuple(issues))
     return CompiledPipeline(tuple(tasks), plans, tuple(issues))
+
+
+def _source_identity(node: Mapping[str, Any]) -> str:
+    """What the leakage rules compare to tell whether two data nodes hold the same rows.
+
+    Every output of a dataset has the same rows, so ``output_ports`` does not count.
+    """
+    params = {k: v for k, v in node.get("params", {}).items() if k != "output_ports"}
+    return json.dumps([node["block_id"], params], sort_keys=True)
 
 
 def _fold_plan(g: _Graph, node_id: str, refit: Edge) -> FoldPlan | list[GraphIssue]:

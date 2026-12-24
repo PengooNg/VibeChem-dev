@@ -103,7 +103,8 @@
         "tip": "Brings spectra and their reference values into the pipeline. Start every pipeline with it.",
         "search": "data, spectra, import, table, samples",
         "params": {
-          "dataset_id": "Dataset"
+          "dataset_id": "Dataset",
+          "output_ports": "Output ports"
         }
       },
       "select": {
@@ -693,7 +694,12 @@
         "params": {
           "k": "Folds (k)",
           "shuffle": "Shuffle rows",
-          "seed": "Random seed"
+          "seed": "Random seed",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column"
         }
       },
       "grid_search": {
@@ -763,6 +769,11 @@
           "test_fraction": "Validation fraction",
           "n_test": "Validation samples",
           "group_aware": "Keep groups together",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
           "seed": "Random seed"
         }
       },
@@ -1480,7 +1491,8 @@
         "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected.",
         "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
         "axis": "The spectral axis headers are out of order or missing a header row. Check the first row and wavelength columns.",
-        "corrupt": "The file is damaged and cannot be read."
+        "corrupt": "The file is damaged and cannot be read.",
+        "no_id_match": "No ID is the same in all files. Check the ID column, or treat 01 and 1 as the same."
       },
       "format_unknown": "VibeChem cannot read {{format}} files.",
       "not_found": "Pick the file again.",
@@ -1488,7 +1500,9 @@
         "y": "A reference value column holds text. Give it another role.",
         "spectral_columns": "The first and last column must be spectral columns of this file, in file order.",
         "roles": "These roles do not fit the file: check for repeated sample IDs, axis values out of order, or a column used twice.",
-        "paths": "The file cannot be opened."
+        "paths": "The file cannot be opened. {{detail}}",
+        "body": "The files cannot be read with these settings: {{detail}}",
+        "ranges": "The first and last column of every range must be numeric columns of this file, in file order."
       }
     },
     "dataset": {
@@ -1783,7 +1797,29 @@
     "output_title": "Output preview",
     "output_empty": "Run this block to preview its output.",
     "output_shape": "{{rows, number}} × {{cols, number}}",
-    "dataset_none": "(no dataset)"
+    "dataset_none": "(no dataset)",
+    "change_source": {
+      "open": "Change data source…",
+      "title": "Change data source",
+      "description": "Choose an imported dataset for this block, or import a new source.",
+      "loading": "Loading datasets…",
+      "empty": "This project has no imported datasets yet.",
+      "current": "In use",
+      "targets": "Y: {{names}}",
+      "classes": "Class: {{names}}",
+      "groups": "Groups: {{n, number}}",
+      "outputs": "Outputs: {{n, number}}",
+      "import_new": "Import new source…",
+      "cancel": "Cancel"
+    },
+    "group_picker": {
+      "columns": "Group by columns",
+      "replicate": "Replicate",
+      "comma": "A column with a comma in its name cannot be used here.",
+      "placeholder": "Column names, separated by commas",
+      "none": "No column chosen yet.",
+      "preview": "Groups:"
+    }
   },
   "drawer": {
     "title": "Bottom drawer",
@@ -1832,8 +1868,7 @@
     "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} cores",
     "tip_ram": "RAM {{used}} / {{total}} GB",
     "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
-    "aria_value": "{{label}} {{percent}}%",
-    "aria_waiting": "{{label}}: waiting for data"
+    "aria_value": "{{label}} {{percent}}%"
   },
   "run_error": {
     "unknown": "This block failed with an unexpected error. The engine log has the details.",
@@ -1921,29 +1956,8 @@
     "pick_filter": "Data files (CSV, Excel, JCAMP, SPC, SPA, SP, WDF, OPUS)",
     "pick_all_files": "All files",
     "title": "Import data",
-    "shape": "{{rows, number}} rows × {{columns, number}} columns",
     "name": "Dataset name",
     "columns": "Column roles",
-    "role": {
-      "sample_id": "Sample ID",
-      "group_id": "Group",
-      "y": "Reference value (y)",
-      "class_label": "Class",
-      "metadata": "Extra information",
-      "ignore": "Leave out"
-    },
-    "spectra": "Spectra",
-    "spectra_found": "Found {{total, number}} spectral columns, {{from}} to {{to}}.",
-    "from": "First column",
-    "to": "Last column",
-    "axis_unit": "Axis unit",
-    "axis": {
-      "nm": "Wavelength (nm)",
-      "cm-1": "Wavenumber (cm⁻¹)",
-      "um": "Wavelength (µm)",
-      "index": "Point index"
-    },
-    "signal_unit": "Signal",
     "no_spectra": "No spectral columns found. The column headers of the spectra must be numbers, such as wavelengths in order.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Repeated sample IDs: {{count}}. Give that column another role, or fix the file.",
@@ -1951,10 +1965,8 @@
     },
     "cancel": "Cancel",
     "submit": "Import",
-    "range_changed": "Spectral columns outside the first and last column are not imported.",
     "empty_hint": "Import a dataset to start building your pipeline.",
     "preview": "Preview (first rows)",
-    "range_changed_columns": "Columns left out of the spectral range: {{columns}}{{more}}.",
     "merge_metadata": "Merge metadata…",
     "pick_merge_title": "Choose a metadata table",
     "merged_name": "{{name}} + metadata",
@@ -1967,7 +1979,122 @@
     "merge_ok": "Metadata merged.",
     "export_data": "Export data…",
     "export_title": "Export dataset",
-    "export_ok": "Data exported."
+    "export_ok": "Data exported.",
+    "description": "Check what each column is, then import. The file is not changed.",
+    "close": "Close import",
+    "files": "Files",
+    "add_files": "Add files…",
+    "drop_hint": "or drop files here. They stay on this computer.",
+    "drop_failed": "The dropped files could not be located. Use “Add files…” instead.",
+    "retry": "Retry",
+    "retry_file": "Retry {{name}}",
+    "remove": "Remove",
+    "remove_file": "Remove {{name}}",
+    "reading": "Reading…",
+    "cancel_reading": "Cancel reading",
+    "read_cancelled": "Reading was cancelled.",
+    "read_in": "Read in {{seconds}} s",
+    "seconds": "{{seconds}} s",
+    "rules": "How the file is read",
+    "rule": {
+      "auto": "Auto",
+      "auto_found": "Auto: {{value}}",
+      "orientation": "Orientation",
+      "rows": "Samples in rows",
+      "in_columns": "Samples in columns",
+      "decimal": "Decimal",
+      "delimiter": "Delimiter",
+      "encoding": "Encoding",
+      "point": "Point (.)",
+      "comma": "Comma (,)",
+      "semicolon": "Semicolon (;)",
+      "tab": "Tab",
+      "space": "Space"
+    },
+    "orientation_reason": {
+      "strictly_monotonic_first_column": "The first column looks like a spectral axis"
+    },
+    "title_rows_one": "Skipped {{count, number}} title row above the table.",
+    "title_rows_other": "Skipped {{count, number}} title rows above the table.",
+    "combine": {
+      "title": "Combine the files",
+      "stack": "Stack",
+      "join": "Join by ID",
+      "stack_hint": "The rows of each file go under those of the file before.",
+      "column": "ID column",
+      "suggested": "Sample ID (auto)",
+      "normalize": "Treat 01 and 1 as the same"
+    },
+    "sheets": {
+      "title": "Sheets",
+      "include": "Import sheet {{sheet}}",
+      "apply": "Apply to all sheets with the same columns",
+      "applied_one": "Applied to {{count, number}} other sheet.",
+      "applied_other": "Applied to {{count, number}} other sheets."
+    },
+    "submit_sheets": "Import {{count, number}} sheets",
+    "summary_one": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} target, {{missing, number}} missing",
+    "summary_other": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} targets, {{missing, number}} missing",
+    "summary_first_rows_one": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} target, {{missing, number}} missing in the first {{rows, number}} rows",
+    "summary_first_rows_other": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} targets, {{missing, number}} missing in the first {{rows, number}} rows",
+    "preset": {
+      "found": "You imported a file with these columns before.",
+      "apply": "Apply saved column setup"
+    },
+    "ranges": {
+      "title": "Spectral ranges",
+      "name": "Range name",
+      "first": "First column",
+      "last": "Last column",
+      "variables_one": "{{count, number}} variable",
+      "variables_other": "{{count, number}} variables",
+      "add": "Add range",
+      "remove": "Remove range {{name}}",
+      "none": "Give at least one column the role Features (X).",
+      "unnamed": "Give every range a name.",
+      "duplicate": "Two ranges have the same name. Rename one of them."
+    },
+    "column_role": {
+      "sample_id": "ID",
+      "group_id": "Replicate",
+      "factor": "Factor",
+      "features": "Features (X)",
+      "target": "Target (Y)",
+      "info": "Info",
+      "skip": "Skip"
+    },
+    "type": {
+      "number": "number",
+      "category": "category",
+      "text": "text",
+      "boolean": "yes/no",
+      "date": "date"
+    },
+    "problem": {
+      "duplicate_ids": "The same ID is in more than one row.",
+      "all_missing": "No values",
+      "constant": "Same value in every row"
+    },
+    "table": {
+      "role": "Role",
+      "type": "Type",
+      "folded": "{{type}} × {{total}}",
+      "levels_one": "{{count, number}} value",
+      "levels_other": "{{count, number}} values",
+      "missing": "{{percent}}% missing",
+      "duplicate_ids_one": "{{count, number}} duplicate ID",
+      "duplicate_ids_other": "{{count, number}} duplicate IDs",
+      "use_as_class": "Use as class",
+      "use_as_number": "Use as number",
+      "select_hint": "Tick columns to give several the same role. Shift-click ticks a run.",
+      "set_selected": "Set {{count, number}} selected to …",
+      "clear_selection": "Clear",
+      "select_column": "Select {{name}}",
+      "expand": "Expand",
+      "fold": "Fold",
+      "show_more": "Show more ({{count, number}} hidden)",
+      "spectrum": "Spectrum of row {{row}}, {{range}}"
+    }
   },
   "metrics": {
     "title": "Validation metrics",
