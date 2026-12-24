@@ -15,12 +15,10 @@ import { ProgressPill } from "@/jobs/ProgressPill";
 import { ResourceMeter } from "@/jobs/ResourceMeter";
 import { togglePredict, usePredict } from "@/predict/predictData";
 import { SettingsMenu } from "@/settings/SettingsMenu";
-import { selectedTargets, useCanvasView } from "@/state/canvasView";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { flush, newProject, openProject, useAutosave, useProject } from "@/state/project";
-import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
@@ -71,10 +69,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const { project, save, error: saveError } = useProject();
   const meta = usePipeline((s) => s.meta);
   const nodes = usePipeline((s) => s.nodes);
-  const groups = usePipeline((s) => s.groups);
-  const frames = usePipeline((s) => s.frames);
-  const region = useCanvasView((s) => s.region);
-  const nodeStates = useRun((s) => s.nodes);
   const predictOpen = usePredict((s) => s.open);
   const requestFocusNode = useExecution((s) => s.requestFocusNode);
   const importButton = useRef<HTMLButtonElement>(null);
@@ -140,14 +134,9 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
     write.mutate();
   };
 
-  const targets = selectedTargets(nodes, groups, frames, region);
-  const [target] = targets;
-  const reportReady =
-    targets.length === 1 && target !== undefined && nodeStates[target]?.state === "done";
   const noProject = project === null ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
-  const noReport = noPipeline ?? (reportReady ? null : t("toolbar.report_disabled"));
 
   return (
     <>
@@ -250,12 +239,12 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               },
               {
                 label: t("toolbar.export_report_html_title"),
-                ...blocked(noReport),
+                ...blocked(noBlocks),
                 onSelect: () => dispatchCommand("file.export_report_html"),
               },
               {
                 label: t("toolbar.export_report_pdf_title"),
-                ...blocked(noReport),
+                ...blocked(noBlocks),
                 onSelect: () => dispatchCommand("file.export_report_pdf"),
               },
               {

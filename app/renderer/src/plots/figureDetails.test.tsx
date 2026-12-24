@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18next from "@/i18n";
 import { usePipeline } from "@/state/pipeline";
 import { figureCharts, type FigureData } from "@/viewers/figure";
+import { FigureViewer } from "@/viewers/FigureViewer";
 
 import { ExplorationChart } from "./ExplorationChart";
 import { createExplorationChart, type ExplorationChartSpec, pointRadii } from "./explorationCharts";
@@ -210,6 +211,12 @@ describe("the Style section", () => {
     }
     expect(show({ legend_position: "none" })).toBeNull();
     expect(show({ legend_size: 16 })?.style.fontSize).toBe("1.5rem");
+  });
+
+  it("reaches the charts the result viewer draws", () => {
+    const data = figure("scatter", groups(), { color_by: "batch" }, { legend_size: 16 });
+    const { container } = render(<FigureViewer figure={data} />);
+    expect(container.querySelector<HTMLElement>("[data-legend]")?.style.fontSize).toBe("1.5rem");
   });
 
   it("reaches heat maps and biplots", () => {

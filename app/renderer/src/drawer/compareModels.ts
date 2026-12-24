@@ -19,6 +19,7 @@ import {
 import { chainedEdges, type ChosenStep, type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
+import { csvCell } from "@/ui/csv";
 
 /** Below this p-value a model counts as clearly worse than the best one. */
 export const CLEAR_P = 0.1;
@@ -534,11 +535,8 @@ export function columnDecimals(column: ColumnId, values: readonly (number | null
 export const fixed = (value: number | null, decimals: number): string =>
   value === null ? "" : value.toFixed(decimals);
 
-/** RFC 4180. */
 export function toCsv(rows: readonly (readonly string[])[]): string {
-  const cell = (value: string) =>
-    /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-  return `${rows.map((row) => row.map(cell).join(",")).join("\n")}\n`;
+  return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
 }
 
 // ---- Repeats --------------------------------------------------------------------------

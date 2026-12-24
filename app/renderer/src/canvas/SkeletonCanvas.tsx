@@ -92,9 +92,10 @@ import {
   VALIDATION_BLOCK,
 } from "@/state/pipeline";
 import { runsByItself, useProject } from "@/state/project";
-import { useRun } from "@/state/run";
+import { markStale, useRun } from "@/state/run";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
+import { GroupSettingsEditor } from "@/validation/GroupSettingsEditor";
 
 import { ArcEdge } from "./ArcEdge";
 import { arrange } from "./arrange";
@@ -476,8 +477,14 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
     };
   }, [id, isOpen]);
   const outermost = parentGroup(id, execGroups) === null;
+  const settingsChanged = () => {
+    const [first = ""] = leavesOf(id, execGroups);
+    const wires = chainedEdges(usePipeline.getState().edges, execGroups);
+    markStale(downstreamNodeIds(first, [...wires]));
+  };
   return (
     <div
+      className="group/exec"
       // A selection elsewhere must not be dragged along with the frame.
       onPointerDownCapture={() => {
         const { nodes: all, onNodesChange } = usePipeline.getState();
@@ -501,6 +508,24 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
         selected={picked}
       >
         <GroupEnds folded={folded} height={groupLayout(group.kind, sizes).height} />
+        {!folded && group.kind !== "all_of" && (
+          // Above the frame, clear of its blocks; shown while the group is picked or has the focus.
+          <div
+            className={`nodrag nopan nokey bg-surface border-node-border absolute bottom-full left-0 mb-1 w-max rounded-lg border px-2 ${
+              picked ? "" : "invisible group-focus-within/exec:visible"
+            }`}
+          >
+            <GroupSettingsEditor
+              groupId={id}
+              labels={{
+                allow_skip: t("canvas.exec_group.allow_skip"),
+                scaling_last: t("canvas.exec_group.scaling_last"),
+                allow_none: t("canvas.exec_group.allow_none"),
+              }}
+              onChanged={settingsChanged}
+            />
+          </div>
+        )}
       </ExecutableGroupFrame>
     </div>
   );

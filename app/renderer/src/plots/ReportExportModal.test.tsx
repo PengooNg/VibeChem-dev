@@ -34,7 +34,6 @@ const PREVIEW = "/api/v1/projects/{project_id}/exports/preview";
 const EXPORT = "/api/v1/projects/{project_id}/exports";
 const bridge = {
   saveFile: vi.fn((_title: string, name: string) => Promise.resolve(`C:/out/${name}`)),
-  pickFolder: vi.fn(() => Promise.resolve("C:\\out")),
   reportTempPath: vi.fn(() => Promise.resolve("C:/tmp/report.html")),
   printReportPdf: vi.fn(() => Promise.resolve()),
   discardReport: vi.fn(() => Promise.resolve()),
@@ -169,12 +168,12 @@ describe("saving", () => {
     ]);
   });
 
-  it("writes Markdown and text into a folder: the save dialog does not know them", async () => {
+  it("writes Markdown where the dialog says", async () => {
     await save("md");
     expect(await screen.findByText(/NIR_one-report\.md/)).toBeDefined();
-    expect(bridge.saveFile).not.toHaveBeenCalled();
+    expect(bridge.saveFile).toHaveBeenCalledWith("Export report", "NIR_one-report.md", "md");
     expect(bodies(EXPORT)).toMatchObject([
-      { format: "md", output_path: "C:\\out\\NIR_one-report.md" },
+      { format: "md", output_path: "C:/out/NIR_one-report.md" },
     ]);
   });
 

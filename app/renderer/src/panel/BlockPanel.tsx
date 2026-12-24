@@ -41,8 +41,10 @@ import {
 import { useBlockDetail } from "@/inspector/useBlockDetail";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useBlocks } from "@/library/useBlocks";
+import { PlotSelectionProvider } from "@/plots/PlotSelectionProvider";
 import {
   applyCombination,
+  chainedEdges,
   type ChosenStep,
   flatTests,
   leavesOf,
@@ -59,6 +61,7 @@ import {
 import { flush, type NodeLimits, useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
+import { TryValuesEditor } from "@/validation/TryValuesEditor";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CuratedField, type SpectrumGuide } from "./CuratedControls";
@@ -371,8 +374,31 @@ function Body({
   const group = usePipeline((s) => s.groups.find((g) => g.node_ids.includes(nodeId)));
   const failed = useRun((s) => s.nodes[nodeId]);
 
+  // "Try several": only a step or a model in front of a Validation block has something to compare
+  // (`_try_issues` of graph/groups.py).
+  const compared = usePipeline(
+    (s) =>
+      /^(preprocess|data|select|model)\./.test(blockId) &&
+      downstreamNodeIds(nodeId, [...chainedEdges(s.edges, s.execGroups)]).some((id) =>
+        s.nodes.some((n) => n.id === id && n.data.blockId === VALIDATION_BLOCK),
+      ),
+  );
+
   const field = (param: ParamSpec) => {
-    const own = control(param);
+    const own = compared ? (
+      <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
+        {control(param)}
+        <TryValuesEditor
+          nodeId={nodeId}
+          param={param}
+          allValues={values}
+          label={t("panel.try_several")}
+          onChanged={changed}
+        />
+      </div>
+    ) : (
+      control(param)
+    );
     if (group === undefined || windowed) return own;
     const pinned = (group.promoted_params ?? []).some(
       (p) => p.node_id === nodeId && p.param === param.param_id,
@@ -1007,7 +1033,9 @@ function LastResult({
   const heavy = /^(model|validate)\./.test(detail.block_id);
   return (
     <>
-      <ResultViewer nodeId={nodeId} />
+      <PlotSelectionProvider nodeId={nodeId}>
+        <ResultViewer nodeId={nodeId} />
+      </PlotSelectionProvider>
       {heavy && (
         <p className="text-muted-foreground text-xs">
           {t("panel.no_live", {

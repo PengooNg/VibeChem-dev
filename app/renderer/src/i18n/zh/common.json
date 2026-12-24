@@ -18,7 +18,6 @@
     "export_report_html_title": "导出 HTML 报告",
     "export_report_pdf": "报告 (PDF)",
     "export_report_pdf_title": "导出 PDF 报告",
-    "report_disabled": "请选择一个已完成的模块",
     "stop": "停止",
     "focus_mode": "专注模式",
     "focus_mode_exit": "退出专注模式",
@@ -117,7 +116,10 @@
       "use_winner": "使用此项：{{name}}",
       "use_this": "使用此项",
       "fold": "折叠 {{name}}",
-      "does_not_fit": "此模块不能放入该组。"
+      "does_not_fit": "此模块不能放入该组。",
+      "allow_skip": "可以省略步骤",
+      "scaling_last": "缩放放在最后",
+      "allow_none": "可以一个都不用"
     },
     "click_to_run": "点击即可运行。",
     "limit": {
@@ -2067,7 +2069,7 @@
     "project": {
       "path_not_empty": "此文件夹不为空。请为新项目选择空文件夹。",
       "path_not_writable": "VibeChem 无法写入此文件夹。请选择其他文件夹。",
-      "path_not_found": "此文件夹中没有 VibeChem 项目。请选择包含 project.json 文件的文件夹。",
+      "path_not_found": "该文件夹不存在或其中没有 VibeChem 项目。请选择一个存在的文件夹；要打开项目，其中需要有 project.json 文件。",
       "file_invalid": "无法读取此文件夹中的项目文件。请用副本恢复该文件，或选择其他项目。",
       "already_open": "已打开另一个项目。请先将其关闭，再打开此项目。",
       "not_found": "此项目已未处于打开状态。请重新打开。"
@@ -2909,7 +2911,8 @@
     "in_domain": "适用域内",
     "flag_t2": "超出 T²",
     "flag_q": "超出 Q",
-    "flag_y_range": "超出 Y 范围"
+    "flag_y_range": "超出 Y 范围",
+    "not_exportable": "无法保存此模型：它没有单一的 T² 和 Q 限值可用于检查新光谱。"
   },
   "warnings": {
     "block": {
@@ -2950,6 +2953,9 @@
       "groups_ignored": "数据包含 {{n_groups}} 个样本组，但当前折划分会拆开同一组，结果可能好于实际。请使用分组 k 折。",
       "search_parallel_only": "此搜索共 {{n_iterations}} 次迭代，超过单个工作进程的上限，因此使用 {{workers}} 个进程运行。如过慢请减少尝试的取值。",
       "y_scales_differ": "各 Y 列的离散程度差异很大（方差比 {{ratio}}，上限 {{threshold}}），成分数将由最大的一列决定。请开启标度化。"
+    },
+    "linked": {
+      "files_skipped": "项目副本不包含链接的文件或文件夹。请将它们复制到项目文件夹中，然后重新导出。"
     }
   },
   "titlebar": {
@@ -3218,7 +3224,8 @@
       "tests": "检验",
       "inner": "{{name}}（内层）",
       "run_first": "运行此模块即可查看其折划分。"
-    }
+    },
+    "try_several": "尝试多个值"
   },
   "ports": {
     "figure": "图件"
@@ -3294,5 +3301,18 @@
     "open_github": "在浏览器中打开 (GitHub Issues)",
     "open_failed": "无法打开浏览器或邮件程序。请手动复制文本。",
     "close": "关闭"
+  },
+  "report_export": {
+    "title": "导出报告",
+    "scope": "范围",
+    "project": "整个项目",
+    "selected": "所选模块",
+    "form": "内容",
+    "summary": "摘要",
+    "full": "完整报告",
+    "methods": "方法说明",
+    "warnings": "警告",
+    "tables": "表格",
+    "figures": "图"
   }
 }

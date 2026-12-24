@@ -31,10 +31,7 @@ import {
   exportPipelineJson,
   exportProjectVcz,
   exportPython,
-  exportReport,
-  exportReportPdf,
   startRun,
-  uiLanguage,
   useExecution,
 } from "./execution";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
@@ -88,7 +85,6 @@ export function commandState() {
   const { autoRun, manualRunId } = useExecution.getState();
   const project = useProject.getState().project;
   const targets = selectedTargets(nodes, groups, frames, region);
-  const [target] = targets;
   const now = { nodes, edges };
   return {
     editing: isEditableElement(document.activeElement),
@@ -100,13 +96,6 @@ export function commandState() {
     wireSelected: edges.some((e) => e.selected === true),
     /** What Run to selected runs. */
     targets,
-    /** The one finished block a report can be made of. */
-    reportNode:
-      targets.length === 1 &&
-      target !== undefined &&
-      useRun.getState().nodes[target]?.state === "done"
-        ? target
-        : null,
     running: manualRunId !== null,
     autoRun,
     focusMode,
@@ -393,25 +382,13 @@ const DEFINITIONS = {
     menu: "file",
     labelKey: "toolbar.export_report_html",
     defaultLabel: "Report (HTML)",
-    when: (s) => s.hasPipeline && s.reportNode !== null,
-    execute: () =>
-      exportReport(
-        i18n.t("toolbar.export_report_html_title"),
-        uiLanguage(),
-        commandState().reportNode ?? "",
-      ),
+    when: (s) => s.hasPipeline && s.hasBlocks,
   },
   "file.export_report_pdf": {
     menu: "file",
     labelKey: "toolbar.export_report_pdf",
     defaultLabel: "Report (PDF)",
-    when: (s) => s.hasPipeline && s.reportNode !== null,
-    execute: () =>
-      exportReportPdf(
-        i18n.t("toolbar.export_report_pdf_title"),
-        uiLanguage(),
-        commandState().reportNode ?? "",
-      ),
+    when: (s) => s.hasPipeline && s.hasBlocks,
   },
   // App registers the export handlers: a saved model needs a selected model block.
   "file.export_model": {

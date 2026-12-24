@@ -42,6 +42,8 @@ declare global {
           | "data"
           | "py"
           | "html"
+          | "md"
+          | "txt"
           | "tiff"
           | "pdf"
           | "eps"

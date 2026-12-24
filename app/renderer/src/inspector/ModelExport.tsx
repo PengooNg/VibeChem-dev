@@ -9,8 +9,6 @@ import { EXPORTABLE_MODEL_BLOCKS } from "@/predict/predictData";
 import { SaveModelButton } from "@/predict/SaveModelButton";
 import { Button } from "@/ui/Button";
 
-/** The engine packages it too (`EXPORTABLE_MODELS`, formats/package.py); predict/ does not list it. */
-const PLSDA = "model.plsda";
 /** No single T² and Q limit in a score space, so the engine refuses a package (DC-03). */
 const NOT_EXPORTABLE = new Set(
   ["ridge", "lasso", "elastic_net", "lda", "qda", "pca_lda", "knn", "simca"].map(
@@ -29,7 +27,7 @@ export function ModelExport({
 }) {
   const { t } = useTranslation();
   const why = useId();
-  if (EXPORTABLE_MODEL_BLOCKS.has(blockId) || blockId === PLSDA) {
+  if (EXPORTABLE_MODEL_BLOCKS.has(blockId)) {
     return <SaveModelButton nodeId={nodeId} suggestedName={suggestedName} />;
   }
   if (!NOT_EXPORTABLE.has(blockId)) return null;
@@ -41,7 +39,7 @@ export function ModelExport({
       </Button>
       {/* In words beside it: a disabled button takes neither focus nor, everywhere, a tooltip. */}
       <span id={why} className="text-muted-foreground text-xs">
-        {t("topbar.not_available")}
+        {t("predict.not_exportable")}
       </span>
     </div>
   );

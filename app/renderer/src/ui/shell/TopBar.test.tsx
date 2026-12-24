@@ -326,29 +326,19 @@ describe("Save & Export", () => {
     expect(screen.getByRole("alert").textContent).toBe("The engine returned an error (HTTP 500).");
   });
 
-  it("needs a block for the script and one finished selected block for a report", async () => {
-    openPipeline(["nd_1", "nd_2"]);
-    useRun.setState({ nodes: { nd_1: DONE, nd_2: DONE } });
+  it("needs a block for the script and for a report", async () => {
+    openPipeline();
     renderBar();
     const item = await openMenu("Save and export options");
-    expect(isOff(item("Export Python script (.py)"))).toBe(false);
-    expect(isOff(item(/Export HTML report/))).toBe(true);
-    expect(screen.getAllByText("Select one finished block")).toHaveLength(2);
-    act(() => {
-      usePipeline.setState((s) => ({
-        nodes: s.nodes.map((n) => ({ ...n, selected: n.id === "nd_1" })),
-      }));
-    });
-    expect(isOff(item("Export HTML report"))).toBe(false);
-    expect(isOff(item("Export PDF report"))).toBe(false);
-    act(() => {
-      useRun.setState({ nodes: { nd_1: { ...DONE, state: "running" } } });
-    });
-    expect(isOff(item(/Export HTML report/))).toBe(true);
+    for (const name of [/Export Python script/, /Export HTML report/, /Export PDF report/]) {
+      expect(isOff(item(name))).toBe(false); // no selection and no run: the dialog asks what to cover
+    }
     act(() => {
       usePipeline.setState({ nodes: [] });
     });
-    expect(item(/Export Python script/).textContent).toContain("Add blocks to the pipeline first.");
+    for (const name of [/Export Python script/, /Export HTML report/, /Export PDF report/]) {
+      expect(item(name).textContent).toContain("Add blocks to the pipeline first.");
+    }
   });
 
   it.each([
@@ -364,18 +354,6 @@ describe("Save & Export", () => {
       "My_Demo.py",
       { kind: "python", format: "py", pipeline_id: "ppl_1", options: {} },
     ],
-    [
-      /Export HTML report/,
-      "Export HTML report",
-      "My_Demo-nd_1.html",
-      {
-        kind: "report",
-        format: "html",
-        pipeline_id: "ppl_1",
-        node_id: "nd_1",
-        options: { language: "en" },
-      },
-    ],
   ])("exports with %s", async (name, title, file, body) => {
     const saveFile = vi.fn().mockResolvedValue("out");
     bridge({ saveFile });
@@ -390,25 +368,18 @@ describe("Save & Export", () => {
     expect(saveFile.mock.calls[0]?.slice(0, 2)).toEqual([title, file]);
   });
 
-  it("exports a PDF report through the temporary HTML file", async () => {
-    const printReportPdf = vi.fn().mockResolvedValue(undefined);
-    const discardReport = vi.fn().mockResolvedValue(undefined);
-    bridge({
-      saveFile: vi.fn().mockResolvedValue("report.pdf"),
-      reportTempPath: vi.fn().mockResolvedValue("report.html"),
-      printReportPdf,
-      discardReport,
-    });
-    openPipeline(["nd_1"]);
-    useRun.setState({ nodes: { nd_1: DONE } });
+  it.each([
+    [/Export HTML report/, "file.export_report_html"],
+    [/Export PDF report/, "file.export_report_pdf"],
+  ] as const)("hands %s to the app's report dialog", async (name, command) => {
+    const open = vi.fn();
+    const unregister = registerCommandHandler(command, open);
+    openPipeline();
     renderBar();
     const item = await openMenu("Save and export options");
-    fireEvent.click(item(/Export PDF report/));
-    await waitFor(() => {
-      expect(printReportPdf).toHaveBeenCalledWith("report.pdf");
-    });
-    expect(exportsPosted()).toMatchObject([{ kind: "report", output_path: "report.html" }]);
-    expect(discardReport).not.toHaveBeenCalled();
+    fireEvent.click(item(name));
+    expect(open).toHaveBeenCalledOnce();
+    unregister();
   });
 
   it("asks the engine for nothing when the save dialog is cancelled", async () => {

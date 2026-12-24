@@ -18,7 +18,6 @@
     "export_report_html_title": "Export HTML report",
     "export_report_pdf": "Report (PDF)",
     "export_report_pdf_title": "Export PDF report",
-    "report_disabled": "Select one finished block",
     "stop": "Stop",
     "focus_mode": "Focus mode",
     "focus_mode_exit": "Leave focus mode",
@@ -117,7 +116,10 @@
       "use_winner": "Use this: {{name}}",
       "use_this": "Use this",
       "fold": "Fold {{name}}",
-      "does_not_fit": "This block cannot stand in this group."
+      "does_not_fit": "This block cannot stand in this group.",
+      "allow_skip": "Steps may be left out",
+      "scaling_last": "Scaling comes last",
+      "allow_none": "Using none is an option"
     },
     "click_to_run": "Click to run it.",
     "limit": {
@@ -2067,7 +2069,7 @@
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
       "path_not_writable": "VibeChem cannot write to this folder. Choose another folder.",
-      "path_not_found": "This folder holds no VibeChem project. Choose a folder that has a project.json file.",
+      "path_not_found": "The folder is missing or holds no VibeChem project. Choose a folder that exists; to open a project, it needs a project.json file.",
       "file_invalid": "The project file in this folder cannot be read. Restore the file from a copy, or choose another project.",
       "already_open": "Another project is already open. Close it first, then open this one.",
       "not_found": "This project is no longer open. Open it again."
@@ -2909,7 +2911,8 @@
     "in_domain": "In domain",
     "flag_t2": "Outside T²",
     "flag_q": "Outside Q",
-    "flag_y_range": "Outside Y range"
+    "flag_y_range": "Outside Y range",
+    "not_exportable": "This model cannot be saved: it has no single T² and Q limit to check new spectra with."
   },
   "warnings": {
     "block": {
@@ -2950,6 +2953,9 @@
       "groups_ignored": "The data have {{n_groups}} sample groups, but these folds split groups apart, so the results may look better than they are. Use group k-fold.",
       "search_parallel_only": "This search has {{n_iterations}} iterations, above the limit for one worker, so it runs on {{workers}} workers. Reduce the values to try if it is too slow.",
       "y_scales_differ": "The Y columns have very different spreads (variance ratio {{ratio}}, limit {{threshold}}), so the largest one controls the number of components. Use scaling to balance them."
+    },
+    "linked": {
+      "files_skipped": "The project copy leaves out linked files or folders. Add copies of them to the project folder, then export again."
     }
   },
   "titlebar": {
@@ -3218,7 +3224,8 @@
       "tests": "Tests",
       "inner": "{{name}} (inside)",
       "run_first": "Run this block to see its folds."
-    }
+    },
+    "try_several": "Try several"
   },
   "ports": {
     "figure": "Figure"
@@ -3294,5 +3301,18 @@
     "open_github": "Open in browser (GitHub Issues)",
     "open_failed": "The browser or mail program could not be opened. Copy the text by hand.",
     "close": "Close"
+  },
+  "report_export": {
+    "title": "Export report",
+    "scope": "Range",
+    "project": "Whole project",
+    "selected": "Selected blocks",
+    "form": "Contents",
+    "summary": "Summary",
+    "full": "Full report",
+    "methods": "Methods text",
+    "warnings": "Warnings",
+    "tables": "Tables",
+    "figures": "Figures"
   }
 }

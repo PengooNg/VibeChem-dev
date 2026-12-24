@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
 import { existsSync } from "node:fs";
-import { access, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,6 +45,7 @@ import {
   superviseEngine,
 } from "./engine";
 import {
+  ABOUT_CREDITS,
   citeStrings,
   diagnosticsMessage,
   isMenuLanguage,
@@ -59,8 +60,8 @@ import {
   type NativeEdit,
 } from "./menu";
 import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
-import { createProfilesStore } from "./profiles";
-import { createReportPrinter } from "./report";
+import { createProfilesStore, readProfileFile } from "./profiles";
+import { createReportPrinter, type ReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createSettingsStore, replaySettings } from "./settings";
 import { createTranslationsStore } from "./translations";
@@ -77,6 +78,9 @@ if (!primary) app.quit();
 
 /** The window with the canvas; the pop-out windows live and die with it. */
 let mainWindow: BrowserWindow | null = null;
+
+/** Set once the app is ready. */
+let reports: ReportPrinter | null = null;
 
 /** Where the user was and how the last run ended; set only in the instance that keeps running. */
 let recoverySession: SessionStore | null = null;
@@ -299,6 +303,8 @@ function createWindow(): void {
   window.on("closed", () => {
     mainWindow = null;
     popouts.closeAll(); // they show what the main window holds
+    // A print still under way has a hidden window, which would keep the app running.
+    void reports?.discard();
   });
 
   void window.loadURL(PAGE_URL);
@@ -306,6 +312,7 @@ function createWindow(): void {
 
 void app.whenReady().then(() => {
   if (!primary) return; // quitting: start no second engine
+  app.setAboutPanelOptions({ credits: ABOUT_CREDITS });
   denyPermissions(session.defaultSession);
   showMenu();
   recoverySession = createSessionStore(join(app.getPath("userData"), "session-state.json"));
@@ -486,7 +493,11 @@ void app.whenReady().then(() => {
                             ? [{ name: "SVG", extensions: ["svg"] }]
                             : kind === "png"
                               ? [{ name: "PNG", extensions: ["png"] }]
-                              : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
+                              : kind === "md"
+                                ? [{ name: "Markdown", extensions: ["md"] }]
+                                : kind === "txt"
+                                  ? [{ name: "Text", extensions: ["txt"] }]
+                                  : [{ name: "VibeChem project archive", extensions: ["vcz"] }];
       return pickSavePath(event, {
         ...(typeof title === "string" ? { title } : {}),
         ...(safeDefault.length > 0 ? { defaultPath: safeDefault } : {}),
@@ -553,7 +564,7 @@ void app.whenReady().then(() => {
 
   // Report PDF (TASKS.md T6.14b; DATA_MODEL.md §2.9): the engine's HTML is printed to PDF in a
   // hidden window with JavaScript off, so nothing in it can reach the network.
-  const reports = createReportPrinter({
+  const printer = createReportPrinter({
     tmp: tmpdir(),
     fs: {
       mkdtemp: (prefix) => mkdtemp(prefix),
@@ -572,25 +583,26 @@ void app.whenReady().then(() => {
         loadFile: (file) => window.loadFile(file),
         printToPDF: (options) => window.webContents.printToPDF(options),
         close: () => {
-          if (!window.isDestroyed()) window.close();
+          if (!window.isDestroyed()) window.destroy(); // no unload handler can keep it open
         },
       };
     },
   });
+  reports = printer;
   app.on("before-quit", () => {
-    void reports.discard();
+    void printer.discard();
   });
   ipcMain.handle("report:temp-path", (event) => {
     if (!trusted(event)) throw new Error("report:temp-path refused for an untrusted page");
-    return reports.tempPath();
+    return printer.tempPath();
   });
   ipcMain.handle("report:print-pdf", (event, pdfPath: unknown) => {
     if (!trusted(event)) throw new Error("report:print-pdf refused for an untrusted page");
-    return reports.printPdf(pdfPath);
+    return printer.printPdf(pdfPath);
   });
   ipcMain.handle("report:discard", (event) => {
     if (!trusted(event)) throw new Error("report:discard refused for an untrusted page");
-    return reports.discard();
+    return printer.discard();
   });
 
   // The page reports what it is running; only engine ids are kept.
@@ -672,7 +684,7 @@ void app.whenReady().then(() => {
   handle("profiles:import", async (event) => {
     const path = await pickPaths(event, { properties: ["openFile"], filters: profileFiles });
     if (typeof path !== "string") return null;
-    profiles.importProfile(await readFile(path, "utf8"));
+    profiles.importProfile(readProfileFile(path));
     return profileList();
   });
 

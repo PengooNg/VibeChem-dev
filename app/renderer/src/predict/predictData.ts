@@ -14,9 +14,15 @@ import {
 } from "@/api/client";
 import { pollExport } from "@/api/exportPoll";
 import { flush, useProject } from "@/state/project";
+import { csvCell } from "@/ui/csv";
 
 /** Block IDs the engine can export as a `.vcm` package (engine `EXPORTABLE_MODELS`). */
-export const EXPORTABLE_MODEL_BLOCKS = new Set(["model.pls", "model.pcr", "model.mlr"]);
+export const EXPORTABLE_MODEL_BLOCKS = new Set([
+  "model.pls",
+  "model.pcr",
+  "model.mlr",
+  "model.plsda",
+]);
 
 export interface PredictOutcome {
   result: Schemas["PredictionResult"];
@@ -136,11 +142,6 @@ export async function runPrediction(
     { path: { project_id: projectId, result_key: result.result_key } },
   );
   return { result, table: decodePredictionTable(bytes) };
-}
-
-/** Escape one CSV cell per RFC 4180. */
-function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
 /** Serialise a decoded prediction table as UTF-8 CSV using the §2.10 column names. */

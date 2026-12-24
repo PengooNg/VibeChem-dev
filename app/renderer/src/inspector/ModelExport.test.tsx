@@ -40,7 +40,7 @@ describe("ModelExport", () => {
       show(`model.${name}`);
       expect(button().disabled).toBe(true);
       const note = document.getElementById(button().getAttribute("aria-describedby") ?? "");
-      expect(note?.textContent).toBe("Not available yet");
+      expect(note?.textContent).toContain("no single T² and Q limit"); // DC-03
     },
   );
 

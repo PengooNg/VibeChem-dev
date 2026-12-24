@@ -4,7 +4,7 @@
 // computer's own settings (cores, memory, cache: settings.ts) are never part of a profile: every
 // key that is not listed here is refused.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, posix, win32 } from "node:path";
 
 const SCHEMA_VERSION = 1;
@@ -239,6 +239,12 @@ export interface ProfilesStore {
   exportProfile(id: string): ProfilePayload;
   /** Adds the profile of an exported file (`json` is its text) without switching to it. */
   importProfile(json: string): Profile;
+}
+
+/** The text of a file to import; a too large one is refused before it is read. */
+export function readProfileFile(path: string): string {
+  if (statSync(path).size > MAX_IMPORT_CHARS) throw new Error("profile file: too large");
+  return readFileSync(path, "utf8");
 }
 
 /**

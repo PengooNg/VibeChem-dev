@@ -39,12 +39,14 @@ export interface ReportExportModalProps {
   open: boolean;
   onClose: () => void;
   text: ReportExportText;
+  /** The file type chosen when the dialog opens. */
+  initialType?: ReportType;
 }
 
 /** Changes made in quick succession ask for one preview. */
 const PREVIEW_DELAY_MS = 250;
 
-export function ReportExportModal({ open, onClose, text }: ReportExportModalProps) {
+export function ReportExportModal({ open, onClose, ...rest }: ReportExportModalProps) {
   const opener = useRef<Element | null>(null);
   return (
     <Dialog.Root
@@ -72,9 +74,9 @@ export function ReportExportModal({ open, onClose, text }: ReportExportModalProp
             className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-5xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
             <Dialog.Title className="shrink-0 border-b px-4 py-3 text-sm font-semibold">
-              {text.title}
+              {rest.text.title}
             </Dialog.Title>
-            <Choices onClose={onClose} text={text} />
+            <Choices onClose={onClose} {...rest} />
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>
@@ -82,7 +84,7 @@ export function ReportExportModal({ open, onClose, text }: ReportExportModalProp
   );
 }
 
-function Choices({ onClose, text }: Omit<ReportExportModalProps, "open">) {
+function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModalProps, "open">) {
   const { t } = useTranslation();
   // As text: a new array for the same blocks must not ask for another preview.
   const selection = usePipeline((s) =>
@@ -91,7 +93,7 @@ function Choices({ onClose, text }: Omit<ReportExportModalProps, "open">) {
   const nodeIds = useMemo(() => JSON.parse(selection) as string[], [selection]);
   const [scope, setScope] = useState<ReportScope>("pipeline");
   const [form, setForm] = useState<ReportForm>("full");
-  const [type, setType] = useState<ReportType>("html");
+  const [type, setType] = useState<ReportType>(initialType);
   const [include, setInclude] = useState({
     include_warnings: true,
     include_tables: true,
@@ -175,7 +177,7 @@ function Choices({ onClose, text }: Omit<ReportExportModalProps, "open">) {
             label={text.form}
             value={form}
             options={[
-              { value: "summary", label: t("report.summary", { defaultValue: "Summary" }) },
+              { value: "summary", label: t("report_export.summary") },
               { value: "full", label: text.full },
               { value: "methods_text", label: text.methods },
             ]}

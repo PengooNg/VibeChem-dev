@@ -3,6 +3,7 @@
 // palette, in a real React Flow with a canvas box of a given size (jsdom has no layout).
 import "@/i18n";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getViewportForBounds } from "@xyflow/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +66,7 @@ beforeEach(() => {
     nodes: [],
     edges: [],
     groups: [],
+    execGroups: [],
     frames: [],
     annotations: [],
     unplaced: 0,
@@ -236,6 +238,25 @@ describe("palette", () => {
     await pick();
     expect(state().nodes[1]?.position).toEqual({ x: 300, y: 100 });
     expect(state().edges).toMatchObject([{ source: "nd_1", target: "nd_2" }]);
+  });
+});
+
+describe("executable groups", () => {
+  it("have their settings on the frame", async () => {
+    draw([
+      [0, 0],
+      [400, 0],
+    ]);
+    usePipeline.setState({
+      execGroups: [{ group_id: "grp_1", kind: "best_of", members: ["nd_1", "nd_2"] }],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SkeletonCanvas />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByLabelText("Scaling comes last"));
+    expect(state().execGroups[0]).toMatchObject({ scaling_last: false });
   });
 });
 

@@ -4,7 +4,8 @@
 
 CSV cells are written as text with the shortest round-trip form of a float, so reading
 the file back gives the same values; a non-finite float becomes an empty cell (CSV) or
-an empty cell (Excel, which has no NaN). Excel cells keep their number type. The file is
+an empty cell (Excel, which has no NaN). CSV text that a spreadsheet would run as a formula
+gets a leading ``'``; numbers do not. Excel cells keep their number type. The file is
 written to a temporary name in the same folder and renamed, so a crash never leaves a
 half-written export.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 import csv
 import math
 import os
+import re
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -40,6 +42,18 @@ def _checked(columns: Columns) -> int:
     return length
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+# Text a spreadsheet reads as a number, never as a formula: "-1.23", "+5", "-1e-05"
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+
+
+def _safe(text: str) -> str:
+    """``text`` with a leading ``'`` when a spreadsheet would run it as a formula."""
+    if text.startswith(_FORMULA_START) and not _NUMBER.fullmatch(text):
+        return f"'{text}"
+    return text
+
+
 def _cell(value: object) -> str:
     """A CSV cell as text: None or a non-finite float is empty, a float its shortest repr."""
     if value is None:
@@ -48,7 +62,7 @@ def _cell(value: object) -> str:
         value = cast(object, value.item())
     if isinstance(value, float):
         return "" if not math.isfinite(value) else repr(value)
-    return str(value)
+    return _safe(str(value))
 
 
 def _excel(value: object) -> str | float | int | bool | None:
@@ -63,7 +77,7 @@ def _excel(value: object) -> str | float | int | bool | None:
 def _write_csv(path: Path, columns: Columns, length: int) -> None:
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow([name for name, _ in columns])
+        writer.writerow([_safe(name) for name, _ in columns])
         writer.writerows([_cell(array[row]) for _, array in columns] for row in range(length))
 
 

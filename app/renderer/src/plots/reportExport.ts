@@ -7,8 +7,6 @@ import { safeFileName, uiLanguage } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { flush, useProject } from "@/state/project";
 
-import { joinFolder } from "./figureComposer";
-
 export const REPORT_TYPES = ["html", "pdf", "md", "txt"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 export type ReportScope = "project" | "pipeline" | "selected_blocks" | "single_block";
@@ -74,15 +72,7 @@ export async function saveReport(title: string, choices: ReportChoices): Promise
   const { type } = choices;
   const pipeline = safeFileName(usePipeline.getState().meta?.name ?? "", "pipeline");
   const name = `${pipeline}-report.${type}`;
-  let target: string | null;
-  if (type === "html" || type === "pdf") {
-    target = await bridge.saveFile(title, name, type);
-  } else {
-    // shortcut: the save dialog has no filter for these two types and would add `.vcz`, so the user
-    // picks a folder; until `project:save-file` of main/index.ts knows `md` and `txt`.
-    const folder = await bridge.pickFolder(title);
-    target = folder === null ? null : joinFolder(folder, name);
-  }
+  const target = await bridge.saveFile(title, name, type);
   if (target === null) return null;
 
   const { projectId, pipelineId } = await current();

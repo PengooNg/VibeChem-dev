@@ -46,13 +46,6 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
 
     await runAll(window, await engineEvents(window));
 
-    // Select the finished nested cross-validation node (Enter on the focused block selects it).
-    const cvNode = nodeOnCanvas(window, "nd_cv");
-    await expect(cvNode).toBeVisible({ timeout: 15_000 });
-    await cvNode.focus();
-    await window.keyboard.press("Enter");
-    await expect(cvNode).toHaveClass(/selected/, { timeout: 10_000 });
-
     // Self-contained HTML report of the nested CV results.
     const outDir = mkdtempSync(join(tmpdir(), "vibechem-templates-out-"));
     try {
@@ -62,6 +55,8 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
           Promise.resolve({ canceled: false, filePath: chosen })) as typeof dialog.showSaveDialog;
       }, htmlPath);
       await pickInMenu(window, "Save and export options", "Export HTML report");
+      const dialog = window.getByRole("dialog", { name: "Export report" });
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
       await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
       const html = readFileSync(htmlPath, "utf8");
       expect(html).toContain("<td>rmsecv</td>");

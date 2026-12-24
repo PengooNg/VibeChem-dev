@@ -39,6 +39,8 @@ import { RegionCard } from "./panel/RegionCard";
 import { useJobSize } from "./panel/useJobSize";
 import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
+import type { ReportType } from "./plots/reportExport";
+import { ReportExportModal } from "./plots/ReportExportModal";
 import {
   EXPORTABLE_MODEL_BLOCKS,
   resetPredict,
@@ -330,7 +332,9 @@ export function App() {
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
   const [figureOpen, setFigureOpen] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [problemOpen, setProblemOpen] = useState(false);
+  /** The report dialog, open with this file type chosen. */
+  const [reportType, setReportType] = useState<ReportType | null>(null);
   // At start, so the active profile's settings apply, and its hints before the first one could show.
   useEffect(() => {
     void loadProfiles();
@@ -368,7 +372,7 @@ export function App() {
         button?.focus();
       }),
       registerCommandHandler("help.report_problem", () => {
-        setReportOpen(true);
+        setProblemOpen(true);
       }),
     ];
     return () => {
@@ -383,6 +387,17 @@ export function App() {
       }),
     [],
   );
+  // File → Export → Report: both entries open the report dialog, with their file type chosen.
+  useEffect(() => {
+    const cleanups = (["html", "pdf"] as const).map((type) =>
+      registerCommandHandler(`file.export_report_${type}`, () => {
+        setReportType(type);
+      }),
+    );
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, []);
   // A model is exported from its block, so the command is there while one is selected.
   const selected = useSelectedNode();
   const isExportable = selected !== undefined && EXPORTABLE_MODEL_BLOCKS.has(selected.data.blockId);
@@ -493,9 +508,28 @@ export function App() {
         }}
       />
       <ReportProblemModal
-        open={reportOpen}
+        open={problemOpen}
         onClose={() => {
-          setReportOpen(false);
+          setProblemOpen(false);
+        }}
+      />
+      <ReportExportModal
+        open={reportType !== null}
+        initialType={reportType ?? "html"}
+        onClose={() => {
+          setReportType(null);
+        }}
+        text={{
+          title: t("report_export.title"),
+          scope: t("report_export.scope"),
+          project: t("report_export.project"),
+          selected: t("report_export.selected"),
+          form: t("report_export.form"),
+          full: t("report_export.full"),
+          methods: t("report_export.methods"),
+          warnings: t("report_export.warnings"),
+          tables: t("report_export.tables"),
+          figures: t("report_export.figures"),
         }}
       />
       <HintPopup />
