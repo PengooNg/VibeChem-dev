@@ -430,9 +430,11 @@ def _sniff_delimiter(line: str) -> str | None:
     fields = {d: next(csv.reader([line], delimiter=d)) for d in ("\t", ",", ";")}
     if "," in line:
         # "0,1;0,2", "0,1  0,2" or "1,234.5;2": the commas belong to numbers, no delimiters.
+        # Between blanks only the first form: "Sample 2,200.5" is an ID and a value.
         for delimiter, cells in (("\t", fields["\t"]), (";", fields[";"]), (None, line.split())):
             if len(cells) > 1 and all(
-                _DECIMAL_COMMA.fullmatch(cell.strip()) or _DECIMAL_POINT.fullmatch(cell.strip())
+                _DECIMAL_COMMA.fullmatch(cell.strip())
+                or (delimiter and _n_filled(cells) > 1 and _DECIMAL_POINT.fullmatch(cell.strip()))
                 for cell in cells
                 if "," in cell
             ):
@@ -695,35 +697,66 @@ def _split_titles(rows: Sequence[Sequence[Cell]]) -> tuple[list[str], Sequence[S
 
 
 def _decimal_points(
-    rows: Sequence[Sequence[Cell]], *, thousands: bool, decimal: Decimal | None
-) -> tuple[Sequence[Sequence[Cell]], Decimal]:
-    """``rows`` with their numbers as ``float`` reads them, without thousands separators and
-    with a decimal point (``rows`` itself if they all are); and the decimal mark they had.
-    A given ``decimal`` mark is not questioned.
+    parts: Sequence[Sequence[Sequence[Cell]]], *, thousands: bool, decimal: Decimal | None
+) -> list[tuple[Sequence[Sequence[Cell]], Decimal]]:
+    """Each part of the table (its first row, the rows under it) with its numbers as ``float``
+    reads them, without thousands separators and with a decimal point (the part itself if they
+    all are), and the decimal mark it had. A given ``decimal`` mark is not questioned.
 
-    ``thousands``: ``1,234`` may be 1234 here, so cells of that form alone are no evidence.
+    ``1,234`` is 1.234 or 1234. A number with both marks, ``1,234.5`` or ``1.234,5``, settles it,
+    also from the other part, unless a number like ``0,987`` in the same part speaks against
+    it: a missing value is better than a wrong one. ``thousands``: alone, it may be 1234 here.
     """
-    with_commas = [row for row in rows if _contains(row, ",")]
-    found: set[str] = set()
-    if decimal != ".":
-        found = _matching(with_commas, _DECIMAL_COMMA, ",")
-        if decimal is None:
-            unclear = thousands and all(_THOUSANDS.fullmatch(cell.strip()) for cell in found)
-            if (
-                not found
-                or unclear
-                or any(_DECIMAL_POINT.fullmatch(_text(cell)) for row in rows for cell in row)
-            ):
-                decimal = "."
-            else:
-                decimal = ","
-    if decimal == ".":
-        found = _matching(with_commas, _DECIMAL_POINT, ",")
-    if not found:
-        return rows, decimal
-    separator = "," if decimal == "." else "."
-    if any(separator in cell for cell in found):  # both marks in one cell: this one groups
-        found |= _matching(rows, _GROUPED[separator], separator)
+    with_commas = [[row for row in rows if _contains(row, ",")] for rows in parts]
+    if decimal != "," and not any(with_commas):
+        return [(rows, ".") for rows in parts]
+    commas = [_matching(rows, _DECIMAL_COMMA, ",") for rows in with_commas]
+    points = [_matching(rows, _DECIMAL_POINT, ",") for rows in with_commas]
+    grouping = {",": any(points), ".": any("." in cell for found in commas for cell in found)}
+    out: list[tuple[Sequence[Sequence[Cell]], Decimal]] = []
+    for rows, comma_rows, comma, point in zip(parts, with_commas, commas, points, strict=True):
+        clear_comma = any("." not in c and not _THOUSANDS.fullmatch(c.strip()) for c in comma)
+        clear_point, plain_point = (
+            _plain_points(rows) if comma or decimal == "," else (False, False)
+        )
+        mark: Decimal
+        if decimal is not None:
+            mark = decimal
+        elif clear_point or (plain_point and not any("." in c for c in comma)):
+            mark = "."
+        elif clear_comma or any("." in c for c in comma):
+            mark = ","
+        elif point or not comma or thousands or grouping[","]:
+            mark = "."
+        else:
+            mark = ","
+        found = comma if mark == "," else point
+        separator = "." if mark == "," else ","
+        if grouping[separator] and not (clear_point if mark == "," else clear_comma):
+            grouped = rows if mark == "," else comma_rows
+            found = found | _matching(grouped, _GROUPED[separator], separator)
+        out.append((_with_points(rows, found, separator) if found else rows, mark))
+    return out
+
+
+def _plain_points(rows: Sequence[Sequence[Cell]]) -> tuple[bool, bool]:
+    """Whether a number has a point that must be its decimal mark (``0.987``), and whether one
+    has a point at all (``1.234`` may be 1234)."""
+    plain = False
+    for row in rows:
+        for cell in row:
+            text = _text(cell)
+            if "." in text and "," not in text and _DECIMAL_POINT.fullmatch(text):
+                plain = True
+                if not (isinstance(cell, str) and _GROUPED["."].fullmatch(text)):
+                    return True, True
+    return False, plain
+
+
+def _with_points(
+    rows: Sequence[Sequence[Cell]], found: set[str], separator: str
+) -> list[list[Cell]]:
+    """``rows`` with the cells in ``found`` as ``float`` reads them."""
     return [
         [
             cell.replace(separator, "").replace(",", ".")
@@ -732,7 +765,7 @@ def _decimal_points(
             for cell in row
         ]
         for row in rows
-    ], decimal
+    ]
 
 
 def _matching(rows: Sequence[Sequence[Cell]], pattern: re.Pattern[str], mark: str) -> set[str]:
@@ -768,8 +801,7 @@ def _build_table(
         if len(row) != width:
             raise _invalid("row_length", row=number, expected=width, found=len(row))
     # Numbers are parsed from ``points``; ``rows`` keeps IDs and other text as written.
-    parts = (rows[:1], rows[1:])
-    converted = [_decimal_points(p, thousands=thousands, decimal=decimal) for p in parts]
+    converted = _decimal_points((rows[:1], rows[1:]), thousands=thousands, decimal=decimal)
     if decimal is None:
         decimal = "," if any(mark == "," for _, mark in converted) else "."
     points = [row for part, _ in converted for row in part]

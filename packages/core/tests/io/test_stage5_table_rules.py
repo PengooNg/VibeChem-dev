@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import openpyxl
@@ -136,6 +136,41 @@ def test_one_clear_number_settles_the_whole_numbers_beside_it(tmp_path: Path) ->
     table = read_table(write(tmp_path, text), decimal=",")
     assert values(table, "Fat") == [1234.0, -2345678.0, 12.5]
     assert values(table, "Ash") == [1234.5, 2345.0, 7.0]
+
+
+def test_a_number_in_one_part_settles_the_other_part(tmp_path: Path) -> None:
+    # audit R4: the first row was read on its own, so the axis began at 1.0, 1000.5, ...
+    text = "1,000\t5\t6\n1,000.5\t6\t7\n1,001\t7\t8\n1,001.5\t8\t9\n"
+    table = read_table(write(tmp_path, text, "t.tsv"))
+    assert list(table.columns) == ["1000", "1000.5", "1001", "1001.5"]
+    text = "id\t1,000\t1,002\na\t1,234.5\t2\nb\t3\t4\n"
+    table = read_table(write(tmp_path, text, "t.tsv"))
+    assert list(table.columns) == ["id", "1000", "1002"]
+    assert table.decimal == "."
+    text = "id;Fat;Ash\na;1.234;1.234,5\nb;2.345;2,5\n"
+    assert values(read_table(write(tmp_path, text)), "Fat") == [1234.0, 2345.0]
+
+
+@pytest.mark.parametrize(
+    ("text", "decimal", "column", "expected"),
+    [
+        # 0.987 has a decimal point, so 1.234 beside it is not 1234
+        ("id;Fat;Dens\na;1.234,5;1.234\nb;2.345,5;0.987\n", ",", "Dens", [1.234, 0.987]),
+        ('id,Fat,N\na,"1,234","1,234.5"\nb,"0,987",9.5\n', None, "Fat", ["1,234", "0,987"]),
+        # one number in another style does not turn the decimal commas around
+        ("id;Fat;C\na;12,5;1\nb;13,5;1,234.5\n", None, "Fat", [12.5, 13.5]),
+    ],
+)
+def test_numbers_that_disagree_are_not_guessed(
+    tmp_path: Path, text: str, decimal: Literal[",", "."] | None, column: str, expected: list[Any]
+) -> None:
+    table = read_table(write(tmp_path, text), decimal=decimal)
+    assert values(table, column) == expected
+
+
+def test_an_id_with_a_number_before_the_comma_stays_whole(tmp_path: Path) -> None:
+    text = "Sample 1,100.5\nSample 2,200.5\nSample 3,300.5\n"
+    assert read_table(write(tmp_path, text)).delimiter == ","
 
 
 def test_grouped_numbers_do_not_change_the_other_reading_rules(tmp_path: Path) -> None:
