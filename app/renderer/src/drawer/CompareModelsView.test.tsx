@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Results tab's Compare models view: live rows of a canvas, its actions and its guards.
+import "@/i18n";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { tableToIPC, tableFromArrays } from "apache-arrow";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+
+import { type ModelRow, modelRow } from "./compareModels";
+import { CompareModelsView, type CompareModelsViewProps } from "./CompareModelsView";
+import { ResultsTab } from "./ResultsTab";
+
+const engine = vi.hoisted(() => ({ request: vi.fn(), requestArrow: vi.fn() }));
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: engine.request,
+  requestArrow: engine.requestArrow,
+}));
+
+const node = (id: string, blockId: string) => ({
+  id,
+  type: "library" as const,
+  position: { x: 0, y: 0 },
+  data: { blockId },
+});
+const edge = (source: string, target: string, targetHandle: string) => ({
+  id: `${source}-${target}-${targetHandle}`,
+  source,
+  sourceHandle: targetHandle,
+  target,
+  targetHandle,
+});
+
+const output = (port_id: string, result_key: string, summary: object) => ({
+  port_id,
+  port_type: port_id === "table" ? "Table" : "Results",
+  result_key,
+  summary,
+});
+const cvSummary = (rmsecv: number) => ({
+  kind: "cv",
+  leakage_safe: true,
+  y_unit: "%",
+  metrics: { rmsecv, r2cv: 0.9, n_lv: 3 },
+});
+const arrow = (columns: Parameters<typeof tableFromArrays>[0]) =>
+  tableToIPC(tableFromArrays(columns));
+
+function answer() {
+  engine.request.mockImplementation(
+    (_c: unknown, _m: unknown, _route: string, options: { path: { node_id: string } }) => {
+      const id = options.path.node_id;
+      const outputs =
+        id === "cmp"
+          ? [output("table", "res_cmp", { shape: [1, 3], columns: [] })]
+          : [output("results", `res_${id}`, cvSummary(id === "cv1" ? 1.25 : 1.5))];
+      return Promise.resolve({ outputs });
+    },
+  );
+  engine.requestArrow.mockImplementation(
+    (_c: unknown, _m: unknown, _route: string, options: { path: { result_key: string } }) =>
+      Promise.resolve(
+        options.path.result_key === "res_cmp"
+          ? arrow({
+              model_a: ["model_1"],
+              model_b: ["model_2"],
+              voet_p_adj: Float64Array.from([0.4]),
+            })
+          : arrow({
+              sample_id: ["a", "b"],
+              fold: Int32Array.from([0, 1]),
+              repeat: Int32Array.from([0, 0]),
+              y_true_fat: Float64Array.from([1, 2]),
+              y_pred_fat: Float64Array.from([2, 2]),
+            }),
+      ),
+  );
+}
+
+function show() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ResultsTab />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Compare models" }));
+}
+
+const done = (...ids: string[]) =>
+  Object.fromEntries(ids.map((id) => [id, { state: "done", warning: false, stored: true }]));
+
+beforeEach(() => {
+  engine.request.mockReset();
+  engine.requestArrow.mockReset();
+  answer();
+  useProject.setState({ project: { project_id: "prj" } as never, checked: null });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [], next: 1 });
+  useProject.setState({ project: null, checked: null });
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+});
+
+const twoCv = () => {
+  usePipeline.setState({
+    meta: { pipeline_id: "ppl" } as never,
+    next: 20,
+    nodes: [
+      node("pls", "model.pls"),
+      node("pcr", "model.pcr"),
+      node("folds", "validate.kfold"),
+      node("cv1", "validate.cv"),
+      node("cv2", "validate.cv"),
+      node("cmp", "validate.compare"),
+    ],
+    edges: [
+      edge("pls", "cv1", "model"),
+      edge("pcr", "cv2", "model"),
+      edge("folds", "cv1", "folds"),
+      edge("folds", "cv2", "folds"),
+      edge("cv1", "cmp", "results"),
+      edge("cv2", "cmp", "results"),
+    ],
+  });
+  useRun.setState({ nodes: done("cv1", "cv2", "cmp") as never });
+};
+
+describe("Compare models, live", () => {
+  it("ranks the models of one set of folds with the comparison block's p-value", async () => {
+    twoCv();
+    show();
+    expect(
+      await screen.findByText("No model is clearly better than the others (p ≥ 0.10)."),
+    ).toBeTruthy();
+    const [, best, other] = screen.getAllByRole("row");
+    expect(within(best as HTMLElement).getByText("1.250")).toBeTruthy();
+    expect(within(other as HTMLElement).getByText("1.500")).toBeTruthy();
+    expect(within(other as HTMLElement).getByText("0.400")).toBeTruthy();
+    expect(screen.queryByText("Different folds, not comparable")).toBeNull();
+    // Both folds of each model, and its total.
+    expect(screen.getAllByRole("img", { name: /^2 fold errors/ })).toHaveLength(2);
+  });
+
+  it("shows the plot, more columns, hiding a row and the repeat guard", async () => {
+    twoCv();
+    show();
+    await screen.findByText("No model is clearly better than the others (p ≥ 0.10).");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Plot PLS regression" }));
+    expect(screen.getByText("Predicted against measured")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Components" }));
+    expect(screen.getByRole("button", { name: "Components" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide Principal component regression" }));
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Show hidden (1)" }));
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    // Plain k-fold blocks cannot be repeated from here.
+    const repeat = screen.getByRole("button", { name: "Repeat 10 times" });
+    expect((repeat as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("copies and exports the rows on screen with the same trailing zeros", async () => {
+    twoCv();
+    show();
+    await screen.findByText("No model is clearly better than the others (p ≥ 0.10).");
+    let copied = "";
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: () => {
+        const event = new Event("copy");
+        Object.defineProperty(event, "clipboardData", {
+          value: { setData: (_type: string, text: string) => (copied = text) },
+        });
+        document.dispatchEvent(event);
+        return true;
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy TSV" }));
+    expect(copied.split("\n")).toHaveLength(3);
+    expect(copied).toContain("\t1.250\t");
+    expect(copied).toContain("\t1.500\t0.400");
+    const url = vi.fn(() => "blob:x");
+    Object.assign(URL, { createObjectURL: url, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(click).toHaveBeenCalled();
+    expect(url).toHaveBeenCalled();
+  });
+
+  it("does not rank across Validation blocks, and wires the models into one", async () => {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl" } as never,
+      next: 20,
+      nodes: [
+        node("pls", "model.pls"),
+        node("pcr", "model.pcr"),
+        node("val1", "validate.validation"),
+        node("val2", "validate.validation"),
+      ],
+      edges: [edge("pls", "val1", "model"), edge("pcr", "val2", "model")],
+    });
+    useRun.setState({ nodes: done("val1", "val2") as never });
+    show();
+    expect(screen.getByText("Different folds, not comparable")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getAllByRole("table")).toHaveLength(2);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Wire into one Validation" }));
+    const into = usePipeline.getState().edges.filter((e) => e.target === "val1");
+    expect(into.map((e) => e.source)).toEqual(["pls", "pcr"]);
+  });
+
+  it("does not put a model's name on the numbers of a several-model Validation block", async () => {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl" } as never,
+      nodes: [
+        node("pls", "model.pls"),
+        node("pcr", "model.pcr"),
+        node("val", "validate.validation"),
+      ],
+      edges: [edge("pls", "val", "model"), edge("pcr", "val", "model")],
+    });
+    useRun.setState({ nodes: done("val") as never });
+    show();
+    const shown = await screen.findByRole("button", { name: "First model that passed" });
+    expect(screen.getByText(/numbers of only one model/)).toBeTruthy();
+    expect(within(shown.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
+    const pls = screen.getByRole("button", { name: "PLS regression" }).closest("tr") as HTMLElement;
+    expect(within(pls).queryByText("1.500")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Repeat 10 times" }));
+    const tests = usePipeline.getState().nodes.find((n) => n.id === "val")?.data.params?.["tests"];
+    expect(tests).toContain("repeated_kfold");
+  });
+
+  it("shows every model of one Validation block with its own numbers", async () => {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl" } as never,
+      nodes: [
+        node("pls", "model.pls"),
+        node("pcr", "model.pcr"),
+        node("val", "validate.validation"),
+      ],
+      edges: [edge("pls", "val", "model"), edge("pcr", "val", "model")],
+    });
+    const row = (node_id: string, rmsecv: number, p_value: number | null) => ({
+      node_id,
+      status: "succeeded",
+      task_type: "regression",
+      y_columns: ["fat"],
+      upstream_steps: [],
+      n_combinations: 1,
+      fold_errors: [{ fold: 0, repeat: 0, n: 2, rmse: { fat: rmsecv } }],
+      rmsecv,
+      p_value,
+      rmsep: null,
+    });
+    const models = [row("pls", 1.25, null), row("pcr", 1.5, 0.03)];
+    engine.request.mockResolvedValue({
+      outputs: [output("results", "res_val", { ...cvSummary(1.25), models })],
+    });
+    useRun.setState({ nodes: done("val") as never });
+    show();
+    expect(
+      await screen.findByText("PLS regression is clearly better than the others (p < 0.10)."),
+    ).toBeTruthy();
+    const pcr = screen.getByRole("button", { name: "Principal component regression" });
+    expect(within(pcr.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
+    expect(within(pcr.closest("tr") as HTMLElement).getByText("0.030")).toBeTruthy();
+    expect(screen.queryByText(/numbers of only one model/)).toBeNull();
+  });
+
+  it("duplicates a lone model onto the same inputs", () => {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl" } as never,
+      next: 20,
+      nodes: [
+        node("data", "data.dataset"),
+        node("pls", "model.pls"),
+        node("val", "validate.validation"),
+      ],
+      edges: [edge("data", "pls", "spectra"), edge("pls", "val", "model")],
+    });
+    show();
+    expect(screen.getByText("Run the pipeline to compare these models.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate model" }));
+    const { edges, nodes } = usePipeline.getState();
+    const copy = nodes.at(-1)?.id;
+    expect(nodes.at(-1)?.data.blockId).toBe("model.pls");
+    expect(edges.filter((e) => e.source === "data").map((e) => e.target)).toEqual(["pls", copy]);
+    expect(edges.filter((e) => e.target === "val").map((e) => e.source)).toEqual(["pls", copy]);
+  });
+
+  it("says what to do on a canvas with nothing to compare", () => {
+    show();
+    expect(screen.getByText("Wire models into a Validation block to compare them.")).toBeTruthy();
+  });
+});
+
+describe("CompareModelsView", () => {
+  const rows = (count: number, patch: Partial<ModelRow> = {}) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...modelRow(
+        {
+          node_id: `m${String(i)}`,
+          status: "succeeded",
+          tests: [{ type: "kfold", metrics: { rmsecv: i + 1 } }],
+        },
+        {
+          key: `k${String(i)}`,
+          nodeId: `m${String(i)}`,
+          validationNodeId: "val",
+          name: `Model ${String(i)}`,
+          upstreamSteps: [],
+        },
+      ),
+      ...patch,
+    }));
+  const view = (props: Partial<CompareModelsViewProps>) => {
+    const onSelectNode = vi.fn();
+    render(
+      <CompareModelsView
+        groups={[]}
+        onSelectNode={onSelectNode}
+        onDuplicateModel={vi.fn()}
+        onWireIntoOne={vi.fn()}
+        repeatFor={() => null}
+        {...props}
+      />,
+    );
+    return onSelectNode;
+  };
+  const confirm = "Confirm the winner on a test set.";
+
+  it("asks for a test set above five models without one", () => {
+    view({ groups: [{ id: "g", rows: rows(6) }] });
+    expect(screen.getByText(confirm)).toBeTruthy();
+    cleanup();
+    view({ groups: [{ id: "g", rows: rows(6, { hasTestSet: true }) }] });
+    expect(screen.queryByText(confirm)).toBeNull();
+  });
+
+  it("shows a model's block on a click of its row, and keeps tasks in their own tables", () => {
+    const classes = rows(1, { key: "c", taskType: "classification", mainError: 0.9 });
+    const onSelectNode = view({ groups: [{ id: "g", rows: [...rows(2), ...classes] }] });
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: /^Accuracy \(CV\)/ })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("row")[2] as HTMLElement);
+    expect(onSelectNode).toHaveBeenCalledWith("m1");
+  });
+
+  it("sorts by a column header", () => {
+    view({ groups: [{ id: "g", rows: rows(2) }] });
+    const first = () => screen.getAllByRole("row")[1]?.textContent;
+    expect(first()).toContain("Model 0");
+    fireEvent.click(screen.getByRole("button", { name: "RMSECV" }));
+    expect(first()).toContain("Model 1");
+  });
+});

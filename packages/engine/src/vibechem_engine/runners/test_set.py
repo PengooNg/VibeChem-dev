@@ -8,6 +8,9 @@ When a user wires ``split.test`` (or a separate external ``data.dataset``) direc
 the states already fitted on the training branch (never refitted). Blocks the user already
 placed on the test branch must be the first blocks of the training chain; only the rest is
 replayed, and any other test branch is an error (RISKS R142).
+
+A model that learned a wired ``y`` (Stage 7.4) is scored against that wire too, when it has the
+test samples; an external test set brings its own Y.
 """
 
 from __future__ import annotations
@@ -17,13 +20,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from vibechem_core.block import Block, State, parse_params
+from vibechem_core.block import BLOCK_INPUT_ROWS_MISMATCH, Block, State, parse_params, port
+from vibechem_core.blocks.model._external_y import attach_external_y
+from vibechem_core.blocks.validate import ValidationBlock, parse_tests
 from vibechem_core.blocks.validate.cv import CrossValidation
 from vibechem_core.blocks.validate.test_set import TestSet
-from vibechem_core.data import SpectralDataset
+from vibechem_core.data import Results, SpectralDataset
 from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, Task
+from vibechem_engine.errors import WARNINGS_LOCK
+from vibechem_engine.graph import known_metas, target_wire
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
 
@@ -32,6 +39,26 @@ __all__ = ["TEST_BRANCH_MISMATCH", "TEST_SET", "ReplayStep", "apply_replay", "re
 TEST_SET = TestSet.block_id
 TEST_BRANCH_MISMATCH = "PIPELINE_TEST_BRANCH_MISMATCH"
 _STATE_TYPES = frozenset({"Model", "Transform"})
+
+
+class _WiredTarget(Block):
+    """Test spectra with the targets of the model's ``y`` wire (engine-internal)."""
+
+    block_id = "validate.wired_target"
+    version = "1.0.0"
+    icon = "glyph-test-set"
+    fitted = False
+    inputs = (port("spectra", "Spectra"),)
+    outputs = (port("spectra", "Spectra"),)
+
+    def apply(self, spectra: SpectralDataset, params: object, **wired: Any) -> SpectralDataset:  # noqa: ARG002
+        [(target, given)] = wired.items()
+        try:
+            return attach_external_y(spectra, given, target=cast(Any, target))
+        except BlockInputError as exc:
+            if exc.code != BLOCK_INPUT_ROWS_MISMATCH:
+                raise
+            return spectra  # samples from elsewhere: their own targets are the reference
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,9 +124,19 @@ def replay_steps(
     if model_edge is None or spectra_edge is None:
         return ()
 
-    # Follow through validate.cv.model -> underlying model node
+    # Follow through validate.cv.model and validate.validation.model -> underlying model node
     model_node = str(model_edge["from_node"])
-    while nodes[model_node]["block_id"] == CrossValidation.block_id:
+    combination: list[Mapping[str, Any]] = []  # the steps the validation node chose, and its model
+    own_split = False  # the model was fitted without the test rows of its validation node
+    while nodes[model_node]["block_id"] in (CrossValidation.block_id, ValidationBlock.block_id):
+        if nodes[model_node]["block_id"] == ValidationBlock.block_id:
+            results = cast(Results, done[f"{model_node}:run"].values["results"])
+            tests = parse_tests(results.details["tests"])
+            own_split = own_split or any(t.type == "test_set" for t in tests)
+            model_node = str(results.details["shown"]["node_id"])
+            shown = next(m for m in results.details["models"] if m["node_id"] == model_node)
+            combination = shown.get("steps", [])
+            continue
         inner = into(model_node, "model")
         if inner is None:
             raise mismatch([], [])
@@ -172,6 +209,12 @@ def replay_steps(
 
     train.reverse()
     test.reverse()
+    # with two validation nodes behind one group, the graph has the choice of the first
+    if any(
+        s["node_id"] not in nodes or nodes[s["node_id"]].get("params", {}) != s["params"]
+        for s in combination
+    ) or not {s["node_id"] for s in combination[:-1]} <= {n for n, _ in train}:
+        raise mismatch(train, test)
     if not reached or len(test) > len(train):
         raise mismatch(train, test)
 
@@ -199,6 +242,17 @@ def replay_steps(
         ):
             raise mismatch(train, test)
 
+    # The graph's states of these steps saw the rows the model was fitted without
+    if own_split and any(registry.meta(nodes[n]["block_id"]).fitted for n, _ in train):
+        raise BlockInputError(
+            TEST_BRANCH_MISMATCH,
+            {
+                "port_id": "model",
+                "expected": f"{ValidationBlock.block_id} without test_set",
+                "found": chain_ids(train),
+            },
+        )
+
     steps: list[ReplayStep] = []
     for nid, out_port in train[len(test) :]:
         block = registry.get(nodes[nid]["block_id"])
@@ -213,6 +267,10 @@ def replay_steps(
         steps.append(
             ReplayStep(block, nodes[nid].get("params", {}), state, first_port, extra, out_port)
         )
+    wire = target_wire(known_metas(pipeline, registry), edges, model_node)
+    if wire is not None:
+        given = _lookup_output(wire[0], wire[1], nodes, registry, done)
+        steps.append(ReplayStep(_WiredTarget, {}, None, "spectra", {wire[2]: sharer.pack(given)}, "spectra"))  # fmt: skip
     return tuple(steps)
 
 
@@ -233,7 +291,7 @@ def apply_replay(
         }
         if step.state is not None:
             kwargs["state"] = step.state
-        with warnings.catch_warnings(record=True) as caught:
+        with WARNINGS_LOCK, warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             out: Any = block.apply(**kwargs, params=params)
         raised.extend(w.message for w in caught if isinstance(w.message, Warning))

@@ -47,6 +47,7 @@ from vibechem_engine.api.estimates import (
     pipeline_limits,
 )
 from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.limits import Preset
 from vibechem_engine.api.models import (
     CancelledRun,
     RunList,
@@ -61,6 +62,7 @@ from vibechem_engine.api.pipelines import (
 )
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import NodeRecord, Port, Producer, Records, cut, fingerprint
+from vibechem_engine.api.routes import limit_preset
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
@@ -116,10 +118,10 @@ class StartRun(BaseModel):
 
 
 def _auto_filter(
-    doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry
+    doc: dict[str, Any], path: Path, project: ProjectFile, registry: Registry, preset: Preset
 ) -> dict[str, Any]:
     """Keep only nodes eligible for the ``auto`` lane whose parents are also kept (§6.6)."""
-    limits = pipeline_limits(path, project, doc, registry)
+    limits = pipeline_limits(path, project, doc, registry, preset=preset)
     nodes = {n["node_id"]: n for n in doc["nodes"]}
     parents: dict[str, list[str]] = {nid: [] for nid in nodes}
     children: dict[str, list[str]] = {nid: [] for nid in nodes}
@@ -158,10 +160,50 @@ def _auto_filter(
             if indeg[child] == 0:
                 ready.append(child)
 
+    # Also drop members of executable groups whose Validation node is waiting (not in keep),
+    # otherwise auto runs would fail validation on an unresolved executable group.
+    exec_groups = [
+        g for g in doc.get("groups", []) if g.get("kind") in ("best_of", "one_of", "all_of")
+    ]
+    if exec_groups:
+        kept_vals = {nid for nid in keep if nodes[nid]["block_id"] == "validate.validation"}
+        # Any node that feeds a kept Validation stays; executable-group members without one wait.
+        feeds_val: set[str] = set(kept_vals)
+        stack = list(kept_vals)
+        while stack:
+            cur = stack.pop()
+            for p in parents.get(cur, ()):
+                if p not in feeds_val:
+                    feeds_val.add(p)
+                    stack.append(p)
+        member_ids: set[str] = set()
+        for g in exec_groups:
+            for m in g.get("members", ()):
+                if m in nodes:
+                    member_ids.add(m)
+        drop_unresolved = {nid for nid in member_ids if nid not in feeds_val}
+        if drop_unresolved:
+            # Propagate drop downstream.
+            stack = list(drop_unresolved)
+            while stack:
+                cur = stack.pop()
+                keep.discard(cur)
+                for c in children.get(cur, ()):
+                    if c in keep:
+                        keep.discard(c)
+                        stack.append(c)
+
+    kept_groups = [
+        g
+        for g in doc.get("groups", [])
+        if g.get("kind") not in ("best_of", "one_of", "all_of")
+        or all(m in keep or m not in nodes for m in g.get("members", ()))
+    ]
     return {
         **doc,
         "nodes": [n for n in doc["nodes"] if n["node_id"] in keep],
         "edges": [e for e in doc["edges"] if e["from_node"] in keep and e["to_node"] in keep],
+        **({"groups": kept_groups} if "groups" in doc else {}),
     }
 
 
@@ -172,7 +214,12 @@ def _small(
     ``_SMALL_RUN_FITS`` tasks and about 2 s of work. ``rows``: samples of the largest dataset."""
     nodes = {n["node_id"]: n for n in doc["nodes"]}
     # Searches keep the pool asked for: their serial limit and warning (N31) read its size.
-    if {n["block_id"] for n in doc["nodes"]} & {GRID_SEARCH, NESTED_CV, PERMUTATION}:
+    if {n["block_id"] for n in doc["nodes"]} & {
+        GRID_SEARCH,
+        NESTED_CV,
+        PERMUTATION,
+        "validate.validation",
+    }:
         return False
     fits = len(nodes)
     for edge in doc["edges"]:
@@ -546,7 +593,8 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
                                {"pipeline_id": body.pipeline_id, "revision": stored.revision})  # fmt: skip
             doc = cut(stored.model_dump(mode="json"), body.targets)
             if body.lane == "auto":
-                doc = _auto_filter(doc, path, project, registry)
+                preset = limit_preset(session.settings)
+                doc = _auto_filter(doc, path, project, registry, preset)
             issues = Pipeline(doc, registry).validate()
             issues += dataset_port_issues(path, project, doc)
             if any(i.severity == "error" for i in issues):

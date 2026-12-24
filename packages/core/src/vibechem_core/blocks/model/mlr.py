@@ -4,6 +4,7 @@
 Block:          Multiple linear regression (MLR)
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires y)
+                in  -> y          : Table (optional; y by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Draper & Smith (1998); Martens & Naes (1989)
@@ -28,6 +29,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import Block, NoParams, State, port
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.blocks.model.pcr import (
     _fit_pca,  # pyright: ignore[reportPrivateUsage]
     _pcr_state,  # pyright: ignore[reportPrivateUsage]
@@ -53,15 +55,24 @@ class MLR(Block):
     references = ("draper1998regression", "martens1989", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("y",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("y",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = NoParams
     implementation = ("scikit-learn", "sklearn.decomposition.PCA")
     tuning_param: ClassVar[str | None] = None
 
-    def fit(self, spectra: SpectralDataset, params: NoParams) -> State:  # noqa: ARG002
-        y = _response(spectra)
-        X = _no_nan(spectra.X, y)
+    def fit(
+        self,
+        spectra: SpectralDataset,
+        params: NoParams,  # noqa: ARG002
+        y: SpectralDataset | Table | None = None,
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="y")
+        Y = _response(spectra)
+        X = _no_nan(spectra.X, Y)
         n, p = X.shape
         if n < 2:
             raise BlockInputError(
@@ -79,7 +90,7 @@ class MLR(Block):
                 BLOCK_MLR_UNDERDETERMINED,
                 {"n_train": n, "n_variables": p, "rank": rank},
             )
-        if bool((np.ptp(y, axis=0) == 0).all()):
+        if bool((np.ptp(Y, axis=0) == 0).all()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
 
         # Step 4: PCR fit with A = p, plus state value tuning_param = null (no LV sweep)
@@ -95,6 +106,7 @@ class MLR(Block):
         spectra: SpectralDataset,
         params: NoParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         X = _checked_X(spectra, state)
         a = state.arrays

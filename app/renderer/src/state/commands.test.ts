@@ -5,13 +5,16 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useDrawer } from "@/drawer/drawerState";
 import i18n from "@/i18n";
+import { usePanel } from "@/panel/panelState";
 import { setTheme, useTheme } from "@/settings/theme";
 
 import { useCanvasView } from "./canvasView";
 import {
   type CommandId,
   commandLabel,
+  commandState,
   COMMANDS,
   dispatchCommand,
   isEditableElement,
@@ -67,6 +70,8 @@ beforeEach(() => {
   useProject.setState({ project: null, save: null, error: null, checked: null });
   useExecution.setState({ manualRunId: null, autoRun: true, error: null, refusalKey: null });
   useCanvasView.setState({ focusMode: false, region: null });
+  useDrawer.setState({ poppedOut: [] });
+  usePanel.setState({ poppedOut: false, nodeId: null, open: false });
 });
 
 afterEach(() => {
@@ -245,9 +250,11 @@ describe("registry", () => {
     };
     const actions = { command: vi.fn(), native: vi.fn() };
     const native = new Map(
-      flat(menuTemplate("en", "win32", false, actions)).flatMap((item) =>
-        item.id === undefined ? [] : [[item.id, item] as const],
-      ),
+      flat(
+        menuTemplate("en", "win32", false, actions, {
+          openPopouts: ["data", "results", "panel"],
+        }),
+      ).flatMap((item) => (item.id === undefined ? [] : [[item.id, item] as const])),
     );
     expect([...native.keys()].sort()).toEqual(Object.keys(COMMANDS).sort());
     for (const c of Object.values(COMMANDS)) {
@@ -338,6 +345,58 @@ describe("registry", () => {
       { x: 300, y: 0 },
     ]);
   });
+
+  it("focuses open pop-out windows and brings them all back", () => {
+    const openPopout = vi.fn(() => Promise.resolve());
+    const closePopout = vi.fn(() => Promise.resolve());
+    bridge({ openPopout, closePopout });
+    openProject();
+    expect(commandState().openPopouts).toEqual([]);
+    expect(COMMANDS["window.bring_all_back"].isEnabled()).toBe(false);
+    expect(COMMANDS["window.focus_popout:data"].isEnabled()).toBe(false);
+
+    useDrawer.setState({ poppedOut: ["data"] });
+    expect(commandState().openPopouts).toEqual(["data"]);
+    expect(COMMANDS["window.bring_all_back"].isEnabled()).toBe(true);
+    expect(COMMANDS["window.focus_popout:data"].isEnabled()).toBe(true);
+    expect(COMMANDS["window.focus_popout:results"].isEnabled()).toBe(false);
+    expect(COMMANDS["window.focus_popout:panel"].isEnabled()).toBe(false);
+
+    dispatchCommand("window.focus_popout:data");
+    expect(openPopout).toHaveBeenLastCalledWith("data", { projectId: "prj_1" });
+    usePanel.setState({ poppedOut: true, nodeId: "nd_2" });
+    expect(commandState().openPopouts).toEqual(["data", "panel"]);
+    dispatchCommand("window.focus_popout:panel");
+    expect(openPopout).toHaveBeenLastCalledWith("panel", { projectId: "prj_1", nodeId: "nd_2" });
+
+    dispatchCommand("window.bring_all_back");
+    expect(closePopout.mock.calls.sort()).toEqual([["data"], ["panel"]]);
+  });
+
+  it("enables model and figure export once a handler is registered", () => {
+    for (const id of ["file.export_model", "file.export_figure"] as const) {
+      const handler = vi.fn();
+      expect(COMMANDS[id].menu, id).toBe("file");
+      expect(COMMANDS[id].isEnabled(), id).toBe(false);
+      const stop = registerCommandHandler(id, handler);
+      expect(COMMANDS[id].isEnabled(), id).toBe(true);
+      expect(dispatchCommand(id), id).toBe(true);
+      expect(handler, id).toHaveBeenCalledOnce();
+      stop();
+      expect(COMMANDS[id].isEnabled(), id).toBe(false);
+    }
+  });
+
+  it("enables Example data once a handler is registered", () => {
+    const handler = vi.fn();
+    expect(COMMANDS["help.example_data"].isEnabled()).toBe(false);
+    const stop = registerCommandHandler("help.example_data", handler);
+    expect(COMMANDS["help.example_data"].isEnabled()).toBe(true);
+    expect(dispatchCommand("help.example_data")).toBe(true);
+    expect(handler).toHaveBeenCalledOnce();
+    stop();
+    expect(COMMANDS["help.example_data"].isEnabled()).toBe(false);
+  });
 });
 
 describe("runMenuCommand", () => {
@@ -394,12 +453,14 @@ describe("useMenuCommandBridge", () => {
         enabled: Record<CommandId, boolean>;
         undoLabel?: string;
         cores?: object;
+        openPopouts: string[];
       };
     const { unmount } = renderHook(useMenuCommandBridge, { wrapper });
     await waitFor(() => {
       expect(last().cores).toEqual({ current: 4, max: 8 });
     });
     expect(last().enabled["edit.undo"]).toBe(false);
+    expect(last().openPopouts).toEqual([]);
     act(() => {
       pipeline().add("preprocess.snv");
     });
@@ -407,6 +468,16 @@ describe("useMenuCommandBridge", () => {
       expect(last().enabled["edit.undo"]).toBe(true);
     });
     expect(last().undoLabel).toBe("Undo add SNV");
+    act(() => {
+      useDrawer.setState({ poppedOut: ["data"] });
+      usePanel.setState({ poppedOut: true });
+    });
+    await waitFor(() => {
+      expect(last().openPopouts).toEqual(["data", "panel"]);
+    });
+    expect(last().enabled["window.bring_all_back"]).toBe(true);
+    expect(last().enabled["window.focus_popout:data"]).toBe(true);
+    expect(last().enabled["window.focus_popout:results"]).toBe(false);
 
     // Several changes in one go are one message.
     const sent = syncMenuState.mock.calls.length;

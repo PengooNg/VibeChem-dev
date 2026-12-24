@@ -16,9 +16,10 @@ import {
 } from "@/api/client";
 import { useBlocks } from "@/library/useBlocks";
 
-import { type PipelineFile, toDocument, usePipeline } from "./pipeline";
+import { isExecGroup, type PipelineFile, toDocument, usePipeline } from "./pipeline";
 
 export type Project = Schemas["ProjectManifest"];
+export type NodeLimits = Schemas["NodeLimitsOut"];
 export type SaveState = "saving" | "saved" | "failed";
 
 /** What `POST …/validate` (DATA_MODEL.md §2.6) last said about the saved pipeline. */
@@ -29,6 +30,8 @@ export interface Checked {
   staleNodes: readonly string[];
   /** Per-node estimated compute seconds (`null` when unknown, DATA_MODEL.md §2.6 / T4.02d). */
   estS?: Readonly<Record<string, number | null>>;
+  /** What each block would compute, and why it waits for Run (DATA_MODEL.md §9.3). */
+  limits?: Readonly<Partial<Record<string, NodeLimits>>>;
   /** Validation errors and warnings per node/param (`BLOCK_PARAM_INVALID`, etc.). */
   issues: readonly Schemas["Issue"][];
 }
@@ -74,6 +77,7 @@ export async function validate(): Promise<void> {
         leakageSafe: v.leakage_safe && !ignored,
         staleNodes: v.stale_nodes,
         estS: v.est_s ?? {},
+        ...(v.limits === undefined ? {} : { limits: v.limits }),
         issues: v.issues,
       },
     });
@@ -88,6 +92,16 @@ export async function validate(): Promise<void> {
   }
 }
 
+/**
+ * Does Auto-run take a block? A pin decides, else the engine's limits (`_auto_filter` of runs.py);
+ * until the pipeline was checked, whether the block is a light one.
+ */
+export const runsByItself = (
+  pinned: boolean | null | undefined,
+  limits: NodeLimits | undefined,
+  cost: "light" | "heavy" | undefined,
+): boolean => pinned ?? (limits === undefined ? cost === "light" : limits.wait_reason === null);
+
 const SAVE_DELAY_MS = 500;
 /** The document the engine holds, as JSON, so an unchanged canvas is not saved again. */
 let lastSaved = "";
@@ -100,12 +114,14 @@ let again = false;
 /** Computable parts of a pipeline: visual-only edits (move, group, frame, note) leave this unchanged. */
 export function computeFingerprint(doc: PipelineFile): string {
   return JSON.stringify({
-    nodes: doc.nodes.map(({ node_id, block_id, block_version, params, auto_run }) => ({
-      node_id,
-      block_id,
-      block_version,
-      params,
-      auto_run,
+    nodes: doc.nodes.map((n) => ({
+      node_id: n.node_id,
+      block_id: n.block_id,
+      block_version: n.block_version,
+      params: n.params,
+      auto_run: n.auto_run,
+      try: n.try,
+      tests: n.tests,
     })),
     edges: doc.edges.map(({ from_node, from_port, to_node, to_port }) => ({
       from_node,
@@ -113,6 +129,8 @@ export function computeFingerprint(doc: PipelineFile): string {
       to_node,
       to_port,
     })),
+    // Which combinations there are; folding one changes nothing.
+    groups: (doc.groups ?? []).filter(isExecGroup).map((g) => ({ ...g, folded: undefined })),
   });
 }
 
@@ -152,14 +170,15 @@ function createPipeline(c: EngineConnection, project: Project): Promise<Pipeline
   });
 }
 
-/** Create a project in a chosen empty folder; what is on the canvas is saved into it. */
+/** Create a project in a chosen folder; what is on the canvas is saved into it. */
 export async function newProject(title: string): Promise<void> {
   const path = await pickFolder(title);
   if (path === null) return;
   const c = await getEngineConnection();
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   const project = await exclusive(c, () =>
-    request(c, "post", "/api/v1/projects", { body: { path, name } }),
+    // A folder with files in it gets the project in a new subfolder (plan_phase7.md §3.1).
+    request(c, "post", "/api/v1/projects", { body: { path, name, create_subfolder: true } }),
   );
   const doc = await createPipeline(c, project);
   const { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at } = doc;

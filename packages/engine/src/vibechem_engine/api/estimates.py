@@ -12,7 +12,9 @@ A ``light`` block whose estimate exceeds :data:`AUTO_RUN_HEAVY_THRESHOLD_S` (2 s
 treated as heavy by the auto-run lane.
 
 :func:`pipeline_limits` answers the same question without a clock: it counts fits and values
-with the table of :mod:`.limits` and says why a node waits.
+with the table of :mod:`.limits` and says why a node waits. A ``validate.validation`` node
+counts every test, times the combinations of the executable groups and ``try`` values on the
+way to each model (ADR-013).
 """
 
 from __future__ import annotations
@@ -28,6 +30,9 @@ from typing import Any, Literal, cast
 import psutil
 
 from vibechem_core.blocks.data.dataset import DATASET_PORT
+from vibechem_core.blocks.validate import ValidationTest, parse_tests
+from vibechem_core.blocks.validate.permutation import PermutationParams
+from vibechem_core.blocks.validate.validation import DEFAULT_TESTS, FOLD_BLOCKS
 from vibechem_core.errors import ParamError
 from vibechem_core.registry import Registry
 from vibechem_engine.api.limits import (
@@ -41,7 +46,10 @@ from vibechem_engine.api.limits import (
     int_param,
     needed_memory,
 )
+from vibechem_engine.compiler.combinations import CandidateChain, expand_path
 from vibechem_engine.formats import PipelineFile, ProjectFile
+from vibechem_engine.graph import MAX_COMBINATIONS, SearchGraph, known_metas
+from vibechem_engine.graph.groups import VALIDATION_BLOCK
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project.datasets import dataset_info
 
@@ -242,8 +250,84 @@ def _visits(
         yield _Visit(nid, bid, params, in_edges, shape, folds)
 
 
-def _document(pipeline: PipelineFile | Mapping[str, Any]) -> Mapping[str, Any]:
-    return pipeline.model_dump(mode="json") if isinstance(pipeline, PipelineFile) else pipeline
+def _document(
+    pipeline: PipelineFile | Mapping[str, Any], registry: Registry
+) -> tuple[Mapping[str, Any], SearchGraph | None]:
+    """The pipeline with every member of an executable group wired to what feeds the group,
+    and its groups; ``None`` for a malformed document (``validate`` reports it)."""
+    doc = pipeline.model_dump(mode="json") if isinstance(pipeline, PipelineFile) else pipeline
+    try:
+        search = SearchGraph(doc, known_metas(doc, registry), registry)
+    except ValueError:
+        return doc, None
+    return {**doc, "edges": search.fed_edges()}, search
+
+
+# ---- Validation: tests x combinations ----------------------------------------------------
+
+
+def _test_folds(test: ValidationTest, n: int) -> int | None:
+    """Folds of a fold test; ``None`` when only the data tells (``from_column``)."""
+    block = FOLD_BLOCKS.get(test.type)
+    return None if block is None else fold_count(block.block_id, test.params, n)
+
+
+def _test_fits(test: ValidationTest, n: int, combinations: int) -> tuple[int, str] | None:
+    """Fits of one test on one model, and the block whose fit limit applies to such a test."""
+    single = "validate.cv" if combinations == 1 else "validate.grid_search"
+    if test.type == "permutation":
+        folds = _test_folds(test.folds, n)
+        rounds = int_param(test.params, "n_permutations", PermutationParams().n_permutations)
+        return None if folds is None else (folds * rounds * combinations + 1, "validate.permutation")  # fmt: skip
+    inner = None if test.inner is None else _test_folds(test.inner, n)
+    if test.type == "test_set":  # one training part: only the inner test repeats fits on it
+        folds = 1 if test.inner is None else inner
+        return None if folds is None else (folds * combinations + 1, single)
+    folds = _test_folds(test, n)
+    if folds is None or (test.inner is not None and inner is None):
+        return None
+    if inner is None:
+        return folds * combinations + 1, single
+    return (folds + 1) * (inner * combinations + 1), "validate.nested_cv"
+
+
+@dataclass(frozen=True, slots=True)
+class _ValidationWork:
+    fits: int
+    weighted_fits: float
+    limited_by: str  # the block whose fit limit applies: that of the test with the most fits
+
+
+def _validation_work(
+    search: SearchGraph, node_id: str, shape: _Shape, registry: Registry
+) -> _ValidationWork | None:
+    """Fits of a Validation node: the sum over its tests and its models. ``None`` when they
+    cannot be counted; ``ParamError`` for invalid tests or parameters."""
+    n, p = shape
+    node = search.nodes[node_id]
+    in_params = node.values.get("tests", DEFAULT_TESTS)
+    tests = parse_tests(in_params if node.tests is None else node.tests)
+
+    def weight(chain: CandidateChain) -> float:
+        return sum(block_weight(registry, s.block_id, s.params, n, p) for s in chain.steps)
+
+    total, weighted, largest = 0, 0.0, (0, "")
+    for target in search.targets(node_id):
+        path = search.path(target)
+        if path is None:
+            return None
+        count, mean_weight = search.path_size(path), 1.0
+        if count <= MAX_COMBINATIONS:  # above it the pipeline is refused: the count is enough
+            chains = expand_path(search, path)
+            count, mean_weight = len(chains), sum(map(weight, chains)) / len(chains)
+        for test in tests:
+            found = _test_fits(test, n, count)
+            if found is None:
+                return None
+            total += found[0]
+            weighted += found[0] * mean_weight
+            largest = max(largest, found)
+    return _ValidationWork(total, weighted, largest[1]) if total else None
 
 
 def estimate_pipeline(
@@ -253,12 +337,21 @@ def estimate_pipeline(
     registry: Registry,
 ) -> dict[str, float | None]:
     """Return ``{node_id: est_s | None}`` for every node in ``pipeline``."""
-    doc = _document(pipeline)
+    doc, search = _document(pipeline, registry)
     estimates: dict[str, float | None] = {n["node_id"]: None for n in doc["nodes"]}
     for v in _visits(path, project, doc, registry):
         model = v.source("model")
         upstream_model_s = None if model is None else estimates.get(model)
-        est = _estimate_node(v.block_id, v.params, v.shape, upstream_model_s, v.upstream_folds)
+        if v.block_id != VALIDATION_BLOCK:
+            est = _estimate_node(v.block_id, v.params, v.shape, upstream_model_s, v.upstream_folds)
+        elif search is None or v.shape is None or upstream_model_s is None:
+            est = None
+        else:
+            try:
+                work = _validation_work(search, v.node_id, v.shape, registry)
+            except ParamError:
+                work = None
+            est = None if work is None else round(work.fits * upstream_model_s, 4)
         estimates[v.node_id] = est if est is not None and math.isfinite(est) else None
     return estimates
 
@@ -303,7 +396,7 @@ def pipeline_limits(
     pipeline and the size of its datasets. Shapes are those of the dataset (steps that drop
     rows or variables are not followed), so the counts are upper bounds after such a step.
     """
-    doc = _document(pipeline)
+    doc, search = _document(pipeline, registry)
     free = psutil.virtual_memory().available if free_memory is None else free_memory
     factor = PRESETS[preset]
     unknown = NodeLimits(None, None, math.inf, math.inf, None, free, "unknown")
@@ -312,8 +405,9 @@ def pipeline_limits(
     chain_weights: dict[str, float | None] = {}
     for v in _visits(path, project, doc, registry):
         row = LIMITS.get(v.block_id)
-        automatic = row is None or row.automatic
-        fits_limit = math.inf if row is None or row.fits_limit is None else factor * row.fits_limit
+        validation = v.block_id == VALIDATION_BLOCK
+        automatic = not validation and (row is None or row.automatic)
+        base_limit = None if row is None else row.fits_limit
         values_limit = math.inf if automatic else factor * MEDIUM_VALUES_LIMIT
         chain_weights[v.node_id] = None
         fits: int | None = None
@@ -325,16 +419,23 @@ def pipeline_limits(
             model = v.source("model")
             refits = row is not None and row.weight is None
             try:
-                own = block_weight(registry, v.block_id, v.params, n, p)
-                before = [chain_weights.get(e["from_node"]) for e in v.in_edges]
-                if None not in before:
-                    chain_weights[v.node_id] = own + max((w for w in before if w), default=0.0)
-                weight = chain_weights.get(model or "") if refits else own or 1.0
-                if weight is not None and not (refits and v.upstream_folds is None):
-                    fits = block_fits(registry, v.block_id, v.params, v.upstream_folds or 1, n)
-                    values = fits * n * p * weight
+                if validation:
+                    work = None if search is None else _validation_work(search, v.node_id, v.shape, registry)  # fmt: skip
+                    if work is not None:
+                        fits, values = work.fits, work.weighted_fits * n * p
+                        base_limit = LIMITS[work.limited_by].fits_limit
+                else:
+                    own = block_weight(registry, v.block_id, v.params, n, p)
+                    before = [chain_weights.get(e["from_node"]) for e in v.in_edges]
+                    if None not in before:
+                        chain_weights[v.node_id] = own + max((w for w in before if w), default=0.0)
+                    weight = chain_weights.get(model or "") if refits else own or 1.0
+                    if weight is not None and not (refits and v.upstream_folds is None):
+                        fits = block_fits(registry, v.block_id, v.params, v.upstream_folds or 1, n)
+                        values = fits * n * p * weight
             except ParamError:
                 pass  # validation reports it; here the node waits as "unknown"
+        fits_limit = math.inf if base_limit is None else factor * base_limit
         reason: WaitReason | None = None
         if fits is None or values is None:
             reason = None if automatic else "unknown"

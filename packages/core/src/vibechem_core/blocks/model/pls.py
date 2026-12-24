@@ -5,6 +5,7 @@ Block:          PLS regression, NIPALS or SIMPLS (PLS1 and PLS2), with VIP
 Class:          model
 Ports:          in  -> spectra     : Spectra   (requires y)
                 in  -> y_transform : Transform (optional; y scaling to invert)
+                in  -> y           : Table (optional; y by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Wold, Ruhe, Wold & Dunn (1984); Geladi & Kowalski (1986);
@@ -51,6 +52,7 @@ from vibechem_core.block import (
     State,
     port,
 )
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.blocks.preprocess import check_axis
 from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE, BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
@@ -109,6 +111,7 @@ class PLS(Block):
     inputs = (
         port("spectra", "Spectra", requires=("y",)),
         port("y_transform", "Transform", required=False),
+        port("y", "Table", required=False),
     )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = PLSParams
@@ -116,10 +119,15 @@ class PLS(Block):
     tuning_param: ClassVar[str | None] = "n_components"
 
     def fit(
-        self, spectra: SpectralDataset, params: PLSParams, y_transform: State | None = None
+        self,
+        spectra: SpectralDataset,
+        params: PLSParams,
+        y_transform: State | None = None,
+        y: SpectralDataset | Table | None = None,
     ) -> State:
-        y = _response(spectra)
-        X = _no_nan(spectra.X, y)
+        spectra = attach_external_y(spectra, y, target="y")
+        Y = _response(spectra)
+        X = _no_nan(spectra.X, Y)
         n_lv = params.n_components
         bound = min(spectra.n_samples - 1, spectra.n_variables)
         capped = bound < n_lv and params.n_components_mode == "search_max" and bound >= 1
@@ -129,7 +137,7 @@ class PLS(Block):
                 BLOCK_PARAM_INVALID,
                 {"param_id": "n_components", "reason": "constraint", "constraint": constraint},
             )
-        if bool((np.ptp(y, axis=0) == 0).all()):
+        if bool((np.ptp(Y, axis=0) == 0).all()):
             raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
         # Constant X: centring leaves only rounding noise relative to the raw X (the rank
         # rule of ``model.pcr``, which raises the same error)
@@ -143,7 +151,7 @@ class PLS(Block):
                     "constraint": "n_train >= 2 and rank(X) >= 1",
                 },
             )
-        inverse = _inverse_arrays(y_transform, spectra.y_columns, y)
+        inverse = _inverse_arrays(y_transform, spectra.y_columns, Y)
         if capped:
             warnings.warn(
                 VibeChemWarning(BLOCK_PLS_COMPONENTS_CAPPED, {"from": n_lv, "to": bound}),
@@ -159,7 +167,7 @@ class PLS(Block):
         # the training SDs, ddof 1; Q4). Step 2: NIPALS loop (scikit-learn) or SIMPLS
         # (own code, #simpls); the largest-|w| element of each weight vector is positive (N16)
         if params.algorithm == "simpls":
-            fit = _simpls(X, y, n_lv, params.scale)
+            fit = _simpls(X, Y, n_lv, params.scale)
         else:
             # tol bounds the squared change of w: 1e-20 is |dw| < 1e-10 (1e-06 stopped PLS2 early, #60)
             from sklearn.cross_decomposition import PLSRegression  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
@@ -167,7 +175,7 @@ class PLS(Block):
             pls: Any = PLSRegression(
                 n_components=n_lv, scale=params.scale, max_iter=10_000, tol=1e-20
             )
-            pls.fit(X, y)
+            pls.fit(X, Y)
             fit = {
                 name: np.asarray(getattr(pls, attribute), dtype=np.float64)
                 for name, attribute in _FITTED_ATTRIBUTES.items()
@@ -180,7 +188,7 @@ class PLS(Block):
         T, P, Q = fit["scores"], fit["loadings"], fit["y_loadings"]
         tt = (T**2).sum(axis=0)
         x0 = (X - x_mean) / x_std
-        y0 = (y - y_mean) / y_std
+        y0 = (Y - y_mean) / y_std
         arrays: dict[str, NDArray[np.float64]] = {
             **fit,
             "x_explained": tt * (P**2).sum(axis=0) / (x0**2).sum(),
@@ -208,6 +216,7 @@ class PLS(Block):
         params: PLSParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
         y_transform: State | None = None,  # noqa: ARG002  (its arrays are in the state)
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         X = _checked_X(spectra, state)
         a = state.arrays

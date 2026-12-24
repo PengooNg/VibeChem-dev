@@ -21,6 +21,7 @@ from typing import Any, cast
 import numpy as np
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, State, parse_params
+from vibechem_core.blocks.model._external_y import attach_external_y
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.permutation import (
     PermutationParams,
@@ -36,7 +37,8 @@ from vibechem_core.data import FoldSet, SpectralDataset
 from vibechem_core.errors import BlockInputError
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler import STATE, FoldPlan, Task, fold_rows
-from vibechem_engine.graph import node_meta
+from vibechem_engine.errors import WARNINGS_LOCK
+from vibechem_engine.graph import Y_PORT, node_meta
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
 
@@ -129,7 +131,16 @@ def full_model_input(
             BLOCK_INPUT_REQUIREMENT_MISSING,
             {"port_id": "model", "requirement": "predictive_model"},
         )
-    return val
+    return _with_target(plan, val, done)
+
+
+def _with_target(plan: FoldPlan, data: SpectralDataset, done: Mapping[str, Any]) -> SpectralDataset:
+    """``data`` with the targets of the model's wired ``y``, if it has one."""
+    if plan.target is None:
+        return data
+    given = done[plan.target.task_id].values[plan.target.output]
+    target: Any = plan.target.port_id
+    return attach_external_y(data, given, target=target)
 
 
 def build_permutation_job(
@@ -164,6 +175,8 @@ def build_permutation_job(
             raw_params["n_components"] = n_lv
             raw_params["n_components_mode"] = "search_max"
         incoming = [e for e in edges if e["to_node"] == nid]
+        if nid == model_node_id and plan.target is not None:  # the shuffled rows have it
+            incoming = [e for e in incoming if e["to_port"] != Y_PORT]
         inputs = tuple(
             (str(e["to_port"]), str(e["from_node"]), str(e["from_port"])) for e in incoming
         )
@@ -196,7 +209,7 @@ def build_permutation_job(
         )
 
     assert model_first_input is not None
-    source_spectra = done[plan.source.task_id].values[plan.source.output]
+    source_spectra = _with_target(plan, done[plan.source.task_id].values[plan.source.output], done)
     folds = done[plan.folds.task_id].values[plan.folds.output]
     return PermutationJob(
         source_key=source_key,
@@ -353,6 +366,6 @@ def execute_permutation(perm_seed: int, job: PermutationJob) -> PermutationScore
         return score_tr, score_cv
 
     # Original unpermuted run already logged node-level warnings (e.g. VALIDATION_GROUPS_IGNORED).
-    with warnings.catch_warnings():
+    with WARNINGS_LOCK, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return score_round(corr, _score)

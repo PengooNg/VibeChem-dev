@@ -32,6 +32,16 @@ tunes the chain and LV count (an inner grid search on the ``inner_folds``); stag
 expands, per outer fold, only the chosen branch, for that fold; stage 3 gives the node
 ``fold_runs`` and ``choices``. Its branches' other tasks never run.
 
+A ``validate.validation`` node (ADR-013) runs after stage 1 as one sub-run per wired model
+(:mod:`~vibechem_engine.runners.validation`), in which the blocks above run its tests. A model
+that fails, there or already on all rows in stage 1, is recorded in the node's ``Results``
+beside its siblings; the node fails when every model does.
+
+With executable groups or values to try before such a node, the pipeline runs in parts
+(:func:`_choice_steps`): what no choice decides, then the node, which chooses one combination
+per model, then the pipeline with those steps in place. Its sub-runs are searches whose
+combinations share the steps they begin with, once per fold (:func:`execute_fold`).
+
 Sub-runs (nested runs) share the scheduler: a run is a generator of scheduler stages
 (:func:`_steps`), and :func:`_together` runs several of them in lockstep, so each stage
 of all sub-runs goes to one :func:`~vibechem_engine.scheduler.run_jobs` call, earlier
@@ -81,16 +91,24 @@ import inspect
 import logging
 import os
 import threading
+import time
 import warnings
-from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
 import numpy as np
 
 from vibechem_core.block import Block, FittedRows, State, parse_params
+from vibechem_core.blocks.model._external_y import attach_external_y
 from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
+from vibechem_core.blocks.validate import (
+    ModelRun,
+    ValidationBlock,
+    ValidationParams,
+    ValidationTest,
+)
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
@@ -114,15 +132,19 @@ from vibechem_engine.compiler import (
     STATE,
     CompiledPipeline,
     FoldTasks,
+    ModelPath,
     Task,
     TaskInput,
+    ValidationPlan,
     compile_pipeline,
     fold_rows,
 )
+from vibechem_engine.compiler.combinations import Step
+from vibechem_engine.compiler.resolve import Resolver, downstream, without
 from vibechem_engine.errors import WARNINGS_LOCK
 from vibechem_engine.executor import Executor, task_seeds
 from vibechem_engine.runners.cached import RunCache, output_names
-from vibechem_engine.runners.events import RunEvents
+from vibechem_engine.runners.events import RunEvents, log_node
 from vibechem_engine.runners.nested import (
     NESTED_CV,
     check_nested,
@@ -141,6 +163,26 @@ from vibechem_engine.runners.permutation import (
 from vibechem_engine.runners.search import GRID_SEARCH, Search, expand_search
 from vibechem_engine.runners.shared import Sharer, unpack
 from vibechem_engine.runners.test_set import TEST_SET, ReplayStep, apply_replay, replay_steps
+from vibechem_engine.runners.validation import (
+    VALIDATION,
+    Tested,
+    best_of_rounds,
+    check_choice,
+    check_groups,
+    check_model,
+    check_validation,
+    choices_on,
+    comparison,
+    fixed_lv_chains,
+    fixed_path,
+    model_pipeline,
+    model_run,
+    search_outcome,
+    steps_before,
+    validation_registry,
+    with_target,
+    with_test_text,
+)
 from vibechem_engine.scheduler import (
     Emit,
     Job,
@@ -171,7 +213,9 @@ _FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the ta
 _JOBS_PER_WORKER = 16  # a search's fold jobs are merged down to about this many
 
 type _Batch = tuple[list[Job], int, int | None]  # one stage: jobs, root seed, core budget
-type _Chain = tuple[tuple[str, int, _Spec, tuple[str, ...]], ...]
+_SHARING = 8  # at least this many combinations per job of one fold: they share their steps
+
+type _Chain = tuple[tuple[str, int, _Spec, tuple[str, ...], str], ...]
 type _Steps[T] = Generator[_Batch, RunResult, T]
 
 
@@ -241,7 +285,10 @@ def execute_task(
     if spec.kind == "select":
         assert spec.part in ("train", "validation")
         fold: Fold = kwargs["fold"]  # _one_fold put the task's own fold here
-        return TaskOutput({"rows": fold_rows(kwargs["data"], fold, spec.part)})
+        data: SpectralDataset = kwargs["data"]
+        for target in ("y", "classes"):  # the model's wired y (FoldPlan.target)
+            data = attach_external_y(data, kwargs.get(target), target=target)
+        return TaskOutput({"rows": fold_rows(data, fold, spec.part)})
 
     assert spec.block is not None
     block = spec.block()
@@ -289,23 +336,27 @@ def execute_fold(
     *deps: TaskOutput,
 ) -> dict[str, TaskOutput]:
     """Run chains of tasks (one per fold) in one worker (module-level): each ``(task id, seed,
-    spec, dependency ids)`` in order, its dependencies from its chain or from ``deps``, the
-    outputs of the tasks ``outside``. Returns every task's output; with ``keep``, the tasks
+    spec, dependency ids, shared name)`` in order, its dependencies from its chain or from
+    ``deps``, the outputs of the tasks ``outside``. Tasks with the same shared name (not ``""``)
+    compute the same: only the first of them runs. Returns every task's output; with ``keep``, the tasks
     not in it return only their warnings. An exception gets the id of the task that raised
     (attribute ``vibechem_task_id``)."""
     memo: dict[int, object] = {}
     given = dict(zip(outside, deps, strict=True))
     found: dict[str, TaskOutput] = {}
+    shared: dict[str, TaskOutput] = {}
     for chain in chains:
         local = dict(given)  # per chain: a fold's datasets are freed before the next fold
-        for task_id, seed, spec, needs in chain:
+        for task_id, seed, spec, needs, name in chain:
             try:
-                out = execute_task(seed, spec, *(local[d] for d in needs), memo=memo)
+                out = shared.get(name) or execute_task(seed, spec, *(local[d] for d in needs), memo=memo)  # fmt: skip
             except Exception as exc:
                 with contextlib.suppress(Exception):  # an odd exception class keeps its own error
                     setattr(exc, _FAILED_TASK, task_id)
                 raise
             local[task_id] = out
+            if name:
+                shared[name] = out
             kept = keep is None or task_id in keep
             found[task_id] = out if kept else TaskOutput({}, out.warnings)
     return found
@@ -453,15 +504,25 @@ def _steps(
     events: RunEvents | None = None,
     cancel: threading.Event | None = None,
     source_warnings: Mapping[str, tuple[Warning, ...]] | None = None,
+    given: Mapping[str, TaskOutput] | None = None,
 ) -> _Steps[PipelineRun]:
-    """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result."""
+    """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result.
+    ``given``: top-level tasks that an earlier part of the run has done."""
     if any(i.severity == "error" for i in compiled.issues):
         raise ValueError(f"pipeline has errors: {sorted({i.code for i in compiled.issues})}")
+    if compiled.resolver is not None:
+        if any(m.chains for v in compiled.validations.values() for m in v.models):
+            return (yield from _choice_steps(compiled, registry, sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel, source_warnings=source_warnings))  # fmt: skip
+        pipeline = compiled.resolver.document()
+    given = given or {}
+    pipeline = with_test_text(pipeline)
     searches: dict[str, Search] = {}
     nested: list[str] = []
     owner: dict[str, str] = {}  # generated node -> its search
     for node in [n for n in pipeline["nodes"] if n["block_id"] in (GRID_SEARCH, NESTED_CV)]:
         search_id = str(node["node_id"])
+        if f"{search_id}:run" in given:
+            continue
         try:
             if node["block_id"] == NESTED_CV:
                 check_nested(node.get("params", {}), registry)
@@ -488,6 +549,7 @@ def _steps(
         f"{node_id}:run": TaskOutput(dict(values), warns_by_node.get(node_id, ()))
         for node_id, values in sources.items()
     }
+    done.update(given)
     errors: dict[str, BaseException] = {}
     seeds = task_seeds(root_seed, 5)  # one root per stage, the last for the inner sub-runs
     # a nested node's branches run only through the folds stage 2 expands for it
@@ -601,14 +663,15 @@ def _steps(
         own: Mapping[str, int],
         stage: Mapping[str, Task],
         fold: Fold | None = None,
+        names: Mapping[str, str] | None = None,
     ) -> tuple[_Chain, tuple[str, ...]]:
         """``tasks`` as one chain, and the tasks of ``stage`` outside it that it needs."""
-        chain: list[tuple[str, int, _Spec, tuple[str, ...]]] = []
+        chain: list[tuple[str, int, _Spec, tuple[str, ...], str]] = []
         outside: dict[str, None] = {}
         for t in tasks.values():
             s, deps = spec(t, stage)
             s = packed(s if fold is None else _one_fold(s, fold))
-            chain.append((t.task_id, own[t.task_id], s, deps))
+            chain.append((t.task_id, own[t.task_id], s, deps, (names or {}).get(t.task_id, "")))
             outside.update(dict.fromkeys(d for d in deps if d not in tasks))
         return tuple(chain), tuple(outside)
 
@@ -670,7 +733,10 @@ def _steps(
     def run_folds(
         by_node: Mapping[str, list[tuple[Fold, FoldTasks]]], seed: int
     ) -> _Steps[RunStatus]:
-        """One job per fold; a node's fold tasks draw their seeds from the node's own root and their ids."""
+        """One job per fold; a node's fold tasks draw their seeds from the node's own root and their ids.
+
+        The combinations of a :class:`~.search.Choices` search go several to a job of one fold
+        instead, and a step they begin with alike runs once, with the seed of its shared name."""
         tasks = [t for groups in by_node.values() for _, ft in groups for t in ft.tasks]
         if not tasks:
             return "succeeded"
@@ -678,31 +744,63 @@ def _steps(
         cores = budget(t.task_id for t in tasks)
         n_folds = sum(len(groups) for groups in by_node.values())
         merged = max(1, n_folds // (_JOBS_PER_WORKER * (cores or executor.max_workers)))
-        for node_id, groups in by_node.items():
-            trimmed = node_id in owner or node_id in nested  # folds of a search's candidates
-            size = merged if node_id in owner else 1
-            for at in range(0, len(groups), size):
-                if cancelled():
-                    return "cancelled"
-                chains: list[_Chain] = []
-                keep: set[str] = set()
-                for fold, ft in groups[at : at + size]:
-                    local = {t.task_id: t for t in ft.tasks}
-                    own = {t: _named_seed(fold_roots[node_id], t) for t in local}
-                    chains.append(chained(local, own, local, fold)[0])
-                    if trimmed:
-                        keep |= {ft.state.task_id, _validation_input(ft, registry, nodes).task_id}
-                        keep.update(t.task_id for t in ft.tasks if _is_selection(t, nodes))
-                state = groups[at][1].state.task_id
-                args = (tuple(chains), frozenset(keep) if trimmed else None)
-                job = Job(state, state.split(":", 1)[0], execute_fold, args)
-                jobs.append(replace(job, memory_bytes=job_bytes))
+        for batch in fold_batches(by_node, merged):
+            if cancelled():
+                return "cancelled"
+            chains: list[_Chain] = []
+            keep: set[str] = set()
+            trimmed = False
+            for node_id, fold, ft in batch:
+                local = {t.task_id: t for t in ft.tasks}
+                names = shared_names(node_id, fold, ft)
+                own = {
+                    t: _named_seed(fold_roots[owner[node_id]], names[t])
+                    if t in names
+                    else _named_seed(fold_roots[node_id], t)
+                    for t in local
+                }
+                chains.append(chained(local, own, local, fold, names)[0])
+                trimmed = node_id in owner or node_id in nested  # folds of a search's candidates
+                if trimmed:
+                    keep |= {ft.state.task_id, _validation_input(ft, registry, nodes).task_id}
+                    keep.update(t.task_id for t in ft.tasks if _is_selection(t, nodes))
+            state = batch[0][2].state.task_id
+            args = (tuple(chains), frozenset(keep) if trimmed else None)
+            job = Job(state, state.split(":", 1)[0], execute_fold, args)
+            jobs.append(replace(job, memory_bytes=job_bytes))
         announce([t.task_id for t in tasks])
         result = yield (jobs, seed, cores)
         for outs in result.results.values():
             done.update(cast(dict[str, TaskOutput], outs))
         errors.update(blamed(result))
         return result.status
+
+    def fold_batches(
+        by_node: Mapping[str, list[tuple[Fold, FoldTasks]]], merged: int
+    ) -> Iterator[list[tuple[str, Fold, FoldTasks]]]:
+        """The folds of one job each."""
+        choices: dict[str, list[str]] = {}
+        for node_id, groups in by_node.items():
+            if node_id in owner and searches[owner[node_id]].shared:
+                choices.setdefault(owner[node_id], []).append(node_id)
+                continue
+            size = merged if node_id in owner else 1
+            for at in range(0, len(groups), size):
+                yield [(node_id, fold, ft) for fold, ft in groups[at : at + size]]
+        size = max(merged, _SHARING)
+        for mine in choices.values():
+            for k in range(len(by_node[mine[0]])):
+                for at in range(0, len(mine), size):  # neighbours have the most steps in common
+                    yield [(n, *by_node[n][k]) for n in mine[at : at + size]]
+
+    def shared_names(node_id: str, fold: Fold, ft: FoldTasks) -> dict[str, str]:
+        """The shared names of the fold tasks of a combination, by task id."""
+        steps = searches[owner[node_id]].shared if node_id in owner else {}
+        if not steps:
+            return {}
+        at = f"@f{fold.fold}r{fold.repeat}"
+        # a node that is no step of the chain (e.g. what makes a reference) is the same in all
+        return {t.task_id: f"{steps.get(t.node_id, t.node_id)}:{t.kind}{at}/{t.part}" for t in ft.tasks}  # fmt: skip
 
     def packed(s: _Spec) -> _Spec:
         return replace(s, values={k: sharer.pack(v) for k, v in s.values.items()})
@@ -717,7 +815,7 @@ def _steps(
 
     # Stage 1: top-level tasks that do not need a validation node (validate.test_set runs
     # in Stage 4 so every upstream fit state and validate.cv model is already in ``done``)
-    held = {f"{node_id}:run" for node_id in compiled.fold_plans} | {
+    held = {f"{node_id}:run" for node_id in (*compiled.fold_plans, *compiled.validations)} | {
         t.task_id for t in compiled.tasks if nodes[t.node_id]["block_id"] == TEST_SET
     }
     for task in compiled.tasks:
@@ -787,7 +885,12 @@ def _steps(
         if events is not None:
             events.later(waiting())
     if (status := (yield from run(first, seeds[0]))) != "succeeded":
-        return failed(status)
+        lost = _isolated(compiled, errors) if status == "failed" else None
+        if lost is None or lost & {f"{n}:run" for n in searches}:
+            return failed(status)
+        skip |= lost  # siblings of the failed model go on; what needs only it does not run
+        validation = [n for n in validation if f"{n}:run" not in skip]
+        stage3 = validation + list(searches)
 
     # Validation, search and nested nodes loaded from the cache
     for node_id in stage3:
@@ -796,9 +899,54 @@ def _steps(
         if node_id in covered:
             done[f"{node_id}:run"] = covered[node_id]
             node_state(node_id, "done")
+        elif f"{node_id}:run" in done:
+            continue
         elif node_id not in owner and (node_id not in searches or node_id in nested):
             extra = extra_key(node_id)
             hit(by_id[f"{node_id}:run"], node_seeds[node_id], always_seed=True, extra=extra)
+
+    # Stage 1a: the tests of every validate.validation node, one sub-run per model
+    for node_id, checked in compiled.validations.items():
+        task, node_seed = by_id[f"{node_id}:run"], _named_seed(seeds[2], node_id)
+        if task.task_id in skip or task.task_id in done:
+            continue
+        if cancelled():
+            return failed("cancelled")
+        full = validation_registry(registry)
+        versions = {b: full.meta(b).version for b in full.block_ids() if b.startswith(("validate.", "split."))}  # fmt: skip
+        if hit(task, node_seed, always_seed=True, extra={"root": root_seed, "versions": versions}):
+            models = cast(Results, done[task.task_id].values["results"]).details["models"]
+            if all(m["status"] == "succeeded" for m in models):
+                continue
+            del done[task.task_id]  # a failure may have passed (e.g. out of memory): try again
+            cast(RunCache, rc).hits.discard(task.task_id)
+        node_state(node_id, "running")
+        try:
+            out = yield from _validate(
+                checked,
+                pipeline,
+                full,
+                done,
+                errors,
+                executor,
+                sharer,
+                root_seed,
+                node_seed,
+                cancel,
+            )
+            if cancelled():
+                return failed("cancelled")
+            store(task.task_id, out)
+        except Exception as exc:  # noqa: BLE001  (a node error: bad tests, or every model failed)
+            if cancelled():
+                return failed("cancelled")
+            _log.exception("validation node %s failed", node_id)
+            errors[task.task_id] = exc
+            node_state(node_id, "error", error_state(node_id, exc))
+            return failed("failed")
+        node_state(node_id, "done")
+        if events is not None:
+            events.later(waiting())
 
     # Stage 1b: the inner search of every nested node on each outer training set
     choices: dict[str, list[InnerChoice]] = {}
@@ -1011,7 +1159,8 @@ def _steps(
         return failed(status)
     if cancelled():  # pressed during the last node
         return failed("cancelled")
-    return PipelineRun(status, done, errors, cached(), keys())
+    # a model that failed beside its siblings leaves its own node in error
+    return PipelineRun("failed" if errors else status, done, errors, cached(), keys())
 
 
 def _quiet(_type: str, _data: dict[str, object]) -> None:
@@ -1060,9 +1209,11 @@ def _inner_runs(
     folds: FoldSet = done[plan.folds.task_id].values[plan.folds.output]  # pyright: ignore[reportAssignmentType]
     doc = inner_pipeline(pipeline, node_id, source, registry)
     inner = compile_pipeline(doc, registry)
-    # upstream outputs are reused; the refit subgraph is re-fitted on the inner rows
+    # upstream outputs are reused; what comes after the rows is computed on the inner rows, also
+    # in the chains the graph's own model does not take
     ids = [n["node_id"] for n in doc["nodes"]]
-    reused = {n: done[f"{n}:run"].values for n in ids if f"{n}:run" in done and n not in plan.nodes}
+    fresh = downstream(doc["edges"], [e["to_node"] for e in doc["edges"] if (e["from_node"], e["from_port"]) == source])  # fmt: skip
+    reused = {n: done[f"{n}:run"].values for n in ids if f"{n}:run" in done and n not in fresh}
     found: list[Warning] = []
     picked: list[InnerChoice] = []
     subs: list[_Steps[PipelineRun]] = []
@@ -1091,6 +1242,358 @@ def _inner_runs(
     return picked, found
 
 
+def _isolated(compiled: CompiledPipeline, errors: Mapping[str, BaseException]) -> set[str] | None:
+    """The tasks lost to the stage-1 ``errors``, when each of them is on the path of a model
+    whose ``validate.validation`` node has another model left to test; else ``None``."""
+    broken = {t.split(":", 1)[0] for t in errors}
+    covered: set[str] = set()
+    alive: set[str] = set()
+    for node_id, plan in compiled.validations.items():
+        hurt = [m for m in plan.models if broken & set(m.nodes)]
+        if len(hurt) < len(plan.models):
+            alive.add(f"{node_id}:run")
+            covered.update(n for m in hurt for n in m.nodes)
+    if not broken <= covered:
+        return None
+    lost = set(errors)
+    for task in compiled.tasks:  # in topological order
+        if task.task_id not in alive and any(i.task_id in lost for i in task.inputs):
+            lost.add(task.task_id)
+    return lost
+
+
+def _choice_steps(
+    compiled: CompiledPipeline,
+    registry: Registry,
+    sources: Mapping[str, Mapping[str, object]],
+    executor: Executor,
+    sharer: Sharer,
+    *,
+    root_seed: int,
+    rc: RunCache | None,
+    reuse: bool,
+    events: RunEvents | None,
+    cancel: threading.Event | None,
+    source_warnings: Mapping[str, tuple[Warning, ...]] | None,
+) -> _Steps[PipelineRun]:
+    """:func:`_steps` for a pipeline in which validation chooses among combinations (ADR-013).
+
+    What no choice decides runs first, then each validation node with a choice before it, then
+    the pipeline with the chosen steps in place: their nodes hold the results of the winner
+    refitted on all rows. A step that was not chosen ends ``done`` without results."""
+    resolver = compiled.resolver
+    assert resolver is not None
+    waiting = {v: p for v, p in compiled.validations.items() if any(m.chains for m in p.models)}
+    chosen: dict[str, tuple[Step, ...]] = {}
+    lost: set[str] = set()  # nodes on the way to a model that failed, with nothing chosen
+    done: dict[str, TaskOutput] = {}
+
+    def part(doc: dict[str, Any]) -> _Steps[PipelineRun]:
+        return _steps(compile_pipeline(doc, registry), doc, registry, sources, executor, sharer, root_seed=root_seed, rc=rc, reuse=reuse, events=events, cancel=cancel, source_warnings=source_warnings, given=done)  # fmt: skip
+
+    while waiting:
+        doc = with_test_text(resolver.document(chosen))
+        undecided = {n for p in waiting.values() for m in p.models for n in m.nodes if m.chains}
+        # a first option may leave a group out, so its nodes are not all in ``doc``
+        after = downstream([*resolver.search.fed_edges(), *doc["edges"]], undecided | set(waiting))
+        run = yield from part(without(doc, after))
+        if run.status != "succeeded":
+            return run
+        done.update(run.outputs)
+        tasks = {v: _choice_task(p, _choice_wires(p, resolver, chosen)) for v, p in waiting.items()}
+        # one whose inputs are there first; a fitted input is computed again in the sub-runs
+        node_id = min(waiting, key=lambda v: sum(i.task_id not in done for i in tasks[v].inputs))
+        plan, task = waiting.pop(node_id), tasks[node_id]
+        params = next(n for n in doc["nodes"] if n["node_id"] == node_id).get("params", {})
+        full = validation_registry(registry)
+        extra: dict[str, object] = {
+            "root": root_seed,
+            "versions": {b: full.meta(b).version for b in full.block_ids()},
+            "choices": [
+                {"steps": [s._asdict() for s in c.steps], "values": c.tuning_values}
+                for m in plan.models
+                for c in m.chains
+            ],
+            "wires": _choice_wires(plan, resolver, chosen),
+            "steps": [
+                s._asdict()
+                for m in plan.models
+                if not m.chains
+                for s in steps_before(doc, plan, m.node_id, registry)
+            ],
+        }
+        node_seed = _named_seed(task_seeds(root_seed, 5)[2], node_id)
+        if (found := _cached_validation(rc, task, params, node_seed, extra, reuse=reuse)) is None:
+            if events is not None:
+                events.node(node_id, "running")
+            try:
+                found = yield from _validate(
+                    plan, doc, full, done, {}, executor, sharer, root_seed, node_seed, cancel,
+                    resolver=resolver, chosen=chosen,
+                )  # fmt: skip
+            except Exception as exc:  # noqa: BLE001  (a node error: bad tests, or every model failed)
+                if cancel is not None and cancel.is_set():
+                    return PipelineRun("cancelled", done, {})
+                _log.exception("validation node %s failed", node_id)
+                hits: set[str] = set() if rc is None else rc.hits
+                keys = {} if rc is None else {t: k for t, k in rc.keys.items() if k and t in done}
+                return PipelineRun("failed", done, {task.task_id: exc}, frozenset(hits), keys)
+            if cancel is not None and cancel.is_set():
+                return PipelineRun("cancelled", done, {})
+            if rc is not None:
+                rc.store(task.task_id, found.values, found.warnings)
+        done[task.task_id] = found
+        if events is not None:
+            events.node(node_id, "done")
+        entries = cast(Results, found.values["results"]).details["models"]
+        kept = {n for m, e in zip(plan.models, entries, strict=True) if e["steps"] for n in m.nodes}
+        for model, entry in zip(plan.models, entries, strict=True):
+            if model.chains and entry["steps"]:
+                steps = [Step(**s) for s in entry["steps"]]
+                chosen = {**resolver.chosen(model.path, steps), **chosen}  # the first node decides
+            elif model.chains:
+                lost |= set(model.nodes) - kept
+    doc = resolver.document(chosen)
+    if lost:
+        doc = without(doc, downstream(doc["edges"], lost) - {f.split(":", 1)[0] for f in done})
+    if events is not None:
+        for n in resolver.search.nodes.keys() - {n["node_id"] for n in doc["nodes"]} - lost:
+            events.node(n, "done")
+    return (yield from part(doc))
+
+
+def _choice_wires(
+    plan: ValidationPlan, resolver: Resolver, chosen: Mapping[str, tuple[Step, ...]]
+) -> list[tuple[str, str, str, str]]:
+    """Every wire into the models of ``plan``, their steps and its node, in any combination."""
+    into = {n for m in plan.models for n in m.nodes} | {plan.node_id}
+    docs = resolver.supersets([u for m in plan.models for u in m.path], chosen)
+    wires = ((e["from_node"], e["from_port"], e["to_node"], e["to_port"]) for d in docs for e in d["edges"])  # fmt: skip
+    return list(dict.fromkeys(w for w in wires if w[2] in into))
+
+
+def _choice_task(plan: ValidationPlan, wires: Sequence[tuple[str, str, str, str]]) -> Task:
+    """The task of a validation node with a choice before it: its inputs are the validated rows
+    and the other streams that any combination reads."""
+    inside = {n for m in plan.models for n in m.nodes}
+    streams = {plan.source} | {(a, port) for a, port, _, _ in wires if a not in inside}
+    inputs = tuple(TaskInput("model", f"{n}:run", port) for n, port in sorted(streams))
+    return Task(f"{plan.node_id}:run", plan.node_id, "run", inputs)
+
+
+def _cached_validation(
+    rc: RunCache | None,
+    task: Task,
+    params: Mapping[str, Any],
+    seed: int,
+    extra: Mapping[str, object],
+    *,
+    reuse: bool,
+) -> TaskOutput | None:
+    """The stored output of a validation node; one that holds a failed model is not used: the
+    failure may have passed (e.g. out of memory)."""
+    if rc is None:
+        return None
+    rc.plan(task, ValidationBlock, params, seed, always_seed=True, extra=extra)
+    loaded = rc.load(task.task_id) if reuse else None
+    if loaded is None:
+        return None
+    models = cast(Results, loaded[0]["results"]).details["models"]
+    if all(m["status"] == "succeeded" for m in models):
+        return TaskOutput(*loaded)
+    rc.hits.discard(task.task_id)
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Tests:
+    """What every model of a validation node is tested with."""
+
+    plan: ValidationPlan
+    params: ValidationParams
+    tests: tuple[ValidationTest, ...]
+    registry: Registry
+    done: Mapping[str, TaskOutput]
+    executor: Executor
+    sharer: Sharer
+    root_seed: int
+    cancel: threading.Event | None
+    resolver: Resolver | None
+    chosen: Mapping[str, tuple[Step, ...]]
+
+    def run(
+        self,
+        pipeline: Mapping[str, Any],
+        path: ModelPath,
+        tests: Sequence[ValidationTest],
+        **options: Any,
+    ) -> _Steps[dict[str, TaskOutput]]:
+        """The outputs of the sub-run of ``tests`` on ``path``; raises its first error."""
+        plan = self.plan
+        pipeline, rows = with_target(pipeline, plan, path, self.done, self.registry)
+        doc = model_pipeline(pipeline, plan, path, self.params, tests, self.registry, max_workers=self.executor.max_workers, **options)  # fmt: skip
+        compiled = compile_pipeline(doc, self.registry)
+        # upstream outputs are reused; the refit subgraph is fitted again on the allowed rows
+        given = [n["node_id"] for n in doc["nodes"] if n["node_id"] not in path.nodes]
+        sources = {n: self.done[f"{n}:run"].values for n in given if f"{n}:run" in self.done}
+        if rows is not None:
+            node_id, port_id = plan.source
+            sources[node_id] = {**sources[node_id], port_id: rows}
+        sub = yield from _steps(compiled, doc, self.registry, sources, self.executor, self.sharer, root_seed=self.root_seed, cancel=self.cancel)  # fmt: skip
+        if sub.status != "succeeded":
+            # task order, not completion order: the reported error never depends on timing
+            order = {t.task_id: i for i, t in enumerate(compiled.tasks)}
+            first = min(sub.errors, key=lambda t: (order.get(t, len(order)), t), default=None)
+            raise RuntimeError(f"model run {sub.status}") if first is None else sub.errors[first]
+        return dict(sub.outputs)
+
+    def notes(self, outputs: Mapping[str, TaskOutput], *, only: str = "") -> list[Warning]:
+        """The warnings of the tests' own nodes in a sub-run (of node ``only``, if given)."""
+        prefix = only or f"{self.plan.node_id}."
+        nodes = ((log_node(t), out) for t, out in outputs.items())
+        return [w for n, out in nodes if (n == only if only else n.startswith(prefix)) for w in out.warnings]  # fmt: skip
+
+
+def _fixed_tests(
+    t: _Tests,
+    pipeline: Mapping[str, Any],
+    path: ModelPath,
+    tests: Sequence[ValidationTest],
+    **options: Any,
+) -> _Steps[Tested]:
+    """``tests`` on the one model of ``path`` in the plain ``pipeline``."""
+    check_model(pipeline, path, tests, t.registry)
+    outputs = yield from t.run(pipeline, path, tests, **options)
+    values = {k: out.values for k, out in outputs.items()}
+    nodes = {n["node_id"]: n for n in pipeline["nodes"]}
+    run = model_run(t.plan, path, tests, nodes[path.node_id]["block_id"], values, options.get("held_out"))  # fmt: skip
+    steps = steps_before(pipeline, t.plan, path.node_id, t.registry)
+    return Tested(run, tuple(t.notes(outputs)), steps)
+
+
+def _chosen_tests(t: _Tests, path: ModelPath) -> _Steps[Tested]:
+    """Every test on a ``path`` with something to choose (see :mod:`.validation`)."""
+    resolver, tests, plan = t.resolver, t.tests, t.plan
+    assert resolver is not None
+    check_choice(tests)
+    held_out = next((test for test in tests if test.type == "test_set"), None)
+
+    def fixed(steps: Sequence[Step]) -> tuple[dict[str, Any], ModelPath]:
+        doc = resolver.document({**t.chosen, **resolver.chosen(path.path, steps)})
+        return doc, fixed_path(doc, plan, path, steps[-1].node_id)
+
+    # Step 1: search with the fold tests and the inner tests; a permutation test needs every
+    # combination on the same shuffles, so it is one sub-run per combination
+    subs: list[_Steps[object]] = []
+    searched = [test for test in tests if test.type != "permutation"]
+    doc, _ = fixed(path.chains[0].steps)
+    if searched:
+        choices = choices_on(resolver, path, t.chosen, plan.source)
+        check_model(doc, path, searched, t.registry)
+        subs.append(t.run(doc, path, searched, choices=choices, held_out=held_out))
+    single = fixed_lv_chains(path.chains, t.registry)
+    permuted = [test for test in tests if test.type == "permutation"]
+    for test in permuted:
+        subs += [_fixed_tests(t, *fixed(c.steps), [test], held_out=held_out) for _, c in single]
+    finished = yield from _together(subs)
+
+    # Step 2: per test its results and the combination it chose
+    notes: list[Warning] = []
+    results: dict[str, Results] = {}
+    winners: dict[str, tuple[int, State]] = {}
+    if searched:
+        outputs = cast(dict[str, TaskOutput], finished.pop(0))
+        values = {k: out.values for k, out in outputs.items()}
+        check_groups(plan, held_out, values)
+        for test in searched:
+            base = f"{plan.node_id}.{test.id}"
+            judged = test.type != "test_set"
+            if judged:
+                results[test.id] = cast(Results, values[f"{base}:run"]["results"])
+                notes += t.notes(outputs, only=base)
+            chooser = base if judged and test.inner is None else f"{base}.final" if judged else f"{base}.inner"  # fmt: skip
+            if f"{chooser}:run" in values:  # a nested test that is not the first chooses nothing
+                best, found, state = search_outcome(values, chooser)
+                winners[test.id] = best, state
+                notes += t.notes(outputs, only=chooser)
+                if chooser == base:
+                    results[test.id] = found
+    for test in permuted:
+        rounds = cast(list[Tested], [finished.pop(0) for _ in single])
+        k, results[test.id], more = best_of_rounds([r.run.results[0] for r in rounds], test, t.params)  # fmt: skip
+        winners[test.id] = single[k][0], cast(State, rounds[k].run.model)
+        notes += [*more, *(w for r in rounds for w in r.warnings)]
+
+    # Step 3: the test set judges the combination its inner test chose
+    if held_out is not None:
+        best = winners[held_out.id][0]
+        choice = choices_on(resolver, path, t.chosen, plan.source).choices[best]
+        judged = yield from _fixed_tests(t, *fixed(path.chains[best].steps), [held_out], choice=choice)  # fmt: skip
+        results[held_out.id] = judged.run.results[0]
+        winners[held_out.id] = best, cast(State, judged.run.model)
+        notes += judged.warnings
+
+    best, state = winners[tests[0].id]
+    steps = path.chains[best].steps
+    run = ModelRun(
+        steps[-1].node_id, steps[-1].block_id, tuple(results[x.id] for x in tests), state
+    )
+    doc, chosen_path = fixed(steps)
+    before = steps_before(doc, plan, chosen_path.node_id, t.registry)
+    return Tested(run, tuple(notes), before, len(path.chains))
+
+
+def _tested(t: _Tests, pipeline: Mapping[str, Any], path: ModelPath, error: BaseException | None) -> _Steps[Tested]:  # fmt: skip
+    """The tests of one model; one that fails is recorded with its error, so that it cannot
+    stop its siblings. ``error``: it failed already, on all rows."""
+    try:
+        if error is not None:
+            raise error
+        if path.chains:
+            return (yield from _chosen_tests(t, path))
+        return (yield from _fixed_tests(t, pipeline, path, t.tests))
+    except Exception as exc:  # noqa: BLE001  (recorded; the node fails when no model is left)
+        _log.error("model %s of %s failed", path.node_id, t.plan.node_id, exc_info=exc)
+        block_id = next(n["block_id"] for n in pipeline["nodes"] if n["node_id"] == path.node_id)
+        return Tested(ModelRun(path.node_id, block_id, error=exc))
+
+
+def _validate(
+    plan: ValidationPlan,
+    pipeline: Mapping[str, Any],
+    registry: Registry,
+    done: Mapping[str, TaskOutput],
+    errors: Mapping[str, BaseException],
+    executor: Executor,
+    sharer: Sharer,
+    root_seed: int,
+    node_seed: int,
+    cancel: threading.Event | None,
+    *,
+    resolver: Resolver | None = None,
+    chosen: Mapping[str, tuple[Step, ...]] | None = None,
+) -> _Steps[TaskOutput]:
+    """The output of ``plan``'s node in the plain ``pipeline``: every model with its results or
+    its error, in edge order. ``registry`` from :func:`validation_registry`; raises for bad
+    tests and when every model failed."""
+    node = next(n for n in pipeline["nodes"] if n["node_id"] == plan.node_id)
+    params, tests = check_validation(node.get("params", {}), registry)
+    t = _Tests(plan, params, tests, registry, done, executor, sharer, root_seed, cancel, resolver, chosen or {})  # fmt: skip
+    failed = {task_id.split(":", 1)[0]: e for task_id, e in errors.items()}
+    seconds = [0.0] * len(plan.models)
+    tested = yield from _together(
+        [_tested(t, pipeline, m, next((failed[n] for n in m.nodes if n in failed), None)) for m in plan.models],
+        seconds,
+    )  # fmt: skip
+    runs = [x.run for x in tested]
+    values = {"model": [r.model for r in runs if r.model is not None], "model_runs": runs}
+    out = execute_task(node_seed, _Spec(registry.get(VALIDATION), "run", node.get("params", {}), (), values, None, None))  # fmt: skip
+    results = cast(Results, out.values["results"])
+    results = replace(results, details=comparison(results, tested, seconds))
+    unique = {str(w): w for w in (*(w for x in tested for w in x.warnings), *out.warnings)}
+    return TaskOutput({**out.values, "results": results}, tuple(unique.values()))
+
+
 def _named_seed(root: int, name: str) -> int:
     """Seed of the task or node ``name`` under ``root``: it follows the id, not a position in
     a list (R105 b); a 53-bit ``int`` like :func:`~vibechem_engine.executor.task_seeds`."""
@@ -1113,27 +1616,52 @@ def _guarded(run: _Steps[PipelineRun]) -> _Steps[PipelineRun]:
         return PipelineRun("failed", {}, {"<sub-run>": exc})
 
 
-def _together[T](runs: Sequence[_Steps[T]]) -> _Steps[list[T]]:
+@dataclass(frozen=True, slots=True)
+class _Timed:
+    """The result of a merged job and the time it took in its worker."""
+
+    value: object
+    seconds: float
+
+
+def _timed(_seed: int, seed: int, fn: Any, *args: object) -> _Timed:
+    """:func:`_seeded`, timed; the results of merged jobs it depends on are unwrapped."""
+    start = time.perf_counter()
+    value = fn(seed, *(a.value if isinstance(a, _Timed) else a for a in args))
+    return _Timed(value, time.perf_counter() - start)
+
+
+def _together[T](runs: Sequence[_Steps[T]], seconds: list[float] | None = None) -> _Steps[list[T]]:
     """Run ``runs`` in lockstep: their pending stages go out as one stage, run ``i``'s jobs
     after those of the runs before it and its ids prefixed ``<i>|``; each run gets its own
     part of the result. Returns the runs' values in order; an exception of a run (or of
-    the scheduler) leaves this generator, after the others are closed."""
+    the scheduler) leaves this generator, after the others are closed. ``seconds`` gets each
+    run's computing time: its jobs plus its steps in this process."""
     try:
-        return (yield from _lockstep(runs))
+        return (yield from _lockstep(runs, [0.0] * len(runs) if seconds is None else seconds))
     finally:
         for run in runs:
             run.close()
 
 
-def _lockstep[T](runs: Sequence[_Steps[T]]) -> _Steps[list[T]]:
+def _lockstep[T](runs: Sequence[_Steps[T]], seconds: list[float]) -> _Steps[list[T]]:
     values: dict[int, T] = {}
 
     def step(i: int, result: RunResult | None) -> _Batch | None:
+        start = time.perf_counter()
         try:
             return runs[i].send(cast(RunResult, result))
         except StopIteration as stop:
             values[i] = cast(T, stop.value)
             return None
+        finally:
+            seconds[i] += time.perf_counter() - start
+
+    def part(merged: RunResult, i: int) -> RunResult:
+        mine = _part(merged, f"{i}|")
+        timed = cast(Mapping[str, _Timed], mine.results)
+        seconds[i] += sum(r.seconds for r in timed.values())
+        return replace(mine, results={k: r.value for k, r in timed.items()})
 
     pending = {i: b for i in range(len(runs)) if (b := step(i, None)) is not None}
     while pending:
@@ -1147,14 +1675,14 @@ def _lockstep[T](runs: Sequence[_Steps[T]]) -> _Steps[list[T]]:
                         job,
                         task_id=f"{i}|{job.task_id}",
                         node_id=f"{i}|{job.node_id}",
-                        fn=_seeded,
+                        fn=_timed,
                         args=(own, job.fn, *job.args),
                         deps=tuple(f"{i}|{d}" for d in job.deps),
                     )
                 )
         cores = min((c for _, _, c in pending.values() if c is not None), default=None)
         merged = yield (jobs, 0, cores)  # root seed unused: every job carries its own
-        pending = {i: b for i in pending if (b := step(i, _part(merged, f"{i}|"))) is not None}
+        pending = {i: b for i in pending if (b := step(i, part(merged, i))) is not None}
     return [values[i] for i in range(len(runs))]
 
 

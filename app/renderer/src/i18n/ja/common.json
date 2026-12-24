@@ -86,6 +86,44 @@
       "connect_data": "データを接続してください",
       "connect_port": "接続が必要: {{what}}",
       "choose_dataset": "データセットを取り込むか選択してください"
+    },
+    "pill": {
+      "add_inner": "{{name}} に内側のフォールドを追加",
+      "card_one": "{{name}}、{{count}} 項目",
+      "card_other": "{{name}}、{{count}} 項目",
+      "more_one": "他 {{count}} 件",
+      "more_other": "他 {{count}} 件",
+      "add": "{{name}} に追加",
+      "kfold": "{{k, number}} 分割",
+      "choices_one": "{{count, number}} 件の候補",
+      "choices_other": "{{count, number}} 件の候補",
+      "lv": "LV",
+      "accuracy": "正解率",
+      "p_value": "p値",
+      "range": "{{from}}–{{to}}（刻み {{step}}）"
+    },
+    "exec_group": {
+      "best_of": "ベスト・オブ",
+      "one_of": "いずれか",
+      "all_of": "すべて",
+      "combinations_one": "{{count, number}} 通りの組み合わせ",
+      "combinations_other": "{{count, number}} 通りの組み合わせ",
+      "options_one": "{{count, number}} 通りの選択肢",
+      "options_other": "{{count, number}} 通りの選択肢",
+      "unit": "1 通り",
+      "add_member": "もう 1 つブロックを追加してください。",
+      "too_many": "{{count, number}} 通りの組み合わせ（上限 {{limit, number}}）。ブロックまたは試す値を減らしてください。",
+      "winner": "直前の実行の最良：{{name}}",
+      "use_winner": "これを使う：{{name}}",
+      "use_this": "これを使う",
+      "fold": "{{name}} を折りたたむ",
+      "does_not_fit": "このブロックはこのグループに入れられません。"
+    },
+    "click_to_run": "クリックして実行します。",
+    "limit": {
+      "fits": "{{fits, number}} 回の適合。上限: {{limit, number}}。",
+      "values": "計算する値: {{values, number}}。上限: {{limit, number}}。",
+      "memory": "メモリが {{needed}} GB 必要です（空き {{free}} GB）。"
     }
   },
   "state": {
@@ -238,7 +276,8 @@
           "mode.options.mirror": "鏡映",
           "mode.options.constant": "ゼロで埋める",
           "mode.options.wrap": "循環させる"
-        }
+        },
+        "short_title": "Savitzky–Golay"
       },
       "msc": {
         "title": "MSC",
@@ -543,7 +582,8 @@
           "algorithm": "アルゴリズム",
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
-        }
+        },
+        "short_title": "PLSR"
       },
       "plsda": {
         "title": "PLS-DA",
@@ -554,7 +594,8 @@
           "n_components_mode": "LV 数の決め方",
           "n_components_mode.options.search_max": "検証で選ぶ (この数まで)",
           "n_components_mode.options.fixed": "この数で固定"
-        }
+        },
+        "short_title": "PLS-DA"
       },
       "pcr": {
         "title": "主成分回帰 (PCR)",
@@ -871,6 +912,32 @@
         "params": {
           "y_column": "y の列",
           "alpha": "有意水準"
+        }
+      },
+      "validation": {
+        "title": "検証",
+        "tip": "接続した 1 つ以上のモデルに、交差検証・テストセット・並べ替え検定を 1 つのノードで実行します。潜在変数と前処理はフォールドの内側で選択します。",
+        "search": "検証, 交差検証, CV, テストセット, 並べ替え検定, フォールド, ネスト, RMSECV, RMSEP",
+        "params": {
+          "aggregation": "フォールドの集計",
+          "aggregation.options.pooled": "全体で集計",
+          "aggregation.options.fold_mean": "フォールドの平均",
+          "lv_rule": "LV 数の選択規則",
+          "lv_rule.options.global_min": "全体の最小値",
+          "lv_rule.options.one_se": "1 標準誤差ルール",
+          "lv_rule.options.ttest": "対応のある t 検定",
+          "lv_rule.options.wold": "Wold の R 基準",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas の F 検定",
+          "lv_rule.options.van_der_voet": "van der Voet のランダム化検定",
+          "alpha": "有意水準 (t 検定)",
+          "wold_threshold": "Wold の R 閾値",
+          "f_alpha": "有意水準 (F 検定)",
+          "randomisation_alpha": "有意水準 (ランダム化検定)",
+          "n_randomisations": "ランダム化の回数",
+          "micro_metrics": "マイクロ平均の指標",
+          "severe_imbalance_ratio": "深刻なクラス不均衡の比",
+          "y_variance_ratio": "y 分散比の警告値",
+          "tests": "検定"
         }
       }
     },
@@ -1477,7 +1544,14 @@
       "block_version_mismatch": "このブロックは、インストールされている版と合わない版で保存されています。削除して追加し直してください。",
       "folds_source_mismatch": "分割（folds）とモデルは同じデータセットから作る必要があります。",
       "leakage": "学習するステップが検証データやテストデータを使ってしまいます。このステップの前でデータを分割してください。",
-      "test_branch_mismatch": "テストスペクトルがモデルの学習時の前処理の先頭部分を通っていないため、前処理を適用できません。学習: {{expected}}／テスト側: {{found}}。テスト行をテストセットに直接つなぐか、同じ最初のステップを通してください。"
+      "test_branch_mismatch": "テストスペクトルがモデルの学習時の前処理の先頭部分を通っていないため、前処理を適用できません。学習: {{expected}}／テスト側: {{found}}。テスト行をテストセットに直接つなぐか、同じ最初のステップを通してください。",
+      "group_member_invalid": "このブロック（{{block_id}}）は {{kind}} グループ「{{group_id}}」に含められません（{{reason}}）。",
+      "group_too_deep": "{{kind}} グループ「{{group_id}}」の入れ子が上限の {{limit}} 段を超えています。",
+      "group_too_small": "{{kind}} グループ「{{group_id}}」には少なくとも {{minimum}} メンバーが必要です（現在 {{n_members}}）。",
+      "group_ties_invalid": "{{kind}} グループ「{{group_id}}」の順序指定（{{tie}}）は無効です。",
+      "group_unresolved": "グループ「{{group_id}}」の選択肢がまだ決まっていません。検証ブロックに接続するか、「これを使う」で選んでください。",
+      "validation_required": "この選択を評価するには検証ブロックを追加してください。",
+      "too_many_combinations": "この選択は {{n_combinations}} 通りの組み合わせで、上限の {{limit}} を超えています。ブロックまたは試す値を減らしてください（順に使う場合は {{n_one_after_another}} 通り）。"
     },
     "project": {
       "path_not_empty": "このフォルダーは空ではありません。新しいプロジェクトには空のフォルダーを選んでください。",
@@ -1588,7 +1662,13 @@
       "imaging": "イメージング",
       "deploy": "運用とレポート"
     },
-    "search_short": "検索 (/)"
+    "search_short": "検索 (/)",
+    "groups": "グループ",
+    "group_tip": {
+      "best_of": "任意の順序と省略を含めて最適な手順を探します。",
+      "one_of": "各ブロックを試して最適な1つを選びます。",
+      "all_of": "この順序で手順を1つの単位にまとめます。"
+    }
   },
   "project": {
     "none": "プロジェクト未選択",
@@ -1620,7 +1700,65 @@
     "show_student_tips": "学生向けのヒントを表示する",
     "update_check": "更新を毎日確認する",
     "update_not_saved": "この設定は保存できませんでした。",
-    "night_theme": "夜のテーマ"
+    "night_theme": "夜のテーマ",
+    "all": {
+      "help_about": "{{name}} について",
+      "not_applied": "今は保存されますが、まだアプリには反映されません。",
+      "memory": "メモリ上限",
+      "auto_run_limit": "自動実行の上限",
+      "seed": "乱数シード",
+      "cache_size": "キャッシュサイズ",
+      "limit_low": "低",
+      "limit_medium": "中",
+      "limit_high": "高",
+      "limit_unlimited": "無制限",
+      "cores_help": "実行時に同時に使う CPU コア数です。コアが多いと速くなりますが、ほかのプログラムに使える余力は減ります。",
+      "memory_help": "実行が使える空きメモリの割合です。",
+      "auto_run_limit_help": "これより計算量が多いブロックは実行を待ちます。小さい PC には「低」が向き、「無制限」でもメモリ不足時は待ちます。",
+      "seed_help": "すべてのランダム選択の開始番号です。同じシードなら同じ結果を再現できます。",
+      "cache_help": "結果を保持しておくためのプロジェクト内のディスク容量です。変更のないブロックは再実行されません。",
+      "cache_no_project": "キャッシュを消すにはプロジェクトを開いてください。",
+      "cache_used": "このプロジェクトのキャッシュ：{{size}} GB",
+      "cache_clear": "未使用キャッシュを消去",
+      "versions": "エンジン {{engine}} · Python {{python}} · メモリ {{memory}} GB",
+      "density_comfortable": "ゆったり",
+      "density_compact": "コンパクト",
+      "font_small": "小",
+      "font_medium": "中",
+      "font_large": "大",
+      "motion_system": "PC の設定に従う",
+      "motion_reduced": "軽減",
+      "decimal_point": "ピリオド (1.5)",
+      "decimal_comma": "カンマ (1,5)",
+      "sig_figs": "有効桁数",
+      "general": "一般",
+      "profile": "プロファイル",
+      "profile_note": "プロファイルはまだ利用できません。この設定はこの PC への保存です。",
+      "appearance": "外観",
+      "font_size": "文字サイズ",
+      "density": "表示密度",
+      "motion": "動き",
+      "language": "言語と数値",
+      "decimal_sign": "小数点",
+      "sig_figs_help": "数値を表示する桁数です。0 でない最初の桁から数えます。",
+      "computing": "計算",
+      "projects": "プロジェクト",
+      "autosave": "自動保存",
+      "autosave_change": "変更のたび",
+      "autosave_seconds": "{{seconds}} 秒ごと",
+      "projects_note": "ファイルがすでにあるフォルダーに新しいプロジェクトを作ると、その中の新しいフォルダーに作成されます。",
+      "import": "インポート",
+      "import_note": "各ファイルの読み込み方法はインポート画面で選びます。",
+      "plots": "グラフと図",
+      "plots_note": "図のサイズと形式は書き出すときに選びます。",
+      "help": "ヘルプ",
+      "updates": "更新とプライバシー",
+      "privacy_note": "データはこの PC に残ります。アプリがネットワークを使うのは更新確認だけです。",
+      "advanced": "詳細設定",
+      "title": "すべての設定",
+      "close": "閉じる",
+      "open": "すべての設定…"
+    }
   },
   "shortcuts": {
     "title": "キーボードショートカット",
@@ -1976,7 +2114,11 @@
     "step_add": "{{name}} の追加",
     "step_delete": "{{name}} の削除",
     "step_move": "{{name}} の移動",
-    "step_connect": "ブロックの接続"
+    "step_connect": "ブロックの接続",
+    "export_model": "モデル (.vcm)…",
+    "export_figure": "図…",
+    "popout_panel": "ブロックパネル",
+    "bring_all_back": "すべて元に戻す"
   },
   "diagnostics": {
     "copied": "診断情報をコピーしました",
@@ -2289,7 +2431,10 @@
       "missing_unknown": "この項目を開くと、欠測値の数が表示されます。"
     },
     "results": {
-      "empty": "キャンバスでブロックを 1 つ選ぶと、その結果が表示されます。"
+      "empty": "キャンバスでブロックを 1 つ選ぶと、その結果が表示されます。",
+      "this_block": "このブロック",
+      "compare": "モデル比較",
+      "view": "結果の表示"
     },
     "problems": {
       "none": "問題は見つかりませんでした。",
@@ -2297,6 +2442,54 @@
       "error": "エラー",
       "warning": "警告",
       "show": "このブロックをキャンバスに表示"
+    },
+    "compare": {
+      "verdict": {
+        "untested": "未検定：{{name}} が他より本当に良いか確認するには、モデル比較ブロックを追加してください。",
+        "none": "他より明確に良いモデルはありません（p ≥ 0.10）。",
+        "best": "{{name}} は他より明確に良いモデルです（p < 0.10）。",
+        "some": "{{name}} は {{others}} より明確に良いとは言えません（p ≥ 0.10）。"
+      },
+      "first_passed": "合格した最初のモデル",
+      "model": "モデル",
+      "column": {
+        "accuracy": "正解率 (CV)",
+        "rmsecv": "RMSECV",
+        "pValue": "最良との p 値",
+        "rmsep": "RMSEP",
+        "r2": "R² (CV)",
+        "nComponents": "成分数",
+        "bias": "バイアス (CV)",
+        "slope": "傾き (CV)",
+        "rpd": "RPD (CV)",
+        "permP": "並べ替え検定の p 値",
+        "runtimeS": "実行時間 (s)"
+      },
+      "steps": "ステップ",
+      "fold_errors": "フォールド誤差",
+      "actions": "操作",
+      "overlay_row": "{{name}} をプロット",
+      "strip": "{{n}} 件のフォールド誤差、{{low}} ～ {{high}}",
+      "spread": "{{n}} 回の繰り返し：{{low}} ～ {{high}}",
+      "hide": "{{name}} を非表示",
+      "show_hidden": "非表示を表示 ({{n}})",
+      "copy_tsv": "TSV をコピー",
+      "export_csv": "CSV を書き出す",
+      "more_columns": "その他の列",
+      "overlay_title": "予測値と実測値",
+      "empty": "モデルを検証ブロックに接続すると比較できます。",
+      "partial": "このバージョンでは、複数モデルを持つ検証ブロックのうち 1 モデル分の数値のみを表示します。",
+      "different_folds": "フォールドが異なるため比較できません",
+      "wire_one": "1 つの検証ブロックにまとめて接続",
+      "group": "同じフォールド、グループ {{n}}",
+      "not_run": "このモデルを比較するにはパイプラインを実行してください。",
+      "one_model": "比較するにはこのモデルを複製してください",
+      "duplicate": "モデルを複製",
+      "confirm_test_set": "テストセットで勝者を確認してください。",
+      "classification": "分類",
+      "regression": "回帰",
+      "repeat_unavailable": "このフォールドを繰り返すには、反復 k 分割 CV ブロックを使ってください。",
+      "repeat": "{{n}} 回繰り返す"
     }
   },
   "viewers": {
@@ -2400,6 +2593,44 @@
       "none": "列を選択",
       "missing": "{{name}}（データにありません）",
       "all_y": "すべての Y 列"
+    },
+    "validation": {
+      "train": "訓練",
+      "val": "検証",
+      "test": "テスト",
+      "map_label": "フォールドマップ：縦が {{folds, number}} フォールド、横が {{samples, number}} サンプル、うち {{test, number}} サンプルがテストセット",
+      "samples_one": "横 {{count, number}} サンプル",
+      "samples_other": "横 {{count, number}} サンプル",
+      "sampled": "{{every, number}} 件ごとに 1 件を描画",
+      "more_folds_one": "他 {{count, number}} フォールド",
+      "more_folds_other": "他 {{count, number}} フォールド",
+      "choose_column": "列を選択",
+      "column": "列",
+      "share": "テストに残す割合",
+      "use_this": "これを使う",
+      "agreement": "{{folds, number}} フォールド中 {{chosen, number}} フォールドで選択",
+      "combination": "組み合わせ",
+      "lv": "LV",
+      "inner_error": "内側の誤差",
+      "used_for_choosing": "選択に使用",
+      "outer_error": "外側の誤差",
+      "no_preprocessing": "前処理なし",
+      "best": "最良",
+      "use_named": "これを使う：{{name}}",
+      "from_column": "列から",
+      "same_folds": "同じフォールドで選択と評価を行うため、誤差がやや良く見えます。内側のフォールドを追加してください。",
+      "add_inner": "内側 5 分割 CV を追加",
+      "no_data": "データをつなぐとフォールドが表示されます。",
+      "fits_one": "合計 {{count, number}} 回フィット",
+      "fits_other": "合計 {{count, number}} 回フィット",
+      "waits": "実行を待ちます。",
+      "runs_itself_one": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
+      "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
+      "test_method": "テストセット",
+      "scheme": "フォールド",
+      "tests": "検証テスト",
+      "inner": "{{name}}（内側）",
+      "run_first": "分割を確認するにはこのブロックを実行してください。"
     }
   }
 }

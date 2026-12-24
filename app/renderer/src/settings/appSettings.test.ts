@@ -13,12 +13,13 @@ vi.mock("@/api/client", async (importOriginal) => ({
 const TIPS_KEY = "vibechem.showStudentTips";
 const CURRENT = {
   language: "en",
-  theme: "golden-hour",
+  theme: "daylight" as const,
   show_student_tips: true,
   cores_to_use: 2,
   memory_budget_fraction: 0.7,
   cache_cap_bytes: 1_000_000,
   default_seed: 69,
+  auto_run_limit: "medium" as const,
 };
 
 async function loadAppSettings() {
@@ -80,6 +81,36 @@ describe("appSettings", () => {
   });
 });
 
+describe("app preferences", () => {
+  it("keeps a choice for the next start and hands it to the main process", async () => {
+    const save = vi.fn(() => Promise.resolve());
+    Object.assign(window, { vibechem: { saveSettings: save } });
+    const first = await loadAppSettings();
+    first.setPref("sig_figs", 6);
+    first.setPref("decimal_sign", "comma");
+    expect(save.mock.calls).toEqual([[{ sig_figs: 6 }], [{ decimal_sign: "comma" }]]);
+
+    const second = await loadAppSettings();
+    expect(second.useAppPrefs.getState()).toEqual({
+      autosave_interval_s: 0,
+      decimal_sign: "comma",
+      sig_figs: 6,
+      density: "comfortable",
+      font_size: "medium",
+      motion: "system",
+    });
+  });
+
+  it.each(["{", "null", JSON.stringify({ sig_figs: 99, font_size: "huge" })])(
+    "starts from the defaults when the saved value is %s",
+    async (saved) => {
+      window.localStorage.setItem("vibechem.prefs", saved);
+      const settings = await loadAppSettings();
+      expect(settings.useAppPrefs.getState()).toMatchObject({ sig_figs: 4, font_size: "medium" });
+    },
+  );
+});
+
 describe("computing settings kept for the next engine start (R79)", () => {
   const KEY = ["settings"];
 
@@ -120,6 +151,13 @@ describe("computing settings kept for the next engine start (R79)", () => {
     stop();
     queries.setQueryData(KEY, CURRENT);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves a chosen Auto-run limit", async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const { queries } = await watching(save);
+    queries.setQueryData(KEY, { ...CURRENT, auto_run_limit: "unlimited" });
+    expect(save.mock.calls).toEqual([[{ auto_run_limit: "unlimited" }]]);
   });
 
   it("does not take the values of a restarted engine for the user's choice", async () => {

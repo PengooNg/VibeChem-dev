@@ -77,6 +77,10 @@ const FALLBACK: Readonly<Record<string, string>> = {
   "app_menu.example_data": "Example data",
   "app_menu.report_problem": "Report a problem…",
   "app_menu.check_updates": "Check for updates",
+  "app_menu.popout_panel": "Block panel",
+  "app_menu.bring_all_back": "Bring all back",
+  "app_menu.export_model": "Model (.vcm)…",
+  "app_menu.export_figure": "Figures…",
 };
 
 /** The string at a dotted key such as `app_menu.undo`. */
@@ -86,6 +90,13 @@ function lookup(language: MenuLanguage, key: string): string {
   return typeof at === "string" ? at : (FALLBACK[key] ?? key);
 }
 
+/** A window that can be open in a window of its own (main/popout.ts). */
+export const POPOUT_KINDS = ["data", "results", "panel"] as const;
+export type PopoutKind = (typeof POPOUT_KINDS)[number];
+
+const isPopoutKind = (value: unknown): value is PopoutKind =>
+  (POPOUT_KINDS as readonly unknown[]).includes(value);
+
 /** What the page last said about its commands; ids are those of the command registry. */
 export interface MenuDynamicState {
   enabled?: Record<string, boolean>;
@@ -94,6 +105,8 @@ export interface MenuDynamicState {
   undoLabel?: string;
   redoLabel?: string;
   cores?: { current: number; max: number };
+  /** The Data, Results and Block panel windows that are open. */
+  openPopouts?: readonly PopoutKind[];
 }
 
 /** The `menu:command` message to the page. */
@@ -152,12 +165,17 @@ export function menuState(value: unknown): MenuDynamicState {
   const { current, max } = (from["cores"] ?? {}) as Record<string, unknown>;
   const count = (n: unknown): n is number =>
     typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_CORES;
+  const rawPopouts = from["openPopouts"];
+  const openPopouts = Array.isArray(rawPopouts)
+    ? [...new Set(rawPopouts.filter(isPopoutKind))]
+    : [];
   return {
     enabled: flags(from["enabled"]),
     checked: flags(from["checked"]),
     ...(undoLabel === undefined ? {} : { undoLabel }),
     ...(redoLabel === undefined ? {} : { redoLabel }),
     ...(count(current) && count(max) ? { cores: { current, max } } : {}),
+    ...(openPopouts.length === 0 ? {} : { openPopouts }),
   };
 }
 
@@ -175,6 +193,8 @@ interface ItemOptions {
   shown?: boolean;
   checkbox?: boolean;
   label?: string | undefined;
+  /** Overrides the page's command state, e.g. a window the main process knows is open. */
+  enabled?: boolean;
 }
 
 /**
@@ -200,7 +220,7 @@ export function menuTemplate(
   const page = (
     id: string,
     labelKey: string,
-    { accelerator, shown = false, checkbox = false, label }: ItemOptions = {},
+    { accelerator, shown = false, checkbox = false, label, enabled: override }: ItemOptions = {},
   ): MenuItemConstructorOptions => {
     const checked = state.checked?.[id] === true;
     // macOS registers every shortcut, so a bare key (F, /) would be taken from typing there.
@@ -208,7 +228,7 @@ export function menuTemplate(
     return {
       id,
       label: label?.replaceAll("&", "&&") ?? t(labelKey), // a single & marks a mnemonic
-      enabled: enabled(id),
+      enabled: override ?? enabled(id),
       ...(checkbox ? { type: "checkbox", checked } : {}),
       ...(usable ? { accelerator } : {}),
       ...(usable && shown && !mac ? { registerAccelerator: false } : {}),
@@ -230,6 +250,7 @@ export function menuTemplate(
   });
 
   const { cores } = state;
+  const openPopouts = state.openPopouts ?? [];
   const about: MenuItemConstructorOptions = {
     id: "help.about",
     role: "about",
@@ -274,6 +295,8 @@ export function menuTemplate(
             page("file.export_python", "toolbar.export_python"),
             page("file.export_report_html", "toolbar.export_report_html"),
             page("file.export_report_pdf", "toolbar.export_report_pdf"),
+            page("file.export_model", "app_menu.export_model"),
+            page("file.export_figure", "app_menu.export_figure"),
           ],
         },
         separator,
@@ -386,6 +409,16 @@ export function menuTemplate(
       label: t("app_menu.window"),
       submenu: [
         { id: "window.minimize", role: "minimize", label: t("app_menu.minimize") },
+        ...openPopouts.map((kind) =>
+          page(
+            `window.focus_popout:${kind}`,
+            kind === "panel" ? "app_menu.popout_panel" : `right_drawer.tab.${kind}`,
+            { enabled: true },
+          ),
+        ),
+        page("window.bring_all_back", "app_menu.bring_all_back", {
+          enabled: openPopouts.length > 0,
+        }),
         { ...close, id: "window.close" },
       ],
     },

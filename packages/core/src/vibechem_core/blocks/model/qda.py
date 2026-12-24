@@ -4,6 +4,7 @@
 Block:          Quadratic discriminant analysis (QDA), binary and multi-class
 Class:          model
 Ports:          in  -> spectra     : Spectra (requires classes)
+                in  -> y          : Table (optional; classes by its own wire, matched by sample_id)
                 out -> predictions : Table
                 out -> model       : Model
 Reference:      Pedregosa et al. (2011), JMLR 12, 2825-2830 (scikit-learn);
@@ -36,6 +37,7 @@ from vibechem_core.blocks.model._classify import (
     classifier_state,
     predict_classifier_table,
 )
+from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam
 
@@ -72,7 +74,10 @@ class QDA(Block):
     references = ("pedregosa2011sklearn",)
     fitted = True
     cost = "heavy"
-    inputs = (port("spectra", "Spectra", requires=("classes",)),)
+    inputs = (
+        port("spectra", "Spectra", requires=("classes",)),
+        port("y", "Table", required=False),
+    )
     outputs = (port("predictions", "Table"), port("model", "Model"))
     params_type = QDAParams
     implementation = (
@@ -81,7 +86,10 @@ class QDA(Block):
     )
     tuning_param: ClassVar[str | None] = None
 
-    def fit(self, spectra: SpectralDataset, params: QDAParams) -> State:
+    def fit(
+        self, spectra: SpectralDataset, params: QDAParams, y: SpectralDataset | Table | None = None
+    ) -> State:
+        spectra = attach_external_y(spectra, y, target="classes")
         from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
         # Step 1: Check class labels, finite X and at least two samples per class
@@ -130,6 +138,7 @@ class QDA(Block):
         spectra: SpectralDataset,
         params: QDAParams,  # noqa: ARG002  (everything needed is in the state)
         state: State,
+        y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
         # Step 4: Quadratic discriminant scores and the max rule
         return predict_classifier_table(state, spectra)

@@ -71,6 +71,29 @@ describe("BlockWidget card", () => {
       cleanup();
     }
   });
+
+  it("shows a custom rename, else a short title when defined, keeping the full name in its tooltip", () => {
+    render(<BlockWidget {...PLS} shortTitleKey="blocks.preprocess.snv.title" />);
+    expect(screen.getByText("SNV")).toBeDefined();
+    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
+    cleanup();
+
+    render(<BlockWidget {...PLS} shortTitleKey="blocks.model.pls.short_title" />);
+    expect(screen.getByText("PLSR")).toBeDefined();
+    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
+    cleanup();
+
+    render(<BlockWidget {...PLS} shortTitleKey="blocks.model.pcr.short_title" />);
+    expect(screen.getByText("PLS regression")).toBeDefined();
+    cleanup();
+
+    render(<BlockWidget {...PLS} label="Octane PLS" shortTitleKey="blocks.preprocess.snv.title" />);
+    expect(screen.getByText("Octane PLS")).toBeDefined();
+    expect(screen.queryByText("SNV")).toBeNull();
+    const card = screen.getByTestId("block-widget");
+    expect(card.title).toContain("PLS regression");
+    expect(card.title).toContain("Octane PLS");
+  });
 });
 
 describe("BlockWidget arcs and dots", () => {

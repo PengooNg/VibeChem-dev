@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/settings/appSettings.ts — the settings the renderer owns: the student-tips
-// switch, saved on this machine like the theme, and the push of both to the engine, whose settings
-// live only for the process (DATA_MODEL.md §2.2). Changed computing settings go to the main process,
-// which keeps them and sends them to every new engine (R79, main/settings.ts).
+// switch and the app preferences of "All settings", saved on this machine like the theme, and the
+// push of theme and tips to the engine, whose settings live only for the process (DATA_MODEL.md
+// §2.2). Changed computing settings and preferences go to the main process, which keeps them and
+// sends the engine's ones to every new engine (R79, main/settings.ts).
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -37,24 +38,90 @@ export function setShowStudentTips(showStudentTips: boolean): void {
   }
 }
 
+/** The values each app preference can take; main/settings.ts checks the same ones. */
+export const PREF_OPTIONS = {
+  autosave_interval_s: [0, 30, 60, 300],
+  decimal_sign: ["point", "comma"],
+  sig_figs: [2, 3, 4, 5, 6, 8],
+  density: ["comfortable", "compact"],
+  font_size: ["small", "medium", "large"],
+  motion: ["system", "reduced"],
+} as const;
+
+export type Prefs = {
+  [K in keyof typeof PREF_OPTIONS]: (typeof PREF_OPTIONS)[K][number];
+};
+
+const DEFAULT_PREFS: Prefs = {
+  autosave_interval_s: 0, // after each change
+  decimal_sign: "point",
+  sig_figs: 4,
+  density: "comfortable",
+  font_size: "medium",
+  motion: "system",
+};
+
+const PREFS_KEY = "vibechem.prefs";
+
+/** The saved preferences; anything missing or unknown is the default. */
+function initialPrefs(): Prefs {
+  let saved: Record<string, unknown> = {};
+  try {
+    saved = Object(JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? "{}")) as typeof saved;
+  } catch {
+    // Private, broken or hand-edited storage: the defaults apply.
+  }
+  return Object.fromEntries(
+    Object.entries(PREF_OPTIONS).map(([name, options]) => [
+      name,
+      (options as readonly unknown[]).includes(saved[name])
+        ? saved[name]
+        : DEFAULT_PREFS[name as keyof Prefs],
+    ]),
+  ) as Prefs;
+}
+
+export const useAppPrefs = create<Prefs>()(() => initialPrefs());
+
+export function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]): void {
+  useAppPrefs.setState({ [name]: value } as Partial<Prefs>);
+  try {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(useAppPrefs.getState()));
+  } catch {
+    // Private or broken storage: keep the in-memory value and carry on.
+  }
+  keepOnThisMachine({ [name]: value });
+}
+
+/** Text sizes scale with the root font size (`rem`); the default leaves the browser's. */
+const FONT_SIZE: Record<Prefs["font_size"], string> = {
+  small: "87.5%",
+  medium: "",
+  large: "112.5%",
+};
+
+function applyFontSize(): void {
+  document.documentElement.style.fontSize = FONT_SIZE[useAppPrefs.getState().font_size];
+}
+
 const COMPUTING = [
   "cores_to_use",
   "memory_budget_fraction",
   "cache_cap_bytes",
   "default_seed",
+  "auto_run_limit",
 ] as const;
-type EngineSettings = Schemas["Settings"];
+export type AutoRunLimit = "low" | "medium" | "high" | "unlimited";
+export type EngineSettings = Schemas["Settings"] & { auto_run_limit?: AutoRunLimit };
 type ComputingSettings = Partial<Pick<EngineSettings, (typeof COMPUTING)[number]>>;
 
 /** The engine's settings as last seen: what differs from them in a PUT answer is the user's change. */
 let known: EngineSettings | undefined;
 
-function saveComputingSettings(changed: ComputingSettings): void {
-  // Absent in a plain browser: the settings then last as long as the engine.
-  const bridge = window.vibechem as
-    { saveSettings?: (values: ComputingSettings) => Promise<unknown> } | undefined;
-  bridge?.saveSettings?.(changed).catch((error: unknown) => {
-    console.error("[settings] could not keep the computing settings", error);
+function keepOnThisMachine(changed: ComputingSettings | Partial<Prefs>): void {
+  // Absent in a plain browser: computing settings then last as long as the engine.
+  window.vibechem?.saveSettings?.(changed).catch((error: unknown) => {
+    console.error("[settings] could not keep the settings", error);
   });
 }
 
@@ -74,7 +141,7 @@ export function keepComputingSettings(queries: QueryClient): () => void {
     if (event.action.manual !== true || before === undefined) return;
     const changed = COMPUTING.filter((name) => now[name] !== before[name]);
     if (changed.length > 0) {
-      saveComputingSettings(Object.fromEntries(changed.map((name) => [name, now[name]])));
+      keepOnThisMachine(Object.fromEntries(changed.map((name) => [name, now[name]])));
     }
   });
 }
@@ -106,12 +173,16 @@ export async function syncSettingsToEngine(queries?: QueryClient): Promise<void>
 /**
  * The one wiring (App): sync when the engine is ready at start, again after every restart
  * (`generation`, state/engineStatus.ts), and after each theme or tips change; computing settings
- * are kept as the user changes them.
+ * are kept as the user changes them, and the chosen text size is applied.
  */
 export function useSettingsSync(): void {
   const queries = useQueryClient();
   const generation = useEngineStatus((s) => s.generation);
   useEffect(() => keepComputingSettings(queries), [queries]);
+  useEffect(() => {
+    applyFontSize();
+    return useAppPrefs.subscribe(applyFontSize);
+  }, []);
   useEffect(() => {
     const sync = (): void => void syncSettingsToEngine(queries);
     sync();

@@ -490,6 +490,7 @@ def test_default_registry_block_costs() -> None:
         "validate.grid_search",
         "validate.nested_cv",
         "validate.permutation",
+        "validate.validation",
         "select.vip",
         "select.selectivity_ratio",
         "select.jackknife",

@@ -86,6 +86,44 @@
       "connect_data": "Connect data",
       "connect_port": "Connect: {{what}}",
       "choose_dataset": "Import or choose a dataset"
+    },
+    "pill": {
+      "add_inner": "Add inner folds to {{name}}",
+      "card_one": "{{name}}, {{count}} item",
+      "card_other": "{{name}}, {{count}} items",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "add": "Add to {{name}}",
+      "kfold": "{{k, number}}-fold",
+      "choices_one": "{{count, number}} choice",
+      "choices_other": "{{count, number}} choices",
+      "lv": "LV",
+      "accuracy": "accuracy",
+      "p_value": "p-value",
+      "range": "{{from}}–{{to}} (step {{step}})"
+    },
+    "exec_group": {
+      "best_of": "Best of",
+      "one_of": "One of",
+      "all_of": "All of",
+      "combinations_one": "{{count, number}} combination",
+      "combinations_other": "{{count, number}} combinations",
+      "options_one": "{{count, number}} option",
+      "options_other": "{{count, number}} options",
+      "unit": "1 unit",
+      "add_member": "Add another block.",
+      "too_many": "{{count, number}} combinations; the limit is {{limit, number}}. Remove a block or some values to try.",
+      "winner": "Best after the last run: {{name}}",
+      "use_winner": "Use this: {{name}}",
+      "use_this": "Use this",
+      "fold": "Fold {{name}}",
+      "does_not_fit": "This block cannot stand in this group."
+    },
+    "click_to_run": "Click to run it.",
+    "limit": {
+      "fits": "{{fits, number}} fits. Limit: {{limit, number}}.",
+      "values": "{{values, number}} values to compute. Limit: {{limit, number}}.",
+      "memory": "Needs {{needed}} GB of memory; {{free}} GB are free."
     }
   },
   "state": {
@@ -238,7 +276,8 @@
           "mode.options.mirror": "Mirror",
           "mode.options.constant": "Pad with zeros",
           "mode.options.wrap": "Wrap around"
-        }
+        },
+        "short_title": "Savitzky–Golay"
       },
       "msc": {
         "title": "MSC",
@@ -543,7 +582,8 @@
           "algorithm": "Algorithm",
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
-        }
+        },
+        "short_title": "PLSR"
       },
       "plsda": {
         "title": "PLS-DA",
@@ -554,7 +594,8 @@
           "n_components_mode": "LV choice",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number"
-        }
+        },
+        "short_title": "PLS-DA"
       },
       "pcr": {
         "title": "Principal component regression",
@@ -871,6 +912,32 @@
         "params": {
           "y_column": "y column",
           "alpha": "Significance level"
+        }
+      },
+      "validation": {
+        "title": "Validation",
+        "tip": "Runs cross-validation, a test set or a permutation test for one or more wired models in one node, choosing latent variables and preprocessing inside the folds.",
+        "search": "validation, CV, cross-validation, test set, permutation, folds, nested, RMSECV, RMSEP",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning",
+          "tests": "Tests"
         }
       }
     },
@@ -1477,7 +1544,14 @@
       "block_version_mismatch": "this block was saved with a version that does not match the installed one. Delete it and add it again.",
       "folds_source_mismatch": "the folds and the model must come from the same dataset.",
       "leakage": "a fitted step would learn from validation or test data. Split the data before this step.",
-      "test_branch_mismatch": "The test spectra do not pass through the start of the model's training preprocessing, so it cannot be applied to them. Training: {{expected}}; test branch: {{found}}. Connect the test rows straight to the test set, or give them the same first steps."
+      "test_branch_mismatch": "The test spectra do not pass through the start of the model's training preprocessing, so it cannot be applied to them. Training: {{expected}}; test branch: {{found}}. Connect the test rows straight to the test set, or give them the same first steps.",
+      "group_member_invalid": "this block ({{block_id}}) cannot be in the {{kind}} group “{{group_id}}” ({{reason}}).",
+      "group_too_deep": "the {{kind}} group “{{group_id}}” nests deeper than {{limit}} levels.",
+      "group_too_small": "the {{kind}} group “{{group_id}}” needs at least {{minimum}} members (has {{n_members}}).",
+      "group_ties_invalid": "the tie ({{tie}}) in the {{kind}} group “{{group_id}}” is not allowed.",
+      "group_unresolved": "the group “{{group_id}}” is not chosen yet; connect it to a Validation block or choose it with “Use this”.",
+      "validation_required": "add a Validation block so this choice can be measured.",
+      "too_many_combinations": "this choice has {{n_combinations}} combinations; the limit is {{limit}}. Use fewer blocks or values to try (one after another: {{n_one_after_another}})."
     },
     "project": {
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
@@ -1588,7 +1662,13 @@
       "imaging": "Imaging",
       "deploy": "Deploy & report"
     },
-    "search_short": "Search (/)"
+    "search_short": "Search (/)",
+    "groups": "Groups",
+    "group_tip": {
+      "best_of": "Tries the steps in any order, and without some of them.",
+      "one_of": "Tries each block and uses one.",
+      "all_of": "Keeps the steps together, in this order."
+    }
   },
   "project": {
     "none": "No project open",
@@ -1620,7 +1700,65 @@
     "show_student_tips": "Show tips for students",
     "update_check": "Check for updates daily",
     "update_not_saved": "This setting could not be saved.",
-    "night_theme": "Night theme"
+    "night_theme": "Night theme",
+    "all": {
+      "help_about": "About {{name}}",
+      "not_applied": "Saved now; it does not change the app yet.",
+      "memory": "Memory limit",
+      "auto_run_limit": "Auto-run limit",
+      "seed": "Random seed",
+      "cache_size": "Cache size",
+      "limit_low": "Low",
+      "limit_medium": "Medium",
+      "limit_high": "High",
+      "limit_unlimited": "Unlimited",
+      "cores_help": "How many processor cores a run uses at the same time. More cores can be faster but leave less for other programs.",
+      "memory_help": "The share of the free memory that a run may use.",
+      "auto_run_limit_help": "A block with more work than this waits for Run. Low suits small computers; Unlimited still waits when memory is short.",
+      "seed_help": "The start number of every random choice. The same seed gives the same results again.",
+      "cache_help": "Disk space in a project for results that are kept, so that unchanged blocks do not run again.",
+      "cache_no_project": "Open a project to clear its cache.",
+      "cache_used": "This project's cache: {{size}} GB",
+      "cache_clear": "Clear unused cache",
+      "versions": "Engine {{engine}} · Python {{python}} · {{memory}} GB memory",
+      "density_comfortable": "Comfortable",
+      "density_compact": "Compact",
+      "font_small": "Small",
+      "font_medium": "Medium",
+      "font_large": "Large",
+      "motion_system": "As the computer",
+      "motion_reduced": "Reduced",
+      "decimal_point": "Point (1.5)",
+      "decimal_comma": "Comma (1,5)",
+      "sig_figs": "Significant figures",
+      "general": "General",
+      "profile": "Profile",
+      "profile_note": "Profiles are not available yet. These settings are for this computer.",
+      "appearance": "Appearance",
+      "font_size": "Text size",
+      "density": "Density",
+      "motion": "Motion",
+      "language": "Language & numbers",
+      "decimal_sign": "Decimal sign",
+      "sig_figs_help": "How many digits a number shows, counted from the first one that is not zero.",
+      "computing": "Computing",
+      "projects": "Projects",
+      "autosave": "Autosave",
+      "autosave_change": "After each change",
+      "autosave_seconds": "Every {{seconds}} s",
+      "projects_note": "A new project in a folder that already has files goes into a new folder inside it.",
+      "import": "Import",
+      "import_note": "You choose how to read each file in the import window.",
+      "plots": "Plots & figures",
+      "plots_note": "You choose the size and format of a figure when you export it.",
+      "help": "Help",
+      "updates": "Updates & privacy",
+      "privacy_note": "Your data stays on this computer. The app uses the network only to check for updates.",
+      "advanced": "Advanced",
+      "title": "All settings",
+      "close": "Close",
+      "open": "All settings…"
+    }
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -1976,7 +2114,11 @@
     "step_add": "add {{name}}",
     "step_delete": "delete {{name}}",
     "step_move": "move {{name}}",
-    "step_connect": "connect blocks"
+    "step_connect": "connect blocks",
+    "export_model": "Model (.vcm)…",
+    "export_figure": "Figures…",
+    "popout_panel": "Block panel",
+    "bring_all_back": "Bring all back"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
@@ -2289,7 +2431,10 @@
       "missing_unknown": "Open this item to count its missing values."
     },
     "results": {
-      "empty": "Select one block on the canvas to see its results."
+      "empty": "Select one block on the canvas to see its results.",
+      "this_block": "This block",
+      "compare": "Compare models",
+      "view": "Results view"
     },
     "problems": {
       "none": "No problems found.",
@@ -2297,6 +2442,54 @@
       "error": "Error",
       "warning": "Warning",
       "show": "Show this block on the canvas"
+    },
+    "compare": {
+      "verdict": {
+        "untested": "Not tested: add a Model comparison block to see if {{name}} is really better than the others.",
+        "none": "No model is clearly better than the others (p ≥ 0.10).",
+        "best": "{{name}} is clearly better than the others (p < 0.10).",
+        "some": "{{name}} is not clearly better than {{others}} (p ≥ 0.10)."
+      },
+      "first_passed": "First model that passed",
+      "model": "Model",
+      "column": {
+        "accuracy": "Accuracy (CV)",
+        "rmsecv": "RMSECV",
+        "pValue": "p vs best",
+        "rmsep": "RMSEP",
+        "r2": "R² (CV)",
+        "nComponents": "Components",
+        "bias": "Bias (CV)",
+        "slope": "Slope (CV)",
+        "rpd": "RPD (CV)",
+        "permP": "Permutation p",
+        "runtimeS": "Run time (s)"
+      },
+      "steps": "Steps",
+      "fold_errors": "Fold errors",
+      "actions": "Actions",
+      "overlay_row": "Plot {{name}}",
+      "strip": "{{n}} fold errors, {{low}} to {{high}}",
+      "spread": "{{n}} repeats: {{low}} to {{high}}",
+      "hide": "Hide {{name}}",
+      "show_hidden": "Show hidden ({{n}})",
+      "copy_tsv": "Copy TSV",
+      "export_csv": "Export CSV",
+      "more_columns": "More columns",
+      "overlay_title": "Predicted against measured",
+      "empty": "Wire models into a Validation block to compare them.",
+      "partial": "This version shows the numbers of only one model of a Validation block with several models.",
+      "different_folds": "Different folds, not comparable",
+      "wire_one": "Wire into one Validation",
+      "group": "Same folds, group {{n}}",
+      "not_run": "Run the pipeline to compare these models.",
+      "one_model": "Duplicate this model to compare",
+      "duplicate": "Duplicate model",
+      "confirm_test_set": "Confirm the winner on a test set.",
+      "classification": "Classification",
+      "regression": "Regression",
+      "repeat_unavailable": "Use a Repeated k-fold block to repeat these folds.",
+      "repeat": "Repeat {{n}} times"
     }
   },
   "viewers": {
@@ -2400,6 +2593,44 @@
       "none": "Choose a column",
       "missing": "{{name}} (not in the data)",
       "all_y": "All Y columns"
+    },
+    "validation": {
+      "train": "Train",
+      "val": "Validation",
+      "test": "Test",
+      "map_label": "Fold map: {{folds, number}} folds down, {{samples, number}} samples across, {{test, number}} of them in the test set",
+      "samples_one": "{{count, number}} sample across",
+      "samples_other": "{{count, number}} samples across",
+      "sampled": "1 in {{every, number}} drawn",
+      "more_folds_one": "{{count, number}} more fold",
+      "more_folds_other": "{{count, number}} more folds",
+      "choose_column": "Choose a column",
+      "column": "Column",
+      "share": "Share held out",
+      "use_this": "Use this",
+      "agreement": "chosen in {{chosen, number}} of {{folds, number}} folds",
+      "combination": "Combination",
+      "lv": "LV",
+      "inner_error": "Inner error",
+      "used_for_choosing": "used for choosing",
+      "outer_error": "Outer error",
+      "no_preprocessing": "no preprocessing",
+      "best": "Best",
+      "use_named": "Use this: {{name}}",
+      "from_column": "From a column",
+      "same_folds": "The same folds choose and judge, so the error looks slightly too good. Add folds inside.",
+      "add_inner": "Add inner 5-fold",
+      "no_data": "Connect data to see the folds.",
+      "fits_one": "{{count, number}} fit in total",
+      "fits_other": "{{count, number}} fits in total",
+      "waits": "Will wait for Run.",
+      "runs_itself_one": "Runs by itself up to {{count, number}} round with this data.",
+      "runs_itself_other": "Runs by itself up to {{count, number}} rounds with this data.",
+      "test_method": "Test set",
+      "scheme": "Folds",
+      "tests": "Tests",
+      "inner": "{{name}} (inside)",
+      "run_first": "Run this block to see its folds."
     }
   }
 }

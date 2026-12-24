@@ -29,6 +29,7 @@ from vibechem_core.blocks.validate.nested_cv import (
 from vibechem_core.data import Results
 from vibechem_core.registry import Registry
 from vibechem_engine.compiler.leakage import ancestors
+from vibechem_engine.runners.search import CHOICES, Choices
 
 __all__ = ["NESTED_CV", "check_nested", "inner_choice", "inner_pipeline", "inner_search_id"]
 
@@ -58,13 +59,18 @@ def inner_pipeline(
     params = parse_params(NestedCVParams, raw)
     model = next(e for e in edges if e["to_node"] == node_id and e["to_port"] == "model")
     keep = ancestors(cast(Any, edges), model["from_node"])
+    choices = cast(Choices | None, by_id[node_id].get(CHOICES))
+    for sides in () if choices is None else choices.sides.values():  # what the other chains read
+        for _, (source_id, _) in sides:
+            keep |= ancestors(cast(Any, edges), source_id)
     meta = registry.meta(params.inner_folds.block_id)
     folds_id, search_id = f"{node_id}.inner_folds", inner_search_id(node_id)
     search_params = {k: v for k, v in raw.items() if k != "inner_folds"}
     search_params["search_space"] = params.search_space.to_json()  # nested default: LVs only
     nodes = [by_id[n] for n in by_id if n in keep] + [
         {"node_id": folds_id, "block_id": meta.block_id, "params": dict(params.inner_folds.params)},
-        {"node_id": search_id, "block_id": GridSearch.block_id, "params": search_params},
+        {"node_id": search_id, "block_id": GridSearch.block_id, "params": search_params}
+        | ({} if choices is None else {CHOICES: choices}),
     ]
     folds_out = next(p.port_id for p in meta.outputs if p.port_type == "Folds")
     added = [

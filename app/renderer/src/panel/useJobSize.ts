@@ -2,9 +2,9 @@
 // app/renderer/src/panel/useJobSize.ts — how many model fits a model or validation block makes, and how
 // many values they go through (DATA_MODEL.md §9.3).
 //
-// The engine counts this in `vibechem_engine/api/limits.py`, but `validate` does not send it yet, so
-// the fit formulas are repeated here. `values` is fits × samples × variables, without the engine's
-// measured weight per model: for a PLS model the two are the same.
+// The engine counts this (`vibechem_engine/api/limits.py`) and `validate` sends it. Until the pipeline
+// was checked the fit formulas are repeated here. `values` is then fits × samples × variables, without
+// the engine's measured weight per model: for a PLS model the two are the same.
 import type { Edge } from "@xyflow/react";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -12,7 +12,8 @@ import { useShallow } from "zustand/react/shallow";
 import { type Dataset, useDatasets } from "@/drawer/useDatasets";
 import { type BlockDetail, type ParamValues, resolvedValues } from "@/inspector/schema";
 import { useBlockDetail } from "@/inspector/useBlockDetail";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { chainedEdges, type PipelineNode, usePipeline } from "@/state/pipeline";
+import { type NodeLimits, useProject } from "@/state/project";
 
 import type { JobSize } from "./BlockPanel";
 import { upstreamOf } from "./usePanelInput";
@@ -30,8 +31,16 @@ const REFITTING = new Set([
 const positive = (value: unknown, otherwise: number): number =>
   Number.isInteger(value) && Number(value) > 0 ? Number(value) : otherwise;
 
+/** The blocks whose size the panel shows: the engine counts every block, a step as one fit. */
+const isSized = (blockId: string) =>
+  /^(model|select)\./.test(blockId) || REFITTING.has(blockId) || blockId === "validate.validation";
+
+/** The size the engine counted; `null` when it could not (no data, wrong settings). */
+const engineSize = ({ fits, values }: NodeLimits): JobSize | null =>
+  fits === null || values === null ? null : { fits, values };
+
 /** Folds (times repeats) a fold block makes; `null` for any other block. */
-function foldCount(blockId: string, params: ParamValues, samples: number): number | null {
+export function foldCount(blockId: string, params: ParamValues, samples: number): number | null {
   switch (blockId) {
     case "validate.kfold":
     case "validate.venetian_blinds":
@@ -118,11 +127,14 @@ export function useJobSize(nodeId: string | null): JobSize | null {
     useShallow((s) => Object.fromEntries(s.nodes.map((n) => [n.id, n.data]))),
   );
   const edges = usePipeline((s) => s.edges);
+  const execGroups = usePipeline((s) => s.execGroups);
+  const limits = useProject((s) => s.checked?.limits?.[nodeId ?? ""]);
   const datasets = useDatasets().data;
   const blockId = blocks[nodeId ?? ""]?.blockId;
   const detail = useBlockDetail(blockId !== undefined && REFITTING.has(blockId) ? blockId : null);
-  return useMemo(
-    () => (nodeId === null ? null : jobSizeOf(nodeId, blocks, edges, datasets ?? [], detail.data)),
-    [nodeId, blocks, edges, datasets, detail.data],
-  );
+  return useMemo(() => {
+    if (nodeId === null || blockId === undefined) return null;
+    if (limits !== undefined) return isSized(blockId) ? engineSize(limits) : null;
+    return jobSizeOf(nodeId, blocks, chainedEdges(edges, execGroups), datasets ?? [], detail.data);
+  }, [nodeId, blockId, limits, blocks, edges, execGroups, datasets, detail.data]);
 }
