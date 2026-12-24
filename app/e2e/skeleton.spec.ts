@@ -2,52 +2,24 @@
 /// <reference lib="dom" />
 // app/e2e/skeleton.spec.ts — launch → open a project → Run → the SNV output is drawn (TASKS.md T0.10,
 // on the real run and preview routes since T4.08b removed the walking skeleton).
-import { mkdir, mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 
-import { _electron as electron, expect, type Locator, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { RENDERER_PORT } from "../playwright.config";
-import { roomy } from "./pointer";
-import { clickOpenProject, expectOutputShape } from "./qa";
+import { expectOutputShape, openProject, showResults, withApp } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const SHOTS = resolve(APP_DIR, "..", ".playwright-cli");
 
-/** Pixels of the data colour (teal: green well above red) on a chart canvas; axes are grey. */
-function linePixels(canvas: Locator): Promise<number> {
-  return canvas.evaluate((element: HTMLCanvasElement) => {
-    const context = element.getContext("2d");
-    if (context === null) return 0;
-    const { data } = context.getImageData(0, 0, element.width, element.height);
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if ((data[i + 3] ?? 0) > 0 && (data[i + 1] ?? 0) > (data[i] ?? 0) + 40) count += 1;
-    }
-    return count;
-  });
-}
-
 test("open a project, Run, the SNV spectra are drawn", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-run-"));
-  const app = await electron.launch({
-    args: ["."],
-    cwd: APP_DIR,
-    env: { ...process.env, ELECTRON_RENDERER_URL: `http://localhost:${String(RENDERER_PORT)}` },
-  });
-  try {
-    await app.evaluate(({ dialog }, chosen) => {
-      dialog.showOpenDialog = (() =>
-        Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
-    }, folder);
-    const window = await roomy(app);
+  await withApp(async (folder, launch) => {
+    const { window } = await launch();
     const run = window.getByRole("button", { name: "Run", exact: true });
-    await expect(run).toBeDisabled({ timeout: 90_000 }); // nothing drawn yet
+    await expect(run).toBeDisabled(); // nothing drawn yet
     await seedSnvProject(window, folder);
-    await clickOpenProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await openProject(window);
 
     await expect(run).toBeEnabled();
     await run.click();
@@ -56,13 +28,15 @@ test("open a project, Run, the SNV spectra are drawn", async () => {
     // 60 spectra × 401 points (gasoline NIR) came through.
     await expectOutputShape(window, snv.getByText("SNV"), "60 × 401");
 
-    // The drawer's Spectra tab draws the selected block's output from the preview route.
-    const chart = window.getByRole("tabpanel").locator("canvas").first();
+    // The Results tab of the Right drawer draws the selected block's output from the preview route.
+    const results = await showResults(window, "nd_snv");
+    const chart = results.getByRole("img", { name: /^60 spectra, Wavelength/ });
     await expect(chart).toBeVisible({ timeout: 30_000 });
-    await expect.poll(() => linePixels(chart), { timeout: 15_000 }).toBeGreaterThan(1000);
+    const lines = chart.locator('path[data-series="after"]');
+    await expect
+      .poll(async () => (await lines.getAttribute("d"))?.length ?? 0, { timeout: 15_000 })
+      .toBeGreaterThan(1000);
     await mkdir(SHOTS, { recursive: true });
-    await window.screenshot({ path: resolve(SHOTS, "t4-08b-spectra-tab.png") });
-  } finally {
-    await app.close();
-  }
+    await window.screenshot({ path: resolve(SHOTS, "t4-08b-snv-results.png") });
+  });
 });

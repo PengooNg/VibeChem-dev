@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/jobs.spec.ts — Jobs panel e2e: live progress & ETA, cancel keeps app responsive
+// app/e2e/jobs.spec.ts — Jobs e2e (the panel under the top bar's CPU · RAM button and the run
+// pill): live progress & ETA, cancel keeps app responsive
 // (QA.md §9.1 item 7), and "CPU cores to use" setting sent to /settings (TASKS.md T4.09).
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,22 +43,23 @@ async function launch(folder: string, profile: string): Promise<ElectronApplicat
   return app;
 }
 
-test("Jobs panel shows progress, cancels a long run while staying responsive, and saves CPU cores", async () => {
+test("Jobs panel under the resource meter shows progress, cancels a long run while staying responsive, and saves CPU cores", async () => {
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-jobs-"));
   const profile = await mkdtemp(join(tmpdir(), "vibechem-e2e-profile-"));
   const app = await launch(folder, profile);
   try {
     const window = await roomy(app);
     await clickNewProject(window, { timeout: 90_000 });
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
 
     const manifest = JSON.parse(await readFile(join(folder, "project.json"), "utf8")) as {
       project_id: string;
     };
     const projectId = manifest.project_id;
 
-    // Switch to the Jobs tab in the bottom drawer.
-    await window.getByRole("tab", { name: /Jobs/ }).click();
+    // The runs and the cores are behind the CPU · RAM button of the top bar.
+    const meter = window.getByTestId("resource-meter").locator('button[aria-haspopup="dialog"]');
+    await meter.click();
     const coresSelect = window.getByLabel("CPU cores to use");
     await expect(coresSelect).toBeEnabled({ timeout: 15_000 });
 
@@ -277,8 +279,17 @@ test("Jobs panel shows progress, cancels a long run while staying responsive, an
     });
     const runId = started.run_id;
 
-    // Jobs panel shows live progress and Cancel button.
+    // The top bar shows the run; a first click on its pill finds the running block, a second one
+    // opens the runs.
     const jobsSection = window.getByRole("region", { name: "Jobs" });
+    const pill = window.getByTestId("progress-pill");
+    await expect(pill).toBeVisible({ timeout: 15_000 });
+    await meter.click(); // close the panel, so that the pill is what opens it
+    await expect(jobsSection).toHaveCount(0);
+    await pill.click();
+    await pill.click();
+
+    // Jobs panel shows live progress and Cancel button.
     await expect(jobsSection.getByRole("progressbar")).toBeVisible({ timeout: 15_000 });
     const cancelButton = jobsSection.getByRole("button", { name: "Cancel" });
     await expect(cancelButton).toBeVisible({ timeout: 15_000 });
@@ -289,7 +300,13 @@ test("Jobs panel shows progress, cancels a long run while staying responsive, an
     await search.fill("SNV");
     await expect(search).toHaveValue("SNV");
 
-    await expect(jobsSection.getByText("Cancelled")).toBeVisible({ timeout: 30_000 });
+    // Typing in the library closed the panel: open it again.
+    await expect(jobsSection).toHaveCount(0);
+    await meter.click();
+    await expect(jobsSection.getByText("Cancelled", { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(jobsSection.getByRole("button", { name: "Cancel" })).toHaveCount(0);
 
     // Confirm engine reports cancelled status and restore default CPU cores setting.
     const finalSnapshot = (await fetch(`${apiBase}/projects/${projectId}/runs/${runId}`, {
