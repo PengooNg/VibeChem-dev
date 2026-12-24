@@ -199,6 +199,13 @@ async function showCanvas() {
       document.querySelector('[data-testid="block-widget"], [data-testid="exec-group"]'),
     ).not.toBeNull();
   });
+  // The opening fit may still come; a drag that it falls into would end somewhere else.
+  const view = () => document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform;
+  let before: string | undefined;
+  do {
+    before = view();
+    await act(() => new Promise((done) => setTimeout(done, 60)));
+  } while (view() !== before);
 }
 const drawn = (id: string) => {
   const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`);
