@@ -88,12 +88,21 @@ def _write_xlsx(path: Path, columns: Columns, length: int) -> None:
     if len(columns) > _MAX_XLSX_COLUMNS:
         raise ValueError(f"Excel supports at most {_MAX_XLSX_COLUMNS:,} columns")
     import openpyxl  # noqa: PLC0415  (lazy: keeps `import vibechem_core` light)
+    from openpyxl.cell import WriteOnlyCell  # noqa: PLC0415
 
     book = openpyxl.Workbook(write_only=True)
     sheet = book.create_sheet(title="data")
-    sheet.append([name for name, _ in columns])
+
+    def _safe_xlsx(val: str | float | bool | None) -> object:
+        if isinstance(val, str) and val.startswith(_FORMULA_START) and not _NUMBER.fullmatch(val):
+            cell = WriteOnlyCell(sheet, value=val)
+            cell.data_type = "s"
+            return cell
+        return val
+
+    sheet.append([_safe_xlsx(name) for name, _ in columns])
     for row in range(length):
-        sheet.append([_excel(array[row]) for _, array in columns])
+        sheet.append([_safe_xlsx(_excel(array[row])) for _, array in columns])
     book.save(path)
 
 

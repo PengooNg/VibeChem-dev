@@ -8,6 +8,7 @@ import csv
 from pathlib import Path
 
 import numpy as np
+import openpyxl
 import pytest
 
 from vibechem_core.io import read_table, write_table
@@ -86,3 +87,17 @@ def test_xlsx_rejects_more_than_16384_columns(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="16,384"):
         write_table(tmp_path / "wide.xlsx", cols, "xlsx")
     assert not (tmp_path / "wide.xlsx").exists()
+
+
+@pytest.mark.parametrize("text", ["=1+1", '=HYPERLINK("https://example.com")', "+A1", "@SUM(A1)"])
+def test_xlsx_formula_like_text_is_stored_as_string_never_formula(
+    tmp_path: Path, text: str
+) -> None:
+    path = tmp_path / "formula.xlsx"
+    write_table(path, [(text, np.array([text], dtype=object))], "xlsx")
+    book = openpyxl.load_workbook(path)
+    sheet = book["data"]
+    assert sheet["A1"].data_type == "s"
+    assert sheet["A1"].value == text
+    assert sheet["A2"].data_type == "s"
+    assert sheet["A2"].value == text
