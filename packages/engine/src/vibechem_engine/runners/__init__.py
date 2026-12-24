@@ -100,6 +100,7 @@ from typing import Any, cast
 import numpy as np
 
 from vibechem_core.block import Block, FittedRows, State, parse_params
+from vibechem_core.blocks.model._classify import single_class_state
 from vibechem_core.blocks.model._external_y import attach_external_y
 from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
@@ -307,7 +308,14 @@ def execute_task(
         kwargs["rng"] = np.random.default_rng(np.random.SeedSequence(entropy))
     with WARNINGS_LOCK, warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        result: Any = method(**kwargs, params=params)
+        try:
+            result: Any = method(**kwargs, params=params)
+        except BlockInputError as exc:
+            # only a fold's model: on all rows one class stays an error (DC-02)
+            one = None if spec.fold is None or spec.kind != "fit" else single_class_state(spec.block.block_id, kwargs["spectra"], exc)  # fmt: skip
+            if one is None:
+                raise
+            result = one
     raised = (
         *replay_warnings,
         *(w.message for w in caught if isinstance(w.message, Warning)),
@@ -1221,6 +1229,17 @@ def _inner_runs(
         rows = fold_rows(data, fold, "train")  # a sub-run sees only its outer training rows
         sources = {**reused, source[0]: {**reused[source[0]], source[1]: rows}}
         subs.append(_guarded(_steps(inner, doc, registry, sources, executor, sharer, root_seed=fold_seed, cancel=cancel)))  # fmt: skip
+
+    def trains_on_one_class(fold: Fold, exc: BlockInputError) -> bool:
+        target = (
+            None if plan.target is None else done[plan.target.task_id].values[plan.target.output]
+        )
+        labelled = attach_external_y(data, cast(Any, target), target="classes")
+        block_id = next(
+            n["block_id"] for n in doc["nodes"] if n["node_id"] == plan.refit_edge["from_node"]
+        )
+        return single_class_state(block_id, fold_rows(labelled, fold, "train"), exc) is not None
+
     runs = yield from _together(subs)
     position = {t.task_id: k for k, t in enumerate(inner.tasks)}
     for fold, sub in zip(folds.folds, runs, strict=True):  # the first failed fold in fold order
@@ -1228,6 +1247,10 @@ def _inner_runs(
             # task order, not completion order: the reported error never depends on timing
             ids = sorted(sub.errors, key=lambda t: (position.get(t, len(position)), t))
             exc = sub.errors[ids[0]] if ids else RuntimeError(f"inner run {sub.status}")
+            if isinstance(exc, BlockInputError) and trains_on_one_class(fold, exc):
+                # nothing to choose between: the outer fold predicts its one class anyway
+                picked.append(InnerChoice(0, chain_label(branches[0][0]), 1, float("nan")))
+                continue
             exc.add_note(f"inner search of {node_id}, outer fold {fold.fold} repeat {fold.repeat}")
             if len(ids) > 1:
                 exc.add_note(f"also failed in that inner run: {', '.join(ids[1:])}")

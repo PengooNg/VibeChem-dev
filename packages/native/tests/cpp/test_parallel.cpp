@@ -3,8 +3,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 
+#include <atomic>
+#include <barrier>
 #include <cstddef>
 #include <stdexcept>
+#include <system_error>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "vibechem/parallel.hpp"
@@ -47,6 +52,37 @@ TEST_CASE("parallel_for joins every worker before rethrowing", "[parallel]") {
     };
     REQUIRE_THROWS_AS(vibechem::parallel_for(8, 8, fail_block_3), std::runtime_error);
     REQUIRE(done == std::vector<int>{1, 1, 1, 0, 1, 1, 1, 1});
+}
+
+namespace {
+
+// A std::jthread whose third start fails, as when the system has no thread left
+struct ThirdFails {
+    static inline int started = 0;
+    std::jthread thread;
+    template <class F>
+    explicit ThirdFails(F&& f) {
+        if (++started == 3) {
+            throw std::system_error(
+                std::make_error_code(std::errc::resource_unavailable_try_again));
+        }
+        thread = std::jthread(std::forward<F>(f));
+    }
+};
+
+}  // namespace
+
+TEST_CASE("a thread that cannot start fails parallel_for instead of hanging it", "[parallel]") {
+    // The workers wait for each other, as in ks_order (R125): two of four can never pass
+    ThirdFails::started = 0;
+    std::barrier<> all(4);
+    std::atomic<int> ran{0};
+    const auto meet = [&](std::size_t /*first*/, std::size_t /*last*/) {
+        ++ran;
+        all.arrive_and_wait();
+    };
+    REQUIRE_THROWS_AS(vibechem::parallel_for<ThirdFails>(4, 4, meet), std::system_error);
+    REQUIRE(ran == 0);
 }
 
 TEST_CASE("parallel_for rejects n_threads < 1", "[parallel]") {

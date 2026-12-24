@@ -14,7 +14,8 @@ from numpy.typing import NDArray
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from sklearn.metrics import accuracy_score, recall_score, roc_auc_score  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import NoParams, parse_params
+from vibechem_core.block import NoParams, State, parse_params
+from vibechem_core.blocks.model._classify import single_class_state
 from vibechem_core.blocks.model.elastic_net import ElasticNet, ElasticNetParams
 from vibechem_core.blocks.model.lasso import Lasso, LassoParams
 from vibechem_core.blocks.model.mlr import MLR
@@ -23,6 +24,7 @@ from vibechem_core.blocks.model.pls import PLS, PLSParams, pls_diagnostics, trun
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.model.ridge import Ridge, RidgeParams
 from vibechem_core.blocks.model.simca import SIMCA, SIMCAParams
+from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE
 from vibechem_core.blocks.validate.cv import (
     VALIDATION_CLASS_MISSING_IN_FOLD,
     VALIDATION_FOLDS_INVALID,
@@ -427,6 +429,51 @@ def test_class_missing_from_a_training_fold_warns_and_scores_zero() -> None:
     assert all(p["class"] == "c" for p in found)
     preds = cast(Any, result.predictions)
     assert (preds["score_c"][preds["class_true"] == "c"] == 0).all()
+
+
+def one_class_state(data: SpectralDataset, fold: Any) -> State:
+    train = data.rows(fold.train)
+    state = single_class_state(
+        "model.plsda", train, BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "spectra"})
+    )
+    assert state is not None
+    return state
+
+
+def test_a_fold_that_trained_on_one_class_predicts_it_at_every_lv_count() -> None:
+    """B20: against the definition, the mean of a constant indicator (METHODS.md N29)."""
+    data = classes_dataset(["a"] * 4 + ["b"] * 14)
+    folds = kfold(data)  # contiguous thirds: the first fold holds every a
+    fit = parse_params(PLSDAParams, {"n_components": 3})
+    runs = [
+        FoldRun(
+            f,
+            one_class_state(data, f) if k == 0 else PLSDA().fit(data.rows(f.train), fit),
+            data.rows(f.validation),
+        )
+        for k, f in enumerate(folds.folds)
+    ]
+    with pytest.warns(VibeChemWarning, match=VALIDATION_CLASS_MISSING_IN_FOLD):
+        out = CrossValidation().apply(PLSDA().fit(data, fit), folds, CVParams(), runs)
+    result = cast(Results, out["results"])
+    assert result.details["lv"] == [0, 1, 2, 3]
+    preds = cast(Any, result.predictions)
+    first = preds["fold"] == folds.folds[0].fold
+    assert (preds["score_b"][first] == 1).all()
+    assert (preds["score_a"][first] == 0).all()
+    assert set(preds["class_pred"][first]) == {"b"}
+
+
+def test_no_fold_with_two_classes_is_an_error() -> None:
+    data = classes_dataset(["a"] * 4 + ["b"] * 14)
+    folds = kfold(data)
+    fold = folds.folds[0]
+    runs = [FoldRun(f, one_class_state(data, fold), data.rows(f.validation)) for f in folds.folds]
+    model = PLSDA().fit(data, parse_params(PLSDAParams, {"n_components": 3}))
+    with warnings.catch_warnings(), pytest.raises(BlockInputError) as info:
+        warnings.simplefilter("ignore")
+        CrossValidation().apply(model, folds, CVParams(), runs)
+    assert info.value.code == BLOCK_CONSTANT_RESPONSE
 
 
 def simca_cv(data: SpectralDataset, folds: FoldSet, **values: Any) -> Results:

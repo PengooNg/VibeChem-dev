@@ -117,6 +117,26 @@ TEST_CASE("ks_order and ks_farthest reject a negative or NaN squared norm (R75)"
     }
 }
 
+TEST_CASE("ks_order and ks_farthest reject a Y or a scale that is not finite (R125)", "[ks]") {
+    const Data data = make_data({0.0, 1.0, 5.0}, 1);
+    std::vector<std::int64_t> order{0, -1, -1};
+    for (const double bad :
+         {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        const std::vector<double> y{0.0, bad, 3.0};
+        vibechem::KsDistance with_y = distance_of(data);
+        with_y.Y = y;
+        with_y.k = 1;
+        vibechem::KsDistance with_x_scale = distance_of(data);
+        with_x_scale.max_x = bad;
+        vibechem::KsDistance with_y_scale = distance_of(data);
+        with_y_scale.max_y = bad;
+        for (const vibechem::KsDistance& d : {with_y, with_x_scale, with_y_scale}) {
+            REQUIRE_THROWS_AS(vibechem::ks_order(d, order, 1), std::invalid_argument);
+            REQUIRE_THROWS_AS(vibechem::ks_farthest(d, 1), std::invalid_argument);
+        }
+    }
+}
+
 TEST_CASE("ks_farthest on hand-worked points, ties to the lowest pair", "[ks]") {
     // 1-D points 3, 0, 10, 7: farthest pair rows 1 and 2 (distance 10)
     const Data data = make_data({3.0, 0.0, 10.0, 7.0}, 1);

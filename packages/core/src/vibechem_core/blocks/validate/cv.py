@@ -37,8 +37,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
-from vibechem_core.blocks.model._classify import simca_membership
+from vibechem_core.blocks.model._classify import SINGLE_CLASS, simca_membership
 from vibechem_core.blocks.model.pls import original_y, pls_diagnostics, predict_sweep, truncate
+from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
 from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.lv_rules import LV_RULES, fold_sd_se, select_lv
@@ -147,6 +148,16 @@ def cross_validate(
     # fitted LV count over the folds (N24); PLS-DA: a class absent from a fold's
     # training rows has indicator 0 there, so its predicted value is 0 (N29)
     sweeps = [_sweep(r, classes) for r in fold_runs]
+    # A fold that trained on one class has the same prediction at every LV count, so it does
+    # not limit A; with nothing else there is no model to judge
+    single = [r.state.values.get("model_type") == SINGLE_CLASS for r in fold_runs]
+    if fold_runs and all(single):
+        raise BlockInputError(BLOCK_CONSTANT_RESPONSE, {"port_id": "model"})
+    levels = max((len(s) for s in sweeps), default=0)
+    sweeps = [
+        np.broadcast_to(s[:1], (levels, *s.shape[1:])) if one else s
+        for s, one in zip(sweeps, single, strict=True)
+    ]
     if n_lv_per_fold is not None:
         for r, s, n in zip(fold_runs, sweeps, n_lv_per_fold, strict=True):
             if not 1 <= n < len(s):

@@ -22,11 +22,15 @@ from vibechem_core.block import (
     State,
 )
 from vibechem_core.blocks.model.pls import _checked_X, _no_nan  # pyright: ignore[reportPrivateUsage]
+from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError
 
 # Node error: a classifier's training data cannot support the requested model.
 BLOCK_CLASS_TOO_SMALL = "BLOCK_CLASS_TOO_SMALL"
+_MAX_RULE_CLASSIFIERS = frozenset(
+    {"model.plsda", "model.lda", "model.qda", "model.pca_lda", "model.knn"}
+)
 
 
 def class_data(
@@ -141,7 +145,39 @@ def classifier_state(
     return State(values, arrays, fitted_rows=FittedRows.from_spectra(spectra))
 
 
+SINGLE_CLASS = "single_class"  # model_type of the state :func:`single_class_state` makes
+
+
+def single_class_state(
+    block_id: str, spectra: SpectralDataset, error: BlockInputError
+) -> State | None:
+    """The model of a CV fold whose training rows hold one class only (METHODS.md N29).
+
+    ``error`` is what classifier ``block_id`` raised on those rows. Its indicator is 1 on every
+    one of them and 0 for each absent class, so the state gives every row score 1 for the one
+    class. ``None``: another error, or ``model.simca``, whose membership such a score would
+    fake. Never for a model on all rows: the classifiers refuse one class there (DC-02).
+    """
+    if error.code not in (BLOCK_CONSTANT_RESPONSE, BLOCK_CLASS_TOO_SMALL):
+        return None
+    if block_id not in _MAX_RULE_CLASSIFIERS or spectra.classes is None:
+        return None
+    names = sorted(set(spectra.classes))
+    if len(names) != 1:
+        return None
+    return classifier_state(
+        spectra,
+        [str(names[0])],
+        model_type=SINGLE_CLASS,
+        tuning_param=None,
+        n_components=1,
+        arrays={"priors": np.ones(1)},
+    )
+
+
 def _scores_for(model_type: str, state: State, X: NDArray[np.float64]) -> NDArray[np.float64]:
+    if model_type == SINGLE_CLASS:
+        return np.ones((X.shape[0], 1), dtype=np.float64)
     if model_type == "lda":
         a = state.arrays
         return np.asarray(X @ a["coef"].T + a["intercept"], dtype=np.float64)
