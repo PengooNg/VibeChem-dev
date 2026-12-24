@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/exploration-plots.spec.ts — T6.11a cp4: every exploration view from real stored engine
-// output, plus a timed 2,000-row render switch in the Electron bottom drawer.
+// app/e2e/exploration-plots.spec.ts — T6.11a cp4, on the Stage 8 UI: exploration results of real
+// engine runs drawn by plot blocks in the Right drawer, plus a timed 2,000-row render switch. No view
+// draws a dendrogram since the bottom drawer went: its table is checked instead.
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import {
+  engineEvents,
+  expectDrawnChart,
+  nodeOnCanvas,
+  openProject,
+  runAll,
+  showResults,
+  withApp,
+} from "./qa";
 import {
   edge,
   engineApi,
@@ -86,61 +95,53 @@ async function importLargeDataset(
   return dataset.dataset_id;
 }
 
-async function canvasHasInk(plot: ReturnType<Page["getByRole"]>): Promise<boolean> {
-  return plot.locator("canvas").evaluateAll((canvases) =>
-    canvases.some((element) => {
-      const canvas = element as HTMLCanvasElement;
-      if (canvas.width === 0 || canvas.height === 0) return false;
-      const ctx = canvas.getContext("2d");
-      if (ctx === null) return false;
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const colours = new Set<string>();
-      for (let i = 0; i < pixels.length; i += 4 * 997) {
-        if ((pixels[i + 3] ?? 0) === 0) continue;
-        colours.add(
-          `${String(pixels[i])},${String(pixels[i + 1])},${String(pixels[i + 2])},${String(pixels[i + 3])}`,
-        );
-        if (colours.size > 1) return true;
-      }
-      return false;
-    }),
-  );
+/** The chart of one plot block, in the Results tab. */
+async function plotOf(window: Page, id: string, kind: string) {
+  const results = await showResults(window, id);
+  return expectDrawnChart(results, kind);
 }
 
-async function checkPlot(window: Page, kind: string, title: string) {
-  await window.getByLabel("Plot type").selectOption(kind);
-  const plot = window.getByRole("img", { name: title, exact: true });
-  await expect(plot).toBeVisible({ timeout: 15_000 });
-  await expect(plot).toHaveAttribute("data-plot-kind", kind);
-  await expect(plot).toHaveAttribute("data-x-label", /\([^)]*\)/);
-  await expect(plot).toHaveAttribute("data-y-label", /\([^)]*\)/);
-  await expect(plot.locator("canvas").first()).toBeVisible();
-  await expect.poll(() => canvasHasInk(plot), { timeout: 10_000 }).toBe(true);
-  const summary = await plot.evaluate((element) => {
-    const id = element.getAttribute("aria-describedby") ?? "";
-    return document.getElementById(id)?.textContent?.trim() ?? "";
-  });
-  expect(summary.length).toBeGreaterThan(20);
-  return plot;
-}
+/** Plot blocks of `source`'s output `port`, one row of the canvas each. */
+const plots = (
+  source: string,
+  port: string,
+  input: string,
+  x: number,
+  blocks: [id: string, blockId: string, params: object][],
+) => ({
+  nodes: blocks.map(([id, blockId, params], row) => node(id, blockId, params, x, 40 + row * 140)),
+  edges: blocks.map(([id]) => ({
+    ...edge(source, port, id, input),
+    edge_id: `eg_${id.slice(3)}`,
+  })),
+});
 
-async function selectNode(window: Page, id: string) {
-  const nodeEl = nodeOnCanvas(window, id);
-  await expect(nodeEl).toBeVisible({ timeout: 15_000 });
-  await nodeEl.focus();
-  await window.keyboard.press("Enter");
-  await expect(nodeEl).toHaveClass(/selected/, { timeout: 10_000 });
-  await window.getByRole("tab", { name: "Plots", exact: true }).click();
-  await expect(window.getByLabel("Plot type")).toBeVisible({ timeout: 15_000 });
-}
-
-test("all exploration plots draw real engine output and 2,000 rows stay responsive", async () => {
-  test.setTimeout(240_000);
+test("exploration plots draw real engine output and 2,000 rows stay responsive", async () => {
+  test.setTimeout(300_000);
   await withApp(async (folder, launch) => {
     const { window } = await launch();
     const api = await engineApi(window);
     const { at, datasetId: smallDataset, roles } = await importCsv(api, folder);
     const largeDataset = await importLargeDataset(api, at, folder, roles);
+    const scores = plots("nd_pca", "scores", "table", 700, [
+      ["nd_scores", "plot.scatter", { preset: "pca_scores" }],
+      ["nd_line", "plot.line", { x: "pc_1", y: "pc_2" }],
+      ["nd_box", "plot.box", { value: "pc_1" }],
+      ["nd_violin", "plot.violin", { value: "pc_1" }],
+      ["nd_histogram", "plot.distribution", { value: "pc_1", curve: "kde" }],
+      ["nd_bar", "plot.bar", { value: "pc_1" }],
+      ["nd_heat", "plot.heatmap", {}],
+    ]);
+    const others = [
+      plots("nd_pca", "model", "model", 920, [
+        ["nd_loadings", "plot.line", { preset: "loadings" }],
+      ]),
+      plots("nd_large", "spectra", "spectra", 1140, [["nd_biplot", "plot.linear_projection", {}]]),
+      plots("nd_corrspectrum", "correlation", "table", 1360, [
+        ["nd_corrline", "plot.line", { x: "wavelength", y: "r_octane" }],
+      ]),
+      plots("nd_corrsamples", "correlation", "table", 1580, [["nd_corrmap", "plot.heatmap", {}]]),
+    ];
     await seedPipeline(
       api,
       at,
@@ -151,48 +152,66 @@ test("all exploration plots draw real engine output and 2,000 rows stay responsi
         node("nd_small", "data.dataset", { dataset_id: smallDataset }, 40, 210),
         node("nd_corrsamples", "explore.correlation", { mode: "samples" }, 260, 210),
         node("nd_hierarchical", "explore.hierarchical", {}, 480, 210),
+        ...scores.nodes,
+        ...others.flatMap((group) => group.nodes),
       ],
       [
         edge("nd_large", "spectra", "nd_pca", "spectra"),
         edge("nd_large", "spectra", "nd_corrspectrum", "spectra"),
         edge("nd_small", "spectra", "nd_corrsamples", "spectra"),
         edge("nd_small", "spectra", "nd_hierarchical", "spectra"),
+        ...scores.edges,
+        ...others.flatMap((group) => group.edges),
       ],
     );
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
-    await selectNode(window, "nd_pca");
-    for (const [kind, title] of [
-      ["pca_scores", "PCA scores"],
-      ["pca_loadings", "PCA loadings"],
-      ["pca_biplot", "PCA biplot"],
-      ["pca_variance", "PCA explained variance"],
-      ["scatter", "Scatter"],
-      ["box_violin", "Box & violin"],
-      ["histogram_kde", "Histogram & KDE"],
-      ["bar", "Bar"],
-      ["heatmap", "Heat map"],
+    // PCA: explained variance on the block itself, the rest through plot blocks.
+    const pca = await showResults(window, "nd_pca");
+    // A scree plot: a bar for every component of the 12 variables, not only the 3 kept.
+    await expect(pca.locator('figure[data-plot="bar"] rect[data-bar]')).toHaveCount(12, {
+      timeout: 30_000,
+    });
+    for (const [id, kind] of [
+      ["nd_loadings", "line"],
+      ["nd_biplot", "pca_biplot"],
+      ["nd_box", "box_violin"],
+      ["nd_violin", "box_violin"],
+      ["nd_histogram", "histogram_kde"],
+      ["nd_bar", "bar"],
+      ["nd_heat", "heatmap"],
     ] as const) {
-      await checkPlot(window, kind, title);
+      await plotOf(window, id, kind);
     }
 
     // Warm caches and the dynamically imported uPlot renderer, then time a real 2,000-point view.
-    await checkPlot(window, "scatter", "Scatter");
+    await plotOf(window, "nd_line", "line");
+    await expect(await plotOf(window, "nd_scores", "scatter")).toHaveAttribute(
+      "data-point-count",
+      "2000",
+    );
+    const lineNode = nodeOnCanvas(window, "nd_line");
+    await lineNode.focus();
     const started = Date.now();
-    const line = await checkPlot(window, "line", "Line");
-    const elapsed = Date.now() - started;
+    await window.keyboard.press("Space");
+    const line = await expectDrawnChart(
+      window.getByRole("complementary", { name: "Data and results" }),
+      "line",
+    );
     await expect(line).toHaveAttribute("data-point-count", "2000");
+    const elapsed = Date.now() - started;
     test
       .info()
       .annotations.push({ type: "2000-row plot switch (ms)", description: String(elapsed) });
     expect(elapsed).toBeLessThan(500);
 
-    await selectNode(window, "nd_corrspectrum");
-    await checkPlot(window, "correlation_spectrum", "Correlation spectrum");
-    await selectNode(window, "nd_corrsamples");
-    await checkPlot(window, "correlation_matrix", "Correlation matrix");
-    await selectNode(window, "nd_hierarchical");
-    await checkPlot(window, "dendrogram", "Dendrogram");
+    await plotOf(window, "nd_corrline", "line");
+    await plotOf(window, "nd_corrmap", "heatmap");
+    // 60 spectra are joined in 59 steps.
+    const tree = await showResults(window, "nd_hierarchical");
+    const dendrogram = tree.getByRole("group", { name: "dendrogram", exact: true });
+    await expect(dendrogram.getByRole("region", { name: "Table" })).toBeVisible();
+    await expect(dendrogram.locator("tbody tr").first()).toBeVisible();
   });
 });
