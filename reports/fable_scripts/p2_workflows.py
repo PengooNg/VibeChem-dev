@@ -40,7 +40,8 @@ def by_hand(chain, model, mp):
         cls_ = REGISTRY.get(bid)
         blk, par = cls_(), params(bid, **q)
         st = {"state": blk.fit(spectra=a, params=par)} if cls_.fitted else {}
-        a, b = blk.apply(spectra=a, params=par, **st), blk.apply(spectra=b, params=par, **st)
+        rows = {k: "" for k in ("row_sample_ids", "filter_column", "filter_values")} if bid == "data.select" else {}
+        a, b = blk.apply(spectra=a, params=par, **st), blk.apply(spectra=b, params=params(bid, **{**q, **rows}), **st)
         if isinstance(a, dict):
             a, b = a["spectra"], b["spectra"]
     m = REGISTRY.get(model)()
@@ -73,6 +74,7 @@ CH = {
     "baseline als": [("preprocess.baseline", {"method": "als", "lam": 1e4})], "detrend": [("preprocess.detrend", {})],
     "pca_denoise": [("preprocess.pca_denoise", {"n_components": 4})], "normalise attribute": [("preprocess.normalise", {"method": "attribute", "attribute": "w"})],
     "smooth + mean_centre": [("preprocess.smooth", {"sigma": 1.5}), ("preprocess.mean_centre", {})], "convert": [("preprocess.shift_scale", {"scale": 0.1}), ("preprocess.convert", {"conversion": "absorbance_to_transmittance"})],
+    "rows chosen by ID": [("data.select", {"row_mode": "exclude", "row_sample_ids": "s3"}), ("preprocess.snv", {})],
     "impute": [("data.impute", {})], "despike": [("preprocess.despike", {})],
 }
 for name, chain in CH.items():
