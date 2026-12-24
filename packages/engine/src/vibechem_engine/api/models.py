@@ -811,6 +811,7 @@ class PredictionResult(_Out):
     result_key: str
     applicability: PredictionApplicability
     y_units: list[str] = []  # one per ``y_pred_`` column (R150 d); empty: the package has none
+    warnings: list[CodedWarning]
 
 
 class ExportFinishedData(_Out):

@@ -2919,6 +2919,8 @@
     "table_label": "Bảng dự đoán",
     "col_sample": "Mẫu",
     "col_t2": "T²",
+    "block_changed": "Khối {{block}} đã thay đổi kể từ khi mô hình này được lưu (phiên bản {{found}}, hiện là {{installed}}), nên kết quả dự đoán có thể khác trước. Để chắc chắn, hãy xây dựng và lưu lại mô hình.",
+    "unit_unknown": "Không kiểm tra được đơn vị tín hiệu (mô hình: {{expected}}, dữ liệu: {{found}}). Hãy chắc chắn rằng dữ liệu được đo theo cùng một cách.",
     "col_q": "Q",
     "col_status": "Miền áp dụng",
     "in_domain": "Trong miền",

@@ -56,7 +56,12 @@ from vibechem_engine.formats.model import (
 )
 from vibechem_engine.formats.pipeline import PipelineFile
 from vibechem_engine.graph import SearchGraph, known_metas
-from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline, PipelineInvalid
+from vibechem_engine.pipeline import (
+    DATASET_BLOCK,
+    PIPELINE_BLOCK_VERSION_CHANGED,
+    Pipeline,
+    PipelineInvalid,
+)
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.validation import VALIDATION, with_test_text
 
@@ -556,7 +561,8 @@ def predict(
     Raises ``FormatError``: ``MODEL_AXIS_MISMATCH`` for another axis,
     ``MODEL_SIGNAL_UNIT_MISMATCH`` for another signal unit, ``MODEL_PACKAGE_INVALID``
     for a package that cannot be used. ``arbitrary`` is an unknown unit: against a named
-    one, the mismatch is a warning of the result.
+    one, the mismatch is a warning of the result, and so is a block before the model that is
+    installed in another version: the model learnt from the numbers of the old one.
     """
     registry = registry or default_registry()
     ad = _check(package, registry)
@@ -578,7 +584,7 @@ def predict(
         raise FormatError(
             MODEL_AXIS_MISMATCH, {"expected": _describe(expected), "found": _describe(data.axis)}
         )
-    unit_warnings: tuple[VibeChemWarning, ...] = ()
+    noted: list[VibeChemWarning] = []
     if data.signal_unit != ad.signal_unit:
         units: dict[str, ErrorParam] = {
             "expected": str(ad.signal_unit),
@@ -586,8 +592,8 @@ def predict(
         }
         if _UNKNOWN_UNIT not in units.values():
             raise FormatError(MODEL_SIGNAL_UNIT_MISMATCH, units)
-        unit_warnings = (VibeChemWarning(MODEL_SIGNAL_UNIT_MISMATCH, units),)
-        _log.warning("prediction with an unknown signal unit: %s", unit_warnings[0])
+        noted.append(VibeChemWarning(MODEL_SIGNAL_UNIT_MISMATCH, units))
+        _log.warning("prediction with an unknown signal unit: %s", noted[0])
     if np.isinf(data.X).any():
         raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
     if np.isnan(data.X).any():
@@ -641,12 +647,26 @@ def predict(
             "y_range_warning": bool(outside_y.any()),
         }
         y_units = tuple(cast(list[str], model.values.get("y_units", [])))
-        return Prediction(table, summary, y_units, unit_warnings)
+        return Prediction(table, summary, y_units, (*noted, *_changed_blocks(doc, ad, registry)))
     except VibeChemError:
         raise
     except Exception as exc:  # noqa: BLE001  (a hostile state can make any block fail; this is the package boundary)
         _log.warning("package prediction failed", exc_info=True)
         raise _invalid("state", index=0, detail=repr(exc)[:200]) from None
+
+
+def _changed_blocks(
+    doc: Mapping[str, Any], ad: Applicability, registry: Registry
+) -> list[VibeChemWarning]:
+    """One warning per block type before the model that has changed since the file was written.
+    The data block does nothing here, and the model predicts with its stored coefficients."""
+    found = {
+        issue.params["block_id"]: VibeChemWarning(issue.code, issue.params)
+        for issue in Pipeline(doc, registry).validate()
+        if issue.code == PIPELINE_BLOCK_VERSION_CHANGED
+        and issue.node_id not in (ad.model_node, ad.input_node)
+    }
+    return list(found.values())
 
 
 def _apply_nodes(

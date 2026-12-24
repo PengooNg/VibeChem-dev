@@ -107,6 +107,16 @@ export function PredictPanel({ projectId }: { projectId: string }) {
 
   const table = outcome?.table ?? null;
   const appSummary = outcome?.result.applicability ?? null;
+  const warnings = (outcome?.result.warnings ?? []).map(({ code, params }) =>
+    code === "PIPELINE_BLOCK_VERSION_CHANGED"
+      ? t("predict.block_changed", {
+          ...params,
+          block: t(`blocks.${String(params["block_id"])}.title`),
+        })
+      : code === "MODEL_SIGNAL_UNIT_MISMATCH"
+        ? t("predict.unit_unknown", params)
+        : code,
+  );
   const rowFlags =
     table === null
       ? []
@@ -273,6 +283,16 @@ export function PredictPanel({ projectId }: { projectId: string }) {
                     </>
                   )}
                 </div>
+                {warnings.map((text) => (
+                  <p key={text} className="flex items-start gap-1.5">
+                    <AlertTriangle
+                      aria-hidden
+                      size={14}
+                      className="text-state-warning mt-0.5 shrink-0"
+                    />
+                    <span>{text}</span>
+                  </p>
+                ))}
                 {flaggedCount > 0 && (
                   <p className="text-muted-foreground tabular-nums">
                     {t("predict.flagged_counts", {

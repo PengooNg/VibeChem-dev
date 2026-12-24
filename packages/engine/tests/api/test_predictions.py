@@ -165,6 +165,7 @@ def test_export_then_predict_flags_nothing_for_the_training_data_and_serves_the_
     assert body["model"]["name"] == "gas_pls"
     assert body["applicability"]["n_samples"] > 0
     assert body["applicability"]["axis_check"] == "ok"
+    assert body["warnings"] == []
     again = project.client.get(f"{project.url}/predictions/{body['prediction_id']}", headers=project.auth)  # fmt: skip
     assert again.json() == body
     data = project.client.get(f"{project.url}/results/{body['result_key']}/data", headers=project.auth)  # fmt: skip

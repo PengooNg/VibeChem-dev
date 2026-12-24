@@ -2919,6 +2919,8 @@
     "table_label": "Predictions",
     "col_sample": "Sample",
     "col_t2": "T²",
+    "block_changed": "{{block}} has changed since this model was saved (version {{found}}, now {{installed}}), so the predictions can differ from earlier ones. Build and save the model again to be safe.",
+    "unit_unknown": "The signal unit could not be checked (model: {{expected}}, data: {{found}}). Make sure the data were measured the same way.",
     "col_q": "Q",
     "col_status": "Applicability",
     "in_domain": "In domain",

@@ -621,3 +621,22 @@ def test_the_choice_of_training_rows_does_not_touch_new_spectra(rows: dict[str, 
         assert list(table["sample_id"]) == list(data.sample_ids)
         assert np.isfinite(table["y_pred_octane"]).all()
     assert package.manifest.pipeline.nodes[-1].params == rows  # the file still says what was done
+
+
+def test_a_block_that_changed_since_the_export_is_a_warning(
+    built: tuple[ModelPackage, dict[str, Any]], tmp_path: Path
+) -> None:
+    """Audit R1: a model saved with `normalise` 1.0.0 predicted with 1.1.0 and said nothing."""
+    package, _ = built
+    assert predict(package, _gasoline(3, 0)).warnings == ()
+
+    def older(manifest: dict[str, Any]) -> None:
+        for node in manifest["pipeline"]["nodes"] + manifest["states"]:  # the model too
+            node["block_version"] = node["block_version"].partition(".")[0] + ".99.0"
+
+    write_model(package, tmp_path / "m.vcm")
+    old = read_model(_rewrite(tmp_path / "m.vcm", older))
+    assert [(w.code, w.params) for w in predict(old, _gasoline(3, 0)).warnings] == [
+        ("PIPELINE_BLOCK_VERSION_CHANGED",
+         {"block_id": "preprocess.snv", "found": "1.99.0", "installed": SNV.version})
+    ]  # fmt: skip

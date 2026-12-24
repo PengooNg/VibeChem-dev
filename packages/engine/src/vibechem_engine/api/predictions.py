@@ -86,6 +86,7 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
             "result_key": result_key,
             "applicability": result.summary,
             "y_units": list(result.y_units),
+            "warnings": [{"code": w.code, "params": dict(w.params)} for w in result.warnings],
         }  # fmt: skip
         with lock:
             done[out["prediction_id"]] = (project_id, out)

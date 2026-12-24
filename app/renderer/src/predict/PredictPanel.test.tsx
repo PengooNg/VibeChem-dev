@@ -88,6 +88,7 @@ beforeEach(() => {
         axis_check: "ok",
         y_range_warning: true,
       },
+      warnings: [],
     },
     table: TABLE,
   });
@@ -127,6 +128,35 @@ describe("PredictPanel", () => {
     // Export CSV exports the full decoded table.
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(mockDownloadCsv).toHaveBeenCalledWith(TABLE, "gasoline");
+  });
+
+  it("says when a block changed since the export or a unit could not be checked (audit R1)", async () => {
+    const outcome = (await mockRunPrediction()) as predictData.PredictOutcome;
+    mockRunPrediction.mockResolvedValueOnce({
+      ...outcome,
+      result: {
+        ...outcome.result,
+        warnings: [
+          {
+            code: "PIPELINE_BLOCK_VERSION_CHANGED",
+            params: { block_id: "preprocess.normalise", found: "1.0.0", installed: "1.1.0" },
+          },
+          {
+            code: "MODEL_SIGNAL_UNIT_MISMATCH",
+            params: { expected: "absorbance", found: "arbitrary" },
+          },
+        ],
+      },
+    });
+    predictData.setPredictModelPath("C:\\models\\gasoline.vcm");
+    renderPanel();
+    await screen.findByText(/unknowns/);
+    fireEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const status = (await screen.findByRole("status")).textContent;
+    expect(status).toContain(
+      "Normalise has changed since this model was saved (version 1.0.0, now 1.1.0)",
+    );
+    expect(status).toContain("model: absorbance, data: arbitrary");
   });
 
   it("shows a translated MODEL_AXIS_MISMATCH alert when the dataset axis disagrees", async () => {

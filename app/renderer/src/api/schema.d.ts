@@ -2215,6 +2215,8 @@ export interface components {
              * @constant
              */
             status: "succeeded";
+            /** Warnings */
+            warnings: components["schemas"]["CodedWarning"][];
             /**
              * Y Units
              * @default []
