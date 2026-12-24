@@ -1,0 +1,76 @@
+block,n,p,setting,fits,seconds,weight,million_values
+model.pls,60,400,default,1,0.001612,1.000,0.024000
+model.pls,60,5,default,1,0.000364,1.000,0.000300
+model.pls,60,30,default,1,0.001006,1.000,0.001800
+model.pls,500,1500,default,1,0.026600,1.000,0.750000
+model.pls,500,41,default,1,0.000943,1.000,0.020500
+model.pls,500,250,default,1,0.001584,1.000,0.125000
+model.pls,2000,2000,default,1,0.170781,1.000,4.000000
+model.pls,2000,166,default,1,0.014984,1.000,0.332000
+model.pls,2000,1000,default,1,0.079404,1.000,2.000000
+model.ridge,60,400,default,1,0.000883,0.548,0.024000
+model.knn,60,400,default,1,0.000574,0.356,0.024000
+model.simca,60,400,default,1,0.004960,3.077,0.096000
+model.pcr,60,400,default,1,0.002573,1.596,0.024000
+model.plsda,60,400,default,1,0.016524,10.250,0.024000
+model.lda,60,400,default,1,0.003319,2.059,0.024000
+model.pca_lda,60,400,default,1,0.010559,6.550,0.024000
+model.qda,60,5,default,1,0.000778,2.137,0.000300
+model.mlr,60,30,default,1,0.000657,0.653,0.001800
+model.lasso,60,400,default,1,0.027845,17.274,1.200000
+model.elastic_net,60,400,default,1,0.027024,16.764,1.200000
+select.vip,60,400,default,1,0.007459,4.627,0.288000
+select.selectivity_ratio,60,400,default,1,0.007761,4.815,0.360000
+select.jackknife,60,400,default,1,0.013511,8.381,0.480000
+select.cars,60,400,n_runs=50,1,0.203571,126.284,0.600000
+select.ipls,60,400,n_intervals=20,1,0.973168,603.696,6.840000
+select.spa,60,400,default,1,0.572887,355.385,19.200000
+validate.cv,60,400,model.pls; folds=5,6,0.011093,1.147,0.144000
+validate.permutation,60,400,model.pls; folds=5; n_permutations=20,101,0.118446,0.727,2.424000
+validate.grid_search,60,400,model.pls; folds=5; combinations=2,11,0.026272,1.482,0.264000
+validate.nested_cv,60,400,model.pls; folds=5; combinations=2,66,0.150055,1.410,1.584000
+validate.validation,60,400,model.pls; folds=5,6,0.023153,2.394,0.144000
+model.ridge,500,1500,default,1,0.023389,0.879,0.750000
+model.knn,500,1500,default,1,0.003505,0.132,0.750000
+model.simca,500,1500,default,1,0.102531,3.855,3.000000
+model.pcr,500,1500,default,1,0.137607,5.173,4.687500
+model.plsda,500,1500,default,1,0.362299,13.620,4.687500
+model.lda,500,1500,default,1,0.131709,4.952,4.687500
+model.pca_lda,500,1500,default,1,0.131812,4.955,4.687500
+model.qda,500,41,default,1,0.001358,1.440,0.020500
+model.mlr,500,250,default,1,0.017667,11.154,0.390625
+model.lasso,500,1500,default,1,1.470354,55.277,37.500000
+model.elastic_net,500,1500,default,1,1.478247,55.574,37.500000
+select.vip,500,1500,default,1,0.276701,10.402,9.000000
+select.selectivity_ratio,500,1500,default,1,0.376600,14.158,11.250000
+select.jackknife,500,1500,default,1,0.634504,23.854,15.000000
+select.cars,500,1500,n_runs=50,1,1.100275,41.364,18.750000
+select.ipls,500,1500,n_intervals=20,1,9.381559,352.694,213.750000
+select.spa,500,1500,default,1,,,2250.000000
+validate.cv,500,1500,model.pls; folds=5,6,0.175404,1.099,4.500000
+validate.permutation,500,1500,model.pls; folds=5; n_permutations=20,101,3.146741,1.171,75.750000
+validate.grid_search,500,1500,model.pls; folds=5; combinations=2,11,0.495989,1.695,8.250000
+validate.nested_cv,500,1500,model.pls; folds=5; combinations=2,66,2.161016,1.231,49.500000
+validate.validation,500,1500,model.pls; folds=5,6,0.204972,1.284,4.500000
+model.ridge,2000,2000,default,1,0.298245,1.746,4.000000
+model.knn,2000,2000,default,1,0.017967,0.105,4.000000
+model.simca,2000,2000,default,1,1.110801,6.504,16.000000
+model.pcr,2000,2000,default,1,3.588502,21.012,100.000000
+model.plsda,2000,2000,default,1,18.376943,107.605,100.000000
+model.lda,2000,2000,default,1,3.642207,21.327,100.000000
+model.pca_lda,2000,2000,default,1,3.398383,19.899,100.000000
+model.qda,2000,166,default,1,0.027539,1.838,0.688900
+model.mlr,2000,1000,default,1,0.905698,11.406,25.000000
+model.lasso,2000,2000,default,1,18.458951,108.085,200.000000
+model.elastic_net,2000,2000,default,1,18.180643,106.456,200.000000
+select.vip,2000,2000,default,1,1.417248,8.299,48.000000
+select.selectivity_ratio,2000,2000,default,1,1.685005,9.866,60.000000
+select.jackknife,2000,2000,default,1,2.899812,16.980,80.000000
+select.cars,2000,2000,n_runs=50,1,3.491266,20.443,100.000000
+select.ipls,2000,2000,n_intervals=20,1,,,1140.000000
+select.spa,2000,2000,default,1,,,16000.000000
+validate.cv,2000,2000,model.pls; folds=5,6,1.497292,1.461,24.000000
+validate.permutation,2000,2000,model.pls; folds=5; n_permutations=20,101,20.048550,1.162,404.000000
+validate.grid_search,2000,2000,model.pls; folds=5; combinations=2,11,3.150154,1.677,44.000000
+validate.nested_cv,2000,2000,model.pls; folds=5; combinations=2,66,14.677517,1.302,264.000000
+validate.validation,2000,2000,model.pls; folds=5,6,1.494917,1.459,24.000000

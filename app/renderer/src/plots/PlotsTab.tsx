@@ -125,11 +125,23 @@ function SelectField({
   );
 }
 
-function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string; mode: unknown }) {
+function Workspace({
+  nodeId,
+  blockId,
+  mode,
+  onlyKinds,
+}: {
+  nodeId: string;
+  blockId: string;
+  mode: unknown;
+  onlyKinds?: ReadonlySet<PlotKind>;
+}) {
   const { t } = useTranslation();
   const projectId = useProject((state) => state.project?.project_id);
   const { list: outputs } = useNodeOutputs(nodeId);
-  const available = availablePlotKinds(blockId, mode, outputs);
+  const allAvailable = availablePlotKinds(blockId, mode, outputs);
+  const available =
+    onlyKinds !== undefined ? allAvailable.filter((k) => onlyKinds.has(k)) : allAvailable;
   const [kindChoice, setKindChoice] = useState<PlotKind | null>(null);
   const kind = kindChoice !== null && available.includes(kindChoice) ? kindChoice : available[0];
   const [xChoice, setXChoice] = useState<string | null>(null);
@@ -259,7 +271,7 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
   const figurePanels = useFigureComposer((state) => state.panels.length);
 
   if (available.length === 0 || kind === undefined)
-    return <Hint text={t("plots.exploration.no_outputs")} />;
+    return onlyKinds !== undefined ? null : <Hint text={t("plots.exploration.no_outputs")} />;
 
   const table = main.data;
   const numeric = table === undefined ? [] : numericColumns(table);
@@ -689,18 +701,20 @@ function Workspace({ nodeId, blockId, mode }: { nodeId: string; blockId: string;
   );
 }
 
-export function PlotsTab() {
+export function PlotsTab({ onlyKinds }: { onlyKinds?: ReadonlySet<PlotKind> } = {}) {
   const { t } = useTranslation();
   const nodes = usePipeline((state) => state.nodes);
   const selected = nodes.filter((node) => node.selected === true);
   const node = selected.length === 1 ? selected[0] : undefined;
-  if (node === undefined) return <Hint text={t("plots.exploration.no_selection")} />;
+  if (node === undefined)
+    return onlyKinds !== undefined ? null : <Hint text={t("plots.exploration.no_selection")} />;
   return (
     <Workspace
       key={node.id}
       nodeId={node.id}
       blockId={node.data.blockId}
       mode={node.data.params?.["mode"]}
+      onlyKinds={onlyKinds}
     />
   );
 }
