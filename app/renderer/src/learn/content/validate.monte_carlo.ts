@@ -69,6 +69,20 @@ const validateMonteCarloLearn: LearnContent = {
       defaultText: "true",
       effectKey: "blocks.validate.monte_carlo.param_group_aware_effect",
     },
+    // The same two settings as in Split by group, so the same texts.
+    {
+      paramId: "group_by",
+      labelKey: "blocks.validate.monte_carlo.params.group_by",
+      defaultText: "group_ids",
+      rangeKey: "blocks.split.by_group.param_group_by_range",
+      effectKey: "blocks.split.by_group.param_group_by_effect",
+    },
+    {
+      paramId: "group_column",
+      labelKey: "blocks.validate.monte_carlo.params.group_column",
+      defaultText: '""',
+      effectKey: "blocks.split.by_group.param_group_column_effect",
+    },
     {
       paramId: "seed",
       labelKey: "blocks.validate.monte_carlo.params.seed",

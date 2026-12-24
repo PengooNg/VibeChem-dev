@@ -39,6 +39,14 @@ const despikeLearn: LearnContent = {
       effectKey: "blocks.preprocess.despike.param_threshold_effect",
     },
     {
+      paramId: "max_width",
+      labelKey: "blocks.preprocess.despike.params.max_width",
+      defaultText: "5",
+      rangeKey: "blocks.preprocess.despike.param_max_width_range",
+      unitKey: "blocks.preprocess.despike.param_window_unit",
+      effectKey: "blocks.preprocess.despike.param_max_width_effect",
+    },
+    {
       paramId: "window",
       labelKey: "blocks.preprocess.despike.params.window",
       defaultText: "5",

@@ -59,6 +59,20 @@ const validateGroupKfoldLearn: LearnContent = {
       rangeKey: "blocks.validate.group_kfold.param_seed_range",
       effectKey: "blocks.validate.group_kfold.param_seed_effect",
     },
+    // The same two settings as in Split by group, so the same texts.
+    {
+      paramId: "group_by",
+      labelKey: "blocks.validate.group_kfold.params.group_by",
+      defaultText: "group_ids",
+      rangeKey: "blocks.split.by_group.param_group_by_range",
+      effectKey: "blocks.split.by_group.param_group_by_effect",
+    },
+    {
+      paramId: "group_column",
+      labelKey: "blocks.validate.group_kfold.params.group_column",
+      defaultText: '""',
+      effectKey: "blocks.split.by_group.param_group_column_effect",
+    },
   ],
   limits: [
     "blocks.validate.group_kfold.limit_missing_groups",

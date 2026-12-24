@@ -11,6 +11,7 @@ import i18next from "@/i18n";
 import enLearn from "@/i18n/en/learn.json";
 import jaLearn from "@/i18n/ja/learn.json";
 import viLearn from "@/i18n/vi/learn.json";
+import zhLearn from "@/i18n/zh/learn.json";
 
 import {
   clearLearnCache,
@@ -24,23 +25,28 @@ import { OVERVIEWS, overviewKeys } from "./overviews";
 import overviewText from "./overviews.i18n.json";
 import type { LearnContent } from "./types";
 
-let cachedCoreBlocks: Readonly<Record<string, readonly string[]>> | null = null;
+interface CoreBlock {
+  readonly refs: readonly string[];
+  readonly params: readonly string[];
+}
 
-function loadCoreBlocks(): Readonly<Record<string, readonly string[]>> {
+let cachedCoreBlocks: Readonly<Record<string, CoreBlock>> | null = null;
+
+function loadCoreBlocks(): Readonly<Record<string, CoreBlock>> {
   if (cachedCoreBlocks !== null) return cachedCoreBlocks;
   const repoRoot = resolve(import.meta.dirname, "../../../..");
   const script = [
     "import json",
     "from vibechem_core.blocks import default_registry",
     "r = default_registry()",
-    "out = {m.block_id: list(m.references) for m in r.metadata()}",
+    "out = {m.block_id: {'refs': m.references, 'params': [n for n, _ in m.params]} for m in r.metadata()}",
     "print(json.dumps(out))",
   ].join("\n");
   const raw = execFileSync("uv", ["run", "python", "-c", script], {
     cwd: repoRoot,
     encoding: "utf8",
   });
-  cachedCoreBlocks = JSON.parse(raw) as Record<string, string[]>;
+  cachedCoreBlocks = JSON.parse(raw) as Record<string, CoreBlock>;
   return cachedCoreBlocks;
 }
 
@@ -100,6 +106,18 @@ describe("learn registry", () => {
     expect(await loadLearnContent("unknown.block")).toBeNull();
   }, 30_000); // spawns `uv run python`: over the 5 s default on a loaded machine
 
+  it("explains exactly the parameters each block has", async () => {
+    const expected: Record<string, string[]> = {};
+    const explained: Record<string, string[]> = {};
+    for (const [blockId, { params }] of Object.entries(loadCoreBlocks())) {
+      // The short page of a plot block explains none on purpose (content/plot.common.ts).
+      expected[blockId] = blockId.startsWith("plot.") ? [] : [...params].sort();
+      const page = await loadLearnContent(blockId);
+      explained[blockId] = (page?.params ?? []).map(({ paramId }) => paramId).sort();
+    }
+    expect(explained).toEqual(expected);
+  }, 30_000);
+
   it("loads a block's module lazily and caches the promise", async () => {
     const loader = vi.fn(() => Promise.resolve({ default: SAMPLE }));
     cleanups.push(registerLearnContent("test.block", loader));
@@ -136,10 +154,11 @@ describe("learn registry", () => {
     const enKeys = collectLeafKeys(enLearn);
     expect(collectLeafKeys(jaLearn)).toEqual(enKeys);
     expect(collectLeafKeys(viLearn)).toEqual(enKeys);
+    expect(collectLeafKeys(zhLearn)).toEqual(expect.arrayContaining(enKeys)); // plus the overviews
 
     const allBlocks = loadCoreBlocks();
 
-    for (const [blockId, expectedRefs] of Object.entries(allBlocks)) {
+    for (const [blockId, { refs: expectedRefs }] of Object.entries(allBlocks)) {
       const content = await loadLearnContent(blockId);
       expect(content, `null Learn content for ${blockId}`).not.toBeNull();
       const loaded = content as LearnContent;
