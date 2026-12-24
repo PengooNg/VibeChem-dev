@@ -175,6 +175,28 @@ describe("nodeErrorText", () => {
       ),
     ).toBe("This block failed (BLOCK_NEW_THING).");
     expect(nodeErrorText({ code: null, messageKey: null, params: {} }, t)).toMatch(/unexpected/);
+    // the setting and its limit, as before a run (they read "Invalid value (constraint).")
+    expect(
+      nodeErrorText(
+        {
+          code: "BLOCK_PARAM_INVALID",
+          messageKey: "errors.block.param_invalid",
+          params: { param_id: "window", reason: "constraint", constraint: "window <= 40" },
+        },
+        t,
+        "preprocess.smooth",
+      ),
+    ).toMatch(/^Window.*: Does not satisfy window <= 40\.$/);
+    expect(
+      nodeErrorText(
+        {
+          code: "BLOCK_INPUT_REQUIREMENT_MISSING",
+          messageKey: "errors.block.input_requirement_missing",
+          params: { port_id: "model", requirement: "predictive_model" },
+        },
+        t,
+      ),
+    ).toContain("a model that predicts Y or classes");
     expect(nodeErrorText(undefined, t)).toMatch(/unexpected/);
   });
 });

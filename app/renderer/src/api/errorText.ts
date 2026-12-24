@@ -57,38 +57,56 @@ export function requirementText(requirement: string, t: TFunction): string {
   });
 }
 
+/** A coded problem of a block, found before a run or in one, with its setting and port in words. */
+function blockProblemText(
+  { code, messageKey, params }: { code: string; messageKey: string; params: NodeError["params"] },
+  portId: string,
+  blockId: string | undefined,
+  fallback: string,
+  t: TFunction,
+): string {
+  const { param_id: param, reason, requirement } = params;
+  if (code === "BLOCK_PARAM_INVALID" && typeof param === "string") {
+    const name = t(`blocks.${blockId ?? ""}.params.${param}`, { defaultValue: param });
+    const why = t(`errors.block.param_invalid_reason.${String(reason)}`, {
+      ...params,
+      defaultValue: fallback,
+    });
+    return `${name}: ${why}`;
+  }
+  return t(messageKey, {
+    port: portId,
+    to_port: portId,
+    ...params,
+    ...(typeof requirement === "string" ? { requirement: requirementText(requirement, t) } : {}),
+    defaultValue: fallback,
+  });
+}
+
 /** A validation issue as the user reads it, on the canvas and in a refused run alike. */
 export function issueText(
   issue: Schemas["Issue"],
   blockId: string | undefined,
   t: TFunction,
 ): string {
-  const fallback = t("errors.run.issue_code", { code: issue.code });
-  const { param_id: param, reason, requirement } = issue.params;
-  if (issue.code === "BLOCK_PARAM_INVALID" && typeof param === "string") {
-    const name = t(`blocks.${blockId ?? ""}.params.${param}`, { defaultValue: param });
-    const why = t(`errors.block.param_invalid_reason.${String(reason)}`, {
-      ...issue.params,
-      defaultValue: fallback,
-    });
-    return `${name}: ${why}`;
-  }
+  const { code, message_key: messageKey, params } = issue;
+  const fallback = t("errors.run.issue_code", { code });
   // Port messages name the port; an issue carries it beside its params (U06).
   const port = issue.port_id ?? "";
-  return t(issue.message_key, {
-    port,
-    to_port: port,
-    ...issue.params,
-    ...(typeof requirement === "string" ? { requirement: requirementText(requirement, t) } : {}),
-    defaultValue: fallback,
-  });
+  return blockProblemText({ code, messageKey, params }, port, blockId, fallback, t);
 }
 
 /** Why a block failed in a run (UI_GUIDE.md §2.3): its coded message, else the code, else a general text. */
-export function nodeErrorText(error: NodeError | undefined, t: TFunction): string {
+export function nodeErrorText(
+  error: NodeError | undefined,
+  t: TFunction,
+  blockId?: string,
+): string {
   if (error === undefined || error.code === null) return t("run_error.unknown");
-  const fallback = t("run_error.code", { code: error.code });
-  return error.messageKey === null
-    ? fallback
-    : t(error.messageKey, { ...error.params, defaultValue: fallback });
+  const { code, messageKey, params } = error;
+  const fallback = t("run_error.code", { code });
+  if (messageKey === null) return fallback;
+  const port = params["port_id"];
+  const portId = typeof port === "string" ? port : "";
+  return blockProblemText({ code, messageKey, params }, portId, blockId, fallback, t);
 }

@@ -35,7 +35,7 @@ export function useProblems(): ProblemItem[] {
           nodeId: node.id,
           severity: "error",
           block: blockName(node, t),
-          message: nodeErrorText(run.error, t),
+          message: nodeErrorText(run.error, t, node.data.blockId),
         },
       ];
     });
