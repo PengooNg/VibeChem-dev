@@ -49,7 +49,7 @@ class IPLSParams(SelectionParams):
 
 class IPLS(Block):
     block_id = "select.ipls"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-ipls"
     references = ("norgaard2000ipls", "leardi2004ipls", "wold2001pls")
     fitted = True

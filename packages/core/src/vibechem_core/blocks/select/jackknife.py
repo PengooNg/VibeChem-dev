@@ -60,7 +60,7 @@ class JackknifeParams(SelectionParams):
 
 class Jackknife(Block):
     block_id = "select.jackknife"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-jackknife"
     references = ("martens2000jackknife", "wold2001pls", "geladi1986pls")
     fitted = True

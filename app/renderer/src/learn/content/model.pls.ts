@@ -81,7 +81,7 @@ const plsLearn: LearnContent = {
     {
       paramId: "algorithm",
       labelKey: "blocks.model.pls.params.algorithm",
-      defaultText: "nipals",
+      defaultText: "simpls",
       rangeKey: "blocks.model.pls.param_algorithm_range",
       effectKey: "blocks.model.pls.param_algorithm_effect",
     },

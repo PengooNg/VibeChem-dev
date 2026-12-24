@@ -1098,7 +1098,7 @@
       },
       "pls": {
         "summary": "Predicts one or more reference properties from spectra using a few latent variables.",
-        "overview": "Partial Least Squares (PLS) projects mean-centred spectra onto A latent variables that maximise covariance with the response Y, then regresses Y on those scores. VibeChem supports NIPALS (default) and SIMPLS for both single-target (PLS1) and multi-target (PLS2) calibration, plus VIP scores for variable interpretation.",
+        "overview": "Partial Least Squares (PLS) projects mean-centred spectra onto A latent variables that maximise covariance with the response Y, then regresses Y on those scores. VibeChem supports SIMPLS (default) and NIPALS for both single-target (PLS1) and multi-target (PLS2) calibration, plus VIP scores for variable interpretation.",
         "intuition": "Compresses hundreds of correlated spectral channels into a handful of composite directions that track the target property instead of raw spectral variance alone.",
         "popover_use": "Quantitative calibration of concentrations or physical properties from collinear NIR, IR, or Raman spectra.",
         "sym": {
@@ -1127,7 +1127,7 @@
         "param_scale_range": "false, true",
         "param_scale_effect": "Mean-centres X and Y without dividing by standard deviation when false (default for spectra); set true to autoscale both X and Y inside the block.",
         "param_algorithm_range": "nipals, simpls",
-        "param_algorithm_effect": "nipals (default) uses iterative deflation; simpls computes weights from the cross-product X₀ᵀY₀ directly. Both give identical predictions for PLS1.",
+        "param_algorithm_effect": "simpls (default) computes weights from the cross-product X₀ᵀY₀ directly; nipals uses iterative deflation. Both give identical predictions for PLS1.",
         "use_nir": "Standard quantitative calibration for moisture, protein, fat, or octane number from overlapping, highly collinear NIR overtone bands.",
         "use_ir": "Predicts analyte concentrations in mixtures where mid-IR absorption peaks overlap (PLS1 for one target, PLS2 for correlated targets).",
         "use_raman": "Quantitative regression of pharmaceutical or chemical mixtures when spectral channels greatly outnumber calibration samples (p ≫ n).",

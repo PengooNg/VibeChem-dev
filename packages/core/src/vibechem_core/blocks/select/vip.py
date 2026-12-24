@@ -56,7 +56,7 @@ class VIPParams(SelectionParams):
 
 class VIP(Block):
     block_id = "select.vip"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-vip"
     references = ("wold1993vip", "chong2005vip", "mehmood2012review")
     fitted = True

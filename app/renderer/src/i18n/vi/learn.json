@@ -1098,7 +1098,7 @@
       },
       "pls": {
         "summary": "Dự đoán một hoặc nhiều đại lượng tham chiếu từ phổ thông qua một vài biến ẩn.",
-        "overview": "Hồi quy Bình phương Tối thiểu Từng phần (PLS) chiếu phổ đã trừ trung bình lên A biến ẩn tối đa hóa hiệp phương sai với biến đáp ứng Y, rồi hồi quy Y theo các điểm số (scores) đó. VibeChem hỗ trợ NIPALS (mặc định) và SIMPLS cho cả một mục tiêu (PLS1) lẫn nhiều mục tiêu (PLS2), kèm chỉ số VIP để diễn giải biến.",
+        "overview": "Hồi quy Bình phương Tối thiểu Từng phần (PLS) chiếu phổ đã trừ trung bình lên A biến ẩn tối đa hóa hiệp phương sai với biến đáp ứng Y, rồi hồi quy Y theo các điểm số (scores) đó. VibeChem hỗ trợ SIMPLS (mặc định) và NIPALS cho cả một mục tiêu (PLS1) lẫn nhiều mục tiêu (PLS2), kèm chỉ số VIP để diễn giải biến.",
         "intuition": "Nén hàng trăm kênh bước sóng tương quan chặt thành một vài hướng tổ hợp bám theo đại lượng cần đo thay vì chỉ bám theo phương sai phổ.",
         "popover_use": "Hiệu chuẩn định lượng nồng độ hoặc tính chất vật lý từ phổ NIR, IR hoặc Raman có đa cộng tuyến cao.",
         "sym": {
@@ -1127,7 +1127,7 @@
         "param_scale_range": "false, true",
         "param_scale_effect": "Chỉ trừ trung bình X và Y mà không chia cho độ lệch chuẩn khi false (mặc định cho phổ); đặt true để tự động chuẩn hóa (autoscale) cả X và Y trong khối.",
         "param_algorithm_range": "nipals, simpls",
-        "param_algorithm_effect": "nipals (mặc định) dùng khử thành phần lặp; simpls tính trọng số trực tiếp từ tích chéo X₀ᵀY₀. Cả hai cho dự đoán giống hệt nhau với PLS1.",
+        "param_algorithm_effect": "simpls (mặc định) tính trọng số trực tiếp từ tích chéo X₀ᵀY₀; nipals dùng khử thành phần lặp. Cả hai cho dự đoán giống hệt nhau với PLS1.",
         "use_nir": "Phương pháp hiệu chuẩn định lượng tiêu chuẩn cho độ ẩm, protein, chất béo hoặc chỉ số octan từ các dải họa âm NIR chồng lấp và đa cộng tuyến cao.",
         "use_ir": "Dự đoán nồng độ chất phân tích trong hỗn hợp có các đỉnh hấp thụ hồng ngoại giữa chồng lấp (PLS1 cho một mục tiêu, PLS2 cho các mục tiêu tương quan).",
         "use_raman": "Hồi quy định lượng hỗn hợp dược phẩm hoặc hóa chất khi số kênh phổ lớn hơn rất nhiều so với số mẫu hiệu chuẩn (p ≫ n).",

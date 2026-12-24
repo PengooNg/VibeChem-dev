@@ -64,7 +64,7 @@ def decay_ratios(n_variables: int, n_runs: int) -> NDArray[np.float64]:
 
 class CARS(Block):
     block_id = "select.cars"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-cars"
     references = ("li2009cars",)
     fitted = True

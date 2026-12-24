@@ -310,7 +310,7 @@ def test_block_metadata() -> None:
     meta = Jackknife.metadata()
     assert meta.block_id == "select.jackknife"
     assert meta.block_class == "select"
-    assert meta.version == "1.0.0"
+    assert meta.version == "1.1.0"
     assert meta.icon == "glyph-jackknife"
     assert meta.fitted
     assert meta.cost == "heavy"

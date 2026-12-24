@@ -73,7 +73,7 @@ def projection_chain(Xc: NDArray[np.float64], start: int, length: int) -> NDArra
 
 class SPA(Block):
     block_id = "select.spa"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-spa"
     references = ("araujo2001spa",)
     fitted = True

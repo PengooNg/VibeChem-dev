@@ -77,7 +77,7 @@ class SelectivityRatioParams(SelectionParams):
 
 class SelectivityRatio(Block):
     block_id = "select.selectivity_ratio"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-selectivity-ratio"
     references = ("rajalahti2009selectivity", "geladi1986pls", "wold2001pls")
     fitted = True
