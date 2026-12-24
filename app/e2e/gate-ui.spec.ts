@@ -203,7 +203,8 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
       "Some spectra are flat (zero variance), so they cannot be scaled. Remove those rows or check the import.";
     // The title: the glyph in the middle is the Run button.
     await inspect(window, snv.getByText("SNV"), blockPanel(window));
-    await expect(blockPanel(window).getByRole("alert")).toHaveText(reason);
+    // The live preview repeats the reason under the block's own message once it has run.
+    await expect(blockPanel(window).getByRole("alert").first()).toHaveText(reason);
     await closeBlockPanel(window);
     const problems = await openDrawerTab(window, "Problems");
     await expect(problems.getByRole("button", { name: "Error SNV" })).toContainText(reason);
