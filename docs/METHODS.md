@@ -182,7 +182,7 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Formula.** A = −log₁₀ T · T = 10^(−A) · log(1/R) = −log₁₀ R · f(R) = (1 − R)² / (2R).
 - **Steps.** 1 for the conversions that take a logarithm or divide by the value (T → A, R → log(1/R), R → Kubelka–Munk), reject spectra with a value ≤ 0 · 2 apply the formula to every point · 3 set the output signal unit (`absorbance`, `transmittance`, `log(1/R)`, `kubelka_munk`).
 - **Parameters.** `conversion` ∈ {`transmittance_to_absorbance` (default), `absorbance_to_transmittance`, `reflectance_to_log_inverse`, `reflectance_to_kubelka_munk`}.
-- **Edge cases.** A value ≤ 0 where the formula needs a positive one → node error `BLOCK_VALUES_NOT_POSITIVE` with the row positions (`params.rows`), never `inf` or NaN (Quasar replaces the `inf` with NaN). T or R above 1 (noise, a reference darker than the sample) is converted as it is (A < 0). The input `signal_unit` is not checked.
+- **Edge cases.** A value ≤ 0 where the formula needs a positive one → node error `BLOCK_VALUES_NOT_POSITIVE` with the row positions (`params.rows`), never `inf` or NaN (Quasar replaces the `inf` with NaN). T or R above 1 (noise, a reference darker than the sample) is converted as it is (A < 0). A result beyond the number range (A below about −308) → `BLOCK_PARAM_INVALID` (`param_id` = `conversion`) *(audit F03)*. The input `signal_unit` is not checked.
 - **Reference values.** Hand calculation: T = 0.1, 0.5, 1, 2 → A = 1, 0.30103, 0, −0.30103; A → T is its inverse (round trip); R = 0.5 → f(R) = 0.25, R = 0.25 → 1.125, R = 1 → 0 (`T-exact`).
 - **Tolerance.** `T-exact`.
 - **Implementation.** Port of Quasar `Absorbance`/`Transmittance` (`preprocess/transform.py`, transmittance branch only: the optional single-channel reference spectrum is not ported); log(1/R) and Kubelka–Munk are ours (one NumPy line each).
@@ -194,7 +194,7 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Formula.** zᵢⱼ = scale · xᵢⱼ + offset.
 - **Steps.** 1 scale · xᵢⱼ + offset on the whole matrix.
 - **Parameters.** `offset`, default 0; `scale`, default 1 (Quasar's defaults).
-- **Edge cases.** scale = 0 is allowed (every value becomes `offset`). The signal unit is not changed.
+- **Edge cases.** scale = 0 is allowed (every value becomes `offset`). A result beyond the number range → `BLOCK_PARAM_INVALID` (`param_id` = the larger of `scale` and `offset`). The signal unit is not changed.
 - **Reference values.** Hand calculation (`T-exact`).
 - **Tolerance.** `T-exact`.
 - **Implementation.** Port of Quasar `ShiftAndScale` (one line).
@@ -381,7 +381,7 @@ All column scalings are **fitted**: x̄ⱼ and sⱼ come from the training rows 
 - **Steps.** `fit`: 1 column means · 2 column spreads · 3 spread 0 → scale 1 + warning (N3); `shift_scale` skips 1–3. `apply`: 4 (v − mean) / spread, or scale · v + offset.
 - **Parameters.** `method` ∈ {`mean_centre`, `autoscale` (default), `pareto`, `range_scale`, `shift_scale`}; `target` ∈ {`X` (default), `y`}; `offset`, default 0, and `scale`, default 1 (both `visible_if` `method` = `shift_scale`).
 - **Inverse for Y.** v = z · spread + mean ([Y scaling](#y-scaling)). For `shift_scale` the state keeps it in the same form, spread = 1 / scale and mean = −offset / scale, so a negative `scale` works too.
-- **Edge cases.** As the separate blocks. `shift_scale` of Y with `scale` = 0 has no inverse → `BLOCK_PARAM_INVALID` (`param_id` = `scale`). `model.pls` refuses a `y_transform` that did not scale its Y (`BLOCK_INPUT_REQUIREMENT_MISSING`, `requirement` = `y_scaled_by_transform`): the four fitted methods must give a centred training Y; `shift_scale` does not centre, so its state also holds the scaled training Y, and the Y of the model must equal it.
+- **Edge cases.** As the separate blocks, also for a `shift_scale` result beyond the number range *(audit F03)*. `shift_scale` of Y with `scale` = 0 has no inverse → `BLOCK_PARAM_INVALID` (`param_id` = `scale`). `model.pls` refuses a `y_transform` that did not scale its Y (`BLOCK_INPUT_REQUIREMENT_MISSING`, `requirement` = `y_scaled_by_transform`): the four fitted methods must give a centred training Y; `shift_scale` does not centre, so its state also holds the scaled training Y, and the Y of the model must equal it.
 - **Reference values.** Bit-for-bit equal to the separate blocks; round trip of Y through a saved state; PLS1 predictions and RMSECV with `shift_scale` of Y (positive and negative `scale`) equal those on the raw Y.
 - **Tolerance.** `T-exact`; `rtol=1e-9` for the RMSECV comparison.
 - **Implementation.** Own NumPy in the shared column-scaling file (`scaling.py`).

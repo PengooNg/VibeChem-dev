@@ -44,6 +44,7 @@ from vibechem_core.block import (
     port,
 )
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_COLUMNS, check_axis
+from vibechem_core.blocks.preprocess.shift_scale import shift_and_scale
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
 
@@ -168,7 +169,7 @@ class Scale(Block):
             "mean": np.full(k, -params.offset / params.scale),
             "scale": np.full(k, 1.0 / params.scale),
             # not centred, so a model needs the scaled training y to tell it from a raw one
-            "y_scaled": params.scale * y + params.offset,
+            "y_scaled": shift_and_scale(y, params.scale, params.offset),
         }
         state = _state(spectra, "y", arrays)
         return State({**state.values, "method": "shift_scale"}, arrays)
@@ -182,7 +183,7 @@ class Scale(Block):
         return _rescale(
             spectra,
             state,
-            lambda values: params.scale * values + params.offset,
+            lambda values: shift_and_scale(values, params.scale, params.offset),
             f"{step}, offset={params.offset}, scale={params.scale})",
         )
 

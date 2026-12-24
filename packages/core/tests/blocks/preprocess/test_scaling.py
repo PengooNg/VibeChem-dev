@@ -14,6 +14,7 @@ import pytest
 from vibechem_core.block import (
     BLOCK_INPUT_AXIS_MISMATCH,
     BLOCK_INPUT_REQUIREMENT_MISSING,
+    BLOCK_PARAM_INVALID,
     load_state,
     parse_params,
     save_state,
@@ -24,11 +25,13 @@ from vibechem_core.blocks.preprocess.scaling import (
     MeanCentre,
     Pareto,
     RangeScale,
+    Scale,
+    ScaleParams,
     ScalingParams,
     inverse_y,
 )
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, VibeChemWarning
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_close, assert_reference
 
 # Hand calculation: training columns [1, 3, 5] and [1, 5, 9] have means 3 and 5 and
@@ -146,3 +149,27 @@ def test_range_scale_flat_column_warns_and_training_span_is_one() -> None:
     out = RangeScale().apply(make_dataset([[1.0, 2.0], [3.0, 2.0], [2.0, 2.0]]), X_PARAMS, state)
     assert_exact(np.ptp(out.X[:, 0]), 1.0, "span of the scaled training column")
     assert_exact(out.X[:, 1], [0.0, 0.0, 0.0], "flat column centred, unscaled")
+
+
+@pytest.mark.parametrize("target", ["X", "y"])
+@pytest.mark.parametrize(("name", "value"), [("scale", 1e308), ("offset", 1.79e308)])
+def test_a_shift_scale_beyond_the_number_range_names_the_parameter(
+    target: str, name: str, value: float
+) -> None:
+    """Audit F03: it was a ValueError without a code."""
+    data = SpectralDataset(
+        np.array([[1e307, 50.0], [1.0, 2.0]]),
+        Axis([1.0, 2.0], "nm"),
+        signal_unit="absorbance",
+        sample_ids=["a", "b"],
+        row_index=[0, 1],
+        source_id="ds_test",
+        y=np.array([[1e307], [1.0]]),
+        y_columns=["c"],
+        y_units=[""],
+    )
+    params = parse_params(ScaleParams, {"method": "shift_scale", "target": target, name: value})
+    with pytest.raises(ParamError) as err:
+        Scale().apply(data, params, Scale().fit(data, params))
+    assert err.value.code == BLOCK_PARAM_INVALID
+    assert (err.value.params["param_id"], err.value.params["reason"]) == (name, "constraint")
