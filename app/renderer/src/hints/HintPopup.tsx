@@ -16,6 +16,8 @@ import { placeHint } from "./place";
 const HINT_MS = 8000;
 /** How often the hint looks whether something opened under it, or its anchor moved, in ms. */
 const LOOK_MS = 250;
+/** The pause after a look is at least this many times what the look took: about 2 % of the time. */
+const LOOK_PAUSE = 50;
 /** The second is for a window with no free place for the first. */
 const WIDTHS = ["min(18rem, calc(100vw - 1rem))", "min(12rem, calc(100vw - 1rem))"] as const;
 
@@ -100,6 +102,10 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
     const update = () => {
       const popup = box.current;
       if (popup === null) return;
+      if (!anchor.isConnected) {
+        closeHint(); // also while it waits for room: else it blocks every other hint
+        return;
+      }
       const { left, top } = anchor.getBoundingClientRect();
       const now = `${String(left)} ${String(top)}`;
       // It keeps a free place, so that it does not jump about while it is read.
@@ -120,11 +126,16 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
       setPlace(next);
     };
     // Under the pointer or with the focus it stays put; only a new window size moves it.
-    const look = held ? undefined : setInterval(update, LOOK_MS);
-    if (!held) update();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      const started = performance.now();
+      update();
+      timer = setTimeout(look, Math.max(LOOK_MS, LOOK_PAUSE * (performance.now() - started)));
+    };
+    if (!held) look();
     window.addEventListener("resize", update);
     return () => {
-      clearInterval(look);
+      clearTimeout(timer);
       window.removeEventListener("resize", update);
     };
   }, [anchor, hidden, held]);

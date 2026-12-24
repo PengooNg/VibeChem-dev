@@ -138,6 +138,43 @@ describe("HintPopup", () => {
     vi.restoreAllMocks();
   });
 
+  it("goes when its anchor leaves the page while it waits for room", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(288);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+    const cover = document.body.appendChild(document.createElement("button"));
+    cover.getBoundingClientRect = () => new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    open();
+    wait(1000);
+    expect(useHints.getState().activeHint).toBe("drag_from_port");
+    anchor.remove();
+    wait(250);
+    expect(useHints.getState().activeHint).toBeNull(); // the next hint can come
+    expect(ignored()).toBe(0);
+    vi.restoreAllMocks();
+  });
+
+  it("looks for room less often when a look takes long", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(288);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+    const cover = document.body.appendChild(document.createElement("button"));
+    cover.getBoundingClientRect = () => new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    // Many blocks: each of the two searches of a look takes 20 ms.
+    let spent = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => Date.now() + spent);
+    const all = document.querySelectorAll.bind(document);
+    const search = vi.spyOn(document, "querySelectorAll").mockImplementation((selector: string) => {
+      spent += 20;
+      return all(selector);
+    });
+    open();
+    wait(60_000);
+    expect(search.mock.calls.length * 20).toBeLessThan(0.03 * 60_000);
+    cover.remove();
+    wait(2000);
+    expect(popup()).toBeTruthy(); // it still comes
+    vi.restoreAllMocks();
+  });
+
   it("counts a dismiss as ignored", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss hint" }));
