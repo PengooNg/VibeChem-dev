@@ -218,6 +218,8 @@
         "param_row_mode_range": "include, exclude",
         "param_row_mode_effect": "Determines whether the listed sample IDs are kept (include) or removed (exclude).",
         "param_row_sample_ids_effect": "Comma-separated list of sample IDs to include or exclude; leave blank to keep all rows.",
+        "param_filter_column_effect": "Names the sample factor (metadata column) whose values choose the rows.",
+        "param_filter_values_effect": "Comma-separated factor values to match; row_mode sets whether matching rows are kept (include) or removed (exclude).",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "Keeps all channels (all), only channels inside column_ranges (include), or channels outside them (exclude).",
         "param_column_ranges_effect": "One or more inclusive [lo, hi] intervals in axis units used when column_mode is include or exclude.",

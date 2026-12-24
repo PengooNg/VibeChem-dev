@@ -156,6 +156,10 @@
           "row_mode.options.include": "Giữ các hàng đã liệt kê",
           "row_mode.options.exclude": "Loại bỏ các hàng đã liệt kê",
           "row_sample_ids": "ID mẫu (phân cách bằng dấu phẩy)",
+          "filter_column": "Cột yếu tố",
+          "filter_column.tip": "Tên yếu tố mẫu (cột siêu dữ liệu) dùng để lọc hàng.",
+          "filter_values": "Giá trị yếu tố (phân cách bằng dấu phẩy)",
+          "filter_values.tip": "Các giá trị cần khớp trong cột yếu tố, phân cách bằng dấu phẩy. Mục Chọn hàng quyết định giữ hay loại bỏ các hàng khớp.",
           "column_mode": "Chọn cột",
           "column_mode.options.all": "Giữ tất cả",
           "column_mode.options.include": "Giữ các khoảng",
@@ -296,6 +300,7 @@
       },
       "baseline": {
         "title": "Hiệu chỉnh đường nền",
+        "short_title": "Đường nền",
         "tip": "Ước lượng nền trơn dưới mỗi phổ rồi trừ đi. Đa thức, AsLS và airPLS khớp một đường cong trơn; SNIP cắt đỉnh lặp lại; rubber band lấy bao lồi dưới và linear dùng đường thẳng qua hai điểm đầu cuối.",
         "search": "đường nền, nền, đa thức, ALS, AsLS, airPLS, SNIP, rubber band, bao lồi, tuyến tính, hiệu chỉnh",
         "params": {
@@ -415,6 +420,7 @@
       },
       "emsc": {
         "title": "EMSC",
+        "short_title": "EMSC",
         "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: khớp từng phổ với phổ tham chiếu cộng thêm đường cơ sở đa thức và các hạng nhiễu tùy chọn. Dùng khi cần hiệu chỉnh cùng lúc 산란, đường cơ sở và nhiễu đã biết.",
         "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, 산란, đường cơ sở, đa thức, nhiễu",
         "params": {
@@ -480,6 +486,7 @@
       },
       "hierarchical": {
         "title": "Phân cụm phân cấp",
+        "short_title": "Phân cụm",
         "tip": "Nhóm dần các phổ giống nhau thành cây dendrogram và cắt thành các cụm theo số cụm hoặc độ cao gộp.",
         "search": "phân cụm phân cấp, HCA, dendrogram, cây phân cụm, ward, liên kết",
         "params": {
@@ -636,6 +643,7 @@
       },
       "elastic_net": {
         "title": "Hồi quy Elastic Net",
+        "short_title": "Elastic Net",
         "tip": "Dự đoán giá trị tham chiếu bằng mô hình đường thẳng kết hợp phạt Lasso và Ridge, giữ một số hệ số bằng 0 đồng thời chia sẻ các bước sóng tương quan. Độ mạnh của phạt (alpha) và tỷ lệ L1 (l1_ratio) nên được chọn bằng tìm kiếm lưới hoặc kiểm định chéo lồng nhau.",
         "search": "Elastic Net, L1, L2, hồi quy có điều chuẩn, thưa, hồi quy, hiệu chuẩn",
         "params": {
@@ -899,6 +907,7 @@
       },
       "compare": {
         "title": "So sánh mô hình",
+        "short_title": "So sánh",
         "tip": "So sánh hai hoặc nhiều mô hình theo từng mẫu bằng kiểm định ngẫu nhiên hoá van der Voet, kiểm định t ghép cặp và kiểm định hạng có dấu Wilcoxon, hiệu chỉnh p-value giữa các cặp.",
         "search": "so sánh, so sánh mô hình, van der Voet, kiểm định t ghép cặp, Wilcoxon, chọn mô hình",
         "params": {
@@ -909,7 +918,8 @@
         }
       },
       "iso12099": {
-        "title": "Kiểm định độ lệch và độ dốc ISO 12099",
+        "title": "Kiểm định độ lệch và độ dốc (ISO 12099)",
+        "short_title": "Lệch & dốc",
         "tip": "Kiểm định xem bảng dự đoán có độ lệch đáng kể và độ dốc hồi quy tham chiếu theo dự đoán có khác 1 không, theo ISO 12099:2010.",
         "search": "ISO 12099, độ lệch, độ dốc, hệ số chặn, độ chính xác, tính tuyến tính, kiểm định",
         "params": {
@@ -1056,6 +1066,7 @@
     "select": {
       "vip": {
         "title": "Chọn biến bằng VIP",
+        "short_title": "VIP",
         "tip": "Giữ các bước sóng có điểm VIP cao hơn ngưỡng, dựa trên mô hình PLS khớp với phổ huấn luyện. Các bước sóng dưới ngưỡng bị loại bỏ.",
         "search": "VIP, tầm quan trọng biến, chọn biến, chọn bước sóng, PLS",
         "params": {
@@ -1069,6 +1080,7 @@
       },
       "selectivity_ratio": {
         "title": "Chọn biến theo tỉ số chọn lọc",
+        "short_title": "Chọn lọc",
         "tip": "Đánh giá mỗi bước sóng bằng tỉ số giữa phần được mô hình PLS giải thích theo phép chiếu mục tiêu và phần dư, giữ các bước sóng vượt giá trị tới hạn F hoặc ngưỡng tỉ số đặt trước.",
         "search": "tỉ số chọn lọc, chiếu mục tiêu, SR, kiểm định F, chọn biến, chọn bước sóng",
         "params": {
@@ -1086,6 +1098,7 @@
       },
       "jackknife": {
         "title": "Chọn biến bằng kiểm định jackknife",
+        "short_title": "Jackknife",
         "tip": "So sánh hệ số PLS của từng bước sóng với sai số chuẩn jackknife khi bỏ lần lượt từng đoạn kiểm định chéo (các nhóm được giữ nguyên), giữ các bước sóng có giá trị kiểm định vượt ngưỡng.",
         "search": "jackknife, kiểm định bất định, chọn biến, chọn bước sóng, bỏ từng mẫu, PLS",
         "params": {
@@ -1100,6 +1113,7 @@
       },
       "ipls": {
         "title": "Chọn biến bằng PLS theo khoảng",
+        "short_title": "iPLS",
         "tip": "Chia các bước sóng thành các khoảng liên tiếp rồi thêm dần từng khoảng (tiến) hoặc bỏ dần từng khoảng (lùi) khi sai số PLS kiểm định chéo giảm, dùng nhóm làm đơn vị chia khi có nhóm.",
         "search": "iPLS, PLS theo khoảng, chọn khoảng, chọn tiến, chọn lùi, chọn bước sóng, PLS",
         "params": {
@@ -1116,6 +1130,7 @@
       },
       "spa": {
         "title": "Chọn biến bằng phép chiếu liên tiếp",
+        "short_title": "SPA",
         "tip": "Xây dựng các dãy bước sóng ít tương quan nhất bằng cách chiếu lần lượt, rồi giữ dãy và độ dài có sai số MLR kiểm định chéo nhỏ nhất.",
         "search": "SPA, phép chiếu liên tiếp, đa cộng tuyến, chọn biến, chọn bước sóng, MLR",
         "params": {
@@ -1125,6 +1140,7 @@
       },
       "cars": {
         "title": "Lấy mẫu cạnh tranh thích nghi có trọng số",
+        "short_title": "CARS",
         "tip": "Lặp lại nhiều lần khớp PLS ngẫu nhiên, xếp hạng bước sóng theo độ lớn hệ số và bốc chọn cạnh tranh, giữ tập con có sai số kiểm định chéo nhỏ nhất.",
         "search": "CARS, lấy mẫu cạnh tranh có trọng số, Monte Carlo, lấy mẫu, chọn bước sóng, PLS",
         "params": {
@@ -2643,7 +2659,7 @@
     "open_recent": "Mở gần đây (chưa có)",
     "save": "Lưu",
     "save_copy": "Lưu một bản sao…",
-    "switch_profile": "Đổi hồ sơ (chưa có)",
+    "switch_profile": "Đổi hồ sơ",
     "toggle_library": "Hiện hoặc ẩn thư viện khối",
     "toggle_drawer": "Hiện hoặc ẩn ngăn kéo",
     "toggle_minimap": "Hiện hoặc ẩn bản đồ thu nhỏ",

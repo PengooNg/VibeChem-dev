@@ -218,6 +218,8 @@
         "param_row_mode_range": "include, exclude",
         "param_row_mode_effect": "Determines whether the listed sample IDs are kept (include) or removed (exclude).",
         "param_row_sample_ids_effect": "Comma-separated list of sample IDs to include or exclude; leave blank to keep all rows.",
+        "param_filter_column_effect": "指定按其取值来选择行的样品因子（元数据列）。",
+        "param_filter_values_effect": "要匹配的因子取值，用逗号分隔；row_mode 决定保留（include）还是删除（exclude）匹配的行。",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "Keeps all channels (all), only channels inside column_ranges (include), or channels outside them (exclude).",
         "param_column_ranges_effect": "One or more inclusive [lo, hi] intervals in axis units used when column_mode is include or exclude.",

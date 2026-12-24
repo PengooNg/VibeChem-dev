@@ -218,6 +218,8 @@
         "param_row_mode_range": "include, exclude",
         "param_row_mode_effect": "Quyết định các ID mẫu được liệt kê sẽ được giữ (include) hay loại bỏ (exclude).",
         "param_row_sample_ids_effect": "Danh sách ID mẫu cách nhau bằng dấu phẩy để giữ hoặc loại; để trống để giữ mọi hàng.",
+        "param_filter_column_effect": "Chỉ định yếu tố mẫu (cột siêu dữ liệu) có giá trị dùng để chọn hàng.",
+        "param_filter_values_effect": "Danh sách giá trị yếu tố cần khớp, cách nhau bằng dấu phẩy; row_mode quyết định giữ (include) hay loại (exclude) các hàng khớp.",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "Giữ mọi kênh (all), chỉ các kênh bên trong column_ranges (include) hoặc các kênh bên ngoài chúng (exclude).",
         "param_column_ranges_effect": "Một hoặc nhiều khoảng đóng [lo, hi] theo đơn vị trục dùng khi column_mode là include hoặc exclude.",

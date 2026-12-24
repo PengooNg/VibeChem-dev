@@ -218,6 +218,8 @@
         "param_row_mode_range": "include, exclude",
         "param_row_mode_effect": "列挙した試料 ID を保持する（include）か削除する（exclude）かを決めます。",
         "param_row_sample_ids_effect": "保持または除外する試料 ID のカンマ区切りリスト。空欄なら全行を保持します。",
+        "param_filter_column_effect": "値によって行を選ぶための試料の因子（メタデータ列）を指定します。",
+        "param_filter_values_effect": "照合する因子の値のカンマ区切りリスト。一致した行を保持する（include）か削除する（exclude）かは row_mode で決まります。",
         "param_column_mode_range": "all, include, exclude",
         "param_column_mode_effect": "全チャネルを保持する（all）、column_ranges 内のチャネルのみ保持する（include）、または範囲外のチャネルを保持する（exclude）かを選びます。",
         "param_column_ranges_effect": "column_mode が include または exclude のときに使う、軸単位の閉区間 [lo, hi] を 1 つ以上指定します。",

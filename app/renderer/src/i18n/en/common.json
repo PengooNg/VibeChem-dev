@@ -156,6 +156,10 @@
           "row_mode.options.include": "Keep listed rows",
           "row_mode.options.exclude": "Drop listed rows",
           "row_sample_ids": "Sample IDs (comma-separated)",
+          "filter_column": "Factor column",
+          "filter_column.tip": "Name of the sample factor (metadata column) used to filter rows.",
+          "filter_values": "Factor values (comma-separated)",
+          "filter_values.tip": "Values to match in the factor column, separated by commas. Row selection sets whether matching rows are kept or dropped.",
           "column_mode": "Column selection",
           "column_mode.options.all": "Keep all",
           "column_mode.options.include": "Keep ranges",
@@ -296,6 +300,7 @@
       },
       "baseline": {
         "title": "Baseline correction",
+        "short_title": "Baseline",
         "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
         "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
@@ -415,6 +420,7 @@
       },
       "emsc": {
         "title": "EMSC",
+        "short_title": "EMSC",
         "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
         "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
         "params": {
@@ -480,6 +486,7 @@
       },
       "hierarchical": {
         "title": "Hierarchical clustering",
+        "short_title": "Clustering",
         "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
         "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
@@ -636,6 +643,7 @@
       },
       "elastic_net": {
         "title": "Elastic Net regression",
+        "short_title": "Elastic Net",
         "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
         "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
         "params": {
@@ -899,6 +907,7 @@
       },
       "compare": {
         "title": "Model comparison",
+        "short_title": "Compare",
         "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
         "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
         "params": {
@@ -909,7 +918,8 @@
         }
       },
       "iso12099": {
-        "title": "ISO 12099 bias and slope tests",
+        "title": "Bias & slope check (ISO 12099)",
+        "short_title": "Bias & slope",
         "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
         "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
         "params": {
@@ -1056,6 +1066,7 @@
     "select": {
       "vip": {
         "title": "Variable selection by VIP",
+        "short_title": "VIP",
         "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
         "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
         "params": {
@@ -1069,6 +1080,7 @@
       },
       "selectivity_ratio": {
         "title": "Selectivity ratio selection",
+        "short_title": "Selectivity",
         "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1086,6 +1098,7 @@
       },
       "jackknife": {
         "title": "Jackknife selection",
+        "short_title": "Jackknife",
         "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
         "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
         "params": {
@@ -1100,6 +1113,7 @@
       },
       "ipls": {
         "title": "Interval PLS selection",
+        "short_title": "iPLS",
         "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
         "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
         "params": {
@@ -1116,6 +1130,7 @@
       },
       "spa": {
         "title": "Successive projections selection",
+        "short_title": "SPA",
         "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
         "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
         "params": {
@@ -1125,6 +1140,7 @@
       },
       "cars": {
         "title": "Competitive adaptive reweighted sampling",
+        "short_title": "CARS",
         "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
         "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
         "params": {
@@ -2643,7 +2659,7 @@
     "open_recent": "Open recent (not available yet)",
     "save": "Save",
     "save_copy": "Save a copy…",
-    "switch_profile": "Switch profile (not available yet)",
+    "switch_profile": "Switch profile",
     "toggle_library": "Show or hide the block library",
     "toggle_drawer": "Show or hide the drawer",
     "toggle_minimap": "Show or hide the minimap",

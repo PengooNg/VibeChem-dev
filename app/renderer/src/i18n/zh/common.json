@@ -156,6 +156,10 @@
           "row_mode.options.include": "Keep listed rows",
           "row_mode.options.exclude": "Drop listed rows",
           "row_sample_ids": "Sample IDs (comma-separated)",
+          "filter_column": "因子列",
+          "filter_column.tip": "用于筛选行的样品因子（元数据列）名称。",
+          "filter_values": "因子取值（逗号分隔）",
+          "filter_values.tip": "在因子列中要匹配的值，用逗号分隔。匹配的行是保留还是删除由“行选择”决定。",
           "column_mode": "Column selection",
           "column_mode.options.all": "Keep all",
           "column_mode.options.include": "Keep ranges",
@@ -296,6 +300,7 @@
       },
       "baseline": {
         "title": "基线校正",
+        "short_title": "基线",
         "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
         "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
@@ -415,6 +420,7 @@
       },
       "emsc": {
         "title": "EMSC",
+        "short_title": "EMSC",
         "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
         "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
         "params": {
@@ -480,6 +486,7 @@
       },
       "hierarchical": {
         "title": "层次聚类",
+        "short_title": "聚类",
         "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
         "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
@@ -636,6 +643,7 @@
       },
       "elastic_net": {
         "title": "弹性网络回归",
+        "short_title": "弹性网络",
         "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
         "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
         "params": {
@@ -899,6 +907,7 @@
       },
       "compare": {
         "title": "模型比较",
+        "short_title": "比较",
         "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
         "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
         "params": {
@@ -909,7 +918,8 @@
         }
       },
       "iso12099": {
-        "title": "ISO 12099 偏差与斜率检验",
+        "title": "偏差与斜率检验（ISO 12099）",
+        "short_title": "偏差与斜率",
         "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
         "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
         "params": {
@@ -1056,6 +1066,7 @@
     "select": {
       "vip": {
         "title": "按 VIP 选择变量",
+        "short_title": "VIP",
         "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
         "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
         "params": {
@@ -1069,6 +1080,7 @@
       },
       "selectivity_ratio": {
         "title": "选择性比率筛选",
+        "short_title": "选择性比率",
         "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1086,6 +1098,7 @@
       },
       "jackknife": {
         "title": "刀切法筛选",
+        "short_title": "刀切法",
         "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
         "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
         "params": {
@@ -1100,6 +1113,7 @@
       },
       "ipls": {
         "title": "区间 PLS 筛选",
+        "short_title": "iPLS",
         "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
         "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
         "params": {
@@ -1116,6 +1130,7 @@
       },
       "spa": {
         "title": "连续投影算法筛选",
+        "short_title": "SPA",
         "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
         "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
         "params": {
@@ -1125,6 +1140,7 @@
       },
       "cars": {
         "title": "竞争性自适应重加权采样",
+        "short_title": "CARS",
         "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
         "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
         "params": {
@@ -2643,7 +2659,7 @@
     "open_recent": "打开最近项目（暂不可用）",
     "save": "保存",
     "save_copy": "另存副本…",
-    "switch_profile": "切换配置档案（暂不可用）",
+    "switch_profile": "切换配置档案",
     "toggle_library": "显示或隐藏模块库",
     "toggle_drawer": "显示或隐藏抽屉面板",
     "toggle_minimap": "显示或隐藏缩略图",
