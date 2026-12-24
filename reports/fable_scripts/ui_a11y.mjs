@@ -53,6 +53,8 @@ for (const [name, go] of Object.entries(views)) {
   await check(`Layout: ${name}`, `no cut text or control outside the window, ${mode}`, async () => {
     const cut = await page.evaluate(() => {
       const out = [];
+      /** Not scrolled past the edge of a list or panel around it. */
+      const inView = (e, r) => { for (let p = e.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) { const q = p.getBoundingClientRect(); const y = r.y + r.height / 2; if (y < q.y || y > q.bottom) return false; } return true; };
       for (const e of document.querySelectorAll("button, label, h1, h2, h3, a, [role=tab], select, input, th")) {
         const r = e.getBoundingClientRect();
         if (r.width === 0 || r.height === 0 || getComputedStyle(e).visibility === "hidden") continue;
@@ -61,7 +63,7 @@ for (const [name, go] of Object.entries(views)) {
         const text = (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 40);
         const scrolls = (() => { for (let p = e.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) return true; return false; })();
         if ((r.right > innerWidth + 2 || r.left < -2) && !scrolls) out.push(`outside: ${text}`);
-        else if (/^(INPUT|SELECT)$/.test(e.tagName) && !scrolls && (document.querySelector("[role=dialog]") === null || e.closest("[role=dialog]") !== null) && r.y > 0 && r.bottom < innerHeight && (() => { const q = document.elementFromPoint(r.right - 2, r.y + r.height / 2); return q !== null && q !== e && !e.contains(q) && !q.contains(e); })()) out.push(`field partly covered: ${e.id || text}`);
+        else if (/^(INPUT|SELECT)$/.test(e.tagName) && !scrolls && inView(e, r) && (document.querySelector("[role=dialog]") === null || e.closest("[role=dialog]") !== null) && r.y > 0 && r.bottom < innerHeight && (() => { const q = document.elementFromPoint(r.right - 2, r.y + r.height / 2); return q !== null && q !== e && !e.contains(q) && !q.contains(e); })()) out.push(`field partly covered: ${e.id || text}`);
         else if (e.tagName === "BUTTON" && e.scrollWidth > e.clientWidth + 3 && text) out.push(`cut: ${text}`);
         else if (e.tagName === "BUTTON" && top !== null && !e.contains(top) && !top.contains(e) && r.y > 0 && r.bottom < innerHeight && !document.querySelector("[role=dialog], [role=group][aria-label], [data-radix-popper-content-wrapper]") && text) out.push(`covered: ${text}`);
       }
