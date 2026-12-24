@@ -158,7 +158,9 @@ class Scale(Block):
         # (z - offset) / scale = z * (1 / scale) + (-offset / scale)
         if params.target == "X":
             return _state(spectra, "X", {})
-        if params.scale == 0:
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            inverse = np.array([1.0, params.offset]) / params.scale
+        if not np.isfinite(inverse).all():
             raise ParamError(
                 BLOCK_PARAM_INVALID,
                 {"param_id": "scale", "reason": "constraint", "constraint": "scale != 0"},

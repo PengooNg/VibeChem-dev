@@ -225,6 +225,12 @@ def test_an_end_point_off_by_a_rounding_error_is_the_end(kind: str, fill_mode: s
     np.testing.assert_array_equal(out.axis.values, target.axis.values)
 
 
+def test_an_end_at_zero_has_a_tolerance_too() -> None:
+    """Audit R7: a relative tolerance is 0 there, so -1e-17 gave NaN."""
+    out = interp(make_dataset([0.0, 1.0, 2.0], [[3.0, 4.0, 5.0]]), axis_dataset([-1e-17, 1.0, 2.0]))
+    np.testing.assert_array_equal(out.X, [[3.0, 4.0, 5.0]])
+
+
 def test_a_point_further_out_than_a_rounding_error_stays_nan() -> None:
     source = make_dataset([400.0, 4000.0], [[1.0, 7.0]])
     out = interp(source, axis_dataset([400.0 * (1 - 1e-8), 4000.0 * (1 + 1e-8)]))

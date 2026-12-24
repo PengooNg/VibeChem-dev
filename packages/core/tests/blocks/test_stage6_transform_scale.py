@@ -307,8 +307,9 @@ def test_y_target_round_trips_through_a_saved_state(method: str, tmp_path: Path)
     assert_close(inverse_y(state, out.y), new.y, rtol=1e-12, atol=1e-12, name="inverse_y")
 
 
-def test_shift_scale_of_y_by_zero_is_rejected() -> None:
-    params = parse_params(ScaleParams, {"method": "shift_scale", "target": "y", "scale": 0.0})
+@pytest.mark.parametrize("scale", [0.0, 1e-320])  # audit R9: 1 / 1e-320 is infinite
+def test_shift_scale_of_y_without_an_inverse_is_rejected(scale: float) -> None:
+    params = parse_params(ScaleParams, {"method": "shift_scale", "target": "y", "scale": scale})
     with pytest.raises(ParamError) as info:
         Scale().fit(scaling_data(), params)
     assert info.value.code == BLOCK_PARAM_INVALID

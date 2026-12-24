@@ -1019,7 +1019,8 @@ def test_paired_test_without_usable_replicate_ids_pairs_by_row_order() -> None:
     when = {"when": np.array(["before"] * 4 + ["after"] * 4)}
     expected: Any = cast(Any, sp_stats).ttest_rel(y[:4], y[4:])
     chosen = params(test="ttest_paired", group_by="metadata", group_column="when")
-    for ids in (None, list("aabbccdd"), list("abcdabce")):  # none, repeated, not the same set
+    # none, repeated, not the same set, and an empty label, which names no replicate (audit R8)
+    for ids in (None, list("aabbccdd"), list("abcdabce"), ["a", "b", "c", "", "b", "a", "c", ""]):
         out = GroupTests().apply(make_dataset(y=y, metadata=when, group_ids=ids), chosen)
         assert out["table"]["p_value"][0] == pytest.approx(expected.pvalue, rel=1e-12)
         assert out["results"].details["paired_by"] == "row_order"

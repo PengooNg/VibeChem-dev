@@ -95,9 +95,10 @@ def _seg_kind(kind: str, n_points: int) -> str:
 
 def _snap(x: NDArray[np.float64], first: float, last: float) -> NDArray[np.float64]:
     """``x`` with the points just outside [``first``, ``last``] moved onto that end (relative
-    tolerance 1e-9, the one of ``check_axis``)."""
-    x = np.where((x < first) & np.isclose(x, first, rtol=1e-9, atol=0), first, x)
-    return np.where((x > last) & np.isclose(x, last, rtol=1e-9, atol=0), last, x)
+    tolerance 1e-9, the one of ``check_axis``; near an end at 0, 1e-12 of the axis length)."""
+    atol = 1e-12 * (last - first)
+    x = np.where((x < first) & np.isclose(x, first, rtol=1e-9, atol=atol), first, x)
+    return np.where((x > last) & np.isclose(x, last, rtol=1e-9, atol=atol), last, x)
 
 
 def _interp_row(
