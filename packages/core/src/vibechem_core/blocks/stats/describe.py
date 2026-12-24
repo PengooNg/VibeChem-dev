@@ -68,7 +68,7 @@ class DescribeParams:
 
 class Describe(Block):
     block_id = "stats.describe"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-stats-describe"
     references = ("virtanen2020scipy",)
     fitted = False

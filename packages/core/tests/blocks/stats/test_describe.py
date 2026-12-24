@@ -331,3 +331,15 @@ def test_describe_errors_are_typed() -> None:
 
     with pytest.raises(ParamError):
         params(confidence=0.4)
+
+
+def test_describe_refuses_a_wavelength_outside_the_axis() -> None:
+    """Audit F04: it silently used the end point."""
+    ds = make_dataset([[1.0, 2.0], [3.0, 4.0]], axis=[1000.0, 1100.0])
+    near = Describe().apply(ds, params(target="wavelength", wavelength=1200.0))
+    assert_close(near["mean"], [3.0], rtol=1e-12, atol=1e-12)  # one axis step outside: the end
+    for wavelength in (899.0, 1201.0, 99999.0):
+        with pytest.raises(ParamError) as err:
+            Describe().apply(ds, params(target="wavelength", wavelength=wavelength))
+        assert err.value.code == BLOCK_PARAM_INVALID
+        assert err.value.params["param_id"] == "wavelength"

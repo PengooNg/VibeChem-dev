@@ -11,6 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BLOCK_PARAM_INVALID
+from vibechem_core.blocks.explore.integrate import nearest_point
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.stats import BLOCK_STATS_INSUFFICIENT_SAMPLES
 from vibechem_core.data import SpectralDataset
@@ -58,8 +59,8 @@ def extract_numeric_series(
     """Extract one numeric 1-D series from ``y``, ``metadata`` or a wavelength column.
 
     Returns ``(values, column_name, unit)``. Rejects missing inputs with
-    ``BLOCK_INPUT_REQUIREMENT_MISSING``/``BLOCK_PARAM_INVALID`` and any
-    non-finite value with ``BLOCK_MISSING_VALUES``.
+    ``BLOCK_INPUT_REQUIREMENT_MISSING``/``BLOCK_PARAM_INVALID`` (also a wavelength more than
+    one axis step outside the axis) and any non-finite value with ``BLOCK_MISSING_VALUES``.
     """
     if target == "y":
         if spectra.y is None:
@@ -103,7 +104,7 @@ def extract_numeric_series(
         unit_out = None
     elif target == "wavelength":
         axis = spectra.axis.values
-        idx = int(np.argmin(np.abs(axis - wavelength)))
+        idx = nearest_point(axis, wavelength, f"{param_prefix}wavelength")
         values = np.asarray(spectra.X[:, idx], dtype=np.float64).reshape(-1)
         name = f"{float(axis[idx]):g}"
         unit_out = spectra.signal_unit

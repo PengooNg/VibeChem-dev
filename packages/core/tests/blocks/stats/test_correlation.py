@@ -463,3 +463,14 @@ def test_correlation_errors_are_typed() -> None:
         )
     assert missing.value.code == BLOCK_MISSING_VALUES
     assert missing.value.params["port_id"] == "spectra"
+
+
+def test_correlation_names_the_wavelength_that_lies_outside_the_axis() -> None:
+    """Audit F04: it silently used the end point."""
+    ds = make_dataset(
+        [[1.0, 2.0], [3.0, 4.0], [5.0, 7.0]], axis=[1000.0, 1100.0], y=[1.0, 2.0, 4.0]
+    )
+    with pytest.raises(ParamError) as err:
+        CorrelationTest().apply(ds, params(x_target="wavelength", x_wavelength=5000.0))
+    assert err.value.code == BLOCK_PARAM_INVALID
+    assert err.value.params["param_id"] == "x_wavelength"

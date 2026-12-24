@@ -101,11 +101,12 @@ def test_single_point_band_and_errors() -> None:
     ds = make_dataset(SPECTRA, AXIS)
     block = BandIntegration()
 
-    # Single point in range -> zero area, peak height = value, peak position = x
-    single_area = block.apply(
-        ds, parse_params(IntegrateParams, {"method": "area_baseline", "ranges": [[102.0, 102.0]]})
-    )
-    assert_close(single_area["area_baseline_102"], [0.0, 0.0], rtol=1e-12, atol=1e-12)
+    # Single point in range -> peak height = value, peak position = x
+    for method, expected in (("peak_height_zero", [8.0, 3.0]), ("peak_position_zero", [102.0] * 2)):
+        single = block.apply(
+            ds, parse_params(IntegrateParams, {"method": method, "ranges": [[102.0, 102.0]]})
+        )
+        assert_close(single[f"{method}_102"], expected, rtol=1e-12, atol=1e-12)
 
     # Empty band range -> BLOCK_PARAM_INVALID
     with pytest.raises(ParamError) as exc_empty:
@@ -215,3 +216,57 @@ def test_separate_baseline_matches_hand_calculation_and_validates_ranges() -> No
         )
     assert exc_empty.value.code == BLOCK_PARAM_INVALID
     assert exc_empty.value.params["param_id"] == "baseline_ranges"
+
+
+@pytest.mark.parametrize(
+    "method", ["area_baseline", "area_baseline_abs", "area_separate_baseline", "area_zero"]
+)
+def test_an_area_needs_two_axis_points(method: str) -> None:
+    """Audit F05: one point gave the area 0 without a word."""
+    ds = make_dataset(SPECTRA, AXIS)
+    with pytest.raises(ParamError) as err:
+        BandIntegration().apply(
+            ds, parse_params(IntegrateParams, {"method": method, "ranges": [[101.5, 102.5]]})
+        )
+    assert err.value.code == BLOCK_PARAM_INVALID
+    assert err.value.params["param_id"] == "ranges"
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_value_at_refuses_a_wavelength_outside_the_axis(descending: bool) -> None:
+    """Audit F04: it silently used the end point."""
+    step = -1 if descending else 1
+    ds = make_dataset([row[::step] for row in SPECTRA], AXIS[::step])
+
+    def value_at(x: float) -> Any:
+        params = parse_params(IntegrateParams, {"method": "value_at", "ranges": [[x, x]]})
+        return BandIntegration().apply(ds, params)[f"value_at_{x:g}"]
+
+    # Up to one axis step (1 cm-1) outside is still the end point
+    assert_close(value_at(99.0), [2.0, 1.0], rtol=0, atol=0)
+    assert_close(value_at(105.0), [2.0, 5.0], rtol=0, atol=0)
+    for x in (98.9, 105.1, 99999.0):
+        with pytest.raises(ParamError) as err:
+            value_at(x)
+        assert err.value.code == BLOCK_PARAM_INVALID
+        assert err.value.params["param_id"] == "ranges"
+
+
+def test_value_at_on_a_one_point_axis() -> None:
+    ds = make_dataset([[7.0]], [1000.0])
+    params = {"method": "value_at", "ranges": [[1000.0, 1000.0]]}
+    out = BandIntegration().apply(ds, parse_params(IntegrateParams, params))
+    assert_close(out["value_at_1000"], [7.0], rtol=0, atol=0)
+    with pytest.raises(ParamError):
+        BandIntegration().apply(
+            ds, parse_params(IntegrateParams, params | {"ranges": [[1010.0, 1010.0]]})
+        )
+
+
+def test_value_at_cuts_an_open_range_to_the_axis() -> None:
+    """As ``plot.spectral_map``: the default range gives the middle of the axis, not its end."""
+    ds = make_dataset([[1.0, 2.0, 3.0, 4.0, 5.0]], [100.0, 101.0, 102.0, 103.0, 104.0])
+    for ranges, value in (([[-1e9, 1e9]], 3.0), ([[103.0, 1e9]], 4.0), ([[90.0, 102.0]], 2.0)):
+        params = parse_params(IntegrateParams, {"method": "value_at", "ranges": ranges})
+        table = BandIntegration().apply(ds, params)
+        assert next(v[0] for k, v in table.items() if k.startswith("value_at")) == value

@@ -80,7 +80,7 @@ class CorrelationTestParams:
 
 class CorrelationTest(Block):
     block_id = "stats.correlation"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-stats-correlation"
     references = ("virtanen2020scipy",)
     fitted = False
