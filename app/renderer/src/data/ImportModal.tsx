@@ -653,7 +653,7 @@ function Ranges({ draft }: { draft: Draft }) {
             <li key={range.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <input
                 aria-label={t("import.ranges.name", { defaultValue: "Range name" })}
-                className={cn(FIELD, "w-[18ch]")}
+                className={cn(FIELD, "field-sizing-content max-w-full min-w-[18ch]")}
                 value={range.name}
                 onChange={(event) => {
                   const name = event.target.value;

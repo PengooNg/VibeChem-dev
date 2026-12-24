@@ -333,6 +333,8 @@ describe("ranges", () => {
     await open();
     const name = () => screen.getAllByRole<HTMLInputElement>("textbox", { name: "Range name" });
     expect(name()[0]?.value).toBe("900–1700");
+    // As wide as its value: a fixed width cut "2000.000–1000.000".
+    expect(name()[0]?.className).toContain("field-sizing-content");
     fireEvent.change(screen.getByRole("slider", { name: /^Last column/ }), {
       target: { value: "302" },
     });
