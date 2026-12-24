@@ -25,6 +25,9 @@ const engine = vi.hoisted(() => ({
   datasets: [] as object[],
   /** The project `POST /projects/open` answers with. */
   opened: null as object | null,
+  /** The outputs of every block, and the full figure of each. */
+  outputs: [] as object[],
+  figure: {} as object,
 }));
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -43,7 +46,11 @@ vi.mock("./api/client", async (importOriginal) => ({
                 ? { port_types: [], compatibility: [] }
                 : route === "/api/v1/blocks/{block_id}"
                   ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
-                  : { blocks: [] },
+                  : route.endsWith("/outputs")
+                    ? { outputs: engine.outputs }
+                    : route.endsWith("/figure")
+                      ? engine.figure
+                      : { blocks: [] },
     ),
 }));
 
@@ -83,6 +90,7 @@ afterEach(() => {
   cleanup();
   engine.datasets = [];
   engine.opened = null;
+  engine.outputs = [];
   useCanvasView.setState({ focusMode: false, region: null });
   useDrawer.setState(useDrawer.getInitialState(), true);
   usePanel.setState({ open: false, nodeId: null, poppedOut: false });
@@ -354,9 +362,48 @@ describe("App", () => {
       expect(dispatchCommand("file.export_figure")).toBe(true);
     });
     const dialog = screen.getByRole("dialog", { name: "Figure composer" });
-    expect(within(dialog).getByText(/Add a panel from the exploration view/)).toBeDefined();
+    // The hint names the button and the tab as they are labelled (audit F24).
+    expect(within(dialog).getByText(/“Add to figure” in the Results tab/)).toBeDefined();
     fireEvent.keyDown(within(dialog).getByRole("button", { name: "Close" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+  });
+
+  it("starts the figure composer with the plot of the selected block (audit F24)", async () => {
+    engine.outputs = [
+      { port_id: "figure", port_type: "Figure", result_key: "rk_1", summary: { n_series: 1 } },
+    ];
+    engine.figure = {
+      kind: "line",
+      title: "Drift",
+      series: [{ type: "line", panel: 0, name: "", x: [1, 2], y: [3, 4] }],
+    };
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    act(() => {
+      useRun.setState({ nodes: { nd_1: { state: "done", warning: false, stored: true } } });
+      usePipeline.setState({
+        meta: { pipeline_id: "ppl_1" } as never,
+        nodes: [
+          {
+            id: "nd_1",
+            type: "library",
+            position: { x: 0, y: 0 },
+            data: { blockId: "plot.line" },
+            selected: true,
+          },
+        ],
+      });
+    });
+    act(() => {
+      dispatchCommand("file.export_figure");
+    });
+    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
+    expect(await within(dialog).findByText("Drift")).toBeDefined();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+    useRun.setState(useRun.getInitialState(), true);
   });
 
   it("empties the figure composer on project change", () => {

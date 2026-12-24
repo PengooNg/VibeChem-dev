@@ -209,10 +209,11 @@ function SelectField({
   children: ReactNode;
 }) {
   const id = useId();
+  // `flex-auto`: the row wraps before a field is narrower than its longest option.
   return (
     <label
       htmlFor={id}
-      className="text-muted-foreground flex min-w-32 flex-1 items-center gap-1.5 text-xs"
+      className="text-muted-foreground flex max-w-full min-w-32 flex-auto items-center gap-1.5 text-xs"
     >
       <span className="shrink-0">{label}</span>
       <select
@@ -631,7 +632,12 @@ export function FigureComposerTab() {
           />
         </div>
         {state.panels.length === 0 ? (
-          <p className="text-muted-foreground text-xs">{t(FIGURE_I18N_KEYS.empty)}</p>
+          <p data-figure-empty className="text-muted-foreground text-xs">
+            {t(FIGURE_I18N_KEYS.empty, {
+              button: t(FIGURE_I18N_KEYS.add_to_figure),
+              tab: t("right_drawer.tab.results"),
+            })}
+          </p>
         ) : (
           <div className="flex flex-col gap-1.5">
             <ul className="flex flex-col gap-1">

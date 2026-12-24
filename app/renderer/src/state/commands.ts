@@ -390,7 +390,7 @@ const DEFINITIONS = {
     labelKey: "app_menu.export_model",
     defaultLabel: "Model (.vcm)…",
   },
-  // App registers the export handler: it switches the bottom drawer to its Figure tab.
+  // App registers this one: it opens the figure composer with the plot of the selected block.
   "file.export_figure": {
     menu: "file",
     labelKey: "app_menu.export_figure",

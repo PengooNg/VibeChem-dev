@@ -394,6 +394,13 @@ export function specToFigurePanel(spec: ExplorationChartSpec, id: string): Figur
   };
 }
 
+/** The same data in the same axes; the name a series got in the composer does not count. */
+export function samePanel(a: FigurePanel, b: FigurePanel): boolean {
+  const content = ({ kind, series, x_label, y_label, title, invert_x }: FigurePanel) =>
+    JSON.stringify([kind, series.map(({ x, y }) => [x, y]), x_label, y_label, title, invert_x]);
+  return content(a) === content(b);
+}
+
 function serialiseSeries(series: FigureSeries): Record<string, unknown> {
   return {
     x: series.x,

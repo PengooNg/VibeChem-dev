@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
-import "@/i18n";
+import i18n from "@/i18n";
 import { useProject } from "@/state/project";
 
 import { useProfiles } from "@/hints/profilesState";
@@ -50,15 +50,16 @@ beforeEach(() => {
   useProject.setState({ project: { project_id: "prj_1" } as never });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await i18n.changeLanguage("en");
   useFigureComposer.getState().reset();
 });
 
 describe("FigureComposerTab preflight", () => {
   it("starts empty with the default single-template readout and disabled exports", () => {
     render(<FigureComposerTab />);
-    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
+    expect(screen.getByText(/“Add to figure” in the Results tab/)).toBeDefined();
     expect(screen.getByText("85.0 × 63.8 mm")).toBeDefined();
     expect(screen.getByText("1004 × 753 px")).toBeDefined();
     expect(screen.getByText("300 DPI")).toBeDefined();
@@ -70,6 +71,25 @@ describe("FigureComposerTab preflight", () => {
     expect(screen.getByRole("button", { name: "Batch export" }).hasAttribute("disabled")).toBe(
       true,
     );
+  });
+
+  it.each(["en", "ja", "vi", "zh"])("names the real button and tab in the %s hint", async (lng) => {
+    await i18n.changeLanguage(lng);
+    render(<FigureComposerTab />);
+    const hint = document.querySelector("[data-figure-empty]")?.textContent;
+    expect(hint).toContain(i18n.t("plots.exploration.add_to_figure"));
+    expect(hint).toContain(i18n.t("right_drawer.tab.results"));
+    expect(hint).not.toContain("{{");
+  });
+
+  it("gives a choice the width of its longest option, so its text is not cut", () => {
+    render(<FigureComposerTab />);
+    for (const name of ["Template", "Columns (auto)", "Rows", "Journal", "Format"]) {
+      const field = screen.getByLabelText(name).closest("label");
+      // `flex-1` starts from no width at all and squeezed the text; jsdom has no layout to measure.
+      expect(field?.className.split(" "), name).toContain("flex-auto");
+      expect(field?.className.split(" "), name).not.toContain("flex-1");
+    }
   });
 
   it("updates the readout and shows live warnings while the user types", () => {
@@ -242,7 +262,7 @@ describe("FigureComposerTab panels", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByRole("listitem")).toBeNull();
-    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
+    expect(screen.getByText(/“Add to figure” in the Results tab/)).toBeDefined();
   });
 
   it("draws the scaled page preview with the real panel traces and letters", () => {

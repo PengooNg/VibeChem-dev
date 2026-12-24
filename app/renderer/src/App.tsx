@@ -2,6 +2,7 @@
 // app/renderer/src/App.tsx — main window: accent TitleBar, streamlined TopBar, block library,
 // morphing canvas tabs, canvas with the floating Right drawer and Block panel, and the figure
 // composer's dialog.
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -37,6 +38,7 @@ import { usePanel } from "./panel/panelState";
 import { closePopOut, popOut, usePopoutHost } from "./panel/popoutLink";
 import { RegionCard } from "./panel/RegionCard";
 import { useJobSize } from "./panel/useJobSize";
+import { addSelectedFigure } from "./plots/blockFigure";
 import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
 import type { ReportType } from "./plots/reportExport";
@@ -403,13 +405,15 @@ export function App() {
     if (projectId === undefined) return;
     return registerCommandHandler("help.example_data", () => openExample(projectId));
   }, [projectId]);
-  // File → Export: figures are put together in their dialog.
+  // File → Export: figures are put together in their dialog, starting with the selected plot.
+  const queries = useQueryClient();
   useEffect(
     () =>
       registerCommandHandler("file.export_figure", () => {
         setFigureOpen(true);
+        return addSelectedFigure(queries, t);
       }),
-    [],
+    [queries, t],
   );
   // File → Export → Report: both entries open the report dialog, with their file type chosen.
   useEffect(() => {
