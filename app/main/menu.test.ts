@@ -220,6 +220,15 @@ describe("menuTemplate", () => {
     expect(diagnosticsMessage("ja", true).message).toBe("診断情報をコピーしました");
   });
 
+  it("shows no Open recent while there is nothing behind it (audit F17)", () => {
+    for (const platform of ["win32", "darwin"] as const) {
+      const items = flat(menuTemplate("en", platform, false, actions()));
+      expect(
+        items.map((item) => item.label ?? "").filter((l) => /recent|not avail/i.test(l)),
+      ).toEqual([]);
+    }
+  });
+
   it("File → Export lists the model and figure exports", () => {
     const command = vi.fn();
     const file = menuTemplate("en", "win32", false, actions({ command }))[0];

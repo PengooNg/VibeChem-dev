@@ -319,12 +319,6 @@ const DEFINITIONS = {
     shortcut: { display: "Ctrl/⌘+O", accelerator: "CmdOrCtrl+O" },
     execute: () => openProject(i18n.t("project.pick_open")),
   },
-  // Stage 9.3 gives this its handler; the label says so until then.
-  "file.open_recent": {
-    menu: "file",
-    labelKey: "app_menu.open_recent",
-    defaultLabel: "Open recent (not available yet)",
-  },
   "file.import_data": {
     menu: "file",
     labelKey: "import.button",

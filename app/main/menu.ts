@@ -63,7 +63,6 @@ export const ABOUT_CREDITS = "Canvas: React Flow (MIT) © webkid GmbH, reactflow
 const FALLBACK: Readonly<Record<string, string>> = {
   "app_menu.block": "Block",
   "app_menu.run": "Run",
-  "app_menu.open_recent": "Open recent (not available yet)",
   "app_menu.save": "Save",
   "app_menu.save_copy": "Save a copy…",
   "app_menu.switch_profile": "Switch profile",
@@ -285,7 +284,6 @@ export function menuTemplate(
       submenu: [
         page("file.new_project", "project.new", { accelerator: "CmdOrCtrl+N" }),
         page("file.open_project", "project.open", { accelerator: "CmdOrCtrl+O" }),
-        page("file.open_recent", "app_menu.open_recent"),
         separator,
         page("file.import_data", "import.button", { accelerator: "CmdOrCtrl+I" }),
         separator,
