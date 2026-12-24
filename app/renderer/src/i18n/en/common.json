@@ -2177,7 +2177,7 @@
     "dataset": {
       "not_found": "This dataset is not in the open project. Choose another dataset, or import the data again.",
       "damaged": "The files of the dataset “{{name}}” are damaged or missing. Import the original data again, or use another copy of the project.",
-      "values_not_finite": "Column {{column}} has empty or non-numeric values ({{count}} cells in all). Fix the file, or leave out that reference column.",
+      "values_not_finite": "Column {{column}} has infinite values ({{count}} cells in all). Fix the file, or leave out that column.",
       "in_use": "A pipeline still uses this dataset. Remove its data block from the pipeline, then delete the dataset."
     },
     "model": {
@@ -2791,6 +2791,9 @@
     "summary_one": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} target, {{missing, number}} missing",
     "summary_other": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} targets, {{missing, number}} missing",
     "summary_first_rows_one": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} target, {{missing, number}} missing in the first {{rows, number}} rows",
+    "y_missing_one": "{{count, number}} of {{rows, number}} rows has no {{column}} value.",
+    "y_missing_other": "{{count, number}} of {{rows, number}} rows have no {{column}} value.",
+    "y_missing_hint": "They are imported, but a model cannot use them: add a “Select rows / columns” block before it and turn on “Drop rows without Y”.",
     "summary_first_rows_other": "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} targets, {{missing, number}} missing in the first {{rows, number}} rows",
     "preset": {
       "found": "You imported a file with these columns before.",
@@ -2945,10 +2948,10 @@
       "pls_precision_lost": "SIMPLS lost numerical precision at component {{n_components}} (deviation {{max_deviation}}), so that component and later ones were dropped. Use fewer components, or choose NIPALS.",
       "selection_empty": "No variable passed the selection in {{count}} of {{n_permutations}} permutation rounds. Check the selection threshold.",
       "simca_components_capped": "Class {{class_name}}: {{from}} components were asked for, but only {{to}} are possible, so {{to}} were used. Lower the number of components.",
+      "simca_rejects_own": "Class {{class_name}} has only {{n}} samples, and its model rejects too many of its own: in a check on left-out samples about {{percent}} % instead of {{expected}} %. Add more samples of this class, or do not read “no class” as “foreign”.",
       "solver_not_converged": "The solver stopped after {{max_iter}} iterations before it converged, so the coefficients may be inexact. Increase the iteration limit.",
       "split_stratum_too_small": "Some strata have too few samples to split, so they went to the training set ({{strata}}). Check how the classes or values are spread.",
       "pca_q_limit_approximated": "The usual Q limit cannot be calculated for these data (h0 = {{h0}}), so an approximate limit is used. Check samples near the Q limit with care."
-      "simca_rejects_own": "Class {{class_name}} has only {{n}} samples, and its model rejects too many of its own: in a check on left-out samples about {{percent}} % instead of {{expected}} %. Add more samples of this class, or do not read “no class” as “foreign”.",
     },
     "data": {
       "missing_values_removed": "Removed {{count}} spectrum(s) with missing values before running."

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from vibechem_core.blocks.preprocess.scaling import (
     inverse_y,
 )
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale, ShiftScaleParams
+from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_close
@@ -305,6 +307,20 @@ def test_y_target_round_trips_through_a_saved_state(method: str, tmp_path: Path)
     if method == "shift_scale":
         np.testing.assert_array_equal(out.y, -0.25 * new.y + 3.0)
     assert_close(inverse_y(state, out.y), new.y, rtol=1e-12, atol=1e-12, name="inverse_y")
+
+
+@pytest.mark.parametrize("method", [*LEGACY, "shift_scale"])
+def test_scaling_y_refuses_an_empty_cell(method: str) -> None:
+    """One empty cell made the whole scaled column empty; the import accepts such files."""
+    data = scaling_data()
+    assert data.y is not None
+    y = data.y.copy()
+    y[1, 0] = np.nan
+    params = parse_params(ScaleParams, {"method": method, "target": "y"})
+    with pytest.raises(BlockInputError) as info:
+        Scale().fit(replace(data, y=y), params)
+    assert info.value.code == BLOCK_MISSING_VALUES
+    Scale().fit(replace(data, y=y), parse_params(ScaleParams, {"method": method}))  # X only
 
 
 @pytest.mark.parametrize("scale", [0.0, 1e-320])  # audit R9: 1 / 1e-320 is infinite

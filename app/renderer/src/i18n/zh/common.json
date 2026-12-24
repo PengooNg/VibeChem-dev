@@ -2177,7 +2177,7 @@
     "dataset": {
       "not_found": "当前打开的项目中没有该数据集。请选择其他数据集，或重新导入数据。",
       "damaged": "数据集“{{name}}”的文件已损坏或缺失。请重新导入原始数据，或使用项目的其他副本。",
-      "values_not_finite": "列 {{column}} 含有空值或非数值（共 {{count}} 个单元格）。请修正文件，或不导入该参考值列。",
+      "values_not_finite": "列 {{column}} 含有无穷大的值（共 {{count}} 个单元格）。请修正文件，或不使用该列。",
       "in_use": "仍有流程在使用此数据集。请先从流程中移除其数据模块，再删除数据集。"
     },
     "model": {
@@ -2791,6 +2791,9 @@
     "summary_one": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，缺失 {{missing, number}} 个",
     "summary_other": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，缺失 {{missing, number}} 个",
     "summary_first_rows_one": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，前 {{rows, number}} 行缺失 {{missing, number}} 个",
+    "y_missing_one": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
+    "y_missing_other": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
+    "y_missing_hint": "这些行仍会导入，但模型无法使用它们：请在模型之前添加“选择行/列”模块，并开启“删除缺少 Y 的行”。",
     "summary_first_rows_other": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，前 {{rows, number}} 行缺失 {{missing, number}} 个",
     "preset": {
       "found": "您以前导入过列结构相同的文件。",
@@ -2945,10 +2948,10 @@
       "pls_precision_lost": "SIMPLS 在第 {{n_components}} 个成分处丧失数值精度（偏差 {{max_deviation}}），该成分及其后的成分已舍弃。请减少成分数，或改用 NIPALS。",
       "selection_empty": "在 {{n_permutations}} 轮置换中有 {{count}} 轮没有变量通过筛选。请检查筛选阈值。",
       "simca_components_capped": "类别 {{class_name}}：要求 {{from}} 个成分，但最多只能使用 {{to}} 个，因此使用了 {{to}} 个。请降低成分数。",
+      "simca_rejects_own": "类别 {{class_name}} 只有 {{n}} 个样品，其模型拒绝了过多本类样品：用留出的样品检查时，约为 {{percent}} %，而不是 {{expected}} %。请为该类别增加样品，或不要把“不属于任何类别”理解为“异类样品”。",
       "solver_not_converged": "求解器迭代 {{max_iter}} 次后仍未收敛，系数可能不准确。请提高迭代次数上限。",
       "split_stratum_too_small": "部分分层的样品过少无法划分，已全部归入训练集（{{strata}}）。请检查类别或数值的分布。",
       "pca_q_limit_approximated": "这些数据无法计算常规的 Q 限（h0 = {{h0}}），因此使用近似限值。请仔细核对接近 Q 限的样品。"
-      "simca_rejects_own": "类别 {{class_name}} 只有 {{n}} 个样品，其模型拒绝了过多本类样品：用留出的样品检查时，约为 {{percent}} %，而不是 {{expected}} %。请为该类别增加样品，或不要把“不属于任何类别”理解为“异类样品”。",
     },
     "data": {
       "missing_values_removed": "运行前已移除 {{count}} 条含缺失值的光谱。"

@@ -107,6 +107,23 @@ afterEach(() => {
   delete window.vibechem;
 });
 
+describe("rows without a reference value", () => {
+  it("are imported, and the window says what a model needs", async () => {
+    const gaps = preview();
+    const octane = gaps.column_stats?.[1];
+    if (octane === undefined) throw new Error("no statistics");
+    octane.n_missing = 3;
+    engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : gaps);
+    await open();
+    const note = await screen.findByText(/^3 of 60 rows have no Octane value\./);
+    expect(note.textContent).toContain("turn on “Drop rows without Y”");
+    expect(button("Import").disabled).toBe(false);
+    // As class or factor the empty cells are no gap in the reference values.
+    fireEvent.change(box("Octane"), { target: { value: "skip" } });
+    expect(screen.queryByText(/rows have no Octane value/)).toBeNull();
+  });
+});
+
 describe("reading", () => {
   it("reads as a background job with the elapsed time, never a percentage", async () => {
     let polls = 0;

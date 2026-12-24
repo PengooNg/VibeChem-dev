@@ -4,7 +4,7 @@
 // the table that edits the column roles. It asks nothing about units or signal type.
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, Plus, RotateCw, Trash2, X } from "lucide-react";
+import { FileText, Plus, RotateCw, Trash2, TriangleAlert, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import {
   settingsOf,
   showSheet,
   summarize,
+  targetGaps,
   tickSheet,
   useImport,
   windowShown,
@@ -755,6 +756,37 @@ function SummaryLine({ draft }: { draft: Draft }) {
   );
 }
 
+/** Rows without a reference value are imported; what that means for a model is said here (N1). */
+function TargetGaps({ draft }: { draft: Draft }) {
+  const { t } = useTranslation();
+  const gaps = useMemo(() => targetGaps(draft), [draft]);
+  if (gaps.length === 0) return null;
+  return (
+    <div role="status" className="flex items-start gap-1.5 text-xs">
+      <TriangleAlert aria-hidden size={14} className="text-state-warning mt-0.5 shrink-0" />
+      <p>
+        {gaps
+          .map(({ name, missing }) =>
+            t("import.y_missing", {
+              count: missing,
+              rows: draft.preview.n_rows,
+              column: name,
+              defaultValue_one:
+                "{{count, number}} of {{rows, number}} rows has no {{column}} value.",
+              defaultValue_other:
+                "{{count, number}} of {{rows, number}} rows have no {{column}} value.",
+            }),
+          )
+          .join(" ")}{" "}
+        {t("import.y_missing_hint", {
+          defaultValue:
+            "They are imported, but a model cannot use them: add a “Select rows / columns” block before it and turn on “Drop rows without Y”.",
+        })}
+      </p>
+    </div>
+  );
+}
+
 export function ImportModal({ pending }: { pending: Pending }) {
   const { t } = useTranslation();
   const content = useRef<HTMLDivElement>(null);
@@ -841,6 +873,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
             >
               <Files pending={pending} />
               {draft !== undefined && <SummaryLine draft={draft} />}
+              {draft !== undefined && <TargetGaps draft={draft} />}
               {pending.paths.length > 1 && <Combine pending={pending} draft={draft} />}
               {pending.paths.length > 0 && <ReadingRules pending={pending} draft={draft} />}
               {sheets.length > 1 && <Sheets pending={pending} />}

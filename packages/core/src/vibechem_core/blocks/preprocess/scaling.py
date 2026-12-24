@@ -45,6 +45,7 @@ from vibechem_core.block import (
 )
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_COLUMNS, check_axis
 from vibechem_core.blocks.preprocess.shift_scale import shift_and_scale
+from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
 
@@ -64,7 +65,7 @@ class _ColumnScaling(Block):
     power: ClassVar[float]
 
     def fit(self, spectra: SpectralDataset, params: ScalingParams) -> State:
-        values = spectra.X if params.target == "X" else _y(spectra, None)
+        values = spectra.X if params.target == "X" else _training_y(spectra)
 
         # Step 1: Column means of the training rows
         mean = values.mean(axis=0)
@@ -165,7 +166,7 @@ class Scale(Block):
                 BLOCK_PARAM_INVALID,
                 {"param_id": "scale", "reason": "constraint", "constraint": "scale != 0"},
             )
-        y = _y(spectra, None)
+        y = _training_y(spectra)
         k = y.shape[1]
         arrays = {
             "mean": np.full(k, -params.offset / params.scale),
@@ -217,6 +218,14 @@ def _y(spectra: SpectralDataset, expected: list[str] | None) -> NDArray[np.float
             params["expected"] = ", ".join(expected)
         raise BlockInputError(BLOCK_INPUT_REQUIREMENT_MISSING, params)
     return spectra.y
+
+
+def _training_y(spectra: SpectralDataset) -> NDArray[np.float64]:
+    """``spectra.y`` to learn from: one empty cell would empty the whole scaled column."""
+    y = _y(spectra, None)
+    if np.isnan(y).any():
+        raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
+    return y
 
 
 def _state(spectra: SpectralDataset, target: str, arrays: dict[str, NDArray[np.float64]]) -> State:

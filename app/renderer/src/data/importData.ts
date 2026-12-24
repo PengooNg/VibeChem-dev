@@ -399,6 +399,16 @@ export function summarize(draft: Draft): Summary {
   };
 }
 
+/** The reference (Y) columns with empty cells, and how many of the rows each leaves without a value. */
+export function targetGaps({ preview, columns }: Draft): { name: string; missing: number }[] {
+  const stats = preview.column_stats ?? [];
+  if (stats.length !== columns.length) return [];
+  return columns.flatMap(({ name, role }, i) => {
+    const missing = stats[i]?.n_missing ?? 0;
+    return role === "y" && missing > 0 ? [{ name, missing }] : [];
+  });
+}
+
 /** Two tables with the same columns in the same order. */
 export const sameColumns = (a: Preview, b: Preview): boolean =>
   a.columns.length === b.columns.length && a.columns.every((name, i) => name === b.columns[i]);

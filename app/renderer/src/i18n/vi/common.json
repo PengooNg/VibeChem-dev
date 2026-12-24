@@ -2177,7 +2177,7 @@
     "dataset": {
       "not_found": "Bộ dữ liệu này không có trong dự án đang mở. Hãy chọn bộ dữ liệu khác, hoặc nhập lại dữ liệu.",
       "damaged": "Tệp của bộ dữ liệu “{{name}}” bị hỏng hoặc bị thiếu. Hãy nhập lại dữ liệu gốc hoặc dùng một bản sao khác của dự án.",
-      "values_not_finite": "Cột {{column}} có giá trị trống hoặc không phải số (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ qua cột tham chiếu đó.",
+      "values_not_finite": "Cột {{column}} có giá trị vô hạn (tổng cộng {{count}} ô). Hãy sửa tệp hoặc bỏ cột đó.",
       "in_use": "Một quy trình vẫn đang dùng bộ dữ liệu này. Hãy gỡ khối dữ liệu khỏi quy trình rồi xoá bộ dữ liệu."
     },
     "model": {
@@ -2791,6 +2791,9 @@
     "summary_one": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu",
     "summary_other": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu",
     "summary_first_rows_one": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu trong {{rows, number}} hàng đầu",
+    "y_missing_one": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
+    "y_missing_other": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
+    "y_missing_hint": "Các hàng này vẫn được nhập, nhưng mô hình không dùng được chúng: hãy thêm khối “Chọn / loại trừ hàng và cột” trước mô hình và bật “Bỏ hàng thiếu Y”.",
     "summary_first_rows_other": "{{samples, number}} mẫu × {{variables, number}} biến, {{count, number}} biến mục tiêu, {{missing, number}} ô thiếu trong {{rows, number}} hàng đầu",
     "preset": {
       "found": "Bạn đã từng nhập một tệp có các cột này.",
@@ -2945,10 +2948,10 @@
       "pls_precision_lost": "SIMPLS mất độ chính xác số ở thành phần {{n_components}} (độ lệch {{max_deviation}}), nên thành phần đó và các thành phần sau đã bị bỏ. Hãy dùng ít thành phần hơn, hoặc chọn NIPALS.",
       "selection_empty": "Trong {{count}} trên {{n_permutations}} vòng hoán vị, không biến nào đạt tiêu chí chọn. Hãy kiểm tra ngưỡng chọn.",
       "simca_components_capped": "Lớp {{class_name}}: đã yêu cầu {{from}} thành phần nhưng chỉ có thể dùng {{to}}, nên đã dùng {{to}}. Hãy giảm số thành phần.",
+      "simca_rejects_own": "Lớp {{class_name}} chỉ có {{n}} mẫu và mô hình của nó loại quá nhiều mẫu của chính lớp đó: khi kiểm tra trên các mẫu để riêng, khoảng {{percent}} % thay vì {{expected}} %. Hãy thêm mẫu cho lớp này, hoặc đừng hiểu “không thuộc lớp nào” là “mẫu lạ”.",
       "solver_not_converged": "Bộ giải dừng sau {{max_iter}} lần lặp khi chưa hội tụ, nên các hệ số có thể chưa chính xác. Hãy tăng giới hạn số lần lặp.",
       "split_stratum_too_small": "Một số tầng có quá ít mẫu để chia nên được đưa vào tập huấn luyện ({{strata}}). Hãy kiểm tra phân bố lớp hoặc giá trị.",
       "pca_q_limit_approximated": "Không tính được giới hạn Q thông thường cho dữ liệu này (h0 = {{h0}}) nên dùng giới hạn xấp xỉ. Hãy kiểm tra kỹ các mẫu gần giới hạn Q."
-      "simca_rejects_own": "Lớp {{class_name}} chỉ có {{n}} mẫu và mô hình của nó loại quá nhiều mẫu của chính lớp đó: khi kiểm tra trên các mẫu để riêng, khoảng {{percent}} % thay vì {{expected}} %. Hãy thêm mẫu cho lớp này, hoặc đừng hiểu “không thuộc lớp nào” là “mẫu lạ”.",
     },
     "data": {
       "missing_values_removed": "Đã loại bỏ {{count}} phổ có giá trị thiếu trước khi chạy."

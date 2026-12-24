@@ -247,16 +247,32 @@ def _with_gap(tmp_path: Path, column: int) -> Path:
     return path
 
 
-def test_nan_in_x_commits_while_nan_in_y_is_refused(project: Project, tmp_path: Path) -> None:
+def test_empty_cells_commit_in_x_and_in_y(project: Project, tmp_path: Path) -> None:
     # D4 / N1 (Quan 2026-12-14): NaN in X commits cleanly so data.impute / data.interpolate can run.
     ok = project.import_csv(_with_gap(tmp_path, 12))
     assert ok.status_code == 201
     loaded = load_dataset(project.folder, ok.json()["dataset_id"])
     assert int(np.isnan(loaded.X).sum()) == 2
 
-    # Non-finite Y is still rejected at commit.
-    body = check_error(project.import_csv(_with_gap(tmp_path, 1)), 422, "DATASET_VALUES_NOT_FINITE")
-    assert body["params"] == {"role": "y", "count": 2, "column": "octane"}
+    # Quan 2026-12-25: so do rows without a reference value; data.select leaves them out.
+    ok = project.import_csv(_with_gap(tmp_path, 1))
+    assert ok.status_code == 201
+    loaded = load_dataset(project.folder, ok.json()["dataset_id"])
+    assert loaded.y is not None
+    assert int(np.isnan(loaded.y).sum()) == 2
+    assert loaded.n_samples == ok.json()["n_samples"]
+
+
+def test_a_y_column_without_any_value_is_refused(project: Project, tmp_path: Path) -> None:
+    lines = (_with_gap(tmp_path, 1)).read_text(encoding="utf-8").splitlines()
+    rows = [line.split(",") for line in lines]
+    path = tmp_path / "no_y.csv"
+    path.write_text(
+        "\n".join(",".join([r[0], r[1] if i == 0 else "", *r[2:]]) for i, r in enumerate(rows)),
+        encoding="utf-8",
+    )
+    body = check_error(project.import_csv(path, y=["octane"], metadata=[]), 422, "REQUEST_INVALID")
+    assert [e["location"] for e in body["params"]["errors"]] == ["body.roles.y"]
 
 
 @pytest.mark.parametrize(

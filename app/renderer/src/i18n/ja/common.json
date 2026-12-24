@@ -2177,7 +2177,7 @@
     "dataset": {
       "not_found": "このデータセットは開いているプロジェクトにありません。別のデータセットを選ぶか、データをもう一度インポートしてください。",
       "damaged": "データセット「{{name}}」のファイルが破損しているか、見つかりません。元のデータをもう一度インポートするか、プロジェクトの別のコピーを使ってください。",
-      "values_not_finite": "列 {{column}} に空または数値でない値があります（全部で {{count}} セル）。ファイルを修正するか、その参照値の列を使わないでください。",
+      "values_not_finite": "列 {{column}} に無限大の値があります（全部で {{count}} セル）。ファイルを修正するか、この列を外してください。",
       "in_use": "このデータセットはパイプラインで使われています。パイプラインからデータブロックを削除してから、データセットを削除してください。"
     },
     "model": {
@@ -2791,6 +2791,9 @@
     "summary_one": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、欠損 {{missing, number}}",
     "summary_other": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、欠損 {{missing, number}}",
     "summary_first_rows_one": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、先頭 {{rows, number}} 行の欠損 {{missing, number}}",
+    "y_missing_one": "{{rows, number}} 行のうち {{count, number}} 行に {{column}} の値がありません。",
+    "y_missing_other": "{{rows, number}} 行のうち {{count, number}} 行に {{column}} の値がありません。",
+    "y_missing_hint": "この行も読み込まれますが、モデルでは使えません。モデルの前に「行・列の選択と除外」ブロックを追加し、「Y が欠けた行を除く」をオンにしてください。",
     "summary_first_rows_other": "{{samples, number}} サンプル × {{variables, number}} 変数、目的変数 {{count, number}}、先頭 {{rows, number}} 行の欠損 {{missing, number}}",
     "preset": {
       "found": "同じ列をもつファイルを以前に読み込んでいます。",
@@ -2945,10 +2948,10 @@
       "pls_precision_lost": "SIMPLS は成分 {{n_components}} で数値精度が失われたため（偏差 {{max_deviation}}）、その成分以降を除きました。成分数を減らすか、NIPALS を選んでください。",
       "selection_empty": "{{n_permutations}} 回の並べ替えのうち {{count}} 回で、選択基準を満たす変数がありませんでした。選択のしきい値を確認してください。",
       "simca_components_capped": "クラス {{class_name}}: {{from}} 成分が指定されましたが、{{to}} 成分が上限のため {{to}} 成分を使いました。成分数を減らしてください。",
+      "simca_rejects_own": "クラス {{class_name}} の試料は {{n}} 個しかなく、モデルが自クラスの試料を拒否しすぎます。除外した試料での確認では、{{expected}} % のはずが約 {{percent}} % でした。このクラスの試料を増やすか、「どのクラスでもない」を「異物」と解釈しないでください。",
       "solver_not_converged": "ソルバーは {{max_iter}} 回の反復で収束せずに終了したため、係数が不正確な可能性があります。反復回数の上限を増やしてください。",
       "split_stratum_too_small": "分割するにはサンプルが少なすぎる層があるため、学習用に入れました（{{strata}}）。クラスや値の分布を確認してください。",
       "pca_q_limit_approximated": "このデータでは通常の Q 限界を計算できないため（h0 = {{h0}}）、近似の限界値を使います。限界付近のサンプルは注意して確認してください。"
-      "simca_rejects_own": "クラス {{class_name}} の試料は {{n}} 個しかなく、モデルが自クラスの試料を拒否しすぎます。除外した試料での確認では、{{expected}} % のはずが約 {{percent}} % でした。このクラスの試料を増やすか、「どのクラスでもない」を「異物」と解釈しないでください。",
     },
     "data": {
       "missing_values_removed": "実行前に欠測値を含むスペクトルを {{count}} 件除外しました。"

@@ -5,7 +5,7 @@
 ``POST …/imports`` reads the files with the core readers (``read_files``: format
 detection, multi-file concatenation, suggested roles) and keeps the table in the
 session; ``POST …/imports/{import_id}/commit`` applies the confirmed roles, refuses
-non-finite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_id>/``
+infinite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_id>/``
 (``project.datasets``). Datasets are listed, read and deleted (``DATASET_IN_USE`` when a
 pipeline's ``data.dataset`` node names it, unless ``?force=true``).
 
@@ -466,17 +466,15 @@ def _port_ids(ranges: Sequence[NamedRange]) -> list[str]:
     return found
 
 
-def _not_finite(
-    role: str, columns: list[str], values: NDArray[np.float64], *, allow_nan: bool = False
-) -> ApiError | None:
-    bad = np.isinf(values) if allow_nan else ~np.isfinite(values)
+def _infinite(role: str, columns: list[str], values: NDArray[np.float64]) -> ApiError | None:
+    bad = np.isinf(values)
     if not bad.any():
         return None
     column = columns[int(np.flatnonzero(bad.any(axis=0))[0])]
     return ApiError(
         422,
         DATASET_VALUES_NOT_FINITE,
-        "Empty or non-finite values",
+        "Infinite values",
         {"role": role, "count": int(bad.sum()), "column": column},
     )
 
@@ -491,13 +489,11 @@ def _dataset(
         for columns in spectral
     ]
     y = np.column_stack([table.columns[c] for c in roles.y]).astype(np.float64) if roles.y else None
-    # D4 / N1 (Quan 2026-12-14): allow NaN in X so data.impute and data.interpolate can consume
-    # imported datasets; still reject +/-inf in X and any non-finite value in y.
-    checks = [
-        _not_finite("X", c, X, allow_nan=True) for c, X in zip(spectral, matrices, strict=True)
-    ]
+    # N1: empty cells are allowed in X (Quan 2026-12-14; data.impute and data.interpolate fill
+    # them) and in y (Quan 2026-12-25; data.select leaves the rows out), +/-inf in neither.
+    checks = [_infinite("X", c, X) for c, X in zip(spectral, matrices, strict=True)]
     if y is not None:
-        checks.append(_not_finite("y", roles.y, y, allow_nan=False))
+        checks.append(_infinite("y", roles.y, y))
     for error in checks:
         if error is not None:
             raise error
