@@ -35,7 +35,7 @@ export interface ProfileSettings {
   recentProjects: string[];
   defaultFolder: string | null;
   /** `null`: whatever this computer is set to. */
-  language: "en" | "ja" | "vi" | null;
+  language: "en" | "ja" | "vi" | "zh" | null;
   theme: "daylight" | "moonlight" | null;
   seenHints: string[];
   dismissedHints: Record<string, number>;

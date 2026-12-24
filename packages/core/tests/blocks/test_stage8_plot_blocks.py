@@ -330,6 +330,12 @@ def test_spectra_axis_that_cannot_be_converted() -> None:
         run(SpectraPlot, {"x_range": [[50, 60]]}, spectra=data)
 
 
+def test_spectra_cm_minus_1_defaults_to_reversed_axis() -> None:
+    data = make_spectra(axis=Axis(np.linspace(400.0, 4000.0, P), "cm-1"))
+    assert figure_of(SpectraPlot, {}, spectra=data).encodings["x_reversed"] is True
+    assert figure_of(SpectraPlot, {"invert_x": True}, spectra=data).encodings["x_reversed"] is False
+
+
 # ---- plot.scatter -------------------------------------------------------------------
 
 
