@@ -91,6 +91,14 @@ describe("numbers", () => {
     expect(screen.queryByText(/out of date/)).toBeNull();
   });
 
+  it("keeps the trailing zeros of measured values, and whole numbers whole (R127 (g))", () => {
+    const values = [0.2, 0.2024, -1.5, 1234.5, 12345.6, 7, Number.NaN];
+    const data = { items: values.map((v, i) => ({ id: String(i), label: String(i), value: v })) };
+    show(<ResultViewer payload={{ kind: "numbers", data }} />);
+    const shown = screen.getAllByRole("definition").map((d) => d.textContent);
+    expect(shown).toEqual(["0.2000", "0.2024", "−1.500", "1235", "12350", "7", "–"]);
+  });
+
   it("marks stale numbers and switches to the numbers of one Y column", () => {
     const variants = [{ label: "Sucrose", items: [{ id: "rmsecv", label: "RMSECV", value: 2 }] }];
     show(<ResultViewer payload={{ kind: "numbers", data: { items, stale: true, variants } }} />);
@@ -460,8 +468,8 @@ describe("a node's stored outputs", () => {
     show(<ResultViewer nodeId="nd_1" />);
     expect(await screen.findByText(/leakage check did not pass/)).toBeTruthy();
     expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual([
-      "0.5\u2009%",
-      "0.04",
+      "0.5000\u2009%",
+      "0.04000",
     ]);
     expect(engine.requestArrow).not.toHaveBeenCalled();
   });
@@ -497,6 +505,25 @@ describe("a node's stored outputs", () => {
     });
     show(<ResultViewer nodeId="nd_1" />);
     expect(await screen.findByText(/may be out of date/)).toBeTruthy();
+  });
+
+  it("marks them while a run is going too", async () => {
+    stored([RESULTS_OUT]);
+    useRun.setState({ hud: { ...EMPTY_HUD, kind: "running" } });
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
+  });
+
+  it("offers the numbers of each Y column, a squared error without the unit of Y", async () => {
+    const per_column = { octane: { rmsecv: 0.25, press: 4.5678 }, moisture: { rmsecv: 0.75 } };
+    stored([{ ...RESULTS_OUT, summary: { ...RESULTS_OUT.summary, per_column } }]);
+    show(<ResultViewer nodeId="nd_1" />);
+    const pick = await screen.findByLabelText("Response (y)");
+    fireEvent.change(pick, { target: { value: "octane" } });
+    expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual([
+      "0.2500\u2009%",
+      "4.568",
+    ]);
   });
 
   it("says that a block has not run, or that its outputs could not be read", async () => {

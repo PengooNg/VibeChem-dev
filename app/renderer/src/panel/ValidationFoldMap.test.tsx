@@ -166,7 +166,7 @@ describe("settings", () => {
 
 describe("results", () => {
   const RESULTS = [
-    { id: "c1", label: "MSC", lv: 4, innerError: 0.20544, outerError: 0.2281, winner: true },
+    { id: "c1", label: "MSC", lv: 4, innerError: 0.20544, outerError: 0.23, winner: true },
     { id: "c2", label: null, lv: 6, innerError: 0.2228, outerError: null },
   ];
 
@@ -183,7 +183,7 @@ describe("results", () => {
       within(first)
         .getAllByRole("cell")
         .map((c) => c.textContent),
-    ).toEqual(["4", "0.205", "0.228", "Use this"]);
+    ).toEqual(["4", "0.205", "0.230", "Use this"]);
     expect(within(second).getByRole("rowheader").textContent).toBe("no preprocessing");
     expect(within(second).getAllByRole("cell")[2]?.textContent).toBe("–");
     fireEvent.click(screen.getByRole("button", { name: "Use this: no preprocessing" }));

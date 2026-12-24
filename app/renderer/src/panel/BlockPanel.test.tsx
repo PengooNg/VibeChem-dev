@@ -74,6 +74,7 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
   ]),
   "model.pls": detail("model.pls", [param("pls", "n_components", { type: "int", default: 5 })]),
   "validate.cv": detail("validate.cv", []),
+  "validate.validation": detail("validate.validation", []),
   "data.transform_columns": detail("data.transform_columns", [
     transform("target", {
       type: "enum",
@@ -337,6 +338,47 @@ describe("BlockPanel", () => {
     });
     expect(button("Results")).toBeNull();
     expect(button("Live preview")).not.toBeNull();
+  });
+
+  it("goes on to the numbers of a validation while the fold map above them loads", async () => {
+    let grow: () => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(report: () => void) {
+          grow = report;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          grow = () => undefined;
+        }
+      },
+    );
+    let map = 0; // height of what stands above the numbers, px
+    const body = () => panel()?.querySelector("header ~ div") as HTMLElement;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const numbers = this.querySelector(":scope > [data-testid=run-output]") !== null;
+      return new DOMRect(0, numbers ? map - body().scrollTop : 0, 100, 100);
+    });
+    usePipeline.setState((s) => ({ nodes: [...s.nodes, node("nd_val", "validate.validation")] }));
+    await show("nd_pls");
+    fireEvent.click(screen.getByRole("button", { name: "Results" }));
+    act(() => {
+      usePanel.getState().followNode("nd_val");
+    });
+    await tick();
+    map = 300;
+    grow();
+    expect(body().scrollTop).toBe(300 - 12);
+    // Once the user scrolls or presses something, the panel stays where they are.
+    fireEvent.wheel(body());
+    map = 500;
+    grow();
+    expect(body().scrollTop).toBe(300 - 12);
+    vi.restoreAllMocks();
   });
 
   it("takes the focus on opening and gives it back on Esc", async () => {

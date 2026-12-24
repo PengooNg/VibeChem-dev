@@ -4,7 +4,7 @@
 // help, "Reset to default", and blocking errors vs non-blocking warnings from `validate`.
 import type { TFunction } from "i18next";
 import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { type RefObject, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
@@ -168,13 +168,11 @@ function DatasetIdSelect({
   value,
   onChange,
   hasError,
-  inputRef,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   hasError: boolean;
-  inputRef?: RefObject<HTMLSelectElement | null>;
 }) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
@@ -350,7 +348,6 @@ function DatasetIdSelect({
     <div className="flex flex-col gap-1.5">
       <select
         id={id}
-        ref={inputRef}
         aria-invalid={hasError}
         disabled={busy !== null}
         value={value}
@@ -584,7 +581,6 @@ export interface ParamFieldProps {
   engineWarnings: readonly Issue[];
   onChange: (value: unknown) => void;
   onReset: () => void;
-  firstInputRef?: RefObject<HTMLElement | null>;
 }
 
 export function ParamField({
@@ -595,7 +591,6 @@ export function ParamField({
   engineWarnings,
   onChange,
   onReset,
-  firstInputRef,
 }: ParamFieldProps) {
   const { t } = useTranslation();
   const fieldId = useId();
@@ -686,7 +681,6 @@ export function ParamField({
           <div className="flex items-center gap-1.5">
             <input
               id={fieldId}
-              ref={firstInputRef as RefObject<HTMLInputElement | null> | undefined}
               type="text"
               inputMode={param.type === "int" ? "numeric" : "decimal"}
               aria-invalid={hasError}
@@ -730,7 +724,6 @@ export function ParamField({
           <label className="inline-flex min-h-8 cursor-default items-center gap-2 select-none">
             <input
               id={fieldId}
-              ref={firstInputRef as RefObject<HTMLInputElement | null> | undefined}
               type="checkbox"
               checked={value === true}
               aria-invalid={hasError}
@@ -751,7 +744,6 @@ export function ParamField({
         return (
           <select
             id={fieldId}
-            ref={firstInputRef as RefObject<HTMLSelectElement | null> | undefined}
             aria-invalid={hasError}
             value={idx >= 0 ? String(idx) : ""}
             onChange={(event) => {
@@ -781,7 +773,6 @@ export function ParamField({
                 onChange(next);
               }}
               hasError={hasError}
-              inputRef={firstInputRef as RefObject<HTMLSelectElement | null> | undefined}
             />
           );
         }
@@ -798,7 +789,6 @@ export function ParamField({
         return (
           <input
             id={fieldId}
-            ref={firstInputRef as RefObject<HTMLInputElement | null> | undefined}
             type="text"
             aria-invalid={hasError}
             value={typeof value === "string" ? value : ""}
@@ -822,11 +812,6 @@ export function ParamField({
                     <input
                       key={slot}
                       id={index === 0 && slot === 0 ? fieldId : undefined}
-                      ref={
-                        index === 0 && slot === 0
-                          ? (firstInputRef as RefObject<HTMLInputElement | null> | undefined)
-                          : undefined
-                      }
                       type="text"
                       inputMode="decimal"
                       aria-label={slot === 0 ? t("inspector.range_from") : t("inspector.range_to")}
@@ -893,7 +878,6 @@ export function ParamField({
         return (
           <textarea
             id={fieldId}
-            ref={firstInputRef as RefObject<HTMLTextAreaElement | null> | undefined}
             rows={4}
             aria-invalid={hasError}
             value={display}

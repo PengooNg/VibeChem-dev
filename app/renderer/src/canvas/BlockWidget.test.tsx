@@ -147,7 +147,9 @@ describe("BlockWidget arcs and dots", () => {
     expect([...places.keys()]).toEqual(["in:spectra", "out:predictions", "out:model"]);
     const [first, second] = [places.get("out:predictions"), places.get("out:model")];
     expect(first?.hit?.width).toBe(48); // 24 px on screen at 50 %
-    expect((first?.hit?.height ?? 0) + (second?.hit?.height ?? 0)).toBe(58);
+    // 16 px on screen each (R149 (e)): the two meet in the middle and reach past the card.
+    expect([first?.hit?.height, second?.hit?.height]).toEqual([32, 32]);
+    expect((first?.hit?.top ?? 0) + 32).toBe(second?.hit?.top);
     expect(first?.y).toBeLessThan(second?.y ?? 0);
   });
 

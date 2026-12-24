@@ -192,6 +192,14 @@ describe("width and overflow (U03)", () => {
     expect(notch()?.dataset["x"]).toBe("600%");
   });
 
+  it("cuts the text of a numbered name, never its number (R149 (h))", () => {
+    show(3);
+    const text = within(tab("Tab 2")).getByText("Tab");
+    expect(text.className).toContain("truncate");
+    expect(text.style.maxWidth).toBe("calc(100% - 1.5ch)"); // a digit, and a space of half its width
+    expect(text.nextSibling?.textContent).toBe(" 2");
+  });
+
   it("has no overflow menu while every tab fits, and gives the full name on hover", () => {
     show(3);
     expect(screen.queryByRole("button", { name: /More pipelines/ })).toBeNull();

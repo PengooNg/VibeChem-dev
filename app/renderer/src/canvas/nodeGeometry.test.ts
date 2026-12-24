@@ -117,6 +117,23 @@ describe("hit zones", () => {
     expect(hitZones("right", [29], 0.5)).toEqual([{ left: 106, top: 0, width: 48, height: 58 }]);
   });
 
+  it("are 16 px high on screen for the outer of several ports in a small window (R149 (e))", () => {
+    for (const scale of [0.36, 0.5, 0.74]) {
+      for (const count of [2, 3]) {
+        const ys = slotPositions(count).map((u) => arcPoint("left", u).y);
+        const zones = hitZones("left", ys, scale);
+        const [first, last] = [zones[0], zones.at(-1)];
+        if (first === undefined || last === undefined) throw new Error("no zones");
+        expect(first.height * scale).toBeGreaterThanOrEqual(15.99);
+        expect(last.height * scale).toBeGreaterThanOrEqual(15.99);
+      }
+    }
+    // Never past half the 48 px between two rows, where the zone of the next block begins.
+    const [top, bottom] = hitZones("left", [22, 36], 0.1);
+    expect(top?.top).toBe(-24);
+    expect((bottom?.top ?? 0) + (bottom?.height ?? 0)).toBe(CARD_HEIGHT + 24);
+  });
+
   it.each([0.25, 0.5, 1])(
     "keeps each dot centre inside only its own zone for 2 and 3 ports at zoom %s (B1)",
     (scale) => {

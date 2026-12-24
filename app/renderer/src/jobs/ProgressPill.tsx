@@ -91,7 +91,11 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   return (
     // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
     // buttons in a small window (R101 (i)).
-    <div className="flex h-8 max-w-full min-w-0 shrink items-center justify-center overflow-hidden">
+    <div className="relative flex h-8 max-w-full min-w-0 shrink items-center justify-center overflow-hidden">
+      {/* Read out: the start and the end of a run, not every tick of its clock (R127 (e)). */}
+      <span data-testid="run-announce" aria-live="polite" aria-atomic="true" className="sr-only">
+        {hud.kind === "running" ? t("tabs.run.running") : text}
+      </span>
       {text !== null && (
         <button
           type="button"

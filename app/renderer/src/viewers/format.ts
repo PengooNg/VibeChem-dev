@@ -16,6 +16,16 @@ export function formatNumber(value: number, digits = 3, comma = false): string {
   return (comma ? withComma(text) : text).replaceAll("-", "−");
 }
 
+/**
+ * The same for a number read beside others, such as a metric: it keeps its trailing zeros, so all
+ * show the same precision (`0.200` beside `0.202`).
+ */
+export function formatMetric(value: number, digits = 3, comma = false): string {
+  const text = Number.isInteger(value) ? "" : value.toPrecision(digits);
+  if (!/^-?[\d.]+$/.test(text)) return formatNumber(value, digits, comma);
+  return (comma ? withComma(text) : text).replaceAll("-", "−");
+}
+
 export function isMissing(cell: TableCell | undefined): boolean {
   return (
     cell === undefined || cell === null || cell === "" || (typeof cell === "number" && isNaN(cell))

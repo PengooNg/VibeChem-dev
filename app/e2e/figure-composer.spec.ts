@@ -125,5 +125,30 @@ test("figure composer exports a two-panel TIFF and PDF and shows live warnings",
     } finally {
       await rm(outDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
+
+    // Every number field shows its whole value; "Tự động" of the empty height field is the longest
+    // (audit F24).
+    await window.keyboard.press("Escape");
+    await expect(figure).toHaveCount(0);
+    await window.getByRole("button", { name: "Settings", exact: true }).click();
+    await window.locator('select:has(option[value="ja"])').selectOption("vi");
+    await window.keyboard.press("Escape");
+    await clickAppMenu(app, "file.export_figure");
+    const fields = window.getByRole("dialog").getByRole("spinbutton");
+    await expect(fields).toHaveCount(4);
+    const cut = await fields.evaluateAll((all) =>
+      all.flatMap((field) => {
+        const input = field as HTMLInputElement;
+        const { font, paddingLeft, paddingRight } = getComputedStyle(input);
+        const pen = document.createElement("canvas").getContext("2d");
+        if (pen === null) throw new Error("no canvas");
+        pen.font = font;
+        const text = pen.measureText(input.value || input.placeholder).width;
+        const room = input.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+        const name = input.labels?.[0]?.textContent ?? input.id;
+        return room < text ? [`${name}: ${String(room)} < ${String(text)} px`] : [];
+      }),
+    );
+    expect(cut).toEqual([]);
   });
 });

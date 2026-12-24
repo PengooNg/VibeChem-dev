@@ -76,8 +76,33 @@ function fitTabs(open: readonly string[], active: string | null, width: number) 
   return { visible, tabWidth: clamp(Math.floor(rail / visible.length), MIN_TAB, MAX_TAB) };
 }
 
+/** The number that tells two names apart (`Pipeline 10`). */
+const NUMBER = /^(.*\S)(\s\d{1,4})$/;
+
 /** A tab's name: one too long for it keeps its end; the full name is still read out. */
 function TabName({ name, width }: { name: string; width: number }) {
+  const [, text, number] = NUMBER.exec(name) ?? [];
+  if (text !== undefined && number !== undefined) {
+    return (
+      <span className="min-w-0 flex-1 overflow-hidden text-left whitespace-nowrap">
+        <span
+          className="inline-block truncate align-bottom"
+          style={{ maxWidth: `calc(100% - ${String(number.length - 0.5)}ch)` }}
+        >
+          {text}
+        </span>
+        {number}
+      </span>
+    );
+  }
+  return (
+    <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
+      <ShortName name={name} width={width} />
+    </span>
+  );
+}
+
+function ShortName({ name, width }: { name: string; width: number }) {
   // About 7 px a character, after the padding and the close button.
   const short = truncateMiddle(name, Math.floor((width - 44) / 7));
   if (short === name) return name;
@@ -477,9 +502,7 @@ export function CanvasTabs() {
                         }`}
                       >
                         <Mark state={tabMark(jobs, id)} />
-                        <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
-                          <TabName name={tab.name} width={tabWidth} />
-                        </span>
+                        <TabName name={tab.name} width={tabWidth} />
                       </button>
                     )}
                   </motion.div>

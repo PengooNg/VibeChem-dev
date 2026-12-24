@@ -351,10 +351,26 @@ function Body({
     const body = scroller.current;
     if (body === null) return;
     const past = view === "result" && blockId === VALIDATION_BLOCK ? outcome.current : null;
-    body.scrollTop =
-      past === null
-        ? 0
-        : body.scrollTop + past.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+    if (past === null || body.firstElementChild === null) {
+      body.scrollTop = 0;
+      return;
+    }
+    const toNumbers = () => {
+      body.scrollTop += past.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+    };
+    toNumbers();
+    // The map is still loading and pushes them down: stay with them until the user takes over.
+    const growing = new ResizeObserver(toNumbers);
+    growing.observe(body.firstElementChild);
+    const taken = new AbortController();
+    const stop = () => {
+      growing.disconnect();
+      taken.abort();
+    };
+    for (const input of ["wheel", "pointerdown", "keydown"]) {
+      body.addEventListener(input, stop, { signal: taken.signal, passive: true });
+    }
+    return stop;
   }, [view, blockId]);
   const projectId = useProject((s) => s.project?.project_id ?? null);
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
@@ -525,7 +541,9 @@ function Body({
   );
 
   return (
-    <div ref={scroller} className="@container min-h-0 flex-1 overflow-y-auto">
+    // No container of its own: the halves and the button between them (in the header) are measured
+    // on the panel, so none is hidden without the other.
+    <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
       <div className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section
           aria-label={t("panel.settings", { defaultValue: "Settings" })}
@@ -564,7 +582,7 @@ function Body({
               role="alert"
               className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
             >
-              {nodeErrorText(failed.error, t)}
+              {nodeErrorText(failed.error, t, blockId)}
             </p>
           )}
           {!windowed && (

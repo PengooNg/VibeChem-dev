@@ -100,6 +100,34 @@ describe("pillText against recorded event stream", () => {
 });
 
 describe("ProgressPill component", () => {
+  it("says that a run started and how it ended, but not every tick of its clock (R127 (e))", () => {
+    vi.useFakeTimers();
+    const hud = (more: object) => {
+      act(() => {
+        useRun.setState({ ...EMPTY, hud: { ...EMPTY_HUD, runId: "run_1", ...more } });
+      });
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const region = screen.getByTestId("run-announce"); // there before its first message
+    expect(region.getAttribute("aria-live")).toBe("polite");
+    expect(region.textContent).toBe("");
+    hud({ kind: "running", startedAtMs: Date.now(), runNodes: ["nd_1"] });
+    expect(region.textContent).toBe("Running");
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByTestId("progress-pill").textContent).toContain("00:03");
+    expect(region.textContent).toBe("Running");
+    hud({ kind: "done", durationS: 3, runNodes: ["nd_1"], doneNodes: ["nd_1"] });
+    expect(region.textContent).toBe("Done · 1 block · 00:03.0");
+    hud({ kind: "error", failedNodeId: "nd_1" });
+    expect(region.textContent).toBe("Stopped at Pipeline");
+  });
+
   it("names the running search node, and shows no full bar or zero ETA while running", () => {
     usePipeline.setState({
       nodes: [

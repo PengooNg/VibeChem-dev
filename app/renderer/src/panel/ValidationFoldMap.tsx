@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
-import { formatNumber } from "@/viewers/format";
+import { formatMetric } from "@/viewers/format";
 
 /** One entry of a `FoldSet` (DATA_MODEL.md §4.4): the numbers are `row_index` values. */
 export interface FoldEntry {
@@ -363,7 +363,7 @@ function Results(
 ) {
   const { t } = useTranslation();
   const { agreement, onUse } = props;
-  const number = (value: number | null) => (value === null ? "–" : formatNumber(value));
+  const number = (value: number | null) => (value === null ? "–" : formatMetric(value));
   const unit = props.yUnit === undefined || props.yUnit === "" ? "" : ` (${props.yUnit})`;
   const use = t("panel.validation.use_this", { defaultValue: "Use this" });
   const head = "text-muted-foreground px-2 py-1 font-medium";

@@ -17,7 +17,6 @@ export interface LearnDockState {
   openSignal: number;
   openLearn: (blockId?: string | null) => void;
   openInspector: () => void;
-  setTab: (tab: DockTab) => void;
   reset: () => void;
   /** Pages seen in the docs, kept while the panel is unmounted (another drawer tab). */
   history: readonly string[];
@@ -64,9 +63,6 @@ export const useLearn = create<LearnDockState>((set) => ({
   },
   openInspector: () => {
     set({ tab: "inspector" });
-  },
-  setTab: (tab) => {
-    set({ tab });
   },
   reset: () => {
     set(INITIAL);

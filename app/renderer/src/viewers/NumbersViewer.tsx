@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAppPrefs } from "@/settings/appSettings";
 
-import { formatNumber } from "./format";
+import { formatMetric } from "./format";
 import type { NumberItem, NumbersData } from "./types";
 
 export function NumbersViewer({ data }: { data: NumbersData }) {
@@ -19,7 +19,7 @@ export function NumbersViewer({ data }: { data: NumbersData }) {
   const text = ({ value, unit }: NumberItem) => {
     if (value === null) return t("metrics.undefined");
     const shown =
-      typeof value === "number" ? formatNumber(value, sig_figs, decimal_sign === "comma") : value;
+      typeof value === "number" ? formatMetric(value, sig_figs, decimal_sign === "comma") : value;
     return unit ? `${shown}\u2009${unit}` : shown;
   };
 

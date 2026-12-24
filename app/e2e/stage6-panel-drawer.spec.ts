@@ -91,7 +91,7 @@ const openSavgol = async (window: Page) => {
 
 test("Block panel: curated settings beside a live preview that follows the window slider", async () => {
   await withApp(async (folder, launch) => {
-    const { window } = await launch();
+    const { app, window } = await launch();
     await openChain(window, folder, [
       ["nd_sg", "preprocess.savgol", { window: 11 }],
       ["nd_snv", "preprocess.snv", { ddof: 1 }],
@@ -171,6 +171,37 @@ test("Block panel: curated settings beside a live preview that follows the windo
       await expect(line(panel, "after")).not.toHaveAttribute("d", first.after, { timeout: 30_000 });
       await settled(panel);
       await expect.poll(() => savedParam(folder, "nd_sg", "deriv")).toBe(1);
+    });
+
+    await test.step("in a small window it shows one half, and a button goes to the other", async () => {
+      const resize = async (width: number, height: number) => {
+        await app.evaluate(
+          ({ BrowserWindow }, [w, h]) => {
+            BrowserWindow.getAllWindows()[0]?.setContentSize(w ?? 0, h ?? 0);
+          },
+          [width, height],
+        );
+        await window.waitForFunction((w) => globalThis.innerWidth === w, width);
+      };
+      const settings = panel.getByRole("region", { name: "Settings" });
+      const preview = panel.getByRole("region", { name: "Live preview" });
+      const toPreview = panel.getByRole("button", { name: "Live preview" });
+      await resize(800, 600);
+      await expect(settings).toBeVisible();
+      await expect(preview).toBeHidden();
+      await toPreview.click();
+      await expect(preview).toBeVisible();
+      await expect(settings).toBeHidden();
+      // At any width there is either the button or both halves (512 px of panel is the limit).
+      for (let width = 820; width <= 850; width += 2) {
+        await resize(width, 600);
+        const button = panel.getByRole("button", { name: "Settings", exact: true });
+        await expect
+          .poll(async () => (await button.isVisible()) !== (await settings.isVisible()))
+          .toBe(true);
+      }
+      await expect(settings).toBeVisible();
+      await expect(preview).toBeVisible();
     });
   });
 });

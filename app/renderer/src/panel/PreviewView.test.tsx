@@ -131,7 +131,7 @@ describe("the other kinds", () => {
     const said = screen.getByRole("img").getAttribute("aria-label") ?? "";
     expect(said).toContain("b · n=2000 · 1 to 5 · Q1=2 · median=3 · Q3=4");
     expect(said.split(";")[0]).toContain("outliers=0");
-    expect(screen.getByText("p-value").nextElementSibling?.textContent).toBe("0.01");
+    expect(screen.getByText("p-value").nextElementSibling?.textContent).toBe("0.01000");
     expect(screen.getByRole("table")).toBeTruthy();
   });
 

@@ -16,6 +16,8 @@ export const DOT_STEP = 14;
 const ARC_HIT = 24;
 /** How far that zone reaches over the card; the rest lies outside, so the card stays draggable. */
 const HIT_INSET = 6;
+/** How far a zone may reach above or below the card: half the space between rows (autoLayout.ts). */
+const HIT_REACH = 24;
 /** Dots stay this close to the arc's middle, in arc lengths: u is inside [0.12, 0.88]. */
 const SLOT_REACH = 0.38;
 /** Part of each wire end that is not clickable: the dot there starts a new wire. */
@@ -127,9 +129,18 @@ export function hitZones(side: ArcSide, ys: readonly number[], scale: number): R
     const i = sorted.indexOf(y);
     const [above, below] = [sorted[i - 1], sorted[i + 1]];
     // Meet half-way between neighbours so stacked ports never steal each other's dot at low zoom;
-    // extend only the outer edges to keep the outer hit height >= 16 screen px.
-    const top = above === undefined ? Math.min(0, y - minHeight / 2) : (above + y) / 2;
-    const bottom = below === undefined ? Math.max(CARD_HEIGHT, y + minHeight / 2) : (below + y) / 2;
+    // extend only the outer edges to keep the outer hit height >= 16 screen px, as far as the
+    // space between two rows of blocks allows.
+    const inner = { top: ((above ?? y) + y) / 2, bottom: ((below ?? y) + y) / 2 };
+    const one = sorted.length === 1 ? 2 : 1; // a lone port grows to both sides alike
+    const top =
+      above === undefined
+        ? Math.min(0, Math.max(-HIT_REACH, inner.bottom - minHeight / one))
+        : inner.top;
+    const bottom =
+      below === undefined
+        ? Math.max(CARD_HEIGHT, Math.min(CARD_HEIGHT + HIT_REACH, inner.top + minHeight / one))
+        : inner.bottom;
     return {
       left: side === "left" ? HIT_INSET - width : CARD_WIDTH - HIT_INSET,
       top,
