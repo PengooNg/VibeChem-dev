@@ -71,10 +71,20 @@ export interface SettingsStore {
 
 /** `settings.json`: `{"schema_version": 1, "profiles": {"default": {…}}}`. */
 export function createSettingsStore(file: string): SettingsStore {
-  /** The profiles in the file: none without a file, null when the file is not usable. */
+  /**
+   * The profiles in the file: none without a file, null when the file is not usable. Throws when it
+   * cannot be read: it may be a good file that is only locked for the moment.
+   */
   const load = (): Record<string, unknown> | null => {
+    let json: string;
     try {
-      const stored: unknown = JSON.parse(readFileSync(file, "utf8"));
+      json = readFileSync(file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw error;
+    }
+    try {
+      const stored: unknown = JSON.parse(json);
       if (
         !isObject(stored) ||
         stored["schema_version"] !== SCHEMA_VERSION ||
@@ -84,13 +94,19 @@ export function createSettingsStore(file: string): SettingsStore {
       }
       return stored["profiles"];
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
       console.warn("[settings] file not usable; the defaults apply", error);
       return null;
     }
   };
   return {
-    read: (profile = DEFAULT_PROFILE) => validSettings(load()?.[profile]),
+    read(profile = DEFAULT_PROFILE) {
+      try {
+        return validSettings(load()?.[profile]);
+      } catch (error) {
+        console.warn("[settings] file not read; the defaults apply", error);
+        return {};
+      }
+    },
     save(values, profile = DEFAULT_PROFILE) {
       mkdirSync(dirname(file), { recursive: true });
       let profiles = load();

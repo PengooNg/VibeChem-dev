@@ -91,7 +91,8 @@ function Row({ help, children }: { help?: { name: string; text: string }; childr
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">{children}</div>
-      {help !== undefined && tips ? <Help {...help} /> : <span className="w-8 shrink-0" />}
+      {/* The empty room is as wide as the "?", also where compact density tightens spacing. */}
+      {help !== undefined && tips ? <Help {...help} /> : <span className="w-[2rem] shrink-0" />}
     </div>
   );
 }
@@ -446,30 +447,26 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
           />
         </Row>
         <Row>
-          <Later>
-            <Select
-              label={t("settings.all.density", { defaultValue: "Density" })}
-              value={prefs.density}
-              options={PREF_OPTIONS.density}
-              text={(v) => densityText[v]}
-              onChange={(v) => {
-                setPref("density", v);
-              }}
-            />
-          </Later>
+          <Select
+            label={t("settings.all.density", { defaultValue: "Density" })}
+            value={prefs.density}
+            options={PREF_OPTIONS.density}
+            text={(v) => densityText[v]}
+            onChange={(v) => {
+              setPref("density", v);
+            }}
+          />
         </Row>
         <Row>
-          <Later>
-            <Select
-              label={t("settings.all.motion", { defaultValue: "Motion" })}
-              value={prefs.motion}
-              options={PREF_OPTIONS.motion}
-              text={(v) => motionText[v]}
-              onChange={(v) => {
-                setPref("motion", v);
-              }}
-            />
-          </Later>
+          <Select
+            label={t("settings.all.motion", { defaultValue: "Motion" })}
+            value={prefs.motion}
+            options={PREF_OPTIONS.motion}
+            text={(v) => motionText[v]}
+            onChange={(v) => {
+              setPref("motion", v);
+            }}
+          />
         </Row>
       </Section>
       <Section title={t("settings.all.language", { defaultValue: "Language & numbers" })}>

@@ -4,7 +4,10 @@
 // push of theme and tips to the engine, whose settings live only for the process (DATA_MODEL.md
 // §2.2). Changed computing settings and preferences go to the main process, which keeps them and
 // sends the engine's ones to every new engine (R79, main/settings.ts).
+import "./appearance.css";
+
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { MotionGlobalConfig } from "motion/react";
 import { useEffect } from "react";
 import { create } from "zustand";
 
@@ -100,9 +103,23 @@ const FONT_SIZE: Record<Prefs["font_size"], string> = {
   large: "112.5%",
 };
 
-function applyFontSize(): void {
-  document.documentElement.style.fontSize = FONT_SIZE[useAppPrefs.getState().font_size];
+/** Text size, motion and density act on the whole page, through its root element. */
+function applyAppearance(): void {
+  const { font_size, motion, density } = useAppPrefs.getState();
+  const root = document.documentElement;
+  root.style.fontSize = FONT_SIZE[font_size];
+  root.dataset["motion"] = motion;
+  root.dataset["density"] = density;
+  MotionGlobalConfig.skipAnimations = motion === "reduced";
 }
+
+// When the module loads, so that pop-out windows get it too; they follow later changes through
+// `storage`, which the browser sends to the other windows.
+applyAppearance();
+useAppPrefs.subscribe(applyAppearance);
+window.addEventListener("storage", (event) => {
+  if (event.key === PREFS_KEY) useAppPrefs.setState(initialPrefs());
+});
 
 const COMPUTING = [
   "cores_to_use",
@@ -173,16 +190,12 @@ export async function syncSettingsToEngine(queries?: QueryClient): Promise<void>
 /**
  * The one wiring (App): sync when the engine is ready at start, again after every restart
  * (`generation`, state/engineStatus.ts), and after each theme or tips change; computing settings
- * are kept as the user changes them, and the chosen text size is applied.
+ * are kept as the user changes them.
  */
 export function useSettingsSync(): void {
   const queries = useQueryClient();
   const generation = useEngineStatus((s) => s.generation);
   useEffect(() => keepComputingSettings(queries), [queries]);
-  useEffect(() => {
-    applyFontSize();
-    return useAppPrefs.subscribe(applyFontSize);
-  }, []);
   useEffect(() => {
     const sync = (): void => void syncSettingsToEngine(queries);
     sync();

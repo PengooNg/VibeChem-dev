@@ -89,6 +89,60 @@ def test_empty_zh_cells_fall_back_to_english(tmp_path: Path) -> None:
     }
 
 
+def _statuses(rows: list[i18n_csv.TranslationRow]) -> dict[str, str]:
+    return {row.key: row.status for row in rows}
+
+
+def _mark_all_reviewed(csv_path: Path) -> None:
+    text = csv_path.read_text(encoding="utf-8-sig").replace(",draft,", ",reviewed,")
+    csv_path.write_text("\ufeff" + text, encoding="utf-8", newline="\n")
+
+
+def test_a_row_is_draft_until_a_person_reviews_it(tmp_path: Path) -> None:
+    i18n_dir = tmp_path / "i18n"
+    _small_catalogs(i18n_dir)
+    _write_json(
+        i18n_dir / "zh" / "common.json",
+        {"app": {"greet": "你好 {{name}}", "items": "{{count}} items"}, "panel": {"ok": "OK"}},
+    )
+    csv_path = tmp_path / "translations.csv"
+
+    rows = i18n_csv.export_translations(i18n_dir, csv_path)
+
+    # Filled cells, also ones equal to English, are not a review.
+    assert set(_statuses(rows).values()) == {"draft"}
+
+
+def test_reviewed_is_kept_only_for_the_texts_that_were_reviewed(tmp_path: Path) -> None:
+    i18n_dir = tmp_path / "i18n"
+    _small_catalogs(i18n_dir)
+    zh = {"app": {"greet": "你好 {{name}}", "items": "{{count}} 项"}, "panel": {"ok": "OK"}}
+    _write_json(i18n_dir / "zh" / "common.json", zh)
+    csv_path = tmp_path / "translations.csv"
+    i18n_csv.export_translations(i18n_dir, csv_path)
+    _mark_all_reviewed(csv_path)
+
+    # Unchanged: kept, also for "OK", which is the same as English on purpose.
+    assert set(_statuses(i18n_csv.export_translations(i18n_dir, csv_path)).values()) == {"reviewed"}
+
+    zh["app"]["greet"] = "您好 {{name}}"
+    _write_json(i18n_dir / "zh" / "common.json", zh)
+    statuses = _statuses(i18n_csv.export_translations(i18n_dir, csv_path))
+    assert statuses == {"app.greet": "draft", "app.items": "reviewed", "panel.ok": "reviewed"}
+
+
+def test_an_empty_translation_is_never_reviewed(tmp_path: Path) -> None:
+    i18n_dir = tmp_path / "i18n"
+    _small_catalogs(i18n_dir)  # no zh catalog: every zh cell is empty
+    csv_path = tmp_path / "translations.csv"
+    i18n_csv.export_translations(i18n_dir, csv_path)
+    _mark_all_reviewed(csv_path)
+
+    rows = i18n_csv.export_translations(i18n_dir, csv_path)
+
+    assert set(_statuses(rows).values()) == {"draft"}
+
+
 def test_placeholder_mismatch_is_caught_by_check(tmp_path: Path) -> None:
     i18n_dir = tmp_path / "i18n"
     _small_catalogs(i18n_dir)

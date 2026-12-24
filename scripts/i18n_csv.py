@@ -17,6 +17,10 @@ Commands::
 complete for ``pnpm check:i18n``.  Existing key order is preserved when a locale
 catalog already exists at the destination (new keys are appended sorted), which
 keeps ``export`` -> ``build`` byte-identical for the shipped files.
+
+``status`` is ``draft`` unless a person set ``reviewed`` in the CSV.  ``export``
+keeps that mark only while the row's four texts stay as they were reviewed and
+none is empty; a text equal to the English one counts as translated only then.
 """
 
 from __future__ import annotations
@@ -169,9 +173,19 @@ def _build_nested(flat: dict[str, str], template: dict[str, object] | None) -> d
     return root
 
 
-def _default_status(values: dict[str, str]) -> str:
-    complete = all(values[locale].strip() != "" for locale in SHIPPED_LOCALES)
-    return "reviewed" if complete else "draft"
+def _status(values: dict[str, str], existing: TranslationRow | None) -> str:
+    """``reviewed`` only if a person set it for exactly these texts, none of them empty.
+
+    Nothing here can tell that a translation is good, so no row starts as reviewed: a filled
+    cell may be machine text or the English fallback of ``build``.
+    """
+    reviewed = (
+        existing is not None
+        and existing.status == "reviewed"
+        and existing.translations() == values
+        and all(text.strip() != "" for text in values.values())
+    )
+    return "reviewed" if reviewed else "draft"
 
 
 def read_translation_csv(csv_path: Path) -> list[TranslationRow]:
@@ -252,11 +266,6 @@ def export_translations(i18n_dir: Path, csv_path: Path) -> list[TranslationRow]:
     for key in keys:
         values = {locale: catalogs[locale].get(key, "") for locale in LOCALES}
         existing = metadata.get(key)
-        status = (
-            existing.status
-            if existing is not None and existing.status != ""
-            else _default_status(values)
-        )
         rows.append(
             TranslationRow(
                 key=key,
@@ -265,7 +274,7 @@ def export_translations(i18n_dir: Path, csv_path: Path) -> list[TranslationRow]:
                 zh=values["zh"],
                 ja=values["ja"],
                 vi=values["vi"],
-                status=status,
+                status=_status(values, existing),
                 note=existing.note if existing is not None else "",
             )
         )

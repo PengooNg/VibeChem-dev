@@ -8,18 +8,26 @@ import { clamp01 } from "./types";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
+/** Reduced motion is asked for by the system or by "Motion" of All settings. */
 function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  // The app's own setting is on <html> (settings/appSettings.ts).
+  const observer = new MutationObserver(onStoreChange);
+  observer.observe(document.documentElement, { attributeFilter: ["data-motion"] });
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return () => {};
+    return () => {
+      observer.disconnect();
+    };
   }
   const mq = window.matchMedia(REDUCED_MOTION_QUERY);
   mq.addEventListener("change", onStoreChange);
   return () => {
+    observer.disconnect();
     mq.removeEventListener("change", onStoreChange);
   };
 }
 
 function getReducedMotionSnapshot(): boolean {
+  if (document.documentElement.dataset["motion"] === "reduced") return true;
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
   }
@@ -52,7 +60,7 @@ export interface AnimationClock {
   playing: boolean;
   /** True once playback has completed its one-shot run to the final frame. */
   ended: boolean;
-  /** True when prefers-reduced-motion: reduce is active. */
+  /** True when the system or the app's settings ask for reduced motion. */
   reducedMotion: boolean;
   play: () => void;
   pause: () => void;

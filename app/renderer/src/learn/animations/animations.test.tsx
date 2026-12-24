@@ -255,6 +255,24 @@ describe("KFoldAnimation", () => {
   });
 });
 
+describe("Motion: Reduced of All settings", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset["motion"];
+  });
+
+  it("stops the loop as the system setting does", () => {
+    document.documentElement.dataset["motion"] = "reduced";
+    render(<KFoldAnimation initialMethod="kfold" />);
+
+    const stage = document.querySelector("[data-motion='explain']");
+    triggerIntersection(true);
+
+    expect(stage?.getAttribute("data-reduced-motion")).toBe("true");
+    expect(stage?.getAttribute("data-playing")).toBe("false");
+    expect(rafQueue.length).toBe(0);
+  });
+});
+
 describe("PreprocessAnimation", () => {
   it("supports SNV, Savitzky-Golay, and Baseline modes with pure SVG curves", () => {
     render(<PreprocessAnimation initialMode="snv" />);
