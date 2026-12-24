@@ -2,8 +2,8 @@
 # Nightly checks (TECH_STACK.md §8, QA.md §2 L3) on `main` and the newest `phase-*` branch.
 # Skeleton from T0.06: full check.py (incl. slow tests) on Windows, macOS arm64,
 # macOS Intel and Linux; Electron e2e tests on Windows, macOS and Linux (T0.10). Later steps
-# add their jobs here: installers incl. macOS Intel (T0.11), benchmarks + determinism 1 vs N
-# cores (T2.12). ci.yml also runs the e2e tests on every PR (job `check`).
+# add their jobs here: installers incl. macOS Intel (T0.11), speed limits
+# (scripts/bench.py). ci.yml also runs the e2e tests on every PR (job `check`).
 # Any failed, cancelled or timed-out job opens (or comments on) one `S2` issue.
 name: nightly
 
@@ -154,12 +154,12 @@ jobs:
       - name: "Install Python workspace (macOS: OpenBLAS wheels, BUG #84)"
         shell: bash
         run: bash scripts/uv_sync.sh
-      # T2.12: speed-up (judged only on >= 8 CPUs; the runners have 3-4, the count is printed)
-      # and determinism (the same result bits for 1, 2 and 4 workers; a difference fails the job).
-      - name: bench.py (speed-up and determinism)
-        shell: bash
+      # The speed limits of plan_phase7.md §12.4; a broken one fails the job. That 1 and N
+      # workers give the same numbers is tested in packages/engine/tests (job `check`).
+      - name: bench.py (speed limits)
+        shell: bash # -eo pipefail: a broken limit must not be hidden by tee
         run: |
-          uv run --no-sync python scripts/bench.py --workers 1,2,4 --repeats 2 --rows 400 --cols 600             --outer 6 --inner 4 --profile --json bench.json | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync python scripts/bench.py --check --repeats 2 | tee -a "$GITHUB_STEP_SUMMARY"
 
   report:
     name: open S2 issue on failure

@@ -652,9 +652,12 @@ def test_every_wired_model_is_counted_with_its_own_weight(
     nodes: dict[str, Spec] = {"pls": ("model.pls", {}), "lasso": ("model.lasso", {})}
     wires = ["src pls", "src lasso", "pls val", "lasso val"]
     got = limits_of(_doc(nodes, wires))
-    assert (got.fits, got.values) == (12, (6 * 1 + 6 * 50) * 60 * 400)
+    lasso = 2.4 * 60**0.5
+    assert got.fits == 12
+    assert got.values == pytest.approx((6 * 1 + 6 * lasso) * 60 * 400)
     grouped = limits_of(_doc(nodes, ["src g", "g val"], _group("one_of", "pls lasso")))
-    assert (grouped.fits, grouped.values) == (11, 11 * 25.5 * 60 * 400)
+    assert grouped.fits == 11
+    assert grouped.values == pytest.approx(11 * (1 + lasso) / 2 * 60 * 400)
 
 
 def test_values_to_try_multiply_the_fits_and_lv_counts_do_not(

@@ -8,8 +8,8 @@
 Measures the engine-side limits from §12.4 through the real engine API and core
 blocks:
 
-* ``health_during_import``: ``GET /api/v1/health`` while a 1,000 x 1,500 CSV
-  import runs in another thread (limit 0.2 s).
+* ``health_during_import``: ``GET /api/v1/health`` of a real engine process while it
+  imports a 20 MB CSV (1,000 x 1,040), the size ADR-014 names (limit 0.2 s).
 * ``import_csv_1000x1500`` / ``import_excel_1000x1500``: inspect + commit of a
   1,000 x 1,500 table (limit 2.0 s; quick mode uses a 250 x 300 Excel smoke file).
 * ``cancel_latency``: Stop of a busy 1,000-permutation PLS run (limit 1.0 s).
@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import http.client
 import json
 import math
 import os
@@ -44,7 +45,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -64,6 +65,7 @@ V1 = "/api/v1"
 TOKEN = "bench-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 IMPORT_ROWS, IMPORT_COLS = 1000, 1500
+HEALTH_COLS = 1040  # 1,000 rows of it are 20 MB
 QUICK_EXCEL_ROWS, QUICK_EXCEL_COLS = 250, 300
 LIMIT_HEALTH_S = 0.2
 LIMIT_IMPORT_S = 2.0
@@ -117,11 +119,6 @@ class Engine:
         if response.status_code >= 400:
             raise RuntimeError(f"{method} {path} -> {response.status_code}: {response.text[:300]}")
         return response
-
-    def health(self) -> None:
-        response = self.client.get(f"{V1}/health", headers=AUTH)
-        if response.status_code != 200:
-            raise RuntimeError(f"GET /health -> {response.status_code}: {response.text[:300]}")
 
     def inspect(self, path: Path) -> dict[str, Any]:
         response = self.call("POST", f"{self.url}/imports", paths=[str(path)])
@@ -337,47 +334,80 @@ def measure_startup(repeats: int) -> list[Metric]:
     ]
 
 
-def _import_job(engine: Engine, csv_path: Path, box: dict[str, Any], done: threading.Event) -> None:
+@contextmanager
+def engine_process() -> Generator[Callable[..., Any], None, None]:
+    """The engine as the app runs it, in its own process: ``call(method, path, body)``.
+
+    In-process, the probe and TestClient's threads would compete with the import for one
+    interpreter lock, and the time measured would be mostly theirs.
+    """
+    process = subprocess.Popen(
+        [sys.executable, "-m", "vibechem_engine.api"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
     try:
-        box["inspected"] = engine.inspect(csv_path)
+        assert process.stdout is not None
+        hello = json.loads(process.stdout.readline())
+        headers = {"Authorization": f"Bearer {hello['token']}", "Content-Type": "application/json"}
+        local = threading.local()  # one kept-alive connection per thread, as in the app
+
+        def call(method: str, path: str, body: Any = None) -> Any:
+            if not hasattr(local, "connection"):
+                local.connection = http.client.HTTPConnection(
+                    "127.0.0.1", hello["port"], timeout=60
+                )
+            payload = None if body is None else json.dumps(body)
+            local.connection.request(method, f"{V1}{path}", payload, headers)
+            response = local.connection.getresponse()
+            data = response.read()
+            if response.status >= 400:
+                raise RuntimeError(f"{method} {path} -> {response.status}: {data[:300]!r}")
+            return json.loads(data) if data else None
+
+        yield call
+    finally:
+        process.kill()
+        process.wait()
+
+
+def _import_job(
+    call: Callable[..., Any], url: str, csv_path: Path, box: dict[str, Any], done: threading.Event
+) -> None:
+    try:
+        call("POST", f"{url}/imports", {"paths": [str(csv_path)]})
     except BaseException as exc:  # noqa: BLE001 (re-raised in the main thread)
         box["error"] = exc
     finally:
         done.set()
 
 
-def measure_health_during_import(
-    engine: Engine, csv_path: Path, repeats: int, notes: str
-) -> Metric:
-    """Worst ``GET /health`` latency while a 1,000 x 1,500 CSV import runs."""
+def measure_health_during_import(workdir: Path, csv_path: Path, repeats: int, notes: str) -> Metric:
+    """Worst ``GET /health`` latency while a CSV import runs in the same engine."""
     samples: list[float] = []
-    for trial in range(repeats):
-        done = threading.Event()
-        box: dict[str, Any] = {}
-        thread = threading.Thread(
-            target=_import_job, args=(engine, csv_path, box, done), daemon=True
+    workdir.mkdir(parents=True, exist_ok=True)
+    with engine_process() as call:
+        project = call(
+            "POST", "/projects", {"path": str(workdir / "project.vibechem"), "name": "Bench"}
         )
-        thread.start()
-        latencies: list[float] = []
-        while not done.is_set():
-            started = time.perf_counter()
-            response = engine.client.get(f"{V1}/health", headers=AUTH)
-            latencies.append(time.perf_counter() - started)
-            if response.status_code != 200:
-                raise RuntimeError(f"health -> {response.status_code}")
-        thread.join(timeout=60)
-        if "error" in box:
-            raise RuntimeError(f"concurrent import failed: {box['error']!r}")
-        inspected = box.get("inspected")
-        if not isinstance(inspected, dict):
-            raise TypeError("concurrent import returned no table")
-        if not latencies:  # import finished before the first probe: still record one
-            started = time.perf_counter()
-            engine.health()
-            latencies.append(time.perf_counter() - started)
-        samples.append(max(latencies))
-        dataset = engine.commit(inspected, f"health_{trial}")
-        engine.delete_dataset(str(dataset["dataset_id"]))
+        url = f"/projects/{project['project_id']}"
+        for _ in range(repeats):
+            done = threading.Event()
+            box: dict[str, Any] = {}
+            thread = threading.Thread(
+                target=_import_job, args=(call, url, csv_path, box, done), daemon=True
+            )
+            thread.start()
+            latencies: list[float] = []
+            while not latencies or not done.is_set():
+                started = time.perf_counter()
+                call("GET", "/health")
+                latencies.append(time.perf_counter() - started)
+            thread.join(timeout=60)
+            if "error" in box:
+                raise RuntimeError(f"concurrent import failed: {box['error']!r}")
+            samples.append(max(latencies))
     return Metric(
         "health_during_import",
         "Engine /health during concurrent import",
@@ -546,15 +576,14 @@ def measure_all(settings: Settings, workdir: Path) -> list[Metric]:
     xlsx_path = workdir / f"table_{xlsx_rows}x{xlsx_cols}.xlsx"
     write_bench_table(xlsx_path, xlsx_rows, xlsx_cols, settings.seed + 1)
 
-    with open_engine(workdir / "health", settings.workers) as engine:
-        metrics.append(
-            measure_health_during_import(
-                engine,
-                csv_path,
-                settings.repeats,
-                f"during {csv_notes} import",
-            )
+    health_path = workdir / f"table_{IMPORT_ROWS}x{HEALTH_COLS}.csv"
+    write_bench_table(health_path, IMPORT_ROWS, HEALTH_COLS, settings.seed + 2)
+    health_notes = f"{IMPORT_ROWS}x{HEALTH_COLS} CSV ({health_path.stat().st_size / 1e6:.1f} MB)"
+    metrics.append(
+        measure_health_during_import(
+            workdir / "health", health_path, settings.repeats, f"during {health_notes} import"
         )
+    )
     with open_engine(workdir / "imports", settings.workers) as engine:
         metrics.append(
             measure_import(

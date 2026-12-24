@@ -179,7 +179,7 @@ async def _authenticated(ws: WebSocket, token: str) -> bool:
     return (
         message.get("type") == "auth"
         and isinstance(given, str)
-        and secrets.compare_digest(given.encode(), token.encode())
+        and secrets.compare_digest(given.encode("utf-8", "replace"), token.encode())
     )
 
 

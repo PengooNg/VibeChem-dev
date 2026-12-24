@@ -86,6 +86,7 @@ _log = logging.getLogger(__name__)
 
 EXPORT_FORMAT_UNAVAILABLE = "EXPORT_FORMAT_UNAVAILABLE"
 PROJECT_PATH_NOT_WRITABLE = "PROJECT_PATH_NOT_WRITABLE"
+LINKED_FILES_SKIPPED = "LINKED_FILES_SKIPPED"  # preflight warning of a .vcz (R144 d)
 _MAX_NAME_BYTES = 510 if os.name == "nt" else 255  # 255 UTF-16 units, or 255 bytes
 
 
@@ -192,13 +193,19 @@ def _versions() -> dict[str, str]:
     return versions
 
 
-def _write_project_vcz(project_dir: Path, output_path: Path, *, include_cache: bool) -> None:
-    """Archive ``project_dir`` into ``output_path`` atomically, never following symlinks."""
+def _write_project_vcz(
+    project_dir: Path, output_path: Path, *, include_cache: bool
+) -> dict[str, Any] | None:
+    """Archive ``project_dir`` into ``output_path`` atomically, never following links.
+
+    Returns a preflight that names the links left out (symlinks and Windows junctions; what
+    they point to lies outside the project), or ``None`` without any. A missing output folder
+    is an ``OSError``: it may be mistyped, so it is not created.
+    """
     project_root = project_dir.resolve()
     target = output_path.resolve()
     parent = target.parent
-    if not parent.exists():
-        parent.mkdir(parents=True, exist_ok=True)
+    linked: list[str] = []
     if target.exists() and target.is_dir():
         raise IsADirectoryError(f"Output path is a directory: {target}")
 
@@ -217,23 +224,34 @@ def _write_project_vcz(project_dir: Path, output_path: Path, *, include_cache: b
                 kept_dirs: list[str] = []
                 for dname in sorted(dirnames):
                     child = current / dname
-                    if child.is_symlink():
-                        continue
                     if not include_cache and rel_dir == Path() and dname == "cache":
+                        continue
+                    if child.is_symlink() or child.is_junction():
+                        linked.append((rel_dir / dname).as_posix())
                         continue
                     kept_dirs.append(dname)
                 dirnames[:] = kept_dirs
 
                 for fname in sorted(filenames):
                     fpath = current / fname
-                    if fpath.is_symlink():
-                        continue
                     arcname = fpath.relative_to(project_root).as_posix()
+                    if fpath.is_symlink():
+                        linked.append(arcname)
+                        continue
                     zf.write(fpath, arcname)
         tmp_path.replace(target)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+    if not linked:
+        return None
+    _log.warning("%s leaves out %d linked files or folders: %s", target, len(linked), linked)
+    return {
+        "warnings": [LINKED_FILES_SKIPPED],
+        "warning_details": [
+            {"code": LINKED_FILES_SKIPPED, "value": name, "limit": None} for name in linked
+        ],
+    }
 
 
 class Exports:
@@ -252,8 +270,8 @@ class Exports:
         *,
         include_cache: bool,
     ) -> dict[str, Any]:
-        def write() -> None:
-            _write_project_vcz(project_dir, output_path, include_cache=include_cache)
+        def write() -> dict[str, Any] | None:
+            return _write_project_vcz(project_dir, output_path, include_cache=include_cache)
 
         return self.start(project_id, output_path, write)
 
@@ -265,7 +283,7 @@ class Exports:
     ) -> dict[str, Any]:
         """Run ``write`` in a thread as export ``exp_…``; its errors become the job's problem.
 
-        A writer may return a preflight dict (figure exports); it becomes the job's
+        A writer may return a preflight dict (figure and project exports); it becomes the job's
         ``preflight`` on success. Writers returning ``None`` leave it ``None``.
         """
         export_id = new_id("exp")

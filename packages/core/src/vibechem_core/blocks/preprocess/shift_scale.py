@@ -20,8 +20,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from vibechem_core.block import Block, Param, port
+import numpy as np
+
+from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.data import SpectralDataset
+from vibechem_core.errors import ParamError
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,17 @@ class ShiftScale(Block):
 
     def apply(self, spectra: SpectralDataset, params: ShiftScaleParams) -> SpectralDataset:
         # Step 1: scale * x + offset on the whole matrix
-        X_new = params.scale * spectra.X + params.offset
+        with np.errstate(over="ignore"):
+            X_new = params.scale * spectra.X + params.offset
+        if np.isinf(X_new).any():
+            too_large = "scale" if abs(params.scale) > abs(params.offset) else "offset"
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {
+                    "param_id": too_large,
+                    "reason": "constraint",
+                    "constraint": "scale * x + offset must be a finite number",
+                },
+            )
         step = f"ShiftScale(offset={params.offset:g}, scale={params.scale:g})"
         return spectra.with_X(X_new, step=step)

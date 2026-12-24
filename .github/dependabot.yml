@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Dependabot (TECH_STACK.md §9): one grouped PR per ecosystem per month, against `main`.
+# Dependabot (TECH_STACK.md §9): one grouped PR per ecosystem per week, against `main`.
 # Quan merges it when CI is green; it reaches the phase branch through a [SYNC] PR.
 version: 2
 updates:
@@ -7,7 +7,7 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: monthly
+      interval: weekly
     groups:
       github-actions:
         patterns: ["*"]
@@ -16,7 +16,7 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: monthly
+      interval: weekly
     groups:
       python:
         patterns: ["*"]
@@ -25,7 +25,7 @@ updates:
     directory: /app
     target-branch: main
     schedule:
-      interval: monthly
+      interval: weekly
     groups:
       app:
         patterns: ["*"]

@@ -195,3 +195,15 @@ _OLD: dict[str, Any] = {
     "datasets": [],
     "pipelines": [],
 }
+
+
+def test_a_mistyped_parent_folder_is_not_created(
+    client: TestClient, auth: dict[str, str], tmp_path: Path
+) -> None:
+    """U14: only the project folder itself may be new."""
+    path = tmp_path / "Dokuments" / "mine.vibechem"
+    body = {"path": str(path), "name": "mine"}
+    response = client.post("/api/v1/projects", json=body, headers=auth)
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "PROJECT_PATH_NOT_FOUND"
+    assert not path.parent.exists()

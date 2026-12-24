@@ -49,11 +49,12 @@ def _now() -> datetime:
 
 
 def create_project(path: Path, name: str) -> ProjectFile:
-    """Create the project folder at ``path`` (missing parents too) and its ``project.json``.
+    """Create the project folder at ``path`` and its ``project.json``.
 
-    ``409 PROJECT_PATH_NOT_EMPTY`` if ``path`` exists and is not an empty folder;
-    ``422 PROJECT_PATH_NOT_WRITABLE`` if the folder cannot be read or written (a
-    failed create may leave empty sub-folders behind).
+    ``422 PROJECT_PATH_NOT_FOUND`` if the folder it goes in is missing: the path may be
+    mistyped, so only the project folder itself is made. ``409 PROJECT_PATH_NOT_EMPTY``
+    if ``path`` exists and is not an empty folder; ``422 PROJECT_PATH_NOT_WRITABLE`` if the
+    folder cannot be read or written (a failed create may leave empty sub-folders behind).
     """
     stamp = _now().strftime("%Y-%m-%dT%H:%M:%SZ")
     project = ProjectFile(
@@ -65,6 +66,10 @@ def create_project(path: Path, name: str) -> ProjectFile:
         datasets=(),
         pipelines=(),
     )
+    if not path.parent.is_dir():
+        raise ApiError(
+            422, PROJECT_PATH_NOT_FOUND, "No such folder", {"path": path.parent.as_posix()}
+        )
     try:
         if path.exists() and (not path.is_dir() or any(path.iterdir())):
             raise ApiError(

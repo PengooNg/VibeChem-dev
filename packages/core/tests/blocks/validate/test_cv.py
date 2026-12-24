@@ -470,9 +470,10 @@ def test_no_fold_with_two_classes_is_an_error() -> None:
     fold = folds.folds[0]
     runs = [FoldRun(f, one_class_state(data, fold), data.rows(f.validation)) for f in folds.folds]
     model = PLSDA().fit(data, parse_params(PLSDAParams, {"n_components": 3}))
-    with warnings.catch_warnings(), pytest.raises(BlockInputError) as info:
+    with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        CrossValidation().apply(model, folds, CVParams(), runs)
+        with pytest.raises(BlockInputError) as info:
+            CrossValidation().apply(model, folds, CVParams(), runs)
     assert info.value.code == BLOCK_CONSTANT_RESPONSE
 
 

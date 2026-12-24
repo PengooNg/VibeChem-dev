@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import csv
 import json
+import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -202,3 +204,17 @@ def test_json_number_formatting_is_plain() -> None:
     assert "NaN" not in payload
     assert json.loads(payload)["metrics"][0]["limit_s"] == 0.2
     assert bench.format_table(report).endswith("OVERALL: PASS")
+
+
+def test_workflows_call_bench_with_options_it_has() -> None:
+    """The nightly job once kept the options of an older bench.py and failed at once."""
+    folder = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    calls = [
+        call
+        for file in sorted(folder.glob("*.yml"))
+        for call in re.findall(r"scripts/bench\.py( -[^|\n]*)", file.read_text(encoding="utf-8"))
+    ]
+    assert calls
+    for call in calls:
+        args = bench.build_parser().parse_args(shlex.split(call))
+        assert args.check, call

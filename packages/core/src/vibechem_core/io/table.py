@@ -115,6 +115,8 @@ MONOTONIC_FIRST_COLUMN = "strictly_monotonic_first_column"
 
 TableFormat = Literal["csv", "tsv", "xlsx", "jcamp", "spc", "spa", "perkinelmer", "wdf", "opus"]
 
+MAX_XLSX_BYTES = 2 * 1024**3
+"""Largest unpacked size of an Excel file read (as ``MAX_MODEL_BYTES`` of a model package)."""
 _TEXT_EXTENSIONS = {".csv": None, ".txt": None, ".dpt": None, ".tsv": "\t", ".tab": "\t"}
 _EXCEL_EXTENSIONS = {".xlsx", ".xlsm"}
 
@@ -455,6 +457,9 @@ def _open_xlsx(path: Path) -> Generator[Workbook]:
     try:
         # A file object, not the path: openpyxl refuses paths without an Excel extension.
         with path.open("rb") as file:
+            with zipfile.ZipFile(file) as archive:
+                _check_unpacked_size(archive)
+            file.seek(0)
             workbook = openpyxl.load_workbook(
                 file, read_only=True, data_only=True, keep_links=False
             )
@@ -489,8 +494,16 @@ def _read_xlsx_rows(
     return rows, name, names
 
 
+def _check_unpacked_size(archive: zipfile.ZipFile) -> None:
+    """``ValueError`` for a zip bomb (no entry can give more than its declared size)."""
+    size = sum(entry.file_size for entry in archive.infolist())
+    if size > MAX_XLSX_BYTES:
+        raise ValueError(f"the file unpacks to {size} bytes, more than {MAX_XLSX_BYTES}")
+
+
 def _worksheet_parts(archive: zipfile.ZipFile) -> dict[str, str]:
     """Name → archive member of every worksheet (not chart sheets), in file order."""
+    _check_unpacked_size(archive)
     links = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
     members = {
         link.attrib["Id"]: posixpath.normpath(posixpath.join("/xl", link.attrib["Target"]))[1:]
