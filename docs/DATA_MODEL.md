@@ -900,7 +900,7 @@ Core: `vibechem_core.data.FoldSet` with `Fold(fold, repeat, train, validation)` 
 | `predictions` | Table \| null | Columns `row_index`, `sample_id`, `fold`, `repeat`, `y_true_<col>`, `y_pred_<col>` (classification: `class_true`, `class_pred`, `score_<class>`; SIMCA also `member_<class>` (bool), *proposed T6.08b*, METHODS.md#simca) |
 | `candidates` | Table \| null | `search` / `nested_cv`: one row per parameter candidate with its metrics |
 | `leakage_safe` | bool | Copied from validation (§2.6) |
-| `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution) |
+| `details` | JSON object | Block-specific (e.g. LV curve, permutation distribution). `validate.compare`: `replicates` (`averaged` \| `none` \| `mismatch`) and `n_replicates` (int \| null) say whether the p-values count a replicate once (METHODS.md#model-comparison) |
 
 Summary `content` = the `metrics`, `y_unit`, `leakage_safe` object already shown in §2.8, plus `kind` and `per_column` (§2.8, proposed T6.00a).
 Core: `vibechem_core.data.Results` (same fields; `predictions` and `candidates` are column name → NumPy array mappings like every core table) *(proposed T2.10a)*. Classification metric names: METHODS.md §8 (N22, proposed T2.10a).

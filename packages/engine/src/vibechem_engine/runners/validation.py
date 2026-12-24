@@ -103,6 +103,7 @@ __all__ = [
     "fixed_path",
     "model_pipeline",
     "model_run",
+    "replicates",
     "search_outcome",
     "steps_before",
     "validation_registry",
@@ -604,6 +605,14 @@ def best_of_rounds(
 _FOLD_OF = ("row_index", "sample_id", "fold", "repeat")
 
 
+def replicates(rows: object) -> dict[str, str] | None:
+    """The ``group_id`` of each sample ID of ``rows``, for ``validate.compare``; ``None`` when
+    ``rows`` are no spectra or have no groups. An empty label names no replicate."""
+    if not isinstance(rows, SpectralDataset) or rows.group_ids is None:
+        return None
+    return {s: g for s, g in zip(rows.sample_ids, rows.group_ids, strict=True) if g}
+
+
 def comparison(
     results: Results,
     tested: Sequence[Tested],
@@ -699,7 +708,7 @@ def _rank(
         with WARNINGS_LOCK, warnings.catch_warnings():
             warnings.simplefilter("ignore")  # it drops no row: the rows are the same
             compared = ModelComparison().apply(
-                [cv_of[k] for k in same], ModelComparisonParams(), units=units
+                [cv_of[k] for k in same], ModelComparisonParams(), units=[units] * len(same)
             )
     except VibeChemError:  # fewer than three samples or replicates: there is nothing to test
         return

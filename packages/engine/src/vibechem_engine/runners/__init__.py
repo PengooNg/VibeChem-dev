@@ -110,6 +110,7 @@ from vibechem_core.blocks.validate import (
     ValidationParams,
     ValidationTest,
 )
+from vibechem_core.blocks.validate.compare import ModelComparison
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
@@ -178,6 +179,7 @@ from vibechem_engine.runners.validation import (
     fixed_path,
     model_pipeline,
     model_run,
+    replicates,
     search_outcome,
     seed_names,
     steps_before,
@@ -610,6 +612,8 @@ def _steps(
                 inputs.append((key, deps.index(i.task_id), i.output))
             else:
                 values[key] = done[i.task_id].values[i.output]
+        if node["block_id"] == ModelComparison.block_id:
+            values["units"] = [_judged_replicates(i.task_id, compiled, by_id, done) for i in task.inputs]  # fmt: skip
         replay: tuple[ReplayStep, ...] | VibeChemError = ()
         if task.kind == "run" and node["block_id"] == TEST_SET:
             try:
@@ -1622,13 +1626,33 @@ def _validate(
     out = execute_task(node_seed, _Spec(registry.get(VALIDATION), "run", node.get("params", {}), (), values, None, None))  # fmt: skip
     results = cast(Results, out.values["results"])
     source, port_id = plan.source
-    rows = done[f"{source}:run"].values[port_id]
-    units = None
-    if isinstance(rows, SpectralDataset) and rows.group_ids is not None:
-        units = dict(zip(rows.sample_ids, rows.group_ids, strict=True))
+    units = replicates(done[f"{source}:run"].values[port_id])
     results = replace(results, details=comparison(results, tested, seconds, units))
     unique = {str(w): w for w in (*(w for x in tested for w in x.warnings), *out.warnings)}
     return TaskOutput({**out.values, "results": results}, tuple(unique.values()))
+
+
+def _judged_replicates(
+    task_id: str,
+    compiled: CompiledPipeline,
+    by_id: Mapping[str, Task],
+    done: Mapping[str, TaskOutput],
+) -> dict[str, str] | None:
+    """The replicate of each row that the validation or test-set task ``task_id`` judged, by
+    sample ID: from the ``Spectra`` its folds index, or its own test ``spectra``. ``None`` when
+    those rows name no replicates."""
+    node_id = task_id.split(":", 1)[0]
+    if (plan := compiled.fold_plans.get(node_id)) is not None:
+        at = plan.source.task_id, plan.source.output
+    elif (checked := compiled.validations.get(node_id)) is not None:
+        at = f"{checked.source[0]}:run", checked.source[1]
+    else:
+        spectra = [i for i in by_id[task_id].inputs if i.port_id == "spectra"]
+        if not spectra:
+            return None
+        at = spectra[0].task_id, spectra[0].output
+    out = done.get(at[0])
+    return None if out is None else replicates(out.values.get(at[1]))
 
 
 def _named_seed(root: int, name: str) -> int:

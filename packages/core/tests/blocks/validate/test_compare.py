@@ -415,12 +415,39 @@ def test_replicate_spectra_count_once() -> None:
     units = {c: c.partition("_")[0] for c in copies}
     params = ModelComparisonParams()
     [want] = ModelComparison().apply(once, params)["results"].details["pairs"]
-    [got] = ModelComparison().apply(thrice, params, units=units)["results"].details["pairs"]
+    [got] = ModelComparison().apply(thrice, params, units=[units] * 2)["results"].details["pairs"]
     for name in ("voet_p_value", "ttest_p_value", "wilcoxon_p_value", "rmse_a", "rmse_b"):
         assert got[name] == pytest.approx(want[name], rel=1e-9), name
 
     with pytest.raises(BlockInputError) as two:
         ModelComparison().apply(
-            thrice, params, units={c: "x" if c[1] < "3" else "y" for c in copies}
+            thrice, params, units=[{c: "x" if c[1] < "3" else "y" for c in copies}] * 2
         )
     assert two.value.code == BLOCK_STATS_INSUFFICIENT_SAMPLES
+
+
+def test_replicates_are_averaged_only_when_every_result_names_the_same() -> None:
+    """Audit F18: never a wrong merge, and ``details`` says what was done."""
+    rng = np.random.default_rng(5)
+    ids = [f"s{i}" for i in range(9)]
+    models = [_results(ids, [0.0] * 9, list(rng.normal(size=9))) for _ in range(2)]
+    units = {s: f"r{i // 3}" for i, s in enumerate(ids)}
+    unnamed = {k: v for k, v in units.items() if k != "s8"}
+
+    def details(*given: dict[str, str] | None) -> dict[str, Any]:
+        out = ModelComparison().apply(models, ModelComparisonParams(), units=given or None)
+        return dict(out["results"].details)
+
+    plain = details()
+    assert (plain["replicates"], plain["n_replicates"]) == ("none", None)
+    assert details(None, None) == plain
+    same = details(units, units)
+    assert (same["replicates"], same["n_replicates"], same["n_samples"]) == ("averaged", 3, 9)
+    assert same["pairs"] != plain["pairs"]
+    for given in (
+        (units, None),
+        (units, {**units, "s0": "r1"}),
+        (units, unnamed),
+        (unnamed, unnamed),
+    ):
+        assert details(*given) == {**plain, "replicates": "mismatch"}
