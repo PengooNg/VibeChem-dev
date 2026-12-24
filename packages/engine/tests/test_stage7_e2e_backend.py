@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+import numpy.typing as npt
 import pytest
 from fastapi.testclient import TestClient
 
@@ -687,6 +688,30 @@ def test_a_failing_choice_leaves_its_siblings() -> None:
     alone = _run(_doc([n for n in nodes if n["node_id"] != "nd_ok"], ["nd_src nd_sg", "nd_sg nd_pls", "nd_pls nd_val"]))  # fmt: skip
     assert alone.status == "failed"
     assert isinstance(alone.errors["nd_val:run"], VibeChemError)
+
+
+def test_compare_models_counts_a_replicate_once() -> None:
+    """Audit F18: the p-value against the best model took every spectrum as independent."""
+    data = _data()
+    group_ids = [f"r{i // 4}" for i in range(data.n_samples)]
+    nodes = [SRC, _node("nd_a", "model.pls", PLS), _node("nd_b", "model.ridge", {"alpha": 10.0}), _val(K4)]  # fmt: skip
+    doc = _doc(nodes, ["nd_src nd_a", "nd_src nd_b", "nd_a nd_val", "nd_b nd_val"])
+    results = _results(_run(doc, {"gas": replace(data, group_ids=group_ids)}))
+    [p_value] = [r["p_value"] for r in results.details["comparison"] if not r["is_best"]]
+
+    squared: list[npt.NDArray[np.float64]] = []
+    for node_id in ("nd_a", "nd_b"):
+        one = _doc([n for n in nodes if n["node_id"] in ("nd_src", node_id, "nd_val")], [f"nd_src {node_id}", f"{node_id} nd_val"])  # fmt: skip
+        table = _results(_run(one, {"gas": replace(data, group_ids=group_ids)})).predictions
+        assert table is not None
+        error = np.empty(data.n_samples)
+        error[table["row_index"]] = table["y_pred_octane"] - table["y_true_octane"]
+        squared.append((error**2).reshape(-1, 4).mean(axis=1))  # one value per replicate
+    d = squared[0] - squared[1]
+    signs = np.array(list(itertools.product((-1.0, 1.0), repeat=d.size)))
+    exact = np.mean(np.abs((signs * d).mean(axis=1)) >= abs(d.mean()) - 1e-15)
+    assert d.size == 10
+    assert p_value == pytest.approx(exact, abs=1e-12)
 
 
 # ---- Through the API, on worker processes --------------------------------------------------

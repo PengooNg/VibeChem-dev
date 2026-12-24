@@ -239,7 +239,10 @@ def test_fold_block_and_cv_become_one_validation_node(
     new = _upgraded(tmp_path, doc)
     val = _nodes(new)["nd_val"]
     assert set(_nodes(new)) == {"nd_src", "nd_pre", "nd_pls", "nd_val"}
-    assert (val["block_id"], val["block_version"]) == ("validate.validation", "1.0.0")
+    assert (val["block_id"], val["block_version"]) == (
+        "validate.validation",
+        ValidationBlock.version,
+    )
     assert val["tests"] == [{"id": "t1", "type": kind, "params": params}]
     assert parse_tests(val["tests"])[0].params == params
     assert (val["params"], val["label"], val["notes"], val["auto_run"]) == (

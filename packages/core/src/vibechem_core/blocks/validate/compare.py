@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -162,7 +162,12 @@ class ModelComparison(Block):
         results: Sequence[Results],
         params: ModelComparisonParams,
         rng: np.random.Generator | None = None,
+        *,
+        units: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
+        """``units`` (engine only: a ``Results`` names no replicates) gives the replicate of each
+        sample ID. The tests then compare one mean squared error per replicate, because the
+        spectra of one replicate are not independent; the RMSEs stay those of all rows."""
         # Step 1: Validate inputs and resolve the regression y column
         n_models = len(results)
         if n_models < 2:
@@ -224,6 +229,24 @@ class ModelComparison(Block):
             np.array([data[1][sid] for sid in common], dtype=np.float64) for data in model_data
         ]
 
+        n_units = n_common
+        tested = e2_models
+        if units is not None:
+            codes = np.unique([units.get(sid, sid) for sid in common], return_inverse=True)[1]
+            size = np.bincount(codes)
+            n_units = int(size.size)
+            tested = [np.bincount(codes, weights=e2) / size for e2 in e2_models]
+            if n_units < 3:
+                raise BlockInputError(
+                    BLOCK_STATS_INSUFFICIENT_SAMPLES,
+                    {
+                        "test": "model_comparison",
+                        "reason": "too_few_samples",
+                        "minimum": 3,
+                        "found": n_units,
+                    },
+                )
+
         # Step 3: Pairwise van der Voet, paired t-test and Wilcoxon tests
         gen = rng if rng is not None else np.random.default_rng(params.seed)
         pairs: list[dict[str, Any]] = []
@@ -231,26 +254,25 @@ class ModelComparison(Block):
         mode = "exact"
         for i in range(n_models):
             for j in range(i + 1, n_models):
-                e2_a = e2_models[i]
-                e2_b = e2_models[j]
+                rmse_a = float(math.sqrt(float(np.mean(e2_models[i]))))
+                rmse_b = float(math.sqrt(float(np.mean(e2_models[j]))))
+                e2_a, e2_b = tested[i], tested[j]
                 d = e2_a - e2_b
-                rmse_a = float(math.sqrt(float(np.mean(e2_a))))
-                rmse_b = float(math.sqrt(float(np.mean(e2_b))))
                 mean_d = float(np.mean(d))
                 t_obs = abs(mean_d)
                 eps = 1e-15 * max(1.0, t_obs)
-                if n_common <= 12 and (1 << n_common) <= params.n_perm:
-                    bit = np.arange(1 << n_common)
-                    signs = np.where(((bit[:, None] >> np.arange(n_common)) & 1) == 1, 1.0, -1.0)
+                if n_units <= 12 and (1 << n_units) <= params.n_perm:
+                    bit = np.arange(1 << n_units)
+                    signs = np.where(((bit[:, None] >> np.arange(n_units)) & 1) == 1, 1.0, -1.0)
                     means = (signs * d).mean(axis=1)
                     count = int(np.count_nonzero(np.abs(means) >= t_obs - eps))
-                    p_voet = count / (1 << n_common)
+                    p_voet = count / (1 << n_units)
                     mode = "exact"
                 else:
                     count = 0
                     for start in range(0, params.n_perm, 256):
                         size = min(256, params.n_perm - start)
-                        signs = gen.choice(np.array([-1.0, 1.0]), size=(size, n_common))
+                        signs = gen.choice(np.array([-1.0, 1.0]), size=(size, n_units))
                         means = (signs * d).mean(axis=1)
                         count += int(np.count_nonzero(np.abs(means) >= t_obs - eps))
                     p_voet = (count + 1) / (params.n_perm + 1)

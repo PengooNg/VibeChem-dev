@@ -66,7 +66,7 @@ _NIR_PLS: dict[str, Any] = {
         {
             "node_id": "nd_cv",
             "block_id": "validate.validation",
-            "block_version": "1.0.0",
+            "block_version": "1.0.1",
             "params": {},
             "position": {"x": 1080, "y": 120},
             "label": None,
@@ -206,7 +206,7 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
         {
             "node_id": "nd_cv",
             "block_id": "validate.validation",
-            "block_version": "1.0.0",
+            "block_version": "1.0.1",
             "params": {},
             "position": {"x": 820, "y": 120},
             "label": None,

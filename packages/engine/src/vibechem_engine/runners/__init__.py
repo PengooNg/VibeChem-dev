@@ -1612,7 +1612,12 @@ def _validate(
     values = {"model": [r.model for r in runs if r.model is not None], "model_runs": runs}
     out = execute_task(node_seed, _Spec(registry.get(VALIDATION), "run", node.get("params", {}), (), values, None, None))  # fmt: skip
     results = cast(Results, out.values["results"])
-    results = replace(results, details=comparison(results, tested, seconds))
+    source, port_id = plan.source
+    rows = done[f"{source}:run"].values[port_id]
+    units = None
+    if isinstance(rows, SpectralDataset) and rows.group_ids is not None:
+        units = dict(zip(rows.sample_ids, rows.group_ids, strict=True))
+    results = replace(results, details=comparison(results, tested, seconds, units))
     unique = {str(w): w for w in (*(w for x in tested for w in x.warnings), *out.warnings)}
     return TaskOutput({**out.values, "results": results}, tuple(unique.values()))
 

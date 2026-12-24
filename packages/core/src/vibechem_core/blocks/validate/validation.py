@@ -370,7 +370,7 @@ def cv_params(params: ValidationParams) -> dict[str, Any]:
 
 class ValidationBlock(Block):
     block_id = "validate.validation"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-cv"
     references = (
         "stone1974cv",

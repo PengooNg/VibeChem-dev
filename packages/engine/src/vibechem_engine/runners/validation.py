@@ -588,13 +588,17 @@ _FOLD_OF = ("row_index", "sample_id", "fold", "repeat")
 
 
 def comparison(
-    results: Results, tested: Sequence[Tested], seconds: Sequence[float]
+    results: Results,
+    tested: Sequence[Tested],
+    seconds: Sequence[float],
+    units: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """``results`` details with a ``comparison`` row per wired model, in edge order.
 
     The first fold test gives the headline number (``rmsecv``, or ``accuracy``), the fold
     errors and the p-values: those of ``validate.compare`` (van der Voet, Holm-adjusted over
-    all pairs of models) between a model and the best one. ``p_value`` is ``None`` for the best
+    all pairs of models) between a model and the best one, on one mean error per replicate
+    (``units``: sample ID -> ``group_id``) when the rows have replicates. ``p_value`` is ``None`` for the best
     model, for classes, for several Y columns and for models that failed or have other rows.
     ``runtime_s`` adds up the computing time of the model's own jobs, whatever ran beside them.
     """
@@ -639,14 +643,16 @@ def comparison(
                 "runtime_s": spent,
             }
         )  # fmt: skip
-    _rank(rows, cv_of)
+    _rank(rows, cv_of, units)
     steps = [
         {**e, "steps": [s._asdict() for s in t.steps]} for e, t in zip(entries, tested, strict=True)
     ]
     return {**results.details, "models": steps, "comparison": rows}
 
 
-def _rank(rows: list[dict[str, Any]], cv_of: Mapping[int, Results]) -> None:
+def _rank(
+    rows: list[dict[str, Any]], cv_of: Mapping[int, Results], units: Mapping[str, str] | None
+) -> None:
     """Mark the best row and give the others their p-value against it."""
 
     def real(k: int, name: str) -> bool:
@@ -675,8 +681,10 @@ def _rank(rows: list[dict[str, Any]], cv_of: Mapping[int, Results]) -> None:
     try:
         with WARNINGS_LOCK, warnings.catch_warnings():
             warnings.simplefilter("ignore")  # it drops no row: the rows are the same
-            compared = ModelComparison().apply([cv_of[k] for k in same], ModelComparisonParams())
-    except VibeChemError:  # fewer than three samples: there is nothing to test
+            compared = ModelComparison().apply(
+                [cv_of[k] for k in same], ModelComparisonParams(), units=units
+            )
+    except VibeChemError:  # fewer than three samples or replicates: there is nothing to test
         return
     pairs = cast(Results, compared["results"]).details["pairs"]
     names = {f"model_{i}": k for i, k in enumerate(same, start=1)}

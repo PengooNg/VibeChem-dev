@@ -402,3 +402,25 @@ def test_non_regression_or_non_finite_inputs_raise() -> None:
         ModelComparison().apply([regression, nan_res], ModelComparisonParams())
     assert exc3.value.code == BLOCK_MISSING_VALUES
     assert exc3.value.params["port_id"] == "results"
+
+
+def test_replicate_spectra_count_once() -> None:
+    """Audit F18: copies of the same rows made two models look clearly different."""
+    rng = np.random.default_rng(4)
+    a, b = rng.normal(size=7), rng.normal(size=7)
+    ids = [f"g{i}" for i in range(7)]
+    once = [_results(ids, [0.0] * 7, list(e)) for e in (a, b)]
+    copies = [f"{g}_{k}" for g in ids for k in range(3)]
+    thrice = [_results(copies, [0.0] * 21, list(np.repeat(e, 3))) for e in (a, b)]
+    units = {c: c.partition("_")[0] for c in copies}
+    params = ModelComparisonParams()
+    [want] = ModelComparison().apply(once, params)["results"].details["pairs"]
+    [got] = ModelComparison().apply(thrice, params, units=units)["results"].details["pairs"]
+    for name in ("voet_p_value", "ttest_p_value", "wilcoxon_p_value", "rmse_a", "rmse_b"):
+        assert got[name] == pytest.approx(want[name], rel=1e-9), name
+
+    with pytest.raises(BlockInputError) as two:
+        ModelComparison().apply(
+            thrice, params, units={c: "x" if c[1] < "3" else "y" for c in copies}
+        )
+    assert two.value.code == BLOCK_STATS_INSUFFICIENT_SAMPLES
