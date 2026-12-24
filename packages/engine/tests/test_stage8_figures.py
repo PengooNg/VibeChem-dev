@@ -19,7 +19,6 @@ from vibechem_engine.figures import (
     TEMPLATE_WIDTHS,
     FigureSpec,
     journal_presets,
-    recommended_formats,
     render_figure,
 )
 
@@ -167,11 +166,6 @@ def test_height_above_the_journal_maximum_warns() -> None:
     ]
     fits = _spec(template="custom", width_mm=89, height_mm=170, journal="nature")
     assert render_figure(fits, "svg")[1].warnings == []
-
-
-def test_recommended_formats() -> None:
-    assert recommended_formats("vector") == ("pdf", "svg")
-    assert recommended_formats("raster") == ("tiff", "png")
 
 
 def test_grid_rows_and_columns() -> None:

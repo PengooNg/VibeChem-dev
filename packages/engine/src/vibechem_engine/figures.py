@@ -51,7 +51,6 @@ __all__ = [
     "ResolvedFigure",
     "Series",
     "journal_presets",
-    "recommended_formats",
     "render_figure",
     "write_atomic",
     "write_figure",
@@ -98,11 +97,6 @@ def journal_presets() -> dict[str, JournalPreset]:
     """The publisher table (also imported by the app's figure composer)."""
     resource = importlib.resources.files("vibechem_engine") / "journal_presets.json"
     return TypeAdapter(dict[str, JournalPreset]).validate_json(resource.read_bytes())
-
-
-def recommended_formats(content: Literal["vector", "raster"]) -> tuple[str, ...]:
-    """Best formats for plots (``vector``) or images and spectral maps (``raster``)."""
-    return ("pdf", "svg") if content == "vector" else ("tiff", "png")
 
 
 class Series(_Strict):

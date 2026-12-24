@@ -1772,7 +1772,6 @@
       "sd": "均值 ± 标准差：{{mean}} ± {{sd}}",
       "count": "此处有 {{count}} 条光谱",
       "mean": "均值 {{mean}}",
-      "no_spectra": "选择一个带光谱输出的模块并运行流程，即可查看其光谱。",
       "loading": "正在加载光谱…",
       "failed": "无法加载光谱预览。",
       "label": "光谱图：{{y}} 对 {{x}}",
@@ -1789,8 +1788,7 @@
       "colour_by": "着色依据",
       "colour_none": "无",
       "resolution": "显示分辨率",
-      "resolution_auto": "自动",
-      "output_picker": "光谱输出"
+      "resolution_auto": "自动"
     },
     "validation": {
       "pred_vs_meas": "预测值对实测值",
@@ -2533,14 +2531,7 @@
     "promoted_empty": "尚未提升任何参数。请在组中选择一个模块并固定某个参数，它会显示在这里。",
     "pin_param": "将 {{name}} 提升到组",
     "unpin_param": "从组中移除 {{name}}",
-    "title": "检查器",
-    "learn_tab": "学习",
-    "learn_more": "了解更多",
-    "open": "打开检查器",
-    "close": "收起检查器",
-    "resize": "调整检查器面板大小",
     "empty": "在画布上选择一个模块即可编辑其参数。",
-    "multi": "已选择 {{count}} 个模块。请只选择一个模块进行查看。",
     "loading": "正在加载参数…",
     "no_params": "此模块没有参数。",
     "advanced": "高级",
@@ -2629,7 +2620,6 @@
   "run_error": {
     "unknown": "此模块因意外错误而失败。详情见引擎日志。",
     "code": "此模块运行失败（{{code}}）。",
-    "title": "失败原因",
     "run_failed": "运行失败（{{code}}）。"
   },
   "app_menu": {

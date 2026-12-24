@@ -1772,7 +1772,6 @@
       "sd": "trung bình ± SD: {{mean}} ± {{sd}}",
       "count": "{{count}} phổ tại đây",
       "mean": "trung bình {{mean}}",
-      "no_spectra": "Chọn khối có đầu ra Spectra và chạy pipeline để xem phổ.",
       "loading": "Đang tải phổ…",
       "failed": "Không tải được bản xem trước phổ.",
       "label": "Đồ thị phổ: {{y}} theo {{x}}",
@@ -1789,8 +1788,7 @@
       "colour_by": "Tô màu theo",
       "colour_none": "Không",
       "resolution": "Độ phân giải hiển thị",
-      "resolution_auto": "Tự động",
-      "output_picker": "Đầu ra phổ"
+      "resolution_auto": "Tự động"
     },
     "validation": {
       "pred_vs_meas": "Dự đoán so với đo đạc",
@@ -2533,14 +2531,7 @@
     "promoted_empty": "Chưa có tham số nào được đưa lên nhóm. Chọn một khối trong nhóm và ghim tham số để hiển thị ở đây.",
     "pin_param": "Đưa {{name}} lên nhóm",
     "unpin_param": "Gỡ {{name}} khỏi nhóm",
-    "title": "Thanh thuộc tính",
-    "learn_tab": "Tìm hiểu",
-    "learn_more": "Tìm hiểu thêm",
-    "open": "Mở thanh thuộc tính",
-    "close": "Thu gọn thanh thuộc tính",
-    "resize": "Đổi chiều rộng thanh thuộc tính",
     "empty": "Chọn một khối trên canvas để chỉnh sửa tham số.",
-    "multi": "Đang chọn {{count}} khối. Hãy chọn một khối để xem thuộc tính.",
     "loading": "Đang tải tham số…",
     "no_params": "Khối này không có tham số.",
     "advanced": "Nâng cao",
@@ -2629,7 +2620,6 @@
   "run_error": {
     "unknown": "Khối này lỗi do một sự cố không lường trước. Chi tiết có trong nhật ký của engine.",
     "code": "Khối này bị lỗi ({{code}}).",
-    "title": "Lý do lỗi",
     "run_failed": "Lần chạy thất bại ({{code}})."
   },
   "app_menu": {

@@ -1772,7 +1772,6 @@
       "sd": "mean ± SD: {{mean}} ± {{sd}}",
       "count": "{{count}} spectra here",
       "mean": "mean {{mean}}",
-      "no_spectra": "Select a block with a Spectra output and run the pipeline to see its spectra.",
       "loading": "Loading spectra…",
       "failed": "Could not load the spectra preview.",
       "label": "Spectra plot: {{y}} against {{x}}",
@@ -1789,8 +1788,7 @@
       "colour_by": "Colour by",
       "colour_none": "None",
       "resolution": "Display resolution",
-      "resolution_auto": "Auto",
-      "output_picker": "Spectra output"
+      "resolution_auto": "Auto"
     },
     "validation": {
       "pred_vs_meas": "Predicted vs measured",
@@ -2533,14 +2531,7 @@
     "promoted_empty": "No parameters promoted yet. Select a block in the group and pin a parameter to show it here.",
     "pin_param": "Promote {{name}} to the group",
     "unpin_param": "Take {{name}} off the group",
-    "title": "Inspector",
-    "learn_tab": "Learn",
-    "learn_more": "Learn more",
-    "open": "Open inspector",
-    "close": "Collapse inspector",
-    "resize": "Resize inspector dock",
     "empty": "Select a block on the canvas to edit its parameters.",
-    "multi": "{{count}} blocks selected. Select a single block to inspect.",
     "loading": "Loading parameters…",
     "no_params": "This block has no parameters.",
     "advanced": "Advanced",
@@ -2629,7 +2620,6 @@
   "run_error": {
     "unknown": "This block failed with an unexpected error. The engine log has the details.",
     "code": "This block failed ({{code}}).",
-    "title": "Why it failed",
     "run_failed": "The run failed ({{code}})."
   },
   "app_menu": {

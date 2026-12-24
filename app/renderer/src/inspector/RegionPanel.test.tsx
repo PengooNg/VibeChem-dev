@@ -9,12 +9,10 @@ import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY, useRun } from "@/state/run";
 
-import { InspectorDock } from "./InspectorDock";
 import { RegionPanel } from "./RegionPanel";
 import type { BlockDetail } from "./schema";
 
 const mockRequest = vi.hoisted(() => vi.fn());
-vi.mock("@/plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
@@ -42,12 +40,11 @@ const DETAIL = {
   ],
 } as unknown as BlockDetail;
 
-const node = (id: string, selected = false) => ({
+const node = (id: string) => ({
   id,
   type: "library" as const,
   position: { x: 0, y: 0 },
   data: { blockId: "preprocess.savgol" },
-  selected,
 });
 
 function wrap(ui: React.ReactElement) {
@@ -109,18 +106,5 @@ describe("RegionPanel", () => {
     wrap(<RegionPanel region={{ kind: "frame", id: "frm_4" }} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove frame" }));
     expect(usePipeline.getState().frames).toEqual([]);
-  });
-});
-
-describe("InspectorDock in a group", () => {
-  it("pins a parameter of a grouped block and keeps its note", async () => {
-    usePipeline.setState({ nodes: [node("nd_1", true), node("nd_2")] });
-    wrap(<InspectorDock />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Promote .* to the group$/ }));
-    expect(usePipeline.getState().groups[0]?.promoted_params).toHaveLength(2);
-    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
-      target: { value: "check window" },
-    });
-    expect(usePipeline.getState().nodes[0]?.data.notes).toBe("check window");
   });
 });
