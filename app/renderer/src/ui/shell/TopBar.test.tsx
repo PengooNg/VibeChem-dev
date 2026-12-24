@@ -298,6 +298,20 @@ describe("TopBar actions", () => {
       expect(pickFolder).toHaveBeenLastCalledWith("Choose an empty folder for the new project");
     });
   });
+
+  it("opens a project copy from the menu beside Open", async () => {
+    const pickProjectArchive = vi.fn().mockResolvedValue(null);
+    bridge({ pickProjectArchive } as Partial<Bridge>);
+    renderBar();
+    const item = await openMenu("More project options");
+    fireEvent.click(item(/Open project copy/));
+    await waitFor(() => {
+      expect(pickProjectArchive).toHaveBeenCalledWith(
+        "Choose a project copy (.vcz)",
+        "VibeChem project copy",
+      );
+    });
+  });
 });
 
 describe("Save & Export", () => {

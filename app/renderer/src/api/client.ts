@@ -31,6 +31,8 @@ declare global {
        */
       onEngineStatus?(listener: (status: unknown, crash?: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
+      /** File dialog for a project copy (.vcz): its path, or null when cancelled. */
+      pickProjectArchive?(title: string, filterName: string): Promise<string | null>;
       saveFile(
         title: string,
         defaultName: string,

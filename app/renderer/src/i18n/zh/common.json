@@ -2089,7 +2089,7 @@
       "path_not_empty": "此文件夹不为空。请为新项目选择空文件夹。",
       "path_not_writable": "VibeChem 无法写入此文件夹。请选择其他文件夹。",
       "path_not_found": "该文件夹不存在或其中没有 VibeChem 项目。请选择一个存在的文件夹；要打开项目，其中需要有 project.json 文件。",
-      "file_invalid": "无法读取此文件夹中的项目文件。请用副本恢复该文件，或选择其他项目。",
+      "file_invalid": "无法读取此项目。其文件可能已损坏，或来自更新版本的 VibeChem。请使用其他副本，或选择其他项目。",
       "already_open": "已打开另一个项目。请先将其关闭，再打开此项目。",
       "not_found": "此项目已未处于打开状态。请重新打开。"
     },
@@ -2247,6 +2247,10 @@
     "open": "打开项目",
     "pick_new": "为新项目选择一个空文件夹",
     "pick_open": "选择项目文件夹",
+    "open_archive": "打开项目副本 (.vcz)…",
+    "pick_archive": "选择项目副本 (.vcz)",
+    "pick_archive_filter": "VibeChem 项目副本",
+    "pick_archive_folder": "选择项目的存放位置（将在其中新建文件夹）",
     "save": {
       "saving": "正在保存…",
       "saved": "已保存"

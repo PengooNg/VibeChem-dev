@@ -6,7 +6,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EngineRequestError, getEngineConnection, request } from "./api/client";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
@@ -63,8 +62,9 @@ import { useCanvasView } from "./state/canvasView";
 import { dispatchCommand, registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { startRun, useExecution } from "./state/execution";
+import { openProjectAt } from "./state/openAt";
 import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
-import { flush, markSaved, useProject, validate } from "./state/project";
+import { useProject } from "./state/project";
 import { useCrashes, useEngineEvents } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
@@ -242,38 +242,10 @@ function EngineNotice() {
 }
 
 /** Opens the project and pipeline of a crashed session again (main/crashRecovery.ts). */
-async function restoreWork({ lastProjectPath: path, lastPipelineId }: RecoveryInfo): Promise<void> {
-  if (path === null) return;
-  const c = await getEngineConnection();
-  if (useProject.getState().project !== null) await flush(); // keep what was drawn meanwhile
-  useProject.setState({ project: null, save: null, error: null, checked: null });
-  const open = () => request(c, "post", "/api/v1/projects/open", { body: { path } });
-  const project = await open().catch(async (error: unknown) => {
-    const problem = error instanceof EngineRequestError ? error.problem : undefined;
-    const id = problem?.code === "PROJECT_ALREADY_OPEN" ? problem.params["project_id"] : undefined;
-    if (typeof id !== "string") throw error;
-    const at = { path: { project_id: id } };
-    // After a reload of the window the engine still holds the project; closing it would cancel
-    // its runs.
-    const held = await request(c, "get", "/api/v1/projects/{project_id}", at);
-    if (held.path === path) return held;
-    await request(c, "post", "/api/v1/projects/{project_id}/close", at);
-    return open();
-  });
-  const at = { project_id: project.project_id };
-  const { pipelines } = await request(c, "get", "/api/v1/projects/{project_id}/pipelines", {
-    path: at,
-  });
-  const last = pipelines.find((p) => p.pipeline_id === lastPipelineId) ?? pipelines[0];
-  if (last !== undefined) {
-    const doc = await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
-      path: { ...at, pipeline_id: last.pipeline_id },
-    });
-    usePipeline.getState().load(doc);
-    markSaved();
+async function restoreWork({ lastProjectPath, lastPipelineId }: RecoveryInfo): Promise<void> {
+  if (lastProjectPath !== null) {
+    await openProjectAt(lastProjectPath, { pipelineId: lastPipelineId });
   }
-  useProject.setState({ project, save: "saved" });
-  await validate();
 }
 
 /** The block that was running when the engine stopped, and the way to run it again. */

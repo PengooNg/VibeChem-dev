@@ -202,6 +202,10 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                 },
               },
               {
+                label: t("project.open_archive"),
+                onSelect: () => dispatchCommand("file.open_archive"),
+              },
+              {
                 label: t("project.new"),
                 ...shortcutOf("file.new_project"),
                 onSelect: () => {

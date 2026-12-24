@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld("vibechem", {
   },
   /** Folder dialog for a new or existing project: the path, or null when cancelled. */
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
+  /** File dialog for a project copy (.vcz): the path, or null when cancelled. */
+  pickProjectArchive: (title: string, filterName: string): Promise<unknown> =>
+    ipcRenderer.invoke("project:pick-archive", title, filterName),
   /** File dialog for data file(s) to import: the path(s), or null when cancelled. */
   pickDataFile: (
     title: string,

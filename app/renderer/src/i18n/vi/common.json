@@ -2089,7 +2089,7 @@
       "path_not_empty": "Thư mục này không trống. Hãy chọn một thư mục trống cho dự án mới.",
       "path_not_writable": "VibeChem không thể ghi vào thư mục này. Hãy chọn thư mục khác.",
       "path_not_found": "Không có thư mục này hoặc thư mục không chứa dự án VibeChem. Hãy chọn thư mục đang tồn tại; để mở dự án, thư mục phải có tệp project.json.",
-      "file_invalid": "Không đọc được tệp dự án trong thư mục này. Hãy khôi phục tệp từ bản sao, hoặc chọn dự án khác.",
+      "file_invalid": "Không đọc được dự án này. Tệp có thể bị hỏng hoặc thuộc phiên bản VibeChem mới hơn. Hãy dùng một bản sao khác, hoặc chọn dự án khác.",
       "already_open": "Một dự án khác đang mở. Hãy đóng dự án đó rồi mở dự án này.",
       "not_found": "Dự án này không còn được mở. Hãy mở lại."
     },
@@ -2247,6 +2247,10 @@
     "open": "Mở dự án",
     "pick_new": "Chọn một thư mục trống cho dự án mới",
     "pick_open": "Chọn thư mục dự án",
+    "open_archive": "Mở bản sao dự án (.vcz)…",
+    "pick_archive": "Chọn bản sao dự án (.vcz)",
+    "pick_archive_filter": "Bản sao dự án VibeChem",
+    "pick_archive_folder": "Chọn nơi đặt dự án (một thư mục mới sẽ được tạo ở đó)",
     "save": {
       "saving": "Đang lưu…",
       "saved": "Đã lưu"

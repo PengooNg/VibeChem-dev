@@ -55,6 +55,7 @@ __all__ = [
     "TablePreview",
     "TemplateEntry",
     "TemplateList",
+    "UnpackedProject",
     "Validation",
     "arrow",
     "documented",
@@ -149,6 +150,10 @@ class ProjectManifest(_Out):
     updated_at: str
     datasets: list[str]
     pipelines: list[str]
+
+
+class UnpackedProject(_Out):
+    path: str
 
 
 # §2.5 imports and datasets

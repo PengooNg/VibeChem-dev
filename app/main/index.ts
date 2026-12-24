@@ -450,6 +450,19 @@ void app.whenReady().then(() => {
       );
     },
   );
+  ipcMain.handle("project:pick-archive", (event, title: unknown, filterName: unknown) => {
+    if (!trusted(event)) throw new Error("project:pick-archive refused for an untrusted page");
+    return pickPaths(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openFile"],
+      filters: [
+        {
+          name: typeof filterName === "string" ? filterName : "VibeChem project archive",
+          extensions: ["vcz"],
+        },
+      ],
+    });
+  });
   ipcMain.handle("model:pick-file", (event, title: unknown, filterName: unknown) => {
     if (!trusted(event)) throw new Error("model:pick-file refused for an untrusted page");
     return pickPaths(event, {

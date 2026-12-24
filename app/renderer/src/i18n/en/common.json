@@ -2089,7 +2089,7 @@
       "path_not_empty": "This folder is not empty. Choose an empty folder for a new project.",
       "path_not_writable": "VibeChem cannot write to this folder. Choose another folder.",
       "path_not_found": "The folder is missing or holds no VibeChem project. Choose a folder that exists; to open a project, it needs a project.json file.",
-      "file_invalid": "The project file in this folder cannot be read. Restore the file from a copy, or choose another project.",
+      "file_invalid": "This project cannot be read. Its file may be damaged or from a newer version of VibeChem. Use another copy, or choose another project.",
       "already_open": "Another project is already open. Close it first, then open this one.",
       "not_found": "This project is no longer open. Open it again."
     },
@@ -2247,6 +2247,10 @@
     "open": "Open project",
     "pick_new": "Choose an empty folder for the new project",
     "pick_open": "Choose a project folder",
+    "open_archive": "Open project copy (.vcz)…",
+    "pick_archive": "Choose a project copy (.vcz)",
+    "pick_archive_filter": "VibeChem project copy",
+    "pick_archive_folder": "Choose where to put the project (it gets a new folder there)",
     "save": {
       "saving": "Saving…",
       "saved": "Saved"

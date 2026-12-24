@@ -108,6 +108,14 @@ describe("menuTemplate", () => {
     }
   });
 
+  it("offers to open a project copy (audit F11)", () => {
+    const command = vi.fn();
+    const item = itemOf("file.open_archive", { command });
+    expect(item?.label).toBe("Open project copy (.vcz)…");
+    click(item);
+    expect(command).toHaveBeenCalledWith({ id: "file.open_archive" });
+  });
+
   it("before the page reports its state, only text editing is enabled", () => {
     expect(itemOf("edit.undo")?.enabled).toBe(true);
     expect(itemOf("edit.paste")?.enabled).toBe(true);

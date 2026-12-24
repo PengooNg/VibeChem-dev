@@ -34,6 +34,7 @@ import {
   startRun,
   useExecution,
 } from "./execution";
+import { openProjectArchive } from "./openAt";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
 import { flush, newProject, openProject, useProject } from "./project";
 import { useRun } from "./run";
@@ -318,6 +319,17 @@ const DEFINITIONS = {
     defaultLabel: "Open project",
     shortcut: { display: "Ctrl/⌘+O", accelerator: "CmdOrCtrl+O" },
     execute: () => openProject(i18n.t("project.pick_open")),
+  },
+  "file.open_archive": {
+    menu: "file",
+    labelKey: "project.open_archive",
+    defaultLabel: "Open project copy (.vcz)…",
+    execute: () =>
+      openProjectArchive({
+        file: i18n.t("project.pick_archive"),
+        filter: i18n.t("project.pick_archive_filter"),
+        folder: i18n.t("project.pick_archive_folder"),
+      }),
   },
   "file.import_data": {
     menu: "file",

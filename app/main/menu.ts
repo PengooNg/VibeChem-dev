@@ -284,6 +284,7 @@ export function menuTemplate(
       submenu: [
         page("file.new_project", "project.new", { accelerator: "CmdOrCtrl+N" }),
         page("file.open_project", "project.open", { accelerator: "CmdOrCtrl+O" }),
+        page("file.open_archive", "project.open_archive"),
         separator,
         page("file.import_data", "import.button", { accelerator: "CmdOrCtrl+I" }),
         separator,
