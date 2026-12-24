@@ -166,6 +166,12 @@ export async function expectDataset(
   await closeBlockPanel(window);
 }
 
+/** Open or close the Jobs panel, behind the CPU · RAM button of the top bar. */
+export async function toggleJobs(window: Page): Promise<Locator> {
+  await window.getByTestId("resource-meter").locator('button[aria-haspopup="dialog"]').click();
+  return window.getByRole("region", { name: "Jobs" });
+}
+
 /** The Right drawer: a strip of four icons while it is closed, else a card with four tabs. */
 export const rightDrawer = (window: Page) =>
   window.getByRole("complementary", { name: "Data and results" });
@@ -276,7 +282,7 @@ async function canvasHasInk(plot: Locator): Promise<boolean> {
       if (ctx === null) return false;
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       const colours = new Set<string>();
-      for (let i = 0; i < pixels.length; i += 4 * 997) {
+      for (let i = 0; i < pixels.length; i += 4) {
         if ((pixels[i + 3] ?? 0) === 0) continue;
         colours.add(
           `${String(pixels[i])},${String(pixels[i + 1])},${String(pixels[i + 2])},${String(pixels[i + 3])}`,

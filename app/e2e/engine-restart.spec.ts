@@ -47,7 +47,7 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
       .first()
       .press("Enter");
     await clickNewProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
     const pipelines = join(folder, "pipelines");
     const file = async () => {
       const name = (await readdir(pipelines)).find((n) => n.endsWith(".vcp.json")) ?? "";
@@ -75,7 +75,7 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
       .getByRole("button", { name: "Savitzky–Golay", exact: true })
       .first()
       .press("Enter");
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
     await expect.poll(async () => (await file()) !== saved).toBe(true);
   } finally {
     await app.close();
