@@ -108,6 +108,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "pickDataFile",
         "pickFolder",
         "pickModelFile",
+        "pickProjectArchive",
         "printReportPdf",
         "profiles",
         "recoveryStatus",
