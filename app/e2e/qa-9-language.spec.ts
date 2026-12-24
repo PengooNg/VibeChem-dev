@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/qa-9-language.spec.ts — QA.md §9.1 item 9: the language is switched EN → JA → VI → EN;
-// each time the screens show that language's strings and no raw i18n key. (That every key exists in
-// all three languages is `pnpm check:i18n`.)
+// app/e2e/qa-9-language.spec.ts — QA.md §9.1 item 9: the language is switched EN → JA → VI → 简体中文
+// → EN; each time the screens show that language's strings and no raw i18n key. (That every key exists
+// in all four languages is `pnpm check:i18n`.)
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
 import { inspect } from "./pointer";
-import { blockPanel, nodeOnCanvas, openProject, withApp } from "./qa";
+import { blockPanel, clickAppMenu, nodeOnCanvas, openProject, withApp } from "./qa";
 import { seedSnvProject } from "./seed";
 
 const I18N = resolve(import.meta.dirname, "..", "renderer", "src", "i18n");
@@ -35,13 +35,13 @@ async function rawKeys(window: Page): Promise<string[]> {
   return [...new Set(text.match(RAW_KEY) ?? [])];
 }
 
-test("EN, JA and VI show translated strings and no raw keys", async () => {
+test("EN, JA, VI and ZH show translated strings and no raw keys", async () => {
   // The check itself finds a key and leaves file names and sentences alone.
   expect("Open project.open now".match(RAW_KEY)).toEqual(["project.open"]);
   expect("my.project.json of this project. Done".match(RAW_KEY)).toBeNull();
 
   await withApp(async (folder, launch) => {
-    const { window } = await launch();
+    const { app, window } = await launch();
     await seedSnvProject(window, folder);
     await openProject(window);
     await window.getByRole("button", { name: "Run", exact: true }).click();
@@ -49,7 +49,7 @@ test("EN, JA and VI show translated strings and no raw keys", async () => {
     await expect(snv.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
     const language = window.locator('select:has(option[value="ja"])');
     let current = "en";
-    for (const lang of ["ja", "vi", "en"]) {
+    for (const lang of ["ja", "vi", "zh", "en"]) {
       // The Block panel, all of its settings shown ("SNV" is the block's name in every language).
       const panel = blockPanel(window);
       await inspect(window, snv.getByText("SNV", { exact: true }), panel);
@@ -85,13 +85,22 @@ test("EN, JA and VI show translated strings and no raw keys", async () => {
         })
         .last()
         .click();
-      // The bottom drawer's tabs, by position: Spectra, Plots, Figure and Jobs.
-      const drawer = window.getByRole("tablist", { name: label("drawer", "title"), exact: true });
-      await expect(drawer.getByRole("tab")).toHaveCount(4);
-      for (const index of [0, 1, 2, 3]) {
-        await drawer.getByRole("tab").nth(index).click();
-        expect(await rawKeys(window), `${lang}: drawer tab ${String(index)}`).toEqual([]);
-      }
+      // The Jobs panel, under the CPU · RAM button of the top bar.
+      const meter = window.getByTestId("resource-meter").locator('button[aria-haspopup="dialog"]');
+      await meter.click();
+      await expect(meter).toHaveAttribute("aria-expanded", "true");
+      expect(await rawKeys(window), `${lang}: Jobs panel`).toEqual([]);
+      await meter.click();
+      await expect(meter).toHaveAttribute("aria-expanded", "false");
+      // The Figure composer, from the native menu.
+      await clickAppMenu(app, "file.export_figure");
+      const composer = window.getByRole("dialog", {
+        name: String((text["plots"]?.["figure"] as Record<string, unknown>)["modal_title"]),
+      });
+      await expect(composer).toBeVisible();
+      expect(await rawKeys(window), `${lang}: Figure composer`).toEqual([]);
+      await window.keyboard.press("Escape");
+      await expect(composer).toHaveCount(0);
     }
   });
 });

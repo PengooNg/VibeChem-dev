@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/diagnostic-plots.spec.ts — T6.10b cp4: all seven diagnostic plots open from real stored
-// engine output in the Electron bottom drawer. The Phase 7 card draws no sparkline any more.
+// app/e2e/diagnostic-plots.spec.ts — T6.10b cp4, on the Stage 8 UI: diagnostics of real engine runs
+// in the Right drawer's Results tab, drawn there or by plot blocks. No view draws the influence,
+// selection-stability, permutation, outer-fold, confusion-matrix or ROC plot since the bottom drawer
+// went, so for those the test checks the data the engine stored.
 import { join, resolve } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { tableFromIPC } from "apache-arrow";
 
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
-import { edge, engineApi, importCsv, node, post, seedPipeline } from "./seed";
+import { engineEvents, expectDrawnChart, openProject, runAll, showResults, withApp } from "./qa";
+import { type Api, edge, engineApi, importCsv, node, post, seedPipeline } from "./seed";
 
 const OLIVE_CSV = join(
   resolve(import.meta.dirname, "..", ".."),
@@ -16,63 +19,72 @@ const OLIVE_CSV = join(
   "olive_oil_ftir.csv",
 );
 
-async function canvasHasInk(plot: Locator): Promise<boolean> {
-  return plot.locator("canvas").evaluateAll((canvases) =>
-    canvases.some((element) => {
-      const canvas = element as HTMLCanvasElement;
-      if (canvas.width === 0 || canvas.height === 0) return false;
-      const ctx = canvas.getContext("2d");
-      if (ctx === null) return false;
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const colours = new Set<string>();
-      for (let i = 0; i < pixels.length; i += 4 * 997) {
-        if ((pixels[i + 3] ?? 0) === 0) continue;
-        colours.add(
-          `${String(pixels[i])},${String(pixels[i + 1])},${String(pixels[i + 2])},${String(pixels[i + 3])}`,
-        );
-        if (colours.size > 1) return true;
-      }
-      return false;
-    }),
+interface Stored {
+  port_id: string;
+  result_key: string;
+  summary: {
+    confusion?: { classes: string[]; matrix: number[][] };
+    cv_curve?: { lv?: number[] } | null;
+    outer?: unknown[] | null;
+    selections?: { selected: number[] }[] | null;
+    permutation?: { n_permutations: number; p_value: number | null } | null;
+  };
+}
+
+/** The stored `results` output of a block. */
+async function storedResults(api: Api, at: string, pipelineId: string, nodeId: string) {
+  const { outputs } = await api<{ outputs: Stored[] }>(
+    `${at}/pipelines/${pipelineId}/nodes/${nodeId}/outputs`,
   );
+  const found = outputs.find((output) => output.port_id === "results");
+  if (found === undefined) throw new Error(`${nodeId} stored no results`);
+  return found;
 }
 
-async function describedText(plot: Locator): Promise<string> {
-  return plot.evaluate((element) => {
-    const id = element.getAttribute("aria-describedby") ?? "";
-    return document.getElementById(id)?.textContent?.trim() ?? "";
+/** One Arrow preview of a stored result, which the JSON helper of `seed.ts` cannot read. */
+async function preview(window: Page, at: string, resultKey: string, view: "scatter" | "curve") {
+  const { port, token } = await window.evaluate(() =>
+    (
+      globalThis as unknown as { vibechem: { engine(): Promise<{ port: number; token: string }> } }
+    ).vibechem.engine(),
+  );
+  const response = await fetch(
+    `http://127.0.0.1:${String(port)}/api/v1${at}/results/${resultKey}/preview?view=${view}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  expect(response.status).toBe(200);
+  return tableFromIPC(new Uint8Array(await response.arrayBuffer()));
+}
+
+/** The numbers of the `results` output; a CV block's `model` output has its own. */
+const keyNumbers = (tab: Locator) =>
+  tab.getByRole("group", { name: "results", exact: true }).getByLabel("Key numbers", {
+    exact: true,
   });
+
+/** The Results tab's predicted-against-measured plot of a regression result. */
+async function expectPredictions(results: Locator) {
+  await expect(keyNumbers(results)).toBeVisible({ timeout: 30_000 });
+  const scatter = results.locator('figure[data-plot="scatter"]');
+  await expect(scatter.getByRole("img", { name: /points\./ })).toBeVisible();
+  await expect(scatter.locator("path[data-group]").first()).toHaveAttribute("d", /^M/);
 }
 
-async function checkPlot(window: Page, kind: string, title: string): Promise<Locator> {
-  await window.getByLabel("Plot type").selectOption(kind);
-  const plot = window.getByRole("img", { name: title, exact: true });
-  await expect(plot).toBeVisible({ timeout: 15_000 });
-  await expect(plot).toHaveAttribute("data-plot-kind", kind);
-  await expect(plot.locator("canvas").first()).toBeVisible();
-  await expect.poll(() => canvasHasInk(plot), { timeout: 10_000 }).toBe(true);
-  const summary = await describedText(plot);
-  expect(summary.length).toBeGreaterThan(20);
-  return plot;
+/** The chart of one plot block, in the Results tab. */
+async function plotOf(window: Page, id: string, kind: string): Promise<Locator> {
+  const results = await showResults(window, id);
+  return expectDrawnChart(results, kind);
 }
 
-async function selectNode(window: Page, id: string) {
-  const nodeEl = nodeOnCanvas(window, id);
-  await expect(nodeEl).toBeVisible({ timeout: 15_000 });
-  await nodeEl.focus();
-  await window.keyboard.press("Enter");
-  await expect(nodeEl).toHaveClass(/selected/, { timeout: 10_000 });
-  await window.getByRole("tab", { name: "Plots", exact: true }).click();
-  await expect(window.getByLabel("Plot type")).toBeVisible({ timeout: 15_000 });
-}
+const points = async (plot: Locator) => Number(await plot.getAttribute("data-point-count"));
 
-test("all seven diagnostic plots open from real engine output", async () => {
+test("regression diagnostics come from real engine output", async () => {
   test.setTimeout(300_000);
   await withApp(async (folder, launch) => {
     const { window } = await launch();
     const api = await engineApi(window);
     const { at, datasetId } = await importCsv(api, folder);
-    await seedPipeline(
+    const pipelineId = await seedPipeline(
       api,
       at,
       [
@@ -106,6 +118,10 @@ test("all seven diagnostic plots open from real engine output", async () => {
         ),
         node("nd_cv", "validate.cv", {}, 760, 240, "1.1.0"),
         node("nd_perm", "validate.permutation", { n_permutations: 5, seed: 0 }, 760, 440),
+        node("nd_curve", "plot.line", { preset: "rmsecv_vs_lv" }, 1020, 240),
+        node("nd_coef", "plot.bar", { preset: "coefficients" }, 500, 360),
+        node("nd_vip", "plot.bar", { preset: "vip" }, 500, 500),
+        node("nd_load", "plot.line", { preset: "loadings" }, 500, 640),
       ],
       [
         edge("nd_src", "spectra", "nd_sel", "spectra"),
@@ -117,16 +133,19 @@ test("all seven diagnostic plots open from real engine output", async () => {
         edge("nd_folds", "folds", "nd_cv", "folds"),
         edge("nd_pls", "model", "nd_perm", "model"),
         edge("nd_folds", "folds", "nd_perm", "folds"),
+        edge("nd_cv", "results", "nd_curve", "results"),
+        edge("nd_pls", "model", "nd_coef", "model"),
+        edge("nd_pls", "model", "nd_vip", "model"),
+        edge("nd_pls", "model", "nd_load", "model"),
       ],
     );
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
     // Selecting a completed validation node and pressing Shift+F fits it at near zoom (100–125 %).
-    const cvNode = nodeOnCanvas(window, "nd_cv");
-    await expect(cvNode).toBeVisible({ timeout: 15_000 });
+    const cvNode = window.locator('.react-flow__node[data-id="nd_cv"]');
     await cvNode.focus();
-    await window.keyboard.press("Enter");
+    await window.keyboard.press("Space");
     await expect(cvNode).toHaveClass(/selected/, { timeout: 10_000 });
     await window.keyboard.press("Shift+F");
     const viewport = window.locator(".react-flow__viewport");
@@ -138,64 +157,43 @@ test("all seven diagnostic plots open from real engine output", async () => {
       })
       .toBeGreaterThanOrEqual(0.875);
 
-    // Nested CV: outer-fold CV curve, both influence views, and selection stability.
-    await selectNode(window, "nd_ncv");
-    const outer = await checkPlot(window, "cv_curve", "CV curve");
-    await expect(outer).toHaveAttribute("data-x-label", /Outer fold/);
-    expect(await describedText(outer)).toContain("outer folds");
+    await expectPredictions(await showResults(window, "nd_cv"));
+    // RMSECV against latent variables.
+    const curve = await plotOf(window, "nd_curve", "line");
+    await expect(curve).toHaveAttribute("data-x-label", /lv/i);
+    expect(await points(curve)).toBeGreaterThan(1);
 
-    const leverage = await checkPlot(window, "influence", "Influence");
-    await expect(leverage).toHaveAttribute("data-y-label", /Residual/);
-    expect(await describedText(leverage)).toContain("leverage vs residual");
-    await window.getByLabel("Influence view").selectOption("t2_q");
-    await expect(leverage).toHaveAttribute("data-y-label", /Q residual/);
-    await expect.poll(() => describedText(leverage)).toContain("T² vs Q");
-    await expect(leverage.locator("canvas").first()).toBeVisible();
-    await expect.poll(() => canvasHasInk(leverage), { timeout: 10_000 }).toBe(true);
+    // PLS model spectra: coefficients, VIP and the four loadings, over the same variables.
+    const variables = await points(await plotOf(window, "nd_coef", "bar"));
+    expect(variables).toBeGreaterThan(0);
+    const vip = await plotOf(window, "nd_vip", "bar");
+    await expect(vip).toHaveAttribute("data-y-label", /vip/i);
+    await expect(vip).toHaveAttribute("data-point-count", String(variables));
+    const loadings = await plotOf(window, "nd_load", "line");
+    await expect(loadings).toHaveAttribute("data-point-count", String(4 * variables));
 
-    const stability = await checkPlot(window, "selection_stability", "Selection stability");
-    expect(await describedText(stability)).toContain("unique variables selected");
-    expect(Number(await stability.getAttribute("data-point-count"))).toBeGreaterThan(0);
-
-    // Plain CV: RMSECV against latent variables.
-    await selectNode(window, "nd_cv");
-    const cv = await checkPlot(window, "cv_curve", "CV curve");
-    await expect(cv).toHaveAttribute("data-x-label", /Latent variables/);
-    expect(await describedText(cv)).toContain("latent-variable points");
-    expect(Number(await cv.getAttribute("data-point-count"))).toBeGreaterThan(1);
-
-    // PLS model spectra: coefficients, VIP and loadings.
-    await selectNode(window, "nd_pls");
-    await window.getByLabel("Plot type").selectOption("model_spectra");
-    const spectra = window.getByRole("img", { name: "Model spectra", exact: true });
-    await expect(spectra).toBeVisible({ timeout: 15_000 });
-    const series = window.getByLabel("Series");
-    for (const [option, yLabel, summaryPart] of [
-      ["coefficients", /Regression coefficient/, "Regression coefficient"],
-      ["vip", /VIP score/, "dashed line marks VIP = 1"],
-      ["loadings", /Loading 1/, "Loading 1"],
-    ] as const) {
-      await series.selectOption(option);
-      await expect(spectra).toHaveAttribute("data-plot-kind", "model_spectra");
-      await expect(spectra).toHaveAttribute("data-y-label", yLabel);
-      await expect.poll(() => describedText(spectra)).toContain(summaryPart);
-      await expect(spectra.locator("canvas").first()).toBeVisible();
-      await expect.poll(() => canvasHasInk(spectra), { timeout: 10_000 }).toBe(true);
-      const summary = await describedText(spectra);
-      expect(summary.length).toBeGreaterThan(20);
-      expect(Number(await spectra.getAttribute("data-point-count"))).toBeGreaterThan(0);
-    }
+    // Nested CV: three outer folds, the influence data (leverage, T², Q) and the selections.
+    await expectPredictions(await showResults(window, "nd_ncv"));
+    const nested = await storedResults(api, at, pipelineId, "nd_ncv");
+    expect(nested.summary.outer).toHaveLength(3);
+    expect(nested.summary.selections?.length).toBeGreaterThan(0);
+    expect(nested.summary.selections?.[0]?.selected.length).toBeGreaterThan(0);
+    const influence = await preview(window, at, nested.result_key, "scatter");
+    expect(influence.numRows).toBeGreaterThan(0);
+    expect(influence.schema.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining(["leverage", "t2", "q"]),
+    );
 
     // Permutation test on the regression model.
-    await selectNode(window, "nd_perm");
-    const permutation = await checkPlot(window, "permutation", "Permutation test");
-    const permutationSummary = await describedText(permutation);
-    expect(permutationSummary).toContain("5 permutations");
-    expect(permutationSummary).toContain("p =");
+    await expect(keyNumbers(await showResults(window, "nd_perm"))).toBeVisible();
+    const { summary } = await storedResults(api, at, pipelineId, "nd_perm");
+    expect(summary.permutation?.n_permutations).toBe(5);
+    expect(summary.permutation?.p_value).toBeGreaterThan(0);
+    expect(summary.permutation?.p_value).toBeLessThanOrEqual(1);
   });
 });
 
-test("confusion matrix and ROC curve open for PLS-DA cross-validation", async () => {
+test("PLS-DA cross-validation stores a confusion matrix and ROC curves", async () => {
   test.setTimeout(240_000);
   await withApp(async (folder, launch) => {
     const { window } = await launch();
@@ -227,7 +225,7 @@ test("confusion matrix and ROC curve open for PLS-DA cross-validation", async ()
         interpolate_to: null,
       },
     );
-    await seedPipeline(
+    const pipelineId = await seedPipeline(
       api,
       at,
       [
@@ -246,16 +244,15 @@ test("confusion matrix and ROC curve open for PLS-DA cross-validation", async ()
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
-    await selectNode(window, "nd_cv");
-    const confusion = await checkPlot(window, "confusion_matrix", "Confusion matrix");
-    const confusionSummary = await describedText(confusion);
-    expect(confusionSummary).toContain("4 classes");
-    expect(confusionSummary).toContain("120 samples");
-    expect(confusionSummary).toContain("Overall accuracy");
-
-    const roc = await checkPlot(window, "roc_curve", "ROC curve");
-    const rocSummary = await describedText(roc);
-    expect(rocSummary).toContain("4 classes");
-    expect(rocSummary).toContain("AUC");
+    await expect(keyNumbers(await showResults(window, "nd_cv"))).toBeVisible({ timeout: 30_000 });
+    const stored = await storedResults(api, at, pipelineId, "nd_cv");
+    expect(stored.summary.confusion?.classes).toHaveLength(4);
+    const counts = stored.summary.confusion?.matrix.flat() ?? [];
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(120);
+    const roc = await preview(window, at, stored.result_key, "curve");
+    const classes = Array.from(roc.getChild("class") ?? [], String);
+    expect(new Set(classes).size).toBe(4);
+    const auc = JSON.parse(roc.schema.metadata.get("auc") ?? "{}") as Record<string, number>;
+    expect(Object.keys(auc)).toHaveLength(4);
   });
 });
