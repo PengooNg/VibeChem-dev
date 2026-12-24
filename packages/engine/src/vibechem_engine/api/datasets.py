@@ -59,7 +59,7 @@ from vibechem_engine.api.models import (
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
-from vibechem_engine.formats._files import file_sha256 as _sha256
+from vibechem_engine.formats._files import file_sha256
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project import not_writable
@@ -256,7 +256,7 @@ class ImportJob:
             for path in self._paths:
                 if self._future.cancelled():
                     return
-                source_files.append({"path": path.as_posix(), "sha256": _sha256(path)})
+                source_files.append({"path": path.as_posix(), "sha256": file_sha256(path)})
                 self.done += 1
         except BaseException as exc:  # noqa: BLE001  (raised again by result(), in the request)
             self._end(exc)

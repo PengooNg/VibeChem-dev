@@ -353,7 +353,12 @@ def test_files_of_the_system_stay_out_of_the_archive(
 ) -> None:
     # the reader refuses "Icon\r", which macOS makes for a custom folder icon (audit 2, R11)
     proj = Project(client, auth, tmp_path / "mac.vibechem")
-    junk: list[str] = [".DS_Store", "Thumbs.db", "Desktop.ini", *(["Icon\r"] if os.name != "nt" else [])]
+    junk: list[str] = [
+        ".DS_Store",
+        "Thumbs.db",
+        "Desktop.ini",
+        *(["Icon\r"] if os.name != "nt" else []),
+    ]
     for folder in (proj.folder, proj.folder / "reports"):
         for name in junk:
             (folder / name).write_bytes(b"x")

@@ -517,7 +517,7 @@ def test_the_p_values_do_not_depend_on_the_unit_of_y(n: int) -> None:
     rng = np.random.default_rng(5)
     ids = [f"s{i}" for i in range(n)]
     y, a, b = rng.normal(10.0, 2.0, n), rng.normal(0.0, 0.1, n), rng.normal(0.0, 1.0, n)
-    found = []
+    found: list[dict[str, Any]] = []
     for scale in (1.0, 1e-6, 1e-8, 1e6):
         results = [_results(ids, list(y * scale), list((y + e) * scale)) for e in (a, b)]
         found.append(ModelComparison().apply(results, ModelComparisonParams(n_perm=999))["table"])

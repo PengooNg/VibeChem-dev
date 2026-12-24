@@ -256,7 +256,8 @@ export function KFoldAnimation({ initialMethod = "kfold", className }: KFoldAnim
             "Block 1 tests whether the model generalizes to an unseen sequence segment.",
         }),
         t("animations.cv.contiguous.step4", {
-          defaultValue: "Each block is held out in turn, which is a harder and more realistic test.",
+          defaultValue:
+            "Each block is held out in turn, which is a harder and more realistic test.",
         }),
         t("animations.cv.contiguous.step5", {
           defaultValue: "Mean error reflects block-level drift more honestly than random folds.",
@@ -293,7 +294,8 @@ export function KFoldAnimation({ initialMethod = "kfold", className }: KFoldAnim
           defaultValue: "The single validation tile marches across all 15 samples in sequence.",
         }),
         t("animations.cv.loo.step5", {
-          defaultValue: "Average the 15 squared errors and take the square root: that is the LOO RMSECV.",
+          defaultValue:
+            "Average the 15 squared errors and take the square root: that is the LOO RMSECV.",
         }),
       ],
       nested_cv: [
