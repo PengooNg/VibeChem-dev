@@ -1231,14 +1231,14 @@
         "param_acceptance_range": "dd_simca, classic",
         "param_acceptance_effect": "Quy tắc chấp nhận: dd_simca dùng khoảng cách tổng chuẩn hóa chi-square theo dữ liệu kết hợp h và q; classic so T² và Q riêng với giới hạn PCA ở độ tin cậy 1 − alpha.",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
-        "param_alpha_effect": "Sai số loại I của từng mô hình lớp; alpha nhỏ hơn làm vùng chấp nhận chặt hơn (ít chấp nhận sai hơn, loại bỏ nhiều thành viên thật hơn), và classic dùng 1 − alpha làm độ tin cậy PCA.",
+        "param_alpha_effect": "Sai số loại I của từng mô hình lớp, tức xác suất loại bỏ nhầm một mẫu thuộc lớp đó; alpha nhỏ hơn làm vùng chấp nhận rộng hơn (ít loại bỏ thành viên thật hơn, chấp nhận sai nhiều hơn), và classic dùng 1 − alpha làm độ tin cậy PCA.",
         "use_nir": "Kiểm tra tính xác thực hoặc tư cách thành viên lớp của mẫu NIR theo sản phẩm hoặc xuất xứ, cho phép một phổ được chấp nhận bởi nhiều mô hình lớp.",
         "use_ir": "Phát hiện pha trộn hoặc lô ngoại lai trong phổ hồng ngoại trung bằng cách kiểm tra không gian con PCA và khoảng cách phần dư trực giao của từng lớp.",
         "use_raman": "Mô hình hóa riêng từng lớp vật liệu và gắn cờ phổ Raman nằm ngoài mọi mô hình lớp.",
         "limit_small_class": "Bậc tự do khớp moment DD-SIMCA N_h và N_q cần đủ hàng huấn luyện mỗi lớp; lớp chỉ có ba hàng cho moment bất ổn và xấp xỉ chi-square không đáng tin, nên thu thập thêm mẫu đại diện hoặc diễn giải d thận trọng.",
         "limit_fitted": "Khối khớp mô hình: PCA, h0, q0, N_h và N_q của từng lớp chỉ được học từ hàng huấn luyện — hãy khớp bên trong kiểm định chéo, và lưu ý lớp vắng mặt trong một nếp có điểm 0 và không bao giờ là thành viên ở đó.",
         "limit_components": "Quá ít thành phần để biến thiên hóa học trong Q và loại bỏ mẫu hợp lệ; quá nhiều hấp thụ nhiễu vào h và có thể chấp nhận ngoại lai. n_components được giới hạn theo lớp và nên được tinh chỉnh bằng kiểm định chéo hoặc kiểm tra bằng biểu đồ chấp nhận.",
-        "limit_acceptance": "Một mẫu có thể được nhiều mô hình lớp chấp nhận hoặc không được mô hình nào, đó là bản chất của SIMCA; alpha kiểm soát chấp nhận sai theo từng lớp và việc kiểm tra nhiều mô hình lớp làm tăng cơ hội chấp nhận sai, nên chọn alpha có chủ đích và kiểm tra tư cách thành viên theo từng mô hình."
+        "limit_acceptance": "Một mẫu có thể được nhiều mô hình lớp chấp nhận hoặc không được mô hình nào, đó là bản chất của SIMCA; alpha kiểm soát tỷ lệ mỗi lớp loại bỏ nhầm mẫu của chính lớp đó, không phải tỷ lệ chấp nhận mẫu lớp khác, và việc kiểm tra nhiều mô hình lớp làm tăng cơ hội chấp nhận sai, nên chọn alpha có chủ đích và kiểm tra tư cách thành viên theo từng mô hình."
       }
     },
     "select": {
@@ -1888,7 +1888,7 @@
         "param_aggregation_range": "pooled, fold_mean",
         "param_aggregation_effect": "Cách gộp sai số các nếp: gộp mọi bình phương sai số ngoài nếp (pooled) hoặc lấy trung bình RMSE của từng nếp (fold_mean).",
         "use_nir": "Loại trừ tương quan ngẫu nhiên trong hiệu chuẩn NIR nhỏ trước khi tin vào R² hoặc RMSECV bề ngoài của nó.",
-        "use_ir": "Kiểm tra bộ phân loại hồng ngoại trung còn hoạt động khi nhãn lớp bị xáo trộn giữa các mẫu hay không.",
+        "use_ir": "Kiểm tra bộ phân loại hồng ngoại trung có tốt hơn rõ rệt so với khi nhãn lớp bị xáo trộn giữa các mẫu hay không.",
         "use_raman": "Kiểm định xem ROC-AUC của mô hình PLS-DA Raman có vượt phân phối không từ chỉ thị lớp đã hoán vị hay không.",
         "limit_resolution": "Trị p nhỏ nhất đạt được là 1/(B + 1); với 100 lần hoán vị mặc định, mô hình mạnh vẫn báo khoảng 0.0099, nên tăng B khi cần giới hạn chặt hơn.",
         "limit_cost": "Mỗi lần hoán vị khớp lại toàn bộ chuỗi xử lý trên mọi hàng và mọi nếp, nên chi phí tăng theo B và số nếp.",

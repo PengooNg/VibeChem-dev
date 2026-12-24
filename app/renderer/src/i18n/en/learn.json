@@ -1231,14 +1231,14 @@
         "param_acceptance_range": "dd_simca, classic",
         "param_acceptance_effect": "Acceptance rule: dd_simca uses the data-driven chi-square-normalised full distance combining h and q; classic compares T² and Q separately with PCA limits at confidence 1 − alpha.",
         "param_alpha_range": "0.0001 ≤ alpha ≤ 0.5",
-        "param_alpha_effect": "Type-I error of each class model; smaller alpha tightens the acceptance region (fewer false members, more rejected true members), and classic uses 1 − alpha as the PCA confidence level.",
+        "param_alpha_effect": "Type-I error of each class model: the chance of rejecting a sample that belongs to the class. A smaller alpha widens the acceptance region (fewer rejected true members, more false members), and classic uses 1 − alpha as the PCA confidence level.",
         "use_nir": "Checks NIR sample authenticity or class membership by product or origin while allowing a spectrum to be accepted by several class models.",
         "use_ir": "Detects adulteration or outlier batches in mid-IR spectra by testing each class's PCA subspace and orthogonal residual distance.",
         "use_raman": "Models each material class separately and flags Raman spectra that fall outside every class model.",
         "limit_small_class": "Moment-matched DD-SIMCA degrees of freedom N_h and N_q need enough training rows per class; a class with only three rows gives unstable moments and an unreliable chi-square approximation, so collect more representatives or interpret d cautiously.",
         "limit_fitted": "Fitted block: each class PCA, h0, q0, N_h, and N_q are learned from training rows only — fit inside cross-validation, and note that a class missing from a fold gets score 0 and is never a member there.",
         "limit_components": "Too few components leave chemical variation in Q and reject valid samples; too many absorb noise into h and can accept outliers. n_components is capped per class and should be tuned by cross-validation or inspected with acceptance plots.",
-        "limit_acceptance": "A sample can be accepted by several class models or by none, which is inherent to SIMCA; alpha controls per-class false acceptance and testing several class models multiplies the chance of a false accept, so choose alpha deliberately and inspect membership per model."
+        "limit_acceptance": "A sample can be accepted by several class models or by none, which is inherent to SIMCA; alpha controls how often each class wrongly rejects its own samples, not how often it accepts others, and testing several class models raises the chance of a false accept, so choose alpha deliberately and inspect membership per model."
       }
     },
     "select": {
@@ -1888,7 +1888,7 @@
         "param_aggregation_range": "pooled, fold_mean",
         "param_aggregation_effect": "Combine fold errors by pooling all out-of-fold squared errors (pooled) or averaging the fold RMSEs (fold_mean).",
         "use_nir": "Rule out chance correlation in a small NIR calibration before trusting its apparent R² or RMSECV.",
-        "use_ir": "Check that a mid-IR classifier still performs when class labels are shuffled across samples.",
+        "use_ir": "Check that a mid-IR classifier does clearly better than the same classifier trained on class labels shuffled across samples.",
         "use_raman": "Test whether a Raman PLS-DA model's ROC-AUC exceeds the null distribution from permuted class indicators.",
         "limit_resolution": "The smallest attainable p-value is 1/(B + 1); with the default 100 permutations a strong model still reports about 0.0099, so increase B when a tighter bound is required.",
         "limit_cost": "Each permutation refits the full pipeline on all rows and every fold, so cost grows with B and the number of folds.",
@@ -2356,7 +2356,7 @@
       "heatmap": {
         "summary": "Draws a samples × variables colour matrix or correlation matrix with optional clustering.",
         "overview": "The heat map draws selected numeric columns as a samples × variables matrix, or their Pearson correlation matrix, optionally clustering rows and columns with the chosen linkage and ordering the leaves. It returns the order and linkage for a dendrogram. Missing values stop the plot; more than 5000 rows or variables in a clustered or correlation view is refused. Not fitted.",
-        "popover_use": "Inspect spectra or variables order, batch patterns and correlations, and feed the clinician a dendrogram.",
+        "popover_use": "Inspect the order of spectra or variables, batch patterns and correlations, with a dendrogram beside the map.",
         "sym": {
           "r": "Pearson correlation coefficient between two variables",
           "m": "number of samples (rows) in the matrix",
