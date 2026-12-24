@@ -214,5 +214,5 @@ describe("a very wide table", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show more (50 hidden)" }));
     expect(shown()).toBe(450);
     expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
-  });
+  }, 30_000); // role queries over 450 columns: over the 5 s default on a loaded machine
 });
