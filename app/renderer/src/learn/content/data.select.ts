@@ -49,6 +49,12 @@ const selectLearn: LearnContent = {
       effectKey: "blocks.data.select.param_filter_values_effect",
     },
     {
+      paramId: "drop_missing_y",
+      labelKey: "blocks.data.select.params.drop_missing_y",
+      defaultText: "false",
+      effectKey: "blocks.data.select.param_drop_missing_y_effect",
+    },
+    {
       paramId: "column_mode",
       labelKey: "blocks.data.select.params.column_mode",
       defaultText: "all",

@@ -160,12 +160,14 @@
           "filter_column.tip": "用于筛选行的样品因子（元数据列）名称。",
           "filter_values": "因子取值（逗号分隔）",
           "filter_values.tip": "在因子列中要匹配的值，用逗号分隔。匹配的行是保留还是删除由“行选择”决定。",
-          "column_mode": "Column selection",
-          "column_mode.options.all": "Keep all",
-          "column_mode.options.include": "Keep ranges",
-          "column_mode.options.exclude": "Drop ranges",
-          "column_ranges": "Wavelength ranges",
-          "reason": "Reason (logged in history)"
+          "drop_missing_y": "删除缺少 Y 的行",
+          "drop_missing_y.tip": "删除任一 Y 列中有缺失值的行，使模型可以使用其余的行。输入必须包含 Y 值。",
+          "column_mode": "列选择",
+          "column_mode.options.all": "全部保留",
+          "column_mode.options.include": "保留区间",
+          "column_mode.options.exclude": "删除区间",
+          "column_ranges": "波长区间",
+          "reason": "原因（记入历史）"
         }
       },
       "interpolate": {
@@ -2114,7 +2116,7 @@
       "constant_spectra": "部分光谱为平直线（方差为零），无法进行标度化。请移除这些行或检查导入设置。",
       "msc_slope_invalid": "MSC/EMSC：部分光谱在参比上升处反而下降（斜率 ≤ 0）。请检查这些行，或改用 SNV。",
       "values_not_positive": "部分光谱含有小于或等于 0 的值，转换会得到无穷大。请检查这些行，或先用“平移与缩放”从百分数换算。",
-      "missing_values": "输入含有缺失值（输入 {{port_id}}）。请移除含缺失值的行。",
+      "missing_values": "输入含有缺失值（输入 {{port_id}}）。请移除含缺失值的行。如果缺少的是 Y 值，请在此模块之前添加“选择行/列”模块，并开启“删除缺少 Y 的行”。",
       "constant_response": "所有参考值 (y) 都相同，无法建模。请检查参考值列。",
       "input_requirement_missing": "输入缺少此模块所需的内容（{{requirement}}）。请连接具备该内容的输入。",
       "input_rows_mismatch": "各输入的共同样品过少。请连接来自同一数据集的输入。",

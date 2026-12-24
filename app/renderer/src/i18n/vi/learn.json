@@ -221,6 +221,7 @@
         "param_filter_column_effect": "Chỉ định yếu tố mẫu (cột siêu dữ liệu) có giá trị dùng để chọn hàng.",
         "param_filter_values_effect": "Danh sách giá trị yếu tố cần khớp, cách nhau bằng dấu phẩy; row_mode quyết định giữ (include) hay loại (exclude) các hàng khớp.",
         "param_column_mode_range": "all, include, exclude",
+        "param_drop_missing_y_effect": "Bỏ mọi hàng thiếu giá trị ở bất kỳ cột Y nào, bất kể row_mode. Nhóm, lớp và siêu dữ liệu vẫn đi cùng hàng của chúng. Đầu vào phải có Y.",
         "param_column_mode_effect": "Giữ mọi kênh (all), chỉ các kênh bên trong column_ranges (include) hoặc các kênh bên ngoài chúng (exclude).",
         "param_column_ranges_effect": "Một hoặc nhiều khoảng đóng [lo, hi] theo đơn vị trục dùng khi column_mode là include hoặc exclude.",
         "param_reason_effect": "Ghi chú ngắn được lưu trong lịch sử xử lý giải thích vì sao hàng hoặc kênh bị loại.",

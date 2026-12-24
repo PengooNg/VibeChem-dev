@@ -221,6 +221,7 @@
         "param_filter_column_effect": "指定按其取值来选择行的样品因子（元数据列）。",
         "param_filter_values_effect": "要匹配的因子取值，用逗号分隔；row_mode 决定保留（include）还是删除（exclude）匹配的行。",
         "param_column_mode_range": "all, include, exclude",
+        "param_drop_missing_y_effect": "删除任一 Y 列中有缺失值的行，与 row_mode 的设置无关。分组、类别和元数据仍与各自的行对应。输入必须包含 Y。",
         "param_column_mode_effect": "Keeps all channels (all), only channels inside column_ranges (include), or channels outside them (exclude).",
         "param_column_ranges_effect": "One or more inclusive [lo, hi] intervals in axis units used when column_mode is include or exclude.",
         "param_reason_effect": "Short note stored in processing history explaining why rows or channels were removed.",

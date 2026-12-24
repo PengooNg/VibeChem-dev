@@ -221,6 +221,7 @@
         "param_filter_column_effect": "Names the sample factor (metadata column) whose values choose the rows.",
         "param_filter_values_effect": "Comma-separated factor values to match; row_mode sets whether matching rows are kept (include) or removed (exclude).",
         "param_column_mode_range": "all, include, exclude",
+        "param_drop_missing_y_effect": "Leaves out every row with a missing value in any Y column, whatever row_mode says. Groups, classes and metadata stay with their rows. The input must have Y.",
         "param_column_mode_effect": "Keeps all channels (all), only channels inside column_ranges (include), or channels outside them (exclude).",
         "param_column_ranges_effect": "One or more inclusive [lo, hi] intervals in axis units used when column_mode is include or exclude.",
         "param_reason_effect": "Short note stored in processing history explaining why rows or channels were removed.",

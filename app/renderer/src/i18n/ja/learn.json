@@ -221,6 +221,7 @@
         "param_filter_column_effect": "値によって行を選ぶための試料の因子（メタデータ列）を指定します。",
         "param_filter_values_effect": "照合する因子の値のカンマ区切りリスト。一致した行を保持する（include）か削除する（exclude）かは row_mode で決まります。",
         "param_column_mode_range": "all, include, exclude",
+        "param_drop_missing_y_effect": "row_mode の設定にかかわらず、Y の列のどれかに欠損値がある行を除きます。グループ、クラス、メタデータは行と一緒に保たれます。入力には Y が必要です。",
         "param_column_mode_effect": "全チャネルを保持する（all）、column_ranges 内のチャネルのみ保持する（include）、または範囲外のチャネルを保持する（exclude）かを選びます。",
         "param_column_ranges_effect": "column_mode が include または exclude のときに使う、軸単位の閉区間 [lo, hi] を 1 つ以上指定します。",
         "param_reason_effect": "行やチャネルを削除した理由を処理履歴に残す短いメモ。",
