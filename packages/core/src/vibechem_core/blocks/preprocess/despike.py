@@ -4,7 +4,8 @@
 # (Despike) at commit df9246d7d6d7537b18ef5852e30c6ce212ebc92c (GPL-3.0-or-later).
 # Original copyright: Canadian Light Source, Biolab UL, Soleil, Elettra and contributors.
 # Changes: Orange Table plumbing replaced by SpectralDataset; Whitaker-Hayes modified z-score
-# and window-mean replacement rewritten in plain NumPy; Coca-Lopez method added.
+# and window-mean replacement rewritten in plain NumPy; Coca-Lopez method added;
+# Whitaker-Hayes extended from one-channel spikes to spikes of up to ``max_width`` channels.
 # Ported in part from pengoo preprocessing.py (owner's code, relicensed GPL-3.0-or-later by the author).
 """
 Block:          Spike (cosmic ray) removal
@@ -22,6 +23,11 @@ Fitted:         No (each spectrum is repaired from its own values)
 Reviewer:       Quan
 
 Only the points a method flags change; every other point is returned exactly as it came in.
+
+``whitaker_hayes`` removes spikes of 1 to ``max_width`` channels. A spike has sharp edges: the
+signal jumps at both ends and is quiet just outside, while the flanks of a real band keep
+rising. A band only about 3 channels wide at half height can still look like a 5-channel
+spike; ``max_width = 3`` keeps it.
 """
 
 from __future__ import annotations
@@ -37,6 +43,7 @@ from vibechem_core.data import SpectralDataset
 
 METHODS = ("whitaker_hayes", "coca_lopez")
 _MAD_SCALE = 0.6745  # modified z-score: 0.6745 (d - median) / MAD (Iglewicz & Hoaglin)
+_EDGE_RATIO = 1 / 3  # a spike edge is at least 3 times steeper than the step just outside it
 _EXTENT_REL_HEIGHT = 0.8  # Coca-Lopez: the spike covers its peak down to 80 % of its height
 
 
@@ -46,6 +53,7 @@ class DespikeParams:
     threshold: float = Param(
         7.0, min=0.1, visible_if=("method", ("whitaker_hayes",)), unit="modified z"
     )
+    max_width: int = Param(5, min=1, visible_if=("method", ("whitaker_hayes",)), unit="points")
     window: int = Param(5, min=1, visible_if=("method", ("whitaker_hayes",)), unit="points")
     width: float = Param(5.0, min=0.0, visible_if=("method", ("coca_lopez",)), unit="axis units")
     prominence: float = Param(0.0, min=0.0, visible_if=("method", ("coca_lopez",)))
@@ -53,7 +61,7 @@ class DespikeParams:
 
 class Despike(Block):
     block_id = "preprocess.despike"
-    version = "1.0.0"
+    version = "1.1.0"  # max_width: wider spikes go, sharp real bands are not clipped (T10)
     icon = "glyph-despike"
     references = ("whitaker2018despike", "cocalopez2024spike")
     fitted = False
@@ -67,7 +75,7 @@ class Despike(Block):
         n_spikes = 0
         for i, row in enumerate(X):
             if params.method == "whitaker_hayes":
-                flagged = _whitaker_hayes_flags(row, params.threshold)
+                flagged = _whitaker_hayes_flags(row, params.threshold, params.max_width)
             else:
                 flagged = _coca_lopez_flags(row, spectra.axis.values, params)
             if flagged.any():
@@ -81,13 +89,17 @@ class Despike(Block):
 def _step(params: DespikeParams, n_spikes: int) -> str:
     if params.method == "whitaker_hayes":
         options = f"threshold={params.threshold:g}, window={params.window}"
+        if params.max_width != DespikeParams().max_width:
+            options += f", max_width={params.max_width}"
     else:
         options = f"width={params.width:g}, prominence={params.prominence:g}"
     return f"Despike(method={params.method}, {options}, points={n_spikes})"
 
 
-def _whitaker_hayes_flags(row: NDArray[np.float64], threshold: float) -> NDArray[np.bool_]:
-    """Interior points whose two neighbouring differences are both outliers of opposite sign."""
+def _whitaker_hayes_flags(
+    row: NDArray[np.float64], threshold: float, max_width: int
+) -> NDArray[np.bool_]:
+    """Interior runs of at most ``max_width`` points between two sharp, opposite outlier jumps."""
     flagged = np.zeros(row.size, dtype=bool)
     if row.size < 3:
         return flagged
@@ -101,11 +113,30 @@ def _whitaker_hayes_flags(row: NDArray[np.float64], threshold: float) -> NDArray
         z = np.where(d == centre, 0.0, _MAD_SCALE * (d - centre) / (mad if mad > 0 else 0.0))
     outlier = np.abs(z) > threshold
 
-    # Step 2: Point j is a spike when both d_{j-1} and d_j are outliers and they point in
-    # opposite directions (up and down again, or the reverse). A step edge or a steep band flank
-    # has same-sign differences and is left alone; the first and last point are never flagged
-    opposite = np.sign(d[:-1]) * np.sign(d[1:]) < 0
-    flagged[1:-1] = outlier[:-1] & outlier[1:] & opposite
+    # Step 2: Points a..b (at most max_width) are a spike when the jumps d_{a-1} into and d_b out
+    # of them are outliers of opposite sign, every point lies beyond both outer neighbours, and
+    # both edges are sharp: the next step outwards in the same direction is at most a third of
+    # the jump (a band flank keeps rising). The first and last point are never flagged
+    e = np.concatenate([[0.0], d - centre, [0.0]])  # e[k + 1] belongs to d[k]; 0 past the ends
+    runs: list[tuple[float, int, int]] = []
+    for sign in (1.0, -1.0):
+        rise, fall = sign * e, -sign * e
+        starts = np.flatnonzero(outlier & (sign * d > 0) & (rise[:-2] <= _EDGE_RATIO * rise[1:-1]))
+        ends = np.flatnonzero(outlier & (sign * d < 0) & (fall[2:] <= _EDGE_RATIO * fall[1:-1]))
+        for k in starts:
+            for b in ends[(ends > k) & (ends <= k + max_width)]:
+                inside = sign * row[k + 1 : b + 1]
+                if inside.min() > max(sign * row[k], sign * row[b + 1]):
+                    reach = 2 * max_width
+                    around = np.median(row[max(k + 1 - reach, 0) : b + 1 + reach])
+                    height = abs(float(inside.mean()) - sign * float(around))
+                    runs.append((height, int(k) + 1, int(b)))
+
+    # Step 3: Flag the runs that stand out most first; the clean gap between two spikes also looks
+    # like a (reversed) spike, so a run next to a flagged point is skipped
+    for _, a, b in sorted(runs, key=lambda run: -run[0]):
+        if not (flagged[a - 1] or flagged[b + 1]):
+            flagged[a : b + 1] = True
     return flagged
 
 

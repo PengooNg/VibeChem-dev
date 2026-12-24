@@ -102,6 +102,15 @@ def sampling_units(spectra: SpectralDataset, group_aware: bool) -> NDArray[np.in
     return np.argsort(np.argsort(first))[codes]
 
 
+def require_two_groups(n_units: int, grouped: bool) -> None:
+    """``BLOCK_PARAM_INVALID`` when a group-aware split has one group: it cannot fill both sets."""
+    if grouped and n_units < 2:
+        raise ParamError(
+            BLOCK_PARAM_INVALID,
+            {"param_id": "group_aware", "reason": "constraint", "constraint": "at least 2 groups"},
+        )
+
+
 def unit_means(values: NDArray[np.float64], units: NDArray[np.intp]) -> NDArray[np.float64]:
     """Mean of ``values`` rows per unit (rows of the result in unit order)."""
     n_units = int(units.max()) + 1

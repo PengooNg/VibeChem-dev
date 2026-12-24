@@ -35,7 +35,6 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
-from sklearn.decomposition import PCA as SklearnPCA  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import check_axis
@@ -85,6 +84,8 @@ class PCA(Block):
         # eigenvalues lambda = s^2 / (n - 1) of every component are known for the Q limit
         # shortcut: the full SVD also builds U (n x min(n, p)); millions of unfolded pixels need
         # an eigh of the p x p covariance instead, when imaging blocks (P2) feed this block
+        from sklearn.decomposition import PCA as SklearnPCA  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         pca: Any = SklearnPCA(svd_solver="full")
         pca.fit(X)
         singular = np.asarray(pca.singular_values_, dtype=np.float64)

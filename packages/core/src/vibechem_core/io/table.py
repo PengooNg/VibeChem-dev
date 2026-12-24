@@ -9,27 +9,50 @@ roles when the import is committed (step 2), so the guesses here only need to be
 good defaults.
 
 Text files are parsed with the standard library ``csv`` module (no pyarrow in
-core, TECH_STACK.md §3.1); ``.xlsx`` files with openpyxl, imported lazily.
+core, TECH_STACK.md §3.1); ``.xlsx`` files with python-calamine, or with openpyxl (much
+slower) when the worksheet has cells that calamine does not give exactly as stored
+(``_calamine_is_exact``). Both are imported lazily.
 
 Rules
 -----
+- Encoding: UTF-8 (with or without BOM), UTF-16 with a BOM, or Shift-JIS (cp932) when
+  the bytes contain sequences that Western text does not have. Anything else is an
+  ``encoding`` error; a cp1252 file needs ``encoding="cp1252"``, because its bytes cannot
+  be told from other 8-bit encodings.
 - Lines whose first non-blank character is ``#`` are comments, and so are lines
   starting with ``;`` unless ``;`` is the delimiter; blank lines and empty rows
   are skipped. A line is one row: quoted cells cannot span lines.
 - Delimiter: tab for ``.tsv``/``.tab``; otherwise the one of tab, ``,``, ``;`` that
   splits the first line not starting with ``;`` into most fields, else runs of
-  whitespace. Decimal commas are not supported.
+  whitespace. Commas of decimal-comma numbers do not count, and title lines are passed
+  over.
+- Title rows: leading rows with one text cell above a row with several cells are
+  skipped and listed in ``title_rows``.
+- Decimal comma: numbers such as ``12,34`` are read as 12.34 when the header row (or
+  the data rows) have no number with a decimal point. In comma-delimited files and
+  Excel, cells that could all be thousands (``1,234``) are not read as numbers.
 - The file has no header (e.g. Bruker ``.dpt``) when every cell of the first row
   and of the first column is a finite number, the first column is strictly
   monotonic and there are more rows than columns: the first column is the axis
   and every further column is one spectrum. The result then has one row per
   spectrum.
-- Otherwise the first row is the header. An empty header cell is named
-  ``column_<n>`` (1-based); such a column is dropped if all its cells are empty.
+- Otherwise the first row is the header. If it looks like a sample instead
+  (``_is_sample_row``), the file is refused: reason ``axis`` with ``row``. An empty
+  header cell is named ``column_<n>`` (1-based); such a column is dropped if all its
+  cells are empty.
+- Excel: one worksheet is read, the first unless ``sheet`` names another; ``sheet`` and
+  ``sheets`` of the result tell which one, and what else the file holds.
 - Spectral columns: the longest run (at least 2) of adjacent columns whose
   headers are finite numbers in strictly increasing or decreasing order. Their
   cells become float64; an empty cell or one that is not a finite number becomes
-  NaN and is counted in an ``IMPORT_NON_NUMERIC_VALUES`` warning.
+  NaN and is counted in an ``IMPORT_NON_NUMERIC_VALUES`` warning. No number at all, or
+  more unreadable cells than numbers, is an error: reason ``no_spectra`` with
+  ``column`` and ``count``.
+- Shuffled axis: adjacent numeric headers out of order are refused (reason ``axis``
+  with ``column``, the first one out of order) when they cannot be two separate runs:
+  the order breaks more than once, the columns left over lie inside the range of the
+  spectral run, or the header has only numbers. Otherwise they are read as two runs,
+  with an ``IMPORT_FILE_INVALID`` warning that has the same params.
 - Other columns are float64 when every non-empty cell is a number (empty → NaN),
   else text. The suggested sample-ID column always stays text, so IDs such as
   ``007`` keep their leading zeros.
@@ -39,24 +62,34 @@ from __future__ import annotations
 
 import csv
 import math
+import posixpath
+import re
+import zipfile
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Generator, Iterable, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from itertools import pairwise
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, TypedDict
+from typing import TYPE_CHECKING, BinaryIO, Literal, TypedDict
+from xml.etree import ElementTree as ET
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from vibechem_core.errors import ErrorParam, VibeChemError
 
+if TYPE_CHECKING:
+    from openpyxl import Workbook
+
 IMPORT_FORMAT_UNKNOWN = "IMPORT_FORMAT_UNKNOWN"
 """The file type is not recognised (DATA_MODEL.md §7); params ``format``."""
 IMPORT_FILE_INVALID = "IMPORT_FILE_INVALID"
-"""The file cannot be read as a table (DATA_MODEL.md §7); params ``reason`` (+ details)."""
+"""The file cannot be read as a table (DATA_MODEL.md §7); params ``reason`` (+ details).
+
+As a warning (reason ``axis``): numeric headers next to the spectral run are out of order."""
 IMPORT_DUPLICATE_SAMPLE_IDS = "IMPORT_DUPLICATE_SAMPLE_IDS"
 """Warning: sample IDs occur more than once; params ``count`` = number of such IDs."""
 IMPORT_NON_NUMERIC_VALUES = "IMPORT_NON_NUMERIC_VALUES"
@@ -73,6 +106,33 @@ _EXCEL_EXTENSIONS = {".xlsx", ".xlsm"}
 _SAMPLE_ID_NAMES = {"sample", "sampleid", "samplename", "id", "name", "specimen"}
 _GROUP_NAMES = {"group", "groupid", "batch", "subject"}
 _CLASS_NAMES = {"class", "classlabel", "label", "category"}
+
+_KNOWN_NAMES = _SAMPLE_ID_NAMES | _GROUP_NAMES | _CLASS_NAMES
+
+_DIGITS = re.compile(r"\d+")
+_DECIMAL_COMMA = re.compile(r"[+-]?\d+,\d+(?:[eE][+-]?\d+)?")
+_DECIMAL_POINT = re.compile(r"[+-]?\d*\.\d+(?:[eE][+-]?\d+)?")
+_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
+
+# Bytes that Western (cp1252) text does not have: 0x81, which is unused there, or two
+# double-byte characters in a row whose lead bytes would be punctuation marks.
+_SHIFT_JIS = re.compile(rb"\x81[\x40-\x7e\x80-\xfc]|(?:[\x82-\x9f][\x40-\x7e\x80-\xfc]){2}")
+
+_MAX_TITLE_LINES = 10
+
+Cell = str | float
+"""A raw cell: text, or a number of an Excel file (finite; ``_text`` gives it as text)."""
+
+_XLSX_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_XLSX_REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+# Worksheet XML that calamine reads otherwise than openpyxl: error cells (calamine: blank),
+# ISO dates, attributes in single quotes (not searched for these), "12.0" (12 for calamine)
+# and escapes such as "_x000D_".
+_INEXACT_XML = (b't="e"', b't="d"', b"='")
+_FLOAT_INTEGER = re.compile(rb"\.0+</")
+_XML_ESCAPE = re.compile(rb"_x[0-9A-Fa-f]{4}_")
+_MAX_EXACT = 1e15  # integers of more digits are not exact as float
 
 # Axis-unit guess: decreasing axes and values above this are wavenumbers (cm-1).
 _MAX_NM = 2600.0
@@ -123,6 +183,14 @@ class TableImport:
     needs_interpolation : bool
         True when spectra on different axes were put on their union axis
         (``IMPORT_AXIS_MISMATCH``, DATA_MODEL.md §2.5).
+    title_rows : tuple of str
+        Title rows above the header that were skipped.
+    encoding : str or None
+        Encoding a text table was read with; None for other files.
+    sheet : str or None
+        Excel worksheet that was read; None for other files.
+    sheets : tuple of str
+        Every worksheet of the Excel file; more than one means that data was left out.
     """
 
     detected_format: TableFormat
@@ -130,6 +198,10 @@ class TableImport:
     suggested_roles: SuggestedRoles
     warnings: tuple[ImportWarning, ...]
     needs_interpolation: bool = False
+    title_rows: tuple[str, ...] = ()
+    encoding: str | None = None
+    sheet: str | None = None
+    sheets: tuple[str, ...] = ()
 
     @property
     def n_rows(self) -> int:
@@ -147,6 +219,8 @@ def read_table(
     format_hint: str = "auto",
     *,
     delimiter: str | None = None,
+    encoding: str | None = None,
+    sheet: str | None = None,
 ) -> TableImport:
     """Read a CSV/TSV or Excel file and suggest column roles.
 
@@ -159,12 +233,18 @@ def read_table(
         ``.tsv``, ``.tab``, ``.xlsx``, ``.xlsm``).
     delimiter : str, optional
         Delimiter for text files; default: tab for ``tsv``, else sniffed.
+    encoding : str, optional
+        Python codec name for text files, e.g. ``cp1252``; default: detected.
+    sheet : str, optional
+        Worksheet of an Excel file (names: ``list_sheets``); default: the first.
 
     Raises
     ------
     VibeChemError
         ``IMPORT_FORMAT_UNKNOWN`` for an unsupported format or extension;
         ``IMPORT_FILE_INVALID`` when the content is not a readable table.
+    ValueError
+        ``delimiter`` is not one character, or the file has no worksheet ``sheet``.
     OSError
         The file cannot be opened.
     """
@@ -173,14 +253,17 @@ def read_table(
         raise ValueError(f"delimiter must be one character, got {delimiter!r}")
     # Step 1: choose the reader from the hint or the extension.
     fmt, delimiter = _choose_format(path, format_hint, delimiter)
+    if sheet is not None and fmt != "xlsx":
+        raise ValueError("sheet needs an Excel file")
     # Step 2: read the raw cells as text, one list per row.
-    if fmt == "xlsx":
-        rows = _read_xlsx_rows(path)
-    else:
-        rows, delimiter = _read_text_rows(path, delimiter)
-        fmt = "tsv" if delimiter == "\t" else "csv"
     # Step 3: header, column types and role suggestions.
-    return _build_table(fmt, rows)
+    if fmt == "xlsx":
+        rows, sheet, sheets = _read_xlsx_rows(path, sheet)
+        return replace(_build_table(fmt, rows, thousands=True), sheet=sheet, sheets=sheets)
+    text, encoding = _decode(path.read_bytes(), encoding)
+    rows, delimiter = _text_rows(text, delimiter)
+    fmt = "tsv" if delimiter == "\t" else "csv"
+    return replace(_build_table(fmt, rows, thousands=delimiter == ","), encoding=encoding)
 
 
 def _invalid(reason: str, **params: ErrorParam) -> VibeChemError:
@@ -206,34 +289,94 @@ def _choose_format(
     raise VibeChemError(IMPORT_FORMAT_UNKNOWN, {"format": format_hint})
 
 
-def _read_text_rows(path: Path, delimiter: str | None) -> tuple[list[list[str]], str | None]:
-    """Data lines of a text file split into cells; returns the delimiter used."""
+def _decode(content: bytes, encoding: str | None) -> tuple[str, str]:
+    """The text of a file, with ``\\n`` line ends, and the encoding used."""
+    if encoding is None:
+        encoding = "utf-16" if content.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8"
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        text = content.decode(encoding)
     except UnicodeDecodeError as exc:
+        if encoding == "utf-8" and _SHIFT_JIS.search(content):
+            return _decode(content, "cp932")
         raise _invalid("encoding") from exc
+    if "\0" in text:  # e.g. UTF-16 without a BOM
+        raise _invalid("encoding")
+    return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n"), encoding
+
+
+def _text_rows(text: str, delimiter: str | None) -> tuple[list[list[str]], str | None]:
+    """Data lines of a text file split into cells; returns the delimiter used."""
     # Split on line ends only: str.splitlines() would also break at form feeds etc.
-    lines = [line.removesuffix("\r") for line in text.split("\n")]
-    lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    lines = [s for s in text.split("\n") if s.strip() and not s.lstrip().startswith("#")]
     if delimiter is None and lines:
-        first = next((line for line in lines if not line.lstrip().startswith(";")), lines[0])
-        delimiter = _sniff_delimiter(first)
+        data = [line for line in lines if not line.lstrip().startswith(";")]
+        delimiter = _file_delimiter((data or lines)[: _MAX_TITLE_LINES + 2])
     if delimiter != ";":
         lines = [line for line in lines if not line.lstrip().startswith(";")]
     if delimiter is None:
         return [line.split() for line in lines], None
-    return list(csv.reader(lines, delimiter=delimiter)), delimiter
+    # Chunk csv.reader so C-level parsing releases the GIL between slices on large tables.
+    out: list[list[str]] = []
+    for start in range(0, len(lines), 100):
+        out.extend(csv.reader(lines[start : start + 100], delimiter=delimiter))
+    return out, delimiter
 
 
-def _sniff_delimiter(first_line: str) -> str | None:
+def _file_delimiter(lines: Sequence[str]) -> str | None:
+    """Delimiter of the first line, or of the first line under a title; None = whitespace."""
+    first = _sniff_delimiter(lines[0])
+    words = {len(line.split()) for line in lines}
+    if first is None and len(words) == 1 and words != {1}:
+        return None  # a whitespace table, whatever its cells hold
+    for i in range(len(lines) - 1):
+        delimiter = _sniff_delimiter(lines[i])
+        if delimiter is None:
+            continue
+        # A header has as many cells as the row under it, and each title above it only one.
+        split = [next(csv.reader([line], delimiter=delimiter)) for line in lines[: i + 2]]
+        if len(split[i]) == len(split[i + 1]) and all(_n_filled(row) == 1 for row in split[:i]):
+            return delimiter
+    return first
+
+
+def _sniff_delimiter(line: str) -> str | None:
     """Tab, ``,`` or ``;``: whichever splits the line into most fields; None = whitespace."""
-    fields = {d: len(next(csv.reader([first_line], delimiter=d))) for d in ("\t", ",", ";")}
-    best = max(fields, key=fields.__getitem__)  # ties: first in order
-    return best if fields[best] > 1 else None
+    fields = {d: next(csv.reader([line], delimiter=d)) for d in ("\t", ",", ";")}
+    if "," in line:
+        # "0,1;0,2" or "0,1  0,2": the commas are decimal commas, not delimiters.
+        for delimiter, cells in (("\t", fields["\t"]), (";", fields[";"]), (None, line.split())):
+            if len(cells) > 1 and all(
+                _DECIMAL_COMMA.fullmatch(cell.strip()) for cell in cells if "," in cell
+            ):
+                return delimiter
+    best = max(fields, key=lambda d: len(fields[d]))  # ties: first in order
+    return best if len(fields[best]) > 1 else None
 
 
-def _read_xlsx_rows(path: Path) -> list[list[str]]:
-    """Cells of the first worksheet as text (cached values; formulas are not evaluated)."""
+def list_sheets(path: str | Path) -> tuple[str, ...]:
+    """Worksheet names of an Excel file, in file order (for ``read_table(sheet=...)``).
+
+    Raises
+    ------
+    VibeChemError
+        ``IMPORT_FILE_INVALID`` reason ``corrupt``: not a readable Excel file.
+    OSError
+        The file cannot be opened.
+    """
+    path = Path(path)
+    with path.open("rb") as file:
+        try:
+            with zipfile.ZipFile(file) as archive:
+                return tuple(_worksheet_parts(archive))
+        except Exception:  # noqa: S110, BLE001  (openpyxl decides whether the file is corrupt)
+            pass
+    with _open_xlsx(path) as workbook:
+        return tuple(sheet.title for sheet in workbook.worksheets)
+
+
+@contextmanager
+def _open_xlsx(path: Path) -> Generator[Workbook]:
+    """The open workbook; any failure while it is read is ``corrupt``."""
     import openpyxl  # noqa: PLC0415  (lazy: keeps `import vibechem_core` light)
 
     try:
@@ -243,18 +386,135 @@ def _read_xlsx_rows(path: Path) -> list[list[str]]:
                 file, read_only=True, data_only=True, keep_links=False
             )
             try:
-                sheet = workbook.worksheets[0]
-                sheet.reset_dimensions()  # do not trust the stored sheet size (may be stale)
-                rows = [[_cell_text(v) for v in row] for row in sheet.iter_rows(values_only=True)]
+                yield workbook
             finally:
                 workbook.close()
     except OSError:
         raise
     except Exception as exc:  # untrusted file: any parser failure is "invalid"
         raise _invalid("corrupt") from exc
+
+
+def _read_xlsx_rows(
+    path: Path, name: str | None
+) -> tuple[list[list[Cell]], str | None, tuple[str, ...]]:
+    """Cells of one worksheet (cached values; formulas are not evaluated).
+
+    Also returns the name of that worksheet and the names of all of them.
+    """
+    found = None
+    with path.open("rb") as file:
+        try:
+            found = _calamine_rows(file, name)
+        except Exception as exc:  # untrusted file: openpyxl decides whether it is corrupt
+            # A cell far away from the others: openpyxl would fill the memory with blanks.
+            if "Cell limit exceeded" in str(exc):
+                raise _invalid("corrupt") from exc
+    rows, name, names = found or _openpyxl_rows(path, name)
+    if name not in names:
+        raise ValueError(f"No sheet {name!r}; the file has: {', '.join(names)}")
+    return rows, name, names
+
+
+def _worksheet_parts(archive: zipfile.ZipFile) -> dict[str, str]:
+    """Name → archive member of every worksheet (not chart sheets), in file order."""
+    links = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+    members = {
+        link.attrib["Id"]: posixpath.normpath(posixpath.join("/xl", link.attrib["Target"]))[1:]
+        for link in links
+        if link.attrib["Type"].endswith("/worksheet")
+    }
+    book = ET.fromstring(archive.read("xl/workbook.xml"))
+    sheets = [(s.attrib["name"], s.attrib[_XLSX_REL_ID]) for s in book.iter(f"{_XLSX_MAIN}sheet")]
+    parts = {name: members[link] for name, link in sheets if link in members}
+    for member in parts.values():
+        archive.getinfo(member)  # KeyError: a worksheet is missing
+    return parts
+
+
+def _calamine_rows(
+    file: BinaryIO, name: str | None
+) -> tuple[list[list[Cell]], str, tuple[str, ...]] | None:
+    """As ``_read_xlsx_rows``; None or any exception: this file needs openpyxl."""
+    from python_calamine import CalamineWorkbook  # noqa: PLC0415  (lazy, as openpyxl)
+
+    with zipfile.ZipFile(file) as archive:
+        parts = _worksheet_parts(archive)
+        names = tuple(parts)
+        if name is None:
+            name = names[0]
+        if name not in parts:
+            return [], name, names
+        if not _calamine_is_exact(archive.read(parts[name])):
+            return None
+        for member in archive.namelist():
+            if member.lower().endswith("sharedstrings.xml"):
+                strings = archive.read(member)
+                if b"<!" in strings or _XML_ESCAPE.search(strings):
+                    return None
+    file.seek(0)
+    with CalamineWorkbook.from_filelike(file) as workbook:  # releases the GIL
+        rows = workbook.get_sheet_by_name(name).to_python(skip_empty_area=False)
+    cells = [
+        [
+            v + 0.0  # "-0" is the integer 0
+            if type(v) is float and -_MAX_EXACT < v < _MAX_EXACT
+            else _calamine_text(v)
+            for v in row
+        ]
+        for row in rows
+    ]
+    return cells, name, names
+
+
+def _calamine_is_exact(xml: bytes) -> bool:
+    """No cell of the worksheet is of a kind that calamine and openpyxl read differently."""
+    start, stop = xml.find(b"sheetData"), xml.rfind(b"sheetData")
+    if start < 0 or b"<!" in xml or not xml[-100:].rstrip().endswith(b"worksheet>"):
+        return False  # entities, comments or CDATA; or the end is missing
+    if any(xml.find(mark, start, stop) >= 0 for mark in _INEXACT_XML):
+        return False
+    if _FLOAT_INTEGER.search(xml, start, stop) or _XML_ESCAPE.search(xml, start, stop):
+        return False
+    # "1.2E7" is a float for openpyxl, though it is an integer: look for exponents >= 0.
+    # (NumPy, because "E" is also in many cell positions: a regex takes far longer.)
+    data = np.frombuffer(xml, dtype=np.uint8)
+    e = start + np.flatnonzero((data[start:stop] | 0x20) == ord("e"))
+    before, after = data[e - 1], data[e + 1]
+    number = ((before >= ord("0")) & (before <= ord("9"))) | (before == ord("."))
+    positive = ((after >= ord("0")) & (after <= ord("9"))) | (after == ord("+"))
+    return not (number & positive).any()
+
+
+def _calamine_text(value: object) -> str:
+    """A calamine cell as the text ``_cell_text`` gives; ValueError when that is not certain."""
+    if isinstance(value, str) and "\r" not in value:
+        return value
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, datetime | time):
+        # Milliseconds may be rounded differently, and 00:00 also stands for dates before 1900.
+        if value.microsecond == 0 and value != time(0):
+            return value.isoformat()
+    elif isinstance(value, date):
+        return f"{value.isoformat()}T00:00:00"
+    raise ValueError(f"cell {value!r} needs openpyxl")
+
+
+def _openpyxl_rows(path: Path, name: str | None) -> tuple[list[list[Cell]], str, tuple[str, ...]]:
+    """As ``_read_xlsx_rows``, for every file; all cells are text."""
+    rows: list[list[Cell]] = []
+    with _open_xlsx(path) as workbook:
+        names = tuple(sheet.title for sheet in workbook.worksheets)
+        if name is None:
+            name = names[0]
+        if name in names:
+            sheet = workbook.worksheets[names.index(name)]
+            sheet.reset_dimensions()  # do not trust the stored sheet size (may be stale)
+            rows = [[_cell_text(v) for v in row] for row in sheet.iter_rows(values_only=True)]
     # Without a trusted size, rows end at their last stored cell: pad them.
     width = max((len(row) for row in rows), default=0)
-    return [row + [""] * (width - len(row)) for row in rows]
+    return [row + [""] * (width - len(row)) for row in rows], name, names
 
 
 def _cell_text(value: object) -> str:
@@ -267,8 +527,17 @@ def _cell_text(value: object) -> str:
     return str(value)
 
 
-def _to_number(cell: str) -> float | None:
+def _text(cell: Cell) -> str:
+    """A cell as stripped text; numbers as Excel stores them (12, not 12.0)."""
+    if isinstance(cell, str):
+        return cell.strip()
+    return str(int(cell)) if cell.is_integer() else repr(cell)
+
+
+def _to_number(cell: Cell) -> float | None:
     """A cell as float: empty → NaN, not a finite number → None."""
+    if not isinstance(cell, str):
+        return cell
     cell = cell.strip()
     if not cell:
         return math.nan
@@ -281,36 +550,116 @@ def _to_number(cell: str) -> float | None:
     return None if math.isinf(value) else value
 
 
-def _finite_number(cell: str) -> float | None:
+def _numbers(cells: Sequence[Cell]) -> tuple[NDArray[np.float64], int]:
+    """``_to_number`` of every cell, None as NaN; and how many are None."""
+    try:
+        # float() of every cell, in C. It also reads "1_000" and "inf": see _to_number.
+        values = np.array(cells, dtype=np.float64)
+        if not (_contains(cells, "_") or np.isinf(values).any()):
+            return values, 0
+    except ValueError:  # an empty cell or text
+        pass
+    parsed = [_to_number(cell) for cell in cells]
+    values = np.array([math.nan if v is None else v for v in parsed], dtype=np.float64)
+    return values, parsed.count(None)
+
+
+def _contains(cells: Sequence[Cell], character: str) -> bool:
+    return character in "".join([cell for cell in cells if isinstance(cell, str)])
+
+
+def _finite_number(cell: Cell) -> float | None:
     value = _to_number(cell)
     return None if value is None or math.isnan(value) else value
 
 
-def _build_table(fmt: TableFormat, rows: list[list[str]]) -> TableImport:
-    rows = [row for row in rows if any(cell.strip() for cell in row)]
+def _n_filled(row: Iterable[Cell]) -> int:
+    return sum(_is_filled(cell) for cell in row)
+
+
+def _is_filled(cell: Cell) -> bool:
+    return bool(cell.strip()) if isinstance(cell, str) else True
+
+
+def _split_titles(rows: Sequence[Sequence[Cell]]) -> tuple[list[str], Sequence[Sequence[Cell]]]:
+    """Leading rows with one text cell above a row with several cells, and the other rows."""
+    n = next((i for i, row in enumerate(rows) if _n_filled(row) > 1), len(rows))
+    if n == 0 or len(rows) - n < 2:  # no header and data under them: not titles
+        return [], rows
+    titles = [next(_text(cell) for cell in row if _is_filled(cell)) for row in rows[:n]]
+    # ",fat" and "sample," are headers with one name; a number is data.
+    if _n_filled(rows[n]) == 2 and any(not _is_filled(row[0]) for row in rows[:n]):
+        return [], rows
+    if any(_finite_number(s) is not None or _normalised(s) in _KNOWN_NAMES for s in titles):
+        return [], rows
+    return titles, rows[n:]
+
+
+def _decimal_points(rows: Sequence[Sequence[Cell]], *, thousands: bool) -> Sequence[Sequence[Cell]]:
+    """``rows`` with decimal commas written as points, if that is how they write numbers.
+
+    ``thousands``: ``1,234`` may be 1234 here, so cells of that form alone are no evidence.
+    """
+    found = {
+        cell
+        for row in rows
+        if _contains(row, ",")
+        for cell in row
+        if isinstance(cell, str) and "," in cell and _DECIMAL_COMMA.fullmatch(cell.strip())
+    }
+    if not found or (thousands and all(_THOUSANDS.fullmatch(cell.strip()) for cell in found)):
+        return rows
+    if any(_DECIMAL_POINT.fullmatch(_text(cell)) for row in rows for cell in row):
+        return rows
+    return [
+        [
+            cell.replace(",", ".") if isinstance(cell, str) and cell in found else cell
+            for cell in row
+        ]
+        for row in rows
+    ]
+
+
+def _build_table(
+    fmt: TableFormat, rows: Sequence[Sequence[Cell]], *, thousands: bool
+) -> TableImport:
+    titles, rows = _split_titles([row for row in rows if any(map(_is_filled, row))])
     if not rows:
         raise _invalid("empty")
     width = len(rows[0])
-    for number, row in enumerate(rows, start=1):
+    for number, row in enumerate(rows, start=1 + len(titles)):
         if len(row) != width:
             raise _invalid("row_length", row=number, expected=width, found=len(row))
+    # Numbers are parsed from ``points``; ``rows`` keeps IDs and other text as written.
+    points = [
+        *_decimal_points(rows[:1], thousands=thousands),
+        *_decimal_points(rows[1:], thousands=thousands),
+    ]
 
     # Step 3a: headerless numeric file → first column is the axis, columns are spectra.
-    if _is_headerless(rows):
+    headerless = _is_headerless(points)
+    if headerless:
         if width < 2:
             raise _invalid("no_spectra")
-        header = [row[0].strip() for row in rows]
-        cells = [row[1:] for row in rows]  # column-major: one axis point, one cell per spectrum
+        header = [_text(row[0]) for row in points]
     else:
         if len(rows) < 2:
             raise _invalid("empty")
-        cells = [list(column) for column in zip(*rows[1:], strict=True)]
+        if _is_sample_row(points):
+            raise _invalid("axis", row=1 + len(titles))
         # An empty header cell over an empty column (e.g. a trailing delimiter) is dropped.
         keep = [
-            i for i, cell in enumerate(rows[0]) if cell.strip() or any(c.strip() for c in cells[i])
+            i
+            for i, cell in enumerate(rows[0])
+            if _is_filled(cell) or any(_is_filled(row[i]) for row in rows)
         ]
-        header = [rows[0][i].strip() or f"column_{i + 1}" for i in keep]
-        cells = [cells[i] for i in keep]
+        header = [_text(points[0][i]) or f"column_{i + 1}" for i in keep]
+        if len(keep) < width:
+            rows = [[row[i] for i in keep] for row in rows]
+            points = [[row[i] for i in keep] for row in points]
+        thousands_names = [name for name in header if _THOUSANDS.fullmatch(name)]
+        if len(thousands_names) > 1:  # "1,000": a wavelength of 1000 or of 1.0
+            raise _invalid("axis", column=thousands_names[0])
     counts = Counter(header)
     duplicates = [name for name in header if counts[name] > 1]
     if duplicates:
@@ -318,27 +667,35 @@ def _build_table(fmt: TableFormat, rows: list[list[str]]) -> TableImport:
 
     # Step 3b: spectral run, column types, roles and warnings.
     spectral = _spectral_run(header)
-    warnings: list[ImportWarning] = []
+    warnings = _axis_order_warnings(header, spectral)
+    # Spectra are parsed row by row into one matrix: a list per column would take far longer.
+    if headerless:  # every column is spectral, and a row of the file holds one of them
+        parsed = [_numbers(row[1:]) for row in points]
+        matrix = np.stack([values for values, _ in parsed], axis=1)
+    else:
+        parsed = [_numbers(row[spectral.start : spectral.stop]) for row in points[1:]]
+        matrix = np.stack([values for values, _ in parsed])
+    n_text = sum(n for _, n in parsed)
+    missing = np.isnan(matrix)
+    n_bad = int(missing.sum())
+    bad_column = header[spectral[int(missing.any(axis=0).argmax())]] if n_bad else None
+    if n_bad and (n_bad == matrix.size or n_text > matrix.size - n_bad):
+        raise _invalid("no_spectra", column=bad_column, count=n_bad)
     columns: dict[str, NDArray[np.float64] | NDArray[np.str_]] = {}
-    bad_count, bad_column = 0, None
     for i, name in enumerate(header):
         if i in spectral:
-            values = [_finite_number(c) for c in cells[i]]
-            n_bad = sum(v is None for v in values)
-            if n_bad and bad_column is None:
-                bad_column = name
-            bad_count += n_bad
-            columns[name] = np.array([math.nan if v is None else v for v in values])
+            columns[name] = matrix[:, i - spectral.start].copy()
         else:
-            columns[name] = _typed_column(cells[i])
+            columns[name] = _typed_column([r[i] for r in rows[1:]], [r[i] for r in points[1:]])
     roles = _suggest_roles(header, spectral, columns)
     sample_id = roles["sample_id"]
     if isinstance(sample_id, str):
-        ids = [c.strip() for c in cells[header.index(sample_id)]]
+        i = header.index(sample_id)
+        ids = [_text(row[i]) for row in rows[1:]]
         columns[sample_id] = np.array(ids, dtype=np.str_)
         warnings.extend(_duplicate_id_warnings(ids))
-    if bad_count:
-        warnings.append(_warning(IMPORT_NON_NUMERIC_VALUES, count=bad_count, column=bad_column))
+    if n_bad:
+        warnings.append(_warning(IMPORT_NON_NUMERIC_VALUES, count=n_bad, column=bad_column))
     for array in columns.values():
         array.flags.writeable = False
     return TableImport(
@@ -346,10 +703,111 @@ def _build_table(fmt: TableFormat, rows: list[list[str]]) -> TableImport:
         columns=MappingProxyType(columns),
         suggested_roles=roles,
         warnings=tuple(warnings),
+        title_rows=tuple(titles),
     )
 
 
-def _is_headerless(rows: Sequence[Sequence[str]]) -> bool:
+def _is_sample_row(rows: Sequence[Sequence[Cell]]) -> bool:
+    """The first row is a sample, not a header: the file does not name its columns.
+
+    True when no cell is a known column name, at least two cells are numbers, and
+
+    - a text cell has the pattern of every cell under it (``S1`` over ``S2``, ``S3``); or
+    - all cells are numbers, and the first column counts up by one (row numbers) or the
+      table has two columns, the first about as large in every row (one spectrum, its
+      axis not in order); or
+    - the numbers have decimals and each is about as large as the values under it:
+      absorbances are, wavelengths are not.
+    """
+    first, body = [_text(cell) for cell in rows[0]], rows[1:]
+    numbers = {i: v for i, cell in enumerate(first) if (v := _finite_number(cell)) is not None}
+    if len(numbers) < 2 or any(_normalised(cell) in _KNOWN_NAMES for cell in first):
+        return False
+    for i, cell in enumerate(first):
+        if i not in numbers and _DIGITS.search(cell):
+            under = {_DIGITS.sub("0", _text(row[i])) for row in body}
+            if under == {_DIGITS.sub("0", cell)}:
+                return True
+
+    def like_values_under(i: int) -> bool:
+        sizes = [abs(v) for row in body if (v := _finite_number(row[i])) is not None]
+        return bool(sizes) and min(sizes) / 2 <= abs(numbers[i]) <= max(sizes) * 2
+
+    if len(numbers) == len(first) and len(rows) > 2:
+        if len(first) == 2 and like_values_under(0):
+            return True
+        column = [_finite_number(row[0]) for row in rows]
+        if all(a is not None and b is not None and b - a == 1 for a, b in pairwise(column)):
+            return True
+    # A long strictly monotonic numeric header run (e.g. Raman cm-1 over counts or um over A)
+    # is a real spectral axis, never an unlabelled sample row.
+    if _has_long_monotonic_run(first, min_length=10):
+        return False
+    has_decimals = not all(value.is_integer() for value in numbers.values())
+    return has_decimals and all(like_values_under(i) for i in numbers)
+
+
+def _has_long_monotonic_run(header: Sequence[str], *, min_length: int) -> bool:
+    """True when ``header`` holds at least ``min_length`` adjacent strictly ordered numbers."""
+    run = 0
+    direction = 0.0
+    previous: float | None = None
+    for cell in header:
+        value = _finite_number(cell)
+        if value is None:
+            run, direction, previous = 0, 0.0, None
+            continue
+        if previous is None:
+            run, direction, previous = 1, 0.0, value
+            continue
+        step = float(np.sign(value - previous))
+        if step == 0.0:
+            run, direction, previous = 1, 0.0, value
+        elif direction in (0.0, step):
+            run += 1
+            direction = step
+            previous = value
+            if run >= min_length:
+                return True
+        else:
+            run, direction, previous = 2, step, value
+    return False
+
+
+def _axis_order_warnings(header: Sequence[str], spectral: range) -> list[ImportWarning]:
+    """Refuse shuffled numeric headers; warn where they may be two separate runs."""
+    values = [_finite_number(name) for name in header]
+    breaks: list[int] = []  # columns that do not follow the order of the numbers before them
+    n_block = 0  # breaks in this block of adjacent numbers
+    direction = 0.0
+    for i in range(1, len(values)):
+        value, previous = values[i], values[i - 1]
+        if value is None or previous is None:
+            n_block, direction = 0, 0.0
+            continue
+        step = float(np.sign(value - previous))
+        if step in (0.0, -direction):
+            breaks.append(i)
+            n_block += 1
+            if n_block > 1 or None not in values:
+                raise _invalid("axis", column=header[breaks[-n_block]])
+        direction = step
+    if spectral:
+        start, stop = spectral.start, spectral.stop  # grown to the whole block of numbers
+        while start > 0 and values[start - 1] is not None:
+            start -= 1
+        while stop < len(values) and values[stop] is not None:
+            stop += 1
+        run = [v for i in spectral if (v := values[i]) is not None]
+        beside = [
+            v for i in range(start, stop) if i not in spectral and (v := values[i]) is not None
+        ]
+        if beside and all(min(run) <= v <= max(run) for v in beside):
+            raise _invalid("axis", column=next(header[i] for i in breaks if start < i < stop))
+    return [_warning(IMPORT_FILE_INVALID, reason="axis", column=header[i]) for i in breaks]
+
+
+def _is_headerless(rows: Sequence[Sequence[Cell]]) -> bool:
     """All-numeric first row and first column, a monotonic first column, more rows than columns."""
     if any(_finite_number(cell) is None for cell in rows[0]):
         return False
@@ -374,12 +832,14 @@ def _duplicate_id_warnings(ids: Iterable[str]) -> list[ImportWarning]:
     return [_warning(IMPORT_DUPLICATE_SAMPLE_IDS, count=repeated)] if repeated else []
 
 
-def _typed_column(cells: Iterable[str]) -> NDArray[np.float64] | NDArray[np.str_]:
-    texts = [c.strip() for c in cells]
-    numbers = [_to_number(c) for c in texts]
-    if any(v is None for v in numbers) or all(not c for c in texts):
-        return np.array(texts, dtype=np.str_)
-    return np.array(numbers, dtype=np.float64)
+def _typed_column(
+    cells: Sequence[Cell], numbers: Sequence[Cell]
+) -> NDArray[np.float64] | NDArray[np.str_]:
+    """``numbers`` (the cells with decimal points) as float64, else ``cells`` as text."""
+    values, n_text = _numbers(numbers)
+    if n_text or not any(map(_is_filled, cells)):
+        return np.array([_text(c) for c in cells], dtype=np.str_)
+    return values
 
 
 def _spectral_run(header: Sequence[str]) -> range:

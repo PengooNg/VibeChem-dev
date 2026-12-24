@@ -350,6 +350,7 @@
           "method": "Phương pháp",
           "method.options.whitaker_hayes": "Whitaker & Hayes (z-score sai phân)",
           "method.options.coca_lopez": "Coca-López (độ rộng đỉnh)",
+          "max_width": "Độ rộng spike tối đa (kênh)",
           "threshold": "Ngưỡng z-score sửa đổi",
           "window": "Cửa sổ thay thế (điểm)",
           "width": "Độ rộng spike tối đa (đơn vị trục)",
@@ -1438,7 +1439,8 @@
       "input_requirement_missing": "Đầu vào thiếu thứ khối này cần ({{requirement}}). Hãy nối một đầu vào có thông tin đó.",
       "input_rows_mismatch": "Các đầu vào có quá ít mẫu chung. Hãy nối các đầu vào từ cùng một bộ dữ liệu.",
       "input_axis_mismatch": "Trục phổ của đầu vào khác với trục khối này cần. Hãy cắt cả hai đầu vào về cùng một khoảng.",
-      "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu."
+      "selection_empty": "Không có biến nào đạt tiêu chí chọn. Hãy hạ ngưỡng hoặc kiểm tra lại dữ liệu.",
+      "class_too_small": "Lớp {{class_name}} có quá ít mẫu (có {{found}}, cần {{minimum}}). Hãy giảm số biến trước (ví dụ bằng PCA) hoặc thêm mẫu."
     },
     "run": {
       "out_of_memory": "Hết bộ nhớ, kể cả khi chạy từng tác vụ một. Hãy dùng ít nhân CPU hơn, tăng giới hạn bộ nhớ hoặc giảm dữ liệu.",
@@ -1457,6 +1459,7 @@
         "no_spectra": "Tệp có trục nhưng không có phổ.",
         "row_length": "Hàng {{row}} có {{found}} giá trị, cần {{expected}}.",
         "duplicate_column": "Có hai cột tên {{column}}. Hãy đổi tên một cột.",
+        "axis": "Tiêu đề trục phổ không đúng thứ tự hoặc thiếu dòng tiêu đề. Hãy kiểm tra dòng đầu tiên và các cột bước sóng.",
         "corrupt": "Tệp bị hỏng nên không đọc được."
       },
       "format_unknown": "VibeChem không đọc được tệp {{format}}.",

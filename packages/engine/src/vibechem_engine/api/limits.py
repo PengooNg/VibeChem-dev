@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/src/vibechem_engine/api/limits.py
+"""Fixed computation limits per block (plan_phase7.md §6.6): the one table to review.
+
+What a node costs is counted, not timed, so the same pipeline gets the same answer on every
+computer::
+
+    fits   = folds * repeats * rounds * combinations + 1      (nested CV: see _nested_fits)
+    values = fits * n * p * weight                            (weight 1 = one PLS fit)
+
+A node waits for Run when ``fits > fits_limit``, ``values`` is above 100 million (both scaled
+by the preset) or it needs more than half of the free memory. A block without a row in
+:data:`LIMITS`, or with ``automatic``, waits for its memory only. ``scripts/measure_limits.py
+--verify`` compares the weights with measured times.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from vibechem_core.block import SearchSpace, parse_params
+from vibechem_core.registry import Registry
+
+__all__ = [
+    "LIMITS",
+    "MEDIUM_VALUES_LIMIT",
+    "PRESETS",
+    "BlockLimit",
+    "Preset",
+    "block_fits",
+    "block_weight",
+    "fold_count",
+    "int_param",
+    "needed_memory",
+]
+
+type Preset = Literal["low", "medium", "high", "none"]
+
+PRESETS: Mapping[Preset, float] = {"low": 0.5, "medium": 1.0, "high": 2.0, "none": math.inf}
+"""Factor on ``fits_limit`` and on the values limit; the memory rule has no preset."""
+MEDIUM_VALUES_LIMIT = 100_000_000
+
+
+def int_param(params: Mapping[str, Any], key: str, default: int) -> int:
+    """A positive integer parameter of a node not checked yet, else ``default``."""
+    value = params.get(key, default)
+    if type(value) is int and value > 0:
+        return value
+    return default
+
+
+def fold_count(block_id: str, params: Mapping[str, Any], n_samples: int) -> int | None:
+    """Folds (times repeats) a fold block makes, or ``None`` for any other block."""
+    if block_id in (
+        "validate.kfold",
+        "validate.venetian_blinds",
+        "validate.contiguous_blocks",
+        "validate.group_kfold",
+    ):
+        return int_param(params, "k", 5)
+    if block_id == "validate.repeated_kfold":
+        return int_param(params, "k", 5) * int_param(params, "repeats", 5)
+    if block_id == "validate.monte_carlo":
+        return int_param(params, "n_splits", 20)
+    if block_id == "validate.loo":
+        return max(1, n_samples)
+    return None
+
+
+# ---- Fits: (parsed params, upstream folds, n) -> fits ------------------------------------
+
+
+def _one_fit(_params: Any, _folds: int, _n: int) -> int:
+    return 1
+
+
+def _combinations(space: SearchSpace) -> int:
+    return math.prod(len(slot) for slot in space.slots)
+
+
+def _cv_fits(_params: Any, folds: int, _n: int) -> int:
+    return folds + 1
+
+
+def _permutation_fits(params: Any, folds: int, _n: int) -> int:
+    return folds * params.n_permutations + 1
+
+
+def _search_fits(params: Any, folds: int, _n: int) -> int:
+    return folds * _combinations(params.search_space) + 1
+
+
+def _nested_fits(params: Any, folds: int, n: int) -> int:
+    inner = fold_count(params.inner_folds.block_id, params.inner_folds.params, n) or 1
+    return (folds + 1) * (inner * _combinations(params.search_space) + 1)
+
+
+# ---- Weights: (parsed params, n, p) -> cost of one fit, one PLS fit of the same size = 1 --
+
+
+def _fixed(weight: float) -> Callable[[Any, int, int], float]:
+    return lambda _params, _n, _p: weight
+
+
+def _decomposition(_params: Any, n: int, p: int) -> float:
+    return max(1.0, min(n, p) / 80)
+
+
+@dataclass(frozen=True, slots=True)
+class BlockLimit:
+    """One row: which parameters multiply the work, and by how much."""
+
+    params: tuple[str, ...] = ()
+    fits: Callable[[Any, int, int], int] = _one_fit
+    fits_limit: int | None = None
+    weight: Callable[[Any, int, int], float] | None = None
+    """``None``: the block re-fits its model chain, so the weight is that of the chain."""
+    automatic: bool = False
+    """A single fit fast enough to run by itself at any size that fits in memory."""
+
+
+LIMITS: Mapping[str, BlockLimit] = {
+    # One fit, always automatic; the weight counts when a validation block repeats it
+    "model.pls": BlockLimit(weight=_fixed(1), automatic=True),
+    "model.ridge": BlockLimit(weight=_fixed(1), automatic=True),
+    "model.knn": BlockLimit(weight=_fixed(1), automatic=True),
+    "model.simca": BlockLimit(weight=_fixed(4), automatic=True),
+    "model.pcr": BlockLimit(weight=_decomposition, automatic=True),
+    "model.plsda": BlockLimit(weight=_decomposition, automatic=True),
+    "model.lda": BlockLimit(weight=_decomposition, automatic=True),
+    "model.pca_lda": BlockLimit(weight=_decomposition, automatic=True),
+    "model.qda": BlockLimit(weight=_decomposition, automatic=True),
+    "model.mlr": BlockLimit(weight=_decomposition, automatic=True),
+    # Slow even once
+    "model.lasso": BlockLimit(weight=_fixed(50)),
+    "model.elastic_net": BlockLimit(weight=_fixed(50)),
+    # Variable selection: many inner PLS or MLR fits, counted in the weight
+    "select.vip": BlockLimit(weight=_fixed(12)),
+    "select.selectivity_ratio": BlockLimit(weight=_fixed(15)),
+    "select.jackknife": BlockLimit(weight=_fixed(20)),
+    "select.cars": BlockLimit(("n_runs",), weight=lambda q, _n, _p: 25 * q.n_runs / 50),
+    "select.ipls": BlockLimit(("n_intervals",), weight=lambda q, _n, _p: 285 * q.n_intervals / 20),
+    "select.spa": BlockLimit(weight=lambda _q, _n, p: 2 * p),
+    # Repeats the fit of its model chain
+    "validate.cv": BlockLimit(fits=_cv_fits, fits_limit=1000),
+    "validate.permutation": BlockLimit(("n_permutations",), _permutation_fits, 2000),
+    "validate.grid_search": BlockLimit(("search_space",), _search_fits, 500),
+    "validate.nested_cv": BlockLimit(("search_space", "inner_folds"), _nested_fits, 500),
+}
+
+
+def _parsed(registry: Registry, block_id: str, params: Mapping[str, Any]) -> Any:
+    params_type: type[object] = registry.get(block_id).params_type
+    return parse_params(params_type, params)
+
+
+def block_fits(
+    registry: Registry, block_id: str, params: Mapping[str, Any], folds: int, n: int
+) -> int:
+    """Model fits one run of the block makes; ``ParamError`` for invalid ``params``."""
+    row = LIMITS.get(block_id)
+    return 1 if row is None else row.fits(_parsed(registry, block_id, params), folds, n)
+
+
+def block_weight(
+    registry: Registry, block_id: str, params: Mapping[str, Any], n: int, p: int
+) -> float:
+    """Weight of one fit of the block itself; 0 for steps that cost next to nothing beside a
+    model fit and for blocks that only repeat others. ``ParamError`` for invalid ``params``."""
+    row = LIMITS.get(block_id)
+    if row is None or row.weight is None:
+        return 0.0
+    return float(row.weight(_parsed(registry, block_id, params), n, p))
+
+
+def needed_memory(block_id: str, n: int, p: int) -> int:
+    """Bytes for the float64 spectra and one working copy (as ``scheduler.estimate_memory``)."""
+    pairs = n * (n - 1) // 2 if block_id == "explore.hierarchical" else 0  # pairwise distances
+    return 2 * 8 * (n * p + pairs)

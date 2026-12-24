@@ -23,6 +23,7 @@ from vibechem_core.io.table import (
     SpectralColumns,
     SuggestedRoles,
     TableImport,
+    list_sheets,
     read_table,
     spectra_import,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "SpectralColumns",
     "SuggestedRoles",
     "TableImport",
+    "list_sheets",
     "merge_metadata",
     "read_file",
     "read_files",

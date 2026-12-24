@@ -30,8 +30,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.exceptions import ConvergenceWarning  # pyright: ignore[reportMissingTypeStubs]
-from sklearn.linear_model import Lasso as SklearnLasso  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.model.pls import (
@@ -71,6 +69,8 @@ class Lasso(Block):
     tuning_param: ClassVar[str | None] = None
 
     def fit(self, spectra: SpectralDataset, params: LassoParams) -> State:
+        from sklearn.linear_model import Lasso as SklearnLasso  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         y = _response(spectra)
         X = _no_nan(spectra.X, y)
         if bool((np.ptp(y, axis=0) == 0).all()):
@@ -115,6 +115,8 @@ class Lasso(Block):
 
 def _warn_if_not_converged(caught: list[warnings.WarningMessage], max_iter: int) -> None:
     """Warn ``BLOCK_SOLVER_NOT_CONVERGED`` once; re-emit any other captured warning."""
+    from sklearn.exceptions import ConvergenceWarning  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     not_converged = False
     for record in caught:
         if issubclass(record.category, ConvergenceWarning):

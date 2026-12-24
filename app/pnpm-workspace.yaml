@@ -3,7 +3,12 @@
 onlyBuiltDependencies:
   - esbuild
 
-# minimatch >=7 <11.0.1: glob-pattern DoS (Dependabot alert 1), pulled in by
-# typescript-eslint and electron-builder. Drop once both depend on ^11.0.1.
+# Build-tool security overrides (all transitive): tar <8.0.2, cross-spawn 7.x <7.1.1,
+# minimatch >=7 <11.0.8, semver 7.x <7.8.6, plist <5.0.1 (critical/high/moderate advisories).
+# Drop entries once their parents depend on the patched versions.
 overrides:
-  "minimatch@>=7.0.0 <11.0.1": "11.0.1"
+  "minimatch@>=7.0.0 <11.0.8": "11.0.12"
+  "tar@<8.0.2": "8.0.2"
+  "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
+  "semver@>=7.0.0 <7.8.6": "7.8.6"
+  "plist@<5.0.1": "5.0.1"

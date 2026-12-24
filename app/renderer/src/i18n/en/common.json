@@ -350,6 +350,7 @@
           "method": "Method",
           "method.options.whitaker_hayes": "Whitaker & Hayes (z-score of differences)",
           "method.options.coca_lopez": "Coca-López (peak width)",
+          "max_width": "Max spike width (channels)",
           "threshold": "Modified z-score threshold",
           "window": "Replacement window (points)",
           "width": "Maximum spike width (axis units)",
@@ -1438,7 +1439,8 @@
       "input_requirement_missing": "The input lacks what this block needs ({{requirement}}). Connect an input that has it.",
       "input_rows_mismatch": "The inputs share too few samples. Connect inputs that come from the same dataset.",
       "input_axis_mismatch": "The input's spectral axis differs from the one this block expects. Cut both inputs to the same range.",
-      "selection_empty": "No variable passed the selection rule. Lower the threshold or check the data."
+      "selection_empty": "No variable passed the selection rule. Lower the threshold or check the data.",
+      "class_too_small": "Too few samples in class {{class_name}} ({{found}} found, {{minimum}} needed). Reduce variables first (for example with PCA) or gather more samples."
     },
     "run": {
       "out_of_memory": "Out of memory, even with one task at a time. Use fewer CPU cores, a larger memory budget or less data.",
@@ -1457,6 +1459,7 @@
         "no_spectra": "The file holds an axis but no spectra.",
         "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected.",
         "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
+        "axis": "The spectral axis headers are out of order or missing a header row. Check the first row and wavelength columns.",
         "corrupt": "The file is damaged and cannot be read."
       },
       "format_unknown": "VibeChem cannot read {{format}} files.",

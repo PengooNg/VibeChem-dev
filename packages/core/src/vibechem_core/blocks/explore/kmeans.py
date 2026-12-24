@@ -29,7 +29,6 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial.distance import cdist  # pyright: ignore[reportMissingTypeStubs]
-from sklearn.cluster import KMeans as SklearnKMeans  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import check_axis
@@ -86,6 +85,8 @@ class KMeans(Block):
         sklearn_seed = int(generator.integers(2**32))
 
         # Step 3: Fit scikit-learn KMeans (Lloyd algorithm) on the training spectra
+        from sklearn.cluster import KMeans as SklearnKMeans  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         kmeans_cls: Any = SklearnKMeans
         model: Any = kmeans_cls(
             n_clusters=params.n_clusters,

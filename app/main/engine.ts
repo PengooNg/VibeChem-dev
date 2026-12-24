@@ -213,6 +213,8 @@ export const STABLE_MS = 30_000;
 /**
  * Start the engine and start it again whenever it ends without `stop()`; with `health`, an engine
  * that stops answering is killed, so it is restarted the same way (ARCHITECTURE.md §3.6).
+ * `prepare` runs on every new engine before its port is handed out (the saved settings, R79); when
+ * it fails, the engine is used as it is.
  */
 export function superviseEngine(
   start: () => Engine,
@@ -220,13 +222,24 @@ export function superviseEngine(
   maxRestarts: number = MAX_RESTARTS,
   stableMs: number = STABLE_MS,
   health?: HealthCheck,
+  prepare?: (connection: EngineConnection) => Promise<void>,
 ): SupervisedEngine {
+  const prepared = async (engine: Engine): Promise<EngineConnection> => {
+    const connection = await engine.connection;
+    try {
+      await prepare?.(connection);
+    } catch (error) {
+      console.error("[engine] the saved settings were not applied", error);
+    }
+    return connection;
+  };
   let stopped = false;
   let gaveUp = false;
   let upSince = 0;
   let silentSince = 0; // first missed health check of the current run of misses
   let restarts = 0;
   let current = start();
+  let ready = prepared(current);
   let restarted = false; // the engine now running is a replacement
   const checkHealth = async (engine: Engine, connection: EngineConnection): Promise<void> => {
     if (health === undefined) return;
@@ -253,10 +266,11 @@ export function superviseEngine(
     }
   };
   const watch = (engine: Engine): void => {
-    engine.connection.then(
+    ready.then(
       (connection) => {
+        if (gaveUp || current !== engine) return; // it ended while it was prepared
         upSince = Date.now();
-        if (restarted && current === engine) onStatus("restarted");
+        if (restarted) onStatus("restarted");
         void checkHealth(engine, connection);
       },
       () => undefined, // a start that failed also ends the process: `exited` handles it
@@ -276,13 +290,14 @@ export function superviseEngine(
       onStatus("restarting");
       restarted = true;
       current = start();
+      ready = prepared(current);
       watch(current);
     });
   };
   watch(current);
   return {
     connection: () =>
-      gaveUp ? Promise.reject(new Error("the engine could not be restarted")) : current.connection,
+      gaveUp ? Promise.reject(new Error("the engine could not be restarted")) : ready,
     stop: () => {
       stopped = true;
       current.stop();

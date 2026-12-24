@@ -60,6 +60,8 @@ declare global {
       openDownloadPage?(): Promise<void>;
       /** Run and node ids for Help → Copy diagnostics. */
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
+      /** Persist user-changed engine settings for replay on restart (R79). */
+      saveSettings?(patch: Record<string, unknown>): Promise<void>;
     };
   }
 }

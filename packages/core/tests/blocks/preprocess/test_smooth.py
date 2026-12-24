@@ -77,7 +77,7 @@ def test_matches_direct_convolution(method: str, size: float) -> None:
 
 @pytest.mark.parametrize("method", ["gaussian", "moving_average", "median"])
 def test_constant_spectrum_unchanged_and_history(method: str) -> None:
-    out = run(np.full((1, 9), 2.5), method=method, window=11)  # window longer than p
+    out = run(np.full((1, 9), 2.5), method=method, window=7)  # B40: window <= p
     assert_close(out.X, np.full((1, 9), 2.5), rtol=1e-10, atol=1e-12, name="constant")
     assert out.signal_unit == "absorbance"
     assert out.history[-1].startswith(f"Smooth(method={method}")

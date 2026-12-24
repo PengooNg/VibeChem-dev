@@ -8,6 +8,10 @@ session; ``POST …/imports/{import_id}/commit`` applies the confirmed roles, re
 non-finite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_id>/``
 (``project.datasets``). Datasets are listed, read and deleted (``DATASET_IN_USE`` when a
 pipeline's ``data.dataset`` node names it, unless ``?force=true``).
+
+Files are read by an :class:`ImportJob` in its own thread, and datasets are built and
+written without a lock, so an import never stalls another route (A1, F-01). Work whose
+project was closed meanwhile is dropped.
 """
 
 from __future__ import annotations
@@ -15,6 +19,9 @@ from __future__ import annotations
 import hashlib
 import math
 import shutil
+import threading
+from collections.abc import Sequence
+from concurrent.futures import CancelledError, Future, InvalidStateError
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,7 +57,14 @@ from vibechem_engine.project.datasets import (
     save_dataset,
 )
 
-__all__ = ["IMPORT_NOT_FOUND", "PREVIEW_ROWS", "Commit", "Inspect", "make_datasets_router"]
+__all__ = [
+    "IMPORT_NOT_FOUND",
+    "PREVIEW_ROWS",
+    "Commit",
+    "ImportJob",
+    "Inspect",
+    "make_datasets_router",
+]
 
 IMPORT_NOT_FOUND = "IMPORT_NOT_FOUND"
 PREVIEW_ROWS = 10
@@ -141,6 +155,65 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+class ImportJob:
+    """Reads the files of one import in a thread: the table, then each file's SHA-256.
+
+    ``done`` of ``total`` steps are finished (the table is one step, each hash another).
+    :meth:`cancel` ends the job at once for whoever waits in :meth:`result`; the thread
+    stops at the next step and what it read is dropped.
+    """
+
+    # shortcut: reading the table is one step, however many files it has; count files when
+    # core read_files can report them.
+
+    def __init__(self, paths: Sequence[Path], format_hint: str) -> None:
+        self.import_id = new_id("imp")
+        self.done, self.total = 0, 1 + len(paths)
+        self._paths, self._format_hint = paths, format_hint
+        self._future: Future[tuple[TableImport, list[dict[str, str]]]] = Future()
+        self._thread = threading.Thread(
+            target=self._work, name=f"vibechem-{self.import_id}", daemon=True
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def join(self, timeout: float | None = None) -> None:
+        """Wait for the thread (after :meth:`cancel` it may outlive the job)."""
+        self._thread.join(timeout)
+
+    def cancel(self) -> None:
+        self._future.cancel()
+
+    def result(self) -> tuple[TableImport, list[dict[str, str]]]:
+        """The table and its ``source_files``, once read; ``CancelledError`` if cancelled."""
+        return self._future.result()
+
+    def _work(self) -> None:
+        try:
+            table = read_files(self._paths, self._format_hint)
+            self.done += 1
+            source_files: list[dict[str, str]] = []
+            for path in self._paths:
+                if self._future.cancelled():
+                    return
+                source_files.append({"path": path.as_posix(), "sha256": _sha256(path)})
+                self.done += 1
+        except BaseException as exc:  # noqa: BLE001  (raised again by result(), in the request)
+            self._end(exc)
+        else:
+            self._end((table, source_files))
+
+    def _end(self, value: tuple[TableImport, list[dict[str, str]]] | BaseException) -> None:
+        try:
+            if isinstance(value, BaseException):
+                self._future.set_exception(value)
+            else:
+                self._future.set_result(value)
+        except InvalidStateError:
+            pass  # cancelled meanwhile: nobody waits for it
 
 
 def _numeric(table: TableImport, name: str) -> bool:
@@ -278,21 +351,65 @@ def make_datasets_router(session: Session) -> APIRouter:
             raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})
         return path
 
+    def cancel_imports() -> None:
+        with session.lock:
+            jobs = [item for item in session.imports.values() if isinstance(item, ImportJob)]
+        for job in jobs:
+            job.cancel()
+
+    session.on_close.append(cancel_imports)
+
+    def read(
+        project_id: str, generation: int, paths: Sequence[Path], format_hint: str
+    ) -> tuple[str, TableImport, list[dict[str, str]]]:
+        """Run an import job that closing the project cancels: its id and its result."""
+        job = ImportJob(paths, format_hint)
+        with session.lock:
+            session.opened(project_id, generation)
+            session.imports[job.import_id] = job
+        try:
+            job.start()
+            table, source_files = job.result()
+        except OSError as exc:
+            raise invalid(("body", "paths"), f"Cannot read {exc.filename}: {exc.strerror}") from exc
+        except CancelledError:
+            with session.lock:
+                session.opened(project_id, generation)
+            raise ApiError(
+                404, IMPORT_NOT_FOUND, "Import was cancelled", {"import_id": job.import_id}
+            ) from None
+        finally:
+            with session.lock:
+                session.imports.pop(job.import_id, None)
+        return job.import_id, table, source_files
+
+    def store(
+        project_id: str, generation: int, path: Path, data: SpectralDataset, info: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Write ``data`` without a lock, then list it in the project if that is still open."""
+        dataset_id = data.source_id
+        try:
+            saved = save_dataset(path, dataset_id, data, info)
+        except OSError as exc:
+            raise not_writable(path, exc) from exc
+        try:
+            with session.files:
+                project = session.opened(project_id, generation)[1]
+                session.save(datasets=(*project.datasets, dataset_id))
+        except ApiError:
+            shutil.rmtree(path / "data" / dataset_id, ignore_errors=True)  # no unlisted folder
+            raise
+        return saved
+
     @router.post("/projects/{project_id}/imports", **documented(ImportPreview))
     def inspect(project_id: str, body: Inspect) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
-        # shortcut: reads under the lock and may take > 1 s on big files (§1); move to a job
-        # if imports of large files block the UI.
         with session.lock:
             session.opened(project_id)
-            try:
-                table = read_files(paths, body.format_hint)
-                source_files = [{"path": p.as_posix(), "sha256": _sha256(p)} for p in paths]
-            except OSError as exc:
-                raise invalid(
-                    ("body", "paths"), f"Cannot read {exc.filename}: {exc.strerror}"
-                ) from exc
-            import_id = new_id("imp")
+            generation = session.generation
+        import_id, table, source_files = read(project_id, generation, paths, body.format_hint)
+        with session.lock:
+            session.opened(project_id, generation)
             session.imports[import_id] = _Pending(project_id, table, source_files)
         columns = list(table.columns.values())
         return {
@@ -317,25 +434,22 @@ def make_datasets_router(session: Session) -> APIRouter:
     )
     def commit(project_id: str, import_id: str, body: Commit) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
-            path, project = session.opened(project_id)
+            path = session.opened(project_id)[0]
+            generation = session.generation
             pending = session.imports.get(import_id)
             if not isinstance(pending, _Pending) or pending.project_id != project_id:
                 raise ApiError(404, IMPORT_NOT_FOUND, "Unknown import", {"import_id": import_id})
-            dataset_id = new_id("ds")
-            data = _dataset(pending.table, body.roles, dataset_id)
-            try:
-                info = save_dataset(
-                    path, dataset_id, data, _info(data, body.name, pending.source_files)
-                )
-            except OSError as exc:
-                raise not_writable(path, exc) from exc
-            try:
-                session.save(datasets=(*project.datasets, dataset_id))
-            except ApiError:
-                shutil.rmtree(path / "data" / dataset_id, ignore_errors=True)  # no unlisted folder
-                raise
-            del session.imports[import_id]
-            return info
+            del session.imports[import_id]  # claimed: one import makes one dataset
+        try:
+            data = _dataset(pending.table, body.roles, new_id("ds"))
+            return store(
+                project_id, generation, path, data, _info(data, body.name, pending.source_files)
+            )
+        except BaseException:  # refused: the import can be committed again with other roles
+            with session.lock:
+                if session.generation == generation:
+                    session.imports[import_id] = pending
+            raise
 
     @router.post(
         "/projects/{project_id}/datasets/{dataset_id}/metadata",
@@ -348,98 +462,90 @@ def make_datasets_router(session: Session) -> APIRouter:
         """Merge a metadata table into a new dataset (§2.5 metadata merge, T6.03b)."""
         with session.lock:
             path = known(project_id, dataset_id)
-            project = session.opened(project_id)[1]
-            paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
-            try:
-                table = read_files(paths, body.format_hint)
-                source_files = [{"path": p.as_posix(), "sha256": _sha256(p)} for p in paths]
-            except OSError as exc:
-                raise invalid(
-                    ("body", "paths"), f"Cannot read {exc.filename}: {exc.strerror}"
-                ) from exc
-            sample_column = (
-                body.options.sample_id
-                if body.options.sample_id is not None
-                else table.suggested_roles["sample_id"]
-            )
-            if sample_column is None:
-                raise invalid(("body", "options", "sample_id"), "Name the table's sample-ID column")
-            if body.options.metadata is not None:
-                columns = list(body.options.metadata)
-            else:
-                spectral_info = table.suggested_roles["spectral_columns"]
-                all_names = list(table.columns)
-                spectral_set: set[str] = (
-                    set(
-                        all_names[
-                            all_names.index(spectral_info["from"]) : all_names.index(
-                                spectral_info["to"]
-                            )
-                            + 1
-                        ]
-                    )
-                    if spectral_info is not None
-                    else set()
+            generation = session.generation
+        paths = [absolute(p, "paths", i) for i, p in enumerate(body.paths)]
+        _, table, source_files = read(project_id, generation, paths, body.format_hint)
+        sample_column = (
+            body.options.sample_id
+            if body.options.sample_id is not None
+            else table.suggested_roles["sample_id"]
+        )
+        if sample_column is None:
+            raise invalid(("body", "options", "sample_id"), "Name the table's sample-ID column")
+        if body.options.metadata is not None:
+            columns = list(body.options.metadata)
+        else:
+            spectral_info = table.suggested_roles["spectral_columns"]
+            all_names = list(table.columns)
+            spectral_set: set[str] = (
+                set(
+                    all_names[
+                        all_names.index(spectral_info["from"]) : all_names.index(
+                            spectral_info["to"]
+                        )
+                        + 1
+                    ]
                 )
-                columns = [c for c in all_names if c != sample_column and c not in spectral_set]
-            if not columns:
-                raise invalid(("body", "options", "metadata"), "Name at least one metadata column")
-            if len(set(columns)) != len(columns):
-                raise invalid(("body", "options", "metadata"), "A column is named twice")
-            data = load_dataset(path, dataset_id)
-            try:
-                result = merge_metadata(
-                    data.sample_ids,
-                    data.metadata,
-                    table,
-                    sample_id_column=sample_column,
-                    metadata_columns=columns,
-                )
-            except ValueError as exc:
-                raise invalid(("body", "options"), str(exc)) from exc
-            merged_id = new_id("ds")
-            merged = replace(data, metadata=result.metadata, source_id=merged_id)
-            info = dataset_info(path, dataset_id)
-            info.update(
-                dataset_id=merged_id,
-                name=body.name,
-                metadata_columns=list(result.metadata),
-                source_files=[*info["source_files"], *source_files],
-                created_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                if spectral_info is not None
+                else set()
             )
-            try:
-                saved = save_dataset(path, merged_id, merged, info)
-            except OSError as exc:
-                raise not_writable(path, exc) from exc
-            try:
-                session.save(datasets=(*project.datasets, merged_id))
-            except ApiError:
-                shutil.rmtree(path / "data" / merged_id, ignore_errors=True)
-                raise
-            return {
-                **saved,
-                "merge": {
-                    "matched": result.matched,
-                    "unmatched_dataset": list(result.unmatched_dataset),
-                    "unmatched_table": list(result.unmatched_table),
-                    "columns": list(columns),
-                },
-            }
+            columns = [c for c in all_names if c != sample_column and c not in spectral_set]
+        if not columns:
+            raise invalid(("body", "options", "metadata"), "Name at least one metadata column")
+        if len(set(columns)) != len(columns):
+            raise invalid(("body", "options", "metadata"), "A column is named twice")
+        try:
+            data, info = load_dataset(path, dataset_id), dataset_info(path, dataset_id)
+        except OSError:
+            with session.lock:
+                known(project_id, dataset_id)  # 404 if it was deleted meanwhile
+            raise
+        reserved = [*data.y_columns, *([data.class_column] if data.class_column else [])]
+        try:
+            result = merge_metadata(
+                data.sample_ids,
+                data.metadata,
+                table,
+                sample_id_column=sample_column,
+                metadata_columns=columns,
+                reserved_columns=reserved,
+            )
+        except ValueError as exc:
+            raise invalid(("body", "options"), str(exc)) from exc
+        merged_id = new_id("ds")
+        merged = replace(data, metadata=result.metadata, source_id=merged_id)
+        info.update(
+            dataset_id=merged_id,
+            name=body.name,
+            metadata_columns=list(result.metadata),
+            source_files=[*info["source_files"], *source_files],
+            created_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
+        saved = store(project_id, generation, path, merged, info)
+        return {
+            **saved,
+            "merge": {
+                "matched": result.matched,
+                "unmatched_dataset": list(result.unmatched_dataset),
+                "unmatched_table": list(result.unmatched_table),
+                "columns": list(columns),
+            },
+        }
 
     @router.get("/projects/{project_id}/datasets", **documented(DatasetList))
     def datasets(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
             path, project = session.opened(project_id)
             return {"datasets": [dataset_info(path, d) for d in project.datasets]}
 
     @router.get("/projects/{project_id}/datasets/{dataset_id}", **documented(DatasetInfo))
     def dataset(project_id: str, dataset_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
             return dataset_info(known(project_id, dataset_id), dataset_id)
 
     @router.delete("/projects/{project_id}/datasets/{dataset_id}", status_code=204)
     def delete(project_id: str, dataset_id: str, force: bool = False) -> Response:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
             path = known(project_id, dataset_id)
             project = session.opened(project_id)[1]
             users = _users(path, project.pipelines, dataset_id)

@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld("vibechem", {
   discardReport: (): Promise<unknown> => ipcRenderer.invoke("report:discard"),
   /** Light or dark window chrome for the chosen theme (UI_GUIDE §1.2). */
   setTheme: (mode: "light" | "dark"): Promise<unknown> => ipcRenderer.invoke("theme:set", mode),
+  /** Keeps changed computing settings for the next engine start (R79). */
+  saveSettings: (values: unknown): Promise<unknown> => ipcRenderer.invoke("settings:save", values),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */
   updateStatus: (): Promise<unknown> => ipcRenderer.invoke("update:status"),
   /** Turns the daily update check on or off. */

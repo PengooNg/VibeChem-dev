@@ -1,0 +1,411 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packages/engine/tests/test_stage2_2_locks_import_job.py
+"""Stage 2.2: no file work under the engine lock (A1, F-01), the import job, the missing-Y
+check of ``POST …/validate`` (F-06) and ``create_subfolder`` of ``POST /projects``.
+
+The slow work is a stub that waits on an event, so "while an import runs" is a fact and not
+a matter of timing.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+import vibechem_engine.api.datasets as datasets_module
+import vibechem_engine.api.pipelines as pipelines_module
+import vibechem_engine.api.projects as projects_module
+from vibechem_core.blocks import default_registry
+from vibechem_engine.api import create_app
+from vibechem_engine.api.datasets import ImportJob
+
+LIMIT_S = 0.2
+CSV = "sample,origin,octane,900,902,904\na,FR,1.5,0.1,0.2,0.3\nb,DE,2.5,0.2,0.3,0.5\nc,FR,3.5,0.3,0.1,0.2\n"
+ROLES: dict[str, Any] = {
+    "sample_id": "sample", "group_id": None, "y": ["octane"], "class_label": None, "metadata": [],
+    "spectral_columns": {"from": "900", "to": "904"}, "axis_unit": "nm",
+    "signal_unit": "absorbance",
+}  # fmt: skip
+
+
+class Gate:
+    """Wraps a function: a call reports ``entered`` and waits until ``release`` is set."""
+
+    def __init__(self, real: Callable[..., Any]) -> None:
+        self.real, self.entered, self.release = real, threading.Event(), threading.Event()
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        self.entered.set()
+        assert self.release.wait(30), "the gate was never released"
+        return self.real(*args, **kwargs)
+
+
+class Engine:
+    """The engine API with one open project."""
+
+    def __init__(self, client: TestClient, folder: Path) -> None:
+        self.client, self.folder = client, folder
+        self.csv = folder.parent / "small.csv"
+        self.csv.write_text(CSV, encoding="utf-8")
+        self.id: str = self.call("POST", "/projects", path=str(folder), name="P").json()[
+            "project_id"
+        ]
+        self.url = f"/projects/{self.id}"
+
+    def call(self, method: str, url: str, **body: Any) -> Any:
+        return self.client.request(method, f"/api/v1{url}", json=body or None)
+
+    def inspect(self) -> Any:
+        return self.call("POST", f"{self.url}/imports", paths=[str(self.csv)])
+
+    def commit(self, import_id: str, **roles: Any) -> Any:
+        url = f"{self.url}/imports/{import_id}/commit"
+        return self.call("POST", url, name="D", roles={**ROLES, **roles})
+
+    def dataset(self, **roles: Any) -> str:
+        response = self.commit(self.inspect().json()["import_id"], **roles)
+        assert response.status_code == 201, response.text
+        return str(response.json()["dataset_id"])
+
+    def pipeline(self) -> dict[str, Any]:
+        return dict(self.call("POST", f"{self.url}/pipelines", name="A").json())
+
+    def reopen(self) -> None:
+        assert self.call("POST", "/projects/open", path=str(self.folder)).status_code == 200
+
+    def folders(self) -> list[str]:
+        return sorted(p.name for p in (self.folder / "data").iterdir())
+
+    def assert_responsive(self, *urls: str) -> None:
+        """Every small read answers within the limit, now."""
+        for url in ("/health", self.url, *urls):
+            started = time.perf_counter()
+            response = self.call("GET", url)
+            assert response.status_code == 200, response.text
+            assert time.perf_counter() - started < LIMIT_S, url
+
+
+@pytest.fixture
+def engine(tmp_path: Path) -> Iterator[Engine]:
+    with TestClient(create_app("t"), headers={"Authorization": "Bearer t"}) as client:
+        client.get("/api/v1/health")  # the first request builds the middleware stack
+        yield Engine(client, tmp_path / "p.vibechem")
+
+
+@pytest.fixture
+def pool() -> Iterator[ThreadPoolExecutor]:
+    with ThreadPoolExecutor(4) as executor:
+        yield executor
+
+
+@pytest.fixture
+def gate(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Any, str], Gate]]:
+    """``gate(module, name)`` makes ``module.name`` wait; released at teardown at the latest."""
+    gates: list[Gate] = []
+
+    def install(module: Any, name: str) -> Gate:
+        found = Gate(getattr(module, name))
+        monkeypatch.setattr(module, name, found)
+        gates.append(found)
+        return found
+
+    yield install
+    for g in gates:
+        g.release.set()
+
+
+type InstallGate = Callable[[Any, str], Gate]
+
+
+# (a) small requests answer while slow file work runs
+
+
+def test_reads_and_autosave_answer_while_a_file_is_imported(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    engine.dataset()
+    doc = engine.pipeline()
+    reader = gate(datasets_module, "read_files")
+    importing = pool.submit(engine.inspect)
+    assert reader.entered.wait(5)
+
+    url = f"{engine.url}/pipelines"
+    engine.assert_responsive(
+        f"{engine.url}/datasets", url, f"{url}/{doc['pipeline_id']}", "/templates"
+    )
+    started = time.perf_counter()
+    validated = engine.call("POST", f"{url}/{doc['pipeline_id']}/validate")
+    assert time.perf_counter() - started < LIMIT_S
+    assert validated.status_code == 200
+    saved = engine.client.put(
+        f"/api/v1{url}/{doc['pipeline_id']}", json=doc, headers={"If-Match": "0"}
+    )
+    assert saved.status_code == 200
+    assert not importing.done()
+
+    reader.release.set()
+    imported = importing.result(10)
+    assert imported.status_code == 200
+    assert engine.commit(imported.json()["import_id"]).status_code == 201
+
+
+def test_reads_answer_while_a_dataset_is_written(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    import_id = engine.inspect().json()["import_id"]
+    writer = gate(datasets_module, "save_dataset")
+    committing = pool.submit(engine.commit, import_id)
+    assert writer.entered.wait(5)
+    engine.assert_responsive(f"{engine.url}/datasets", f"{engine.url}/pipelines")
+    # one import makes one dataset: it is claimed while its commit runs
+    assert engine.commit(import_id).json()["code"] == "IMPORT_NOT_FOUND"
+    writer.release.set()
+    dataset_id = committing.result(10).json()["dataset_id"]
+    assert engine.call("GET", engine.url).json()["datasets"] == [dataset_id]
+
+
+def test_reads_answer_while_metadata_is_merged(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    dataset_id = engine.dataset()
+    reader = gate(datasets_module, "read_files")
+    merging = pool.submit(
+        engine.call, "POST", f"{engine.url}/datasets/{dataset_id}/metadata",
+        paths=[str(engine.csv)], name="M", options={"metadata": ["origin"]},
+    )  # fmt: skip
+    assert reader.entered.wait(5)
+    engine.assert_responsive(f"{engine.url}/datasets")
+    reader.release.set()
+    assert merging.result(10).status_code == 201
+
+
+def test_the_engine_lock_is_free_while_project_files_are_written(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    writer = gate(projects_module, "save_project")
+    creating = pool.submit(engine.pipeline)
+    assert writer.entered.wait(5)
+    engine.assert_responsive("/templates")
+    writer.release.set()
+    creating.result(10)
+
+    doc = engine.pipeline()
+    writer = gate(pipelines_module, "save_pipeline")
+    saving = pool.submit(
+        engine.client.put, f"/api/v1{engine.url}/pipelines/{doc['pipeline_id']}",
+        json=doc, headers={"If-Match": "0"},
+    )  # fmt: skip
+    assert writer.entered.wait(5)
+    engine.assert_responsive("/templates")
+    writer.release.set()
+    assert saving.result(10).json()["revision"] == 1
+
+
+@pytest.mark.parametrize(("route", "name"), [("/projects", "create_project"),
+                                             ("/projects/open", "open_project")])  # fmt: skip
+def test_the_engine_lock_is_free_while_a_project_opens(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate, route: str, name: str
+) -> None:
+    assert engine.call("POST", f"{engine.url}/close").status_code == 204
+    slow = gate(projects_module, name)
+    body = {"path": str(engine.folder)}
+    if route == "/projects":
+        body = {"path": str(engine.folder.parent / "new"), "name": "N"}
+    opening = pool.submit(lambda: engine.call("POST", route, **body))
+    assert slow.entered.wait(5)
+    started = time.perf_counter()
+    assert engine.call("GET", engine.url).status_code == 404
+    assert engine.call("GET", "/templates").status_code == 200
+    assert time.perf_counter() - started < LIMIT_S
+    slow.release.set()
+    assert opening.result(10).is_success
+
+
+def test_concurrent_commits_and_pipelines_all_stay_listed(
+    engine: Engine, pool: ThreadPoolExecutor
+) -> None:
+    imports = [engine.inspect().json()["import_id"] for _ in range(6)]
+    commits = [pool.submit(engine.commit, i) for i in imports]
+    created = [pool.submit(engine.pipeline) for _ in range(6)]
+    manifest_ids = {f.result(20).json()["dataset_id"] for f in commits}
+    pipeline_ids = {f.result(20)["pipeline_id"] for f in created}
+    engine.call("POST", f"{engine.url}/close")
+    engine.reopen()  # read back from project.json
+    manifest = engine.call("GET", engine.url).json()
+    assert set(manifest["datasets"]) == manifest_ids
+    assert set(manifest["pipelines"]) == pipeline_ids
+
+
+# (b) the import job
+
+
+def _csv(folder: Path) -> Path:
+    path = folder / "a.csv"
+    path.write_text(CSV, encoding="utf-8")
+    return path
+
+
+def test_the_job_reports_progress_and_its_result(tmp_path: Path, gate: InstallGate) -> None:
+    hashing = gate(datasets_module, "_sha256")
+    job = ImportJob([_csv(tmp_path)], "auto")
+    assert (job.done, job.total) == (0, 2)  # the table, then one file to hash
+    job.start()
+    assert hashing.entered.wait(5)
+    assert job.done == 1
+    hashing.release.set()
+    table, source_files = job.result()
+    assert (job.done, job.total) == (2, 2)
+    assert table.n_rows == 3
+    assert len(source_files[0]["sha256"]) == 64
+
+
+def test_a_cancelled_job_ends_at_once_and_drops_its_result(
+    tmp_path: Path, gate: InstallGate
+) -> None:
+    reader = gate(datasets_module, "read_files")
+    hashing = gate(datasets_module, "_sha256")
+    job = ImportJob([_csv(tmp_path)], "auto")
+    job.start()
+    assert reader.entered.wait(5)
+    job.cancel()
+    with pytest.raises(CancelledError):
+        job.result()
+    reader.release.set()
+    job.join(5)
+    assert not hashing.entered.is_set()  # the thread stopped before the next step
+    job.cancel()  # again: no effect
+
+
+def test_closing_the_project_cancels_its_import(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    reader = gate(datasets_module, "read_files")
+    importing: Future[Any] = pool.submit(engine.inspect)
+    assert reader.entered.wait(5)
+    assert engine.call("POST", f"{engine.url}/close").status_code == 204
+    # answered while the reader is still stuck
+    assert importing.result(5).json()["code"] == "PROJECT_NOT_FOUND"
+    engine.reopen()
+    reader.release.set()
+    assert engine.inspect().status_code == 200
+
+
+def test_a_commit_that_outlives_its_project_leaves_nothing(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    import_id = engine.inspect().json()["import_id"]
+    writer = gate(datasets_module, "save_dataset")
+    committing = pool.submit(engine.commit, import_id)
+    assert writer.entered.wait(5)
+    assert engine.call("POST", f"{engine.url}/close").status_code == 204
+    engine.reopen()  # the same project id, but another opening
+    writer.release.set()
+    assert committing.result(10).json()["code"] == "PROJECT_NOT_FOUND"
+    assert engine.call("GET", engine.url).json()["datasets"] == []
+    assert engine.folders() == []
+    assert engine.commit(import_id).json()["code"] == "IMPORT_NOT_FOUND"
+
+
+def test_a_refused_commit_can_be_sent_again(engine: Engine) -> None:
+    import_id = engine.inspect().json()["import_id"]
+    assert engine.commit(import_id, y=["nope"]).json()["code"] == "REQUEST_INVALID"
+    assert engine.commit(import_id).status_code == 201
+
+
+# (c) F-06: validate knows what the dataset has
+
+
+def _supervised(engine: Engine, dataset_id: str, model: str) -> Any:
+    registry = default_registry()
+
+    def node(node_id: str, block_id: str, **params: Any) -> dict[str, Any]:
+        return {"node_id": node_id, "block_id": block_id, "params": params, "label": None,
+                "block_version": registry.meta(block_id).version, "position": {"x": 0, "y": 0}}  # fmt: skip
+
+    doc = engine.pipeline()
+    doc["nodes"] = [node("nd_a", "data.dataset", dataset_id=dataset_id), node("nd_b", model)]
+    doc["edges"] = [{"edge_id": "eg_1", "from_node": "nd_a", "from_port": "spectra",
+                     "to_node": "nd_b", "to_port": "spectra"}]  # fmt: skip
+    url = f"{engine.url}/pipelines/{doc['pipeline_id']}"
+    saved = engine.client.put(f"/api/v1{url}", json=doc, headers={"If-Match": "0"})
+    assert saved.status_code == 200, saved.text
+    return engine.call("POST", f"{url}/validate").json()
+
+
+@pytest.mark.parametrize(
+    ("model", "missing", "enough", "requirement"),
+    [
+        ("model.pls", {"y": []}, {}, "y"),
+        ("model.plsda", {}, {"class_label": "origin"}, "classes"),
+    ],
+)
+def test_validate_reports_a_target_the_dataset_lacks(
+    engine: Engine, model: str, missing: dict[str, Any], enough: dict[str, Any], requirement: str
+) -> None:
+    body = _supervised(engine, engine.dataset(**missing), model)
+    assert body["valid"] is False
+    [issue] = body["issues"]
+    assert (issue["code"], issue["node_id"], issue["port_id"]) == (
+        "BLOCK_INPUT_REQUIREMENT_MISSING", "nd_b", "spectra",
+    )  # fmt: skip
+    assert issue["params"]["requirement"] == requirement
+    assert _supervised(engine, engine.dataset(**enough), model)["issues"] == []
+
+
+def test_validate_does_not_judge_a_dataset_it_does_not_know(engine: Engine) -> None:
+    assert _supervised(engine, "ds_0", "model.pls")["issues"] == []
+
+
+# (d) a project in a folder that already holds other files
+
+
+def _create(engine: Engine, path: Path, name: str, **extra: Any) -> Any:
+    engine.call("POST", f"{engine.url}/close")
+    response = engine.call("POST", "/projects", path=str(path), name=name, **extra)
+    if response.is_success:
+        engine.call("POST", f"/projects/{response.json()['project_id']}/close")
+    return response
+
+
+def test_create_subfolder_takes_the_project_name_then_numbers(
+    engine: Engine, tmp_path: Path
+) -> None:
+    parent = tmp_path / "Research"
+    parent.mkdir()
+    (parent / "notes.txt").write_text("x")
+    for expected in ("Honey NIR", "Honey NIR 2", "Honey NIR 3"):
+        body = _create(engine, parent, "Honey NIR", create_subfolder=True).json()
+        assert body["path"] == (parent / expected).as_posix()
+        assert body["name"] == "Honey NIR"
+        assert (parent / expected / "project.json").is_file()
+    assert not (parent / "project.json").exists()
+    # without the option the documented refusal stays
+    assert _create(engine, parent, "Honey NIR").json()["code"] == "PROJECT_PATH_NOT_EMPTY"
+
+
+def test_create_subfolder_leaves_an_empty_or_new_folder_alone(
+    engine: Engine, tmp_path: Path
+) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    for path in (empty, tmp_path / "new"):
+        assert _create(engine, path, "N", create_subfolder=True).json()["path"] == path.as_posix()
+
+
+@pytest.mark.parametrize("name", ["../../evil", "..", "a/b\\c:d", "C:\\x", ". ", "tab\tname"])
+def test_create_subfolder_never_leaves_the_chosen_folder(
+    engine: Engine, tmp_path: Path, name: str
+) -> None:
+    parent = tmp_path / "Research"
+    parent.mkdir()
+    (parent / "notes.txt").write_text("x")
+    body = _create(engine, parent, name, create_subfolder=True).json()
+    assert Path(body["path"]).parent == parent
+    assert Path(body["path"], "project.json").is_file()

@@ -627,6 +627,7 @@ class PredictionResult(_Out):
     model: PredictionModel
     result_key: str
     applicability: PredictionApplicability
+    y_units: list[str] = []  # one per ``y_pred_`` column (R150 d); empty: the package has none
 
 
 class ExportFinishedData(_Out):

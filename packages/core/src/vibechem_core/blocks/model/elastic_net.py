@@ -31,7 +31,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.linear_model import ElasticNet as SklearnElasticNet  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.model.lasso import (
@@ -71,6 +70,8 @@ class ElasticNet(Block):
     tuning_param: ClassVar[str | None] = None
 
     def fit(self, spectra: SpectralDataset, params: ElasticNetParams) -> State:
+        from sklearn.linear_model import ElasticNet as SklearnElasticNet  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         y = _response(spectra)
         X = _no_nan(spectra.X, y)
         if bool((np.ptp(y, axis=0) == 0).all()):

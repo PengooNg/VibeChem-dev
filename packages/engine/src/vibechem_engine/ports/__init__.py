@@ -6,6 +6,9 @@ An edge ``from_type -> to_type`` is valid when the types are equal or the pair i
 :data:`COMPATIBILITY`. The graph validator (T2.02) turns an invalid edge into
 ``PIPELINE_PORT_TYPE_MISMATCH``; the compiler (T2.04) uses :func:`edge_rule` to insert
 the implicit view or unfold.
+
+:func:`refuses_unsupervised_model` is the one edge check that needs the blocks, not only
+the port types.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from vibechem_core.block import PORT_TYPES
+from vibechem_core.block import PORT_TYPES, BlockMeta
 
 __all__ = [
     "COMPATIBILITY",
@@ -23,6 +26,7 @@ __all__ = [
     "edge_rule",
     "is_compatible",
     "port_types_payload",
+    "refuses_unsupervised_model",
 ]
 
 type RuleName = Literal["implicit_view", "implicit_unfold"]
@@ -101,3 +105,23 @@ def port_types_payload() -> dict[str, list[dict[str, str]]]:
             {"from": r.from_type, "to": r.to_type, "rule": r.rule} for r in COMPATIBILITY
         ],
     }
+
+
+def refuses_unsupervised_model(
+    source: BlockMeta, from_port: str, target: BlockMeta, to_port: str
+) -> bool:
+    """True for an edge from an unsupervised block's ``Model`` output to a validation
+    block's ``Model`` input (RISKS R131): it has no Y or classes to validate against.
+
+    A block is unsupervised when it learns its model from ``Spectra`` and no such input
+    ``requires`` ``y`` or ``classes`` (``explore.pca``, ``explore.kmeans``). A model that
+    comes from no ``Spectra`` input (``validate.cv``) was checked further upstream.
+    """
+    if target.block_class != "validate":
+        return False
+    if not any(p.port_id == from_port and p.port_type == "Model" for p in source.outputs):
+        return False
+    if not any(p.port_id == to_port and p.port_type == "Model" for p in target.inputs):
+        return False
+    spectra = [p for p in source.inputs if p.port_type == "Spectra"]
+    return bool(spectra) and not any({"y", "classes"} & set(p.requires) for p in spectra)

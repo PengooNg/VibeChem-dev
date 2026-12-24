@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/index.ts — Electron main process: starts the engine and opens the app window.
+import { existsSync } from "node:fs";
 import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -44,6 +45,7 @@ import {
 } from "./menu";
 import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
+import { createSettingsStore, replaySettings } from "./settings";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
 let engine: SupervisedEngine | null = null;
@@ -145,13 +147,24 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+function windowIconPath(): string | undefined {
+  if (process.platform === "darwin") return undefined;
+  const candidates = [
+    join(import.meta.dirname, "../renderer/icon.png"),
+    join(app.getAppPath(), "renderer/public/icon.png"),
+  ];
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
 function createWindow(): void {
+  const icon = windowIconPath();
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
     minHeight: 600,
     show: false,
+    ...(icon !== undefined ? { icon } : {}),
     webPreferences: {
       ...WEB_PREFERENCES,
       preload: join(import.meta.dirname, "../preload/index.cjs"),
@@ -184,6 +197,7 @@ void app.whenReady().then(() => {
   const command = app.isPackaged
     ? packagedEngineCommand(process.resourcesPath, process.platform, env)
     : devEngineCommand(dirname(app.getAppPath()), process.platform, env);
+  const settings = createSettingsStore(join(app.getPath("userData"), "settings.json"));
   // A crashed or hung engine is started again; the windows are told so they can reopen the project
   // (F-84).
   engine = superviseEngine(
@@ -202,6 +216,7 @@ void app.whenReady().then(() => {
     MAX_RESTARTS,
     STABLE_MS,
     ENGINE_HEALTH,
+    (connection) => replaySettings(connection, settings.read()),
   );
   // End-to-end tests kill or suspend the engine through these; they do not exist in a normal run.
   if (process.env["VIBECHEM_E2E"] === "1") {
@@ -404,6 +419,10 @@ void app.whenReady().then(() => {
   ipcMain.on("diagnostics:context", (event, context: unknown) => {
     if (trusted(event)) pageContext = runContext(context);
     else console.warn("[diagnostics] ignored context from an untrusted page");
+  });
+  ipcMain.handle("settings:save", (event, values: unknown) => {
+    if (!trusted(event)) throw new Error("settings:save refused for an untrusted page");
+    settings.save(values);
   });
   // The update check (ARCHITECTURE.md §3.9): the only request that leaves this computer.
   const updates = createUpdateCheck({

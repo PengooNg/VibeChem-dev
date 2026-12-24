@@ -38,7 +38,7 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
 from vibechem_core.blocks.model._classify import simca_membership
-from vibechem_core.blocks.model.pls import pls_diagnostics, predict_sweep, truncate
+from vibechem_core.blocks.model.pls import original_y, pls_diagnostics, predict_sweep, truncate
 from vibechem_core.data import Fold, FoldSet, Results, SpectralDataset
 from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.lv_rules import LV_RULES, fold_sd_se, select_lv
@@ -83,7 +83,7 @@ class CVParams:
 
 class CrossValidation(Block):
     block_id = "validate.cv"
-    version = "1.1.0"
+    version = "1.1.1"
     icon = "glyph-cv"
     references = (
         "stone1974cv",
@@ -156,7 +156,8 @@ def cross_validate(
                 )
         sweeps = [s[n : n + 1] for s, n in zip(sweeps, n_lv_per_fold, strict=True)]
     n_lv_max = min(len(s) for s in sweeps) - 1
-    y_true = [_truth(r.validation, classes) for r in fold_runs]
+    # The fold's own y scaling (fitted on its training rows) is undone in y as in the sweep
+    y_true = [_truth(r, classes) for r in fold_runs]
     # Residuals in the space the fold model was fitted in (N28); PLS1 keeps Y units and
     # PLS-DA fits the raw indicator matrix
     space = [_fit_scale(r.state) if k > 1 and classes is None else np.ones(k) for r in fold_runs]
@@ -367,9 +368,10 @@ def _sweep(run: FoldRun, classes: list[str] | None) -> NDArray[np.float64]:
     return full
 
 
-def _truth(data: SpectralDataset, classes: list[str] | None) -> NDArray[np.float64]:
+def _truth(run: FoldRun, classes: list[str] | None) -> NDArray[np.float64]:
+    data = run.validation
     if classes is None:
-        return cast(NDArray[np.float64], data.y)
+        return original_y(run.state, data)
     if data.classes is None:
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "model", "requirement": "classes"}

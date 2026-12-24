@@ -10,14 +10,16 @@ edges, groups and frames (``GET /templates``, §6.7), optionally binding its
 concurrency: header ``If-Match: <revision>``, a stale revision →
 ``409 PIPELINE_REVISION_CONFLICT``; the engine sets ``revision + 1``, keeps
 ``created_at`` and sets ``updated_at``. ``validate`` runs ``vibechem.Pipeline.validate``
-(graph, types, parameters, leakage, block versions, implicit conversions) without
-running anything. ``save-as-template`` writes the stored pipeline (dataset ids reset to
-the block default) as ``templates/<template_id>.vct.json``.
+(graph, types, parameters, leakage, block versions, implicit conversions, targets the
+pipeline's datasets lack) without running anything. ``save-as-template`` writes the stored
+pipeline (dataset ids reset to the block default) as ``templates/<template_id>.vct.json``.
+The routes read and write the files under ``session.files``, not under the engine lock.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -55,7 +57,7 @@ from vibechem_engine.graph import (
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import Pipeline
 from vibechem_engine.project import not_writable
-from vibechem_engine.project.datasets import DATASET_NOT_FOUND
+from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info
 from vibechem_engine.templates import instantiate
 
 __all__ = [
@@ -65,6 +67,8 @@ __all__ = [
     "SaveAsTemplate",
     "make_pipelines_router",
 ]
+
+_log = logging.getLogger(__name__)
 
 PIPELINE_NOT_FOUND = "PIPELINE_NOT_FOUND"
 PIPELINE_REVISION_CONFLICT = "PIPELINE_REVISION_CONFLICT"
@@ -105,16 +109,43 @@ def _file(path: Path, pipeline_id: str) -> Path:
     return path / "pipelines" / f"{pipeline_id}.vcp.json"
 
 
-def _save(path: Path, pipeline: PipelineFile) -> None:
+def _save(session: Session, path: Path, pipeline: PipelineFile) -> None:
+    """Write the pipeline's file. The caller holds ``session.files``."""
+    final = _file(path, pipeline.pipeline_id)
+    staging = _file(path, f"tmp-{pipeline.pipeline_id}")
     try:
-        save_pipeline(pipeline, _file(path, pipeline.pipeline_id))
+        try:
+            save_pipeline(pipeline, staging)
+            # Windows cannot replace a file that is open: the run, result and export routes
+            # read pipelines under the engine lock, so take it for the rename (only)
+            with session.lock:
+                staging.replace(final)
+        finally:
+            staging.unlink(missing_ok=True)
     except OSError as exc:
         raise not_writable(path, exc) from exc
 
 
-def _validation(pipeline: PipelineFile) -> dict[str, Any]:
+def _contents(path: Path, project: ProjectFile, pipeline: PipelineFile) -> dict[str, set[str]]:
+    """The targets (``y``, ``classes``) each project dataset in ``pipeline`` has, by id."""
+    contents: dict[str, set[str]] = {}
+    for dataset_id in Pipeline(pipeline).dataset_ids:
+        if dataset_id not in project.datasets:
+            continue
+        try:
+            info = dataset_info(path, dataset_id)
+            has = {"y": info["y_columns"], "classes": info["class_columns"]}
+        except (OSError, KeyError, ValueError):  # not judged; a run reports the damaged dataset
+            _log.warning("validate: cannot read dataset %s metadata", dataset_id, exc_info=True)
+            continue
+        contents[dataset_id] = {target for target, columns in has.items() if columns}
+    return contents
+
+
+def _validation(pipeline: PipelineFile, contents: Mapping[str, set[str]]) -> dict[str, Any]:
     try:
-        issues = Pipeline(pipeline).validate()
+        checked = Pipeline(pipeline)
+        issues = checked.validate(contents) if contents else checked.validate()
     except ValueError as exc:  # a graph the file schema accepts but the compiler cannot read
         raise ApiError(
             422,
@@ -154,7 +185,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
     def create(project_id: str, body: CreatePipeline) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         if body.template_id is None and body.dataset_id is not None:
             raise invalid(("body", "dataset_id"), "dataset_id requires a template_id")
-        with session.lock:
+        with session.files:
             path, project = session.opened(project_id)
             content: dict[str, Any] = {"nodes": (), "edges": (), "groups": (), "frames": ()}
             if body.template_id is not None:
@@ -184,7 +215,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                 created_at=stamp,
                 updated_at=stamp,
             )
-            _save(path, pipeline)
+            _save(session, path, pipeline)
             try:
                 session.save(pipelines=(*project.pipelines, pipeline.pipeline_id))
             except ApiError:
@@ -194,7 +225,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
 
     @router.get("/projects/{project_id}/pipelines", **documented(PipelineList))
     def pipelines(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
             path, project = session.opened(project_id)
             docs = [load_pipeline(_file(path, p)) for p in project.pipelines]
         return {
@@ -207,7 +238,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
 
     @router.get("/projects/{project_id}/pipelines/{pipeline_id}", **documented(PipelineFile))
     def get(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
             path = known(project_id, pipeline_id)
             return load_pipeline(_file(path, pipeline_id)).model_dump(mode="json")
 
@@ -220,7 +251,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
     ) -> dict[str, Any]:
         if if_match is None or not (if_match.isascii() and if_match.isdecimal()):
             raise invalid(("header", "if-match"), "If-Match must be the pipeline's revision")
-        with session.lock:
+        with session.files:
             path = known(project_id, pipeline_id)
             stored = load_pipeline(_file(path, pipeline_id))
             if int(if_match) != stored.revision:
@@ -241,12 +272,12 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                     "updated_at": _now(),
                 }
             )
-            _save(path, saved)
+            _save(session, path, saved)
             return saved.model_dump(mode="json")
 
     @router.delete("/projects/{project_id}/pipelines/{pipeline_id}", status_code=204)
     def delete(project_id: str, pipeline_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
             path = known(project_id, pipeline_id)
             project = session.opened(project_id)[1]
             session.save(pipelines=tuple(p for p in project.pipelines if p != pipeline_id))
@@ -261,7 +292,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
     def save_as_template(  # pyright: ignore[reportUnusedFunction]
         project_id: str, pipeline_id: str, body: SaveAsTemplate
     ) -> dict[str, Any]:
-        with session.lock:
+        with session.files:
             path = known(project_id, pipeline_id)
             pipeline = load_pipeline(_file(path, pipeline_id))
             template = TemplateFile(
@@ -293,11 +324,15 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
         "/projects/{project_id}/pipelines/{pipeline_id}/validate", **documented(Validation)
     )
     def validate(project_id: str, pipeline_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
+        with session.files:
+            generation = session.generation
             path = known(project_id, pipeline_id)
             project = session.opened(project_id)[1]
             pipeline = load_pipeline(_file(path, pipeline_id))
-            found = _validation(pipeline)
+            contents = _contents(path, project, pipeline)
+        found = _validation(pipeline, contents)
+        with session.files:  # a closing project waits: stale_nodes may open its cache
+            path, project = session.opened(project_id, generation)
             cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed
             return {
                 **found,

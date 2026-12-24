@@ -28,7 +28,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.model._classify import (
@@ -38,12 +37,32 @@ from vibechem_core.blocks.model._classify import (
     predict_classifier_table,
 )
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, ErrorParam
 
 
 @dataclass(frozen=True)
 class QDAParams:
     reg_param: float = Param(0.0, min=0.0, max=1.0)
+
+
+def _singular_covariance(
+    codes: NDArray[np.int64], names: list[str], n_variables: int, reg_param: float
+) -> BlockInputError:
+    """The typed error; names the smallest class if it has too few rows for the variables."""
+    params: dict[str, ErrorParam] = {"reason": "singular_covariance"}
+    counts = np.bincount(codes, minlength=len(names))
+    g = int(counts.argmin())
+    # n_g centred rows have rank n_g - 1; reg_param lifts the one zero singular value of
+    # n_g = p rows, but not the p - n_g directions the rows do not span
+    minimum = n_variables if reg_param > 0 else n_variables + 1
+    if counts[g] < minimum:
+        params |= {"class_name": names[g], "minimum": minimum, "found": int(counts[g])}
+    error = BlockInputError(BLOCK_CLASS_TOO_SMALL, params)
+    error.add_note(
+        "QDA needs a full-rank covariance in every class: reduce variables first "
+        "(for example PCA scores or variable selection before QDA)."
+    )
+    return error
 
 
 class QDA(Block):
@@ -63,6 +82,8 @@ class QDA(Block):
     tuning_param: ClassVar[str | None] = None
 
     def fit(self, spectra: SpectralDataset, params: QDAParams) -> State:
+        from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         # Step 1: Check class labels, finite X and at least two samples per class
         X, codes, names, _ = class_data(spectra, min_per_class=2)
         G = len(names)
@@ -74,7 +95,7 @@ class QDA(Block):
                 warnings.simplefilter("ignore", UserWarning)
                 qda.fit(X, codes)
         except (np.linalg.LinAlgError, ValueError) as exc:
-            raise BlockInputError(BLOCK_CLASS_TOO_SMALL, {"reason": "singular_covariance"}) from exc
+            raise _singular_covariance(codes, names, X.shape[1], params.reg_param) from exc
 
         # Step 3: Store per-class means, rotations, scalings and priors as plain arrays
         arrays: dict[str, NDArray[np.float64]] = {
@@ -91,7 +112,7 @@ class QDA(Block):
                 or np.any(~np.isfinite(S))
                 or np.any(S <= 0)
             ):
-                raise BlockInputError(BLOCK_CLASS_TOO_SMALL, {"reason": "singular_covariance"})
+                raise _singular_covariance(codes, names, X.shape[1], params.reg_param)
             arrays[f"rotations_{g}"] = R
             arrays[f"scalings_{g}"] = S
         return classifier_state(

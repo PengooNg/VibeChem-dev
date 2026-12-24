@@ -19,10 +19,17 @@ model to external test spectra and reports set-``p`` metrics (RMSEP, R²p, SEP, 
 slope, RPDp, RPIQp; or accuracy, sensitivity, specificity, AUC). Refuses any overlap
 between ``spectra.row_index`` and ``model.fitted_rows`` (same ``source_id``) with
 ``PIPELINE_LEAKAGE`` (DATA_MODEL.md §4.6).
+
+``spectra`` has been through the model's whole training chain (the engine replays it), so
+with a ``y_transform`` its y is scaled and is mapped back to original Y units before the
+metrics. A model still at its searched maximum LV count (``n_components_mode =
+search_max``, not cut by ``validate.cv``) is scored as it is, with the warning
+``BLOCK_INPUT_REQUIREMENT_MISSING`` (``requirement`` ``validated_n_components``).
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, ClassVar, cast
 
@@ -31,11 +38,11 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
 from vibechem_core.blocks.model._classify import predict_classifier_table, simca_membership
-from vibechem_core.blocks.model.pls import PLS, PLSParams, pls_diagnostics, truncate
+from vibechem_core.blocks.model.pls import PLS, PLSParams, original_y, pls_diagnostics, truncate
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Results, SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.metrics import classification_metrics, regression_metrics
 
 # Error code defined in engine/compiler (DATA_MODEL.md §7); raised here at run time when
@@ -53,7 +60,7 @@ class TestSetParams:
 class TestSet(Block):
     __test__: ClassVar[bool] = False
     block_id = "validate.test_set"
-    version = "1.0.1"  # bug #227: test-branch replay fixed; new cache keys
+    version = "1.0.2"  # Stage 1.1: scaled y, unvalidated LV count; new cache keys
     icon = "glyph-test-set"
     references = ("iso12099_2010", "fearn2002sep", "bellonmaurel2010rpiq", "fawcett2006roc")
     fitted = False
@@ -88,6 +95,22 @@ class TestSet(Block):
         # A model without a tuning parameter (MLR) reports n_lv = 1, as validate.cv does
         no_sweep = model.values.get("tuning_param", "n_components") is None
         n_lv = 1.0 if no_sweep else float(cast(int, model.values["n_components"]))
+        # PCA-LDA is left out: its cut state still says search_max (model/_classify.py)
+        if (
+            "model_type" not in model.values
+            and model.values.get("n_components_mode") == "search_max"
+        ):
+            warnings.warn(
+                VibeChemWarning(
+                    BLOCK_INPUT_REQUIREMENT_MISSING,
+                    {
+                        "port_id": "model",
+                        "requirement": "validated_n_components",
+                        "n_components": int(n_lv),
+                    },
+                ),
+                stacklevel=2,
+            )
         fitted_summary = None if model.fitted_rows is None else model.fitted_rows.to_dict()
         base_pred: dict[str, NDArray[Any]] = {
             "row_index": spectra.row_index,
@@ -150,9 +173,10 @@ class TestSet(Block):
                 BLOCK_INPUT_REQUIREMENT_MISSING,
                 {"port_id": "spectra", "requirement": "y", "expected": list(columns)},
             )
+        y_true = original_y(model, spectra)
         pred_table = PLS().apply(spectra, PLSParams(), model)
         per_column = {
-            col: regression_metrics(spectra.y[:, j], pred_table[f"y_pred_{col}"], "p")
+            col: regression_metrics(y_true[:, j], pred_table[f"y_pred_{col}"], "p")
             for j, col in enumerate(columns)
         }
         details: dict[str, Any] = {
@@ -163,7 +187,7 @@ class TestSet(Block):
             metrics = {**per_column[columns[0]], "n_lv": n_lv}
         else:
             y_pred = np.column_stack([pred_table[f"y_pred_{col}"] for col in columns])
-            err = y_pred - spectra.y
+            err = y_pred - y_true
             metrics = {
                 "rmsep": float(np.sqrt((err**2).mean())),
                 "rss_p": float((err**2).sum()),
@@ -172,7 +196,7 @@ class TestSet(Block):
             details["per_column"] = per_column
         predictions = {
             **base_pred,
-            **{f"y_true_{col}": spectra.y[:, j] for j, col in enumerate(columns)},
+            **{f"y_true_{col}": y_true[:, j] for j, col in enumerate(columns)},
             **{f"y_pred_{col}": pred_table[f"y_pred_{col}"] for col in columns},
         }
         if "rotations" in model.arrays and "model_type" not in model.values:

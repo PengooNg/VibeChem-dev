@@ -2,11 +2,13 @@
 # packages/engine/src/vibechem_engine/formats/package.py
 """Build a model package from a pipeline and predict with it (DATA_MODEL.md §6.4, §2.10; T6.13a).
 
-:func:`build_package` runs the pipeline up to a PLS node, keeps the node and everything
+:func:`build_package` runs the pipeline up to a model node, keeps the node and everything
 upstream of it (a split block is replaced by a wire from its input to its ``train``
 consumers) with its fitted states, and computes the applicability domain in PLS score
-space. :func:`predict` replaces the data source node by new data, runs the nodes in graph
-order with the stored states and flags every row outside the T² or Q limit. It trusts
+space. A cut or a selection upstream narrows the axis, so the model's own axis can be
+shorter than the data's (R136). :func:`predict` replaces the data source node by new raw
+data, runs the nodes in graph order with the stored states and flags every row outside the
+T² or Q limit. It trusts
 nothing in the package: the pipeline is validated, states are shape-checked against the
 manifest, and a state a block cannot use is ``MODEL_PACKAGE_INVALID`` (RISKS R35).
 """
@@ -28,7 +30,7 @@ from numpy.typing import NDArray
 from pydantic import ValidationError
 from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
-from vibechem_core.block import Block, State, parse_params
+from vibechem_core.block import BLOCK_INPUT_AXIS_MISMATCH, Block, State, parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.explore.pca import _q_limit  # pyright: ignore[reportPrivateUsage]
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
@@ -49,7 +51,7 @@ from vibechem_engine.formats.model import (
     StateEntry,
 )
 from vibechem_engine.formats.pipeline import PipelineFile
-from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
+from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline, PipelineInvalid
 from vibechem_engine.runners.cached import output_names
 
 __all__ = [
@@ -66,9 +68,24 @@ _log = logging.getLogger(__name__)
 
 MODEL_AXIS_MISMATCH = "MODEL_AXIS_MISMATCH"
 MODEL_SIGNAL_UNIT_MISMATCH = "MODEL_SIGNAL_UNIT_MISMATCH"
-EXPORTABLE_MODELS = frozenset({"model.pls", "model.pcr", "model.mlr"})
+_PLSDA = "model.plsda"  # a PLS state on the class indicator matrix
+EXPORTABLE_MODELS = frozenset({"model.pls", "model.pcr", "model.mlr", _PLSDA})
+# R138: a package needs one T² and one Q limit in the model's own score space (DATA_MODEL §6.4)
+_NO_SCORES = "its fitted state has no training scores, so the T² and Q limits are not defined"
+_NOT_EXPORTABLE = {
+    "model.ridge": _NO_SCORES,
+    "model.lasso": _NO_SCORES,
+    "model.elastic_net": _NO_SCORES,
+    "model.lda": _NO_SCORES,
+    "model.pca_lda": _NO_SCORES,
+    "model.qda": _NO_SCORES,
+    "model.knn": _NO_SCORES,
+    "model.simca": "it has a T² and a Q limit per class, and a package holds one of each",
+}
 _CV_BLOCK = "validate.cv"
-_UPSTREAM_CLASSES = frozenset({"data", "preprocess", "split"})
+_UPSTREAM_CLASSES = frozenset({"data", "preprocess", "select", "split"})
+# Upstream blocks that can change the axis; behind any other block the model has the data's axis
+_AXIS_BLOCKS = frozenset({"preprocess.cut", "data.select", "data.interpolate", "data.impute"})
 _STATE_TYPES = frozenset({"Model", "Transform"})
 _PLS_ARRAYS = ("x_mean", "x_std", "y_mean", "coefficients", "loadings", "rotations", "scores")
 _NAN_HANDLING_BLOCKS = frozenset({"data.impute", "data.interpolate"})
@@ -94,10 +111,12 @@ class _Plan:
 
 @dataclass(frozen=True)
 class Prediction:
-    """``table`` is the §2.10 result table; ``summary`` its ``applicability`` object."""
+    """``table`` is the §2.10 result table; ``summary`` its ``applicability`` object;
+    ``y_units`` one unit per predicted Y column, empty when the package has none."""
 
     table: dict[str, NDArray[Any]]
     summary: dict[str, Any]
+    y_units: tuple[str, ...] = ()
 
 
 def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
@@ -106,7 +125,8 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
     if node is None:
         raise PackageError("Unknown node id", "node_id")
     if node["block_id"] not in EXPORTABLE_MODELS:
-        raise PackageError(f"{node['block_id']} cannot be exported as a model package", "node_id")
+        why = _NOT_EXPORTABLE.get(node["block_id"], "it is not a model with T² and Q limits")
+        raise PackageError(f"{node['block_id']} cannot be exported as a model package: {why}", "node_id")  # fmt: skip
     keep = ancestors(doc["edges"], node_id)
     sources: list[str] = []
     for nid in keep - {node_id}:
@@ -119,7 +139,7 @@ def _plan(doc: Mapping[str, Any], node_id: str, registry: Registry) -> _Plan:
         elif nodes[nid].get("params", {}).get("target") == "y":
             # a y-scaler needs Y at prediction and moves the Y range into scaled units
             raise PackageError("A block that scales Y upstream of the model cannot be packaged", "node_id")  # fmt: skip
-        elif block_class != "split" and _takes_rng(registry.get(block_id)):
+        elif block_class != "split" and _draws_again(registry.get(block_id)):
             raise PackageError(f"{block_id} is random: the package would not repeat its draw", "node_id")  # fmt: skip
     if len(sources) != 1:
         raise PackageError("The model needs exactly one data source node upstream", "node_id")
@@ -187,8 +207,9 @@ def _lv_picker(
     return pickers.pop()
 
 
-def _takes_rng(block: type[Block]) -> bool:
-    return any("rng" in inspect.signature(m).parameters for m in (block.fit, block.apply))
+def _draws_again(block: type[Block]) -> bool:
+    """Whether a prediction would draw random numbers: a draw made in ``fit`` is in the state."""
+    return "rng" in inspect.signature(block.apply).parameters
 
 
 def check_exportable(doc: Mapping[str, Any], node_id: str, registry: Registry | None = None) -> str:
@@ -215,7 +236,12 @@ def build_package(
     if not 0.5 < confidence < 1:
         raise PackageError("confidence must be above 0.5 and below 1")
     plan = _plan(doc, node_id, registry)
-    run = Pipeline(plan.doc, registry).run({plan.dataset_id: data}, seed=seed, executor=executor)
+    try:
+        run = Pipeline(plan.doc, registry).run(
+            {plan.dataset_id: data}, seed=seed, executor=executor
+        )
+    except PipelineInvalid as exc:
+        raise PackageError(str(exc)) from exc
     if run.status != "succeeded":
         first = next(iter(run.errors.items()), None)
         raise PackageError(f"The run {run.status}" + ("" if first is None else f": {first[0]}: {first[1]!r}"))  # fmt: skip
@@ -237,6 +263,14 @@ def build_package(
     train = cast(
         SpectralDataset, run.output(plan.train_edge["from_node"], plan.train_edge["from_port"])
     )
+    model_block = next(n["block_id"] for n in nodes if n["node_id"] == node_id)
+    if model_block != _PLSDA and train.y_units:  # R150 d: kept with the model's y_columns
+        index = [e.node_id for e in entries].index(node_id)
+        states[index] = State(
+            {**state.values, "y_units": list(train.y_units)},
+            dict(state.arrays),
+            fitted_rows=state.fitted_rows,
+        )
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         # canvas groups and frames name nodes of the whole pipeline: the package keeps none (ADR-012)
@@ -251,21 +285,34 @@ def build_package(
             pipeline=pipeline,
             states=tuple(entries),
             seed=seed,
-            applicability=_applicability(state, train, data, node_id, plan.input_node, confidence),
+            applicability=_applicability(
+                state, train, data, node_id, plan.input_node, confidence, model_block
+            ),
         )
     except ValidationError as exc:
         raise PackageError(f"The package is not valid: {exc.errors()[0]['msg']}") from None
-    return ModelPackage(manifest, states)
+    package = ModelPackage(manifest, states)
+    try:  # R136: a package that predict would refuse is refused here, before it is saved
+        _check(package, registry)
+    except FormatError as exc:
+        raise PackageError(f"The package could not predict: {exc.params.get('detail')}") from None
+    return package
 
 
 def _applicability(
     state: State, train: SpectralDataset, data: SpectralDataset, model_node: str, input_node: str,
-    confidence: float,
+    confidence: float, model_block: str,
 ) -> Applicability:  # fmt: skip
     a = state.arrays
     n, n_lv = a["scores"].shape
-    if train.y is None:
+    y_columns = tuple(cast(list[str], state.values["y_columns"]))
+    if model_block == _PLSDA:  # its Y is the class indicator matrix
+        y_min, y_max = (0.0,) * len(y_columns), (1.0,) * len(y_columns)
+    elif train.y is None:
         raise PackageError("The model's training data has no Y")
+    else:
+        y_min = tuple(map(float, train.y.min(axis=0)))
+        y_max = tuple(map(float, train.y.max(axis=0)))
     x0 = (train.X - a["x_mean"]) / a["x_std"]
     # Step 1: T² limit for new rows, as explore.pca t2_limit_new, on the PLS scores
     variance = (a["scores"] ** 2).sum(axis=0) / (n - 1)
@@ -304,8 +351,7 @@ def _applicability(
         model_node=model_node, input_node=input_node, n_train=n, n_components=n_lv,
         confidence=confidence, axis=AxisSpec(unit=data.axis.unit, values=tuple(map(float, data.axis.values))),
         signal_unit=data.signal_unit,
-        y_columns=tuple(cast(list[str], state.values["y_columns"])),
-        y_min=tuple(map(float, train.y.min(axis=0))), y_max=tuple(map(float, train.y.max(axis=0))),
+        y_columns=y_columns, y_min=y_min, y_max=y_max,
         t2_limit=t2_limit, q_limit=q_limit, q_limit_approximated=approximated,
     )  # fmt: skip
 
@@ -344,7 +390,7 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
         registry.meta(b).block_class not in allowed and nid != ad.model_node
         for nid, b in nodes.items()
     ):
-        raise _invalid("pipeline", detail="the nodes are not the model and its data/preprocess inputs")  # fmt: skip
+        raise _invalid("pipeline", detail="the nodes are not the model and its data/preprocess/select inputs")  # fmt: skip
     if any(
         n.get("params", {}).get("target") == "y"
         for n in doc["nodes"]
@@ -358,7 +404,15 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
         raise _invalid("state", index=0, detail="the states do not match the fitted nodes")
     index = [s.node_id for s in m.states].index(ad.model_node)
     state = package.states[index]
-    p, k, n_lv = len(ad.axis.values), len(ad.y_columns), ad.n_components
+    # The model's own axis: the data's, unless a block in between can change it (R136)
+    k, n_lv = len(ad.y_columns), ad.n_components
+    own_axis = state.arrays.get("axis")
+    if own_axis is None or own_axis.ndim != 1:
+        raise _invalid("state", index=index, detail="the model has no axis")
+    p = own_axis.size
+    can_change = any(b in _AXIS_BLOCKS or registry.meta(b).block_class == "select" for b in nodes.values())  # fmt: skip
+    if p != len(ad.axis.values) and not can_change:
+        raise _invalid("state", index=index, detail="the model axis does not fit the applicability domain")  # fmt: skip
     if ad.q_limit is None and n_lv != p:
         raise _invalid(
             "state", index=index, detail="q_limit is null but the components do not span X"
@@ -372,6 +426,15 @@ def _check(package: ModelPackage, registry: Registry) -> Applicability:
     if bad or state.values.get("y_columns") != list(ad.y_columns):
         detail = f"arrays {bad} do not fit the applicability domain" if bad else "y_columns differ"
         raise _invalid("state", index=index, detail=detail)
+    if nodes[ad.model_node] == _PLSDA and state.values.get("classes") != list(ad.y_columns):
+        raise _invalid("state", index=index, detail="classes differ from y_columns")
+    units = cast(object, state.values.get("y_units", [""] * k))
+    if (
+        not isinstance(units, list)
+        or len(cast(list[object], units)) != k
+        or not all(isinstance(u, str) for u in cast(list[object], units))
+    ):
+        raise _invalid("state", index=index, detail="y_units is not one string per y column")
     arrays = state.arrays
     finite = all(np.isfinite(arrays[name]).all() for name in _PLS_ARRAYS)
     if not (finite and (arrays["x_std"] > 0).all() and (arrays["scores"] ** 2).sum() > 0):
@@ -398,7 +461,7 @@ def predict(
             MODEL_PACKAGE_INVALID,
             {
                 "reason": "pipeline",
-                "detail": f"Predict requires a PLS, PCR or MLR regression model, got {model_block_id}",
+                "detail": f"Predict requires a PLS, PCR, MLR or PLS-DA model, got {model_block_id}",
             },
         )
     expected = Axis(ad.axis.values, ad.axis.unit)
@@ -431,13 +494,16 @@ def predict(
         states = {
             s.node_id: st for s, st in zip(package.manifest.states, package.states, strict=True)
         }
-        outputs = _apply_nodes(doc, states, data, registry)
+        # the axis matched within the tolerance: use the stored one, so that a cut limit on an
+        # axis point keeps the same points as in training
+        outputs = _apply_nodes(doc, states, data.with_X(data.X, axis=expected), registry)
         model_in = next(
             e for e in doc["edges"] if e["to_node"] == ad.model_node and e["to_port"] == "spectra"
         )
         x = cast(SpectralDataset, outputs[model_in["from_node"], model_in["from_port"]])
         table = dict(cast(Mapping[str, NDArray[Any]], outputs[ad.model_node, "predictions"]))
-        pls = states[ad.model_node].arrays
+        model = states[ad.model_node]
+        pls = model.arrays
 
         # Step 3: T² and Q of the new rows in PLS score space
         x0 = (x.X - pls["x_mean"]) / pls["x_std"]
@@ -446,8 +512,11 @@ def predict(
         live = variance > 0
         t2 = (scores[:, live] ** 2 / variance[live]).sum(axis=1)
         q = ((x0 - scores @ pls["loadings"].T) ** 2).sum(axis=1)
-        pred = np.column_stack([table[f"y_pred_{c}"] for c in ad.y_columns])
-        inside = (pred >= np.array(ad.y_min)) & (pred <= np.array(ad.y_max))  # NaN is outside
+        if model_block_id == _PLSDA:  # a class score has no Y range to leave; only NaN is outside
+            inside = np.isfinite(np.column_stack([table[f"score_{c}"] for c in ad.y_columns]))
+        else:
+            pred = np.column_stack([table[f"y_pred_{c}"] for c in ad.y_columns])
+            inside = (pred >= np.array(ad.y_min)) & (pred <= np.array(ad.y_max))  # NaN is outside
         outside_y = np.logical_not(inside.all(axis=1))
         outside_q = (
             np.zeros(q.shape, dtype=bool) if ad.q_limit is None else np.logical_not(q <= ad.q_limit)
@@ -461,7 +530,7 @@ def predict(
             "axis_check": "ok",
             "y_range_warning": bool(outside_y.any()),
         }
-        return Prediction(table, summary)
+        return Prediction(table, summary, tuple(cast(list[str], model.values.get("y_units", []))))
     except VibeChemError:
         raise
     except Exception as exc:  # noqa: BLE001  (a hostile state can make any block fail; this is the package boundary)
@@ -502,8 +571,11 @@ def _apply_nodes(
         index = [i for i, s in enumerate(states) if s == nid]
         try:
             result: Any = block.apply(**kwargs, params=params)
-        except VibeChemError:
-            raise
+        except VibeChemError as exc:
+            if exc.code != BLOCK_INPUT_AXIS_MISMATCH:
+                raise
+            # the raw axis is the training one, so the states do not fit each other (R136)
+            raise _invalid("state", index=index[0] if index else 0, detail=f"{nid}: {dict(exc.params)}"[:200]) from None  # fmt: skip
         except (KeyError, IndexError, TypeError, ValueError, np.linalg.LinAlgError) as exc:
             raise _invalid("state", index=index[0] if index else 0, detail=repr(exc)[:200]) from None  # fmt: skip
         ports = output_names(Task("", "", "run", ()), meta)

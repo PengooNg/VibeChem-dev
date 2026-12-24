@@ -21,6 +21,7 @@ from numpy.typing import NDArray
 
 import vibechem_engine.api.records as records_module
 import vibechem_engine.api.runs as runs_module
+from vibechem_engine.api.estimates import NodeLimits
 from vibechem_engine.executor import MappedArray
 from vibechem_engine.runners import run_pipeline
 
@@ -281,23 +282,23 @@ def _put(project: Project, doc: dict[str, Any], nodes: list[dict[str, Any]]) -> 
     return updated
 
 
-def test_auto_lane_skips_heavy_nodes_unless_pinned(
+def test_auto_lane_runs_within_limits_and_respects_pins(
     project: Project, pipeline: dict[str, Any]
 ) -> None:
+    # Under §6.6 fixed limits, small PLS + 5-fold CV is well below 100M values and auto-runs.
     snap = finished(project, started(project, pipeline, lane="auto"))
     assert snap["status"] == "succeeded"
     assert {n["node_id"]: n["state"] for n in snap["nodes"]} == {
         "nd_src": "done",
         "nd_snv": "done",
         "nd_kfold": "done",
+        "nd_pls": "done",
+        "nd_cv": "done",
     }
 
-    # Pin heavy PLS on and light kfold off.
+    # Pin kfold off (which also withholds downstream nd_cv) and verify PLS still runs.
     pinned_nodes = [
-        {**n, "auto_run": True}
-        if n["node_id"] == "nd_pls"
-        else ({**n, "auto_run": False} if n["node_id"] == "nd_kfold" else n)
-        for n in pipeline["nodes"]
+        {**n, "auto_run": False} if n["node_id"] == "nd_kfold" else n for n in pipeline["nodes"]
     ]
     updated = _put(project, pipeline, pinned_nodes)
     snap2 = finished(project, started(project, updated, lane="auto"))
@@ -309,22 +310,34 @@ def test_auto_lane_skips_heavy_nodes_unless_pinned(
     }
 
 
-def test_auto_lane_treats_light_node_over_threshold_as_heavy(
+def test_auto_lane_skips_nodes_above_limit_unless_pinned(
     project: Project, pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _heavy_snv(*_args: object, **_kwargs: object) -> dict[str, float | None]:
+    ok = NodeLimits(1, 100.0, 1000.0, 100_000_000.0, 1024, 1024**3, None)
+    wait = NodeLimits(1, 200_000_000.0, 1000.0, 100_000_000.0, 1024, 1024**3, "values")
+
+    def _limited(*_args: object, **_kwargs: object) -> dict[str, NodeLimits]:
         return {
-            "nd_src": 0.0,
-            "nd_snv": 5.0,
-            "nd_kfold": 0.01,
-            "nd_pls": 10.0,
-            "nd_cv": 40.0,
+            "nd_src": ok,
+            "nd_snv": wait,
+            "nd_kfold": ok,
+            "nd_pls": ok,
+            "nd_cv": wait,
         }
 
-    monkeypatch.setattr(runs_module, "estimate_pipeline", _heavy_snv)
+    monkeypatch.setattr(runs_module, "pipeline_limits", _limited)
     snap = finished(project, started(project, pipeline, lane="auto"))
     assert snap["status"] == "succeeded"
     assert {n["node_id"] for n in snap["nodes"]} == {"nd_src", "nd_kfold"}
+
+    # Explicit pin overrides the wait limit for nd_snv (unlocking downstream nd_pls, not nd_cv).
+    pinned_nodes = [
+        {**n, "auto_run": True} if n["node_id"] == "nd_snv" else n for n in pipeline["nodes"]
+    ]
+    updated = _put(project, pipeline, pinned_nodes)
+    snap2 = finished(project, started(project, updated, lane="auto"))
+    assert snap2["status"] == "succeeded"
+    assert {n["node_id"] for n in snap2["nodes"]} == {"nd_src", "nd_snv", "nd_kfold", "nd_pls"}
 
 
 def test_edit_during_auto_run_cancels_it_and_matches_manual_cache_keys(

@@ -17,5 +17,5 @@ Read first: docs/rules/WORKFLOW.md#session-preflight, docs/rules/WORKFLOW.md#how
    - If it prints `NEXT: none`, notify Quan (`COMPLETED / IDLE: no ready steps left in phase-<N>`) and stop. If `(GATE)` → step 4.
    - Print `▶ T<x> <title> (Master: <master>, Worker: <worker>)` and run the step via `.agents/skills/step/SKILL.md`.
    - On `DONE` → print `✓ COMPLETED T<x> · PR #<pr> merged`, update phase PR dashboard, and continue.
-   - On `STOP` → for `REUSE` / `ESTIMATE` / `QUESTION` / `RED_FLAG`, read `.claude/skills/council/SKILL.md` and draft a ≤ 5-line recommended answer; update PR labels and `docs/RISKS.md`; end the loop.
+   - On `STOP` → for `REUSE` / `ESTIMATE` / `QUESTION` / `RED_FLAG`, draft a ≤ 5-line recommended answer directly; update PR labels and `docs/RISKS.md`; end the loop.
 4. **Gate:** Prepare the phase-gate report per `docs/rules/WORKFLOW.md#phase-end` (using Hydrogen for full `/audit-ui full` sweep) and stop `HUMAN_STEP` (never merge the phase gate or `phase-N → main`).

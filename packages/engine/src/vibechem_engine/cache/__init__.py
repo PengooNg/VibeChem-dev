@@ -10,7 +10,8 @@ downstream.
 :class:`ResultCache` stores one :class:`~vibechem_core.block.State` per key in the
 project's ``cache/`` folder (layout: DATA_MODEL.md §6.6), with a size cap (least
 recently used entries go first) and a SHA-256 checksum per file: a damaged entry is
-deleted and reported as a miss, so the task is recomputed. ``used`` holds the keys
+deleted and reported as a miss, so the task is recomputed. ``key in cache`` compares file
+sizes only; a hit reads each file once and hashes the bytes it parses. ``used`` holds the keys
 :meth:`ResultCache.put` and :meth:`ResultCache.get` served since the cache was opened
 (``clear(unused_only=True)`` keeps them); :meth:`ResultCache.peek` reads without counting
 as a use.
@@ -19,6 +20,7 @@ as a use.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -31,9 +33,17 @@ from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
-from vibechem_core.block import State, load_state, save_state
+import numpy as np
+
+from vibechem_core.block import (
+    State,
+    _finite_float,  # pyright: ignore[reportPrivateUsage]
+    _reject_constant,  # pyright: ignore[reportPrivateUsage]
+    _state_doc_problem,  # pyright: ignore[reportPrivateUsage]
+    save_state,
+)
 from vibechem_engine.compiler import Task
 
 __all__ = ["ENTRY_VERSION", "KEY_VERSION", "VERSIONS", "ResultCache", "check_key", "result_key"]
@@ -175,8 +185,23 @@ class ResultCache:
             self.size_bytes += entry.size
 
     def __contains__(self, key: str) -> bool:
-        """Whether ``key`` is indexed; only ``get`` checks the entry, so only it is a hit."""
-        return check_key(key) in self._index
+        """Whether ``key`` is stored with all its bytes (file sizes, nothing is read). A
+        truncated entry is deleted, so its node is stale and runs again (R144 c); changed
+        bytes of the same size are only found by ``get``."""
+        with self._lock:
+            entry = self._index.get(check_key(key))
+            if entry is None:
+                return False
+            folder = self._folder(key)
+            try:
+                size = sum((folder / name).stat().st_size for name in entry.files)
+            except FileNotFoundError as exc:
+                self._discard(key, exc)
+                return False
+            if size != entry.size:
+                self._discard(key, f"{size} bytes instead of {entry.size}")
+                return False
+            return True
 
     def __len__(self) -> int:
         return len(self._index)
@@ -197,30 +222,19 @@ class ResultCache:
             entry = self._index.get(check_key(key))
             if entry is None:
                 return None
-            folder = self._folder(key)
             try:
-                # shortcut: files are read twice (hash, then load), upgrade if cache hits show up in run profiles
-                for name, digest in entry.files.items():
-                    if _sha256(folder / name) != digest:
-                        raise ValueError(f"checksum mismatch in {name}")
-                return load_state(folder)
+                return _load(self._folder(key), entry.files)
             except (FileNotFoundError, ValueError) as exc:  # another OSError (a lock) raises
-                _log.warning("cache: discarding damaged entry %s (%s)", key, exc)
-                self._drop(key)
+                self._discard(key, exc)
                 return None
 
     def info(self, key: str) -> tuple[int, float] | None:
         """``(size_bytes, creation time in epoch seconds)`` of ``key``, else ``None``."""
         with self._lock:
-            entry = self._index.get(check_key(key))
-            if entry is None:
+            if key not in self:
                 return None
-            try:  # state.json is written once; entry.json's time is the last use
-                return entry.size, (self._folder(key) / "state.json").stat().st_mtime
-            except FileNotFoundError:
-                _log.warning("cache: entry %s vanished", key)
-                self._drop(key)
-                return None
+            # state.json is written once; entry.json's time is the last use
+            return self._index[key].size, (self._folder(key) / "state.json").stat().st_mtime
 
     def put(self, key: str, state: State) -> int:
         """Store ``state`` under ``key``, then evict to the cap; returns the bytes freed.
@@ -230,7 +244,7 @@ class ResultCache:
         next ``put``.
         """
         with self._lock:
-            if check_key(key) in self._index:
+            if key in self:
                 self._touch(key)
                 self.used.add(key)
                 return 0
@@ -297,6 +311,14 @@ class ResultCache:
         self.size_bytes -= self._index.pop(key).size
         _remove(self._folder(key))
 
+    def _discard(self, key: str, why: object) -> None:
+        """Drop a damaged entry; a folder that cannot be deleted is replaced by ``put``."""
+        _log.warning("cache: discarding damaged entry %s (%s)", key, why)
+        try:
+            self._drop(key)
+        except OSError:
+            _log.warning("cache: cannot delete entry %s", key, exc_info=True)
+
 
 def _read_entry(folder: Path) -> _Entry | None:
     """The entry in ``folder``, or ``None`` if its name or ``entry.json`` is invalid."""
@@ -325,6 +347,52 @@ def _read_entry(folder: Path) -> _Entry | None:
     ):
         return None
     return _Entry(size, cast(dict[str, str], files))
+
+
+def _load(folder: Path, files: Mapping[str, str]) -> State:
+    """The state in ``folder`` (``save_state`` layout), each file read once: the bytes that
+    are hashed are the bytes that are parsed. ``ValueError`` if they are damaged."""
+    doc: object = None
+    arrays: dict[str, np.ndarray[Any, Any]] = {}
+    for name, digest in files.items():
+        data = (folder / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"checksum mismatch in {name}")
+        if name == "state.json":
+            try:
+                doc = json.loads(data, parse_constant=_reject_constant, parse_float=_finite_float)
+            except RecursionError:
+                raise ValueError("state.json is nested too deeply") from None
+        else:
+            arrays[name] = _npy(data)
+    if problem := _state_doc_problem(doc):
+        raise ValueError(f"state.json {problem}")
+    state = cast(dict[str, Any], doc)
+    try:
+        named = {n: arrays[f"arrays/{i}.npy"] for i, n in enumerate(state["arrays"])}
+        return State(state["values"], named)
+    except KeyError as exc:
+        raise ValueError(f"no file {exc} in the entry") from None
+    except RecursionError:
+        raise ValueError("state.json is nested too deeply") from None
+
+
+def _npy(data: bytes) -> np.ndarray[Any, Any]:
+    """The array of a ``.npy`` file as a view of its bytes (``State`` copies it anyway)."""
+    file = io.BytesIO(data)
+    version = np.lib.format.read_magic(file)
+    if version == (1, 0):
+        shape, fortran, dtype = np.lib.format.read_array_header_1_0(file)
+    elif version == (2, 0):
+        shape, fortran, dtype = np.lib.format.read_array_header_2_0(file)
+    else:  # 3.0 (non-Latin-1 field names) has no public header reader
+        return np.lib.format.read_array(io.BytesIO(data), allow_pickle=False)
+    if dtype.hasobject:
+        raise ValueError("object arrays are not allowed")
+    try:
+        return np.ndarray(shape, dtype, data, file.tell(), order="F" if fortran else "C")
+    except TypeError as exc:  # fewer bytes than the header says
+        raise ValueError(str(exc)) from None
 
 
 def _sha256(path: Path) -> str:

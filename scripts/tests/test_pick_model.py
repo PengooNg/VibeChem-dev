@@ -83,7 +83,10 @@ def test_platform_mapping_and_contingency_bypass() -> None:
     )
 
 
-def test_every_open_step_in_tasks_resolves() -> None:
+def test_every_open_step_in_tasks_resolves(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Phase 0-6 step bodies are archived under docs/archive/TASKS-phases-0-6.md.
+    archived = Path(__file__).resolve().parents[2] / "docs" / "archive" / "TASKS-phases-0-6.md"
+    monkeypatch.setattr(pick_model, "TASKS", archived)
     assert pick_model.main(["T2.11"]) == 0
     assert pick_model.main(["T2.11", "--platform", "antigravity"]) == 0
 
@@ -105,7 +108,8 @@ def test_hard_paths_narrowed() -> None:
 
 
 def test_real_phase6_master_and_worker_routing() -> None:
-    real_tasks = pick_model.TASKS.read_text(encoding="utf-8")
+    archived = Path(__file__).resolve().parents[2] / "docs" / "archive" / "TASKS-phases-0-6.md"
+    real_tasks = archived.read_text(encoding="utf-8")
 
     def info(step: str, platform: str = "claude", after: str | None = None) -> tuple[str, str]:
         block = pick_model.step_block(real_tasks, step)
@@ -202,8 +206,11 @@ def test_info_and_check_diff(
     assert "Hard path: no" in out
 
     # UI 👁 step listing i18n/ alongside plots/e2e/ stays Neon (not Hydrogen)
+    # Phase 6 step bodies are archived under docs/archive/TASKS-phases-0-6.md.
     monkeypatch.setattr(
-        pick_model, "TASKS", Path(__file__).resolve().parents[2] / "docs" / "TASKS.md"
+        pick_model,
+        "TASKS",
+        Path(__file__).resolve().parents[2] / "docs" / "archive" / "TASKS-phases-0-6.md",
     )
     assert pick_model.main(["T6.11a", "--info", "--platform", "antigravity"]) == 0
     out = capsys.readouterr().out

@@ -18,6 +18,8 @@ score (ties go to the lowest class index, classes sorted by label). Predictions 
 columns ``row_index``, ``sample_id``, ``class_pred`` and ``score_<class>`` (DATA_MODEL.md
 §4.2 ``Results``). With two classes the stored coefficients are ``±0.5`` of scikit-learn's
 binary coefficient vector, so ``score_<second> - score_<first>`` equals its decision value.
+Every solver scores from the training mean, so scores can be compared between rows (AUC);
+``shrinkage = auto`` needs ``lsqr`` or ``eigen``.
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ class LDAParams:
 
 class LDA(Block):
     block_id = "model.lda"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-lda"
     references = ("pedregosa2011sklearn",)
     fitted = True

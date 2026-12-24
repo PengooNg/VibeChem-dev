@@ -28,7 +28,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.neighbors import KNeighborsClassifier  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.model._classify import (
@@ -63,6 +62,8 @@ class KNN(Block):
     tuning_param: ClassVar[str | None] = None
 
     def fit(self, spectra: SpectralDataset, params: KNNParams) -> State:
+        from sklearn.neighbors import KNeighborsClassifier  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         # Step 1: Check class labels, finite X and enough training rows for k neighbours
         X, codes, names, _ = class_data(spectra)
         n_train = X.shape[0]

@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/api/estimates.py
-"""Per-node compute-time estimates (``est_s``) from dataset shapes (DATA_MODEL.md §2.6, §8.2).
+"""Per-node compute-time estimates (``est_s``) from dataset shapes (DATA_MODEL.md §2.6, §8.2)
+and the fixed limits that say whether a node may run by itself (plan_phase7.md §6.6).
 
 Reads only dataset metadata (``state.json``, never ``.npy`` arrays) and propagates
 ``(n_samples, n_variables)`` along the DAG in topological order. Disconnected nodes,
 unknown datasets, unknown blocks and cyclic subgraphs yield ``None`` (never an error).
 A ``light`` block whose estimate exceeds :data:`AUTO_RUN_HEAVY_THRESHOLD_S` (2 s) is
 treated as heavy by the auto-run lane.
+
+:func:`pipeline_limits` answers the same question without a clock: it counts fits and values
+with the table of :mod:`.limits` and says why a node waits.
 """
 
 from __future__ import annotations
@@ -14,16 +18,38 @@ from __future__ import annotations
 import logging
 import math
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
+import psutil
+
+from vibechem_core.errors import ParamError
 from vibechem_core.registry import Registry
+from vibechem_engine.api.limits import (
+    LIMITS,
+    MEDIUM_VALUES_LIMIT,
+    PRESETS,
+    Preset,
+    block_fits,
+    block_weight,
+    fold_count,
+    int_param,
+    needed_memory,
+)
 from vibechem_engine.formats import PipelineFile, ProjectFile
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project.datasets import dataset_info
 
-__all__ = ["AUTO_RUN_HEAVY_THRESHOLD_S", "estimate_pipeline"]
+__all__ = [
+    "AUTO_RUN_HEAVY_THRESHOLD_S",
+    "NodeLimits",
+    "WaitReason",
+    "estimate_pipeline",
+    "fold_count",
+    "pipeline_limits",
+]
 
 _log = logging.getLogger(__name__)
 
@@ -37,13 +63,6 @@ _PREPROCESS_MED = 2e-8  # s / (n * p): Savitzky-Golay, polynomial detrend
 _SPLIT_LINEAR = 1e-6  # s / n: random split, fold generators
 _SPLIT_QUADRATIC = 2e-10  # s / (n^2 * p): Kennard-Stone, SPXY
 _PLS_COEFF = 5e-8  # s / (n * p * n_components)
-
-
-def _int_param(params: Mapping[str, Any], key: str, default: int) -> int:
-    value = params.get(key, default)
-    if type(value) is int and value > 0:
-        return value
-    return default
 
 
 def _search_candidates(params: Mapping[str, Any]) -> int:
@@ -60,21 +79,7 @@ def _search_candidates(params: Mapping[str, Any]) -> int:
     return total
 
 
-def _fold_count(block_id: str, params: Mapping[str, Any], n_samples: int) -> int | None:
-    if block_id in (
-        "validate.kfold",
-        "validate.venetian_blinds",
-        "validate.contiguous_blocks",
-        "validate.group_kfold",
-    ):
-        return _int_param(params, "k", 5)
-    if block_id == "validate.repeated_kfold":
-        return _int_param(params, "k", 5) * _int_param(params, "n_repeats", 3)
-    if block_id == "validate.monte_carlo":
-        return _int_param(params, "n_splits", 20)
-    if block_id == "validate.loo":
-        return max(1, n_samples)
-    return None
+_fold_count = fold_count  # the name runs.py imports
 
 
 def _topo_order(doc: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -132,13 +137,13 @@ def _estimate_node(
         return round(n * n * p * _SPLIT_QUADRATIC, 4)
     if (
         block_id in ("split.random", "split.by_group", "split.by_column")
-        or _fold_count(block_id, params, n) is not None
+        or fold_count(block_id, params, n) is not None
     ):
         return round(n * _SPLIT_LINEAR, 4)
     if block_id == "validate.test_set":
         return round(n * p * _PREPROCESS_FAST, 4)
     if block_id in ("model.pls", "model.plsda", "model.pcr"):
-        n_comp = min(_int_param(params, "n_components", 20), max(1, min(n - 1, p)))
+        n_comp = min(int_param(params, "n_components", 20), max(1, min(n - 1, p)))
         return round(n * p * n_comp * _PLS_COEFF, 4)
     if block_id in ("model.mlr", "model.ridge", "model.lasso", "model.elastic_net"):
         n_comp = min(n - 1, p)
@@ -164,11 +169,61 @@ def _estimate_node(
                 if isinstance(raw_inner_params, Mapping)
                 else {}
             )
-            inner = _fold_count(str(ref_map.get("block_id", "")), inner_params, n) or 5
+            inner = fold_count(str(ref_map.get("block_id", "")), inner_params, n) or 5
         candidates = _search_candidates(params)
         base = upstream_model_s if upstream_model_s is not None else n * p * 10 * _PLS_COEFF
         return round(outer * inner * candidates * base, 4)
     return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Visit:
+    """One node of a known block with what its parents pass on."""
+
+    node_id: str
+    block_id: str
+    params: Mapping[str, Any]
+    in_edges: list[dict[str, Any]]
+    shape: tuple[int, int] | None
+    upstream_folds: int | None
+
+    def source(self, port_id: str) -> str | None:
+        """Node wired to input ``port_id``."""
+        return next((e["from_node"] for e in self.in_edges if e["to_port"] == port_id), None)
+
+
+def _visits(
+    path: Path, project: ProjectFile, doc: Mapping[str, Any], registry: Registry
+) -> Iterator[_Visit]:
+    """Nodes of known blocks in topological order, with shapes and fold counts passed down."""
+    incoming: dict[str, list[dict[str, Any]]] = {n["node_id"]: [] for n in doc["nodes"]}
+    for edge in doc["edges"]:
+        if edge["to_node"] in incoming:
+            incoming[edge["to_node"]].append(edge)
+    shapes: dict[str, tuple[int, int] | None] = {}
+    folds_of: dict[str, int | None] = {}
+    for node in _topo_order(doc):
+        nid, bid = str(node["node_id"]), str(node["block_id"])
+        if bid not in registry:
+            continue
+        raw_params = node.get("params")
+        params: Mapping[str, Any] = (
+            cast(Mapping[str, Any], raw_params) if isinstance(raw_params, Mapping) else {}
+        )
+        in_edges = incoming[nid]
+        if bid == DATASET_BLOCK:
+            shape = _dataset_shape(path, project, params.get("dataset_id"))
+        else:
+            shape = next((s for e in in_edges if (s := shapes.get(e["from_node"]))), None)
+        shapes[nid] = shape
+        if shape is not None:
+            folds_of[nid] = fold_count(bid, params, shape[0])
+        folds = next((folds_of.get(e["from_node"]) for e in in_edges if e["to_port"] == "folds"), None)  # fmt: skip
+        yield _Visit(nid, bid, params, in_edges, shape, folds)
+
+
+def _document(pipeline: PipelineFile | Mapping[str, Any]) -> Mapping[str, Any]:
+    return pipeline.model_dump(mode="json") if isinstance(pipeline, PipelineFile) else pipeline
 
 
 def estimate_pipeline(
@@ -178,49 +233,96 @@ def estimate_pipeline(
     registry: Registry,
 ) -> dict[str, float | None]:
     """Return ``{node_id: est_s | None}`` for every node in ``pipeline``."""
-    doc = pipeline.model_dump(mode="json") if isinstance(pipeline, PipelineFile) else pipeline
+    doc = _document(pipeline)
     estimates: dict[str, float | None] = {n["node_id"]: None for n in doc["nodes"]}
-    incoming: dict[str, list[dict[str, Any]]] = {n["node_id"]: [] for n in doc["nodes"]}
-    for edge in doc["edges"]:
-        if edge["to_node"] in incoming:
-            incoming[edge["to_node"]].append(edge)
-
-    shapes: dict[str, tuple[int, int] | None] = {}
-    folds_of: dict[str, int | None] = {}
-
-    for node in _topo_order(doc):
-        nid = str(node["node_id"])
-        bid = str(node["block_id"])
-        raw_params = node.get("params")
-        params: Mapping[str, Any] = (
-            cast(Mapping[str, Any], raw_params) if isinstance(raw_params, Mapping) else {}
-        )
-        if bid not in registry:
-            shapes[nid] = None
-            continue
-        if bid == DATASET_BLOCK:
-            shape = _dataset_shape(path, project, params.get("dataset_id"))
-            shapes[nid] = shape
-            estimates[nid] = 0.0 if shape is not None else None
-            continue
-
-        # Propagate shape, model estimate, and fold count from upstream edges.
-        in_edges = incoming[nid]
-        shape = next(
-            (shapes.get(e["from_node"]) for e in in_edges if shapes.get(e["from_node"])), None
-        )
-        upstream_model_s = next(
-            (estimates.get(e["from_node"]) for e in in_edges if e["to_port"] == "model"),
-            None,
-        )
-        upstream_folds = next(
-            (folds_of.get(e["from_node"]) for e in in_edges if e["to_port"] == "folds"),
-            None,
-        )
-        shapes[nid] = shape
-        if shape is not None:
-            folds_of[nid] = _fold_count(bid, params, shape[0])
-        est = _estimate_node(bid, params, shape, upstream_model_s, upstream_folds)
-        estimates[nid] = est if est is not None and math.isfinite(est) else None
-
+    for v in _visits(path, project, doc, registry):
+        model = v.source("model")
+        upstream_model_s = None if model is None else estimates.get(model)
+        est = _estimate_node(v.block_id, v.params, v.shape, upstream_model_s, v.upstream_folds)
+        estimates[v.node_id] = est if est is not None and math.isfinite(est) else None
     return estimates
+
+
+type WaitReason = Literal["fits", "values", "memory", "unknown"]
+
+
+@dataclass(frozen=True, slots=True)
+class NodeLimits:
+    """What a node would compute, the limits in force, and why it waits for Run, if it does.
+
+    ``fits``, ``values`` and ``memory_bytes`` are ``None`` when they cannot be counted (no
+    dataset size or folds upstream, unknown block, invalid parameters). The two limits are
+    ``math.inf`` where none applies; JSON has no such number.
+    """
+
+    fits: int | None
+    values: float | None
+    fits_limit: float
+    values_limit: float
+    memory_bytes: int | None
+    free_memory: int
+    wait_reason: WaitReason | None
+
+    @property
+    def auto_run_eligible(self) -> bool:
+        return self.wait_reason is None
+
+
+def pipeline_limits(
+    path: Path,
+    project: ProjectFile,
+    pipeline: PipelineFile | Mapping[str, Any],
+    registry: Registry,
+    *,
+    preset: Preset = "medium",
+    free_memory: int | None = None,
+) -> dict[str, NodeLimits]:
+    """Return ``{node_id: NodeLimits}`` for every node in ``pipeline``.
+
+    ``free_memory`` defaults to the memory available now; everything else depends only on the
+    pipeline and the size of its datasets. Shapes are those of the dataset (steps that drop
+    rows or variables are not followed), so the counts are upper bounds after such a step.
+    """
+    doc = _document(pipeline)
+    free = psutil.virtual_memory().available if free_memory is None else free_memory
+    factor = PRESETS[preset]
+    unknown = NodeLimits(None, None, math.inf, math.inf, None, free, "unknown")
+    limits: dict[str, NodeLimits] = {n["node_id"]: unknown for n in doc["nodes"]}
+    # Weight of re-fitting a node and everything before it, as validation does in each fold
+    chain_weights: dict[str, float | None] = {}
+    for v in _visits(path, project, doc, registry):
+        row = LIMITS.get(v.block_id)
+        automatic = row is None or row.automatic
+        fits_limit = math.inf if row is None or row.fits_limit is None else factor * row.fits_limit
+        values_limit = math.inf if automatic else factor * MEDIUM_VALUES_LIMIT
+        chain_weights[v.node_id] = None
+        fits: int | None = None
+        values: float | None = None
+        memory: int | None = None
+        if v.shape is not None:
+            n, p = v.shape
+            memory = needed_memory(v.block_id, n, p)
+            model = v.source("model")
+            refits = row is not None and row.weight is None
+            try:
+                own = block_weight(registry, v.block_id, v.params, n, p)
+                before = [chain_weights.get(e["from_node"]) for e in v.in_edges]
+                if None not in before:
+                    chain_weights[v.node_id] = own + max((w for w in before if w), default=0.0)
+                weight = chain_weights.get(model or "") if refits else own or 1.0
+                if weight is not None and not (refits and v.upstream_folds is None):
+                    fits = block_fits(registry, v.block_id, v.params, v.upstream_folds or 1, n)
+                    values = fits * n * p * weight
+            except ParamError:
+                pass  # validation reports it; here the node waits as "unknown"
+        reason: WaitReason | None = None
+        if fits is None or values is None:
+            reason = None if automatic else "unknown"
+        elif fits > fits_limit:
+            reason = "fits"
+        elif values > values_limit:
+            reason = "values"
+        if reason is None and memory is not None and memory > free / 2:
+            reason = "memory"
+        limits[v.node_id] = NodeLimits(fits, values, fits_limit, values_limit, memory, free, reason)
+    return limits

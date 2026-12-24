@@ -14,13 +14,16 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from sklearn.discriminant_analysis import LinearDiscriminantAnalysis  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.neighbors import KNeighborsClassifier  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, FittedRows, State
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    BLOCK_PARAM_INVALID,
+    FittedRows,
+    State,
+)
 from vibechem_core.blocks.model.pls import _checked_X, _no_nan  # pyright: ignore[reportPrivateUsage]
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, ParamError
 
 # Node error: a classifier's training data cannot support the requested model.
 BLOCK_CLASS_TOO_SMALL = "BLOCK_CLASS_TOO_SMALL"
@@ -70,11 +73,29 @@ def fit_linear(
     solver: str,
     shrinkage: str,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Fit sklearn LDA and return per-class linear scores ``(G, p)``, ``(G,)``, priors, means."""
-    shrinkage_value = None if solver == "svd" or shrinkage == "none" else "auto"
+    """Fit sklearn LDA and return per-class linear scores ``(G, p)``, ``(G,)``, priors, means.
+
+    Scores are measured from the training mean for every solver. scikit-learn does this
+    for ``svd`` only: ``lsqr`` and ``eigen`` measure from X = 0, which adds a term to all
+    class scores of a row that differs between rows and ruins the one-vs-rest AUC.
+    """
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
+    if solver == "svd" and shrinkage != "none":
+        raise ParamError(
+            BLOCK_PARAM_INVALID,
+            {
+                "param_id": "shrinkage",
+                "reason": "constraint",
+                "value": shrinkage,
+                "constraint": 'shrinkage == "none" or solver in ("lsqr", "eigen")',
+            },
+        )
+    shrinkage_value = None if shrinkage == "none" else "auto"
+    origin = np.zeros(X.shape[1]) if solver == "svd" else X.mean(axis=0)
     lda: Any = LinearDiscriminantAnalysis(solver=solver, shrinkage=shrinkage_value)
     try:
-        lda.fit(X, codes)
+        lda.fit(X - origin, codes)
     except (np.linalg.LinAlgError, ValueError) as exc:
         raise BlockInputError(BLOCK_CLASS_TOO_SMALL, {"reason": "singular_covariance"}) from exc
     if n_classes == 2:
@@ -84,7 +105,8 @@ def fit_linear(
         coef = np.asarray(lda.coef_, dtype=np.float64)
         intercept = np.asarray(lda.intercept_, dtype=np.float64)
     priors = np.asarray(lda.priors_, dtype=np.float64)
-    means = np.asarray(lda.means_, dtype=np.float64)
+    means = np.asarray(lda.means_, dtype=np.float64) + origin
+    intercept = intercept - coef @ origin  # back to scores of the uncentred X
     if not (
         np.isfinite(coef).all()
         and np.isfinite(intercept).all()
@@ -144,6 +166,8 @@ def _scores_for(model_type: str, state: State, X: NDArray[np.float64]) -> NDArra
             dtype=np.float64,
         )
     if model_type == "knn":
+        from sklearn.neighbors import KNeighborsClassifier  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         a = state.arrays
         model: Any = KNeighborsClassifier(
             n_neighbors=int(cast(int, state.values["n_neighbors"])),

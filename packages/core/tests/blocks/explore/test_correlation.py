@@ -18,7 +18,7 @@ from vibechem_core.block import (
 from vibechem_core.blocks.explore.correlation import Correlation, CorrelationParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_close, assert_reference
 
 
@@ -62,7 +62,8 @@ def test_pearson_spectrum_matches_hand_calculation() -> None:
         [8.0, 1.0, 2.0, 5.0],
     ]
     ds = make_dataset(X, y=[1.0, 2.0, 3.0, 4.0], y_columns=("conc",))
-    out = Correlation().apply(ds, parse_params(CorrelationParams, {"mode": "spectrum"}))
+    with pytest.warns(VibeChemWarning, match="BLOCK_CONSTANT_COLUMNS"):
+        out = Correlation().apply(ds, parse_params(CorrelationParams, {"mode": "spectrum"}))
 
     r = out["r_conc"]
     expected_mid = 1.0 / math.sqrt(5.0)
@@ -109,7 +110,8 @@ def test_sample_and_variable_correlation_matrices() -> None:
         X, sample_ids=["row_index", "s1", "s2", "s3"], axis=[400.0, 500.0, 600.0, 700.0]
     )
 
-    samp = Correlation().apply(ds, parse_params(CorrelationParams, {"mode": "samples"}))
+    with pytest.warns(VibeChemWarning, match="BLOCK_CONSTANT_SPECTRA"):
+        samp = Correlation().apply(ds, parse_params(CorrelationParams, {"mode": "samples"}))
     # Colliding sample_id "row_index" is disambiguated to "corr_row_index"
     assert "corr_row_index" in samp
     assert_close(samp["corr_row_index"][:3], [1.0, 1.0, -1.0], rtol=1e-10, atol=1e-12)

@@ -380,17 +380,15 @@ def test_n_jobs_is_not_passed_to_the_branches(gasoline: SpectralDataset) -> None
     assert out.status == "succeeded", out.errors
 
 
-def test_one_worker_above_the_serial_limit_is_refused(gasoline: SpectralDataset) -> None:
+def test_one_worker_above_the_serial_limit_is_allowed(
+    gasoline: SpectralDataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # T3: serial grid search must not be refused based on core count; hard caps still apply.
+    monkeypatch.setattr(grid_search, "MAX_SERIAL_ITERATIONS", 10)  # 2 * 8 = 16 > 10
     doc_ = search_doc("validate.grid_search", {"n_jobs": 1, "search_space": [[None, SNV_]]}, [])
-    pls = next(n for n in doc_["nodes"] if n["node_id"] == "pls")
-    pls["params"] = {"n_components": 501}  # N * M = 2 * 501 > 1000
     out = run_search(doc_, gasoline)
-    assert out.status == "failed"
-    assert out.outputs == {}  # nothing ran
-    err = out.errors["val:run"]
-    assert isinstance(err, ParamError)
-    assert dict(err.params) == {"param_id": "n_jobs", "reason": "serial_too_large",
-                                "n_iterations": 1002, "workers": 1, "limit": 1000}  # fmt: skip
+    assert out.status == "succeeded", out.errors
+    assert out.outputs["val:run"].warnings == ()
 
 
 def record_cores(monkeypatch: pytest.MonkeyPatch) -> list[int | None]:

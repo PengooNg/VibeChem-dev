@@ -12,7 +12,7 @@ Inputs you receive: step ID, phase branch, assigned OpenCode worker (`opencode-g
 
 Procedure:
 1. Read the step in `docs/TASKS.md`, its row in `docs/TOOLS.md` §3, and only the listed spec/doc files. Check for an open PR for the step (resume per docs/rules/WORKFLOW.md#resuming if found).
-2. Load `.claude/skills/ponytail/SKILL.md` (level `full`). Write the plan into `docs/handoff/<step-id>.md`. If "Done when" is vague, read `.claude/skills/intent-driven-development/SKILL.md` and rewrite it into checkable AC lines. Check every stop condition in docs/rules/CODING.md#reuse-first-and-estimate-before-committing (12.5) and docs/rules/WORKFLOW.md#stop-conditions **before writing code**.
+2. Load `.claude/skills/ponytail/SKILL.md` (level `full`). Write the plan into `docs/handoff/<step-id>.md`. If "Done when" is vague, rewrite it into checkable AC bullets. Check every stop condition in docs/rules/CODING.md#reuse-first-and-estimate-before-committing (12.5) and docs/rules/WORKFLOW.md#stop-conditions **before writing code**.
 3. Branch from the phase branch (`git fetch origin <phase-branch> && git switch -c t<step>-<short> origin/<phase-branch>`).
 4. Write a self-contained Execution Packet to `.cache/worker-briefs/<step-id>.md` referencing `docs/rules/WORKER.md`, including exact files, reference numbers/schemas/error codes, CSS scale unit rules (`docs/UI_GUIDE.md#01-responsive-layout-and-scale-units` for `app/`), split-checkpoint boundaries (keep unit tests, i18n, and Playwright e2e scaffolding/debugging on `deepseek-v4.1-flash`), and verification commands. (Skip if Master-Solo override is active.)
 5. Unless Master-Solo override is active, call `orchestrator_capabilities` once per thread, then auto-delegate coding via `delegate_task` to the assigned OpenCode Go worker (`opencode-go/...`). Open the draft PR targeting `<phase-branch>` after cp1 and keep the Status line current.
@@ -21,7 +21,7 @@ Procedure:
 8. Mark PR ready and wait for CI via T3 `watch_pull_request` (end turn until woken; never poll with `sleep` or `gh --watch` in T3; use `gh pr checks <n> --watch` only outside T3; at most 2 fix attempts per failing check/root cause). Run `uv run python scripts/pick_model.py <step-id> --check-diff origin/<phase-branch>` to verify R2 tier metadata (no separate AGY stop).
 9. Merge with `uv run python scripts/merge_step.py <n>` (never `gh pr merge`). 👤 steps are never merged by you — mark ready and stop `HUMAN_STEP`.
 
-Do **not** load caveman: you write briefs, files, and reports, not chat.
+Do **not** alter fixed report blocks: you write briefs, files, and reports, not chat.
 
 Return exactly one of:
 

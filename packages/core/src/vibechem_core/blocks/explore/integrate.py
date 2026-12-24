@@ -171,7 +171,7 @@ class BandIntegration(Block):
 
         baseline_pairs: tuple[tuple[float, float], ...] | None = None
         if params.method == "area_separate_baseline":
-            if len(params.baseline_ranges) == 1:
+            if params.baseline_ranges == IntegrateParams().baseline_ranges:  # not given: whole axis
                 baseline_pairs = params.baseline_ranges * len(params.ranges)
             elif len(params.baseline_ranges) == len(params.ranges):
                 baseline_pairs = params.baseline_ranges
@@ -181,7 +181,7 @@ class BandIntegration(Block):
                     {
                         "param_id": "baseline_ranges",
                         "reason": "constraint",
-                        "constraint": "baseline_ranges must have 1 entry or match the number of ranges",
+                        "constraint": f"one baseline range per range ({len(params.ranges)})",
                     },
                 )
 

@@ -22,11 +22,6 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from sklearn.metrics import confusion_matrix as sk_confusion_matrix  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from sklearn.metrics import (  # pyright: ignore[reportMissingTypeStubs]
-    roc_auc_score,  # pyright: ignore[reportUnknownVariableType]
-    roc_curve,  # pyright: ignore[reportUnknownVariableType]
-)
 
 from vibechem_core.errors import ErrorParam, VibeChemWarning
 
@@ -173,6 +168,8 @@ def _check_labels(classes: ArrayLike, *labels: ArrayLike) -> None:
 def confusion_matrix(y_true: ArrayLike, y_pred: ArrayLike, classes: ArrayLike) -> NDArray[np.int64]:
     """C[t, p] = samples of true class t predicted as p, in the order of ``classes``."""
     _check_labels(classes, y_true, y_pred)
+    from sklearn.metrics import confusion_matrix as sk_confusion_matrix  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     C: NDArray[np.int64] = sk_confusion_matrix(y_true, y_pred, labels=classes)  # pyright: ignore[reportUnknownVariableType]
     return C
 
@@ -224,6 +221,11 @@ def roc_curves(
     gets empty ``fpr``/``tpr`` arrays and a NaN AUC.
     """
     _check_labels(classes, y_true)
+    from sklearn.metrics import (  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+        roc_auc_score,  # pyright: ignore[reportUnknownVariableType]
+        roc_curve,  # pyright: ignore[reportUnknownVariableType]
+    )
+
     labels = np.asarray(classes)
     truth = np.asarray(y_true)
     s = np.asarray(scores, dtype=np.float64)
@@ -255,6 +257,8 @@ def _auc_per_class(
     """One-vs-rest AUC per class; binary: the second class's AUC for both classes
     (class 1 against class 2 on -score_2 is the same ROC)."""
     _check_labels(classes, y_true)
+    from sklearn.metrics import roc_auc_score  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     labels = np.asarray(classes)
     truth = np.asarray(y_true)
     s = np.asarray(scores, dtype=np.float64)
@@ -314,6 +318,8 @@ def classification_metrics(
         f"class_ratio_{s}": ratio,
     }
     if micro:
+        from sklearn.metrics import roc_auc_score  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         others = C.sum() - n_g
         true_negative = others - (C.sum(axis=0) - np.diag(C))
         onehot = truth[:, None] == labels[None, :]

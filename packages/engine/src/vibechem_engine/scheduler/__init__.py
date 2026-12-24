@@ -24,6 +24,8 @@ Recovery (§3.6), one retry per job, run alone:
   (Python reference, ``native.fallback`` event) if it has one. Which job crashed is
   unknown, so a bystander with a fallback uses it too (same numbers by the reference tests).
   Another broken pool (a task or result that cannot be unpickled) is retried without it;
+- a worker that died between two jobs (a warm pool idle since the last run) is noticed when
+  the next job is submitted: the pool is restarted and no job uses its retry;
 - a job raises ``MemoryError``: the concurrency cap is halved (``memory.throttled``) and the
   job retried; a second ``MemoryError`` is the node error ``RUN_OUT_OF_MEMORY``.
 
@@ -55,6 +57,7 @@ from vibechem_core.errors import VibeChemError
 from vibechem_engine.executor import Executor, TerminatedWorkerError, task_seeds
 
 __all__ = [
+    "CANCEL_TIMEOUT_S",
     "PROGRESS_INTERVAL_S",
     "RUN_OUT_OF_MEMORY",
     "Emit",
@@ -71,6 +74,8 @@ _log = logging.getLogger(__name__)
 PROGRESS_INTERVAL_S = 0.25
 """At most 4 progress events per second per node (DATA_MODEL.md §3)."""
 RUN_OUT_OF_MEMORY = "RUN_OUT_OF_MEMORY"
+CANCEL_TIMEOUT_S = 0.5
+"""Grace of the running jobs after a cancel; with the poll and the kill, Stop takes < 1 s."""
 _CANCEL_POLL_S = 0.1
 
 type Emit = Callable[[str, dict[str, object]], None]
@@ -131,7 +136,7 @@ def run_jobs(
     memory_budget_bytes: int | None = None,
     emit: Emit = _ignore,
     cancel: threading.Event | None = None,
-    cancel_timeout_s: float = 5.0,
+    cancel_timeout_s: float = CANCEL_TIMEOUT_S,
     clock: Callable[[], float] = time.monotonic,
 ) -> RunResult:
     """Run ``jobs`` on ``executor``; see the module docstring.
@@ -244,9 +249,12 @@ def run_jobs(
     for node_id in node_total:
         emit("node.state", {"node_id": node_id, "state": "queued"})
 
+    def stopping() -> bool:
+        return cancel is not None and cancel.is_set()
+
     try:
         while sorter.is_active():
-            cancelled = cancel is not None and cancel.is_set()
+            cancelled = stopping()
             if cancelled and cancelled_at is None:
                 cancelled_at = clock()
             if not cancelled:
@@ -260,7 +268,7 @@ def run_jobs(
                 if not ready and not running:
                     continue  # settling skipped jobs made others ready
                 # Step 2: start ready jobs in list order while the budgets allow (no overtaking).
-                while ready:
+                while ready and not stopping():
                     job = by_id[ready[0]]
                     if running and (
                         job.task_id in retried
@@ -277,11 +285,18 @@ def run_jobs(
                                 {"old_workers": limit, "new_workers": throttled_to},
                             )
                         break
-                    ready.pop(0)
                     dep_results = [results[d] for d in job.deps]
-                    fn = job.fn
-                    if (fb := job.fallback) is not None and job.task_id in crashed:
-                        fn = fb.fn
+                    fb = job.fallback if job.task_id in crashed else None
+                    call = (job.fn if fb is None else fb.fn, seeds[job.task_id], *job.args)
+                    try:
+                        future = executor.submit(*call, *dep_results)
+                    except BrokenExecutor:  # a worker died since the last wait, or while idle
+                        if running:
+                            break  # their futures fail too: step 3 restarts the pool
+                        executor.restart()
+                        future = executor.submit(*call, *dep_results)
+                    ready.pop(0)
+                    if fb is not None:
                         emit(
                             "native.fallback",
                             {
@@ -290,7 +305,6 @@ def run_jobs(
                                 "reason": "worker_crashed",
                             },
                         )
-                    future = executor.submit(fn, seeds[job.task_id], *job.args, *dep_results)
                     running[future] = job
                     threads_used += job.threads
                     memory_used += job.memory_bytes
@@ -298,7 +312,7 @@ def run_jobs(
                         started_nodes.add(job.node_id)
                         emit("node.state", {"node_id": job.node_id, "state": "running"})
             if not running:
-                if cancelled:
+                if stopping():
                     break
                 raise RuntimeError("scheduler stalled: no job ready or running")
             # Step 3: wait for a job to finish (polling for a cancel) and record it.
@@ -339,11 +353,7 @@ def run_jobs(
         emit("run.progress", {"done_tasks": settled, "total_tasks": len(jobs), "eta_s": None})
 
     status: RunStatus = (
-        "cancelled"
-        if cancel is not None and cancel.is_set() and sorter.is_active()
-        else "failed"
-        if failed
-        else "succeeded"
+        "cancelled" if stopping() and sorter.is_active() else "failed" if failed else "succeeded"
     )
     unfinished = tuple(n for n in node_total if n not in failed and node_ok[n] < node_total[n])
     return RunResult(status, clock() - started, results, errors, tuple(failed), unfinished)

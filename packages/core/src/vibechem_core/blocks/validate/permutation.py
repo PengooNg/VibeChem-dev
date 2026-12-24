@@ -30,7 +30,8 @@ latent-variable count, and comparing the original calibration and cross-validati
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+import warnings
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -39,10 +40,11 @@ from numpy.typing import NDArray
 from scipy.stats import rankdata  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
-from vibechem_core.blocks.model.pls import predict_sweep
+from vibechem_core.blocks.model.pls import original_y, predict_sweep
+from vibechem_core.blocks.select import BLOCK_SELECTION_EMPTY
 from vibechem_core.blocks.validate.cv import CVParams, FoldRun, cross_validate
 from vibechem_core.data import FoldSet, Results, SpectralDataset
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.lv_rules import LV_RULES
 from vibechem_core.metrics import classification_metrics, regression_metrics
 
@@ -57,11 +59,13 @@ class PermutationParams:
 
 @dataclass(frozen=True)
 class PermutationScore:
-    """One permutation's correlation with original Y and its train / CV scores."""
+    """One permutation's correlation with original Y and its train / CV scores (both NaN
+    when ``empty_selection``: a variable selection kept nothing on the shuffled Y)."""
 
     correlation: float
     score_train: float
     score_cv: float
+    empty_selection: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,18 +154,22 @@ def target_correlation(
 
 
 def permutation_p_value(
-    original_score: float, permuted_scores: Sequence[float] | NDArray[np.float64]
+    original_score: float,
+    permuted_scores: Sequence[float] | NDArray[np.float64],
+    n_failed: int = 0,
 ) -> float:
     """Exact Monte-Carlo permutation p-value ``(1 + count(s_b >= s_0)) / (B + 1)``
-    (Phipson & Smyth 2010) for a higher-is-better statistic."""
+    (Phipson & Smyth 2010) for a higher-is-better statistic. Non-finite scores are left out
+    of B, except the ``n_failed`` rounds with an empty selection: they found no model at
+    all, so they count as rounds below ``s_0``."""
     if not math.isfinite(original_score):
         return float("nan")
     arr = np.asarray(permuted_scores, dtype=np.float64)
     valid = arr[np.isfinite(arr)]
-    if valid.size == 0:
+    if valid.size + n_failed == 0:
         return float("nan")
     greater_eq = int(np.sum(valid >= original_score))
-    return float((1 + greater_eq) / (valid.size + 1))
+    return float((1 + greater_eq) / (valid.size + n_failed + 1))
 
 
 def intercept_line(
@@ -223,9 +231,9 @@ def score_calibration(model: State, spectra: SpectralDataset, n_lv: int) -> tupl
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "model", "requirement": "y"}
         )
+    y_true = original_y(model, spectra)
     r2_values = [
-        regression_metrics(spectra.y[:, j], pred[:, j], "c")["r2c"]
-        for j in range(spectra.y.shape[1])
+        regression_metrics(y_true[:, j], pred[:, j], "c")["r2c"] for j in range(y_true.shape[1])
     ]
     return float(np.mean(r2_values)), "r2"
 
@@ -237,7 +245,8 @@ def score_cv_runs(
     n_lv: int,
     params: PermutationParams,
 ) -> tuple[float, str]:
-    """Cross-validation score at fixed ``n_lv`` using ``validate.cv``."""
+    """Cross-validation score at fixed ``n_lv`` using ``validate.cv``; a fold model with
+    fewer LVs (its selection kept fewer variables) is scored at its largest count."""
     _check_predictive_model(model)
     is_cls = model.values.get("classes") is not None
     cv_params = CVParams(aggregation=params.aggregation, lv_rule=params.lv_rule)
@@ -246,9 +255,21 @@ def score_cv_runs(
         folds,
         cv_params,
         fold_runs,
-        n_lv_per_fold=[n_lv] * len(fold_runs),
+        n_lv_per_fold=[min(n_lv, len(predict_sweep(r.state, r.validation)) - 1) for r in fold_runs],
     )
     return _cv_score_from_results(cv_res, is_cls)
+
+
+def score_round(correlation: float, score: Callable[[], tuple[float, float]]) -> PermutationScore:
+    """Step 2: one shuffled round. ``score`` refits the subgraph on the shuffled Y and returns
+    its calibration and CV scores; an empty variable selection there is a normal outcome
+    on random Y and gives a failed round (R135). Every other error is raised."""
+    try:
+        return PermutationScore(correlation, *score())
+    except BlockInputError as exc:
+        if exc.code != BLOCK_SELECTION_EMPTY:
+            raise
+        return PermutationScore(correlation, math.nan, math.nan, empty_selection=True)
 
 
 def prepare_permutation(
@@ -291,7 +312,7 @@ def prepare_permutation(
 
 class PermutationTest(Block):
     block_id = "validate.permutation"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-permutation"
     references = ("lindgren1996permutation", "phipson2010permutation", "stone1974cv")
     fitted = False
@@ -331,11 +352,21 @@ class PermutationTest(Block):
             [base.score_cv, *(s.score_cv for s in permutation_scores)], dtype=np.float64
         )
 
-        # Step 3: Exact Monte-Carlo permutation p-values (Phipson & Smyth 2010)
+        # Step 3: Exact Monte-Carlo permutation p-values (Phipson & Smyth 2010); rounds with
+        # an empty selection count as rounds below the original score
+        n_failed = sum(s.empty_selection for s in permutation_scores)
+        if n_failed:
+            warnings.warn(
+                VibeChemWarning(
+                    BLOCK_SELECTION_EMPTY,
+                    {"count": n_failed, "n_permutations": len(permutation_scores)},
+                ),
+                stacklevel=2,
+            )
         perm_train = scores_train[1:]
         perm_cv = scores_cv[1:]
-        p_cv = permutation_p_value(base.score_cv, perm_cv)
-        p_train = permutation_p_value(base.score_train, perm_train)
+        p_cv = permutation_p_value(base.score_cv, perm_cv, n_failed)
+        p_train = permutation_p_value(base.score_train, perm_train, n_failed)
         n_ge_cv = (
             int(np.sum(perm_cv[np.isfinite(perm_cv)] >= base.score_cv))
             if math.isfinite(base.score_cv)

@@ -21,8 +21,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from vibechem_engine.api.errors import REQUEST_INVALID
+from vibechem_engine.api.exports import usable_path
 from vibechem_engine.api.models import PredictionResult, documented
-from vibechem_engine.api.projects import Session, absolute, invalid
+from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import Producer
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
@@ -57,7 +58,7 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
             if body.dataset_id not in project.datasets:
                 raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset",
                                {"dataset_id": body.dataset_id})  # fmt: skip
-            model_path = absolute(body.model_path.strip(), "model_path")
+            model_path = usable_path(body.model_path.strip(), "model_path")
             if not model_path.is_file():
                 raise invalid(("body", "model_path"), "Not a file")
             cap = session.settings.cache_cap_bytes
@@ -80,6 +81,7 @@ def make_predictions_router(session: Session, runs: Runs) -> APIRouter:
                       "trained_at": m.trained_at},
             "result_key": result_key,
             "applicability": result.summary,
+            "y_units": list(result.y_units),
         }  # fmt: skip
         with lock:
             done[out["prediction_id"]] = (project_id, out)

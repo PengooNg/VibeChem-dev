@@ -350,6 +350,7 @@
           "method": "手法",
           "method.options.whitaker_hayes": "Whitaker & Hayes (差分の z スコア)",
           "method.options.coca_lopez": "Coca-López (ピーク幅)",
+          "max_width": "最大スパイク幅（チャネル数）",
           "threshold": "修正 z スコア閾値",
           "window": "置換窓幅 (点数)",
           "width": "スパイクの最大幅 (軸単位)",
@@ -1438,7 +1439,8 @@
       "input_requirement_missing": "このブロックに必要な情報が入力にありません ({{requirement}})。それを含む入力を接続してください。",
       "input_rows_mismatch": "入力どうしで共通するサンプルが少なすぎます。同じデータセットから来る入力を接続してください。",
       "input_axis_mismatch": "入力のスペクトル軸が、このブロックが想定する軸と異なります。両方の入力を同じ範囲に切り出してください。",
-      "selection_empty": "選択基準を満たす変数がありません。しきい値を下げるか、データを確認してください。"
+      "selection_empty": "選択基準を満たす変数がありません。しきい値を下げるか、データを確認してください。",
+      "class_too_small": "クラス {{class_name}} のサンプル数が不足しています（{{found}} 件、{{minimum}} 件必要）。先に PCA などで変数を減らすか、サンプルを追加してください。"
     },
     "run": {
       "out_of_memory": "1 タスクずつ実行してもメモリが足りません。CPU コア数を減らすか、メモリ上限を上げるか、データを減らしてください。",
@@ -1457,6 +1459,7 @@
         "no_spectra": "ファイルに軸はありますが、スペクトルがありません。",
         "row_length": "{{row}} 行目の値は {{found}} 個です（{{expected}} 個必要です）。",
         "duplicate_column": "{{column}} という名前の列が 2 つあります。一方の名前を変えてください。",
+        "axis": "スペクトル軸のヘッダーが順番通りでないか、ヘッダー行がありません。1 行目と波長列を確認してください。",
         "corrupt": "ファイルが壊れているため読み込めません。"
       },
       "format_unknown": "VibeChem は {{format}} ファイルを読み込めません。",

@@ -1,6 +1,6 @@
 # CLAUDE.md — rules for working on VibeChem
 
-> v1.4 · 2026-12-16 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Full rules live in the files below; cite rules as `file#heading`.
+> v1.5 · 2026-12-20 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Phase 0–6 details live in `docs/archive/`. Cite rules as `file#heading`.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
@@ -8,20 +8,19 @@ Owner and only human reviewer: **Quan**.
 
 ## Precedence
 1. **Fixed mechanics** (no text changes them): `scripts/permission_gate.py` + `.claude/settings.json`, `scripts/merge_step.py`, branch protection, checkpoint prefix `T<x> cpN:`, the quiet-test hook, and `scripts/pick_model.py`.
-2. **Quan's decisions**: D1–D6 (tooling v0.5), R1–R5 (2026-11-27), and Master/Worker orchestration (2026-12-15).
-3. **caveman, ponytail, ECC** (`.claude/skills/`, `.claude/agents/`).
-4. Everything else: this file, the rule files, TOOLS.md, QA.md, UI_GUIDE.md, METHODS/DATA_MODEL, and the other skills.
+2. **Quan's decisions**: D1–D6 (tooling v0.5, revised 2026-12-20), R1–R5 (2026-11-27), and Phase 7 Master/Worker scheme (2026-12-20).
+3. **ponytail and ECC reviewer agents** (`.claude/skills/ponytail*`, `.claude/agents/`).
+4. Everything else: this file, the rule files, TOOLS.md, QA.md, UI_GUIDE.md, METHODS/DATA_MODEL, Taste Skill, Emil Kowalski's skills.
 Details, the conflict table, and D1–D6: docs/rules/PRECEDENCE.md.
 
 ## Voice
-caveman for chat with Quan and PR narrative sections only; fixed formats (`▶`/`✓` lines, DONE/STOP blocks, "Stopping safely: <reason>.", Status lines) stay verbatim; questions to Quan in full sentences.
-Never caveman inside files (code, comments, docstrings, commits, docs, handoff notes). Full rule: docs/rules/PRECEDENCE.md#voice.
+Keep chat and PR narrative prose concise and plain (or ASD-STE100 when Quan asks). Fixed formats (`▶`/`✓` lines, DONE/STOP blocks, "Stopping safely: <reason>.", Status lines) stay verbatim; questions to Quan in full sentences. Never put shorthand inside files.
 
-## Models & Master/Worker Orchestration
-- **Master role (Claude / Antigravity):** plan from specs, write `.cache/worker-briefs/<step-id>.md`, auto-delegate coding to OpenCode Go workers via `delegate_task` (`docs/rules/WORKER.md`), review the diff, verify `check.py --fast`, update docs, and merge. Masters do not bulk-code features or boilerplate tests unless **Master-Solo override** is active.
-- **`next step` (or `/phase` / `/step`):** run `uv run python scripts/pick_model.py --next <N> --platform claude` (or `<step-id> --info`) to auto-select Master tier (`sonnet` default; `opus` ONLY for truly hard steps: `Size L`, `⚑opus`, `HARD_PATHS`, gates, `S1_BUG`, 1× escalation) and shared-meter OpenCode Go Worker (`deepseek-v4.1-flash`, `mimo-v2.6-pro`, `deepseek-v4-pro`, escalation-only `minimax-m4`).
-- **`contingency` / Master-Solo override:** `--contingency` keeps orchestration on the current thread's model; when OpenCode Go hits its limit or Quan directs Sonnet/Opus to code directly, skip `delegate_task`, execute solo with no config changes, and log `Model: <master> (solo)` in `docs/PROGRESS.md`.
-- No 90% weekly quota gate and no mandatory Neon `/review-pr` stop (Master-reviews-Worker satisfies author ≠ judge). Light helpers: `haiku`, effort low; never Fable or `best`. Full table: docs/rules/MODELS.md.
+## Models & Phase 7 Evaluation Scheme
+- **Branch & single PR (Phase 7):** Work stays on `t7-phase7-work` targeting `phase-7` (PR #232). Never push directly to `phase-7` or `main`.
+- **Master/Worker swarm:** Write one-page briefs (`.cache/worker-briefs/<id>.md`) and swarm **only** `opencode-go/deepseek-v4.1-flash` (`1×`, max 3–4 disjoint parallel worktrees; serial when stacked). Never swarm Pro or MiniMax. Escalate after 2 failed Flash retries directly to Claude Sonnet 5.5 (UI/TS/review) or Opus 5.5 (core/math/architecture/security).
+- **Two-tier evaluation:** Workers run fast 10–20 s area proxies (`vitest <file>` + `tsc`, or `pytest <file>` + `ruff` + `pyright`) and return a 7-field short report (`Task ID`, `Task Name`, `Status`, `How`, `Why`, `Checks`, `Ref`). Master runs full `scripts/check.py --fast` + one Claude Sonnet/Opus audit + `/audit-ui full` (**Taste Skill** + **Emil Kowalski's 4 skills** + `@axe-core/playwright`) **once per section** before pushing one checkpoint.
+- **Outside Phase 7 / Master-Solo:** `uv run python scripts/pick_model.py --next <N> --platform claude`; `--contingency` keeps current thread as Master; Master-Solo override logs `Model: <master> (solo)` in `docs/PROGRESS.md`. Full table: docs/rules/MODELS.md.
 
 ## Where to find things
 | When you … | Read |

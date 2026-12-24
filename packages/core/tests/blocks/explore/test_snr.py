@@ -18,7 +18,7 @@ from vibechem_core.block import (
 from vibechem_core.blocks.explore.snr import SNR, SNRParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_close, assert_reference
 
 
@@ -55,7 +55,8 @@ def test_snr_mean_and_std_match_hand_calculation() -> None:
     )
     block = SNR()
 
-    snr1 = block.apply(ds, parse_params(SNRParams, {"output": "snr", "ddof": 1}))
+    with pytest.warns(VibeChemWarning):
+        snr1 = block.apply(ds, parse_params(SNRParams, {"output": "snr", "ddof": 1}))
     assert snr1.sample_ids == ("A", "B")
     assert snr1.signal_unit == "arbitrary"
     assert snr1.metadata is not None
@@ -73,7 +74,8 @@ def test_snr_mean_and_std_match_hand_calculation() -> None:
     assert np.all(np.isnan(snr1.X[1]))  # 1 replicate with ddof=1 -> NaN
 
     # ddof=0 matches orange-spectroscopy owsnr (bottleneck.nanmean / nanstd)
-    snr0 = block.apply(ds, parse_params(SNRParams, {"output": "snr", "ddof": 0}))
+    with pytest.warns(VibeChemWarning):
+        snr0 = block.apply(ds, parse_params(SNRParams, {"output": "snr", "ddof": 0}))
     assert_close(snr0.X[0, 0], 12.0 / math.sqrt(8.0 / 3.0), rtol=1e-10, atol=1e-12)
     assert np.isnan(snr0.X[1, 0])  # singleton sd(ddof=0) == 0 -> NaN
 
@@ -81,7 +83,8 @@ def test_snr_mean_and_std_match_hand_calculation() -> None:
     assert mean_out.signal_unit == "absorbance"
     assert_close(mean_out.X, [[12.0, 5.0], [8.0, 4.0]], rtol=1e-10, atol=1e-12)
 
-    std_out = block.apply(ds, parse_params(SNRParams, {"output": "std", "ddof": 1}))
+    with pytest.warns(VibeChemWarning):
+        std_out = block.apply(ds, parse_params(SNRParams, {"output": "std", "ddof": 1}))
     assert std_out.signal_unit == "absorbance"
     assert_close(std_out.X[0], [2.0, 0.0], rtol=1e-10, atol=1e-12)
     assert np.all(np.isnan(std_out.X[1]))

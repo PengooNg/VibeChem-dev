@@ -67,12 +67,33 @@ from vibechem_engine.report import (
 )
 from vibechem_engine.runners.cached import decode
 
-__all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router"]
+__all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router", "usable_path"]
 
 _log = logging.getLogger(__name__)
 
 EXPORT_FORMAT_UNAVAILABLE = "EXPORT_FORMAT_UNAVAILABLE"
 PROJECT_PATH_NOT_WRITABLE = "PROJECT_PATH_NOT_WRITABLE"
+_MAX_NAME_BYTES = 510 if os.name == "nt" else 255  # 255 UTF-16 units, or 255 bytes
+
+
+def usable_path(raw: str, field: str) -> Path:
+    """``raw`` as an absolute path no part of which the file system cannot name (R144 a).
+
+    ``REQUEST_INVALID`` at ``body.<field>`` for a relative path, a ``..`` part, a control
+    character, a lone surrogate (neither a file name nor JSON can hold it), a character
+    Windows reserves (``:`` would write a hidden stream of another file) or a part that is
+    too long. File dialogs give none of these.
+    """
+    path = absolute(raw, field)
+    reserved = '<>:"|?*' if os.name == "nt" else ""
+    for part in path.parts[1:]:
+        if part == "..":
+            raise invalid(("body", field), "Path must not contain '..'")
+        if any(c < " " or c in reserved or "\ud800" <= c <= "\udfff" for c in part):
+            raise invalid(("body", field), "Path has a character a file name cannot hold")
+        if len(part.encode("utf-16-le" if os.name == "nt" else "utf-8")) > _MAX_NAME_BYTES:
+            raise invalid(("body", field), "Path has a name that is too long")
+    return path
 
 
 class ExportRequest(BaseModel):
@@ -611,7 +632,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 "Invalid output_path",
                 {"detail": "output_path must not be empty"},
             )
-        out_path = absolute(raw_out, "output_path")
+        out_path = usable_path(raw_out, "output_path")
         if (
             model and out_path.suffix.lower() != ".vcm"
         ):  # a package may sit in models/, never over a project file

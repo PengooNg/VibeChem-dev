@@ -771,6 +771,11 @@ export interface components {
          * @description ``POST /projects`` body.
          */
         CreateProject: {
+            /**
+             * Create Subfolder
+             * @default false
+             */
+            create_subfolder?: boolean;
             /** Name */
             name: string;
             /** Path */
@@ -1648,6 +1653,11 @@ export interface components {
              * @constant
              */
             status: "succeeded";
+            /**
+             * Y Units
+             * @default []
+             */
+            y_units?: string[];
         };
         /**
          * Problem
