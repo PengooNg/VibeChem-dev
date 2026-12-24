@@ -88,6 +88,16 @@ class IPLS(Block):
             warn_narrow=False,
         )
 
+        # An interval of constant columns holds no information: it is scored, never chosen
+        live = [
+            j for j, columns in enumerate(intervals) if np.ptp(spectra.X[:, columns], axis=0).any()
+        ]
+        if not live:
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {"param_id": "n_components", "reason": "constraint", "constraint": "rank(X) >= 1"},
+            )
+
         # Step 2: score every interval alone
         score = np.zeros(p, dtype=np.float64)
         variable_interval = np.zeros(p, dtype=np.int64)
@@ -101,14 +111,14 @@ class IPLS(Block):
         # Step 3: forward adds the best interval while RMSECV falls strictly; backward
         # removes the best interval while RMSECV does not rise, never the last one
         if params.direction == "forward":
-            chosen = [int(np.argmin(interval_rmsecv))]
+            chosen = [min(live, key=lambda j: interval_rmsecv[j])]
             best_rmsecv = float(interval_rmsecv[chosen[0]])
             best_lv = int(interval_lv[chosen[0]])
-            while len(chosen) < params.n_intervals:
+            while len(chosen) < len(live):
                 candidate_rmsecv = np.inf
                 candidate_interval = -1
                 candidate_lv = best_lv
-                for j in range(params.n_intervals):
+                for j in live:
                     if j in chosen:
                         continue
                     columns = np.sort(np.concatenate([intervals[i] for i in [*chosen, j]]))
@@ -123,8 +133,8 @@ class IPLS(Block):
                 best_rmsecv = candidate_rmsecv
                 best_lv = candidate_lv
         else:
-            chosen = list(range(params.n_intervals))
-            best_rmsecv, best_lv = scorer.score(np.arange(p, dtype=np.intp))
+            chosen = live.copy()
+            best_rmsecv, best_lv = scorer.score(np.concatenate([intervals[j] for j in live]))
             while len(chosen) > 1:
                 candidate_rmsecv = np.inf
                 candidate_interval = -1

@@ -178,10 +178,13 @@ class SubsetScorer:
         for train_pos, val_pos in self.segments:
             train = restricted.subset(train_pos)
             val = restricted.subset(val_pos)
-            state = fit_pls(train, k_lv, self.algorithm)
-            sweep = predict_sweep(state, val)
             y_val = require_y(val)
-            diff = sweep[1:] - y_val[np.newaxis, :, :]
+            if cols.size < self.spectra.n_variables and not np.ptp(train.X, axis=0).any():
+                # Flat columns explain nothing: the model is the mean of the training rows
+                diff = np.repeat((require_y(train).mean(axis=0) - y_val)[np.newaxis], k_lv, axis=0)
+            else:
+                state = fit_pls(train, k_lv, self.algorithm)
+                diff = predict_sweep(state, val)[1:] - y_val[np.newaxis, :, :]
             squared_errors += (diff**2).sum(axis=(1, 2))
             count += int(y_val.size)
         rmsecv = np.sqrt(squared_errors / count)

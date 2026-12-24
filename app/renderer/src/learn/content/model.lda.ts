@@ -46,7 +46,7 @@ const ldaLearn: LearnContent = {
       ],
     },
     {
-      tex: String.raw`\boldsymbol{\Sigma} = \frac{1}{n - G}\sum_{g=1}^{G}\sum_{i:\, y_i = g}(\mathbf{x}_i - \boldsymbol{\mu}_g)(\mathbf{x}_i - \boldsymbol{\mu}_g)^{\top}`,
+      tex: String.raw`\boldsymbol{\Sigma} = \frac{1}{n}\sum_{g=1}^{G}\sum_{i:\, y_i = g}(\mathbf{x}_i - \boldsymbol{\mu}_g)(\mathbf{x}_i - \boldsymbol{\mu}_g)^{\top}`,
       display: true,
       symbols: [
         {

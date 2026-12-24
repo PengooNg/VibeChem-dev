@@ -1301,7 +1301,7 @@
         "limit_leakage": "iPLS is a fitted selection; inside cross-validation it is re-fitted on each fold's training rows only, and fitting it once on all rows leaks.",
         "limit_greedy": "Forward and backward searches are greedy and can stop at a local optimum; different directions may select different intervals.",
         "limit_bounds": "n_intervals cannot exceed the number of channels, and intervals are fixed equal-width slices, so narrow informative bands may be diluted by neighbouring noise.",
-        "limit_empty": "At least one interval is always kept, but an empty final selection can still arise if warnings indicate no usable columns; check the selected count and RMSECV."
+        "limit_empty": "At least one interval is always kept, so the selection is never empty, even without any signal; check the RMSECV. An interval in which every channel is constant, such as a zero-filled region, holds no information and is never chosen."
       },
       "jackknife": {
         "summary": "Tests each wavelength's PLS coefficient against its jackknife standard error and keeps coefficients above the threshold.",

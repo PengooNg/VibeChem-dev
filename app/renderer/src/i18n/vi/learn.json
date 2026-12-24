@@ -1301,7 +1301,7 @@
         "limit_leakage": "iPLS là lựa chọn có khớp; bên trong kiểm định chéo nó được khớp lại chỉ trên hàng huấn luyện của từng nếp, và khớp một lần trên mọi hàng sẽ rò rỉ.",
         "limit_greedy": "Tìm kiếm tiến và lùi mang tính tham lam và có thể dừng ở tối ưu cục bộ; các hướng khác nhau có thể chọn khoảng khác nhau.",
         "limit_bounds": "n_intervals không thể vượt số kênh, và các khoảng là lát cắt cố định độ rộng bằng nhau, nên dải thông tin hẹp có thể bị pha loãng bởi nhiễu lân cận.",
-        "limit_empty": "Luôn giữ ít nhất một khoảng, nhưng lựa chọn cuối cùng vẫn có thể rỗng nếu cảnh báo cho thấy không có cột dùng được; hãy kiểm tra số lượng đã chọn và RMSECV."
+        "limit_empty": "Luôn giữ ít nhất một khoảng nên lựa chọn không bao giờ rỗng, kể cả khi dữ liệu không có tín hiệu; hãy kiểm tra RMSECV. Khoảng có mọi kênh đều là hằng số, chẳng hạn vùng được điền số 0, không chứa thông tin nên không bao giờ được chọn."
       },
       "jackknife": {
         "summary": "Kiểm định hệ số PLS của từng bước sóng so với sai số chuẩn jackknife và giữ các hệ số vượt ngưỡng.",
