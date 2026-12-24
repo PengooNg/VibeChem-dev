@@ -11,7 +11,9 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
     await clickNewProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 30_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 30_000,
+    });
 
     await app.evaluate(({ dialog }, chosen) => {
       dialog.showOpenDialog = (() =>

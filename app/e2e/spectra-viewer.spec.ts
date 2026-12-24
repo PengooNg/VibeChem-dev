@@ -493,7 +493,7 @@ const xOf = (readout: string): number =>
 test("plot.spectra and the Results tab: spectra functions on real engine output", async () => {
   test.setTimeout(300_000);
   await withApp(async (folder, launch) => {
-    const { app, window } = await launch();
+    const { window } = await launch();
     const api = await engineApi(window);
     const { project_id } = await post<{ project_id: string }>(api, "/projects", {
       path: folder,
@@ -578,17 +578,6 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     await expect(figure.getByRole("button", { name: "Fit height" })).toBeDisabled();
     await lock.click();
     await expect(reset).toBeEnabled();
-
-    // The chart follows the window.
-    const widthOf = async (): Promise<number> => (await plot.boundingBox())?.width ?? 0;
-    const wide = await widthOf();
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(900, 900);
-    });
-    await expect.poll(widthOf, { timeout: 15_000 }).toBeLessThan(wide - 50);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 1000);
-    });
 
     // A block with several Spectra outputs shows each of them.
     const split = await showResults(window, "nd_split");

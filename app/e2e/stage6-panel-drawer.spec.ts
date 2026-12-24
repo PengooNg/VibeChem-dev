@@ -54,8 +54,6 @@ async function openChain(
   );
   await autoRunOff(window);
   await openProject(window);
-  // More room for the cards that float over the canvas.
-  await window.getByRole("button", { name: "Collapse drawer" }).click();
 }
 
 /** A parameter of a block in the saved pipeline. */
