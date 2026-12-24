@@ -27,7 +27,7 @@ test("a missing wire is named, then metrics show without scrolling and the valid
     const { app, window } = await launch();
     const api = await engineApi(window);
     const { at, datasetId } = await importCsv(api, folder);
-    // The k-fold CV block's input is left unconnected.
+    // The input of the PLS block is left unconnected; opening leaves such a nested CV as it is.
     const pipelineId = await seedPipeline(
       api,
       at,
@@ -38,7 +38,7 @@ test("a missing wire is named, then metrics show without scrolling and the valid
         node("nd_ncv", "validate.nested_cv", {}, 640, 180),
       ],
       [
-        edge("nd_src", "spectra", "nd_pls", "spectra"),
+        edge("nd_src", "spectra", "nd_folds", "spectra"),
         edge("nd_pls", "model", "nd_ncv", "model"),
         edge("nd_folds", "folds", "nd_ncv", "folds"),
       ],
@@ -49,13 +49,13 @@ test("a missing wire is named, then metrics show without scrolling and the valid
 
     await window.getByRole("button", { name: "Run", exact: true }).click();
     await expect(window.getByRole("alert")).toContainText(
-      "Cannot run. k-fold CV: the input “spectra” is not connected.",
+      "Cannot run. PLS regression: the input “spectra” is not connected.",
     );
 
     await window.getByRole("alert").getByRole("button", { name: "Dismiss" }).click();
     const handle = (id: string, side: "source" | "target") =>
       nodeOnCanvas(window, id).locator(`.react-flow__handle.${side}[data-handleid="spectra"]`);
-    await drawEdge(window, handle("nd_src", "source"), handle("nd_folds", "target"));
+    await drawEdge(window, handle("nd_src", "source"), handle("nd_pls", "target"));
     await expect(window.locator(".react-flow__edge")).toHaveCount(4);
     await runAll(window, await engineEvents(window));
 
@@ -102,7 +102,7 @@ test("a missing wire is named, then metrics show without scrolling and the valid
       ["Prediction error (RMSECV)", "rmsecv"],
       ["R² (cross-validation)", "r2cv"],
     ] as const) {
-      expect(await shown(label)).toBe(Number(metrics[name]?.toPrecision(3)));
+      expect(await shown(label)).toBe(Number(metrics[name]?.toPrecision(4)));
     }
 
     // Predicted against measured is drawn under the metrics, with its numbers in words.

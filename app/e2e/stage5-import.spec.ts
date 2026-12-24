@@ -361,8 +361,9 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await submit(panel).click();
     await expect(panel).toHaveCount(0, { timeout: 30_000 });
 
-    // The empty Dataset block took the dataset, with a port for each range.
-    await expect(blocks(window)).toHaveCount(6);
+    // The empty Dataset block took the dataset, with a port for each range. The folds went into the
+    // Validation block when the project opened.
+    await expect(blocks(window)).toHaveCount(5);
     await expect(outPort(window, "nd_src", "spectra")).toHaveCount(0);
     await expect(nodeOnCanvas(window, "nd_src").locator(".react-flow__handle.source")).toHaveCount(
       2,
@@ -377,16 +378,15 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     ]);
 
     const edges = window.locator(".react-flow__edge");
-    await expect(edges).toHaveCount(3);
+    await expect(edges).toHaveCount(2);
     for (const [i, [port, to]] of (
       [
         ["nir_short", "nd_snv"],
-        ["nir_short", "nd_folds"],
         ["nir_full", "nd_full"],
       ] as const
     ).entries()) {
       await drawEdge(window, outPort(window, "nd_src", port), inPort(window, to, "spectra"));
-      await expect(edges).toHaveCount(4 + i);
+      await expect(edges).toHaveCount(3 + i);
     }
     await expect
       .poll(async () =>
@@ -395,7 +395,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
           .map((e) => `${e.from_port} > ${e.to_node}`)
           .sort(),
       )
-      .toEqual(["nir_full > nd_full", "nir_short > nd_folds", "nir_short > nd_snv"]);
+      .toEqual(["nir_full > nd_full", "nir_short > nd_snv"]);
 
     await runAll(window, await engineEvents(window));
     await expect(nodeOnCanvas(window, "nd_cv").locator('[data-state="done"]')).toBeVisible();
@@ -498,14 +498,15 @@ test("two factors combine into one group: Cultivar × Farm", async () => {
         node("nd_avg", "data.average", {}, 320, 260, "1.1.0"),
         node("nd_folds", "validate.group_kfold", { k: 6 }, 320, 420, "1.1.0"),
         node("nd_pls", "model.pls", { n_components: 2 }, 320, 40, "1.1.0"),
-        node("nd_cv", "validate.cv", {}, 620, 140, "1.1.0"),
+        // A permutation test keeps its fold block; opening merges that of a CV into Validation.
+        node("nd_perm", "validate.permutation", { n_permutations: 5 }, 620, 140),
       ],
       [
         edge("nd_src", "spectra", "nd_avg", "spectra"),
         edge("nd_src", "spectra", "nd_folds", "spectra"),
         edge("nd_src", "spectra", "nd_pls", "spectra"),
-        edge("nd_pls", "model", "nd_cv", "model"),
-        edge("nd_folds", "folds", "nd_cv", "folds"),
+        edge("nd_pls", "model", "nd_perm", "model"),
+        edge("nd_folds", "folds", "nd_perm", "folds"),
       ],
     );
     await autoRunOff(window);
@@ -544,7 +545,7 @@ test("two factors combine into one group: Cultivar × Farm", async () => {
 
     // Six folds need six groups: neither column alone (2 cultivars, 3 farms) has them.
     await runAll(window, await engineEvents(window));
-    await expect(nodeOnCanvas(window, "nd_cv").locator('[data-state="done"]')).toBeVisible();
+    await expect(nodeOnCanvas(window, "nd_perm").locator('[data-state="done"]')).toBeVisible();
     await expectOutputShape(window, average, "6 × 31");
   });
 });
