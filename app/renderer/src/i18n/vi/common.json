@@ -3050,9 +3050,9 @@
     "compare": {
       "verdict": {
         "untested": "Chưa kiểm định: thêm khối So sánh mô hình để xem {{name}} có thực sự tốt hơn các mô hình khác không.",
-        "none": "Không có mô hình nào thực sự tốt hơn các mô hình khác (p ≥ 0.10).",
-        "best": "{{name}} thực sự tốt hơn các mô hình khác (p < 0.10).",
-        "some": "{{name}} không thực sự tốt hơn {{others}} (p ≥ 0.10)."
+        "none": "Không có mô hình nào thực sự tốt hơn các mô hình khác (p ≥ 0.05).",
+        "best": "{{name}} thực sự tốt hơn các mô hình khác (p < 0.05).",
+        "some": "{{name}} không thực sự tốt hơn {{others}} (p ≥ 0.05)."
       },
       "first_passed": "Mô hình đầu tiên đạt yêu cầu",
       "model": "Mô hình",

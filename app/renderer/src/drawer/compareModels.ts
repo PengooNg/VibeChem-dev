@@ -22,7 +22,7 @@ import { useRun } from "@/state/run";
 import { csvCell } from "@/ui/csv";
 
 /** Below this p-value a model counts as clearly worse than the best one. */
-export const CLEAR_P = 0.1;
+export const CLEAR_P = 0.05;
 /** More models than this and no test set: the best one may be best by luck. */
 export const MANY_MODELS = 5;
 export const REPEATS = 10;
@@ -468,17 +468,17 @@ export function computeComparisonVerdict(rows: readonly ModelRow[], t: TFunction
   }
   if (unclear.length === others.length) {
     return t("right_drawer.compare.verdict.none", {
-      defaultValue: "No model is clearly better than the others (p ≥ 0.10).",
+      defaultValue: "No model is clearly better than the others (p ≥ 0.05).",
     });
   }
   if (unclear.length === 0) {
     return t("right_drawer.compare.verdict.best", {
-      defaultValue: "{{name}} is clearly better than the others (p < 0.10).",
+      defaultValue: "{{name}} is clearly better than the others (p < 0.05).",
       name: best.name,
     });
   }
   return t("right_drawer.compare.verdict.some", {
-    defaultValue: "{{name}} is not clearly better than {{others}} (p ≥ 0.10).",
+    defaultValue: "{{name}} is not clearly better than {{others}} (p ≥ 0.05).",
     name: best.name,
     others: unclear.map((row) => row.name).join(", "),
   });

@@ -140,7 +140,7 @@ describe("Compare models, live", () => {
     twoCv();
     show();
     expect(
-      await screen.findByText("No model is clearly better than the others (p ≥ 0.10)."),
+      await screen.findByText("No model is clearly better than the others (p ≥ 0.05)."),
     ).toBeTruthy();
     const [, best, other] = screen.getAllByRole("row");
     expect(within(best as HTMLElement).getByText("1.250")).toBeTruthy();
@@ -154,7 +154,7 @@ describe("Compare models, live", () => {
   it("shows the plot, more columns, hiding a row and the repeat guard", async () => {
     twoCv();
     show();
-    await screen.findByText("No model is clearly better than the others (p ≥ 0.10).");
+    await screen.findByText("No model is clearly better than the others (p ≥ 0.05).");
     fireEvent.click(screen.getByRole("checkbox", { name: "Plot PLS regression" }));
     expect(screen.getByText("Predicted against measured")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Components" }));
@@ -171,7 +171,7 @@ describe("Compare models, live", () => {
   it("copies and exports the rows on screen with the same trailing zeros", async () => {
     twoCv();
     show();
-    await screen.findByText("No model is clearly better than the others (p ≥ 0.10).");
+    await screen.findByText("No model is clearly better than the others (p ≥ 0.05).");
     let copied = "";
     Object.defineProperty(document, "execCommand", {
       configurable: true,
@@ -270,7 +270,7 @@ describe("Compare models, live", () => {
     useRun.setState({ nodes: done("val") as never });
     show();
     expect(
-      await screen.findByText("PLS regression is clearly better than the others (p < 0.10)."),
+      await screen.findByText("PLS regression is clearly better than the others (p < 0.05)."),
     ).toBeTruthy();
     const pcr = screen.getByRole("button", { name: "Principal component regression" });
     expect(within(pcr.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();

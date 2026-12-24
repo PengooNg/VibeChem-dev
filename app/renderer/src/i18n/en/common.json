@@ -3050,9 +3050,9 @@
     "compare": {
       "verdict": {
         "untested": "Not tested: add a Model comparison block to see if {{name}} is really better than the others.",
-        "none": "No model is clearly better than the others (p ≥ 0.10).",
-        "best": "{{name}} is clearly better than the others (p < 0.10).",
-        "some": "{{name}} is not clearly better than {{others}} (p ≥ 0.10)."
+        "none": "No model is clearly better than the others (p ≥ 0.05).",
+        "best": "{{name}} is clearly better than the others (p < 0.05).",
+        "some": "{{name}} is not clearly better than {{others}} (p ≥ 0.05)."
       },
       "first_passed": "First model that passed",
       "model": "Model",
