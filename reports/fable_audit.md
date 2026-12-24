@@ -1,0 +1,76 @@
+# VibeChem audit, 2026-12-24
+
+Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, working alone (Fable is not included in the Pro plan).
+
+- **CONFIRMED**: a script or test fails because of it. **PLAUSIBLE**: seen in the code only.
+- Severity: S1 = silent wrong result or lost data. S2 = wrong result in some cases, crash, or security. S3 = misleading or awkward. S4 = small.
+- The scripts are in `reports/fable_scripts/`. Run one with `uv run python reports/fable_scripts/<name>.py`, or in parallel parts with `sh reports/fable_scripts/sharded.sh <script> <n>`.
+- Items already in `docs/RISKS.md` are not repeated here.
+- Before the audit, `pytest packages/core packages/engine packages/native` gave 4,340 passed and 5 skipped.
+
+## Findings
+
+### F01 · S2 · CONFIRMED · Paired tests pair rows by their order in the file
+- Where: `packages/core/src/vibechem_core/blocks/stats/group_tests.py:251-262` (`ttest_paired`) and `stats/rank_tests.py` (`wilcoxon`).
+- What: the n-th row of group A is paired with the n-th row of group B. Replicate IDs (`group_ids`) are ignored, and neither METHODS nor the Learn page says so. Sorting the table changes t and p with no warning.
+- Reproduce: `p1_explore_stats.py`, check "paired, rows shuffled". The same data in another row order gives a different statistic.
+- Smallest fix: pair by `group_ids` when each ID occurs exactly once in both groups. Otherwise keep the row order and say so in the results and in METHODS.
+
+### F02 · S3 · CONFIRMED · Area normalisation counts the gap left by a two-range cut
+- Where: `packages/core/src/vibechem_core/blocks/preprocess/normalise.py`, method `area`.
+- What: after `preprocess.cut` with two ranges, the trapezoid rule also integrates a straight line across the removed region, so every divisor is too large. METHODS defines the area over neighbouring points and does not mention gaps.
+- Reproduce: `p1_preprocess.py`, check "area after a two-range cut".
+- Smallest fix: skip steps that are much wider than the median step, or give a warning.
+
+### F03 · S4 · CONFIRMED · Two overflows end in an error without a code
+- Where: `preprocess.scale` (`shift_scale`) and `preprocess.convert` (`absorbance_to_transmittance` for A below about -308).
+- What: both raise a plain `ValueError: X must not contain inf`. `preprocess.shift_scale` already reports the same case as `BLOCK_PARAM_INVALID`.
+- Reproduce: `p1_preprocess.py`, checks "shift_scale overflow" and "A = -400 overflows".
+- Smallest fix: reuse the finite check of `preprocess.shift_scale`.
+
+### F04 · S3 · CONFIRMED · A wavelength outside the axis silently uses the end point
+- Where: `explore.integrate` method `value_at`, and `target = wavelength` in the `stats.*` blocks (`stats/_common.py`, `extract_numeric_series`).
+- What: asking for 99999 cm-1 on a 400-4000 axis returns the value at 4000 with no warning. The other `integrate` methods refuse such a range.
+- Reproduce: `p1_explore_stats.py`, checks "value_at outside the axis" and "wavelength far outside".
+- Smallest fix: raise `BLOCK_PARAM_INVALID` when the wavelength is more than one axis step outside the axis.
+
+### F05 · S4 · CONFIRMED · A one-point range gives area 0 without a warning
+- Where: `explore.integrate`, all area methods.
+- Reproduce: `p1_explore_stats.py`, check "one-point range area".
+- Smallest fix: ask for at least two axis points in the area methods.
+
+### F06 · S4 · CONFIRMED · Interpolation loses an end point to a rounding error
+- Where: `packages/core/src/vibechem_core/blocks/data/interpolate.py`, `fill_mode = nan` (the default).
+- What: a target axis that ends one floating-point step outside the source axis gives NaN in the whole last column. A missing column can then drop rows further on.
+- Reproduce: `p1_data.py`, check "end point off by one rounding error is not lost".
+- Smallest fix: clip target points within a relative 1e-9 of the ends, the tolerance `check_axis` already uses.
+
+### F07 · S4 · CONFIRMED · Contiguous blocks can report split replicates that were not split
+- Where: `validate.contiguous_blocks`; `groups_respected` is always false.
+- What: when the block borders fall between replicates, the user still gets the replicate warning.
+- Reproduce: `p1_models.py`, check "each row validated once; group flag tells the truth".
+- Smallest fix: compute the flag from the folds.
+
+### F08 · S3 · CONFIRMED · `1,234.5` in a CSV cell becomes a missing value
+- Where: `packages/core/src/vibechem_core/io/table.py`, `_to_number`.
+- What: a number with both a thousands comma and a decimal point is read as NaN. The user gets the general `IMPORT_NON_NUMERIC_VALUES` warning with a count, not the reason.
+- Reproduce: `p1_io.py`, check "thousands separators in values".
+- Smallest fix: remove the commas when the whole cell matches `\d{1,3}(,\d{3})+\.\d+`.
+
+### F09 · S2 · CONFIRMED · Opening an old project changes its cross-validation results
+- Where: `packages/engine/src/vibechem_engine/formats/upgrade.py` (conversion on open) with `runners/__init__.py:1620` (`_named_seed`).
+- What: `validate.cv`, `validate.nested_cv` and `validate.grid_search` become `validate.validation` when a project is opened. The seed of shuffled folds follows the node id, and the fold node is gone, so other folds are drawn. K-fold shuffles by default, so this hits the normal case. On `gasoline_nir` with 6 LV and the same seed, RMSECV goes from 0.2241 to 0.2108. For the grid search, the chosen LV count goes from 6 to 5.
+- The test `test_converted_pipeline_gives_the_same_numbers` covers unshuffled folds only. Its docstring says shuffled ones differ, but no user document does.
+- Reproduce: `d_reopen.py`, and `p1_sweep.py` checks "same bits after save, reopen, full rerun".
+- Smallest fix: store the old fold node's id in the converted test and seed from it. That needs a new field in DATA_MODEL first, so it is your decision. Until then, tell the user on opening that random folds were redrawn.
+
+### F10 · S3 · CONFIRMED · With the app in Chinese, reports are written in English
+- Where: `app/renderer/src/state/execution.ts:263` (`uiLanguage` turns `zh` into `en`) and `packages/engine/src/vibechem_engine/report.py:84` (accepts `en`, `ja`, `vi` only).
+- What: the app offers four languages, the report three. Nothing in the export dialog says so.
+- Reproduce: `p1_api.py`, check "report in zh" (422 from the engine).
+- Smallest fix: add the Chinese report texts, or say in the dialog that the report will be in English.
+
+### F11 · S3 · PLAUSIBLE · The app writes `.vcz` archives but cannot open them
+- Where: `app/main/index.ts:463`, `api/exports.py`. No code reads a `.vcz`.
+- What: a user who exports a project as a backup must rename and unzip the file by hand to get it back.
+- Smallest fix: let "Open project" accept a `.vcz` and unpack it into a new folder, with checks against entries that leave that folder.

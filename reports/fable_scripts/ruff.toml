@@ -1,0 +1,2 @@
+# audit scripts, not product code: outside the lint and format rules of the repo
+exclude = ["*.py"]
