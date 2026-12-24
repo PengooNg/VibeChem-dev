@@ -65,7 +65,11 @@ export function tableQuery(
   });
 }
 
-export function useResultPayloads(source: ResultSource): {
+/** `plots`: fetch and draw the small plots; without them the caller draws its own. */
+export function useResultPayloads(
+  source: ResultSource,
+  plots = true,
+): {
   payloads: ViewerPayload[];
   loading: boolean;
   error: Error | null;
@@ -89,7 +93,7 @@ export function useResultPayloads(source: ResultSource): {
   });
   const spectra = useQuery({
     queryKey: ["viewer-spectra", projectId, resultKey],
-    enabled: open && isSpectra,
+    enabled: open && isSpectra && plots,
     staleTime: Infinity,
     queryFn: async () => decodePreview(await fetchPreview(projectId ?? "", resultKey, SPECTRA)),
   });
@@ -100,7 +104,7 @@ export function useResultPayloads(source: ResultSource): {
   });
   const scatter = useQuery({
     queryKey: ["viewer-scatter", projectId, resultKey],
-    enabled: open && isScatter,
+    enabled: open && isScatter && plots,
     staleTime: Infinity,
     queryFn: async () =>
       decodePredictions(await fetchPreview(projectId ?? "", resultKey, { view: "scatter" })),
@@ -111,18 +115,18 @@ export function useResultPayloads(source: ResultSource): {
       return [{ kind: "figure" as const, data: figure.data }];
     }
     const list = summaryPayloads(summary, t);
-    if (spectra.data !== undefined && "axis" in summary) {
+    if (plots && spectra.data !== undefined && "axis" in summary) {
       const ids = table.data === undefined ? undefined : sampleIdsOf(table.data.data);
       list.push(spectraPayload(spectra.data, summary, t, ids));
     }
-    if (scatter.data !== undefined && "metrics" in summary) {
+    if (plots && scatter.data !== undefined && "metrics" in summary) {
       list.push(...predictionPayloads(scatter.data, summary.y_unit, t));
     }
     if (table.data !== undefined) {
       list.push({ kind: "table", data: labelledTable(table.data.data, summary, t) });
     }
     return list;
-  }, [summary, figure.data, spectra.data, scatter.data, table.data, t]);
+  }, [plots, summary, figure.data, spectra.data, scatter.data, table.data, t]);
 
   return {
     payloads,

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/SpectraMiniViewer.tsx — a small SVG spectra plot: one set of spectra, or
 // Before (thin, dashed, muted) under After (accent). Its colours are CSS tokens, so a theme change
-// needs no redraw. The full viewer with zoom and density is plots/SpectraOutput.tsx.
+// needs no redraw. The full viewer with zoom and density is plots/SpectraOutput.tsx (`full` in
+// ResultViewer.tsx).
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 

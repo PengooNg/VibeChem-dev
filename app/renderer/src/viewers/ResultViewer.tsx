@@ -1,23 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/ResultViewer.tsx — the one way to show a result (plan_phase7.md §9): give it
-// payloads (live preview), a stored result, or a node whose stored outputs it fetches.
+// payloads (live preview), a stored result, or a node whose stored outputs it fetches. With `full` a
+// stored result gets the interactive plots: spectra with zoom, colours, mean ± SD, peaks and density,
+// and predicted against measured with its residuals.
+import type { TFunction } from "i18next";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
 import { portLabel } from "@/canvas/connection";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
+import { signalLabel } from "@/plots/units";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
 import { FigureViewer } from "./FigureViewer";
 import { NumbersViewer } from "./NumbersViewer";
-import type { ResultSource } from "./payloads";
+import { hasPredictions, type ResultSource } from "./payloads";
 import { PlotViewer } from "./PlotViewer";
 import { SpectraMiniViewer } from "./SpectraMiniViewer";
 import { TableViewer } from "./TableViewer";
 import { TextViewer } from "./TextViewer";
 import type { ViewerPayload } from "./types";
 import { useResultPayloads } from "./useResultPayloads";
+
+const SpectraOutput = lazy(() =>
+  import("@/plots/SpectraOutput").then((m) => ({ default: m.SpectraOutput })),
+);
+const ValidationPlots = lazy(() =>
+  import("@/plots/ValidationPlots").then((m) => ({ default: m.ValidationPlots })),
+);
 
 function PayloadView({ payload, dimmed }: { payload: ViewerPayload; dimmed: boolean }) {
   switch (payload.kind) {
@@ -43,6 +55,7 @@ function Payloads({
   payloads: readonly ViewerPayload[];
   dimmed?: boolean;
 }) {
+  if (payloads.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {payloads.map((payload, i) => (
@@ -61,16 +74,50 @@ function ErrorNote({ error }: { error: Error }) {
   );
 }
 
-function SourceView({ source, dimmed }: { source: ResultSource; dimmed?: boolean }) {
+/** The interactive plot of a stored result, or `null` for a result without one. */
+function fullPlot({ resultKey, portType, summary }: ResultSource, t: TFunction) {
+  if (portType === "Spectra" && "axis" in summary) {
+    const yLabel = signalLabel(summary.signal_unit, t);
+    return <SpectraOutput resultKey={resultKey} xUnit={summary.axis.unit} yLabel={yLabel} />;
+  }
+  if ("metrics" in summary && hasPredictions(summary)) {
+    return <ValidationPlots resultKey={resultKey} yUnit={summary.y_unit} />;
+  }
+  return null;
+}
+
+function SourceView({
+  source,
+  dimmed,
+  full = false,
+}: {
+  source: ResultSource;
+  dimmed?: boolean | undefined;
+  full?: boolean | undefined;
+}) {
   const { t } = useTranslation();
-  const { payloads, loading, error } = useResultPayloads(source);
+  const plot = full ? fullPlot(source, t) : null;
+  const { payloads, loading, error } = useResultPayloads(source, plot === null);
+  const wait = t("viewers.loading", { defaultValue: "Loading the result…" });
+  const isTable = (payload: ViewerPayload) => payload.kind === "table";
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {error !== null && <ErrorNote error={error} />}
-      <Payloads payloads={payloads} dimmed={dimmed} />
+      <Payloads
+        payloads={plot === null ? payloads : payloads.filter((p) => !isTable(p))}
+        dimmed={dimmed}
+      />
+      {plot !== null && (
+        <>
+          <Suspense fallback={<p className="text-muted-foreground text-xs">{wait}</p>}>
+            {plot}
+          </Suspense>
+          <Payloads payloads={payloads.filter(isTable)} />
+        </>
+      )}
       {loading && (
         <p role="status" className="text-muted-foreground text-xs">
-          {t("viewers.loading", { defaultValue: "Loading the result…" })}
+          {wait}
         </p>
       )}
     </div>
@@ -80,7 +127,15 @@ function SourceView({ source, dimmed }: { source: ResultSource; dimmed?: boolean
 /** The engine sends only the port types of DATA_MODEL.md §4; its schema says just `string`. */
 type NamedPort = Parameters<typeof portLabel>[0];
 
-function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
+function NodeView({
+  nodeId,
+  dimmed,
+  full,
+}: {
+  nodeId: string;
+  dimmed?: boolean | undefined;
+  full?: boolean | undefined;
+}) {
   const { t } = useTranslation();
   const { list, error, fetching } = useNodeOutputs(nodeId);
   const done = useRun((s) => s.nodes[nodeId]?.state === "done");
@@ -127,6 +182,7 @@ function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
                 summary: output.summary,
               }}
               dimmed={dimmed}
+              full={full}
             />
           </div>
         );
@@ -138,6 +194,8 @@ function NodeView({ nodeId, dimmed }: { nodeId: string; dimmed?: boolean }) {
 export type ResultViewerProps = {
   /** A slow recalculation is under way: spectra stay on screen, pale (plan_phase7.md §8). */
   dimmed?: boolean;
+  /** There is room for the interactive plots of a stored result. */
+  full?: boolean;
 } & (
   | { payload: ViewerPayload | readonly ViewerPayload[] }
   | { source: ResultSource }
@@ -149,6 +207,7 @@ export function ResultViewer(props: ResultViewerProps) {
     const payloads = "kind" in props.payload ? [props.payload] : props.payload;
     return <Payloads payloads={payloads} dimmed={props.dimmed} />;
   }
-  if ("source" in props) return <SourceView source={props.source} dimmed={props.dimmed} />;
-  return <NodeView key={props.nodeId} nodeId={props.nodeId} dimmed={props.dimmed} />;
+  const { dimmed, full } = props;
+  if ("source" in props) return <SourceView source={props.source} dimmed={dimmed} full={full} />;
+  return <NodeView key={props.nodeId} nodeId={props.nodeId} dimmed={dimmed} full={full} />;
 }

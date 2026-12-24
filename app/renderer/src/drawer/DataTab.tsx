@@ -19,6 +19,7 @@ import { tableQuery } from "@/viewers/useResultPayloads";
 
 import { blockName } from "./nodes";
 import { useDatasets } from "./useDatasets";
+import { useRoomForPlots } from "./useRoomForPlots";
 
 interface DataItem {
   id: string;
@@ -127,6 +128,7 @@ function missingText(loaded: LoadedTable | undefined): string {
 
 export function DataTab() {
   const { t } = useTranslation();
+  const full = useRoomForPlots();
   const sortId = useId();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<SortKey>("name");
@@ -233,7 +235,7 @@ export function DataTab() {
         </button>
         {open && (
           <div className="px-1 pt-1 pb-3">
-            <ResultViewer key={item.source.resultKey} source={item.source} />
+            <ResultViewer key={item.source.resultKey} source={item.source} full={full} />
           </div>
         )}
       </li>

@@ -25,6 +25,18 @@ vi.mock("@/api/client", async (importOriginal) => ({
   requestArrow: engine.requestArrow,
 }));
 
+// The interactive plots draw on a canvas and have tests of their own.
+vi.mock("@/plots/SpectraOutput", () => ({
+  SpectraOutput: (props: { resultKey: string; xUnit: string; yLabel: string }) => (
+    <p>{`spectra ${props.resultKey} ${props.xUnit} ${props.yLabel}`}</p>
+  ),
+}));
+vi.mock("@/plots/ValidationPlots", () => ({
+  ValidationPlots: (props: { resultKey: string; yUnit: string | null }) => (
+    <p>{`validation ${props.resultKey} ${String(props.yUnit)}`}</p>
+  ),
+}));
+
 function show(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
@@ -455,6 +467,31 @@ describe("a node's stored outputs", () => {
     expect(first?.textContent).toBe("Prediction error (RMSECV)");
     expect(first?.nextElementSibling?.textContent).toBe("0.2765\u2009%");
     expect(screen.queryByText(/leakage/)).toBeNull();
+  });
+
+  it("draws the interactive plots where there is room, in place of the small ones", async () => {
+    stored([SPECTRA_OUT]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = (full: boolean) => (
+      <QueryClientProvider client={client}>
+        <ResultViewer nodeId="nd_1" full={full} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(false));
+    await waitFor(() => {
+      expect(document.querySelector('path[data-series="after"]')).not.toBeNull();
+    });
+    rerender(view(true)); // the small plot is in the cache now, and must go all the same
+    expect(await screen.findByText(/^spectra res_\S+ (nm|cm-1) Absorbance$/)).toBeTruthy();
+    expect(document.querySelector('path[data-series="after"]')).toBeNull();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(3); // the table stays
+
+    cleanup();
+    stored([RESULTS_OUT]);
+    show(<ResultViewer nodeId="nd_1" full />);
+    expect(await screen.findByText(/^validation res_\S+ %$/)).toBeTruthy();
+    expect(document.querySelector("figure")).toBeNull();
+    expect(screen.getByText("Prediction error (RMSECV)")).toBeTruthy();
   });
 
   it("asks for no scatter where the engine has no predictions, and gives a p-value no unit", async () => {

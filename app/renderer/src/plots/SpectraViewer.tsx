@@ -396,35 +396,6 @@ export function SpectraViewer({
         </PlotIconButton>
         <ResetZoomButton locked={locked} onClick={() => chart.current?.reset()} />
       </div>
-      {colours !== undefined &&
-        (colours.kind === "categorical" ? (
-          <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            {colours.legend.map((entry) => (
-              <li key={entry.label} className="flex items-center gap-1 text-xs">
-                <span
-                  aria-hidden
-                  className="inline-block size-3 rounded-sm border"
-                  style={{ backgroundColor: entry.colour }}
-                />
-                <span className="text-muted-foreground">{entry.label}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="flex min-w-0 items-center gap-2 text-xs">
-            <span className="text-muted-foreground font-mono tabular-nums">
-              {formatColumn([colours.min, colours.max], 4)[0]}
-            </span>
-            <span
-              aria-hidden
-              className="h-2 min-w-0 flex-1 rounded-sm"
-              style={{ background: `linear-gradient(to right, ${RAMP})` }}
-            />
-            <span className="text-muted-foreground font-mono tabular-nums">
-              {formatColumn([colours.min, colours.max], 4)[1]}
-            </span>
-          </div>
-        ))}
       <p aria-live="polite" className="text-muted-foreground h-4 truncate text-xs">
         {readout === null ? (
           t("plots.viewer.hover_hint")
@@ -461,6 +432,39 @@ export function SpectraViewer({
         overview={overview}
         {...(area === null ? {} : { area })}
       />
+      {colours !== undefined &&
+        (colours.kind === "categorical" ? (
+          <ul
+            tabIndex={0}
+            aria-label={t("plots.viewer.colour_by")}
+            className="focus-visible:outline-focus flex max-h-16 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 overflow-y-auto focus-visible:outline-2"
+          >
+            {colours.legend.map((entry) => (
+              <li key={entry.label} className="flex items-center gap-1 text-xs">
+                <span
+                  aria-hidden
+                  className="inline-block size-3 rounded-sm border"
+                  style={{ backgroundColor: entry.colour }}
+                />
+                <span className="text-muted-foreground">{entry.label}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span className="text-muted-foreground font-mono tabular-nums">
+              {formatColumn([colours.min, colours.max], 4)[0]}
+            </span>
+            <span
+              aria-hidden
+              className="h-2 min-w-0 flex-1 rounded-sm"
+              style={{ background: `linear-gradient(to right, ${RAMP})` }}
+            />
+            <span className="text-muted-foreground font-mono tabular-nums">
+              {formatColumn([colours.min, colours.max], 4)[1]}
+            </span>
+          </div>
+        ))}
       <p id={summaryId} className="sr-only">
         {t("plots.viewer.summary", {
           count: range.count,

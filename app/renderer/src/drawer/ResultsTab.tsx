@@ -14,6 +14,7 @@ import { ResultViewer } from "@/viewers/ResultViewer";
 import { CompareModelsView } from "./CompareModelsView";
 import { findSources, repeatChange, useValidationComparisons } from "./compareModels";
 import { blockName, showNode, useSelectedNode } from "./nodes";
+import { useRoomForPlots } from "./useRoomForPlots";
 
 const VALIDATION = "validate.validation";
 /** Diagnostic and dendrogram views not covered by standalone plot.* blocks. */
@@ -107,6 +108,7 @@ function Comparison() {
 
 function ThisBlock() {
   const { t } = useTranslation();
+  const full = useRoomForPlots();
   const node = useSelectedNode();
   if (node === undefined) {
     return (
@@ -121,7 +123,7 @@ function ThisBlock() {
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
       <PlotSelectionProvider nodeId={node.id}>
-        <ResultViewer nodeId={node.id} />
+        <ResultViewer nodeId={node.id} full={full} />
       </PlotSelectionProvider>
       {!node.data.blockId.startsWith("plot.") && <PlotsTab onlyKinds={DIAGNOSTIC_PLOTS} />}
     </div>

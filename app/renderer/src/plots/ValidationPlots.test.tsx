@@ -3,7 +3,7 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Predictions } from "@/api/client";
@@ -14,6 +14,7 @@ import { ValidationPlots } from "./ValidationPlots";
 const mockRequestArrow = vi.hoisted(() => vi.fn());
 const mockDecodePredictions = vi.hoisted(() => vi.fn());
 const mockCreateScatterChart = vi.hoisted(() => vi.fn());
+const setSelected = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -27,6 +28,7 @@ vi.mock("./scatterChart", () => ({
     mockCreateScatterChart(...args);
     return {
       plot: { setSize: vi.fn() },
+      setSelected,
       reset: vi.fn(),
       destroy: vi.fn(),
     };
@@ -80,14 +82,11 @@ afterEach(() => {
 });
 
 describe("ValidationPlots", () => {
-  it("fetches view=scatter only when opened, shows both plots with accessible names and summaries, and switches PLS2 columns", async () => {
+  it("shows predicted against measured, adds the residuals from the same request, and switches PLS2 columns", async () => {
     mockRequestArrow.mockResolvedValue(new Uint8Array([1]));
     mockDecodePredictions.mockReturnValue(SAMPLE_PREDICTIONS);
 
     renderPlots("%");
-    expect(mockRequestArrow).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Predicted vs measured" }));
     const predImg = await screen.findByRole("img", {
       name: "Predicted against measured (octane)",
     });
@@ -117,10 +116,27 @@ describe("ValidationPlots", () => {
     });
   });
 
+  it("marks a sample picked in one plot in the other", async () => {
+    mockRequestArrow.mockResolvedValue(new Uint8Array([1]));
+    mockDecodePredictions.mockReturnValue(SAMPLE_PREDICTIONS);
+    renderPlots();
+    fireEvent.click(await screen.findByRole("button", { name: "Residuals" }));
+    await waitFor(() => {
+      expect(mockCreateScatterChart).toHaveBeenCalledTimes(2);
+    });
+    const options = mockCreateScatterChart.mock.calls[0]?.[1] as {
+      onPick: (indices: number[], how: "toggle" | "add") => void;
+    };
+    act(() => {
+      options.onPick([1], "toggle");
+    });
+    expect(screen.getAllByText("1 selected")).toHaveLength(2);
+    expect(setSelected).toHaveBeenLastCalledWith([1]);
+  });
+
   it("shows an alert when the scatter preview request fails", async () => {
     mockRequestArrow.mockRejectedValue(new Error("boom"));
     renderPlots(null);
-    fireEvent.click(screen.getByRole("button", { name: "Predicted vs measured" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Could not load the prediction plots.",
     );

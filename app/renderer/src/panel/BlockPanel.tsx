@@ -599,6 +599,7 @@ function Body({
               state={state}
               connected={connected}
               render={renderPreview}
+              full={windowed || expanded}
             />
           ) : (
             <>
@@ -612,7 +613,12 @@ function Body({
               )}
               {/* The fold map gives the number of fits itself. */}
               <div ref={outcome} className="flex min-w-0 flex-col gap-3">
-                <LastResult nodeId={nodeId} jobSize={validates ? null : jobSize} detail={detail} />
+                <LastResult
+                  nodeId={nodeId}
+                  jobSize={validates ? null : jobSize}
+                  detail={detail}
+                  full={windowed || expanded}
+                />
               </div>
             </>
           )}
@@ -1019,16 +1025,18 @@ function LivePreview({
   state,
   connected,
   render,
+  full,
 }: {
   nodeId: string;
   sameSamples: boolean;
   state: LivePreviewState;
   connected: boolean;
   render: BlockPanelProps["renderPreview"];
+  full: boolean;
 }) {
   const { t } = useTranslation();
   const { preview, loading, staleDimmed, error } = state;
-  if (state.fromRun) return <ResultViewer nodeId={nodeId} />;
+  if (state.fromRun) return <ResultViewer nodeId={nodeId} full={full} />;
   return (
     <section
       aria-label={t("panel.preview.title", { defaultValue: "Live preview" })}
@@ -1097,17 +1105,19 @@ function LastResult({
   nodeId,
   detail,
   jobSize,
+  full,
 }: {
   nodeId: string;
   detail: BlockDetail;
   jobSize: JobSize | null;
+  full: boolean;
 }) {
   const { t } = useTranslation();
   const heavy = /^(model|validate)\./.test(detail.block_id);
   return (
     <>
       <PlotSelectionProvider nodeId={nodeId}>
-        <ResultViewer nodeId={nodeId} />
+        <ResultViewer nodeId={nodeId} full={full} />
       </PlotSelectionProvider>
       {heavy && (
         <p className="text-muted-foreground text-xs">
