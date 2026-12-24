@@ -16,6 +16,8 @@ const PAGE = 100;
 const MAX_COLUMNS = 40;
 /** How long the copy button says what happened, ms. */
 const COPIED_MS = 2000;
+/** Bars of the small histogram of a number column. */
+const BINS = 12;
 
 type Sort = { column: number; descending: boolean } | null;
 
@@ -35,6 +37,60 @@ function compare(a: TableCell | undefined, b: TableCell | undefined, descending:
   return descending ? -order : order;
 }
 
+/** The finite numbers of a column in equal bins; `null` when they have no spread to show. */
+function histogramOf(rows: TableData["rows"], column: number) {
+  const values: number[] = [];
+  let [min, max] = [Infinity, -Infinity];
+  for (const row of rows) {
+    const value = row[column];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    values.push(value);
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const span = max - min;
+  // Empty, constant, or so wide that the width itself overflows.
+  if (!(span > 0) || !Number.isFinite(span)) return null;
+  const counts = new Array<number>(BINS).fill(0);
+  for (const value of values) {
+    const bin = Math.min(BINS - 1, Math.floor(((value - min) / span) * BINS));
+    counts[bin] = (counts[bin] ?? 0) + 1;
+  }
+  return { counts, n: values.length, min, max };
+}
+
+function Spark({
+  name,
+  histogram: { counts, n, min, max },
+}: {
+  name: string;
+  histogram: NonNullable<ReturnType<typeof histogramOf>>;
+}) {
+  const { t } = useTranslation();
+  const top = Math.max(...counts);
+  const label = t("viewers.plot.histogram_summary", {
+    defaultValue: "Histogram of {{x}}: {{n}} values from {{from}} to {{to}}.",
+    x: name,
+    n: formatNumber(n),
+    from: formatNumber(min),
+    to: formatNumber(max),
+  });
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${String(BINS)} 1`}
+      preserveAspectRatio="none"
+      className="fill-muted-foreground block h-5 w-full px-2 pb-1"
+    >
+      <title>{label}</title>
+      {counts.map((count, i) => (
+        <rect key={i} x={i + 0.1} width={0.8} y={1 - count / top} height={count / top} />
+      ))}
+    </svg>
+  );
+}
+
 export function TableViewer({ data }: { data: TableData }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -49,6 +105,14 @@ export function TableViewer({ data }: { data: TableData }) {
       data.columns
         .slice(0, MAX_COLUMNS)
         .map((_, i) => typeof data.rows.find((row) => !isMissing(row[i]))?.[i] === "number"),
+    [data],
+  );
+
+  const histograms = useMemo(
+    () =>
+      data.columns
+        .slice(0, MAX_COLUMNS)
+        .map((column, i) => (column.histogram === true ? histogramOf(data.rows, i) : null)),
     [data],
   );
 
@@ -165,12 +229,15 @@ export function TableViewer({ data }: { data: TableData }) {
               {columns.map((column, index) => {
                 const active = sort?.column === index;
                 const label = column.unit ? `${column.label} (${column.unit})` : column.label;
+                const histogram = histograms[index];
                 return (
                   <th
                     key={column.id}
                     scope="col"
+                    // The histogram inside must not become part of the column's name.
+                    aria-label={histogram ? label : undefined}
                     aria-sort={!active ? undefined : sort.descending ? "descending" : "ascending"}
-                    className="bg-surface-2 sticky top-0 border-b p-0 text-left font-semibold"
+                    className="bg-surface-2 sticky top-0 border-b p-0 text-left align-top font-semibold"
                   >
                     <button
                       type="button"
@@ -189,6 +256,7 @@ export function TableViewer({ data }: { data: TableData }) {
                           (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
                       </span>
                     </button>
+                    {histogram && <Spark name={label} histogram={histogram} />}
                   </th>
                 );
               })}

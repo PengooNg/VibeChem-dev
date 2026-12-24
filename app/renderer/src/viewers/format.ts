@@ -18,16 +18,22 @@ export function isMissing(cell: TableCell | undefined): boolean {
   );
 }
 
+/**
+ * A spreadsheet runs pasted text that starts like a formula, and these cells come from data files: an
+ * apostrophe keeps it text. A signed number stays one.
+ */
+const asText = (text: string) =>
+  /^[=+\-@]/.test(text) && !Number.isFinite(Number(text)) ? `'${text}` : text;
+
 /** Tab-separated text at full precision, for a spreadsheet; a missing value is an empty cell. */
 export function toTsv(
   columns: readonly TableColumnData[],
   rows: readonly (readonly TableCell[])[],
 ): string {
-  const clean = (text: string) => text.replace(/[\t\r\n]+/g, " ");
+  const clean = (text: string) => asText(text.replace(/[\t\r\n]+/g, " "));
   const head = columns.map((c) => clean(c.unit ? `${c.label} (${c.unit})` : c.label));
-  const body = rows.map((row) =>
-    row.map((cell) => (isMissing(cell) ? "" : clean(String(cell)))).join("\t"),
-  );
+  const text = (cell: TableCell) => (typeof cell === "string" ? clean(cell) : String(cell));
+  const body = rows.map((row) => row.map((cell) => (isMissing(cell) ? "" : text(cell))).join("\t"));
   return [head.join("\t"), ...body].join("\n");
 }
 

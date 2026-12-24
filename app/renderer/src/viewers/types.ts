@@ -26,6 +26,8 @@ export interface TableColumnData {
   id: string;
   label: string;
   unit?: string;
+  /** Draw a small histogram of its numbers in the header. */
+  histogram?: boolean;
 }
 
 export interface TableData {

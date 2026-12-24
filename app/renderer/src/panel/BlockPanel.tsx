@@ -24,6 +24,7 @@ import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { ignoredKey } from "@/canvas/shortcuts";
 import { comparisonOf, type PredictionColumns, resultColumns } from "@/drawer/compareModels";
+import { ModelExport } from "@/inspector/ModelExport";
 import { ParamField } from "@/inspector/ParamField";
 import { NoteField } from "@/inspector/RegionPanel";
 import {
@@ -40,8 +41,6 @@ import {
 import { useBlockDetail } from "@/inspector/useBlockDetail";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useBlocks } from "@/library/useBlocks";
-import { EXPORTABLE_MODEL_BLOCKS } from "@/predict/predictData";
-import { SaveModelButton } from "@/predict/SaveModelButton";
 import {
   applyCombination,
   type ChosenStep,
@@ -489,8 +488,9 @@ function Body({
               {nodeErrorText(failed.error, t)}
             </p>
           )}
-          {!windowed && EXPORTABLE_MODEL_BLOCKS.has(blockId) && (
-            <SaveModelButton
+          {!windowed && (
+            <ModelExport
+              blockId={blockId}
               nodeId={nodeId}
               suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
             />

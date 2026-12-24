@@ -230,6 +230,8 @@ function droppedPaths(files: FileList): string[] {
   });
 }
 
+const extension = (path: string): string => /\.[^.\\/]*$/.exec(path)?.[0].toLowerCase() ?? "";
+
 function Files({ pending }: { pending: Pending }) {
   const { t } = useTranslation();
   const { paths, status, error } = pending;
@@ -251,6 +253,9 @@ function Files({ pending }: { pending: Pending }) {
   };
   const reading = t("import.reading", { defaultValue: "Reading…" });
   const again = status === "failed" || status === "cancelled";
+  // The engine names the format of the first file only: it also holds for files of the same kind.
+  const draft = pending.drafts[pending.active];
+  const format = status === "done" && draft?.stale === false ? draft.preview.detected_format : null;
   const failure = error ?? pick.error;
   return (
     <Section title={t("import.files", { defaultValue: "Files" })}>
@@ -276,9 +281,15 @@ function Files({ pending }: { pending: Pending }) {
               return (
                 <li key={path} className="flex min-h-8 items-center gap-2 text-xs">
                   <FileText aria-hidden size={16} className="shrink-0" />
-                  <span className="min-w-0 flex-1 truncate font-medium" title={path}>
+                  <span className="min-w-0 truncate font-medium" title={path}>
                     {name}
                   </span>
+                  {format !== null && extension(path) === extension(paths[0] ?? "") && (
+                    <span className="bg-surface-2 text-muted-foreground shrink-0 rounded-sm border px-1.5 py-0.5 uppercase">
+                      {format}
+                    </span>
+                  )}
+                  <span className="flex-1" />
                   {again && (
                     <Button
                       className="text-xs"

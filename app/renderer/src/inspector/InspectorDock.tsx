@@ -10,13 +10,12 @@ import { errorText, nodeErrorText } from "@/api/errorText";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
-import { EXPORTABLE_MODEL_BLOCKS } from "@/predict/predictData";
-import { SaveModelButton } from "@/predict/SaveModelButton";
 import { useCanvasView } from "@/state/canvasView";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
 
+import { ModelExport } from "./ModelExport";
 import { OutputPreview } from "./OutputPreview";
 import { ParamForm } from "./ParamForm";
 import { NoteField, RegionPanel } from "./RegionPanel";
@@ -264,16 +263,15 @@ export function InspectorDock({ focusSignal = 0 }: InspectorDockProps) {
                   </section>
                 )}
 
-                {EXPORTABLE_MODEL_BLOCKS.has(detail.data.block_id) && (
-                  <SaveModelButton
-                    key={node.id}
-                    nodeId={node.id}
-                    suggestedName={
-                      node.data.label ??
-                      t(detail.data.title_key, { defaultValue: detail.data.block_id })
-                    }
-                  />
-                )}
+                <ModelExport
+                  key={node.id}
+                  blockId={detail.data.block_id}
+                  nodeId={node.id}
+                  suggestedName={
+                    node.data.label ??
+                    t(detail.data.title_key, { defaultValue: detail.data.block_id })
+                  }
+                />
 
                 {resultsFirst && <OutputPreview nodeId={node.id} position="top" />}
 

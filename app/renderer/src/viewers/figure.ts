@@ -269,8 +269,9 @@ function scatterSpec(
           colour: {
             kind: "continuous" as const,
             name: by,
-            min: Math.min(...colours),
-            max: Math.max(...colours),
+            // Not `Math.min(...colours)`: one argument per point overflows the stack.
+            min: colours.reduce((a, b) => Math.min(a, b), Infinity),
+            max: colours.reduce((a, b) => Math.max(a, b), -Infinity),
           },
         }
       : groups.length > 0

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The shared result viewers: each kind of payload, and a node's stored outputs from the engine.
-import "@/i18n";
+import i18next from "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -385,6 +385,19 @@ describe("a node's stored outputs", () => {
     );
   };
 
+  it("draws a histogram over a column of a table result, not over its row numbers", async () => {
+    stored([{ ...SPECTRA_OUT, port_id: "table", port_type: "Table", summary: { columns: [] } }]);
+    engine.requestArrow.mockImplementation(() =>
+      Promise.resolve(
+        tableToIPC(new Table({ Brix: floats([17, 18, 19]), row_index: floats([0, 1, 2]) })),
+      ),
+    );
+    show(<ResultViewer nodeId="nd_1" />);
+    expect((await screen.findByRole("img")).getAttribute("aria-label")).toContain(
+      "Histogram of Brix",
+    );
+  });
+
   it("draws spectra and lists the samples without one column per wavelength", async () => {
     stored([SPECTRA_OUT]);
     show(<ResultViewer nodeId="nd_1" />);
@@ -427,13 +440,28 @@ describe("a node's stored outputs", () => {
     expect(engine.requestArrow).not.toHaveBeenCalled();
   });
 
+  const headings = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+
   it("groups several outputs under a heading each, without adding landmarks", async () => {
-    stored([RESULTS_OUT, { ...RESULTS_OUT, port_id: "model" }]);
+    stored([RESULTS_OUT, { ...RESULTS_OUT, port_id: "model", port_type: "Model" }]);
     show(<ResultViewer nodeId="nd_1" />);
-    expect(await screen.findByRole("group", { name: "model" })).toBeTruthy();
-    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(["results", "model"]);
-    expect(screen.queryByRole("region", { name: "model" })).toBeNull();
+    expect(await screen.findByRole("group", { name: "Model" })).toBeTruthy();
+    expect(headings()).toEqual(["Results", "Model"]);
+    expect(screen.queryByRole("region", { name: "Model" })).toBeNull();
+  });
+
+  it("names the ports in the user's language, and tells two of one kind apart by name", async () => {
+    await i18next.changeLanguage("vi");
+    try {
+      stored([RESULTS_OUT, { ...RESULTS_OUT, port_id: "Fingerprint" }]);
+      show(<ResultViewer nodeId="nd_1" />);
+      const results = i18next.t("canvas.carries.results");
+      expect(results).not.toBe("Results");
+      expect(await screen.findByRole("group", { name: `${results} (Fingerprint)` })).toBeTruthy();
+      expect(headings()).toEqual([`${results} (results)`, `${results} (Fingerprint)`]);
+    } finally {
+      await i18next.changeLanguage("en");
+    }
   });
 
   it("marks outputs that are out of date", async () => {
@@ -453,5 +481,53 @@ describe("a node's stored outputs", () => {
     engine.request.mockRejectedValue(new Error("boom"));
     show(<ResultViewer nodeId="nd_1" />);
     expect((await screen.findByRole("alert")).textContent).toContain("Cannot reach the engine");
+  });
+});
+
+describe("column histograms", () => {
+  const data: TableData = {
+    columns: [
+      { id: "0", label: "Sample", histogram: true },
+      { id: "1", label: "Brix", histogram: true },
+      { id: "2", label: "Constant", histogram: true },
+      { id: "3", label: "Huge", histogram: true },
+      { id: "4", label: "Plain" },
+    ],
+    rows: [
+      ["a", 1, 5, -1.7e308, 1],
+      ["b", 2, 5, 1.7e308, 2],
+      ["c", Number.NaN, 5, 0, 3],
+      ["d", Number.POSITIVE_INFINITY, null, 0, 4],
+    ],
+  };
+
+  it("draws one for each number column with a spread, from its finite values only", () => {
+    show(<ResultViewer payload={{ kind: "table", data }} />);
+    const spark = screen.getByRole("img");
+    expect(spark.getAttribute("aria-label")).toBe("Histogram of Brix: 2 values from 1 to 2.");
+    const heights = [...spark.querySelectorAll("rect")].map((r) => r.getAttribute("height"));
+    expect(heights).toHaveLength(12);
+    expect([heights[0], heights[11]]).toEqual(["1", "1"]);
+    expect(heights.every((h) => Number.isFinite(Number(h)))).toBe(true);
+    expect(screen.getByRole("columnheader", { name: "Brix" })).toBeTruthy();
+  });
+});
+
+describe("copied text", () => {
+  it("keeps text from a file from running as a spreadsheet formula", () => {
+    const text = toTsv(
+      [{ id: "0", label: "=cmd" }],
+      [['=HYPERLINK("http://x")'], ["@SUM(A1)"], ["-2+3"], ["\t=1"], ["-0.5"], [-3], ["+1e3"]],
+    );
+    expect(text.split("\n")).toEqual([
+      "'=cmd",
+      `'=HYPERLINK("http://x")`,
+      "'@SUM(A1)",
+      "'-2+3",
+      " =1",
+      "-0.5",
+      "-3",
+      "+1e3",
+    ]);
   });
 });
