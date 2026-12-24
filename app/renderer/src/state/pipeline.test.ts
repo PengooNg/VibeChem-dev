@@ -506,6 +506,43 @@ const META = {
   updated_at: "2026-12-05T10:05:00Z",
 };
 
+describe("undo among many blocks (audit F21)", () => {
+  it("puts back only what changed: the others stay the same objects, and all stay measured", () => {
+    const measured = { width: 112, height: 58 };
+    usePipeline.setState({ nodes: [], edges: [], groups: [], execGroups: [], frames: [], next: 1 });
+    const { add, connect, onNodesChange } = usePipeline.getState();
+    for (const x of [0, 200, 400]) add("preprocess.snv", { x, y: 0 });
+    for (const [source, target] of [
+      ["nd_1", "nd_2"],
+      ["nd_2", "nd_3"],
+    ] as const) {
+      connect({ source, sourceHandle: "spectra", target, targetHandle: "spectra" });
+    }
+    onNodesChange(
+      ["nd_1", "nd_2", "nd_3"].map((id) => ({ type: "dimensions", id, dimensions: measured })),
+    );
+    onNodesChange([{ type: "select", id: "nd_2", selected: true }]);
+    usePipeline.temporal.getState().clear();
+    const before = usePipeline.getState();
+    before.place({ nd_3: { x: 400, y: 90 } });
+    const moved = usePipeline.getState();
+    usePipeline.temporal.getState().undo();
+    const undone = usePipeline.getState();
+    expect(undone.nodes.map((n) => n.position.y)).toEqual([0, 0, 0]);
+    expect(undone.nodes[0]).toBe(before.nodes[0]);
+    expect(undone.edges).toEqual(before.edges);
+    expect(undone.edges[0]).toBe(before.edges[0]);
+    expect(undone.nodes.map((n) => n.measured)).toEqual([measured, measured, measured]);
+    expect(undone.nodes.some((n) => n.selected)).toBe(false); // as before: undo selects nothing
+    usePipeline.temporal.getState().redo();
+    const redone = usePipeline.getState();
+    expect(redone.nodes[2]?.position).toEqual(moved.nodes[2]?.position);
+    expect(redone.nodes[0]).toBe(before.nodes[0]);
+    expect(usePipeline.temporal.getState().futureStates).toHaveLength(0);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+  });
+});
+
 describe("setDataSource", () => {
   const wire = (id: string, sourceHandle: string, target: string, source = "data") => ({
     id,

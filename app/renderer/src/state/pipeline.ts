@@ -1070,6 +1070,45 @@ export const usePipeline = create<PipelineState>()(
   ),
 );
 
+/**
+ * `now`, which undo or redo took from the history, with what the history leaves out: a block or wire
+ * that did not change is the object it was, and a changed block keeps its measured size. Else the
+ * canvas hides, measures and draws every block again. Nothing is selected after an undo.
+ */
+function keepUnchanged(
+  before: Pick<Tracked, "nodes" | "edges">,
+  now: Pick<Tracked, "nodes" | "edges">,
+): Pick<Tracked, "nodes" | "edges"> {
+  const nodes = new Map(before.nodes.map((n) => [n.id, n]));
+  const edges = new Map(before.edges.map((e) => [e.id, e]));
+  return {
+    nodes: now.nodes.map((n) => {
+      const old = nodes.get(n.id);
+      if (old?.measured === undefined) return n;
+      const isSame = old.position === n.position && old.data === n.data && old.selected !== true;
+      return isSame ? old : { ...n, measured: old.measured };
+    }),
+    edges: now.edges.map((e) => {
+      const old = edges.get(e.id);
+      const isSame =
+        old?.source === e.source &&
+        old.sourceHandle === e.sourceHandle &&
+        old.target === e.target &&
+        old.targetHandle === e.targetHandle &&
+        old.selected !== true;
+      return isSame ? old : e;
+    }),
+  };
+}
+usePipeline.temporal.setState(({ undo, redo }) => {
+  const keeping = (go: typeof undo) => (steps?: number) => {
+    const before = usePipeline.getState();
+    go(steps);
+    usePipeline.setState((now) => keepUnchanged(before, now));
+  };
+  return { undo: keeping(undo), redo: keeping(redo) };
+});
+
 let batchStart: Tracked | null = null;
 
 /** Start one undo entry that spans several updates (a drag, a block deleted with its edges). */

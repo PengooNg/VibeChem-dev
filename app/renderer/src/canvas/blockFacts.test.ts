@@ -79,6 +79,16 @@ describe("blockFacts", () => {
     expect(facts(nodes, loop).blockedBy("a")).toBeUndefined();
   });
 
+  it("names the locked block before such a loop for every block of it", () => {
+    const loop = [wire("b", "a", "b"), wire("c", "a", "a"), wire("a", "b")];
+    const all = facts([node("a", "join"), node("b"), node("c")], loop);
+    expect(all.missing("c")).toEqual(["spectra"]);
+    expect([all.blockedBy("a"), all.blockedBy("b")]).toEqual(["c", "c"]);
+    // A failed block of the loop holds up the other one, not itself.
+    const ends = facts([node("a"), node("b")], [wire("b", "a"), wire("a", "b")], { failed: "a" });
+    expect([ends.blockedBy("a"), ends.blockedBy("b")]).toEqual([undefined, "a"]);
+  });
+
   it("orders the ports of a block by the blocks at the other end", () => {
     const all = [node("low", "step", 90), node("high", "step", 10), node("j", "join")];
     const ports = wiredPorts([wire("low", "j", "a"), wire("high", "j", "b")], all);

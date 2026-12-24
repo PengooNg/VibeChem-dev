@@ -30,15 +30,16 @@ export function SettingsMenu() {
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault(); // claimed: the canvas behind keeps its selection
         setOpen(false);
         button.current?.focus(); // R127 (b): keyboard focus lands back on the settings button
       }
     };
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true); // before the canvas looks at the key
     return () => {
       window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 

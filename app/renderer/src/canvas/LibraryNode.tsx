@@ -14,7 +14,14 @@ import {
 } from "@xyflow/react";
 import type { TFunction } from "i18next";
 import { Play, Square } from "lucide-react";
-import { type CSSProperties, type ReactNode, useCallback, useEffect } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
@@ -104,8 +111,11 @@ function handleStyle({ x, y, hit }: PortPlace): CSSProperties {
   } as CSSProperties;
 }
 
-/** Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. */
-const roundScale = (scale: number) => Math.round(scale * 100) / 100;
+/**
+ * Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. Above
+ * 100 % they stay as they are.
+ */
+const roundScale = (scale: number) => Math.min(1, Math.round(scale * 100) / 100);
 
 /** Blocks whose handles are to be measured in the next frame. */
 const toMeasure = new Set<string>();
@@ -414,7 +424,21 @@ function SidePorts(props: {
   );
 }
 
+/**
+ * React Flow draws a block again whenever it moves; its card changes only with these props. The
+ * grab zones take a new scale after the frame of the zoom: 200 cards do not fit into one frame.
+ */
 export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
+  const scale = useDeferredValue(useStore((s) => roundScale(s.transform[2])));
+  return <BlockCard id={id} data={data} selected={selected} scale={scale} />;
+}
+
+const BlockCard = memo(function BlockCard({
+  id,
+  data,
+  selected,
+  scale,
+}: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & { scale: number }) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
@@ -423,7 +447,6 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const checked = useProject((s) => s.checked);
   const autoRun = useExecution((s) => s.autoRun);
   const manual = useExecution((s) => s.manualRunId !== null);
-  const scale = useStore((s) => roundScale(s.transform[2]));
   const from = useConnection((c) =>
     c.inProgress ? { nodeId: c.fromNode.id, id: c.fromHandle.id, type: c.fromHandle.type } : null,
   );
@@ -514,7 +537,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   ];
   const locked =
     lacks.length === 0 && state === "error" && blockedBy === undefined
-      ? [nodeErrorText(run?.error, t)]
+      ? [nodeErrorText(run?.error, t, block.block_id)]
       : lacks;
   const waitingFor =
     lacks.length === 0 && blockedBy !== undefined
@@ -712,4 +735,4 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       {markers}
     </div>
   );
-}
+});

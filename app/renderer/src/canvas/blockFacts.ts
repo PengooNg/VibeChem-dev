@@ -148,12 +148,17 @@ export const blockFacts = shared(
         const blocker = locked.has(source)
           ? source
           : (blockerOf(source) ?? (failing.has(source) ? source : null));
-        if (blocker === null) continue;
+        if (blocker === null || blocker === id) continue;
         found.set(id, blocker);
         return blocker;
       }
       return null;
     };
+    for (const { id } of nodes) blockerOf(id);
+    // Such a loop cuts searches short: ask again for blocks without an answer until none gets one.
+    const isAnswered = ({ id }: PipelineNode) =>
+      found.get(id) === null && found.delete(id) && blockerOf(id) !== null;
+    while (nodes.some(isAnswered));
     return new Map(
       nodes.map(({ id }) => [
         id,

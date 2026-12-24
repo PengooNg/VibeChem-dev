@@ -15,12 +15,14 @@ import {
   Background,
   type Dimensions,
   type Edge,
+  type EdgeMouseHandler,
   type FinalConnectionState,
   Handle,
   type HandleType,
   MiniMap,
   type Node,
   type NodeChange,
+  type NodeMouseHandler,
   type NodeProps,
   Position,
   ReactFlow,
@@ -46,6 +48,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 
 import { errorText, nodeErrorText } from "@/api/errorText";
 import { comparisonOf } from "@/drawer/compareModels";
@@ -104,6 +107,7 @@ import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu } from "./CanvasMenu";
 import { CanvasNotes } from "./CanvasNotes";
 import {
+  type Compatibility,
   compatiblePorts,
   matchingPort,
   outputPorts,
@@ -438,12 +442,15 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
   // What the engine says, or the last run said, about one block of the group.
   const statusOf = (nodeId: string): NodeStatus | undefined => {
     const run = runs[nodeId];
-    if (run?.state === "error") return { kind: "locked", text: nodeErrorText(run.error, t) };
+    const blockId = nodes.find((n) => n.id === nodeId)?.data.blockId;
+    if (run?.state === "error") {
+      return { kind: "locked", text: nodeErrorText(run.error, t, blockId) };
+    }
     return issueStatus(
       (issues ?? []).filter(
         (i) => i.node_id === nodeId && i.code !== "PIPELINE_REQUIRED_INPUT_MISSING",
       ),
-      nodes.find((n) => n.id === nodeId)?.data.blockId ?? "",
+      blockId ?? "",
       t,
     );
   };
@@ -544,8 +551,7 @@ const DELETE_KEYS = ["Backspace", "Delete"];
 /** How near (canvas px) a dragged connection snaps to a handle; React Flow's default is 20. */
 const SNAP_RADIUS = 32;
 const REFUSAL_MS = 5000;
-/** A menu beside the canvas that closes on `Esc` without claiming the key (the settings menu). */
-const OPEN_MENU = '[data-layer="float"]:not(.react-flow *, .hint-popup)';
+const NO_CONVERSIONS: readonly Compatibility[] = [];
 const NO_WATERMARK = { hideAttribution: true };
 /** Small at rest; under the pointer it grows to 168 × 112 px (`hover:scale-140`). */
 const MINIMAP_SIZE = { width: 120, height: 80 };
@@ -576,6 +582,29 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
   const fit = (v: number, room: number, span: number) =>
     Math.max(PICKER.margin, Math.min(v, room - span - PICKER.margin));
   return { x: fit(at.x, size.width, PICKER.width), y: fit(at.y, size.height, PICKER.height) };
+}
+
+/** The last drawn form of every saved block: see `drawnNode`. */
+const drawnNodes = new WeakMap<PipelineNode, PipelineNode>();
+/**
+ * A block as it is drawn, `by` from its saved place. The same object as long as nothing about it
+ * changes: React Flow redraws every block that comes as a new object, and a drag comes here for all
+ * of them in every frame.
+ */
+function drawnNode(n: PipelineNode, by: Offset | undefined, ariaLabel?: string): PipelineNode {
+  if (by === undefined && ariaLabel === undefined) return n;
+  const position = { x: n.position.x + (by?.dx ?? 0), y: n.position.y + (by?.dy ?? 0) };
+  const last = drawnNodes.get(n);
+  if (
+    last?.position.x === position.x &&
+    last.position.y === position.y &&
+    last.ariaLabel === ariaLabel
+  ) {
+    return last;
+  }
+  const drawn = { ...n, position, ...(ariaLabel === undefined ? {} : { ariaLabel }) };
+  drawnNodes.set(n, drawn);
+  return drawn;
 }
 
 /** Minimap blocks in their class hue at 40 % (TASKS.md T4.06e); collapsed groups in the primary hue. */
@@ -765,14 +794,16 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const chosen = nodes.filter((n) => n.selected === true);
 
   // ---- What is drawn where ----
-  const graph = useMemo((): Graph => {
+  const drawnGroups = useMemo(() => {
+    if (inGroup !== null) return [];
     const collapsed = new Set(groups.flatMap((g) => (g.collapsed === true ? g.node_ids : [])));
     const isDrawn = (g: ExecGroup) => {
       const top = outerGroup(g.group_id, execGroups) ?? g;
       return !leavesOf(top.group_id, execGroups).some((id) => collapsed.has(id));
     };
-    return { nodes, groups: inGroup === null ? execGroups.filter(isDrawn) : [] };
-  }, [nodes, groups, execGroups, inGroup]);
+    return execGroups.filter(isDrawn);
+  }, [groups, execGroups, inGroup]);
+  const graph = useMemo((): Graph => ({ nodes, groups: drawnGroups }), [nodes, drawnGroups]);
   const openPills = usePills((s) => s.open);
   /** The node that opened last stays where it was; its neighbours move. */
   const [room, setRoom] = useState<{ open: readonly string[]; still?: Offset & { id: string } }>({
@@ -846,7 +877,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const panelOpen = usePanel((s) => s.open && !s.poppedOut);
   const panelNodeId = usePanel((s) => s.nodeId);
   const history = usePipeline.temporal.getState();
-  const compatibility = portTypes.data?.compatibility ?? [];
+  const compatibility = portTypes.data?.compatibility ?? NO_CONVERSIONS;
   const fitAll = () => void flow.current?.fitView(FIT);
   // R101 (h): a Run that cannot start says why instead of doing nothing.
   const runAll = () => {
@@ -878,13 +909,66 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   };
 
   /** Double-click or `Enter` on a block: its settings and result, or the data source of a Dataset. */
-  const openBlock = (id: string) => {
-    onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: n.id === id })));
-    const blockId = nodes.find((n) => n.id === id)?.data.blockId;
-    if (blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
-      onOpenChangeDataSource(id);
-    } else openBlockPanel(id);
-  };
+  const openBlock = useCallback(
+    (id: string) => {
+      const now = usePipeline.getState();
+      now.onNodesChange(
+        now.nodes
+          .filter((n) => (n.selected === true) !== (n.id === id))
+          .map((n) => ({ type: "select", id: n.id, selected: n.id === id })),
+      );
+      const blockId = now.nodes.find((n) => n.id === id)?.data.blockId;
+      if (blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
+        onOpenChangeDataSource(id);
+      } else openBlockPanel(id);
+    },
+    [onOpenChangeDataSource],
+  );
+  // React Flow hands these three to every block and wire: new ones would redraw them all.
+  const onNodeClick = useCallback<NodeMouseHandler<CanvasNode>>((event, node) => {
+    setPickedGroup(node.type === "execGroup" ? node.id : null);
+    if (node.type !== "library") return;
+    useCanvasView.getState().select(null);
+    // `Ctrl/⌘` and `Shift` pick several blocks; the panel shows one.
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      usePanel.getState().followNode(node.id);
+    }
+  }, []);
+  const onNodeDoubleClick = useCallback<NodeMouseHandler<CanvasNode>>(
+    (_, node) => {
+      if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
+      if (node.type !== "library") return;
+      if (node.data.blockId !== "data.dataset") markUsed("double_click_block");
+      openBlock(node.id);
+    },
+    [openBlock],
+  );
+  const onEdgeDoubleClick = useCallback<EdgeMouseHandler>(
+    (event, edge) => {
+      const box = pane.current?.getBoundingClientRect();
+      if (box === undefined) return;
+      const now = usePipeline.getState();
+      const sourceNode = now.nodes.find((n) => n.id === edge.source);
+      const destNode = now.nodes.find((n) => n.id === edge.target);
+      if (sourceNode === undefined || destNode === undefined) return;
+      const without = now.edges.filter((e) => e.id !== edge.id);
+      const pairs = compatiblePorts(sourceNode, destNode, blocks ?? [], without, compatibility);
+      if (pairs.length <= 1) return;
+      const current = pairs.find(
+        (p) =>
+          p.sourcePort.port_id === edge.sourceHandle && p.targetPort.port_id === edge.targetHandle,
+      );
+      setPortPick({
+        at: { x: event.clientX - box.left, y: event.clientY - box.top },
+        source: edge.source,
+        target: edge.target,
+        pairs,
+        replaceEdgeId: edge.id,
+        current,
+      });
+    },
+    [blocks, compatibility],
+  );
 
   useShortcuts({
     // A key press during a drag first closes the drag's entry.
@@ -1098,6 +1182,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || ignoredKey(event)) return;
     if (wiring.current === "yes") {
+      event.preventDefault(); // else an open Block panel closes on the same key
       wiring.current = "dropped";
       document.dispatchEvent(new MouseEvent("mouseup")); // React Flow ends a wire on this only
       return;
@@ -1105,7 +1190,6 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     if (insert !== null || palette || sheet || panelOpen) return;
     // The library's list of recent blocks closed and gave the focus back to its search field.
     if (document.activeElement?.id === LIBRARY_SEARCH_ID) return;
-    if (document.querySelector(OPEN_MENU) !== null) return;
     if (inGroup !== null) {
       useCanvasView.getState().leave();
       return;
@@ -1174,24 +1258,40 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     () =>
       nodes.map((n) => {
         const block = blocks?.find((b) => b.block_id === n.data.blockId);
-        const by = drawing.offsets[n.id];
-        const at =
-          by === undefined
-            ? n
-            : { ...n, position: { x: n.position.x + by.dx, y: n.position.y + by.dy } };
-        return block === undefined ? at : { ...at, ariaLabel: n.data.label ?? t(block.title_key) };
+        const label = block === undefined ? undefined : (n.data.label ?? t(block.title_key));
+        return drawnNode(n, drawing.offsets[n.id], label);
       }),
     [nodes, blocks, drawing.offsets, t],
   );
-  const view = useMemo(() => {
-    const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
+  // Only what wires need of their blocks: they stay the same objects while a block moves or gets
+  // another setting.
+  const blockIds = usePipeline(
+    useShallow((s) => Object.fromEntries(s.nodes.map((n) => [n.id, n.data.blockId]))),
+  );
+  const labels = usePipeline(
+    useShallow((s) => Object.fromEntries(s.nodes.map((n) => [n.id, n.data.label]))),
+  );
+  const wires = useMemo(() => {
+    const blockOf = (id: string) => blocks?.find((b) => b.block_id === blockIds[id]);
     // Edges are announced by block names, not internal node ids (R107 (d)).
-    const name = (id: string) => labelled.find((n) => n.id === id)?.ariaLabel ?? id;
-    const named = shown.edges.map((e) => ({
+    const name = (id: string) => {
+      const block = blockOf(id);
+      return block === undefined ? id : (labels[id] ?? t(block.title_key));
+    };
+    const named = groupView([], edges, groups, [], inGroup).edges.map((e) => ({
       ...e,
       ariaLabel: t("canvas.edge_label", { from: name(e.source), to: name(e.target) }),
     }));
-    if (graph.groups.length === 0) return { nodes: shown.nodes as CanvasNode[], edges: named };
+    if (drawnGroups.length === 0) return named;
+    return throughGroups(
+      named,
+      drawnGroups,
+      (e) => blockOf(e.target)?.inputs[0]?.port_id === e.targetHandle,
+    );
+  }, [edges, groups, inGroup, blockIds, labels, blocks, t, drawnGroups]);
+  const drawnView = useMemo((): CanvasNode[] => {
+    const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
+    if (graph.groups.length === 0) return shown.nodes;
 
     const { groups: drawn } = graph;
     const hidden = (id: string) => (foldedRound(id, drawn) ?? id) !== id;
@@ -1227,14 +1327,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         },
       ];
     });
-    const isMainInput = (e: Edge) => {
-      const target = nodes.find((n) => n.id === e.target)?.data.blockId;
-      return blocks?.find((b) => b.block_id === target)?.inputs[0]?.port_id === e.targetHandle;
-    };
-    return {
-      nodes: [...groupNodes, ...shown.nodes.filter((n) => !hidden(n.id))] as CanvasNode[],
-      edges: throughGroups(named, drawn, isMainInput),
-    };
+    return [...groupNodes, ...shown.nodes.filter((n) => !hidden(n.id))];
   }, [
     labelled,
     edges,
@@ -1242,12 +1335,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     frames,
     inGroup,
     sizes,
-    t,
     graph,
     drawing.frames,
     held,
     nodes,
-    blocks,
     pickedGroup,
     room.open,
   ]);
@@ -1619,8 +1710,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       <ReactFlow<CanvasNode>
         ref={pane}
         aria-label={t("canvas.label")}
-        nodes={view.nodes}
-        edges={view.edges}
+        nodes={drawnView}
+        edges={wires}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodesChange={onDrawnChange}
@@ -1684,45 +1775,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           connect(connection);
         }}
         onConnectEnd={onConnectEnd}
-        onEdgeDoubleClick={(event, edge) => {
-          const box = pane.current?.getBoundingClientRect();
-          if (box === undefined) return;
-          const now = usePipeline.getState();
-          const sourceNode = now.nodes.find((n) => n.id === edge.source);
-          const destNode = now.nodes.find((n) => n.id === edge.target);
-          if (sourceNode === undefined || destNode === undefined) return;
-          const without = now.edges.filter((e) => e.id !== edge.id);
-          const pairs = compatiblePorts(sourceNode, destNode, blocks ?? [], without, compatibility);
-          if (pairs.length <= 1) return;
-          const current = pairs.find(
-            (p) =>
-              p.sourcePort.port_id === edge.sourceHandle &&
-              p.targetPort.port_id === edge.targetHandle,
-          );
-          setPortPick({
-            at: { x: event.clientX - box.left, y: event.clientY - box.top },
-            source: edge.source,
-            target: edge.target,
-            pairs,
-            replaceEdgeId: edge.id,
-            current,
-          });
-        }}
-        onNodeDoubleClick={(_, node) => {
-          if (node.type === "collapsedGroup") useCanvasView.getState().enter(node.id);
-          if (node.type !== "library") return;
-          if (node.data.blockId !== "data.dataset") markUsed("double_click_block");
-          openBlock(node.id);
-        }}
-        onNodeClick={(event, node) => {
-          setPickedGroup(node.type === "execGroup" ? node.id : null);
-          if (node.type !== "library") return;
-          useCanvasView.getState().select(null);
-          // `Ctrl/⌘` and `Shift` pick several blocks; the panel shows one.
-          if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
-            usePanel.getState().followNode(node.id);
-          }
-        }}
+        onEdgeDoubleClick={onEdgeDoubleClick}
+        onNodeDoubleClick={onNodeDoubleClick}
+        onNodeClick={onNodeClick}
         onSelectionStart={() => {
           useCanvasView.getState().select(null);
         }}

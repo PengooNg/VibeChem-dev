@@ -5,6 +5,7 @@ import "@/i18n";
 
 import type { Edge } from "@xyflow/react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
@@ -18,6 +19,7 @@ const xyflow = vi.hoisted(() => ({
   scale: 1,
   wire: null as { nodeId: string; id: string; type: "source" | "target" } | null,
   measure: vi.fn(),
+  drawn: vi.fn(),
 }));
 const startRun = vi.hoisted(() => vi.fn());
 const chained = vi.hoisted(() => vi.fn());
@@ -39,13 +41,15 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     useUpdateNodeInternals: () => xyflow.measure,
     useStore: (selector: (state: { transform: [number, number, number] }) => unknown) =>
       selector({ transform: [0, 0, xyflow.scale] }),
-    Handle: (props: { id: string; type: string; title: string; style: Record<string, string> }) =>
-      createElement("div", {
+    Handle: (props: { id: string; type: string; title: string; style: Record<string, string> }) => {
+      xyflow.drawn();
+      return createElement("div", {
         "data-handleid": props.id,
         "data-handletype": props.type,
         title: props.title,
         style: props.style,
-      }),
+      });
+    },
   };
 });
 
@@ -408,7 +412,7 @@ describe("LibraryNode states", () => {
       params: {},
     };
     useRun.setState({ nodes: { snv: run("error", { error }) } });
-    expect(look("snv")[1]).toMatch(/^Some spectra are flat/);
+    expect(look("snv")[1]).toMatch(/^Some spectra, or the reference spectrum, are flat/);
     show("snv");
     expect(screen.getByTestId("ring-run-control")).toBeDefined();
     cleanup();
@@ -532,6 +536,41 @@ describe("many blocks (audit F21)", () => {
     expect(chained).toHaveBeenCalledOnce();
     // Every block after the first waits for the one that lacks a wire.
     expect(screen.getAllByRole("img", { name: "Waiting for SNV" })).toHaveLength(COUNT - 1);
+  });
+
+  const { data } = node("snv", "preprocess.snv");
+  const at = (positionAbsoluteX: number) => (
+    <LibraryNode
+      {...({ id: "snv", data, selected: false, positionAbsoluteX } as unknown as Parameters<
+        typeof LibraryNode
+      >[0])}
+    />
+  );
+
+  it("are not drawn again when they only move, or the zoom passes 100 %", () => {
+    const { rerender } = render(at(0));
+    xyflow.drawn.mockClear();
+    rerender(at(10));
+    xyflow.scale = 1.2;
+    rerender(at(20));
+    expect(xyflow.drawn).not.toHaveBeenCalled();
+  });
+
+  it("follow the zoom after its frame, not in it", async () => {
+    const { rerender } = render(at(0));
+    const width = () => handle("source", "spectra")?.style.getPropertyValue("--hit-width");
+    const before = width();
+    xyflow.drawn.mockClear();
+    xyflow.scale = 0.5;
+    await act(async () => {
+      flushSync(() => {
+        rerender(at(1));
+      });
+      expect(xyflow.drawn).not.toHaveBeenCalled();
+      await Promise.resolve();
+    });
+    expect(xyflow.drawn).toHaveBeenCalled();
+    expect(width()).not.toBe(before);
   });
 });
 

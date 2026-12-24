@@ -4,11 +4,12 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getViewportForBounds } from "@xyflow/react";
+import { getViewportForBounds, Handle, Position } from "@xyflow/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePanel } from "@/panel/panelState";
+import { SettingsMenu } from "@/settings/SettingsMenu";
 import { useCanvasView } from "@/state/canvasView";
 import { dispatchCommand } from "@/state/commands";
 import { usePipeline } from "@/state/pipeline";
@@ -20,10 +21,23 @@ const port = (port_id: string, port_type: string) => ({
   multiple: false,
 });
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: blocks }) }));
-vi.mock("./usePortTypes", () => ({
-  usePortTypes: () => ({ data: { compatibility: [] }, error: null }),
+vi.mock("./usePortTypes", () => {
+  const portTypes = { data: { compatibility: [] }, error: null }; // one object, as the query has it
+  return { usePortTypes: () => portTypes };
+});
+const redrawn = vi.hoisted(() => ({ blocks: [] as string[], wires: [] as string[] }));
+vi.mock("./LibraryNode", () => ({
+  LibraryNode: ({ id }: { id: string }) => {
+    redrawn.blocks.push(id);
+    return <Handle id="spectra" type="source" position={Position.Right} />;
+  },
 }));
-vi.mock("./LibraryNode", () => ({ LibraryNode: () => null }));
+vi.mock("./ArcEdge", () => ({
+  ArcEdge: ({ id }: { id: string }) => {
+    redrawn.wires.push(id);
+    return null;
+  },
+}));
 
 const blocks = ["preprocess.snv", "model.pls"].map((block_id) => ({
   block_id,
@@ -91,6 +105,17 @@ function draw(places: [number, number][], selected = 0) {
     nodes: s.nodes.map((n, i) => ({ ...n, measured: BLOCK, selected: i < selected })),
   }));
 }
+
+/** A port of a block, measured: jsdom has no layout to measure it in. */
+const end = (type: "source" | "target") => ({
+  id: "spectra",
+  type,
+  position: type === "source" ? Position.Right : Position.Left,
+  x: type === "source" ? BLOCK.width : 0,
+  y: BLOCK.height / 2,
+  width: 6,
+  height: 6,
+});
 
 describe("control bar", () => {
   it("zooms, and fits with a 10 % margin (F-07)", async () => {
@@ -421,14 +446,21 @@ describe("Esc clears the selection (audit F16)", () => {
     act(() => {
       usePanel.getState().closePanel();
     });
-    // The settings menu of the title bar closes on the same key without claiming it.
-    const menu = document.body.appendChild(document.createElement("div"));
-    menu.dataset.layer = "float";
+    // The settings menu closes on the same key.
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsMenu />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(button("Settings"));
     esc();
+    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
     expect(selected()).toBe(2);
-    menu.className = "hint-popup"; // a hint does not use the key
+    // A floating hint does not use the key.
+    const hint = document.body.appendChild(document.createElement("div"));
+    hint.dataset.layer = "float";
     esc();
-    menu.remove();
+    hint.remove();
     expect(selected()).toBe(0);
   });
 
@@ -442,6 +474,26 @@ describe("Esc clears the selection (audit F16)", () => {
     expect(selected()).toBe(2);
     esc();
     expect(selected()).toBe(0);
+  });
+});
+
+describe("Esc while a wire is drawn", () => {
+  it("claims the key, so that an open Block panel stays", () => {
+    draw([[0, 0]]);
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, handles: [end("source")] })),
+    }));
+    render(<SkeletonCanvas />);
+    const port = document.querySelector(".react-flow__handle");
+    if (port === null) throw new Error("no port");
+    document.elementFromPoint = () => port;
+    fireEvent.mouseDown(port, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 40 });
+    expect(document.querySelector(".react-flow__connection")).not.toBeNull();
+    // `false`: the key was claimed (`preventDefault`).
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
+    expect(document.querySelector(".react-flow__connection")).toBeNull();
+    Reflect.deleteProperty(document, "elementFromPoint"); // jsdom has none
   });
 });
 
@@ -466,4 +518,47 @@ describe("Block menu commands on the canvas", () => {
     });
     expect(open).toHaveBeenCalledWith("nd_1");
   });
+});
+
+describe("many blocks (audit F21)", () => {
+  it.each(["", "with a group"])(
+    "redraws only the block that changes, and its wires %s",
+    (group) => {
+      draw(Array.from({ length: 40 }, (_, i) => [200 * (i % 10), 120 * Math.floor(i / 10)]));
+      const ids = state().nodes.map((n) => n.id);
+      const [moved = "", mate = ""] = ids.slice(20);
+      usePipeline.setState((s) => ({
+        nodes: s.nodes.map((n) => ({ ...n, handles: [end("source"), end("target")] })),
+        edges: ids.slice(1).map((id, i) => ({
+          id: `to-${id}`,
+          source: ids[i] ?? "",
+          sourceHandle: "spectra",
+          target: id,
+          targetHandle: "spectra",
+        })),
+      }));
+      if (group !== "") state().addExecGroup("best_of", ids.slice(0, 2));
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <SkeletonCanvas />
+        </QueryClientProvider>,
+      );
+      expect(new Set(redrawn.blocks).size).toBe(40);
+      expect(new Set(redrawn.wires).size).toBeGreaterThan(35);
+      redrawn.blocks = [];
+      redrawn.wires = [];
+      act(() => {
+        state().onNodesChange([
+          { type: "position", id: moved, position: { x: 30, y: 700 }, dragging: true },
+        ]);
+      });
+      expect(redrawn.blocks).toEqual([moved]);
+      expect(redrawn.wires).toEqual([`to-${moved}`, `to-${mate}`]);
+      redrawn.wires = [];
+      act(() => {
+        state().setParam(moved, "ddof", 0);
+      });
+      expect(redrawn.wires).toEqual([]);
+    },
+  );
 });
