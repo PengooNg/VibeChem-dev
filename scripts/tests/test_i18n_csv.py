@@ -46,7 +46,7 @@ def _write_glossary(path: Path) -> None:
 
 def test_export_build_round_trip_reproduces_shipped_catalogs(tmp_path: Path) -> None:
     i18n_dir = tmp_path / "i18n"
-    for locale in ("en", "ja", "vi"):
+    for locale in i18n_csv.LOCALES:
         source = REAL_I18N / locale / "common.json"
         target = i18n_dir / locale / "common.json"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -60,15 +60,10 @@ def test_export_build_round_trip_reproduces_shipped_catalogs(tmp_path: Path) -> 
     assert len(i18n_csv.read_translation_csv(csv_path)) == len(rows)
 
     i18n_csv.build_translations(csv_path, i18n_dir)
-    for locale in ("en", "ja", "vi"):
+    for locale in i18n_csv.LOCALES:
         original = (REAL_I18N / locale / "common.json").read_bytes()
         rebuilt = (i18n_dir / locale / "common.json").read_bytes()
         assert rebuilt == original, f"{locale}/common.json changed on round-trip"
-    # ZN was absent: every empty zh cell falls back to English.
-    zh = json.loads((i18n_dir / "zh" / "common.json").read_text(encoding="utf-8"))
-    en = json.loads((REAL_I18N / "en" / "common.json").read_text(encoding="utf-8"))
-    assert zh == en
-    assert (i18n_dir / "zh" / "common.json").read_text(encoding="utf-8").endswith("\n")
 
 
 def test_empty_zh_cells_fall_back_to_english(tmp_path: Path) -> None:

@@ -63,6 +63,7 @@ import { createProfilesStore } from "./profiles";
 import { createReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createSettingsStore, replaySettings } from "./settings";
+import { createTranslationsStore } from "./translations";
 import { trashPipelineCopy } from "./trashPipeline";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
@@ -673,6 +674,24 @@ void app.whenReady().then(() => {
     if (typeof path !== "string") return null;
     profiles.importProfile(await readFile(path, "utf8"));
     return profileList();
+  });
+
+  // "Load a translation file" (plan_phase7.md §11.2); translations.ts checks what is in the file.
+  const translations = createTranslationsStore(
+    join(app.getPath("userData"), "translation-override.json"),
+  );
+  handle("translations:pick-and-load", (event, language) =>
+    translations.pickAndLoad(async () => {
+      const path = await pickPaths(event, {
+        properties: ["openFile"],
+        filters: [{ name: "CSV, JSON", extensions: ["csv", "json"] }],
+      });
+      return typeof path === "string" ? path : null;
+    }, language),
+  );
+  handle("translations:get", () => translations.get());
+  handle("translations:clear", () => {
+    translations.clear();
   });
 
   // Restore after a crash, and the block to blame for an engine crash (plan_phase7.md §12.6).

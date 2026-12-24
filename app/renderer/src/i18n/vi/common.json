@@ -2203,10 +2203,15 @@
   "settings": {
     "theme": "Giao diện",
     "language": "Ngôn ngữ",
+    "language.load_file": "Tải tệp bản dịch",
+    "language.clear_file": "Đặt lại",
+    "language.loaded": "Đang dùng {{file}} cho {{language}} ({{count}} chuỗi).",
+    "language.load_failed": "Không tải được tệp này. Hãy dùng tệp .csv có cột key hoặc tệp .json.",
     "languages": {
       "en": "English",
       "ja": "日本語",
-      "vi": "Tiếng Việt"
+      "vi": "Tiếng Việt",
+      "zh": "简体中文"
     },
     "title": "Cài đặt",
     "show_student_tips": "Hiển thị gợi ý cho sinh viên",

@@ -43,7 +43,7 @@ export interface ProfileSettings {
   recentProjects: string[];
   defaultFolder: string | null;
   /** `null`: whatever this computer is set to. */
-  language: "en" | "ja" | "vi" | null;
+  language: "en" | "ja" | "vi" | "zh" | null;
   theme: "daylight" | "moonlight" | null;
   seenHints: string[];
   /** How often each hint was ignored. */
@@ -128,7 +128,7 @@ const FIELDS: Record<keyof ProfileSettings, Check> = {
   favoriteBlocks: listOf(text),
   recentProjects: listOf(folderPath),
   defaultFolder: either(folderPath, oneOf(null)),
-  language: oneOf("en", "ja", "vi", null),
+  language: oneOf("en", "ja", "vi", "zh", null),
   theme: oneOf("daylight", "moonlight", null),
   seenHints: listOf(text),
   dismissedHints: mapOf(whole(0)),

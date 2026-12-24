@@ -1,0 +1,3225 @@
+{
+  "app": {
+    "name": "VibeChem"
+  },
+  "toolbar": {
+    "label": "运行控制",
+    "run": "运行",
+    "run_selected": "运行到所选模块",
+    "auto_run_on": "自动运行轻量模块：开",
+    "auto_run_off": "自动运行轻量模块：关",
+    "export": "导出",
+    "export_pipeline": "导出流程 (.vcp.json)",
+    "export_project": "导出项目 (.vcz)",
+    "export_project_title": "导出 VibeChem 项目归档",
+    "export_python": "Python 脚本 (.py)",
+    "export_python_title": "导出 Python 脚本",
+    "export_report_html": "报告 (HTML)",
+    "export_report_html_title": "导出 HTML 报告",
+    "export_report_pdf": "报告 (PDF)",
+    "export_report_pdf_title": "导出 PDF 报告",
+    "report_disabled": "请选择一个已完成的模块",
+    "stop": "停止",
+    "focus_mode": "专注模式",
+    "focus_mode_exit": "退出专注模式",
+    "tip": {
+      "run": "全部运行  Ctrl+Enter",
+      "run_disabled": "请先打开项目并添加模块",
+      "stop": "停止运行"
+    },
+    "auto_run": "自动运行"
+  },
+  "execution": {
+    "refuse": {
+      "no_project": "请先打开或新建项目。",
+      "empty_pipeline": "请先在流程中添加模块。",
+      "no_selection": "请先选择模块、组或框。"
+    },
+    "stopped_notice": "已停止。自动运行现已关闭。",
+    "turn_back_on": "重新开启"
+  },
+  "hud": {
+    "pipeline": "流程",
+    "running": "运行中 · {{block}} · {{done}} / {{total}} · {{clock}}",
+    "stopped_at": "停在 {{block}}",
+    "done_clock": "完成 · {{clock}}",
+    "done_blocks_one": "完成 · {{count}} 个模块 · {{clock}}",
+    "done_blocks_other": "完成 · {{count}} 个模块 · {{clock}}"
+  },
+  "canvas": {
+    "label": "流程画布",
+    "fitted": "拟合步骤：从训练行中学习，并在每个交叉验证折中重新拟合",
+    "check_result": "请检查此结果",
+    "leakage_safe": "无数据泄漏",
+    "leakage_safe_tip": "每个拟合步骤仅从各折的训练行中学习；验证数据不会进入模型。",
+    "minimap": "缩略图",
+    "controls": "画布控件",
+    "zoom_in": "放大",
+    "zoom_out": "缩小",
+    "fit_view": "显示全部模块",
+    "run_block": "运行 {{name}}",
+    "run_block_est": "运行 {{name}} · 约 {{est}}",
+    "stop_block": "停止 {{name}}",
+    "edge_label": "从 {{from}} 到 {{to}} 的连接",
+    "tidy": "整理布局",
+    "hand_tool": "抓手工具",
+    "notes_tool": "注释",
+    "notes_text": "文本框",
+    "notes_arrow": "箭头",
+    "note_edit": "注释文字",
+    "note_text": "文字注释：{{text}}",
+    "note_arrow": "箭头注释",
+    "waiting_for": "正在等待 {{name}}",
+    "waits_for_run": "{{name}} 等待运行。点击即可运行。",
+    "port_picker": "选择连接内容",
+    "carries": {
+      "xy": "X 和 Y",
+      "x": "X",
+      "table": "表格",
+      "model": "模型",
+      "transform": "变换",
+      "folds": "折",
+      "results": "结果",
+      "image_cube": "图像立方体"
+    },
+    "lock": {
+      "connect_data": "连接数据",
+      "connect_port": "请连接：{{what}}",
+      "choose_dataset": "导入或选择数据集"
+    },
+    "pill": {
+      "add_inner": "向 {{name}} 添加内层折",
+      "card_one": "{{name}}，{{count}} 项",
+      "card_other": "{{name}}，{{count}} 项",
+      "more_one": "还有 {{count}} 项",
+      "more_other": "还有 {{count}} 项",
+      "add": "添加到 {{name}}",
+      "kfold": "{{k, number}} 折",
+      "choices_one": "{{count, number}} 个选项",
+      "choices_other": "{{count, number}} 个选项",
+      "lv": "潜变量",
+      "accuracy": "准确率",
+      "p_value": "p 值",
+      "range": "{{from}}–{{to}}（步长 {{step}}）"
+    },
+    "exec_group": {
+      "best_of": "择优",
+      "one_of": "任选其一",
+      "all_of": "全部执行",
+      "combinations_one": "{{count, number}} 种组合",
+      "combinations_other": "{{count, number}} 种组合",
+      "options_one": "{{count, number}} 个选项",
+      "options_other": "{{count, number}} 个选项",
+      "unit": "1 个单元",
+      "add_member": "添加另一个模块。",
+      "too_many": "共 {{count, number}} 种组合；上限为 {{limit, number}}。请移除一个模块或部分待尝试的取值。",
+      "winner": "上次运行的最优项：{{name}}",
+      "use_winner": "使用此项：{{name}}",
+      "use_this": "使用此项",
+      "fold": "折叠 {{name}}",
+      "does_not_fit": "此模块不能放入该组。"
+    },
+    "click_to_run": "点击即可运行。",
+    "limit": {
+      "fits": "{{fits, number}} 次拟合。上限：{{limit, number}}。",
+      "values": "需计算 {{values, number}} 个数值。上限：{{limit, number}}。",
+      "memory": "需要 {{needed}} GB 内存；可用 {{free}} GB。"
+    }
+  },
+  "state": {
+    "idle": "尚未运行",
+    "running": "运行中",
+    "done": "已完成",
+    "error": "错误",
+    "queued": "排队中",
+    "stale": "已过期"
+  },
+  "blocks": {
+    "data": {
+      "dataset": {
+        "title": "数据集",
+        "tip": "Brings spectra and their reference values into the pipeline. Start every pipeline with it.",
+        "search": "data, spectra, import, table, samples",
+        "params": {
+          "dataset_id": "Dataset",
+          "output_ports": "Output ports"
+        }
+      },
+      "select": {
+        "title": "选择行/列",
+        "tip": "Keeps or drops rows by sample ID and axis points by wavelength range. The reason you give is written into the dataset history, so excluded samples stay explained.",
+        "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
+        "params": {
+          "row_mode": "Row selection",
+          "row_mode.options.include": "Keep listed rows",
+          "row_mode.options.exclude": "Drop listed rows",
+          "row_sample_ids": "Sample IDs (comma-separated)",
+          "column_mode": "Column selection",
+          "column_mode.options.all": "Keep all",
+          "column_mode.options.include": "Keep ranges",
+          "column_mode.options.exclude": "Drop ranges",
+          "column_ranges": "Wavelength ranges",
+          "reason": "Reason (logged in history)"
+        }
+      },
+      "interpolate": {
+        "title": "插值/重采样",
+        "tip": "Re-evaluates every spectrum on a new axis — the axis of a connected dataset or an evenly spaced linspace. Points inside a missing-data gap are not bridged; outside the data range the fill mode decides.",
+        "search": "interpolate, resample, axis, grid, linspace, common axis",
+        "params": {
+          "target": "Target axis",
+          "target.options.second_input": "Axis of connected dataset",
+          "target.options.linspace": "Evenly spaced (linspace)",
+          "start": "Start",
+          "stop": "Stop",
+          "n_points": "Points",
+          "kind": "Interpolation",
+          "kind.options.linear": "Linear",
+          "kind.options.nearest": "Nearest",
+          "kind.options.cubic": "Cubic",
+          "fill_mode": "Outside the data range",
+          "fill_mode.options.extrapolate": "Extrapolate",
+          "fill_mode.options.nan": "Leave missing (NaN)",
+          "fill_mode.options.edge": "Nearest edge value"
+        }
+      },
+      "average": {
+        "title": "重复样平均",
+        "tip": "Averages the replicate spectra of each group into one row per group (mean or median). You can group by group IDs, classes, a metadata column, sample ID, or all rows, and choose how mixed classes are resolved.",
+        "search": "average, replicates, group, mean, median, collapse",
+        "params": {
+          "method": "Method",
+          "method.options.mean": "Mean",
+          "method.options.median": "Median",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_by.options.sample_id": "Sample ID",
+          "group_by.options.all": "All rows (one spectrum)",
+          "group_column": "Metadata column",
+          "class_conflict": "Mixed classes in group",
+          "class_conflict.options.drop": "Drop classes",
+          "class_conflict.options.majority": "Majority class",
+          "class_conflict.options.first": "First member's class",
+          "class_conflict.options.error": "Stop with error"
+        }
+      },
+      "impute": {
+        "title": "缺失值处理",
+        "tip": "Handles missing values (NaN) in the spectra: fills them from the training rows, drops the affected rows or columns, or stops with an error. Fitted on training rows only, so validation data never leaks in.",
+        "search": "missing, NaN, impute, fill, gap, drop rows, drop columns, detect",
+        "params": {
+          "action": "Action",
+          "action.options.impute": "Fill with statistic",
+          "action.options.remove_rows": "Drop rows",
+          "action.options.remove_columns": "Drop columns",
+          "action.options.error": "Stop with error",
+          "strategy": "Fill statistic",
+          "strategy.options.mean": "Mean",
+          "strategy.options.median": "Median",
+          "strategy.options.most_frequent": "Most frequent",
+          "strategy.options.constant": "Constant",
+          "fill_value": "Fill value"
+        }
+      },
+      "transform_columns": {
+        "title": "列变换",
+        "tip": "Applies log10, ln, square root, a power or 1/x to Y or numeric metadata columns. Use it when reference values are skewed or relate to the spectra along a curve. The spectra stay the same.",
+        "search": "transform, columns, Y, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
+        "params": {
+          "target": "Apply to",
+          "target.tip": "Which columns to transform: the reference values (Y) or numeric metadata.",
+          "target.options.y": "Reference values (y)",
+          "target.options.metadata": "Metadata columns",
+          "columns": "Columns",
+          "columns.tip": "Column names, separated by commas. Leave this empty to transform every Y column; metadata needs at least one name.",
+          "method": "Method",
+          "method.tip": "The function applied to each value after the offset is added. Logarithms need values above 0, the square root needs 0 or more, and 1/x cannot take 0.",
+          "method.options.log10": "log10",
+          "method.options.ln": "ln",
+          "method.options.sqrt": "Square root",
+          "method.options.power": "Power",
+          "method.options.inverse": "Inverse (1/x)",
+          "exponent": "Exponent",
+          "exponent.tip": "The power each value is raised to: 2 squares it, 0.5 takes the square root.",
+          "offset": "Offset",
+          "offset.tip": "Added to every value before the function. Use a small positive number when a column contains zeros and you need a logarithm.",
+          "overwrite": "Replace the columns",
+          "overwrite.tip": "On: the new values replace the old ones. Off: they are added as new columns, for example “protein_log10”."
+        }
+      }
+    },
+    "preprocess": {
+      "snv": {
+        "title": "SNV",
+        "summary": "per spectrum",
+        "tip": "Standard normal variate: centres each spectrum and scales it to unit standard deviation. Use it to remove scatter and baseline offsets in NIR spectra.",
+        "search": "standard normal variate, scatter, normalise, normalize, baseline",
+        "params": {
+          "ddof": "Degrees of freedom (ddof)",
+          "ddof.options.0": "0 (population)",
+          "ddof.options.1": "1 (sample)"
+        }
+      },
+      "savgol": {
+        "title": "Savitzky–Golay",
+        "tip": "Smooths spectra or takes derivatives by fitting a polynomial in a moving window. Derivatives suppress baseline offsets and slopes; windows of 11–21 points are common for NIR.",
+        "search": "SG, Savitzky-Golay, smoothing, derivative, filter",
+        "params": {
+          "window": "Window (points)",
+          "polyorder": "Polynomial order",
+          "deriv": "Derivative order",
+          "mode": "Edge handling",
+          "mode.options.interp": "Fit polynomial at edges",
+          "mode.options.nearest": "Repeat edge value",
+          "mode.options.mirror": "Mirror",
+          "mode.options.constant": "Pad with zeros",
+          "mode.options.wrap": "Wrap around"
+        },
+        "short_title": "Savitzky–Golay"
+      },
+      "msc": {
+        "title": "MSC",
+        "tip": "Multiplicative scatter correction: fits each spectrum to a reference, by default the training mean, and removes offset and scale. Use it for diffuse reflectance spectra of solids and powders.",
+        "search": "multiplicative scatter correction, scatter, EMSC, normalise"
+      },
+      "detrend": {
+        "title": "去趋势",
+        "tip": "Fits a polynomial to each spectrum (degree 2 by default) and subtracts it. Use it to remove sloping or curved baselines, often after SNV.",
+        "search": "baseline, polynomial, trend, offset",
+        "params": {
+          "degree": "Polynomial degree"
+        }
+      },
+      "baseline": {
+        "title": "基线校正",
+        "tip": "Estimates the smooth background under each spectrum and subtracts it. Polynomial, AsLS and airPLS fit a smooth curve, SNIP clips peaks away iteratively, rubber band takes the lower convex hull and linear a straight line through the two end points.",
+        "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
+        "params": {
+          "method": "Method",
+          "method.options.polynomial": "Polynomial",
+          "method.options.als": "AsLS",
+          "method.options.airpls": "airPLS",
+          "method.options.snip": "SNIP",
+          "method.options.rubberband": "Rubber band",
+          "method.options.linear": "Linear",
+          "poly_order": "Polynomial order",
+          "lam": "Smoothness λ",
+          "p": "Asymmetry p",
+          "iterations": "Iterations",
+          "window": "Half-window (points)"
+        }
+      },
+      "cut": {
+        "title": "区间截取",
+        "tip": "Keeps only the chosen ranges of the spectral axis. Use it to drop noisy or uninformative regions.",
+        "search": "range, crop, trim, wavelength, region, select range",
+        "params": {
+          "ranges": "Ranges to keep"
+        }
+      },
+      "mean_centre": {
+        "title": "均值中心化",
+        "tip": "Subtracts the mean spectrum of the training rows from every spectrum. It is the usual step before PCA or PLS.",
+        "search": "mean centre, mean center, centering, centring, MC",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
+      },
+      "autoscale": {
+        "title": "自标度化",
+        "tip": "Centres each variable and divides it by its standard deviation, both learned from the training rows. Use it when small signals should count as much as large ones; it also amplifies noise.",
+        "search": "standardise, standardize, unit variance, z-score, UV scaling",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
+      },
+      "pareto": {
+        "title": "Pareto 标度化",
+        "tip": "Centres each variable and divides it by the square root of its standard deviation. It is a middle way between mean centring and autoscaling.",
+        "search": "Pareto, scaling, square root, standard deviation",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
+      },
+      "smooth": {
+        "title": "平滑",
+        "tip": "Reduces noise by replacing each point with a Gaussian-weighted mean, a moving average or the median of its neighbours. The median keeps sharp bands and removes isolated spikes best.",
+        "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
+        "params": {
+          "method": "Method",
+          "method.options.gaussian": "Gaussian",
+          "method.options.moving_average": "Moving average",
+          "method.options.median": "Median",
+          "sigma": "Width σ (points)",
+          "window": "Window (points)"
+        }
+      },
+      "convert": {
+        "title": "信号转换",
+        "tip": "Converts transmittance to absorbance (−log T) and back, or reflectance to log(1/R) or Kubelka–Munk. Values must be fractions; scale percent data by 0.01 first with Shift and scale.",
+        "search": "absorbance, transmittance, reflectance, log(1/R), Kubelka-Munk, KM, convert, units",
+        "params": {
+          "conversion": "Conversion",
+          "conversion.options.transmittance_to_absorbance": "Transmittance → absorbance",
+          "conversion.options.absorbance_to_transmittance": "Absorbance → transmittance",
+          "conversion.options.reflectance_to_log_inverse": "Reflectance → log(1/R)",
+          "conversion.options.reflectance_to_kubelka_munk": "Reflectance → Kubelka–Munk"
+        }
+      },
+      "shift_scale": {
+        "title": "平移与缩放",
+        "tip": "Multiplies every value by a factor and adds an offset. Use it to change units, for example percent to fraction with factor 0.01.",
+        "search": "shift, scale, offset, multiply, factor, percent, units",
+        "params": {
+          "offset": "Offset",
+          "scale": "Factor"
+        }
+      },
+      "range_scale": {
+        "title": "区间标度化",
+        "tip": "Centres each variable and divides it by its range (maximum − minimum), both learned from the training rows. Like autoscaling, it gives small and large signals similar weight.",
+        "search": "range scaling, range, scaling, max-min, span",
+        "params": {
+          "target": "Apply to",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)"
+        }
+      },
+      "normalise": {
+        "title": "归一化",
+        "tip": "Divides every spectrum by a single number: its sum, its maximum, its minimum or a metadata value. Use it when the total signal should be comparable across samples.",
+        "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
+        "params": {
+          "method": "Method",
+          "method.options.vector": "Vector (unit length)",
+          "method.options.min_max": "Min–max",
+          "method.options.area": "Area (sum)",
+          "method.options.attribute": "Metadata value",
+          "attribute": "Metadata key"
+        }
+      },
+      "normalise_reference": {
+        "title": "参比归一化",
+        "tip": "Divides every spectrum point-by-point by a reference spectrum (the training mean by default, or a supplied reference). Use it when the same relative shape matters but absolute levels vary.",
+        "search": "normalise by reference, normalize, pointwise, vector normalisation"
+      },
+      "emsc": {
+        "title": "EMSC",
+        "tip": "Extended multiplicative signal correction: fits each spectrum to a reference plus a polynomial baseline and optional interference terms. Use it when scatter, baseline and known interferences all need to be corrected together.",
+        "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial, interference",
+        "params": {
+          "order": "Polynomial order",
+          "scaling": "Scale reference to each spectrum"
+        }
+      },
+      "despike": {
+        "title": "尖峰去除",
+        "tip": "Detects and replaces cosmic-ray spikes in Raman or LIBS spectra. Two methods: Whitaker & Hayes (2018) uses modified z-scores of the first differences; Coca-López (2024) finds narrow peaks. Both leave non-spike points exactly as they were.",
+        "search": "spike, cosmic ray, despike, Raman, LIBS, Whitaker, Hayes, Coca-Lopez, artifact",
+        "params": {
+          "method": "Method",
+          "method.options.whitaker_hayes": "Whitaker & Hayes (z-score of differences)",
+          "method.options.coca_lopez": "Coca-López (peak width)",
+          "max_width": "Max spike width (channels)",
+          "threshold": "Modified z-score threshold",
+          "window": "Replacement window (points)",
+          "width": "Maximum spike width (axis units)",
+          "prominence": "Minimum peak prominence"
+        }
+      },
+      "pca_denoise": {
+        "title": "PCA 去噪",
+        "tip": "Reconstructs each spectrum from the first N principal components of the training data, discarding higher components that are mostly noise. Fitted on the training rows, applied to all. Use it when the signal is low-rank and noise is spread over many small components.",
+        "search": "PCA, denoise, principal component, noise, reconstruction, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components"
+        }
+      },
+      "scale": {
+        "title": "标度化",
+        "tip": "Centres or scales each variable in one block: mean centring, autoscaling, Pareto, range scaling, or a fixed shift and scale. Means and spreads are learned from the training rows only.",
+        "search": "scale, scaling, mean centre, mean center, mean centring, mean centering, MC, autoscale, autoscaling, standardise, standardize, unit variance, UV scaling, z-score, Pareto, range scaling, max-min, shift and scale, offset, factor, units",
+        "params": {
+          "method": "Method",
+          "method.tip": "Autoscale gives every variable equal weight, Pareto is milder, and Range divides by maximum − minimum. Mean centre only subtracts the mean. Shift and scale uses your own fixed numbers.",
+          "method.options.mean_centre": "Mean centre",
+          "method.options.autoscale": "Autoscale",
+          "method.options.pareto": "Pareto",
+          "method.options.range_scale": "Range",
+          "method.options.shift_scale": "Shift and scale",
+          "target": "Apply to",
+          "target.tip": "Scale the spectra (X) or the reference values (y).",
+          "target.options.X": "Spectra (X)",
+          "target.options.y": "Reference values (y)",
+          "offset": "Offset",
+          "offset.tip": "Added to every value after it is multiplied by the factor.",
+          "scale": "Factor",
+          "scale.tip": "Every value is multiplied by this number, for example 0.01 to turn percent into a fraction. It cannot be 0 for reference values (y)."
+        }
+      }
+    },
+    "explore": {
+      "pca": {
+        "title": "PCA",
+        "tip": "Finds the few directions that explain most of the variation between spectra. Use it to see groups, trends and unusual samples (T² and Q).",
+        "search": "PCA, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "confidence": "Confidence level of the limits"
+        }
+      },
+      "hierarchical": {
+        "title": "层次聚类",
+        "tip": "Groups similar spectra step by step into a dendrogram tree and cuts it into clusters by count or merge height.",
+        "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
+        "params": {
+          "linkage": "Linkage method",
+          "linkage.options.ward": "Ward (minimum variance)",
+          "linkage.options.average": "Average (UPGMA)",
+          "linkage.options.complete": "Complete (maximum)",
+          "linkage.options.single": "Single (minimum)",
+          "linkage.options.weighted": "Weighted (WPGMA)",
+          "metric": "Distance metric",
+          "metric.options.euclidean": "Euclidean",
+          "metric.options.correlation": "Correlation (1 − r)",
+          "metric.options.cosine": "Cosine",
+          "metric.options.cityblock": "Manhattan (cityblock)",
+          "cut_mode": "Cut tree by",
+          "cut_mode.options.n_clusters": "Number of clusters",
+          "cut_mode.options.height": "Merge height",
+          "n_clusters": "Clusters",
+          "height": "Cut height",
+          "optimal_ordering": "Optimal leaf ordering"
+        }
+      },
+      "kmeans": {
+        "title": "k 均值聚类",
+        "tip": "Partitions spectra into k clusters around learned centroids. Centroids are fitted on training rows only, so new spectra can be assigned without refitting.",
+        "search": "k-means, kmeans, clustering, centroids, partition, unsupervised",
+        "params": {
+          "n_clusters": "Clusters (k)",
+          "init": "Initialisation",
+          "init.options.k-means++": "k-means++",
+          "init.options.random": "Random",
+          "n_init": "Restarts (n_init)",
+          "max_iter": "Maximum iterations",
+          "seed": "Random seed"
+        }
+      },
+      "correlation": {
+        "title": "相关性",
+        "tip": "Computes Pearson or Spearman correlation between every wavelength and Y (correlation spectrum), or correlation matrices between samples or wavelengths.",
+        "search": "correlation, pearson, spearman, correlation spectrum, heatmap, matrix, r",
+        "params": {
+          "mode": "Correlation target",
+          "mode.options.spectrum": "Wavelengths vs Y (spectrum)",
+          "mode.options.samples": "Samples vs samples (matrix)",
+          "mode.options.variables": "Wavelengths vs wavelengths (matrix)",
+          "method": "Correlation method",
+          "method.options.pearson": "Pearson (linear)",
+          "method.options.spearman": "Spearman (rank)"
+        }
+      },
+      "snr": {
+        "title": "分组信噪比",
+        "tip": "Computes the signal-to-noise ratio (mean divided by SD), mean, or SD across replicate spectra in each group.",
+        "search": "SNR, signal to noise, noise, replicates, standard deviation, quality",
+        "params": {
+          "output": "Output spectrum",
+          "output.options.snr": "Signal-to-noise ratio (mean / SD)",
+          "output.options.mean": "Group mean",
+          "output.options.std": "Group SD",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_by.options.all": "All rows (one group)",
+          "group_column": "Metadata column",
+          "ddof": "Degrees of freedom (ddof)",
+          "ddof.options.0": "0 (population)",
+          "ddof.options.1": "1 (sample)"
+        }
+      },
+      "integrate": {
+        "title": "谱带积分",
+        "tip": "Measures band area, peak height, peak position, or intensity at a wavelength for each spectrum over one or more spectral ranges.",
+        "search": "integrate, band integration, peak area, peak height, peak position, trapezoid",
+        "params": {
+          "method": "Measurement",
+          "method.options.area_baseline": "Area above linear baseline",
+          "method.options.area_baseline_abs": "Absolute area from baseline",
+          "method.options.area_separate_baseline": "Area above separate baseline",
+          "method.options.area_zero": "Area from zero",
+          "method.options.peak_height_baseline": "Peak height above baseline",
+          "method.options.peak_height_zero": "Peak height from zero",
+          "method.options.peak_position_baseline": "Peak position (baseline subtracted)",
+          "method.options.peak_position_zero": "Peak position (from zero)",
+          "method.options.value_at": "Value at nearest wavelength",
+          "ranges": "Spectral bands",
+          "baseline_ranges": "Baseline anchor ranges"
+        }
+      }
+    },
+    "model": {
+      "pls": {
+        "title": "PLS 回归",
+        "tip": "Predicts reference values from spectra through a few latent variables. It is the usual calibration model for concentrations and other properties.",
+        "search": "PLS, PLSR, partial least squares, regression, calibration",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "scale": "Scale to unit variance",
+          "algorithm": "Algorithm",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS"
+        },
+        "short_title": "PLSR"
+      },
+      "plsda": {
+        "title": "PLS-DA",
+        "tip": "Assigns samples to classes with a PLS model. Use it to tell groups apart, such as materials or origins.",
+        "search": "PLS-DA, discriminant analysis, classification, partial least squares",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number"
+        },
+        "short_title": "PLS-DA"
+      },
+      "pcr": {
+        "title": "主成分回归",
+        "tip": "Predicts reference values from spectra with principal components: first it finds the main directions of variation in the spectra, then fits a linear regression on them. A simple, stable calibration model.",
+        "search": "PCR, principal component regression, PCA regression, regression, calibration",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "n_components_mode": "PC choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number"
+        },
+        "short_title": "PCR"
+      },
+      "mlr": {
+        "title": "多元线性回归",
+        "tip": "Fits a straight-line equation with one coefficient per wavelength and an intercept. It needs fewer wavelength variables than training samples, so select or cut the variables first.",
+        "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
+        "params": {}
+      },
+      "ridge": {
+        "title": "岭回归",
+        "tip": "Predicts reference values with a straight-line model whose coefficients are kept small by an L2 penalty, so it copes with many correlated wavelengths. The penalty strength (alpha) is best chosen by grid search or nested cross-validation; more wavelengths than samples is allowed.",
+        "search": "Ridge, ridge regression, L2, regularised regression, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)"
+        }
+      },
+      "lasso": {
+        "title": "Lasso 回归",
+        "tip": "Predicts reference values with a straight-line model whose L1 penalty sets weak coefficients to exactly zero, selecting a few wavelengths. The penalty strength (alpha) is best chosen by grid search or nested cross-validation.",
+        "search": "Lasso, L1, sparse regression, variable selection, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)",
+          "max_iter": "Maximum iterations"
+        }
+      },
+      "elastic_net": {
+        "title": "弹性网络回归",
+        "tip": "Predicts reference values with a straight-line model that mixes Lasso and Ridge penalties, keeping some coefficients at zero while sharing correlated wavelengths. The penalty strength (alpha) and L1 share (l1_ratio) are best chosen by grid search or nested cross-validation.",
+        "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
+        "params": {
+          "alpha": "Penalty strength (alpha)",
+          "l1_ratio": "L1 share (l1_ratio)",
+          "max_iter": "Maximum iterations"
+        }
+      },
+      "lda": {
+        "title": "线性判别分析",
+        "tip": "Separates classes with straight boundaries from one linear score per class. A simple classifier for well-separated groups.",
+        "search": "LDA, linear discriminant analysis, classification, discriminant",
+        "params": {
+          "solver": "Solver",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Least squares",
+          "solver.options.eigen": "Eigenvalue decomposition",
+          "shrinkage": "Shrinkage",
+          "shrinkage.options.none": "None",
+          "shrinkage.options.auto": "Automatic (Ledoit–Wolf)"
+        }
+      },
+      "qda": {
+        "title": "二次判别分析",
+        "tip": "Separates each class with its own covariance matrix, giving curved boundaries. Needs enough samples per class.",
+        "search": "QDA, quadratic discriminant analysis, classification, discriminant",
+        "params": {
+          "reg_param": "Regularisation (0–1)"
+        }
+      },
+      "pca_lda": {
+        "title": "PCA-LDA",
+        "tip": "Projects spectra on principal components, then separates the classes with linear discriminant analysis. Tune the number of components by validation.",
+        "search": "PCA-LDA, principal component discriminant analysis, classification, dimensionality reduction",
+        "params": {
+          "n_components": "Principal components (PCs)",
+          "n_components_mode": "PC choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "solver": "Solver",
+          "solver.options.svd": "SVD",
+          "solver.options.lsqr": "Least squares",
+          "solver.options.eigen": "Eigenvalue decomposition",
+          "shrinkage": "Shrinkage",
+          "shrinkage.options.none": "None",
+          "shrinkage.options.auto": "Automatic (Ledoit–Wolf)"
+        }
+      },
+      "knn": {
+        "title": "k 近邻",
+        "tip": "Assigns each spectrum to the class most common among its k nearest training spectra. Simple and local, but sensitive to scaling.",
+        "search": "kNN, k-nearest neighbours, classification, distance",
+        "params": {
+          "n_neighbors": "Neighbours (k)",
+          "weights": "Vote weights",
+          "weights.options.uniform": "Equal weights",
+          "weights.options.distance": "Inverse distance",
+          "metric": "Distance metric",
+          "metric.options.euclidean": "Euclidean",
+          "metric.options.manhattan": "Manhattan",
+          "metric.options.cosine": "Cosine"
+        }
+      },
+      "simca": {
+        "title": "SIMCA",
+        "tip": "Fits a separate principal component model to each class. A spectrum can fit no class or several classes; acceptance is data-driven by default.",
+        "search": "SIMCA, DD-SIMCA, soft independent modelling of class analogy, class modelling, authentication, classification",
+        "params": {
+          "n_components": "Principal components per class",
+          "acceptance": "Acceptance rule",
+          "acceptance.options.dd_simca": "Data-driven (DD-SIMCA)",
+          "acceptance.options.classic": "Classic T² and Q limits",
+          "alpha": "Type I error (alpha)"
+        }
+      }
+    },
+    "validate": {
+      "kfold": {
+        "title": "k 折交叉验证",
+        "tip": "Splits the samples into k folds and leaves each fold out once. 5 or 10 folds are common; use group k-fold when you have replicates.",
+        "search": "CV, k-fold, cross-validation, folds",
+        "params": {
+          "k": "Folds (k)",
+          "shuffle": "Shuffle rows",
+          "seed": "Random seed"
+        }
+      },
+      "cv": {
+        "title": "交叉验证",
+        "tip": "Refits a PLS or PLS-DA model on each fold and suggests the number of latent variables. Connect it to a model and a fold block.",
+        "search": "CV, cross-validation, validation, RMSECV",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning"
+        }
+      },
+      "venetian_blinds": {
+        "title": "百叶窗交叉验证",
+        "tip": "Puts every k-th row into the same fold, following the row order. Use it when rows are sorted by reference value and neighbouring rows are not replicates.",
+        "search": "CV, venetian blinds, interleaved, cross-validation",
+        "params": {
+          "k": "Folds (k)"
+        }
+      },
+      "contiguous_blocks": {
+        "title": "连续块交叉验证",
+        "tip": "Cuts the rows, in their order, into k unbroken blocks. Use it when neighbouring rows are related, as in time series.",
+        "search": "CV, contiguous blocks, consecutive, cross-validation",
+        "params": {
+          "k": "Folds (k)"
+        }
+      },
+      "loo": {
+        "title": "留一法交叉验证",
+        "tip": "Leaves out one sample, or one group, at a time. Use it for very small data sets; the error can look optimistic when samples are alike.",
+        "search": "CV, LOO, leave-one-out, jackknife, cross-validation"
+      },
+      "repeated_kfold": {
+        "title": "重复 k 折交叉验证",
+        "tip": "Runs k-fold cross-validation several times with new random folds. Use it to see how much the error depends on the split.",
+        "search": "CV, repeated, k-fold, cross-validation",
+        "params": {
+          "k": "Folds (k)",
+          "repeats": "Repeats",
+          "seed": "Random seed"
+        }
+      },
+      "group_kfold": {
+        "title": "分组 k 折交叉验证",
+        "tip": "Keeps all rows of a group in the same fold. Use it for replicates or batches that must not appear in both training and validation.",
+        "search": "CV, group, k-fold, replicates, cross-validation",
+        "params": {
+          "k": "Folds (k)",
+          "shuffle": "Shuffle rows",
+          "seed": "Random seed",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column"
+        }
+      },
+      "grid_search": {
+        "title": "预处理网格搜索",
+        "tip": "Cross-validates every candidate preprocessing chain and ranks them. Its best score is optimistic; use nested cross-validation to report an error.",
+        "search": "grid search, tuning, optimise, optimize, preprocessing, compare",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning",
+          "search_space": "Search space",
+          "n_jobs": "Parallel workers"
+        }
+      },
+      "nested_cv": {
+        "title": "嵌套交叉验证",
+        "tip": "Chooses preprocessing and latent variables inside each outer fold, then tests that choice on the fold left out. Use it to report an honest error after tuning.",
+        "search": "CV, nested, double cross-validation, tuning",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning",
+          "search_space": "Search space",
+          "n_jobs": "Parallel workers",
+          "inner_folds": "Inner folds"
+        }
+      },
+      "monte_carlo": {
+        "title": "蒙特卡罗交叉验证",
+        "tip": "Draws many independent random train/validation splits with a fixed test share. Keeps whole groups together when group-aware is on.",
+        "search": "MCCV, Monte Carlo, shuffle split, repeated random subsampling, CV",
+        "params": {
+          "n_splits": "Number of splits",
+          "size_by": "Validation set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Validation fraction",
+          "n_test": "Validation samples",
+          "group_aware": "Keep groups together",
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
+          "seed": "Random seed"
+        }
+      },
+      "test_set": {
+        "title": "外部测试集",
+        "tip": "Evaluates a fitted model on held-out or external test spectra without refitting it. Rejects any overlap with the model's training rows.",
+        "search": "external, test set, holdout, RMSEP, prediction error, validation",
+        "params": {
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio"
+        }
+      },
+      "permutation": {
+        "title": "置换检验",
+        "tip": "Shuffles the reference values repeatedly and refits the pipeline on each fold to check whether the model beats chance. Use it to rule out overfitting on small or noisy data.",
+        "search": "permutation, Y-randomisation, Y-scrambling, randomisation, overfitting, validation",
+        "params": {
+          "n_permutations": "Permutations",
+          "seed": "Random seed",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds"
+        }
+      },
+      "compare": {
+        "title": "模型比较",
+        "tip": "Compares two or more models sample by sample with van der Voet's randomisation test, a paired t-test and the Wilcoxon signed-rank test, correcting p-values across pairs.",
+        "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
+        "params": {
+          "y_column": "y column",
+          "alpha": "Significance level",
+          "n_perm": "Randomisations",
+          "seed": "Random seed"
+        }
+      },
+      "iso12099": {
+        "title": "ISO 12099 偏差与斜率检验",
+        "tip": "Tests whether a prediction table has a significant bias and whether its reference-on-prediction slope differs from 1, following ISO 12099:2010.",
+        "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
+        "params": {
+          "y_column": "y column",
+          "alpha": "Significance level"
+        }
+      },
+      "validation": {
+        "title": "验证",
+        "tip": "Runs cross-validation, a test set or a permutation test for one or more wired models in one node, choosing latent variables and preprocessing inside the folds.",
+        "search": "validation, CV, cross-validation, test set, permutation, folds, nested, RMSECV, RMSEP",
+        "params": {
+          "aggregation": "Combine folds",
+          "aggregation.options.pooled": "Pooled",
+          "aggregation.options.fold_mean": "Mean over folds",
+          "lv_rule": "LV selection rule",
+          "lv_rule.options.global_min": "Global minimum",
+          "lv_rule.options.one_se": "One standard error",
+          "lv_rule.options.ttest": "Paired t-test",
+          "lv_rule.options.wold": "Wold's R criterion",
+          "lv_rule.options.haaland_thomas": "Haaland–Thomas F-test",
+          "lv_rule.options.van_der_voet": "Van der Voet randomisation test",
+          "alpha": "Significance level (t-test)",
+          "wold_threshold": "Wold's R threshold",
+          "f_alpha": "Significance level (F-test)",
+          "randomisation_alpha": "Significance level (randomisation)",
+          "n_randomisations": "Randomisations",
+          "micro_metrics": "Micro-averaged metrics",
+          "severe_imbalance_ratio": "Severe class imbalance ratio",
+          "y_variance_ratio": "y variance ratio warning",
+          "tests": "Tests"
+        }
+      }
+    },
+    "split": {
+      "kennard_stone": {
+        "title": "Kennard–Stone 划分",
+        "tip": "Picks training samples spread evenly over the spectra; the rest form the test set. Use it for a calibration set that covers the whole range, and expect the test set to be easier than new samples.",
+        "search": "KS, Kennard-Stone, train test split, calibration set",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "start": "Start from",
+          "start.options.most_distant": "Two most distant samples",
+          "start.options.nearest_mean": "Sample nearest the mean",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
+      },
+      "spxy": {
+        "title": "SPXY 划分",
+        "tip": "Like Kennard–Stone, but spreads the training samples over spectra and reference values together. Use it for regression when both ranges should be covered.",
+        "search": "SPXY, train test split, x-y distance, calibration set",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "start": "Start from",
+          "start.options.most_distant": "Two most distant samples",
+          "start.options.nearest_mean": "Sample nearest the mean",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
+      },
+      "random": {
+        "title": "随机划分",
+        "tip": "Divides the samples at random into a training set and a test set, optionally stratified. Use it as a simple hold-out test.",
+        "search": "random, shuffle, train test split, holdout",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "stratify": "Stratify by",
+          "stratify.options.none": "None",
+          "stratify.options.classes": "Classes",
+          "stratify.options.y": "y bins",
+          "n_bins": "y bins",
+          "seed": "Random seed"
+        }
+      },
+      "duplex": {
+        "title": "Duplex 划分",
+        "tip": "Builds training and test sets that both cover the spectral space by alternating farthest-point picks (Snee 1977).",
+        "search": "Duplex, Snee, train test split, calibration, validation",
+        "params": {
+          "size_by": "Test set size by",
+          "size_by.options.fraction": "Fraction",
+          "size_by.options.count": "Count",
+          "test_fraction": "Test fraction",
+          "n_test": "Test samples",
+          "group_aware": "Keep groups together",
+          "space": "Distance space",
+          "space.options.x": "Spectra (X)",
+          "space.options.pca": "PCA scores",
+          "variance": "PCA variance kept"
+        }
+      },
+      "by_group": {
+        "title": "按组划分",
+        "tip": "Holds out whole groups (batches, replicates or metadata groups) by name or by seeded random draw so no group spans training and test.",
+        "search": "group split, batch holdout, leave batch out, train test split",
+        "params": {
+          "group_by": "Group by",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.classes": "Classes",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
+          "select_by": "Choose test groups by",
+          "select_by.options.groups": "Named groups",
+          "select_by.options.fraction": "Fraction",
+          "select_by.options.count": "Count",
+          "test_groups": "Test group names",
+          "test_fraction": "Test group fraction",
+          "n_test": "Test groups",
+          "seed": "Random seed"
+        }
+      },
+      "by_column": {
+        "title": "按列划分",
+        "tip": "Splits rows using an existing metadata column (for example train and test labels). Refuses splits that break a replicate group when group-aware is on.",
+        "search": "column split, user column, metadata split, predefined split, holdout",
+        "params": {
+          "column": "Split column",
+          "train_value": "Training label",
+          "test_value": "Test label",
+          "group_aware": "Keep groups together"
+        }
+      }
+    },
+    "select": {
+      "vip": {
+        "title": "按 VIP 选择变量",
+        "tip": "Keeps the wavelengths whose VIP score is above the threshold, using a PLS model fitted on the training spectra. Wavelengths below the threshold are removed.",
+        "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "threshold": "VIP threshold"
+        }
+      },
+      "selectivity_ratio": {
+        "title": "选择性比率筛选",
+        "tip": "Rates each wavelength by how much of it the target projection of a PLS model explains, and keeps those above the F-test critical value or a set selectivity ratio.",
+        "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "criterion": "Threshold rule",
+          "criterion.options.f_test": "F-test",
+          "criterion.options.threshold": "Fixed selectivity ratio",
+          "alpha": "Significance level (F-test)",
+          "threshold": "Selectivity ratio threshold"
+        }
+      },
+      "jackknife": {
+        "title": "刀切法筛选",
+        "tip": "Tests each wavelength's PLS coefficient against its jackknife standard error from cross-validation segments (groups stay together), and keeps the wavelengths whose test value is above the threshold.",
+        "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "t_threshold": "|t| threshold",
+          "iterative": "Remove insignificant variables step by step"
+        }
+      },
+      "ipls": {
+        "title": "区间 PLS 筛选",
+        "tip": "Splits the wavelengths into contiguous intervals and adds intervals one by one (forward) or removes them one by one (backward) while the cross-validated PLS error improves, using whole groups as segments when groups are set.",
+        "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "n_intervals": "Number of intervals",
+          "direction": "Search direction",
+          "direction.options.forward": "Forward (add intervals)",
+          "direction.options.backward": "Backward (remove intervals)"
+        }
+      },
+      "spa": {
+        "title": "连续投影算法筛选",
+        "tip": "Builds chains of wavelengths that are as little collinear as possible by projecting them in turn, and keeps the chain and length with the lowest cross-validated MLR error.",
+        "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
+        "params": {
+          "n_segments": "Cross-validation segments",
+          "max_variables": "Maximum variables in a chain"
+        }
+      },
+      "cars": {
+        "title": "竞争性自适应重加权采样",
+        "tip": "Runs repeated random PLS fits where wavelengths are ranked by coefficient size and drawn by competition, and keeps the subset with the lowest cross-validated error.",
+        "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
+        "params": {
+          "n_components": "Latent variables (LVs)",
+          "n_components_mode": "LV choice",
+          "n_components_mode.options.search_max": "Choose by validation, up to this number",
+          "n_components_mode.options.fixed": "Use exactly this number",
+          "n_segments": "Cross-validation segments",
+          "n_runs": "Monte-Carlo runs",
+          "sample_ratio": "Fraction of units per run",
+          "seed": "Random seed"
+        }
+      }
+    },
+    "stats": {
+      "describe": {
+        "title": "描述性统计",
+        "tip": "Summarises the selected series by group: mean, standard deviation, standard error, t confidence interval, median, quartiles, range, skewness and kurtosis.",
+        "search": "describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.all": "All rows (one group)",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "confidence": "Confidence level"
+        }
+      },
+      "normality": {
+        "title": "正态性与方差检验",
+        "tip": "Tests normality of each group with Shapiro-Wilk, or homogeneity of group variances with Levene's test (median, mean or trimmed center).",
+        "search": "normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "alpha": "Significance level (alpha)",
+          "group_by.options.all": "All rows (one group)",
+          "test": "Test",
+          "test.options.shapiro": "Shapiro-Wilk normality",
+          "test.options.levene": "Levene variance homogeneity",
+          "center": "Levene center",
+          "center.options.median": "Median (Brown-Forsythe)",
+          "center.options.mean": "Mean",
+          "center.options.trimmed": "Trimmed mean"
+        }
+      },
+      "group_tests": {
+        "title": "参数组间检验",
+        "tip": "Runs one-sample, independent (Welch or Student) or paired t-tests, one-way or two-way ANOVA with Type I/II/III sums of squares, and optional Tukey HSD comparisons.",
+        "search": "t-test, ANOVA, Tukey HSD, group comparison, parametric, Welch, Student",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "alpha": "Significance level (alpha)",
+          "test": "Test",
+          "test.options.ttest_1samp": "One-sample t-test",
+          "test.options.ttest_ind": "Independent two-sample t-test",
+          "test.options.ttest_paired": "Paired t-test",
+          "test.options.anova_oneway": "One-way ANOVA",
+          "test.options.anova_twoway": "Two-way ANOVA",
+          "factor_b_by": "Second factor (B) by",
+          "factor_b_by.options.classes": "Classes",
+          "factor_b_by.options.group_ids": "Group IDs",
+          "factor_b_by.options.metadata": "Metadata column",
+          "factor_b_column": "Factor B metadata column",
+          "popmean": "Population mean (mu)",
+          "equal_var": "Assume equal variances (Student)",
+          "alternative": "Alternative hypothesis",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less than",
+          "alternative.options.greater": "Greater than",
+          "ss_type": "Sum of squares type",
+          "ss_type.options.1": "Type I (sequential)",
+          "ss_type.options.2": "Type II (hierarchical)",
+          "ss_type.options.3": "Type III (marginal, sum-to-zero)",
+          "tukey_hsd": "Tukey HSD pairwise comparisons"
+        }
+      },
+      "rank_tests": {
+        "title": "秩检验",
+        "tip": "Non-parametric comparisons: Mann-Whitney U, Wilcoxon signed-rank, or Kruskal-Wallis H.",
+        "search": "rank, non-parametric, Mann-Whitney, Wilcoxon, Kruskal-Wallis, median",
+        "params": {
+          "target": "Series",
+          "target.options.y": "Y values",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "Wavelength column",
+          "column": "Column",
+          "wavelength": "Wavelength",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Group IDs",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Group metadata column",
+          "alpha": "Significance level (alpha)",
+          "test": "Test",
+          "test.options.mann_whitney": "Mann-Whitney U",
+          "test.options.wilcoxon": "Wilcoxon signed-rank",
+          "test.options.kruskal": "Kruskal-Wallis H",
+          "alternative": "Alternative hypothesis",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less than",
+          "alternative.options.greater": "Greater than"
+        }
+      },
+      "correlation": {
+        "title": "相关性检验",
+        "tip": "Tests the association between two chosen series (Y columns, metadata or wavelength columns) with Pearson or Spearman correlation.",
+        "search": "correlation, Pearson, Spearman, association, significance, p-value",
+        "params": {
+          "method": "Correlation method",
+          "method.options.pearson": "Pearson (linear)",
+          "method.options.spearman": "Spearman (rank)",
+          "x_target": "X series",
+          "x_target.options.y": "Y values",
+          "x_target.options.metadata": "Metadata column",
+          "x_target.options.wavelength": "Wavelength column",
+          "x_column": "X column",
+          "x_wavelength": "X wavelength",
+          "y_target": "Y series",
+          "y_target.options.y": "Y values",
+          "y_target.options.metadata": "Metadata column",
+          "y_target.options.wavelength": "Wavelength column",
+          "y_column": "Y column",
+          "y_wavelength": "Y wavelength",
+          "alternative": "Alternative hypothesis",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less than",
+          "alternative.options.greater": "Greater than",
+          "confidence": "Confidence level",
+          "alpha": "Significance level (alpha)"
+        }
+      }
+    },
+    "plot": {
+      "spectra": {
+        "title": "光谱图",
+        "tip": "Draws every spectrum, or the mean of each group with an SD band, over the spectral axis. Colour by a table column, cut to a wavelength range and convert the display unit.",
+        "search": "spectra, spectrum, plot, line, mean, sd, colour by, wavelength range, invert axis",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "color_by": "Colour by",
+          "show": "Show",
+          "show.options.spectra": "Spectra",
+          "show.options.mean": "Group mean",
+          "show.options.both": "Spectra and mean",
+          "show_sd": "Show SD band",
+          "x_range": "Wavelength range",
+          "x_unit": "Display unit",
+          "x_unit.options.input": "Input unit",
+          "x_unit.options.nm": "Wavelength (nm)",
+          "x_unit.options.cm-1": "Wavenumber (cm⁻¹)",
+          "x_unit.options.um": "Wavelength (µm)",
+          "invert_x": "Invert X axis"
+        }
+      },
+      "scatter": {
+        "title": "散点图",
+        "tip": "Plots one point per row from two numeric columns, optionally coloured, sized or labelled by other columns and split into panels. Presets fill in PCA scores or predicted-versus-measured columns with a 1:1 line.",
+        "search": "scatter, points, xy, pca scores, predicted vs measured, colour, size, labels",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "preset": "Preset",
+          "preset.options.custom": "Custom",
+          "preset.options.pca_scores": "PCA scores",
+          "preset.options.predicted_vs_measured": "Predicted vs measured",
+          "x": "X column",
+          "y": "Y column",
+          "color_by": "Colour by",
+          "size_by": "Size by",
+          "label_by": "Label by",
+          "subplot_by": "Panel by"
+        }
+      },
+      "box": {
+        "title": "箱线图",
+        "tip": "Summarises each group with quartiles, a 1.5 IQR whisker range and optional notches, mean marker and sample points. Values outside the whiskers are always listed as outliers.",
+        "search": "box, boxplot, quartiles, median, outliers, distribution, group",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "value": "Value column",
+          "group_by": "Group by",
+          "show_points": "Show all points",
+          "show_mean": "Show mean",
+          "notch": "Notched median interval",
+          "subplot_by": "Panel by"
+        }
+      },
+      "violin": {
+        "title": "小提琴图",
+        "tip": "Draws the kernel density and quartiles of each group as a violin shape, optionally with sample points. Bandwidth follows Scott, Silverman or a custom factor; a constant group keeps its box without a density.",
+        "search": "violin, density, kde, distribution, bandwidth, group, quartiles",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "value": "Value column",
+          "group_by": "Group by",
+          "show_points": "Show all points",
+          "bandwidth": "Bandwidth",
+          "bandwidth.options.scott": "Scott",
+          "bandwidth.options.silverman": "Silverman",
+          "bandwidth.options.custom": "Custom factor",
+          "bandwidth_factor": "Bandwidth factor",
+          "subplot_by": "Panel by"
+        }
+      },
+      "distribution": {
+        "title": "直方图",
+        "tip": "Bins each group on shared edges and draws counts or densities as bars, optionally with a normal curve or kernel density. Choose automatic bin counts or a fixed number of bins.",
+        "search": "histogram, distribution, bins, density, normal curve, kde, frequency",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "value": "Value column",
+          "group_by": "Group by",
+          "bin_rule": "Bin rule",
+          "bin_rule.options.auto": "Automatic",
+          "bin_rule.options.count": "Fixed count",
+          "bins": "Bins",
+          "curve": "Overlay curve",
+          "curve.options.none": "None",
+          "curve.options.normal": "Normal",
+          "curve.options.kde": "Kernel density",
+          "stat": "Bar height",
+          "stat.options.count": "Count",
+          "stat.options.density": "Density",
+          "subplot_by": "Panel by"
+        }
+      },
+      "bar": {
+        "title": "柱状图",
+        "tip": "Draws one bar per row or a mean bar per group with SD, SE or CI error bars. Presets plot VIP scores or regression coefficients with a reference line when available.",
+        "search": "bar, bar chart, mean, error bars, sd, se, ci, vip, coefficients",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "preset": "Preset",
+          "preset.options.custom": "Custom",
+          "preset.options.vip": "VIP scores",
+          "preset.options.coefficients": "Regression coefficients",
+          "value": "Value column",
+          "category": "Category column",
+          "group_by": "Group by",
+          "error": "Error bars",
+          "error.options.none": "None",
+          "error.options.sd": "SD",
+          "error.options.se": "SE",
+          "error.options.ci": "Confidence interval",
+          "confidence": "Confidence level",
+          "subplot_by": "Panel by"
+        }
+      },
+      "line": {
+        "title": "折线图",
+        "tip": "Draws a line per Y column and group against a chosen X column, or one profile per spectrum over the axis. Means can carry SD or SE bands; presets plot loadings or a cross-validation curve with the chosen LV count.",
+        "search": "line, curve, trend, profile, loadings, rmsecv vs lv, error band",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "preset": "Preset",
+          "preset.options.custom": "Custom",
+          "preset.options.loadings": "Loadings",
+          "preset.options.rmsecv_vs_lv": "RMSECV vs LV",
+          "x": "X column",
+          "y": "Y column(s)",
+          "group_by": "Group by",
+          "show": "Show",
+          "show.options.lines": "Lines",
+          "show.options.mean": "Group mean",
+          "error": "Error band",
+          "error.options.none": "None",
+          "error.options.sd": "SD",
+          "error.options.se": "SE"
+        }
+      },
+      "heatmap": {
+        "title": "热图",
+        "tip": "Draws samples × variables as a colour matrix, or the Pearson correlation matrix, with optional hierarchical clustering of rows and columns. Choose the linkage rule and label rows by a metadata column.",
+        "search": "heat map, heatmap, matrix, correlation, clustering, dendrogram, linkage",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "content": "Content",
+          "content.options.values": "Values",
+          "content.options.correlation": "Correlation matrix",
+          "columns": "Columns",
+          "cluster_rows": "Cluster rows",
+          "cluster_cols": "Cluster columns",
+          "linkage": "Linkage",
+          "linkage.options.average": "Average",
+          "linkage.options.ward": "Ward",
+          "linkage.options.complete": "Complete",
+          "linkage.options.single": "Single",
+          "label_by": "Label rows by"
+        }
+      },
+      "spectral_map": {
+        "title": "光谱成像图",
+        "tip": "Builds one image per range from the signal at the range midpoint or a band integral, using pixel positions from an unfolded image cube or two coordinate columns. Adds the mean spectrum and SD of the selected area.",
+        "search": "spectral map, image, hyperspectral, map, pixel, spatial, band, integral",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "measure": "Measurement",
+          "measure.options.value_at": "Value at range middle",
+          "measure.options.area_baseline": "Baseline area",
+          "measure.options.area_zero": "Area from zero",
+          "measure.options.peak_height_baseline": "Peak height above baseline",
+          "ranges": "Spectral ranges",
+          "x_column": "X column",
+          "y_column": "Y column"
+        }
+      },
+      "linear_projection": {
+        "title": "线性投影（双标图）",
+        "tip": "Projects samples and variable loadings on two principal components of the chosen columns and draws the longest loadings as vectors. Autoscale or centre the columns first; choose the components and vector count.",
+        "search": "biplot, linear projection, pca, scores, loadings, vectors, components",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "selected_rows": "Selected rows (comma-separated)",
+          "columns": "Columns",
+          "color_by": "Colour by",
+          "label_by": "Label by",
+          "scaling": "Scaling",
+          "scaling.options.autoscale": "Autoscale",
+          "scaling.options.centre": "Mean centre",
+          "x_component": "X component",
+          "y_component": "Y component",
+          "n_vectors": "Longest vectors"
+        }
+      },
+      "combine": {
+        "title": "组合图",
+        "tip": "Puts the connected figures into a grid in edge order, with optional panel letters, shared X or Y limits and one shared legend. Shared axes require numeric axes in the same unit.",
+        "search": "combine, grid, panels, shared axes, shared legend, panel letters, layout",
+        "params": {
+          "title": "Title",
+          "font": "Font",
+          "font.options.sans-serif": "Sans-serif",
+          "font.options.serif": "Serif",
+          "font.options.monospace": "Monospace",
+          "font_size": "Font size (pt)",
+          "palette": "Palette",
+          "palette.options.okabe_ito": "Okabe–Ito",
+          "palette.options.tableau10": "Tableau 10",
+          "palette.options.viridis": "Viridis",
+          "palette.options.greys": "Greys",
+          "legend_position": "Legend position",
+          "legend_position.options.right": "Right",
+          "legend_position.options.bottom": "Bottom",
+          "legend_position.options.top": "Top",
+          "legend_position.options.inside": "Inside",
+          "legend_position.options.none": "None",
+          "legend_size": "Legend size (pt)",
+          "x_title": "X axis title",
+          "y_title": "Y axis title",
+          "title_distance": "Title distance (pt)",
+          "subplot_titles": "Panel titles (comma-separated)",
+          "rows": "Rows (0 auto)",
+          "cols": "Columns (0 auto)",
+          "panel_letters": "Panel letters",
+          "panel_letters.options.upper": "Upper case",
+          "panel_letters.options.lower": "Lower case",
+          "panel_letters.options.none": "None",
+          "shared_x": "Shared X axis",
+          "shared_y": "Shared Y axis",
+          "shared_legend": "Shared legend"
+        }
+      }
+    }
+  },
+  "plots": {
+    "axis_nm": "波长 (nm)",
+    "axis_cm1": "波数 (cm⁻¹)",
+    "axis_um": "波长 (µm)",
+    "axis_index": "数据点序号",
+    "axis_reversed": "{{axis}}（反向）",
+    "viewer": {
+      "mode": "显示模式",
+      "lines": "曲线",
+      "density": "密度",
+      "reset_zoom": "重置缩放",
+      "hover_hint": "在图上移动可读取数值。拖动可缩放，双击可重置。",
+      "row": "行 {{row}}",
+      "value": "{{axis}} {{x}} · {{y}}",
+      "sd": "均值 ± 标准差：{{mean}} ± {{sd}}",
+      "count": "此处有 {{count}} 条光谱",
+      "mean": "均值 {{mean}}",
+      "no_spectra": "选择一个带光谱输出的模块并运行流程，即可查看其光谱。",
+      "loading": "正在加载光谱…",
+      "failed": "无法加载光谱预览。",
+      "label": "光谱图：{{y}} 对 {{x}}",
+      "summary": "{{count}} 条光谱，{{x}} {{from}} 至 {{to}}；{{y}} {{min}} 至 {{max}}。",
+      "zoom_in": "放大",
+      "zoom_out": "缩小",
+      "invert_x": "反转 X 轴",
+      "mean_sd": "均值 ± 标准差",
+      "peak_labels": "峰标记",
+      "rows": "行",
+      "selected_count": "已选 {{count}} 项",
+      "clear_selection": "清除选择",
+      "rows_truncated": "仅显示前 {{shown}} 行（共 {{total}} 行）。",
+      "colour_by": "着色依据",
+      "colour_none": "无",
+      "resolution": "显示分辨率",
+      "resolution_auto": "自动",
+      "output_picker": "光谱输出"
+    },
+    "validation": {
+      "pred_vs_meas": "预测值对实测值",
+      "residuals": "残差",
+      "measured": "实测值",
+      "predicted": "预测值",
+      "residual": "残差",
+      "measured_short": "实测值",
+      "predicted_short": "预测值",
+      "residual_short": "残差",
+      "repeat": "重复 {{repeat}}",
+      "y_column": "响应 (y)",
+      "loading": "正在加载预测图…",
+      "failed": "无法加载预测图。",
+      "empty": "没有可绘制的交叉验证预测值。",
+      "hover_hint": "将指针移到点上可读取样品 ID 和数值。拖动可缩放，双击可重置。",
+      "pred_vs_meas_label": "预测值对实测值（{{column}}）",
+      "residuals_label": "残差对预测值（{{column}}）",
+      "pred_vs_meas_summary": "{{column}} 的 {{count}} 个交叉验证预测值：实测 {{xMin}} 至 {{xMax}}，预测 {{yMin}} 至 {{yMax}}，含 1:1 参考线。",
+      "residuals_summary": "{{column}} 的 {{count}} 个交叉验证残差：预测 {{xMin}} 至 {{xMax}}，残差 {{yMin}} 至 {{yMax}}，含零误差线。"
+    },
+    "exploration": {
+      "no_selection": "选择一个模块并运行，即可查看其输出。",
+      "no_outputs": "所选模块没有可绘图的已存输出。",
+      "loading": "正在加载绘图数据…",
+      "failed": "无法加载或绘制探索图。",
+      "empty": "该输出没有可绘制的有限数值数据。",
+      "plot_type": "图类型",
+      "x_column": "X",
+      "y_column": "Y",
+      "value_column": "数值",
+      "group_column": "分组",
+      "colour_column": "着色依据",
+      "no_group": "不分组",
+      "no_colour": "不着色",
+      "counts": "计数",
+      "pc": "主成分",
+      "pc_x": "X 轴主成分",
+      "pc_y": "Y 轴主成分",
+      "pc_short": "PC {{component}}",
+      "all_samples": "全部样品",
+      "unit_arbitrary": "a.u.",
+      "axis_quantity": "{{name}} ({{unit}})",
+      "group_axis": "分组（标签）",
+      "count_axis": "计数（样品数）",
+      "density_unit": "密度 (1 / {{unit}})",
+      "density_arbitrary": "密度 (a.u.)",
+      "variables_column": "变量（列）",
+      "variables_row": "变量（行）",
+      "samples_row": "样品（行）",
+      "value_axis": "数值 (a.u.)",
+      "correlation_axis": "Pearson 相关系数 r (1)",
+      "pc_axis": "PC {{component}} 得分 (a.u.; {{variance}})",
+      "pc_axis_unknown": "PC {{component}} 得分 (a.u.)",
+      "pc_loading_axis": "PC {{component}} 载荷 (a.u.)",
+      "pc_index_axis": "主成分（序号）",
+      "variance_axis": "解释方差 (%)",
+      "reversed_axis": "{{axis}} · 已反向",
+      "leaf_axis": "样品（叶节点顺序）",
+      "distance_axis": "连接距离 (a.u.)",
+      "hover_hint": "将指针移到图上可读取数值。",
+      "summary_xy": "{{title}}：{{count}} 个点。{{xLabel}} 范围 {{xMin}} 至 {{xMax}}；{{yLabel}} 范围 {{yMin}} 至 {{yMax}}。",
+      "summary_groups": "{{title}}：{{groups}} 组中共 {{count}} 个观测值。{{yLabel}} 范围 {{yMin}} 至 {{yMax}}。",
+      "summary_matrix": "{{title}}：{{rows}} 行 × {{cols}} 列，显示为 {{shownRows}} × {{shownCols}} 个单元格。{{valueLabel}} 范围 {{min}} 至 {{max}}。",
+      "summary_biplot_vectors": "显示 {{count}} 个缩放后的载荷向量。",
+      "summary_variance": "{{title}}：{{components}} 个成分。累积解释方差为 {{cumulative}}。",
+      "summary_dendrogram": "{{title}}：{{leaves}} 个叶节点，{{merges}} 次合并。最大连接距离为 {{distance}}。",
+      "readout_xy": "{{id}} · {{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_values": "{{xLabel}}={{x}} · {{yLabel}}={{y}}",
+      "readout_diagnostics": " · T²={{t2}} · Q={{q}}",
+      "readout_histogram": "{{from}} 至 {{to}} · n={{count}} · 密度={{density}}",
+      "readout_box": "{{group}} · n={{count}} · 须线 {{lower}} 至 {{upper}} · Q1={{q1}} · 中位数={{median}} · Q3={{q3}} · 离群值={{outliers}}",
+      "readout_bar": "{{group}} · 均值={{mean}} · 标准差={{sd}} · n={{count}}",
+      "readout_variance": "{{component}} · 单独={{individual}} · 累积={{cumulative}}",
+      "heatmap_readout": "{{row}} × {{col}} · {{value}}",
+      "dendrogram_readout": "高度={{distance}} · 簇大小={{size}} · 簇={{cluster}}",
+      "cluster_mixed": "混合",
+      "add_to_figure": "添加到组图",
+      "kind": {
+        "scatter": "散点图",
+        "line": "折线图",
+        "box_violin": "箱线图与小提琴图",
+        "histogram_kde": "直方图与核密度估计",
+        "bar": "柱状图",
+        "heatmap": "热图",
+        "correlation_spectrum": "相关光谱",
+        "correlation_matrix": "相关矩阵",
+        "pca_scores": "PCA 得分",
+        "pca_loadings": "PCA 载荷",
+        "pca_biplot": "PCA 双标图",
+        "pca_variance": "PCA 解释方差",
+        "dendrogram": "树状图",
+        "cv_curve": "交叉验证曲线",
+        "influence": "影响图",
+        "model_spectra": "模型光谱",
+        "confusion_matrix": "混淆矩阵",
+        "roc_curve": "ROC 曲线",
+        "permutation": "置换检验",
+        "selection_stability": "筛选稳定性"
+      }
+    },
+    "figure": {
+      "title": "组图编排",
+      "empty": "从探索视图添加一个子图，即可开始组图。",
+      "template": "版式",
+      "templates": {
+        "single": "单栏 (85 mm)",
+        "one_and_half": "1.5 栏 (130 mm)",
+        "double": "双栏 (180 mm)",
+        "custom": "自定义"
+      },
+      "width": "宽度 (mm)",
+      "height": "高度 (mm)",
+      "auto_height": "自动高度",
+      "dpi": "DPI",
+      "font_size": "字号 (pt)",
+      "line_width": "线宽 (pt)",
+      "columns": "列数（自动）",
+      "panel_labels": "子图标号",
+      "provenance": "溯源信息 (.vcp.json)",
+      "max_file_size": "最大文件大小 (MB)",
+      "format": "格式",
+      "batch_formats": "批量格式",
+      "export": "导出图件",
+      "batch_export": "批量导出",
+      "clear": "清空",
+      "move_up": "上移",
+      "move_down": "下移",
+      "remove": "移除",
+      "preflight": {
+        "title": "导出前检查",
+        "size": "尺寸",
+        "pixels": "像素",
+        "dpi": "DPI",
+        "font": "字体",
+        "file_size": "文件大小"
+      },
+      "warnings": {
+        "FONT_BELOW_6PT": "字号小于 6 pt；期刊可能要求至少 6 pt。",
+        "DPI_BELOW_300": "DPI 低于 300；印刷质量可能不足。",
+        "FILE_SIZE_ABOVE_LIMIT": "导出文件超过了最大文件大小。",
+        "TEXT_BELOW_MIN": "文字印刷尺寸为 {{value}} pt；最小值为 {{limit}} pt。",
+        "HEIGHT_ABOVE_MAX": "高度为 {{value}} mm；该期刊允许 {{limit}} mm。"
+      },
+      "journal": {
+        "label": "期刊",
+        "generic": "通用",
+        "columns": "栏宽",
+        "one": "单栏",
+        "middle": "中等",
+        "two": "双栏",
+        "unconfirmed": "尺寸未经确认：请查阅该期刊的投稿指南。",
+        "text_min": "文字至少 {{value}} pt",
+        "max_height": "高度不超过 {{value}} mm",
+        "dpi": "DPI：{{values}}",
+        "source": "来源：{{source}}，核对日期 {{date}}",
+        "dpi_kind": {
+          "images": "图像",
+          "mixed": "混合图",
+          "lines": "线条图",
+          "colour": "彩色",
+          "grey": "灰度",
+          "recommended": "推荐"
+        }
+      },
+      "rows": "行",
+      "letter_style": "字母样式",
+      "share_x": "共用 X 轴",
+      "share_y": "共用 Y 轴",
+      "shared_legend": "共用图例",
+      "series_name": "系列 {{number}} 的图例名称",
+      "format_plots": "曲线图首选：{{formats}}",
+      "format_images": "图像与光谱成像图：{{formats}}",
+      "modal_title": "组图编排"
+    },
+    "signal_absorbance": "吸光度",
+    "signal_reflectance": "反射率",
+    "signal_transmittance": "透射率",
+    "signal_counts": "强度（计数）",
+    "signal_arbitrary": "强度 (a.u.)",
+    "diagnostics": {
+      "x_latent_variables": "潜变量（个数）",
+      "y_rmsecv": "RMSECV ({{unit}})",
+      "summary_cv_curve": "{{title}}：{{count}} 个潜变量数据点；{{chosen}}。RMSECV 范围 {{yMin}} 至 {{yMax}}。",
+      "readout_cv": "潜变量 {{lv}} · RMSECV={{rmsecv}}{{se}}{{chosen}}",
+      "readout_cv_se": " · SE={{se}}",
+      "chosen_marker": " · 已选",
+      "chosen_lv_value": "已选 {{nLv}} 个潜变量（RMSECV {{value}}）",
+      "chosen_lv_only": "已选 {{nLv}} 个潜变量",
+      "chosen_lv_unknown": "未记录所选潜变量数",
+      "x_outer_fold": "外层折（序号）",
+      "y_inner_rmsecv": "内层 RMSECV ({{unit}})",
+      "summary_outer": "{{title}}：{{count}} 个外层折。所选潜变量数：{{choices}}。内层 RMSECV 范围 {{yMin}} 至 {{yMax}}。",
+      "outer_choice": "折 {{fold}}（重复 {{repeat}}）→ {{nLv}}",
+      "readout_outer_fold": "折 {{fold}}（重复 {{repeat}}）· 内层 RMSECV={{value}} · 所选潜变量={{nLv}} · {{chain}}（候选 {{candidate}}）",
+      "none": "无",
+      "x_leverage": "杠杆值 (h)",
+      "y_residual": "残差 ({{unit}})",
+      "y_dmodx": "DModX ({{unit}})",
+      "x_t2": "Hotelling T² (a.u.)",
+      "y_q": "Q 残差 (a.u.)",
+      "influence_mode": "影响图视图",
+      "leverage_residual": "杠杆值对残差",
+      "t2_q": "T² 对 Q",
+      "mode_leverage_residual": "杠杆值对残差（{{column}}）",
+      "mode_t2_q": "T² 对 Q",
+      "summary_influence": "{{title}}（{{mode}}）：{{count}} 个样品。{{xLabel}} 范围 {{xMin}} 至 {{xMax}}；{{yLabel}} 范围 {{yMin}} 至 {{yMax}}。",
+      "readout_leverage_residual": "{{id}} · 杠杆值={{x}} · 残差={{y}}{{diagnostics}}",
+      "readout_t2_q": "{{id}} · T²={{t2}} · Q={{q}}",
+      "y_coefficient": "回归系数 (a.u.)",
+      "y_vip": "VIP 得分 (a.u.)",
+      "y_loading": "{{series}} 载荷 (a.u.)",
+      "series_coefficients": "系数",
+      "series_vip": "VIP",
+      "series_loadings": "载荷",
+      "component": "成分",
+      "summary_model_spectra": "{{title}}：{{series}} — {{count}} 个点。{{xLabel}} 范围 {{xMin}} 至 {{xMax}}；{{yLabel}} 范围 {{yMin}} 至 {{yMax}}。",
+      "vip_reference_note": "虚线表示 VIP = 1。",
+      "x_predicted_class": "预测类别",
+      "y_true_class": "真实类别",
+      "value_count": "计数（样品数）",
+      "summary_confusion": "{{title}}：{{classes}} 个类别，{{total}} 个样品。总体准确率 {{accuracy}}。",
+      "x_fpr": "假阳性率 (1)",
+      "y_tpr": "真阳性率 (1)",
+      "auc_entry": "{{className}}={{auc}}",
+      "summary_roc": "{{title}}：{{count}} 个类别。AUC {{aucs}}。",
+      "readout_roc_class": "{{className}} · AUC={{auc}} · {{count}} 个点",
+      "x_permutation_correlation": "|r(Y, Y_perm)| (1)",
+      "y_permutation_score": "{{score}} (a.u.)",
+      "score_default": "得分",
+      "colour_series": "系列",
+      "series_train": "训练",
+      "series_cv": "交叉验证",
+      "summary_permutation": "{{title}}：{{n}} 次置换；p = {{pValue}}；交叉验证截距 = {{interceptCv}}。",
+      "readout_permutation": "{{series}} · 置换 {{index}} · |r|={{r}} · 得分={{score}}",
+      "y_selection_frequency": "选中频率 (0–1)",
+      "summary_selection_stability": "{{title}}：{{folds}} 个交叉验证折；共选中 {{variables}} 个不同变量；其中 {{frequent}} 个在至少 {{threshold}} 的折中被选中。",
+      "readout_selection_stability": "{{xLabel}}={{x}} · 频率={{frequency}}（{{count}} / {{folds}} 折）"
+    },
+    "view": {
+      "lock": "锁定视图",
+      "fit_height": "适应高度",
+      "range": "可见范围",
+      "range_low": "最小可见值：{{axis}}",
+      "range_high": "最大可见值：{{axis}}",
+      "range_window": "移动可见范围：{{axis}}",
+      "brush_hint": "在图上按住 Shift 拖动可框选。"
+    },
+    "options": {
+      "data": "数据",
+      "style": "样式",
+      "arrows": "显示最长的载荷箭头",
+      "colour_groups": "按组着色",
+      "outliers": "显示离群值",
+      "density": "显示密度曲线",
+      "error_bars": "显示 ± 标准差"
+    },
+    "distribution": {
+      "box": "箱线图",
+      "violin": "小提琴图",
+      "histogram": "直方图",
+      "distribution": "分布曲线",
+      "bar": "柱状图（均值）",
+      "line": "折线图"
+    }
+  },
+  "errors": {
+    "engine": {
+      "unreachable": "无法连接计算引擎。请检查它是否在运行。",
+      "request_failed": "引擎返回错误 (HTTP {{status}})。",
+      "internal_error": "引擎发生意外错误。请使用“帮助 → 复制诊断信息”进行报告。"
+    },
+    "pipeline": {
+      "port_type_mismatch": "{{from_type}} 输出（“{{from_port}}”）不能接入 {{to_type}} 输入（“{{to_port}}”）。",
+      "input_multiple_edges": "输入“{{to_port}}”只接受一个连接。请先移除现有连接。",
+      "cycle": "此连接会形成环路。数据在流程中只能单向流动。",
+      "port_unknown": "此模块没有该端口。",
+      "revision_conflict": "流程已在别处被修改。请重新打开项目后继续。",
+      "required_input_missing": "输入“{{port}}”未连接。",
+      "block_unknown": "此版本的 VibeChem 不提供该模块。",
+      "conversion_unsupported": "{{from_type}} 输出暂时无法转换为 {{to_type}} 输入。",
+      "block_version_mismatch": "此模块保存时的版本与已安装版本不一致。请删除后重新添加。",
+      "folds_source_mismatch": "折划分与模型必须来自同一数据集。",
+      "leakage": "某个拟合步骤会从验证或测试数据中学习。请在该步骤之前划分数据。",
+      "test_branch_mismatch": "测试光谱未经过模型训练预处理的起始步骤，因此无法对其应用。训练分支：{{expected}}；测试分支：{{found}}。请将测试行直接连接到测试集，或为其添加相同的起始步骤。",
+      "group_member_invalid": "此模块（{{block_id}}）不能放入 {{kind}} 组“{{group_id}}”（{{reason}}）。",
+      "group_too_deep": "{{kind}} 组“{{group_id}}”的嵌套超过 {{limit}} 层。",
+      "group_too_small": "{{kind}} 组“{{group_id}}”至少需要 {{minimum}} 个成员（现有 {{n_members}} 个）。",
+      "group_ties_invalid": "{{kind}} 组“{{group_id}}”中的绑定（{{tie}}）不被允许。",
+      "group_unresolved": "组“{{group_id}}”尚未选定；请将其连接到验证模块，或点击“使用此项”进行选择。",
+      "validation_required": "请添加验证模块，以便评估此选择。",
+      "too_many_combinations": "此选择共有 {{n_combinations}} 种组合；上限为 {{limit}}。请减少待尝试的模块或取值（逐个依次尝试：{{n_one_after_another}}）。"
+    },
+    "project": {
+      "path_not_empty": "此文件夹不为空。请为新项目选择空文件夹。",
+      "path_not_writable": "VibeChem 无法写入此文件夹。",
+      "path_not_found": "此文件夹中没有 VibeChem 项目。",
+      "file_invalid": "无法读取此文件夹中的项目文件。"
+    },
+    "block": {
+      "param_invalid": "取值无效（{{reason}}）。",
+      "param_invalid_reason": {
+        "type": "请输入所需类型的有效值。",
+        "below_min": "数值小于最小值。",
+        "above_max": "数值大于最大值。",
+        "not_odd": "数值必须为奇数整数。",
+        "not_a_choice": "请选择列出的选项之一。",
+        "constraint": "不满足 {{constraint}}。",
+        "unknown": "未知参数。",
+        "unknown_block": "未知的模块 ID。",
+        "not_a_fold_block": "该模块必须生成交叉验证折。",
+        "not_a_spectra_step": "该模块必须对光谱进行变换。",
+        "too_many_candidates": "搜索空间超过候选数上限。",
+        "too_many_lv": "潜变量数超过上限。",
+        "search_too_large": "总搜索迭代次数超过上限。",
+        "serial_too_large": "搜索规模过大，单个工作进程无法完成；请增大 n_jobs。"
+      },
+      "constant_spectra": "部分光谱为平直线（方差为零），无法进行标度化。请移除这些行或检查导入设置。",
+      "msc_slope_invalid": "MSC/EMSC：部分光谱在参比上升处反而下降（斜率 ≤ 0）。请检查这些行，或改用 SNV。",
+      "values_not_positive": "部分光谱含有小于或等于 0 的值，转换会得到无穷大。请检查这些行，或先用“平移与缩放”从百分数换算。",
+      "missing_values": "输入含有缺失值（输入 {{port_id}}）。请移除含缺失值的行。",
+      "constant_response": "所有参考值 (y) 都相同，无法建模。请检查参考值列。",
+      "input_requirement_missing": "输入缺少此模块所需的内容（{{requirement}}）。请连接具备该内容的输入。",
+      "input_rows_mismatch": "各输入的共同样品过少。请连接来自同一数据集的输入。",
+      "input_axis_mismatch": "输入的光谱轴与此模块要求的不一致。请将两个输入截取到相同范围。",
+      "selection_empty": "没有变量通过筛选规则。请降低阈值或检查数据。",
+      "class_too_small": "类别 {{class_name}} 的样品过少（现有 {{found}} 个，需要 {{minimum}} 个）。请先减少变量（例如用 PCA），或收集更多样品。",
+      "requirement": {
+        "y": "参考值 (Y)",
+        "classes": "类别标签",
+        "groups": "样品分组",
+        "spatial": "像素位置",
+        "predictive_model": "可预测 Y 或类别的模型",
+        "data": "数据",
+        "single_input": "一个已连接的输入",
+        "spectral_model": "基于光谱训练的模型"
+      }
+    },
+    "run": {
+      "out_of_memory": "即使每次只运行一个任务，内存仍不足。请减少 CPU 核心数、增大内存预算或减少数据量。",
+      "pipeline_invalid": "无法运行。{{block}}：{{reason}}",
+      "more_problems": "其他问题：{{count}} 个。",
+      "issue_code": "此设置无法运行（{{code}}）。"
+    },
+    "validation": {
+      "folds_invalid": "折划分未做到每行恰好覆盖一次（重复 {{repeat}}）。"
+    },
+    "import": {
+      "file_invalid": "无法将此文件作为表格读取。",
+      "file_invalid_reason": {
+        "encoding": "文件不是 UTF-8 文本。请另存为 CSV UTF-8 后重试。",
+        "empty": "文件中没有数据。",
+        "no_spectra": "文件包含坐标轴但没有光谱。",
+        "row_length": "第 {{row}} 行有 {{found}} 个值，应为 {{expected}} 个。",
+        "duplicate_column": "有两列同名为 {{column}}。请重命名其中一列。",
+        "axis": "光谱轴表头顺序错乱或缺少表头行。请检查首行和波长列。",
+        "corrupt": "文件已损坏，无法读取。",
+        "no_id_match": "没有在所有文件中都相同的 ID。请检查 ID 列，或将 01 与 1 视为相同。"
+      },
+      "format_unknown": "VibeChem 无法读取 {{format}} 文件。",
+      "not_found": "请重新选择文件。",
+      "refused": {
+        "y": "某个参考值列含有文本。请为其指定其他角色。",
+        "spectral_columns": "首列和末列必须是此文件中的光谱列，并按文件顺序排列。",
+        "roles": "这些列角色与文件不匹配：请检查是否有重复的样品 ID、顺序错乱的轴值，或某列被使用了两次。",
+        "paths": "无法打开文件。{{detail}}",
+        "body": "按这些设置无法读取文件：{{detail}}",
+        "ranges": "每个区间的首列和末列都必须是此文件中的数值列，并按文件顺序排列。"
+      }
+    },
+    "dataset": {
+      "not_found": "当前打开的项目中没有该数据集。",
+      "values_not_finite": "列 {{column}} 含有空值或非数值（共 {{count}} 个单元格）。请修正文件，或不导入该参考值列。"
+    },
+    "model": {
+      "axis_mismatch": "数据集的光谱轴与模型不匹配。应为 {{expected}}；实际为 {{found}}。",
+      "signal_unit_mismatch": "数据集的信号单位与模型不匹配。应为 {{expected}}；实际为 {{found}}。请先将数据转换为 {{expected}}。",
+      "package_invalid": "无法加载此模型包。请确认它是有效的 VibeChem .vcm 文件。"
+    }
+  },
+  "library": {
+    "title": "模块",
+    "search": "搜索模块",
+    "loading": "正在加载模块…",
+    "retry": "重试",
+    "empty": "引擎未列出任何模块。",
+    "no_match": "没有与“{{query}}”匹配的模块。",
+    "favorites": "收藏",
+    "recent": "最近使用",
+    "star_add": "收藏 {{name}}",
+    "star_remove": "取消收藏 {{name}}",
+    "added": "已将 {{name}} 添加到流程",
+    "class": {
+      "data": "数据",
+      "explore": "探索与绘图",
+      "preprocess": "预处理",
+      "split": "数据划分",
+      "validate": "验证",
+      "select": "筛选",
+      "model": "模型",
+      "transfer": "模型转移",
+      "stats": "统计",
+      "imaging": "成像",
+      "deploy": "部署与报告",
+      "plot": "绘图"
+    },
+    "search_short": "搜索 (/)",
+    "groups": "组",
+    "group_tip": {
+      "best_of": "按任意顺序尝试这些步骤，也尝试省略其中部分。",
+      "one_of": "逐个尝试各模块并选用其一。",
+      "all_of": "保持这些步骤在一起并按此顺序执行。"
+    }
+  },
+  "project": {
+    "none": "未打开项目",
+    "new": "新建项目",
+    "open": "打开项目",
+    "pick_new": "为新项目选择一个空文件夹",
+    "pick_open": "选择项目文件夹",
+    "save": {
+      "saving": "正在保存…",
+      "saved": "已保存"
+    }
+  },
+  "engine": {
+    "restarting": "引擎已停止，正在重启…",
+    "reopened": "引擎已重启，项目已重新打开。当时正在进行的运行未完成。",
+    "reopen_failed": "引擎已重启，但无法重新打开项目。请从顶部栏再次打开。",
+    "failed": "引擎反复停止，无法重启。请关闭并重新打开 VibeChem。",
+    "dismiss": "忽略"
+  },
+  "settings": {
+    "theme": "主题",
+    "language": "语言",
+    "language.load_file": "加载翻译文件",
+    "language.clear_file": "还原",
+    "language.loaded": "正在将 {{file}} 用于{{language}}（{{count}} 条文本）。",
+    "language.load_failed": "无法加载此文件。请使用带 key 列的 .csv 文件或 .json 文件。",
+    "languages": {
+      "en": "English",
+      "ja": "日本語",
+      "vi": "Tiếng Việt",
+      "zh": "简体中文"
+    },
+    "title": "设置",
+    "show_student_tips": "为学生显示提示",
+    "update_check": "每天检查更新",
+    "update_not_saved": "无法保存此设置。",
+    "night_theme": "夜间主题",
+    "all": {
+      "help_about": "关于{{name}}",
+      "not_applied": "现已保存；暂时还不会改变应用。",
+      "memory": "内存上限",
+      "auto_run_limit": "自动运行上限",
+      "seed": "随机种子",
+      "cache_size": "缓存大小",
+      "limit_low": "低",
+      "limit_medium": "中",
+      "limit_high": "高",
+      "limit_unlimited": "不限",
+      "cores_help": "一次运行同时使用的处理器核心数。核心越多可能越快，但留给其他程序的资源越少。",
+      "memory_help": "一次运行可使用的空闲内存比例。",
+      "auto_run_limit_help": "计算量超过此上限的模块需手动点击“运行”。“低”适合性能较弱的电脑；即使选“不限”，内存不足时仍会等待。",
+      "seed_help": "所有随机选择的起始数。相同的种子会再次得到相同的结果。",
+      "cache_help": "项目中用于保存结果的磁盘空间，使未改动的模块无需重新运行。",
+      "cache_no_project": "打开项目后才能清除其缓存。",
+      "cache_used": "本项目缓存：{{size}} GB",
+      "cache_clear": "清除未使用的缓存",
+      "versions": "引擎 {{engine}} · Python {{python}} · 内存 {{memory}} GB",
+      "density_comfortable": "宽松",
+      "density_compact": "紧凑",
+      "font_small": "小",
+      "font_medium": "中",
+      "font_large": "大",
+      "motion_system": "跟随系统",
+      "motion_reduced": "减弱",
+      "decimal_point": "点号 (1.5)",
+      "decimal_comma": "逗号 (1,5)",
+      "sig_figs": "有效数字位数",
+      "general": "常规",
+      "profile": "配置档案",
+      "appearance": "外观",
+      "font_size": "文字大小",
+      "density": "界面密度",
+      "motion": "动效",
+      "language": "语言与数字",
+      "decimal_sign": "小数分隔符",
+      "sig_figs_help": "数值显示的位数，从第一个非零数字起计。",
+      "computing": "计算",
+      "projects": "项目",
+      "autosave": "自动保存",
+      "autosave_change": "每次更改后",
+      "autosave_seconds": "每 {{seconds}} 秒",
+      "projects_note": "在已有文件的文件夹中新建项目时，会在其中建立一个新文件夹。",
+      "import": "导入",
+      "import_note": "每个文件的读取方式在导入窗口中选择。",
+      "plots": "绘图与图件",
+      "plots_note": "导出图件时选择其尺寸和格式。",
+      "help": "帮助",
+      "updates": "更新与隐私",
+      "privacy_note": "您的数据保留在本机。应用仅在检查更新时使用网络。",
+      "advanced": "高级",
+      "title": "全部设置",
+      "close": "关闭",
+      "open": "全部设置…"
+    }
+  },
+  "shortcuts": {
+    "title": "键盘快捷键",
+    "close": "关闭快捷键列表",
+    "keys": "按键",
+    "action": "操作",
+    "rows": {
+      "search": {
+        "keys": "/",
+        "action": "搜索模块库"
+      },
+      "palette": {
+        "keys": "Ctrl/⌘+K",
+        "action": "命令面板：添加模块、运行、适应视图、打开学习页"
+      },
+      "quick_insert": {
+        "keys": "双击画布 · 将连线拖放到画布上",
+        "action": "插入兼容模块并自动连接"
+      },
+      "fit": {
+        "keys": "F · Shift+F",
+        "action": "显示全部 · 缩放到所选内容"
+      },
+      "pan": {
+        "keys": "空格+拖动",
+        "action": "平移画布"
+      },
+      "undo": {
+        "keys": "Ctrl/⌘+Z · Ctrl/⌘+Shift+Z (Ctrl+Y)",
+        "action": "撤销 · 重做（添加、删除、连接、移动、参数）"
+      },
+      "select": {
+        "keys": "Ctrl/⌘+A · Ctrl/⌘+D",
+        "action": "全选 · 创建副本"
+      },
+      "group": {
+        "keys": "Ctrl/⌘+G · Ctrl/⌘+Shift+G",
+        "action": "将所选模块编组 · 取消编组；双击折叠的组进入，按 Esc 退出"
+      },
+      "delete": {
+        "keys": "Del / Backspace",
+        "action": "删除所选内容及其连线"
+      },
+      "escape": {
+        "keys": "Esc",
+        "action": "取消连线、关闭最上层面板或清除选择"
+      },
+      "save": {
+        "keys": "Ctrl/⌘+S",
+        "action": "保存"
+      },
+      "run": {
+        "keys": "Ctrl/⌘+Enter · Ctrl/⌘+Shift+Enter",
+        "action": "全部运行 · 运行到所选模块"
+      },
+      "sheet": {
+        "keys": "?",
+        "action": "显示这些快捷键"
+      },
+      "tabs": {
+        "keys": "Ctrl/⌘+T · Ctrl/⌘+Tab",
+        "action": "新建流程标签页 · 下一个标签页"
+      }
+    },
+    "focus_mode": {
+      "keys": "Ctrl/⌘+Shift+F",
+      "action": "切换专注模式"
+    },
+    "auto_layout": {
+      "keys": "Ctrl/⌘+Shift+L",
+      "action": "自动排列流程"
+    }
+  },
+  "picker": {
+    "add_block": "添加模块",
+    "palette": "命令面板",
+    "search": "搜索模块和命令",
+    "empty": "无匹配项。",
+    "commands": "命令",
+    "auto_layout": "自动排列流程",
+    "focus_mode": "专注模式"
+  },
+  "commands": {
+    "run": "运行",
+    "fit": "在视图中显示全部模块",
+    "fit_selection": "在视图中显示所选模块",
+    "learn": "打开学习页"
+  },
+  "menu": {
+    "block": "模块操作",
+    "canvas": "画布操作",
+    "add_block": "添加模块…",
+    "fit": "在视图中显示全部模块",
+    "auto_layout": "自动排列",
+    "learn": "学习",
+    "duplicate": "创建副本",
+    "delete": "删除",
+    "auto_run_enable": "自动运行此模块",
+    "auto_run_wait": "等待手动运行",
+    "run_to_here": "运行到此处"
+  },
+  "selection": {
+    "label": "排列所选模块",
+    "align_left": "左对齐",
+    "align_top": "顶端对齐",
+    "distribute_h": "水平均匀分布",
+    "distribute_v": "垂直均匀分布",
+    "duplicate": "创建副本",
+    "group": "编组  Ctrl+G",
+    "group_disabled": "编组：请选择两个或更多未编组的模块",
+    "frame": "为所选模块添加框",
+    "delete": "删除"
+  },
+  "region": {
+    "default_group": "组 {{n}}",
+    "default_frame": "框 {{n}}",
+    "blocks_one": "{{count}} 个模块",
+    "blocks_other": "{{count}} 个模块",
+    "run_group": "运行组 {{name}}",
+    "run_frame": "运行框 {{name}}",
+    "collapse": "折叠组 {{name}}",
+    "expand": "展开组 {{name}}",
+    "breadcrumb": "组路径"
+  },
+  "tabs": {
+    "label": "流程",
+    "new": "新建流程",
+    "new_name": "流程 {{n}}",
+    "copy_name": "{{name}}（副本）",
+    "rename": "重命名",
+    "duplicate": "创建副本",
+    "save_as_template": "另存为模板",
+    "close": "关闭 {{name}}",
+    "close_item": "关闭标签页",
+    "menu": "标签页操作：{{name}}",
+    "run": {
+      "running": "运行中",
+      "error": "上次运行失败"
+    },
+    "confirm": {
+      "message": "关闭 {{name}}？其流程将移入回收站。未保存的结果会丢失。",
+      "close": "关闭",
+      "cancel": "取消"
+    },
+    "more": "更多流程：{{n}}"
+  },
+  "templates": {
+    "new": "从模板新建",
+    "heading": "从模板开始",
+    "nodes_one": "{{count}} 个模块",
+    "nodes_other": "{{count}} 个模块",
+    "task": {
+      "regression": "回归",
+      "classification": "分类",
+      "exploration": "探索"
+    },
+    "nir_pls": {
+      "title": "近红外校正：PLS 加嵌套交叉验证",
+      "description": "SNV、一阶导数 Savitzky-Golay、PLS；用嵌套交叉验证无偏地估计误差。"
+    },
+    "explore_pca": {
+      "title": "探索：PCA",
+      "description": "先做 SNV 再做 PCA，以观察结构和离群样品。"
+    },
+    "classification_plsda": {
+      "title": "分类：PLS-DA",
+      "description": "SNV、PLS-DA、5 折交叉验证，给出准确率和各类别指标。"
+    },
+    "answer": {
+      "exploration": "我的样品是否分组或存在离群值？",
+      "regression": "光谱对某个测量值的预测效果如何？",
+      "classification": "光谱能否区分我的类别？"
+    },
+    "skipped_one": "{{count}} 个模板无法加载",
+    "skipped_other": "{{count}} 个模板无法加载",
+    "skipped_reason": {
+      "json": "该文件不是有效的 JSON。",
+      "schema": "其内容不是有效的模板。",
+      "version": "它由当前版本无法读取的 VibeChem 版本生成。",
+      "too_large": "文件过大。",
+      "read_error": "无法读取该文件。",
+      "other": "文件已损坏（{{reason}}）。"
+    }
+  },
+  "inspector": {
+    "note": "备注",
+    "note_placeholder": "为自己或团队添加备注",
+    "region_label": "名称",
+    "frame_color": "颜色",
+    "frame_color_none": "无",
+    "frame_note": "框备注",
+    "remove_frame": "移除框",
+    "ungroup": "取消编组  Ctrl+Shift+G",
+    "promoted_title": "组参数",
+    "promoted_empty": "尚未提升任何参数。请在组中选择一个模块并固定某个参数，它会显示在这里。",
+    "pin_param": "将 {{name}} 提升到组",
+    "unpin_param": "从组中移除 {{name}}",
+    "title": "检查器",
+    "learn_tab": "学习",
+    "learn_more": "了解更多",
+    "open": "打开检查器",
+    "close": "收起检查器",
+    "resize": "调整检查器面板大小",
+    "empty": "在画布上选择一个模块即可编辑其参数。",
+    "multi": "已选择 {{count}} 个模块。请只选择一个模块进行查看。",
+    "loading": "正在加载参数…",
+    "no_params": "此模块没有参数。",
+    "advanced": "高级",
+    "reset_default": "恢复默认值",
+    "reset_field": "将 {{name}} 恢复默认值",
+    "param_help": "{{name}} 的帮助",
+    "help_default": "默认值",
+    "help_range": "取值范围",
+    "help_unit": "单位",
+    "help_rule": "规则",
+    "bool_on": "已启用",
+    "bool_off": "已停用",
+    "range_from": "区间起点",
+    "range_to": "区间终点",
+    "range_add": "添加区间",
+    "range_remove": "移除区间",
+    "output_title": "输出预览",
+    "output_empty": "运行此模块以预览其输出。",
+    "output_shape": "{{rows, number}} × {{cols, number}}",
+    "dataset_none": "（无数据集）",
+    "change_source": {
+      "open": "更换数据源…",
+      "title": "更换数据源",
+      "description": "为此模块选择已导入的数据集，或导入新的数据源。",
+      "loading": "正在加载数据集…",
+      "empty": "此项目还没有已导入的数据集。",
+      "current": "使用中",
+      "targets": "Y: {{names}}",
+      "classes": "类别：{{names}}",
+      "groups": "分组数：{{n, number}}",
+      "outputs": "输出数：{{n, number}}",
+      "import_new": "导入新数据源…",
+      "cancel": "取消"
+    },
+    "group_picker": {
+      "columns": "分组依据列",
+      "replicate": "重复样",
+      "comma": "名称中含逗号的列无法在此使用。",
+      "placeholder": "列名，用逗号分隔",
+      "none": "尚未选择列。",
+      "preview": "分组："
+    }
+  },
+  "drawer": {
+    "figure": "图件"
+  },
+  "jobs": {
+    "title": "任务",
+    "active_count": "{{count}} 个运行中",
+    "summary_one": "本次会话运行 {{count}} 次",
+    "summary_other": "本次会话运行 {{count}} 次",
+    "no_project": "打开项目后可查看和管理运行记录。",
+    "loading": "正在加载运行记录…",
+    "empty": "本次会话尚无运行记录。",
+    "cores_label": "使用的 CPU 核心数",
+    "cores_default_option": "{{count}}（默认）",
+    "progress_label": "{{name}} 的进度",
+    "eta": "预计剩余 {{time}}",
+    "cancel": "取消",
+    "cancelling": "正在取消…",
+    "status": {
+      "queued": "排队中",
+      "running": "运行中",
+      "cancelling": "正在取消…",
+      "succeeded": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消"
+    },
+    "cores_count_one": "{{count}} 个核心",
+    "cores_count_other": "{{count}} 个核心"
+  },
+  "meter": {
+    "group_label": "系统资源",
+    "cpu": "CPU",
+    "ram": "内存",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}",
+    "waiting": "正在等待系统用量数据…",
+    "no_gpu": "未检测到受支持的 GPU",
+    "high_suffix": "占用高",
+    "tip_cpu": "CPU {{percent}} % · {{used}} / {{total}} 核",
+    "tip_ram": "内存 {{used}} / {{total}} GB",
+    "tip_gpu": "GPU {{name}} {{percent}} % · {{used}} / {{total}} GB",
+    "aria_value": "{{label}} {{percent}}%"
+  },
+  "run_error": {
+    "unknown": "此模块因意外错误而失败。详情见引擎日志。",
+    "code": "此模块运行失败（{{code}}）。",
+    "title": "失败原因",
+    "run_failed": "运行失败（{{code}}）。"
+  },
+  "app_menu": {
+    "file": "文件",
+    "edit": "编辑",
+    "view": "视图",
+    "window": "窗口",
+    "about": "关于 VibeChem",
+    "hide": "隐藏 VibeChem",
+    "hide_others": "隐藏其他",
+    "show_all": "全部显示",
+    "quit": "退出 VibeChem",
+    "close_window": "关闭窗口",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "复制",
+    "paste": "粘贴",
+    "select_all": "全选",
+    "actual_size": "实际大小",
+    "zoom_in": "放大",
+    "zoom_out": "缩小",
+    "full_screen": "全屏",
+    "minimize": "最小化",
+    "reload": "重新加载",
+    "dev_tools": "开发者工具",
+    "help": "帮助",
+    "copy_diagnostics": "复制诊断信息",
+    "cite_vibechem": "引用 VibeChem",
+    "block": "模块",
+    "run": "运行",
+    "open_recent": "打开最近项目（暂不可用）",
+    "save": "保存",
+    "save_copy": "另存副本…",
+    "switch_profile": "切换配置档案（暂不可用）",
+    "toggle_library": "显示或隐藏模块库",
+    "toggle_drawer": "显示或隐藏抽屉面板",
+    "toggle_minimap": "显示或隐藏缩略图",
+    "toggle_theme": "切换日间与夜间主题",
+    "block_settings": "模块设置",
+    "change_source": "更换数据源…",
+    "rename_block": "重命名模块",
+    "block_docs": "模块文档",
+    "run_all": "全部运行",
+    "auto_run": "自动运行轻量模块",
+    "docs": "文档",
+    "example_data": "示例数据",
+    "report_problem": "报告问题…",
+    "check_updates": "检查更新",
+    "undo_step": "撤销{{step}}",
+    "redo_step": "重做{{step}}",
+    "step_add": "添加 {{name}}",
+    "step_delete": "删除 {{name}}",
+    "step_move": "移动 {{name}}",
+    "step_connect": "连接模块",
+    "export_model": "模型 (.vcm)…",
+    "export_figure": "图件…",
+    "popout_panel": "模块面板",
+    "bring_all_back": "全部移回主窗口"
+  },
+  "diagnostics": {
+    "copied": "诊断信息已复制",
+    "copied_detail": "请将其粘贴到错误报告中。其中包含版本、错误类型和运行 ID，不含文件名或数据。",
+    "failed": "诊断信息未复制",
+    "failed_detail": "请重试。如果仍然失败，请重启 VibeChem。"
+  },
+  "cite": {
+    "title": "引用 VibeChem",
+    "detail": "复制引用文本或 BibTeX 条目到您的参考文献中。也请引用 VibeChem 报告中列出的方法。",
+    "copy_bibtex": "复制 BibTeX",
+    "copy_text": "复制引用",
+    "close": "关闭"
+  },
+  "update": {
+    "available": "VibeChem {{version}} 现已发布。",
+    "open": "打开下载页面",
+    "open_failed": "无法打开下载页面。",
+    "dismiss": "忽略"
+  },
+  "import": {
+    "button": "导入数据",
+    "button_disabled": "导入数据（请先打开或新建项目）",
+    "pick_title": "选择数据文件",
+    "pick_filter": "数据文件（CSV、Excel、JCAMP、SPC、SPA、SP、WDF、OPUS）",
+    "pick_all_files": "所有文件",
+    "title": "导入数据",
+    "name": "数据集名称",
+    "columns": "列角色",
+    "no_spectra": "未找到光谱列。光谱的列标题必须是数字，例如按顺序排列的波长。",
+    "warnings": {
+      "IMPORT_DUPLICATE_SAMPLE_IDS": "重复的样品 ID：{{count}} 个。请为该列指定其他角色，或修正文件。",
+      "IMPORT_NON_NUMERIC_VALUES": "空白或非数值的光谱单元格：{{count}} 个，首个位于列 {{column}}。请在导入前修正文件。"
+    },
+    "cancel": "取消",
+    "submit": "导入",
+    "empty_hint": "导入一个数据集即可开始构建流程。",
+    "preview": "预览（前几行）",
+    "merge_metadata": "合并元数据…",
+    "pick_merge_title": "选择元数据表",
+    "merged_name": "{{name}} + 元数据",
+    "merge_sample_id": "样品 ID 列",
+    "merge_columns": "要合并的列",
+    "merge_confirm": "合并",
+    "merge_cancel": "取消",
+    "merge_no_columns": "请选择一个样品 ID 列和至少一个元数据列。",
+    "merge_unmatched": "合并完成（报告了 {{count}} 个未匹配的 ID）。",
+    "merge_ok": "元数据已合并。",
+    "export_data": "导出数据…",
+    "export_title": "导出数据集",
+    "export_ok": "数据已导出。",
+    "description": "确认每一列的含义，然后导入。原文件不会被修改。",
+    "close": "关闭导入窗口",
+    "files": "文件",
+    "add_files": "添加文件…",
+    "drop_hint": "或将文件拖放到此处。文件只保留在本机。",
+    "drop_failed": "无法定位拖放的文件。请改用“添加文件…”。",
+    "retry": "重试",
+    "retry_file": "重试 {{name}}",
+    "remove": "移除",
+    "remove_file": "移除 {{name}}",
+    "reading": "正在读取…",
+    "cancel_reading": "取消读取",
+    "read_cancelled": "读取已取消。",
+    "read_in": "读取用时 {{seconds}} 秒",
+    "seconds": "{{seconds}} s",
+    "rules": "文件读取方式",
+    "rule": {
+      "auto": "自动",
+      "auto_found": "自动：{{value}}",
+      "orientation": "数据方向",
+      "rows": "样品按行排列",
+      "in_columns": "样品按列排列",
+      "decimal": "小数点",
+      "delimiter": "分隔符",
+      "encoding": "编码",
+      "point": "点号 (.)",
+      "comma": "逗号 (,)",
+      "semicolon": "分号 (;)",
+      "tab": "制表符",
+      "space": "空格"
+    },
+    "orientation_reason": {
+      "strictly_monotonic_first_column": "第一列看起来是光谱轴"
+    },
+    "title_rows_one": "已跳过表格上方的 {{count, number}} 行标题。",
+    "title_rows_other": "已跳过表格上方的 {{count, number}} 行标题。",
+    "combine": {
+      "title": "合并这些文件",
+      "stack": "纵向堆叠",
+      "join": "按 ID 连接",
+      "stack_hint": "每个文件的行接在前一个文件之后。",
+      "column": "ID 列",
+      "suggested": "样品 ID（自动）",
+      "normalize": "将 01 与 1 视为相同"
+    },
+    "sheets": {
+      "title": "工作表",
+      "include": "导入工作表 {{sheet}}",
+      "apply": "应用到列相同的所有工作表",
+      "applied_one": "已应用到另外 {{count, number}} 个工作表。",
+      "applied_other": "已应用到另外 {{count, number}} 个工作表。"
+    },
+    "submit_sheets": "导入 {{count, number}} 个工作表",
+    "summary_one": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，缺失 {{missing, number}} 个",
+    "summary_other": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，缺失 {{missing, number}} 个",
+    "summary_first_rows_one": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，前 {{rows, number}} 行缺失 {{missing, number}} 个",
+    "summary_first_rows_other": "{{samples, number}} 个样品 × {{variables, number}} 个变量，{{count, number}} 个目标值，前 {{rows, number}} 行缺失 {{missing, number}} 个",
+    "preset": {
+      "found": "您以前导入过列结构相同的文件。",
+      "apply": "应用已保存的列设置"
+    },
+    "ranges": {
+      "title": "光谱区间",
+      "name": "区间名称",
+      "first": "首列",
+      "last": "末列",
+      "variables_one": "{{count, number}} 个变量",
+      "variables_other": "{{count, number}} 个变量",
+      "add": "添加区间",
+      "remove": "移除区间 {{name}}",
+      "none": "请至少将一列设为“特征 (X)”。",
+      "unnamed": "请为每个区间命名。",
+      "duplicate": "有两个区间同名。请重命名其中一个。"
+    },
+    "column_role": {
+      "sample_id": "ID",
+      "group_id": "重复样",
+      "factor": "因子",
+      "features": "特征 (X)",
+      "target": "目标 (Y)",
+      "info": "信息",
+      "skip": "跳过"
+    },
+    "type": {
+      "number": "数值",
+      "category": "类别",
+      "text": "文本",
+      "boolean": "是/否",
+      "date": "日期"
+    },
+    "problem": {
+      "duplicate_ids": "同一 ID 出现在多行中。",
+      "all_missing": "没有任何值",
+      "constant": "所有行的值相同"
+    },
+    "table": {
+      "role": "角色",
+      "type": "类型",
+      "folded": "{{type}} × {{total}}",
+      "levels_one": "{{count, number}} 个取值",
+      "levels_other": "{{count, number}} 个取值",
+      "missing": "缺失 {{percent}}%",
+      "duplicate_ids_one": "{{count, number}} 个重复 ID",
+      "duplicate_ids_other": "{{count, number}} 个重复 ID",
+      "use_as_class": "用作类别",
+      "use_as_number": "用作数值",
+      "select_hint": "勾选多列可统一设置角色。按住 Shift 点击可连续勾选。",
+      "set_selected": "将所选 {{count, number}} 列设为…",
+      "clear_selection": "清空",
+      "select_column": "选择 {{name}}",
+      "expand": "展开",
+      "fold": "折叠",
+      "show_more": "显示更多（已隐藏 {{count, number}} 项）",
+      "spectrum": "第 {{row}} 行的光谱，{{range}}"
+    }
+  },
+  "metrics": {
+    "title": "验证指标",
+    "undefined": "无法计算",
+    "outdated": "这些数值可能已过期。请运行流程以更新。",
+    "column_select": "响应 (y)",
+    "overall": "总体",
+    "names": {
+      "rmsecv": "预测误差 (RMSECV)",
+      "r2cv": "R²（交叉验证）",
+      "bias_cv": "偏差",
+      "secv": "标准误差 (SECV)",
+      "rpd_cv": "RPD",
+      "rpiq_cv": "RPIQ",
+      "slope_cv": "斜率",
+      "intercept_cv": "截距",
+      "press": "PRESS（误差平方和）",
+      "n_lv": "潜变量数",
+      "accuracy_cv": "准确率",
+      "sensitivity_cv": "灵敏度（类别平均）",
+      "specificity_cv": "特异度（类别平均）",
+      "auc_cv": "ROC AUC（类别平均）",
+      "sensitivity_w_cv": "灵敏度（加权）",
+      "specificity_w_cv": "特异度（加权）",
+      "auc_w_cv": "ROC AUC（加权）",
+      "sensitivity_micro_cv": "灵敏度（微平均）",
+      "specificity_micro_cv": "特异度（微平均）",
+      "auc_micro_cv": "ROC AUC（微平均）",
+      "class_ratio_cv": "最大类与最小类之比",
+      "p_value": "置换检验 p 值（交叉验证）",
+      "p_value_train": "置换检验 p 值（校正）",
+      "score_cv": "原始得分（交叉验证）",
+      "score_train": "原始得分（校正）",
+      "intercept_train": "截距（校正）",
+      "n_permutations": "置换次数",
+      "rmsep": "RMSEP"
+    }
+  },
+  "predict": {
+    "title": "预测",
+    "close": "关闭预测面板",
+    "setup_label": "模型与数据集",
+    "results_label": "预测结果",
+    "save_model": "保存模型",
+    "saving_model": "正在保存模型…",
+    "save_title": "保存模型包 (.vcm)",
+    "saved_model": "已保存到 {{file}}",
+    "model_label": "模型包 (.vcm)",
+    "choose_model": "选择模型…",
+    "no_model": "未选择模型",
+    "pick_model_title": "选择模型包",
+    "pick_model_filter": "VibeChem 模型包 (.vcm)",
+    "dataset_label": "数据集",
+    "datasets_loading": "正在加载数据集…",
+    "no_datasets": "此项目中还没有数据集",
+    "dataset_option": "{{name}} ({{rows, number}} × {{cols, number}})",
+    "import_csv": "导入 CSV…",
+    "run": "预测",
+    "running": "正在预测…",
+    "empty_hint": "选择已保存的模型包和数据集，然后点击“预测”，计算结果并检查适用性。",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "all_in_domain": "全部 {{total, number}} 个样品均在适用域内",
+    "flagged_summary": "{{total, number}} 个样品中有 {{flagged, number}} 个被标记",
+    "flagged_counts": "超出 T²：{{t2, number}} · 超出 Q：{{q, number}}",
+    "y_range_warning": "超出训练 Y 范围",
+    "flagged_only": "仅看标记样品（{{count, number}}）",
+    "export_csv": "导出 CSV",
+    "table_label": "预测值",
+    "col_sample": "样品",
+    "col_t2": "T²",
+    "col_q": "Q",
+    "col_status": "适用性",
+    "in_domain": "适用域内",
+    "flag_t2": "超出 T²",
+    "flag_q": "超出 Q",
+    "flag_y_range": "超出 Y 范围"
+  },
+  "warnings": {
+    "block": {
+      "selection_insignificant_kept": "保留的 {{count}} 个变量未通过刀切法检验，因为移除它们并不能改善交叉验证结果。"
+    },
+    "data": {
+      "missing_values_removed": "运行前已移除 {{count}} 条含缺失值的光谱。"
+    }
+  },
+  "titlebar": {
+    "project_folder": "项目文件夹",
+    "save_failed": "保存失败"
+  },
+  "topbar": {
+    "import_menu": "更多导入数据的方式",
+    "import_files": "导入文件…",
+    "apply_model": "应用已保存的模型 (.vcm)",
+    "not_available": "暂不可用",
+    "open": "打开",
+    "open_menu": "更多项目选项",
+    "save_export": "保存与导出",
+    "save_menu": "保存和导出选项",
+    "save_copy": "保存项目副本 (.vcz)",
+    "export_python": "导出 Python 脚本 (.py)"
+  },
+  "start": {
+    "welcome": "欢迎使用 VibeChem",
+    "welcome_hint": "项目是一个文件夹，用于集中保存数据、流程和结果。新建或打开一个项目，即可导入光谱或从模板开始。",
+    "data": "从您的数据开始",
+    "datasets": "使用现有数据集",
+    "datasets_hint": "已在此项目中。大小为样品数 × 变量数。"
+  },
+  "right_drawer": {
+    "title": "数据与结果",
+    "resize": "调整面板大小",
+    "pop_out": "弹出为独立窗口",
+    "close": "关闭面板",
+    "popped_out": "已在独立窗口中打开",
+    "bring_back": "移回主窗口",
+    "tab": {
+      "data": "数据",
+      "results": "结果",
+      "docs": "文档",
+      "problems": "问题"
+    },
+    "data": {
+      "no_project": "打开项目后可查看其数据。",
+      "loading": "正在加载数据…",
+      "empty": "还没有数据。请导入数据集或运行流程。",
+      "no_match": "没有符合筛选条件的数据。",
+      "filter": "筛选数据",
+      "sort_by": "排序依据",
+      "sort": {
+        "name": "名称",
+        "type": "类型",
+        "size": "大小",
+        "missing": "缺失值处理"
+      },
+      "descending": "降序",
+      "datasets": "数据集",
+      "outputs": "流程输出",
+      "type": "类型",
+      "type_spectra": "光谱",
+      "type_table": "表格",
+      "size": "大小",
+      "range": "范围",
+      "missing": "缺失",
+      "missing_unknown": "打开此项即可统计其缺失值。"
+    },
+    "results": {
+      "empty": "在画布上选择一个模块即可查看其结果。",
+      "this_block": "当前模块",
+      "compare": "模型比较",
+      "view": "结果视图"
+    },
+    "problems": {
+      "none": "未发现问题。",
+      "label": "问题 {{n}}",
+      "error": "错误",
+      "warning": "警告",
+      "show": "在画布上显示此模块"
+    },
+    "compare": {
+      "verdict": {
+        "untested": "未检验：请添加“模型比较”模块，以确认 {{name}} 是否确实优于其他模型。",
+        "none": "没有模型明显优于其他模型（p ≥ 0.10）。",
+        "best": "{{name}} 明显优于其他模型（p < 0.10）。",
+        "some": "{{name}} 相对 {{others}} 的优势不显著（p ≥ 0.10）。"
+      },
+      "first_passed": "首个通过的模型",
+      "model": "模型",
+      "column": {
+        "accuracy": "准确率（交叉验证）",
+        "rmsecv": "RMSECV",
+        "pValue": "相对最优的 p 值",
+        "rmsep": "RMSEP",
+        "r2": "R²（交叉验证）",
+        "nComponents": "成分数",
+        "bias": "偏差（交叉验证）",
+        "slope": "斜率（交叉验证）",
+        "rpd": "RPD（交叉验证）",
+        "permP": "置换检验 p 值",
+        "runtimeS": "运行时间 (s)"
+      },
+      "steps": "步骤",
+      "fold_errors": "各折误差",
+      "actions": "操作",
+      "overlay_row": "绘制 {{name}}",
+      "strip": "{{n}} 个折误差，{{low}} 至 {{high}}",
+      "spread": "{{n}} 次重复：{{low}} 至 {{high}}",
+      "hide": "隐藏 {{name}}",
+      "show_hidden": "显示已隐藏项（{{n}}）",
+      "copy_tsv": "复制 TSV",
+      "export_csv": "导出 CSV",
+      "more_columns": "更多列",
+      "overlay_title": "预测值对实测值",
+      "empty": "将模型连接到验证模块即可进行比较。",
+      "partial": "当验证模块含多个模型时，此版本只显示其中一个模型的数值。",
+      "different_folds": "折划分不同，无法比较",
+      "wire_one": "接入同一个验证模块",
+      "group": "相同折划分，第 {{n}} 组",
+      "not_run": "运行流程后即可比较这些模型。",
+      "one_model": "复制此模型以进行比较",
+      "duplicate": "复制模型",
+      "confirm_test_set": "请在测试集上确认胜出的模型。",
+      "classification": "分类",
+      "regression": "回归",
+      "repeat_unavailable": "使用“重复 k 折”模块可重复这些折划分。",
+      "repeat": "重复 {{n}} 次"
+    }
+  },
+  "viewers": {
+    "loading": "正在加载结果…",
+    "not_run": "运行此模块即可查看结果。",
+    "outdated": "这些结果可能已过期。请运行流程以更新。",
+    "numbers": {
+      "label": "关键数值",
+      "folds": "折",
+      "repeats": "重复次数",
+      "samples": "样品",
+      "components": "成分数"
+    },
+    "text": {
+      "leakage": "数据泄漏检查未通过，因此这些得分可能过于乐观。",
+      "groups_kept": "同一组的样品始终位于同一折。",
+      "fitted": "这是一个拟合步骤，没有自己的表格或图。"
+    },
+    "plot": {
+      "histogram_summary": "{{x}} 的直方图：{{n}} 个数值，范围 {{from}} 至 {{to}}。",
+      "scatter_summary": "{{n}} 个点。{{x}} 从 {{xFrom}} 到 {{xTo}}；{{y}} 从 {{yFrom}} 到 {{yTo}}。",
+      "box_range": "{{group}} · n={{count}} · {{lower}} 至 {{upper}} · Q1={{q1}} · 中位数={{median}} · Q3={{q3}}"
+    },
+    "spectra": {
+      "empty": "没有可绘制的光谱。",
+      "before": "处理前",
+      "after": "处理后",
+      "before_value": "处理前 {{y}}",
+      "after_value": "处理后 {{y}}",
+      "mean_sd": "{{n}} 条光谱的均值 ± 标准差",
+      "count": "光谱数：{{n}}",
+      "updating": "正在更新…",
+      "separate_scales": "处理前与处理后各用一套纵轴刻度。坐标轴显示处理后。"
+    },
+    "table": {
+      "label": "表格",
+      "sample_id": "样品",
+      "row_index": "行",
+      "search": "搜索表格",
+      "rows": "行数：{{n}}",
+      "rows_filtered": "行数：{{shown}} / {{n}}",
+      "copy": "复制",
+      "copied": "已复制",
+      "copy_failed": "无法复制",
+      "copy_hint": "复制这些行以粘贴到电子表格",
+      "truncated_rows": "仅加载了前 {{shown}} 行（共 {{n}} 行）。",
+      "truncated_columns": "仅显示前 {{shown}} 列（共 {{n}} 列）。复制内容包含全部列。",
+      "empty": "此表没有任何行。",
+      "no_match": "没有符合搜索条件的行。",
+      "more": "再显示 {{n}} 行"
+    },
+    "figure": {
+      "readout_violin": "{{group}} · n={{count}} · 须线 {{lower}} 至 {{upper}} · Q1={{q1}} · 中位数={{median}} · Q3={{q3}}",
+      "selected_area": "所选区域",
+      "no_points": "无法根据已存摘要绘制此图。"
+    }
+  },
+  "panel": {
+    "docs": "打开此模块的文档",
+    "expand": "展开面板",
+    "shrink": "缩小面板",
+    "pop_out": "已在独立窗口中打开",
+    "close": "关闭面板",
+    "settings": "设置",
+    "more_settings": "更多设置",
+    "group_title": "组设置",
+    "frame_title": "框设置",
+    "window_title": "模块设置",
+    "window_waiting": "正在等待主窗口…",
+    "no_live": "模型和验证没有实时预览。请运行该模块以更新。",
+    "preview": {
+      "title": "实时预览",
+      "sampled": "仅部分光谱",
+      "elapsed": "{{ms, number}} 毫秒",
+      "loading": "正在计算预览…",
+      "not_connected": "请将数据连接到此模块以查看预览。",
+      "invalid": "请更正标记的设置以查看预览。",
+      "lines": "已绘制 {{shown, number}} / {{total, number}} 条光谱",
+      "train": "训练",
+      "test": "测试",
+      "samples": "{{n, number}} 个样品",
+      "percent": "{{n, number}} %",
+      "group": "分组",
+      "value": "数值",
+      "groups_kept": "同一组的样品始终位于同一部分。",
+      "p_value": "p 值",
+      "empty": "这些设置下没有可显示的内容。"
+    },
+    "job": {
+      "title": "任务规模",
+      "fits": "模型拟合次数",
+      "values": "需计算的数值",
+      "number": "{{n, number}}"
+    },
+    "range": {
+      "low": "区间 {{n}}：下限",
+      "high": "区间 {{n}}：上限",
+      "from_start": "起点",
+      "to_end": "终点",
+      "add": "添加区间",
+      "remove": "移除区间 {{n}}",
+      "no_spectrum": "连接数据后可在光谱上选取区间。"
+    },
+    "column": {
+      "name": "列名",
+      "none": "选择一列",
+      "missing": "{{name}}（数据中不存在）",
+      "all_y": "全部 Y 列"
+    },
+    "validation": {
+      "train": "训练",
+      "val": "验证",
+      "test": "测试",
+      "map_label": "折划分图：纵向 {{folds, number}} 折，横向 {{samples, number}} 个样品，其中 {{test, number}} 个在测试集中",
+      "samples_one": "横向 {{count, number}} 个样品",
+      "samples_other": "横向 {{count, number}} 个样品",
+      "sampled": "每 {{every, number}} 个绘制 1 个",
+      "more_folds_one": "还有 {{count, number}} 折",
+      "more_folds_other": "还有 {{count, number}} 折",
+      "choose_column": "选择一列",
+      "column": "列",
+      "share": "留出比例",
+      "use_this": "使用此项",
+      "agreement": "在 {{folds, number}} 折中有 {{chosen, number}} 折选中",
+      "combination": "组合",
+      "lv": "潜变量",
+      "inner_error": "内层误差",
+      "used_for_choosing": "用于选择",
+      "outer_error": "外层误差",
+      "no_preprocessing": "无预处理",
+      "best": "最优",
+      "use_named": "使用此项：{{name}}",
+      "from_column": "来自某一列",
+      "same_folds": "同一批折既用于选择又用于评判，因此误差看起来略偏乐观。请添加内层折。",
+      "add_inner": "添加内层 5 折",
+      "no_data": "连接数据后可查看折划分。",
+      "fits_one": "共 {{count, number}} 次拟合",
+      "fits_other": "共 {{count, number}} 次拟合",
+      "waits": "将等待手动运行。",
+      "runs_itself_one": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
+      "runs_itself_other": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
+      "test_method": "测试集",
+      "scheme": "折",
+      "tests": "检验",
+      "inner": "{{name}}（内层）",
+      "run_first": "运行此模块即可查看其折划分。"
+    }
+  },
+  "ports": {
+    "figure": "图件"
+  },
+  "plot": {
+    "axis": {
+      "spectral": "光谱轴",
+      "signal": "信号",
+      "count": "计数",
+      "density": "密度",
+      "row": "行",
+      "variable": "变量",
+      "sample": "样品",
+      "pixel_x": "像素 X",
+      "pixel_y": "像素 Y"
+    }
+  },
+  "hints": {
+    "double_click_block": "双击模块可打开其设置和实时预览。",
+    "drag_from_port": "从端口圆点拖动即可连接模块。",
+    "middle_button_pan": "按住鼠标中键（或空格）可平移画布。",
+    "stop_autorun_off": "“停止”已关闭自动运行，因此编辑不会重新启动任务。",
+    "block_waiting": "此模块超过了自动运行上限；请点击“运行”或其播放标记来运行。",
+    "drag_plot_out": "数据、结果或模块面板可随时弹出为独立窗口。",
+    "label": "提示",
+    "dismiss": "关闭提示",
+    "show_again": "重新显示提示"
+  },
+  "profile": {
+    "name": "配置档案名称",
+    "create": "创建",
+    "start_line": "多人共用电脑？请创建配置档案。",
+    "failed": "无法保存或读取配置档案。",
+    "active": "当前配置档案",
+    "none": "无配置档案",
+    "remove_named": "移除 {{name}}",
+    "cancel": "取消",
+    "import": "导入",
+    "export": "导出",
+    "remove": "移除"
+  },
+  "recovery": {
+    "prompt": "VibeChem 意外关闭。是否恢复您的工作？",
+    "restored": "崩溃后已恢复您的工作。",
+    "failed": "无法恢复您的工作。请手动打开项目。",
+    "restore": "恢复",
+    "dismiss": "忽略"
+  },
+  "engine_crash": {
+    "named": "运行 {{block}} 时引擎停止。",
+    "locked": "{{block}} 已锁定：运行它时引擎两次停止。请更改该模块或其输入，或报告问题。",
+    "run_again": "再次运行",
+    "dismiss": "忽略"
+  },
+  "report": {
+    "title": "报告问题或发送反馈",
+    "description": "VibeChem 自身不发送任何内容。您的浏览器或邮件程序会打开并带有下面的文本。请勿输入样品名称或数据。",
+    "summary": "摘要",
+    "steps": "复现步骤，或您的反馈",
+    "screenshot": "我将附上截图",
+    "screenshot_heading": "截图",
+    "screenshot_body": "我将附上一张截图。",
+    "screenshot_hint": "VibeChem 不会截取或发送截图。请在浏览器或邮件程序中添加附件，并确认其中不显示任何样品数据。",
+    "preview": "即将分享的确切文本",
+    "diagnostics": "诊断信息",
+    "paste": "（在此粘贴诊断信息）",
+    "no_diagnostics": "无法读取诊断信息。没有它也可以提交报告。",
+    "copy": "复制诊断信息",
+    "copied": "诊断信息已复制。",
+    "copy_failed": "诊断信息未复制。",
+    "cut": "链接无法容纳全部文本。请使用“复制诊断信息”后粘贴，并检查您自己的文字是否完整。",
+    "open_email": "用电子邮件打开",
+    "open_github": "在浏览器中打开 (GitHub Issues)",
+    "open_failed": "无法打开浏览器或邮件程序。请手动复制文本。",
+    "close": "关闭"
+  }
+}

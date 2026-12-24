@@ -138,6 +138,11 @@ describe("profiles", () => {
     expect(() => store().createProfile(name as string)).toThrow("profile name");
   });
 
+  it("keeps Chinese as the language", () => {
+    const made = store().createProfile("A");
+    expect(store().updateProfile(made.id, { language: "zh" }).settings.language).toBe("zh");
+  });
+
   it.each([
     ["a computer setting", { cores_to_use: 4 }],
     ["a memory limit", { memory_budget_fraction: 0.5 }],

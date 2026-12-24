@@ -4,7 +4,7 @@
 //   node scripts/check-i18n.mjs        (from app/; `pnpm run check:i18n`)
 //
 // Fails (exit 1, one line per finding) on:
-//   MISSING_KEY   a key present in one language of a namespace but not in all of EN/JA/VI
+//   MISSING_KEY   a key present in one language of a namespace but not in all of EN/JA/VI/ZH
 //   EMPTY_VALUE   an empty translation
 //   PLACEHOLDER   `{{name}}` placeholders that differ between languages
 //   UNKNOWN_KEY   a key used in code (`t("a.b")`, `t(`a.${x}`)`, `*Key: "a.b"`) that EN does not define
@@ -19,7 +19,7 @@ import { join, relative, resolve, sep } from "node:path";
 
 import ts from "typescript";
 
-export const LANGS = ["en", "ja", "vi"];
+export const LANGS = ["en", "ja", "vi", "zh"];
 const BASE = "en";
 // Keys the engine hands the UI by name (block metadata, validation/warning messages, plot
 // axis labels and port type names); code never spells them.
@@ -67,7 +67,7 @@ export function loadCatalogs(i18nDir) {
 const placeholders = (text) =>
   [...String(text).matchAll(/\{\{\s*([\w.]+)[\s,}]/g)].map((m) => m[1]).sort();
 
-/** Key sets, empty values and placeholders must agree across EN/JA/VI in every namespace. */
+/** Key sets, empty values and placeholders must agree across EN/JA/VI/ZH in every namespace. */
 export function checkCatalogs(catalogs) {
   const findings = [];
   for (const [ns, byLang] of Object.entries(catalogs)) {

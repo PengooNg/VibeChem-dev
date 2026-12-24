@@ -29,7 +29,7 @@ import {
   useAppPrefs,
   useShowTips,
 } from "./appSettings";
-import { LanguageSelect } from "./LanguageSelect";
+import { LanguageSelect, TranslationFile } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
 import { TipsToggle } from "./TipsToggle";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
@@ -475,6 +475,9 @@ function Sections({ run }: { run: (command: CommandId) => void }) {
       <Section title={t("settings.all.language", { defaultValue: "Language & numbers" })}>
         <Row>
           <LanguageSelect />
+        </Row>
+        <Row>
+          <TranslationFile />
         </Row>
         <Row>
           <Later>

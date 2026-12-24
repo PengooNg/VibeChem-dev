@@ -8,7 +8,7 @@
   font-family: var(--font-ui);
   color: var(--text);
   background: var(--bg);
-  --font-read: "Source Serif 4", "Noto Serif JP", Georgia, "Times New Roman", serif;
+  --font-read: "Source Serif 4", Georgia, "Times New Roman", serif;
   /* index.css resolves the shadcn aliases at :root; re-point them at this direction's tokens. */
   --background: var(--bg);
   --foreground: var(--text);
