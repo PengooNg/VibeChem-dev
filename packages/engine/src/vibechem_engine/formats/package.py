@@ -63,6 +63,7 @@ from vibechem_engine.pipeline import (
     PipelineInvalid,
 )
 from vibechem_engine.runners.cached import output_names
+from vibechem_engine.runners.test_set import for_new_rows
 from vibechem_engine.runners.validation import VALIDATION, with_test_text
 
 __all__ = [
@@ -545,14 +546,6 @@ def fits_axis(ad: Applicability, axis: Axis) -> bool:
     )
 
 
-# What chose the training rows: predictions are made for every row of the new data.
-_ALL_ROWS: Mapping[str, Mapping[str, object]] = {
-    "data.select": {
-        "row_sample_ids": "", "filter_column": "", "filter_values": "", "drop_missing_y": False,
-    },
-}  # fmt: skip
-
-
 def predict(
     package: ModelPackage, data: SpectralDataset, registry: Registry | None = None
 ) -> Prediction:
@@ -568,7 +561,7 @@ def predict(
     ad = _check(package, registry)
     doc = package.manifest.pipeline.model_dump(mode="json")
     for node in doc["nodes"]:
-        node["params"].update(_ALL_ROWS.get(node["block_id"], {}))
+        node["params"] = for_new_rows(node["block_id"], node["params"])
     nodes_by_id = {n["node_id"]: n["block_id"] for n in doc["nodes"]}
     model_block_id = nodes_by_id.get(ad.model_node)
     if model_block_id not in EXPORTABLE_MODELS:

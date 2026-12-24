@@ -60,7 +60,7 @@ class TestSetParams:
 class TestSet(Block):
     __test__: ClassVar[bool] = False
     block_id = "validate.test_set"
-    version = "1.0.2"  # Stage 1.1: scaled y, unvalidated LV count; new cache keys
+    version = "1.0.3"  # every test row is judged (audit R3); new cache keys
     icon = "glyph-test-set"
     references = ("iso12099_2010", "fearn2002sep", "bellonmaurel2010rpiq", "fawcett2006roc")
     fitted = False
