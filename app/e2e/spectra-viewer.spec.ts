@@ -2,16 +2,18 @@
 /// <reference lib="dom" />
 // app/e2e/spectra-viewer.spec.ts — spectra viewer (TASKS.md T4.08a, T6.11b): 2,000 spectra redraw in
 // < 100 ms, zoom, hover read-out and the density mode on the real chart module served by the dev
-// renderer; the Quasar-level functions of the chart module; and every function on the real app with
-// real engine output (group mean ± SD, rows linked to the lines, peak labels, colour by variable,
-// inverted x, zoom and keyboard read-out, resampling, several outputs, width following the window).
+// renderer; the Quasar-level functions of the chart module; and, on the real app with real engine
+// output, what the Stage 8 UI offers: the `plot.spectra` block in the Results tab (colour by variable,
+// hover read-out, zoom, range slider, lock, width following the window) and the Results tab's spectra
+// (inverted cm⁻¹ axis, several outputs, one spectrum).
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { _electron as electron, expect, type Locator, type Page, test } from "@playwright/test";
+import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { engineEvents, nodeOnCanvas, openProject, runAll, withApp } from "./qa";
+import { box } from "./pointer";
+import { engineEvents, openProject, runAll, showResults, withApp } from "./qa";
 import { edge, engineApi, node, post, seedPipeline, type Api } from "./seed";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -484,20 +486,11 @@ async function importGenerated(
   return dataset.dataset_id;
 }
 
-/** Select one block on the canvas and show its outputs in the Spectra tab. */
-async function showSpectra(window: Page, id: string): Promise<Locator> {
-  const block = nodeOnCanvas(window, id);
-  await expect(block).toBeVisible({ timeout: 15_000 });
-  await block.focus();
-  await window.keyboard.press("Space"); // selects only; Enter opens the settings or the data source
-  await expect(block).toHaveClass(/selected/, { timeout: 10_000 });
-  await window.getByRole("tab", { name: "Spectra", exact: true }).click();
-  const panel = window.getByRole("main").getByRole("tabpanel");
-  await expect(panel.getByRole("img", { name: /Spectra plot/ })).toBeVisible({ timeout: 30_000 });
-  return panel;
-}
+/** A number of the chart read-out, which writes a true minus sign. */
+const xOf = (readout: string): number =>
+  Number(/\(cm⁻¹\)=([−-]?[\d.]+)/.exec(readout)?.[1]?.replace("−", "-") ?? Number.NaN);
 
-test("the Spectra tab: every Quasar-level function on real engine output", async () => {
+test("plot.spectra and the Results tab: spectra functions on real engine output", async () => {
   test.setTimeout(300_000);
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
@@ -514,147 +507,114 @@ test("the Spectra tab: every Quasar-level function on real engine output", async
       at,
       [
         node("nd_src", "data.dataset", { dataset_id: datasetId }, 40, 40),
-        node("nd_snv", "preprocess.snv", { ddof: 1 }, 260, 40),
-        node("nd_split", "split.random", { group_aware: false }, 480, 40),
-        node("nd_one", "data.dataset", { dataset_id: singleId }, 40, 210),
+        node("nd_plot", "plot.spectra", { color_by: "group_id" }, 280, 40),
+        node("nd_split", "split.random", { group_aware: false }, 280, 210),
+        node("nd_one", "data.dataset", { dataset_id: singleId }, 40, 380),
       ],
       [
-        edge("nd_src", "spectra", "nd_snv", "spectra"),
-        edge("nd_snv", "spectra", "nd_split", "spectra"),
+        edge("nd_src", "spectra", "nd_plot", "spectra"),
+        edge("nd_src", "spectra", "nd_split", "spectra"),
       ],
     );
     await openProject(window);
     await runAll(window, await engineEvents(window));
 
-    // Remember every preview request, to see the width the display resolution asks for.
-    await window.evaluate(() => {
-      const page = globalThis as unknown as { previewUrls: string[]; fetch: typeof fetch };
-      page.previewUrls = [];
-      const original = page.fetch.bind(page);
-      page.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-        page.previewUrls.push(String(input));
-        return original(input, init);
-      }) as typeof fetch;
+    // Colour by variable: the two classes of `group_id` get a legend of labels.
+    const results = await showResults(window, "nd_plot");
+    const figure = results.locator('[data-figure-kind="spectra"]');
+    const plot = figure.getByRole("img", { name: /Spectra plot/ });
+    await expect(plot).toHaveAttribute("data-point-count", String(40 * AXIS.length), {
+      timeout: 30_000,
     });
-    const requested = (needle: string): Promise<number> =>
-      window.evaluate(
-        (text) =>
-          (globalThis as unknown as { previewUrls: string[] }).previewUrls.filter((url) =>
-            url.includes(text),
-          ).length,
-        needle,
-      );
+    await expect(plot).toHaveAttribute("data-x-label", /cm⁻¹/);
+    const legend = figure.getByRole("listitem");
+    await expect(legend).toHaveText(["batch-0", "batch-1"]);
 
-    // R101 (c): cm⁻¹ is drawn reversed by default, and Invert X is always there.
-    const panel = await showSpectra(window, "nd_snv");
-    const plot = panel.getByRole("img", { name: /Spectra plot/ });
-    const readout = panel.locator("p[aria-live='polite']");
-    await expect(plot).toHaveAttribute("aria-label", /reversed/);
-    const invert = panel.getByRole("button", { name: "Invert X" });
-    await expect(invert).toHaveAttribute("aria-pressed", "true");
-    await invert.click();
-    await expect(invert).toHaveAttribute("aria-pressed", "false");
-    await expect(plot).toHaveAttribute("aria-label", /Spectra plot/);
-    await expect(plot).not.toHaveAttribute("aria-label", /reversed/);
-    await invert.click();
-    await expect(plot).toHaveAttribute("aria-label", /reversed/);
-
-    // R101 (b): the rows of the table preview are listed, and a row and its line are selected together.
-    const rowButtons = panel.locator("ul li button");
-    await expect(rowButtons).toHaveCount(40);
-    await rowButtons.nth(3).click();
-    await expect(panel.getByText("1 selected")).toBeVisible();
-    await expect(rowButtons.nth(3)).toHaveAttribute("aria-pressed", "true");
-    // A click on the chart toggles the spectrum under the pointer.
-    const box = await plot.boundingBox();
-    if (box === null) throw new Error("the plot has no box");
-    await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(panel.getByText("2 selected")).toBeVisible();
-    await panel.getByRole("button", { name: "Clear selection" }).click();
-    await expect(panel.getByText("0 selected")).toBeVisible();
-
-    // Colour by variable: a two-class column gets a legend of labels, a continuous one a range bar.
-    const colourBy = panel.getByLabel("Colour by");
-    await expect(colourBy.locator("option")).toHaveCount(3); // None, group_id, octane
-    await colourBy.selectOption("group_id");
-    await expect(panel.locator("ul").first().locator("li")).toHaveCount(2);
-    await expect(panel.locator("ul").first()).toContainText("batch-0");
-    await colourBy.selectOption("octane");
-    const rangeBar = panel.locator("span[style*='linear-gradient']").locator("xpath=..");
-    await expect(rangeBar).toBeVisible();
-    await expect(rangeBar).toContainText("50");
-    await expect(rangeBar).toContainText("89");
-
-    // Group mean ± SD and peak labels.
-    const meanSd = panel.getByRole("button", { name: "Mean ± SD" });
-    await meanSd.click();
-    await expect(meanSd).toHaveAttribute("aria-pressed", "true");
-    const peaks = panel.getByRole("button", { name: "Peak labels" });
-    await peaks.click();
-    await expect(peaks).toHaveAttribute("aria-pressed", "true");
-
-    // R107: the keyboard alone reads a value and zooms; 0 fits the data again.
-    await plot.focus();
-    await window.keyboard.press("ArrowRight");
-    await expect(readout).toContainText("cm⁻¹");
+    // Hover: the read-out names the spectrum and the axis value under the pointer.
+    const readout = figure.locator("p[aria-live='polite']");
     const over = plot.locator(".u-over");
     const readAt = async (fraction: number): Promise<string> => {
-      const at = await over.boundingBox();
-      if (at === null) throw new Error("the plot area has no box");
+      await over.scrollIntoViewIfNeeded();
+      const at = await box(over);
       await window.mouse.move(at.x + at.width * 0.5, at.y + at.height / 2);
       await window.mouse.move(at.x + at.width * fraction, at.y + at.height / 2);
       await expect(readout).toContainText("cm⁻¹");
       return (await readout.textContent()) ?? "";
     };
     const before = await readAt(0.1);
-    await plot.focus();
-    await window.keyboard.press("Shift+Equal"); // "+"
-    const zoomedIn = await readAt(0.1);
-    expect(zoomedIn).not.toBe(before);
-    await plot.focus();
-    await window.keyboard.press("Minus"); // "-"
-    await plot.focus();
-    await window.keyboard.press("Digit0"); // "0"
-    expect(await readAt(0.1)).toBe(before);
-    // The toolbar buttons do the same.
-    await panel.getByRole("button", { name: "Zoom in" }).click();
-    expect(await readAt(0.1)).not.toBe(before);
-    await panel.getByRole("button", { name: "Reset zoom" }).click();
-    expect(await readAt(0.1)).toBe(before);
+    expect(before).toMatch(/batch-[01] · S\d+/);
+    expect(xOf(before)).toBeGreaterThanOrEqual(900);
+    expect(xOf(before)).toBeLessThan(920);
 
-    // Display resampling: the engine is asked for the chosen width.
-    const resolution = panel.getByLabel("Display resolution");
-    await resolution.selectOption("512");
-    await expect.poll(() => requested("width=512"), { timeout: 15_000 }).toBeGreaterThan(0);
-    await resolution.selectOption("auto");
+    // Zoom with the wheel, then reset; drag a range to zoom, then double-click to reset.
+    const reset = figure.getByRole("button", { name: "Reset zoom" });
+    await readAt(0.5); // the wheel zooms around the pointer
+    await window.mouse.wheel(0, -400);
+    await expect.poll(async () => xOf(await readAt(0.1))).toBeGreaterThan(xOf(before));
+    await reset.click();
+    await expect.poll(() => readAt(0.1)).toBe(before);
+    await over.scrollIntoViewIfNeeded();
+    const area = await box(over);
+    await window.mouse.move(area.x + area.width * 0.4, area.y + area.height / 2);
+    await window.mouse.down();
+    await window.mouse.move(area.x + area.width * 0.8, area.y + area.height / 2, { steps: 8 });
+    await window.mouse.up();
+    await expect.poll(async () => xOf(await readAt(0.1))).toBeGreaterThan(925);
+    await over.dblclick();
+    await expect.poll(() => readAt(0.1)).toBe(before);
 
-    // R101 (g): the chart follows the window.
+    // Range slider: moving its lower end by keyboard narrows the axis.
+    const lower = figure.getByRole("slider", { name: /^Lowest visible value/ });
+    await lower.focus();
+    await window.keyboard.press("PageUp");
+    await expect.poll(async () => xOf(await readAt(0.1))).toBeGreaterThan(xOf(before));
+    await reset.click();
+
+    // Lock view freezes the chart.
+    const lock = figure.getByRole("button", { name: "Lock view" });
+    await lock.click();
+    await expect(lock).toHaveAttribute("aria-pressed", "true");
+    await expect(reset).toBeDisabled();
+    await expect(figure.getByRole("button", { name: "Fit height" })).toBeDisabled();
+    await lock.click();
+    await expect(reset).toBeEnabled();
+
+    // The chart follows the window.
     const widthOf = async (): Promise<number> => (await plot.boundingBox())?.width ?? 0;
     const wide = await widthOf();
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(900, 900);
     });
-    await expect.poll(widthOf, { timeout: 15_000 }).toBeLessThan(wide - 100);
+    await expect.poll(widthOf, { timeout: 15_000 }).toBeLessThan(wide - 50);
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 1000);
+    });
 
-    // R101 (f): a block with several Spectra outputs offers a picker.
-    const splitPanel = await showSpectra(window, "nd_split");
-    const picker = splitPanel.getByLabel("Spectra output");
-    await expect(picker.locator("option")).toHaveCount(2);
-    const summary = async (): Promise<string> =>
-      splitPanel.getByRole("img", { name: /Spectra plot/ }).evaluate((element) => {
-        const id = element.getAttribute("aria-describedby") ?? "";
-        return document.getElementById(id)?.textContent?.trim() ?? "";
-      });
-    const first = await summary();
-    await picker.selectOption("test");
-    await expect.poll(summary, { timeout: 15_000 }).not.toBe(first);
+    // A block with several Spectra outputs shows each of them.
+    const split = await showResults(window, "nd_split");
+    const train = split.getByRole("group", { name: "train" });
+    const held = split.getByRole("group", { name: "test" });
+    await expect(train.getByRole("img", { name: /spectra, Wavenumber/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(held.getByRole("img", { name: /spectra, Wavenumber/ })).toBeVisible();
 
-    // R101 (e): one spectrum cannot be drawn as a density.
-    const single = await showSpectra(window, "nd_one");
-    await expect(single.getByRole("button", { name: "Density" })).toBeDisabled();
-    await expect(single.getByRole("button", { name: "Lines" })).toBeEnabled();
+    // R101 (c): the Results tab draws cm⁻¹ reversed; hovering reads a sample's value.
+    const source = await showResults(window, "nd_src");
+    const mini = source.getByRole("img", {
+      name: /^40 spectra, Wavenumber .*reversed\) 978 to 900/,
+    });
+    await expect(mini).toBeVisible({ timeout: 30_000 });
+    await mini.hover();
+    await expect(source.getByText(/^S\d+ · [\d.]+\s*cm⁻¹ · /)).toBeVisible();
+
+    // One spectrum is drawn as it is.
+    const single = await showResults(window, "nd_one");
+    await expect(single.getByRole("img", { name: /^1 spectra?, Wavenumber/ })).toBeVisible({
+      timeout: 30_000,
+    });
 
     await mkdir(SHOTS, { recursive: true });
-    await window.screenshot({ path: resolve(SHOTS, "t6-11b-spectra-tab.png") });
+    await window.screenshot({ path: resolve(SHOTS, "t6-11b-spectra-results.png") });
   });
 });
