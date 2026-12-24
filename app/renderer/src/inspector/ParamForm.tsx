@@ -59,8 +59,12 @@ export function ParamForm({
 
   const values = resolvedValues(detail.params, storedParams);
   const visible = detail.params.filter((p) => isVisible(p, values, detail.params));
-  const basic = visible.filter((p) => !p.advanced);
-  const advanced = visible.filter((p) => p.advanced);
+  // The essential settings (§5.1) come first and are never behind "Advanced".
+  const basic = [
+    ...visible.filter((p) => p.essential === true),
+    ...visible.filter((p) => p.essential !== true && !p.advanced),
+  ];
+  const advanced = visible.filter((p) => p.essential !== true && p.advanced);
 
   if (detail.params.length === 0) {
     return <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>;

@@ -2,7 +2,7 @@
 /// <reference lib="dom" />
 // app/e2e/learn.spec.ts — Learn popover and panel framework (TASKS.md T4.10b):
 // bundle split check (Learn & KaTeX chunks not in start chunk), fast-sweep suppression,
-// 450 ms hover intent, "Learn more" opens the Learn tab with KaTeX rendered and viewport unchanged.
+// 450 ms hover intent, "Learn more" opens the Docs tab with KaTeX rendered and viewport unchanged.
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -10,6 +10,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
 import { roomy } from "./pointer";
+import { rightDrawer } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 
@@ -74,10 +75,10 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
     await expect(popover.locator('[data-learn-slot="animation"]')).toHaveCount(0);
     await expect(popover.locator('[data-motion="explain"]')).toHaveCount(0);
 
-    // Clicking "Learn more" opens the Learn tab with KaTeX rendered and leaves the canvas viewport unchanged (C11).
+    // Clicking "Learn more" opens the Docs tab with KaTeX rendered and leaves the canvas viewport unchanged (C11).
     await popover.getByRole("button", { name: "Learn more" }).click();
-    const dock = window.getByRole("complementary", { name: "Inspector" });
-    await expect(dock.getByRole("tab", { name: "Learn" })).toHaveAttribute("aria-selected", "true");
+    const dock = rightDrawer(window);
+    await expect(dock.getByRole("tab", { name: "Docs" })).toHaveAttribute("aria-selected", "true");
     const panel = dock.locator('[data-learn-panel="preprocess.snv"]');
     await expect(panel).toBeVisible();
     await expect(panel.locator('[data-katex-rendered="true"]').first()).toBeVisible();

@@ -98,6 +98,23 @@ contextBridge.exposeInMainWorld("vibechem", {
   nativeEdit: (
     action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll",
   ): Promise<unknown> => ipcRenderer.invoke("edit:native", action),
+  /** Shows Data, Results or the Block panel in a window of its own, or the one already open. */
+  openPopout: (
+    kind: "data" | "results" | "panel",
+    opts: { projectId: string; nodeId?: string },
+  ): Promise<unknown> => ipcRenderer.invoke("popout:open", kind, opts),
+  closePopout: (kind: "data" | "results" | "panel"): Promise<unknown> =>
+    ipcRenderer.invoke("popout:close", kind),
+  /** Calls `listener` when such a window is gone, also when the user closed it. */
+  onPopoutClosed: (listener: (kind: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, kind: unknown): void => {
+      listener(kind);
+    };
+    ipcRenderer.on("popout:closed", handler);
+    return () => {
+      ipcRenderer.removeListener("popout:closed", handler);
+    };
+  },
   /** The run and node ids now on screen, for Help → Copy diagnostics. */
   setRunContext: (context: unknown): void => {
     ipcRenderer.send("diagnostics:context", context);

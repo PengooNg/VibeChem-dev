@@ -6,22 +6,58 @@
 density raster of all of them (ARCHITECTURE.md §1.2: preview < 300 ms for 2,000 x 2,000);
 ``view=table`` sends the first rows of a table (a ``Results`` gives its metrics);
 ``view=scatter`` sends measured, predicted and residual values of a regression ``Results``.
+
+:func:`live_preview` (``POST …/nodes/{node_id}/preview``, Stage 6.1) is the other kind: it
+runs one light block in this process on candidate parameters and stores nothing.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import time
+from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from vibechem_core.data import Results, SpectralDataset
+from vibechem_core.block import Block, parse_params
+from vibechem_core.blocks.stats._common import (
+    extract_group_labels,
+    extract_numeric_series,
+    group_indices,
+)
+from vibechem_core.data import FoldSet, Results, SpectralDataset
+from vibechem_core.errors import VibeChemWarning
 from vibechem_core.metrics import roc_curves
+from vibechem_core.registry import Registry
 from vibechem_engine.api.arrow import columns_to_arrow, density_to_arrow, spectra_to_arrow
+from vibechem_engine.api.models import (
+    CodedWarning,
+    LivePreviewResponse,
+    SplitPreview,
+    StatsGroupBox,
+    StatsPreview,
+    TablePreview,
+)
 from vibechem_engine.api.projects import invalid
+from vibechem_engine.api.records import cut
+from vibechem_engine.api.runs import RUN_PIPELINE_INVALID
+from vibechem_engine.compiler import STATE
+from vibechem_engine.errors import WARNINGS_LOCK, ApiError
+from vibechem_engine.executor import task_seeds
+from vibechem_engine.formats import PIPELINE_FILE_INVALID
+from vibechem_engine.graph import GraphIssue, validate_graph
+from vibechem_engine.pipeline import DATASET_BLOCK
+from vibechem_engine.runners import (
+    TaskOutput,
+    _apply_n1_missing_guard,  # pyright: ignore[reportPrivateUsage]
+    _named_seed,  # pyright: ignore[reportPrivateUsage]
+    _Spec,  # pyright: ignore[reportPrivateUsage]
+    execute_task,
+)
 
 __all__ = [
     "DENSITY_BINS",
@@ -29,6 +65,7 @@ __all__ = [
     "MAX_TABLE_ROWS",
     "decimate_minmax",
     "density",
+    "live_preview",
     "pick_rows",
     "roc",
     "scatter",
@@ -44,6 +81,24 @@ MAX_TABLE_ROWS = 1000
 """Rows a ``view=table`` preview sends at most."""
 
 type _Columns = list[tuple[str, NDArray[Any]]]
+
+_LIVE_CLASSES = frozenset({"preprocess", "split", "stats"})
+_LIVE_DATA = frozenset(
+    {"data.average", "data.select", "data.impute", "data.interpolate", "data.transform_columns"}
+)
+_ALL_PAIRS = frozenset({"split.kennard_stone", "split.duplex", "split.spxy"})
+"""Splits that compare every pair of rows: sampled above ``_PAIR_ROWS`` during a drag."""
+_PAIR_ROWS = 500
+_FULL_LINES = 200
+"""Spectra drawn when every row is computed (2,000 x 2,000 values would be 30 MB of JSON)."""
+_SPLIT_IDS = 50
+_BOX_VALUES = 100
+_LIVE_TABLE_ROWS = 20
+_TRANSFORM = "data.transform_columns"
+_SCALINGS = frozenset(
+    {"preprocess.scale", "preprocess.mean_centre", "preprocess.autoscale", "preprocess.pareto",
+     "preprocess.range_scale"}
+)  # fmt: skip
 
 
 def decimate_minmax(
@@ -258,3 +313,259 @@ def scatter(value: Results) -> bytes:
         columns += [(name, np.asarray(found[name], dtype=np.float64)) for name in diagnostics]
     # shortcut: sends every row (a cut would distort the plot); decimate if large sets are slow
     return columns_to_arrow(columns, {"y_columns": json.dumps(names)})
+
+
+# ---- Live preview (Stage 6.1) -------------------------------------------------------
+
+
+def _is_live(block_id: str, registry: Registry) -> bool:
+    """Whether a live preview may run the block: no model, selection or validation block."""
+    if block_id not in registry:
+        return False
+    return registry.meta(block_id).block_class in _LIVE_CLASSES or block_id in _LIVE_DATA
+
+
+def _row_wise(block_id: str) -> bool:
+    """Whether a block may see a sample of the rows. The others give wrong numbers (split,
+    stats, average), refuse a sample ID that was not drawn (select) or need more rows than
+    components (PCA denoising)."""
+    if block_id == "preprocess.pca_denoise":
+        return False
+    return block_id.startswith("preprocess.") or block_id == "data.interpolate"
+
+
+def _sample(data: SpectralDataset, limit: int | None) -> SpectralDataset:
+    """At most ``limit`` rows of ``data``, evenly spread (``None``: all)."""
+    n = data.n_samples
+    if limit is None or n <= limit:
+        return data
+    return data.subset(np.linspace(0, n - 1, limit, dtype=int))
+
+
+def _lines(y: NDArray[np.float64]) -> list[list[float | None]]:
+    """``y`` as JSON rows, a non-finite value as ``None``."""
+    rows = cast(list[list[float | None]], y.tolist())
+    for i, j in np.argwhere(~np.isfinite(y)).tolist():
+        rows[i][j] = None
+    return rows
+
+
+def _text(value: object) -> str:
+    if isinstance(value, float):
+        return f"{value:.6g}" if math.isfinite(value) else ""
+    return str(value)
+
+
+def _table_preview(table: Mapping[str, Any]) -> TablePreview:
+    columns = [np.asarray(column)[:_LIVE_TABLE_ROWS].tolist() for column in table.values()]
+    rows = [[_text(v) for v in row] for row in zip(*columns, strict=True)]
+    return TablePreview(columns=list(table), rows=rows)
+
+
+def _columns_preview(before: SpectralDataset, after: SpectralDataset, params: Any) -> TablePreview:
+    """Each Y or metadata column a transform or a Y scaling changed, before and after it."""
+
+    def values(data: SpectralDataset) -> Mapping[str, NDArray[Any]]:
+        if params.target == "metadata":
+            return data.metadata or {}
+        return {} if data.y is None else dict(zip(data.y_columns, data.y.T, strict=True))
+
+    def cells(column: NDArray[Any]) -> list[str]:
+        return [f"{v:.4g}" if math.isfinite(v) else "" for v in column.tolist()]
+
+    old, new = values(before), values(after)
+    listed = [name.strip() for name in getattr(params, "columns", "").split(",") if name.strip()]
+    suffix = "" if getattr(params, "overwrite", True) else f"_{params.method}"
+    shown: dict[str, list[str]] = {"Sample": list(before.sample_ids)}
+    for name in listed or old:  # none listed: every Y column
+        shown[f"Before ({name})"] = cells(old[name])
+        shown[f"After ({name}{suffix})"] = cells(new[f"{name}{suffix}"])
+    rows = [list(row) for row in zip(*shown.values(), strict=True)]
+    return TablePreview(columns=list(shown), rows=rows)
+
+
+def _stats_preview(
+    block_id: str, data: SpectralDataset, params: Any, results: Results | None
+) -> StatsPreview:
+    """The box of each group of the tested series, and the test's metrics."""
+    details: Mapping[str, Any] = {} if results is None else results.details
+    metrics: Mapping[str, float] = {} if results is None else results.metrics
+    test = str(details.get("test") or details.get("method") or block_id.partition(".")[2])
+    boxes: list[StatsGroupBox] = []
+    if hasattr(params, "target"):
+        series = extract_numeric_series(data, params.target, params.column, params.wavelength)
+        values, name = series[0], series[1]
+        one_sample = getattr(params, "test", None) == "ttest_1samp"  # ignores group_by
+        group_by = "all" if one_sample else params.group_by
+        for label, rows in group_indices(extract_group_labels(data, group_by, params.group_column)):
+            v = values[rows]
+            low, q1, median, q3, high = np.percentile(v, [0, 25, 50, 75, 100]).tolist()
+            drawn = np.linspace(0, v.size - 1, min(v.size, _BOX_VALUES), dtype=int)
+            boxes.append(
+                StatsGroupBox(label=label, n=v.size, min=low, q1=q1, median=median, q3=q3,
+                              max=high, mean=float(v.mean()), values=v[drawn].tolist())
+            )  # fmt: skip
+    else:  # stats.correlation compares two series, it has no groups
+        name = f"{details.get('x_target')}, {details.get('y_target')}"
+    summary = f"{test}({name})"
+    if "p_value" in metrics:
+        summary += f": p = {metrics['p_value']:.4g}"
+    shown = {k: float(v) if math.isfinite(v) else None for k, v in metrics.items()}
+    return StatsPreview(summary=summary, groups=boxes, metrics=shown)
+
+
+def live_preview(
+    doc: dict[str, Any],
+    node_id: str,
+    params: Mapping[str, Any],
+    *,
+    max_rows: int | None,
+    width: int,
+    registry: Registry,
+    seed: int,
+    port_issues: Sequence[GraphIssue],
+    load: Callable[[Mapping[str, Any]], Mapping[str, object]],
+    cached: Callable[[str, str], object | None],
+) -> LivePreviewResponse:
+    """Run node ``node_id`` of ``doc`` with ``params`` over its stored ones, in this process.
+
+    ``load(node)`` gives the outputs of a data node, ``cached(node_id, port_id)`` a current
+    stored output or ``None``; an upstream node without one is run too, if it is light.
+    A transform of Y or metadata columns and a scaling of Y give a table of those columns.
+    Row-wise blocks see at most ``max_rows`` evenly spread rows (``None``: all) and fitted
+    ones are fitted on those; the other blocks see every row (``_row_wise``), and only the
+    lines sent are sampled (at most ``_FULL_LINES`` for ``None``). ``seed`` is the run's root
+    seed, so a split picks the same rows as the run. Nothing is stored.
+    """
+    started = time.perf_counter()
+    nodes = {n["node_id"]: n for n in doc["nodes"]}
+    block_id = str(nodes[node_id]["block_id"])
+
+    # Step 1: refuse the block, its parameters or its upstream graph before reading data
+    if not _is_live(block_id, registry):
+        raise invalid(("path", "node_id"), f"No live preview for {block_id}")
+    candidate = {**nodes[node_id].get("params", {}), **params}
+    parsed: object = parse_params(registry.get(block_id).params_type, candidate)  # pyright: ignore[reportUnknownVariableType]
+    part = cut(doc, [node_id])
+    try:
+        issues = [*validate_graph(part, registry), *port_issues]
+    except ValueError as exc:  # e.g. an edge to a node that does not exist
+        raise ApiError(422, PIPELINE_FILE_INVALID, "Malformed pipeline",
+                       {"pipeline_id": doc["pipeline_id"], "reason": str(exc)}) from exc  # fmt: skip
+    kept = {n["node_id"] for n in part["nodes"]}
+    issues = [i for i in issues if i.severity == "error" and i.node_id in kept]
+    if issues:
+        raise ApiError(422, RUN_PIPELINE_INVALID, "The pipeline has errors",
+                       {"pipeline_id": doc["pipeline_id"]},
+                       extra={"issues": [i.to_dict() for i in issues]})  # fmt: skip
+
+    # Step 2: the inputs, from the datasets, the cache or the light blocks upstream
+    root = task_seeds(seed, 1)[0]  # the first stage of a run
+    sources: dict[str, Mapping[str, object]] = {}
+
+    def run(source: str, values: Mapping[str, Any], inputs: Mapping[str, object]) -> TaskOutput:
+        block: type[Block] = registry.get(nodes[source]["block_id"])
+
+        def task(kind: str, given: Mapping[str, object]) -> TaskOutput:
+            spec = _Spec(block, kind, values, (), given, None, None)
+            with WARNINGS_LOCK:
+                return execute_task(_named_seed(root, f"{source}:{kind}"), spec)
+
+        if not block.fitted:
+            return task("run", inputs)
+        fit = task("fit", inputs)
+        out = task("apply", {**inputs, STATE: fit.values[STATE]})
+        return TaskOutput(out.values, (*fit.warnings, *out.warnings))
+
+    def inputs_of(target: str, limit: int | None) -> tuple[dict[str, SpectralDataset], int]:
+        """The inputs by port and the rows the main (first) one has before sampling."""
+        main, total = registry.meta(nodes[target]["block_id"]).inputs[0].port_id, 0
+        found: dict[str, SpectralDataset] = {}
+        for e in part["edges"]:
+            if e["to_node"] != target:
+                continue
+            port = e["to_port"]  # a reference or target axis input is never sampled
+            value, n = output(e["from_node"], e["from_port"], limit if port == main else None)
+            found[port] = value
+            total = n if port == main else total
+        return found, total
+
+    def output(source: str, port: str, limit: int | None) -> tuple[SpectralDataset, int]:
+        node = nodes[source]
+        if node["block_id"] == DATASET_BLOCK:
+            if source not in sources:
+                ports, _, _, errors = _apply_n1_missing_guard(doc, {source: load(node)}, None)
+                if errors:
+                    raise next(iter(errors.values()))
+                sources[source] = ports[source]
+            value: object | None = sources[source][port]
+        else:
+            value = cached(source, port)
+        if value is not None:
+            data = cast(SpectralDataset, value)  # every live block takes Spectra only
+            return _sample(data, limit), data.n_samples
+        if not _is_live(node["block_id"], registry):
+            raise invalid(("path", "node_id"), f"Run node {source} ({node['block_id']}) first")
+        row_wise = _row_wise(node["block_id"])
+        inputs, total = inputs_of(source, limit if row_wise else None)
+        data = cast(SpectralDataset, run(source, node.get("params", {}), inputs).values[port])
+        return _sample(data, limit), total if row_wise else data.n_samples
+
+    # a block that leaves X alone shows its columns, computed on every row as in a run
+    columns_only = block_id == _TRANSFORM or (
+        block_id in _SCALINGS and getattr(cast(object, parsed), "target", None) == "y"
+    )
+    limit = max_rows if _row_wise(block_id) and not columns_only else None
+    if block_id in _ALL_PAIRS and max_rows is not None:
+        limit = _PAIR_ROWS
+    inputs, total = inputs_of(node_id, limit)
+    before = inputs[registry.meta(block_id).inputs[0].port_id]
+
+    # Step 3: run the block and shape what it returned
+    out = run(node_id, candidate, inputs)
+    values = list(out.values.values())
+    after = next((v for v in values if isinstance(v, SpectralDataset)), None)
+    tables = [cast(Mapping[str, Any], v) for v in values if isinstance(v, Mapping)]
+    results = next((v for v in values if isinstance(v, Results)), None)
+    shown: dict[str, Any] = {
+        "kind": "table",
+        "n_shown_rows": before.n_samples,
+        "table": _table_preview(tables[0]) if tables else None,
+    }
+    folds = out.values.get("folds")
+    if isinstance(folds, FoldSet):
+        train, test = (cast(SpectralDataset, out.values[p]) for p in ("train", "test"))
+        shown |= {"kind": "split", "split_counts": SplitPreview(
+            n_train=train.n_samples, n_test=test.n_samples, n_total=before.n_samples,
+            groups_respected=folds.groups_respected,
+            train_ids=list(train.sample_ids[:_SPLIT_IDS]),
+            test_ids=list(test.sample_ids[:_SPLIT_IDS]),
+        )}  # fmt: skip
+    elif registry.meta(block_id).block_class == "stats":
+        shown |= {"kind": "stats", "stats": _stats_preview(block_id, before, parsed, results)}
+    elif after is not None and columns_only:
+        drawn = min(_LIVE_TABLE_ROWS, max_rows or _LIVE_TABLE_ROWS)
+        first, second = _sample(before, drawn), _sample(after, drawn)
+        shown |= {
+            "n_shown_rows": first.n_samples,
+            "table": _columns_preview(first, second, parsed),
+        }
+    elif after is not None:
+        lines = _FULL_LINES if max_rows is None else max_rows
+        first, second = _sample(before, lines), _sample(after, lines)
+        x, y = decimate_minmax(first.axis.values, first.X, width)
+        x_after, y_after = decimate_minmax(second.axis.values, second.X, width)
+        shown |= {
+            "kind": "spectra_before_after",
+            "n_shown_rows": second.n_samples,
+            "axis": x.tolist(),
+            "axis_unit": first.axis.unit,
+            "after_axis": None if second.axis == first.axis else x_after.tolist(),
+            "before": _lines(y),
+            "after": _lines(y_after),
+            "sample_ids": list(first.sample_ids),
+        }
+    coded = {(w.code, repr(w.params)): w for w in out.warnings if isinstance(w, VibeChemWarning)}
+    noted = [CodedWarning(code=w.code, params=cast(Any, dict(w.params))) for w in coded.values()]
+    elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
+    return LivePreviewResponse(**shown, n_total_rows=total, warnings=noted, elapsed_ms=elapsed_ms)

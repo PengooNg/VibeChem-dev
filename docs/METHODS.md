@@ -313,6 +313,17 @@ Every item marked **(T1.04)** in TECH_STACK.md §11.2, plus the new choices foun
 - **Library differences.** scikit-learn drops all-NaN columns by default and reports statistic 0 for them with `keep_empty_features=True`; here non-constant strategies reject all-NaN training columns explicitly instead of silently writing 0 or leaking NaN downstream. Orange's `preprocess/impute.py` (Average/Model/Random/DropInstances) is not ported; `SimpleImputer` covers the catalog row.
 - **Reference.** `pedregosa2011sklearn`.
 
+<a id="transform-columns"></a>
+### Transform Y or metadata columns (`data.transform_columns`) · T7.06
+- **Definition.** Replace the values of chosen Y or numeric metadata columns by an elementary function of them, or append the result as new columns. X never changes. Point-wise with fixed constants, so not fitted and safe inside CV.
+- **Formula.** With u = v + offset: `log10` → log₁₀ u; `ln` → ln u; `sqrt` → √u; `power` → u^exponent; `inverse` → 1/u.
+- **Steps.** 1 resolve the listed columns (none listed: every Y column) · 2 check the domain and transform the values of each column · 3 replace the columns, or append them as `<name>_<method>`; the history records every parameter.
+- **Parameters.** `target` ∈ {`y` (default), `metadata`}; `columns`: comma-separated names, default `""` (every Y column; for `metadata` at least one name is needed; a name that contains a comma cannot be listed, RISKS.md R134); `method` ∈ {`log10` (default), `ln`, `sqrt`, `power`, `inverse`}; `exponent`, default 2 (`visible_if` `method` = `power`); `offset`, default 0; `overwrite`, default true (false = append).
+- **Edge cases.** NaN stays NaN (also for exponent 0). u ≤ 0 for `log10`/`ln`, u < 0 for `sqrt`, u = 0 for `inverse`, and every other result that is not finite → `BLOCK_PARAM_INVALID` (`param_id` = `method`, or `exponent` for `power`), never a new NaN or infinity. Unknown, text or boolean column → `BLOCK_PARAM_INVALID` (`param_id` = `columns`); an appended name that is taken → `param_id` = `overwrite`. No Y with `target = y` → `BLOCK_INPUT_REQUIREMENT_MISSING`. A replaced or appended Y column has no unit: log₁₀(mg/kg) is not in mg/kg. A model trained on transformed Y predicts and is scored in the transformed values (there is no inverse), and a `target = y` node upstream of a model is refused on `.vcm` export.
+- **Reference values.** Hand calculation for every method, both targets and both `overwrite` values.
+- **Tolerance.** `T-exact`.
+- **Implementation.** Own NumPy (one ufunc per method).
+
 ---
 
 ## 3. Scaling
@@ -361,6 +372,19 @@ All column scalings are **fitted**: x̄ⱼ and sⱼ come from the training rows 
 - **Definition.** The same fitted scalings applied to y; the block also offers the inverse transform, which the model applies to predictions before any metric, so metrics are in original Y units (replaces pengoo's hand-passed `y_sdev`).
 - **Reference values.** Round trip y → scaled → inverse = y (`T-exact`); metrics of a model trained on scaled y equal those of the same model with the scaling folded in.
 - **Note.** For PLS1, Y scaling does not change predictions (PLS is scale-equivariant in y). For PLS2 it changes the model and VIP (Q9).
+
+<a id="scale"></a>
+### Scale: one block, five methods (`preprocess.scale`) · T7.06
+- **Definition.** [Mean-centring](#mean-centre), [autoscaling](#autoscale), [Pareto](#pareto), [range scaling](#range-scale) and [shift and scale](#shift-scale) in one block, on X or on Y. The separate blocks stay registered, so saved projects keep running.
+- **Formula.** `mean_centre`, `autoscale`, `pareto`, `range_scale`: z = (v − mean) / spread, with the training mean and the spread of the linked section. `shift_scale`: z = scale · v + offset; nothing is learned from the rows.
+- **Steps.** `fit`: 1 column means · 2 column spreads · 3 spread 0 → scale 1 + warning (N3); `shift_scale` skips 1–3. `apply`: 4 (v − mean) / spread, or scale · v + offset.
+- **Parameters.** `method` ∈ {`mean_centre`, `autoscale` (default), `pareto`, `range_scale`, `shift_scale`}; `target` ∈ {`X` (default), `y`}; `offset`, default 0, and `scale`, default 1 (both `visible_if` `method` = `shift_scale`).
+- **Inverse for Y.** v = z · spread + mean ([Y scaling](#y-scaling)). For `shift_scale` the state keeps it in the same form, spread = 1 / scale and mean = −offset / scale, so a negative `scale` works too.
+- **Edge cases.** As the separate blocks. `shift_scale` of Y with `scale` = 0 has no inverse → `BLOCK_PARAM_INVALID` (`param_id` = `scale`). `model.pls` refuses a `y_transform` that did not scale its Y (`BLOCK_INPUT_REQUIREMENT_MISSING`, `requirement` = `y_scaled_by_transform`): the four fitted methods must give a centred training Y; `shift_scale` does not centre, so its state also holds the scaled training Y, and the Y of the model must equal it.
+- **Reference values.** Bit-for-bit equal to the separate blocks; round trip of Y through a saved state; PLS1 predictions and RMSECV with `shift_scale` of Y (positive and negative `scale`) equal those on the raw Y.
+- **Tolerance.** `T-exact`; `rtol=1e-9` for the RMSECV comparison.
+- **Implementation.** Own NumPy in the shared column-scaling file (`scaling.py`).
+- **Reference.** `vandenberg2006scaling`.
 
 ---
 

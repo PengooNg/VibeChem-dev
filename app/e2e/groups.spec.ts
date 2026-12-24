@@ -9,8 +9,8 @@ import { join, resolve } from "node:path";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 
 import { RENDERER_PORT } from "../playwright.config";
-import { roomy } from "./pointer";
-import { clickOpenProject, openProjectButton } from "./qa";
+import { inspect, roomy } from "./pointer";
+import { blockPanel, clickOpenProject, openProjectButton } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
@@ -143,21 +143,23 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     const savedPipeline = await seed(window, folder);
     await window.getByRole("button", { name: "Collapse drawer" }).click();
     await clickOpenProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 15_000,
+    });
 
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
     const canvas = window.locator(".react-flow");
-    // Opening the Inspector (one block or a region selected) covers blocks on a small screen.
-    const fold = async () => {
-      const button = window.getByRole("button", { name: "Collapse inspector" });
-      if (await button.isVisible()) await button.click();
+    // The settings of a selected group or frame lie over the lower blocks.
+    const fold = async (title: string) => {
+      const card = window.getByRole("region", { name: title });
+      await card.getByRole("button", { name: "Close the panel" }).click();
+      await expect(card).toHaveCount(0);
     };
     const block = (id: string) => canvas.locator(`.react-flow__node[data-id="${id}"]`);
     await expect(block("nd_sg")).toBeVisible({ timeout: 15_000 });
 
     // Group the three preprocessing blocks with Ctrl+G; the region carries the group's name.
     await block("nd_sg").getByText("Savitzky–Golay").click();
-    await fold(); // selecting one block opens the Inspector, which covers blocks on a small screen
     await block("nd_snv")
       .getByText("SNV")
       .click({ modifiers: [modifier] });
@@ -184,20 +186,22 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(block("nd_detrend").locator('[data-state="done"]')).toBeVisible();
 
     // A frame around two blocks and a note on a block, saved and loaded again.
-    await fold();
     await block("nd_snv").getByText("SNV").click();
     await block("nd_detrend")
       .getByText("Detrend")
       .click({ modifiers: [modifier] });
     await window.getByRole("button", { name: "Frame the selected blocks" }).click();
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible();
-    await fold();
-    await block("nd_snv").getByText("SNV").dblclick();
-    const inspector = window.getByRole("complementary", { name: "Inspector" });
-    await inspector.getByRole("textbox", { name: "Note" }).fill("check the ddof");
+    await fold("Frame settings");
+    const panel = blockPanel(window);
+    await inspect(window, block("nd_snv").getByText("SNV"), panel);
+    await panel.getByRole("button", { name: "More settings" }).click();
+    await panel.getByRole("textbox", { name: "Note" }).fill("check the ddof");
     // The status still says "Saved" for the last save: give the autosave time to take this edit.
     await window.waitForTimeout(2000);
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 15_000,
+    });
 
     await window.reload();
     await clickOpenProject(window);

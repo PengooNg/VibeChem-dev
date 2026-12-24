@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pop-out windows: what the main window sends, applies and closes, and what a pop-out copies and sends
+// back. One end is real, the other a bare BroadcastChannel (both ends would share the stores).
+import "@/i18n";
+
+import { QueryClient } from "@tanstack/react-query";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EngineRequestError, type PopoutKind } from "@/api/client";
+import { useDrawer } from "@/drawer/drawerState";
+import { useLearn } from "@/learn/state";
+import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+
+import { usePanel } from "./panelState";
+import {
+  closePopOut,
+  connectPopout,
+  openBlockPanel,
+  popOut,
+  type PopoutLink,
+  popoutTarget,
+  usePopoutHost,
+} from "./popoutLink";
+
+const flush = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("@/state/project", async (original) => ({
+  ...(await original<typeof import("@/state/project")>()),
+  flush,
+}));
+
+interface Received {
+  type: string;
+  ack?: number;
+  seq?: number;
+  nodes?: { id: string; data: { params?: Record<string, unknown> } }[];
+  shared?: { nodes: PipelineNode[]; panelNodeId: string | null };
+  [key: string]: unknown;
+}
+const node = (id: string, blockId: string, selected = false): PipelineNode => ({
+  id,
+  type: "library",
+  position: { x: 0, y: 0 },
+  selected,
+  data: { blockId, params: {} },
+});
+const project = { project_id: "prj_1" } as never;
+const meta = { pipeline_id: "ppl_1" } as never;
+
+let peer: BroadcastChannel;
+let received: Received[];
+const states = () => received.filter((m) => m.type === "state");
+const params = (id: string) => usePipeline.getState().nodes.find((n) => n.id === id)?.data.params;
+
+beforeEach(() => {
+  received = [];
+  peer = new BroadcastChannel("vibechem.popout");
+  peer.onmessage = ({ data }: MessageEvent<Received>) => {
+    received.push(data);
+  };
+  useProject.setState({ project, checked: null });
+  usePipeline.setState({
+    meta,
+    nodes: [node("nd_1", "preprocess.snv", true), node("nd_2", "model.pls")],
+    edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
+    groups: [],
+  });
+});
+afterEach(() => {
+  cleanup();
+  peer.close();
+  delete window.vibechem;
+  useDrawer.setState(useDrawer.getInitialState(), true);
+  usePanel.setState({ open: false, nodeId: null, poppedOut: false });
+  usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [] });
+  useProject.setState({ project: null, checked: null });
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+  useLearn.getState().reset();
+  flush.mockClear();
+});
+
+describe("popoutTarget", () => {
+  it("reads the address of a pop-out, and nothing else", () => {
+    expect(popoutTarget("?popout=panel&projectId=prj_1&nodeId=nd_2")).toEqual({
+      kind: "panel",
+      projectId: "prj_1",
+      nodeId: "nd_2",
+    });
+    expect(popoutTarget("?popout=data&projectId=prj_1")?.nodeId).toBeNull();
+    for (const search of ["", "?lng=ja", "?popout=data", "?popout=jobs&projectId=prj_1"]) {
+      expect(popoutTarget(search)).toBeNull();
+    }
+  });
+});
+
+describe("the main window", () => {
+  let closed: (kind: PopoutKind) => void;
+  const openPopout = vi.fn(() => Promise.resolve());
+  const closePopout = vi.fn((kind: PopoutKind) => {
+    closed(kind);
+    return Promise.resolve();
+  });
+  beforeEach(() => {
+    openPopout.mockClear();
+    closePopout.mockClear();
+    window.vibechem = {
+      openPopout,
+      closePopout,
+      onPopoutClosed: (listener: (kind: PopoutKind) => void) => {
+        closed = listener;
+        return () => undefined;
+      },
+    } as unknown as NonNullable<Window["vibechem"]>;
+    renderHook(() => {
+      usePopoutHost();
+    });
+  });
+
+  it("moves a tab to its window and takes it back when the window closes", async () => {
+    await popOut("results", "nd_1");
+    expect(openPopout).toHaveBeenCalledWith("results", { projectId: "prj_1", nodeId: "nd_1" });
+    expect(useDrawer.getState().poppedOut).toEqual(["results"]);
+    closed("results"); // the user pressed the window's own X
+    expect(useDrawer.getState().poppedOut).toEqual([]);
+  });
+
+  it("keeps the tab when the window does not open", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    openPopout.mockRejectedValueOnce(new Error("no"));
+    await popOut("data");
+    expect(useDrawer.getState().poppedOut).toEqual([]);
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it("shows the panel's window again for the next block, at its first address", async () => {
+    openBlockPanel("nd_1");
+    await popOut("panel", "nd_1");
+    expect(usePanel.getState()).toMatchObject({ open: true, poppedOut: true });
+    openBlockPanel("nd_2");
+    expect(usePanel.getState().nodeId).toBe("nd_2"); // sent to the window as state
+    expect(openPopout).toHaveBeenLastCalledWith("panel", { projectId: "prj_1", nodeId: "nd_1" });
+    closed("panel");
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_2", poppedOut: false });
+  });
+
+  it("closes the windows when the project or the panel closes", async () => {
+    openBlockPanel("nd_1");
+    await popOut("panel", "nd_1");
+    await popOut("data");
+    usePanel.getState().closePanel();
+    expect(closePopout.mock.calls).toEqual([["panel"]]);
+    expect(usePanel.getState()).toMatchObject({ open: false, poppedOut: false });
+    useProject.setState({ project: null });
+    expect(closePopout.mock.calls).toEqual([["panel"], ["data"]]);
+  });
+
+  it("answers a new window, and then sends every change once", async () => {
+    peer.postMessage({ type: "hello" });
+    await waitFor(() => {
+      expect(states()).toHaveLength(1);
+    });
+    usePipeline.getState().setParam("nd_1", "ddof", 0);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(states()).toHaveLength(1); // no window is out: nobody listens
+    await popOut("data");
+    usePipeline.getState().setParam("nd_1", "ddof", 1);
+    usePipeline.getState().setParam("nd_2", "n_components", 3);
+    await waitFor(() => {
+      expect(states()).toHaveLength(2);
+    });
+    expect(states()[1]?.shared?.nodes[1]?.data.params).toEqual({ n_components: 3 });
+    useRun.setState({ seq: 7 }); // machine load
+    await new Promise((r) => setTimeout(r, 60));
+    expect(states()).toHaveLength(2);
+  });
+
+  it("applies an edit as its own, and marks what follows as out of date", async () => {
+    useRun.setState({
+      nodes: {
+        nd_1: { state: "done", warning: false, stored: true },
+        nd_2: { state: "done", warning: false, stored: true },
+      },
+    });
+    const edit = {
+      type: "edit",
+      seq: 1,
+      pipelineId: "ppl_1",
+      nodes: [{ id: "nd_1", data: { blockId: "preprocess.snv", params: { ddof: 0 } } }],
+    };
+    peer.postMessage(edit);
+    await waitFor(() => {
+      expect(states()[0]?.ack).toBe(1);
+    });
+    expect(params("nd_1")).toEqual({ ddof: 0 });
+    expect(Object.values(useRun.getState().nodes).map((n) => n.state)).toEqual(["stale", "stale"]);
+    usePipeline.temporal.getState().undo();
+    expect(params("nd_1")).toEqual({});
+
+    peer.postMessage({ ...edit, seq: 2, pipelineId: "ppl_other" }); // the tab changed meanwhile
+    await waitFor(() => {
+      expect(states()[1]?.ack).toBe(2);
+    });
+    expect(params("nd_1")).toEqual({});
+  });
+
+  it("saves and opens the docs for a pop-out", async () => {
+    peer.postMessage({ type: "flush", id: "a" });
+    peer.postMessage({ type: "docs", blockId: "preprocess.snv" });
+    await waitFor(() => {
+      expect(received).toContainEqual({ type: "flushed", id: "a" });
+      expect(useLearn.getState().blockId).toBe("preprocess.snv");
+    });
+    expect(flush).toHaveBeenCalledOnce();
+  });
+
+  it("tells a pop-out that the save failed, and why", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const problem = { code: "PIPELINE_REVISION_CONFLICT" } as never;
+    flush.mockRejectedValueOnce(new EngineRequestError(409, problem));
+    peer.postMessage({ type: "flush", id: "a" });
+    await waitFor(() => {
+      expect(received).toHaveLength(1);
+    });
+    expect(received[0]).toMatchObject({
+      type: "flushed",
+      id: "a",
+      failure: { status: 409, problem: { code: "PIPELINE_REVISION_CONFLICT" } },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+});
+
+describe("a pop-out window", () => {
+  const queries = new QueryClient();
+  const onReady = vi.fn();
+  let link: PopoutLink;
+  const connect = (search: string) => {
+    const target = popoutTarget(search);
+    if (target === null) throw new Error("bad address");
+    usePipeline.setState({ meta: null, nodes: [], edges: [] });
+    useProject.setState({ project: null });
+    link = connectPopout(target, queries, onReady);
+  };
+  const state = (ack: number, change: object = {}) => {
+    peer.postMessage({
+      type: "state",
+      ack,
+      shared: {
+        project,
+        checked: null,
+        meta,
+        nodes: [node("nd_1", "preprocess.snv", true), node("nd_2", "model.pls")],
+        edges: [],
+        groups: [],
+        runs: {},
+        hud: EMPTY_HUD,
+        panelNodeId: null,
+        datasetsVersion: 0,
+        engine: 0,
+        ...change,
+      },
+    });
+  };
+  const selected = () =>
+    usePipeline
+      .getState()
+      .nodes.filter((n) => n.selected)
+      .map((n) => n.id);
+  beforeEach(() => {
+    onReady.mockClear();
+  });
+  afterEach(() => {
+    link.close();
+  });
+
+  it("asks for the state, then shows the selected block and keeps it when none is", async () => {
+    connect("?popout=results&projectId=prj_1&nodeId=nd_2");
+    await waitFor(() => {
+      expect(received).toEqual([{ type: "hello" }]);
+    });
+    state(0, { project: { project_id: "prj_other" } });
+    state(0);
+    await waitFor(() => {
+      expect(selected()).toEqual(["nd_1"]);
+    });
+    expect(onReady).toHaveBeenCalledOnce();
+    state(0, { nodes: [node("nd_1", "preprocess.snv"), node("nd_2", "model.pls")], edges: [{}] });
+    await waitFor(() => {
+      expect(usePipeline.getState().edges).toHaveLength(1);
+    });
+    expect(selected()).toEqual(["nd_1"]);
+    expect(received).toHaveLength(1); // a copied state is not an edit
+  });
+
+  it("follows the panel's block, sends edits, and ignores a state older than them", async () => {
+    connect("?popout=panel&projectId=prj_1&nodeId=nd_1");
+    state(4, { panelNodeId: "nd_2" });
+    await waitFor(() => {
+      expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_2" });
+    });
+    usePipeline.getState().setParam("nd_2", "n_components", 3);
+    usePipeline.getState().setNote("nd_2", "why 3");
+    await waitFor(() => {
+      expect(received.at(-1)?.type).toBe("edit");
+    });
+    expect(received.filter((m) => m.type === "edit")).toEqual([
+      {
+        type: "edit",
+        seq: 5,
+        pipelineId: "ppl_1",
+        nodes: [
+          {
+            id: "nd_2",
+            data: { blockId: "model.pls", params: { n_components: 3 }, notes: "why 3" },
+          },
+        ],
+      },
+    ]);
+    state(4, { panelNodeId: "nd_2" });
+    state(5, { panelNodeId: "nd_1", nodes: [node("nd_1", "preprocess.snv")] });
+    await waitFor(() => {
+      expect(usePanel.getState().nodeId).toBe("nd_1");
+    });
+    expect(params("nd_2")).toBeUndefined();
+  });
+
+  it("refreshes stored results after a run, and waits for the main window to save", async () => {
+    connect("?popout=data&projectId=prj_1");
+    const refresh = vi.spyOn(queries, "invalidateQueries");
+    state(0, { hud: { ...EMPTY_HUD, kind: "running", runId: "run_1" } });
+    await waitFor(() => {
+      expect(onReady).toHaveBeenCalledOnce();
+    });
+    refresh.mockClear();
+    state(0, { hud: { ...EMPTY_HUD, kind: "done", runId: "run_1" } });
+    await waitFor(() => {
+      expect(refresh).toHaveBeenCalledWith({ queryKey: ["outputs"] });
+    });
+    const saved = link.flush();
+    await waitFor(() => {
+      expect(received.at(-1)?.type).toBe("flush");
+    });
+    peer.postMessage({ type: "flushed", id: received.at(-1)?.["id"] });
+    await saved;
+  });
+
+  it("does not take a failed save, or no answer, for a save", async () => {
+    connect("?popout=panel&projectId=prj_1&nodeId=nd_1");
+    const failed = link.flush().catch((error: unknown) => error);
+    await waitFor(() => {
+      expect(received.at(-1)?.type).toBe("flush");
+    });
+    peer.postMessage({
+      type: "flushed",
+      id: received.at(-1)?.["id"],
+      failure: { message: "no", status: 409, problem: { code: "PIPELINE_REVISION_CONFLICT" } },
+    });
+    const error = await failed;
+    expect(error).toBeInstanceOf(EngineRequestError);
+    expect(error).toMatchObject({ status: 409, problem: { code: "PIPELINE_REVISION_CONFLICT" } });
+
+    vi.useFakeTimers();
+    try {
+      const silent = expect(link.flush()).rejects.toThrow("did not answer");
+      await vi.advanceTimersByTimeAsync(5000);
+      await silent;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forgets its block when the main window shows another pipeline", async () => {
+    connect("?popout=results&projectId=prj_1&nodeId=nd_1");
+    const unselected = [node("nd_1", "stats.ttest"), node("nd_2", "model.pls")];
+    state(0, { nodes: unselected });
+    await waitFor(() => {
+      expect(selected()).toEqual(["nd_1"]);
+    });
+    state(0, { meta: { pipeline_id: "ppl_2" }, nodes: unselected });
+    await waitFor(() => {
+      expect(usePipeline.getState().meta?.pipeline_id).toBe("ppl_2");
+    });
+    expect(selected()).toEqual([]); // the other pipeline's nd_1 is another block
+  });
+});
+
+it("closing a window that cannot be closed is only logged", () => {
+  expect(() => {
+    closePopOut("data");
+  }).not.toThrow();
+});

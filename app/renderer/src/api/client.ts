@@ -13,6 +13,9 @@ export interface EngineConnection {
   token: string;
 }
 
+/** What can be shown in a window of its own (main/popout.ts). */
+export type PopoutKind = "data" | "results" | "panel";
+
 declare global {
   interface Window {
     /** Set by the Electron preload; absent in a plain browser. */
@@ -82,6 +85,11 @@ declare global {
       }): void;
       /** Chromium's own text editing, for the text field that has the focus. */
       nativeEdit?(action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll"): Promise<void>;
+      /** Shows `kind` in a window of its own, or the one already open. */
+      openPopout?(kind: PopoutKind, opts: { projectId: string; nodeId?: string }): Promise<void>;
+      closePopout?(kind: PopoutKind): Promise<void>;
+      /** Calls `listener` when such a window is gone; returns the unsubscribe. */
+      onPopoutClosed?(listener: (kind: PopoutKind) => void): () => void;
     };
   }
 }

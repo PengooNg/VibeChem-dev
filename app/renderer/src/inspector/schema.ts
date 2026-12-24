@@ -11,6 +11,59 @@ export type ParamSpec = BlockDetail["params"][number];
 export type Issue = Schemas["Issue"];
 export type ParamValues = Readonly<Record<string, unknown>>;
 
+export type NumberParam = Extract<ParamSpec, { type: "int" | "float" }>;
+
+interface UsualRange {
+  min: number;
+  max: number;
+  /** Equal steps are equal factors. */
+  log?: true;
+}
+
+/** The values worth sliding over, for parameters whose schema has no upper bound (§5.1 `max`). */
+const USUAL_RANGES: Readonly<Record<string, UsualRange>> = {
+  n_components: { min: 1, max: 30 },
+  window: { min: 3, max: 99 },
+  lam: { min: 1e2, max: 1e9, log: true },
+  poly_order: { min: 1, max: 6 },
+  n_test: { min: 1, max: 50 },
+};
+/** The same for whole numbers picked from a row of buttons. */
+const USUAL_SEGMENTS: Readonly<Record<string, readonly [number, number]>> = {
+  polyorder: [0, 5],
+  deriv: [0, 2],
+};
+const MAX_SEGMENTS = 6;
+
+/** What a slider spans in place of a missing upper bound; `null` when the schema has one, or no usual range is known. */
+export function usualRange(param: NumberParam): UsualRange | null {
+  const usual = param.max == null ? USUAL_RANGES[param.param_id] : undefined;
+  return usual === undefined
+    ? null
+    : { ...usual, min: Math.max(usual.min, param.min ?? -Infinity) };
+}
+
+/**
+ * The buttons of a `segmented` control: the choices of an enum (at most five), or the whole numbers
+ * a parameter usually takes, with `value` among them. `null` when there are too many or too few.
+ */
+export function segmentsOf(param: ParamSpec, value?: unknown): readonly unknown[] | null {
+  if (param.type === "enum") {
+    return param.choices.length >= 2 && param.choices.length <= 5 ? param.choices : null;
+  }
+  if (param.type !== "int") return null;
+  const usual = USUAL_SEGMENTS[param.param_id];
+  const min = param.min ?? usual?.[0];
+  const max = param.max ?? usual?.[1];
+  if (min === undefined || max === undefined || max <= min || max - min >= MAX_SEGMENTS)
+    return null;
+  const numbers = Array.from({ length: max - min + 1 }, (_, i) => min + i);
+  // A stored value off the row still shows as the chosen one.
+  return typeof value === "number" && !numbers.includes(value)
+    ? [...numbers, value].sort((a, b) => a - b)
+    : numbers;
+}
+
 /**
  * Whether `param` is currently visible given resolved `values` (DATA_MODEL.md §5.1).
  * When `allParams` is provided, visibility is evaluated transitively so a field depending on a

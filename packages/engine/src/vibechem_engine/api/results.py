@@ -5,7 +5,8 @@
 A result key is known once a run of this engine session produced it
 (:mod:`~vibechem_engine.api.records`); its value is read from the project cache (or, for
 a data source node, from ``data/<dataset_id>/``) without counting as a use of the cache
-entry. Previews are built by :mod:`~vibechem_engine.api.preview`.
+entry. Previews are built by :mod:`~vibechem_engine.api.preview`, also the live preview of a
+node with candidate parameters, which needs no run and stores nothing (Stage 6.1).
 """
 
 from __future__ import annotations
@@ -15,28 +16,31 @@ import math
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
 import numpy as np
 from fastapi import APIRouter, Query, Response
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from vibechem_core.block import State
+from vibechem_core.blocks.data.dataset import dataset_output_ports
 from vibechem_core.blocks.model.pls import vip
 from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_core.metrics import confusion_matrix
 from vibechem_engine.api import preview
 from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
+from vibechem_engine.api.errors import REQUEST_INVALID
 from vibechem_engine.api.models import (
     CacheCleared,
     CacheInfo,
+    LivePreviewResponse,
     NodeOutputs,
     ResultSummary,
     arrow,
     documented,
 )
-from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND
+from vibechem_engine.api.pipelines import PIPELINE_NOT_FOUND, dataset_port_issues
 from vibechem_engine.api.projects import Session, invalid
 from vibechem_engine.api.records import Port, Producer
 from vibechem_engine.api.runs import RUN_ALREADY_ACTIVE, Runs
@@ -45,7 +49,13 @@ from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
 from vibechem_engine.project import not_writable
-from vibechem_engine.project.datasets import dataset_info, dataset_of, load_dataset
+from vibechem_engine.project.datasets import (
+    DATASET_NOT_FOUND,
+    dataset_info,
+    dataset_of,
+    load_dataset,
+    load_dataset_ports,
+)
 from vibechem_engine.runners.cached import decode
 
 __all__ = [
@@ -53,6 +63,7 @@ __all__ = [
     "RESULT_NOT_FOUND",
     "RESULT_TOO_LARGE_USE_EXPORT",
     "ClearCache",
+    "LivePreviewRequest",
     "data_columns",
     "make_results_router",
     "summary",
@@ -79,6 +90,16 @@ class ClearCache(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
     scope: Literal["unused", "all"]
+
+
+class LivePreviewRequest(BaseModel):
+    """``POST …/nodes/{node_id}/preview`` body: ``params`` replace the stored values of the
+    parameters they name; ``max_rows`` ``null`` uses every row."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    params: dict[str, Any] = Field(default_factory=dict[str, Any])
+    max_rows: Annotated[int, Field(ge=1, le=preview.MAX_LINES)] | None = 20
+    width: Annotated[int, Field(ge=64, le=2000)] = 400
 
 
 def _finite(value: Any) -> Any:
@@ -518,5 +539,51 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
                 found.append({"port_id": port.port_id, "port_type": port.port_type, "result_key": key,
                               "summary": summary(value, producer)})  # fmt: skip
             return {"node_id": node_id, "state": state, "outputs": found}
+
+    @router.post(
+        "/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/preview",
+        **documented(LivePreviewResponse),
+    )
+    def live_preview(  # pyright: ignore[reportUnusedFunction]
+        project_id: str, pipeline_id: str, node_id: str, body: LivePreviewRequest
+    ) -> Response:
+        with session.lock:  # only to read the pipeline: other requests go on during the preview
+            path, project = session.opened(project_id)
+            if pipeline_id not in project.pipelines:
+                raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
+                               {"pipeline_id": pipeline_id})  # fmt: skip
+            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json").model_dump(mode="json")  # fmt: skip
+            cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed
+        if all(n["node_id"] != node_id for n in doc["nodes"]):
+            raise ApiError(404, REQUEST_INVALID, "Unknown node id",
+                           {"detail": f"Node not found: {node_id}"})  # fmt: skip
+
+        # shortcut: a drag reads the whole dataset from disk each time; keep the last one if large sets lag
+        def load(node: Mapping[str, Any]) -> Mapping[str, object]:
+            dataset_id = str(node["params"].get("dataset_id", ""))
+            unknown = ApiError(404, DATASET_NOT_FOUND, "Unknown dataset",
+                               {"dataset_id": dataset_id})  # fmt: skip
+            if dataset_id not in project.datasets:
+                raise unknown
+            try:
+                return load_dataset_ports(path, dataset_id, dataset_output_ports(node["params"]))
+            except FileNotFoundError as exc:  # deleted since the project was read
+                raise unknown from exc
+
+        def cached(source: str, port_id: str) -> object | None:
+            state, record = runs.node_view(path, project, doc, source, cap, seed)
+            if state != "done" or record is None:
+                return None
+            ports = runs.ports(pipeline_id, source, record)
+            key = next((p.result_key for p in ports if p.port_id == port_id), None)
+            return None if key is None else read(path, key, None)
+
+        found = preview.live_preview(
+            doc, node_id, body.params,
+            max_rows=body.max_rows, width=body.width, registry=runs.registry, seed=seed,
+            port_issues=dataset_port_issues(path, project, doc), load=load, cached=cached,
+        )  # fmt: skip
+        # serialised here: FastAPI's encoder visits every number of the spectra in Python
+        return Response(found.model_dump_json(), media_type="application/json")
 
     return router

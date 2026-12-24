@@ -80,10 +80,14 @@ _FITTED_ATTRIBUTES = {
 
 @dataclass(frozen=True)
 class PLSParams:
-    n_components: int = Param(20, min=1)
-    n_components_mode: str = Param("search_max", choices=("search_max", "fixed"))
+    n_components: int = Param(20, min=1, essential=True, control="slider")
+    n_components_mode: str = Param(
+        "search_max", choices=("search_max", "fixed"), essential=True, control="segmented"
+    )
     scale: bool = Param(False, advanced=True)
-    algorithm: str = Param("nipals", choices=("nipals", "simpls"), advanced=True)
+    algorithm: str = Param(
+        "nipals", choices=("nipals", "simpls"), advanced=True, control="segmented"
+    )
 
 
 class PLS(Block):
@@ -454,9 +458,15 @@ def _inverse_arrays(
     ):
         raise BlockInputError(BLOCK_INPUT_REQUIREMENT_MISSING, params)
     mean, scale = y_transform.arrays["mean"], y_transform.arrays["scale"]
-    # Every y scaling centres with its training mean: a y that is not centred here was
-    # not scaled by this transform on these rows (raw y, or a scaler fitted on other rows).
-    if (np.abs(y.mean(axis=0)) * scale > 1e-9 * (np.abs(mean) + scale)).any():
+    # A y that was not scaled by this transform on these rows (raw y, or a scaler fitted on
+    # other rows): shift_scale does not centre, so its state holds the y it gave; every other
+    # y scaling centres with its training mean.
+    if y_transform.values.get("method") == "shift_scale":
+        foreign = not np.array_equal(y, y_transform.arrays["y_scaled"])
+    else:
+        size = np.abs(scale)
+        foreign = bool((np.abs(y.mean(axis=0)) * size > 1e-9 * (np.abs(mean) + size)).any())
+    if foreign:
         params["requirement"] = "y_scaled_by_transform"
         raise BlockInputError(BLOCK_INPUT_REQUIREMENT_MISSING, params)
     return {"y_inverse_mean": mean, "y_inverse_scale": scale}

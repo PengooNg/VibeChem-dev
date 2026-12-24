@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/App.tsx — main window: accent TitleBar, streamlined TopBar, block library,
-// morphing canvas tabs, canvas, bottom drawer (Spectra, Plots, Figure, Jobs), Inspector dock.
+// morphing canvas tabs, canvas with the floating Right drawer and Block panel, bottom drawer
+// (Spectra, Plots, Figure, Jobs).
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "./api/errorText";
@@ -20,13 +21,20 @@ import {
   useImport,
 } from "./data/importData";
 import { ImportPanel } from "./data/ImportPanel";
+import { useDrawer } from "./drawer/drawerState";
+import { useSelectedNode } from "./drawer/nodes";
+import { RightDrawer } from "./drawer/RightDrawer";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
-import { InspectorDock } from "./inspector/InspectorDock";
 import { JobsPanel } from "./jobs/JobsPanel";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { LIBRARY_SEARCH_ID } from "./library/dragType";
 import { useBlocks } from "./library/useBlocks";
+import { BlockPanel } from "./panel/BlockPanel";
+import { usePanel } from "./panel/panelState";
+import { closePopOut, popOut, usePopoutHost } from "./panel/popoutLink";
+import { RegionCard } from "./panel/RegionCard";
+import { useJobSize } from "./panel/useJobSize";
 import { FigureComposerTab } from "./plots/FigureComposerTab";
 import { useFigureComposer } from "./plots/figureComposer";
 import { PlotsTab } from "./plots/PlotsTab";
@@ -112,6 +120,96 @@ function DataWindows({ projectId }: { projectId: string }) {
   );
 }
 
+/** Shows the docs of a block in the Right drawer. */
+function openDocs(blockId: string): void {
+  useLearn.getState().openLearn(blockId);
+}
+
+/** A canvas narrower than this (Tailwind's `@2xl`) has no room for the panel beside the drawer, rem. */
+const BOTH_CARDS_REM = 42;
+
+/**
+ * The cards that float over the canvas: the Block panel at the bottom centre (or the settings of a
+ * selected group or frame) and the Right drawer. They never move or resize the graph.
+ */
+function CanvasCards({ focusMode }: { focusMode: boolean }) {
+  const hasProject = useProject((s) => s.project !== null);
+  const node = useSelectedNode();
+  const region = useCanvasView((s) => s.region);
+  const noBlock = usePipeline((s) => !s.nodes.some((n) => n.selected === true));
+  const drawerOpen = useDrawer((s) => s.open) && !focusMode;
+  const showRegion = !focusMode && region !== null && noBlock;
+  const jobSize = useJobSize(usePanel((s) => s.nodeId));
+  const cards = useRef<HTMLDivElement>(null);
+  usePopoutHost();
+
+  const isNarrow = useEffectEvent(() => {
+    const width = cards.current?.parentElement?.clientWidth ?? 0; // 0: not laid out
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return width > 0 && width < BOTH_CARDS_REM * rem;
+  });
+  // On a narrow canvas the card opened last takes the place of the other one.
+  useEffect(() => {
+    const stops = [
+      usePanel.subscribe((now, before) => {
+        if (now.open && !before.open && !now.poppedOut && isNarrow()) useDrawer.getState().close();
+      }),
+      useDrawer.subscribe((now, before) => {
+        if (!now.open || before.open || usePanel.getState().poppedOut) return;
+        if (isNarrow()) usePanel.getState().closePanel();
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, []);
+
+  // Every "Learn more" of the app asks through `useLearn`; the docs are a tab of the drawer.
+  useEffect(
+    () =>
+      useLearn.subscribe((now, before) => {
+        if (now.openSignal <= before.openSignal) return;
+        useCanvasView.getState().setFocusMode(false);
+        useDrawer.getState().openTab("docs");
+      }),
+    [],
+  );
+  // The region's settings take the panel's place; a panel in its own window stays.
+  useEffect(() => {
+    if (!showRegion) return;
+    if (!usePanel.getState().poppedOut) usePanel.getState().closePanel();
+    if (isNarrow()) useDrawer.getState().close();
+  }, [showRegion]);
+
+  const canPopOut = hasProject && window.vibechem?.openPopout !== undefined;
+  return (
+    <>
+      {/* Beside the drawer (its 23.75rem and margins) or its icon strip, never under it. */}
+      <div
+        ref={cards}
+        className={`pointer-events-none absolute inset-y-0 left-0 ${
+          drawerOpen ? "right-[24.5rem] @max-2xl/canvas:hidden" : focusMode ? "right-0" : "right-14"
+        }`}
+      >
+        {showRegion ? (
+          <RegionCard region={region} />
+        ) : (
+          <BlockPanel
+            jobSize={jobSize}
+            onOpenDocs={openDocs}
+            onPopOut={canPopOut ? (nodeId) => void popOut("panel", nodeId) : undefined}
+          />
+        )}
+      </div>
+      <RightDrawer
+        hidden={focusMode}
+        onPopOut={canPopOut ? (tab) => void popOut(tab, node?.id) : undefined}
+        onBringBack={closePopOut}
+      />
+    </>
+  );
+}
+
 /** F-84: the engine crashed and is restarted; says what happened and what became of the run. */
 function EngineNotice() {
   const { t } = useTranslation();
@@ -174,7 +272,6 @@ export function App() {
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
-  const [focusInspector, setFocusInspector] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"spectra" | "plots" | "figure" | "jobs">("spectra");
   const [drawerHeight, setDrawerHeight] = useState<number | null>(readDrawerHeight);
@@ -278,12 +375,8 @@ export function App() {
         )}
         <main className="flex min-w-0 flex-1 flex-col">
           <CanvasTabs />
-          <div className="relative min-h-48 flex-1">
+          <div className="@container/canvas relative min-h-48 flex-1">
             <SkeletonCanvas
-              onInspect={() => {
-                useLearn.getState().openInspector();
-                setFocusInspector((n) => n + 1);
-              }}
               onOpenChangeDataSource={projectId === undefined ? undefined : openChangeDataSource}
             />
             {pending === null && nodeCount === 0 && (
@@ -299,6 +392,7 @@ export function App() {
                 }}
               />
             )}
+            <CanvasCards focusMode={focusMode} />
           </div>
           {/* Bottom drawer (UI_GUIDE §5): Spectra, exploration Plots (T6.11a), the Figure
               composer (T6.12b) and Jobs.
@@ -417,7 +511,8 @@ export function App() {
                 <div
                   ref={drawerPanelRef}
                   role="tabpanel"
-                  className={drawerHeight === null ? undefined : "overflow-y-auto"}
+                  // Until it is resized: as tall as its content, but the canvas keeps its room.
+                  className={`overflow-y-auto ${drawerHeight === null ? "max-h-[35vh]" : ""}`}
                   style={
                     drawerHeight === null
                       ? undefined
@@ -439,12 +534,9 @@ export function App() {
           )}
         </main>
         {/* Focus mode gives the canvas the whole workspace (TASKS.md T6.17a). */}
-        {!focusMode &&
-          (predictOpen && projectId !== undefined ? (
-            <PredictPanel projectId={projectId} />
-          ) : (
-            <InspectorDock focusSignal={focusInspector} />
-          ))}
+        {!focusMode && predictOpen && projectId !== undefined && (
+          <PredictPanel projectId={projectId} />
+        )}
       </div>
       {projectId !== undefined && <DataWindows projectId={projectId} />}
     </div>

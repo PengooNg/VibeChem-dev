@@ -217,6 +217,35 @@
         "limit_empty": "Từ chối các lựa chọn để lại không hàng hoặc không kênh phổ nào.",
         "limit_unknown_id": "Mọi ID được liệt kê trong row_sample_ids phải tồn tại trong tập dữ liệu đầu vào; lỗi gõ phím báo lỗi tham số thay vì thất bại âm thầm.",
         "limit_comma": "Các ID mẫu chứa dấu phẩy theo nghĩa đen không thể được chỉ định riêng lẻ trong danh sách cách nhau bằng dấu phẩy."
+      },
+      "transform_columns": {
+        "summary": "Áp dụng log10, ln, căn bậc hai, lũy thừa hoặc 1/x cho các cột Y hoặc siêu dữ liệu đã chọn.",
+        "overview": "Khối Biến đổi cột cộng một độ lệch cố định vào từng giá trị của các cột đã chọn rồi áp dụng một hàm sơ cấp. Kết quả thay thế cột gốc hoặc được thêm thành cột mới, đặt tên theo tên cột và phương pháp. Phổ (X) không bao giờ thay đổi. Khối không học gì từ dữ liệu nên an toàn khi dùng trong kiểm định chéo.",
+        "intuition": "Logarit biến các tỉ lệ bằng nhau thành các bước bằng nhau, nhờ đó vài giá trị tham chiếu rất lớn không còn chi phối mô hình.",
+        "popover_use": "Lấy log10 của nồng độ trải qua nhiều bậc độ lớn trước khi hiệu chuẩn PLS.",
+        "sym": {
+          "z": "giá trị sau biến đổi",
+          "v": "giá trị gốc trong cột đã chọn",
+          "u": "giá trị sau khi cộng độ lệch",
+          "offset": "hằng số cộng vào trước khi áp dụng hàm",
+          "p": "số mũ, chỉ dùng với phương pháp power"
+        },
+        "param_target_range": "y, metadata",
+        "param_target_effect": "Biến đổi giá trị tham chiếu (y, mặc định) hoặc các cột siêu dữ liệu dạng số. Cột văn bản và cột đúng/sai không được chấp nhận.",
+        "param_columns_effect": "Tên các cột, cách nhau bằng dấu phẩy. Để trống nghĩa là mọi cột Y; với metadata cần ít nhất một tên. Không thể liệt kê tên cột có chứa dấu phẩy.",
+        "param_method_range": "log10, ln, sqrt, power, inverse",
+        "param_method_effect": "log10 (mặc định) và ln nén mạnh các giá trị lớn, sqrt nén nhẹ hơn; power uốn thang đo theo số mũ bạn chọn; inverse cho 1/x và đảo thứ tự các giá trị cùng dấu.",
+        "param_exponent_effect": "Chỉ dùng với power: 2 (mặc định) là bình phương, 0.5 là căn bậc hai. Giá trị âm với số mũ không nguyên sẽ báo lỗi.",
+        "param_offset_effect": "Cộng vào trước khi áp dụng hàm (mặc định 0). Độ lệch dương nhỏ cho phép lấy logarit của cột có giá trị 0, nhưng cũng làm thay đổi hình dạng kết quả ở gần 0.",
+        "param_overwrite_range": "true, false",
+        "param_overwrite_effect": "true (mặc định) thay thế cột; false giữ cột gốc và thêm cột mới như protein_log10. Tên mới không được trùng với cột đã có.",
+        "use_nir": "Lấy log10 của thành phần vi lượng có giá trị tham chiếu phân bố rất lệch để vài mẫu nồng độ cao không chi phối mô hình PLS.",
+        "use_ir": "Làm thẳng quan hệ cong giữa một tính chất và cường độ dải phổ, sau đó kiểm tra lại đồ thị phần dư.",
+        "use_general": "Đưa siêu dữ liệu bị lệch về gần phân phối chuẩn hơn trước khi làm kiểm định t hoặc ANOVA.",
+        "limit_domain": "Chú ý miền xác định: giá trị + độ lệch phải lớn hơn 0 với log10 và ln, từ 0 trở lên với sqrt và khác 0 với inverse. Nếu không, khối sẽ dừng và báo lỗi. Giá trị thiếu vẫn là giá trị thiếu.",
+        "limit_units": "Mô hình huấn luyện trên Y đã biến đổi sẽ dự đoán và được đánh giá theo giá trị đã biến đổi. Không có bước tự động đổi ngược, vì vậy đừng so sánh RMSE của nó với mô hình trên Y gốc. Cột Y đã biến đổi không còn đơn vị.",
+        "limit_export": "Không thể xuất mô hình thành tệp .vcm khi trong pipeline có bước biến đổi Y đứng trước mô hình.",
+        "limit_not_needed": "Không cần dùng khi Y đã gần đối xứng và phần dư không có dạng cong. Để biến đổi chính phổ, hãy dùng khối “Chuyển đổi tín hiệu”."
       }
     },
     "explore": {
@@ -781,6 +810,36 @@
         "limit_noise": "Khuếch đại vùng nhiễu vì mọi kênh đều góp vào trung bình và độ lệch chuẩn; nên cắt các đầu nhiễu trước.",
         "limit_curved": "Không tự loại bỏ được đường nền cong phụ thuộc bước sóng; hãy ghép thêm Detrend nếu còn độ cong nền.",
         "limit_intensity": "Loại bỏ chênh lệch cường độ tuyệt đối, vì vậy tránh dùng khi chiều cao đỉnh tuyệt đối chính là tín hiệu cần đo."
+      },
+      "scale": {
+        "summary": "Căn giữa hoặc co giãn từng biến bằng một trong năm phương pháp, trên phổ hoặc trên Y.",
+        "overview": "Khối Co giãn thang đo gộp trừ trung bình, chuẩn hóa thang đo, chuẩn hóa Pareto, chuẩn hóa theo khoảng, dịch và nhân vào một chỗ, nên bạn có thể so sánh chúng chỉ bằng cách đổi một thiết lập. Bốn phương pháp đầu trừ trung bình của tập huấn luyện; ba trong số đó còn chia cho độ phân tán tính từ các hàng huấn luyện. Dịch và nhân dùng hai hằng số và không học gì. Kết quả giống hệt các khối riêng lẻ.",
+        "intuition": "Căn giữa đưa mọi biến về quanh 0; co giãn quyết định mỗi biến có trọng số lớn đến đâu trong mô hình.",
+        "popover_use": "Trừ trung bình phổ trước PCA hoặc PLS, hoặc chuẩn hóa thang đo các biến khác đơn vị.",
+        "sym": {
+          "z_ij": "giá trị sau co giãn của mẫu i tại biến j",
+          "v_ij": "giá trị đầu vào của mẫu i tại biến j (một kênh của X hoặc một cột của Y)",
+          "v_bar": "trung bình tập huấn luyện của biến j",
+          "d_j": "số chia của biến j, do phương pháp quyết định",
+          "s_j": "độ lệch chuẩn mẫu tập huấn luyện của biến j (ddof = 1)",
+          "r_j": "giá trị lớn nhất trừ nhỏ nhất của biến j trong tập huấn luyện",
+          "scale": "hệ số cố định",
+          "offset": "hằng số cộng vào sau khi nhân hệ số"
+        },
+        "param_method_range": "mean_centre, autoscale, pareto, range_scale, shift_scale",
+        "param_method_effect": "mean_centre giữ nguyên độ phân tán gốc; autoscale (mặc định) đưa phương sai mọi biến về 1; pareto nằm giữa hai cách này; range_scale làm mỗi cột huấn luyện có độ rộng đúng bằng 1; shift_scale áp dụng hệ số và độ lệch của bạn.",
+        "param_target_range": "X, y",
+        "param_target_effect": "Co giãn phổ (X, mặc định) hoặc giá trị tham chiếu (y).",
+        "param_offset_effect": "Chỉ dùng với shift_scale: cộng vào sau phép nhân (mặc định 0).",
+        "param_scale_effect": "Chỉ dùng với shift_scale: nhân mọi giá trị (mặc định 1; 0.01 đổi phần trăm sang phân số). Không được bằng 0 khi target là y.",
+        "use_nir": "Với toàn phổ NIR, hãy bắt đầu bằng trừ trung bình; mọi kênh có cùng đơn vị nên hiếm khi cần trọng số bằng nhau.",
+        "use_raman": "Thử chuẩn hóa Pareto khi các dải yếu bên cạnh những dải rất mạnh cũng mang thông tin quan trọng.",
+        "use_general": "Chuẩn hóa thang đo nhiều cột Y khác đơn vị trước mô hình PLS đa đáp ứng, và nối đầu ra Transform vào mô hình để giá trị dự đoán trở về đơn vị gốc.",
+        "limit_noise": "Chuẩn hóa thang đo và chuẩn hóa theo khoảng nâng các kênh phẳng, nhiều nhiễu lên cùng trọng số với đỉnh thật; hãy cắt các vùng đó trước.",
+        "limit_outliers": "Chuẩn hóa theo khoảng chỉ dựa vào hai giá trị của mỗi biến, nên một giá trị ngoại lai có thể làm co mọi giá trị còn lại.",
+        "limit_constant": "Với chuẩn hóa thang đo, Pareto và theo khoảng, biến không đổi trong các hàng huấn luyện chỉ được căn giữa và khối sẽ hiện cảnh báo.",
+        "limit_fitted": "Đặt khối này bên trong kiểm định chéo để các hàng kiểm tra không bao giờ ảnh hưởng đến trung bình hay độ phân tán của tập huấn luyện.",
+        "limit_rows": "Khối này xử lý theo cột. Để hiệu chỉnh khác biệt giữa các phổ, như tán xạ, hãy dùng SNV, MSC hoặc khối “Chuẩn hóa”."
       }
     },
     "model": {

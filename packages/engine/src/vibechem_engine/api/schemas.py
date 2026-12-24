@@ -46,6 +46,7 @@ Constraint = Annotated[
     ),
 ]
 PortType = Literal["Spectra", "Table", "Model", "Transform", "Folds", "Results", "ImageCube"]
+ParamControl = Literal["slider", "segmented", "range_on_spectrum", "column_picker"]
 
 
 class _Model(BaseModel):
@@ -65,6 +66,9 @@ class _Param(_Model):
     tooltip_key: Key
     advanced: bool
     visible_if: VisibleIf | None = None
+    essential: bool | None = None
+    control: ParamControl | None = None
+    preview: bool | None = None
 
 
 class _Number(_Param):

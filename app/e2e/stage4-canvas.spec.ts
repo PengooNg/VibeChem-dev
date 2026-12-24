@@ -14,8 +14,10 @@ import { box, drawEdge, inspect } from "./pointer";
 import {
   autoRunOff,
   autoRunSwitch,
+  blockPanel,
   clickAppMenu,
   clickNewProject,
+  expectDataset,
   nodeOnCanvas,
   openProject,
   withApp,
@@ -35,7 +37,6 @@ const NIR_CARD = { name: /^NIR calibration: PLS with nested CV/ };
 const NIR_NODES = ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_folds", "nd_cv"];
 
 const blocks = (window: Page) => window.locator(".react-flow__node");
-const inspectorOf = (window: Page) => window.getByRole("complementary", { name: "Inspector" });
 const badge = (window: Page, id: string, kind: string) =>
   nodeOnCanvas(window, id).locator(`[data-badge="${kind}"]`);
 const inState = (window: Page, id: string, state: string) =>
@@ -58,7 +59,7 @@ const zoomOf = (window: Page) =>
 
 test("start screen: New or Open project, a dataset the project has, damaged templates (F-11, U07)", async () => {
   await withApp(async (folder, launch) => {
-    const { window } = await launch();
+    const { app, window } = await launch();
     const main = window.getByRole("main");
     await expect(main.getByRole("heading", { name: "Welcome to VibeChem" })).toBeVisible();
     await expect(main.getByRole("button", { name: "New project" })).toBeVisible();
@@ -98,10 +99,7 @@ test("start screen: New or Open project, a dataset the project has, damaged temp
       .click();
     await expect(blocks(window)).toHaveCount(1);
     await expect(main.getByRole("heading", { name: "Start with your data" })).toHaveCount(0);
-    await blocks(window).getByText("Dataset").click();
-    await expect(inspectorOf(window).getByRole("combobox", { name: "Dataset" })).toHaveValue(
-      datasetId,
-    );
+    await expectDataset({ app, window }, blocks(window).getByText("Dataset"), datasetId);
     await expect(blocks(window).locator('[data-badge="locked"]')).toHaveCount(0);
   });
 });
@@ -127,8 +125,9 @@ test("importing into an open template fills its Dataset block, with no second on
     await expect(panel).toBeHidden({ timeout: 30_000 });
 
     const [datasetId] = await readdir(join(folder, "data"));
-    await nodeOnCanvas(window, "nd_src").getByText("Dataset").click();
-    await expect(inspectorOf(window).getByRole("combobox", { name: "Dataset" })).toHaveValue(
+    await expectDataset(
+      { app, window },
+      nodeOnCanvas(window, "nd_src").getByText("Dataset"),
       datasetId ?? "no dataset folder",
     );
     await expect(blocks(window)).toHaveCount(NIR_NODES.length);
@@ -192,18 +191,22 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     await resize(app, window, 1280, 800);
     await expect(minimap).toBeVisible();
 
-    // A double-click goes to the first parameter; a click on another block does not.
-    const inspector = inspectorOf(window);
-    const ddof = inspector.locator('[data-param-id="ddof"] select');
-    await inspect(window, nodeOnCanvas(window, "nd_snv").getByText("SNV"), ddof);
-    await expect(ddof).toBeFocused();
+    // One click opens nothing. A double-click opens the Block panel with the focus in it, so Tab
+    // goes to its first setting; it then follows a click on another block without taking the focus.
+    await window.getByRole("button", { name: "Collapse drawer" }).click(); // room above the panel
+    const panel = blockPanel(window);
     await window.getByRole("button", { name: "Fit all blocks" }).click();
+    await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
+    await expect(panel).toHaveCount(0);
+    const ddof = panel.locator('[data-param-id="ddof"]').getByRole("radio");
+    await inspect(window, nodeOnCanvas(window, "nd_snv").getByText("SNV"), ddof.first());
+    await expect(panel).toBeFocused();
     await nodeOnCanvas(window, "nd_baseline").getByText("Baseline correction").click();
-    await expect(inspector.getByRole("heading", { name: "Baseline correction" })).toBeVisible();
-    await expect(inspector.locator("[data-param-id]").first()).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Baseline correction" })).toBeVisible();
+    await expect(panel.locator("[data-param-id]").first()).toBeVisible();
     expect(
-      await inspector.evaluate((el) => el.contains(document.activeElement)),
-      "focus stays out of the Inspector",
+      await panel.evaluate((el) => el.contains(document.activeElement)),
+      "focus stays out of the Block panel",
     ).toBe(false);
   });
 });

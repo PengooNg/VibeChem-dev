@@ -12,7 +12,14 @@ import { _electron as electron, type ElectronApplication, expect, test } from "@
 
 import { RENDERER_PORT } from "../playwright.config";
 import { inspect, roomy } from "./pointer";
-import { autoRunOff, autoRunSwitch, clickAppMenu, clickOpenProject } from "./qa";
+import {
+  autoRunOff,
+  autoRunSwitch,
+  blockPanel,
+  clickAppMenu,
+  clickOpenProject,
+  closeBlockPanel,
+} from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
 const REPO_DIR = resolve(APP_DIR, "..");
@@ -239,31 +246,32 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar 
     const detrendNode = canvas.locator('.react-flow__node[data-id="nd_detrend"]');
     await expect(sgNode).toBeVisible({ timeout: 15_000 });
 
-    // 1. Select SG (clicking its title, never its state ring) and edit window in Inspector ->
-    // auto-run updates SNV without pressing Run, while PLS waits.
-    const inspector = window.getByRole("complementary", { name: "Inspector" });
-    const windowInput = inspector.locator('[data-param-id="window"] input');
+    // 1. Open SG (double-clicking its title, never its state ring) and edit window in the Block
+    // panel -> auto-run updates SNV without pressing Run, while PLS waits.
+    const windowInput = blockPanel(window).locator('[data-param-id="window"] input[type="text"]');
     await inspect(window, sgNode.getByText("Savitzky–Golay"), windowInput);
     await windowInput.fill("15");
+    await windowInput.press("Enter");
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
-    // 2. Collapse Inspector so PLS is unobstructed on small screens, then click PLS ring ▶ -> PLS runs and reaches Done.
-    await window.getByRole("button", { name: "Collapse inspector" }).click();
+    // 2. Close the panel, which lies over PLS, then click PLS ring ▶ -> PLS runs and reaches Done.
+    await closeBlockPanel(window);
     await plsNode.getByTestId("ring-run-control").click();
     await expect(plsNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });
 
-    // 3. Turn Auto-run OFF, reopen SG in Inspector and edit window -> SNV becomes stale and does NOT auto-run.
+    // 3. Turn Auto-run OFF, reopen SG and edit window -> SNV becomes stale and does NOT auto-run.
     await autoRunOff(window);
     await sgNode.getByText("Savitzky–Golay").dblclick();
     await windowInput.fill("13");
+    await windowInput.press("Enter");
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible({ timeout: 10_000 });
     await window.waitForTimeout(1200);
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible();
 
-    // 4. Collapse Inspector so SNV is unobstructed on small screens, select SNV and pick Run → Run to selected ->
+    // 4. Close the panel, which can lie over SNV, select SNV and pick Run → Run to selected ->
     // SNV runs to Done while PLS stays stale.
-    await window.getByRole("button", { name: "Collapse inspector" }).click();
+    await closeBlockPanel(window);
     await snvNode.getByText("SNV").click();
     await clickAppMenu(app, "run.selected");
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 45_000 });

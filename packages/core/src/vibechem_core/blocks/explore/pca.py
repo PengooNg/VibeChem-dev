@@ -50,7 +50,7 @@ BLOCK_PCA_Q_LIMIT_APPROXIMATED = "BLOCK_PCA_Q_LIMIT_APPROXIMATED"
 
 @dataclass(frozen=True)
 class PCAParams:
-    n_components: int = Param(10, min=1)
+    n_components: int = Param(10, min=1, essential=True, control="slider")
     confidence: float = Param(0.95, min=0.5, max=0.9999)
 
 

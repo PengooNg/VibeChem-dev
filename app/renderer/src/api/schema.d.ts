@@ -389,6 +389,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Live Preview */
+        post: operations["live_preview_api_v1_projects__project_id__pipelines__pipeline_id__nodes__node_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/save-as-template": {
         parameters: {
             query?: never;
@@ -675,11 +692,17 @@ export interface components {
         BlockRefParam: {
             /** Advanced */
             advanced: boolean;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             default: components["schemas"]["SearchOption"];
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -729,12 +752,18 @@ export interface components {
         BoolParam: {
             /** Advanced */
             advanced: boolean;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             /** Default */
             default: boolean;
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -962,11 +991,17 @@ export interface components {
             advanced: boolean;
             /** Choices */
             choices: components["schemas"]["Scalar"][];
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             default: components["schemas"]["Scalar"];
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -1054,8 +1089,12 @@ export interface components {
             advanced: boolean;
             /** Constraint */
             constraint?: string | null;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             /** Default */
             default: number;
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Max */
@@ -1064,6 +1103,8 @@ export interface components {
             min?: number | null;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -1291,8 +1332,12 @@ export interface components {
             advanced: boolean;
             /** Constraint */
             constraint?: string | null;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             /** Default */
             default: number;
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Max */
@@ -1303,6 +1348,8 @@ export interface components {
             odd_only?: true | null;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -1332,6 +1379,63 @@ export interface components {
             severity: "error" | "warning";
         };
         JsonValue: unknown;
+        /**
+         * LivePreviewRequest
+         * @description ``POST …/nodes/{node_id}/preview`` body: ``params`` replace the stored values of the
+         *     parameters they name; ``max_rows`` ``null`` uses every row.
+         */
+        LivePreviewRequest: {
+            /**
+             * Max Rows
+             * @default 20
+             */
+            max_rows?: number | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Width
+             * @default 400
+             */
+            width?: number;
+        };
+        /**
+         * LivePreviewResponse
+         * @description ``POST …/nodes/{node_id}/preview``. ``n_shown_rows`` of ``n_total_rows`` input rows
+         *     are drawn (spectra) or counted (split, statistics); ``sample_ids`` names the rows of
+         *     ``before``. ``after_axis`` is set only when the block changed the axis.
+         */
+        LivePreviewResponse: {
+            /** After */
+            after?: (number | null)[][] | null;
+            /** After Axis */
+            after_axis?: number[] | null;
+            /** Axis */
+            axis?: number[] | null;
+            /** Axis Unit */
+            axis_unit?: string | null;
+            /** Before */
+            before?: (number | null)[][] | null;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "spectra_before_after" | "split" | "stats" | "table";
+            /** N Shown Rows */
+            n_shown_rows: number;
+            /** N Total Rows */
+            n_total_rows: number;
+            /** Sample Ids */
+            sample_ids?: string[];
+            split_counts?: components["schemas"]["SplitPreview"] | null;
+            stats?: components["schemas"]["StatsPreview"] | null;
+            table?: components["schemas"]["TablePreview"] | null;
+            /** Warnings */
+            warnings?: components["schemas"]["CodedWarning"][];
+        };
         /** LogData */
         LogData: {
             /**
@@ -2196,12 +2300,18 @@ export interface components {
         SearchSpaceParam: {
             /** Advanced */
             advanced: boolean;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             /** Default */
             default: (components["schemas"]["SearchOption"] | null)[][];
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -2290,6 +2400,24 @@ export interface components {
             /** To */
             to: string;
         };
+        /**
+         * SplitPreview
+         * @description Rows of each part; ``train_ids`` and ``test_ids`` name the first 50 of each.
+         */
+        SplitPreview: {
+            /** Groups Respected */
+            groups_respected: boolean;
+            /** N Test */
+            n_test: number;
+            /** N Total */
+            n_total: number;
+            /** N Train */
+            n_train: number;
+            /** Test Ids */
+            test_ids: string[];
+            /** Train Ids */
+            train_ids: string[];
+        };
         /** StartPrediction */
         StartPrediction: {
             /** Dataset Id */
@@ -2350,16 +2478,60 @@ export interface components {
             producer: components["schemas"]["Producer"];
             projection?: components["schemas"]["ProjectionSummary"] | null;
         };
+        /**
+         * StatsGroupBox
+         * @description Box plot of one group; ``values`` holds at most 100 of its ``n`` values.
+         */
+        StatsGroupBox: {
+            /** Label */
+            label: string;
+            /** Max */
+            max: number;
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** Min */
+            min: number;
+            /** N */
+            n: number;
+            /** Q1 */
+            q1: number;
+            /** Q3 */
+            q3: number;
+            /** Values */
+            values: number[];
+        };
+        /**
+         * StatsPreview
+         * @description ``summary`` holds the test, its target and its p-value, no translatable words.
+         */
+        StatsPreview: {
+            /** Groups */
+            groups: components["schemas"]["StatsGroupBox"][];
+            /** Metrics */
+            metrics: {
+                [key: string]: number | null;
+            };
+            /** Summary */
+            summary: string;
+        };
         /** StringParam */
         StringParam: {
             /** Advanced */
             advanced: boolean;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             /** Default */
             default: string;
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -2470,6 +2642,16 @@ export interface components {
             /** Unit */
             unit: string | null;
         };
+        /**
+         * TablePreview
+         * @description The first 20 rows of a table, as text.
+         */
+        TablePreview: {
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: string[][];
+        };
         /** TableSummary */
         TableSummary: {
             /** Columns */
@@ -2552,12 +2734,18 @@ export interface components {
         WavelengthRangesParam: {
             /** Advanced */
             advanced: boolean;
+            /** Control */
+            control?: ("slider" | "segmented" | "range_on_spectrum" | "column_picker") | null;
             /** Default */
             default: number[][];
+            /** Essential */
+            essential?: boolean | null;
             /** Label Key */
             label_key: string;
             /** Param Id */
             param_id: string;
+            /** Preview */
+            preview?: boolean | null;
             /** Tooltip Key */
             tooltip_key: string;
             /**
@@ -3440,6 +3628,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NodeOutputs"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    live_preview_api_v1_projects__project_id__pipelines__pipeline_id__nodes__node_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                pipeline_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LivePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivePreviewResponse"];
                 };
             };
             /** @description Error (problem details) */

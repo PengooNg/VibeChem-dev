@@ -8,17 +8,22 @@ import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { closeImport, openChangeDataSource, useImport } from "./data/importData";
 import { LANGUAGES, resources } from "./i18n";
+import { useDrawer } from "./drawer/drawerState";
+import { usePanel } from "./panel/panelState";
+import { openBlockPanel } from "./panel/popoutLink";
 import { useFigureComposer } from "./plots/figureComposer";
 import { useCanvasView } from "./state/canvasView";
 import { dispatchCommand } from "./state/commands";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
+import { useTabs } from "./state/tabs";
 
 // uPlot needs a real canvas; the e2e tests cover drawing.
 vi.mock("./plots/SpectraOutput", () => ({ SpectraOutput: () => null }));
 
 // The block library has its own tests; here the engine lists no blocks.
+const engine = vi.hoisted(() => ({ datasets: [] as object[] }));
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
@@ -27,12 +32,14 @@ vi.mock("./api/client", async (importOriginal) => ({
       route === "/api/v1/projects/{project_id}/pipelines"
         ? { pipelines: [] }
         : route === "/api/v1/projects/{project_id}/datasets"
-          ? { datasets: [] }
+          ? { datasets: engine.datasets }
           : route === "/api/v1/templates"
             ? { templates: [], warnings: [] }
             : route === "/api/v1/port-types"
               ? { port_types: [], compatibility: [] }
-              : { blocks: [] },
+              : route === "/api/v1/blocks/{block_id}"
+                ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
+                : { blocks: [] },
     ),
 }));
 
@@ -70,7 +77,10 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
-  useCanvasView.setState({ focusMode: false });
+  engine.datasets = [];
+  useCanvasView.setState({ focusMode: false, region: null });
+  useDrawer.setState(useDrawer.getInitialState(), true);
+  usePanel.setState({ open: false, nodeId: null, poppedOut: false });
   usePipeline.setState({
     meta: null,
     nodes: [],
@@ -102,12 +112,12 @@ describe("App", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("focus mode hides the library, inspector dock and bottom drawer, and restores them", () => {
+  it("focus mode hides the library, right drawer and bottom drawer, and restores them", () => {
     useCanvasView.setState({ focusMode: false });
     renderApp();
 
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
-    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
 
     act(() => {
@@ -115,7 +125,7 @@ describe("App", () => {
     });
     expect(useCanvasView.getState().focusMode).toBe(true);
     expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Data and results" })).toBeNull();
     expect(screen.queryByRole("tablist", { name: "Bottom drawer" })).toBeNull();
 
     act(() => {
@@ -123,8 +133,74 @@ describe("App", () => {
     });
     expect(useCanvasView.getState().focusMode).toBe(false);
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
-    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
     expect(screen.getByRole("tablist", { name: "Bottom drawer" })).toBeDefined();
+  });
+
+  it("opens a block in the panel, its docs in the drawer, and offers a window of its own", async () => {
+    const openPopout = vi.fn(() => Promise.resolve());
+    window.vibechem = { openPopout, closePopout: vi.fn(() => Promise.resolve()) } as never;
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    act(() => {
+      usePipeline.getState().add("preprocess.snv");
+      openBlockPanel("nd_1");
+    });
+    const panel = screen.getByRole("dialog", { name: "SNV" });
+    // Both float inside the canvas's own box.
+    expect(panel.closest("main")).not.toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Open the docs of this block" }));
+    expect(screen.getByRole("tab", { name: "Docs" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(within(panel).getByRole("button", { name: "Open in a separate window" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
+    });
+    expect(openPopout).toHaveBeenCalledWith("panel", { projectId: "prj_1", nodeId: "nd_1" });
+    delete window.vibechem;
+  });
+
+  it("has one floating card at a time on a narrow canvas", () => {
+    renderApp();
+    act(() => {
+      usePipeline.getState().add("preprocess.snv");
+    });
+    const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(560);
+    const shown = () => [usePanel.getState().open, useDrawer.getState().open];
+    act(() => {
+      openBlockPanel("nd_1");
+    });
+    act(() => {
+      useDrawer.getState().openTab("docs");
+    });
+    expect(shown()).toEqual([false, true]);
+    act(() => {
+      openBlockPanel("nd_1");
+    });
+    expect(shown()).toEqual([true, false]);
+    width.mockReturnValue(1040);
+    act(() => {
+      useDrawer.getState().openTab("docs");
+    });
+    expect(shown()).toEqual([true, true]);
+    width.mockRestore();
+  });
+
+  it("shows a selected frame's settings in the panel's place", () => {
+    renderApp();
+    act(() => {
+      usePipeline.getState().add("preprocess.snv");
+      openBlockPanel("nd_1");
+      const id = usePipeline.getState().addFrame(["nd_1"], "Clean-up");
+      useCanvasView.getState().select({ kind: "frame", id: id ?? "" });
+    });
+    const card = screen.getByRole("region", { name: "Frame settings" });
+    expect(within(card).getByDisplayValue("Clean-up")).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Close the panel" }));
+    expect(screen.queryByRole("region", { name: "Frame settings" })).toBeNull();
   });
 
   it("toggles the block library from the unified view.toggle_library command", () => {
@@ -164,6 +240,42 @@ describe("App", () => {
     fireEvent.keyDown(separator, { key: "ArrowDown" });
     expect(separator.getAttribute("aria-valuenow")).toBe("240");
     expect(window.localStorage.getItem("vibechem.drawerHeight")).toBe("240");
+  });
+
+  it("keeps the bottom drawer to a third of the window until it is resized", () => {
+    window.localStorage.removeItem("vibechem.drawerHeight");
+    renderApp();
+    const content = screen.getByRole("tabpanel");
+    expect(content.className).toContain("max-h-[35vh]");
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize drawer" }), { key: "ArrowUp" });
+    expect(content.className).not.toContain("max-h");
+    expect(content.style.height).toContain("256px");
+    window.localStorage.removeItem("vibechem.drawerHeight");
+  });
+
+  it("tells the panel of a model block how much it computes", async () => {
+    engine.datasets = [
+      { dataset_id: "ds_1", n_samples: 60, n_variables: 700, axis: {}, outputs: [] },
+    ].map((d) => ({ ...d, y_columns: [], factor_columns: [], metadata_columns: [] }));
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    act(() => {
+      usePipeline.setState({
+        nodes: ["data.dataset", "model.pls"].map((blockId, i) => ({
+          id: `nd_${String(i + 1)}`,
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId, params: blockId === "data.dataset" ? { dataset_id: "ds_1" } : {} },
+        })),
+        edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
+      });
+      openBlockPanel("nd_2");
+    });
+    expect(await screen.findByText("Values to compute")).toBeTruthy();
+    expect(screen.getByText("42,000")).toBeTruthy();
   });
 
   it("does not show an empty-canvas import error in another project", async () => {

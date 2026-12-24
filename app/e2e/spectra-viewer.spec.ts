@@ -489,7 +489,7 @@ async function showSpectra(window: Page, id: string): Promise<Locator> {
   const block = nodeOnCanvas(window, id);
   await expect(block).toBeVisible({ timeout: 15_000 });
   await block.focus();
-  await window.keyboard.press("Enter");
+  await window.keyboard.press("Space"); // selects only; Enter opens the settings or the data source
   await expect(block).toHaveClass(/selected/, { timeout: 10_000 });
   await window.getByRole("tab", { name: "Spectra", exact: true }).click();
   const panel = window.getByRole("main").getByRole("tabpanel");

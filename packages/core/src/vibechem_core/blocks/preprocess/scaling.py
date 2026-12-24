@@ -1,37 +1,51 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/core/src/vibechem_core/blocks/preprocess/scaling.py
 """
-Block:          Mean-centring, autoscaling, Pareto and range scaling (column scalings)
+Block:          Scale (one block, five methods) and the separate mean-centring, autoscaling,
+                Pareto and range scaling blocks (column scalings)
 Class:          preprocess
 Ports:          in  -> spectra   : Spectra
                 out -> spectra   : Spectra
                 out -> transform : Transform
 Reference:      van den Berg et al. (2006), BMC Genomics 7, 142
-METHODS:        docs/METHODS.md#mean-centre, #autoscale, #pareto, #range-scale, #y-scaling
+METHODS:        docs/METHODS.md#mean-centre, #autoscale, #pareto, #range-scale, #shift-scale,
+                #y-scaling, #scale
 Implementation: own NumPy code (StandardScaler uses ddof 0, METHODS.md N2)
 Fitted:         Yes (column means and SDs learned in ``fit`` from training rows only)
 Reviewer:       Quan
 
-The four blocks share one implementation: x~ = (x - mean) / spread with spread = s**power,
+The four separate blocks share one implementation: x~ = (x - mean) / spread with spread = s**power,
 s the training column SD (ddof 1) and power 0 (mean-centring), 1 (autoscaling) or 0.5
 (Pareto), or spread = max - min of the training column (range scaling). The ``# Step``
-numbers follow METHODS.md#autoscale; mean-centring skips Steps 2-3. ``target = y`` scales the responses instead of X (METHODS.md#y-scaling);
-:func:`inverse_y` maps scaled predictions back to original Y units.
+numbers follow METHODS.md#autoscale; mean-centring skips Steps 2-3. ``target = y`` scales the responses instead of X
+(METHODS.md#y-scaling); :func:`inverse_y` maps scaled predictions back to original Y units.
+
+``preprocess.scale`` offers the four as ``method`` and adds ``shift_scale`` (scale * x +
+offset, METHODS.md#shift-scale), which learns nothing from the rows. The separate blocks stay
+registered so saved projects keep running.
 """
 
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    BLOCK_PARAM_INVALID,
+    Block,
+    Param,
+    State,
+    port,
+)
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_COLUMNS, check_axis
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
-from vibechem_core.errors import BlockInputError, ErrorParam, VibeChemWarning
+from vibechem_core.errors import BlockInputError, ErrorParam, ParamError, VibeChemWarning
 
 
 @dataclass(frozen=True)
@@ -66,14 +80,7 @@ class _ColumnScaling(Block):
                 )
             scale[~flat] = self._spread(values[:, ~flat])
 
-        if params.target == "X":
-            return State(
-                {"target": "X", "axis_unit": spectra.axis.unit},
-                {"mean": mean, "scale": scale, "axis": spectra.axis.values},
-            )
-        return State(
-            {"target": "y", "y_columns": list(spectra.y_columns)}, {"mean": mean, "scale": scale}
-        )
+        return _state(spectra, params.target, {"mean": mean, "scale": scale})
 
     def _spread(self, values: NDArray[np.float64]) -> NDArray[np.float64]:
         return values.std(axis=0, ddof=1) ** self.power
@@ -84,17 +91,8 @@ class _ColumnScaling(Block):
         params: ScalingParams,  # noqa: ARG002  (the target is read from the state)
         state: State,
     ) -> SpectralDataset:
-        mean, scale = state.arrays["mean"], state.arrays["scale"]
-        target = state.values["target"]
-        step = f"{type(self).__name__}(target={target})"
-
-        # Step 4: (values - training mean) / training scale
-        if target == "X":
-            fitted_axis = Axis(state.arrays["axis"], cast(AxisUnit, state.values["axis_unit"]))
-            check_axis("spectra", spectra.axis, fitted_axis)
-            return spectra.with_X((spectra.X - mean) / scale, step=step)
-        y = _y(spectra, cast(list[str], state.values["y_columns"]))
-        return replace(spectra, y=(y - mean) / scale, history=(*spectra.history, step))
+        step = f"{type(self).__name__}(target={state.values['target']})"
+        return _rescale(spectra, state, lambda values: _standardise(values, state), step)
 
 
 class MeanCentre(_ColumnScaling):
@@ -124,6 +122,79 @@ class RangeScale(_ColumnScaling):
         return np.ptp(values, axis=0)
 
 
+@dataclass(frozen=True)
+class ScaleParams:
+    method: str = Param(
+        "autoscale",
+        choices=("mean_centre", "autoscale", "pareto", "range_scale", "shift_scale"),
+        essential=True,
+        control="segmented",
+        preview=True,
+    )
+    target: str = Param("X", choices=("X", "y"), essential=True, control="segmented", preview=True)
+    offset: float = Param(
+        0.0, visible_if=("method", ("shift_scale",)), essential=True, preview=True
+    )
+    scale: float = Param(1.0, visible_if=("method", ("shift_scale",)), essential=True, preview=True)
+
+
+class Scale(Block):
+    block_id = "preprocess.scale"
+    version = "1.0.0"
+    icon = "glyph-autoscale"
+    references = ("vandenberg2006scaling",)
+    fitted = True
+    inputs = (port("spectra", "Spectra"),)
+    outputs = (port("spectra", "Spectra"), port("transform", "Transform"))
+    params_type = ScaleParams
+
+    def fit(self, spectra: SpectralDataset, params: ScaleParams) -> State:
+        # Steps 1-3: training statistics of the chosen column scaling
+        if params.method != "shift_scale":
+            return _COLUMN_SCALINGS[params.method]().fit(spectra, ScalingParams(params.target))
+
+        # Shift and scale has no statistics; for y keep its inverse as a mean and a scale:
+        # (z - offset) / scale = z * (1 / scale) + (-offset / scale)
+        if params.target == "X":
+            return _state(spectra, "X", {})
+        if params.scale == 0:
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {"param_id": "scale", "reason": "constraint", "constraint": "scale != 0"},
+            )
+        y = _y(spectra, None)
+        k = y.shape[1]
+        arrays = {
+            "mean": np.full(k, -params.offset / params.scale),
+            "scale": np.full(k, 1.0 / params.scale),
+            # not centred, so a model needs the scaled training y to tell it from a raw one
+            "y_scaled": params.scale * y + params.offset,
+        }
+        state = _state(spectra, "y", arrays)
+        return State({**state.values, "method": "shift_scale"}, arrays)
+
+    def apply(self, spectra: SpectralDataset, params: ScaleParams, state: State) -> SpectralDataset:
+        step = f"Scale(method={params.method}, target={state.values['target']}"
+
+        # Step 4: (values - training mean) / training scale, or scale * values + offset
+        if params.method != "shift_scale":
+            return _rescale(spectra, state, lambda values: _standardise(values, state), f"{step})")
+        return _rescale(
+            spectra,
+            state,
+            lambda values: params.scale * values + params.offset,
+            f"{step}, offset={params.offset}, scale={params.scale})",
+        )
+
+
+_COLUMN_SCALINGS: dict[str, type[_ColumnScaling]] = {
+    "mean_centre": MeanCentre,
+    "autoscale": Autoscale,
+    "pareto": Pareto,
+    "range_scale": RangeScale,
+}
+
+
 def inverse_y(state: State, y_scaled: NDArray[np.float64]) -> NDArray[np.float64]:
     """Map scaled responses (e.g. predictions, shape (n, k)) back to original Y units."""
     if state.values["target"] != "y":
@@ -143,3 +214,32 @@ def _y(spectra: SpectralDataset, expected: list[str] | None) -> NDArray[np.float
             params["expected"] = ", ".join(expected)
         raise BlockInputError(BLOCK_INPUT_REQUIREMENT_MISSING, params)
     return spectra.y
+
+
+def _state(spectra: SpectralDataset, target: str, arrays: dict[str, NDArray[np.float64]]) -> State:
+    if target == "X":
+        return State(
+            {"target": "X", "axis_unit": spectra.axis.unit},
+            {**arrays, "axis": spectra.axis.values},
+        )
+    return State({"target": "y", "y_columns": list(spectra.y_columns)}, arrays)
+
+
+def _standardise(values: NDArray[np.float64], state: State) -> NDArray[np.float64]:
+    # Step 4: (values - training mean) / training scale
+    return (values - state.arrays["mean"]) / state.arrays["scale"]
+
+
+def _rescale(
+    spectra: SpectralDataset,
+    state: State,
+    formula: Callable[[NDArray[np.float64]], NDArray[np.float64]],
+    step: str,
+) -> SpectralDataset:
+    """``formula`` on X or y, whichever ``state`` was fitted on, checked against the state."""
+    if state.values["target"] == "X":
+        fitted_axis = Axis(state.arrays["axis"], cast(AxisUnit, state.values["axis_unit"]))
+        check_axis("spectra", spectra.axis, fitted_axis)
+        return spectra.with_X(formula(spectra.X), step=step)
+    y = _y(spectra, cast(list[str], state.values["y_columns"]))
+    return replace(spectra, y=formula(y), history=(*spectra.history, step))

@@ -203,7 +203,8 @@ Spacing unit 4px. Radius 4px (blocks, cards), 3px (inputs, buttons), 2px inner (
 └────────────────────────────────────────────────────────────────────┘
 ```
 - **Top bar:** project and save status left; **progress pill** centre (§8, T4.09b); right: the **icon-only execution toolbar** — Run · Run to selected · Run next block · Auto-run toggle | Group · Export | Stop (Stop ≥ 8 px and a 1 px divider away, §0 C1b) — then the **resource meter** CPU · RAM · GPU (T4.09c). Every icon button has a hover/focus label (§0 C8) and an accessible name in EN/JA/VI; no Pause.
-- **Right dock** with tabs **Inspector | Learn**: resizable 280–560 px, width kept per user; never floats, never moves the canvas.
+- **Block panel** (Stage 6.1, `plan_phase7.md` §8): double-click or Enter opens one bottom-centre panel showing settings and live result/preview side by side; follows the selected node while open; primary (`essential`) settings above "More settings"; "?" opens Docs; Expand enlarges or pops out into a separate window.
+- **Right drawer** (Stage 6.2 & 6.4, `plan_phase7.md` §9): floating card on the right edge with tabs **Data | Results | Docs | Problems** (closed = short icon strip; height by content up to ~70 % of canvas, draggable taller; never moves the graph). Data and Results tabs can pop out into separate windows; closing a pop-out window puts its tab back.
 - **Canvas tabs** above the canvas, one per pipeline of the project (T4.06g).
 - **Canvas mode** (default) and **Guided mode** (same pipeline as a vertical stepper).
 - Collapsible panels; zoom, pan, snap-to-grid; **minimap + zoom controls bottom-right** of the canvas (layer §0 C10). Auto-layout: Phase 6.

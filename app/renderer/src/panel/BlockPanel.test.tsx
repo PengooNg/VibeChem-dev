@@ -1,0 +1,637 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/panel/BlockPanel.test.tsx — the Block panel: one block at a time, settings beside a
+// live preview, and the rules of when a preview is asked for (plan_phase7.md §8).
+import "@/i18n";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DataTab } from "@/drawer/DataTab";
+import type { BlockDetail } from "@/inspector/schema";
+import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+import type { ResultViewerProps } from "@/viewers/ResultViewer";
+
+import { BlockPanel, type BlockPanelProps } from "./BlockPanel";
+import { usePanel } from "./panelState";
+import type { UiParam } from "./paramUi";
+import {
+  hasLivePreview,
+  type LivePreviewRequest,
+  type LivePreviewResponse,
+} from "./useLivePreview";
+
+// What a run stored is the viewer's own test; a live preview is drawn here.
+vi.mock("@/viewers/ResultViewer", async (original) => {
+  const { ResultViewer } = await original<typeof import("@/viewers/ResultViewer")>();
+  return {
+    ResultViewer: (props: ResultViewerProps) =>
+      "nodeId" in props ? <div data-testid="run-output" /> : <ResultViewer {...props} />,
+  };
+});
+const flush = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("@/state/project", async (original) => ({
+  ...(await original<typeof import("@/state/project")>()),
+  flush,
+}));
+
+const param = (block: string, id: string, rest: object): UiParam =>
+  ({
+    param_id: id,
+    label_key: `test.${block}.${id}`,
+    tooltip_key: `test.${block}.${id}.tip`,
+    advanced: false,
+    ...rest,
+  }) as UiParam;
+const slider = { type: "int", default: 15, min: 5, max: 101, odd_only: true, control: "slider" };
+/** With the block's real label keys, by which the panel knows `columns`. */
+const transform = (id: string, rest: object) =>
+  param("transform", id, {
+    label_key: `blocks.data.transform_columns.params.${id}`,
+    essential: true,
+    preview: true,
+    ...rest,
+  });
+const detail = (blockId: string, params: UiParam[]): BlockDetail =>
+  ({
+    block_id: blockId,
+    title_key: `blocks.${blockId}.title`,
+    inputs: [{ port_id: "spectra", port_type: "Spectra", required: true, multiple: false }],
+    outputs: [],
+    params,
+  }) as unknown as BlockDetail;
+const DETAILS: Readonly<Record<string, BlockDetail>> = {
+  "preprocess.savgol": detail("preprocess.savgol", [
+    param("savgol", "window", { ...slider, essential: true, preview: true }),
+    param("savgol", "polyorder", { type: "int", default: 2, min: 0, max: 6 }),
+    param("savgol", "edge", { ...slider, default: 7 }),
+  ]),
+  "preprocess.snv": detail("preprocess.snv", [
+    param("snv", "robust", { type: "bool", default: false }),
+    param("snv", "ddof", { type: "int", default: 1, advanced: true }),
+  ]),
+  "model.pls": detail("model.pls", [param("pls", "n_components", { type: "int", default: 5 })]),
+  "validate.cv": detail("validate.cv", []),
+  "data.transform_columns": detail("data.transform_columns", [
+    transform("target", {
+      type: "enum",
+      default: "y",
+      choices: ["y", "metadata"],
+      control: "segmented",
+    }),
+    transform("columns", { type: "string", default: "", control: "column_picker" }),
+  ]),
+};
+
+/** One preview request the panel sent: its body, whether it was given up, and its answer. */
+interface Sent {
+  url: string;
+  body: LivePreviewRequest;
+  signal: AbortSignal;
+  answer: (data?: Partial<LivePreviewResponse>) => Promise<void>;
+  refuse: (status: number) => Promise<void>;
+}
+let sent: Sent[] = [];
+let datasets: object[] = [];
+const dataset = (id: string, yColumns: string[]) => ({
+  dataset_id: id,
+  result_key: `res_${id}`,
+  name: `Data ${id}`,
+  n_samples: 60,
+  n_variables: 700,
+  signal_unit: "absorbance",
+  axis: { unit: "nm", min: 1100, max: 2498, step: 2 },
+  outputs: [],
+  y_columns: yColumns,
+  class_columns: ["Variety"],
+  factor_columns: ["Farm"],
+  metadata_columns: ["Farm", "Moisture"],
+  has_groups: false,
+});
+const RESPONSE: LivePreviewResponse = {
+  kind: "spectra_before_after",
+  axis: [1000, 1100, 1200],
+  axis_unit: "nm",
+  before: [[0.1, 0.5, 0.3]],
+  after: [[0.2, 0.4, 0.3]],
+  after_axis: null,
+  n_shown_rows: 1,
+  n_total_rows: 1,
+  sample_ids: ["s1"],
+  split_counts: null,
+  stats: null,
+  table: null,
+  warnings: [],
+  elapsed_ms: 12.4,
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+function engine(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = String(input);
+  if (url.endsWith("/datasets")) return Promise.resolve(json({ datasets }));
+  const block = /\/blocks\/(.+)$/.exec(url)?.[1];
+  if (block !== undefined) return Promise.resolve(json(DETAILS[block]));
+  return new Promise((resolve, reject) => {
+    const signal = init?.signal as AbortSignal;
+    signal.addEventListener("abort", () => {
+      reject(new DOMException("aborted", "AbortError"));
+    });
+    const settle = (response: Response) =>
+      act(async () => {
+        resolve(response);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    sent.push({
+      url,
+      body: JSON.parse(String(init?.body)) as LivePreviewRequest,
+      signal,
+      answer: (data = {}) => settle(json({ ...RESPONSE, ...data })),
+      refuse: (status) => settle(json({}, status)),
+    });
+  });
+}
+
+const tick = (ms = 0) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+const last = () => sent.at(-1) as Sent;
+const node = (id: string, blockId: string) => ({
+  id,
+  type: "library" as const,
+  position: { x: 0, y: 0 },
+  data: { blockId },
+});
+const wire = (target: string) => ({ id: `e_${target}`, source: "nd_data", target });
+const onOpenDocs = vi.fn();
+
+async function show(nodeId: string, props: Partial<BlockPanelProps> = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <button type="button">canvas</button>
+      <BlockPanel onOpenDocs={onOpenDocs} {...props} />
+    </QueryClientProvider>,
+  );
+  screen.getByText("canvas").focus();
+  act(() => {
+    usePanel.getState().openPanel(nodeId);
+  });
+  await tick();
+  await tick();
+}
+const panel = () => screen.queryByRole("dialog");
+const range = () => screen.getByRole<HTMLInputElement>("slider");
+const drag = async (value: number) => {
+  fireEvent.change(range(), { target: { value: String(value) } });
+  await tick();
+};
+const release = async () => {
+  fireEvent.pointerUp(range());
+  await tick();
+};
+const stale = () => screen.getByTestId("live-preview").dataset["stale"];
+const stored = (id: string) =>
+  usePipeline.getState().nodes.find((n) => n.id === id)?.data.params ?? {};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sent = [];
+  datasets = [];
+  vi.stubGlobal("fetch", vi.fn(engine));
+  window.vibechem = {
+    engine: () => Promise.resolve({ port: 1, token: "t" }),
+  } as unknown as typeof window.vibechem;
+  useProject.setState({ project: { project_id: "prj_1" } as never, checked: null });
+  usePipeline.setState({
+    meta: { pipeline_id: "ppl_1" } as never,
+    nodes: [
+      node("nd_data", "data.dataset"),
+      node("nd_sg", "preprocess.savgol"),
+      node("nd_snv", "preprocess.snv"),
+      node("nd_pls", "model.pls"),
+      node("nd_cv", "validate.cv"),
+      node("nd_tc", "data.transform_columns"),
+    ],
+    edges: ["nd_sg", "nd_snv", "nd_pls", "nd_cv", "nd_tc"].map(wire),
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  delete window.vibechem;
+  usePanel.setState({ open: false, nodeId: null, expanded: false, poppedOut: false });
+  usePipeline.setState({ meta: null, nodes: [], edges: [] });
+  useProject.setState({ project: null, checked: null });
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+  onOpenDocs.mockClear();
+  flush.mockClear();
+});
+
+describe("panelState", () => {
+  it("follows a clicked block only while it is open", () => {
+    const { followNode, openPanel, closePanel } = usePanel.getState();
+    followNode("nd_1");
+    expect(usePanel.getState()).toMatchObject({ open: false, nodeId: null });
+    openPanel("nd_1");
+    followNode("nd_2");
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_2" });
+    closePanel();
+    expect(usePanel.getState()).toMatchObject({ open: false, nodeId: null });
+  });
+});
+
+describe("BlockPanel", () => {
+  it("shows settings beside the live preview, with the full data", async () => {
+    await show("nd_sg");
+    expect(within(panel() as HTMLElement).getByRole("region", { name: "Settings" })).toBeTruthy();
+    expect(last().url).toBe(
+      "http://127.0.0.1:1/api/v1/projects/prj_1/pipelines/ppl_1/nodes/nd_sg/preview",
+    );
+    expect(last().body).toEqual({
+      params: { window: 15, polyorder: 2, edge: 7 },
+      max_rows: null,
+      width: 400,
+    });
+    expect(flush).toHaveBeenCalledOnce(); // the engine must know the block first
+    expect(screen.getByText("Calculating the preview…")).toBeTruthy();
+    await last().answer();
+    expect(screen.getByRole("region", { name: "Live preview" })).toBeTruthy();
+    expect(screen.getByTestId("preview-elapsed").textContent).toBe("12 ms");
+    expect(document.querySelectorAll("path[data-series]")).toHaveLength(2);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps the other settings under More settings", async () => {
+    await show("nd_sg");
+    const more = screen.getByRole("button", { name: "More settings" });
+    expect(document.querySelector('[data-param-id="window"]')).not.toBeNull();
+    expect(document.querySelector('[data-param-id="polyorder"]')).toBeNull();
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector('[data-param-id="polyorder"]')).not.toBeNull();
+  });
+
+  it("puts only advanced settings there for a block without curation", async () => {
+    await show("nd_snv");
+    expect(document.querySelector('[data-param-id="robust"]')).not.toBeNull();
+    expect(document.querySelector('[data-param-id="ddof"]')).toBeNull();
+  });
+
+  it("opens More settings when one of them has an error, and asks for no preview", async () => {
+    usePipeline.getState().setParam("nd_sg", "polyorder", 9);
+    await show("nd_sg");
+    expect(document.querySelector('[data-param-id="polyorder"]')).not.toBeNull();
+    expect(sent).toHaveLength(0);
+    expect(screen.getByText("Correct the marked setting to see a preview.")).toBeTruthy();
+  });
+
+  it("has docs, size, window and close buttons", async () => {
+    const onPopOut = vi.fn();
+    await show("nd_sg", { onPopOut });
+    fireEvent.click(screen.getByRole("button", { name: "Open the docs of this block" }));
+    expect(onOpenDocs).toHaveBeenCalledExactlyOnceWith("preprocess.savgol");
+    expect(panel()?.dataset["expanded"]).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Expand the panel" }));
+    expect(panel()?.dataset["expanded"]).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Open in a separate window" }));
+    expect(onPopOut).toHaveBeenCalledExactlyOnceWith("nd_sg");
+    act(() => {
+      usePanel.getState().setPoppedOut(true);
+    });
+    expect(panel()).toBeNull();
+    act(() => {
+      usePanel.getState().setPoppedOut(false);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
+    expect(panel()).toBeNull();
+  });
+
+  it("takes the focus on opening and gives it back on Esc", async () => {
+    await show("nd_sg");
+    expect(document.activeElement).toBe(panel());
+    fireEvent.keyDown(panel() as HTMLElement, { key: "Escape" });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText("canvas"));
+    expect(last().signal.aborted).toBe(true);
+  });
+
+  it("leaves Esc to an open menu, to the IME and to a field being typed in", async () => {
+    await show("nd_sg");
+    const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    fireEvent(document.body, taken);
+    fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
+    const field = screen.getByRole("textbox");
+    fireEvent.change(field, { target: { value: "2" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(panel()).not.toBeNull();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(panel()).toBeNull();
+  });
+
+  it("follows the clicked block without taking the focus or showing the old preview", async () => {
+    await show("nd_sg");
+    await last().answer();
+    screen.getByText("canvas").focus();
+    act(() => {
+      usePanel.getState().followNode("nd_snv");
+    });
+    await tick();
+    await tick();
+    expect(last().url).toContain("/nodes/nd_snv/preview");
+    expect(screen.queryByTestId("live-preview")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText("canvas"));
+  });
+
+  it("asks for data first when nothing is connected", async () => {
+    usePipeline.setState({ edges: [] });
+    await show("nd_sg");
+    expect(screen.getByText("Connect data to this block to see a preview.")).toBeTruthy();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("draws the preview with the viewer it is given", async () => {
+    await show("nd_sg", { renderPreview: (p) => <output>{p.kind}</output> });
+    await last().answer();
+    expect(screen.getByText("spectra_before_after")).toBeTruthy();
+  });
+
+  it.each(["nd_pls", "nd_cv"])("has no live preview for %s, but the last result", async (id) => {
+    await show(id, { jobSize: { fits: 1200, values: 5_000_000 } });
+    expect(screen.getByTestId("run-output")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Live preview" })).toBeNull();
+    expect(screen.getByText("1,200")).toBeTruthy();
+    expect(screen.getByText("5,000,000")).toBeTruthy();
+    await tick(2000);
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("the project's datasets", () => {
+  it("are read the same way by the Data tab after the panel has cached them", async () => {
+    datasets = [dataset("ds_1", ["c0"])];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (tab: boolean) => (
+      <QueryClientProvider client={client}>
+        <BlockPanel onOpenDocs={onOpenDocs} />
+        {tab && <DataTab />}
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(false));
+    act(() => {
+      usePanel.getState().openPanel("nd_sg");
+    });
+    await tick();
+    expect(client.getQueryCache().findAll({ queryKey: ["datasets"] })).toHaveLength(1);
+    rerender(page(true));
+    expect(screen.getByText("Data ds_1")).toBeTruthy(); // from the cache, at once
+    expect(panel()).not.toBeNull();
+  });
+
+  const chips = () =>
+    within(screen.getByRole("group", { name: "Columns" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+
+  it("offers only the Y columns of the block's own dataset, and says when all are taken", async () => {
+    datasets = [dataset("ds_1", ["c0", "c1"]), dataset("ds_2", ["other"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    await show("nd_tc");
+    await tick(10); // the datasets are read once the block is known
+    expect(chips()).toEqual(["c0", "c1"]);
+    expect(screen.getByText("All Y columns")).toBeTruthy();
+    for (const name of ["c0", "c1"]) fireEvent.click(screen.getByRole("button", { name }));
+    expect(stored("nd_tc")).toEqual({ columns: "c0, c1" });
+    expect(screen.queryByText("All Y columns")).toBeNull();
+  });
+
+  it("offers only metadata columns for the metadata target", async () => {
+    datasets = [dataset("ds_1", ["c0", "c1"])];
+    usePipeline.getState().setParam("nd_tc", "target", "metadata");
+    await show("nd_tc");
+    await tick(10); // the datasets are read once the block is known
+    expect(chips()).toEqual(["Farm", "Moisture"]);
+    expect(screen.queryByText("All Y columns")).toBeNull();
+    expect(screen.getByText("No column chosen yet.")).toBeTruthy();
+  });
+});
+
+describe("what the Inspector dock had", () => {
+  it("keeps a note on the block, and says why its run failed", async () => {
+    useRun.setState({ nodes: { nd_pls: { state: "error", warning: false, stored: false } } });
+    await show("nd_pls");
+    expect(screen.getByRole("alert").textContent).toContain("unexpected error");
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "ok" } });
+    expect(usePipeline.getState().nodes.find((n) => n.id === "nd_pls")?.data.notes).toBe("ok");
+  });
+
+  it("saves the model of a model block, but not from a window of its own", async () => {
+    await show("nd_pls");
+    expect(screen.getByRole("button", { name: "Save model" })).toBeTruthy();
+    cleanup();
+    await show("nd_pls", { windowed: true });
+    expect(screen.queryByRole("button", { name: "Save model" })).toBeNull();
+  });
+
+  it("pins a setting of a grouped block to its group", async () => {
+    usePipeline.setState({
+      groups: [{ group_id: "grp_1", label: "G", node_ids: ["nd_snv", "nd_sg"] }] as never,
+    });
+    await show("nd_snv");
+    fireEvent.click(screen.getByRole("button", { name: /^Promote .* to the group$/ }));
+    expect(usePipeline.getState().groups[0]?.promoted_params).toEqual([
+      expect.objectContaining({ node_id: "nd_snv", param: "robust" }),
+    ]);
+  });
+});
+
+describe("in a window of its own", () => {
+  it("fills it, leaves closing to the window, and saves through the main one", async () => {
+    const prepare = vi.fn(() => Promise.resolve());
+    await show("nd_sg", { windowed: true, prepare });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
+    for (const name of ["Expand the panel", "Close the panel"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(usePanel.getState().open).toBe(true);
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(flush).not.toHaveBeenCalled();
+  });
+});
+
+describe("live preview rules", () => {
+  it("uses 20 spectra while dragging, all on release, and saves only then", async () => {
+    await show("nd_sg");
+    await last().answer();
+    await drag(21);
+    expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
+    expect(stored("nd_sg")).toEqual({});
+    await last().answer();
+    expect(screen.getByText("Some spectra only")).toBeTruthy();
+    await release();
+    expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: null });
+    expect(stored("nd_sg")).toEqual({ window: 21 });
+    await last().answer();
+    expect(screen.queryByText("Some spectra only")).toBeNull();
+    expect(sent).toHaveLength(3);
+    expect(flush).toHaveBeenCalledOnce();
+  });
+
+  it("asks for nothing while a setting that has no preview moves", async () => {
+    await show("nd_sg");
+    await last().answer();
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    const edge = document.querySelector('[data-param-id="edge"] input[type="range"]');
+    fireEvent.change(edge as Element, { target: { value: "21" } });
+    await tick();
+    expect(sent).toHaveLength(1);
+    fireEvent.pointerUp(edge as Element);
+    expect(stored("nd_sg")).toEqual({ edge: 21 });
+  });
+
+  it("has one request on its way at most, and then sends only the newest values", async () => {
+    await show("nd_sg");
+    await last().answer();
+    for (const value of [21, 23, 25, 27]) await drag(value);
+    await release();
+    expect(sent).toHaveLength(2);
+    expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
+    expect(last().signal.aborted).toBe(false);
+    await last().answer({ elapsed_ms: 999 }); // shown meanwhile: newer than what was there
+    expect(screen.getByTestId("preview-elapsed").textContent).toBe("999 ms");
+    expect(sent).toHaveLength(3);
+    expect(last().body).toMatchObject({ params: { window: 27 }, max_rows: null });
+    await last().answer({ elapsed_ms: 7 });
+    expect(screen.getByTestId("preview-elapsed").textContent).toBe("7 ms");
+    expect(sent).toHaveLength(3);
+    expect(flush).toHaveBeenCalledOnce();
+  });
+
+  it("sends the newest values also after a request that failed, without its error", async () => {
+    await show("nd_sg");
+    await last().answer();
+    await drag(21);
+    await drag(23);
+    await last().refuse(500);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(last().body).toMatchObject({ params: { window: 23 } });
+    expect(sent).toHaveLength(3);
+    await drag(21); // and it may be asked for again
+    await last().answer();
+    expect(last().body).toMatchObject({ params: { window: 21 } });
+    expect(sent).toHaveLength(4);
+  });
+
+  it("does not wait for the answer of the block before", async () => {
+    await show("nd_sg");
+    act(() => {
+      usePanel.getState().followNode("nd_snv");
+    });
+    await tick();
+    await tick();
+    expect(sent.map((s) => s.signal.aborted)).toEqual([true, false]);
+    expect(last().url).toContain("/nodes/nd_snv/preview");
+  });
+
+  it("holds the last preview for 1,000 ms, then pales it until the new one is here", async () => {
+    await show("nd_sg");
+    await last().answer();
+    await drag(21);
+    await tick(600);
+    await drag(23); // the count goes on: the picture is still the old one
+    await tick(399);
+    expect(stale()).toBe("false");
+    await tick(1);
+    expect(stale()).toBe("true");
+    await last().answer(); // for 21: newer than what was there
+    expect(stale()).toBe("false");
+    await last().answer(); // for 23
+    await drag(25); // and starts again
+    await tick(999);
+    expect(stale()).toBe("false");
+  });
+
+  it("calculates nothing when the slider comes back to where it was", async () => {
+    await show("nd_sg");
+    await last().answer();
+    await drag(21);
+    await drag(15);
+    await release();
+    expect(sent).toHaveLength(2);
+    expect(stale()).toBe("false");
+    expect(stored("nd_sg")).toEqual({}); // nothing changed, so nothing to undo or run
+  });
+
+  const run = (state: "running" | "done", runId: string) => {
+    act(() => {
+      useRun.setState({
+        nodes: { nd_sg: { state, warning: false, stored: true } },
+        hud: { ...EMPTY_HUD, kind: state, runId },
+      });
+    });
+  };
+
+  it("shows the run's output when a run finished with these settings first", async () => {
+    await show("nd_sg");
+    await last().answer();
+    await drag(21);
+    await release();
+    const before = sent.length;
+    run("running", "run_1");
+    run("done", "run_1");
+    await tick();
+    expect(last().signal.aborted).toBe(true);
+    expect(sent).toHaveLength(before);
+    expect(screen.getByTestId("run-output")).toBeTruthy();
+  });
+
+  it("does not take the output of a run that began before the change", async () => {
+    await show("nd_sg");
+    await last().answer();
+    run("running", "run_1");
+    await drag(21);
+    await release();
+    run("done", "run_1");
+    await tick();
+    expect(screen.queryByTestId("run-output")).toBeNull();
+    expect(last().signal.aborted).toBe(false);
+  });
+
+  it("asks again when the input changes", async () => {
+    await show("nd_sg");
+    await last().answer();
+    act(() => {
+      usePipeline.getState().setParam("nd_data", "dataset_id", "ds_2");
+    });
+    await tick();
+    expect(sent).toHaveLength(2);
+    expect(flush).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why there is no preview and keeps the last one", async () => {
+    await show("nd_sg");
+    await last().answer();
+    await drag(21);
+    await last().refuse(500);
+    expect(screen.getByRole("alert").textContent).toContain("500");
+    expect(screen.getByTestId("live-preview")).toBeTruthy();
+    await tick(1000);
+    expect(stale()).toBe("true");
+    expect(sent).toHaveLength(2); // no retry until something changes
+  });
+
+  it("covers exactly the blocks of DATA_MODEL.md §2.8", () => {
+    const yes = ["preprocess.snv", "split.random", "stats.describe", "data.average", "data.select"];
+    const no = ["model.pls", "validate.cv", "data.dataset", "explore.pca", "select.vip"];
+    expect([...yes, "data.transform_columns"].every(hasLivePreview)).toBe(true);
+    expect(no.some(hasLivePreview)).toBe(false);
+  });
+});

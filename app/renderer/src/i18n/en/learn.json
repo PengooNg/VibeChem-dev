@@ -217,6 +217,35 @@
         "limit_empty": "Rejects selections that leave zero rows or zero spectral channels.",
         "limit_unknown_id": "Every ID listed in row_sample_ids must exist in the input dataset; typos raise a parameter error instead of failing silently.",
         "limit_comma": "Sample IDs containing a literal comma cannot be addressed individually in the comma-separated list."
+      },
+      "transform_columns": {
+        "summary": "Applies log10, ln, square root, a power or 1/x to chosen Y or metadata columns.",
+        "overview": "Transform columns first adds a fixed offset to each value of the chosen columns, then applies one elementary function. The result replaces the column or is added as a new one named after the column and the method. The spectra (X) never change. Nothing is learned from the data, so the block is safe inside cross-validation.",
+        "intuition": "A logarithm turns equal ratios into equal steps, so a few very large reference values no longer dominate the fit.",
+        "popover_use": "Taking log10 of a concentration that spans several orders of magnitude before PLS calibration.",
+        "sym": {
+          "z": "transformed value",
+          "v": "original value in the chosen column",
+          "u": "value after the offset is added",
+          "offset": "fixed number added before the function",
+          "p": "exponent, used only by the power method"
+        },
+        "param_target_range": "y, metadata",
+        "param_target_effect": "Transforms the reference values (y, default) or numeric metadata columns. Text and true/false columns are refused.",
+        "param_columns_effect": "Comma-separated column names. Empty means every Y column; for metadata, give at least one name. A name that contains a comma cannot be listed.",
+        "param_method_range": "log10, ln, sqrt, power, inverse",
+        "param_method_effect": "log10 (default) and ln compress large values strongly and sqrt more gently; power bends the scale by your exponent; inverse gives 1/x and reverses the order of values of the same sign.",
+        "param_exponent_effect": "Used only with power: 2 (default) squares the values, 0.5 takes the square root. Negative values with a fractional exponent are refused.",
+        "param_offset_effect": "Added before the function (default 0). A small positive offset lets a column with zeros take a logarithm, but it also changes the shape of the result near zero.",
+        "param_overwrite_range": "true, false",
+        "param_overwrite_effect": "true (default) replaces the column; false keeps it and adds a new one such as protein_log10. The new name must not exist yet.",
+        "use_nir": "Take log10 of a trace constituent whose reference values are strongly skewed, so the few high samples do not control the PLS model.",
+        "use_ir": "Straighten a curved relation between a property and the band intensity, then check the residual plot again.",
+        "use_general": "Bring skewed metadata closer to a normal distribution before a t-test or ANOVA.",
+        "limit_domain": "Check the domain: value + offset must be above 0 for log10 and ln, 0 or more for sqrt, and not 0 for inverse. Otherwise the block stops with an error. Missing values stay missing.",
+        "limit_units": "A model trained on transformed Y predicts and is scored in transformed values. There is no automatic way back, so do not compare its RMSE with a model on the original Y. The transformed Y column has no unit.",
+        "limit_export": "A model cannot be exported as a .vcm file when a Y transform comes before it in the pipeline.",
+        "limit_not_needed": "Do not use it when Y is already roughly symmetric and the residuals show no curve. To change the spectra themselves, use “Signal conversion”."
       }
     },
     "explore": {
@@ -781,6 +810,36 @@
         "limit_noise": "Amplifies noisy baseline regions because every channel enters the mean and standard deviation; cut noisy ends first.",
         "limit_curved": "Does not remove curved (wavelength-dependent) baselines on its own; follow with Detrend when baseline curvature remains.",
         "limit_intensity": "Removes absolute intensity differences, so avoid SNV when absolute peak height itself carries the signal."
+      },
+      "scale": {
+        "summary": "Centres or scales each variable with one of five methods, on the spectra or on Y.",
+        "overview": "Scale puts mean centring, autoscaling, Pareto scaling, range scaling, and shift and scale in one block, so you can compare them by changing one setting. The first four subtract the training mean; three of them also divide by a spread learned from the training rows. Shift and scale uses two fixed numbers and learns nothing. The results are the same as those of the separate blocks.",
+        "intuition": "Centring moves every variable to zero; scaling then decides how much weight each one carries in the model.",
+        "popover_use": "Mean centring spectra before PCA or PLS, or autoscaling variables that have different units.",
+        "sym": {
+          "z_ij": "scaled value of sample i for variable j",
+          "v_ij": "input value of sample i for variable j (a channel of X or a column of Y)",
+          "v_bar": "training-set mean of variable j",
+          "d_j": "divisor of variable j, set by the method",
+          "s_j": "training-set sample standard deviation of variable j (ddof = 1)",
+          "r_j": "training-set maximum minus minimum of variable j",
+          "scale": "fixed factor",
+          "offset": "fixed number added after the factor"
+        },
+        "param_method_range": "mean_centre, autoscale, pareto, range_scale, shift_scale",
+        "param_method_effect": "mean_centre keeps the original spread; autoscale (default) gives every variable variance 1; pareto lies between the two; range_scale makes each training column span exactly 1; shift_scale applies your own factor and offset.",
+        "param_target_range": "X, y",
+        "param_target_effect": "Scales the spectra (X, default) or the reference values (y).",
+        "param_offset_effect": "Used only with shift_scale: added after the multiplication (default 0).",
+        "param_scale_effect": "Used only with shift_scale: multiplies every value (default 1; 0.01 turns percent into a fraction). It cannot be 0 when the target is y.",
+        "use_nir": "Start with mean centring for full NIR spectra; all channels share one unit, so equal weights are rarely needed.",
+        "use_raman": "Try Pareto scaling when weak bands matter next to very strong ones.",
+        "use_general": "Autoscale several Y columns with different units before a multi-response PLS model, and connect the Transform output to the model so predictions return to the original units.",
+        "limit_noise": "Autoscaling and range scaling lift flat, noisy channels to the same weight as real peaks; cut those regions first.",
+        "limit_outliers": "Range scaling depends on only two values per variable, so one outlier can shrink all the others.",
+        "limit_constant": "With autoscaling, Pareto and range scaling, a variable that is constant in the training rows is only centred, and the block shows a warning.",
+        "limit_fitted": "Keep the block inside cross-validation, so test rows never influence the training means or spreads.",
+        "limit_rows": "It works on columns. To correct differences between whole spectra, such as scatter, use SNV, MSC or “Normalise”."
       }
     },
     "model": {

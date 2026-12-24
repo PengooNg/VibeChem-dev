@@ -65,10 +65,32 @@ class Gram:
 
 
 @dataclass(frozen=True)
-class KennardStoneParams(SplitParams):
-    start: str = Param("most_distant", choices=("most_distant", "nearest_mean"))
-    space: str = Param("x", choices=("x", "pca"))
-    variance: float = Param(0.99, min=0.01, max=1.0, visible_if=("space", ("pca",)))
+class PanelSplitParams(SplitParams):
+    """``SplitParams`` with Block Panel metadata (DATA_MODEL.md §9.4); same values and rules."""
+
+    size_by: str = Param(
+        "fraction", choices=("fraction", "count"), essential=True, control="segmented", preview=True
+    )
+    test_fraction: float = Param(
+        0.25,
+        min=0.0,
+        max=1.0,
+        visible_if=("size_by", ("fraction",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    n_test: int = Param(
+        1, min=1, visible_if=("size_by", ("count",)), essential=True, control="slider", preview=True
+    )
+    group_aware: bool = Param(True, preview=True)
+
+
+@dataclass(frozen=True)
+class KennardStoneParams(PanelSplitParams):
+    start: str = Param("most_distant", choices=("most_distant", "nearest_mean"), preview=True)
+    space: str = Param("x", choices=("x", "pca"), preview=True)
+    variance: float = Param(0.99, min=0.01, max=1.0, visible_if=("space", ("pca",)), preview=True)
 
 
 class SpaceParams(Protocol):

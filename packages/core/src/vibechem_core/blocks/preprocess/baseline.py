@@ -56,12 +56,44 @@ _PYBASELINES_METHODS = {  # our method name -> (pybaselines call, parameters pas
 
 @dataclass(frozen=True)
 class BaselineParams:
-    method: str = Param("polynomial", choices=METHODS)
-    poly_order: int = Param(5, min=1, visible_if=("method", ("polynomial",)))
-    lam: float = Param(1e6, min=1e-8, visible_if=("method", ("als", "airpls")))
-    p: float = Param(0.01, min=1e-4, max=0.5, visible_if=("method", ("als",)))
-    iterations: int = Param(50, min=1, visible_if=("method", ("als", "airpls")))
-    window: int = Param(40, min=1, unit="points", visible_if=("method", ("snip",)))
+    method: str = Param(
+        "polynomial", choices=METHODS, essential=True, control="segmented", preview=True
+    )
+    poly_order: int = Param(
+        5,
+        min=1,
+        visible_if=("method", ("polynomial",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    lam: float = Param(
+        1e6,
+        min=1e-8,
+        visible_if=("method", ("als", "airpls")),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    p: float = Param(
+        0.01,
+        min=1e-4,
+        max=0.5,
+        visible_if=("method", ("als",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
+    iterations: int = Param(50, min=1, visible_if=("method", ("als", "airpls")), preview=True)
+    window: int = Param(
+        40,
+        min=1,
+        unit="points",
+        visible_if=("method", ("snip",)),
+        essential=True,
+        control="slider",
+        preview=True,
+    )
 
 
 def _constraint(param_id: str, value: int | str, max_allowed: int | None = None) -> ParamError:
