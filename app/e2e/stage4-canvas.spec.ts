@@ -193,7 +193,6 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
 
     // One click opens nothing. A double-click opens the Block panel with the focus in it, so Tab
     // goes to its first setting; it then follows a click on another block without taking the focus.
-    await window.getByRole("button", { name: "Collapse drawer" }).click(); // room above the panel
     const panel = blockPanel(window);
     await window.getByRole("button", { name: "Fit all blocks" }).click();
     await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();

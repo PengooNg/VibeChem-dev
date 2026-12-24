@@ -84,7 +84,7 @@ test("a suspended engine is noticed, restarted and the project reopened", async 
       .first()
       .press("Enter", { timeout: 90_000 });
     await clickNewProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
 
     const hung = await enginePid(app);
     family = engineProcesses(hung, "suspend");
@@ -115,7 +115,9 @@ test("an engine that crashes during a run is back within 10 s", async () => {
     const window = await roomy(app);
     await seedSnvProject(window, folder, { longRun: true });
     await clickOpenProject(window, { timeout: 90_000 });
-    await expect(window.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved", {
+      timeout: 15_000,
+    });
     const pid = await enginePid(app);
     const idle = engineProcesses(pid, "list").length;
     await window.getByRole("button", { name: "Run", exact: true }).click();

@@ -21,6 +21,8 @@ import {
   openDrawerTab,
   openProjectButton,
   rightDrawer,
+  showResults,
+  toggleJobs,
 } from "./qa";
 
 const APP_DIR = resolve(import.meta.dirname, "..");
@@ -206,8 +208,10 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     await closeBlockPanel(window);
     const problems = await openDrawerTab(window, "Problems");
     await expect(problems.getByRole("button", { name: "Error SNV" })).toContainText(reason);
-    await window.getByRole("tab", { name: /Jobs/ }).click();
-    await expect(window.getByTestId("job-error").first()).toHaveText(reason);
+    const jobs = await toggleJobs(window);
+    await expect(jobs.getByTestId("job-error").first()).toHaveText(reason);
+    await toggleJobs(window);
+    await expect(jobs).toHaveCount(0);
 
     // R106 (4): the open Right drawer leaves the zoom buttons and the minimap free.
     await expect(problems).toBeVisible();
@@ -231,12 +235,11 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
       await api(`${at}/runs/${started.run_id}`, { method: "DELETE" }).catch(() => undefined);
     }
 
-    // R107 (b): the Spectra plot of the gasoline dataset has a name and a summary.
-    await window.getByTestId("rf__node-nd_src").getByText("Dataset").click();
-    await window.getByRole("tab", { name: "Spectra" }).click();
-    const plot = window.getByRole("img", { name: /Spectra plot: Absorbance against Wavelength/ });
-    await expect(plot.first()).toBeVisible({ timeout: 30_000 });
-    await expect(plot.first()).toHaveAccessibleDescription(/60 spectra/);
+    // R107 (b): the spectra of the gasoline dataset have a text summary in the Results tab.
+    const results = await showResults(window, "nd_src");
+    await expect(
+      results.getByRole("img", { name: /^60 spectra, Wavelength.*Absorbance/ }),
+    ).toBeVisible({ timeout: 30_000 });
 
     // R107 (a), R106 (9): the language switch sets <html lang>.
     await window.getByRole("button", { name: "Settings" }).click();

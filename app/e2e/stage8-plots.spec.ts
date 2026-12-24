@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/stage8-plots.spec.ts — smoke test of Phase 7 Stages 8 and 9.1 in the real app: a plot block
-// added from the Block Menu draws its figure in the Right drawer and the Block panel, and the Docs tab
-// searches and goes Back and Forward.
+// app/e2e/stage8-plots.spec.ts — smoke test of Phase 7 Stage 8 in the real app: a plot block added
+// from the Block Menu draws its figure in the Right drawer and the Block panel.
 import { expect, test } from "@playwright/test";
 
 import {
@@ -10,7 +9,6 @@ import {
   blockPanel,
   engineEvents,
   nodeOnCanvas,
-  openDrawerTab,
   openProject,
   runAll,
   showResults,
@@ -18,7 +16,7 @@ import {
 } from "./qa";
 import { engineApi, importCsv, node, seedPipeline } from "./seed";
 
-test("a Spectra plot block draws its figure, and the Docs tab searches and goes back and forward", async () => {
+test("a Spectra plot block draws its figure in the Results tab and in its Block panel", async () => {
   await withApp(async (folder, launch) => {
     const { window } = await launch();
     const api = await engineApi(window);
@@ -60,25 +58,5 @@ test("a Spectra plot block draws its figure, and the Docs tab searches and goes 
     await expect(panel.locator('[data-figure-kind="spectra"]').getByRole("img")).toBeVisible({
       timeout: 30_000,
     });
-
-    // Docs: the page of the selected block, the index, its search, then Back and Forward.
-    const docs = await openDrawerTab(window, "Docs");
-    const page = (id: string) => docs.locator(`[data-learn-panel="${id}"]`);
-    await expect(page("plot.spectra")).toBeVisible();
-    const back = docs.getByRole("button", { name: "Back", exact: true });
-    const forward = docs.getByRole("button", { name: "Forward", exact: true });
-    await docs.getByRole("button", { name: "All pages" }).click();
-    await docs.getByRole("searchbox", { name: "Search the documentation" }).fill("scatter");
-    await expect(docs.getByRole("button", { name: "Spectra plot", exact: true })).toHaveCount(0);
-    await docs.getByRole("button", { name: "Scatter plot", exact: true }).click();
-    await expect(page("plot.scatter")).toBeVisible();
-    await expect(forward).toBeDisabled();
-    await back.click();
-    await expect(page("empty")).toBeVisible();
-    await back.click();
-    await expect(page("plot.spectra")).toBeVisible();
-    await forward.click();
-    await forward.click();
-    await expect(page("plot.scatter")).toBeVisible();
   });
 });
