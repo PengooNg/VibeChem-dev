@@ -64,7 +64,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
 
     await clickNewProject(window);
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
     await expect.poll(async () => (await pipelineFile(folder)) ?? "").toContain('"eg_');
     saved = (await pipelineFile(folder)) ?? "";
     const doc = JSON.parse(saved) as { nodes: { block_id: string }[]; edges: unknown[] };
@@ -78,7 +78,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
   try {
     const window = await roomy(second);
     await clickOpenProject(window, { timeout: 90_000 });
-    await expect(window.getByRole("status")).toHaveText("Saved");
+    await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
     await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toBeVisible();

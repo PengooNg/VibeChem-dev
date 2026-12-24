@@ -39,7 +39,7 @@ describe("i18n completeness check", () => {
   it("passes on the real renderer tree", () => {
     const appDir = resolve(import.meta.dirname, "..");
     expect(checkI18n(appDir)).toEqual([]);
-  });
+  }, 30_000); // reads the whole tree: over the 5 s default on a loaded machine
 
   it("passes a consistent fake app", () => {
     const root = fakeApp({
