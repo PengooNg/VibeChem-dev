@@ -181,9 +181,12 @@ def test_project_folder_keeps_phase7_fields(tmp_path: Path) -> None:
 
 
 def _upgraded(tmp_path: Path, doc: dict[str, Any]) -> dict[str, Any]:
-    """The converted document, after a save/load round trip; converting again changes nothing."""
+    """The converted document, after a save/load round trip; converting again changes nothing, and
+    the engine accepts it when it accepted ``doc``."""
     new = upgrade_to_validation_v3(doc)
     assert upgrade_to_validation_v3(new.model_dump(mode="json")) == new
+    if not compile_pipeline(doc, default_registry()).issues:
+        assert not compile_pipeline(new.model_dump(mode="json"), default_registry()).issues
     return _round_trip(tmp_path, new)
 
 

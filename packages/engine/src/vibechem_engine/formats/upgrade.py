@@ -13,7 +13,8 @@
   and judge, as before;
 - a visual group → a frame. ``collapsed`` and ``promoted_params`` have no place in a frame.
 
-A group member has one edge from each node before the group and one to each node after it.
+A group member has one edge from each node before the group. One edge out of a group is an edge
+of the whole group, so a node outside any group gets one, from the first member.
 
 The validation node keeps the id of the old one, so its results stay wired. A validation
 block that cannot be said this way (no fold block on its ``folds`` port, an unknown block, a
@@ -250,6 +251,7 @@ def _expand_search(
     before = [(feed["from_node"], feed["from_port"])]
     for i, (options, optional) in enumerate(steps):
         after: list[tuple[str, str]] = []
+        grouped = optional or len(options) > 1
         for j, option in enumerate(options):
             meta = registry.meta(option.block_id)
             node_id = _fresh(f"nd_{stem}s{i}o{j}", used)
@@ -258,11 +260,11 @@ def _expand_search(
                  "params": dict(option.params), "label": None,
                  "position": {"x": x + _STEP_WIDTH * i, "y": y + _ROW_HEIGHT * j}}
             )  # fmt: skip
-            for source in before:
+            for source in before if grouped else before[:1]:
                 add_edge(source, node_id, meta.inputs[0].port_id)
             after.append((node_id, str(spectra_output(meta))))
         before = after
-        if optional or len(options) > 1:
+        if grouped:
             doc["groups"].append(
                 {"group_id": _fresh(f"grp_{stem}s{i}", used), "kind": "one_of",
                  "members": [n for n, _ in after], "allow_none": optional}
@@ -280,7 +282,7 @@ def _expand_search(
         models.append(copy)
     for node, params in zip(models, variants, strict=True):
         node["params"] = params
-        for source in before:
+        for source in before if len(models) > 1 else before[:1]:
             add_edge(source, node["node_id"], first_port)
     if full_grid and varying:
         model["try"] = varying
