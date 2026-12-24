@@ -81,7 +81,7 @@ class ReportOptions(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    language: Literal["en", "ja", "vi"] = "en"
+    language: Literal["en", "ja", "vi", "zh"] = "en"
     include_methods_paragraph: StrictBool = True
     include_bibliography: StrictBool = True
     bib_format: Literal["bibtex", "ris"] = "bibtex"

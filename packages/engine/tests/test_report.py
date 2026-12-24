@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from typing import Any, Literal
+from string import Formatter
+from typing import Any, get_args
 
 import numpy as np
 import pytest
@@ -14,6 +15,7 @@ from pydantic import ValidationError
 
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results
+from vibechem_engine.api.routes import Settings
 from vibechem_engine.figures import FigureSpec, render_figure
 from vibechem_engine.report import (
     ReportDataset,
@@ -25,6 +27,9 @@ from vibechem_engine.report import (
     render_report,
 )
 from vibechem_engine.report_text import TEXT
+
+# Every language the app offers: a report is written in the language of the app.
+LANGUAGES: tuple[str, ...] = get_args(Settings.model_fields["language"].annotation)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -119,15 +124,22 @@ def _source() -> ReportSource:
 KEYS = ["barnes1989snv", "geladi1985msc"]
 
 
+def _placeholders(text: str) -> set[str]:
+    return {name for _, name, _, _ in Formatter().parse(text) if name is not None}
+
+
 def test_text_languages_have_identical_keys_and_real_translations() -> None:
-    assert set(TEXT) == {"en", "ja", "vi"}
+    assert {"en", "ja", "vi", "zh"} <= set(LANGUAGES)
+    assert set(TEXT) == set(LANGUAGES)
+    assert set(get_args(ReportOptions.model_fields["language"].annotation)) == set(LANGUAGES)
     keys = set(TEXT["en"])
     for language, table in TEXT.items():
         assert set(table) == keys, language
         for key, value in table.items():
             assert isinstance(value, str), (language, key)
             assert value.strip(), (language, key)
-    for language in ("ja", "vi"):
+            assert _placeholders(value) == _placeholders(TEXT["en"][key]), (language, key)
+    for language in set(LANGUAGES) - {"en"}:
         assert TEXT[language]["title"] != TEXT["en"]["title"]
         assert TEXT[language]["section_provenance"] != TEXT["en"]["section_provenance"]
         assert TEXT[language]["not_a_number"] != TEXT["en"]["not_a_number"]
@@ -193,17 +205,24 @@ def test_report_has_no_network_references_links_or_scripts() -> None:
         assert value.startswith("data:image/svg+xml;base64,")
 
 
-def test_all_three_languages_render_and_differ() -> None:
-    rendered: list[str] = []
-    for language in ("en", "ja", "vi"):
+def test_every_language_renders_and_differs() -> None:
+    rendered: set[str] = set()
+    for language in LANGUAGES:
         html = render_report(_source(), KEYS, _options(language=language))
         assert f'<html lang="{language}">' in html
         assert TEXT[language]["section_provenance"] in html
         assert TEXT[language]["title"] in html
-        rendered.append(html)
-    assert len(set(rendered)) == 3
-    assert TEXT["ja"]["section_provenance"] in rendered[1]
-    assert TEXT["vi"]["section_provenance"] in rendered[2]
+        rendered.add(html)
+    assert len(rendered) == len(LANGUAGES)
+
+
+def test_a_chinese_report_asks_for_fonts_with_chinese_letter_shapes() -> None:
+    """``system-ui`` is a Japanese font on a Japanese computer: many letters would look wrong."""
+    html = render_report(_source(), KEYS, _options(language="zh"))
+    rule = re.search(r":lang\(zh\) body \{([^}]*)\}", html)
+    assert rule is not None
+    for font in ("Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"):
+        assert font in rule.group(1)
 
 
 def test_options_can_drop_methods_and_bibliography() -> None:
@@ -364,8 +383,8 @@ def test_report_options_are_strict() -> None:
 
 
 def test_language_literal_options_accepted() -> None:
-    lang: Literal["en", "ja", "vi"] = "ja"
-    assert _options(language=lang).language == "ja"
+    for language in LANGUAGES:
+        assert _options(language=language).language == language
 
 
 def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
@@ -382,7 +401,7 @@ def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
 def test_a_result_that_is_not_leakage_safe_shows_a_warning_in_every_language() -> None:
     base = _source()
     leaky = replace(base, results=replace(base.results, leakage_safe=False))
-    for lang in ("en", "ja", "vi"):
+    for lang in LANGUAGES:
         options = _options(language=lang, include_bibliography=False)
         assert TEXT[lang]["leakage_warning"] in render_report(leaky, [], options)
         assert TEXT[lang]["leakage_warning"] not in render_report(base, [], options)

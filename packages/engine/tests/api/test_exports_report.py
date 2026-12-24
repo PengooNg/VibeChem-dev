@@ -307,9 +307,9 @@ def test_report_export_matches_stored_results_and_is_self_contained(
     assert ris_text.count("TY  - ") == len(expected_keys)
     assert ris_text.count("ER  - ") == len(expected_keys)
 
-    # JA and VI render complete localized documents that differ from EN.
+    # JA, VI and ZH render complete localized documents that differ from EN.
     rendered = {html}
-    for language in ("ja", "vi"):
+    for language in ("ja", "vi", "zh"):
         localized = _exported_html(
             proj, doc, tmp_path / f"report-{language}.html", language=language
         )

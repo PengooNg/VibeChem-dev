@@ -7,7 +7,7 @@ import { create } from "zustand";
 import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 import { pollExport } from "@/api/exportPoll";
 import { ranManually } from "@/hints/hintsState";
-import i18next from "@/i18n";
+import i18next, { type Language, LANGUAGES } from "@/i18n";
 
 import { selectedTargets, useCanvasView } from "./canvasView";
 import { type PipelineNode, usePipeline } from "./pipeline";
@@ -259,10 +259,9 @@ export function safeFileName(name: string, fallback: string): string {
   return name.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || fallback;
 }
 
-/** Current UI language limited to the report export locales, falling back to `en`. */
-export function uiLanguage(): "en" | "ja" | "vi" {
-  const lng = i18next.language;
-  return lng === "ja" || lng === "vi" ? lng : "en";
+/** Current UI language, which the engine also writes reports in; `en` when it is not one of ours. */
+export function uiLanguage(): Language {
+  return LANGUAGES.find((language) => language === i18next.language) ?? "en";
 }
 
 /** Download the current pipeline document as a `.vcp.json` file. */

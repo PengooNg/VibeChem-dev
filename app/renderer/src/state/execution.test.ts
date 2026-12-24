@@ -4,6 +4,7 @@ import type { Edge } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError, type EngineEvent } from "@/api/client";
+import i18next, { LANGUAGES } from "@/i18n";
 
 import { useCanvasView } from "./canvasView";
 import {
@@ -14,6 +15,7 @@ import {
   formatClock,
   nextStaleNode,
   runAuto,
+  uiLanguage,
   useExecution,
 } from "./execution";
 import { type PipelineNode, toDocument, usePipeline } from "./pipeline";
@@ -478,6 +480,17 @@ describe("Stop switches Auto-run off (plan_phase7.md §6.5)", () => {
     useExecution.setState({ autoRun: false });
     await cancelActiveRun();
     expect(useExecution.getState().stoppedAutoRunNotice).toBe(false);
+  });
+});
+
+describe("uiLanguage", () => {
+  afterEach(async () => {
+    await i18next.changeLanguage("en");
+  });
+
+  it.each(LANGUAGES)("asks for reports in the language of the app: %s", async (language) => {
+    await i18next.changeLanguage(language);
+    expect(uiLanguage()).toBe(language);
   });
 });
 

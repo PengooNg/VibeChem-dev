@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/report_text.py
+# ruff: noqa: RUF001 - Chinese texts use full-width punctuation
 """Localized text and the self-contained HTML template of report exports (T6.14a).
 
-``TEXT`` holds three complete translations (``en``, ``ja``, ``vi``) with identical key
+``TEXT`` holds four complete translations (``en``, ``ja``, ``vi``, ``zh``) with identical key
 sets. ``TEMPLATE`` is rendered with Jinja autoescaping and strict undefined variables;
 it draws the sections and blocks built by :mod:`vibechem_engine.report`, whose pictures are
 the only resources and are always base64 data URIs.
@@ -243,6 +244,73 @@ TEXT: dict[str, dict[str, str]] = {
         "canvas_alt": "Hình ảnh quy trình trên khung vẽ",
         "canvas_missing": "Không có hình ảnh khung vẽ cho báo cáo này.",
     },
+    "zh": {
+        "title": "VibeChem 分析报告",
+        "section_provenance": "溯源信息",
+        "section_steps": "流程步骤",
+        "section_results": "结果",
+        "section_metrics": "评价指标",
+        "section_outer_folds": "外层折",
+        "section_plots": "图",
+        "section_predictions": "预测值",
+        "section_methods": "方法",
+        "section_bibliography": "参考文献",
+        "section_bibtex": "BibTeX",
+        "section_ris": "RIS",
+        "header_metric": "指标",
+        "header_value": "值",
+        "header_fold": "折",
+        "header_repeat": "重复",
+        "header_chain": "预处理组合",
+        "header_n_lv": "潜变量数",
+        "header_inner_rmsecv": "内层 RMSECV",
+        "header_block": "模块",
+        "header_version": "版本",
+        "header_parameters": "参数",
+        "header_dataset": "数据集",
+        "header_data_hash": "数据哈希值",
+        "header_samples": "样品数",
+        "label_project": "项目",
+        "label_vibechem_version": "VibeChem 版本",
+        "label_core_version": "VibeChem 核心库版本",
+        "label_run_id": "运行 ID",
+        "label_seed": "随机种子",
+        "label_started": "开始时间",
+        "label_finished": "结束时间",
+        "label_cores": "使用的核心数",
+        "label_data_hash": "数据哈希值",
+        "label_dataset": "数据集",
+        "label_pipeline": "流程",
+        "label_pipeline_id": "流程 ID",
+        "label_revision": "修订号",
+        "label_node": "节点",
+        "label_block": "模块",
+        "label_version": "版本",
+        "label_parameters": "参数",
+        "label_python": "Python",
+        "label_numpy": "NumPy",
+        "label_generated": "生成时间",
+        "label_y_unit": "Y 的单位",
+        "showing_rows": "显示 {shown} 行，共 {total} 行",
+        "not_a_number": "无",
+        "leakage_warning": "警告：这些结果的计算未能避免数据泄漏。验证数据可能影响了模型拟合，因此以下数值过于乐观。",
+        "plot_alt": "预测值对实测值的散点图",
+        "methods_data": "分析使用了 {datasets}（共 {n_samples} 个样品）。",
+        "methods_steps": "流程依次执行了以下步骤：{steps}。",
+        "methods_validation_cv": "采用 {n_folds} 折交叉验证评估模型性能。",
+        "methods_validation_nested_cv": ("采用嵌套交叉验证评估模型性能，外层共 {n_folds} 折。"),
+        "methods_validation_test_set": "使用独立测试集评估模型性能。",
+        "methods_validation_permutation": "采用置换检验评估模型性能。",
+        "methods_validation_search": ("通过结合交叉验证的网格搜索选择模型和预处理设置。"),
+        "methods_validation_statistics": "采用统计检验对结果进行比较和汇总。",
+        "methods_seed_version": "运行使用的随机种子为 {seed}，软件为 VibeChem {version}。",
+        "methods_seed": "运行使用的随机种子为 {seed}。",
+        "methods_version": "运行使用的软件为 VibeChem {version}。",
+        "methods_selected_steps": "本报告涵盖流程中的以下模块：{steps}。",
+        "section_canvas": "流程图",
+        "canvas_alt": "画布上的流程图",
+        "canvas_missing": "本报告没有可用的画布图片。",
+    },
 }
 
 # Jinja template, rendered with autoescape=True and StrictUndefined. Every dynamic
@@ -267,6 +335,7 @@ TEMPLATE = """<!DOCTYPE html>
     margin: 0 auto;
     padding: 1.5rem;
   }
+  :lang(zh) body { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
   h1 { font-size: 1.75rem; margin: 0 0 1.25rem; }
   h2 { font-size: 1.35rem; margin: 2rem 0 0.75rem; border-bottom: 0.0625rem solid #d0d0d0; padding-bottom: 0.25rem; }
   h3 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
