@@ -1398,6 +1398,8 @@
         "param_n_segments_range": "n_segments ≥ 2",
         "param_n_segments_effect": "候補部分集合を採点する固定のベネチアン・ブラインド交差検証セグメント数です。グループがある場合はグループ全体を保ちます。",
         "param_threshold_range": "threshold ≥ 0",
+        "param_algorithm_range": "nipals, simpls",
+        "param_algorithm_effect": "VIP スコアの重みを求める PLS アルゴリズムです。nipals は Wold らの VIP、simpls（既定値）は MATLAB plsregress の VIP になります。Y が 1 列なら予測は一致しますが、スコアは異なるため、残る変数が変わることがあります。",
         "param_threshold_effect": "VIP スコアのしきい値です。この値より厳密に大きい変数を保持します（通常のふるい分け基準は 1.0）。",
         "use_nir": "古典的な VIP > 1 スクリーニングで、PLS の水分・タンパク質モデルに最も寄与する NIR チャネルを特定します。",
         "use_ir": "解釈のために赤外変数を順位付けし、保持チャネルで PLS モデルを再適合します。",

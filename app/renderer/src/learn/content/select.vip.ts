@@ -71,6 +71,13 @@ const selectVipLearn: LearnContent = {
       rangeKey: "blocks.select.vip.param_threshold_range",
       effectKey: "blocks.select.vip.param_threshold_effect",
     },
+    {
+      paramId: "algorithm",
+      labelKey: "blocks.select.vip.params.algorithm",
+      defaultText: "simpls",
+      rangeKey: "blocks.select.vip.param_algorithm_range",
+      effectKey: "blocks.select.vip.param_algorithm_effect",
+    },
   ],
   limits: [
     "blocks.select.vip.limit_leakage",

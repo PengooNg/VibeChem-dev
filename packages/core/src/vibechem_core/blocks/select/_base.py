@@ -79,11 +79,13 @@ def restrict_columns(spectra: SpectralDataset, columns: NDArray[np.intp]) -> Spe
     )
 
 
-def fit_pls(spectra: SpectralDataset, n_lv: int) -> State:
+def fit_pls(spectra: SpectralDataset, n_lv: int, algorithm: str = "simpls") -> State:
     """Internal fixed-count PLS fit: drop only ``BLOCK_PLS_EQUIVALENT_MLR``, re-emit the rest."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        state = PLS().fit(spectra, PLSParams(n_components=n_lv, n_components_mode="fixed"))
+        state = PLS().fit(
+            spectra, PLSParams(n_components=n_lv, n_components_mode="fixed", algorithm=algorithm)
+        )
     for warning in caught:
         if getattr(warning.message, "code", None) == BLOCK_PLS_EQUIVALENT_MLR:
             continue
@@ -106,6 +108,7 @@ class SubsetScorer:
         mode: str,
         *,
         warn_narrow: bool = True,
+        algorithm: str = "simpls",
     ) -> None:
         units = sampling_units(spectra, group_aware=True)
         n_units = int(units.max()) + 1 if units.size else 0
@@ -116,6 +119,7 @@ class SubsetScorer:
             )
         self.spectra = spectra
         self.mode = mode
+        self.algorithm = algorithm
         self.n_components = n_components
         self.n_folds = min(n_segments, n_units)
         unit_segment = np.arange(n_units) % self.n_folds
@@ -174,7 +178,7 @@ class SubsetScorer:
         for train_pos, val_pos in self.segments:
             train = restricted.subset(train_pos)
             val = restricted.subset(val_pos)
-            state = fit_pls(train, k_lv)
+            state = fit_pls(train, k_lv, self.algorithm)
             sweep = predict_sweep(state, val)
             y_val = require_y(val)
             diff = sweep[1:] - y_val[np.newaxis, :, :]

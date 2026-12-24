@@ -1075,6 +1075,9 @@
           "n_components_mode.options.search_max": "Chọn bằng kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này",
           "n_segments": "Số đoạn kiểm định chéo",
+          "algorithm": "Thuật toán",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS",
           "threshold": "Ngưỡng VIP"
         }
       },

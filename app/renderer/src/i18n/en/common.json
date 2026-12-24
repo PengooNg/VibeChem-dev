@@ -1075,6 +1075,9 @@
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number",
           "n_segments": "Cross-validation segments",
+          "algorithm": "Algorithm",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS",
           "threshold": "VIP threshold"
         }
       },

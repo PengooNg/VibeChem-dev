@@ -1075,6 +1075,9 @@
           "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
           "n_components_mode.options.fixed": "この数で固定",
           "n_segments": "交差検証の分割数",
+          "algorithm": "アルゴリズム",
+          "algorithm.options.nipals": "NIPALS",
+          "algorithm.options.simpls": "SIMPLS",
           "threshold": "VIP のしきい値"
         }
       },

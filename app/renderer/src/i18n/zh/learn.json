@@ -1398,6 +1398,8 @@
         "param_n_segments_range": "n_segments ≥ 2",
         "param_n_segments_effect": "Number of fixed venetian-blind cross-validation segments used to score candidate subsets; replicate groups are kept whole when present.",
         "param_threshold_range": "threshold ≥ 0",
+        "param_algorithm_range": "nipals, simpls",
+        "param_algorithm_effect": "用于计算 VIP 得分权重的 PLS 算法：nipals 给出 Wold 等人的 VIP，simpls（默认）给出 MATLAB plsregress 的 VIP。只有一列 Y 时预测相同，但得分不同，因此保留的变量可能不同。",
         "param_threshold_effect": "VIP score threshold; variables with VIP strictly above this value are kept (1.0 is the usual screening cut-off).",
         "use_nir": "Identify NIR channels that contribute most to a PLS moisture or protein model with the classic VIP > 1 screen.",
         "use_ir": "Rank mid-IR variables for interpretation and then refit a PLS model on the kept channels.",

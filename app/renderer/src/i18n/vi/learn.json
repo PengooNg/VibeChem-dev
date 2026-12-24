@@ -1398,6 +1398,8 @@
         "param_n_segments_range": "n_segments ≥ 2",
         "param_n_segments_effect": "Số đoạn kiểm định chéo venetian-blind cố định dùng để chấm điểm tập con ứng viên; nhóm lặp lại được giữ nguyên vẹn khi có mặt.",
         "param_threshold_range": "threshold ≥ 0",
+        "param_algorithm_range": "nipals, simpls",
+        "param_algorithm_effect": "Thuật toán PLS cho trọng số để tính điểm VIP: nipals cho VIP của Wold và cộng sự, simpls (mặc định) cho VIP của MATLAB plsregress. Với một cột Y, dự đoán giống nhau nhưng điểm VIP khác nhau, nên các biến được giữ lại có thể khác.",
         "param_threshold_effect": "Ngưỡng điểm VIP; các biến có VIP lớn hơn hẳn ngưỡng này được giữ lại (1.0 là ngưỡng sàng lọc thường dùng).",
         "use_nir": "Xác định kênh NIR đóng góp nhiều nhất cho mô hình PLS độ ẩm hoặc protein với sàng lọc VIP > 1 cổ điển.",
         "use_ir": "Xếp hạng biến hồng ngoại trung để diễn giải rồi khớp lại mô hình PLS trên các kênh được giữ.",
