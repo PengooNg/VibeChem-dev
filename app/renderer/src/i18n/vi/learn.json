@@ -2115,7 +2115,7 @@
           "b": "số mức của nhân tố B"
         },
         "param_test_range": "ttest_1samp, ttest_ind, ttest_paired, anova_oneway, anova_twoway",
-        "param_test_effect": "Kiểm định thống kê: t một mẫu, t hai mẫu độc lập, t ghép cặp, ANOVA một chiều hoặc ANOVA nhân tố hai chiều.",
+        "param_test_effect": "Kiểm định thống kê: t một mẫu, t hai mẫu độc lập, t ghép cặp, ANOVA một chiều hoặc ANOVA nhân tố hai chiều. Các hàng được ghép cặp theo ID lần lặp khi cả hai nhóm có cùng các ID, mỗi ID một lần; nếu không thì theo thứ tự hàng trong bảng.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Chuỗi cần kiểm định: cột y tham chiếu, một cột metadata hoặc kênh phổ gần wavelength nhất.",
         "param_column_effect": "Cột metadata dùng khi target = metadata; bị bỏ qua với các đích khác.",
@@ -2213,7 +2213,7 @@
           "j": "chỉ số nhóm hòa hạng"
         },
         "param_test_range": "mann_whitney, wilcoxon, kruskal",
-        "param_test_effect": "Kiểm định hạng cần chạy: Mann–Whitney U cho hai nhóm độc lập, Wilcoxon hạng có dấu cho hai nhóm ghép cặp có độ dài bằng nhau, hoặc Kruskal–Wallis H cho từ hai nhóm độc lập trở lên.",
+        "param_test_effect": "Kiểm định hạng cần chạy: Mann–Whitney U cho hai nhóm độc lập, Wilcoxon hạng có dấu cho hai nhóm ghép cặp có độ dài bằng nhau, hoặc Kruskal–Wallis H cho từ hai nhóm độc lập trở lên. Các hàng được ghép cặp theo ID lần lặp khi cả hai nhóm có cùng các ID, mỗi ID một lần; nếu không thì theo thứ tự hàng trong bảng.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Chuỗi cần kiểm định: cột y tham chiếu, một cột metadata hoặc kênh phổ gần wavelength nhất.",
         "param_column_effect": "Cột metadata dùng khi target = metadata; bị bỏ qua với các đích khác.",

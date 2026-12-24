@@ -36,6 +36,7 @@ from vibechem_core.blocks.stats._common import (
     finite_or_raise,
     group_indices,
     insufficient,
+    pair_rows,
 )
 from vibechem_core.data import Results, SpectralDataset
 
@@ -83,7 +84,7 @@ class RankTestsParams:
 
 class RankTests(Block):
     block_id = "stats.rank_tests"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-stats-rank-tests"
     references = ("virtanen2020scipy",)
     fitted = False
@@ -109,6 +110,7 @@ class RankTests(Block):
             group_a = values[idx_a]
             group_b = values[idx_b]
             n_a, n_b = int(group_a.size), int(group_b.size)
+            paired_by = ""
             if test == "mann_whitney":
                 if n_a < 2:
                     raise insufficient(test, "too_few_samples", minimum=2, found=n_a, group=label_a)
@@ -122,6 +124,8 @@ class RankTests(Block):
                     raise insufficient(test, "unequal_pair_lengths", n_a=n_a, n_b=n_b)
                 if n_a < 2:
                     raise insufficient(test, "too_few_samples", minimum=2, found=n_a)
+                idx_a, idx_b, paired_by = pair_rows(spectra, idx_a, idx_b)
+                group_a, group_b = values[idx_a], values[idx_b]
                 if not bool(np.any((group_a - group_b) != 0.0)):
                     raise insufficient(test, "zero_variance")
                 result = cast(Any, sp_stats).wilcoxon(
@@ -149,6 +153,8 @@ class RankTests(Block):
                 "n_a": n_a,
                 "n_b": n_b,
             }
+            if test == "wilcoxon":
+                details["paired_by"] = paired_by
             results = Results(
                 kind="statistics",
                 metrics={

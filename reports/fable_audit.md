@@ -10,7 +10,7 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 
 ## Findings
 
-### F01 · S2 · CONFIRMED · Paired tests pair rows by their order in the file
+### F01 · S2 · CONFIRMED, FIXED · Paired tests pair rows by their order in the file
 - Where: `packages/core/src/vibechem_core/blocks/stats/group_tests.py:251-262` (`ttest_paired`) and `stats/rank_tests.py` (`wilcoxon`).
 - What: the n-th row of group A is paired with the n-th row of group B. Replicate IDs (`group_ids`) are ignored, and neither METHODS nor the Learn page says so. Sorting the table changes t and p with no warning.
 - Reproduce: `p1_explore_stats.py`, check "paired, rows shuffled". The same data in another row order gives a different statistic.
@@ -74,3 +74,37 @@ Base commit `95b56ebd` on `t7-stage11-work`. The model was Claude Opus 5.6, work
 - Where: `app/main/index.ts:463`, `api/exports.py`. No code reads a `.vcz`.
 - What: a user who exports a project as a backup must rename and unzip the file by hand to get it back.
 - Smallest fix: let "Open project" accept a `.vcz` and unpack it into a new folder, with checks against entries that leave that folder.
+
+### F12 · S3 · CONFIRMED · Chinese is offered, but most Learn texts are still English
+- Where: `app/renderer/src/i18n/zh/learn.json` (2,018 of 2,072 texts equal the English ones, references not counted) and `zh/common.json` (866 of 2,657, mainly block tips, search words and option names).
+- What: a user who picks 简体中文 gets a mixed interface and no hint that the translation is partial. JA and VI are complete.
+- Reproduce: `p1_text.py`, checks "zh ... sentences are translated".
+- Smallest fix: mark the language as partial in the language list, or translate the rest.
+
+### F13 · S3 · CONFIRMED · Five Learn pages leave out parameters the block has
+- `validate.validation`: aggregation, lv_rule, alpha, f_alpha, wold_threshold, randomisation_alpha, n_randomisations, micro_metrics, severe_imbalance_ratio, y_variance_ratio.
+- `validate.group_kfold` and `validate.monte_carlo`: group_by, group_column. `preprocess.despike`: max_width. `data.dataset`: output_ports.
+- Every other page lists the right parameters, and all documented default values match the blocks.
+- Reproduce: `p1_text.py`, checks "parameters match the block".
+- Smallest fix: add the missing rows, and add this check to the app tests.
+
+### F14 · S4 · CONFIRMED · The Import dialog hides three file types it can read
+- Where: `app/main/index.ts:419-441`. The filter lacks `.dpt`, `.tab` and `.xlsm`, which `packages/core/src/vibechem_core/io/table.py:120-121` reads.
+- What: these files do not show in the file dialog until the user changes the filter to "All files".
+- Smallest fix: add the three extensions to the filter.
+
+### F15 · S3 · CONFIRMED · After undoing a setting, good results stay marked "out of date"
+- Where: `app/renderer/src/state/run.ts:419` (`markStale`) and `state/project.ts:55` (`validate`).
+- What: an edit marks later blocks as stale at once. Undo restores the exact settings that were run, and the engine then reports nothing stale, but the app never clears its own mark. The user is told to run again for no reason.
+- Reproduce: `ui_menus.mjs`, check "Undo of a parameter".
+- Smallest fix: when `validate` answers, set nodes that are locally stale and not in `stale_nodes` back to `done`.
+
+### F16 · S4 · CONFIRMED · Esc does not clear the selection, though the shortcut sheet says it does
+- Where: `app/renderer/src/canvas/SkeletonCanvas.tsx:1093`; the text is `shortcuts.rows.escape` in `common.json`.
+- Reproduce: `ui_menus.mjs`, check "Esc clears the selection".
+- Smallest fix: clear the selection when no panel, wire or group is open.
+- The same sheet still explains "double-click a collapsed group to enter it". Canvas groups became frames in Stage 7, so check that line too.
+
+### F17 · S4 · CONFIRMED · File > Open recent is always disabled
+- Where: `app/renderer/src/state/commands.ts:324`; the label reads "Open recent (not available yet)".
+- Smallest fix: hide it until it works.

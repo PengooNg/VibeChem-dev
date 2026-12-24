@@ -39,6 +39,7 @@ from vibechem_core.blocks.stats._common import (
     finite_or_raise,
     group_indices,
     insufficient,
+    pair_rows,
 )
 from vibechem_core.data import Results, SpectralDataset
 
@@ -178,7 +179,7 @@ def _levels_codes(
 
 class GroupTests(Block):
     block_id = "stats.group_tests"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-stats-group-tests"
     references = ("virtanen2020scipy",)
     fitted = False
@@ -334,6 +335,8 @@ class GroupTests(Block):
             raise insufficient(test, "unequal_pair_lengths", n_a=n_a, n_b=n_b)
         if n_a < 2:
             raise insufficient(test, "too_few_samples", minimum=2, found=n_a)
+        idx_a, idx_b, paired_by = pair_rows(spectra, idx_a, idx_b)
+        group_a, group_b = values[idx_a], values[idx_b]
         differences = group_a - group_b
         if float(np.ptp(differences)) == 0.0:
             raise insufficient(test, "zero_variance")
@@ -367,6 +370,7 @@ class GroupTests(Block):
                 "alternative": params.alternative,
                 "alpha": float(params.alpha),
                 "target": col_name,
+                "paired_by": paired_by,
                 "group_a": label_a,
                 "group_b": label_b,
                 "n_pairs": n_a,

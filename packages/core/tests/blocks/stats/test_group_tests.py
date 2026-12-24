@@ -4,10 +4,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
+from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -993,3 +994,32 @@ def test_group_tests_errors_are_typed() -> None:
         )
     assert bad_factor_b.value.code == BLOCK_PARAM_INVALID
     assert bad_factor_b.value.params["param_id"] == "factor_b_column"
+
+
+def test_paired_test_matches_replicate_ids_not_the_row_order() -> None:
+    """Audit F01: sorting the table changed the statistic, with no warning."""
+    y = np.array([1.0, 2.0, 4.0, 7.0, 1.5, 3.5, 4.2, 9.0])
+    group = np.array(["before"] * 4 + ["after"] * 4)
+    ids = [f"r{i}" for i in (0, 1, 2, 3, 0, 1, 2, 3)]
+    expected: Any = cast(Any, sp_stats).ttest_rel(y[:4], y[4:])
+    for order in (np.arange(8), np.array([0, 1, 2, 3, 6, 4, 7, 5])):
+        data = make_dataset(
+            y=y[order], metadata={"when": group[order]}, group_ids=[ids[i] for i in order]
+        )
+        out = GroupTests().apply(
+            data, params(test="ttest_paired", group_by="metadata", group_column="when")
+        )
+        assert out["table"]["statistic"][0] == pytest.approx(expected.statistic, rel=1e-12)
+        assert out["table"]["p_value"][0] == pytest.approx(expected.pvalue, rel=1e-12)
+        assert out["results"].details["paired_by"] == "group_ids"
+
+
+def test_paired_test_without_usable_replicate_ids_pairs_by_row_order() -> None:
+    y = np.array([1.0, 2.0, 4.0, 7.0, 1.5, 3.5, 4.2, 9.0])
+    when = {"when": np.array(["before"] * 4 + ["after"] * 4)}
+    expected: Any = cast(Any, sp_stats).ttest_rel(y[:4], y[4:])
+    chosen = params(test="ttest_paired", group_by="metadata", group_column="when")
+    for ids in (None, list("aabbccdd"), list("abcdabce")):  # none, repeated, not the same set
+        out = GroupTests().apply(make_dataset(y=y, metadata=when, group_ids=ids), chosen)
+        assert out["table"]["p_value"][0] == pytest.approx(expected.pvalue, rel=1e-12)
+        assert out["results"].details["paired_by"] == "row_order"

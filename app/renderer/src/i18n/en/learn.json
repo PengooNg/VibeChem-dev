@@ -2115,7 +2115,7 @@
           "b": "number of levels of factor B"
         },
         "param_test_range": "ttest_1samp, ttest_ind, ttest_paired, anova_oneway, anova_twoway",
-        "param_test_effect": "Statistical test: one-sample t, independent two-sample t, paired t, one-way ANOVA, or two-way factorial ANOVA.",
+        "param_test_effect": "Statistical test: one-sample t, independent two-sample t, paired t, one-way ANOVA, or two-way factorial ANOVA. Paired rows are matched by replicate ID when both groups hold the same IDs once, otherwise by table order.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Series to test: the reference y column, a metadata column, or the spectral channel nearest wavelength.",
         "param_column_effect": "Metadata column used when target = metadata; ignored for other targets.",
@@ -2213,7 +2213,7 @@
           "j": "tied-group index"
         },
         "param_test_range": "mann_whitney, wilcoxon, kruskal",
-        "param_test_effect": "Rank test to run: Mann–Whitney U for two independent groups, Wilcoxon signed-rank for two paired equal-length groups, or Kruskal–Wallis H for two or more independent groups.",
+        "param_test_effect": "Rank test to run: Mann–Whitney U for two independent groups, Wilcoxon signed-rank for two paired equal-length groups, or Kruskal–Wallis H for two or more independent groups. Paired rows are matched by replicate ID when both groups hold the same IDs once, otherwise by table order.",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "Series to test: the reference y column, a metadata column, or the spectral channel nearest wavelength.",
         "param_column_effect": "Metadata column used when target = metadata; ignored for other targets.",

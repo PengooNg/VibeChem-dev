@@ -2115,7 +2115,7 @@
           "b": "因子 B の水準数"
         },
         "param_test_range": "ttest_1samp, ttest_ind, ttest_paired, anova_oneway, anova_twoway",
-        "param_test_effect": "統計検定の種類です。一標本 t、独立二標本 t、対応 t、一元配置 ANOVA、二元配置要因 ANOVA から選びます。",
+        "param_test_effect": "統計検定の種類です。一標本 t、独立二標本 t、対応 t、一元配置 ANOVA、二元配置要因 ANOVA から選びます。対応する行は、両グループに同じ反復 ID が 1 回ずつあれば反復 ID で、なければ表の行順で組にします。",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "検定する系列です。参照 y 列、メタデータ列、または wavelength に最も近いスペクトルチャネルから選びます。",
         "param_column_effect": "target = metadata のときに使うメタデータ列です。他の対象では無視されます。",
@@ -2213,7 +2213,7 @@
           "j": "同順位グループの番号"
         },
         "param_test_range": "mann_whitney, wilcoxon, kruskal",
-        "param_test_effect": "実行する順位検定です。2 独立グループには Mann–Whitney U、等長 2 グループの対応データには Wilcoxon 符号付き順位、2 つ以上の独立グループには Kruskal–Wallis H を使います。",
+        "param_test_effect": "実行する順位検定です。2 独立グループには Mann–Whitney U、等長 2 グループの対応データには Wilcoxon 符号付き順位、2 つ以上の独立グループには Kruskal–Wallis H を使います。対応する行は、両グループに同じ反復 ID が 1 回ずつあれば反復 ID で、なければ表の行順で組にします。",
         "param_target_range": "y, metadata, wavelength",
         "param_target_effect": "検定する系列です。参照 y 列、メタデータ列、または wavelength に最も近いスペクトルチャネルから選びます。",
         "param_column_effect": "target = metadata のときに使うメタデータ列です。他の対象では無視されます。",

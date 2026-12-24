@@ -22,6 +22,7 @@ __all__ = [
     "finite_or_raise",
     "group_indices",
     "insufficient",
+    "pair_rows",
 ]
 
 
@@ -173,3 +174,19 @@ def group_indices(labels: list[str]) -> list[tuple[str, NDArray[np.intp]]]:
             order.append(label)
         members[label].append(i)
     return [(label, np.asarray(members[label], dtype=np.intp)) for label in order]
+
+
+def pair_rows(
+    spectra: SpectralDataset, idx_a: NDArray[np.intp], idx_b: NDArray[np.intp]
+) -> tuple[NDArray[np.intp], NDArray[np.intp], str]:
+    """The rows of two groups in pair order, and what pairs them.
+
+    ``"group_ids"``: both groups hold the same replicate IDs, each once, so row *i* of either
+    result has the same ID. ``"row_order"``: there are no such IDs; the *i*-th rows are a pair.
+    """
+    if spectra.group_ids is not None:
+        at = {spectra.group_ids[int(i)]: int(i) for i in idx_b}
+        ids = [spectra.group_ids[int(i)] for i in idx_a]
+        if len(at) == len(idx_b) == len(ids) and set(ids) == set(at):
+            return idx_a, np.asarray([at[i] for i in ids], dtype=np.intp), "group_ids"
+    return idx_a, idx_b, "row_order"
