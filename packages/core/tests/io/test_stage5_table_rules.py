@@ -93,6 +93,62 @@ def test_missing_value_words_are_nan_in_numeric_columns_only(tmp_path: Path) -> 
     assert warning == {"code": IMPORT_NON_NUMERIC_VALUES, "params": {"count": 2, "column": "1100"}}
 
 
+def test_thousands_commas_before_a_decimal_point_are_read(tmp_path: Path) -> None:
+    # audit F08: the values were missing, with only the general warning
+    cells = ["1,234.5", "-1,234,567.8", "+12,345.25", "7.5"]
+    expected = [1234.5, -1234567.8, 12345.25, 7.5]
+    quoted = write(tmp_path, "id,1000,1002\n" + "".join(f'a{c[-1]},"{c}",2\n' for c in cells))
+    tabs = write(tmp_path, "id\t1000\t1002\n" + "".join(f"a\t{c}\t2\n" for c in cells), "t.tsv")
+    book = xlsx(tmp_path, {"S": [["id", 1000, 1002], *[["a", c, 2] for c in cells]]})
+    for path in (quoted, tabs, book):
+        for decimal in (None, "."):
+            table = read_table(path, decimal=decimal)
+            assert values(table, "1000") == expected
+            assert table.decimal == "."
+            assert IMPORT_NON_NUMERIC_VALUES not in [w["code"] for w in table.warnings]
+
+
+def test_thousands_points_before_a_decimal_comma_are_read(tmp_path: Path) -> None:
+    text = "id;1000,5;1002,5\na;1.234,5;0,2\nb;-1.234.567,8;0,4\n"
+    for decimal in (None, ","):
+        table = read_table(write(tmp_path, text), decimal=decimal)
+        assert values(table, "1000.5") == [1234.5, -1234567.8]
+        assert values(table, "1002.5") == [0.2, 0.4]
+        assert (table.delimiter, table.decimal) == (";", ",")
+
+
+@pytest.mark.parametrize("header", ["id;999.5;1,000.5;1,001.5", "id;999,5;1.000,5;1.001,5"])
+def test_an_axis_with_thousands_separators_is_read(tmp_path: Path, header: str) -> None:
+    table = read_table(write(tmp_path, f"{header}\na;1;2;3\nb;4;5;6\n"))
+    assert list(table.columns) == ["id", "999.5", "1000.5", "1001.5"]
+    spectral = table.suggested_roles["spectral_columns"]
+    assert spectral is not None
+    assert spectral["count"] == 3
+
+
+def test_one_clear_number_settles_the_whole_numbers_beside_it(tmp_path: Path) -> None:
+    # "1,234" was missing beside "1,234.5"; "1.234" beside "1.234,5" was read as 1.234
+    text = 'id,Fat,Ash\na,"1,234","1,234.5"\nb,"-2,345,678","2,345"\nc,12.5,7\n'
+    table = read_table(write(tmp_path, text))
+    assert values(table, "Fat") == [1234.0, -2345678.0, 12.5]
+    assert values(table, "Ash") == [1234.5, 2345.0, 7.0]
+    text = "id;Fat;Ash\na;1.234;1.234,5\nb;-2.345.678;2.345\nc;12,5;7\n"
+    table = read_table(write(tmp_path, text), decimal=",")
+    assert values(table, "Fat") == [1234.0, -2345678.0, 12.5]
+    assert values(table, "Ash") == [1234.5, 2345.0, 7.0]
+
+
+def test_grouped_numbers_do_not_change_the_other_reading_rules(tmp_path: Path) -> None:
+    # "1,234" may still be 1.234 or 1234 when nothing in the file says which
+    table = read_table(write(tmp_path, 'id,Fat,Ash\na,"1,234",1\nb,"2,345",2\n'))
+    assert values(table, "Fat") == ["1,234", "2,345"]
+    # wrong groups are no number, and IDs stay as written
+    text = 'id,Fat\n"1,234.5","12,34.5"\n"1,235.5","1,2345.6"\n'
+    table = read_table(write(tmp_path, text))
+    assert values(table, "id") == ["1,234.5", "1,235.5"]
+    assert values(table, "Fat") == ["12,34.5", "1,2345.6"]
+
+
 # orientation
 
 COLUMNS = "Wavelength,S1,S2,S3\n1100,0.1,0.4,0.7\n1102,0.2,0.5,0.8\n1104,0.3,0.6,NA\n"
@@ -150,7 +206,7 @@ def test_samples_stay_in_rows_without_strong_signs(tmp_path: Path, text: str) ->
     [
         "", " ", "x", "Axis", "nm", "cm-1", "CM^-1", "um", "\u00b5m", "\u03bcm", "eV",
         "Wavelength (nm)", "wavelength_nm", "Wavenumbers / cm-1", "Raman shift [cm\u207b\u00b9]",
-        "Freq.", "Frequency", "Energy (eV)", "X-axis",
+        "Freq.", "Frequency", "Energy (eV)", "X-axis", "wn", "WN (cm-1)",
     ],
 )  # fmt: skip
 def test_the_corner_cell_names_the_axis_of_samples_in_columns(tmp_path: Path, corner: str) -> None:

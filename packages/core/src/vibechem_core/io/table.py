@@ -31,6 +31,10 @@ Rules
 - Decimal comma: numbers such as ``12,34`` are read as 12.34 when the header row (or
   the data rows) have no number with a decimal point. In comma-delimited files and
   Excel, cells that could all be thousands (``1,234``) are not read as numbers.
+- Thousands separators: a cell that also has the decimal mark is clear, so ``1,234.5`` is
+  1234.5 (and shows that the decimal mark is a point), and ``1.234,5`` is 1234.5 with a
+  decimal comma. One such cell also settles whole numbers: ``1,234`` (or ``1.234``) is then
+  1234. A header cell gets the plain name ``1234.5``; IDs and text stay as written.
 - The file has no header (e.g. Bruker ``.dpt``) when every cell of the first row
   and of the first column is a finite number, the first column is strictly
   monotonic and there are more rows than columns: the first column is the axis
@@ -41,7 +45,7 @@ Rules
   header cell is named ``column_<n>`` (1-based); such a column is dropped if all its
   cells are empty.
 - Samples in columns: when the first header cell is empty or names a spectral axis
-  (``Wavelength (nm)``, ``cm-1``, ``x``), the first column under it is a strictly
+  (``Wavelength (nm)``, ``cm-1``, ``wn``, ``x``), the first column under it is a strictly
   increasing or decreasing run of at least 3 numbers and every other column is numeric,
   the first column is the axis and every further column is one sample, named by its
   header; the table is turned round and the names become the column ``sample``. Not when
@@ -131,9 +135,16 @@ _KNOWN_NAMES = _SAMPLE_ID_NAMES | _GROUP_NAMES | _CLASS_NAMES
 _NO_VALUE = {"", "na", "n.d.", "-"}
 
 _DIGITS = re.compile(r"\d+")
-_DECIMAL_COMMA = re.compile(r"[+-]?\d+,\d+(?:[eE][+-]?\d+)?")
-_DECIMAL_POINT = re.compile(r"[+-]?\d*\.\d+(?:[eE][+-]?\d+)?")
+# A number with a decimal mark, the other mark between thousands: "12,5" and "1.234,5";
+# "12.5" and "1,234.5".
+_DECIMAL_COMMA = re.compile(r"[+-]?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+),\d+(?:[eE][+-]?\d+)?")
+_DECIMAL_POINT = re.compile(r"[+-]?(?:\d*|[1-9]\d{0,2}(?:,\d{3})+)\.\d+(?:[eE][+-]?\d+)?")
 _THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
+# A whole number with this mark between its thousands.
+_GROUPED = {
+    ",": re.compile(r"[+-]?[1-9]\d{0,2}(?:,\d{3})+"),
+    ".": re.compile(r"[+-]?[1-9]\d{0,2}(?:\.\d{3})+"),
+}
 
 # Bytes that Western (cp1252) text does not have: 0x81, which is unused there, or two
 # double-byte characters in a row whose lead bytes would be punctuation marks.
@@ -142,7 +153,7 @@ _SHIFT_JIS = re.compile(rb"\x81[\x40-\x7e\x80-\xfc]|(?:[\x82-\x9f][\x40-\x7e\x80
 # A header cell (lower case) made only of names and units of a spectral axis.
 _AXIS_LABEL = re.compile(
     r"(?:(?:wave[ _-]?(?:length|number)s?|raman|shift|axis|x|freq(?:uency)?|energy"
-    r"|nm|[u\u00b5\u03bc]m|ev|cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm)(?![a-z0-9])"
+    r"|wn|nm|[u\u00b5\u03bc]m|ev|cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm)(?![a-z0-9])"
     r"|[\s_.,:/()\[\]-])+"
 )
 
@@ -418,10 +429,12 @@ def _sniff_delimiter(line: str) -> str | None:
     """Tab, ``,`` or ``;``: whichever splits the line into most fields; None = whitespace."""
     fields = {d: next(csv.reader([line], delimiter=d)) for d in ("\t", ",", ";")}
     if "," in line:
-        # "0,1;0,2" or "0,1  0,2": the commas are decimal commas, not delimiters.
+        # "0,1;0,2", "0,1  0,2" or "1,234.5;2": the commas belong to numbers, no delimiters.
         for delimiter, cells in (("\t", fields["\t"]), (";", fields[";"]), (None, line.split())):
             if len(cells) > 1 and all(
-                _DECIMAL_COMMA.fullmatch(cell.strip()) for cell in cells if "," in cell
+                _DECIMAL_COMMA.fullmatch(cell.strip()) or _DECIMAL_POINT.fullmatch(cell.strip())
+                for cell in cells
+                if "," in cell
             ):
                 return delimiter
     best = max(fields, key=lambda d: len(fields[d]))  # ties: first in order
@@ -683,35 +696,53 @@ def _split_titles(rows: Sequence[Sequence[Cell]]) -> tuple[list[str], Sequence[S
 
 def _decimal_points(
     rows: Sequence[Sequence[Cell]], *, thousands: bool, decimal: Decimal | None
-) -> Sequence[Sequence[Cell]]:
-    """``rows`` with decimal commas written as points, if that is how they write numbers
-    (``rows`` itself if not). A given ``decimal`` mark is not questioned.
+) -> tuple[Sequence[Sequence[Cell]], Decimal]:
+    """``rows`` with their numbers as ``float`` reads them, without thousands separators and
+    with a decimal point (``rows`` itself if they all are); and the decimal mark they had.
+    A given ``decimal`` mark is not questioned.
 
     ``thousands``: ``1,234`` may be 1234 here, so cells of that form alone are no evidence.
     """
+    with_commas = [row for row in rows if _contains(row, ",")]
+    found: set[str] = set()
+    if decimal != ".":
+        found = _matching(with_commas, _DECIMAL_COMMA, ",")
+        if decimal is None:
+            unclear = thousands and all(_THOUSANDS.fullmatch(cell.strip()) for cell in found)
+            if (
+                not found
+                or unclear
+                or any(_DECIMAL_POINT.fullmatch(_text(cell)) for row in rows for cell in row)
+            ):
+                decimal = "."
+            else:
+                decimal = ","
     if decimal == ".":
-        return rows
-    found = {
-        cell
-        for row in rows
-        if _contains(row, ",")
-        for cell in row
-        if isinstance(cell, str) and "," in cell and _DECIMAL_COMMA.fullmatch(cell.strip())
-    }
+        found = _matching(with_commas, _DECIMAL_POINT, ",")
     if not found:
-        return rows
-    if decimal is None and (
-        (thousands and all(_THOUSANDS.fullmatch(cell.strip()) for cell in found))
-        or any(_DECIMAL_POINT.fullmatch(_text(cell)) for row in rows for cell in row)
-    ):
-        return rows
+        return rows, decimal
+    separator = "," if decimal == "." else "."
+    if any(separator in cell for cell in found):  # both marks in one cell: this one groups
+        found |= _matching(rows, _GROUPED[separator], separator)
     return [
         [
-            cell.replace(",", ".") if isinstance(cell, str) and cell in found else cell
+            cell.replace(separator, "").replace(",", ".")
+            if isinstance(cell, str) and cell in found
+            else cell
             for cell in row
         ]
         for row in rows
-    ]
+    ], decimal
+
+
+def _matching(rows: Sequence[Sequence[Cell]], pattern: re.Pattern[str], mark: str) -> set[str]:
+    """The text cells with a ``mark`` that are all ``pattern``."""
+    return {
+        cell
+        for row in rows
+        for cell in row
+        if isinstance(cell, str) and mark in cell and pattern.fullmatch(cell.strip())
+    }
 
 
 def _build_table(
@@ -740,8 +771,8 @@ def _build_table(
     parts = (rows[:1], rows[1:])
     converted = [_decimal_points(p, thousands=thousands, decimal=decimal) for p in parts]
     if decimal is None:
-        decimal = "," if any(c is not p for c, p in zip(converted, parts, strict=True)) else "."
-    points = [row for part in converted for row in part]
+        decimal = "," if any(mark == "," for _, mark in converted) else "."
+    points = [row for part, _ in converted for row in part]
 
     # Step 3a: headerless numeric file → first column is the axis, columns are spectra.
     headerless = (
