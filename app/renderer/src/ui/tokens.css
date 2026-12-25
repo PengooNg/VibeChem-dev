@@ -59,6 +59,18 @@
   --focus: #0f6e7a;
   --titlebar: #27272a;
   --titlebar-fg: #fafafa;
+  /* The light of the bars (ui/shell/BarArt.tsx): decoration, no meaning. */
+  --beam: linear-gradient(#8fa9b4, #ffffff 40%, #ffffff 60%, #8fa9b4);
+  --beam-glow: rgb(15 110 122 / 0.5);
+  --prism-fill: rgb(96 134 156 / 0.28);
+  --prism-edge: rgb(70 98 114 / 0.6);
+  --ray-red: #d8344a;
+  --ray-orange: #e07a1c;
+  --ray-yellow: #cfa800;
+  --ray-green: #1fa463;
+  --ray-cyan: #1c93cc;
+  --ray-indigo: #4a55dc;
+  --ray-violet: #8f3fe0;
   --state-done: #15803d;
   --state-error: #c42b23;
   --state-warning: #9a5b00;
@@ -110,6 +122,17 @@
   --focus: #3fb2be;
   --titlebar: #111113;
   --titlebar-fg: #f4f4f5;
+  --beam: linear-gradient(#8f9dab, #ffffff, #8f9dab);
+  --beam-glow: rgb(255 255 255 / 0.35);
+  --prism-fill: rgb(150 180 200 / 0.28);
+  --prism-edge: rgb(235 243 250 / 0.7);
+  --ray-red: #e0455a;
+  --ray-orange: #d9772b;
+  --ray-yellow: #c9b13a;
+  --ray-green: #35b071;
+  --ray-cyan: #3aa9dc;
+  --ray-indigo: #6b74f2;
+  --ray-violet: #a45cf5;
   --state-done: #34d399;
   --state-error: #f87171;
   --state-warning: #f5b342;

@@ -31,6 +31,7 @@ import {
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
+import { PrismArt } from "./BarArt";
 import { MenuBar } from "./MenuBar";
 
 /** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
@@ -168,7 +169,9 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
 
   return (
     <>
+      {/* The light lies behind both rows: they are positioned, so they are drawn over it. */}
       <div className="bg-surface relative shrink-0 border-b">
+        <PrismArt />
         {hasMenuBar() && (
           <div className="relative">
             <MenuBar />

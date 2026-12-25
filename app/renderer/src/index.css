@@ -274,6 +274,74 @@
   app-region: no-drag;
 }
 
+/* The light of the bars (ui/shell/BarArt.tsx). The beam runs in the gap under the menus. The prism
+   stands above CPU and RAM, whose distance from the right edge never changes. Only transforms move,
+   so the graphics card does the work and nothing is laid out or painted again. */
+.prism-art {
+  --beam-y: 36px;
+  --prism-x: calc(100% - 118px);
+  position: absolute;
+  inset: 0 0 auto;
+  height: 76px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.prism-beam {
+  position: absolute;
+  top: calc(var(--beam-y) - 2px);
+  left: 0;
+  width: var(--prism-x);
+  height: 4px;
+  background: var(--beam);
+  box-shadow: 0 0 4px var(--beam-glow);
+}
+.prism-ray {
+  position: absolute;
+  top: calc(var(--beam-y) - 0.75px);
+  left: var(--prism-x);
+  width: 140px;
+  height: 1.5px;
+  overflow: hidden;
+  transform-origin: 0 50%;
+  opacity: 0.7;
+}
+/* Light that has just left the prism: it draws out, stays a while, and its end follows. */
+.prism-ray::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ray);
+}
+.prism-glass {
+  position: absolute;
+  top: 12px;
+  left: calc(var(--prism-x) - 22px);
+  width: 44px;
+  height: 38px;
+  fill: var(--prism-fill);
+  stroke: var(--prism-edge);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+@keyframes prism-ray {
+  0% {
+    transform: translateX(-100%);
+  }
+  40%,
+  75% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .prism-ray::before {
+    animation: prism-ray 14s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--at) * 0.35s) infinite
+      backwards;
+  }
+}
+
 /* Menus grow from their trigger (ui/SplitButton.tsx); Radix waits for the exit to end. */
 .menu-pop {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
