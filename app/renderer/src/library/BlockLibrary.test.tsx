@@ -285,7 +285,7 @@ describe("BlockLibrary", () => {
     expect(color("Plot")).toBe("var(--block-select, var(--block-data))");
     expect(color("Groups")).toBe("var(--block-split, var(--block-data))");
     expect(banner.getAttribute("style")).toBeNull();
-    for (const name of ["bg-surface-2/60", "text-foreground", "min-h-8", "w-full", "border-y"])
+    for (const name of ["bg-surface-2", "text-foreground", "min-h-8", "w-full", "border-y"])
       expect(banner.classList).toContain(name);
     expect(banner.querySelector("svg")?.getAttribute("width")).toBe("14");
     // One icon per section, each its own, before the label.
