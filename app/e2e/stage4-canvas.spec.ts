@@ -33,7 +33,7 @@ import {
   seedSnvProject,
 } from "./seed";
 
-const NIR_CARD = { name: /^Predict a value \(PLS\)/ };
+const NIR_CARD = { name: /^NIR calibration: PLS with nested CV/ };
 const NIR_NODES = ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_cv"];
 
 const blocks = (window: Page) => window.locator(".react-flow__node");
@@ -63,7 +63,7 @@ test("start screen: New or Open project, a dataset the project has, damaged temp
     const main = window.getByRole("main");
     await expect(main.getByRole("heading", { name: "Welcome to VibeChem" })).toBeVisible();
     await expect(main.getByRole("button", { name: "New project" })).toBeVisible();
-    await expect(main.getByRole("button", { name: "Import data" })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Import data" })).toBeVisible();
 
     const api = await engineApi(window);
     const { at, datasetId } = await importCsv(api, folder);
@@ -246,7 +246,7 @@ test("cards: a pale icon until it ran, one lock at the root cause, PCA into CV r
 
     // F-08: never ran = pale; the Dataset block holds its data.
     const glyph = (id: string) => nodeOnCanvas(window, id).getByTestId("node-glyph");
-    await expect(glyph("nd_snv")).toHaveCSS("opacity", "0.38");
+    await expect(glyph("nd_snv")).toHaveCSS("opacity", "0.68");
     await expect(glyph("nd_src")).toHaveCSS("opacity", "1");
 
     // U06: every lock says what to connect, in words; the block behind it only waits.
@@ -290,7 +290,7 @@ test("cards: a pale icon until it ran, one lock at the root cause, PCA into CV r
     await expect(inState(window, "nd_snv", "done")).toBeVisible({ timeout: 60_000 });
     await window.mouse.move(5, 5);
     await expect(glyph("nd_snv")).toHaveCSS("opacity", "1");
-    await expect(glyph("nd_pca")).toHaveCSS("opacity", "0.38");
+    await expect(glyph("nd_pca")).toHaveCSS("opacity", "0.68");
   });
 });
 
@@ -366,6 +366,9 @@ test("notes: a text box and an arrow are saved, reloaded, deleted and undone", a
     await window.keyboard.press("ControlOrMeta+Shift+z");
     await expect(text()).toBeVisible();
 
+    // The press on the canvas closed the note tools.
+    await expect(controls.getByRole("button", { name: "Arrow" })).toHaveCount(0);
+    await controls.getByRole("button", { name: "Notes" }).click();
     await controls.getByRole("button", { name: "Arrow" }).click();
     await window.mouse.move(pane.x + 90, pane.y + 110);
     await window.mouse.down();

@@ -83,9 +83,9 @@ describe("ResourceMeter formatting helpers", () => {
   it("describes each part in words, a GPU only where there is one", () => {
     const t = i18n.t.bind(i18n);
     expect(usageRows(WITH_GPU, t)).toEqual([
-      { label: "CPU", value: "63 %, 7 of 8 cores" },
+      { label: "CPU", value: "63%, 7 of 8 cores" },
       { label: "RAM", value: "9.1 of 32 GB" },
-      { label: "RTX 4070", value: "41 %, 3.2 of 12 GB" },
+      { label: "RTX 4070", value: "41%, 3.2 of 12 GB" },
     ]);
     expect(usageRows(NO_GPU, t)).toHaveLength(2);
   });
@@ -132,8 +132,8 @@ describe("ResourceMeter component", () => {
     const button = chip();
     fireEvent.click(button);
     const popover = screen.getByRole("dialog", { name: "System resources" });
-    expect(within(popover).getByText("63 %, 7 of 8 cores")).toBeDefined();
-    expect(within(popover).getByText("41 %, 3.2 of 12 GB")).toBeDefined();
+    expect(within(popover).getByText("63%, 7 of 8 cores")).toBeDefined();
+    expect(within(popover).getByText("41%, 3.2 of 12 GB")).toBeDefined();
     expect(within(popover).getByText("RTX 4070")).toBeDefined();
     expect(within(popover).getByLabelText("CPU cores to use")).toBeDefined();
     expect(within(popover).getByRole("region", { name: "Runs" })).toBeDefined();

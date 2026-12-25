@@ -260,7 +260,7 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
     });
     useProject.setState({ project: { project_id: "prj_1" } as never });
     renderTab();
-    fireEvent.click(screen.getByRole("button", { name: "Unusual samples" }));
+    fireEvent.click(screen.getByRole("button", { name: "Influence (T² / Q)" }));
     expect(await screen.findByText(/no numbers to draw/)).toBeDefined();
     expect(mockChart).not.toHaveBeenCalled();
   });

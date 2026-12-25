@@ -32,7 +32,7 @@ describe("settings", () => {
     ]);
     fireEvent.change(method, { target: { value: "spxy" } });
     expect(onTestSetChange).toHaveBeenCalledWith({ ...TEST_SET, method: "spxy" });
-    const scheme = screen.getByLabelText("Kind of folds");
+    const scheme = screen.getByLabelText("CV scheme");
     expect(values(scheme)).toEqual([
       "kfold",
       "venetian",

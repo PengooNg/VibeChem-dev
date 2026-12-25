@@ -112,11 +112,11 @@ describe("All settings", () => {
     const helped = () =>
       screen.queryAllByRole("button", { name: /^About / }).map((b) => b.ariaLabel);
     expect(helped()).toEqual([
-      "About Auto-run starts",
+      "About Auto-run threshold",
       "About CPU cores to use",
       "About Memory for calculations",
       "About Seed for random choices",
-      "About Disk space per project",
+      "About Result cache limit",
     ]);
     cleanup();
     setShowStudentTips(false);
@@ -149,7 +149,7 @@ describe("All settings", () => {
       target: { value: "comma" },
     });
     const numbers = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Digits shown in results",
+      name: "Significant figures",
     });
     expect(numbers.selectedOptions[0]?.textContent).toBe("12,35");
   });
@@ -157,7 +157,7 @@ describe("All settings", () => {
   it("sends a changed computing setting to the engine with the others", async () => {
     useExecution.setState({ autoRun: true });
     open();
-    fireEvent.change(await select("Auto-run starts"), { target: { value: "unlimited" } });
+    fireEvent.change(await select("Auto-run threshold"), { target: { value: "unlimited" } });
     await vi.waitFor(() => expect(puts()).toEqual([{ ...SETTINGS, auto_run_limit: "unlimited" }]));
 
     fireEvent.change(await select("Memory for calculations"), { target: { value: "0.5" } });

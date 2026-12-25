@@ -81,21 +81,24 @@ test("the report dialog exports HTML and PDF; the menu exports a runnable Python
         }, target);
       };
 
-      const dialog = window.getByRole("dialog", { name: "Save a report" });
+      const dialog = window.getByRole("dialog", { name: "Export report" });
       /** Open the report dialog from the menu, save from it and close it. */
-      const exportReport = async (item: string, target: string) => {
+      const exportReport = async (type: "html" | "pdf", target: string) => {
         await stubSaveDialog(target);
         await openExportMenu();
-        await menu.getByRole("menuitem", { name: item }).click();
+        await menu.getByRole("menuitem", { name: "Export report…" }).click();
+        await dialog.getByRole("combobox", { name: "File type" }).selectOption(type);
         await dialog.getByRole("button", { name: /^Save report as/ }).click();
         await expect.poll(() => existsSync(target), { timeout: 60_000 }).toBe(true);
+        // The dialog does not close while it saves.
+        await expect(dialog.getByText(/^Saved to/)).toBeVisible();
         await window.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
       };
 
       // 1. Self-contained HTML report of the pipeline's results, without a selected block.
       const htmlPath = join(outDir, "report.html");
-      await exportReport("Export HTML report", htmlPath);
+      await exportReport("html", htmlPath);
       const html = readFileSync(htmlPath, "utf8");
       expect(html).toContain("Pipeline 1");
       expect(html).toContain("<td>Prediction error (RMSECV)</td>");
@@ -105,7 +108,7 @@ test("the report dialog exports HTML and PDF; the menu exports a runnable Python
       // 2. PDF report printed from the same HTML; the temporary report folder must be removed.
       const beforeReportDirs = new Set(reportTempDirs());
       const pdfPath = join(outDir, "report.pdf");
-      await exportReport("Export PDF report", pdfPath);
+      await exportReport("pdf", pdfPath);
       const pdf = readFileSync(pdfPath);
       expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       expect(pdf.byteLength).toBeGreaterThan(2000);

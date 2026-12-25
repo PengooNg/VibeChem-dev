@@ -202,7 +202,7 @@ describe("the preview", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Chart title" }), {
       target: { value: "Honey" },
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Title of the X axis" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "X-axis title" }), {
       target: { value: "" },
     });
     expect(store().panels[0]).toMatchObject({ title: "Honey", x_label: null, y_label: "y" });
@@ -214,9 +214,9 @@ describe("the preview", () => {
     act(() => {
       store().addPanel(far);
     });
-    fireEvent.change(screen.getByLabelText("Letters of the charts"), { target: { value: "(a)" } });
+    fireEvent.change(screen.getByLabelText("Panel labels"), { target: { value: "(a)" } });
     expect(within(page()).getByText("(b)")).toBeDefined();
-    fireEvent.change(screen.getByLabelText("Letters of the charts"), { target: { value: "none" } });
+    fireEvent.change(screen.getByLabelText("Panel labels"), { target: { value: "none" } });
     expect(within(page()).queryByText("(b)")).toBeNull();
   });
 
@@ -242,7 +242,7 @@ describe("the preview", () => {
 
   it("uses the chosen panel letter style in the sidebar and legend names", () => {
     open(panel("p0", "Alpha"), far);
-    fireEvent.change(screen.getByLabelText("Letters of the charts"), { target: { value: "(a)" } });
+    fireEvent.change(screen.getByLabelText("Panel labels"), { target: { value: "(a)" } });
     expect(screen.getAllByRole("listitem")[1]?.textContent).toContain("(b)");
     expect(screen.getAllByLabelText("Name of line or group (b)1")).toHaveLength(1);
   });
@@ -313,7 +313,7 @@ describe("the charts", () => {
     fireEvent.click(button(0, "Move down"));
     expect(items().map((item) => item.textContent)).toEqual(["aBeta", "bAlpha"]);
 
-    const across = screen.getByRole("group", { name: "Charts side by side" });
+    const across = screen.getByRole("group", { name: "Columns" });
     fireEvent.click(within(across).getByRole("button", { name: "1" }));
     expect(store().columnsOverride).toBe(1);
 
@@ -321,7 +321,7 @@ describe("the charts", () => {
     expect(items().map((item) => item.textContent)).toEqual(["Alpha"]);
     // One chart has nothing to order or arrange.
     expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Charts side by side" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Columns" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(screen.queryByRole("listitem")).toBeNull();
@@ -338,7 +338,7 @@ describe("saving", () => {
     open(panel("p0", "Alpha"));
     fireEvent.click(saveButton());
     expect(await screen.findByText(/out\\figure\.pdf/)).toBeDefined();
-    expect(saveFile).toHaveBeenCalledWith("Save a figure", "figure.pdf", "pdf");
+    expect(saveFile).toHaveBeenCalledWith("Figure composer", "figure.pdf", "pdf");
     expect(mockExport).toHaveBeenCalledWith(
       "prj_1",
       "pdf",
@@ -356,13 +356,13 @@ describe("saving", () => {
     expect(screen.queryByText(/figure\.pdf/)).toBeNull();
   });
 
-  it("writes several file types into one folder, and asks for the sharpness of pictures", async () => {
+  it("writes several file types into one folder, and asks for the resolution of pictures", async () => {
     pickFolder.mockResolvedValue("C:\\out");
     mockExportBatch.mockResolvedValue([]);
     open(panel("p0", "Alpha"));
-    expect(screen.queryByLabelText(/^Sharpness/)).toBeNull();
+    expect(screen.queryByLabelText(/^Resolution \(DPI\)/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "TIFF" }));
-    fireEvent.change(screen.getByLabelText(/^Sharpness/), { target: { value: "600" } });
+    fireEvent.change(screen.getByLabelText(/^Resolution \(DPI\)/), { target: { value: "600" } });
     expect(saveButton().textContent).toContain("PDF, TIFF");
     fireEvent.click(saveButton());
     expect(await screen.findByText(/C:\\out/)).toBeDefined();

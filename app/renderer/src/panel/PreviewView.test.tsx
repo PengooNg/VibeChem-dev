@@ -108,7 +108,7 @@ describe("the other kinds", () => {
     });
     expect(container.querySelector<HTMLElement>('[data-part="train"]')?.style.flexGrow).toBe("75");
     expect(screen.getByText("75 samples")).toBeTruthy();
-    expect(screen.getByText("25 %")).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
     expect(screen.getByText(/always stay in the same part/)).toBeTruthy();
     expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual(["a", "c", "b", "–"]);
     expect(screen.getByText("Only the first 2 of 75 rows are loaded.")).toBeTruthy();

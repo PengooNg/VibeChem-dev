@@ -355,9 +355,10 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(ranges.getByRole("alert")).toHaveCount(0);
 
     // The ends are picked from the columns of the file.
-    const first = ranges.getByRole("combobox", { name: "From, NIR short" });
-    await expect(first.locator("option:checked")).toHaveText("1050");
-    await first.selectOption({ label: "1100" });
+    const first = ranges.getByRole("slider", { name: "From, NIR short" });
+    await expect(first).toHaveAttribute("aria-valuetext", "1050");
+    await first.fill("24"); // a slider steps through the columns
+    await expect(first).toHaveAttribute("aria-valuetext", "1100");
     await expect(ranges.getByText("11 variables")).toBeVisible();
     await expect(ranges.getByText("31 variables")).toBeVisible();
     await submit(panel).click();

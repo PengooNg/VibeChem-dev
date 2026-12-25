@@ -53,7 +53,8 @@ test("EN, JA, VI and ZH show translated strings and no raw keys", async () => {
       // The Block panel, all of its settings shown ("SNV" is the block's name in every language).
       const panel = blockPanel(window);
       await inspect(window, snv.getByText("SNV", { exact: true }), panel);
-      await panel.locator("button[aria-expanded]").click();
+      // "More settings"; the ? buttons beside the settings fold too, but are named by a label.
+      await panel.locator("button[aria-expanded]:not([aria-label])").click();
       const text = strings(lang);
       const label = (group: string, key: string) => String(text[group]?.[key]);
       const settings = String(strings(current)["settings"]?.["title"]);

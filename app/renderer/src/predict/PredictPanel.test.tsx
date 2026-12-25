@@ -125,10 +125,10 @@ describe("PredictPanel", () => {
     await screen.findByText(/unknowns/);
     fireEvent.click(screen.getByRole("button", { name: "Predict" }));
     expect((await screen.findByRole("status")).textContent).toBe(
-      "All 2 spectra are like the training data.",
+      "All 2 spectra are within the model's applicability domain.",
     );
-    expect(screen.queryByRole("columnheader", { name: "To check" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Only doubtful samples" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Applicability" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Flagged only" })).toBeNull();
   });
 
   it("loads a model and dataset, shows applicability flags in text, filters flagged rows and exports CSV", async () => {
@@ -144,7 +144,7 @@ describe("PredictPanel", () => {
 
     fireEvent.click(runBtn);
     expect((await screen.findByRole("status")).textContent).toContain(
-      "1 of 2 spectra is unlike the training data",
+      "1 of 2 spectra exceed T² or Q limits",
     );
     expect(screen.getByRole("status").textContent).toContain(
       "1 predicted value is outside the range",
@@ -157,7 +157,7 @@ describe("PredictPanel", () => {
     expect(screen.getAllByTitle("Above the limit of the model.")).toHaveLength(2); // T² and Q
 
     // Filter to flagged samples only.
-    fireEvent.click(screen.getByRole("button", { name: "Only doubtful samples" }));
+    fireEvent.click(screen.getByRole("button", { name: "Flagged only" }));
     expect(screen.queryByText("unk_1")).toBeNull();
     expect(screen.getByText("unk_outlier")).toBeDefined();
 

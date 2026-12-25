@@ -63,14 +63,17 @@ describe("TemplateCards", () => {
 
     expect(screen.getByRole("heading", { name: "Start from a template" })).toBeTruthy();
     const builtin = await screen.findByRole("button", {
-      name: /^Predict a value \(PLS\)/,
+      name: /^NIR calibration: PLS with nested CV/,
     });
-    expect(builtin.textContent).toContain("Needs spectra and a reference value");
+    expect(builtin.textContent).toContain("nested cross-validation estimates the error");
     expect(screen.getByRole("button", { name: /^My PLS/ }).textContent).toBe("My PLS");
 
     fireEvent.click(builtin);
     await waitFor(() => {
-      expect(openTemplate).toHaveBeenCalledWith("tpl_nir_pls", "Predict a value (PLS)");
+      expect(openTemplate).toHaveBeenCalledWith(
+        "tpl_nir_pls",
+        "NIR calibration: PLS with nested CV",
+      );
     });
   });
 
@@ -78,7 +81,7 @@ describe("TemplateCards", () => {
     mockRequest.mockResolvedValue({ templates: ENTRIES, warnings: [] });
     render(<TemplateCards />);
     const card = await screen.findByRole("button", {
-      name: /Predict a value .*Needs spectra/,
+      name: /NIR calibration: PLS with nested CV.*SNV, first-derivative/,
     });
     expect(card.hasAttribute("aria-label")).toBe(false);
     expect(screen.queryByRole("status")).toBeNull();

@@ -180,9 +180,12 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     await expect(canvas.getByRole("group", { name: "SNV", exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    // R107 (d): edges are announced by block names.
+    // R107 (d): edges are announced by the names of their blocks and ports.
     await expect(
-      canvas.getByRole("group", { name: "Connection from Dataset to SNV", exact: true }),
+      canvas.getByRole("group", {
+        name: "Connection from Dataset to SNV: Spectra and Y → Spectra and Y",
+        exact: true,
+      }),
     ).toHaveCount(1);
     // Opening turned the fold and CV blocks into one Validation block: a new revision.
     const opened = await api<{ revision: number }>(`${at}/pipelines/${pipelineId}`);

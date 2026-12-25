@@ -773,7 +773,7 @@ describe("the panel of Validation", () => {
   it("offers inner folds while the same folds choose and judge, and changes the scheme", async () => {
     withGroup();
     await showPanel();
-    fireEvent.change(screen.getByRole("combobox", { name: "Kind of folds" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "CV scheme" }), {
       target: { value: "loo" },
     });
     expect(find("nd_5")?.data.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);

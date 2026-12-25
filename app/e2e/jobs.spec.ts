@@ -303,7 +303,7 @@ test("Jobs panel under the resource meter shows progress, cancels a long run whi
     // Typing in the library closed the panel: open it again.
     await expect(jobsSection).toHaveCount(0);
     await meter.click();
-    await expect(jobsSection.getByText("Stopped", { exact: true })).toBeVisible({
+    await expect(jobsSection.getByText(/^Stopped in /)).toBeVisible({
       timeout: 30_000,
     });
     await expect(jobsSection.getByRole("button", { name: "Stop" })).toHaveCount(0);

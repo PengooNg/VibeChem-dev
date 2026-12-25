@@ -321,24 +321,31 @@ describe("App", () => {
     renderApp();
     const button = screen.getByRole("button", { name: "Settings" });
     fireEvent.click(button);
-    expect(screen.getByRole("group", { name: "Settings" })).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeDefined();
 
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(button);
   });
 
   it("opens the figure composer in a dialog from File → Export → Figures, and closes it on Esc", () => {
     renderApp();
-    expect(screen.queryByRole("dialog", { name: "Save a figure" })).toBeNull();
+    // A figure belongs to a project: without one the command does nothing.
+    act(() => {
+      expect(dispatchCommand("file.export_figure")).toBe(false);
+    });
+    expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+    act(() => {
+      useProject.setState({ project: { project_id: "prj_1" } as never });
+    });
     act(() => {
       expect(dispatchCommand("file.export_figure")).toBe(true);
     });
-    const dialog = screen.getByRole("dialog", { name: "Save a figure" });
+    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
     // The hint names the button and the tab as they are labelled (audit F24).
     expect(within(dialog).getByText(/“Add to figure” in the Results tab/)).toBeDefined();
     fireEvent.keyDown(within(dialog).getByRole("button", { name: "Close" }), { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Save a figure" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
   });
 
   it("starts the figure composer with the plot of the selected block (audit F24)", async () => {
@@ -373,7 +380,7 @@ describe("App", () => {
     act(() => {
       dispatchCommand("file.export_figure");
     });
-    const dialog = screen.getByRole("dialog", { name: "Save a figure" });
+    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
     expect(await within(dialog).findByText("Drift")).toBeDefined();
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
     useRun.setState(useRun.getInitialState(), true);
@@ -444,11 +451,17 @@ describe("App", () => {
     select("preprocess.snv");
     expect(COMMANDS["file.export_model"].isEnabled()).toBe(false);
     select("model.pls");
+    // A model without a stored result has nothing to save yet.
+    expect(COMMANDS["file.export_model"].isEnabled()).toBe(false);
+    act(() => {
+      useRun.setState({ nodes: { nd_1: { state: "done", warning: false, stored: true } } });
+    });
     expect(COMMANDS["file.export_model"].isEnabled()).toBe(true);
     act(() => {
       dispatchCommand("file.export_model");
     });
     expect(saveFile).toHaveBeenCalledWith(expect.any(String), "Octane.vcm", "vcm");
+    useRun.setState(useRun.getInitialState(), true);
     vi.unstubAllGlobals();
   });
 

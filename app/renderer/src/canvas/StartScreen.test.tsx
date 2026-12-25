@@ -134,7 +134,7 @@ describe("StartScreen without a project", () => {
 describe("StartScreen with an empty project", () => {
   it("imports data and shows the templates, without an empty dataset list", async () => {
     const { onImport, onExampleData } = show();
-    await screen.findByRole("button", { name: /Find groups and outliers \(PCA\)/ });
+    await screen.findByRole("button", { name: /^Explore: PCA/ });
     fireEvent.click(screen.getByRole("button", { name: "Import data" }));
     expect(onImport).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: /^Wheat flour NIR/ }));

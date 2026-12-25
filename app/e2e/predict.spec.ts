@@ -140,7 +140,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     // Step 4: run prediction and verify the applicability flags are shown in text.
     await predictPanel.getByRole("button", { name: "Predict", exact: true }).click();
     await expect(predictPanel.getByRole("status")).toContainText(
-      "1 of 3 spectra is unlike the training data",
+      "1 of 3 spectra exceed T² or Q limits",
       {
         timeout: 30_000,
       },
@@ -149,17 +149,17 @@ test("train, save model package, predict on a second file with one flagged sampl
     const rows = table.locator("tbody tr");
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0)).toContainText("unk_1");
-    await expect(rows.nth(0)).not.toContainText("Unlike");
+    await expect(rows.nth(0)).not.toContainText("Outside");
     await expect(rows.nth(1)).toContainText("unk_2");
-    await expect(rows.nth(1)).not.toContainText("Unlike");
+    await expect(rows.nth(1)).not.toContainText("Outside");
     await expect(rows.nth(2)).toContainText("unk_outlier");
-    await expect(rows.nth(2)).toContainText("Unlike the training data");
+    await expect(rows.nth(2)).toContainText(/Outside (T²|Q)/);
 
     // Filter to flagged rows only, then show all again.
-    await predictPanel.getByRole("button", { name: "Only doubtful samples" }).click();
+    await predictPanel.getByRole("button", { name: "Flagged only" }).click();
     await expect(rows).toHaveCount(1);
     await expect(rows.nth(0)).toContainText("unk_outlier");
-    await predictPanel.getByRole("button", { name: "Only doubtful samples" }).click();
+    await predictPanel.getByRole("button", { name: "Flagged only" }).click();
     await expect(rows).toHaveCount(3);
 
     // Step 5: export predictions as CSV via Electron's download path and inspect the saved file.

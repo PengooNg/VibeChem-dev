@@ -606,7 +606,7 @@ describe("a node's stored outputs", () => {
     ).toEqual(["Prediction error (RMSECV)", "R² (cross-validation)"]);
     // 0.6 / √(1 − 0.64) = 1: the error of the mean of the same samples.
     expect(
-      screen.getByText(/typically off by 0.6\s%. Always guessing the mean would be off by 1\s%/),
+      screen.getByText(/RMSE is 0\.6\s%\s\(vs\. 1\s%\sfor a constant-mean baseline\)/),
     ).toBeTruthy();
     expect(screen.getByText("Bias").closest("details")?.open).toBe(false);
   });
@@ -615,7 +615,7 @@ describe("a node's stored outputs", () => {
     const metrics = { rmsecv: 0.67, r2cv: -0.3 };
     stored([{ ...RESULTS_OUT, summary: { ...RESULTS_OUT.summary, metrics } }]);
     show(<ResultViewer nodeId="nd_1" />);
-    expect(await screen.findByText(/no better than guessing the mean/)).toBeTruthy();
+    expect(await screen.findByText(/No better than a constant-mean baseline/)).toBeTruthy();
   });
 
   it("counts the right classes and compares with always guessing the largest one", async () => {

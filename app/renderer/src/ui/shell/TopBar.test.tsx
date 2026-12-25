@@ -276,7 +276,7 @@ describe("TopBar actions", () => {
     });
     item = await openMenu("More ways to bring in data");
     expect(item("Close predict panel")).toBeDefined();
-    fireEvent.click(item("Example data"));
+    fireEvent.click(item("Example datasets"));
     expect(onExampleData).toHaveBeenCalledTimes(1);
   });
 

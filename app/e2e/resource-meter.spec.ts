@@ -50,7 +50,7 @@ test("resource meter is visible in the top bar and updates from live system.usag
     // A click shows the usage, the cores setting and the runs; Esc closes it.
     await chip.click();
     const popover = window.getByRole("dialog", { name: "System resources" });
-    await expect(popover).toContainText(/\d+ %, \d+ of \d+ cores/);
+    await expect(popover).toContainText(/\d+%, \d+ of \d+ cores/);
     await expect(popover.getByLabel("CPU cores to use")).toBeVisible();
     await expect(popover.getByRole("region", { name: "Runs" })).toBeVisible();
     await window.keyboard.press("Escape");

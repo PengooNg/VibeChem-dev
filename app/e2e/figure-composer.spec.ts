@@ -56,7 +56,7 @@ test("figure composer exports a two-panel TIFF and PDF and shows live warnings",
 
     // File → Export → Figures: single-column template, two labelled panels and the scaled preview.
     await clickAppMenu(app, "file.export_figure");
-    const figure = window.getByRole("dialog", { name: "Save a figure" });
+    const figure = window.getByRole("dialog", { name: "Figure composer" });
     await expect(figure.getByRole("combobox", { name: "Size", exact: true })).toHaveValue(
       "generic one",
     );

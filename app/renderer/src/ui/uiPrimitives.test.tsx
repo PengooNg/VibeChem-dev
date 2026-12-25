@@ -86,7 +86,7 @@ describe("settings switches", () => {
   it("TipsToggle is named by its label", () => {
     useShowTips.setState({ showStudentTips: true });
     render(<TipsToggle />);
-    const control = screen.getByRole("switch", { name: "Show tips for students" });
+    const control = screen.getByRole("switch", { name: "Show tooltips" });
     fireEvent.click(control);
     expect(control.getAttribute("aria-checked")).toBe("false");
     expect(useShowTips.getState().showStudentTips).toBe(false);

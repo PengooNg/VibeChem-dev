@@ -145,12 +145,9 @@ describe("ReportProblemModal", () => {
     const openReport = vi.fn(() => Promise.resolve({ complete: true }));
     bridge({ reportDiagnostics: () => Promise.resolve(DIAGNOSTICS), openReport });
     render(<ReportProblemModal open onClose={vi.fn()} />);
+    type("Summary", "PLS stops on C:\\Users\\Jane Doe\\My Data\\patient 17.csv");
     type(
-      "What went wrong, in one sentence",
-      "PLS stops on C:\\Users\\Jane Doe\\My Data\\patient 17.csv",
-    );
-    type(
-      "What did you do before it happened?",
+      "Steps to reproduce",
       [
         "1. Open /home/hanako/lab notes/run",
         '2. Load "patient 17.csv" and sample.0',
@@ -163,7 +160,7 @@ describe("ReportProblemModal", () => {
     await vi.waitFor(() => expect(preview()).toContain("app_version"));
 
     const body = [
-      "## What did you do before it happened?",
+      "## Steps to reproduce",
       "1. Open [path]",
       "2. Load [file] and [file]",
       "3. Open [path]",
@@ -195,7 +192,7 @@ describe("ReportProblemModal", () => {
   it("shows the preview without opening anything, and offers to attach a screenshot", async () => {
     bridge({ reportDiagnostics: () => Promise.resolve(DIAGNOSTICS) });
     render(<ReportProblemModal open onClose={vi.fn()} />);
-    type("What went wrong, in one sentence", "x");
+    type("Summary", "x");
     expect(document.querySelector("details")).toBeNull();
     await vi.waitFor(() => expect(preview()).toContain("app_version"));
     const shot = screen.getByRole("switch", { name: "I will attach a screenshot" });
@@ -233,11 +230,11 @@ describe("ReportProblemModal", () => {
       .mockRejectedValueOnce(new Error("no mail program"));
     bridge({ reportDiagnostics: () => Promise.resolve(DIAGNOSTICS), openReport });
     render(<ReportProblemModal open onClose={vi.fn()} />);
-    type("What went wrong, in one sentence", "x");
+    type("Summary", "x");
     const github = screen.getByRole("button", { name: "Report on GitHub" });
     await vi.waitFor(() => expect(github.hasAttribute("disabled")).toBe(false));
     fireEvent.click(github);
-    expect(await screen.findByText(/text was too long to take over whole/)).toBeTruthy();
+    expect(await screen.findByText(/exceeded the URL length limit/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Report by email" }));
     expect((await screen.findByRole("alert")).textContent).toContain("did not open");
   });
@@ -247,7 +244,7 @@ describe("ReportProblemModal", () => {
     bridge({ reportDiagnostics: () => Promise.reject(new Error("no handler")) });
     render(<ReportProblemModal open onClose={vi.fn()} />);
     expect((await screen.findByRole("alert")).textContent).toContain("diagnostics could not");
-    type("What went wrong, in one sentence", "x");
+    type("Summary", "x");
     expect(preview()).not.toContain("## Diagnostics");
     const github = screen.getByRole("button", { name: "Report on GitHub" });
     expect(github.hasAttribute("disabled")).toBe(false);

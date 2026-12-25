@@ -208,7 +208,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
       })
       .toBeGreaterThan(total - (CANDIDATES + 1));
     await jobs.getByRole("button", { name: "Stop" }).click({ timeout: 5_000 });
-    await expect(jobs.getByText("Stopped", { exact: true })).toBeVisible({ timeout: 5_000 });
+    await expect(jobs.getByText(/^Stopped in /)).toBeVisible({ timeout: 5_000 });
     expect((await snapshot(second.run_id)).status).toBe("cancelled");
 
     const seen = await window.evaluate(

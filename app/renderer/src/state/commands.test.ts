@@ -352,11 +352,21 @@ describe("registry", () => {
         }),
       ).flatMap((item) => (item.id === undefined ? [] : [[item.id, item] as const])),
     );
-    // The seven menus, Export and the ways to align have an id only for the menu bar of the page.
+    // The seven menus, Export, the ways to align and the example datasets have an id only for the
+    // menu bar of the page.
     const menus = ["file", "edit", "view", "block", "run", "window", "help", "file.export"];
     const commands = [...native.keys()].filter(
-      (id) => !menus.includes(id) && !id.startsWith("block.align:"),
+      (id) =>
+        !menus.includes(id) &&
+        !id.startsWith("block.align:") &&
+        !id.startsWith("help.example_data:"),
     );
+    expect([...native.keys()].filter((id) => id.startsWith("help.example_data:"))).toEqual([
+      "help.example_data:olive_oil_ftir",
+      "help.example_data:wheat_nir",
+      "help.example_data:polymer_raman",
+      "help.example_data:nir_transfer",
+    ]);
     expect(commands.sort()).toEqual(Object.keys(COMMANDS).sort());
     for (const c of Object.values(COMMANDS)) {
       expect(native.get(c.id)?.label, c.id).toBe(c.defaultLabel);

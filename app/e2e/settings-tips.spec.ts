@@ -17,7 +17,7 @@ interface Settings {
 const settingsButton = (window: Page) =>
   window.getByRole("button", { name: "Settings", exact: true });
 const nightSwitch = (window: Page) => window.getByRole("switch", { name: "Night theme" });
-const tipsSwitch = (window: Page) => window.getByRole("switch", { name: "Show tips for students" });
+const tipsSwitch = (window: Page) => window.getByRole("switch", { name: "Show tooltips" });
 
 test("theme and tips survive a restart, reach the engine, gate library tips and fit 640×400", async () => {
   await withApp(async (_folder, launch) => {
@@ -48,7 +48,7 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
       )
       .toEqual(["moonlight", false]);
     await window.keyboard.press("Escape");
-    await expect(window.getByRole("group", { name: "Settings" })).toHaveCount(0);
+    await expect(window.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     await first.app.close();
 
     // Relaunch on the same user data: both choices come back and the engine gets them again.
@@ -143,9 +143,9 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
 
     // Esc closes Settings and leaves keyboard focus on the Settings button at this size too.
     await settingsButton(reopened).click();
-    await expect(reopened.getByRole("group", { name: "Settings" })).toBeVisible();
+    await expect(reopened.getByRole("dialog", { name: "Settings" })).toBeVisible();
     await reopened.keyboard.press("Escape");
-    await expect(reopened.getByRole("group", { name: "Settings" })).toHaveCount(0);
+    await expect(reopened.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     const focusOnSettings = await reopened.evaluate(() => {
       const button = document.querySelector('button[aria-label="Settings"]');
       return button !== null && document.activeElement === button;
