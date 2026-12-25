@@ -11,7 +11,7 @@ import type { Edge } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-import type { PopoutKind } from "@/api/client";
+import type { ExampleDatasetId, PopoutKind } from "@/api/client";
 import { type Arrange, arrange } from "@/canvas/arrange";
 import { importFile } from "@/data/importData";
 import { useDrawer } from "@/drawer/drawerState";
@@ -46,7 +46,7 @@ import {
 } from "./execution";
 import { openProjectArchive, useArchive } from "./openAt";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
-import { flush, newProject, openProject, useProject } from "./project";
+import { ensureProject, newProject, openProject, saveProject, useProject } from "./project";
 
 export type MenuId = "file" | "edit" | "view" | "block" | "run" | "window" | "help";
 
@@ -56,6 +56,8 @@ export interface CommandContext {
   how?: Arrange;
   /** `run.cores` */
   cores?: number;
+  /** `help.example_data` */
+  example?: ExampleDatasetId;
 }
 type Handler = (context?: CommandContext) => unknown;
 type TextEdit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "delete";
@@ -394,15 +396,17 @@ const DEFINITIONS = {
     labelKey: "import.button",
     defaultLabel: "Import data",
     shortcut: { display: "Ctrl/⌘+I", accelerator: "CmdOrCtrl+I" },
-    when: (s) => s.projectId !== null,
-    execute: () =>
-      importFile(
-        commandState().projectId ?? "",
+    when: (s) => s.projectId !== null || window.vibechem?.project?.createScratch !== undefined,
+    execute: async () => {
+      const project = await ensureProject();
+      await importFile(
+        project.project_id,
         i18n.t("import.pick_title"),
         i18n.t("import.pick_filter"),
         "canvas",
         i18n.t("import.pick_all_files"),
-      ),
+      );
+    },
   },
   "file.save": {
     menu: "file",
@@ -410,7 +414,7 @@ const DEFINITIONS = {
     defaultLabel: "Save",
     shortcut: { display: "Ctrl/⌘+S", accelerator: "CmdOrCtrl+S" },
     when: (s) => s.hasPipeline,
-    execute: flush,
+    execute: () => saveProject(i18n.t("project.pick_new")),
   },
   // The app has no "work on in the new file": this writes a `.vcz` copy, and its label says so.
   "file.save_as": {
@@ -437,14 +441,8 @@ const DEFINITIONS = {
   },
   "file.export_report_html": {
     menu: "file",
-    labelKey: "toolbar.export_report_html",
-    defaultLabel: "Export HTML report…",
-    when: (s) => s.hasPipeline && s.hasBlocks,
-  },
-  "file.export_report_pdf": {
-    menu: "file",
-    labelKey: "toolbar.export_report_pdf",
-    defaultLabel: "Export PDF report…",
+    labelKey: "toolbar.export_report",
+    defaultLabel: "Export report…",
     when: (s) => s.hasPipeline && s.hasBlocks,
   },
   // App registers the export handlers: a saved model needs a selected model block.
@@ -795,8 +793,8 @@ const DEFINITIONS = {
   },
   "help.example_data": {
     menu: "help",
-    labelKey: "app_menu.example_data",
-    defaultLabel: "Example data",
+    labelKey: "app_menu.example_datasets",
+    defaultLabel: "Example datasets",
   },
   "help.check_updates": {
     menu: "help",
@@ -907,7 +905,7 @@ const ARRANGE: readonly unknown[] = ["align-left", "align-top", "distribute-h", 
 export function runMenuCommand(message: unknown): void {
   if (typeof message !== "object" || message === null) return;
   if (document.querySelector('[aria-modal="true"]') !== null) return;
-  const { id, how, cores, keys } = message as Record<string, unknown>;
+  const { id, how, cores, example, keys } = message as Record<string, unknown>;
   if (typeof id !== "string" || !Object.hasOwn(COMMANDS, id)) return;
   const { menu, text } = COMMANDS[id as CommandId];
   // C12: a key typed in a field runs no canvas command; a pick in the menu does.
@@ -916,6 +914,7 @@ export function runMenuCommand(message: unknown): void {
   dispatchCommand(id as CommandId, {
     ...(ARRANGE.includes(how) ? { how: how as Arrange } : {}),
     ...(typeof cores === "number" ? { cores } : {}),
+    ...(typeof example === "string" ? { example: example as ExampleDatasetId } : {}),
   });
 }
 
@@ -958,6 +957,7 @@ export function useMenuCommandBridge(): void {
         undoLabel: commandLabel("edit.undo", s),
         redoLabel: commandLabel("edit.redo", s),
         openPopouts: s.openPopouts,
+        selectedCount: s.selected.length,
         ...(cores && { cores }),
       };
       const text = JSON.stringify(state);

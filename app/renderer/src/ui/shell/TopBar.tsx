@@ -20,7 +20,14 @@ import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/
 import { useExecution } from "@/state/execution";
 import { useArchive } from "@/state/openAt";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
-import { flush, newProject, openProject, useAutosave, useProject } from "@/state/project";
+import {
+  ensureProject,
+  newProject,
+  openProject,
+  saveProject,
+  useAutosave,
+  useProject,
+} from "@/state/project";
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
@@ -99,16 +106,18 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
       kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
   });
   const read = useMutation({
-    mutationFn: (projectId: string) =>
-      importFile(
-        projectId,
+    mutationFn: async () => {
+      const target = await ensureProject();
+      await importFile(
+        target.project_id,
         t("import.pick_title"),
         t("import.pick_filter"),
         "canvas",
         t("import.pick_all_files"),
-      ),
+      );
+    },
   });
-  const write = useMutation({ mutationFn: flush });
+  const write = useMutation({ mutationFn: () => saveProject(t("project.pick_new")) });
 
   // R127 (a): the error of an action is dismissible and clears when a new one starts or the project
   // changes. A save failure sits next to it, never hidden behind it.
@@ -137,12 +146,14 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
     clearErrors();
     pick.mutate(kind);
   };
+  const canAutoScratch = window.vibechem?.project?.createScratch !== undefined;
+  const importBlocked = project === null && !canAutoScratch;
   const importData = () => {
-    if (projectId === undefined) return;
+    if (importBlocked) return;
     clearErrors();
     // Cancelling the import gives the focus back to what has it now: never a closing menu's item.
     importButton.current?.focus();
-    read.mutate(projectId);
+    read.mutate();
   };
   const savePipeline = () => {
     clearErrors();
@@ -150,6 +161,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   };
 
   const noProject = project === null ? t("execution.refuse.no_project") : null;
+  const noImport = importBlocked ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
   const hasData = nodes.some(isFilledDataset);
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
@@ -169,16 +181,16 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               ref={importButton}
               // The start screen has the filled button while the canvas is empty.
               variant={nodes.length > 0 && !hasData ? "primary" : "outline"}
-              title={project === null ? t("import.button_disabled") : undefined}
-              disabled={project === null || read.isPending}
+              title={importBlocked ? t("import.button_disabled") : undefined}
+              disabled={importBlocked || read.isPending}
               onClick={importData}
               menuLabel={t("topbar.import_menu", { defaultValue: "More ways to bring in data" })}
-              menuDisabled={noProject !== null}
+              menuDisabled={noImport !== null}
               items={[
                 {
                   label: t("import.button"),
                   ...shortcutOf("file.import_data"),
-                  ...blocked(noProject),
+                  ...blocked(noImport),
                   onSelect: importData,
                 },
                 {
@@ -189,10 +201,10 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                   onSelect: togglePredict,
                 },
                 {
-                  label: t("app_menu.example_data", { defaultValue: "Example data" }),
+                  label: t("app_menu.example_datasets", { defaultValue: "Example datasets" }),
                   separator: true,
                   ...blocked(
-                    noProject ??
+                    noImport ??
                       (onExampleData === undefined
                         ? t("topbar.not_available", { defaultValue: "Not available yet" })
                         : null),

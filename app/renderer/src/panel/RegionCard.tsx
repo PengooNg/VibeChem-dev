@@ -18,6 +18,12 @@ export function RegionCard({ region }: { region: Region }) {
     // `nokey`: React Flow must not delete anything on Backspace pressed in here.
     <section
       aria-label={title}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          useCanvasView.getState().select(null);
+        }
+      }}
       className="nokey bg-surface shadow-float pointer-events-auto absolute inset-x-0 bottom-14 @max-md/canvas:bottom-24 z-(--z-panel) mx-auto flex max-h-[min(60%,30rem)] w-[min(100%-1.5rem,28rem)] flex-col rounded-lg border"
     >
       <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">

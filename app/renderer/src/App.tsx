@@ -5,7 +5,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Toaster, toast } from "sonner";
 
+import type { ExampleDatasetId } from "./api/client";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
@@ -51,6 +53,7 @@ import {
 import { PredictPanel } from "./predict/PredictPanel";
 import { useAllSettings, useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
+import { useTheme } from "./settings/theme";
 import {
   CrashRecoveryBanner,
   EngineCrashNotice,
@@ -64,8 +67,8 @@ import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state
 import { startRun, useExecution } from "./state/execution";
 import { openProjectAt } from "./state/openAt";
 import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
-import { useProject } from "./state/project";
-import { useCrashes, useEngineEvents } from "./state/run";
+import { ensureProject, useProject } from "./state/project";
+import { useCrashes, useEngineEvents, useRun } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 import { TitleBar } from "./ui/shell/TitleBar";
@@ -99,15 +102,17 @@ function DataWindows({ projectId }: { projectId: string }) {
   );
 }
 
-/** Help → Example data: the example is written to disk, then imported like any other file. */
-async function openExample(projectId: string): Promise<void> {
-  const path = await window.vibechem?.exampleData?.();
-  if (path !== undefined) await openImportModal({ projectId, paths: [path] });
+/** Help → Example datasets: ensure a project (or scratch), write the example, then open Import. */
+async function openExample(id?: ExampleDatasetId): Promise<void> {
+  const project = await ensureProject();
+  const prepare = window.vibechem?.example?.prepare ?? window.vibechem?.exampleData;
+  const path = await prepare?.(id);
+  if (path !== undefined) await openImportModal({ projectId: project.project_id, paths: [path] });
 }
 
 /** The Help menu's command, so the Import menu and the start screen do the same as it. */
-function onExampleData(): void {
-  dispatchCommand("help.example_data");
+function onExampleData(id?: ExampleDatasetId): void {
+  dispatchCommand("help.example_data", id === undefined ? undefined : { example: id });
 }
 
 /** Shows the docs of a block in the Right drawer. */
@@ -182,33 +187,30 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
   const canPopOut = hasProject && window.vibechem?.openPopout !== undefined;
   return (
     <>
-      {/* Beside the drawer (its 23.75rem, 29rem on wide screens, and margins) or its icon strip, never under it. */}
-      <div
-        ref={cards}
-        className={`pointer-events-none absolute inset-y-0 left-0 ${
-          drawerOpen
-            ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden"
-            : focusMode
-              ? "right-0"
-              : "right-14"
-        }`}
-      >
-        {showRegion ? (
-          <RegionCard region={region} />
-        ) : (
-          <BlockPanel
-            onOpenDocs={openDocs}
-            onPopOut={
-              canPopOut
-                ? (nodeId) => {
-                    markUsed("drag_plot_out");
-                    void popOut("panel", nodeId);
-                  }
-                : undefined
-            }
-          />
-        )}
-      </div>
+      {!focusMode && (
+        <div
+          ref={cards}
+          className={`pointer-events-none absolute inset-y-0 left-0 ${
+            drawerOpen ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden" : "right-14"
+          }`}
+        >
+          {showRegion ? (
+            <RegionCard region={region} />
+          ) : (
+            <BlockPanel
+              onOpenDocs={openDocs}
+              onPopOut={
+                canPopOut
+                  ? (nodeId) => {
+                      markUsed("drag_plot_out");
+                      void popOut("panel", nodeId);
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      )}
       <RightDrawer
         hidden={focusMode}
         onPopOut={canPopOut ? (tab) => void popOut(tab, node?.id) : undefined}
@@ -296,20 +298,24 @@ export function App() {
     projectId: string;
     error: Error;
   } | null>(null);
-  const doImport = (id: string) => {
+  const theme = useTheme((s) => s.theme);
+  const doImport = async () => {
     setEmptyImportError(null);
-    void importFile(
-      id,
-      t("import.pick_title"),
-      t("import.pick_filter"),
-      "canvas",
-      t("import.pick_all_files"),
-    ).catch((error: unknown) => {
+    try {
+      const target = await ensureProject();
+      await importFile(
+        target.project_id,
+        t("import.pick_title"),
+        t("import.pick_filter"),
+        "canvas",
+        t("import.pick_all_files"),
+      );
+    } catch (error: unknown) {
       setEmptyImportError({
-        projectId: id,
+        projectId: useProject.getState().project?.project_id ?? "",
         error: error instanceof Error ? error : new Error(String(error)),
       });
-    });
+    }
   };
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
@@ -353,11 +359,7 @@ export function App() {
         });
       }),
       registerCommandHandler("edit.settings", () => {
-        const button = document.querySelector<HTMLButtonElement>(
-          `button[aria-label="${CSS.escape(t("settings.title"))}"]`,
-        );
-        button?.click();
-        button?.focus();
+        useAllSettings.setState({ open: "top" });
       }),
       registerCommandHandler("file.switch_profile", () => {
         useAllSettings.setState({ open: "profile" });
@@ -370,11 +372,18 @@ export function App() {
       for (const cleanup of cleanups) cleanup();
     };
   }, [t]);
-  // Help → Example data needs a project to import into.
-  useEffect(() => {
-    if (projectId === undefined) return;
-    return registerCommandHandler("help.example_data", () => openExample(projectId));
-  }, [projectId]);
+  // Help → Example datasets works immediately, creating a scratch project if needed.
+  useEffect(
+    () =>
+      registerCommandHandler("help.example_data", (context) => {
+        void openExample(context?.example).catch((error: unknown) => {
+          useExecution.setState({
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        });
+      }),
+    [],
+  );
   // File → Export: figures are put together in their dialog, starting with the selected plot.
   const queries = useQueryClient();
   useEffect(
@@ -385,21 +394,21 @@ export function App() {
       }),
     [queries, t],
   );
-  // File → Export → Report: both entries open the report dialog, with their file type chosen.
-  useEffect(() => {
-    const cleanups = (["html", "pdf"] as const).map((type) =>
-      registerCommandHandler(`file.export_report_${type}`, () => {
-        setReportType(type);
+  // File → Export → Report: opens the report dialog (supports HTML, PDF, Markdown, TXT).
+  useEffect(
+    () =>
+      registerCommandHandler("file.export_report_html", () => {
+        setReportType("html");
       }),
-    );
-    return () => {
-      for (const cleanup of cleanups) cleanup();
-    };
-  }, []);
-  // A model is exported from its block, so the command is there while one is selected.
+    [],
+  );
+  // A model is exported from its block once it has a stored result.
   const selected = useSelectedNode();
   const isExportable = selected !== undefined && EXPORTABLE_MODEL_BLOCKS.has(selected.data.blockId);
   const modelId = isExportable ? selected.id : undefined;
+  const modelStored = useRun((s) =>
+    modelId === undefined ? false : s.nodes[modelId]?.stored === true,
+  );
   const modelName = isExportable ? blockName(selected, t) : "";
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   // Where the user is, for the offer to restore after a crash.
@@ -415,7 +424,13 @@ export function App() {
       });
   }, [projectPath, pipelineId]);
   useEffect(() => {
-    if (modelId === undefined || projectId === undefined || pipelineId === undefined) return;
+    if (
+      modelId === undefined ||
+      !modelStored ||
+      projectId === undefined ||
+      pipelineId === undefined
+    )
+      return;
     return registerCommandHandler("file.export_model", () => {
       saveModelPackage({
         projectId,
@@ -423,11 +438,17 @@ export function App() {
         nodeId: modelId,
         suggestedName: modelName,
         dialogTitle: t("predict.save_title"),
-      }).catch((error: unknown) => {
-        useExecution.setState({ error: error instanceof Error ? error : new Error(String(error)) });
-      });
+      })
+        .then((savedPath) => {
+          if (savedPath !== null) toast.success(t("predict.saved_model", { file: savedPath }));
+        })
+        .catch((error: unknown) => {
+          useExecution.setState({
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        });
     });
-  }, [modelId, modelName, projectId, pipelineId, t]);
+  }, [modelId, modelStored, modelName, projectId, pipelineId, t]);
   // R101 (h): the alert bar also carries the visible reason a Run did nothing.
   const banner =
     headerError !== null ? errorText(headerError, t) : refusalKey !== null ? t(refusalKey) : null;
@@ -464,6 +485,12 @@ export function App() {
         {!focusMode && showLibrary && (
           <BlockLibrary
             onAdd={(blockId) => {
+              if (
+                projectId === undefined &&
+                window.vibechem?.project?.createScratch !== undefined
+              ) {
+                void ensureProject().catch(() => undefined);
+              }
               addSmart(blockId, {
                 blocks: blocks ?? [],
                 compatibility,
@@ -482,12 +509,12 @@ export function App() {
               <StartScreen
                 projectId={projectId}
                 importError={
-                  emptyImportError?.projectId === projectId
+                  emptyImportError?.projectId === (projectId ?? "")
                     ? (emptyImportError?.error ?? null)
                     : null
                 }
                 onImport={() => {
-                  if (projectId !== undefined) doImport(projectId);
+                  void doImport();
                 }}
                 onExampleData={onExampleData}
               />
@@ -533,6 +560,11 @@ export function App() {
         }}
       />
       <HintPopup />
+      <Toaster
+        position="bottom-right"
+        theme={theme === "moonlight" ? "dark" : "light"}
+        closeButton
+      />
     </div>
   );
 }

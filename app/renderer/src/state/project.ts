@@ -5,6 +5,7 @@
 // with Electron's dialog (main/preload.ts). One pipeline per project in the UI: its first one.
 // The canvas autosaves with `PUT` debounced 500 ms (DATA_MODEL.md §2.6).
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { create } from "zustand";
 
 import {
@@ -14,6 +15,7 @@ import {
   request,
   type Schemas,
 } from "@/api/client";
+import i18n from "@/i18n";
 import { useBlocks } from "@/library/useBlocks";
 
 import { isExecGroup, type PipelineFile, toDocument, usePipeline } from "./pipeline";
@@ -39,6 +41,8 @@ export interface Checked {
 
 interface ProjectState {
   project: Project | null;
+  /** True while the open project lives in a temporary scratch folder until the user saves it. */
+  isScratch: boolean;
   save: SaveState | null;
   /** Why the last save failed. */
   error: Error | null;
@@ -47,6 +51,7 @@ interface ProjectState {
 
 export const useProject = create<ProjectState>()(() => ({
   project: null,
+  isScratch: false,
   save: null,
   error: null,
   checked: null,
@@ -148,7 +153,7 @@ async function pickFolder(title: string): Promise<string | null> {
   return window.vibechem.pickFolder(title);
 }
 
-const NO_PROJECT = { project: null, save: null, error: null, checked: null };
+const NO_PROJECT = { project: null, isScratch: false, save: null, error: null, checked: null };
 
 const closeProject = (c: EngineConnection, project_id: string) =>
   request(c, "post", "/api/v1/projects/{project_id}/close", { path: { project_id } });
@@ -262,6 +267,7 @@ function createPipeline(c: EngineConnection, project: Project): Promise<Pipeline
 export async function newProject(title: string): Promise<void> {
   const path = await pickFolder(title);
   if (path === null) return;
+  const oldScratch = useProject.getState().isScratch ? useProject.getState().project?.path : null;
   const c = await getEngineConnection();
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   const create = () =>
@@ -275,17 +281,97 @@ export async function newProject(title: string): Promise<void> {
   const { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at } = doc;
   lastSaved = "";
   lastCompute = "";
-  useProject.setState({ project });
+  useProject.setState({ project, isScratch: false });
   // The canvas stays; the next autosave writes it into the new pipeline.
   usePipeline.setState({
     meta: { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at },
   });
+  if (oldScratch !== null && oldScratch !== undefined) {
+    void window.vibechem?.project?.cleanupScratch?.(oldScratch).catch(() => undefined);
+  }
+}
+
+let pendingScratch: Promise<Project> | null = null;
+
+/**
+ * Return the open project, or create a temporary scratch ("Untitled") project so the user can
+ * import data, try an example, or place blocks without first picking a folder.
+ */
+export async function ensureProject(): Promise<Project> {
+  const existing = useProject.getState().project;
+  if (existing !== null) return existing;
+  if (pendingScratch !== null) return pendingScratch;
+  pendingScratch = (async () => {
+    const createScratch = window.vibechem?.project?.createScratch;
+    if (createScratch === undefined) throw new EngineRequestError(0);
+    const scratchPath = await createScratch();
+    const c = await getEngineConnection();
+    const name = i18n.t("project.untitled", { defaultValue: "Untitled project" });
+    const create = () =>
+      request(c, "post", "/api/v1/projects", {
+        body: { path: scratchPath, name, create_subfolder: false },
+      });
+    const [project, doc] = await switchProject(
+      c,
+      () => exclusive(c, create),
+      (made) => createPipeline(c, made),
+    );
+    const {
+      pipeline_id,
+      name: pipelineName,
+      revision,
+      format_version,
+      created_at,
+      updated_at,
+    } = doc;
+    lastSaved = "";
+    lastCompute = "";
+    useProject.setState({ project, isScratch: true, save: null, error: null });
+    usePipeline.setState({
+      meta: { pipeline_id, name: pipelineName, revision, format_version, created_at, updated_at },
+    });
+    return project;
+  })().finally(() => {
+    pendingScratch = null;
+  });
+  return pendingScratch;
+}
+
+/**
+ * Save the open project: for a temporary scratch project, ask for a destination folder, adopt the
+ * scratch directory there, and reopen it; for a normal project, flush pending edits.
+ */
+export async function saveProject(title: string): Promise<void> {
+  const { project, isScratch } = useProject.getState();
+  if (project === null) return;
+  if (!isScratch) {
+    await flush();
+    toast.success(i18n.t("project.save.saved", { defaultValue: "Saved" }));
+    return;
+  }
+  const target = await pickFolder(title);
+  if (target === null) return;
+  const adopt = window.vibechem?.project?.adoptScratch;
+  if (adopt === undefined) throw new EngineRequestError(0);
+  await flush();
+  const c = await getEngineConnection();
+  const scratchPath = project.path;
+  await closeProject(c, project.project_id).catch((error: unknown) => {
+    if (!(error instanceof EngineRequestError && error.status === 404)) throw error;
+  });
+  useProject.setState(NO_PROJECT);
+  const adoptedPath = await adopt(scratchPath, target);
+  const opened = await openPath(c, adoptedPath);
+  useProject.setState({ project: opened, isScratch: false, save: "saved", error: null });
+  await validate();
+  toast.success(i18n.t("predict.saved_model", { file: adoptedPath }));
 }
 
 /** Open the project in a chosen folder and load its first pipeline onto the canvas. */
 export async function openProject(title: string): Promise<void> {
   const path = await pickFolder(title);
   if (path === null) return;
+  const oldScratch = useProject.getState().isScratch ? useProject.getState().project?.path : null;
   const c = await getEngineConnection();
   const open = () => request(c, "post", "/api/v1/projects/open", { body: { path } });
   const load = async (opened: Project): Promise<PipelineFile> => {
@@ -303,8 +389,11 @@ export async function openProject(title: string): Promise<void> {
   const loadedDoc = toDocument(usePipeline.getState(), {});
   lastSaved = JSON.stringify(loadedDoc);
   lastCompute = loadedDoc === null ? "" : computeFingerprint(loadedDoc);
-  useProject.setState({ project, save: "saved", error: null });
+  useProject.setState({ project, isScratch: false, save: "saved", error: null });
   await validate();
+  if (oldScratch !== null && oldScratch !== undefined) {
+    void window.vibechem?.project?.cleanupScratch?.(oldScratch).catch(() => undefined);
+  }
 }
 
 /** Save the canvas if it differs from what the engine holds; one save at a time. */

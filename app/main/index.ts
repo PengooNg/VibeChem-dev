@@ -44,7 +44,7 @@ import {
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
-import { prepareExampleData } from "./exampleData";
+import { EXAMPLE_DATASETS, type ExampleDatasetId, prepareExampleData } from "./exampleData";
 import {
   ABOUT_CREDITS,
   citeStrings,
@@ -66,6 +66,12 @@ import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
 import { createProfilesStore, readProfileFile } from "./profiles";
 import { createReportPrinter, type ReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
+import {
+  adoptScratchProject,
+  cleanupScratchProject,
+  cleanupStaleScratches,
+  createScratchProject,
+} from "./scratchProject";
 import { createSettingsStore, replaySettings } from "./settings";
 import { trashPipelineCopy } from "./trashPipeline";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
@@ -708,8 +714,20 @@ void app.whenReady().then(() => {
     });
   };
 
-  // Help → Example data: the path of the example file, written in the profile folder.
-  handle("example:prepare", () => prepareExampleData(app.getPath("userData")));
+  // Help → Example datasets & scratch (untitled) projects for instant first-run import.
+  const userData = app.getPath("userData");
+  handle("example:list", () => EXAMPLE_DATASETS);
+  handle("example:prepare", (_event, id) =>
+    prepareExampleData(userData, id as ExampleDatasetId | undefined),
+  );
+  handle("project:create-scratch", () => createScratchProject(userData));
+  handle("project:adopt-scratch", (_event, from, to) =>
+    adoptScratchProject(from as string, to as string, userData),
+  );
+  handle("project:cleanup-scratch", (_event, path) =>
+    cleanupScratchProject(path as string, userData),
+  );
+  void cleanupStaleScratches(userData, [recoverySession?.recovery()?.lastProjectPath ?? null]);
 
   // Named sets of defaults (plan_phase7.md §3.3). profiles.ts checks every value from the page.
   const profiles = createProfilesStore(join(app.getPath("userData"), "profiles.json"));

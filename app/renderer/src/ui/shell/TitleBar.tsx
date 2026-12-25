@@ -57,26 +57,36 @@ function ProjectFolder({ project }: { project: Project }) {
 export function TitleBar() {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
+  const isScratch = useProject((s) => s.isScratch);
   const save = useProject((s) => s.save);
   return (
     <div className="titlebar bg-titlebar text-titlebar-foreground grid shrink-0 items-center gap-3 text-xs">
       <h1 className="flex items-center gap-1.5 font-semibold">
-        {/* No plate: a hairline of light round its shape keeps its teal foot visible on the bar. */}
-        <img src={logoUrl} alt="" aria-hidden className="logo-edge size-6 shrink-0" />
+        <img src={logoUrl} alt="" aria-hidden className="size-6 shrink-0" />
         {t("app.name")}
       </h1>
       <div className="flex min-w-0 items-center gap-2">
         {project === null ? (
           <span className="truncate">{t("project.none")}</span>
+        ) : isScratch ? (
+          <span className="truncate font-medium">
+            {t("project.untitled", { defaultValue: "Untitled project" })}
+          </span>
         ) : (
           <ProjectFolder key={project.project_id} project={project} />
         )}
-        {save !== null && (
-          <span role="status" className="shrink-0 whitespace-nowrap">
-            {save === "failed"
-              ? t("titlebar.save_failed", { defaultValue: "Save failed" })
-              : t(save === "saving" ? "project.save.saving" : "project.save.saved")}
+        {isScratch ? (
+          <span role="status" className="shrink-0 whitespace-nowrap opacity-80">
+            {t("project.unsaved", { defaultValue: "Unsaved" })}
           </span>
+        ) : (
+          save !== null && (
+            <span role="status" className="shrink-0 whitespace-nowrap">
+              {save === "failed"
+                ? t("titlebar.save_failed", { defaultValue: "Save failed" })
+                : t(save === "saving" ? "project.save.saving" : "project.save.saved")}
+            </span>
+          )
         )}
       </div>
     </div>
